@@ -1,0 +1,106 @@
+{
+  "name": "AgentToolCall",
+  "label": "Agent Tool Call",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Idempotency Key",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "tool",
+      "label": "Tool",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "pending", "label": "Pending" },
+        { "value": "completed", "label": "Completed" },
+        { "value": "failed", "label": "Failed" }
+      ]
+    },
+    {
+      "fieldname": "agentId",
+      "label": "Agent",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "requestHash",
+      "label": "Request Hash",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "request",
+      "label": "Request",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "response",
+      "label": "Response",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "error",
+      "label": "Error",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Reference Type",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Reference Name",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "attempts",
+      "label": "Attempts",
+      "fieldtype": "Int",
+      "default": 0,
+      "readOnly": true
+    },
+    {
+      "fieldname": "bootId",
+      "label": "Server Boot Id",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "completedAt",
+      "label": "Completed At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["tool", "status", "agentId", "reason", "referenceType", "referenceName"],
+  "keywordFields": ["name", "tool", "agentId", "referenceName"]
+}
