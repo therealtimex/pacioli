@@ -1,0 +1,466 @@
+/**
+ * A deliberately small input-spec DSL. One definition both validates a
+ * request (collecting every issue with its JSON path) and emits the JSON
+ * Schema served from `GET /api/agent-tools`, so the two never drift.
+ *
+ * Design rules for an LLM caller:
+ * - unknown fields are rejected (a typo must not be silently ignored);
+ * - money is a decimal *string*; JSON numbers are refused so no float ever
+ *   reaches the ledger;
+ * - nothing that moves money has a default.
+ */
+import { FieldIssue } from './errors';
+
+type JsonSchema = Record<string, unknown>;
+
+export interface Spec<T> {
+  readonly optional: boolean;
+  parse(value: unknown, path: string, issues: FieldIssue[]): T | undefined;
+  schema(): JsonSchema;
+}
+
+abstract class BaseSpec<T> implements Spec<T> {
+  optional = false;
+  description?: string;
+
+  abstract parse(value: unknown, path: string, issues: FieldIssue[]): T | undefined;
+  abstract schema(): JsonSchema;
+
+  protected withDescription(schema: JsonSchema): JsonSchema {
+    return this.description
+      ? { ...schema, description: this.description }
+      : schema;
+  }
+}
+
+function describeType(value: unknown) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  return typeof value;
+}
+
+class StringSpec extends BaseSpec<string> {
+  constructor(
+    private opts: {
+      min?: number;
+      max?: number;
+      pattern?: RegExp;
+      patternHint?: string;
+      description?: string;
+    } = {}
+  ) {
+    super();
+    this.description = opts.description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'string') {
+      issues.push({ field: path, message: `must be a string, got ${describeType(value)}` });
+      return;
+    }
+
+    const trimmed = value.trim();
+    const min = this.opts.min ?? 1;
+    if (trimmed.length < min) {
+      issues.push({
+        field: path,
+        message: min === 1 ? 'must not be empty' : `must be at least ${min} characters`,
+      });
+      return;
+    }
+
+    if (this.opts.max !== undefined && trimmed.length > this.opts.max) {
+      issues.push({ field: path, message: `must be at most ${this.opts.max} characters` });
+      return;
+    }
+
+    if (this.opts.pattern && !this.opts.pattern.test(trimmed)) {
+      issues.push({
+        field: path,
+        message: this.opts.patternHint ?? `must match ${String(this.opts.pattern)}`,
+      });
+      return;
+    }
+
+    return trimmed;
+  }
+
+  schema() {
+    const s: JsonSchema = { type: 'string', minLength: this.opts.min ?? 1 };
+    if (this.opts.max !== undefined) s.maxLength = this.opts.max;
+    if (this.opts.pattern) s.pattern = this.opts.pattern.source;
+    return this.withDescription(s);
+  }
+}
+
+const MONEY_PATTERN = /^\d{1,15}(\.\d{1,6})?$/;
+
+/** Money: a non-negative decimal string with at most 6 decimals. */
+class MoneySpec extends BaseSpec<string> {
+  constructor(private opts: { positive?: boolean; description?: string } = {}) {
+    super();
+    this.description = opts.description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value === 'number') {
+      issues.push({
+        field: path,
+        message: `must be a decimal string such as "${value}" (JSON numbers are rejected for money to avoid float rounding)`,
+      });
+      return;
+    }
+
+    if (typeof value !== 'string' || !MONEY_PATTERN.test(value.trim())) {
+      issues.push({
+        field: path,
+        message: `must be a non-negative decimal string with at most 6 decimals, such as "1250.00"; got ${JSON.stringify(value)}`,
+      });
+      return;
+    }
+
+    const str = value.trim();
+    if (this.opts.positive && /^0+(\.0+)?$/.test(str)) {
+      issues.push({ field: path, message: 'must be greater than zero' });
+      return;
+    }
+
+    return str;
+  }
+
+  schema() {
+    return this.withDescription({
+      type: 'string',
+      pattern: MONEY_PATTERN.source,
+      examples: ['1250.00'],
+      'x-pacioli-type': 'money',
+    });
+  }
+}
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Calendar date, YYYY-MM-DD, validated as a real date. */
+class DateSpec extends BaseSpec<string> {
+  constructor(description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
+      issues.push({
+        field: path,
+        message: `must be a date string YYYY-MM-DD; got ${JSON.stringify(value)}`,
+      });
+      return;
+    }
+
+    const [y, m, d] = value.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (
+      dt.getUTCFullYear() !== y ||
+      dt.getUTCMonth() !== m - 1 ||
+      dt.getUTCDate() !== d
+    ) {
+      issues.push({ field: path, message: `is not a valid calendar date: ${value}` });
+      return;
+    }
+
+    return value;
+  }
+
+  schema() {
+    return this.withDescription({ type: 'string', format: 'date' });
+  }
+}
+
+/** Quantity-like decimal: a JSON number or numeric string, > 0. */
+class QuantitySpec extends BaseSpec<number> {
+  constructor(description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    let num: number | undefined;
+    if (typeof value === 'number') {
+      num = value;
+    } else if (typeof value === 'string' && /^\d+(\.\d{1,6})?$/.test(value.trim())) {
+      num = Number(value.trim());
+    }
+
+    if (num === undefined || !Number.isFinite(num)) {
+      issues.push({
+        field: path,
+        message: `must be a positive number such as 2 or 1.5; got ${JSON.stringify(value)}`,
+      });
+      return;
+    }
+
+    if (num <= 0) {
+      issues.push({ field: path, message: 'must be greater than zero' });
+      return;
+    }
+
+    if (Math.round(num * 1e6) / 1e6 !== num) {
+      issues.push({ field: path, message: 'must have at most 6 decimals' });
+      return;
+    }
+
+    return num;
+  }
+
+  schema() {
+    return this.withDescription({
+      oneOf: [
+        { type: 'number', exclusiveMinimum: 0 },
+        { type: 'string', pattern: '^\\d+(\\.\\d{1,6})?$' },
+      ],
+    });
+  }
+}
+
+class IntSpec extends BaseSpec<number> {
+  constructor(private opts: { min?: number; max?: number; description?: string }) {
+    super();
+    this.description = opts.description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'number' || !Number.isInteger(value)) {
+      issues.push({ field: path, message: `must be an integer; got ${JSON.stringify(value)}` });
+      return;
+    }
+
+    if (this.opts.min !== undefined && value < this.opts.min) {
+      issues.push({ field: path, message: `must be >= ${this.opts.min}` });
+      return;
+    }
+
+    if (this.opts.max !== undefined && value > this.opts.max) {
+      issues.push({ field: path, message: `must be <= ${this.opts.max}` });
+      return;
+    }
+
+    return value;
+  }
+
+  schema() {
+    const s: JsonSchema = { type: 'integer' };
+    if (this.opts.min !== undefined) s.minimum = this.opts.min;
+    if (this.opts.max !== undefined) s.maximum = this.opts.max;
+    return this.withDescription(s);
+  }
+}
+
+class BooleanSpec extends BaseSpec<boolean> {
+  constructor(description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'boolean') {
+      issues.push({ field: path, message: `must be true or false; got ${JSON.stringify(value)}` });
+      return;
+    }
+    return value;
+  }
+
+  schema() {
+    return this.withDescription({ type: 'boolean' });
+  }
+}
+
+class EnumSpec<T extends string> extends BaseSpec<T> {
+  constructor(private values: readonly T[], description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'string' || !this.values.includes(value as T)) {
+      issues.push({
+        field: path,
+        message: `must be one of ${this.values.map((v) => JSON.stringify(v)).join(', ')}; got ${JSON.stringify(value)}`,
+      });
+      return;
+    }
+    return value as T;
+  }
+
+  schema() {
+    return this.withDescription({ type: 'string', enum: [...this.values] });
+  }
+}
+
+class NullableSpec<T> extends BaseSpec<T | null> {
+  constructor(private inner: Spec<T>, description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (value === null) {
+      return null;
+    }
+    return this.inner.parse(value, path, issues);
+  }
+
+  schema() {
+    return this.withDescription({ anyOf: [this.inner.schema(), { type: 'null' }] });
+  }
+}
+
+class ArraySpec<T> extends BaseSpec<T[]> {
+  constructor(
+    private item: Spec<T>,
+    private opts: { min?: number; max?: number; description?: string } = {}
+  ) {
+    super();
+    this.description = opts.description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (!Array.isArray(value)) {
+      issues.push({ field: path, message: `must be an array, got ${describeType(value)}` });
+      return;
+    }
+
+    if (this.opts.min !== undefined && value.length < this.opts.min) {
+      issues.push({ field: path, message: `must contain at least ${this.opts.min} entr${this.opts.min === 1 ? 'y' : 'ies'}` });
+      return;
+    }
+
+    if (this.opts.max !== undefined && value.length > this.opts.max) {
+      issues.push({ field: path, message: `must contain at most ${this.opts.max} entries` });
+      return;
+    }
+
+    const before = issues.length;
+    const out = value.map((v, i) => this.item.parse(v, `${path}[${i}]`, issues));
+    return issues.length === before ? (out as T[]) : undefined;
+  }
+
+  schema() {
+    const s: JsonSchema = { type: 'array', items: this.item.schema() };
+    if (this.opts.min !== undefined) s.minItems = this.opts.min;
+    if (this.opts.max !== undefined) s.maxItems = this.opts.max;
+    return this.withDescription(s);
+  }
+}
+
+type Shape = Record<string, Spec<unknown>>;
+type Infer<S> = S extends Spec<infer T> ? T : never;
+type RequiredKeys<S extends Shape> = {
+  [K in keyof S]: S[K]['optional'] extends true ? never : K;
+}[keyof S];
+type OptionalKeys<S extends Shape> = Exclude<keyof S, RequiredKeys<S>>;
+export type InferShape<S extends Shape> = {
+  [K in RequiredKeys<S>]: Infer<S[K]>;
+} & { [K in OptionalKeys<S>]?: Infer<S[K]> };
+
+export class ObjectSpec<S extends Shape> extends BaseSpec<InferShape<S>> {
+  constructor(public readonly shape: S, description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      issues.push({ field: path || '(body)', message: `must be a JSON object, got ${describeType(value)}` });
+      return;
+    }
+
+    const before = issues.length;
+    const input = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    const join = (key: string) => (path ? `${path}.${key}` : key);
+
+    for (const key of Object.keys(input)) {
+      if (!(key in this.shape)) {
+        issues.push({
+          field: join(key),
+          message: `unknown field; allowed fields are ${Object.keys(this.shape).join(', ')}`,
+        });
+      }
+    }
+
+    for (const [key, spec] of Object.entries(this.shape)) {
+      const v = input[key];
+      if (v === undefined) {
+        if (!spec.optional) {
+          issues.push({ field: join(key), message: 'is required' });
+        }
+        continue;
+      }
+
+      const parsed = spec.parse(v, join(key), issues);
+      if (parsed !== undefined) {
+        out[key] = parsed;
+      }
+    }
+
+    return issues.length === before ? (out as InferShape<S>) : undefined;
+  }
+
+  schema() {
+    const properties: Record<string, JsonSchema> = {};
+    const required: string[] = [];
+    for (const [key, spec] of Object.entries(this.shape)) {
+      properties[key] = spec.schema();
+      if (!spec.optional) required.push(key);
+    }
+
+    return this.withDescription({
+      type: 'object',
+      properties,
+      required,
+      additionalProperties: false,
+    });
+  }
+}
+
+function optional<T>(spec: Spec<T>): Spec<T> & { optional: true } {
+  const wrapped = Object.create(spec) as Spec<T> & { optional: true };
+  Object.defineProperty(wrapped, 'optional', { value: true });
+  return wrapped;
+}
+
+export const s = {
+  string: (opts?: ConstructorParameters<typeof StringSpec>[0]) => new StringSpec(opts),
+  money: (opts?: ConstructorParameters<typeof MoneySpec>[0]) => new MoneySpec(opts),
+  date: (description?: string) => new DateSpec(description),
+  quantity: (description?: string) => new QuantitySpec(description),
+  int: (opts: ConstructorParameters<typeof IntSpec>[0]) => new IntSpec(opts),
+  boolean: (description?: string) => new BooleanSpec(description),
+  enum: <T extends string>(values: readonly T[], description?: string) =>
+    new EnumSpec<T>(values, description),
+  nullable: <T>(inner: Spec<T>, description?: string) => new NullableSpec<T>(inner, description),
+  array: <T>(item: Spec<T>, opts?: ConstructorParameters<typeof ArraySpec>[1]) =>
+    new ArraySpec<T>(item, opts),
+  object: <S extends Shape>(shape: S, description?: string) => new ObjectSpec<S>(shape, description),
+  optional,
+};
+
+/** Fields every write tool takes. */
+export const writeFields = {
+  idempotencyKey: s.string({
+    min: 8,
+    max: 200,
+    pattern: /^[A-Za-z0-9][A-Za-z0-9._:\-/]*$/,
+    patternHint:
+      'must be 8-200 characters of letters, digits and . _ : - / (no spaces), starting with a letter or digit',
+    description:
+      'Caller-chosen key, unique per intended write. Repeating a call with the same key and identical input returns the original result and creates nothing. Reusing a key with different input is refused (IDEMPOTENCY_KEY_REUSED).',
+  }),
+  agentId: s.string({
+    max: 200,
+    description: 'Identifier of the agent or caller making this write. Stored with the write.',
+  }),
+  reason: s.string({
+    max: 2000,
+    description: 'Why this write is being made, in plain language. Stored with the write and queryable via list_agent_actions.',
+  }),
+};

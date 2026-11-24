@@ -1,0 +1,132 @@
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { Money } from 'pesa';
+import { AgentToolError, fieldError } from './errors';
+import { dateToISO, ledgerDateToISO, moneyToString } from './money';
+
+export const SALES_INVOICE = 'SalesInvoice';
+export const PAYMENT = 'Payment';
+
+export function companyCurrency(fyo: Fyo): string {
+  return (fyo.singles.SystemSettings?.currency as string) ?? 'INR';
+}
+
+/** Load a document by name or fail with NOT_FOUND naming the input field. */
+export async function loadDoc(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  field: string
+): Promise<Doc> {
+  const exists = await fyo.db.exists(schemaName, name);
+  if (!exists) {
+    throw fieldError(field, `${schemaName} "${name}" does not exist`, 'NOT_FOUND');
+  }
+
+  return fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
+}
+
+export async function loadRaw(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<Record<string, unknown> | null> {
+  if (!(await fyo.db.exists(schemaName, name))) {
+    return null;
+  }
+
+  return (await fyo.db.get(schemaName, name)) as Record<string, unknown>;
+}
+
+export function docStatus(doc: Doc | Record<string, unknown>): string {
+  if (doc.cancelled) return 'Cancelled';
+  if (!doc.submitted) return 'Draft';
+  const outstanding = doc.outstandingAmount as Money | undefined;
+  const grandTotal = (doc.baseGrandTotal ?? doc.grandTotal) as Money | undefined;
+  if (!outstanding || outstanding.isZero()) return 'Paid';
+  if (grandTotal && outstanding.eq(grandTotal)) return 'Unpaid';
+  return 'PartlyPaid';
+}
+
+export async function ledgerEntriesFor(
+  fyo: Fyo,
+  referenceType: string,
+  referenceName: string
+) {
+  const rows = await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'date', 'debit', 'credit', 'party', 'reverted'],
+    filters: { referenceType, referenceName },
+    orderBy: 'created',
+    order: 'asc',
+  });
+
+  return rows.map((r) => ({
+    account: r.account as string,
+    date: ledgerDateToISO(r.date),
+    debit: moneyToString(fyo.pesa(r.debit as string)),
+    credit: moneyToString(fyo.pesa(r.credit as string)),
+    party: (r.party as string) || null,
+    reverted: Boolean(r.reverted),
+  }));
+}
+
+export async function serializeInvoice(fyo: Fyo, doc: Doc) {
+  const items = ((doc.items as Doc[]) ?? []).map((row) => ({
+    item: row.item as string,
+    description: (row.description as string) ?? null,
+    quantity: row.quantity as number,
+    rate: moneyToString(row.rate),
+    amount: moneyToString(row.amount),
+    tax: (row.tax as string) || null,
+    account: row.account as string,
+  }));
+
+  const taxes = ((doc.taxes as Doc[]) ?? []).map((row) => ({
+    account: row.account as string,
+    rate: row.rate as number,
+    amount: moneyToString(row.amount),
+  }));
+
+  const submitted = Boolean(doc.submitted);
+  const ledgerEntries = submitted
+    ? await ledgerEntriesFor(fyo, doc.schemaName, doc.name as string)
+    : [];
+
+  return {
+    schemaName: doc.schemaName,
+    name: doc.name as string,
+    status: docStatus(doc),
+    submitted,
+    cancelled: Boolean(doc.cancelled),
+    party: doc.party as string,
+    date: dateToISO(doc.date),
+    receivableAccount: doc.account as string,
+    currency: (doc.currency as string) ?? companyCurrency(fyo),
+    items,
+    netTotal: moneyToString(doc.netTotal),
+    taxes,
+    grandTotal: moneyToString(doc.grandTotal),
+    outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
+    postedToLedger: ledgerEntries.length > 0,
+    ledgerEntries,
+  };
+}
+
+export function assertCompanyCurrency(
+  fyo: Fyo,
+  partyCurrency: unknown,
+  field: string
+) {
+  const company = companyCurrency(fyo);
+  if (partyCurrency && partyCurrency !== company) {
+    throw fieldError(
+      field,
+      `party currency ${String(partyCurrency)} differs from company currency ${company}; multi-currency documents are not supported by agent tools yet`,
+      'BUSINESS_RULE_VIOLATION'
+    );
+  }
+}
+
+export function conflict(message: string, details: Record<string, unknown>) {
+  return new AgentToolError('CONFLICT', message, details);
+}
