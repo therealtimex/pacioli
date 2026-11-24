@@ -38,7 +38,14 @@ yarn
 yarn test
 ```
 
-The command to start the headless server will be documented here once it lands on `master`.
+Start the headless server (Node 20 or later; tested on Node 24):
+
+```bash
+PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server
+curl -s http://127.0.0.1:7430/health
+```
+
+If `PACIOLI_DB` does not exist, a new company is created there; otherwise it is opened. The server only listens on `127.0.0.1`. See [`server/README.md`](server/README.md) for all settings.
 
 The legacy Electron app can still be started with `yarn dev`. Pacioli does not maintain it, and it may break as the server replaces it.
 
