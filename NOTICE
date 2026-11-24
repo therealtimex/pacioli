@@ -1,0 +1,25 @@
+Pacioli
+https://github.com/therealtimex/pacioli
+
+Pacioli is a fork of Frappe Books, an open-source accounting application.
+
+  Frappe Books
+  Copyright (C) Frappe Technologies Pvt. Ltd. and contributors
+  https://github.com/frappe/books
+  Forked from version 0.37.0 (commit 8a4ae666).
+
+Modifications for Pacioli
+  Copyright (C) 2026 RealTimeX and contributors
+
+Both Frappe Books and Pacioli are licensed under the GNU Affero General Public
+License, version 3 only (AGPL-3.0-only). The full licence text is in the
+LICENSE file. Pacioli keeps Frappe Books' copyright and attribution notices.
+New files may carry a Pacioli header, and existing notices are never removed.
+
+"Frappe" and "Frappe Books" are names of Frappe Technologies Pvt. Ltd.
+Pacioli is an independent project. Frappe Technologies does not endorse,
+maintain or support it.
+
+This software is provided WITHOUT ANY WARRANTY, without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+Affero General Public License for details.

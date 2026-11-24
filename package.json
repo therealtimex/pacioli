@@ -1,11 +1,17 @@
 {
-  "name": "frappe-books",
+  "name": "pacioli",
   "version": "0.37.0",
-  "description": "Simple book-keeping app for everyone",
+  "description": "Open-source, agent-first accounting for small and medium businesses. Forked from Frappe Books.",
   "author": {
     "name": "Frappe Technologies Pvt. Ltd.",
     "email": "hello@frappe.io"
   },
+  "contributors": [
+    {
+      "name": "RealTimeX",
+      "url": "https://realtimex.ai"
+    }
+  ],
   "scripts": {
     "dev": "node build/scripts/dev.mjs",
     "build": "node build/scripts/build.mjs",
@@ -91,9 +97,13 @@
     "singleQuote": true,
     "trailingComma": "es5"
   },
-  "homepage": "https://frappe.io/books",
+  "homepage": "https://github.com/therealtimex/pacioli#readme",
   "repository": {
-    "url": "https://github.com/frappe/books"
+    "type": "git",
+    "url": "https://github.com/therealtimex/pacioli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/therealtimex/pacioli/issues"
   },
   "license": "AGPL-3.0-only"
 }
