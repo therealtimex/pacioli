@@ -4,12 +4,10 @@ import { DateTime } from 'luxon';
 import { ModelNameEnum } from 'models/types';
 import { codeStateMap } from 'regional/in';
 import { ExportExtention } from 'reports/types';
-import { showDialog } from 'src/utils/interactive';
 import { invertMap } from 'utils';
 import { getCsvData, saveExportData } from '../commonExporter';
 import { BaseGSTR } from './BaseGSTR';
 import { TransferTypeEnum } from './types';
-import { getSavePath } from 'src/utils/ui';
 
 const GST = {
   'GST-0': 0,
@@ -141,6 +139,8 @@ async function exportReport(extention: ExportExtention, report: BaseGSTR) {
     return;
   }
 
+  // UI-only: loaded lazily so reports/ can run headless (no Vue/router).
+  const { getSavePath } = await import('src/utils/ui');
   const { filePath, canceled } = await getSavePath(
     report.reportName,
     extention
@@ -175,6 +175,7 @@ async function getCanExport(report: BaseGSTR) {
     return true;
   }
 
+  const { showDialog } = await import('src/utils/interactive');
   await showDialog({
     title: report.fyo.t`Cannot Export`,
     detail: report.fyo.t`Please set GSTIN in General Settings.`,

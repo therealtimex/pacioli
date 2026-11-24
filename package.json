@@ -15,9 +15,14 @@
   "scripts": {
     "dev": "node build/scripts/dev.mjs",
     "build": "node build/scripts/build.mjs",
+    "server": "node server/start.js",
+    "server:typecheck": "tsc --noEmit -p server/tsconfig.json",
+    "server:smoke": "scripts/test.sh server/tests/testServerSmoke.spec.ts",
+    "server:trace": "node server/start.js server/tools/importTrace.ts",
+    "server:trace:static": "node server/tools/staticTrace.mjs",
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "rebuild:node": "npm rebuild better-sqlite3",
     "release": "scripts/publish-mac-arm.sh",
-    "postinstall": "electron-rebuild",
-    "postuninstall": "electron-rebuild",
     "script:translate": "scripts/runner.sh scripts/generateTranslations.ts",
     "script:profile": "scripts/profile.sh",
     "test": "scripts/test.sh",
@@ -29,7 +34,7 @@
     "@codemirror/autocomplete": "^6.4.2",
     "@codemirror/lang-vue": "^0.1.1",
     "@popperjs/core": "^2.10.2",
-    "better-sqlite3": "^9.2.2",
+    "better-sqlite3": "^12.11.1",
     "bree": "^9.2.4",
     "codemirror": "^6.0.1",
     "core-js": "^3.19.0",
@@ -105,5 +110,8 @@
   "bugs": {
     "url": "https://github.com/therealtimex/pacioli/issues"
   },
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=20"
+  }
 }

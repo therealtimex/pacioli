@@ -28,3 +28,6 @@ yarn-error.log*
 #Electron-builder output
 /dist_electron
 log_creds.txt
+
+# Pacioli headless server default data dir
+/.pacioli/

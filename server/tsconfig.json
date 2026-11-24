@@ -1,0 +1,20 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "module": "commonjs",
+    "noEmit": true,
+    "types": [
+      "node"
+    ]
+  },
+  "files": [
+    "index.ts",
+    "tests/testServerSmoke.spec.ts",
+    "tools/importTrace.ts",
+    "../src/shims-tsx.d.ts",
+    "../src/shims-vue.d.ts",
+    "../src/shims-vue-custom.d.ts"
+  ],
+  "include": []
+}

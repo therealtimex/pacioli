@@ -24,7 +24,8 @@
       "reports/*": ["reports/*"],
       "models/*": ["models/*"],
       "utils/*": ["utils/*"],
-      "dummy/*": ["dummy/*"]
+      "dummy/*": ["dummy/*"],
+      "server/*": ["server/*"]
     },
     "lib": ["esnext", "dom", "dom.iterable", "scripthost"]
   },
@@ -49,7 +50,8 @@
     "utils/**/*.ts",
     "tests/**/*.ts",
     "dummy/**/*.ts",
-    "jobs/**/*.ts"
+    "jobs/**/*.ts",
+    "server/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

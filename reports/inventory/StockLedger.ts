@@ -10,7 +10,7 @@ import getCommonExportActions from 'reports/commonExporter';
 import { Report } from 'reports/Report';
 import { ColumnField, ReportCell, ReportData, ReportRow } from 'reports/types';
 import { Field, RawValue } from 'schemas/types';
-import { isNumeric } from 'src/utils';
+import { isNumeric } from 'utils/index';
 import { getRawStockLedgerEntries, getStockLedgerEntries } from './helpers';
 import { ComputedStockLedgerEntry, ReferenceType } from './types';
 
