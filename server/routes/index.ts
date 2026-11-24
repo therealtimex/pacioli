@@ -5,8 +5,10 @@
  * under server/routes/ and add one line below.
  */
 import type { Router } from '../http';
+import * as agentTools from './agentTools';
 import * as health from './health';
 
 export function registerRoutes(router: Router) {
   health.register(router);
+  agentTools.register(router);
 }

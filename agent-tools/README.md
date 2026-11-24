@@ -4,7 +4,13 @@ A small JSON-over-HTTP tool API through which an AI agent does the books.
 Every tool runs inside the server process against the company database
 through `fyo` and `models`: no raw SQL writes, no direct ledger inserts.
 
-The shape follows Signals' `/api/agent-tools`.
+The shape follows Signals' `/api/agent-tools`. The routes are mounted in the
+headless server by `server/routes/agentTools.ts`:
+
+```sh
+PACIOLI_DB=./.pacioli/pacioli.books.db yarn server     # 127.0.0.1:7430
+curl -s http://127.0.0.1:7430/api/agent-tools
+```
 
 ## Transport
 
@@ -14,7 +20,7 @@ The shape follows Signals' `/api/agent-tools`.
 | `POST /api/agent-tools/<tool>` | Call a tool; the JSON body is the tool input |
 | `POST /api/agent-tools/invoke` | Same, with `{ "tool": "<name>", "input": { ... } }` |
 
-Send `content-type: application/json`. Requests are accepted only with a
+Send `content-type: application/json` (the server refuses other bodies with 415, and malformed JSON with 400, in the server's `{ error: { code, message } }` shape). Requests are accepted only with a
 loopback `Host` (`127.0.0.1`, `localhost`, `[::1]`) unless
 `PACIOLI_AGENT_TOOL_TOKEN` is set, in which case `Authorization: Bearer <token>`
 is also accepted.
@@ -98,7 +104,7 @@ decimal strings with `pesa` (the report itself sums in floats for display).
 ## Scenario driver (WP3)
 
 ```sh
-node agent-tools/scenario.mjs --base-url http://127.0.0.1:7430 --month 2026-10 [--seed 42] [--out summary.json]
+yarn agent:scenario --month 2026-10 [--base-url http://127.0.0.1:7430] [--seed 42] [--out summary.json]
 ```
 
 Uses only the HTTP tools and `dummy/parties.json` / `dummy/items.json`:

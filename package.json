@@ -10,6 +10,7 @@
     "dev": "node build/scripts/dev.mjs",
     "build": "node build/scripts/build.mjs",
     "server": "node server/start.js",
+    "agent:scenario": "node agent-tools/scenario.mjs",
     "server:typecheck": "tsc --noEmit -p server/tsconfig.json",
     "server:smoke": "scripts/test.sh server/tests/testServerSmoke.spec.ts",
     "server:trace": "node server/start.js server/tools/importTrace.ts",
