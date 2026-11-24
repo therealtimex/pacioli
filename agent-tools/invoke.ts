@@ -1,0 +1,112 @@
+import { Fyo } from 'fyo';
+import { AgentToolError, FieldIssue, toAgentToolError, validationError } from './errors';
+import { AGENT_TOOLS } from './registry';
+import { AgentCallStore, hashRequest } from './store';
+import { ToolContext } from './types';
+
+export interface InvokeResult {
+  tool: string;
+  result: unknown;
+  idempotency?: {
+    key: string;
+    replayed: boolean;
+    resumed: boolean;
+    completedAt?: string | null;
+  };
+}
+
+/**
+ * All tool executions run one at a time. fyo documents are read-modify-write
+ * (e.g. an invoice's outstanding amount), so two interleaved writes could
+ * both pass validation against the same stale value; reads are queued too so
+ * they never observe a half-applied write.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serialized<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+const stores = new WeakMap<Fyo, AgentCallStore>();
+function contextFor(fyo: Fyo): ToolContext {
+  let store = stores.get(fyo);
+  if (!store) {
+    store = new AgentCallStore(fyo);
+    stores.set(fyo, store);
+  }
+  return { fyo, store };
+}
+
+export async function invokeAgentTool(
+  fyo: Fyo,
+  toolName: string,
+  rawInput: unknown
+): Promise<InvokeResult> {
+  const tool = AGENT_TOOLS[toolName];
+  if (!tool) {
+    throw new AgentToolError('TOOL_NOT_FOUND', `Unknown tool "${toolName}"`, {
+      available: Object.keys(AGENT_TOOLS),
+    });
+  }
+
+  const issues: FieldIssue[] = [];
+  const input = tool.input.parse(rawInput ?? {}, '', issues) as
+    | Record<string, unknown>
+    | undefined;
+  if (!input || issues.length) {
+    throw validationError(issues);
+  }
+
+  const ctx = contextFor(fyo);
+  return serialized(async () => {
+    if (tool.kind === 'read') {
+      try {
+        return { tool: tool.name, result: await tool.run(ctx, input) };
+      } catch (err) {
+        throw toAgentToolError(err);
+      }
+    }
+
+    const key = input.idempotencyKey as string;
+    const begun = await ctx.store.begin({
+      key,
+      tool: tool.name,
+      agentId: input.agentId as string,
+      reason: input.reason as string,
+      requestHash: hashRequest(tool.name, input),
+      request: input,
+    });
+
+    if (begun.kind === 'replay') {
+      return {
+        tool: tool.name,
+        result: begun.record.response,
+        idempotency: {
+          key,
+          replayed: true,
+          resumed: false,
+          completedAt: begun.record.completedAt,
+        },
+      };
+    }
+
+    try {
+      const outcome = await tool.run(ctx, input, begun.handle);
+      await ctx.store.complete(key, outcome.result, outcome.reference);
+      return {
+        tool: tool.name,
+        result: outcome.result,
+        idempotency: { key, replayed: false, resumed: begun.resumed },
+      };
+    } catch (err) {
+      const agentError = toAgentToolError(err);
+      try {
+        await ctx.store.fail(key, agentError);
+      } catch {
+        // keep the original error; the row stays pending and is resumable
+      }
+      throw agentError;
+    }
+  });
+}
