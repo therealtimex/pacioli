@@ -1,10 +1,12 @@
 #! /usr/bin/env zsh
 
-# basically uses electron's node to prevent
-# mismatch in NODE_MODULE_VERSION when running
-# better-sqlite3
+# Runs a TypeScript entry point under plain Node with ts-node and the
+# tsconfig path aliases.
+#
+# Pacioli: this used to run under Electron's Node (ELECTRON_RUN_AS_NODE)
+# so that better-sqlite3's native module matched Electron's ABI. The
+# headless core now targets plain Node (>= 20) and better-sqlite3 is
+# built for the installed Node; see team/core-dev/notes.md.
 
 export TS_NODE_COMPILER_OPTIONS='{"module":"commonjs"}'
-export ELECTRON_RUN_AS_NODE=true
-alias electron_node="./node_modules/.bin/electron --require ts-node/register --require tsconfig-paths/register"
-electron_node $@
+node --require ts-node/register --require tsconfig-paths/register $@

@@ -1,5 +1,6 @@
 import type { Fyo } from 'fyo';
 import { Money } from 'pesa';
+import { Field, FieldType, FieldTypeEnum, NumberField } from 'schemas/types';
 
 /**
  * And so should not contain and platforma specific imports.
@@ -259,3 +260,23 @@ export function removeAtIndex<T>(array: T[], index: number): T[] {
  * Asserts that `value` is of type T. Use with care.
  */
 export const assertIsType = <T>(value: unknown): value is T => true;
+
+export function isNumeric(
+  fieldtype: FieldType
+): fieldtype is NumberField['fieldtype'];
+export function isNumeric(fieldtype: Field): fieldtype is NumberField;
+export function isNumeric(
+  fieldtype: Field | FieldType
+): fieldtype is NumberField | NumberField['fieldtype'] {
+  if (typeof fieldtype !== 'string') {
+    fieldtype = fieldtype?.fieldtype;
+  }
+
+  const numericTypes: FieldType[] = [
+    FieldTypeEnum.Int,
+    FieldTypeEnum.Float,
+    FieldTypeEnum.Currency,
+  ];
+
+  return numericTypes.includes(fieldtype);
+}

@@ -8,7 +8,7 @@ import { codeStateMap } from 'regional/in';
 import { Report } from 'reports/Report';
 import { ColumnField, ReportData, ReportRow } from 'reports/types';
 import { Field, OptionField } from 'schemas/types';
-import { isNumeric } from 'src/utils';
+import { isNumeric } from 'utils/index';
 import getGSTRExportActions from './gstExporter';
 import { GSTRRow, GSTRType, TransferType, TransferTypeEnum } from './types';
 

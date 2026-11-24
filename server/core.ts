@@ -1,0 +1,354 @@
+/* eslint-disable no-console */
+/**
+ * Pacioli headless core: owns the single in-process `fyo` instance.
+ *
+ * The accounting framework (fyo), models, backend, schemas and reports run in
+ * this Node process against one SQLite `.books.db` file. Database access goes
+ * through the existing `DatabaseDemux` seam: instead of the Electron IPC demux
+ * (fyo/demux/db.ts) we hand fyo `backend/database/manager.ts` directly, the same
+ * way the test suite does. No business rules live here; creation and opening
+ * follow the Electron app's sequence (src/App.vue -> setupInstance /
+ * initializeInstance).
+ *
+ * Stable API for other server modules:
+ *   - initCore(options)  start once at boot
+ *   - getFyo()           the initialised Fyo instance (throws if not ready)
+ *   - getCoreInfo()      dbPath, company, country, currency, versions
+ *   - closeCore()        close the database
+ */
+import { DatabaseManager } from 'backend/database/manager';
+import fs from 'fs';
+import { Fyo } from 'fyo';
+import { DocValueMap } from 'fyo/core/types';
+import { ModelNameEnum } from 'models/types';
+import { SetupWizard } from 'models/baseModels/SetupWizard/SetupWizard';
+import { cloneDeep } from 'lodash';
+import path from 'path';
+import SetupWizardSchema from 'schemas/app/SetupWizard.json';
+import { Schema } from 'schemas/types';
+import setupInstance from 'src/setup/setupInstance';
+import { SetupWizardOptions } from 'src/setup/types';
+import { initializeInstance } from 'src/utils/initialization';
+import { AuthDemuxBase } from 'utils/auth/types';
+import { CUSTOM_EVENTS } from 'utils/messages';
+import { Creds } from 'utils/types';
+import packageJson from '../package.json';
+
+/** Options for a company created on first start. All optional. */
+export type NewCompanyOptions = Partial<Omit<SetupWizardOptions, 'logo'>>;
+
+export interface CoreOptions {
+  /** Absolute path to a `.books.db` file, or `:memory:`. */
+  dbPath: string;
+  /** Used only when the database file does not exist yet. */
+  newCompany?: NewCompanyOptions;
+}
+
+export interface CoreInfo {
+  dbPath: string;
+  created: boolean;
+  companyName: string;
+  countryCode: string;
+  currency: string;
+  appVersion: string;
+  dbVersion: string;
+}
+
+export const NEW_COMPANY_DEFAULTS = {
+  companyName: 'My Company',
+  country: 'United States',
+  fullname: 'Pacioli',
+  email: 'books@example.com',
+  bankName: 'Bank',
+} as const;
+
+/**
+ * Credentials demux for the headless server. Returns empty creds, which
+ * keeps telemetry and error reporting off (TelemetryManager only sends when
+ * it has a URL and token).
+ */
+export class ServerAuthDemux extends AuthDemuxBase {
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async getCreds(): Promise<Creds> {
+    return { errorLogUrl: '', tokenString: '', telemetryUrl: '' };
+  }
+}
+
+let fyoInstance: Fyo | undefined;
+let coreInfo: CoreInfo | undefined;
+let initPromise: Promise<CoreInfo> | undefined;
+let mainProcessErrorListener = false;
+
+/**
+ * The backend reports non-fatal errors (e.g. a failed patch) with
+ * process.emit(CUSTOM_EVENTS.MAIN_PROCESS_ERROR); Electron forwards them to
+ * the UI (main/registerProcessListeners.ts). Headless, we log them.
+ */
+function listenForMainProcessErrors() {
+  if (mainProcessErrorListener) {
+    return;
+  }
+
+  mainProcessErrorListener = true;
+  (process.on as (e: string, l: (...a: unknown[]) => void) => void)(
+    CUSTOM_EVENTS.MAIN_PROCESS_ERROR,
+    (error, more) => {
+      console.error('[pacioli] backend error', error, more ?? '');
+    }
+  );
+}
+
+export function createServerFyo(): Fyo {
+  const fyo = new Fyo({
+    DatabaseDemux: DatabaseManager,
+    AuthDemux: ServerAuthDemux,
+    isElectron: false,
+    isTest: false,
+  });
+
+  fyo.store.appVersion = packageJson.version;
+  fyo.store.platform = process.platform;
+  fyo.store.language = 'English';
+  return fyo;
+}
+
+export function initCore(options: CoreOptions): Promise<CoreInfo> {
+  if (initPromise) {
+    return initPromise;
+  }
+
+  initPromise = initCoreInner(options).catch((error) => {
+    initPromise = undefined;
+    fyoInstance = undefined;
+    coreInfo = undefined;
+    throw error;
+  });
+
+  return initPromise;
+}
+
+async function initCoreInner(options: CoreOptions): Promise<CoreInfo> {
+  listenForMainProcessErrors();
+  const { dbPath } = options;
+  const fyo = createServerFyo();
+  const isNew = dbPath === ':memory:' || !fs.existsSync(dbPath);
+
+  if (isNew) {
+    await createCompany(fyo, dbPath, options.newCompany ?? {});
+  } else {
+    await openCompany(fyo, dbPath);
+  }
+
+  fyoInstance = fyo;
+  coreInfo = await readCoreInfo(fyo, dbPath, isNew);
+  return coreInfo;
+}
+
+/** The initialised in-process Fyo. Throws if `initCore` has not finished. */
+export function getFyo(): Fyo {
+  if (!fyoInstance) {
+    throw new Error('Pacioli core is not initialised; call initCore() first');
+  }
+
+  return fyoInstance;
+}
+
+export function getCoreInfo(): CoreInfo {
+  if (!coreInfo) {
+    throw new Error('Pacioli core is not initialised; call initCore() first');
+  }
+
+  return coreInfo;
+}
+
+export function isCoreReady(): boolean {
+  return !!fyoInstance;
+}
+
+export async function closeCore(): Promise<void> {
+  const fyo = fyoInstance;
+  fyoInstance = undefined;
+  coreInfo = undefined;
+  initPromise = undefined;
+  if (fyo?.db.isConnected) {
+    await fyo.close();
+  }
+}
+
+/**
+ * New company: same as the Electron setup wizard's "complete" step
+ * (src/App.vue setupComplete -> setupInstance). Defaults for currency,
+ * chart of accounts and fiscal year come from the SetupWizard model's own
+ * formulas, as in the UI.
+ */
+async function createCompany(
+  fyo: Fyo,
+  dbPath: string,
+  newCompany: NewCompanyOptions
+) {
+  const options = await resolveSetupWizardOptions(fyo, newCompany);
+  if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
+
+  try {
+    await setupInstance(dbPath, options, fyo);
+  } catch (error) {
+    await moveAsideFailedDb(fyo, dbPath);
+    throw error;
+  }
+}
+
+/**
+ * Existing company: same as the Electron app opening a file
+ * (src/App.vue showSetupWizardOrDesk). Connecting runs pending patches and
+ * schema migration (backend/database/manager.ts), then the instance is
+ * initialised.
+ */
+async function openCompany(fyo: Fyo, dbPath: string) {
+  const countryCode = await fyo.db.connectToDatabase(dbPath);
+  const setupComplete = await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'setupComplete'
+  );
+
+  if (!setupComplete) {
+    await fyo.close();
+    throw new Error(
+      `${dbPath} exists but its company setup is not complete. ` +
+        'Point PACIOLI_DB at a new path to create a company, or open this file in the desktop app.'
+    );
+  }
+
+  await initializeInstance(dbPath, false, countryCode, fyo);
+}
+
+export async function resolveSetupWizardOptions(
+  fyo: Fyo,
+  input: NewCompanyOptions
+): Promise<SetupWizardOptions> {
+  // Same as src/pages/SetupWizard/SetupWizard.vue: load the schema map (no
+  // database yet) so the model's formulas can resolve fields, then build the
+  // doc as src/utils/misc.ts getSetupWizardDoc does, against our fyo.
+  await fyo.db.init();
+  const doc = fyo.doc.getNewDoc(
+    ModelNameEnum.SetupWizard,
+    {},
+    false,
+    cloneDeep(SetupWizardSchema) as Schema,
+    SetupWizard
+  ) as SetupWizard;
+
+  const country = input.country ?? NEW_COMPANY_DEFAULTS.country;
+  await doc.set('country', country);
+
+  const values: DocValueMap = {
+    companyName: input.companyName ?? NEW_COMPANY_DEFAULTS.companyName,
+    fullname: input.fullname ?? NEW_COMPANY_DEFAULTS.fullname,
+    email: input.email ?? NEW_COMPANY_DEFAULTS.email,
+    bankName: input.bankName ?? NEW_COMPANY_DEFAULTS.bankName,
+  };
+
+  if (input.currency) values.currency = input.currency;
+  if (input.chartOfAccounts) values.chartOfAccounts = input.chartOfAccounts;
+  if (input.fiscalYearStart)
+    values.fiscalYearStart = parseIsoDate(input.fiscalYearStart);
+  if (input.fiscalYearEnd)
+    values.fiscalYearEnd = parseIsoDate(input.fiscalYearEnd);
+
+  await doc.set(values);
+
+  // Some countries have no fiscal year in fixtures/countryInfo.json; the UI
+  // then asks the user. Headless we fall back to the calendar year.
+  if (!doc.fiscalYearStart && !doc.fiscalYearEnd) {
+    const year = new Date().getFullYear();
+    await doc.set('fiscalYearStart', parseIsoDate(`${year}-01-01`));
+  }
+
+  if (!doc.fiscalYearEnd && doc.fiscalYearStart) {
+    // Triggers the model's formula: start + 1 year - 1 day.
+    await doc.set('fiscalYearEnd', null);
+  }
+
+  const dict = doc.getValidDict() as Record<string, unknown>;
+  const missing = [
+    'companyName',
+    'country',
+    'fullname',
+    'email',
+    'bankName',
+    'currency',
+    'fiscalYearStart',
+    'fiscalYearEnd',
+    'chartOfAccounts',
+  ].filter((key) => dict[key] === undefined || dict[key] === null);
+
+  if (missing.length) {
+    throw new Error(
+      `Cannot create company: missing ${missing.join(', ')} ` +
+        `(country "${country}"). Set the matching PACIOLI_* variables.`
+    );
+  }
+
+  return { logo: null, ...dict } as unknown as SetupWizardOptions;
+}
+
+function parseIsoDate(value: string): Date {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    throw new Error(`Expected a date as YYYY-MM-DD, got "${value}"`);
+  }
+
+  // Local midnight, as the date picker in the setup wizard produces.
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+async function moveAsideFailedDb(fyo: Fyo, dbPath: string) {
+  try {
+    if (fyo.db.isConnected) {
+      await fyo.close();
+    }
+  } catch {
+    // ignore: we are already handling a failure
+  }
+
+  if (dbPath === ':memory:' || !fs.existsSync(dbPath)) {
+    return;
+  }
+
+  const failedPath = `${dbPath}.failed-${Date.now()}`;
+  fs.renameSync(dbPath, failedPath);
+}
+
+async function readCoreInfo(
+  fyo: Fyo,
+  dbPath: string,
+  created: boolean
+): Promise<CoreInfo> {
+  const companyName = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'companyName'
+  )) as string;
+  const countryCode = (await fyo.getValue(
+    ModelNameEnum.SystemSettings,
+    'countryCode'
+  )) as string;
+  const currency = (await fyo.getValue(
+    ModelNameEnum.SystemSettings,
+    'currency'
+  )) as string;
+  const dbVersion = (await fyo.getValue(
+    ModelNameEnum.SystemSettings,
+    'version'
+  )) as string;
+
+  return {
+    dbPath,
+    created,
+    companyName,
+    countryCode,
+    currency,
+    appVersion: fyo.store.appVersion,
+    dbVersion,
+  };
+}
