@@ -5,7 +5,7 @@
  * -> invariants again. Run from the repository root (needs server/ and
  * agent-tools/scenario.mjs, i.e. spike/agent-api or master after the merge).
  *
- *   node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"] [--port 7439] [--keep]
+ *   node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"] [--port 17439] [--keep]
  *
  * Starts its own server on a new temp `.books.db`, stops it (by PID) at the
  * end. --keep leaves the temp directory for inspection. Exit 0 = all passed.
@@ -24,7 +24,7 @@ const opt = (name, dflt) => {
 };
 const month = opt('month', '2026-10');
 const country = opt('country', 'United States');
-const port = opt('port', '7439');
+const port = opt('port', '17439');
 const keep = args.includes('--keep');
 const root = process.cwd();
 

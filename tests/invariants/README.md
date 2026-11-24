@@ -29,7 +29,7 @@ Everything in one command, from the repository root of a branch that has
 `server/` and `agent-tools/scenario.mjs`:
 
 ```sh
-node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India] [--port 7439] [--keep]
+node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India] [--port 17439] [--keep]
 ```
 
 This starts a server on a new temp company, runs the scenario, runs all checks
