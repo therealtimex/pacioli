@@ -51,7 +51,8 @@
     "tests/**/*.ts",
     "dummy/**/*.ts",
     "jobs/**/*.ts",
-    "server/**/*.ts"
+    "server/**/*.ts",
+    "agent-tools/**/*.ts"
   ],
   "exclude": ["node_modules"]
 }

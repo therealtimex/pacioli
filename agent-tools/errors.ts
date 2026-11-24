@@ -1,0 +1,148 @@
+/**
+ * Pacioli agent tools: error contract.
+ *
+ * Every failure an agent sees carries a stable `code`, a human/LLM readable
+ * `message` and, where it applies, `details.field` (or `details.issues[]`)
+ * naming the offending input path, e.g. `items[2].rate`.
+ */
+import {
+  BaseError,
+  ConflictError,
+  DuplicateEntryError,
+  LinkValidationError,
+  MandatoryError,
+  NotFoundError,
+  ValidationError,
+  ValueError,
+} from 'fyo/utils/errors';
+
+export type AgentToolErrorCode =
+  | 'BAD_REQUEST'
+  | 'VALIDATION_ERROR'
+  | 'TOOL_NOT_FOUND'
+  | 'NOT_FOUND'
+  | 'METHOD_NOT_ALLOWED'
+  | 'FORBIDDEN'
+  | 'UNAUTHORIZED'
+  | 'PAYLOAD_TOO_LARGE'
+  | 'CONFLICT'
+  | 'IDEMPOTENCY_KEY_REUSED'
+  | 'IDEMPOTENCY_IN_PROGRESS'
+  | 'IDEMPOTENCY_INCOMPLETE'
+  | 'BUSINESS_RULE_VIOLATION'
+  | 'SERVICE_UNAVAILABLE'
+  | 'EXECUTION_ERROR';
+
+export interface FieldIssue {
+  field: string;
+  message: string;
+}
+
+export class AgentToolError extends Error {
+  constructor(
+    public readonly code: AgentToolErrorCode,
+    message: string,
+    public readonly details?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = 'AgentToolError';
+  }
+
+  toJSON() {
+    return { code: this.code, error: this.message, details: this.details };
+  }
+}
+
+export function fieldError(
+  field: string,
+  message: string,
+  code: AgentToolErrorCode = 'VALIDATION_ERROR',
+  extra: Record<string, unknown> = {}
+) {
+  return new AgentToolError(code, `${field}: ${message}`, {
+    field,
+    issues: [{ field, message }],
+    ...extra,
+  });
+}
+
+export function validationError(issues: FieldIssue[]) {
+  const message = issues.map((i) => `${i.field}: ${i.message}`).join('; ');
+  return new AgentToolError('VALIDATION_ERROR', message, {
+    field: issues[0]?.field,
+    issues,
+  });
+}
+
+export function httpStatusFor(code: AgentToolErrorCode): number {
+  switch (code) {
+    case 'BAD_REQUEST':
+    case 'VALIDATION_ERROR':
+      return 400;
+    case 'UNAUTHORIZED':
+      return 401;
+    case 'FORBIDDEN':
+      return 403;
+    case 'TOOL_NOT_FOUND':
+    case 'NOT_FOUND':
+      return 404;
+    case 'METHOD_NOT_ALLOWED':
+      return 405;
+    case 'CONFLICT':
+    case 'IDEMPOTENCY_KEY_REUSED':
+    case 'IDEMPOTENCY_IN_PROGRESS':
+    case 'IDEMPOTENCY_INCOMPLETE':
+      return 409;
+    case 'PAYLOAD_TOO_LARGE':
+      return 413;
+    case 'BUSINESS_RULE_VIOLATION':
+      return 422;
+    case 'SERVICE_UNAVAILABLE':
+      return 503;
+    default:
+      return 500;
+  }
+}
+
+/**
+ * Translate errors thrown by fyo/models into the agent error contract. The
+ * core's own message is kept verbatim: it is the business rule that refused
+ * the operation.
+ */
+export function toAgentToolError(err: unknown): AgentToolError {
+  if (err instanceof AgentToolError) {
+    return err;
+  }
+
+  const message = cleanMessage(
+    err instanceof Error ? err.message : String(err)
+  );
+  const core = { coreError: (err as Error)?.name ?? typeof err };
+
+  if (err instanceof NotFoundError) {
+    return new AgentToolError('NOT_FOUND', message, core);
+  }
+
+  if (err instanceof DuplicateEntryError || err instanceof ConflictError) {
+    return new AgentToolError('CONFLICT', message, core);
+  }
+
+  if (
+    err instanceof ValidationError ||
+    err instanceof MandatoryError ||
+    err instanceof LinkValidationError ||
+    err instanceof ValueError
+  ) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, core);
+  }
+
+  if (err instanceof BaseError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, core);
+  }
+
+  return new AgentToolError('EXECUTION_ERROR', message, core);
+}
+
+function cleanMessage(message: string) {
+  return message.replace(/\s+/g, ' ').trim();
+}

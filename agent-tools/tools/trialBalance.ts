@@ -1,0 +1,188 @@
+/**
+ * get_trial_balance — built on reports/TrialBalance.
+ *
+ * The report supplies the ledger query (its filters, e.g. reverted = false),
+ * the account map and the opening / period / after date buckets. The report
+ * itself sums in JS floats for display; this tool re-sums the *same entries*
+ * from their stored decimal strings with pesa so totals are exact.
+ */
+import { Money } from 'pesa';
+import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
+import { fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
+import { addDays, moneyToString } from '../money';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+
+const input = s.object({
+  fromDate: s.date('First day of the period (inclusive).'),
+  toDate: s.date('Last day of the period (inclusive).'),
+  includeZeroAccounts: s.optional(
+    s.boolean('Also list leaf accounts with no balance and no movement (default false).')
+  ),
+});
+
+type Bucket = 'opening' | 'period' | 'after';
+
+interface Row {
+  account: string;
+  rootType: string;
+  parentAccount: string | null;
+  openingDebit: Money;
+  openingCredit: Money;
+  debit: Money;
+  credit: Money;
+  closingDebit: Money;
+  closingCredit: Money;
+}
+
+export const getTrialBalance: ReadTool = {
+  name: 'get_trial_balance',
+  kind: 'read',
+  description:
+    'Trial balance for a date range (both ends inclusive) from the ledger: per leaf account the net opening balance, period debits and credits, and net closing balance, plus column totals and whether debits equal credits. Amounts are exact decimal strings.',
+  input,
+  async run(ctx, args: InferShape<typeof input.shape>) {
+    const { fyo } = ctx;
+    if (args.toDate < args.fromDate) {
+      throw fieldError('toDate', `must be on or after fromDate (${args.fromDate})`);
+    }
+
+    const report = new TrialBalance(fyo);
+    report.fromDate = args.fromDate;
+    // The report's period range is [fromDate, toDate); make toDate inclusive.
+    report.toDate = addDays(args.toDate, 1);
+    await report._setDateRanges();
+    await report._setRawData();
+    const accountMap = await report._setAndReturnAccountMap(true);
+    const ranges = report._dateRanges!;
+
+    const filters = await report._getQueryFilters();
+    const exact = await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['name', 'debit', 'credit'],
+      filters,
+    });
+    const amounts = new Map<number, { debit: Money; credit: Money }>();
+    for (const e of exact) {
+      amounts.set(Number(e.name), {
+        debit: fyo.pesa(e.debit as string).abs(),
+        credit: fyo.pesa(e.credit as string).abs(),
+      });
+    }
+
+    const zero = () => fyo.pesa(0);
+    const sums = new Map<string, Record<Bucket, { debit: Money; credit: Money }>>();
+    for (const entry of report._rawData) {
+      const range = report._getRangeMapKey(entry);
+      const bucket: Bucket =
+        range === ranges[0] ? 'opening' : range === ranges[1] ? 'period' : 'after';
+      const exactAmounts = amounts.get(Number(entry.name));
+      if (!exactAmounts) {
+        throw new Error(`ledger entry ${String(entry.name)} vanished during trial balance`);
+      }
+
+      const account = entry.account as string;
+      if (!sums.has(account)) {
+        sums.set(account, {
+          opening: { debit: zero(), credit: zero() },
+          period: { debit: zero(), credit: zero() },
+          after: { debit: zero(), credit: zero() },
+        });
+      }
+
+      const b = sums.get(account)![bucket];
+      b.debit = b.debit.add(exactAmounts.debit);
+      b.credit = b.credit.add(exactAmounts.credit);
+    }
+
+    const rows: Row[] = [];
+    const accountNames = args.includeZeroAccounts
+      ? Object.values(accountMap).filter((a) => !a.isGroup).map((a) => a.name)
+      : [...sums.keys()];
+
+    for (const account of accountNames) {
+      const info = accountMap[account];
+      const sum = sums.get(account);
+      const openingNet = sum ? sum.opening.debit.sub(sum.opening.credit) : zero();
+      const debit = sum?.period.debit ?? zero();
+      const credit = sum?.period.credit ?? zero();
+      const closingNet = openingNet.add(debit).sub(credit);
+      if (
+        !args.includeZeroAccounts &&
+        openingNet.isZero() &&
+        debit.isZero() &&
+        credit.isZero()
+      ) {
+        continue; // only activity after toDate: not part of this period
+      }
+
+      rows.push({
+        account,
+        rootType: info?.rootType ?? 'Unknown',
+        parentAccount: info?.parentAccount ?? null,
+        openingDebit: openingNet.isPositive() ? openingNet : zero(),
+        openingCredit: openingNet.isNegative() ? openingNet.neg() : zero(),
+        debit,
+        credit,
+        closingDebit: closingNet.isPositive() ? closingNet : zero(),
+        closingCredit: closingNet.isNegative() ? closingNet.neg() : zero(),
+      });
+    }
+
+    const rootOrder = report.rootTypes as string[];
+    rows.sort((a, b) => {
+      const r = rootOrder.indexOf(a.rootType) - rootOrder.indexOf(b.rootType);
+      return r !== 0 ? r : a.account.localeCompare(b.account);
+    });
+
+    const columns = [
+      'openingDebit',
+      'openingCredit',
+      'debit',
+      'credit',
+      'closingDebit',
+      'closingCredit',
+    ] as const;
+
+    const total = (subset: Row[]) =>
+      Object.fromEntries(
+        columns.map((c) => [c, subset.reduce((acc, r) => acc.add(r[c]), zero())])
+      ) as Record<(typeof columns)[number], Money>;
+
+    const toStrings = (t: Record<string, Money>) =>
+      Object.fromEntries(Object.entries(t).map(([k, v]) => [k, moneyToString(v)]));
+
+    const totals = total(rows);
+    const rootTypeTotals = Object.fromEntries(
+      rootOrder
+        .filter((rt) => rows.some((r) => r.rootType === rt))
+        .map((rt) => [rt, toStrings(total(rows.filter((r) => r.rootType === rt)))])
+    );
+
+    return {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      currency: companyCurrency(fyo),
+      source: 'reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums',
+      accounts: rows.map((r) => ({
+        account: r.account,
+        rootType: r.rootType,
+        parentAccount: r.parentAccount,
+        ...toStrings({
+          openingDebit: r.openingDebit,
+          openingCredit: r.openingCredit,
+          debit: r.debit,
+          credit: r.credit,
+          closingDebit: r.closingDebit,
+          closingCredit: r.closingCredit,
+        }),
+      })),
+      rootTypeTotals,
+      totals: toStrings(totals),
+      balanced:
+        totals.debit.eq(totals.credit) &&
+        totals.openingDebit.eq(totals.openingCredit) &&
+        totals.closingDebit.eq(totals.closingCredit),
+    };
+  },
+};

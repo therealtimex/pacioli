@@ -1,0 +1,206 @@
+/**
+ * HTTP surface for the agent tools, framework-free (node:http), so it mounts
+ * in any server:
+ *
+ *   const handle = createAgentToolsHandler({ getFyo });
+ *   http.createServer(async (req, res) => {
+ *     if (await handle(req, res)) return;
+ *     ...other routes...
+ *   });
+ *
+ * Routes (shape follows Signals' /api/agent-tools):
+ *   GET  /api/agent-tools          manifest: tools, JSON Schemas, conventions
+ *   POST /api/agent-tools/<tool>   body = tool input
+ *   POST /api/agent-tools/invoke   body = { tool, input }
+ *
+ * Access: loopback Host only, unless PACIOLI_AGENT_TOOL_TOKEN is set, in which
+ * case a matching `Authorization: Bearer <token>` is also accepted.
+ */
+import { IncomingMessage, ServerResponse } from 'http';
+import { Fyo } from 'fyo';
+import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
+import { invokeAgentTool } from './invoke';
+import { listAgentToolsManifest } from './registry';
+
+export const AGENT_TOOLS_PREFIX = '/api/agent-tools';
+const MAX_BODY_BYTES = 1024 * 1024;
+
+export interface AgentToolsHandlerOptions {
+  /** Returns the initialised fyo, or null while the company DB is not open. */
+  getFyo: () => Fyo | null | Promise<Fyo | null>;
+  token?: string;
+}
+
+function send(res: ServerResponse, status: number, body: unknown) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(payload),
+    'cache-control': 'no-store',
+  });
+  res.end(payload);
+}
+
+function isLoopbackHost(headers: IncomingMessage['headers']) {
+  const host = (headers.host ?? '').toLowerCase();
+  const hostname = host.startsWith('[')
+    ? host.slice(0, host.indexOf(']') + 1)
+    : host.split(':')[0];
+  return ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+}
+
+function authorize(
+  headers: IncomingMessage['headers'],
+  token?: string
+): AgentToolError | null {
+  if (isLoopbackHost(headers)) {
+    return null;
+  }
+
+  if (!token) {
+    return new AgentToolError(
+      'FORBIDDEN',
+      'Agent tools are restricted to localhost unless PACIOLI_AGENT_TOOL_TOKEN is set'
+    );
+  }
+
+  if (headers.authorization === `Bearer ${token}`) {
+    return null;
+  }
+
+  return new AgentToolError('UNAUTHORIZED', 'Missing or invalid bearer token');
+}
+
+async function readJson(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > MAX_BODY_BYTES) {
+      throw new AgentToolError('PAYLOAD_TOO_LARGE', `Body exceeds ${MAX_BODY_BYTES} bytes`);
+    }
+    chunks.push(chunk as Buffer);
+  }
+
+  const text = Buffer.concat(chunks).toString('utf8').trim();
+  if (!text) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new AgentToolError('BAD_REQUEST', 'Body is not valid JSON');
+  }
+}
+
+export interface AgentToolsRequest {
+  method: string;
+  /** Path below /api/agent-tools: '' for the manifest, else the tool name or 'invoke'. */
+  subpath: string;
+  body: unknown;
+  headers: IncomingMessage['headers'];
+}
+
+export interface AgentToolsResponse {
+  status: number;
+  payload: unknown;
+}
+
+/**
+ * Transport-independent request handling: used by the stand-alone handler
+ * below and by the headless server's route module (server/routes).
+ */
+export async function handleAgentToolsRequest(
+  request: AgentToolsRequest,
+  options: AgentToolsHandlerOptions
+): Promise<AgentToolsResponse> {
+  const token = options.token ?? process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim() ?? undefined;
+  let toolName: string | undefined;
+  try {
+    const denied = authorize(request.headers, token || undefined);
+    if (denied) {
+      throw denied;
+    }
+
+    if (request.subpath === '') {
+      if (request.method !== 'GET') {
+        throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to list tools');
+      }
+      return { status: 200, payload: { success: true, ...listAgentToolsManifest() } };
+    }
+
+    if (request.method !== 'POST') {
+      throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST with a JSON body to call a tool');
+    }
+
+    let input: unknown = request.body ?? {};
+    toolName = request.subpath;
+    if (toolName === 'invoke') {
+      const envelope = request.body as { tool?: unknown; input?: unknown } | undefined;
+      if (!envelope || typeof envelope !== 'object' || typeof envelope.tool !== 'string') {
+        throw new AgentToolError('VALIDATION_ERROR', 'tool: is required (string)', {
+          field: 'tool',
+          issues: [{ field: 'tool', message: 'is required (string)' }],
+        });
+      }
+      toolName = envelope.tool;
+      input = envelope.input ?? {};
+    }
+
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
+    }
+
+    const out = await invokeAgentTool(fyo, toolName, input);
+    return { status: 200, payload: { success: true, ...out } };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return {
+      status: httpStatusFor(e.code),
+      payload: {
+        success: false,
+        ...(toolName ? { tool: toolName } : {}),
+        error: e.message,
+        code: e.code,
+        details: e.details ?? null,
+      },
+    };
+  }
+}
+
+/** Stand-alone node:http handler; returns false for paths it does not own. */
+export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
+  return async function handleAgentTools(
+    req: IncomingMessage,
+    res: ServerResponse
+  ): Promise<boolean> {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.pathname.replace(/\/+$/, '');
+    if (path !== AGENT_TOOLS_PREFIX && !path.startsWith(`${AGENT_TOOLS_PREFIX}/`)) {
+      return false;
+    }
+
+    let body: unknown;
+    try {
+      body = req.method === 'POST' ? await readJson(req) : undefined;
+    } catch (err) {
+      const e = toAgentToolError(err);
+      send(res, httpStatusFor(e.code), { success: false, error: e.message, code: e.code, details: null });
+      return true;
+    }
+
+    const out = await handleAgentToolsRequest(
+      {
+        method: req.method ?? 'GET',
+        subpath: decodeURIComponent(path.slice(AGENT_TOOLS_PREFIX.length + 1)),
+        body,
+        headers: req.headers,
+      },
+      options
+    );
+    send(res, out.status, out.payload);
+    return true;
+  };
+}

@@ -1,0 +1,248 @@
+/**
+ * Read-only agent tools. They never write and need no idempotency key.
+ */
+import { Doc } from 'fyo/model/doc';
+import { Money } from 'pesa';
+import { fieldError } from '../errors';
+import {
+  SALES_INVOICE,
+  companyCurrency,
+  docStatus,
+} from '../helpers';
+import { dateToISO, moneyToString, sumMoney } from '../money';
+import { InferShape, s } from '../spec';
+import { ReadTool, ToolContext } from '../types';
+
+const describeSchemaInput = s.object({
+  schemaName: s.string({
+    max: 100,
+    description: 'Record type, e.g. "SalesInvoice", "Payment", "Party", "Item".',
+  }),
+});
+
+function describeFields(ctx: ToolContext, schemaName: string, depth: number) {
+  const schema = ctx.fyo.schemaMap[schemaName]!;
+  return schema.fields.map((f) => {
+    const field = f as typeof f & {
+      target?: string;
+      options?: { value: string; label?: string }[];
+      computed?: boolean;
+      readOnly?: boolean;
+      hidden?: boolean;
+      meta?: boolean;
+      default?: unknown;
+    };
+    const out: Record<string, unknown> = {
+      fieldname: field.fieldname,
+      label: field.label,
+      fieldtype: field.fieldtype,
+      required: Boolean(field.required),
+      readOnly: Boolean(field.readOnly || field.computed),
+    };
+
+    if (field.fieldtype === 'Currency') out.money = true;
+    if (field.meta) out.meta = true;
+    if (field.default !== undefined) out.default = field.default;
+    if (field.target) out.target = field.target;
+    if (field.fieldtype === 'Select' && Array.isArray(field.options)) {
+      out.options = field.options.map((o) => o.value);
+    }
+
+    if (field.fieldtype === 'Table' && field.target && depth > 0) {
+      out.childFields = describeFields(ctx, field.target, depth - 1);
+    }
+
+    return out;
+  });
+}
+
+export const describeSchema: ReadTool = {
+  name: 'describe_schema',
+  kind: 'read',
+  description:
+    'Describe a record type: its fields, types, required flags, link targets and select options, with child-table fields inlined. Use before writing so you do not guess field names.',
+  input: describeSchemaInput,
+  run(ctx, input: InferShape<typeof describeSchemaInput.shape>) {
+    const schema = ctx.fyo.schemaMap[input.schemaName];
+    if (!schema || schema.isChild) {
+      const available = Object.values(ctx.fyo.schemaMap)
+        .filter((sc) => sc && !sc.isChild && !sc.isAbstract)
+        .map((sc) => sc!.name)
+        .sort();
+      return Promise.reject(
+        fieldError(
+          'schemaName',
+          `unknown record type "${input.schemaName}"`,
+          'NOT_FOUND',
+          { available }
+        )
+      );
+    }
+
+    return Promise.resolve({
+      name: schema.name,
+      label: schema.label,
+      isSubmittable: Boolean(schema.isSubmittable),
+      isSingle: Boolean(schema.isSingle),
+      naming: schema.naming ?? null,
+      fields: describeFields(ctx, schema.name, 1),
+      conventions: {
+        money: 'Currency fields are exchanged as decimal strings, e.g. "1250.00".',
+        dates: 'Dates are exchanged as YYYY-MM-DD.',
+      },
+    });
+  },
+};
+
+const companyContextInput = s.object({});
+
+export const getCompanyContext: ReadTool = {
+  name: 'get_company_context',
+  kind: 'read',
+  description:
+    'Company currency, fiscal year, relevant settings, leaf accounts (with root and account type), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
+  input: companyContextInput,
+  async run(ctx) {
+    const { fyo } = ctx;
+    const acc = fyo.singles.AccountingSettings!;
+    const accounts = await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'rootType', 'accountType', 'parentAccount'],
+      filters: { isGroup: false },
+      orderBy: 'name',
+      order: 'asc',
+    });
+    const taxes = await fyo.db.getAllRaw('Tax', { fields: ['name'], orderBy: 'name', order: 'asc' });
+    const taxDetails = await fyo.db.getAllRaw('TaxDetail', {
+      fields: ['parent', 'account', 'rate'],
+    });
+    const paymentMethods = await fyo.db.getAllRaw('PaymentMethod', {
+      fields: ['name', 'type', 'account'],
+    });
+
+    return {
+      companyName: acc.companyName ?? null,
+      country: acc.country ?? null,
+      currency: companyCurrency(fyo),
+      fiscalYearStart: dateToISO(acc.fiscalYearStart),
+      fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
+      settings: {
+        enablePartialPayment: Boolean(acc.enablePartialPayment),
+        enableInventory: Boolean(acc.enableInventory),
+        enableDiscounting: Boolean(acc.enableDiscounting),
+        enablePriceList: Boolean(acc.enablePriceList),
+        enablePricingRule: Boolean(acc.enablePricingRule),
+        writeOffAccount: acc.writeOffAccount ?? null,
+      },
+      accounts: accounts.map((a) => ({
+        name: a.name,
+        rootType: a.rootType,
+        accountType: a.accountType || null,
+        parentAccount: a.parentAccount || null,
+      })),
+      taxTemplates: taxes.map((t) => ({
+        name: t.name,
+        details: taxDetails
+          .filter((d) => d.parent === t.name)
+          .map((d) => ({ account: d.account, rate: Number(d.rate) })),
+      })),
+      paymentMethods: paymentMethods.map((p) => ({
+        name: p.name,
+        type: p.type,
+        account: p.account || null,
+      })),
+    };
+  },
+};
+
+const outstandingInput = s.object({
+  party: s.optional(s.string({ max: 200, description: 'Only invoices for this party.' })),
+});
+
+export const listOutstandingInvoices: ReadTool = {
+  name: 'list_outstanding_invoices',
+  kind: 'read',
+  description:
+    'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid), oldest first, with the total outstanding.',
+  input: outstandingInput,
+  async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
+    const { fyo } = ctx;
+    const filters: Record<string, unknown> = { submitted: true, cancelled: false };
+    if (input.party) filters.party = input.party;
+
+    const rows = (await fyo.db.getAll(SALES_INVOICE, {
+      fields: ['name', 'party', 'date', 'grandTotal', 'baseGrandTotal', 'outstandingAmount', 'submitted', 'cancelled', 'returnAgainst'],
+      filters: filters as never,
+      orderBy: 'date',
+      order: 'asc',
+    })) as Record<string, unknown>[];
+
+    const open = rows.filter((r) => {
+      const outstanding = r.outstandingAmount as Money | undefined;
+      return outstanding && !outstanding.isZero();
+    });
+
+    open.sort((a, b) => {
+      const d = +(a.date as Date) - +(b.date as Date);
+      return d !== 0 ? d : String(a.name).localeCompare(String(b.name));
+    });
+
+    return {
+      currency: companyCurrency(fyo),
+      count: open.length,
+      totalOutstanding: moneyToString(
+        sumMoney(fyo, open.map((r) => r.outstandingAmount as Money))
+      ),
+      invoices: open.map((r) => ({
+        name: r.name,
+        party: r.party,
+        date: dateToISO(r.date),
+        grandTotal: moneyToString(r.baseGrandTotal ?? r.grandTotal),
+        outstandingAmount: moneyToString(r.outstandingAmount),
+        status: docStatus(r as unknown as Doc),
+        isReturn: Boolean(r.returnAgainst),
+      })),
+    };
+  },
+};
+
+const agentActionsInput = s.object({
+  agentId: s.optional(s.string({ max: 200 })),
+  tool: s.optional(s.string({ max: 100 })),
+  referenceName: s.optional(
+    s.string({ max: 200, description: 'Document name, e.g. "SINV-1001" or "PAY-1003".' })
+  ),
+  idempotencyKey: s.optional(s.string({ max: 200 })),
+  status: s.optional(s.enum(['pending', 'completed', 'failed'] as const)),
+  includePayload: s.optional(
+    s.boolean('Include the stored request and response bodies (default false).')
+  ),
+  limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 100.' })),
+});
+
+export const listAgentActions: ReadTool = {
+  name: 'list_agent_actions',
+  kind: 'read',
+  description:
+    'Audit trail of agent writes: who (agentId), why (reason), which tool, which document, status and attempts; newest first. Filter by agent, tool, document name, key or status.',
+  input: agentActionsInput,
+  async run(ctx, input: InferShape<typeof agentActionsInput.shape>) {
+    const records = await ctx.store.list({
+      agentId: input.agentId,
+      tool: input.tool,
+      referenceName: input.referenceName,
+      idempotencyKey: input.idempotencyKey,
+      status: input.status,
+      limit: input.limit ?? 100,
+    });
+
+    return {
+      count: records.length,
+      actions: records.map((r) => {
+        const { request, response, requestHash, bootId, ...rest } = r;
+        void requestHash;
+        void bootId;
+        return input.includePayload ? { ...rest, request, response } : rest;
+      }),
+    };
+  },
+};
