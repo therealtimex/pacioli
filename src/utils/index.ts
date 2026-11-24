@@ -9,7 +9,6 @@ import {
   DuplicateEntryError,
   LinkValidationError,
 } from 'fyo/utils/errors';
-import { Field, FieldType, FieldTypeEnum, NumberField } from 'schemas/types';
 import { fyo } from 'src/initFyo';
 
 export function stringifyCircular(
@@ -111,22 +110,5 @@ export function getErrorMessage(e: Error, doc?: Doc): string {
   return errorMessage;
 }
 
-export function isNumeric(
-  fieldtype: FieldType
-): fieldtype is NumberField['fieldtype'];
-export function isNumeric(fieldtype: Field): fieldtype is NumberField;
-export function isNumeric(
-  fieldtype: Field | FieldType
-): fieldtype is NumberField | NumberField['fieldtype'] {
-  if (typeof fieldtype !== 'string') {
-    fieldtype = fieldtype?.fieldtype;
-  }
-
-  const numericTypes: FieldType[] = [
-    FieldTypeEnum.Int,
-    FieldTypeEnum.Float,
-    FieldTypeEnum.Currency,
-  ];
-
-  return numericTypes.includes(fieldtype);
-}
+// Moved to utils/index.ts so reports/ can use it without loading the UI.
+export { isNumeric } from 'utils/index';
