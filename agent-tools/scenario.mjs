@@ -263,7 +263,7 @@ async function main() {
       { schemaName: 'SalesInvoice', name: inv.name }
     );
     inv.submitted = true;
-    inv.grandTotal = res.result.grandTotal;
+    inv.outstandingAtSubmit = res.result.outstandingAmount;
   }
 
   /* payments: 12 full, 6 partial, 2 partial then settled */
@@ -299,17 +299,23 @@ async function main() {
     return res;
   }
 
+  // Amounts to pay are the exact stored outstanding amounts reported by the
+  // tools (full precision, may be sub-cent), never our own arithmetic:
+  // submit_document's outstandingAmount right after posting, and for a
+  // balance, the outstandingAfter of the partial payment. Both are replayed
+  // verbatim on a re-run, so the payment requests (and keys) stay identical.
   for (const { inv, kind } of plan) {
-    const outstanding = toUnits(inv.grandTotal);
+    const outstanding = inv.outstandingAtSubmit;
     const payDay = inv.day + randInt(1, 6);
     if (kind === 'full') {
-      await pay(inv, 'pay-full', fromUnits(outstanding), payDay, `Customer ${inv.customer} paid ${inv.name} in full.`);
+      await pay(inv, 'pay-full', outstanding, payDay, `Customer ${inv.customer} paid ${inv.name} in full.`);
     } else {
       const pct = BigInt(randInt(30, 70));
-      const part = floorCents((outstanding * pct) / 100n);
-      await pay(inv, 'pay-partial', fromUnits(part), payDay, `Customer ${inv.customer} paid part of ${inv.name} (${pct}%).`);
+      const part = floorCents((toUnits(outstanding) * pct) / 100n);
+      const first = await pay(inv, 'pay-partial', fromUnits(part), payDay, `Customer ${inv.customer} paid part of ${inv.name} (${pct}%).`);
       if (kind === 'partial-then-full') {
-        await pay(inv, 'pay-balance', fromUnits(outstanding - part), payDay + 2, `Customer ${inv.customer} settled the balance of ${inv.name}.`);
+        const balance = first.result.invoice.outstandingAfter;
+        await pay(inv, 'pay-balance', balance, payDay + 2, `Customer ${inv.customer} settled the balance of ${inv.name}.`);
       }
     }
   }
