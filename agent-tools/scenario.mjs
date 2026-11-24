@@ -3,7 +3,7 @@
  * WP3 scenario driver: posts one month of bookkeeping ONLY through the agent
  * tools over HTTP (no fyo/models import, no DB access).
  *
- *   node agent-tools/scenario.mjs [--base-url http://127.0.0.1:8765]
+ *   node agent-tools/scenario.mjs [--base-url http://127.0.0.1:7430]
  *        [--month 2026-10] [--seed 42] [--agent-id scenario-driver]
  *        [--invoices 34] [--drafts 2] [--out summary.json]
  *
@@ -48,7 +48,7 @@ function previousMonth() {
 }
 
 const args = parseArgs(process.argv.slice(2));
-const port = process.env.PACIOLI_PORT ?? '8765';
+const port = process.env.PACIOLI_PORT ?? '7430';
 const BASE = String(args['base-url'] ?? process.env.PACIOLI_URL ?? `http://127.0.0.1:${port}`).replace(/\/+$/, '');
 const MONTH = String(args.month ?? previousMonth());
 const SEED = Number(args.seed ?? 42);
@@ -175,10 +175,12 @@ async function main() {
 
   /* customers */
   const parties = JSON.parse(fs.readFileSync(path.join(root, 'dummy/parties.json'), 'utf8'));
+  // dummy/ parties carry INR; the driver never sends a party currency, so
+  // every party is created in the company currency.
   const customers = parties
     .filter((p) => p.role === 'Customer' || p.role === 'Both')
-    .filter((p) => !p.currency || p.currency === ctx.currency)
     .slice(0, 12);
+  if (!customers.length) throw new Error('no customers in dummy/parties.json');
   for (const p of customers) {
     const res = await write(
       'create_party',
@@ -222,6 +224,7 @@ async function main() {
     const existing = res.success ? res.result : res.details?.existing;
     catalog.push({ name: i.name, tax: existing?.tax ?? tax, rateUnits: toUnits(rate) });
   }
+  if (!catalog.length) throw new Error('no sales items in dummy/items.json');
 
   /* invoices */
   const invoices = [];
