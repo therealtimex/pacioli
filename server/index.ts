@@ -1,0 +1,41 @@
+/* eslint-disable no-console */
+/**
+ * Pacioli headless server entry point: `yarn server`.
+ *
+ * Starts the accounting core (fyo + models + backend) in this Node process
+ * against PACIOLI_DB and serves HTTP on 127.0.0.1:PACIOLI_PORT.
+ */
+import { startServer } from './app';
+import { readConfig } from './config';
+
+async function main() {
+  const config = readConfig();
+  const running = await startServer(config);
+  const { core } = running;
+
+  console.log(
+    `[pacioli] ${core.created ? 'created' : 'opened'} "${core.companyName}" ` +
+      `(${core.countryCode || '-'}, ${core.currency}) at ${core.dbPath}`
+  );
+  console.log(`[pacioli] listening on ${running.url}`);
+
+  let stopping = false;
+  const stop = async (signal: string) => {
+    if (stopping) {
+      return;
+    }
+
+    stopping = true;
+    console.log(`[pacioli] ${signal}: closing`);
+    await running.close();
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => void stop('SIGINT'));
+  process.on('SIGTERM', () => void stop('SIGTERM'));
+}
+
+main().catch((error) => {
+  console.error('[pacioli] failed to start:', error);
+  process.exit(1);
+});

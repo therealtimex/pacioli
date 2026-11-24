@@ -1,0 +1,280 @@
+/* eslint-disable no-console */
+/**
+ * Pacioli headless server: minimal JSON router on node:http.
+ *
+ * Stable API for route modules:
+ *
+ *   import { Router, HttpError } from 'server/http';
+ *   export function register(router: Router) {
+ *     router.post('/api/agent-tools/:tool', async ({ params, body, fyo }) => {
+ *       ...
+ *       return { ok: true };          // serialised as JSON, status 200
+ *     });
+ *   }
+ *
+ * - Handlers return a JSON-serialisable value, or write `res` themselves.
+ * - `body` is the parsed JSON request body (`undefined` when empty).
+ * - Throw `HttpError(status, code, message)` for client errors. fyo errors
+ *   (ValidationError, NotFoundError, ...) map to their `statusCode`.
+ * - Requests are handled one at a time (a single queue) unless the route is
+ *   registered with `{ concurrent: true }`. fyo holds one SQLite connection
+ *   and docs are multi-step async; serialising keeps a submit from
+ *   interleaving with another write or a report read.
+ */
+import type { Fyo } from 'fyo';
+import { BaseError } from 'fyo/utils/errors';
+import http from 'http';
+import { getFyo } from './core';
+
+export const MAX_BODY_BYTES = 1024 * 1024;
+
+export interface RouteContext {
+  req: http.IncomingMessage;
+  res: http.ServerResponse;
+  method: string;
+  path: string;
+  params: Record<string, string>;
+  query: URLSearchParams;
+  body: unknown;
+  fyo: Fyo;
+}
+
+export type RouteHandler = (ctx: RouteContext) => unknown;
+
+export interface RouteOptions {
+  /** Skip the request queue (read-only, cheap routes like /health). */
+  concurrent?: boolean;
+}
+
+interface Route {
+  method: string;
+  pattern: string;
+  regex: RegExp;
+  keys: string[];
+  handler: RouteHandler;
+  options: RouteOptions;
+}
+
+export class HttpError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export class Router {
+  #routes: Route[] = [];
+  #queue: Promise<unknown> = Promise.resolve();
+
+  get(pattern: string, handler: RouteHandler, options: RouteOptions = {}) {
+    return this.route('GET', pattern, handler, options);
+  }
+
+  post(pattern: string, handler: RouteHandler, options: RouteOptions = {}) {
+    return this.route('POST', pattern, handler, options);
+  }
+
+  route(
+    method: string,
+    pattern: string,
+    handler: RouteHandler,
+    options: RouteOptions = {}
+  ) {
+    const { regex, keys } = compilePattern(pattern);
+    this.#routes.push({
+      method: method.toUpperCase(),
+      pattern,
+      regex,
+      keys,
+      handler,
+      options,
+    });
+    return this;
+  }
+
+  get routes(): { method: string; pattern: string }[] {
+    return this.#routes.map(({ method, pattern }) => ({ method, pattern }));
+  }
+
+  async handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    try {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const method = (req.method ?? 'GET').toUpperCase();
+      const match = this.#match(method, url.pathname);
+
+      if (match === 'method-not-allowed') {
+        throw new HttpError(405, 'method_not_allowed', 'Method not allowed');
+      }
+
+      if (!match) {
+        throw new HttpError(404, 'not_found', `No route for ${url.pathname}`);
+      }
+
+      const { route, params } = match;
+      const run = async () => {
+        const body = await readJsonBody(req);
+        const ctx: RouteContext = {
+          req,
+          res,
+          method,
+          path: url.pathname,
+          params,
+          query: url.searchParams,
+          body,
+          get fyo() {
+            return getFyo();
+          },
+        };
+
+        return await route.handler(ctx);
+      };
+
+      const result = route.options.concurrent
+        ? await run()
+        : await this.#enqueue(run);
+
+      if (!res.writableEnded) {
+        sendJson(res, 200, result ?? null);
+      }
+    } catch (error) {
+      sendError(res, error);
+    }
+  }
+
+  #enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.#queue.then(task, task);
+    this.#queue = next.catch(() => undefined);
+    return next;
+  }
+
+  #match(
+    method: string,
+    pathname: string
+  ):
+    | { route: Route; params: Record<string, string> }
+    | 'method-not-allowed'
+    | null {
+    let pathMatched = false;
+    for (const route of this.#routes) {
+      const m = route.regex.exec(pathname);
+      if (!m) {
+        continue;
+      }
+
+      pathMatched = true;
+      if (route.method !== method) {
+        continue;
+      }
+
+      const params: Record<string, string> = {};
+      route.keys.forEach((key, i) => {
+        params[key] = decodeURIComponent(m[i + 1]);
+      });
+      return { route, params };
+    }
+
+    return pathMatched ? 'method-not-allowed' : null;
+  }
+}
+
+function compilePattern(pattern: string): { regex: RegExp; keys: string[] } {
+  const keys: string[] = [];
+  const source = pattern
+    .split('/')
+    .map((part) => {
+      if (part.startsWith(':')) {
+        keys.push(part.slice(1));
+        return '([^/]+)';
+      }
+
+      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    })
+    .join('/');
+
+  return { regex: new RegExp(`^${source}/?$`), keys };
+}
+
+async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    return undefined;
+  }
+
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = chunk as Buffer;
+    size += buf.length;
+    if (size > MAX_BODY_BYTES) {
+      throw new HttpError(413, 'body_too_large', 'Request body too large');
+    }
+
+    chunks.push(buf);
+  }
+
+  if (size === 0) {
+    return undefined;
+  }
+
+  const contentType = req.headers['content-type'] ?? '';
+  if (!contentType.includes('application/json')) {
+    throw new HttpError(
+      415,
+      'unsupported_media_type',
+      'Request body must be application/json'
+    );
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  } catch {
+    throw new HttpError(400, 'invalid_json', 'Request body is not valid JSON');
+  }
+}
+
+export function sendJson(
+  res: http.ServerResponse,
+  status: number,
+  payload: unknown
+) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+  });
+  res.end(body);
+}
+
+function sendError(res: http.ServerResponse, error: unknown) {
+  if (res.headersSent) {
+    res.end();
+    return;
+  }
+
+  if (error instanceof HttpError) {
+    sendJson(res, error.status, {
+      error: { code: error.code, message: error.message },
+    });
+    return;
+  }
+
+  if (error instanceof BaseError) {
+    const status =
+      error.statusCode >= 400 && error.statusCode < 600
+        ? error.statusCode
+        : 500;
+    sendJson(res, status, {
+      error: { code: error.name, message: error.message },
+    });
+    return;
+  }
+
+  const message = error instanceof Error ? error.message : String(error);
+  console.error('[pacioli] unhandled error', error);
+  sendJson(res, 500, { error: { code: 'internal_error', message } });
+}

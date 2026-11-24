@@ -1,0 +1,96 @@
+# Pacioli headless server
+
+Runs the accounting core (`fyo`, `models`, `backend`, `schemas`, `reports`,
+`regional`) in one plain Node process, with no Electron, and serves HTTP on
+loopback.
+
+## Start
+
+```sh
+yarn install          # Node >= 20 (tested on 24.22.2); no electron-rebuild
+yarn server           # = node server/start.js
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PACIOLI_PORT` | `7430` | TCP port. `0` picks a free port. Always bound to `127.0.0.1` (not configurable). |
+| `PACIOLI_DB` | `./.pacioli/pacioli.books.db` | Company database file (resolved against the current directory). Missing → a new company is created there. Present → opened and pending patches/migrations run. `:memory:` works for throwaway runs. |
+
+Used only when `PACIOLI_DB` does not exist yet (new company):
+
+| Variable | Default |
+|---|---|
+| `PACIOLI_COMPANY_NAME` | `My Company` |
+| `PACIOLI_COUNTRY` | `United States` (any key of `fixtures/countryInfo.json`) |
+| `PACIOLI_CURRENCY` | from the country (SetupWizard formula) |
+| `PACIOLI_CHART_OF_ACCOUNTS` | from the country, else `Standard Chart of Accounts` |
+| `PACIOLI_FISCAL_YEAR_START` / `_END` | from the country (`YYYY-MM-DD`); calendar year if the country has none |
+| `PACIOLI_FULLNAME` | `Pacioli` |
+| `PACIOLI_EMAIL` | `books@example.com` |
+| `PACIOLI_BANK_NAME` | `Bank` |
+
+Example:
+
+```sh
+PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server
+curl -s http://127.0.0.1:7430/health
+```
+
+Opening an existing file whose setup was never completed is refused (the
+server will not overwrite it). A failed creation moves the partial file to
+`<db>.failed-<timestamp>`. As in the desktop app, a `backups/` folder next to
+the DB gets a copy before patches run.
+
+## HTTP
+
+- `GET /health` → `{ ok, dbPath, companyName, countryCode, currency, appVersion, dbVersion, created }`
+- Errors: `{ "error": { "code", "message" } }` with status from `HttpError` or the fyo error's `statusCode` (e.g. `ValidationError` → 417, `NotFoundError` → 404).
+
+## Adding routes (stable module boundaries)
+
+| Module | Exports |
+|---|---|
+| `server/core.ts` | `getFyo()` the initialised in-process `Fyo`; `getCoreInfo()`; `initCore()`, `closeCore()` |
+| `server/http.ts` | `Router` (`get`/`post`/`route`), `HttpError`, `RouteContext` (`params`, `query`, `body`, `fyo`) |
+| `server/routes/index.ts` | `registerRoutes(router)`: add one line per route module |
+| `server/app.ts` | `startServer({ port, dbPath, newCompany })` → `{ url, port, router, core, close() }` (use in tests) |
+
+A route module:
+
+```ts
+// server/routes/agentTools.ts
+import { HttpError, Router } from '../http';
+
+export function register(router: Router) {
+  router.post('/api/agent-tools/:tool', async ({ params, body, fyo }) => {
+    // ... use fyo.doc / fyo.db / models
+    return { ok: true };
+  });
+}
+```
+
+Requests are handled one at a time (one queue) unless a route passes
+`{ concurrent: true }`. fyo has one SQLite connection and a submit is many
+awaits; the queue stops writes and report reads interleaving.
+
+**Filling docs:** `fyo.doc.getNewDoc(schema, data)` does not run the models'
+formulas (item rate, amounts, totals, accounts). Set fields with
+`doc.set(...)` / `doc.append(...)` as the form does (see
+`server/tests/testServerSmoke.spec.ts`), or call `await doc.runFormulas()`
+before `sync()`.
+
+## Checks
+
+```sh
+yarn server:smoke          # temp DB: create company, invoice, submit, ledger balances, reopen + patch
+yarn server:trace          # runtime: modules actually loaded; fails if electron is among them
+yarn server:trace:static   # esbuild graph of server/index.ts + reports/index.ts; fails on electron
+yarn server:typecheck      # tsc over the server import graph
+                           # (1 pre-existing error: reports/ProfitAndLoss/ProfitAndLoss.ts:84, same on master)
+```
+
+## Electron
+
+The desktop app still builds from the same tree, but the native module must
+match the runtime ABI: `yarn rebuild:electron` before `yarn dev`/`yarn build`,
+`yarn rebuild:node` to return to the server/tests.

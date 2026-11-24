@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "node build/scripts/dev.mjs",
     "build": "node build/scripts/build.mjs",
+    "server": "node server/start.js",
+    "server:typecheck": "tsc --noEmit -p server/tsconfig.json",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "rebuild:node": "npm rebuild better-sqlite3",
     "release": "scripts/publish-mac-arm.sh",
