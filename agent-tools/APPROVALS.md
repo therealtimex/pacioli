@@ -61,7 +61,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 - **Retries.** A call refused by the gate is already attached to its document (the gate runs inside `submit()`). Retrying that key later only resumes a posting whose approval is unconsumed or was consumed by the same key, so a retried refusal never reports a posting that another call made.
 - **Audit.** `list_approvals` and `get_approval` (agent, read-only), `GET /api/approvals` (approver), and `yarn approvals list|show` show who requested what and why, who decided (`approverKind` `human` or `delegate`) and why, and whether the approval was posted.
 
-- **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision). Rewriting the ledger entries of old returns when a company file is opened is the Human-approved migration, with its own backup, audit record and verification. It does not pass the posting gate and creates no approval.
+- **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
 
 ## Credentials
 

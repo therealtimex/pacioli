@@ -1,3 +1,4 @@
+import { Doc } from 'fyo/model/doc';
 import http from 'http';
 import { AddressInfo } from 'net';
 import test from 'tape';
@@ -867,17 +868,87 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   t.ok(dnRows.every((r) => !fyo.pesa(r.debit).isNegative() && !fyo.pesa(r.credit).isNegative()), 'no negative amounts on the purchase side');
   t.equal(netByAccount(dnRows).Creditors, '472.00', 'the debit note debits the payable');
 
-  // Discounted invoices are refused until the core's discounted-return fix.
+  // Percentage discounts are repeated on the credit note (WP1.3 landed);
+  // amounts and discount after tax are refused.
   const settings = await fyo.doc.getDoc('AccountingSettings');
   await settings.setAndSync('enableDiscounting', true);
   const disc = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
   const discDoc = await fyo.doc.getDoc('SalesInvoice', disc.name, { skipDocumentCache: true });
+  await (discDoc.items as Doc[])[0].set('itemDiscountPercent', 5);
   await discDoc.setAndSync({ discountPercent: 10 });
-  await post('SalesInvoice', disc.name);
-  const refused = await fails('create_draft_credit_note', cn({ invoice: disc.name }));
-  t.equal(refused.code, 'BUSINESS_RULE_VIOLATION');
-  t.ok(refused.message.includes('discount'), 'names the discount');
+  const discPosted = await post('SalesInvoice', disc.name);
+  const discNote = await run('create_draft_credit_note', cn({ invoice: disc.name }));
+  t.equal(discNote.grandTotal, `-${discPosted.grandTotal}`, 'the full credit note mirrors the discounted invoice');
+  t.equal(discNote.creditNote.completesReturn, true);
+  t.equal(discNote.creditNote.residue.zero, true, 'one full note leaves no residue');
+  await post('SalesInvoice', discNote.name);
+  const discRows = await ledgerOf([disc.name, discNote.name]);
+  t.ok(discRows.some((r) => r.referenceName === discNote.name && r.account === 'Discounts'), 'the note posts its discount to the discount account');
+  t.ok(!discRows.some((r) => r.account === 'Round Off'), 'nothing to Round Off');
+  t.ok(Object.values(netByAccount(discRows)).every((v) => v === '0.00'), 'discounted invoice + credit note net to zero');
+
+  for (const [label, values] of [
+    ['an invoice discount amount', { setDiscountAmount: true, discountAmount: fyo.pesa('10.00') }],
+    ['discount after tax', { discountAfterTax: true, discountPercent: 10 }],
+  ] as const) {
+    const d = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
+    const dd = await fyo.doc.getDoc('SalesInvoice', d.name, { skipDocumentCache: true });
+    await dd.setAndSync(values as never);
+    await post('SalesInvoice', d.name);
+    const refused = await fails('create_draft_credit_note', cn({ invoice: d.name }));
+    t.equal(refused.code, 'BUSINESS_RULE_VIOLATION', `${label} is refused`);
+  }
   await settings.setAndSync('enableDiscounting', false);
+});
+
+test('WP2.1 credit notes: rounding residue is reported (verifier r1 F1); an item on two lines', async (t) => {
+  await run('create_item', {
+    idempotencyKey: k('item'), ...who, name: 'Drift Item', for: 'Both', itemType: 'Product',
+    incomeAccount: 'Sales', expenseAccount: 'Cost of Goods Sold', tax: 'GST-18', rate: '10.05',
+  });
+  const inv = await run('create_draft_sales_invoice', draftInput(k('draft'), {
+    date: '2026-10-23', items: [{ item: 'Drift Item', quantity: 2, rate: '10.05', tax: 'GST-18' }],
+  }));
+  t.equal(inv.grandTotal, '23.72', '20.10 + 1.81 + 1.81');
+  await post('SalesInvoice', inv.name);
+  const cn = (input: Record<string, unknown>) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-10-25', ...input });
+
+  const first = await run('create_draft_credit_note', cn({ lines: [{ item: 'Drift Item', quantity: 1 }] }));
+  t.equal(first.grandTotal, '-11.85', 'tax rounded on its own line: 0.90 + 0.90');
+  t.equal(first.creditNote.completesReturn, false);
+  t.equal(first.creditNote.residue, null);
+  await post('SalesInvoice', first.name);
+
+  const rest = await run('create_draft_credit_note', cn({}));
+  t.equal(rest.items[0].quantity, -1, 'the rest is what is left');
+  t.equal(rest.creditNote.completesReturn, true);
+  t.equal(rest.creditNote.residue.zero, false);
+  t.equal(rest.creditNote.residue.grandTotal, '0.02', 'residue on the invoice once it posts');
+  t.equal(rest.creditNote.residue.netTotal, '0.00', 'net sales all returned');
+  t.deepEqual(rest.creditNote.residue.taxes.map((x: { amount: string }) => x.amount), ['0.01', '0.01'], 'a cent of tax per account');
+  t.ok(String(rest.creditNote.warning).includes('0.02'), 'the warning names the residue');
+  await post('SalesInvoice', rest.name);
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '0.02', 'the ledger agrees: 0.02 stays outstanding');
+  t.equal((await fails('create_draft_credit_note', cn({}))).code, 'CONFLICT', 'nothing left to return');
+
+  // An item on two lines (desktop-built invoice): returns are per line.
+  const two = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Agent Customer', account: 'Debtors', date: '2026-10-23',
+    items: [
+      { item: 'Agent Widget', quantity: 2, rate: fyo.pesa('100.00'), tax: 'GST-12' },
+      { item: 'Agent Widget', quantity: 1, rate: fyo.pesa('120.00'), tax: 'GST-12' },
+    ],
+  });
+  await two.sync();
+  await post('SalesInvoice', two.name!);
+  const twoCn = (lines: unknown) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25', lines });
+  t.equal((await fails('create_draft_credit_note', twoCn([{ item: 'Agent Widget', quantity: 1 }]))).details?.field, 'lines[0].line', 'which line must be said');
+  t.equal((await fails('create_draft_credit_note', twoCn([{ item: 'Agent Widget', quantity: 2, line: 2 }]))).details?.field, 'lines[0].quantity', 'line 2 has 1');
+  const second = await run('create_draft_credit_note', twoCn([{ item: 'Agent Widget', quantity: 1, line: 2 }]));
+  t.equal(second.items[0].rate, '120.00', "line 2's rate");
+  await post('SalesInvoice', second.name);
+  const restTwo = await run('create_draft_credit_note', { idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25' });
+  t.deepEqual(restTwo.items.map((r: { quantity: number; rate: string }) => [r.quantity, r.rate]), [[-2, '100.00']], 'only line 1 is left (not doubled)');
 });
 
 test('teardown: approver token for this file', (t) => {
