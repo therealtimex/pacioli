@@ -474,6 +474,78 @@ test('over-return is refused on every path that submits', async (t) => {
   t.ok(ledger.length > 0, 'the invoice is unchanged');
 });
 
+test('over-return is refused per invoice line: same item at another rate', async (t) => {
+  // core-verify r3 R6: Widget 2 x 10.05 and Widget 2 x 12.40. A note line of
+  // 3 at 10.05 may not take the third unit from the 12.40 line.
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'Xi', role: 'Both' })
+    .sync();
+  const si = await invoice(ModelNameEnum.SalesInvoice, 'Xi', [
+    { rate: 10.05, quantity: 2, tax: 'GST 10' },
+    { rate: 12.4, quantity: 2, tax: 'GST 10' },
+  ]);
+
+  const note = (await si.getReturnDoc()) as Invoice;
+  note.date = DATE;
+  t.deepEqual(
+    note.items!.map((r) => `${r.quantity} x ${r.rate!.round(2)}`),
+    ['-2 x 10.05', '-2 x 12.40'],
+    'getReturnDoc: each row at its invoice line rate'
+  );
+  await note.items![0].set('quantity', -3);
+  await note.items![1].set('quantity', 0);
+  await note.runFormulas();
+  await note.sync();
+  try {
+    await note.submit();
+    t.fail('3 at 10.05 against 2 at 10.05: did not throw');
+  } catch (error) {
+    t.match(
+      String((error as Error).message),
+      /Widget 3 at 10\.05 \(unreturned at that rate: 2\)/,
+      '3 at 10.05 against 2 at 10.05: refused'
+    );
+  }
+  t.equal(
+    (await rows({ referenceName: note.name! })).length,
+    0,
+    'nothing posted'
+  );
+
+  const fresh = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, note.name!, {
+    skipDocumentCache: true,
+  });
+  await fresh.delete();
+
+  // 2 at 10.05 and 1 at 12.40, then the completing note: 1 at 12.40, whose
+  // line is 12.40 x -1 (the verifier's r3 repro had -14.75 here).
+  const partial = (await si.getReturnDoc()) as Invoice;
+  partial.date = DATE;
+  await partial.items![1].set('quantity', -1);
+  await partial.runFormulas();
+  await partial.sync();
+  await partial.submit();
+  const last = (await si.getReturnDoc()) as Invoice;
+  last.date = DATE;
+  await last.runFormulas();
+  await last.sync();
+  await last.submit();
+  t.deepEqual(
+    last
+      .items!.filter((r) => r.quantity)
+      .map(
+        (r) => `${r.quantity} x ${r.rate!.round(2)} = ${r.amount!.round(2)}`
+      ),
+    ['-1 x 12.40 = -12.40'],
+    'the completing note: rate x quantity'
+  );
+  const refs = [si.name!, partial.name!, last.name!];
+  eq(t, await balance('Debtors', refs, 'Xi'), 0, 'receivable exactly 0');
+  eq(t, await balance('Sales', refs), 0, 'income exactly 0');
+  eq(t, await balance('Tax A', refs), 0, 'tax exactly 0');
+  await noNegatives(t, refs, 'two rates');
+});
+
 test('sales: credit note against a partly paid invoice, then refund', async (t) => {
   const si = await invoice(ModelNameEnum.SalesInvoice, 'Gamma', [
     { rate: 100, quantity: 2, tax: 'GST 10' },

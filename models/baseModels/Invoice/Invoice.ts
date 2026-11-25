@@ -1002,7 +1002,7 @@ export abstract class Invoice extends Transactional {
 
     const mine = returnLinesOf(this);
     const before = [...state.remaining];
-    const { leftover } = allocateReturnLines(state, mine);
+    const { leftover } = allocateReturnLines(state, mine, true);
     const over = mine
       .map((line, j) => ({ line, left: leftover[j] }))
       .filter(({ left }) => left > 1e-9);
@@ -1010,9 +1010,13 @@ export abstract class Invoice extends Transactional {
       return;
     }
 
-    const unreturned = (item: string) =>
+    const unreturned = (line: AllocLine) =>
       before
-        .filter((_, i) => state.lines[i].item === item)
+        .filter(
+          (_, i) =>
+            state.lines[i].item === line.item &&
+            state.lines[i].rate.eq(line.rate)
+        )
         .reduce((a, b) => a + b, 0);
     throw new ValidationError(
       t`${
@@ -1020,9 +1024,9 @@ export abstract class Invoice extends Transactional {
       } returns more than is still unreturned on ${this.returnAgainst}: ${over
         .map(
           ({ line }) =>
-            `${line.item} ${line.quantity} (unreturned: ${unreturned(
-              line.item
-            )})`
+            `${line.item} ${line.quantity} at ${line.rate.round(
+              2
+            )} (unreturned at that rate: ${unreturned(line)})`
         )
         .join(', ')}.`
     );
@@ -1083,7 +1087,7 @@ export abstract class Invoice extends Transactional {
     const remainingQty = [...state.remaining];
     const remainingAmount = [...state.remainingAmount];
     const mine = returnLinesOf(this);
-    const { leftover, takes } = allocateReturnLines(state, mine);
+    const { leftover, takes } = allocateReturnLines(state, mine, true);
     if (
       leftover.some((l) => l > 1e-9) ||
       state.remaining.some((r) => r > 1e-9)
@@ -2653,10 +2657,18 @@ function newAllocation(lines: AllocLine[]): Allocation {
 
 /**
  * Takes `returnLines` off the invoice lines still remaining: the same item
- * and rate first, then any line with the same item, in line order. Each
+ * and rate first, then (unless `sameRateOnly`) any line with the same item,
+ * in line order. The return being checked or completed uses `sameRateOnly`:
+ * each of its lines returns units of invoice lines with its own rate (lead
+ * decision 3, "on that invoice line"; core-verify r3 R6). The fallback is
+ * kept for counting returns already submitted, e.g. legacy notes. Each
  * return line's amount is taken off in proportion to the quantity taken.
  */
-function allocateReturnLines(state: Allocation, returnLines: AllocLine[]) {
+function allocateReturnLines(
+  state: Allocation,
+  returnLines: AllocLine[],
+  sameRateOnly = false
+) {
   const left = returnLines.map((r) => r.quantity);
   const leftAmount = returnLines.map((r) => r.amount);
   const takes: { line: number; quantity: number }[][] = returnLines.map(
@@ -2690,6 +2702,8 @@ function allocateReturnLines(state: Allocation, returnLines: AllocLine[]) {
   };
 
   pass(true);
-  pass(false);
+  if (!sameRateOnly) {
+    pass(false);
+  }
   return { leftover: left, takes };
 }
