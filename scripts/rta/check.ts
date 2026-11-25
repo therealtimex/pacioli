@@ -121,6 +121,52 @@ function report(
   if (details.length > 200) console.log(`     … ${details.length - 200} more`);
 }
 const fmt = (u: Units) => formatUnits(u, 0);
+/**
+ * An amount as the source shows it. Spreadsheet numbers carry binary float
+ * noise (31415.300000000003 for 31415.3); the checks stay exact, and the
+ * report prints each amount to 15 significant digits, as a spreadsheet keeps
+ * it.
+ */
+function show(u: Units | string): string {
+  const units = typeof u === 'string' ? parseUnits(u) : u;
+  if (units === null) return String(u);
+  return String(Number(Number(formatUnits(units)).toPrecision(15)));
+}
+
+/**
+ * Run one invariant; an error (a refused import, e.g. a trial balance whose
+ * sides differ) is that invariant's FAIL line, not the end of the run.
+ */
+async function guarded<T>(
+  id: string,
+  title: string,
+  run: () => Promise<T>
+): Promise<T | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    const e = error as {
+      code?: string;
+      message?: string;
+      details?: { accounts?: unknown };
+    };
+    const accounts = Array.isArray(e.details?.accounts)
+      ? (e.details!.accounts as unknown[]).map((a) =>
+          typeof a === 'string' ? a : JSON.stringify(a)
+        )
+      : [];
+    report(
+      id,
+      title,
+      'FAIL',
+      `${e.code ?? (error as Error).name ?? 'Error'}: ${
+        e.message ?? String(error)
+      }`,
+      accounts
+    );
+    return undefined;
+  }
+}
 
 /* ---------------- company helpers ---------------- */
 
@@ -305,11 +351,9 @@ function compare(
     const residual = a - e - allowed;
     if (abs(residual) > parseUnits('0.001')!) {
       diffs.push(
-        `${code}: Pacioli ${fmt(a)}, CĐSPS ${formatUnits(
-          e
-        )}, roundings ${formatUnits(allowed)}, unexplained ${formatUnits(
-          residual
-        )}`
+        `${code}: Pacioli ${fmt(a)}, CĐSPS ${show(e)}, roundings ${show(
+          allowed
+        )}, unexplained ${show(residual)}`
       );
     }
   }
@@ -344,9 +388,9 @@ async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
       sum += d;
       if (abs(d) >= parseUnits('1')!) bad = true;
       diffs.push(
-        `${code}: Pacioli ${fmt(actual.get(code) ?? ZERO)}, CĐSPS ${formatUnits(
+        `${code}: Pacioli ${fmt(actual.get(code) ?? ZERO)}, CĐSPS ${show(
           expected.get(code) ?? ZERO
-        )}, difference ${formatUnits(d)}`
+        )}, difference ${show(d)}`
       );
     }
     const pass = !bad && abs(sum) <= parseUnits('0.001')!;
@@ -380,7 +424,7 @@ async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
   }[]) {
     addTo(allowance, r.code, parseUnits(r.after)! - parseUnits(r.before)!);
     roundings.push(
-      `rounding ${r.code}: ${r.before} → ${r.after} (${r.reason})`
+      `rounding ${r.code}: ${show(r.before)} → ${show(r.after)} (${r.reason})`
     );
   }
   const diffs = compare(actual, expected, allowance);
@@ -484,16 +528,15 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
   const gap = nkcPeriod - cdspsPeriod;
   const gapOk = abs(gap - refusedTotal) <= parseUnits('0.001')!;
   const details = [
-    `NKC period debit ${formatUnits(
-      nkcPeriod
-    )}, CĐSPS period debit ${formatUnits(
+    `NKC period debit ${show(nkcPeriod)}, CĐSPS period debit ${show(
       cdspsPeriod
-    )}, difference ${formatUnits(gap)}`,
-    `refused vouchers ${refused.length}, debit ${formatUnits(refusedTotal)}: ${
+    )}, difference ${show(gap)}`,
+    `refused vouchers ${refused.length}, debit ${show(refusedTotal)}: ${
       gapOk ? 'equal to the difference' : 'NOT equal to the difference'
     }`,
     ...refused.map(
-      (r) => `refused ${r.voucherDate} ${r.voucherNo} ${r.reason} ${r.amount}`
+      (r) =>
+        `refused ${r.voucherDate} ${r.voucherNo} ${r.reason} ${show(r.amount)}`
     ),
     ...diffs,
   ];
@@ -674,10 +717,14 @@ async function invariant18() {
     process.exit(1);
   }
   let fyo2026: Fyo | undefined;
-  if (ONLY.has('15')) fyo2026 = (await invariant15(tb)) ?? undefined;
-  if (ONLY.has('16')) await invariant16(tb);
-  if (ONLY.has('17')) await invariant17(fyo2026);
-  if (ONLY.has('18')) await invariant18();
+  if (ONLY.has('15'))
+    fyo2026 =
+      (await guarded('15', 'Opening 1/1/2026', () => invariant15(tb))) ??
+      undefined;
+  if (ONLY.has('16')) await guarded('16', '2025 replay', () => invariant16(tb));
+  if (ONLY.has('17'))
+    await guarded('17', 'Q3 2026 VAT', () => invariant17(fyo2026));
+  if (ONLY.has('18')) await guarded('18', 'Re-import', () => invariant18());
   const failed = verdicts.filter(([, v]) => v === 'FAIL').map(([id]) => id);
   console.log(
     `\nrta:check: ${verdicts.map(([id, v]) => `${id} ${v}`).join(', ')}`
