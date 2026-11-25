@@ -436,6 +436,54 @@ test('VAT list, purchases: totals = 1331 movement; cancelled left out', async (t
   );
 });
 
+test('VAT list: an invoice-level discount is spread over the rates by base', async (t) => {
+  // core-verify r1 §5.1: 10% on 1,000,000 and 8% on 3,000,000, 10% off the
+  // invoice. VAT posts on the undiscounted amounts (upstream invoice logic,
+  // for lead); the list splits the 400,000 discount 100,000 / 300,000.
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync({
+    enableDiscounting: true,
+    discountAccount: A('6421', 'Chi phí bán hàng'),
+  });
+  const inv = await invoice(
+    'sales',
+    '2026-04-10',
+    'Khách hàng A',
+    [
+      { item: 'Dịch vụ tư vấn', rate: 1000000, quantity: 1, tax: 'VAT-10-OUT' },
+      { item: 'Phần mềm', rate: 3000000, quantity: 1, tax: 'VAT-8-OUT' },
+    ],
+    { discountPercent: 10 }
+  );
+  const list = await getVatInvoiceList(fyo, {
+    fromDate: '2026-04-01',
+    toDate: '2026-04-30',
+    kind: 'sales',
+  });
+  t.deepEqual(
+    list.rows
+      .filter((r) => r.invoice === inv.name)
+      .map((r) => [r.rate, r.net, r.vat]),
+    [
+      ['10', '900000', '100000'],
+      ['8', '2700000', '240000'],
+    ],
+    'nets 900,000 and 2,700,000; VAT as posted, 340,000'
+  );
+  const apr = await ledger('2026-04-01', '2026-04-30', {
+    referenceType: ModelNameEnum.SalesInvoice,
+  });
+  t.deepEqual(
+    [list.total.net, list.total.vat],
+    [
+      apr.debit(AR).sub(apr.credit(AR)).sub('340000').round(0),
+      apr.credit(OUTPUT_VAT).sub(apr.debit(OUTPUT_VAT)).round(0),
+    ],
+    'totals still equal the ledger'
+  );
+  await settings.setAndSync({ enableDiscounting: false });
+});
+
 test('refused: bad dates or kind', async (t) => {
   for (const [input, label] of [
     [{ fromDate: '2026-02', toDate: '2026-02-28' }, 'a month'],

@@ -17,7 +17,8 @@
  * and 8% items posts one 33311 amount. That amount is split by category
  * from the items (base and tax per category, rounded), and any rounding
  * difference left goes to the category with the largest amount, so the
- * categories still add up to the ledger.
+ * categories still add up to the ledger. An invoice-level discount (the net
+ * left beyond rounding) is first spread over the categories by base.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -364,7 +365,20 @@ function allocate(
   }));
   const largest = (key: 'base' | 'tax') =>
     rounded.reduce((best, p) => (p[key].abs().gt(best[key].abs()) ? p : best));
-  const netLeft = rounded.reduce((a, p) => a.sub(p.base), net);
+  // core-verify r1 §5.1: what is left of `net` beyond rounding (an
+  // invoice-level discount) is spread over the categories in proportion to
+  // their base; only the rounding residue goes to the largest.
+  const totalBase = rounded.reduce((a, p) => a.add(p.base), net.mul(0));
+  let netLeft = rounded.reduce((a, p) => a.sub(p.base), net);
+  if (!netLeft.isZero() && !totalBase.isZero() && rounded.length > 1) {
+    const share = netLeft;
+    for (const p of rounded) {
+      const part = round(share.mul(p.base).div(totalBase));
+      p.base = p.base.add(part);
+      netLeft = netLeft.sub(part);
+    }
+  }
+
   const vatLeft = rounded.reduce((a, p) => a.sub(p.tax), vat);
   if (!netLeft.isZero()) {
     const p = largest('base');
