@@ -7,10 +7,12 @@ import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
 import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { calendarDateToLedgerDate } from 'utils/dates';
 
 const fyo = getTestFyo();
 setupTestFyo(fyo, __filename);
 
+const year = new Date().getFullYear();
 let debitAccount = '';
 let creditAccount = '';
 
@@ -27,8 +29,9 @@ test('insert ledger entries: 10 × 0.1 and one negative row', async (t) => {
   debitAccount = await leaf('Asset');
   creditAccount = await leaf('Income');
 
-  const date = new Date();
-  const now = date.toISOString();
+  // Ledger entries carry UTC midnight of a calendar date (LedgerPosting).
+  const date = calendarDateToLedgerDate(`${year}-06-15`);
+  const now = new Date().toISOString();
   let name = 0;
   const insert = async (account: string, debit: string, credit: string) =>
     await fyo.db.insert(ModelNameEnum.AccountingLedgerEntry, {
@@ -60,9 +63,6 @@ test('insert ledger entries: 10 × 0.1 and one negative row', async (t) => {
 
 test('TrialBalance sums are exact and signed', async (t) => {
   const tb = new TrialBalance(fyo);
-  // Explicit range: the default range reads fiscalYearStart, which is a string
-  // (not a Date) in the same process that ran setupInstance.
-  const year = new Date().getFullYear();
   tb.fromDate = `${year - 1}-01-01`;
   tb.toDate = `${year + 1}-12-31`;
   await tb.initialize();
@@ -94,6 +94,8 @@ test('TrialBalance sums are exact and signed', async (t) => {
 
 test('GeneralLedger totals are exact and signed', async (t) => {
   const gl = new GeneralLedger(fyo);
+  gl.fromDate = `${year}-01-01`;
+  gl.toDate = `${year}-12-31`;
   await gl.initialize();
 
   const map = gl._getGroupedMap(false);

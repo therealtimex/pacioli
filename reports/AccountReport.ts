@@ -5,6 +5,7 @@ import { AccountRootType } from 'models/baseModels/Account/types';
 import { isCredit } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
+import { toCalendarDate } from 'utils/dates';
 import { LedgerReport } from 'reports/LedgerReport';
 import {
   Account,
@@ -454,31 +455,26 @@ export async function getFiscalEndpoints(
   fromYear: number,
   fyo: Fyo
 ) {
-  const fys = (await fyo.getValue(
+  // Pacioli (WP1.3): the stored value is a calendar date; in the process
+  // that ran setupInstance the cached doc still holds the input string.
+  const monthDay = (value: unknown) =>
+    toCalendarDate(value as Date | string)?.slice(5) ?? '01-01';
+
+  const fys = await fyo.getValue(
     ModelNameEnum.AccountingSettings,
     'fiscalYearStart'
-  )) as Date;
-  const fye = (await fyo.getValue(
+  );
+  const fye = await fyo.getValue(
     ModelNameEnum.AccountingSettings,
     'fiscalYearEnd'
-  )) as Date;
+  );
 
   /**
    * Get the month and the day, and
    * prepend with the passed year.
    */
-
-  const fromDate = [
-    fromYear,
-    (fys.getMonth() + 1).toString().padStart(2, '0'),
-    fys.getDate().toString().padStart(2, '0'),
-  ].join('-');
-
-  const toDate = [
-    toYear,
-    (fye.getMonth() + 1).toString().padStart(2, '0'),
-    fye.getDate().toString().padStart(2, '0'),
-  ].join('-');
+  const fromDate = `${fromYear}-${monthDay(fys)}`;
+  const toDate = `${toYear}-${monthDay(fye)}`;
 
   return { fromDate, toDate };
 }
