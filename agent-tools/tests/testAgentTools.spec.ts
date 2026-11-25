@@ -2,7 +2,7 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
-import { decideApproval } from '../approvals';
+import { decideApproval, documentHash, postingContent } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { createAgentToolsHandler, handleAgentToolsRequest } from '../http';
@@ -610,6 +610,26 @@ test('cancel needs its own approval; a submit approval never authorises a cancel
   const list = await run('list_approvals', { name: d.name, action: 'cancel' });
   t.deepEqual(list.approvals.map((a: { id: string }) => a.id), [creq.approval.id]);
   t.equal((await run('list_approvals', { name: d.name, action: 'submit' })).approvals[0].id, req.approval.id);
+});
+
+test('JournalEntry posting content: rows, date and reference are hashed', async (t) => {
+  const accounts = (await fyo.db.getAllRaw('Account', { fields: ['name'], filters: { isGroup: false }, limit: 2 })) as { name: string }[];
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-10-20',
+    referenceNumber: 'BANK-0001',
+    accounts: [
+      { account: accounts[0].name, debit: fyo.pesa('125.50'), credit: fyo.pesa(0) },
+      { account: accounts[1].name, debit: fyo.pesa(0), credit: fyo.pesa('125.50') },
+    ],
+  });
+  await je.sync();
+  const content = postingContent(je) as { date: string; accounts: { debit: string; credit: string }[] };
+  t.equal(content.date, '2026-10-20');
+  t.deepEqual(content.accounts.map((r) => [r.debit, r.credit]), [['125.50', '0.00'], ['0.00', '125.50']]);
+  const before = documentHash(je);
+  await (je.accounts as { set: (f: string, v: unknown) => Promise<void> }[])[0].set('debit', fyo.pesa('125.51'));
+  t.notEqual(documentHash(je), before, 'changing a row changes the hash');
 });
 
 test('teardown: approver token for this file', (t) => {

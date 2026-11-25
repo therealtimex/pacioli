@@ -107,6 +107,24 @@ const bool = (v: unknown) => Boolean(v);
  * hash only changes when the posting content changes.
  */
 export function postingContent(doc: Doc): Record<string, unknown> {
+  if (doc.schemaName === 'JournalEntry') {
+    // JournalEntry.getPosting posts each row's non-zero debit, else its credit.
+    return {
+      schemaName: 'JournalEntry',
+      name: str(doc.name),
+      entryType: str(doc.entryType),
+      date: dateToISO(doc.date),
+      referenceNumber: str(doc.referenceNumber),
+      referenceDate: dateToISO(doc.referenceDate),
+      userRemark: str(doc.userRemark),
+      accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
+        account: str(row.account),
+        debit: money(row.debit),
+        credit: money(row.credit),
+      })),
+    };
+  }
+
   if (doc.schemaName === 'Payment') {
     return {
       schemaName: 'Payment',
