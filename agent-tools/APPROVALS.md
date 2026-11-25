@@ -17,26 +17,52 @@ request_approval ───────────► AgentApproval APR-n: pendi
                               approved|rejected, approverId,
                               approverKind, reason, decidedAt,
                               HMAC signature (key = approver token)
-submit_document ────────────► re-applies the model formulas (as submit()
-                              does), then posts only if an approval for
-                              the doc is approved, its signature and
+submit_document ────────────► doc.submit(): the core validates, applies
+                              the formulas, then asks the posting gate
+                              with the content it is about to write. The
+                              gate allows only if an approval for the doc
+                              and action is approved, its signature and
                               snapshot verify, and its contentHash ==
-                              hash(doc as it will be written)
+                              hash(that content). Refused: nothing written.
 ```
 
-- **Posting content** (`approvals.ts` `postingContent`):
+## The posting gate (Spike 03)
+
+The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, WP1.4) asks the gate registered on the company's `Fyo` before it writes any SalesInvoice, PurchaseInvoice, Payment, JournalEntry, Shipment or PurchaseReceipt as submitted or cancelled. It asks inside the write, after the formulas and validations and just before the row is stored, and `LedgerPosting` refuses to write ledger rows for content the gate did not allow.
+
+- **One gate.** The server registers `agent-tools/postingGate.ts` (`approvalsPostingGate`, id `agent-approvals`) in `createServerFyo()`, before it serves anything. `submit_document` and `cancel_document` call `doc.submit()` / `doc.cancel()` and let the core ask it; they no longer check approvals themselves. A direct in-process `doc.submit()` or `doc.cancel()` on the server meets exactly the same check.
+- **What it allows.** An approval for this document and this action that is `approved`, whose decision signature verifies against the approver token, whose snapshot hashes to its `contentHash`, and whose `contentHash` equals the hash of the content being written. For a cancel, that content is `{ action: "cancel", document: <posting content> }`. The decision's reference is the approval id; `submit_document` / `cancel_document` mark that approval consumed after the core has posted. If the posting throws, it stays unconsumed.
+- **The posting content** is the core's (`models/posting/postingContent.ts`), the same content the gate is asked about. For invoices and payments it is byte-identical to Spike 02's, so earlier approvals keep their hash.
+- **What it refuses, whatever approvals exist** (`POSTING_REFUSED`, HTTP 409):
+  - **Derived postings.** The core posts some documents as part of another one: an invoice's automatic payment (`makeAutoPayment`) or stock transfer (`makeAutoStockTransfer`), and the payments it cancels when an invoice is cancelled. The core marks these with `derivedFrom`. They are not accepted: every posting and every reversal has its own approval, and the approver of an invoice never saw the payment's accounts or amount. Nothing is exempt silently.
+  - **Their parents, up front.** A refused derived posting would come after the parent was written. So the gate also refuses a submit whose content has `makeAutoPayment` or `makeAutoStockTransfer` on, and the cancel of an invoice that still has posted payments (`CONFLICT`, naming the payments: cancel each first on its own approval). `request_approval` refuses such a cancel too.
+  - **Shipment and PurchaseReceipt.** The approval store covers SalesInvoice, PurchaseInvoice, Payment and JournalEntry. No agent tool creates stock documents, so nothing can approve them.
+- **The desktop app stays fail-closed.** The Electron app registers no gate. With `AccountingSettings.requirePostingApproval` on (the default; the model refuses to turn it off), the core refuses every posting there with `POSTING_GATE_MISSING`.
+- **Order of checks.** The core runs the document's own validations before it asks the gate. A rejected duplicate payment whose invoice has since been paid is therefore refused as "amount cannot exceed" (`BUSINESS_RULE_VIOLATION`) rather than `APPROVAL_REJECTED`. Either way nothing posts.
+
+- **Posting content** (`models/posting/postingContent.ts`, re-exported by `approvals.ts`):
   - Invoices: name, party, date, receivable/payable account, currency and exchange rate, return flags, auto-payment and auto-stock flags, discounts, every line (item, account, quantity, rate, amount, tax, line discount), every tax row, and the net, grand and base grand totals.
   - Payments: name, party, direction, date, both accounts, method, amount, write-off, currency, reference and clearance date, every allocation row, and tax rows.
+  - Journal entries: name, entry type, date, reference number and date, remark, and every row (account, debit, credit).
   - Money is hashed as exact decimal strings and dates as `YYYY-MM-DD`.
-- **What is hashed is what would post.** `submit()` re-applies the model formulas before it writes, and some of them recompute from master data. For example, `Invoice.taxes` reads the current Tax template. So `request_approval`, the decide endpoint and `submit_document` all hash the document *after* re-applying formulas in memory (`projectForPosting`), and `submit_document` then submits that same instance.
-- **Stale.** Any change to that content changes the hash. That includes edits through `update_draft_invoice`, the desktop UI or anything else, and a changed Tax template that would change the taxes. `submit_document` then answers `APPROVAL_STALE` and posts nothing. A new `request_approval` supersedes older pending approvals for the document.
-- **Refusals.** `submit_document` refuses with `APPROVAL_REQUIRED` (none), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE` or `APPROVAL_INVALID` (bad signature). The message names the approval and the reason. No ledger row is written.
+- **What is hashed is what would post.** `submit()` re-applies the model formulas before it writes, and some of them recompute from master data. For example, `Invoice.taxes` reads the current Tax template. So `request_approval`, the decide endpoint and `get_approval` show and hash the draft *after* re-applying formulas in memory (`projectForPosting`): the approver sees what would post, and an agent is not sent round in circles re-requesting the stored draft's hash. That projection is a preview only. The check is the gate, on the content the core actually writes.
+- **Stale.** Any change to that content changes the hash. That includes edits through `update_draft_invoice`, the desktop UI or anything else, and a changed Tax template that would change the taxes. The gate then answers `APPROVAL_STALE` and nothing is posted. A new `request_approval` supersedes older pending approvals for the document.
+- **Refusals.** The gate refuses with `APPROVAL_REQUIRED` (none), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE` or `APPROVAL_INVALID` (bad signature). The message names the approval and the reason. No ledger row is written.
 - **Decisions are final.**
   - Repeating the same decision returns the original and changes nothing; a different decision is `CONFLICT`.
   - A content that was rejected cannot be re-requested unchanged; the agent must change the draft.
   - The approver surface refuses to approve an approval whose document has changed since the request (`APPROVAL_STALE`).
-- **After posting.** `submit_document` records the posting on the approval (`consumedAt`, `consumedBy`, `consumedByKey`). It also checks that the hash of the document as posted equals the approved hash.
+- **Cancelling is approved separately** (Spike 03).
+  - Cancelling a posted document writes reversing ledger entries, so it needs its own approval: `request_approval { …, action: "cancel" }`, then the approver decides, then `cancel_document`.
+  - A cancel approval is bound to `{ action: "cancel", document: <posting content of the posted document> }`. The action is inside the hashed content, so a submit approval can never authorise a cancel, nor a cancel approval a posting. The decision signature covers the hash, so it binds the action as well. Flipping the `action` column of a row makes the approval match nothing.
+  - `yarn approvals show` prints "ACTION: CANCEL" for these.
+  - Approvals written before Spike 03 have no action and are submit approvals.
+- **After posting.** `submit_document` / `cancel_document` record the posting on the approval (`consumedAt`, `consumedBy`, `consumedByKey`). The core's `LedgerPosting` checks that the content it posts still has the hash the gate allowed (`POSTING_CONTENT_CHANGED` otherwise).
+- **Retries.** A call refused by the gate is already attached to its document (the gate runs inside `submit()`). Retrying that key later only resumes a posting whose approval is unconsumed or was consumed by the same key, so a retried refusal never reports a posting that another call made.
 - **Audit.** `list_approvals` and `get_approval` (agent, read-only), `GET /api/approvals` (approver), and `yarn approvals list|show` show who requested what and why, who decided (`approverKind` `human` or `delegate`) and why, and whether the approval was posted.
+
+- **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
+- **Not a posting: bank import and reconciliation** (Spike 03 WP2.4). `import_bank_statement` and `reconcile_bank_line` write bank statement records and no ledger rows, so they need no approval. They are agent writes with `agentId` and `reason` (reconcile stores them on the line). `create_draft_from_bank_line` makes a draft, which posts only through the gate like any other. **Reconciliation does not touch approved content** (lead decision 1): reconciling and unreconciling write only the bank line (and, for an undo, an `AuditRecord`), never the Payment or JournalEntry, so a reconciled payment still equals its approval snapshot, `clearanceDate` included. The core refuses to cancel a document a reconciled line clears (`BANK_DOCUMENT_RECONCILED`); unreconcile the line first.
 
 ## Credentials
 
@@ -55,11 +81,11 @@ submit_document ────────────► re-applies the model for
    - No agent tool decides.
    - The agent surface refuses the approver token, so an agent that was wrongly handed it is caught rather than silently empowered.
    - The decide endpoint refuses the agent's credentials.
-2. **Bait and switch.** The agent gets content A approved, changes the draft to B, then submits. The hash binding refuses it. The same happens when a master-data change, such as a tax rate, would change what posts. Content is checked at request time, at decision time and before posting, all on the content as it would be written. A comparison after posting remains as a backstop: if a model hook still changed posting content during `submit()`, the call fails loudly with `EXECUTION_ERROR`. The tests have never hit this case.
+2. **Bait and switch.** The agent gets content A approved, changes the draft to B, then submits. The hash binding refuses it. The same happens when a master-data change, such as a tax rate, would change what posts. Content is checked at request time and at decision time on the content as it would be written, and by the gate on the content actually being written. The core's `LedgerPosting` refuses ledger rows if the content changed after the gate allowed it.
 3. **Forged or edited approval rows.** These are changes made by something with write access to the SQLite file but without the approver token:
-   - **Status flipped to `approved`.** The HMAC signature does not verify, so `submit_document` answers `APPROVAL_INVALID`.
+   - **Status flipped to `approved`.** The HMAC signature does not verify, so the gate answers `APPROVAL_INVALID`.
    - **Recorded decision reason rewritten.** The signature covers the reason, so this has the same effect.
-   - **Snapshot swapped.** The snapshot is what the approver is shown. It must hash to `contentHash`; if it does not, the approval shows `effectiveStatus: "invalid"` (and a warning in `yarn approvals show`), decide refuses with `APPROVAL_INVALID`, and so does `submit_document`.
+   - **Snapshot swapped.** The snapshot is what the approver is shown. It must hash to `contentHash`; if it does not, the approval shows `effectiveStatus: "invalid"` (and a warning in `yarn approvals show`), decide refuses with `APPROVAL_INVALID`, and so does the gate.
    - Unit tests cover all three.
 4. **Silent history rewrites.** Approvals, decisions, posting records and every agent call (`AgentToolCall`: agent id, reason, request, response) are kept in the company file and can be listed.
 5. **Replay.** Retrying a write with the same idempotency key returns the original result. A decision cannot be flipped, and an approval is consumed by the posting it authorised.
@@ -75,7 +101,7 @@ submit_document ────────────► re-applies the model for
    - Approvals signed with an old token stop verifying, so approved but unposted drafts need a new approval after rotation.
    - Posted documents are unaffected.
    - `keyId` on each decision records which key signed it.
-4. **The desktop UI or other code paths.** Anything that calls `doc.submit()` in-process (the Electron app, scripts using `fyo` directly) posts without this check. The gate lives in the agent tool layer, not in `models/`.
+4. **Code that builds its own `Fyo` and registers its own gate**, or turns `requirePostingApproval` off in the file. Since Spike 03 the check is in the core: the server's in-process `doc.submit()` meets the gate, and the desktop app, which registers none, cannot post at all while approval is required. A gate is registered once per `Fyo` and cannot be swapped afterwards, but a separate script with file access can open the company with a gate of its own. That is the same-OS-user case of item 1.
 5. **Network exposure.** The server binds `127.0.0.1`. Anyone who exposes it through a proxy should require TLS. The tokens are bearer secrets.
 6. **What the approver reads.** The snapshot is verified against the hash, and the hash is of the content as it would post. The approver still has to read it. `yarn approvals show` prints the lines, taxes and totals before you decide.
 
@@ -89,4 +115,4 @@ yarn approvals approve APR-0007 --reason "matches PO 4411"
 yarn approvals reject  APR-0008 --reason "duplicate bill"
 ```
 
-The approver id defaults to `PACIOLI_APPROVER_ID`, then the OS user name, and `--kind` defaults to `human`. Use `--kind delegate --approver <delegate-id>` when a Delegate decides. Wiring approvals to RealTimeX Delegate or human-request cards is out of scope until Spike 03.
+The approver id defaults to `PACIOLI_APPROVER_ID`, then the OS user name, and `--kind` defaults to `human`. Use `--kind delegate --approver <delegate-id>` when a Delegate decides. Wiring approvals to RealTimeX approval cards was dropped from Spike 03 by the Human (no supported host path yet; see `team/agent-dev/notes-spike-03.md`). The approver surface is the approver token and this CLI.

@@ -77,21 +77,29 @@ function serializePaymentDoc(payment: Doc) {
   };
 }
 
-async function invoiceOf(fyo: Fyo, payment: Doc) {
+/** The invoice a payment settles; null for a payment on account (e.g. drafted from a bank line). */
+async function invoiceOf(fyo: Fyo, payment: Doc): Promise<Doc | null> {
   const forRow = ((payment.for as Doc[]) ?? [])[0];
-  return loadDoc(fyo, forRow?.referenceType as string, forRow?.referenceName as string, 'invoice');
+  if (!forRow?.referenceName) {
+    return null;
+  }
+  return loadDoc(fyo, forRow.referenceType as string, forRow.referenceName as string, 'invoice');
 }
 
 /** Result of submit_document for a Payment. */
 export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBefore: Money | null) {
   const invoice = await invoiceOf(fyo, payment);
+  const posted = {
+    ...serializePaymentDoc(payment),
+    ledgerEntries: await ledgerEntriesFor(fyo, PAYMENT, payment.name as string),
+  };
+  if (!invoice) {
+    return { payment: posted, invoice: null };
+  }
   const outstandingAfter = invoice.outstandingAmount as Money;
   const amount = payment.amount as Money;
   return {
-    payment: {
-      ...serializePaymentDoc(payment),
-      ledgerEntries: await ledgerEntriesFor(fyo, PAYMENT, payment.name as string),
-    },
+    payment: posted,
     invoice: {
       schemaName: invoice.schemaName,
       name: invoice.name as string,
@@ -103,8 +111,11 @@ export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBef
   };
 }
 
-async function draftResult(fyo: Fyo, payment: Doc) {
+export async function draftResult(fyo: Fyo, payment: Doc) {
   const invoice = await invoiceOf(fyo, payment);
+  if (!invoice) {
+    return { payment: serializePaymentDoc(payment), invoice: null, postedToLedger: false };
+  }
   return {
     payment: serializePaymentDoc(payment),
     invoice: {

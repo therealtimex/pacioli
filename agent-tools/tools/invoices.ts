@@ -25,11 +25,11 @@ import {
   getApproval,
   listApprovalRecords,
   markConsumed,
-  projectForPosting,
-  requireCurrentApproval,
 } from '../approvals';
+import { approvalRefFor, refusalFor } from '../postingGate';
 import { AgentToolError, FieldIssue, fieldError, validationError } from '../errors';
 import {
+  JOURNAL_ENTRY,
   PAYMENT,
   PURCHASE_INVOICE,
   SALES_INVOICE,
@@ -37,7 +37,9 @@ import {
   conflict,
   loadDoc,
   loadRaw,
+  roundLine,
   serializeInvoice,
+  serializeJournalEntry,
 } from '../helpers';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
@@ -216,11 +218,6 @@ async function validateContent(
   }
 }
 
-function roundLine(doc: Doc, amount: Money): Money {
-  const round = (doc as Doc & { roundToMinorUnit?: (m: Money) => Money }).roundToMinorUnit;
-  return typeof round === 'function' ? round.call(doc, amount) : amount;
-}
-
 function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
   const problems: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
@@ -383,6 +380,14 @@ export const updateDraftInvoice: WriteTool = {
       );
     }
 
+    if (doc.returnAgainst) {
+      throw fieldError(
+        'name',
+        `${input.name} is a credit note against ${String(doc.returnAgainst)}; it cannot be changed with update_draft_invoice. Create another credit note with create_draft_credit_note instead.`,
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
+
     const content = contentFrom(schemaName, input as Record<string, unknown>);
     await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
@@ -428,11 +433,23 @@ const submitInput = s.object({
   name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
 });
 
+/** Run a posting; a refusal by the posting gate surfaces as the gate's own error. */
+async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
+  try {
+    await post();
+  } catch (error) {
+    throw refusalFor(doc, error);
+  }
+}
+
 async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingBefore: Money | null) {
   const approval = await getApproval(fyo, approvalId);
   const approvalOut = approval ? await describeApproval(fyo, approval) : null;
   if (doc.schemaName === PAYMENT) {
     return { ...(await paymentSubmitResult(fyo, doc, outstandingBefore)), approval: approvalOut };
+  }
+  if (doc.schemaName === JOURNAL_ENTRY) {
+    return { ...(await serializeJournalEntry(fyo, doc)), approval: approvalOut };
   }
   return { ...(await serializeInvoice(fyo, doc)), approval: approvalOut };
 }
@@ -441,7 +458,7 @@ export const submitDocument: WriteTool = {
   name: 'submit_document',
   kind: 'write',
   description:
-    'Post a draft (SalesInvoice, PurchaseInvoice or Payment) to the ledger. This is the only tool that posts. Requires an approval that an approver has approved for the document exactly as it is now; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE) and nothing is posted. The result includes the ledger entries posted and the approval used.',
+    'Post a draft (SalesInvoice, PurchaseInvoice, Payment or JournalEntry) to the ledger. This is the only tool that posts. The core asks the posting gate, which requires an approval that an approver has approved for the document exactly as it is about to be written; otherwise it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID, or POSTING_REFUSED e.g. for makeAutoPayment) and nothing is posted. The result includes the ledger entries posted and the approval used.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
     const { fyo } = ctx;
@@ -458,7 +475,7 @@ export const submitDocument: WriteTool = {
     }
 
     if (doc.submitted) {
-      const used = resumed ? await approvalForPosted(fyo, doc) : null;
+      const used = resumed ? await approvalForPosted(fyo, doc, 'submit', call.key) : null;
       if (resumed && used) {
         await markConsumed(fyo, used.id, { agentId: input.agentId, key: call.key });
         return { result: await submitResult(fyo, doc, used.id, null), reference: call.reference };
@@ -470,28 +487,6 @@ export const submitDocument: WriteTool = {
       );
     }
 
-    if (doc.makeAutoPayment) {
-      throw fieldError(
-        'name',
-        `${input.name} has makeAutoPayment enabled, which would create a payment on submit; draft payments with create_draft_payment instead`,
-        'BUSINESS_RULE_VIOLATION'
-      );
-    }
-
-    if (doc.makeAutoStockTransfer) {
-      throw fieldError(
-        'name',
-        `${input.name} has makeAutoStockTransfer enabled, which would move stock on submit; not supported by agent tools yet`,
-        'BUSINESS_RULE_VIOLATION'
-      );
-    }
-
-    // Hash the document as submit() will write it (formulas re-applied from
-    // current master data, e.g. Tax templates), on the very instance that is
-    // then submitted, so the approved content is the posted content.
-    await projectForPosting(doc);
-    const approval = await requireCurrentApproval(fyo, doc);
-
     let outstandingBefore: Money | null = null;
     if (doc.schemaName === PAYMENT) {
       const ref = ((doc.for as Doc[]) ?? [])[0];
@@ -499,24 +494,86 @@ export const submitDocument: WriteTool = {
       outstandingBefore = (invoice?.outstandingAmount as Money) ?? null;
     }
 
+    // The approval check is the posting gate (agent-tools/postingGate.ts):
+    // the core asks it inside submit(), with the content it is about to
+    // write, and writes nothing if it refuses.
     await call.attach(input.schemaName, input.name);
-    await doc.submit();
+    await postOrRefuse(doc, () => doc.submit());
 
-    const submitted = await loadDoc(fyo, input.schemaName, input.name, 'name');
-    const postedHash = documentHash(submitted);
-    await markConsumed(fyo, approval.id, { agentId: input.agentId, key: call.key });
-    if (postedHash !== approval.contentHash) {
-      // Backstop only; the gate above hashed the projected document. If
-      // submit still changed posting content, fail loudly.
+    const approvalId = approvalRefFor(doc, 'submit');
+    if (!approvalId) {
       throw new AgentToolError(
         'EXECUTION_ERROR',
-        `${input.schemaName} ${input.name} was posted but its content hash after submit (${postedHash}) differs from approval ${approval.id} (${approval.contentHash}). Investigate before continuing.`,
-        { field: 'name', approvalId: approval.id, postedHash }
+        `${input.schemaName} ${input.name}: submit() returned without an approval from the posting gate. Investigate before continuing.`,
+        { field: 'name' }
+      );
+    }
+    await markConsumed(fyo, approvalId, { agentId: input.agentId, key: call.key });
+    const submitted = await loadDoc(fyo, input.schemaName, input.name, 'name');
+
+    return {
+      result: await submitResult(fyo, submitted, approvalId, outstandingBefore),
+      reference: { schemaName: input.schemaName, name: input.name },
+    };
+  },
+};
+
+const cancelInput = s.object({
+  ...writeFields,
+  schemaName: s.enum(POSTABLE_SCHEMAS, 'Record type of the posted document to cancel.'),
+  name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001", "JV-1001".' }),
+});
+
+export const cancelDocument: WriteTool = {
+  name: 'cancel_document',
+  kind: 'write',
+  description:
+    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment or JournalEntry: the core writes reversing ledger entries. Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval.',
+  input: cancelInput,
+  async run(ctx, input: InferShape<typeof cancelInput.shape>, call) {
+    const { fyo } = ctx;
+    const doc = await loadDoc(fyo, input.schemaName, input.name, 'name');
+    const resumed =
+      call.reference?.schemaName === input.schemaName &&
+      call.reference?.name === input.name;
+
+    if (doc.cancelled) {
+      const used = resumed ? await approvalForPosted(fyo, doc, 'cancel', call.key) : null;
+      if (resumed && used) {
+        await markConsumed(fyo, used.id, { agentId: input.agentId, key: call.key });
+        return { result: await submitResult(fyo, doc, used.id, null), reference: call.reference };
+      }
+      throw conflict(`${input.schemaName} ${input.name} is already cancelled; nothing was changed`, {
+        field: 'name',
+        status: 'Cancelled',
+      });
+    }
+
+    if (!doc.submitted) {
+      throw conflict(
+        `${input.schemaName} ${input.name} is a draft; only posted documents can be cancelled (a draft posts nothing)`,
+        { field: 'name', status: 'Draft' }
       );
     }
 
+    // The approval check is the posting gate, asked by the core inside
+    // cancel() before the cancellation is written.
+    await call.attach(input.schemaName, input.name);
+    await postOrRefuse(doc, () => doc.cancel());
+
+    const approvalId = approvalRefFor(doc, 'cancel');
+    const cancelled = await loadDoc(fyo, input.schemaName, input.name, 'name');
+    if (!cancelled.cancelled || !approvalId) {
+      throw new AgentToolError(
+        'EXECUTION_ERROR',
+        `${input.schemaName} ${input.name}: cancel() returned but the document is ${cancelled.cancelled ? 'cancelled without an approval from the posting gate' : 'not cancelled'}. Investigate before continuing.`,
+        { field: 'name', approvalId }
+      );
+    }
+    await markConsumed(fyo, approvalId, { agentId: input.agentId, key: call.key });
+
     return {
-      result: await submitResult(fyo, submitted, approval.id, outstandingBefore),
+      result: await submitResult(fyo, cancelled, approvalId, null),
       reference: { schemaName: input.schemaName, name: input.name },
     };
   },

@@ -13,7 +13,7 @@ PACIOLI_DB=./.pacioli/pacioli.books.db yarn server       # 127.0.0.1:7430
 curl -s http://127.0.0.1:7430/api/agent-tools
 ```
 
-**Nothing posts without an approval the agent cannot grant itself.** An approver decides on a separate surface (`/api/approvals`, approver token) or with `yarn approvals`. See [APPROVALS.md](APPROVALS.md) for the flow, the credentials and the threat model.
+**Nothing posts without an approval the agent cannot grant itself.** An approver decides on a separate surface (`/api/approvals`, approver token) or with `yarn approvals`. The check is the core's posting gate, which the server backs with the approval store (`agent-tools/postingGate.ts`): every submit or cancel that posts asks it, whichever code path calls it. See [APPROVALS.md](APPROVALS.md) for the flow, the credentials and the threat model.
 
 ## Transport
 
@@ -45,6 +45,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `APPROVAL_REQUIRED` | 428 | `submit_document` on a draft with no approval; call `request_approval` |
 | `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected / covers different content than the draft has now |
 | `APPROVAL_INVALID` | 403 | Approval row marked approved, but its decision signature does not verify |
+| `POSTING_REFUSED` | 409 | The posting gate refused for a reason other than the approval: a derived posting, `makeAutoPayment`/`makeAutoStockTransfer` on, a document type the approval store does not cover, or a core refusal such as `POSTING_GATE_MISSING` (`details.postingCode`) |
 | `APPROVER_SURFACE_DISABLED` | 503 | `PACIOLI_APPROVER_TOKEN` unset, too short or equal to the agent token; nothing can post |
 | `FORBIDDEN` / `UNAUTHORIZED` | 403 / 401 | Non-loopback caller without a valid token, or the approver token sent to the agent surface |
 | `EXECUTION_ERROR` | 500 | Unexpected failure |
@@ -64,8 +65,9 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 - **Drafts post nothing.** `create_draft_sales_invoice`,
   `create_draft_purchase_invoice`, `update_draft_invoice` and
   `create_draft_payment` save drafts. `submit_document` is the only tool that
-  posts, for all three document types, and only with an approved, current
-  approval.
+  posts (SalesInvoice, PurchaseInvoice, Payment, JournalEntry), and the
+  core's posting gate lets it only with an approved, current approval. `cancel_document` is the only tool that reverses a posting, and
+  it needs its own approval (`request_approval` with `action: "cancel"`).
 - **Payments are drafts too.** Spike 01's `record_payment` created and
   submitted a payment in one call. Spike 02 replaced it with
   `create_draft_payment` (draft only) so payments go through the same
@@ -108,20 +110,29 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
+| `create_draft_credit_note` | write | Draft credit note (sales) or debit note (purchase) against a submitted invoice. Omit `lines` to return everything still returnable on every line, or list `{ item, quantity, line? }` to return part (`line` only when the item is on two lines). Lines repeat the invoice line's rate, tax, account and item discount %; an invoice discount % is repeated too. The note is the core's return document (`getReturnDoc`); the tool never sets a rate. A line can be returned up to what posted and draft credit notes have not returned; the core refuses an over-return when the note is submitted. A note that returns everything still unreturned takes the invoice's remaining amounts, tax and discount exactly (`creditNote.exact`), so the invoice and its notes net to zero. Posted through the same approval and `submit_document`; it reduces the invoice outstanding. Discounts given as amounts and discount after tax are refused |
 | `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial |
-| `request_approval` | write | Pending approval bound to the draft's content hash; returns the open one if it already exists |
-| `get_approval` / `list_approvals` | read | Approval status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot |
-| `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice` or `Payment`; needs an approved, current approval; result includes ledger entries and the approval |
+| `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists |
+| `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot; filter by `action` |
+| `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry`; the posting gate needs an approved, current approval; result includes ledger entries and the approval |
+| `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts; an invoice with posted payments is refused until they are cancelled; a payment or journal entry that a reconciled bank line clears is refused by the core (`CONFLICT`, `details.bankCode` `BANK_DOCUMENT_RECONCILED`): `unreconcile_bank_line` first |
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
 | `list_agent_actions` | read | Audit trail: agent, reason, tool, document, status, attempts |
+| `import_bank_statement` | write | Import a bank statement CSV into a Bank or Cash account with a column `mapping` (`date`; a signed `amount`, or `moneyIn`/`moneyOut`; optional `description`, `reference`; `dateFormat`, `decimalSeparator`, `delimiter`, `hasHeader`, `invertSign`). Any invalid row refuses the whole file. Lines already imported come back as `duplicates` and create nothing, whatever the key. Posts nothing |
+| `list_unreconciled_bank_lines` | read | Lines not reconciled yet (`Unreconciled`, or `Drafted` when a draft was made from the line), oldest first; filter by `account` or `statement` |
+| `suggest_matches` | read | Posted payments and journal entries a line can be reconciled to: same bank account and signed amount, within 3 days (`windowDays` to look wider: an earlier document, e.g. a cheque cleared weeks later, can still be reconciled), not cleared by another line; reference matches first |
+| `reconcile_bank_line` | write | Tie a line to one posted `payment` or `journalEntry` on the same account for the same signed amount, dated any time before the line or up to 3 days after it. Posts nothing and writes nothing to the document: the line is the record (`clearedOn` = its date, `agentId`, `reason`). Again to the same document: `changed: false`; to another: `CONFLICT` |
+| `unreconcile_bank_line` | write | Undo a reconciliation: the line is `Unreconciled` again, the document is not written to, an `AuditRecord` keeps what was undone, by whom (`agentId`) and why. Idempotent (`changed: false`). Needed before cancelling a document a line clears |
+| `create_draft_from_bank_line` | write | For a line nothing matches: a draft `JournalEntry` (bank against `account`) or a draft `Payment` on account for a `party` (to settle an invoice use `create_draft_payment` instead). Posts nothing; post it with `request_approval` and `submit_document`, then `reconcile_bank_line` |
+| `get_bank_reconciliation` | read | For a statement: the bank's ledger balance at its last date against its closing balance, with the reconciling items (unreconciled lines, posted movements no line clears), `difference` and `reconciled` (true only when `difference` is 0), and `openingDifference` for a difference from before the first imported line (with `candidates`, e.g. an outstanding cheque) |
 
 `get_trial_balance` uses `reports/TrialBalance` for entry selection, date
 buckets and the account map, and re-sums the same entries from their stored
 decimal strings with `pesa` (the report itself sums in floats for display).
 
-## Scenario driver (scenario v2)
+## Scenario driver (scenario v3)
 
 ```sh
 PACIOLI_APPROVER_TOKEN=<same as the server> yarn agent:scenario --month 2026-10 \
@@ -139,6 +150,8 @@ One month of activity:
 - 18 purchase invoices: 16 posted, 1 rejected, 1 draft that is never requested.
 - 22 customer payments: 12 full, 6 partial, 2 partial then settled.
 - 12 supplier payments, including 1 duplicate that is rejected and then paid properly, partial payments, and partial-then-settled payments.
+- Credit notes (v3), each approved and posted: a full one on an unpaid sales invoice, one by line on an unpaid sales invoice, one by line on a partly paid sales invoice, and one supplier debit note by line. Listed in `summary.creditNotes`.
+- The bank (v3). Every payment goes through the bank account. It is approved with its own date as `clearanceDate`, and the bank shows it 0-2 days later; reconciling leaves the approved payment as it is (`summary.bank.clearedAfterApprovedDate`). The month's statement has 40 lines: the 34 payments, a customer transfer and a supplier direct debit that settle open invoices nobody had recorded, and 4 bank-only movements (account fee, interest, cash withdrawal, wire fee). It arrives as two CSV files in different formats (signed amount, `YYYY-MM-DD`, `,`; money in/out, `DD/MM/YYYY`, `;`) that overlap by three days, so the second import reports its overlapping lines as duplicates. The agent reconciles every line: payments through `suggest_matches`, the two invoice settlements with `create_draft_payment`, the bank-only movements with `create_draft_from_bank_line`, each approved and posted. Then it reads `get_bank_reconciliation` for both statements. Listed in `summary.bank`.
 - One sales invoice and one purchase invoice are edited after approval. The submit is refused (`APPROVAL_STALE`); the invoice is re-approved and then posted.
 - Probes that must be refused, and are recorded in `summary.probes`:
   - submitting without an approval;
@@ -147,8 +160,10 @@ One month of activity:
   - deciding without the approver token;
   - deciding with the agent token, when `PACIOLI_AGENT_TOOL_TOKEN` is set;
   - sending the approver token to the agent surface.
+  - importing a statement with an invalid row (`VALIDATION_ERROR`, nothing imported);
+  - reconciling an already reconciled line to another payment (`CONFLICT`).
 
-Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 296 writes and a re-run 295, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
+Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 368 writes and a re-run 367, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`, and the rejected duplicate payment `BUSINESS_RULE_VIOLATION` (its invoice is paid by then, and the core validates before it asks the gate) instead of `APPROVAL_REJECTED`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
 
 ## Known core behaviours surfaced to agents
 
@@ -158,6 +173,27 @@ Idempotency keys come from the month and seed, so re-running the same command re
   it as `currencyDecimals`. Foreign-currency invoices are not rounded.
 - A `YYYY-MM-DD` date is a calendar date: the document, its ledger entries and
   the reports use that day whatever the server's timezone (WP1.3).
+- A posted credit note is applied to the invoice it returns: the invoice's
+  outstanding drops by up to the credit note's total, and any rest is owed
+  to the party (status `RefundDue`; refunds are not an agent tool yet).
+  Otherwise its status is `Applied`. Cancelling it, on its own cancel
+  approval, restores the invoice. Returns post magnitudes in the reversed
+  direction (WP1.1), so no ledger row holds a negative amount.
 - If an item has a default tax template, the core applies a template to
   every line of that item; `tax: null` is refused for such items.
 - Partial payments require `enablePartialPayment` (off by default).
+- Reconciling writes nothing to the payment or journal entry (lead decision
+  1): `clearanceDate` is part of the approved posting content, so it stays
+  as approved. The bank line is the reconciliation record: its date
+  (`clearedOn`), the link, who and why.
+- A payment or journal entry that a reconciled bank line clears cannot be
+  cancelled (core, `BANK_DOCUMENT_RECONCILED`; `request_approval` refuses the
+  cancel up front too). Unreconcile the line, cancel, then reconcile the line
+  to the replacement. A Drafted line whose draft was cancelled gets a new
+  draft from `create_draft_from_bank_line`.
+- The core refuses to cancel a payment larger than its invoice's current
+  outstanding ("Payment amount cannot exceed …"; upstream
+  `Payment.validations.amount`), e.g. any payment of a fully paid invoice.
+- If `import_bank_statement` stops partway, send the same import again: the
+  core reuses the statement and writes the missing lines. The same lines
+  with other balances are refused (`CONFLICT`, `BANK_STATEMENT_CONFLICT`).

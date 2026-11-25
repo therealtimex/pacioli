@@ -4,8 +4,8 @@
  * surface (/api/approvals/:id/decide with PACIOLI_APPROVER_TOKEN).
  */
 import {
+  APPROVAL_ACTIONS,
   POSTABLE_SCHEMAS,
-  PostableSchema,
   describeApproval,
   getApproval,
   listApprovalRecords,
@@ -18,20 +18,24 @@ import { ReadTool, WriteTool } from '../types';
 const requestInput = s.object({
   ...writeFields,
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft to be posted.'),
-  name: s.string({ max: 200, description: 'Draft name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
+  name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
+  action: s.optional(
+    s.enum(APPROVAL_ACTIONS, '"submit" (default): post a draft. "cancel": reverse a posted document.')
+  ),
 });
 
 export const requestApproval: WriteTool = {
   name: 'request_approval',
   kind: 'write',
   description:
-    'Ask an approver to approve posting a draft exactly as it is now. Creates a pending approval bound to the hash of the draft\'s posting content (its `reason` is shown to the approver). If an open approval for the same content exists it is returned instead (alreadyRequested: true). Agents cannot approve; poll get_approval until it is approved, then call submit_document.',
+    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). If an open approval for the same content exists it is returned instead (alreadyRequested: true). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document).',
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;
     const out = await requestApprovalRecord(fyo, {
-      schemaName: input.schemaName as PostableSchema,
+      schemaName: input.schemaName,
       name: input.name,
+      action: input.action,
       agentId: input.agentId,
       reason: input.reason,
       key: call.key,
@@ -72,6 +76,7 @@ const listInput = s.object({
   schemaName: s.optional(s.enum(POSTABLE_SCHEMAS)),
   name: s.optional(s.string({ max: 200, description: 'Document name.' })),
   status: s.optional(s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)),
+  action: s.optional(s.enum(APPROVAL_ACTIONS)),
   includeSnapshot: s.optional(s.boolean('Include the approved content snapshot (default false).')),
   limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 100.' })),
 });
@@ -87,6 +92,7 @@ export const listApprovals: ReadTool = {
       schemaName: input.schemaName,
       name: input.name,
       status: input.status,
+      action: input.action,
       limit: input.limit ?? 100,
     });
 

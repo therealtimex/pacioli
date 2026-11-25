@@ -94,12 +94,20 @@ class StringSpec extends BaseSpec<string> {
 }
 
 const MONEY_PATTERN = /^\d{1,15}(\.\d{1,6})?$/;
+const SIGNED_MONEY_PATTERN = /^-?\d{1,15}(\.\d{1,6})?$/;
 
-/** Money: a non-negative decimal string with at most 6 decimals. */
+/**
+ * Money: a decimal string with at most 6 decimals; non-negative unless
+ * `signed` (e.g. a bank balance, which may be overdrawn).
+ */
 class MoneySpec extends BaseSpec<string> {
-  constructor(private opts: { positive?: boolean; description?: string } = {}) {
+  constructor(private opts: { positive?: boolean; signed?: boolean; description?: string } = {}) {
     super();
     this.description = opts.description;
+  }
+
+  private get pattern() {
+    return this.opts.signed ? SIGNED_MONEY_PATTERN : MONEY_PATTERN;
   }
 
   parse(value: unknown, path: string, issues: FieldIssue[]) {
@@ -111,10 +119,10 @@ class MoneySpec extends BaseSpec<string> {
       return;
     }
 
-    if (typeof value !== 'string' || !MONEY_PATTERN.test(value.trim())) {
+    if (typeof value !== 'string' || !this.pattern.test(value.trim())) {
       issues.push({
         field: path,
-        message: `must be a non-negative decimal string with at most 6 decimals, such as "1250.00"; got ${JSON.stringify(value)}`,
+        message: `must be a ${this.opts.signed ? '' : 'non-negative '}decimal string with at most 6 decimals, such as "${this.opts.signed ? '-1250.00' : '1250.00'}"; got ${JSON.stringify(value)}`,
       });
       return;
     }
@@ -131,9 +139,45 @@ class MoneySpec extends BaseSpec<string> {
   schema() {
     return this.withDescription({
       type: 'string',
-      pattern: MONEY_PATTERN.source,
-      examples: ['1250.00'],
+      pattern: this.pattern.source,
+      examples: [this.opts.signed ? '-1250.00' : '1250.00'],
       'x-pacioli-type': 'money',
+    });
+  }
+}
+
+/** A CSV column: a header name (case-insensitive) or a 0-based index. */
+class ColumnSpec extends BaseSpec<string | number> {
+  constructor(description?: string) {
+    super();
+    this.description = description;
+  }
+
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (typeof value === 'number') {
+      if (!Number.isInteger(value) || value < 0 || value > 1000) {
+        issues.push({ field: path, message: `a column index must be an integer from 0 to 1000; got ${value}` });
+        return;
+      }
+      return value;
+    }
+
+    if (typeof value === 'string' && value.trim() && value.trim().length <= 200) {
+      return value.trim();
+    }
+
+    issues.push({
+      field: path,
+      message: `must be a header name (string, 1-200 characters) or a 0-based column index; got ${JSON.stringify(value)}`,
+    });
+  }
+
+  schema() {
+    return this.withDescription({
+      oneOf: [
+        { type: 'string', minLength: 1, maxLength: 200 },
+        { type: 'integer', minimum: 0, maximum: 1000 },
+      ],
     });
   }
 }
@@ -432,6 +476,7 @@ export const s = {
   string: (opts?: ConstructorParameters<typeof StringSpec>[0]) => new StringSpec(opts),
   money: (opts?: ConstructorParameters<typeof MoneySpec>[0]) => new MoneySpec(opts),
   date: (description?: string) => new DateSpec(description),
+  column: (description?: string) => new ColumnSpec(description),
   quantity: (description?: string) => new QuantitySpec(description),
   int: (opts: ConstructorParameters<typeof IntSpec>[0]) => new IntSpec(opts),
   boolean: (description?: string) => new BooleanSpec(description),
