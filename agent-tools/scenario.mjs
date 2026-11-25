@@ -251,6 +251,9 @@ async function main() {
   const bankMethod = ctx.paymentMethods.find((p) => p.type === 'Bank')?.name;
   if (!cashAccount || !cashMethod) throw new Error('company has no Cash account or Cash payment method');
 
+  // Only when needed: an agent should not record a settings change that
+  // changes nothing. A re-run finds the setting on and skips this write, so a
+  // re-run sends one write fewer than the first run (295 vs 296), all replayed.
   if (!ctx.settings.enablePartialPayment) {
     await write(
       'update_accounting_settings',
