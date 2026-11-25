@@ -1,7 +1,10 @@
 ,,,,,BẢNG KÊ HOÁ ĐƠN CHỨNG TỪ HÀNG HOÁ DỊCH VỤ MUA VÀO
+,,,,,,,,,,,Đơn vị tiền: Đồng Việt Nam (VND)
 STT,"Hoá đơn, chứng từ mua vào",,,,Mã số thuế người bán,Tên người bán,Mặt hàng,Giá trị HHDV mua vào chưa có thuế,Thuế suất,Thuế GTGT,Đơn vị tiền tệ,Trạng thái hóa đơn
 ,Mẫu,Ký hiệu HĐ,Số HĐ,Ngày
 1,1,C26AAA,1234,2026-07-03,9900000101,Công ty Mẫu Viễn thông,Cước viễn thông,31417,0.1,3142,VND,Hóa đơn mới
 2,1,C26BBB,77,2026-07-05,9900000102,Công ty Mẫu Phần mềm,Bản quyền phần mềm,1234500,0.08,98760,VND,Hóa đơn mới
 3,1,C26AAA,1235,2026-08-01,9900000101,Công ty Mẫu Viễn thông,Cước viễn thông,22360,0.1,2236,VND,Hóa đơn mới
 4,1,C26AAA,1300,2026-10-02,9900000101,Công ty Mẫu Viễn thông,Cước viễn thông (quý 4),27183,0.1,2718,VND,Hóa đơn mới
+5,1,K26TBB,4711,2026-08-20,9900000110,Ngân hàng Mẫu,"Phí dịch vụ ngân hàng
+1,23 USD * Tỷ giá 25.477 VND/USD",28657,0.1,2866,USD,Hóa đơn mới

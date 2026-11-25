@@ -5,6 +5,7 @@
  * keep it out of the repository, commits and notes (shared rule 9).
  *
  *   yarn rta:check [--dir <rta dir>] [--db <company file>] [--only 15,16,17,18]
+ *                  [--sales-account <code>] [--purchase-account <code>]
  *
  * 15 Opening. A company with the Vietnam pack gets its chart and its
  *    1/1/2026 opening balances from CĐSPS 2025's closing columns through
@@ -24,7 +25,11 @@
  *    (`source/2026/`), imported and posted; sales, output VAT, purchases,
  *    input VAT and VAT carried forward must equal `expected.json`
  *    (`q3_2026: { sales, outputVat, purchases, inputVat,
- *    vatCarriedForward }`). Skipped until those files exist.
+ *    vatCarriedForward }`), with no invoice refused. Sales lines go to
+ *    `--sales-account` (default 5113; give the leaf when 5113 has
+ *    sub-accounts), purchase lines to `--purchase-account` (default 64227).
+ *    A USD or EUR invoice on the VND purchase list is booked at the list's
+ *    VND amounts and printed as converted. Skipped until those files exist.
  * 18 Re-import. Every import above, run again with new keys, creates
  *    nothing, and the counts of accounts, parties, documents, ledger rows
  *    and import records are unchanged.
@@ -571,6 +576,29 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
   });
 }
 
+/** What import_sales_invoices / import_purchase_invoices return (the parts used here). */
+interface VatImport {
+  created: number;
+  existing: number;
+  refused: {
+    series: string;
+    number: string;
+    reason: string;
+    message: string;
+  }[];
+  convertedOnList: {
+    series: string;
+    number: string;
+    currency: string;
+    original: string | null;
+    rate: string | null;
+    net: string;
+    vat: string;
+  }[];
+  byRate: { net: string; vat: string }[];
+  drafts: { schemaName: string; name: string }[];
+}
+
 async function invariant17(fyo2026: Fyo | undefined) {
   const expectedFile = path.join(DIR, 'expected.json');
   const sales = findFiles(path.join(DIR, 'source', '2026'), /\.xml$/i);
@@ -598,18 +626,21 @@ async function invariant17(fyo2026: Fyo | undefined) {
     return report('17', 'Q3 2026 VAT', 'SKIP', 'expected.json has no q3_2026');
   const fyo = fyo2026!;
   const q3 = { fromDate: '2026-07-01', toDate: '2026-09-30' };
-  const s = await tool(fyo, 'import_sales_invoices', {
+  const salesAccount = flag('sales-account') ?? '5113';
+  const purchaseAccount = flag('purchase-account') ?? '64227';
+  const s: VatImport = await tool(fyo, 'import_sales_invoices', {
     layout: 'einvoice-xml',
+    account: salesAccount,
     files: sales.map((f) => ({
       name: path.basename(f),
       content: fs.readFileSync(f, 'utf8'),
     })),
     ...q3,
   });
-  const p = await tool(fyo, 'import_purchase_invoices', {
+  const p: VatImport = await tool(fyo, 'import_purchase_invoices', {
     layout: 'vat-list',
     content: csvOf(purchases!),
-    account: flag('purchase-account') ?? '64227',
+    account: purchaseAccount,
     ...q3,
   });
   await approveAndPost(fyo, [...s.drafts, ...p.drafts]);
@@ -637,14 +668,24 @@ async function invariant17(fyo2026: Fyo | undefined) {
   }
   for (const r of [...s.refused, ...p.refused])
     details.push(`refused ${r.series}-${r.number} ${r.reason}: ${r.message}`);
+  for (const c of [...s.convertedOnList, ...p.convertedOnList])
+    details.push(
+      `converted on the list ${c.series}-${c.number}: ${c.currency}${
+        c.original ? ` ${c.original}` : ''
+      }${c.rate ? ` at ${c.rate}` : ''}, booked at ${show(c.net)} + VAT ${show(
+        c.vat
+      )}`
+    );
   ok &&= !s.refused.length && !p.refused.length;
   report(
     '17',
     'Q3 2026 VAT',
     ok ? 'PASS' : 'FAIL',
-    `${s.created + s.existing} sales, ${
+    `${s.created + s.existing} sales (to ${salesAccount}), ${
       p.created + p.existing
-    } purchase invoices`,
+    } purchase invoices (to ${purchaseAccount}), ${
+      s.convertedOnList.length + p.convertedOnList.length
+    } converted on the list, ${s.refused.length + p.refused.length} refused`,
     details
   );
   replays.push({
@@ -652,6 +693,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
     reimport: async (f) => {
       const s2 = await tool(f, 'import_sales_invoices', {
         layout: 'einvoice-xml',
+        account: salesAccount,
         files: sales.map((x) => ({
           name: path.basename(x),
           content: fs.readFileSync(x, 'utf8'),
@@ -661,7 +703,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
       const p2 = await tool(f, 'import_purchase_invoices', {
         layout: 'vat-list',
         content: csvOf(purchases!),
-        account: flag('purchase-account') ?? '64227',
+        account: purchaseAccount,
         ...q3,
       });
       return { sales: s2.created, purchases: p2.created };

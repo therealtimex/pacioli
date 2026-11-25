@@ -48,7 +48,7 @@ function mutated(file: string, edit: (text: string) => string): string {
 }
 
 test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
-  const run = check(SYNTHETIC);
+  const run = check(SYNTHETIC, '--sales-account', '51131');
   const out = run.out;
   t.equal(run.status, 0, 'exit code 0');
   for (const id of ['15', '16', '17', '18']) {
@@ -65,7 +65,30 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     /rounding 4111: -162527036\.5 → -162527037/.test(out),
     'opening roundings are listed'
   );
+  t.ok(
+    /^\[17\] .* PASS  3 sales \(to 51131\), 4 purchase invoices \(to 64227\), 1 converted on the list, 0 refused$/m.test(
+      out
+    ),
+    'invariant 17: sales to the leaf given, the USD row converted on the list, nothing refused'
+  );
+  t.ok(
+    /converted on the list 1K26TBB-4711: USD 1,23 USD at 25\.477 VND\/USD, booked at 28657 \+ VAT 2866/.test(
+      out
+    ),
+    'the converted row is printed with what the list states'
+  );
   if (run.status !== 0) t.comment(out.slice(-3000));
+  t.end();
+});
+
+test('rta:check: 5113 with sub-accounts needs --sales-account', (t) => {
+  const { status, out } = check(SYNTHETIC, '--only', '15,17');
+  t.equal(status, 1, 'exit code 1');
+  t.ok(
+    /^\[17\] .* FAIL  VALIDATION_ERROR: .*5113.* is a group/m.test(out),
+    'the default 5113 is a group here: a FAIL line naming it'
+  );
+  t.notOk(/^\s+at /m.test(out), 'no stack trace');
   t.end();
 });
 

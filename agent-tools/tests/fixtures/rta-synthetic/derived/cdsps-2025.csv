@@ -22,6 +22,7 @@ code,name,open_dr,open_cr,period_dr,period_cr,close_dr,close_cr
 4212,Lợi nhuận sau thuế chưa phân phối năm nay,0,0,11043927.1,0,11043927.1,0
 511,Doanh thu bán hàng và cung cấp dịch vụ,0,0,4242424,4242424,0,0
 5113,Doanh thu cung cấp dịch vụ,0,0,4242424,4242424,0,0
+51131,Doanh thu dịch vụ (thử nghiệm),0,0,4242424,4242424,0,0
 515,Doanh thu hoạt động tài chính,0,0,1234.8,1234.8,0,0
 515-08,Lãi tỷ giá (thử nghiệm),0,0,1234.8,1234.8,0,0
 642,Chi phí quản lý kinh doanh,0,0,15287585.9,15287585.9,0,0
