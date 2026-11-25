@@ -33,13 +33,13 @@ An agent keeps both sides of the books through the tool API. Nothing reaches the
   - `local-app/build.mjs` builds `~/.pacioli/app/<sha>` with `better-sqlite3` for ABI 127.
   - `local-app/start.js` re-runs itself under `PACIOLI_NODE`, because the host starts source apps with its own npm on Node 24.
   - It is registered on this machine only: app `5a1f6370-…`, port 8080. Nothing was published.
-  - At the time of milestone verification, the registered app runs a build of `fde72196`. That build lacks `60b1089e` (rounded stored `discountAmount`) and `2d5f223a` (submitted invoices are never rewritten). The verifier showed that the launcher works at the milestone SHA. Lead will have the app rebuilt from the milestone SHA after the PASS.
+  - At the time of milestone verification, the registered app runs a build of `fde72196`. That build lacks `60b1089e` (rounded stored `discountAmount`) and `2d5f223a` (submitted invoices are never rewritten). The verifier showed that the launcher works at the milestone SHA. After the PASS it was rebuilt from `6624e829` (`~/.pacioli/app/current → 6624e829`; agent-verify s02 r4). The company on 8080 holds no invoices submitted before rounding.
 - **Scenario v2, over HTTP only.**
   - 32 sales invoices posted and 22 customer payments, 8 of them partial.
   - 16 purchase invoices posted and 12 supplier payments, 5 of them partial.
   - 3 rejected drafts, which never post.
   - 2 approvals that went stale and were re-approved.
-  - A re-run replays 295 writes and 87 decisions and creates nothing. Run 1 made 296 writes; which one the re-run does not repeat has not been traced yet.
+  - A re-run replays 295 writes and 87 decisions and creates nothing. Run 1 made 296 writes. The extra one is `update_accounting_settings` (turning on partial payments). The scenario sends it only while the setting is off, so a re-run does not send it. This is intended; agent-verify s02 r4 traced and confirmed it.
 
 ## Evidence (reproduced by the verifier)
 
