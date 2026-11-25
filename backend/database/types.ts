@@ -46,6 +46,13 @@ export interface Patch {
   patch: {
     execute: (dm: DatabaseManager) => Promise<void>;
     beforeMigrate?: boolean;
+    /**
+     * Pacioli (Spike 03 / WP1.2): if the patch fails, the error propagates
+     * and the file is not opened (no PatchRun entry, so the next open tries
+     * again). The patch must leave the file unchanged when it throws.
+     * Upstream patches log the failure and the file opens anyway.
+     */
+    refuseOpenOnFailure?: boolean;
   };
   priority?: number;
 }

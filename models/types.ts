@@ -37,6 +37,7 @@ export enum ModelNameEnum {
   CollectionRulesItems = 'CollectionRulesItems',
   CouponCode = 'CouponCode',
   IntegrationErrorLog = 'IntegrationErrorLog',
+  AuditRecord = 'AuditRecord',
   AppliedCouponCodes = 'AppliedCouponCodes',
   Payment = 'Payment',
   PaymentMethod = 'PaymentMethod',

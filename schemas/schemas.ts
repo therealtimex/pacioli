@@ -86,6 +86,7 @@ import { Schema, SchemaStub } from './types';
 import ItemEnquiry from './app/ItemEnquiry.json';
 import AgentToolCall from './app/AgentToolCall.json';
 import AgentApproval from './app/AgentApproval.json';
+import AuditRecord from './app/AuditRecord.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -201,4 +202,6 @@ export const appSchemas: Schema[] | SchemaStub[] = [
 
   AgentToolCall as Schema,
   AgentApproval as Schema,
+
+  AuditRecord as Schema,
 ];

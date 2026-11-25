@@ -16,6 +16,15 @@ import { BespokeFunction, Patch, RawCustomField } from './types';
 export class DatabaseManager extends DatabaseDemuxBase {
   db?: DatabaseCore;
   rawCustomFields: RawCustomField[] = [];
+  /**
+   * Pacioli (Spike 03 / WP1.2): the backup taken by this open before the
+   * patches ran, if any. Patches that rewrite data refuse to run without it.
+   */
+  backupPath?: string;
+  /** When this open started (ISO). Lets a patch tell what migrate just wrote. */
+  openedAt?: string;
+  /** Tests skip backups (upstream); a test that needs one sets this. */
+  backupInTests = false;
 
   get #isInitialized(): boolean {
     return this.db !== undefined && this.db.knex !== undefined;
@@ -41,6 +50,8 @@ export class DatabaseManager extends DatabaseDemuxBase {
   }
 
   async _connect(dbPath: string, countryCode?: string) {
+    this.backupPath = undefined;
+    this.openedAt = new Date().toISOString();
     countryCode ??= await DatabaseCore.getCountryCode(dbPath);
     this.db = new DatabaseCore(dbPath);
     await this.db.connect();
@@ -181,7 +192,7 @@ export class DatabaseManager extends DatabaseDemuxBase {
 
   async #createBackup() {
     const { dbPath } = this.db ?? {};
-    if (!dbPath || process.env.IS_TEST) {
+    if (!dbPath || (process.env.IS_TEST && !this.backupInTests)) {
       return;
     }
 
@@ -191,7 +202,12 @@ export class DatabaseManager extends DatabaseDemuxBase {
     }
 
     const db = this.getDriver();
-    await db?.backup(backupPath).then(() => db.close());
+    if (!db) {
+      return;
+    }
+
+    await db.backup(backupPath).then(() => db.close());
+    this.backupPath = backupPath;
   }
 
   async #getBackupFilePath() {
