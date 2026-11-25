@@ -21,6 +21,7 @@ import { LedgerPosting } from '../../Transactional/LedgerPosting';
 import {
   applyForeignCurrency,
   assertForeignLinesInDateOrder,
+  assertRevaluationBasisUnchanged,
   assertRevaluationCurrent,
   validateForeignCurrency,
 } from './foreignCurrency';
@@ -95,6 +96,8 @@ export class JournalEntry extends Transactional {
 
   async validate() {
     await super.validate();
+    // Spike 04 r3: the revaluation basis is fixed once written.
+    await assertRevaluationBasisUnchanged(this);
     await validateForeignCurrency(this);
     await validateJournalParties(this);
     if (!(await this.isStoredAsSubmitted())) {
