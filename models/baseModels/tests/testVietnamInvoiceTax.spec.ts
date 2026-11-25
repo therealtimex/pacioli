@@ -277,6 +277,57 @@ test('3b: refused out of bounds, or for a rate the invoice does not have', async
   );
 });
 
+test('core-verify s04r2 R1, notes 1–2: fractions, 0% rows, duplicate rows', async (t) => {
+  // R1: VND has no minor unit below the đồng.
+  await refused(
+    t,
+    draft('sales', [{ rate: 1234567, tax: 'VAT-10-OUT' }], {
+      taxes: [{ account: OUT, rate: 10, statedAmount: fyo.pesa('123456.5') }],
+    }),
+    'STATED_VAT_NOT_WHOLE_UNITS',
+    '123,456.5 (within 1 of 123,457, but half a đồng)'
+  );
+  await refused(
+    t,
+    eurInvoice(22697, EUR({ statedAmount: fyo.pesa('2188.5') })),
+    'STATED_VAT_NOT_WHOLE_UNITS',
+    'with a foreign basis too: 2,188.5'
+  );
+  const whole = await submit(
+    draft('sales', [{ rate: 1234567, tax: 'VAT-10-OUT' }], {
+      taxes: [{ account: OUT, rate: 10, statedAmount: fyo.pesa(123456) }],
+    })
+  );
+  t.deepEqual(
+    taxes(whole),
+    [['33311', 10, '123456', '123456']],
+    '123,456 still accepted'
+  );
+
+  // Note 1: a 0% row has no VAT to round.
+  await refused(
+    t,
+    draft('sales', [{ rate: 1000000, tax: 'VAT-0-OUT' }], {
+      taxes: [{ account: OUT, rate: 0, statedAmount: fyo.pesa(1) }],
+    }),
+    'STATED_VAT_OUT_OF_BOUNDS',
+    'a stated 1 đồng on a 0% row'
+  );
+
+  // Note 2: two rows for one account and rate.
+  await refused(
+    t,
+    draft('sales', [{ rate: 1234567, tax: 'VAT-10-OUT' }], {
+      taxes: [
+        { account: OUT, rate: 10, statedAmount: fyo.pesa(123456) },
+        { account: OUT, rate: 10, statedAmount: fyo.pesa(123458) },
+      ],
+    }),
+    'STATED_VAT_DUPLICATE_ROW',
+    'two stated rows at 10%'
+  );
+});
+
 test('9: a credit note has its own series and number, and no stated VAT', async (t) => {
   const inv = await submit(
     draft('sales', [{ rate: 1234567, tax: 'VAT-10-OUT' }], {

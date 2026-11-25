@@ -774,7 +774,27 @@ export abstract class Invoice extends Transactional {
       stated.delete(key);
       const where = `${account} at ${rate}%`;
       const errorCount = errors.length;
-      if (given?.basisError) {
+      const wholeDecimals = this.minorUnitDecimals;
+      if (given?.duplicates?.length) {
+        errors.push({
+          code: 'STATED_VAT_DUPLICATE_ROW',
+          message:
+            `${where}: ${given.duplicates.length + 1} tax rows are given; ` +
+            `give one per account and rate`,
+        });
+      } else if (
+        given?.stated &&
+        wholeDecimals !== undefined &&
+        !isWholeMinorUnits(given.stated, wholeDecimals)
+      ) {
+        // core-verify s04r2 R1: a receivable of x.5 đồng can never be paid.
+        errors.push({
+          code: 'STATED_VAT_NOT_WHOLE_UNITS',
+          message:
+            `${where}: stated ${given.stated.round(wholeDecimals + 2)} is ` +
+            `not a whole number of minor units (${wholeDecimals} decimals)`,
+        });
+      } else if (given?.basisError) {
         errors.push({
           code: 'STATED_VAT_BASIS_INVALID',
           message: `${where}: ${given.basisError}`,
@@ -806,7 +826,8 @@ export abstract class Invoice extends Transactional {
           amount,
           given.stated,
           lines,
-          decimals
+          decimals,
+          rate
         );
         if (applied.error) {
           errors.push({
@@ -836,6 +857,19 @@ export abstract class Invoice extends Transactional {
         idx,
       });
       idx += 1;
+
+      // Duplicates stay (amount 0) so that every pass still refuses them.
+      for (const dup of given?.duplicates ?? []) {
+        taxArr.push({
+          account,
+          rate,
+          amount: this.fyo.pesa(0),
+          ...(dup.stated ? { statedAmount: dup.stated } : {}),
+          ...basisFields(dup),
+          idx,
+        });
+        idx += 1;
+      }
     }
 
     // An unmatched stated row stays (amount 0) so that every formula pass,
@@ -858,6 +892,17 @@ export abstract class Invoice extends Transactional {
         idx,
       });
       idx += 1;
+      for (const dup of row.duplicates ?? []) {
+        taxArr.push({
+          account,
+          rate,
+          amount: this.fyo.pesa(0),
+          ...(dup.stated ? { statedAmount: dup.stated } : {}),
+          ...basisFields(dup),
+          idx,
+        });
+        idx += 1;
+      }
     }
 
     return { rows: taxArr, errors };
@@ -877,13 +922,28 @@ export abstract class Invoice extends Transactional {
     const perRate = isVietnamCompany(this.fyo);
     const keyOf = (r: TaxSummaryRow) => taxRowKey(perRate, r.account, r.rate);
     const keys = new Set(completed.map(keyOf));
-    const given = new Map(
-      rows
-        .filter((r) => r.statedAmount || r.foreignCurrency || r.foreignNet)
-        .map((r) => [keyOf(r), r])
-    );
+    const given = new Map<string, TaxSummaryRow>();
+    const extra: TaxSummaryRow[] = [];
+    for (const r of rows) {
+      if (!(r.statedAmount || r.foreignCurrency || r.foreignNet)) {
+        continue;
+      }
+
+      if (given.has(keyOf(r))) {
+        extra.push(r);
+      } else {
+        given.set(keyOf(r), r);
+      }
+    }
+
+    // Problems with what was given still stand; the bounds do not apply.
+    const standing = [
+      'STATED_VAT_BASIS_INVALID',
+      'STATED_VAT_NOT_WHOLE_UNITS',
+      'STATED_VAT_DUPLICATE_ROW',
+    ];
     const kept = errors.filter(
-      (e) => !e.key || !keys.has(e.key) || e.code === 'STATED_VAT_BASIS_INVALID'
+      (e) => !e.key || !keys.has(e.key) || standing.includes(e.code)
     );
     const decimals = this.minorUnitDecimals ?? 2;
 
@@ -932,6 +992,10 @@ export abstract class Invoice extends Transactional {
       }
 
       out.push({ ...g, amount: this.fyo.pesa(0), idx: idx++ });
+    }
+
+    for (const r of extra) {
+      out.push({ ...r, amount: this.fyo.pesa(0), idx: idx++ });
     }
 
     return { rows: out, errors: kept };

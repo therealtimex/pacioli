@@ -87,6 +87,8 @@ export type StatedTaxRow = {
     foreignCurrency?: string;
     foreignExchangeRate?: number;
   };
+  /** Further rows given for the same account and rate (refused). */
+  duplicates?: StatedTaxRow[];
 };
 
 function hasValue(value: unknown): boolean {
@@ -186,14 +188,23 @@ export function statedTaxAmounts(
 
     const account = row.account as string;
     const rate = Number(row.rate ?? 0);
-    out.set(taxRowKey(perRate, account, rate), {
+    const key = taxRowKey(perRate, account, rate);
+    const entry: StatedTaxRow = {
       account,
       rate,
       stated,
       basis,
       basisError: error,
       basisFields,
-    });
+    };
+    // The first row for an account and rate is used; any other is refused
+    // (core-verify s04r2 note 2), not silently dropped.
+    const first = out.get(key);
+    if (first) {
+      (first.duplicates ??= []).push(entry);
+    } else {
+      out.set(key, entry);
+    }
   }
 
   return out;
@@ -278,21 +289,27 @@ export function applyStatedAmount(
   computed: Money,
   stated: Money,
   lines: number,
-  decimals: number
+  decimals: number,
+  rate?: number
 ): { amount: Money; error?: string } {
   const signed =
     computed.isNegative() && stated.isPositive() ? stated.neg() : stated;
   const unit = fyo.pesa(1).div(10 ** decimals);
-  const bound = unit.mul(Math.max(lines, 1));
+  // At 0% nothing is rounded, so nothing may differ (core-verify s04r2
+  // note 1).
+  const bound = rate === 0 ? unit.mul(0) : unit.mul(Math.max(lines, 1));
   const diff = signed.sub(computed).abs();
   if (diff.gt(bound)) {
+    const why =
+      rate === 0
+        ? 'a 0% row has no VAT'
+        : `more than ${bound.round(decimals)} (one minor unit per line at ` +
+          `this rate, ${lines} line${lines === 1 ? '' : 's'})`;
     return {
       amount: computed,
       error:
         `stated ${signed.round(decimals)} differs from the computed ` +
-        `${computed.round(decimals)} by ${diff.round(decimals)}, more than ` +
-        `${bound.round(decimals)} (one minor unit per line at this rate, ` +
-        `${lines} line${lines === 1 ? '' : 's'})`,
+        `${computed.round(decimals)} by ${diff.round(decimals)}; ${why}`,
     };
   }
 
