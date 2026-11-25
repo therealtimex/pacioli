@@ -55,9 +55,30 @@ const input = s.object({
 
 type Input = InferShape<typeof input.shape>;
 
-function serializePaymentDoc(payment: Doc) {
+/**
+ * Which of a payment's accounts is the cash or bank one. Read from the
+ * accounts, not from paymentType: upstream resets paymentType from the
+ * party's role, so a receipt from a supplier is typed Pay while the money
+ * still comes in (core: the posting side decides). When neither or both
+ * are Cash/Bank, paymentType decides as before.
+ */
+async function cashAndPartyAccounts(fyo: Fyo, payment: Doc) {
+  const account = payment.account as string;
+  const paymentAccount = payment.paymentAccount as string;
+  const isCash = async (name: string) =>
+    !!name &&
+    ['Cash', 'Bank'].includes(
+      ((await fyo.getValue('Account', name, 'accountType')) as string) ?? ''
+    );
+  const [a, p] = [await isCash(account), await isCash(paymentAccount)];
+  const cashIsAccount = a !== p ? a : payment.paymentType === 'Pay';
+  return cashIsAccount
+    ? { cashAccount: account, partyAccount: paymentAccount }
+    : { cashAccount: paymentAccount, partyAccount: account };
+}
+
+async function serializePaymentDoc(fyo: Fyo, payment: Doc) {
   const forRow = ((payment.for as Doc[]) ?? [])[0];
-  const pay = payment.paymentType === 'Pay';
   return {
     schemaName: PAYMENT,
     name: payment.name as string,
@@ -68,8 +89,7 @@ function serializePaymentDoc(payment: Doc) {
     date: dateToISO(payment.date),
     amount: moneyToString(payment.amount),
     paymentMethod: payment.paymentMethod as string,
-    cashAccount: (pay ? payment.account : payment.paymentAccount) as string,
-    partyAccount: (pay ? payment.paymentAccount : payment.account) as string,
+    ...(await cashAndPartyAccounts(fyo, payment)),
     referenceId: (payment.referenceId as string) || null,
     clearanceDate: dateToISO(payment.clearanceDate),
     invoiceType: (forRow?.referenceType as string) ?? null,
@@ -91,7 +111,7 @@ async function invoiceOf(fyo: Fyo, payment: Doc): Promise<Doc | null> {
 export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBefore: Money | null) {
   const invoice = await invoiceOf(fyo, payment);
   const posted = {
-    ...serializePaymentDoc(payment),
+    ...(await serializePaymentDoc(fyo, payment)),
     ledgerEntries: await ledgerEntriesFor(fyo, PAYMENT, payment.name as string),
   };
   if (!invoice) {
@@ -115,10 +135,10 @@ export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBef
 export async function draftResult(fyo: Fyo, payment: Doc) {
   const invoice = await invoiceOf(fyo, payment);
   if (!invoice) {
-    return { payment: serializePaymentDoc(payment), invoice: null, postedToLedger: false };
+    return { payment: await serializePaymentDoc(fyo, payment), invoice: null, postedToLedger: false };
   }
   return {
-    payment: serializePaymentDoc(payment),
+    payment: await serializePaymentDoc(fyo, payment),
     invoice: {
       schemaName: invoice.schemaName,
       name: invoice.name as string,
