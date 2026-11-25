@@ -4,7 +4,7 @@ import { ModelNameEnum } from 'models/types';
 import { Report } from 'reports/Report';
 import { GroupedMap, LedgerEntry, RawLedgerEntry } from 'reports/types';
 import { QueryFilter } from 'utils/db/types';
-import { safeParseFloat, safeParseInt } from 'utils/index';
+import { safeParseInt } from 'utils/index';
 import getCommonExportActions from './commonExporter';
 
 type GroupByKey = 'account' | 'party' | 'referenceName';
@@ -105,9 +105,11 @@ export abstract class LedgerReport extends Report {
         name: safeParseInt(entry.name),
         account: entry.account,
         date: new Date(entry.date),
-        debit: Math.abs(safeParseFloat(entry.debit)),
-        credit: Math.abs(safeParseFloat(entry.credit)),
-        balance: 0,
+        // Exact and signed: no float conversion and no abs(), so a negative
+        // stored amount shows as negative instead of being hidden.
+        debit: this.fyo.pesa(entry.debit ?? 0),
+        credit: this.fyo.pesa(entry.credit ?? 0),
+        balance: this.fyo.pesa(0),
         referenceType: entry.referenceType,
         referenceName: entry.referenceName,
         party: entry.party,

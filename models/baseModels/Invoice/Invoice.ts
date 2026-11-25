@@ -38,6 +38,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { FieldTypeEnum, Schema } from 'schemas/types';
 import { getIsNullOrUndef, joinMapLists, safeParseFloat } from 'utils';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { Defaults } from '../Defaults/Defaults';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
@@ -187,6 +188,44 @@ export abstract class Invoice extends Transactional {
 
   get isReturn(): boolean {
     return !!this.returnAgainst;
+  }
+
+  /**
+   * Pacioli (Spike 02 / WP1.1): decimals of the minor unit that line amounts,
+   * tax rows and discounts of this document are rounded to, or `undefined`
+   * when no rounding applies:
+   * - not a sales or purchase invoice (e.g. a quote);
+   * - a foreign-currency document (multi-currency keeps the old behaviour);
+   * - a currency with no known minor unit (see `utils/currency`).
+   *
+   * The unit is the ISO 4217 exponent of the document currency (JPY 0,
+   * USD 2, KWD 3). Rounding happens in the formulas, i.e. while a draft is
+   * computed; submitted documents are never recomputed.
+   */
+  get minorUnitDecimals(): number | undefined {
+    if (
+      this.schemaName !== ModelNameEnum.SalesInvoice &&
+      this.schemaName !== ModelNameEnum.PurchaseInvoice
+    ) {
+      return undefined;
+    }
+
+    if (this.isMultiCurrency) {
+      return undefined;
+    }
+
+    return getCurrencyMinorUnit(this.currency || this.companyCurrency)
+      ?.decimals;
+  }
+
+  /** Round half away from zero to the document's minor unit, if any. */
+  roundToMinorUnit(amount: Money): Money {
+    const decimals = this.minorUnitDecimals;
+    if (decimals === undefined) {
+      return amount;
+    }
+
+    return roundHalfAwayFromZero(amount, decimals);
   }
 
   constructor(schema: Schema, data: DocValueMap, fyo: Fyo) {
@@ -487,6 +526,7 @@ export abstract class Invoice extends Transactional {
     let idx = 0;
     for (const account in taxes) {
       const tax = taxes[account];
+      tax.amount = this.roundToMinorUnit(tax.amount);
       if (tax.amount.isZero()) {
         continue;
       }
@@ -567,7 +607,7 @@ export abstract class Invoice extends Transactional {
     }
 
     if (this.setDiscountAmount) {
-      return this.discountAmount ?? this.fyo.pesa(0);
+      return this.roundToMinorUnit(this.discountAmount ?? this.fyo.pesa(0));
     }
 
     let totalItemAmounts = this.fyo.pesa(0);
@@ -579,7 +619,9 @@ export abstract class Invoice extends Transactional {
       }
     }
 
-    return totalItemAmounts.percent(this.discountPercent ?? 0);
+    return this.roundToMinorUnit(
+      totalItemAmounts.percent(this.discountPercent ?? 0)
+    );
   }
   getDiscountAmount(item: InvoiceItem) {
     if (!this.enableDiscounting) {
@@ -627,6 +669,7 @@ export abstract class Invoice extends Transactional {
       }
     }
 
+    discountAmount = this.roundToMinorUnit(discountAmount);
     if (this.isReturn) {
       return discountAmount.neg();
     }
@@ -642,23 +685,27 @@ export abstract class Invoice extends Transactional {
       return this.fyo.pesa(0);
     }
 
+    // Pacioli: each item's discount is rounded to the minor unit (WP1.1).
     let discountAmount = this.fyo.pesa(0);
+    const add = (amount: Money) => {
+      discountAmount = discountAmount.add(this.roundToMinorUnit(amount));
+    };
     for (const item of this.items) {
       if (item.setItemDiscountAmount) {
-        discountAmount = discountAmount.add(
+        add(
           (item.itemDiscountAmount ?? this.fyo.pesa(0)).mul(
             item.quantity as number
           )
         );
       } else if (!this.discountAfterTax) {
         if (this.isReturn) {
-          discountAmount = discountAmount.add(
+          add(
             (item.amount ?? this.fyo.pesa(0)).mul(
               Math.abs(item.itemDiscountPercent as number) / 100
             )
           );
         } else {
-          discountAmount = discountAmount.add(
+          add(
             (item.amount ?? this.fyo.pesa(0)).mul(
               (item.itemDiscountPercent ?? 0) / 100
             )
@@ -666,13 +713,13 @@ export abstract class Invoice extends Transactional {
         }
       } else if (this.discountAfterTax) {
         if (this.isReturn) {
-          discountAmount = discountAmount.add(
+          add(
             (item.itemTaxedTotal ?? this.fyo.pesa(0)).mul(
               -Math.abs(item.itemDiscountPercent as number) / 100
             )
           );
         } else {
-          discountAmount = discountAmount.add(
+          add(
             (item.itemTaxedTotal ?? this.fyo.pesa(0)).mul(
               (item.itemDiscountPercent ?? 0) / 100
             )

@@ -141,7 +141,7 @@ test('draft posts nothing; submit needs an approved, current approval; replay', 
   t.equal(draft.postedToLedger, false);
   t.equal(draft.items[0].rate, '333.33', 'explicit rate kept (item list price is 500)');
   t.equal(draft.netTotal, '999.99');
-  t.equal(draft.grandTotal, '1119.9888', 'money serialised at full precision');
+  t.equal(draft.grandTotal, '1119.99', 'tax row rounded to the minor unit (WP1.1)');
   t.equal(draft.contentHash.length, 64, 'draft reports its content hash');
 
   const afterDraft = await counts();
@@ -378,7 +378,7 @@ test('create_draft_payment: partial gating, retry after failure, approve, post',
   paymentName = draft.payment.name;
   t.equal(draft.payment.status, 'Draft');
   t.equal(draft.payment.paymentType, 'Receive');
-  t.equal(draft.invoice.outstandingAmount, '1119.9888', 'draft payment leaves outstanding unchanged');
+  t.equal(draft.invoice.outstandingAmount, '1119.99', 'draft payment leaves outstanding unchanged');
   t.equal((await counts()).ledger, before.ledger, 'draft payment posts nothing');
 
   const replay = await invokeAgentTool(fyo, 'create_draft_payment', input);
@@ -389,8 +389,8 @@ test('create_draft_payment: partial gating, retry after failure, approve, post',
   const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'Payment', name: paymentName });
   await approve(req.approval.id, 'delegate');
   const posted = await run('submit_document', { ...submit, idempotencyKey: k('submit') });
-  t.equal(posted.invoice.outstandingBefore, '1119.9888');
-  t.equal(posted.invoice.outstandingAfter, '1019.8888');
+  t.equal(posted.invoice.outstandingBefore, '1119.99');
+  t.equal(posted.invoice.outstandingAfter, '1019.89');
   t.equal(posted.invoice.status, 'PartlyPaid');
   t.equal(posted.payment.ledgerEntries.length, 2);
   t.equal(posted.approval.decision.approverKind, 'delegate');
@@ -473,7 +473,7 @@ test('crash recovery: pending call from a previous boot resumes, no duplicate', 
 
 test('outstanding, trial balance: AR equals outstanding; balanced', async (t) => {
   const outstanding = await run('list_outstanding_invoices', {});
-  t.equal(outstanding.totalOutstanding, '3219.8888', '1019.8888 + the 2200.00 re-approved invoice');
+  t.equal(outstanding.totalOutstanding, '3219.89', '1019.89 + the 2200.00 re-approved invoice');
 
   const tb = await run('get_trial_balance', { fromDate: '2026-10-01', toDate: '2026-10-31' });
   t.equal(tb.balanced, true);

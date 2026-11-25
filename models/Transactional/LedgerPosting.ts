@@ -3,6 +3,7 @@ import { NotFoundError, ValidationError } from 'fyo/utils/errors';
 import { AccountingLedgerEntry } from 'models/baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
+import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
 import { Transactional } from './Transactional';
 import { TransactionType } from './types';
 
@@ -61,19 +62,21 @@ export class LedgerPosting {
     this._validateIsEqual();
   }
 
+  /**
+   * Ledger date of the document: UTC midnight of its calendar date
+   * (`YYYY-MM-DDT00:00:00.000Z`), the same stored form as before.
+   *
+   * Pacioli (WP1.3): the calendar date comes from `toCalendarDate`, so a
+   * `YYYY-MM-DD` string is taken as is. Before, `new Date(setDate)` read such a
+   * string as UTC midnight, i.e. the previous day west of UTC.
+   */
   timezoneDateTimeAdjuster(setDate: string | Date) {
-    const dateTimeValue = new Date(setDate);
+    const calendarDate = toCalendarDate(setDate);
+    if (!calendarDate) {
+      throw new ValidationError(t`Invalid posting date: ${String(setDate)}`);
+    }
 
-    const dtFixedValue = dateTimeValue;
-    const dtMinutes = dtFixedValue.getTimezoneOffset() % 60;
-    const dtHours = (dtFixedValue.getTimezoneOffset() - dtMinutes) / 60;
-    // Forcing the time to always be set to 00:00.000 for locale time
-    dtFixedValue.setHours(0 - dtHours);
-    dtFixedValue.setMinutes(0 - dtMinutes);
-    dtFixedValue.setSeconds(0);
-    dtFixedValue.setMilliseconds(0);
-
-    return dtFixedValue;
+    return new Date(calendarDateToLedgerDate(calendarDate));
   }
 
   async makeRoundOffEntry() {
