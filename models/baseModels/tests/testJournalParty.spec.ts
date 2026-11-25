@@ -285,6 +285,87 @@ test('R2: a payment settles a journal-entry balance', async (t) => {
   );
 });
 
+// core-verify s04r2 round 2: upstream's paymentType formula follows the
+// party's role, so a payment on account can be stored with a type that does
+// not match its direction (a payment to a Both party's 331 drafted from a
+// bank line is a Receive with account 1121 and paymentAccount 331). The
+// party account is found by its side of the posting, not by the type.
+async function onAccount(
+  party: string,
+  type: 'Receive' | 'Pay',
+  account: string,
+  paymentAccount: string,
+  amount: number
+) {
+  const payment = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party,
+    paymentType: type,
+    date: parseCalendarDate('2026-02-12'),
+    account,
+    paymentAccount,
+    paymentMethod: 'Cash',
+    amount: fyo.pesa(amount),
+  } as DocValueMap);
+  await payment.sync();
+  await payment.submit();
+  return payment;
+}
+
+/**
+ * Outstanding as the ledger gives it, by upstream's rule
+ * (Party.combineOutstanding): a Supplier's payable; otherwise receivable
+ * less payable.
+ */
+async function ledgerOutstanding(party: string) {
+  const rec = fyo.pesa(await partyBalance(party, AR));
+  const pay = fyo.pesa(await partyBalance(party, AP)).neg();
+  const role = await fyo.getValue(ModelNameEnum.Party, party, 'role');
+  return (role === 'Supplier' ? pay : rec.sub(pay)).round(0);
+}
+
+test('R2 round 2: payments on account found by posting side, not type', async (t) => {
+  for (const [name, role] of [
+    ['Đối tác G', 'Both'],
+    ['Khách hàng H', 'Customer'],
+    ['Nhà cung cấp I', 'Supplier'],
+  ]) {
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role }).sync();
+  }
+
+  // The verifier's case, as stored: a Receive debiting 331 by 200,000.
+  const both = await onAccount('Đối tác G', 'Receive', CASH, AP, 200000);
+  t.deepEqual(
+    [
+      both.paymentType,
+      await partyBalance('Đối tác G', AP),
+      await outstanding('Đối tác G'),
+    ],
+    ['Receive', '200000', '200000'],
+    'Both: a Receive with 331 debited 200,000 gives outstanding +200,000'
+  );
+
+  // A refund to a customer on account (131 debited) and a refund received
+  // from a supplier (331 credited), whatever type they are stored with.
+  for (const [party, type, account, paymentAccount] of [
+    ['Khách hàng H', 'Pay', CASH, AR],
+    ['Khách hàng H', 'Receive', CASH, AR],
+    ['Nhà cung cấp I', 'Receive', AP, CASH],
+    ['Nhà cung cấp I', 'Pay', AP, CASH],
+    ['Đối tác G', 'Pay', AR, CASH],
+  ] as const) {
+    const p = await onAccount(party, type, account, paymentAccount, 50000);
+    t.equal(
+      await outstanding(party),
+      await ledgerOutstanding(party),
+      `${party}: ${p.paymentType as string} Dr ${
+        paymentAccount.split(' ')[0]
+      } ` +
+        `Cr ${account.split(' ')[0]}: outstanding = ledger (` +
+        `${await outstanding(party)})`
+    );
+  }
+});
+
 test('refused: a party on another account, a role that does not fit', async (t) => {
   await refused(
     t,

@@ -148,8 +148,8 @@ export async function journalOutstanding(
 /**
  * The part of a party's live payments not allocated to an invoice
  * (amount + writeoff − Σ `for` amounts), on the side of the party's account
- * (Receive credits it, Pay debits it): an advance, or the settlement of a
- * journal-entry balance. Upstream left it out of the party's outstanding,
+ * (`account` is credited, `paymentAccount` debited, whatever the
+ * paymentType): an advance, or the settlement of a journal-entry balance. Upstream left it out of the party's outstanding,
  * which then disagreed with the ledger.
  */
 export async function unallocatedPayments(
@@ -157,18 +157,10 @@ export async function unallocatedPayments(
   party: string
 ): Promise<{ receivable: Money; payable: Money }> {
   const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: [
-      'name',
-      'paymentType',
-      'account',
-      'paymentAccount',
-      'amount',
-      'writeoff',
-    ],
+    fields: ['name', 'account', 'paymentAccount', 'amount', 'writeoff'],
     filters: { party, submitted: true, cancelled: false },
   })) as {
     name: string;
-    paymentType: string;
     account: string;
     paymentAccount: string;
     amount?: string;
@@ -201,20 +193,26 @@ export async function unallocatedPayments(
       continue;
     }
 
-    // Receive: Cr party account (account). Pay: Dr party account
-    // (paymentAccount). As a debit − credit amount on that account:
-    const receive = p.paymentType === 'Receive';
-    const partyAccount = receive ? p.account : p.paymentAccount;
-    const net = receive ? left.neg() : left;
-    const type = (await fyo.getValue(
-      ModelNameEnum.Account,
-      partyAccount,
-      'accountType'
-    )) as string | undefined;
-    if (type === AccountTypeEnum.Receivable) {
-      receivable = receivable.add(net);
-    } else if (type === AccountTypeEnum.Payable) {
-      payable = payable.sub(net);
+    // By the side of the posting, not by paymentType: Payment.getPosting
+    // always debits `paymentAccount` and credits `account`, and upstream's
+    // paymentType formula follows the party's role, so a payment to a
+    // role-Both party's 331 can be stored as a Receive (core-verify s04r2
+    // r2). Whichever of the two is a receivable or payable account is the
+    // party's; as a debit − credit amount on it:
+    for (const [partyAccount, net] of [
+      [p.account, left.neg()],
+      [p.paymentAccount, left],
+    ] as const) {
+      const type = (await fyo.getValue(
+        ModelNameEnum.Account,
+        partyAccount,
+        'accountType'
+      )) as string | undefined;
+      if (type === AccountTypeEnum.Receivable) {
+        receivable = receivable.add(net);
+      } else if (type === AccountTypeEnum.Payable) {
+        payable = payable.sub(net);
+      }
     }
   }
 
