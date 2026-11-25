@@ -36,6 +36,11 @@ PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server
 curl -s http://127.0.0.1:7430/health
 ```
 
+The port is bound before the company file is created or opened: if the port
+is taken (`EADDRINUSE`) the server exits and no file is created. While the
+file is opening, `/health` answers 503 and other routes answer 503
+`core_not_ready`.
+
 Opening an existing file whose setup was never completed is refused (the
 server will not overwrite it). A failed creation moves the partial file to
 `<db>.failed-<timestamp>`. As in the desktop app, a `backups/` folder next to

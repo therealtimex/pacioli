@@ -8,9 +8,13 @@
  *    sales invoice, submit it, and check the ledger entries balance.
  * 4. Stop, make the file look like an older version with a pending patch,
  *    restart on the same file: the patch runs and the books are unchanged.
+ * 5. Start on a port that is already bound: start fails with EADDRINUSE and
+ *    no company file is created (the port is bound before the file is opened).
  */
 import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
+import http from 'http';
+import { AddressInfo } from 'net';
 import { ModelNameEnum } from 'models/types';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
 import os from 'os';
@@ -163,6 +167,33 @@ test('smoke: stop, simulate pending patch, reopen same file', async (t) => {
   const { debit, credit } = sumLedger(rows);
   t.ok(debit.eq(credit), 'ledger still balances after reopen');
   t.equal(debit.float.toFixed(2), grandTotal, 'ledger total unchanged');
+});
+
+test('smoke: port in use → no company file is created', async (t) => {
+  // The core is a singleton; close it so startServer really tries a new file.
+  await running?.close();
+  running = undefined;
+
+  const blocker = http.createServer();
+  await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+  const { port } = blocker.address() as AddressInfo;
+  const busyDbPath = path.join(tmpDir, 'port-in-use.books.db');
+
+  let code: unknown;
+  try {
+    await startServer({ port, dbPath: busyDbPath, newCompany });
+  } catch (error) {
+    code = (error as NodeJS.ErrnoException).code;
+  }
+
+  await new Promise<void>((resolve) => blocker.close(() => resolve()));
+  t.equal(code, 'EADDRINUSE', 'start fails with EADDRINUSE');
+  t.notOk(fs.existsSync(busyDbPath), 'no company file created');
+  t.equal(
+    fs.readdirSync(tmpDir).filter((f) => f.startsWith('port-in-use')).length,
+    0,
+    'no partial or .failed file either'
+  );
 });
 
 test('smoke: cleanup', async (t) => {
