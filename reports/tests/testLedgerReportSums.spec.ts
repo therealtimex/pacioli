@@ -1,0 +1,109 @@
+/**
+ * Pacioli, Spike 02 / WP1.2: ledger reports sum with pesa (exact decimals)
+ * and keep the sign of stored debits and credits (no abs()).
+ */
+import { ModelNameEnum } from 'models/types';
+import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
+import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+
+const fyo = getTestFyo();
+setupTestFyo(fyo, __filename);
+
+let debitAccount = '';
+let creditAccount = '';
+
+test('insert ledger entries: 10 × 0.1 and one negative row', async (t) => {
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { rootType, isGroup: false },
+        orderBy: 'name',
+      })) as { name: string }[]
+    )[0].name;
+
+  debitAccount = await leaf('Asset');
+  creditAccount = await leaf('Income');
+
+  const date = new Date();
+  const now = date.toISOString();
+  let name = 0;
+  const insert = async (account: string, debit: string, credit: string) =>
+    await fyo.db.insert(ModelNameEnum.AccountingLedgerEntry, {
+      name: String(++name),
+      date,
+      account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+      referenceType: 'JournalEntry',
+      referenceName: 'TEST-0001',
+      reverted: false,
+      created: now,
+      createdBy: 'Administrator',
+      modified: now,
+      modifiedBy: 'Administrator',
+    });
+
+  for (let i = 0; i < 10; i++) {
+    await insert(debitAccount, '0.1', '0');
+    await insert(creditAccount, '0', '0.1');
+  }
+
+  // A negative stored amount (e.g. a reversal written with a sign).
+  await insert(debitAccount, '-5', '0');
+  await insert(creditAccount, '0', '-5');
+
+  t.ok(debitAccount && creditAccount, `${debitAccount} / ${creditAccount}`);
+});
+
+test('TrialBalance sums are exact and signed', async (t) => {
+  const tb = new TrialBalance(fyo);
+  // Explicit range: the default range reads fiscalYearStart, which is a string
+  // (not a Date) in the same process that ran setupInstance.
+  const year = new Date().getFullYear();
+  tb.fromDate = `${year - 1}-01-01`;
+  tb.toDate = `${year + 1}-12-31`;
+  await tb.initialize();
+
+  const map = tb._getGroupedMap(true, 'account');
+  const grouped = await tb._getGroupedByDateRanges(map);
+  const sum = (account: string, key: 'debit' | 'credit') => {
+    let total = fyo.pesa(0);
+    for (const v of grouped.get(account)!.values()) {
+      total = total.add(v[key]);
+    }
+    return total;
+  };
+
+  // Float addition gives 0.9999999999999999 - 5; abs() would give 1 + 5.
+  t.equal(sum(debitAccount, 'debit').round(2), '-4.00', 'debit -4.00');
+  t.equal(sum(creditAccount, 'credit').round(2), '-4.00', 'credit -4.00');
+  t.equal(sum(debitAccount, 'credit').round(2), '0.00', 'no credit on debit account');
+
+  const row = tb.reportData.find((r) =>
+    r.cells.some((c) => c.rawValue === debitAccount || c.value === debitAccount)
+  );
+  t.ok(row, 'debit account row present');
+  // Cells: name, then debit/credit per range (opening, period, closing).
+  const debitCell = row!.cells.find((c) => c.rawValue === -4);
+  t.ok(debitCell, 'a debit cell holds the signed period sum -4');
+  t.ok(String(debitCell?.value).includes('-'), `shown signed: ${String(debitCell?.value)}`);
+});
+
+test('GeneralLedger totals are exact and signed', async (t) => {
+  const gl = new GeneralLedger(fyo);
+  await gl.initialize();
+
+  const map = gl._getGroupedMap(false);
+  const { totalDebit, totalCredit } = gl._getTotalsAndSetBalance(map);
+  t.equal(totalDebit.round(2), '-4.00', 'total debit -4.00');
+  t.equal(totalCredit.round(2), '-4.00', 'total credit -4.00');
+  t.ok(totalDebit.sub(totalCredit).isZero(), 'balanced exactly');
+
+  const negative = gl._rawData.filter((e) => e.debit!.isNegative());
+  t.equal(negative.length, 1, 'the negative stored debit is kept negative');
+});
+
+closeTestFyo(fyo, __filename);

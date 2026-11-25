@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import { AccountRootType } from 'models/baseModels/Account/types';
+import { Money } from 'pesa';
 import { BaseField, FieldType, RawValue } from 'schemas/types';
 
 export type ExportExtention = 'csv' | 'json';
@@ -60,9 +61,10 @@ export interface LedgerEntry {
   name: number;
   account: string;
   date: Date | null;
-  debit: number | null;
-  credit: number | null;
-  balance: number | null;
+  /** Signed, exact: the stored ledger value (a negative amount stays negative). */
+  debit: Money | null;
+  credit: Money | null;
+  balance: Money | null;
   referenceType: string;
   referenceName: string;
   party: string;
@@ -73,7 +75,8 @@ export interface LedgerEntry {
 export type GroupedMap = Map<string, LedgerEntry[]>;
 
 export type DateRange = { fromDate: DateTime; toDate: DateTime };
-export type ValueMap = Map<DateRange, Record<string, number>>;
+/** Exact sums per date range (`balance`, or `debit` / `credit`). */
+export type ValueMap = Map<DateRange, Record<string, Money>>;
 
 export interface Account {
   name: string;

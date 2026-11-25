@@ -1,6 +1,8 @@
 import { Fyo, t } from 'fyo';
 import { DateTime } from 'luxon';
+import { isPesa } from 'fyo/utils';
 import { ModelNameEnum } from 'models/types';
+import { Money } from 'pesa';
 import { LedgerReport } from 'reports/LedgerReport';
 import {
   ColumnField,
@@ -73,7 +75,7 @@ export class GeneralLedger extends LedgerReport {
       date: null,
       debit: totalDebit,
       credit: totalCredit,
-      balance: totalDebit - totalCredit,
+      balance: totalDebit.sub(totalCredit),
       referenceType: '',
       referenceName: '',
       party: '',
@@ -124,7 +126,8 @@ export class GeneralLedger extends LedgerReport {
       const fieldname = col.fieldname;
 
       let value = entry[fieldname as keyof LedgerEntry];
-      const rawValue = value;
+      // Amounts are exact (pesa); rawValue is a number only for the UI/export.
+      const rawValue = isPesa(value) ? (value as Money).float : value;
       if (value === null || value === undefined) {
         value = '';
       }
@@ -133,7 +136,7 @@ export class GeneralLedger extends LedgerReport {
         value = this.fyo.format(value, FieldTypeEnum.Date);
       }
 
-      if (typeof value === 'number' && fieldname !== 'index') {
+      if (isPesa(value) && fieldname !== 'index') {
         value = this.fyo.format(value, FieldTypeEnum.Currency);
       }
 
@@ -193,20 +196,20 @@ export class GeneralLedger extends LedgerReport {
   }
 
   _getTotalsAndSetBalance(map: GroupedMap) {
-    let totalDebit = 0;
-    let totalCredit = 0;
+    let totalDebit = this.fyo.pesa(0);
+    let totalCredit = this.fyo.pesa(0);
 
     for (const key of map.keys()) {
-      let balance = 0;
-      let debit = 0;
-      let credit = 0;
+      let balance = this.fyo.pesa(0);
+      let debit = this.fyo.pesa(0);
+      let credit = this.fyo.pesa(0);
 
       for (const entry of map.get(key)!) {
-        debit += entry.debit!;
-        credit += entry.credit!;
+        debit = debit.add(entry.debit!);
+        credit = credit.add(entry.credit!);
 
-        const diff = entry.debit! - entry.credit!;
-        balance += diff;
+        const diff = entry.debit!.sub(entry.credit!);
+        balance = balance.add(diff);
         entry.balance = balance;
       }
 
@@ -220,7 +223,7 @@ export class GeneralLedger extends LedgerReport {
           date: null,
           debit,
           credit,
-          balance: debit - credit,
+          balance: debit.sub(credit),
           referenceType: '',
           referenceName: '',
           party: '',
@@ -232,8 +235,8 @@ export class GeneralLedger extends LedgerReport {
       /**
        * Total debit and credit for the final row
        */
-      totalDebit += debit;
-      totalCredit += credit;
+      totalDebit = totalDebit.add(debit);
+      totalCredit = totalCredit.add(credit);
     }
 
     return { totalDebit, totalCredit };

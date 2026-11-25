@@ -150,9 +150,10 @@ export class ProfitAndLoss extends AccountReport {
 
     const totalValueMap: ValueMap = new Map();
     for (const key of totalIncome.valueMap!.keys()) {
-      const income = totalIncome.valueMap!.get(key)?.balance ?? 0;
-      const expense = totalExpense.valueMap!.get(key)?.balance ?? 0;
-      totalValueMap.set(key, { balance: income - expense });
+      const income = totalIncome.valueMap!.get(key)?.balance ?? this.fyo.pesa(0);
+      const expense =
+        totalExpense.valueMap!.get(key)?.balance ?? this.fyo.pesa(0);
+      totalValueMap.set(key, { balance: income.sub(expense) });
     }
 
     const totalProfit = {
