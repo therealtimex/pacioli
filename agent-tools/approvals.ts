@@ -1,0 +1,635 @@
+/**
+ * Approvals: nothing reaches the ledger without a recorded, current approval.
+ *
+ * - An agent asks for an approval with `request_approval`. The approval
+ *   records a SHA-256 hash of the document's posting-relevant content and a
+ *   snapshot of that content (what the approver is shown and approves).
+ * - Only the approver surface (`/api/approvals/:id/decide`, bearer
+ *   PACIOLI_APPROVER_TOKEN) can approve or reject. The decision is signed
+ *   with an HMAC keyed by the approver token, so a row written into the
+ *   database by anything other than the approver surface does not verify.
+ * - `submit_document` posts only if an approval for the document is
+ *   `approved`, its signature verifies and its content hash equals the hash
+ *   of the document as it is now. Editing the draft makes the approval stale.
+ *
+ * See agent-tools/APPROVALS.md for the threat model.
+ */
+import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { Fyo } from 'fyo';
+import { DocValueMap } from 'fyo/core/types';
+import { Doc } from 'fyo/model/doc';
+import { AgentToolError } from './errors';
+import { dateToISO, moneyToString } from './money';
+import { canonical } from './store';
+
+export const AGENT_APPROVAL = 'AgentApproval';
+export const POSTABLE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice', 'Payment'] as const;
+export type PostableSchema = (typeof POSTABLE_SCHEMAS)[number];
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
+export type ApproverKind = 'human' | 'delegate';
+export type Decision = 'approve' | 'reject';
+
+export const MIN_TOKEN_LENGTH = 24;
+
+/* ------------------------------------------------------------------ */
+/* Tokens                                                              */
+/* ------------------------------------------------------------------ */
+
+export function approverToken(): string | null {
+  const token = process.env.PACIOLI_APPROVER_TOKEN?.trim();
+  return token ? token : null;
+}
+
+export function agentToken(): string | null {
+  const token = process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim();
+  return token ? token : null;
+}
+
+/**
+ * The approver token in effect, or an error explaining why approvals cannot
+ * be decided or verified (unset, too short, or equal to the agent token).
+ */
+export function requireApproverToken(): string {
+  const token = approverToken();
+  if (!token) {
+    throw new AgentToolError(
+      'APPROVER_SURFACE_DISABLED',
+      'PACIOLI_APPROVER_TOKEN is not set on the server, so approvals can neither be decided nor verified and nothing can be posted. Start the server with an approver token.'
+    );
+  }
+
+  if (token.length < MIN_TOKEN_LENGTH) {
+    throw new AgentToolError(
+      'APPROVER_SURFACE_DISABLED',
+      `PACIOLI_APPROVER_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters.`
+    );
+  }
+
+  if (token === agentToken()) {
+    throw new AgentToolError(
+      'APPROVER_SURFACE_DISABLED',
+      'PACIOLI_APPROVER_TOKEN equals PACIOLI_AGENT_TOOL_TOKEN; the approver and agent credentials must differ.'
+    );
+  }
+
+  return token;
+}
+
+export function tokensEqual(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+export function keyIdFor(token: string): string {
+  return createHash('sha256').update(`pacioli-approver:${token}`).digest('hex').slice(0, 16);
+}
+
+/* ------------------------------------------------------------------ */
+/* Content hash                                                        */
+/* ------------------------------------------------------------------ */
+
+const str = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v));
+const money = (v: unknown) => (v === undefined || v === null ? null : moneyToString(v));
+const bool = (v: unknown) => Boolean(v);
+
+/**
+ * Everything about a document that decides what it posts. Field values are
+ * normalised (money as exact decimal strings, dates as YYYY-MM-DD) so the
+ * hash only changes when the posting content changes.
+ */
+export function postingContent(doc: Doc): Record<string, unknown> {
+  if (doc.schemaName === 'Payment') {
+    return {
+      schemaName: 'Payment',
+      name: str(doc.name),
+      party: str(doc.party),
+      paymentType: str(doc.paymentType),
+      date: dateToISO(doc.date),
+      account: str(doc.account),
+      paymentAccount: str(doc.paymentAccount),
+      paymentMethod: str(doc.paymentMethod),
+      amount: money(doc.amount),
+      writeoff: money(doc.writeoff),
+      currency: str(doc.currency),
+      exchangeRate: str(doc.exchangeRate),
+      referenceId: str(doc.referenceId),
+      clearanceDate: dateToISO(doc.clearanceDate),
+      for: ((doc.for as Doc[]) ?? []).map((row) => ({
+        referenceType: str(row.referenceType),
+        referenceName: str(row.referenceName),
+        amount: money(row.amount),
+      })),
+      taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
+        account: str(row.account),
+        amount: money(row.amount),
+      })),
+    };
+  }
+
+  return {
+    schemaName: doc.schemaName,
+    name: str(doc.name),
+    party: str(doc.party),
+    date: dateToISO(doc.date),
+    account: str(doc.account),
+    currency: str(doc.currency),
+    exchangeRate: str(doc.exchangeRate),
+    isReturn: bool(doc.isReturn),
+    returnAgainst: str(doc.returnAgainst),
+    makeAutoPayment: bool(doc.makeAutoPayment),
+    makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
+    discountAmount: money(doc.discountAmount),
+    discountPercent: str(doc.discountPercent),
+    discountAfterTax: bool(doc.discountAfterTax),
+    items: ((doc.items as Doc[]) ?? []).map((row) => ({
+      item: str(row.item),
+      account: str(row.account),
+      quantity: str(row.quantity),
+      rate: money(row.rate),
+      amount: money(row.amount),
+      tax: str(row.tax),
+      itemDiscountAmount: money(row.itemDiscountAmount),
+      itemDiscountPercent: str(row.itemDiscountPercent),
+    })),
+    taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
+      account: str(row.account),
+      rate: str(row.rate),
+      amount: money(row.amount),
+    })),
+    netTotal: money(doc.netTotal),
+    grandTotal: money(doc.grandTotal),
+    baseGrandTotal: money(doc.baseGrandTotal),
+  };
+}
+
+export function contentHashOf(content: Record<string, unknown>): string {
+  return createHash('sha256').update(canonical(content)).digest('hex');
+}
+
+export function documentHash(doc: Doc): string {
+  return contentHashOf(postingContent(doc));
+}
+
+/* ------------------------------------------------------------------ */
+/* Records                                                             */
+/* ------------------------------------------------------------------ */
+
+export interface ApprovalRecord {
+  id: string;
+  schemaName: string;
+  name: string;
+  status: ApprovalStatus;
+  contentHash: string;
+  snapshot: Record<string, unknown>;
+  requestedBy: string;
+  requestReason: string;
+  requestKey: string | null;
+  requestedAt: string | null;
+  approverId: string | null;
+  approverKind: ApproverKind | null;
+  decisionReason: string | null;
+  decidedAt: string | null;
+  signature: string | null;
+  keyId: string | null;
+  consumedAt: string | null;
+  consumedBy: string | null;
+  consumedByKey: string | null;
+}
+
+function toISO(value: unknown): string | null {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value as string);
+  return Number.isNaN(+d) ? null : d.toISOString();
+}
+
+function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
+  let snapshot: Record<string, unknown> = {};
+  try {
+    snapshot = JSON.parse(row.snapshot as string) as Record<string, unknown>;
+  } catch {
+    snapshot = {};
+  }
+
+  return {
+    id: row.name as string,
+    schemaName: row.referenceType as string,
+    name: row.referenceName as string,
+    status: row.status as ApprovalStatus,
+    contentHash: row.contentHash as string,
+    snapshot,
+    requestedBy: row.requestedBy as string,
+    requestReason: row.requestReason as string,
+    requestKey: (row.requestKey as string) || null,
+    requestedAt: toISO(row.created),
+    approverId: (row.approverId as string) || null,
+    approverKind: (row.approverKind as ApproverKind) || null,
+    decisionReason: (row.decisionReason as string) || null,
+    decidedAt: toISO(row.decidedAt),
+    signature: (row.signature as string) || null,
+    keyId: (row.keyId as string) || null,
+    consumedAt: toISO(row.consumedAt),
+    consumedBy: (row.consumedBy as string) || null,
+    consumedByKey: (row.consumedByKey as string) || null,
+  };
+}
+
+function signaturePayload(a: {
+  id: string;
+  schemaName: string;
+  name: string;
+  contentHash: string;
+  status: string;
+  approverId: string | null;
+  approverKind: string | null;
+  decidedAt: string | null;
+}) {
+  return canonical({
+    v: 1,
+    id: a.id,
+    schemaName: a.schemaName,
+    name: a.name,
+    contentHash: a.contentHash,
+    status: a.status,
+    approverId: a.approverId,
+    approverKind: a.approverKind,
+    decidedAt: a.decidedAt,
+  });
+}
+
+function sign(token: string, a: Parameters<typeof signaturePayload>[0]) {
+  return createHmac('sha256', token).update(signaturePayload(a)).digest('hex');
+}
+
+export function signatureValid(token: string, a: ApprovalRecord): boolean {
+  if (!a.signature || a.signature.length !== 64) {
+    return false;
+  }
+
+  const expected = Buffer.from(sign(token, a), 'hex');
+  return timingSafeEqual(expected, Buffer.from(a.signature, 'hex'));
+}
+
+/* ------------------------------------------------------------------ */
+/* Store                                                               */
+/* ------------------------------------------------------------------ */
+
+async function update(fyo: Fyo, id: string, values: Record<string, unknown>) {
+  const doc = await fyo.doc.getDoc(AGENT_APPROVAL, id, { skipDocumentCache: true });
+  await doc.setAndSync(values as DocValueMap);
+}
+
+export async function getApproval(fyo: Fyo, id: string): Promise<ApprovalRecord | null> {
+  if (!(await fyo.db.exists(AGENT_APPROVAL, id))) {
+    return null;
+  }
+
+  return rowToApproval((await fyo.db.get(AGENT_APPROVAL, id)) as Record<string, unknown>);
+}
+
+export async function listApprovalRecords(
+  fyo: Fyo,
+  filters: { schemaName?: string; name?: string; status?: ApprovalStatus; limit?: number } = {}
+): Promise<ApprovalRecord[]> {
+  const where: Record<string, unknown> = {};
+  if (filters.schemaName) where.referenceType = filters.schemaName;
+  if (filters.name) where.referenceName = filters.name;
+  if (filters.status) where.status = filters.status;
+
+  const names = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name'],
+    filters: where as never,
+    orderBy: 'created',
+    order: 'desc',
+    limit: filters.limit,
+  })) as { name: string }[];
+
+  const out: ApprovalRecord[] = [];
+  for (const { name } of names) {
+    const record = await getApproval(fyo, name);
+    if (record) out.push(record);
+  }
+
+  // created has millisecond resolution; break ties by sequence number.
+  out.sort((a, b) =>
+    (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') || b.id.localeCompare(a.id)
+  );
+  return out;
+}
+
+async function nextApprovalId(fyo: Fyo): Promise<string> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL, { fields: ['name'] })) as {
+    name: string;
+  }[];
+  let max = 0;
+  for (const { name } of rows) {
+    const n = Number(/^APR-(\d+)$/.exec(name)?.[1] ?? 0);
+    if (n > max) max = n;
+  }
+  return `APR-${String(max + 1).padStart(4, '0')}`;
+}
+
+export async function loadPostable(fyo: Fyo, schemaName: string, name: string, field = 'name') {
+  if (!(await fyo.db.exists(schemaName, name))) {
+    throw new AgentToolError('NOT_FOUND', `${field}: ${schemaName} "${name}" does not exist`, {
+      field,
+      issues: [{ field, message: `${schemaName} "${name}" does not exist` }],
+    });
+  }
+  return fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
+}
+
+/** Approval as shown to agents and approvers, with its current standing. */
+export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
+  let currentContentHash: string | null = null;
+  let documentStatus: string | null = null;
+  if (await fyo.db.exists(a.schemaName, a.name)) {
+    const doc = await fyo.doc.getDoc(a.schemaName, a.name, { skipDocumentCache: true });
+    currentContentHash = documentHash(doc);
+    documentStatus = doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
+  }
+
+  const current = currentContentHash === a.contentHash;
+  let effectiveStatus: string = a.status;
+  if (a.consumedAt) {
+    effectiveStatus = 'posted';
+  } else if ((a.status === 'approved' || a.status === 'pending') && !current) {
+    effectiveStatus = 'stale';
+  }
+
+  const token = approverToken();
+  return {
+    id: a.id,
+    schemaName: a.schemaName,
+    name: a.name,
+    status: a.status,
+    effectiveStatus,
+    current,
+    contentHash: a.contentHash,
+    currentContentHash,
+    documentStatus,
+    requestedBy: a.requestedBy,
+    requestReason: a.requestReason,
+    requestKey: a.requestKey,
+    requestedAt: a.requestedAt,
+    decision: a.decidedAt
+      ? {
+          decision: a.status === 'rejected' ? 'reject' : 'approve',
+          approverId: a.approverId,
+          approverKind: a.approverKind,
+          reason: a.decisionReason,
+          decidedAt: a.decidedAt,
+          keyId: a.keyId,
+          signatureValid: token ? signatureValid(token, a) : null,
+        }
+      : null,
+    posted: a.consumedAt
+      ? { at: a.consumedAt, by: a.consumedBy, idempotencyKey: a.consumedByKey }
+      : null,
+    snapshot: a.snapshot,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Request                                                             */
+/* ------------------------------------------------------------------ */
+
+export async function requestApproval(
+  fyo: Fyo,
+  args: { schemaName: PostableSchema; name: string; agentId: string; reason: string; key: string }
+): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
+  const doc = await loadPostable(fyo, args.schemaName, args.name);
+  if (doc.cancelled || doc.submitted) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `name: ${args.schemaName} ${args.name} is already ${doc.cancelled ? 'cancelled' : 'submitted'}; only drafts need approval`,
+      { field: 'name', status: doc.cancelled ? 'Cancelled' : 'Submitted' }
+    );
+  }
+
+  const content = postingContent(doc);
+  const contentHash = contentHashOf(content);
+  const existing = await listApprovalRecords(fyo, {
+    schemaName: args.schemaName,
+    name: args.name,
+  });
+
+  const sameContent = existing.filter((a) => a.contentHash === contentHash);
+  const open = sameContent.find((a) => a.status === 'pending' || a.status === 'approved');
+  if (open) {
+    return { record: open, created: false, superseded: [] };
+  }
+
+  const rejected = sameContent.find((a) => a.status === 'rejected');
+  if (rejected) {
+    throw new AgentToolError(
+      'APPROVAL_REJECTED',
+      `name: ${args.schemaName} ${args.name} with this exact content was rejected in ${rejected.id} by ${rejected.approverId ?? 'the approver'} (${rejected.decisionReason ?? 'no reason given'}). Change the draft before asking again.`,
+      { field: 'name', approvalId: rejected.id, contentHash }
+    );
+  }
+
+  const superseded: string[] = [];
+  for (const a of existing) {
+    if (a.status === 'pending') {
+      await update(fyo, a.id, { status: 'superseded' });
+      superseded.push(a.id);
+    }
+  }
+
+  const id = await nextApprovalId(fyo);
+  await fyo.doc
+    .getNewDoc(
+      AGENT_APPROVAL,
+      {
+        name: id,
+        referenceType: args.schemaName,
+        referenceName: args.name,
+        status: 'pending',
+        contentHash,
+        snapshot: JSON.stringify(content),
+        requestedBy: args.agentId,
+        requestReason: args.reason,
+        requestKey: args.key,
+      },
+      false
+    )
+    .sync();
+
+  return { record: (await getApproval(fyo, id))!, created: true, superseded };
+}
+
+/* ------------------------------------------------------------------ */
+/* Decide (approver surface only)                                      */
+/* ------------------------------------------------------------------ */
+
+export interface DecideInput {
+  decision: Decision;
+  approverId: string;
+  approverKind: ApproverKind;
+  reason: string;
+}
+
+export async function decideApproval(
+  fyo: Fyo,
+  id: string,
+  input: DecideInput,
+  token: string
+): Promise<{ record: ApprovalRecord; replayed: boolean }> {
+  const approval = await getApproval(fyo, id);
+  if (!approval) {
+    throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, { field: 'id' });
+  }
+
+  const target = input.decision === 'approve' ? 'approved' : 'rejected';
+  if (approval.status === 'approved' || approval.status === 'rejected') {
+    if (
+      approval.status === target &&
+      approval.approverId === input.approverId &&
+      approval.approverKind === input.approverKind &&
+      approval.decisionReason === input.reason
+    ) {
+      return { record: approval, replayed: true };
+    }
+
+    throw new AgentToolError(
+      'CONFLICT',
+      `Approval ${id} was already ${approval.status} by ${approval.approverId ?? '?'} at ${approval.decidedAt ?? '?'}; decisions are final. Ask the agent to request a new approval if the document should be reconsidered.`,
+      { field: 'id', status: approval.status }
+    );
+  }
+
+  if (approval.status === 'superseded') {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Approval ${id} was superseded by a newer request for ${approval.schemaName} ${approval.name}; decide the newest one.`,
+      { field: 'id', status: approval.status }
+    );
+  }
+
+  const doc = await loadPostable(fyo, approval.schemaName, approval.name, 'id');
+  if (doc.submitted || doc.cancelled) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `${approval.schemaName} ${approval.name} is already ${doc.cancelled ? 'cancelled' : 'submitted'}`,
+      { field: 'id' }
+    );
+  }
+
+  const currentHash = documentHash(doc);
+  if (input.decision === 'approve' && currentHash !== approval.contentHash) {
+    throw new AgentToolError(
+      'APPROVAL_STALE',
+      `${approval.schemaName} ${approval.name} changed after approval ${id} was requested (requested content ${approval.contentHash.slice(0, 12)}…, now ${currentHash.slice(0, 12)}…). Nothing was approved; the agent must request a new approval for the current content.`,
+      { field: 'id', approvalContentHash: approval.contentHash, currentContentHash: currentHash }
+    );
+  }
+
+  const decidedAt = new Date().toISOString();
+  const signed = {
+    ...approval,
+    status: target as ApprovalStatus,
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    decidedAt,
+  };
+
+  await update(fyo, id, {
+    status: target,
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    decisionReason: input.reason,
+    decidedAt,
+    signature: sign(token, signed),
+    keyId: keyIdFor(token),
+  });
+
+  return { record: (await getApproval(fyo, id))!, replayed: false };
+}
+
+/* ------------------------------------------------------------------ */
+/* Gate used by submit_document                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Returns the approval that authorises posting `doc` as it is now, or throws
+ * an APPROVAL_* error naming why nothing may be posted.
+ */
+export async function requireCurrentApproval(fyo: Fyo, doc: Doc): Promise<ApprovalRecord> {
+  const schemaName = doc.schemaName;
+  const name = doc.name as string;
+  const currentHash = documentHash(doc);
+  const approvals = await listApprovalRecords(fyo, { schemaName, name });
+  const base = { field: 'name', schemaName, documentName: name, currentContentHash: currentHash };
+
+  if (!approvals.length) {
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `${schemaName} ${name} has no approval. Call request_approval { schemaName: "${schemaName}", name: "${name}" }; an approver must approve it before submit_document can post it. Nothing was posted.`,
+      base
+    );
+  }
+
+  const matching = approvals.filter((a) => a.contentHash === currentHash);
+  const approved = matching.find((a) => a.status === 'approved');
+  if (approved) {
+    const token = requireApproverToken();
+    if (!signatureValid(token, approved)) {
+      throw new AgentToolError(
+        'APPROVAL_INVALID',
+        `Approval ${approved.id} for ${schemaName} ${name} is marked approved but its decision signature does not verify with the server's approver token (written outside the approver surface, or the token was rotated). Nothing was posted; request a new approval.`,
+        { ...base, approvalId: approved.id }
+      );
+    }
+    return approved;
+  }
+
+  const latest = matching[0];
+  if (latest?.status === 'pending') {
+    throw new AgentToolError(
+      'APPROVAL_PENDING',
+      `Approval ${latest.id} for ${schemaName} ${name} is still pending; wait for the approver's decision. Nothing was posted.`,
+      { ...base, approvalId: latest.id }
+    );
+  }
+
+  if (latest?.status === 'rejected') {
+    throw new AgentToolError(
+      'APPROVAL_REJECTED',
+      `Approval ${latest.id} for ${schemaName} ${name} was rejected by ${latest.approverId ?? 'the approver'}: ${latest.decisionReason ?? 'no reason given'}. Nothing was posted.`,
+      { ...base, approvalId: latest.id, approverId: latest.approverId, decisionReason: latest.decisionReason }
+    );
+  }
+
+  const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
+  throw new AgentToolError(
+    'APPROVAL_STALE',
+    `${schemaName} ${name} changed after approval ${stale.id} (${stale.status}) was requested: the approval covers content ${stale.contentHash.slice(0, 12)}…, the draft is now ${currentHash.slice(0, 12)}…. Call request_approval again for the current content. Nothing was posted.`,
+    { ...base, approvalId: stale.id, approvalStatus: stale.status, approvalContentHash: stale.contentHash }
+  );
+}
+
+export async function markConsumed(
+  fyo: Fyo,
+  id: string,
+  by: { agentId: string; key: string }
+) {
+  const a = await getApproval(fyo, id);
+  if (!a || a.consumedAt) return;
+  await update(fyo, id, {
+    consumedAt: new Date().toISOString(),
+    consumedBy: by.agentId,
+    consumedByKey: by.key,
+  });
+}
+
+/** The approval that a previous (interrupted) submit of `doc` relied on. */
+export async function approvalForPosted(fyo: Fyo, doc: Doc): Promise<ApprovalRecord | null> {
+  const hash = documentHash(doc);
+  const approvals = await listApprovalRecords(fyo, {
+    schemaName: doc.schemaName,
+    name: doc.name as string,
+  });
+  return approvals.find((a) => a.status === 'approved' && a.contentHash === hash) ?? null;
+}

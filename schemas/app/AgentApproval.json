@@ -1,0 +1,167 @@
+{
+  "name": "AgentApproval",
+  "label": "Agent Approval",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Approval Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        {
+          "value": "pending",
+          "label": "Pending"
+        },
+        {
+          "value": "approved",
+          "label": "Approved"
+        },
+        {
+          "value": "rejected",
+          "label": "Rejected"
+        },
+        {
+          "value": "superseded",
+          "label": "Superseded"
+        }
+      ]
+    },
+    {
+      "fieldname": "contentHash",
+      "label": "Content Hash",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Approved Content",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "requestedBy",
+      "label": "Requested By (agent)",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "requestReason",
+      "label": "Request Reason",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "requestKey",
+      "label": "Request Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Approver",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        {
+          "value": "human",
+          "label": "Human"
+        },
+        {
+          "value": "delegate",
+          "label": "Delegate"
+        }
+      ]
+    },
+    {
+      "fieldname": "decisionReason",
+      "label": "Decision Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "decidedAt",
+      "label": "Decided At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Decision Signature",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Approver Key Id",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "consumedAt",
+      "label": "Posted At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "consumedBy",
+      "label": "Posted By (agent)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "consumedByKey",
+      "label": "Posting Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": [
+    "referenceType",
+    "referenceName",
+    "status",
+    "requestedBy",
+    "approverId",
+    "approverKind"
+  ],
+  "keywordFields": [
+    "name",
+    "referenceName",
+    "status",
+    "requestedBy",
+    "approverId"
+  ]
+}
