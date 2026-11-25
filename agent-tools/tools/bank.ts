@@ -9,10 +9,10 @@
  * - list_unreconciled_bank_lines, suggest_matches: reads.
  * - reconcile_bank_line: ties a line to a posted Payment or JournalEntry on
  *   the same bank account, for the same signed amount, within the core's
- *   match window. Not a posting: no ledger row changes. The core sets the
- *   payment's clearance date to the line's date; the result reports it when
- *   that changed a posted payment's clearanceDate (part of the approved
- *   posting content, see README "Known behaviours").
+ *   match window. Not a posting, and nothing is written to the document
+ *   (lead decision 1): the line is the record, `clearedOn` its date.
+ * - unreconcile_bank_line: undoes it (audited); needed before cancelling a
+ *   document a line clears.
  * - create_draft_from_bank_line: a DRAFT Payment (on account, no invoice) or
  *   JournalEntry for a line nothing matches. It posts only through
  *   request_approval and submit_document, like any draft; then
@@ -33,10 +33,11 @@ import {
   listUnreconciledBankLines,
   reconcileBankLine,
   suggestMatches,
+  unreconcileBankLine,
   MATCH_WINDOW_DAYS,
 } from 'models/bank/bankStatement';
 import { BankCsvMapping } from 'models/bank/csv';
-import { AgentToolError, AgentToolErrorCode, FieldIssue, validationError } from '../errors';
+import { AgentToolError, BANK_CODES, FieldIssue, bankToolError, validationError } from '../errors';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
@@ -58,48 +59,27 @@ const BANK_LINE = 'BankStatementLine';
 /* Errors                                                              */
 /* ------------------------------------------------------------------ */
 
-const BANK_CODES: Record<string, { code: AgentToolErrorCode; field: string }> = {
-  BANK_LINE_NOT_FOUND: { code: 'NOT_FOUND', field: 'line' },
-  BANK_ACCOUNT_NOT_FOUND: { code: 'VALIDATION_ERROR', field: 'account' },
-  BANK_ACCOUNT_INVALID: { code: 'VALIDATION_ERROR', field: 'account' },
-  BANK_EMPTY_STATEMENT: { code: 'VALIDATION_ERROR', field: 'content' },
-  BANK_TARGET_REQUIRED: { code: 'VALIDATION_ERROR', field: 'payment' },
-  BANK_CALLER_REQUIRED: { code: 'VALIDATION_ERROR', field: 'reason' },
-  BANK_LINE_ALREADY_RECONCILED: { code: 'CONFLICT', field: 'line' },
-  BANK_DOCUMENT_ALREADY_RECONCILED: { code: 'CONFLICT', field: 'payment' },
-  BANK_NO_MATCH: { code: 'BUSINESS_RULE_VIOLATION', field: 'payment' },
-};
-
 /**
- * The core's BankError codes kept in details.bankCode; CSV errors (a
- * ValidationError from models/bank/csv.ts) are input errors on `content` or
- * `mapping`.
+ * Core BankErrors and CSV errors (a ValidationError from models/bank/csv.ts,
+ * an input error on `content` or `mapping`) in the agent error contract.
+ * `target` names the reconcile input (payment / journalEntry) for errors about
+ * the document.
  */
 async function bankCall<T>(run: () => Promise<T>, target?: 'payment' | 'journalEntry'): Promise<T> {
   try {
     return await run();
   } catch (error) {
     if (error instanceof BankError) {
-      const known = BANK_CODES[error.code] ?? { code: 'BUSINESS_RULE_VIOLATION', field: 'line' };
-      const field =
-        target && (known.field === 'payment' || known.field === 'journalEntry') ? target : known.field;
-      return Promise.reject(
-        new AgentToolError(known.code, `${field}: ${error.message}`, {
-          field,
-          bankCode: error.code,
-          issues: [{ field, message: error.message }],
-        })
-      );
+      const field = BANK_CODES[error.code]?.field;
+      throw bankToolError(error, target && field === 'payment' ? target : undefined);
     }
 
     if (error instanceof ValidationError && /^CSV/.test(error.message)) {
       const field = /^CSV mapping/.test(error.message) ? 'mapping' : 'content';
-      return Promise.reject(
-        new AgentToolError('VALIDATION_ERROR', `${field}: ${error.message}`, {
-          field,
-          issues: [{ field, message: error.message }],
-        })
-      );
+      throw new AgentToolError('VALIDATION_ERROR', `${field}: ${error.message}`, {
+        field,
+        issues: [{ field, message: error.message }],
+      });
     }
 
     throw error;
@@ -291,7 +271,7 @@ const suggestInput = s.object({
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
-  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount, dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line. Best first: reference matches, then nearest date. reconcile_bank_line accepts only a document within the default window. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
+  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount, dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line. Best first: reference matches, then nearest date. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
   input: suggestInput,
   async run(ctx, input: InferShape<typeof suggestInput.shape>) {
     const line = await bankCall(() => getBankLine(ctx.fyo, input.line));
@@ -323,7 +303,7 @@ export const getBankReconciliationTool: ReadTool = {
   name: 'get_bank_reconciliation',
   kind: 'read',
   description:
-    "The bank account's ledger balance at the statement's last date against the statement's closing balance, with the reconciling items: statement lines not reconciled yet (on the statement, not in the books) and posted bank movements no line clears (in the books, not on the statement) from the first imported line on. difference = ledgerBalance - (statementBalance - unreconciled lines + uncleared documents); 0 when the books and the bank agree. statementBalance and difference are null when the statement was imported without a closing balance.",
+    "The bank account's ledger balance at the statement's last date against the statement's closing balance, with the reconciling items: statement lines not reconciled yet (on the statement, not in the books) and posted bank movements no line clears (in the books, not on the statement) from the first imported line on. difference = ledgerBalance - (statementBalance - unreconciled lines + uncleared documents); 0 when the books and the bank agree. reconciled is true only when difference is 0. openingDifference explains a difference from before the account's first imported line (e.g. a cheque written before the first statement and not yet reconciled; candidates lists the likely documents); it is not added into difference. statementBalance, difference and reconciled are null when the statement was imported without balances.",
   input: reconciliationInput,
   async run(ctx, input: InferShape<typeof reconciliationInput.shape>) {
     const { fyo } = ctx;
@@ -341,6 +321,16 @@ export const getBankReconciliationTool: ReadTool = {
       statementBalance: r.statementBalance ? moneyToString(r.statementBalance) : null,
       difference: r.difference ? moneyToString(r.difference) : null,
       reconciled: r.difference ? r.difference.isZero() : null,
+      openingDifference: r.openingDifference
+        ? {
+            date: r.openingDifference.date,
+            ledgerBefore: moneyToString(r.openingDifference.ledgerBefore),
+            statementOpening: moneyToString(r.openingDifference.statementOpening),
+            clearedSince: moneyToString(r.openingDifference.clearedSince),
+            amount: moneyToString(r.openingDifference.amount),
+            candidates: r.openingDifference.candidates.map((d) => ({ ...d, amount: moneyToString(d.amount) })),
+          }
+        : null,
       unreconciledLines: r.unreconciledLines.map((l) => ({ ...l, amount: moneyToString(l.amount) })),
       unclearedDocuments: r.unclearedDocuments.map((d) => ({ ...d, amount: moneyToString(d.amount) })),
     };
@@ -361,7 +351,7 @@ const reconcileInput = s.object({
 export const reconcileBankLineTool: WriteTool = {
   name: 'reconcile_bank_line',
   kind: 'write',
-  description: `Reconcile a bank line to one posted Payment or JournalEntry (see suggest_matches): same bank account, same signed amount, dated within ${MATCH_WINDOW_DAYS} days, and not cleared by another line. Posts nothing to the ledger; it records who (agentId) and why (reason) on the line and sets the payment's clearanceDate to the line date (the result reports a change). Reconciling the line to the same document again changes nothing (changed: false); to another document is refused (CONFLICT).`,
+  description: `Reconcile a bank line to one posted Payment or JournalEntry (see suggest_matches): same bank account, same signed amount, dated any time before the line or up to ${MATCH_WINDOW_DAYS} days after it, and not cleared by another line. Posts nothing and writes nothing to the document: the line is the record (clearedOn = the line date, the day the bank cleared it; who = agentId; why = reason). Reconciling the line to the same document again changes nothing (changed: false); to another document is refused (CONFLICT). To undo it, unreconcile_bank_line.`,
   input: reconcileInput,
   async run(ctx, input: InferShape<typeof reconcileInput.shape>) {
     const { fyo } = ctx;
@@ -369,8 +359,6 @@ export const reconcileBankLineTool: WriteTool = {
       throw validationError([{ field: 'payment', message: 'give exactly one of payment or journalEntry' }]);
     }
 
-    const target = input.payment ? 'payment' : 'journalEntry';
-    const before = input.payment ? await loadRaw(fyo, PAYMENT, input.payment) : null;
     const result = await bankCall(
       () =>
         reconcileBankLine(fyo, input.line, {
@@ -379,24 +367,46 @@ export const reconcileBankLineTool: WriteTool = {
           by: input.agentId,
           reason: input.reason,
         }),
-      target
+      input.payment ? 'payment' : 'journalEntry'
     );
     const line = await getBankLine(fyo, result.line);
 
-    const clearanceBefore = before ? dateToISO(before.clearanceDate) : null;
     return {
       result: {
         line: serializeLine(line),
         reconciledTo: { schemaName: result.schemaName, name: result.name },
+        clearedOn: result.clearedOn,
         changed: result.changed,
-        clearanceDate:
-          result.schemaName === 'Payment'
-            ? {
-                before: clearanceBefore,
-                after: result.clearanceDate,
-                changed: clearanceBefore !== result.clearanceDate,
-              }
-            : null,
+        postedToLedger: false,
+      },
+      reference: { schemaName: BANK_LINE, name: result.line },
+    };
+  },
+};
+
+const unreconcileInput = s.object({
+  ...writeFields,
+  line: s.string({ max: 200, description: 'A Reconciled bank line name, e.g. "BSL-…".' }),
+});
+
+export const unreconcileBankLineTool: WriteTool = {
+  name: 'unreconcile_bank_line',
+  kind: 'write',
+  description:
+    'Undo a reconciliation: the line is Unreconciled again with no link. Posts nothing and writes nothing to the document; an AuditRecord keeps what was undone, who undid it (agentId) and why (reason). A line that is not reconciled changes nothing (changed: false). Needed before cancelling a Payment or JournalEntry that a line clears (cancel_document refuses it with CONFLICT, bankCode BANK_DOCUMENT_RECONCILED); afterwards the line can be reconciled to the replacement.',
+  input: unreconcileInput,
+  async run(ctx, input: InferShape<typeof unreconcileInput.shape>) {
+    const { fyo } = ctx;
+    const result = await bankCall(() =>
+      unreconcileBankLine(fyo, input.line, { by: input.agentId, reason: input.reason })
+    );
+    const line = await getBankLine(fyo, result.line);
+    return {
+      result: {
+        line: serializeLine(line),
+        unreconciledFrom: result.schemaName ? { schemaName: result.schemaName, name: result.name } : null,
+        changed: result.changed,
+        auditRecord: result.auditRecord,
         postedToLedger: false,
       },
       reference: { schemaName: BANK_LINE, name: result.line },

@@ -41,7 +41,6 @@ import {
   serializeInvoice,
   serializeJournalEntry,
 } from '../helpers';
-import { assertReturnable } from './returns';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -486,12 +485,6 @@ export const submitDocument: WriteTool = {
         `${input.schemaName} ${input.name} is already submitted; nothing was changed`,
         { field: 'name', status: 'Submitted' }
       );
-    }
-
-    // A business rule, not an approval check: a credit note may not return
-    // more than the invoice still has (the core does not refuse it).
-    if (doc.returnAgainst) {
-      await assertReturnable(fyo, doc);
     }
 
     let outstandingBefore: Money | null = null;

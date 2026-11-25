@@ -10,22 +10,21 @@
  * Like every draft, it posts nothing. It goes through request_approval and
  * submit_document, so the posting gate checks it like any other posting.
  *
- * Each line repeats one invoice line (item, rate, tax, account, item
- * discount %) with the quantity returned; nothing is taken from master data.
+ * The note is the core's own return document (`invoice.getReturnDoc()`),
+ * cut down to the lines and quantities asked for. Each line keeps the invoice
+ * line's rate, tax, account and item discount %; the tool never sets a rate.
  * Returns are counted per invoice line, the core's way
  * (Invoice.getReturnableQuantities: posted credit notes are taken off the
  * lines with the same item and rate first, then the same item). Open draft
  * credit notes are taken off the same way, so two drafts cannot both return
  * the same goods.
  *
- * Rounding residue (verifier r1 F1): each credit note's tax is rounded on its
- * own lines. Returning an invoice in several notes can therefore leave a
- * cent or so of receivable and tax on goods that are all returned (2 × 10.05
- * at 18%: 1.81 of tax on the invoice, 0.90 + 0.90 on two notes). The core
- * posts no balancing amount. When a note returns everything that is left,
- * the result reports that residue (`creditNote.residue`) so the agent and
- * the approver can see it; whether a completing return should take the
- * invoice's remaining tax is a posting rule for core-dev / lead.
+ * The core (lead decisions 2 and 3, 62de75cb / 1c524d39):
+ * - makes the note that returns everything still unreturned exact: it takes
+ *   the invoice's remaining line amounts, tax and discount, so the invoice
+ *   and its notes net to 0 (`creditNote.exact`);
+ * - refuses an over-return when the note is submitted (per line and rate),
+ *   with its own message; submit_document passes it on.
  *
  * Refused, with the reason:
  * - invoice discounts given as an amount (not a percentage), on the invoice
@@ -177,31 +176,6 @@ async function remainingByLine(fyo: Fyo, invoice: Doc, opts: { includeDrafts: bo
   return remaining;
 }
 
-/**
- * Throws unless posting credit note `note` keeps every invoice line's
- * returned quantity within the line: posted credit notes plus this one. The
- * core does not refuse an over-return, so submit_document checks it.
- */
-export async function assertReturnable(fyo: Fyo, note: Doc) {
-  const invoice = await loadDoc(fyo, note.schemaName, note.returnAgainst as string, 'name');
-  const lines = (invoice.items as Doc[]) ?? [];
-  const remaining = await remainingByLine(fyo, invoice, { includeDrafts: false, exclude: note.name });
-  const mine = ((note.items as Doc[]) ?? []).map((r) => ({
-    item: r.item as string,
-    rate: r.rate as Money,
-    quantity: Math.abs(Number(r.quantity)),
-  }));
-  takeOff(lines, remaining, mine);
-  const over = mine.filter((r) => r.quantity > EPS).map((r) => `${r.item}: ${r.quantity} more than is left on ${invoice.name!}`);
-  if (over.length) {
-    throw new AgentToolError(
-      'CONFLICT',
-      `${note.name!} would return more than ${invoice.name!} sold or bought (${over.join('; ')}); other credit notes already posted against it. Nothing was posted.`,
-      { field: 'name', returnAgainst: invoice.name, over }
-    );
-  }
-}
-
 interface PlannedLine {
   index: number;
   item: string;
@@ -213,7 +187,12 @@ interface PlannedLine {
   itemDiscountPercent: number;
 }
 
-function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[]): string[] {
+/**
+ * Differences between the built note and the plan. `exact`: the core made it
+ * the completing note (getReturnCompletion), whose amounts and discount are
+ * the invoice's remaining ones, so those are not recomputed here.
+ */
+function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[], exact: boolean): string[] {
   const problems: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   if (rows.length !== lines.length) problems.push(`expected ${lines.length} lines, document has ${rows.length}`);
@@ -224,11 +203,11 @@ function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[]
     if (Math.abs(Number(row.quantity) + line.quantity) > EPS) problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
     if (!(row.rate as Money)?.eq(line.rate)) problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
     const expected = roundLine(doc, line.rate.mul(-line.quantity));
-    if (!(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
+    if (!exact && !(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
     if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
     if (row.account !== line.account) problems.push(`items[${i}].account is ${String(row.account)}`);
     if (Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
-    if (row.setItemDiscountAmount) problems.push(`items[${i}] has a discount amount`);
+    if (!exact && row.setItemDiscountAmount) problems.push(`items[${i}] has a discount amount`);
   });
   if (doc.returnAgainst !== invoice.name) problems.push(`returnAgainst is ${String(doc.returnAgainst)}`);
   if (dateToISO(doc.date) !== date) problems.push(`date is ${String(dateToISO(doc.date))}`);
@@ -236,8 +215,8 @@ function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[]
   if (doc.account !== invoice.account) problems.push(`account is ${String(doc.account)}`);
   if (doc.makeAutoPayment) problems.push('makeAutoPayment is enabled');
   if (doc.makeAutoStockTransfer) problems.push('makeAutoStockTransfer is enabled');
-  if (Number(doc.discountPercent ?? 0) !== Number(invoice.discountPercent ?? 0)) problems.push(`discountPercent is ${String(doc.discountPercent)}`);
-  if (doc.setDiscountAmount) problems.push('the credit note has a discount amount');
+  if (!exact && Number(doc.discountPercent ?? 0) !== Number(invoice.discountPercent ?? 0)) problems.push(`discountPercent is ${String(doc.discountPercent)}`);
+  if (!exact && doc.setDiscountAmount) problems.push('the credit note has a discount amount');
   if (doc.discountAfterTax) problems.push('the credit note applies its discount after tax');
   if (((doc.pricingRuleDetail as Doc[]) ?? []).length) problems.push('a pricing rule was applied');
   if (!(doc.grandTotal as Money)?.isNegative()) problems.push(`grandTotal is ${moneyToString(doc.grandTotal)}, expected a negative total`);
@@ -343,62 +322,54 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
   return { invoice, lines, completes };
 }
 
+type ReturnCapable = Doc & {
+  getReturnDoc(): Promise<Doc | undefined>;
+  getReturnCompletion?(): Promise<unknown>;
+};
+
+/**
+ * The core's return document (`getReturnDoc`: one row per invoice line that
+ * posted credit notes have not fully returned, in invoice order, at the
+ * invoice line's rate, tax, account and discount), cut down to the planned
+ * lines and quantities. A row's rate is never set: the core prices it from
+ * the invoice line (9aaf5cb7), and its over-return check matches by rate.
+ */
 async function build(fyo: Fyo, invoice: Doc, date: string, lines: PlannedLine[]) {
-  const doc = fyo.doc.getNewDoc(invoice.schemaName, {}, false);
-  await doc.set('party', invoice.party as string);
-  await doc.set('date', dateFromISO(date));
-  await doc.set('account', invoice.account as string);
-  await doc.set('returnAgainst', invoice.name);
-  await doc.set('makeAutoPayment', false);
-  await doc.set('makeAutoStockTransfer', false);
-  if (Number(invoice.discountPercent ?? 0) !== 0) {
-    await doc.set('discountPercent', invoice.discountPercent as number);
+  const doc = await (invoice as ReturnCapable).getReturnDoc();
+  if (!doc) throw coreChanged(['the core built no return document'], 'before saving; nothing was saved');
+
+  const coreRemaining = await remainingByLine(fyo, invoice, { includeDrafts: false });
+  const indexes = coreRemaining.map((q, i) => (q > EPS ? i : -1)).filter((i) => i >= 0);
+  const rows = [...((doc.items as Doc[]) ?? [])];
+  const invoiceRows = (invoice.items as Doc[]) ?? [];
+  if (rows.length !== indexes.length || rows.some((r, k) => r.item !== invoiceRows[indexes[k]]?.item)) {
+    throw coreChanged(
+      [`the core's return document has ${rows.length} lines for ${indexes.length} returnable invoice lines`],
+      'before saving; nothing was saved'
+    );
   }
 
-  for (const line of lines) {
-    await doc.append('items', {});
-    const row = (doc.items as Doc[]).at(-1)!;
-    await row.set('item', line.item);
-    await row.set('quantity', -line.quantity);
-    await row.set('rate', line.rate);
-    await row.set('tax', line.tax ?? '');
-    await row.set('account', line.account);
-    if (line.itemDiscountPercent !== 0) await row.set('itemDiscountPercent', line.itemDiscountPercent);
-    if (line.description !== null) await row.set('description', line.description);
+  const want = new Map(lines.map((l) => [l.index, l.quantity]));
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const quantity = want.get(indexes[k]);
+    if (quantity === undefined) {
+      await doc.remove('items', k);
+    } else if (Math.abs(Number(rows[k].quantity) + quantity) > EPS) {
+      await rows[k].set('quantity', -quantity);
+    }
   }
+
+  await doc.set('date', dateFromISO(date));
+  await doc.set('makeAutoPayment', false);
+  await doc.set('makeAutoStockTransfer', false);
+  await doc.runFormulas();
   return doc;
 }
 
-/**
- * What stays on the invoice after it and all its credit notes that are not
- * cancelled (posted and draft) are added up: grand total, net total, and
- * tax per account. All zero unless per-note rounding left a residue.
- */
-async function residueOf(fyo: Fyo, invoice: Doc) {
-  const notes = await notesAgainst(fyo, invoice);
-  const docs = [invoice];
-  for (const name of notes) docs.push(await fyo.doc.getDoc(invoice.schemaName, name, { skipDocumentCache: true }));
-
-  let grand = fyo.pesa(0);
-  let net = fyo.pesa(0);
-  const taxes = new Map<string, Money>();
-  for (const d of docs) {
-    grand = grand.add(d.grandTotal as Money);
-    net = net.add(d.netTotal as Money);
-    for (const t of (d.taxes as Doc[]) ?? []) {
-      const account = t.account as string;
-      taxes.set(account, (taxes.get(account) ?? fyo.pesa(0)).add(t.amount as Money));
-    }
-  }
-  const taxRows = [...taxes.entries()].map(([account, amount]) => ({ account, amount: moneyToString(amount) }));
-  const zero = grand.isZero() && net.isZero() && [...taxes.values()].every((v) => v.isZero());
-  return {
-    zero,
-    grandTotal: moneyToString(grand),
-    netTotal: moneyToString(net),
-    taxes: taxRows,
-    notes,
-  };
+/** Whether the core made `doc` the completing (exact) return of its invoice. */
+async function isExact(doc: Doc) {
+  const completion = await (doc as ReturnCapable).getReturnCompletion?.();
+  return completion !== null && completion !== undefined;
 }
 
 function coreChanged(problems: string[], tail: string) {
@@ -410,18 +381,11 @@ function coreChanged(problems: string[], tail: string) {
 }
 
 async function describeNote(fyo: Fyo, saved: Doc, completes: boolean) {
-  const invoice = await loadDoc(fyo, saved.schemaName, saved.returnAgainst as string, 'name');
-  const residue = completes ? await residueOf(fyo, invoice) : null;
   return {
     ...(await serializeInvoice(fyo, saved)),
     creditNote: {
       completesReturn: completes,
-      residue,
-      ...(residue && !residue.zero
-        ? {
-            warning: `Returning everything left on ${invoice.name!} leaves ${residue.grandTotal} on it (net ${residue.netTotal}; tax ${residue.taxes.map((t) => `${t.account} ${t.amount}`).join(', ')}) once ${[saved.name, ...residue.notes.filter((n) => n !== saved.name)].join(', ')} post: each credit note's tax is rounded on its own lines, and the core posts no balancing amount.`,
-          }
-        : {}),
+      exact: completes && (await isExact(saved)),
     },
   };
 }
@@ -430,7 +394,7 @@ export const createDraftCreditNote: WriteTool = {
   name: 'create_draft_credit_note',
   kind: 'write',
   description:
-    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Each line repeats the invoice line (rate, tax, account, item discount %), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. When a note returns everything that is left, `creditNote.residue` reports any rounding residue that its tax and earlier notes leave on the invoice. To post it: request_approval, wait for the approver, then submit_document. Discounts given as amounts and discount after tax are refused.',
+    'Create a DRAFT credit note (posts nothing) against a submitted invoice: invoiceType SalesInvoice for a customer credit note, PurchaseInvoice for a supplier debit note. Omit `lines` to return everything still returnable on every line, or list items and quantities to return part. Each line repeats the invoice line (rate, tax, account, item discount %), and an invoice discount % is repeated too. When posted, it reverses those amounts and reduces the invoice outstanding. A note that returns everything that is left takes the invoice\'s remaining amounts exactly (`creditNote.exact`), so the invoice and its notes net to zero. To post it: request_approval, wait for the approver, then submit_document. Discounts given as amounts and discount after tax are refused.',
   input: creditNoteInput,
   async run(ctx, input: CreditNoteInput, call) {
     const { fyo } = ctx;
@@ -446,7 +410,8 @@ export const createDraftCreditNote: WriteTool = {
 
     const { invoice, lines, completes } = await plan(fyo, input);
     const doc = await build(fyo, invoice, input.date, lines);
-    const before = checkMatches(doc, invoice, input.date, lines);
+    const exact = await isExact(doc);
+    const before = checkMatches(doc, invoice, input.date, lines, exact);
     if (before.length) throw coreChanged(before, 'before saving; nothing was saved');
 
     await doc.sync();
@@ -454,7 +419,7 @@ export const createDraftCreditNote: WriteTool = {
     await call.attach(schemaName, name);
 
     const saved = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
-    const after = checkMatches(saved, invoice, input.date, lines);
+    const after = checkMatches(saved, invoice, input.date, lines, exact);
     if (after.length) {
       await saved.delete();
       await call.detach();

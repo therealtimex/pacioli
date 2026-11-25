@@ -12,6 +12,7 @@ import {
   listUnreconciledBankLinesTool,
   reconcileBankLineTool,
   suggestMatchesTool,
+  unreconcileBankLineTool,
 } from './tools/bank';
 import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
@@ -52,6 +53,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listUnreconciledBankLinesTool,
     suggestMatchesTool,
     reconcileBankLineTool,
+    unreconcileBankLineTool,
     createDraftFromBankLineTool,
     getBankReconciliationTool,
   ].map((t) => [t.name, t])

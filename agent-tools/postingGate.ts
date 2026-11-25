@@ -44,8 +44,6 @@ import {
   approvalContentOf,
   contentHashOf,
   findCurrentApproval,
-  bankLinesError,
-  bankLinesOf,
   livePaymentsError,
   livePaymentsOf,
 } from './approvals';
@@ -117,10 +115,6 @@ export const approvalsPostingGate: PostingGate = {
       const payments = await livePaymentsOf(fyo, request.doc);
       if (payments.length) {
         return deny(request, livePaymentsError(request.schemaName, request.name, payments));
-      }
-      const lines = await bankLinesOf(fyo, request.schemaName, request.name);
-      if (lines.length) {
-        return deny(request, bankLinesError(request.schemaName, request.name, lines));
       }
     }
 

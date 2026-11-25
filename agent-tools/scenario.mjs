@@ -492,20 +492,23 @@ async function main() {
   let bankRef = 1;
   async function pay(doc, step, amount, day, reason, { kind = 'human', reject = null } = {}) {
     // Scenario v3: every payment goes through the bank, so the month's bank
-    // statement (below) is mostly these payments. The bank clears a payment
-    // 0-2 days after its date; the statement shows it on that day. (The
-    // random draw of v2's cash/bank choice is kept so the rest of the month
-    // is unchanged.)
+    // statement (below) is mostly these payments. A payment is approved with
+    // its own date as clearanceDate; the bank shows it 0-2 days later
+    // (bankDay). Reconciling records the bank's day on the statement line and
+    // writes nothing to the approved payment (lead decision 1). (The random
+    // draw of v2's cash/bank choice is kept so the rest of the month is
+    // unchanged.)
     const useBank = Boolean(bankMethod && bankAccount);
     if (useBank) rand();
     const payDay = Math.max(day, doc.day);
     const date = dayDate(payDay);
+    const bankDay = dayDate(payDay + (bankRef % 3));
     const extra = useBank
       ? {
           paymentMethod: bankMethod,
           cashAccount: bankAccount,
-          referenceId: `BANK-${MONTH}-${String(bankRef).padStart(4, '0')}`,
-          clearanceDate: dayDate(payDay + (bankRef++ % 3)),
+          referenceId: `BANK-${MONTH}-${String(bankRef++).padStart(4, '0')}`,
+          clearanceDate: date,
         }
       : { paymentMethod: cashMethod, cashAccount };
     const tag = `${doc.tag}:${step}`;
@@ -534,7 +537,7 @@ async function main() {
       party: doc.party,
       paymentType: res.result.payment.paymentType,
       referenceId: extra.referenceId ?? null,
-      clearanceDate: extra.clearanceDate ?? null,
+      bankDay: extra.referenceId ? bankDay : null,
       invoice: doc.name,
       amount,
       date,
@@ -663,7 +666,7 @@ async function main() {
 
   const statement = [
     ...payments.filter((p) => p.referenceId).map((p) => ({
-      date: p.clearanceDate,
+      date: p.bankDay,
       description: `${p.paymentType === 'Receive' ? 'Payment from' : 'Payment to'} ${p.party}`,
       reference: p.referenceId,
       units: p.paymentType === 'Receive' ? toUnits(p.amount) : -toUnits(p.amount),
@@ -796,6 +799,9 @@ async function main() {
     lines: statement.length,
     secondImport: { created: imp2.result.created, duplicates: imp2.result.duplicates },
     reconciledToExisting,
+    // Payments the bank cleared after their approved clearanceDate (reconcile
+    // leaves the approved date as it is).
+    clearedAfterApprovedDate: payments.filter((p) => p.bankDay && p.bankDay > p.date).length,
     drafts: bankDrafts,
     unreconciledAfter: stillOpen.count,
     reconciliation: bankRecon,

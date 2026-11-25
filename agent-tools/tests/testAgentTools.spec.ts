@@ -826,8 +826,9 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   );
 
   // A return document built outside the tool (directly on the model, as
-  // the desktop app would) cannot over-return: submit_document refuses it
-  // before the gate.
+  // the desktop app would) cannot over-return: the core refuses it when it
+  // is submitted (lead decision 3), before the gate, and submit_document
+  // passes the core's message on.
   const extra = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'Agent Customer',
     account: 'Debtors',
@@ -839,7 +840,8 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   const xreq = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: extra.name });
   await approve(xreq.approval.id);
   const over = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: extra.name });
-  t.equal(over.code, 'CONFLICT', 'over-return refused');
+  t.equal(over.code, 'BUSINESS_RULE_VIOLATION', 'over-return refused by the core');
+  t.ok(over.message.includes('more than is still unreturned'), `the core names what is left: ${over.message}`);
   t.equal((await ledgerOf([extra.name!])).length, 0, 'nothing posted');
 
   // Cancelling a credit note needs its own approval and restores the invoice.
@@ -881,7 +883,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   const discNote = await run('create_draft_credit_note', cn({ invoice: disc.name }));
   t.equal(discNote.grandTotal, `-${discPosted.grandTotal}`, 'the full credit note mirrors the discounted invoice');
   t.equal(discNote.creditNote.completesReturn, true);
-  t.equal(discNote.creditNote.residue.zero, true, 'one full note leaves no residue');
+  t.equal(discNote.creditNote.exact, true, 'one full note is the exact completing note');
   await post('SalesInvoice', discNote.name);
   const discRows = await ledgerOf([disc.name, discNote.name]);
   t.ok(discRows.some((r) => r.referenceName === discNote.name && r.account === 'Discounts'), 'the note posts its discount to the discount account');
@@ -902,7 +904,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   await settings.setAndSync('enableDiscounting', false);
 });
 
-test('WP2.1 credit notes: rounding residue is reported (verifier r1 F1); an item on two lines', async (t) => {
+test('WP2.1 credit notes: the completing note is exact (verifier r1 F1, lead decision 2); an item on two lines', async (t) => {
   await run('create_item', {
     idempotencyKey: k('item'), ...who, name: 'Drift Item', for: 'Both', itemType: 'Product',
     incomeAccount: 'Sales', expenseAccount: 'Cost of Goods Sold', tax: 'GST-18', rate: '10.05',
@@ -917,19 +919,18 @@ test('WP2.1 credit notes: rounding residue is reported (verifier r1 F1); an item
   const first = await run('create_draft_credit_note', cn({ lines: [{ item: 'Drift Item', quantity: 1 }] }));
   t.equal(first.grandTotal, '-11.85', 'tax rounded on its own line: 0.90 + 0.90');
   t.equal(first.creditNote.completesReturn, false);
-  t.equal(first.creditNote.residue, null);
+  t.equal(first.creditNote.exact, false);
   await post('SalesInvoice', first.name);
 
   const rest = await run('create_draft_credit_note', cn({}));
   t.equal(rest.items[0].quantity, -1, 'the rest is what is left');
   t.equal(rest.creditNote.completesReturn, true);
-  t.equal(rest.creditNote.residue.zero, false);
-  t.equal(rest.creditNote.residue.grandTotal, '0.02', 'residue on the invoice once it posts');
-  t.equal(rest.creditNote.residue.netTotal, '0.00', 'net sales all returned');
-  t.deepEqual(rest.creditNote.residue.taxes.map((x: { amount: string }) => x.amount), ['0.01', '0.01'], 'a cent of tax per account');
-  t.ok(String(rest.creditNote.warning).includes('0.02'), 'the warning names the residue');
+  t.equal(rest.creditNote.exact, true, 'the core takes the invoice remainder');
+  t.equal(rest.grandTotal, '-11.87', '23.72 - 11.85: no residue');
+  t.deepEqual(rest.taxes.map((x: { amount: string }) => x.amount), ['-0.91', '-0.91'], "the invoice's remaining tax per account");
+  t.equal(rest.items[0].rate, '10.05', 'rate as on the invoice');
   await post('SalesInvoice', rest.name);
-  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '0.02', 'the ledger agrees: 0.02 stays outstanding');
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '0.00', 'fully returned: nothing outstanding');
   t.equal((await fails('create_draft_credit_note', cn({}))).code, 'CONFLICT', 'nothing left to return');
 
   // An item on two lines (desktop-built invoice): returns are per line.
@@ -1055,20 +1056,24 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   const done = await run('reconcile_bank_line', rec(lineA.name, { payment: payA }));
   t.equal(done.changed, true);
   t.equal(done.line.status, 'Reconciled');
-  t.deepEqual(done.clearanceDate, { before: '2026-11-03', after: '2026-11-03', changed: false }, 'clearance date already the bank date');
+  t.equal(done.clearedOn, '2026-11-03', 'cleared on the line date');
   t.equal((await counts()).ledger, ledger1, 'reconciling posts nothing');
   t.equal((await run('reconcile_bank_line', rec(lineA.name, { payment: payA }))).changed, false, 'again: no change');
   t.equal((await fails('reconcile_bank_line', rec(lineA.name, { payment: payB }))).code, 'CONFLICT', 'line already reconciled to another payment');
   const stored = (await fyo.db.getAllRaw('BankStatementLine', { fields: ['reconciledBy', 'reconcileReason'], filters: { name: lineA.name } }))[0];
 
-  // F3: a payment a bank line clears cannot be cancelled, on any path.
+  // F3: a payment a bank line clears cannot be cancelled, on any path (the
+  // core's beforeCancel, BANK_DOCUMENT_RECONCILED).
   const ledgerF3 = (await counts()).ledger;
   const cancelled = await fails('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'Payment', name: payA });
-  t.deepEqual([cancelled.code, cancelled.details?.bankLines], ['CONFLICT', [lineA.name]], 'cancel_document refused even with an approved cancel; names the line');
-  t.equal((await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'Payment', name: payA, action: 'cancel' })).code, 'CONFLICT', 'no cancel approval is asked for');
+  t.deepEqual([cancelled.code, cancelled.details?.bankCode], ['CONFLICT', 'BANK_DOCUMENT_RECONCILED'], 'cancel_document refused even with an approved cancel');
+  t.ok(cancelled.message.includes(lineA.name), 'names the line');
+  const early = await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'Payment', name: payA, action: 'cancel' });
+  t.deepEqual([early.code, early.details?.bankCode], ['CONFLICT', 'BANK_DOCUMENT_RECONCILED'], 'no cancel approval is asked for');
   const payDoc = await fyo.doc.getDoc('Payment', payA, { skipDocumentCache: true });
-  const direct = await refusedPosting(() => payDoc.cancel());
-  t.equal(direct.code, 'CONFLICT', 'a direct in-process cancel meets the same gate');
+  let direct: unknown = null;
+  try { await payDoc.cancel(); } catch (err) { direct = err; }
+  t.equal((direct as { code?: string })?.code, 'BANK_DOCUMENT_RECONCILED', 'a direct in-process cancel is refused by the core');
   const afterF3 = (await fyo.db.getAllRaw('Payment', { fields: ['submitted', 'cancelled'], filters: { name: payA } }))[0];
   t.deepEqual([Boolean(afterF3.submitted), Boolean(afterF3.cancelled)], [true, false], 'the payment is still posted');
   const lineF3 = (await run('suggest_matches', { line: lineA.name })).line;
@@ -1076,14 +1081,16 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal((await counts()).ledger, ledgerF3, 'no ledger row written');
   t.deepEqual([stored.reconciledBy, stored.reconcileReason], ['test-agent', 'unit test'], 'caller and reason stored on the line');
 
+  // The bank cleared payB a day after its approved clearance date. The line
+  // records that; the payment is not written to (lead decision 1), so its
+  // approval stays current.
   const moved = await run('reconcile_bank_line', rec(lineB.name, { payment: payB }));
-  t.deepEqual(moved.clearanceDate, { before: '2026-11-05', after: '2026-11-06', changed: true }, 'the bank date is reported when it changes a posted payment');
+  t.equal(moved.clearedOn, '2026-11-06', 'cleared on the line date');
+  const payBRow = (await fyo.db.getAllRaw('Payment', { fields: ['clearanceDate'], filters: { name: payB } }))[0];
+  t.equal(String(payBRow.clearanceDate).slice(0, 10), '2026-11-05', 'the approved clearanceDate is not written to');
   const usedB = (await run('list_approvals', { schemaName: 'Payment', name: payB })).approvals[0];
   const afterB = await run('get_approval', { id: usedB.id });
-  // Known behaviour (notes-spike-03.md, for lead): clearanceDate is part of
-  // the approved posting content, so the approval no longer matches the
-  // stored payment. Nothing in the ledger changed.
-  t.deepEqual([afterB.current, afterB.effectiveStatus], [false, 'posted'], 'known: the used approval no longer matches the stored clearanceDate');
+  t.deepEqual([afterB.current, afterB.effectiveStatus], [true, 'posted'], 'the used approval still matches the payment');
 
   // Unmatched lines → drafts → approval → post → reconcile.
   const draft = (line: string, extra: Record<string, unknown>) => ({ idempotencyKey: k('fromline'), ...who, line, ...extra });
@@ -1101,8 +1108,6 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal((await counts()).ledger, ledger2, 'drafts post nothing');
   t.equal((await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'JournalEntry', name: je.draft.name })).code, 'APPROVAL_REQUIRED', 'a draft from a bank line needs an approval like any draft');
   await post('JournalEntry', je.draft.name);
-  const draftedCancel = await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'JournalEntry', name: je.draft.name, action: 'cancel' });
-  t.deepEqual([draftedCancel.code, draftedCancel.details?.bankLineStatus], ['CONFLICT', ['Drafted']], "a posted draft of a Drafted line cannot be cancelled either");
   t.equal((await run('reconcile_bank_line', rec(charges.name, { journalEntry: je.draft.name }))).line.status, 'Reconciled');
 
   const dep = await run('create_draft_from_bank_line', draft(deposit.name, { type: 'Payment', party: 'Agent Customer', paymentMethod: 'Bank' }));
@@ -1111,7 +1116,7 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   const depPosted = await post('Payment', dep.draft.payment.name);
   t.equal(depPosted.invoice, null);
   t.equal(depPosted.payment.ledgerEntries.length, 2);
-  t.equal((await run('reconcile_bank_line', rec(deposit.name, { payment: dep.draft.payment.name }))).clearanceDate.changed, false);
+  t.equal((await run('reconcile_bank_line', rec(deposit.name, { payment: dep.draft.payment.name }))).clearedOn, '2026-11-05');
 
   t.equal((await run('list_unreconciled_bank_lines', { statement: imported.statement })).count, 0, 'every line reconciled');
   t.equal(await bankBalance(), closing, 'bank ledger balance == statement closing balance');
@@ -1124,6 +1129,32 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
     'get_bank_reconciliation: ledger == statement, no reconciling items'
   );
   t.equal((await fails('get_bank_reconciliation', { statement: 'BST-missing' })).code, 'NOT_FOUND');
+
+  // Undo a reconciliation, then the payment can be cancelled (its approved
+  // cancel is still current: reconcile wrote nothing to the payment).
+  const undo = { idempotencyKey: k('unrec'), ...who, line: lineA.name };
+  const undone = await run('unreconcile_bank_line', undo);
+  t.deepEqual([undone.changed, undone.line.status, undone.line.payment, undone.unreconciledFrom?.name], [true, 'Unreconciled', null, payA]);
+  t.ok(undone.auditRecord, 'an AuditRecord keeps what was undone');
+  t.equal((await run('unreconcile_bank_line', { ...undo, idempotencyKey: k('unrec') })).changed, false, 'again: no change');
+  const ledgerU = (await counts()).ledger;
+  t.equal((await run('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'Payment', name: payA })).payment.status, 'Cancelled', 'then the cancel goes through');
+  t.ok((await counts()).ledger > ledgerU, 'the core reversed the payment');
+  const reopened = await run('get_bank_reconciliation', { statement: imported.statement });
+  // The reversal is dated on the cancel day, after this statement. payA is
+  // dated before the first line, so the core reports it in openingDifference
+  // (with payA as a candidate), and difference equals that amount.
+  t.deepEqual(
+    [
+      reopened.reconciled,
+      reopened.difference,
+      reopened.openingDifference?.amount,
+      reopened.unreconciledLines.map((l: { name: string }) => l.name),
+      reopened.openingDifference?.candidates.map((d: { name: string }) => d.name),
+    ],
+    [false, '50.00', '50.00', [lineA.name], [payA]],
+    'not reconciled: the line is open again and openingDifference explains the 50.00'
+  );
 });
 
 test('teardown: approver token for this file', (t) => {
