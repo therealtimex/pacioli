@@ -36,6 +36,7 @@ import fs from 'fs';
 const { DatabaseSync } = require('node:sqlite');
 import { DatabaseManager } from 'backend/database/manager';
 import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { registerPostingGate } from 'models/posting/gate';
@@ -147,7 +148,7 @@ async function setup(fyo: Fyo, tag: string) {
     await d.set('party', s.party as string);
     await d.set('date', s.date as Date);
     for (const row of s.items as Doc[]) {
-      await d.append('items', { item: row.item, quantity: row.quantity, rate: row.rate, tax: row.tax, account: row.account });
+      await d.append('items', { item: row.item, quantity: row.quantity, rate: row.rate, tax: row.tax, account: row.account } as DocValueMap);
     }
     d.submitted = true;
     let code = 'stored';
