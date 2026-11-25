@@ -62,7 +62,8 @@
  *      --expect-credit-notes S,P,PARTIAL requires that many to be posted.
  *      (--probe) a credit note: draft posts nothing, over-return refused,
  *      posted reversed when approved.
- *  14 Bank (Spike 03): no line imported twice; statement closing - opening
+ *  14 Bank (Spike 03), on live ledger rows (a cancelled document is out of
+ *      the balance, as in the trial balance): no line imported twice; statement closing - opening
  *      == its lines; each reconciled line clears one live Payment/JournalEntry
  *      that moves the account by the line amount (the line, not the
  *      payment, records the clearing), no document cleared twice; per statement the
@@ -592,7 +593,12 @@ async function staticChecks(opts, label = '') {
  *   unless documents dated before that line are cleared by later lines.
  */
 async function bankChecks(opts, L, tag) {
-  const { ale, pay, je, bankStatements: sts, bankLines: lines } = L;
+  const { pay, je, bankStatements: sts, bankLines: lines } = L;
+  // Live rows only, as the trial balance and every other invariant: a
+  // cancellation marks the original rows and its reversal rows reverted, and
+  // the reversal is dated the day of the cancel, so a date filter on all rows
+  // keeps a cancelled document in the balance (agent-verify s03 r4).
+  const ale = L.ale.filter((r) => !r.reverted);
   if (opts.expectBankLines) {
     const st = {};
     for (const l of lines) st[l.status] = (st[l.status] ?? 0) + 1;

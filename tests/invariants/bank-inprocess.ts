@@ -115,7 +115,8 @@ function identity(statement: string) {
   const st = db.prepare('select * from BankStatement where name=?').get(statement) as Record<string, unknown>;
   const to = String(st.toDate).slice(0, 10);
   const acct = st.account;
-  const ale = db.prepare('select date, debit, credit, referenceType, referenceName from AccountingLedgerEntry where account=?').all(acct) as Record<string, unknown>[];
+  // live rows only (as the trial balance): a cancelled document is out of the books
+  const ale = db.prepare('select date, debit, credit, referenceType, referenceName from AccountingLedgerEntry where account=? and reverted=0').all(acct) as Record<string, unknown>[];
   let ledger = 0n;
   const docs = new Map<string, { amt: bigint; date: string }>();
   for (const r of ale) {
@@ -262,6 +263,8 @@ async function main() {
     const rep2 = await getBankReconciliation(fyo, st);
     const id2 = identity(st);
     ok(id2.diff === 0n && rep2.difference?.isZero() === true, `after the replacement, difference is 0: core ${rep2.difference?.round(2)}, mine ${fmt(id2.diff)}`);
+    const unclr2 = rep2.unclearedDocuments.map((d) => `${d.name} ${d.amount.round(2)}`);
+    ok(fmt(id2.ledger) === rep2.ledgerBalance.round(2) && !rep2.unclearedDocuments.some((d) => d.name === pb2), `after cancelling ${pb2}, the reconciliation leaves it out: core ledger ${rep2.ledgerBalance.round(2)} vs live rows ${fmt(id2.ledger)}; core uncleared [${unclr2.join(', ')}]`);
   } else {
     ok(false, `a cleared payment entered by mistake can be cancelled somehow (cancel: ${cancel}; no unreconcile available)`);
   }
