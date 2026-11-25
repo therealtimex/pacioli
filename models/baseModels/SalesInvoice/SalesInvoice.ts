@@ -32,12 +32,16 @@ export class SalesInvoice extends Invoice {
       await posting.debit(this.account!, this.baseGrandTotal!);
     }
 
-    for (const item of this.items!) {
+    // Pacioli (Spike 04 r2, lead decision 4): a Vietnam company's line
+    // discounts reduce the line's amount (Invoice.getPostedLineAmounts).
+    const posted = this.getPostedLineAmounts();
+    for (const [i, item] of this.items!.entries()) {
+      const amount = posted.lines[i];
       if (this.isReturn) {
-        await posting.debit(item.account!, m(item.amount!.mul(exchangeRate)));
+        await posting.debit(item.account!, m(amount.mul(exchangeRate)));
         continue;
       }
-      await posting.credit(item.account!, item.amount!.mul(exchangeRate));
+      await posting.credit(item.account!, amount.mul(exchangeRate));
     }
 
     if (this.redeemLoyaltyPoints) {
@@ -74,7 +78,7 @@ export class SalesInvoice extends Invoice {
       }
     }
 
-    const discountAmount = m(this.getTotalDiscount());
+    const discountAmount = m(posted.discount);
     const discountAccount = this.fyo.singles.AccountingSettings
       ?.discountAccount as string | undefined;
     if (discountAccount && discountAmount.isPositive()) {

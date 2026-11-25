@@ -337,6 +337,36 @@ async function categoryParts(
     parts.set(category, part);
   }
 
+  // Spike 04 r2: a Vietnam invoice has one tax row per rate (the stated VAT
+  // where given). When every row's rate is one category's, the rows are the
+  // VAT per category, exactly as posted.
+  const rows = ((invoice.taxes ?? []) as Doc[]).filter(
+    (row) => !(row.amount as Money).isZero()
+  );
+  const byRate = new Map<number, Money>();
+  for (const row of rows) {
+    const r = Number(row.rate ?? 0);
+    byRate.set(
+      r,
+      (byRate.get(r) ?? zeroOf(fyo)).add((row.amount as Money).mul(rate))
+    );
+  }
+
+  const numeric = [...parts.values()].filter(
+    (p) => !Number.isNaN(Number(p.rate)) && Number(p.rate) > 0
+  );
+  const covered = [...byRate.keys()].every(
+    (r) => numeric.filter((p) => Number(p.rate) === r).length === 1
+  );
+  if (rows.length && covered) {
+    for (const part of parts.values()) {
+      const r = Number(part.rate);
+      if (!Number.isNaN(r) && r > 0) {
+        part.tax = byRate.get(r) ?? zeroOf(fyo);
+      }
+    }
+  }
+
   return [...parts.values()];
 }
 

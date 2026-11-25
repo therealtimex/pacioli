@@ -12,6 +12,7 @@ export class TaxSummary extends Doc {
   from_account?: string;
   rate?: number;
   amount?: Money;
+  statedAmount?: Money;
   parentdoc?: Invoice;
 
   get exchangeRate() {

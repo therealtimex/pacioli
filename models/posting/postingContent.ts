@@ -145,6 +145,10 @@ function invoiceContent(doc: Doc): PostingContent {
       account: str(row.account),
       rate: str(row.rate),
       amount: money(row.amount),
+      // Pacioli (Spike 04 r2): the VAT stated on the e-invoice, only when set.
+      ...(isPesa(row.statedAmount) && !row.statedAmount.isZero()
+        ? { statedAmount: money(row.statedAmount) }
+        : {}),
     })),
     netTotal: money(doc.netTotal),
     grandTotal: money(doc.grandTotal),

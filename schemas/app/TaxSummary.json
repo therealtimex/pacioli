@@ -31,6 +31,12 @@
       "fieldtype": "Currency",
       "required": true,
       "readOnly": true
+    },
+    {
+      "fieldname": "statedAmount",
+      "label": "Stated Tax Amount",
+      "fieldtype": "Currency",
+      "description": "The VAT printed on the e-invoice for this row, posted exactly when within one minor unit per line of the computed amount."
     }
   ],
   "tableFields": ["account", "rate", "amount"]

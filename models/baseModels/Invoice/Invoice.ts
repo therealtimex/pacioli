@@ -55,6 +55,13 @@ import { ReturnDocItem } from 'models/inventory/types';
 import { AccountFieldEnum, PaymentTypeEnum } from '../Payment/types';
 import { PricingRule } from '../PricingRule/PricingRule';
 import { ApplicablePricingRules } from './types';
+import {
+  applyStatedAmount,
+  InvoiceTaxError,
+  isVietnamCompany,
+  statedTaxAmounts,
+  taxRowKey,
+} from './vietnamInvoice';
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
@@ -278,9 +285,17 @@ export abstract class Invoice extends Transactional {
       }
     }
 
+    await this.validateVietnamTaxes();
+
+    // Pacioli (Spike 04 r2): a Vietnam company's line discounts post to the
+    // line's account, so a discount account is needed only for what is left.
     if (
       this.enableDiscounting &&
-      !this.fyo.singles?.AccountingSettings?.discountAccount
+      !this.fyo.singles?.AccountingSettings?.discountAccount &&
+      !(
+        isVietnamCompany(this.fyo) &&
+        this.getPostedLineAmounts().discount.isZero()
+      )
     ) {
       throw new ValidationError(this.fyo.t`Discount Account is not set.`);
     }
@@ -294,6 +309,54 @@ export abstract class Invoice extends Transactional {
     ) {
       await this.validateReturnQuantities();
     }
+  }
+
+  /**
+   * Pacioli (Spike 04 r2, lead decisions 2, 3): stated VAT out of bounds, and
+   * (Vietnam) an invoice-level discount before tax, are refused. Not checked
+   * on an invoice already submitted (its amounts are kept as posted).
+   */
+  async validateVietnamTaxes() {
+    if (this.keepsStoredAmounts || this.isQuote) {
+      return;
+    }
+
+    if (this._statedTaxErrors.length) {
+      const outOfBounds = this._statedTaxErrors.some((e) =>
+        e.includes('differs from the computed')
+      );
+      throw new InvoiceTaxError(
+        outOfBounds ? 'STATED_VAT_OUT_OF_BOUNDS' : 'STATED_VAT_NO_ROW',
+        `${this.name ?? this.schemaName}: ${this._statedTaxErrors.join('; ')}.`
+      );
+    }
+
+    if (
+      isVietnamCompany(this.fyo) &&
+      this.enableDiscounting &&
+      !this.discountAfterTax &&
+      this.hasInvoiceLevelDiscount() &&
+      !(this.isReturn && (await this.getReturnCompletion()))
+    ) {
+      throw new InvoiceTaxError(
+        'VN_INVOICE_DISCOUNT_BEFORE_TAX',
+        `${this.name ?? this.schemaName}: an invoice-level discount before ` +
+          `tax is not supported for a Vietnam company (it would not reduce ` +
+          `the VAT base). Give the discount on the lines instead.`
+      );
+    }
+  }
+
+  /**
+   * An invoice-level discount is given (a percent, or an amount). Read from
+   * the fields: upstream applies a percent discount one formula pass late.
+   */
+  hasInvoiceLevelDiscount(): boolean {
+    if (this.setDiscountAmount) {
+      return !(this.discountAmount ?? this.fyo.pesa(0)).isZero();
+    }
+
+    return !!this.discountPercent;
   }
 
   /** Whether the stored row (if any) is already submitted. */
@@ -631,46 +694,143 @@ export abstract class Invoice extends Transactional {
     return taxItems;
   }
 
+  /** Pacioli (Spike 04 r2): stated-VAT errors of the last tax summary. */
+  _statedTaxErrors: string[] = [];
+
+  /**
+   * Pacioli (Spike 04 r2, lead decision 3): a Vietnam company's invoice has
+   * one row per account and rate; a row may carry the VAT stated on the
+   * e-invoice (`statedAmount`), posted exactly when within bounds
+   * (models/baseModels/Invoice/vietnamInvoice.ts).
+   */
   async getTaxSummary() {
+    const perRate = isVietnamCompany(this.fyo);
     const taxes: Record<
       string,
       {
         account: string;
         rate: number;
         amount: Money;
+        lines: number;
       }
     > = {};
 
     for (const { details, taxAmount } of await this.getTaxItems()) {
       const account = details.account;
+      const key = taxRowKey(perRate, account, details.rate);
 
-      taxes[account] ??= {
+      taxes[key] ??= {
         account,
         rate: details.rate,
         amount: this.fyo.pesa(0),
+        lines: 0,
       };
 
-      taxes[account].amount = taxes[account].amount.add(taxAmount);
+      taxes[key].amount = taxes[key].amount.add(taxAmount);
+      taxes[key].lines += 1;
     }
 
-    type Summary = typeof taxes[string] & { idx: number };
+    const stated = statedTaxAmounts(this.taxes, perRate);
+    const errors: string[] = [];
+    const decimals = this.minorUnitDecimals ?? 2;
+
+    type Summary = {
+      account: string;
+      rate: number;
+      amount: Money;
+      statedAmount?: Money;
+      idx: number;
+    };
     const taxArr: Summary[] = [];
     let idx = 0;
-    for (const account in taxes) {
-      const tax = taxes[account];
-      tax.amount = this.roundToMinorUnit(tax.amount);
-      if (tax.amount.isZero()) {
+    for (const key in taxes) {
+      const { account, rate, lines } = taxes[key];
+      let amount = this.roundToMinorUnit(taxes[key].amount);
+      const given = stated.get(key);
+      stated.delete(key);
+      let statedAmount: Money | undefined;
+      if (given) {
+        const applied = applyStatedAmount(
+          this.fyo,
+          amount,
+          given.stated,
+          lines,
+          decimals
+        );
+        if (applied.error) {
+          errors.push(`${account} at ${rate}%: ${applied.error}`);
+        }
+
+        amount = applied.amount;
+        statedAmount = given.stated;
+      }
+
+      if (amount.isZero() && !statedAmount) {
         continue;
       }
 
       taxArr.push({
-        ...tax,
+        account,
+        rate,
+        amount,
+        ...(statedAmount ? { statedAmount } : {}),
         idx,
       });
       idx += 1;
     }
 
+    // An unmatched stated row stays (amount 0) so that every formula pass,
+    // and validate, still sees it; the invoice is refused until it goes.
+    for (const { account, rate, stated: statedAmount } of stated.values()) {
+      errors.push(
+        `${account} at ${rate}%: a VAT amount is stated, but no line of the ` +
+          `invoice is taxed to that account at that rate`
+      );
+      taxArr.push({
+        account,
+        rate,
+        amount: this.fyo.pesa(0),
+        statedAmount,
+        idx,
+      });
+      idx += 1;
+    }
+
+    this._statedTaxErrors = errors;
     return taxArr;
+  }
+
+  /**
+   * Pacioli (Spike 04 r2, lead decision 4): the amount each line posts to
+   * its account, and the discount left for `discountAccount`. For a Vietnam
+   * company a line discount before tax reduces the line's amount; elsewhere
+   * (and for discounts after tax) lines post their full amount and every
+   * discount goes to the discount account, as upstream. Signed like the
+   * document's own amounts (a return's are negative).
+   */
+  getPostedLineAmounts(): { lines: Money[]; discount: Money } {
+    const items = this.items ?? [];
+    const total = this.getTotalDiscount();
+    if (
+      !isVietnamCompany(this.fyo) ||
+      !this.enableDiscounting ||
+      this.discountAfterTax
+    ) {
+      return { lines: items.map((item) => item.amount!), discount: total };
+    }
+
+    let netted = this.fyo.pesa(0);
+    const lines = items.map((item) => {
+      const amount = item.amount!;
+      const discount = this.getDiscountAmount(item).abs();
+      netted = netted.add(discount);
+      return amount.isNegative() ? amount.add(discount) : amount.sub(discount);
+    });
+
+    return {
+      lines,
+      discount: total.isNegative() ? total.add(netted) : total.sub(netted),
+    };
   }
 
   async getTotalTax() {
@@ -1116,23 +1276,22 @@ export abstract class Invoice extends Transactional {
         lineAmounts[last === -1 ? lineAmounts.length - 1 : last].add(residue);
     }
 
-    const taxes = new Map<string, { rate: number; amount: Money }>();
-    for (const tax of original.taxes ?? []) {
-      const entry = taxes.get(tax.account!) ?? {
-        rate: tax.rate ?? 0,
-        amount: zero,
-      };
-      entry.amount = entry.amount.add(tax.amount ?? zero);
-      taxes.set(tax.account!, entry);
-    }
-    for (const ret of earlier) {
-      for (const tax of ret.taxes ?? []) {
-        const entry = taxes.get(tax.account!) ?? {
+    // Pacioli (Spike 04 r2): per account and rate for a Vietnam company.
+    const perRate = isVietnamCompany(this.fyo);
+    const taxes = new Map<
+      string,
+      { account: string; rate: number; amount: Money }
+    >();
+    for (const doc of [original, ...earlier]) {
+      for (const tax of doc.taxes ?? []) {
+        const key = taxRowKey(perRate, tax.account!, tax.rate ?? 0);
+        const entry = taxes.get(key) ?? {
+          account: tax.account!,
           rate: tax.rate ?? 0,
           amount: zero,
         };
         entry.amount = entry.amount.add(tax.amount ?? zero);
-        taxes.set(tax.account!, entry);
+        taxes.set(key, entry);
       }
     }
 
@@ -1145,10 +1304,10 @@ export abstract class Invoice extends Transactional {
     let idx = 0;
     return {
       lineAmounts: lineAmounts.map((a) => a.neg()),
-      taxes: [...taxes.entries()]
-        .filter(([, t]) => !t.amount.isZero())
-        .map(([account, t]) => ({
-          account,
+      taxes: [...taxes.values()]
+        .filter((t) => !t.amount.isZero())
+        .map((t) => ({
+          account: t.account,
           rate: t.rate,
           amount: t.amount.neg(),
           idx: idx++,
@@ -1202,6 +1361,13 @@ export abstract class Invoice extends Transactional {
 
     const docData = this.getValidDict(true, true);
     docData.pricingRuleDetail = [];
+    // Pacioli (Spike 04 r2): a credit note is its own e-invoice (series and
+    // number), and its VAT is not the invoice's stated VAT.
+    delete docData.invoiceSeries;
+    delete docData.invoiceNumber;
+    for (const tax of (docData.taxes ?? []) as DocValueMap[]) {
+      delete tax.statedAmount;
+    }
     const docItems = docData.items as DocValueMap[];
 
     if (!docItems) {
