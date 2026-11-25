@@ -26,6 +26,7 @@ import {
   loadForeignAccounts,
   resolveAccountRef,
 } from '../imports/accounts';
+import { Fyo } from 'fyo';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/foreignCurrency';
@@ -97,12 +98,41 @@ const input = s.object({
           'Foreign-currency account only: a company-currency-only line (no foreign amount), e.g. a correction; it changes the book value, not the foreign balance.'
         )
       ),
+      party: s.optional(
+        s.string({
+          max: 200,
+          description:
+            "Receivable or payable line only (131, 331 and their sub-accounts): the party, by name or tax code (MST). It must exist, as a Customer (or Both) on a receivable, a Supplier (or Both) on a payable; it then counts in the party's outstanding.",
+        })
+      ),
     }),
     { min: 2, max: 200, description: 'The lines. Debits must equal credits.' }
   ),
 });
 
 type Input = InferShape<typeof input.shape>;
+
+/** A party by its name or, failing that, its one tax code (MST). */
+async function resolveParty(
+  fyo: Fyo,
+  value: string
+): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+  const v = value.trim();
+  if (await fyo.db.exists('Party', v)) return { ok: true, name: v };
+  const rows = (await fyo.db.getAllRaw('Party', {
+    fields: ['name'],
+    filters: { taxId: v },
+  })) as { name: string }[];
+  if (rows.length === 1) return { ok: true, name: rows[0].name };
+  return {
+    ok: false,
+    message: rows.length
+      ? `tax code ${v} belongs to ${rows.length} parties (${rows
+          .map((r) => r.name)
+          .join(', ')}): give the party's name`
+      : `no party "${v}" (by name or tax code)`,
+  };
+}
 
 const num = (v?: string) => (v ? parseUnits(v) ?? ZERO : ZERO);
 
@@ -225,7 +255,7 @@ export const createDraftJournalEntryTool: WriteTool = {
   name: 'create_draft_journal_entry',
   kind: 'write',
   description:
-    'Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.',
+    'Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. A receivable or payable line may name its party (core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode). Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.',
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;
@@ -264,7 +294,20 @@ export const createDraftJournalEntryTool: WriteTool = {
       if (!out) continue;
       if (out.amount > ZERO) debit += out.amount;
       else credit -= out.amount;
-      lines.push({ account: account.name, ...out });
+      let party: string | undefined;
+      if (line.party?.trim()) {
+        const found = await resolveParty(fyo, line.party);
+        if (!found.ok) {
+          issues.push({ field: `${path}.party`, message: found.message });
+          continue;
+        }
+        party = found.name;
+      }
+      lines.push({
+        account: account.name,
+        ...out,
+        ...(party ? { party } : {}),
+      });
     }
     if (!issues.length && debit !== credit) {
       issues.push({

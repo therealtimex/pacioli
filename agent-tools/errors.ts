@@ -17,6 +17,7 @@ import {
   ValueError,
 } from 'fyo/utils/errors';
 import { ForeignCurrencyError } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 
@@ -229,6 +230,14 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return foreignCurrencyToolError(err, message, core);
   }
 
+  if (err instanceof JournalPartyError) {
+    return new AgentToolError(
+      JOURNAL_PARTY_CODES[err.code] ?? 'BUSINESS_RULE_VIOLATION',
+      message,
+      { ...core, field: 'party' }
+    );
+  }
+
   if (err instanceof NotFoundError) {
     return new AgentToolError('NOT_FOUND', message, core);
   }
@@ -269,6 +278,18 @@ export const FX_CODES: Record<string, AgentToolErrorCode> = {
   FOREIGN_ACCOUNT_NEEDS_JOURNAL: 'BUSINESS_RULE_VIOLATION',
   EXCHANGE_ACCOUNT_MISSING: 'BUSINESS_RULE_VIOLATION',
   FOREIGN_LINE_BACKDATED: 'BUSINESS_RULE_VIOLATION',
+};
+
+/**
+ * Core's party-on-journal-line refusals (JournalEntry/journalParty.ts): a
+ * party on another account or an unknown party is the caller's input; a
+ * role that does not fit the account is a rule of the books. The core code
+ * is in details.coreCode, and the field is `party`.
+ */
+export const JOURNAL_PARTY_CODES: Record<string, AgentToolErrorCode> = {
+  JOURNAL_PARTY_NOT_ALLOWED: 'VALIDATION_ERROR',
+  PARTY_NOT_FOUND: 'VALIDATION_ERROR',
+  PARTY_ROLE_MISMATCH: 'BUSINESS_RULE_VIOLATION',
 };
 
 function foreignCurrencyToolError(

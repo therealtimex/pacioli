@@ -177,3 +177,18 @@ export async function loadForeignAccounts(
   }
   return out;
 }
+
+/** Receivable and payable leaf accounts by name: the ones a party may go on. */
+export async function loadPartyAccounts(
+  fyo: Fyo
+): Promise<Map<string, 'Receivable' | 'Payable'>> {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountType'],
+  })) as { name: string; accountType: string | null }[];
+  const out = new Map<string, 'Receivable' | 'Payable'>();
+  for (const r of rows) {
+    if (r.accountType === 'Receivable' || r.accountType === 'Payable')
+      out.set(r.name, r.accountType);
+  }
+  return out;
+}

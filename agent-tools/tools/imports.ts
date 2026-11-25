@@ -21,6 +21,7 @@ import {
   AccountIndex,
   loadAccountIndex,
   loadForeignAccounts,
+  loadPartyAccounts,
   resolveAccountCode,
 } from '../imports/accounts';
 import { NkcVoucher, parseNkc } from '../imports/nkc';
@@ -54,6 +55,8 @@ export interface DraftLine {
   foreignSide?: 'debit' | 'credit';
   exchangeRate?: string;
   fxAdjustment?: boolean;
+  /** Party name, on a receivable or payable line only (core checks it). */
+  party?: string;
 }
 
 export async function createDraftJournalEntry(
@@ -91,6 +94,7 @@ export async function createDraftJournalEntry(
           : {}),
         ...(l.exchangeRate ? { exchangeRate: Number(l.exchangeRate) } : {}),
         ...(l.fxAdjustment ? { fxAdjustment: true } : {}),
+        ...(l.party ? { party: l.party } : {}),
       };
     }),
   });
@@ -144,7 +148,7 @@ export const importJournalTool: WriteTool = {
   name: 'import_journal',
   kind: 'write',
   description:
-    'Import a general journal kept elsewhere (layout "nkc": the Vietnamese Nhật ký chung, where every line appears twice, once from each side) as DRAFT journal entries, one per voucher (consecutive rows with the same voucher date, number, document date, party code and description), one line per row on its own account. Amounts are rounded to the company currency (whole đồng for VND) half away from zero; if a voucher then no longer balances, the difference goes on its line with the largest rounding remainder; every changed line is listed in `rounding`. Vouchers are refused and listed, never guessed, when a row has no valid account (e.g. "Đã ĐK"), an account that does not exist or is a group, or no mirror row; and when a row is on a foreign-currency account, since NKC has no foreign amount (with foreignAccountLines "fxAdjustment" such rows post company-currency-only, leaving the foreign balance untouched: for a replay company only). Idempotent per voucher: importing the same journal again creates nothing (existing). Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.',
+    'Import a general journal kept elsewhere (layout "nkc": the Vietnamese Nhật ký chung, where every line appears twice, once from each side) as DRAFT journal entries, one per voucher (consecutive rows with the same voucher date, number, document date, party code and description), one line per row on its own account. Amounts are rounded to the company currency (whole đồng for VND) half away from zero; if a voucher then no longer balances, the difference goes on its line with the largest rounding remainder; every changed line is listed in `rounding`. Vouchers are refused and listed, never guessed, when a row has no valid account (e.g. "Đã ĐK"), an account that does not exist or is a group, or no mirror row; and when a row is on a foreign-currency account, since NKC has no foreign amount (with foreignAccountLines "fxAdjustment" such rows post company-currency-only, leaving the foreign balance untouched: for a replay company only). A voucher\'s party code (MST) that matches one party (Party.taxId) puts that party on the voucher\'s receivable and payable lines (131, 331 and sub-accounts; partyLines), so it counts in the party\'s outstanding. Parties are never created here: an unknown MST is listed in unknownPartyCodes, and a party whose role does not fit the line (a Customer on 331) or an MST shared by several parties leaves the line without a party, listed in partyNotSet. Idempotent per voucher: importing the same journal again creates nothing (existing). Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.',
   input: journalInput,
   async run(ctx, input: InferShape<typeof journalInput.shape>, call) {
     const { fyo } = ctx;
@@ -160,6 +164,20 @@ export const importJournalTool: WriteTool = {
       (!input.fromDate || v.voucherDate >= input.fromDate) &&
       (!input.toDate || v.voucherDate <= input.toDate);
     const vouchers = parsed.vouchers.filter(inRange);
+    // The party of a voucher (its MST), on its receivable/payable lines.
+    const partyAccounts = await loadPartyAccounts(fyo);
+    const knownParties = await partiesByTaxId(fyo, [
+      ...new Set(vouchers.map((v) => v.partyCode).filter(Boolean)),
+    ]);
+    const partyNotSet: {
+      voucherDate: string;
+      voucherNo: string;
+      partyCode: string;
+      account: string;
+      reason: 'role' | 'ambiguous';
+      message: string;
+    }[] = [];
+    let partyLines = 0;
     if (!vouchers.length && !parsed.badRows.length) {
       throw fieldError(
         'content',
@@ -258,6 +276,42 @@ export const importJournalTool: WriteTool = {
         continue;
       }
       if (v.partyCode) partyCodes.add(v.partyCode);
+      const candidates = v.partyCode ? knownParties.get(v.partyCode) ?? [] : [];
+      const assigned: DraftLine[] = [];
+      const notSet: typeof partyNotSet = [];
+      for (const l of lines) {
+        const type = partyAccounts.get(l.account);
+        if (!type || !candidates.length) {
+          assigned.push(l);
+          continue;
+        }
+        const fit = candidates.filter((p) =>
+          PARTY_ROLES[type].includes(p.role)
+        );
+        if (fit.length === 1) {
+          assigned.push({ ...l, party: fit[0].name });
+          continue;
+        }
+        assigned.push(l);
+        notSet.push({
+          voucherDate: v.voucherDate,
+          voucherNo: v.voucherNo,
+          partyCode: v.partyCode,
+          account: l.account,
+          reason: fit.length ? 'ambiguous' : 'role',
+          message: fit.length
+            ? `${fit.length} parties have tax code ${v.partyCode} (${fit
+                .map((p) => p.name)
+                .join(', ')})`
+            : `${candidates
+                .map((p) => `${p.name} is a ${p.role || 'party with no role'}`)
+                .join(
+                  '; '
+                )}: a ${type.toLowerCase()} line needs a ${PARTY_ROLES[
+                type
+              ].join(' or ')}`,
+        });
+      }
       for (const l of lines) {
         if (!l.fxAdjustment) continue;
         const f = fxLines.get(l.account) ?? {
@@ -280,7 +334,7 @@ export const importJournalTool: WriteTool = {
           referenceNumber: v.voucherNo || null,
           referenceDate: v.documentDate,
           userRemark: v.description || null,
-          lines,
+          lines: assigned,
         });
         await writeImportRecord(fyo, {
           source: 'nkc',
@@ -294,6 +348,10 @@ export const importJournalTool: WriteTool = {
         created++;
       }
 
+      if (isNew || input.dryRun) {
+        partyNotSet.push(...notSet);
+        partyLines += assigned.filter((l) => l.party).length;
+      }
       if (changes.length) {
         rounding.push({
           document: name,
@@ -316,9 +374,8 @@ export const importJournalTool: WriteTool = {
     }
 
     // Which party codes (MST) are known parties (Party.taxId).
-    const parties = await partiesByTaxId(fyo, [...partyCodes]);
     const unknownPartyCodes = [...partyCodes]
-      .filter((c) => !parties.has(c))
+      .filter((c) => !knownParties.has(c))
       .sort();
 
     const drafts: string[] = [];
@@ -350,6 +407,8 @@ export const importJournalTool: WriteTool = {
         roundedToZero,
         roundedLines: rounding.reduce((n, r) => n + r.changes.length, 0),
         unknownPartyCodes,
+        partyLines,
+        partyNotSet,
         fxAdjustmentLines: [...fxLines.values()].reduce(
           (n, f) => n + f.lines,
           0
@@ -391,21 +450,33 @@ function resolveRows(
   return problems.length ? { error: problems.join('; '), reason } : { names };
 }
 
+/** The parties with each tax code (MST), with their roles. */
 async function partiesByTaxId(
   fyo: Fyo,
   codes: string[]
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+): Promise<Map<string, { name: string; role: string }[]>> {
+  const out = new Map<string, { name: string; role: string }[]>();
   if (!codes.length) return out;
+  const wanted = new Set(codes);
   const rows = (await fyo.db.getAllRaw('Party', {
-    fields: ['name', 'taxId'],
+    fields: ['name', 'taxId', 'role'],
   })) as {
     name: string;
     taxId: string | null;
+    role: string | null;
   }[];
   for (const r of rows) {
-    if (r.taxId && codes.includes(r.taxId.trim()))
-      out.set(r.taxId.trim(), r.name);
+    const code = r.taxId?.trim();
+    if (!code || !wanted.has(code)) continue;
+    out.set(code, [
+      ...(out.get(code) ?? []),
+      { name: r.name, role: r.role ?? '' },
+    ]);
   }
   return out;
 }
+
+const PARTY_ROLES: Record<'Receivable' | 'Payable', string[]> = {
+  Receivable: ['Customer', 'Both'],
+  Payable: ['Supplier', 'Both'],
+};

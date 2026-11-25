@@ -334,6 +334,192 @@ test('import_journal: rows on a foreign-currency account', async (t) => {
   );
 });
 
+test('party on journal lines: import_journal and create_draft_journal_entry (lead s04 r4 item 7)', async (t) => {
+  // Made-up parties and tax codes (rule 9).
+  const party = async (name: string, role: string, taxId: string) => {
+    const doc = fyo.doc.getNewDoc('Party', { name, role, taxId });
+    await doc.sync();
+  };
+  await party('Khách hàng Thử A', 'Customer', '0100000001');
+  await party('Nhà cung cấp Thử B', 'Supplier', '0100000002');
+  const nkc = [
+    '2025-04-01,HD04-001,2025-04-01,0100000001,Bán dịch vụ,v,1,1,131,5113-05,1371113,',
+    '2025-04-01,HD04-001,2025-04-01,0100000001,Bán dịch vụ,v,1,2,5113-05,131,,1371113',
+    '2025-04-02,PC04-002,2025-04-02,0100000001,Trả nhầm,v,1,3,331,1111,47123,',
+    '2025-04-02,PC04-002,2025-04-02,0100000001,Trả nhầm,v,1,4,1111,331,,47123',
+    '2025-04-03,HD04-003,2025-04-03,0100000009,Bán dịch vụ,v,1,5,131,5113-05,213457,',
+    '2025-04-03,HD04-003,2025-04-03,0100000009,Bán dịch vụ,v,1,6,5113-05,131,,213457',
+    '2025-04-04,HD04-004,2025-04-04,0100000002,Mua dịch vụ,v,1,7,64227,331,318911,',
+    '2025-04-04,HD04-004,2025-04-04,0100000002,Mua dịch vụ,v,1,8,331,64227,,318911',
+  ].join('\n');
+  const input = { ...who, layout: 'nkc', content: nkc };
+
+  const dry = await run('import_journal', {
+    ...input,
+    idempotencyKey: k('party'),
+    dryRun: true,
+  });
+  t.deepEqual(
+    [dry.refusedCount, dry.partyLines],
+    [0, 2],
+    'dryRun: nothing refused, two lines take a party'
+  );
+  t.deepEqual(
+    dry.partyNotSet.map(
+      (p: {
+        voucherNo: string;
+        partyCode: string;
+        account: string;
+        reason: string;
+      }) => [p.voucherNo, p.partyCode, p.account, p.reason]
+    ),
+    [['PC04-002', '0100000001', accountName('331'), 'role']],
+    'a customer on 331 posts without a party, listed'
+  );
+  t.ok(
+    /Khách hàng Thử A is a Customer: a payable line needs a Supplier or Both/.test(
+      dry.partyNotSet[0].message
+    ),
+    dry.partyNotSet[0].message
+  );
+  t.deepEqual(
+    dry.unknownPartyCodes,
+    ['0100000009'],
+    'an unknown tax code is listed, not created'
+  );
+
+  const out = await run('import_journal', {
+    ...input,
+    idempotencyKey: k('party'),
+  });
+  t.deepEqual([out.created, out.partyLines, out.partyNotSet.length], [4, 2, 1]);
+  t.notOk(await fyo.db.exists('Party', '0100000009'), 'no party created');
+  const lines = async (voucherDate: string) => {
+    const name = out.documents.find(
+      (d: { voucherDate: string }) => d.voucherDate === voucherDate
+    ).name;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return ((await fyo.doc.getDoc('JournalEntry', name)).accounts as any[]).map(
+      (l) => [l.account, l.party ?? null]
+    );
+  };
+  t.deepEqual(
+    await lines('2025-04-01'),
+    [
+      [accountName('131'), 'Khách hàng Thử A'],
+      [accountName('5113-05'), null],
+    ],
+    'the customer on 131 only'
+  );
+  t.deepEqual(
+    await lines('2025-04-04'),
+    [
+      [accountName('64227'), null],
+      [accountName('331'), 'Nhà cung cấp Thử B'],
+    ],
+    'the supplier on 331 only'
+  );
+  t.deepEqual(await lines('2025-04-02'), [
+    [accountName('331'), null],
+    [accountName('1111'), null],
+  ]);
+  const again = await run('import_journal', {
+    ...input,
+    idempotencyKey: k('party'),
+  });
+  t.deepEqual(
+    [again.created, again.existing, again.partyLines, again.partyNotSet.length],
+    [0, 4, 0, 0],
+    'again: nothing new, nothing counted'
+  );
+
+  // create_draft_journal_entry: party by name or tax code; core's codes.
+  const je = (lines: Record<string, unknown>[]) => ({
+    idempotencyKey: k('je'),
+    ...who,
+    date: '2025-04-10',
+    referenceNumber: 'PK04-010',
+    userRemark: 'party test',
+    lines,
+  });
+  const fails = async (input: Record<string, unknown>) => {
+    try {
+      await invokeAgentTool(fyo, 'create_draft_journal_entry', input);
+    } catch (e) {
+      return e as AgentToolError;
+    }
+    throw new Error('expected a refusal');
+  };
+  const byName = await run(
+    'create_draft_journal_entry',
+    je([
+      { account: '131', debit: '10007', party: 'Khách hàng Thử A' },
+      { account: '5113-05', credit: '10007' },
+    ])
+  );
+  const byCode = await run(
+    'create_draft_journal_entry',
+    je([
+      { account: '64227', debit: '20011' },
+      { account: '331', credit: '20011', party: '0100000002' },
+    ])
+  );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const partiesOf = async (name: string) =>
+    ((await fyo.doc.getDoc('JournalEntry', name)).accounts as any[]).map(
+      (l) => l.party ?? null
+    );
+  t.deepEqual(
+    await partiesOf(byName.name ?? byName.draft?.name),
+    ['Khách hàng Thử A', null],
+    'by name'
+  );
+  t.deepEqual(
+    await partiesOf(byCode.name ?? byCode.draft?.name),
+    [null, 'Nhà cung cấp Thử B'],
+    'by tax code'
+  );
+
+  const notAllowed = await fails(
+    je([
+      { account: '64227', debit: '1009', party: 'Khách hàng Thử A' },
+      { account: '1111', credit: '1009' },
+    ])
+  );
+  t.deepEqual(
+    [notAllowed.code, notAllowed.details?.coreCode, notAllowed.details?.field],
+    ['VALIDATION_ERROR', 'JOURNAL_PARTY_NOT_ALLOWED', 'party'],
+    notAllowed.message
+  );
+  const mismatch = await fails(
+    je([
+      { account: '1111', debit: '1009' },
+      { account: '331', credit: '1009', party: 'Khách hàng Thử A' },
+    ])
+  );
+  t.deepEqual(
+    [mismatch.code, mismatch.details?.coreCode, mismatch.details?.field],
+    ['BUSINESS_RULE_VIOLATION', 'PARTY_ROLE_MISMATCH', 'party'],
+    mismatch.message
+  );
+  const unknown = await fails(
+    je([
+      { account: '131', debit: '1009', party: 'Không có' },
+      { account: '5113-05', credit: '1009' },
+    ])
+  );
+  t.equal(unknown.code, 'VALIDATION_ERROR');
+  t.equal(
+    unknown.details?.field,
+    'lines[0].party',
+    'an unknown party is a field error on the line'
+  );
+  t.ok(
+    /no party "Không có" \(by name or tax code\)/.test(unknown.message),
+    unknown.message
+  );
+});
+
 test('import_journal: input errors', async (t) => {
   try {
     await invokeAgentTool(fyo, 'import_journal', {
