@@ -383,7 +383,7 @@ export const createDraftRevaluationTool: WriteTool = {
   name: 'create_draft_revaluation',
   kind: 'write',
   description:
-    "Create the DRAFT year-end revaluation of foreign-currency accounts (core's revalueForeignCurrencyAccounts): for each account with a balance, round(foreign balance × closing rate) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). Posts nothing: request_approval, then submit_document. See JOURNAL_RECIPES.md.",
+    "Create the DRAFT year-end revaluation of foreign-currency accounts (core's revalueForeignCurrencyAccounts): for each account with a balance, round(foreign balance × closing rate) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). Posts nothing: request_approval, then submit_document. The core rebuilds the draft at submit: if the books moved since it was drafted (another revaluation, a receipt or payment on the account), it is refused as stale (BUSINESS_RULE_VIOLATION, fxCode REVALUATION_STALE) and stays a draft; then draft it again with a new idempotencyKey and approve the new draft. See JOURNAL_RECIPES.md.",
   input: revaluationInput,
   async run(ctx, args: RevaluationArgs, call) {
     const { fyo } = ctx;

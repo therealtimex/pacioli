@@ -153,7 +153,7 @@ The fee and VAT lines must add up to round((fee + VAT) × rate). If rounding eac
 Needed: one closing rate per currency held, given by lead or the Human (for example, the buying rate of the bank where the account is held). Pacioli does not choose the rate, and a currency with no rate refuses the whole revaluation.
 
 1. `create_draft_revaluation { date, rates: [{ currency, rate }], accounts? }`. For each `1122-xx` with a balance, it computes round(foreign balance × rate) − the book value against `4131`, then moves the net of 4131 to 515 (gain) or 635 (loss). It returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes).
-2. Request approval and post it like any entry.
+2. Request approval and post it like any entry. The core rebuilds the revaluation at submit; if anything on those accounts moved since the draft, the submit is refused as stale (`fxCode: REVALUATION_STALE`) and the draft stays a draft. Then draft it again with a new `idempotencyKey` and approve the new draft.
 
 After posting, 4131 is 0. Each `1122-xx` is valued at foreign balance × closing rate, and its foreign balance is unchanged.
 
