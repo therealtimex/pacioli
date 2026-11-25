@@ -8,9 +8,11 @@ import type { Router } from '../http';
 import * as agentTools from './agentTools';
 import * as approvals from './approvals';
 import * as health from './health';
+import * as localApp from './localApp';
 
 export function registerRoutes(router: Router) {
   health.register(router);
+  localApp.register(router);
   agentTools.register(router);
   approvals.register(router);
 }

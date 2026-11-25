@@ -1,0 +1,56 @@
+/**
+ * RealTimeX Local App contract (see local-app/README.md and Signals'
+ * docs/local-app.md): GET /api/health for the host's health check and
+ * GET /api as the home URL (a JSON index; there is no UI).
+ */
+import { getCoreInfo, isCoreReady } from '../core';
+import { RouteContext, Router, sendJson } from '../http';
+
+function rtx() {
+  return {
+    embedded: Boolean(process.env.RTX_APP_ID),
+    appId: process.env.RTX_APP_ID || null,
+    appName: process.env.RTX_APP_NAME || null,
+  };
+}
+
+function runtime() {
+  return { node: process.version, abi: process.versions.modules, platform: process.platform, arch: process.arch };
+}
+
+function health(ctx: RouteContext) {
+  if (!isCoreReady()) {
+    sendJson(ctx.res, 503, { status: 'starting', app: 'pacioli', rtx: rtx(), runtime: runtime() });
+    return;
+  }
+
+  const info = getCoreInfo();
+  sendJson(ctx.res, 200, {
+    status: 'ok',
+    app: 'pacioli',
+    version: info.appVersion,
+    company: { name: info.companyName, country: info.countryCode, currency: info.currency },
+    approvals: { approverConfigured: Boolean(process.env.PACIOLI_APPROVER_TOKEN?.trim()) },
+    rtx: rtx(),
+    runtime: runtime(),
+  });
+}
+
+function index(ctx: RouteContext) {
+  sendJson(ctx.res, 200, {
+    app: 'pacioli',
+    description: 'Pacioli: agent-first accounting (headless). The agent drafts; an approver approves; only approved drafts post.',
+    ready: isCoreReady(),
+    endpoints: {
+      health: 'GET /api/health',
+      agentTools: 'GET /api/agent-tools (manifest), POST /api/agent-tools/<tool>',
+      approvals: 'GET /api/approvals, GET /api/approvals/<id>, POST /api/approvals/<id>/decide (approver token only)',
+    },
+    docs: ['agent-tools/README.md', 'agent-tools/APPROVALS.md', 'local-app/README.md'],
+  });
+}
+
+export function register(router: Router) {
+  router.get('/api/health', health, { concurrent: true });
+  router.get('/api', index, { concurrent: true });
+}

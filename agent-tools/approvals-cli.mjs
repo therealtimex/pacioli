@@ -7,7 +7,9 @@
  *   yarn approvals approve <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
  *   yarn approvals reject  <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
  *
- * Needs PACIOLI_APPROVER_TOKEN (the same value the server was started with).
+ * Needs the approver token the server runs with: PACIOLI_APPROVER_TOKEN, else
+ * the file PACIOLI_APPROVER_TOKEN_FILE, else <PACIOLI_DATA_DIR or ~/.pacioli>/approver.token
+ * (created by the Local App launcher, local-app/start.js).
  * Server: --base-url, else PACIOLI_URL, else http://127.0.0.1:$PACIOLI_PORT (default 7430).
  * Approver id: --approver, else PACIOLI_APPROVER_ID, else the OS user name.
  *
@@ -15,7 +17,9 @@
  * `approve` prints the content being approved and refuses if the document
  * changed since the approval was requested (the server checks this too).
  */
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 
 function parseArgs(argv) {
   const positional = [];
@@ -43,7 +47,7 @@ const USAGE = `usage:
   yarn approvals show <APR-id> [--json]
   yarn approvals approve <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
   yarn approvals reject  <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
-env: PACIOLI_APPROVER_TOKEN (required), PACIOLI_URL or PACIOLI_PORT, PACIOLI_APPROVER_ID`;
+env: PACIOLI_APPROVER_TOKEN or PACIOLI_APPROVER_TOKEN_FILE (default ~/.pacioli/approver.token), PACIOLI_URL or PACIOLI_PORT, PACIOLI_APPROVER_ID`;
 
 function die(message, code = 1) {
   process.stderr.write(`${message}\n`);
@@ -54,8 +58,21 @@ const { positional, flags } = parseArgs(process.argv.slice(2));
 const [command, id] = positional;
 if (!command || flags.help) die(USAGE, command ? 0 : 1);
 
-const token = process.env.PACIOLI_APPROVER_TOKEN?.trim();
-if (!token) die('PACIOLI_APPROVER_TOKEN is not set.\n' + USAGE);
+function readToken() {
+  const fromEnv = process.env.PACIOLI_APPROVER_TOKEN?.trim();
+  if (fromEnv) return fromEnv;
+  const file =
+    process.env.PACIOLI_APPROVER_TOKEN_FILE?.trim() ||
+    path.join(process.env.PACIOLI_DATA_DIR?.trim() || path.join(os.homedir(), '.pacioli'), 'approver.token');
+  try {
+    return fs.readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+const token = readToken();
+if (!token) die('No approver token: set PACIOLI_APPROVER_TOKEN or PACIOLI_APPROVER_TOKEN_FILE (default ~/.pacioli/approver.token).\n' + USAGE);
 
 const baseUrl = String(
   flags['base-url'] ??
