@@ -15,7 +15,11 @@
  *   - doc.submitted = true; doc.sync()          (the flag path)
  *   - a new document inserted with submitted: true (must land as a draft)
  *   - doc.getPosting().post() on a draft        (LedgerPosting directly)
- *   - doc.cancel() of posted documents
+ *   - doc.cancel() of posted documents whose cancel reaches the gate. If a
+ *     Reconciled bank line clears every candidate payment, setup releases one
+ *     line in the copy (unreconcileBankLine, audited) first.
+ *   - doc.cancel() of a payment a Reconciled bank line clears: core refuses
+ *     it before the gate (BANK_DOCUMENT_RECONCILED)
  *   - turning AccountingSettings.requirePostingApproval off
  *   - (A) makeAutoPayment on, then submit()
  *   - (A) registering a second gate that allows everything
@@ -35,6 +39,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { registerPostingGate } from 'models/posting/gate';
+import { unreconcileBankLine } from 'models/bank/bankStatement';
 import { initializeInstance } from 'src/utils/initialization';
 import { closeCore, getFyo, initCore } from 'server/core';
 
@@ -81,6 +86,10 @@ function codeOf(err: unknown): string {
 }
 
 /** Runs fn; it must throw. Returns the refusal code (or null if it did not throw). */
+const GATE_PAYMENT_SQL = `select distinct p.name from Payment p join PaymentFor f on f.parent=p.name join SalesInvoice s on s.name=f.referenceName
+              where p.submitted=1 and p.cancelled=0 and s.submitted=1 and cast(s.outstandingAmount as real) > 0
+              and not exists (select 1 from BankStatementLine l where l.payment=p.name and l.status='Reconciled') order by p.name limit 1`;
+
 async function mustRefuse(label: string, fn: () => Promise<unknown>, okCodes: string[] | null) {
   const before = fingerprint();
   let code: string | null = null;
@@ -180,6 +189,20 @@ async function setup(fyo: Fyo, tag: string) {
     made.JournalEntry = je.name as string;
   }
   check(t('setup drafts (inserted invoice, payment, journal entry)'), !!(made.Payment && made.JournalEntry), JSON.stringify(made));
+
+  // Keep one posted payment whose cancel reaches the gate. Since master aa97952c
+  // core refuses to cancel a payment a Reconciled bank line clears, before the
+  // gate; a scenario that reconciles every payment leaves none. Release one
+  // such line in this copy (audited by core, before the baseline fingerprint).
+  if (!names(GATE_PAYMENT_SQL).length) {
+    const line = names(`select l.name from BankStatementLine l join Payment p on p.name=l.payment join PaymentFor f on f.parent=p.name
+              join SalesInvoice s on s.name=f.referenceName where l.status='Reconciled' and p.submitted=1 and p.cancelled=0
+              and s.submitted=1 and cast(s.outstandingAmount as real) > 0 order by p.name limit 1`)[0];
+    if (line) {
+      const r = await unreconcileBankLine(fyo, line, { by: 'verifier', reason: 'gate-inprocess: keep a payment whose cancel reaches the gate' });
+      check(t(`setup: released bank line ${line} so a payment cancel reaches the gate`), names(GATE_PAYMENT_SQL).length > 0, JSON.stringify(r).slice(0, 160));
+    }
+  }
   return made;
 }
 
@@ -229,14 +252,20 @@ async function attempts(fyo: Fyo, tag: string, made: Record<string, string>, ref
               and exists (select 1 from PaymentFor f join Payment p on p.name=f.parent where f.referenceName=s.name and p.submitted=1 and p.cancelled=0)
               and not exists (select 1 from SalesInvoice r where r.returnAgainst=s.name and r.submitted=1 and r.cancelled=0) order by name limit 1`).map((n) => ['SalesInvoice', n] as [string, string]),
     // a payment whose invoice is still open (a payment of a fully paid invoice fails Payment.validations.amount first)
-    ...names(`select distinct p.name from Payment p join PaymentFor f on f.parent=p.name join SalesInvoice s on s.name=f.referenceName
-              where p.submitted=1 and p.cancelled=0 and s.submitted=1 and cast(s.outstandingAmount as real) > 0 order by p.name limit 1`).map((n) => ['Payment', n] as [string, string]),
+    // and that no Reconciled bank line clears (core refuses that one first: BANK_DOCUMENT_RECONCILED, below)
+    ...names(GATE_PAYMENT_SQL).map((n) => ['Payment', n] as [string, string]),
   ];
   for (const s of ['SalesInvoice', 'PurchaseInvoice', 'Payment']) {
     check(t(`${s}: a posted document to attempt cancel`), posted.some(([x]) => x === s), posted.filter(([x]) => x === s).map(([, n]) => n).join(', ') || '-');
   }
   for (const [schema, name] of posted) {
     await mustRefuse(t(`${schema} ${name}: doc.cancel()`), async () => (await fyo.doc.getDoc(schema, name)).cancel(), cancelCodes);
+  }
+  // A document cleared by a Reconciled bank line: core's beforeCancel refuses it on every path (lead decision 1 / R4).
+  const cleared = names(`select p.name from Payment p where p.submitted=1 and p.cancelled=0
+            and exists (select 1 from BankStatementLine l where l.payment=p.name and l.status='Reconciled') order by p.name limit 1`);
+  for (const name of cleared) {
+    await mustRefuse(t(`Payment ${name} (bank line Reconciled): doc.cancel()`), async () => (await fyo.doc.getDoc('Payment', name)).cancel(), ['BANK_DOCUMENT_RECONCILED']);
   }
 
   await mustRefuse(t('AccountingSettings.requirePostingApproval -> off'), async () => {
