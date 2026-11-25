@@ -33,6 +33,7 @@
  * Human-approved migration, with its own backup, audit record and checks
  * (lead decision 5, team/lead/handoffs/s03-gate-decisions.md).
  */
+import { partyLedgerOutstanding } from 'models/baseModels/JournalEntry/journalParty';
 import type { DatabaseManager } from 'backend/database/manager';
 import { registerReturnRepairPlanner } from 'backend/patches/repairReturnPostings';
 import { Fyo } from 'fyo';
@@ -475,12 +476,15 @@ async function partyOutstanding(
       .reduce((a, b) => a.add(b), fyo.pesa(0));
   };
 
+  // Spike 04 r2: the same rule as Party.updateOutstandingAmount (journal
+  // entry lines and unallocated payments count too).
+  const extra = await partyLedgerOutstanding(fyo, party);
   return {
     before: fyo.pesa(doc.outstandingAmount ?? 0),
     after: Party.combineOutstanding(
       doc.role,
-      await sum(ModelNameEnum.SalesInvoice),
-      await sum(ModelNameEnum.PurchaseInvoice)
+      (await sum(ModelNameEnum.SalesInvoice)).add(extra.receivable),
+      (await sum(ModelNameEnum.PurchaseInvoice)).add(extra.payable)
     ),
   };
 }

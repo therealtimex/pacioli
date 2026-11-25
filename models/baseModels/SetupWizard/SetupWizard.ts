@@ -102,10 +102,20 @@ export class SetupWizard extends Doc {
           return;
         }
 
+        // Pacioli (Spike 04 r2, lead item 8): the end is start + 1 year − 1
+        // day when the country gives a start, so a February end (South
+        // Africa, 03-01 … 02-28) cannot fall in the wrong year or miss 02-29.
         const countryInfo = getCountryInfo();
-        const fyEnd =
-          countryInfo[this.country as string]?.fiscal_year_end ?? '';
-        return getFiscalYear(fyEnd, false);
+        const info = countryInfo[this.country as string];
+        const start = getFiscalYear(info?.fiscal_year_start ?? '', true);
+        if (start) {
+          return DateTime.fromJSDate(start)
+            .plus({ years: 1 })
+            .minus({ days: 1 })
+            .toJSDate();
+        }
+
+        return getFiscalYear(info?.fiscal_year_end ?? '', false);
       },
       dependsOn: ['country', 'fiscalYearStart'],
     },

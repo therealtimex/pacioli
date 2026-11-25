@@ -145,6 +145,18 @@ function invoiceContent(doc: Doc): PostingContent {
       account: str(row.account),
       rate: str(row.rate),
       amount: money(row.amount),
+      // Pacioli (Spike 04 r2): the VAT stated on the e-invoice, only when set.
+      ...(isPesa(row.statedAmount) && !row.statedAmount.isZero()
+        ? { statedAmount: money(row.statedAmount) }
+        : {}),
+      // Pacioli (Spike 04 r2 addendum): its foreign basis, only when set.
+      ...(row.foreignCurrency
+        ? {
+            foreignNet: str(row.foreignNet),
+            foreignCurrency: str(row.foreignCurrency),
+            foreignExchangeRate: str(row.foreignExchangeRate),
+          }
+        : {}),
     })),
     netTotal: money(doc.netTotal),
     grandTotal: money(doc.grandTotal),
@@ -161,10 +173,16 @@ function journalEntryContent(doc: Doc): PostingContent {
     referenceNumber: str(doc.referenceNumber),
     referenceDate: calendarDateString(doc.referenceDate),
     userRemark: str(doc.userRemark),
+    // Pacioli (Spike 04 r2 item 10): a revaluation's basis, only when set.
+    ...(doc.revaluationBasis
+      ? { revaluationBasis: str(doc.revaluationBasis) }
+      : {}),
     accounts: rows(doc.accounts).map((row) => ({
       account: str(row.account),
       debit: money(row.debit),
       credit: money(row.credit),
+      // Pacioli (Spike 04 r2): the line's party, only when set.
+      ...(row.party ? { party: str(row.party) } : {}),
       // Pacioli (Spike 04 / WP1.3): only on foreign-currency and generated
       // lines, so the hash of every other entry is unchanged.
       ...foreignLineContent(row),

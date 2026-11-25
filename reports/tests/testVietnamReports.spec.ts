@@ -165,7 +165,7 @@ test('setup: a VN company with January opening activity and February business', 
       { item: 'Sách', rate: 200000, quantity: 3, tax: 'VAT-KCT-OUT' },
     ])
   ).name!;
-  // Tax 1.5 + 0.5 = 2 posted; by category 2 + 1 = 3 before allocation.
+  // Tax 1.5 at 10% and 0.5 at 5%: rounded per rate (r2), 2 + 1 = 3 posted.
   await invoice(
     'sales',
     '2026-02-11',
@@ -366,10 +366,10 @@ test('VAT list, sales: by invoice and rate, totals = 33311 movement', async (t) 
   t.deepEqual(
     small.map((r) => [r.rate, r.net, r.vat, r.invoiceSeries, r.taxId]),
     [
-      ['10', '15', '1', '1C26TMT', '0100000002'],
+      ['10', '15', '2', '1C26TMT', '0100000002'],
       ['5', '10', '1', '1C26TMT', '0100000002'],
     ],
-    'rounding left over goes to the largest: 1.5 + 0.5 posted as 2'
+    'VAT per rate, as posted: 1.5 → 2 and 0.5 → 1'
   );
 
   const note = list.rows.filter((r) => r.invoice === creditNote);
@@ -437,48 +437,63 @@ test('VAT list, purchases: totals = 1331 movement; cancelled left out', async (t
 });
 
 test('VAT list: an invoice-level discount is spread over the rates by base', async (t) => {
-  // core-verify r1 §5.1: 10% on 1,000,000 and 8% on 3,000,000, 10% off the
-  // invoice. VAT posts on the undiscounted amounts (upstream invoice logic,
-  // for lead); the list splits the 400,000 discount 100,000 / 300,000.
+  // core-verify r1 §5.1. Before tax it is now refused for Vietnam (r2,
+  // decision 2); after tax it still comes off the total, and the list
+  // spreads it over the rates by base (1 : 3).
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await settings.setAndSync({
     enableDiscounting: true,
     discountAccount: A('6421', 'Chi phí bán hàng'),
   });
-  const inv = await invoice(
-    'sales',
-    '2026-04-10',
-    'Khách hàng A',
-    [
-      { item: 'Dịch vụ tư vấn', rate: 1000000, quantity: 1, tax: 'VAT-10-OUT' },
-      { item: 'Phần mềm', rate: 3000000, quantity: 1, tax: 'VAT-8-OUT' },
-    ],
-    { discountPercent: 10 }
-  );
+  const lines = [
+    { item: 'Dịch vụ tư vấn', rate: 1000000, quantity: 1, tax: 'VAT-10-OUT' },
+    { item: 'Phần mềm', rate: 3000000, quantity: 1, tax: 'VAT-8-OUT' },
+  ];
+  try {
+    await invoice('sales', '2026-04-10', 'Khách hàng A', lines, {
+      discountPercent: 10,
+    });
+    t.fail('a discount before tax was accepted');
+  } catch (error) {
+    t.equal(
+      (error as { code?: string }).code,
+      'VN_INVOICE_DISCOUNT_BEFORE_TAX',
+      'before tax: refused'
+    );
+  }
+
+  const inv = await invoice('sales', '2026-04-10', 'Khách hàng A', lines, {
+    discountPercent: 10,
+    discountAfterTax: true,
+  });
   const list = await getVatInvoiceList(fyo, {
     fromDate: '2026-04-01',
     toDate: '2026-04-30',
     kind: 'sales',
   });
+  const mine = list.rows.filter((r) => r.invoice === inv.name);
   t.deepEqual(
-    list.rows
-      .filter((r) => r.invoice === inv.name)
-      .map((r) => [r.rate, r.net, r.vat]),
+    mine.map((r) => [r.rate, r.vat]),
     [
-      ['10', '900000', '100000'],
-      ['8', '2700000', '240000'],
+      ['10', '100000'],
+      ['8', '240000'],
     ],
-    'nets 900,000 and 2,700,000; VAT as posted, 340,000'
+    'after tax: VAT as posted, 100,000 and 240,000'
+  );
+  const [net10, net8] = mine.map((r) => fyo.pesa(r.net));
+  t.ok(
+    net10.mul(3).sub(net8).abs().lte(3),
+    `the discount spread 1 : 3 (${String(mine[0].net)} / ${String(
+      mine[1].net
+    )})`
   );
   const apr = await ledger('2026-04-01', '2026-04-30', {
     referenceType: ModelNameEnum.SalesInvoice,
   });
+  const vat = apr.credit(OUTPUT_VAT).sub(apr.debit(OUTPUT_VAT));
   t.deepEqual(
     [list.total.net, list.total.vat],
-    [
-      apr.debit(AR).sub(apr.credit(AR)).sub('340000').round(0),
-      apr.credit(OUTPUT_VAT).sub(apr.debit(OUTPUT_VAT)).round(0),
-    ],
+    [apr.debit(AR).sub(apr.credit(AR)).sub(vat).round(0), vat.round(0)],
     'totals still equal the ledger'
   );
   await settings.setAndSync({ enableDiscounting: false });

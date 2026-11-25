@@ -55,6 +55,12 @@ export type LedgerWriteOp =
 
 /** Live permits by id; a permit is removed when it closes. */
 const issued = new Map<string, LedgerPermit>();
+/**
+ * Pacioli (Spike 04 r2, lead decision 6): a migration permit is good only
+ * for a write made by its own writer (which audits the row), never for
+ * `fyo.db` called directly with `withPermit(map, writer.permit)`.
+ */
+const writing = new Set<string>();
 const PERMIT = Symbol('pacioli.ledgerPermit');
 let counter = 0;
 
@@ -120,7 +126,7 @@ export function guardLedgerWrite(
   permit?: unknown
 ) {
   const live = permitOf(payload, permit);
-  if (live) {
+  if (live && (live.kind !== 'migration' || writing.has(live.id))) {
     live.writes += 1;
     return;
   }
@@ -201,6 +207,14 @@ export async function runLedgerMigration<T>(
 
   const ALE = ModelNameEnum.AccountingLedgerEntry;
   const permit = issue('migration', name);
+  const asWriter = async <R>(write: () => Promise<R>): Promise<R> => {
+    writing.add(permit.id);
+    try {
+      return await write();
+    } finally {
+      writing.delete(permit.id);
+    }
+  };
   const current = async (rowName: string) =>
     ((
       await fyo.db.getAllRaw(ALE, { fields: ['*'], filters: { name: rowName } })
@@ -208,7 +222,9 @@ export async function runLedgerMigration<T>(
   const writer: LedgerMigrationWriter = {
     permit,
     async insert(map) {
-      const out = await fyo.db.insert(ALE, withPermit({ ...map }, permit));
+      const out = await asWriter(() =>
+        fyo.db.insert(ALE, withPermit({ ...map }, permit))
+      );
       await audit(
         'LedgerEntryAdded',
         out.name as string,
@@ -220,7 +236,7 @@ export async function runLedgerMigration<T>(
     },
     async update(map) {
       const before = await current(map.name as string);
-      await fyo.db.update(ALE, withPermit({ ...map }, permit));
+      await asWriter(() => fyo.db.update(ALE, withPermit({ ...map }, permit)));
       await audit(
         'LedgerEntryChanged',
         map.name as string,
@@ -231,7 +247,7 @@ export async function runLedgerMigration<T>(
     },
     async delete(rowName) {
       const before = await current(rowName);
-      await fyo.db.delete(ALE, rowName, permit);
+      await asWriter(() => fyo.db.delete(ALE, rowName, permit));
       await audit('LedgerEntryRemoved', rowName, before, null, name);
     },
   };

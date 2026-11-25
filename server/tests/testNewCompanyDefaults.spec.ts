@@ -82,6 +82,32 @@ test('a Vietnam company created with no fiscal year or date format', async (t) =
   await fyo.close();
 });
 
+test('r2 item 8: the end is start + 1 year − 1 day (South Africa)', async (t) => {
+  for (const country of [
+    'South Africa',
+    'India',
+    'Australia',
+    'Vietnam',
+    'Iran',
+  ]) {
+    const fyo = getTestFyo();
+    const options = await resolveSetupWizardOptions(fyo, { country });
+    const start = DateTime.fromJSDate(
+      options.fiscalYearStart as unknown as Date
+    );
+    const end = DateTime.fromJSDate(options.fiscalYearEnd as unknown as Date);
+    t.equal(
+      end.toISODate(),
+      start.plus({ years: 1 }).minus({ days: 1 }).toISODate(),
+      `${country}: ${String(start.toISODate())} … ${String(end.toISODate())}`
+    );
+    t.ok(
+      start <= DateTime.local() && DateTime.local() <= end.endOf('day'),
+      `${country}: contains today`
+    );
+  }
+});
+
 test('a US company keeps its defaults', async (t) => {
   const fyo = getTestFyo();
   const options = await resolveSetupWizardOptions(fyo, {

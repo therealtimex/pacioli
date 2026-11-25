@@ -58,14 +58,24 @@ export class LedgerPosting {
    * account's currency (journal entries on foreign-currency accounts). It is
    * added up on the ledger row like the company-currency amount.
    */
-  async debit(account: string, amount: Money, foreign?: ForeignAmount) {
-    const ledgerEntry = this._getLedgerEntry(account, 'debit');
+  async debit(
+    account: string,
+    amount: Money,
+    foreign?: ForeignAmount,
+    party?: string
+  ) {
+    const ledgerEntry = this._getLedgerEntry(account, 'debit', party);
     await ledgerEntry.set('debit', ledgerEntry.debit!.add(amount));
     this._addForeign(ledgerEntry, 'foreignDebit', foreign);
   }
 
-  async credit(account: string, amount: Money, foreign?: ForeignAmount) {
-    const ledgerEntry = this._getLedgerEntry(account, 'credit');
+  async credit(
+    account: string,
+    amount: Money,
+    foreign?: ForeignAmount,
+    party?: string
+  ) {
+    const ledgerEntry = this._getLedgerEntry(account, 'credit', party);
     await ledgerEntry.set('credit', ledgerEntry.credit!.add(amount));
     this._addForeign(ledgerEntry, 'foreignCredit', foreign);
   }
@@ -177,17 +187,24 @@ export class LedgerPosting {
     }
   }
 
+  /**
+   * Pacioli (Spike 04 r2): `party` (a journal-entry line's party) overrides
+   * the document's party; rows are then kept apart per account and party.
+   * Without it, one row per account, as upstream.
+   */
   _getLedgerEntry(
     account: string,
-    type: TransactionType
+    type: TransactionType,
+    party?: string
   ): AccountingLedgerEntry {
     let map = this.creditMap;
     if (type === 'debit') {
       map = this.debitMap;
     }
 
-    if (map[account]) {
-      return map[account];
+    const key = party ? `${account}\u0000${party}` : account;
+    if (map[key]) {
+      return map[key];
     }
 
     // end ugly timezone fix code
@@ -196,7 +213,7 @@ export class LedgerPosting {
       ModelNameEnum.AccountingLedgerEntry,
       {
         account: account,
-        party: (this.refDoc.party as string) ?? '',
+        party: party ?? (this.refDoc.party as string) ?? '',
         date: this.timezoneDateTimeAdjuster(this.refDoc.date as string | Date),
         referenceType: this.refDoc.schemaName,
         referenceName: this.refDoc.name!,
@@ -208,9 +225,9 @@ export class LedgerPosting {
     ) as AccountingLedgerEntry;
 
     this.entries.push(ledgerEntry);
-    map[account] = ledgerEntry;
+    map[key] = ledgerEntry;
 
-    return map[account];
+    return map[key];
   }
 
   _validateIsEqual() {

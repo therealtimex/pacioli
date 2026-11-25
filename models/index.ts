@@ -1,6 +1,7 @@
 import { ModelMap } from 'fyo/model/types';
 import { Account } from './baseModels/Account/Account';
 import { AccountingLedgerEntry } from './baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
+import { AuditRecord } from './baseModels/AuditRecord/AuditRecord';
 import { AccountingSettings } from './baseModels/AccountingSettings/AccountingSettings';
 import { Address } from './baseModels/Address/Address';
 import { Defaults } from './baseModels/Defaults/Defaults';
@@ -63,6 +64,7 @@ export const models = {
   Account,
   AccountingLedgerEntry,
   AccountingSettings,
+  AuditRecord,
   Address,
   Batch,
   Defaults,
