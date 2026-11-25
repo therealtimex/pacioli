@@ -173,10 +173,6 @@ export async function importBankLines(
     }
   }
 
-  if (!fresh.length) {
-    return { statement: null, created, duplicates, lines: prepared.length };
-  }
-
   const dates = prepared.map((l) => l.date).sort();
   const statementName = `BST-${sha256(
     canonicalJSON({
@@ -186,34 +182,29 @@ export async function importBankLines(
   ).slice(0, 12)}`;
   const hasBalances =
     input.openingBalance !== undefined || input.closingBalance !== undefined;
-
-  // Resumable: the statement is named by its lines, so a retry after a
-  // partial import (statement written, some lines not) finds the statement
-  // and writes only the lines still missing. Its balances must agree.
   const balances = {
     openingBalance: fyo.pesa(input.openingBalance ?? 0),
     closingBalance: fyo.pesa(input.closingBalance ?? 0),
     hasBalances,
   };
-  if (await fyo.db.exists(ModelNameEnum.BankStatement, statementName)) {
-    const existing = await fyo.doc.getDoc(
-      ModelNameEnum.BankStatement,
-      statementName,
-      { skipDocumentCache: true }
-    );
-    const same =
-      !!existing.hasBalances === hasBalances &&
-      (!hasBalances ||
-        ((existing.openingBalance as Money).eq(balances.openingBalance) &&
-          (existing.closingBalance as Money).eq(balances.closingBalance)));
-    if (!same) {
-      throw new BankError(
-        'BANK_STATEMENT_CONFLICT',
-        `Statement ${statementName} (the same lines) was imported earlier ` +
-          `with other balances; nothing was imported.`
-      );
-    }
-  } else {
+
+  // The statement is named by its lines. If it exists, this is a retry
+  // after a partial import (some lines missing) or a re-import (none
+  // missing). Either way balances that disagree with the stored ones are
+  // refused, never dropped without a word.
+  const exists = await fyo.db.exists(
+    ModelNameEnum.BankStatement,
+    statementName
+  );
+  if (exists) {
+    await assertSameBalances(fyo, statementName, balances);
+  }
+
+  if (!fresh.length) {
+    return { statement: null, created, duplicates, lines: prepared.length };
+  }
+
+  if (!exists) {
     const statement = fyo.doc.getNewDoc(ModelNameEnum.BankStatement, {
       name: statementName,
       account: input.account,
@@ -260,6 +251,51 @@ export async function importBankLines(
     duplicates,
     lines: prepared.length,
   };
+}
+
+/**
+ * Refuses balances that disagree with a stored statement's: different
+ * figures, or balances given for a statement stored without any. A
+ * re-import that gives no balances states nothing to compare and passes.
+ */
+async function assertSameBalances(
+  fyo: Fyo,
+  statementName: string,
+  balances: {
+    openingBalance: Money;
+    closingBalance: Money;
+    hasBalances: boolean;
+  }
+) {
+  if (!balances.hasBalances) {
+    return;
+  }
+
+  const [stored] = (await fyo.db.getAllRaw(ModelNameEnum.BankStatement, {
+    fields: ['hasBalances', 'openingBalance', 'closingBalance'],
+    filters: { name: statementName },
+  })) as Record<string, unknown>[];
+  const same =
+    !!stored.hasBalances &&
+    fyo.pesa(stored.openingBalance as string).eq(balances.openingBalance) &&
+    fyo.pesa(stored.closingBalance as string).eq(balances.closingBalance);
+  if (!same) {
+    throw new BankError(
+      'BANK_STATEMENT_CONFLICT',
+      `Statement ${statementName} (the same lines) was imported earlier ` +
+        `with other balances (opening ` +
+        `${amountString(
+          fyo,
+          fyo.pesa((stored.openingBalance ?? 0) as string)
+        )}, ` +
+        `closing ` +
+        `${amountString(
+          fyo,
+          fyo.pesa((stored.closingBalance ?? 0) as string)
+        )}` +
+        `${stored.hasBalances ? '' : ', none recorded'}); nothing was imported.`
+    );
+  }
 }
 
 export function lineHash(
@@ -943,8 +979,8 @@ export interface BankReconciliation {
   /**
    * Books and bank before the first imported line. The first statement's
    * opening balance is the bank's side; `ledgerBefore` the books' (the
-   * documents dated before the first line, each with all its rows up to
-   * `date`, so a cancellation stays with what it cancels). Documents
+   * live ledger rows of the documents dated before the first line; a
+   * cancelled document has none, whenever it was cancelled). Documents
    * dated before the first line that a line has since cleared (a cheque
    * written before the statement, cleared on it) are taken out:
    *
@@ -1004,11 +1040,15 @@ export async function getBankReconciliation(
   const account = statement.account as string;
   const date = calendarDay(statement.toDate);
 
+  // Live rows only, as the trial balance counts them. A cancel marks the
+  // document's rows and their reversals reverted, and dates the reversals
+  // on the day of the cancel: summing all rows up to `date` would keep a
+  // document cancelled after `date` without its reversal.
   const ledgerRows = (await fyo.db.getAllRaw(
     ModelNameEnum.AccountingLedgerEntry,
     {
       fields: ['date', 'debit', 'credit', 'referenceType', 'referenceName'],
-      filters: { account },
+      filters: { account, reverted: false },
     }
   )) as Record<string, unknown>[];
 
@@ -1071,8 +1111,9 @@ export async function getBankReconciliation(
     .sort(
       (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
     );
-  // A document is before or after the first line by its earliest row, so a
-  // cancellation stays with the document it reverses.
+  // A document is before or after the first line by its earliest live row.
+  // A cancelled document has no live rows, so it is neither uncleared nor
+  // an opening candidate.
   const documents = [...byDocument.entries()];
   const unclearedDocuments = documents
     .filter(

@@ -95,6 +95,17 @@ async function clearanceDate(payment: string) {
   return row?.clearanceDate ?? null;
 }
 
+/** The bank's balance at `date` from live ledger rows, as the trial balance. */
+async function liveBalance(date: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['date', 'debit', 'credit', 'reverted'],
+    filters: { account: bank },
+  })) as { date: string; debit: string; credit: string; reverted: number }[];
+  return rows
+    .filter((r) => !r.reverted && String(r.date).slice(0, 10) <= date)
+    .reduce((a, r) => a.add(r.debit ?? 0).sub(r.credit ?? 0), fyo.pesa(0));
+}
+
 test('setup: opening balance, a cheque before the statement, June receipts', async (t) => {
   await setupInstance(
     ':memory:',
@@ -412,13 +423,26 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
   );
 
   const rec = await getBankReconciliation(fyo, statement);
-  // The cancellation's reversal is dated on the cancel day, after this
-  // statement: at 06-25 the books still hold the cancelled payment, so it is
-  // an uncleared item, and the line is cleared by the replacement.
+  // The cancel (today) is after the statement (06-25), and its reversal is
+  // dated today. Like the trial balance, the reconciliation counts live
+  // rows only: the cancelled payment is neither in the balance nor an
+  // uncleared item (lead core-task r4, item 1).
   t.deepEqual(
-    rec.unclearedDocuments.map((d) => d.name).sort(),
-    [docs.a1, docs.late].sort(),
-    'the cancelled payment is uncleared at 06-25 (reversed later)'
+    rec.unclearedDocuments.map((d) => d.name),
+    [docs.late],
+    'the cancelled payment is not an uncleared item'
+  );
+  t.equal(
+    rec.ledgerBalance.round(2),
+    (await liveBalance('2026-06-25')).round(2),
+    `the ledger balance is the trial balance at 06-25 (${rec.ledgerBalance.round(
+      2
+    )})`
+  );
+  t.equal(
+    rec.ledgerBalance.round(2),
+    '1210.00',
+    'which is 1210.00 (1000 − 200 + 110 + 300)'
   );
   t.equal(rec.difference!.round(2), '0.00', 'difference 0');
 });
@@ -626,6 +650,148 @@ test('R5: a books error before the first line is not reconciled away', async (t)
   t.ok(
     rec.openingDifference!.candidates.some((d) => d.name === error.name),
     'with the entry among the candidates'
+  );
+});
+
+test('a document cancelled after the statement date drops out of the reconciliation', async (t) => {
+  // R5 left a 500 receipt on 05-25, before the first line, that the bank
+  // never had. Cancelling it today (after 06-25) posts its reversal today.
+  const [je] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name'],
+    filters: { date: '2026-05-25', submitted: true, cancelled: false },
+  })) as { name: string }[];
+  const before = await getBankReconciliation(fyo, statement);
+  t.equal(before.difference!.round(2), '500.00', 'before: difference 500');
+
+  const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, je.name);
+  await doc.cancel();
+  const reversals = (await fyo.db.getAllRaw(
+    ModelNameEnum.AccountingLedgerEntry,
+    {
+      fields: ['date', 'debit', 'credit', 'reverted'],
+      filters: { referenceName: je.name, account: bank },
+    }
+  )) as { date: string; reverted: number }[];
+  t.deepEqual(
+    reversals
+      .map((r) => [
+        String(r.date).slice(0, 10) > '2026-06-25' ? 'after 06-25' : r.date,
+        r.reverted,
+      ])
+      .sort(),
+    [
+      ['2026-05-25T00:00:00.000Z', 1],
+      ['after 06-25', 1],
+    ],
+    'its row and the reversal are both reverted; the reversal is dated after 06-25'
+  );
+
+  const rec = await getBankReconciliation(fyo, statement);
+  t.equal(
+    rec.ledgerBalance.round(2),
+    (await liveBalance('2026-06-25')).round(2),
+    'the ledger balance is the trial balance at 06-25'
+  );
+  t.equal(
+    rec.ledgerBalance.round(2),
+    before.ledgerBalance.sub(500).round(2),
+    'the 500 is gone from the balance'
+  );
+  t.equal(
+    rec.openingDifference!.amount.round(2),
+    '0.00',
+    'opening difference 0'
+  );
+  t.notOk(
+    [...rec.openingDifference!.candidates, ...rec.unclearedDocuments].some(
+      (d) => d.name === je.name
+    ),
+    'the cancelled entry is listed nowhere'
+  );
+  t.equal(
+    rec.difference!.round(2),
+    '0.00',
+    'difference 0: books and bank agree'
+  );
+});
+
+test('import: re-importing a fully imported statement with other balances is refused', async (t) => {
+  const input = {
+    account: bank,
+    content: [
+      'Date,Amount,Description,Ref',
+      '2026-09-01,10.00,SEP ONE,',
+      '2026-09-02,-4.00,SEP TWO,',
+    ].join('\n'),
+    mapping: {
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Description',
+      reference: 'Ref',
+    },
+    source: 'september.csv',
+    openingBalance: '100.00',
+    closingBalance: '106.00',
+  };
+  const first = await importBankStatementCsv(fyo, input);
+  t.equal(first.created.length, 2, 'imported');
+  const stored = async () =>
+    (await fyo.db.getAllRaw(ModelNameEnum.BankStatement, {
+      fields: ['openingBalance', 'closingBalance'],
+      filters: { name: first.statement! },
+    })) as Record<string, unknown>[];
+  const was = await stored();
+
+  await rejects(
+    t,
+    importBankStatementCsv(fyo, { ...input, closingBalance: '107.00' }),
+    /imported earlier with other balances \(opening 100\.00, closing 106\.00\)/,
+    'another closing balance: BANK_STATEMENT_CONFLICT'
+  );
+  await rejects(
+    t,
+    importBankStatementCsv(fyo, { ...input, openingBalance: '0' }),
+    /imported earlier with other balances/,
+    'another opening balance: BANK_STATEMENT_CONFLICT'
+  );
+  try {
+    await importBankStatementCsv(fyo, { ...input, closingBalance: '107.00' });
+  } catch (error) {
+    t.equal(
+      (error as { code?: string }).code,
+      'BANK_STATEMENT_CONFLICT',
+      'the error code'
+    );
+  }
+  t.deepEqual(await stored(), was, 'the stored balances are unchanged');
+
+  const same = await importBankStatementCsv(fyo, input);
+  t.deepEqual(
+    [same.statement, same.created.length, same.duplicates.length],
+    [null, 0, 2],
+    'the same balances: nothing to do, as before'
+  );
+  const none = await importBankStatementCsv(fyo, {
+    ...input,
+    openingBalance: undefined,
+    closingBalance: undefined,
+  });
+  t.equal(
+    none.duplicates.length,
+    2,
+    'no balances given: nothing to compare, nothing to do'
+  );
+
+  // Stored without balances: balances given later would be dropped.
+  const bare = { ...input, content: input.content.replace(/SEP/g, 'OCT') };
+  delete (bare as Partial<typeof bare>).openingBalance;
+  delete (bare as Partial<typeof bare>).closingBalance;
+  await importBankStatementCsv(fyo, bare);
+  await rejects(
+    t,
+    importBankStatementCsv(fyo, { ...bare, closingBalance: '6.00' }),
+    /none recorded/,
+    'balances for a statement stored without any: refused'
   );
 });
 
