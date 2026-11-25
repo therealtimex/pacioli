@@ -2,6 +2,7 @@
  * Pacioli, Spike 02 / WP1.2: ledger reports sum with pesa (exact decimals)
  * and keep the sign of stored debits and credits (no abs()).
  */
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
 import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
@@ -33,30 +34,42 @@ test('insert ledger entries: 10 × 0.1 and one negative row', async (t) => {
   const date = calendarDateToLedgerDate(`${year}-06-15`);
   const now = new Date().toISOString();
   let name = 0;
-  const insert = async (account: string, debit: string, credit: string) =>
-    await fyo.db.insert(ModelNameEnum.AccountingLedgerEntry, {
-      name: String(++name),
-      date,
-      account,
-      debit: fyo.pesa(debit),
-      credit: fyo.pesa(credit),
-      referenceType: 'JournalEntry',
-      referenceName: 'TEST-0001',
-      reverted: false,
-      created: now,
-      createdBy: 'Administrator',
-      modified: now,
-      modifiedBy: 'Administrator',
-    });
+  // Ledger rows are written only through a posting or an audited ledger
+  // migration (Spike 04 / WP1.6); this test fixture uses the latter.
+  await runLedgerMigration(
+    fyo,
+    {
+      name: 'test-ledger-rows',
+      reason: 'rows a report must sum exactly',
+      by: 'test',
+    },
+    async (writer) => {
+      const insert = async (account: string, debit: string, credit: string) =>
+        await writer.insert({
+          name: String(++name),
+          date,
+          account,
+          debit: fyo.pesa(debit),
+          credit: fyo.pesa(credit),
+          referenceType: 'JournalEntry',
+          referenceName: 'TEST-0001',
+          reverted: false,
+          created: now,
+          createdBy: 'Administrator',
+          modified: now,
+          modifiedBy: 'Administrator',
+        });
 
-  for (let i = 0; i < 10; i++) {
-    await insert(debitAccount, '0.1', '0');
-    await insert(creditAccount, '0', '0.1');
-  }
+      for (let i = 0; i < 10; i++) {
+        await insert(debitAccount, '0.1', '0');
+        await insert(creditAccount, '0', '0.1');
+      }
 
-  // A negative stored amount (e.g. a reversal written with a sign).
-  await insert(debitAccount, '-5', '0');
-  await insert(creditAccount, '0', '-5');
+      // A negative stored amount (e.g. a reversal written with a sign).
+      await insert(debitAccount, '-5', '0');
+      await insert(creditAccount, '0', '-5');
+    }
+  );
 
   t.ok(debitAccount && creditAccount, `${debitAccount} / ${creditAccount}`);
 });
@@ -80,7 +93,11 @@ test('TrialBalance sums are exact and signed', async (t) => {
   // Float addition gives 0.9999999999999999 - 5; abs() would give 1 + 5.
   t.equal(sum(debitAccount, 'debit').round(2), '-4.00', 'debit -4.00');
   t.equal(sum(creditAccount, 'credit').round(2), '-4.00', 'credit -4.00');
-  t.equal(sum(debitAccount, 'credit').round(2), '0.00', 'no credit on debit account');
+  t.equal(
+    sum(debitAccount, 'credit').round(2),
+    '0.00',
+    'no credit on debit account'
+  );
 
   const row = tb.reportData.find((r) =>
     r.cells.some((c) => c.rawValue === debitAccount || c.value === debitAccount)
@@ -89,7 +106,10 @@ test('TrialBalance sums are exact and signed', async (t) => {
   // Cells: name, then debit/credit per range (opening, period, closing).
   const debitCell = row!.cells.find((c) => c.rawValue === -4);
   t.ok(debitCell, 'a debit cell holds the signed period sum -4');
-  t.ok(String(debitCell?.value).includes('-'), `shown signed: ${String(debitCell?.value)}`);
+  t.ok(
+    String(debitCell?.value).includes('-'),
+    `shown signed: ${String(debitCell?.value)}`
+  );
 });
 
 test('GeneralLedger totals are exact and signed', async (t) => {

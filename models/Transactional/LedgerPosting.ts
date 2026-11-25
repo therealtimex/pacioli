@@ -1,7 +1,11 @@
 import { Fyo, t } from 'fyo';
 import { NotFoundError, ValidationError } from 'fyo/utils/errors';
 import { AccountingLedgerEntry } from 'models/baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
-import { assertPostingAuthorised } from 'models/posting/gate';
+import {
+  closePermit,
+  LedgerPermit,
+  postingPermit,
+} from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
@@ -49,16 +53,29 @@ export class LedgerPosting {
     await ledgerEntry.set('credit', ledgerEntry.credit!.add(amount));
   }
 
+  /**
+   * Pacioli (Spike 04 / WP1.6): the gate check issues the ledger permit the
+   * entries are written with (models/posting/ledgerGuard.ts); it closes once
+   * they are written.
+   */
   async post() {
-    assertPostingAuthorised(this.refDoc, 'submit');
-    this._validateIsEqual();
-    await this._sync();
+    const permit = postingPermit(this.refDoc, 'submit');
+    try {
+      this._validateIsEqual();
+      await this._sync(permit);
+    } finally {
+      closePermit(permit);
+    }
   }
 
   async postReverse() {
-    assertPostingAuthorised(this.refDoc, 'cancel');
-    this._validateIsEqual();
-    await this._syncReverse();
+    const permit = postingPermit(this.refDoc, 'cancel');
+    try {
+      this._validateIsEqual();
+      await this._syncReverse(permit);
+    } finally {
+      closePermit(permit);
+    }
   }
 
   validate() {
@@ -181,21 +198,22 @@ export class LedgerPosting {
     return { debit, credit };
   }
 
-  async _sync() {
-    await this._syncLedgerEntries();
+  async _sync(permit: LedgerPermit) {
+    await this._syncLedgerEntries(permit);
   }
 
-  async _syncLedgerEntries() {
+  async _syncLedgerEntries(permit: LedgerPermit) {
     for (const entry of this.entries) {
+      entry.ledgerPermit = permit;
       await entry.sync();
     }
   }
 
-  async _syncReverse() {
-    await this._syncReverseLedgerEntries();
+  async _syncReverse(permit: LedgerPermit) {
+    await this._syncReverseLedgerEntries(permit);
   }
 
-  async _syncReverseLedgerEntries() {
+  async _syncReverseLedgerEntries(permit: LedgerPermit) {
     const data = (await this.fyo.db.getAll('AccountingLedgerEntry', {
       fields: ['name'],
       filters: {
@@ -210,7 +228,7 @@ export class LedgerPosting {
         'AccountingLedgerEntry',
         name
       )) as AccountingLedgerEntry;
-      await doc.revert();
+      await doc.revert(permit);
     }
   }
 
