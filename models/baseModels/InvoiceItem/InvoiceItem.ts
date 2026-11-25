@@ -1039,7 +1039,11 @@ function getDiscountedTotalBeforeTaxation(
   if (setDiscountAmount) {
     return rate.sub(itemDiscountAmount).mul(quantity);
   } else if (itemDiscountPercent > 0) {
-    return rate.mul(quantity).percent(itemDiscountPercent);
+    // Pacioli (Spike 03 / WP1.3, finding 6): upstream returned
+    // `percent(itemDiscountPercent)`, i.e. the discount, not the discounted
+    // total; an invoice-level percent discount was then taken on that.
+    const amount = rate.mul(quantity);
+    return amount.sub(amount.percent(itemDiscountPercent));
   }
   return rate.mul(quantity);
 }
