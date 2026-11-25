@@ -40,6 +40,25 @@ function fail(message) {
 
 const root = path.resolve(__dirname, '..');
 
+/*
+ * PACIOLI_NODE: the Node binary to run on (the host's Node 22.16). A source
+ * Local App is started as `npm run start` with whatever npm the host finds,
+ * which may belong to another Node; re-run this launcher under PACIOLI_NODE
+ * then, forwarding signals and the exit code.
+ */
+const wanted = process.env.PACIOLI_NODE?.trim();
+if (wanted && fs.realpathSync(path.resolve(wanted)) !== fs.realpathSync(process.execPath)) {
+  const { spawn } = require('child_process');
+  console.log(`[pacioli] ${process.execPath} (${process.version}) → re-running under PACIOLI_NODE ${wanted}`);
+  const child = spawn(wanted, [__filename, ...process.argv.slice(2)], { stdio: 'inherit', env: process.env });
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => child.kill(signal));
+  }
+  child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+  child.on('error', (err) => fail(`cannot run PACIOLI_NODE ${wanted}: ${err.message}`));
+  return;
+}
+
 /* runtime */
 const abi = process.versions.modules;
 if (abi !== HOST_ABI) {

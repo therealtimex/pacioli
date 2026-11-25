@@ -4,7 +4,7 @@ Pacioli runs as a RealTimeX Local App with the same startup contract as Signals 
 
 | Item | Value |
 |---|---|
-| Runtime | The host's Node 22.16.0 (module ABI 127). On any other ABI, `local-app/start.js` warns, and it stops if `better-sqlite3` does not load. |
+| Runtime | The host's Node 22.16.0 (module ABI 127). If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
 | Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`. While the company file opens it returns 503 `{ status: "starting" }`. |
 | Home URL | `http://localhost:{port}/api` (a JSON index of the endpoints; there is no UI) |
@@ -44,9 +44,9 @@ realtimex-pp-cli create-local-app --agent --display-name "Pacioli" \
   --source-type source --source-path ~/.pacioli/app/current \
   --home-url "http://localhost:{port}/api" \
   --description "Agent-first accounting (headless): agents draft, an approver approves" \
-  --env '{"PATH":"<node 22.16 bin>:/usr/bin:/bin:/usr/sbin:/sbin"}'
+  --env '{"PACIOLI_NODE":"<path to node 22.16>"}'
 realtimex-pp-cli start-local-app <appId> --agent
 realtimex-pp-cli get-local-app-status <appId> --agent
 ```
 
-`PATH` puts Node 22.16's `npm` and `node` first, so `npm run start` runs on the host's Node version.
+The host runs `npm run start` with the `npm` it finds itself. On this machine that is Node 24's `npm`, even with Node 22's `bin` first in the app's `PATH`. So `PACIOLI_NODE` selects the runtime: the launcher re-runs itself under that Node.
