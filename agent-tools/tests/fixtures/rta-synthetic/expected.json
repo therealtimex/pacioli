@@ -1,0 +1,10 @@
+{
+  "_comment": "Synthetic (rule 9). Q3 2026 VAT totals for rta:check invariant 17; vatCarriedForward = inputVat - outputVat.",
+  "q3_2026": {
+    "sales": 3613001,
+    "outputVat": 354752,
+    "purchases": 1288277,
+    "inputVat": 104138,
+    "vatCarriedForward": -250614
+  }
+}

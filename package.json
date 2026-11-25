@@ -21,6 +21,7 @@
     "agent:scenario": "node agent-tools/scenario.mjs",
     "approvals": "node agent-tools/approvals-cli.mjs",
     "xlsx:csv": "node agent-tools/xlsx-csv.mjs",
+    "rta:check": "scripts/runner.sh scripts/rta/check.ts",
     "server:typecheck": "tsc --noEmit -p server/tsconfig.json",
     "server:smoke": "scripts/test.sh server/tests/testServerSmoke.spec.ts",
     "server:trace": "node server/start.js server/tools/importTrace.ts",
