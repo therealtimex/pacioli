@@ -31,7 +31,12 @@ import {
   parseUnits,
   roundHalfAwayFromZero,
 } from '../decimal';
-import { AgentToolError, fieldError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  fieldError,
+  validationError,
+} from '../errors';
 import { JOURNAL_ENTRY } from '../helpers';
 import {
   AccountIndex,
@@ -180,10 +185,30 @@ export const importChartFromTrialBalanceTool: WriteTool = {
         c.currency.trim().toUpperCase(),
       ])
     );
-    for (const code of currencies.keys()) {
+    // Checked up front, dryRun included: one bad entry refuses the call.
+    const currencyIssues: FieldIssue[] = [];
+    const seen = new Set<string>();
+    for (const [i, c] of (input.currencies ?? []).entries()) {
+      const code = c.code.trim();
+      const currency = c.currency.trim().toUpperCase();
+      if (seen.has(code))
+        currencyIssues.push({
+          field: `currencies[${i}].code`,
+          message: `${code} is given twice`,
+        });
+      seen.add(code);
       if (!byCode.has(code))
-        throw fieldError('currencies', `code ${code} is not in the file`);
+        currencyIssues.push({
+          field: `currencies[${i}].code`,
+          message: `code ${code} is not in the file`,
+        });
+      if (!(await fyo.db.exists('Currency', currency)))
+        currencyIssues.push({
+          field: `currencies[${i}].currency`,
+          message: `${currency} is not a known currency code`,
+        });
     }
+    if (currencyIssues.length) throw validationError(currencyIssues);
     // An account that exists keeps its currency: a different one is refused,
     // never changed (core: the currency cannot change once it has rows).
     const base = companyCurrency(fyo);

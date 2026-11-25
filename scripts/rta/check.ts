@@ -18,9 +18,11 @@
  *    Foreign-currency accounts come from `derived/fx-opening-2026.json`
  *    (`{ date, accounts: { "<code>": { currency, foreign, vnd } } }`): the
  *    chart import creates them in their currency, the opening posts each
- *    one's VND balance with its foreign balance, and after posting each
- *    account's foreign balance must equal `foreign` and its VND balance
- *    `vnd`. Where the chart has 515-08 / 635-08, they are set as the
+ *    one's VND balance with its foreign balance. After posting, each
+ *    account's foreign balance must equal `foreign`: the opening's fidelity
+ *    to the file, since that is where it came from. Its VND balance, which
+ *    came from CĐSPS, must equal the file's `vnd` within the whole-đồng
+ *    rounding: the independent check of the file. Where the chart has 515-08 / 635-08, they are set as the
  *    exchange gain / loss accounts (update_accounting_settings).
  * 16 2025 replay. A 2025 company gets CĐSPS's 1/1/2025 opening balances,
  *    then NKC 2025 through import_journal. At 31/12/2025 its trial balance
@@ -504,13 +506,22 @@ async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
     const b = await getForeignBalance(fyo, name, '2026-01-01');
     const foreign = parseUnits(b.foreign.round(12))!;
     const vnd = parseUnits(b.base.round(12))!;
-    const ok =
-      foreign === parseUnits(a.foreign) &&
-      abs(vnd - parseUnits(a.vnd)!) < parseUnits('1')!;
-    const line = `${a.code} ${a.currency}: foreign ${show(
-      foreign
-    )} (file ${show(a.foreign)}), VND ${show(vnd)} (file ${show(a.vnd)})`;
-    (ok ? fxLines : fxDiffs).push(ok ? line : `${line}: differs`);
+    // The foreign amount was taken from the file: equal means the opening
+    // is faithful to it. The VND amount came from CĐSPS: equal (within the
+    // whole-đồng rounding) is the independent check of the file.
+    const faithful = foreign === parseUnits(a.foreign);
+    const agrees = abs(vnd - parseUnits(a.vnd)!) < parseUnits('1')!;
+    const line = `${a.code} ${a.currency}: opening ${show(foreign)} ${
+      a.currency
+    }, FX file ${show(a.foreign)} (fidelity to the file); opening VND ${show(
+      vnd
+    )} from CĐSPS, FX file ${show(a.vnd)} (independent check)`;
+    const problems = [
+      ...(faithful ? [] : ['the opening differs from the FX file']),
+      ...(agrees ? [] : ["the FX file's VND differs from CĐSPS"]),
+    ];
+    if (problems.length) fxDiffs.push(`${line}: ${problems.join('; ')}`);
+    else fxLines.push(line);
   }
   const allowance = new Map<string, Units>();
   const roundings: string[] = [];
@@ -534,9 +545,9 @@ async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
       chart.createdCount
     } sub-accounts created, ${roundings.length} roundings, ${
       FX
-        ? `${FX.accounts.length} foreign-currency accounts checked`
+        ? `${FX.accounts.length} foreign-currency accounts: opening faithful to the FX file, its VND checked against CĐSPS`
         : 'no fx-opening-2026.json'
-    }, ${exchange}`,
+    }; ${exchange}`,
     [...diffs, ...fxLines, ...roundings]
   );
   replays.push({

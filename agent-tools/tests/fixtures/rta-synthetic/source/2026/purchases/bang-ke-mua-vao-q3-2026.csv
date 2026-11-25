@@ -7,4 +7,6 @@ STT,"Hoá đơn, chứng từ mua vào",,,,Mã số thuế người bán,Tên ng
 3,1,C26AAA,1235,2026-08-01,9900000101,Công ty Mẫu Viễn thông,Cước viễn thông,22360,0.1,2236,VND,Hóa đơn mới
 4,1,C26AAA,1300,2026-10-02,9900000101,Công ty Mẫu Viễn thông,Cước viễn thông (quý 4),27183,0.1,2718,VND,Hóa đơn mới
 5,1,K26TBB,4711,2026-08-20,9900000110,Ngân hàng Mẫu,"Phí dịch vụ ngân hàng
-1,23 USD * Tỷ giá 25.477 VND/USD",28657,0.1,2866,USD,Hóa đơn mới
+1,23 USD * Tỷ giá 25.477 VND/USD",31337,0.1,3057,USD,Hóa đơn mới
+6,1,K26TBB,4790,2026-09-10,9900000110,Ngân hàng Mẫu,"Phí chuyển tiền
+1,25 EUR * Tỷ giá 27.000 VND/EUR",33750,0.1,3510,EUR,Hóa đơn mới

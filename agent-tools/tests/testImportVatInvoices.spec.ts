@@ -4,7 +4,11 @@
  * ledger. All data is made up (shared rule 9).
  */
 import fs from 'fs';
-import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { Doc } from 'fyo/model/doc';
+import {
+  createSubAccount,
+  getAccountByCode,
+} from 'models/baseModels/Account/accountCode';
 import { parseCsv } from 'models/bank/csv';
 import path from 'path';
 import test from 'tape';
@@ -200,14 +204,21 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
   t.deepEqual(
     reasons(out),
     [
-      ['88', 'vat-differs'],
+      ['88', 'stated-vat'],
       ['99', 'rate-missing'],
       ['101', 'adjustment'],
     ],
     'refused and listed, never adjusted'
   );
+  t.equal(
+    out.refused[0].coreCode,
+    'STATED_VAT_OUT_OF_BOUNDS',
+    "the printed VAT 3 đồng off: the core's refusal, per invoice"
+  );
   t.ok(
-    /says 27182, Pacioli computes 27183/.test(out.refused[0].message),
+    /^STATED_VAT_OUT_OF_BOUNDS: .*stated 27180 differs from the computed 27183 by 3/.test(
+      out.refused[0].message
+    ),
     out.refused[0].message
   );
   t.deepEqual(
@@ -223,7 +234,7 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
   t.deepEqual(
     out.byRate,
     [
-      { category: '10', invoices: 4, net: '113589', vat: '11359' },
+      { category: '10', invoices: 4, net: '113689', vat: '11471' },
       { category: '8', invoices: 1, net: '1234500', vat: '98760' },
       { category: '5', invoices: 1, net: '173205', vat: '8660' },
     ],
@@ -249,6 +260,19 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
       [a242, 'VAT-10-IN', 45670],
     ],
     "one line per rate, on the supplier's account"
+  );
+  t.deepEqual(
+    (doc.taxes as Doc[]).map((r) => [
+      r.rate,
+      (r.statedAmount as { float: number }).float,
+      (r.amount as { float: number }).float,
+      r.foreignNet || null,
+    ]),
+    [
+      [8, 98760, 98760, null],
+      [10, 4567, 4567, null],
+    ],
+    'one tax row per rate, each with the VAT as printed, no basis'
   );
   t.equal(
     (doc.grandTotal as { float: number }).float,
@@ -325,8 +349,8 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
         currency: 'USD',
         original: '0,56 USD',
         rate: '25.432 VND/USD',
-        net: '14142',
-        vat: '1414',
+        net: '14242',
+        vat: '1526',
       },
     ],
     'listed, with what the row states'
@@ -341,8 +365,20 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
       (doc.grandTotal as { float: number }).float,
       doc.currency,
     ],
-    [14142, 15556, 'VND'],
+    [14242, 15768, 'VND'],
     "booked at the list's VND amounts, in VND"
+  );
+  const tax = (doc.taxes as Doc[])[0];
+  t.deepEqual(
+    [
+      (tax.statedAmount as { float: number }).float,
+      (tax.amount as { float: number }).float,
+      tax.foreignNet,
+      tax.foreignCurrency,
+      tax.foreignExchangeRate,
+    ],
+    [1526, 1526, 0.56, 'USD', 25432],
+    'the printed VAT, stated with its USD basis (10% of the VND net would be 1424)'
   );
   t.equal(
     doc.terms,
@@ -367,6 +403,22 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
     'still refused where the amounts are in USD'
   );
   t.deepEqual(portal.convertedOnList, []);
+
+  // A converted row whose USD amount cannot be read: no basis, refused.
+  const noBasis = await run(
+    'import_purchase_invoices',
+    purchase({
+      content: LIST.replace(
+        '0,56 USD * Tỷ giá 25.432 VND/USD',
+        'no amount'
+      ).replace('C26EEE,100,', 'C26EEE,1000,'),
+      dryRun: true,
+    })
+  );
+  const r100 = noBasis.refused.find(
+    (r: { number: string }) => r.number === '1000'
+  );
+  t.equal(r100?.reason, 'basis-missing', r100?.message);
 
   // A list declared in another currency is not booked at all.
   const inUsd = await run(
@@ -405,9 +457,8 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
     })
   );
   t.equal(
-    undeclared.refused.filter(
-      (r: { number: string }) => r.number === '100'
-    ).length,
+    undeclared.refused.filter((r: { number: string }) => r.number === '100')
+      .length,
     0,
     'not refused'
   );
@@ -559,7 +610,7 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
   };
   t.equal(
     (await row('1331')).closingDebit,
-    '237747.00',
+    '237859.00',
     'input VAT: the purchase invoices, the converted USD row included'
   );
   t.equal(
@@ -577,6 +628,50 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
     [0, 6, 0],
     're-import after posting'
   );
+});
+
+test('create_draft_payment: a foreign-currency account is refused at draft time', async (t) => {
+  const usd = await createSubAccount(fyo, {
+    parent: '1122',
+    code: '1122-06',
+    name: 'Ngân hàng D (USD)',
+    currency: 'USD',
+  });
+  const [inv] = (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name', 'outstandingAmount'],
+    filters: { submitted: true },
+  })) as { name: string; outstandingAmount: number }[];
+  const payments = await fyo.db.count('Payment');
+  try {
+    await run('create_draft_payment', {
+      idempotencyKey: k('pay'),
+      ...who,
+      invoiceType: 'PurchaseInvoice',
+      invoice: inv.name,
+      amount: String(Number(inv.outstandingAmount)),
+      cashAccount: usd.name,
+      paymentMethod: 'Cash',
+      date: '2026-09-30',
+    });
+    t.fail('expected a refusal');
+  } catch (e) {
+    t.ok(e instanceof AgentToolError, String(e));
+    const err = e as AgentToolError;
+    t.deepEqual(
+      [err.code, err.details?.fxCode, err.details?.field],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'FOREIGN_ACCOUNT_NEEDS_JOURNAL',
+        'cashAccount',
+      ],
+      "core's code, before any draft"
+    );
+    t.ok(
+      /create_draft_journal_entry .*JOURNAL_RECIPES\.md §8/.test(err.message),
+      'points to the journal recipes'
+    );
+  }
+  t.equal(await fyo.db.count('Payment'), payments, 'no payment drafted');
 });
 
 test('input errors', async (t) => {

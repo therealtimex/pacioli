@@ -131,6 +131,52 @@ test('update_accounting_settings: the exchange accounts', async (t) => {
     exchangeGainAccount: '515',
   });
   t.ok(/is a group/.test(group.message), '515 is a group now: refused');
+  for (const [field, code, re] of [
+    [
+      'exchangeGainAccount',
+      '1111',
+      /root type Asset; exchangeGainAccount must be Income/,
+    ],
+    [
+      'exchangeLossAccount',
+      '515-08',
+      /root type Income; exchangeLossAccount must be Expense/,
+    ],
+    ['exchangeRevaluationAccount', '1121-02', /must be Equity or Liability/],
+    ['exchangeRevaluationAccount', '635-08', /root type Expense/],
+    [
+      'exchangeRevaluationAccount',
+      '331',
+      /is a payable account; exchangeRevaluationAccount must not be a party account/,
+    ],
+  ] as const) {
+    const e = await refused('update_accounting_settings', { [field]: code });
+    t.ok(
+      e.code === 'VALIDATION_ERROR' && re.test(e.message),
+      `${field} ${code} refused`
+    );
+  }
+  const usd = await refused('update_accounting_settings', {
+    exchangeRevaluationAccount: '4131',
+    exchangeGainAccount: '1122-01',
+  });
+  t.ok(
+    /root type Asset/.test(usd.message),
+    'a bank account is no gain account'
+  );
+  await createSubAccount(fyo, {
+    parent: '515',
+    code: '515-09',
+    name: 'Thu nhập USD (thử nghiệm)',
+    currency: 'USD',
+  });
+  const inUsd = await refused('update_accounting_settings', {
+    exchangeGainAccount: '515-09',
+  });
+  t.ok(
+    /is in USD; exchangeGainAccount must be in VND/.test(inUsd.message),
+    'a foreign-currency income account refused'
+  );
 
   const out = await run('update_accounting_settings', {
     exchangeGainAccount: '515-08',
@@ -380,6 +426,82 @@ test('recipes: USD receipts, conversion, EUR fee, revaluation', async (t) => {
     again.lines.map((l: Any) => l.difference),
     ['0', '0']
   );
+});
+
+test('create_draft_revaluation: a draft the books moved past is refused as stale (lead s04 r4 item 8)', async (t) => {
+  const rates = [
+    { currency: 'USD', rate: '25600' },
+    { currency: 'EUR', rate: '26500' },
+  ];
+  const stale = await run('create_draft_revaluation', {
+    date: '2026-12-31',
+    rates,
+  });
+  t.ok(stale.journalEntry, 'a draft at the new USD rate');
+  // The books move: 100 USD more on the revaluation date.
+  const moved = await je('2026-12-31', 'BC-USD-03', [
+    { account: '1122-01', foreignDebit: '100', exchangeRate: '25500' },
+    { account: '131', credit: '2550000' },
+  ]);
+  await post(moved.name);
+
+  const req = (await run('request_batch_approval', {
+    documents: [{ schemaName: 'JournalEntry', name: stale.journalEntry.name }],
+  })) as { batch: { id: string } };
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await run('submit_batch', { batchId: req.batch.id });
+  t.deepEqual(
+    [
+      out.posted,
+      out.stoppedAt?.name,
+      out.stoppedAt?.code,
+      out.stoppedAt?.details?.fxCode,
+      out.stoppedAt?.details?.coreCode,
+    ],
+    [
+      0,
+      stale.journalEntry.name,
+      'BUSINESS_RULE_VIOLATION',
+      'REVALUATION_STALE',
+      'REVALUATION_STALE',
+    ],
+    'refused as stale at submit, with its code'
+  );
+  t.ok(
+    /no longer matches the books/.test(out.stoppedAt?.error),
+    out.stoppedAt?.error
+  );
+  const raw = (
+    await fyo.db.getAllRaw('JournalEntry', {
+      fields: ['submitted'],
+      filters: { name: stale.journalEntry.name },
+    })
+  )[0];
+  t.notOk(raw.submitted, 'the stale draft stays a draft');
+
+  // Drafted again, as the tool's description says, it posts.
+  const fresh = await run('create_draft_revaluation', {
+    date: '2026-12-31',
+    rates,
+  });
+  t.notEqual(fresh.journalEntry.name, stale.journalEntry.name, 'a new draft');
+  await post(fresh.journalEntry.name);
+  t.deepEqual(
+    await foreign('1122-01'),
+    [1000, 25600000],
+    'USD restated at 25600'
+  );
+  t.equal(await net('4131'), 0, '4131 ends at 0');
 });
 
 closeTestFyo(fyo, __filename);

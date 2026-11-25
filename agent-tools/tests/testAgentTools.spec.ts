@@ -1160,6 +1160,45 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal(reopened.ledgerBalance, fyo.pesa(closing).sub('50.00').round(2), 'ledger balance is the closing balance less the open line');
 });
 
+test('create_draft_from_bank_line: the report names the bank as cashAccount whatever paymentType upstream set (core note, s04 r2)', async (t) => {
+  const [bankRow] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  const bank = bankRow.name;
+  const csv = [
+    'Date,Description,Reference,Amount',
+    '2026-11-20,Refund to Agent Customer,RF-1,-30.00',
+    '2026-11-21,Refund from Agent Supplier,RF-2,20.00',
+  ].join('\r\n');
+  const mapping = { date: 'Date', description: 'description', reference: 'Reference', amount: 'Amount' };
+  const imported = await run('import_bank_statement', { idempotencyKey: k('imp'), ...who, account: bank, content: csv, mapping });
+  const [refund, back] = (await run('list_unreconciled_bank_lines', { statement: imported.statement })).lines as { name: string }[];
+  const leaf = async (accountType: string) =>
+    ((await fyo.db.getAllRaw('Account', { fields: ['name'], filters: { accountType, isGroup: false }, orderBy: 'name', order: 'asc' }))[0] as { name: string }).name;
+  const [receivable, payable] = [await leaf('Receivable'), await leaf('Payable')];
+  // The party account is given: with none, upstream's defaults put the bank
+  // on both sides when the money goes against the party's role.
+  const draft = (line: string, party: string, partyAccount: string) => ({ idempotencyKey: k('fromline'), ...who, line, type: 'Payment', party, partyAccount, paymentMethod: 'Bank' });
+  const accountsOf = async (name: string) => (await fyo.db.getAllRaw('Payment', { fields: ['paymentType', 'account', 'paymentAccount'], filters: { name } }))[0];
+
+  // Money out to a customer: upstream types it Receive by the party's role,
+  // with the bank as `account` (the paying side).
+  const out = (await run('create_draft_from_bank_line', draft(refund.name, 'Agent Customer', payable))).draft.payment;
+  const outRaw = await accountsOf(out.name);
+  t.deepEqual([outRaw.paymentType, outRaw.account], ['Receive', bank], 'stored: Receive-typed, the bank pays');
+  t.equal(out.cashAccount, bank, 'cashAccount is the bank');
+  t.deepEqual([out.partyAccount, outRaw.paymentAccount], [payable, payable], 'partyAccount is the party account given');
+
+  // Money in from a supplier: typed Pay, the bank receives.
+  const inn = (await run('create_draft_from_bank_line', draft(back.name, 'Agent Supplier', receivable))).draft.payment;
+  const inRaw = await accountsOf(inn.name);
+  t.deepEqual([inRaw.paymentType, inRaw.paymentAccount], ['Pay', bank], 'stored: Pay-typed, the bank receives');
+  t.deepEqual([inn.cashAccount, inn.partyAccount, inRaw.account], [bank, receivable, receivable], 'cashAccount is the bank, partyAccount the party account given');
+});
+
 test('teardown: approver token for this file', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();

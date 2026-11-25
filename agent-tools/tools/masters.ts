@@ -6,6 +6,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { FieldIssue, fieldError, validationError } from '../errors';
 import { assertCompanyCurrency, conflict, loadDoc, loadRaw } from '../helpers';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
@@ -201,6 +202,57 @@ const settingsInput = s.object({
   ),
 });
 
+/**
+ * The root types each exchange account may have: a gain is income (TT133
+ * 515), a loss an expense (635), and the revaluation account a balance-sheet
+ * account that is not an asset (TT133 4131 is equity). None may be a
+ * foreign-currency account.
+ */
+const EXCHANGE_ROOT_TYPES: Record<string, string[]> = {
+  exchangeGainAccount: ['Income'],
+  exchangeLossAccount: ['Expense'],
+  exchangeRevaluationAccount: ['Equity', 'Liability'],
+};
+
+async function exchangeAccountProblem(
+  fyo: Fyo,
+  field: string,
+  name: string
+): Promise<string | null> {
+  const [row] = (await fyo.db.getAllRaw('Account', {
+    fields: ['rootType', 'accountType', 'currency'],
+    filters: { name },
+  })) as {
+    rootType: string | null;
+    accountType: string | null;
+    currency: string | null;
+  }[];
+  const allowed = EXCHANGE_ROOT_TYPES[field];
+  if (!row || !allowed.includes(row.rootType ?? '')) {
+    return `account "${name}" has root type ${
+      row?.rootType || '(none)'
+    }; ${field} must be ${allowed.join(' or ')} (e.g. ${
+      field === 'exchangeGainAccount'
+        ? '515'
+        : field === 'exchangeLossAccount'
+        ? '635'
+        : '4131'
+    } or a sub-account of it)`;
+  }
+  // A party account (331 is a Liability) would mix revaluation into what a
+  // customer or supplier owes (verifier agent-verify s04 r4 note 2).
+  if (['Receivable', 'Payable'].includes(row.accountType ?? '')) {
+    return `account "${name}" is a ${String(
+      row.accountType
+    ).toLowerCase()} account; ${field} must not be a party account (e.g. 4131 or a sub-account of it)`;
+  }
+  const company = companyCurrency(fyo);
+  if (row.currency && row.currency !== company) {
+    return `account "${name}" is in ${row.currency}; ${field} must be in ${company}`;
+  }
+  return null;
+}
+
 const EXCHANGE_FIELDS = [
   'exchangeGainAccount',
   'exchangeLossAccount',
@@ -211,7 +263,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment, and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts only). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment, and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
@@ -234,8 +286,13 @@ export const updateAccountingSettings: WriteTool = {
       const value = input[f];
       if (value === undefined) continue;
       const res = await resolveAccountRef(fyo, value);
-      if (res.ok) accounts[f] = res.name;
-      else issues.push({ field: f, message: res.message });
+      if (!res.ok) {
+        issues.push({ field: f, message: res.message });
+        continue;
+      }
+      const problem = await exchangeAccountProblem(fyo, f, res.name);
+      if (problem) issues.push({ field: f, message: problem });
+      else accounts[f] = res.name;
     }
     if (issues.length) throw validationError(issues);
 
