@@ -45,6 +45,7 @@ const IGNORE = new Set([
   'consumedAt',
   'requestedAt',
   'signature',
+  'reconciledAt',
   ...(opt('ignore') ? opt('ignore').split(',') : []),
 ]);
 const TABLES = [
@@ -59,6 +60,10 @@ const TABLES = [
   ['Party', 'name'],
   ['Item', 'name'],
   ['AgentApproval', 'name'],
+  ['JournalEntry', 'name'],
+  ['JournalEntryAccount', 'parent, idx'],
+  ['BankStatement', 'name'],
+  ['BankStatementLine', 'name'],
 ];
 
 function dump(path) {
@@ -121,4 +126,4 @@ if (args.includes('--json')) {
   if (diffs.length > 40) console.log(`... ${diffs.length - 40} more`);
   console.log(`\n${diffs.length ? `FAILED: ${diffs.length} differences` : 'OK: identical'} (${opt('a')} vs ${opt('b')})`);
 }
-process.exit(diffs.length ? 1 : 0);
+process.stdout.write('', () => process.exit(diffs.length ? 1 : 0)); // flush (async pipe on macOS)

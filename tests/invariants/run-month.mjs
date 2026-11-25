@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
  * One command for the invariants: fresh company -> month scenario over
- * HTTP -> invariant checks 1-9 (with replay + probe) -> scenario re-run
- * -> invariants again. Run from the repository root (needs server/ and
+ * HTTP -> invariant checks 1-9, 11 and the HTTP half of 13 (with replay +
+ * probe) -> scenario re-run -> invariants again -> server stopped -> the
+ * in-process half of 13 (gate-inprocess.ts) on a copy of the company. Run from the repository root (needs server/ and
  * agent-tools/scenario.mjs, i.e. spike/agent-api or master after the merge).
  * Uses $PACIOLI_APPROVER_TOKEN / $PACIOLI_AGENT_TOOL_TOKEN if set, otherwise
  * generates both for the run.
@@ -16,6 +17,10 @@
  *
  * Starts its own server on a new temp `.books.db`, stops it (by PID) at the
  * end. --keep leaves the temp directory for inspection. Exit 0 = all passed.
+ * The scenario must post >= 3 sales and >= 1 purchase credit notes, >= 1 of
+ * them partial (Spike 03 scenario v3; --expect-credit-notes S,P,PARTIAL to
+ * change, 0,0,0 to skip), and import >= 40 bank statement lines
+ * (--expect-bank-lines N, 0 to skip).
  */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -26,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const VALUED = ['--month', '--country', '--port', '--compare-tz'];
+const VALUED = ['--month', '--country', '--port', '--compare-tz', '--expect-credit-notes', '--expect-bank-lines'];
 const KNOWN = new Set([...VALUED, '--keep']);
 const unknown = args.filter((a, i) => a.startsWith('-') && !KNOWN.has(a) && !(i > 0 && VALUED.includes(args[i - 1])));
 if (unknown.length || args.includes('-h') || args.includes('--help')) {
@@ -45,6 +50,9 @@ const country = opt('country', 'United States');
 const port = opt('port', '17439');
 const keep = args.includes('--keep');
 const compareTz = opt('compare-tz', null);
+const expectCn = opt('expect-credit-notes', '3,1,1');
+// Spike 03 scenario v3: a bank statement of >= 40 lines (0 on a branch without the bank half).
+const expectBank = opt('expect-bank-lines', '40');
 const root = process.cwd();
 
 for (const f of ['server/start.js', 'agent-tools/scenario.mjs']) {
@@ -116,11 +124,11 @@ let code = 1;
 try {
   if (!(await waitHealthy())) throw new Error(`server did not become healthy; see ${dir}/server.log`);
   const scenario = ['agent-tools/scenario.mjs', '--base-url', base, '--month', month, '--quiet'];
-  const check = [path.join(here, 'check-invariants.mjs'), '--db', db, '--base-url', base, '--month', month];
+  const check = [path.join(here, 'check-invariants.mjs'), '--db', db, '--base-url', base, '--month', month, '--expect-credit-notes', expectCn, '--expect-bank-lines', expectBank];
 
   const steps = [
     ['scenario run 1', process.execPath, [...scenario, '--out', path.join(dir, 'run1.json')]],
-    [`invariants 1-9 (+ replay of every write, + live approval/refusal probe)`, process.execPath, [...check, '--replay', '--probe']],
+    [`invariants 1-9, 11, 13 over HTTP (+ replay of every write, + live approval/refusal/credit-note probe)`, process.execPath, [...check, '--replay', '--probe']],
     ['scenario run 2 (every write must replay)', process.execPath, [...scenario, '--out', path.join(dir, 'run2.json')]],
     ['invariants after re-run', process.execPath, [...check, '--replay']],
   ];
@@ -142,12 +150,27 @@ try {
   await new Promise((r) => server.on('exit', r));
 }
 
+// 13, in-process half: on a copy of the company, with the server stopped.
+if (code === 0) {
+  console.log('\n[invariants] 13: in-process posting attempts (server Fyo with its gate; a Fyo with no gate) on a copy');
+  const copy = path.join(dir, 'gate-copy.books.db');
+  fs.copyFileSync(db, copy);
+  const c = await run(process.execPath, ['--no-warnings', '-r', 'ts-node/register', '-r', 'tsconfig-paths/register', path.join(here, 'gate-inprocess.ts'), '--db', copy], {
+    TS_NODE_TRANSPILE_ONLY: 'true',
+    TS_NODE_COMPILER_OPTIONS: JSON.stringify({ module: 'commonjs', importHelpers: false }),
+  });
+  if (c !== 0) {
+    console.log(`[invariants] step failed (exit ${c}): 13 in-process`);
+    code = 1;
+  }
+}
+
 // 10. Timezone: the same month in a second company under another TZ.
 let otherDir = null;
 if (code === 0 && compareTz) {
   console.log(`\n[invariants] 10: same month on a second company, server and scenario under TZ=${compareTz}`);
   const self = fileURLToPath(import.meta.url);
-  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep'];
+  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep', '--expect-credit-notes', expectCn, '--expect-bank-lines', expectBank];
   const c = await run(process.execPath, argv, { TZ: compareTz }, (line) => {
     const m = /^\[invariants\] kept (.+)$/.exec(line.trim());
     if (m) otherDir = m[1];
@@ -168,4 +191,4 @@ for (const d of [dir, otherDir].filter(Boolean)) {
 }
 
 console.log(`\n[invariants] ${code === 0 ? 'ALL PASSED' : 'FAILED'}`);
-process.exit(code);
+process.stdout.write('', () => process.exit(code)); // flush (async pipe on macOS)
