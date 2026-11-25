@@ -7,6 +7,12 @@ import { getMapFromList } from 'utils/index';
 import { Version } from 'utils/version';
 import { getSchemas } from '../../schemas';
 import { databaseMethodSet, unlinkIfExists } from '../helpers';
+import {
+  backupBaseName,
+  backupStamp,
+  placeBackup,
+  tempBackupPath,
+} from './backup';
 import patches from '../patches';
 import { BespokeQueries } from './bespoke';
 import DatabaseCore from './core';
@@ -196,8 +202,8 @@ export class DatabaseManager extends DatabaseDemuxBase {
       return;
     }
 
-    const backupPath = await this.#getBackupFilePath();
-    if (!backupPath) {
+    const target = await this.#getBackupTarget();
+    if (!target) {
       return;
     }
 
@@ -206,27 +212,33 @@ export class DatabaseManager extends DatabaseDemuxBase {
       return;
     }
 
-    await db.backup(backupPath).then(() => db.close());
-    this.backupPath = backupPath;
+    const tempPath = tempBackupPath(target.folder, target.base);
+    await db.backup(tempPath).then(() => db.close());
+    this.backupPath = placeBackup(tempPath, target.prefix);
   }
 
-  async #getBackupFilePath() {
+  /**
+   * Pacioli (Spike 04 / WP1.5): each backup has its own name, from the
+   * open's timestamp and the content's SHA-256 (`backend/database/backup.ts`).
+   * Upstream's `<file>_<version>_<day>` let a second open the same day
+   * overwrite the first backup.
+   */
+  async #getBackupTarget() {
     const { dbPath } = this.db ?? {};
     if (dbPath === ':memory:' || !dbPath) {
       return null;
     }
 
-    let fileName = path.parse(dbPath).name;
-    if (fileName.endsWith('.books')) {
-      fileName = fileName.slice(0, -6);
-    }
-
-    const backupFolder = path.join(path.dirname(dbPath), 'backups');
-    const date = new Date().toISOString().split('T')[0];
+    const base = backupBaseName(dbPath);
+    const folder = path.join(path.dirname(dbPath), 'backups');
     const version = await this.#getAppVersion();
-    const backupFile = `${fileName}_${version}_${date}.books.db`;
-    fs.ensureDirSync(backupFolder);
-    return path.join(backupFolder, backupFile);
+    const stamp = backupStamp(this.openedAt ?? new Date().toISOString());
+    fs.ensureDirSync(folder);
+    return {
+      folder,
+      base,
+      prefix: path.join(folder, `${base}_${version}_${stamp}`),
+    };
   }
 
   async #getAppVersion(): Promise<string> {
