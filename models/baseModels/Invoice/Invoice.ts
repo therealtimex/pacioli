@@ -190,6 +190,24 @@ export abstract class Invoice extends Transactional {
     return !!this.returnAgainst;
   }
 
+  /** True between beforeSubmit and afterSubmit (see keepsStoredAmounts). */
+  _submitting = false;
+
+  /**
+   * Pacioli (WP1.1): a submitted invoice is never rewritten. Upstream re-syncs
+   * submitted invoices (a payment sets outstandingAmount, a return sets
+   * isReturned), and sync re-applies the formulas. The money formulas below
+   * then keep the stored values instead of recomputing them, so an invoice
+   * submitted before rounding (or in Frappe Books) keeps the totals its ledger
+   * rows were posted with.
+   *
+   * `submit()` sets `submitted` before its own sync, which must still compute
+   * (and round) the document; `_submitting` covers that window.
+   */
+  get keepsStoredAmounts(): boolean {
+    return !!this.submitted && !this._submitting;
+  }
+
   /**
    * Pacioli (Spike 02 / WP1.1): decimals of the minor unit that line amounts,
    * tax rows and discounts of this document are rounded to, or `undefined`
@@ -266,6 +284,7 @@ export abstract class Invoice extends Transactional {
   }
 
   async beforeSubmit() {
+    this._submitting = true;
     const partyDoc = (await this.fyo.doc.getDoc(
       ModelNameEnum.Party,
       this.party
@@ -317,6 +336,7 @@ export abstract class Invoice extends Transactional {
   }
 
   async afterSubmit() {
+    this._submitting = false;
     await super.afterSubmit();
     if (this.isReturn) {
       await this._removeLoyaltyPointEntry();
@@ -1257,21 +1277,39 @@ export abstract class Invoice extends Transactional {
     // is idempotent; it returns undefined (no change) when nothing rounds.
     discountAmount: {
       formula: () => {
-        if (!this.discountAmount || this.minorUnitDecimals === undefined) {
+        if (
+          this.keepsStoredAmounts ||
+          !this.discountAmount ||
+          this.minorUnitDecimals === undefined
+        ) {
           return undefined;
         }
 
         return this.roundToMinorUnit(this.discountAmount);
       },
     },
-    netTotal: { formula: () => this.getSum('items', 'amount', false) },
-    taxes: { formula: async () => await this.getTaxSummary() },
+    // Money formulas keep the stored value on a submitted invoice (undefined
+    // = no change), see keepsStoredAmounts.
+    netTotal: {
+      formula: () =>
+        this.keepsStoredAmounts
+          ? undefined
+          : this.getSum('items', 'amount', false),
+    },
+    taxes: {
+      formula: async () =>
+        this.keepsStoredAmounts ? undefined : await this.getTaxSummary(),
+    },
     grandTotal: {
-      formula: async () => await this.getGrandTotal(),
+      formula: async () =>
+        this.keepsStoredAmounts ? undefined : await this.getGrandTotal(),
       dependsOn: ['loyaltyPoints'],
     },
     baseGrandTotal: {
-      formula: () => (this.grandTotal as Money).mul(this.exchangeRate! ?? 1),
+      formula: () =>
+        this.keepsStoredAmounts
+          ? undefined
+          : (this.grandTotal as Money).mul(this.exchangeRate! ?? 1),
       dependsOn: ['grandTotal', 'exchangeRate'],
     },
     outstandingAmount: {

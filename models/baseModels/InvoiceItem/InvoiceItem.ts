@@ -395,6 +395,11 @@ export abstract class InvoiceItem extends Doc {
       // Pacioli (WP1.1): rounded to the document currency's minor unit on
       // sales and purchase invoices (see Invoice.minorUnitDecimals).
       formula: () => {
+        // A submitted invoice keeps its stored line amounts.
+        if (this.parentdoc?.keepsStoredAmounts) {
+          return undefined;
+        }
+
         const amount = (this.rate as Money).mul(this.quantity as number);
         return this.parentdoc?.roundToMinorUnit?.(amount) ?? amount;
       },
