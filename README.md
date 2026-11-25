@@ -21,12 +21,13 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 Early development; not ready for real books. There are no releases yet. What works today:
 
 - The Frappe Books accounting core runs headless, as a local Node server with no Electron.
-- Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, payments, outstanding lists and the trial balance.
-- Nothing an agent submits through the tool API posts to the ledger without an approval that the agent cannot grant itself. The legacy desktop UI and direct `doc.submit()` calls bypass this gate (see risk 4 in `docs/spike-02-report.md`).
+- Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, credit notes, payments, cancellations, outstanding lists, the trial balance, and bank statement import and reconciliation.
+- Nothing posts to the ledger, or is cancelled, without an approval that the agent cannot grant itself. The check sits in the core, immediately before a posting document is written, so it also covers direct `doc.submit()` calls. If no approval gate is registered, posting is refused. The legacy desktop UI registers none, so it cannot post.
+- Credit notes post in the correct direction. Opening a company file made before this fix repairs its return entries, after a backup and with an audit record.
 - Sales and purchase invoices in the company currency are rounded to the currency's minor unit (ISO 4217).
 - Pacioli runs as a RealTimeX Local App.
 
-Known defect: credit notes (return invoices) inherited from Frappe Books post with the wrong sign. The agent tools cannot create them yet. See `docs/spike-02-report.md`.
+Known limits are listed under "Risks" in `docs/spike-03-report.md`: payment reversals, discounts on credit notes, and price-only credits.
 
 ## Under the hood
 
