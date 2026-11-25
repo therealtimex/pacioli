@@ -222,10 +222,10 @@ test('import_bank_statement layout vcb: USD and EUR are read, not imported yet',
     content: USD,
     layout: 'vcb',
   });
-  t.equal(
-    blocked.code,
-    'BUSINESS_RULE_VIOLATION',
-    'a USD statement is not stored in VND'
+  t.deepEqual(
+    [blocked.code, blocked.details?.bankCode, blocked.details?.currency],
+    ['BUSINESS_RULE_VIOLATION', 'BANK_FOREIGN_CURRENCY_STATEMENT', 'USD'],
+    'a USD statement is not stored in VND, with a clear code'
   );
   const wrong = await refusal({
     account: accountName('1121-02'),
