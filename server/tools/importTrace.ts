@@ -3,12 +3,13 @@
  * Runtime import trace for the headless server (`yarn server:trace`).
  *
  * Starts the server on a temp DB, exercises the core (health over HTTP,
- * party + item + sales invoice submit, Trial Balance report), then lists
+ * party + item + approved sales invoice submit, Trial Balance report), then lists
  * every module Node actually loaded (require.cache) and checks that:
  *   - no loaded module is the `electron` package or an electron-* package;
  *   - no loaded project source file imports/requires 'electron'.
  * Exits 1 on any hit. Prints the loaded project files with --list.
  */
+import { decideApproval, requestApproval } from 'agent-tools/approvals';
 import fs from 'fs';
 import { ModelNameEnum } from 'models/types';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
@@ -58,7 +59,39 @@ async function exercise() {
     await sinv.items![0].set('item', 'Trace Item');
     await sinv.items![0].set('quantity', 2);
     await sinv.sync();
-    await sinv.submit();
+
+    // The server's posting gate refuses a submit without a signed approval
+    // (Spike 03), so the trace approves its own invoice, as the smoke test does.
+    const savedToken = process.env.PACIOLI_APPROVER_TOKEN;
+    const token = 'trace-approver-token-0123456789abcdef';
+    process.env.PACIOLI_APPROVER_TOKEN = token;
+    try {
+      const { record } = await requestApproval(fyo, {
+        schemaName: ModelNameEnum.SalesInvoice,
+        name: sinv.name!,
+        agentId: 'server-trace',
+        reason: 'import trace',
+        key: 'server-trace-1',
+      });
+      await decideApproval(
+        fyo,
+        record.id,
+        {
+          decision: 'approve',
+          approverId: 'server-trace',
+          approverKind: 'human',
+          reason: 'import trace',
+        },
+        token
+      );
+      await sinv.submit();
+    } finally {
+      if (savedToken === undefined) {
+        delete process.env.PACIOLI_APPROVER_TOKEN;
+      } else {
+        process.env.PACIOLI_APPROVER_TOKEN = savedToken;
+      }
+    }
 
     const tb = new reports.TrialBalance(fyo);
     await tb.initialize();

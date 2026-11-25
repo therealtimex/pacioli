@@ -2,7 +2,9 @@
  * Bank statements (Spike 03 / WP2.4): agent tools over core-dev's bank model
  * (models/bank/bankStatement.ts, WP1.5).
  *
- * - import_bank_statement: CSV text plus a column mapping. Lines are keyed by
+ * - import_bank_statement: CSV text plus a column mapping, or a bank's own
+ *   export with `layout` (Spike 04 / WP2.6: `vcb`, imports/bankLayouts.ts),
+ *   which finds the columns and the balances itself. Lines are keyed by
  *   a hash of (account, date, amount, description, reference, occurrence), so
  *   importing the same lines again creates nothing (they come back as
  *   duplicates), whatever the idempotency key.
@@ -36,12 +38,27 @@ import {
   unreconcileBankLine,
   MATCH_WINDOW_DAYS,
 } from 'models/bank/bankStatement';
-import { BankCsvMapping } from 'models/bank/csv';
-import { AgentToolError, BANK_CODES, FieldIssue, bankToolError, validationError } from '../errors';
+import { BankCsvMapping, parseBankCsv, parseCsv } from 'models/bank/csv';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import { resolveAccountRef } from '../imports/accounts';
+import {
+  BANK_LAYOUTS,
+  NormalizedStatement,
+  normalizeStatement,
+} from '../imports/bankLayouts';
+import {
+  AgentToolError,
+  BANK_CODES,
+  FieldIssue,
+  bankToolError,
+  fieldError,
+  validationError,
+} from '../errors';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
   assertCompanyCurrency,
+  companyCurrency,
   conflict,
   loadDoc,
   loadRaw,
@@ -137,13 +154,21 @@ const importInput = s.object({
   ...writeFields,
   account: s.string({
     max: 200,
-    description: 'The Bank or Cash ledger account the statement is for (see get_company_context.accounts).',
+    description:
+      'The Bank or Cash ledger account the statement is for: its name (see get_company_context.accounts) or its TT133 code, e.g. "1121-01".',
   }),
   content: s.string({
     max: 900_000,
     description: 'The statement as CSV text (RFC 4180: quoted fields, "" inside quotes, CRLF or LF).',
   }),
-  mapping: mappingSpec,
+  mapping: s.optional(mappingSpec),
+  layout: s.optional(
+    s.enum(
+      BANK_LAYOUTS,
+      '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx. The header, balances and currency are found in the file; give no mapping.'
+    )
+  ),
+  dryRun: s.optional(s.boolean('Read and check the statement, import nothing; returns the lines read (default false).')),
   source: s.optional(s.string({ max: 200, description: 'Where the file came from, e.g. the file name. Stored on the statement.' })),
   openingBalance: s.optional(s.money({ signed: true, description: 'Statement opening balance, decimal string, may be negative.' })),
   closingBalance: s.optional(
@@ -159,6 +184,7 @@ type ImportArgs = InferShape<typeof importInput.shape>;
 
 function mappingOf(args: ImportArgs): BankCsvMapping {
   const m = args.mapping;
+  if (!m) throw fieldError('mapping', 'give a mapping, or a layout');
   const issues: FieldIssue[] = [];
   if (m.amount === undefined && m.moneyIn === undefined && m.moneyOut === undefined) {
     issues.push({ field: 'mapping.amount', message: 'give an amount column, or moneyIn and/or moneyOut columns' });
@@ -201,27 +227,104 @@ export const importBankStatement: WriteTool = {
   input: importInput,
   async run(ctx, args: ImportArgs) {
     const { fyo } = ctx;
-    const mapping = mappingOf(args);
+    let content = args.content;
+    let mapping: BankCsvMapping;
+    let layout: NormalizedStatement | null = null;
+    let openingBalance = args.openingBalance;
+    let closingBalance = args.closingBalance;
+    const { name: account, currency: accountCurrency } = await bankAccountOf(
+      fyo,
+      args.account
+    );
+    if (args.layout) {
+      if (args.mapping)
+        throw fieldError('mapping', 'give a mapping or a layout, not both');
+      const normalized = normalizeStatement(
+        args.layout,
+        parseCsv(args.content),
+        (currency) =>
+          getCurrencyMinorUnit(currency ?? accountCurrency)?.decimals ?? 2
+      );
+      if ('error' in normalized) throw fieldError('content', normalized.error);
+      layout = normalized;
+      if (normalized.currency && normalized.currency !== accountCurrency) {
+        throw fieldError(
+          'account',
+          `the statement is in ${normalized.currency}; account ${account} is in ${accountCurrency}`
+        );
+      }
+      content = normalized.content;
+      mapping = normalized.mapping;
+      openingBalance ??= normalized.openingBalance ?? undefined;
+      closingBalance ??= normalized.closingBalance ?? undefined;
+    } else {
+      mapping = mappingOf(args);
+    }
+    const layoutInfo = layout && {
+      layout: args.layout,
+      headerRow: layout.headerRow,
+      columns: layout.columns,
+      skippedRows: layout.skippedRows,
+      currency: layout.currency,
+      accountNumber: layout.accountNumber,
+      openingBalance: layout.openingBalance,
+      closingBalance: layout.closingBalance,
+    };
+
+    if (args.dryRun) {
+      const lines = await bankCall(() =>
+        Promise.resolve(parseBankCsv(content, mapping))
+      );
+      return {
+        result: {
+          dryRun: true,
+          account,
+          currency: accountCurrency,
+          ...layoutInfo,
+          linesInFile: lines.length,
+          lines,
+        },
+        reference: null,
+      };
+    }
+    // Core's bank statements are in the company currency (amounts rounded
+    // to its minor unit), so a USD or EUR statement cannot be stored
+    // faithfully yet.
+    if (accountCurrency !== companyCurrency(fyo)) {
+      throw fieldError(
+        'account',
+        `account ${account} is in ${accountCurrency}; bank lines are kept in ${companyCurrency(
+          fyo
+        )} only (models/bank/bankStatement.ts), so a ${accountCurrency} statement is not imported and the account is not reconciled here yet. Read its lines with dryRun and book each one with create_draft_journal_entry (the ${accountCurrency} amount and the rate printed on the bank advice).`,
+        'BUSINESS_RULE_VIOLATION',
+        {
+          bankCode: 'BANK_FOREIGN_CURRENCY_STATEMENT',
+          currency: accountCurrency,
+        }
+      );
+    }
+
     const result = await bankCall(() =>
       importBankStatementCsv(fyo, {
-        account: args.account,
-        content: args.content,
+        account,
+        content,
         mapping,
         source: args.source,
-        openingBalance: args.openingBalance,
-        closingBalance: args.closingBalance,
+        openingBalance,
+        closingBalance,
       })
     );
 
     return {
       result: {
         statement: result.statement,
-        account: args.account,
+        account,
         linesInFile: result.lines,
         created: result.created.length,
         duplicates: result.duplicates.length,
         createdLines: result.created,
         duplicateLines: result.duplicates,
+        ...layoutInfo,
         postedToLedger: false,
       },
       reference: result.statement ? { schemaName: BANK_STATEMENT, name: result.statement } : null,
@@ -551,3 +654,39 @@ export const createDraftFromBankLineTool: WriteTool = {
     };
   },
 };
+
+/**
+ * The Bank or Cash account a statement is for, given by name or TT133 code
+ * (`1121-01`), and its currency. Checked here, so dryRun refuses an account
+ * that does not exist or cannot hold a statement, as the import does.
+ */
+async function bankAccountOf(
+  fyo: Fyo,
+  value: string
+): Promise<{ name: string; currency: string }> {
+  const res = await resolveAccountRef(fyo, value);
+  if (!res.ok) {
+    const bankCode = /is a group/.test(res.message)
+      ? 'BANK_ACCOUNT_INVALID'
+      : 'BANK_ACCOUNT_NOT_FOUND';
+    throw fieldError('account', res.message, 'VALIDATION_ERROR', { bankCode });
+  }
+  const row = (await fyo.db.get('Account', res.name, [
+    'accountType',
+    'currency',
+  ])) as {
+    accountType?: string | null;
+    currency?: string | null;
+  };
+  if (!['Bank', 'Cash'].includes(row.accountType ?? '')) {
+    throw fieldError(
+      'account',
+      `account "${res.name}" is not a Bank or Cash ledger account`,
+      'VALIDATION_ERROR',
+      {
+        bankCode: 'BANK_ACCOUNT_INVALID',
+      }
+    );
+  }
+  return { name: res.name, currency: row.currency || companyCurrency(fyo) };
+}

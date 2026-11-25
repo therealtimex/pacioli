@@ -15,6 +15,25 @@ import {
   unreconcileBankLineTool,
 } from './tools/bank';
 import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
+import {
+  getBatchApprovalTool,
+  listBatchApprovalsTool,
+  requestBatchApprovalTool,
+  submitBatchTool,
+} from './tools/batches';
+import { importJournalTool } from './tools/imports';
+import {
+  createDraftJournalEntryTool,
+  createDraftRevaluationTool,
+} from './tools/journal';
+import {
+  importChartFromTrialBalanceTool,
+  importOpeningBalancesTool,
+} from './tools/trialBalanceImports';
+import {
+  importPurchaseInvoicesTool,
+  importSalesInvoicesTool,
+} from './tools/vatInvoiceImports';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
@@ -45,6 +64,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listApprovals,
     submitDocument,
     cancelDocument,
+    requestBatchApprovalTool,
+    getBatchApprovalTool,
+    listBatchApprovalsTool,
+    submitBatchTool,
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
     getTrialBalance,
@@ -56,6 +79,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     unreconcileBankLineTool,
     createDraftFromBankLineTool,
     getBankReconciliationTool,
+    createDraftJournalEntryTool,
+    createDraftRevaluationTool,
+    importJournalTool,
+    importChartFromTrialBalanceTool,
+    importOpeningBalancesTool,
+    importSalesInvoicesTool,
+    importPurchaseInvoicesTool,
   ].map((t) => [t.name, t])
 );
 
@@ -76,9 +106,9 @@ export const CONVENTIONS = {
   writes:
     'Every write tool requires idempotencyKey, agentId and reason. Same key + same input → original result, nothing new created (idempotency.replayed = true). Same key + different input → 409 IDEMPOTENCY_KEY_REUSED.',
   drafts:
-    'create_draft_* and update_draft_invoice never post to the ledger. submit_document is the only tool that posts (sales invoices, purchase invoices, payments, journal entries); cancel_document is the only tool that reverses a posting. Bank tools (import_bank_statement, reconcile_bank_line, create_draft_from_bank_line) post nothing.',
+    'create_draft_* and update_draft_invoice never post to the ledger. submit_document posts one document (sales invoice, purchase invoice, payment, journal entry) and submit_batch posts the documents of an approved batch; nothing else posts; cancel_document is the only tool that reverses a posting. Bank tools (import_bank_statement, reconcile_bank_line, create_draft_from_bank_line) post nothing.',
   approvals:
-    'Posting needs an approval: request_approval → an approver approves it on the approver surface (agents cannot) → submit_document. The approval covers the draft exactly as it was when requested; any later change makes it stale (APPROVAL_STALE) and needs a new request_approval. Cancelling a posted document needs its own approval: request_approval with action "cancel", then cancel_document.',
+    'Posting needs an approval: request_approval → an approver approves it on the approver surface (agents cannot) → submit_document. The approval covers the draft exactly as it was when requested; any later change makes it stale (APPROVAL_STALE) and needs a new request_approval. Cancelling a posted document needs its own approval: request_approval with action "cancel", then cancel_document. Many drafts (an import) can share one approval: request_batch_approval → the approver approves the batch from its summary → submit_batch; an edited draft drops out (APPROVAL_STALE) and needs a new request.',
 };
 
 export function listAgentToolsManifest() {

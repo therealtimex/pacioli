@@ -7,6 +7,10 @@
  *   yarn approvals approve <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
  *   yarn approvals reject  <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
  *
+ * A batch id (APB-0001) works with show, approve and reject: the batch is
+ * shown as its summary (documents, debit and credit per account, date range,
+ * batch hash); `show APB-0001 --items` lists every document.
+ *
  * Needs the approver token the server runs with: PACIOLI_APPROVER_TOKEN, else
  * the file PACIOLI_APPROVER_TOKEN_FILE, else <PACIOLI_DATA_DIR or ~/.pacioli>/approver.token
  * (created by the Local App launcher, local-app/start.js).
@@ -44,9 +48,9 @@ function parseArgs(argv) {
 
 const USAGE = `usage:
   yarn approvals list [--status pending|approved|rejected|superseded] [--all] [--json]
-  yarn approvals show <APR-id> [--json]
-  yarn approvals approve <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
-  yarn approvals reject  <APR-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
+  yarn approvals show <APR-id|APB-id> [--items] [--json]
+  yarn approvals approve <APR-id|APB-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
+  yarn approvals reject  <APR-id|APB-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
 env: PACIOLI_APPROVER_TOKEN or PACIOLI_APPROVER_TOKEN_FILE (default ~/.pacioli/approver.token), PACIOLI_URL or PACIOLI_PORT, PACIOLI_APPROVER_ID`;
 
 function die(message, code = 1) {
@@ -178,19 +182,78 @@ function show(a) {
   return out.join('\n');
 }
 
+const isBatch = (id) => /^APB-\d+$/.test(id);
+
+function batchLine(b) {
+  const who = b.decision ? `${b.decision.decision} by ${b.decision.approverId} (${b.decision.approverKind})` : '';
+  const kinds = Object.entries(b.summary.bySchema).map(([k, n]) => `${n} ${k}`).join(', ');
+  return [
+    b.id.padEnd(9),
+    b.effectiveStatus.padEnd(13),
+    'BATCH ',
+    `${kinds}`.padEnd(48),
+    `${b.summary.dateRange.from ?? ''}..${b.summary.dateRange.to ?? ''}`.padEnd(22),
+    `  by ${b.requestedBy}`,
+    who ? `  ${who}` : '',
+  ].join(' ');
+}
+
+function showBatch(b) {
+  const out = [];
+  out.push(`${b.id}  BATCH of ${b.documents} documents  status=${b.status}  effective=${b.effectiveStatus}  posted ${b.posted}/${b.documents}`);
+  out.push('action: post every document below to the ledger, each exactly as listed when requested');
+  out.push(`requested by ${b.requestedBy} at ${b.requestedAt}: ${b.requestReason}`);
+  if (b.decision) {
+    out.push(
+      `decision: ${b.decision.decision} by ${b.decision.approverId} (${b.decision.approverKind}) at ${b.decision.decidedAt}: ${b.decision.reason}  signature ${b.decision.signatureValid ? 'valid' : 'INVALID'}`
+    );
+  }
+  out.push(`batch hash ${b.batchHash}`);
+  if (!b.integrity.ok) out.push(`WARNING: ${b.integrity.problem}. Do not approve.`);
+  if (b.notCurrent?.length) {
+    out.push(`WARNING: ${b.notCurrent.length} documents changed since the request; approving will be refused:`);
+    for (const n of b.notCurrent.slice(0, 10)) out.push(`  ${n.schemaName} ${n.name}: ${n.status}`);
+  }
+  const sm = b.summary;
+  out.push('');
+  out.push(`documents: ${Object.entries(sm.bySchema).map(([k, n]) => `${n} ${k}`).join(', ')}   dates ${sm.dateRange.from} .. ${sm.dateRange.to}`);
+  out.push(`${'account'.padEnd(40)} ${'debit'.padStart(20)} ${'credit'.padStart(20)}`);
+  for (const a of sm.accounts) out.push(`${String(a.account).padEnd(40)} ${a.debit.padStart(20)} ${a.credit.padStart(20)}`);
+  out.push(`${'total'.padEnd(40)} ${sm.totals.debit.padStart(20)} ${sm.totals.credit.padStart(20)}`);
+  if (sm.partial.length) {
+    out.push(`note: ${sm.partial.length} documents are summarised in part:`);
+    for (const p of sm.partial.slice(0, 10)) out.push(`  ${p.schemaName} ${p.name}: ${p.note}`);
+  }
+  if (b.items) {
+    out.push('');
+    for (const i of b.items) {
+      out.push(`  ${String(i.position).padStart(5)}  ${i.schemaName} ${i.name}  ${i.contentHash.slice(0, 16)}…${i.posted ? `  posted ${i.posted.at}` : ''}`);
+    }
+  }
+  return out.join('\n');
+}
+
 async function main() {
   if (command === 'list') {
     const params = new URLSearchParams();
     if (flags.status) params.set('status', flags.status);
     else if (!flags.all) params.set('status', 'pending');
     const res = await call('GET', `/api/approvals?${params}`);
-    if (flags.json) return console.log(JSON.stringify(res, null, 2));
-    if (!res.approvals.length) return console.log('No approvals.');
+    params.set('kind', 'batch');
+    const batches = await call('GET', `/api/approvals?${params}`);
+    if (flags.json) return console.log(JSON.stringify({ ...res, batches: batches.batches }, null, 2));
+    if (!res.approvals.length && !batches.batches.length) return console.log('No approvals.');
+    for (const b of batches.batches) console.log(batchLine(b));
     for (const a of res.approvals) console.log(line(a));
     return;
   }
 
   if (!id) die(USAGE);
+
+  if (command === 'show' && isBatch(id)) {
+    const res = await call('GET', `/api/approvals/${encodeURIComponent(id)}${flags.items ? '?items=1' : ''}`);
+    return console.log(flags.json ? JSON.stringify(res, null, 2) : showBatch(res.batch));
+  }
 
   if (command === 'show') {
     const res = await call('GET', `/api/approvals/${encodeURIComponent(id)}`);
@@ -207,7 +270,7 @@ async function main() {
       approverKind,
       reason: flags.reason,
     });
-    console.log(show(res.approval));
+    console.log(isBatch(id) ? showBatch(res.batch) : show(res.approval));
     console.log(`\n${res.replayed ? 'Already decided (no change)' : `Recorded: ${command} by ${approverId} (${approverKind})`}.`);
     return;
   }

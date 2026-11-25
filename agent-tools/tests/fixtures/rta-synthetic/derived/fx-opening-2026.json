@@ -1,0 +1,16 @@
+{
+  "_comment": "Synthetic (shared rule 9): foreign balances of the foreign-currency accounts at the opening date.",
+  "date": "2026-01-01",
+  "accounts": {
+    "1122-01": {
+      "currency": "USD",
+      "foreign": "618.47",
+      "vnd": 15707963.55
+    },
+    "1122-02": {
+      "currency": "EUR",
+      "foreign": "300.00",
+      "vnd": 8100000
+    }
+  }
+}

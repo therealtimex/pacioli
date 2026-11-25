@@ -1,0 +1,9 @@
+VIETCOMBANK
+ACCOUNT STATEMENT
+Account number: 0987654321
+Currency: USD
+"Opening balance: 1,500.25"
+Transaction Date,Reference No.,Debit,Credit,Balance,Description
+03/07/2026,REF001,,"2,345.67","3,845.92",Inward remittance sample customer
+15/07/2026,REF002,12.5,,"3,833.42",Bank fee
+Closing balance:,,,,"3,833.42"

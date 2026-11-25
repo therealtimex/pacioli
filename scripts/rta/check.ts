@@ -1,0 +1,900 @@
+/**
+ * yarn rta:check: invariants 15–18 of Spike 04 on RTA's own data, run
+ * locally only. It reads `~/.pacioli/rta/` (or `--dir`), never writes there,
+ * and builds its companies in memory. The output contains RTA figures:
+ * keep it out of the repository, commits and notes (shared rule 9).
+ *
+ *   yarn rta:check [--dir <rta dir>] [--db <company file>] [--only 15,16,17,18]
+ *                  [--sales-account <code>] [--purchase-account <code>]
+ *
+ * 15 Opening. A company with the Vietnam pack gets its chart and its
+ *    1/1/2026 opening balances from CĐSPS 2025's closing columns through
+ *    import_chart_from_trial_balance and import_opening_balances, approved
+ *    in one batch. Its trial balance on 1/1/2026 must equal CĐSPS's
+ *    closing balance on every leaf account; the only differences allowed
+ *    are the import's whole-đồng roundings, each printed. With `--db`, a
+ *    copy of that company file is checked instead (every difference is
+ *    printed; each must be under 1 đồng and they must sum to zero).
+ *    Foreign-currency accounts come from `derived/fx-opening-2026.json`
+ *    (`{ date, accounts: { "<code>": { currency, foreign, vnd } } }`): the
+ *    chart import creates them in their currency, the opening posts each
+ *    one's VND balance with its foreign balance, and after posting each
+ *    account's foreign balance must equal `foreign` and its VND balance
+ *    `vnd`. Where the chart has 515-08 / 635-08, they are set as the
+ *    exchange gain / loss accounts (update_accounting_settings).
+ * 16 2025 replay. A 2025 company gets CĐSPS's 1/1/2025 opening balances,
+ *    then NKC 2025 through import_journal. At 31/12/2025 its trial balance
+ *    must equal CĐSPS's closing balances, allowing only the roundings and
+ *    the vouchers rounded to nothing (each per account). The refused
+ *    vouchers must account for the difference between NKC's period total
+ *    and CĐSPS's. NKC and the 2025 opening have no foreign amounts, so
+ *    their lines on foreign-currency accounts post as fxAdjustment lines
+ *    (VND only), counted in the report: acceptable for this replay
+ *    company only, since it leaves the foreign balances untouched.
+ * 17 Q3 2026 VAT. Sales e-invoice XML and the purchase list for Q3 2026
+ *    (`source/2026/`), imported and posted; sales, output VAT, purchases,
+ *    input VAT and VAT carried forward must equal `expected.json`
+ *    (`q3_2026: { sales, outputVat, purchases, inputVat,
+ *    vatCarriedForward }`), with no invoice refused. Sales lines go to
+ *    `--sales-account` (default 5113; give the leaf when 5113 has
+ *    sub-accounts), purchase lines to `--purchase-account` (default 64227).
+ *    A USD or EUR invoice on the VND purchase list is booked at the list's
+ *    VND amounts and printed as converted. Skipped until those files exist.
+ * 18 Re-import. Every import above, run again with new keys, creates
+ *    nothing, and the counts of accounts, parties, documents, ledger rows
+ *    and import records are unchanged.
+ *
+ * Exit code 1 if an invariant fails. A skipped invariant is printed with
+ * what is missing.
+ */
+import { randomBytes } from 'crypto';
+import { execFileSync } from 'child_process';
+import fs from 'fs';
+import { Fyo } from 'fyo';
+import os from 'os';
+import path from 'path';
+import { createServerFyo } from 'server/core';
+import setupInstance from 'src/setup/setupInstance';
+import { initializeInstance } from 'src/utils/initialization';
+import { VN_CHART } from 'tests/vietnam';
+import { decideBatch } from 'agent-tools/batches';
+import { Units, ZERO, abs, formatUnits, parseUnits } from 'agent-tools/decimal';
+import { loadAccountIndex } from 'agent-tools/imports/accounts';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { getForeignBalance } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { parseNkc } from 'agent-tools/imports/nkc';
+import { roundBalanced } from 'agent-tools/imports/rounding';
+import {
+  inferHierarchy,
+  parseTrialBalance,
+} from 'agent-tools/imports/trialBalance';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { parseCsv } from 'models/bank/csv';
+
+/* ---------------- arguments and files ---------------- */
+
+const args = process.argv.slice(2);
+const flag = (name: string) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const DIR = flag('dir') ?? path.join(os.homedir(), '.pacioli', 'rta');
+const DB = flag('db');
+const ONLY = new Set(
+  (flag('only') ?? '15,16,17,18').split(',').map((s) => s.trim())
+);
+const XLSX_CSV = path.join(
+  __dirname,
+  '..',
+  '..',
+  'agent-tools',
+  'xlsx-csv.mjs'
+);
+
+function findFile(dir: string, test: RegExp): string | null {
+  if (!fs.existsSync(dir)) return null;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const found = findFile(p, test);
+      if (found) return found;
+    } else if (test.test(entry.name)) return p;
+  }
+  return null;
+}
+function findFiles(dir: string, test: RegExp): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const p = path.join(dir, entry.name);
+    return entry.isDirectory()
+      ? findFiles(p, test)
+      : test.test(entry.name)
+      ? [p]
+      : [];
+  });
+}
+const sheetCsv = (file: string, sheet?: string) =>
+  execFileSync('node', [XLSX_CSV, file, ...(sheet ? ['--sheet', sheet] : [])], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+const csvOf = (file: string) =>
+  /\.xlsx$/i.test(file) ? sheetCsv(file) : fs.readFileSync(file, 'utf8');
+
+/* ---------------- output ---------------- */
+
+type Verdict = 'PASS' | 'FAIL' | 'SKIP';
+const verdicts: [string, Verdict][] = [];
+function report(
+  id: string,
+  title: string,
+  verdict: Verdict,
+  summary: string,
+  details: string[] = []
+) {
+  verdicts.push([id, verdict]);
+  console.log(`\n[${id}] ${title.padEnd(26, '.')} ${verdict}  ${summary}`);
+  for (const d of details.slice(0, 200)) console.log(`     ${d}`);
+  if (details.length > 200) console.log(`     … ${details.length - 200} more`);
+}
+const fmt = (u: Units) => formatUnits(u, 0);
+/**
+ * An amount as the source shows it. Spreadsheet numbers carry binary float
+ * noise (31415.300000000003 for 31415.3); the checks stay exact, and the
+ * report prints each amount to 15 significant digits, as a spreadsheet keeps
+ * it.
+ */
+function show(u: Units | string): string {
+  const units = typeof u === 'string' ? parseUnits(u) : u;
+  if (units === null) return String(u);
+  return String(Number(Number(formatUnits(units)).toPrecision(15)));
+}
+
+/**
+ * Run one invariant; an error (a refused import, e.g. a trial balance whose
+ * sides differ) is that invariant's FAIL line, not the end of the run.
+ */
+async function guarded<T>(
+  id: string,
+  title: string,
+  run: () => Promise<T>
+): Promise<T | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    const e = error as {
+      code?: string;
+      message?: string;
+      details?: { accounts?: unknown };
+    };
+    const accounts = Array.isArray(e.details?.accounts)
+      ? (e.details!.accounts as unknown[]).map((a) =>
+          typeof a === 'string' ? a : JSON.stringify(a)
+        )
+      : [];
+    report(
+      id,
+      title,
+      'FAIL',
+      `${e.code ?? (error as Error).name ?? 'Error'}: ${
+        e.message ?? String(error)
+      }`,
+      accounts
+    );
+    return undefined;
+  }
+}
+
+/* ---------------- company helpers ---------------- */
+
+const APPROVER_TOKEN = randomBytes(24).toString('hex');
+process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+let keySeq = 0;
+const key = (label: string) => `rta-check-${label}-${Date.now()}-${++keySeq}`;
+const who = {
+  agentId: 'rta-check',
+  reason: 'rta:check local invariant run (scratch company)',
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function tool(
+  fyo: Fyo,
+  name: string,
+  input: Record<string, unknown>
+): Promise<any> {
+  return (
+    await invokeAgentTool(fyo, name, {
+      idempotencyKey: key(name),
+      ...who,
+      ...input,
+    })
+  ).result;
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function read(
+  fyo: Fyo,
+  name: string,
+  input: Record<string, unknown>
+): Promise<any> {
+  return (await invokeAgentTool(fyo, name, input)).result;
+}
+
+async function scratchCompany(year: number): Promise<Fyo> {
+  const fyo = createServerFyo();
+  await setupInstance(
+    ':memory:',
+    {
+      logo: null,
+      companyName: `rta:check scratch ${year}`,
+      country: 'Vietnam',
+      fullname: 'rta:check',
+      email: 'rta-check@example.invalid',
+      bankName: 'Scratch',
+      currency: 'VND',
+      fiscalYearStart: `${year}-01-01`,
+      fiscalYearEnd: `${year}-12-31`,
+      chartOfAccounts: VN_CHART,
+    },
+    fyo
+  );
+  return fyo;
+}
+
+// The company file is never opened itself: a copy in a private temporary
+// directory is, and the directory is removed at exit.
+const copies: { fyo: Fyo; dir: string }[] = [];
+async function openCopy(file: string): Promise<Fyo> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-check-'));
+  fs.chmodSync(dir, 0o700);
+  const copy = path.join(dir, path.basename(file));
+  fs.copyFileSync(file, copy);
+  fs.chmodSync(copy, 0o600);
+  const fyo = createServerFyo();
+  copies.push({ fyo, dir });
+  const country = await fyo.db.connectToDatabase(copy);
+  await initializeInstance(copy, false, country, fyo);
+  return fyo;
+}
+async function removeCopies() {
+  for (const { fyo, dir } of copies) {
+    await fyo.close().catch(() => undefined);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function approveAndPost(
+  fyo: Fyo,
+  drafts: { schemaName: string; name: string }[]
+) {
+  let posted = 0;
+  for (let i = 0; i < drafts.length; i += 5000) {
+    const req = await tool(fyo, 'request_batch_approval', {
+      documents: drafts.slice(i, i + 5000),
+    });
+    await decideBatch(
+      fyo,
+      req.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'rta-check',
+        approverKind: 'delegate',
+        reason: 'scratch replay',
+      },
+      APPROVER_TOKEN
+    );
+    const out = await tool(fyo, 'submit_batch', { batchId: req.batch.id });
+    if (!out.complete)
+      throw new Error(`submit_batch stopped: ${JSON.stringify(out.stoppedAt)}`);
+    posted += out.posted;
+  }
+  return posted;
+}
+
+/** Net balance (Dr − Cr) per account code from get_trial_balance. */
+async function balancesByCode(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<Map<string, Units>> {
+  const tb = await read(fyo, 'get_trial_balance', { fromDate, toDate });
+  const index = await loadAccountIndex(fyo);
+  const codeOf = new Map<string, string>();
+  for (const [code, infos] of index.byCode)
+    for (const a of infos) codeOf.set(a.name, code);
+  const out = new Map<string, Units>();
+  for (const r of tb.accounts as {
+    account: string;
+    closingDebit: string;
+    closingCredit: string;
+  }[]) {
+    const code = codeOf.get(r.account) ?? r.account;
+    out.set(
+      code,
+      (out.get(code) ?? ZERO) +
+        parseUnits(r.closingDebit)! -
+        parseUnits(r.closingCredit)!
+    );
+  }
+  return out;
+}
+
+async function counts(fyo: Fyo) {
+  const out: Record<string, number> = {};
+  for (const s of [
+    'Account',
+    'Party',
+    'JournalEntry',
+    'SalesInvoice',
+    'PurchaseInvoice',
+    'AccountingLedgerEntry',
+    'AgentImportRecord',
+  ]) {
+    out[s] = await fyo.db.count(s);
+  }
+  return out;
+}
+
+/* ---------------- CĐSPS ---------------- */
+
+const cdspsFile =
+  findFile(path.join(DIR, 'derived'), /^cdsps-2025\.csv$/) ??
+  findFile(path.join(DIR, 'source'), /CDSPS.*2025.*\.xlsx$/i);
+const nkcFile = findFile(path.join(DIR, 'source'), /NKC.*2025.*\.(xlsx|csv)$/i);
+
+/* ---------------- foreign-currency accounts ---------------- */
+
+interface FxOpening {
+  date: string;
+  accounts: { code: string; currency: string; foreign: string; vnd: string }[];
+}
+function fxOpening(): FxOpening | null {
+  const file = path.join(DIR, 'derived', 'fx-opening-2026.json');
+  if (!fs.existsSync(file)) return null;
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    date?: string;
+    accounts?: Record<
+      string,
+      { currency?: string; foreign?: unknown; vnd?: unknown }
+    >;
+  };
+  const accounts = Object.entries(raw.accounts ?? {}).map(([code, a]) => {
+    if (!a.currency || a.foreign === undefined || a.vnd === undefined)
+      throw new Error(
+        `fx-opening-2026.json: ${code} needs currency, foreign and vnd`
+      );
+    return {
+      code,
+      currency: a.currency,
+      foreign: String(a.foreign),
+      vnd: String(a.vnd),
+    };
+  });
+  return { date: raw.date ?? '', accounts };
+}
+const FX = fxOpening();
+const currencies = FX
+  ? {
+      currencies: FX.accounts.map(({ code, currency }) => ({ code, currency })),
+    }
+  : {};
+
+/** Exchange gain / loss to 515-08 / 635-08 where the chart has them. */
+async function exchangeAccounts(fyo: Fyo): Promise<string> {
+  const index = await loadAccountIndex(fyo);
+  const set: Record<string, string> = {};
+  if (index.byCode.has('515-08')) set.exchangeGainAccount = '515-08';
+  if (index.byCode.has('635-08')) set.exchangeLossAccount = '635-08';
+  if (!Object.keys(set).length) return 'exchange accounts: the defaults';
+  await tool(fyo, 'update_accounting_settings', set);
+  return `exchange accounts: ${[
+    set.exchangeGainAccount ?? 'gain unchanged',
+    set.exchangeLossAccount ?? 'loss unchanged',
+  ].join(' / ')}`;
+}
+
+function cdsps() {
+  if (!cdspsFile) return null;
+  const content = csvOf(cdspsFile);
+  const parsed = parseTrialBalance(parseCsv(content));
+  const hierarchy = inferHierarchy(parsed.rows, new Map());
+  const leaves = parsed.rows.filter(
+    (r) => !hierarchy.parents.has(r.code) && !/^0/.test(r.code)
+  );
+  return { content, parsed, leaves };
+}
+
+/** Compare Pacioli's balances with expected per code, after the allowances. */
+function compare(
+  actual: Map<string, Units>,
+  expected: Map<string, Units>,
+  allowance: Map<string, Units>
+) {
+  const codes = new Set([...actual.keys(), ...expected.keys()]);
+  const diffs: string[] = [];
+  for (const code of [...codes].sort()) {
+    const a = actual.get(code) ?? ZERO;
+    const e = expected.get(code) ?? ZERO;
+    const allowed = allowance.get(code) ?? ZERO;
+    const residual = a - e - allowed;
+    if (abs(residual) > parseUnits('0.001')!) {
+      diffs.push(
+        `${code}: Pacioli ${fmt(a)}, CĐSPS ${show(e)}, roundings ${show(
+          allowed
+        )}, unexplained ${show(residual)}`
+      );
+    }
+  }
+  return diffs;
+}
+const addTo = (m: Map<string, Units>, code: string, v: Units) =>
+  m.set(code, (m.get(code) ?? ZERO) + v);
+
+/* ---------------- invariants ---------------- */
+
+interface Replay {
+  fyo: Fyo;
+  reimport: (fyo: Fyo) => Promise<Record<string, number>>;
+}
+const replays: Replay[] = [];
+
+async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
+  const expected = new Map(
+    tb.leaves.map((r) => [r.code, r.closeDr - r.closeCr])
+  );
+  if (DB) {
+    const fyo = await openCopy(DB);
+    const actual = await balancesByCode(fyo, '2026-01-01', '2026-01-01');
+    const diffs: string[] = [];
+    let sum = ZERO;
+    let bad = false;
+    for (const code of [
+      ...new Set([...actual.keys(), ...expected.keys()]),
+    ].sort()) {
+      const d = (actual.get(code) ?? ZERO) - (expected.get(code) ?? ZERO);
+      if (d === ZERO) continue;
+      sum += d;
+      if (abs(d) >= parseUnits('1')!) bad = true;
+      diffs.push(
+        `${code}: Pacioli ${fmt(actual.get(code) ?? ZERO)}, CĐSPS ${show(
+          expected.get(code) ?? ZERO
+        )}, difference ${show(d)}`
+      );
+    }
+    const pass = !bad && abs(sum) <= parseUnits('0.001')!;
+    report(
+      '15',
+      'Opening 1/1/2026 (--db)',
+      pass ? 'PASS' : 'FAIL',
+      `${diffs.length} differences, each under 1 đồng: ${!bad}`,
+      diffs
+    );
+    return;
+  }
+
+  const fyo = await scratchCompany(2026);
+  const chart = await tool(fyo, 'import_chart_from_trial_balance', {
+    content: tb.content,
+    ...currencies,
+  });
+  const exchange = await exchangeAccounts(fyo);
+  const foreignBalances = FX?.accounts.map(({ code, currency, foreign }) => ({
+    code,
+    currency,
+    foreign,
+  }));
+  const opening = await tool(fyo, 'import_opening_balances', {
+    content: tb.content,
+    date: '2026-01-01',
+    ...(foreignBalances ? { foreignBalances } : {}),
+  });
+  await approveAndPost(fyo, opening.drafts);
+  const actual = await balancesByCode(fyo, '2026-01-01', '2026-01-01');
+  // Each foreign-currency account: its foreign and VND balances.
+  const fxDiffs: string[] = [];
+  const fxLines: string[] = [];
+  if (FX && FX.date && FX.date !== '2026-01-01')
+    fxDiffs.push(`fx-opening-2026.json is dated ${FX.date}, not 2026-01-01`);
+  for (const a of FX?.accounts ?? []) {
+    const name = (await getAccountByCode(fyo, a.code))?.name;
+    if (!name) {
+      fxDiffs.push(`${a.code}: no such account after the import`);
+      continue;
+    }
+    const b = await getForeignBalance(fyo, name, '2026-01-01');
+    const foreign = parseUnits(b.foreign.round(12))!;
+    const vnd = parseUnits(b.base.round(12))!;
+    const ok =
+      foreign === parseUnits(a.foreign) &&
+      abs(vnd - parseUnits(a.vnd)!) < parseUnits('1')!;
+    const line = `${a.code} ${a.currency}: foreign ${show(
+      foreign
+    )} (file ${show(a.foreign)}), VND ${show(vnd)} (file ${show(a.vnd)})`;
+    (ok ? fxLines : fxDiffs).push(ok ? line : `${line}: differs`);
+  }
+  const allowance = new Map<string, Units>();
+  const roundings: string[] = [];
+  for (const r of opening.rounding as {
+    code: string;
+    before: string;
+    after: string;
+    reason: string;
+  }[]) {
+    addTo(allowance, r.code, parseUnits(r.after)! - parseUnits(r.before)!);
+    roundings.push(
+      `rounding ${r.code}: ${show(r.before)} → ${show(r.after)} (${r.reason})`
+    );
+  }
+  const diffs = [...compare(actual, expected, allowance), ...fxDiffs];
+  report(
+    '15',
+    'Opening 1/1/2026',
+    diffs.length ? 'FAIL' : 'PASS',
+    `${expected.size} leaf accounts, ${
+      chart.createdCount
+    } sub-accounts created, ${roundings.length} roundings, ${
+      FX
+        ? `${FX.accounts.length} foreign-currency accounts checked`
+        : 'no fx-opening-2026.json'
+    }, ${exchange}`,
+    [...diffs, ...fxLines, ...roundings]
+  );
+  replays.push({
+    fyo,
+    reimport: async (f) => {
+      const c = await tool(f, 'import_chart_from_trial_balance', {
+        content: tb.content,
+        ...currencies,
+      });
+      const o = await tool(f, 'import_opening_balances', {
+        content: tb.content,
+        date: '2026-01-01',
+        ...(foreignBalances ? { foreignBalances } : {}),
+      });
+      return { chart: c.createdCount, opening: o.created ? 1 : 0 };
+    },
+  });
+  return fyo;
+}
+
+async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
+  if (!nkcFile)
+    return report(
+      '16',
+      '2025 replay',
+      'SKIP',
+      `no NKC 2025 workbook under ${DIR}/source`
+    );
+  const nkc = csvOf(nkcFile);
+  const fyo = await scratchCompany(2025);
+  await tool(fyo, 'import_chart_from_trial_balance', {
+    content: tb.content,
+    ...currencies,
+  });
+  const exchange = await exchangeAccounts(fyo);
+  // No foreign amounts in the 2025 sources: VND-only lines (fxAdjustment).
+  const opening = await tool(fyo, 'import_opening_balances', {
+    content: tb.content,
+    date: '2025-01-01',
+    balances: 'opening',
+    foreignAccountLines: 'fxAdjustment',
+  });
+  const journal = await tool(fyo, 'import_journal', {
+    layout: 'nkc',
+    content: nkc,
+    foreignAccountLines: 'fxAdjustment',
+  });
+  const fxOpeningLines = (
+    (opening as { fxAdjustmentLines?: unknown[] }).fxAdjustmentLines ?? []
+  ).length;
+  const fxJournalLines =
+    (journal as { fxAdjustmentLines?: number }).fxAdjustmentLines ?? 0;
+  const posted = await approveAndPost(fyo, [
+    ...opening.drafts,
+    ...journal.drafts,
+  ]);
+
+  const allowance = new Map<string, Units>();
+  for (const r of opening.rounding as {
+    code: string;
+    before: string;
+    after: string;
+  }[]) {
+    addTo(allowance, r.code, parseUnits(r.after)! - parseUnits(r.before)!);
+  }
+  for (const v of journal.rounding as {
+    changes: { account: string; before: string; after: string }[];
+  }[]) {
+    for (const c of v.changes)
+      addTo(allowance, c.account, parseUnits(c.after)! - parseUnits(c.before)!);
+  }
+  // Vouchers rounded to nothing: their rows are missing on purpose.
+  const parsed = parseNkc(parseCsv(nkc));
+  for (const v of parsed.vouchers) {
+    if (v.refusal) continue;
+    const { amounts } = roundBalanced(
+      v.rows.map((r) => r.amount),
+      0
+    );
+    if (amounts.every((a) => a === ZERO))
+      for (const r of v.rows) addTo(allowance, r.account, -r.amount);
+  }
+
+  const expected = new Map(
+    tb.leaves.map((r) => [r.code, r.closeDr - r.closeCr])
+  );
+  const actual = await balancesByCode(fyo, '2025-01-01', '2025-12-31');
+  const diffs = compare(actual, expected, allowance);
+
+  // The refused vouchers explain NKC's excess over CĐSPS.
+  const nkcPeriod = parsed.vouchers.reduce(
+    (s, v) =>
+      s + v.rows.reduce((t, r) => (r.amount > ZERO ? t + r.amount : t), ZERO),
+    ZERO
+  );
+  const cdspsPeriod = tb.leaves.reduce((s, r) => s + r.periodDr, ZERO);
+  const refused = journal.refused as {
+    amount: string;
+    voucherDate: string;
+    voucherNo: string;
+    reason: string;
+  }[];
+  const refusedTotal = refused.reduce(
+    (s, r) => s + parseUnits(r.amount)!,
+    ZERO
+  );
+  const gap = nkcPeriod - cdspsPeriod;
+  const gapOk = abs(gap - refusedTotal) <= parseUnits('0.001')!;
+  const details = [
+    `NKC period debit ${show(nkcPeriod)}, CĐSPS period debit ${show(
+      cdspsPeriod
+    )}, difference ${show(gap)}`,
+    `refused vouchers ${refused.length}, debit ${show(refusedTotal)}: ${
+      gapOk ? 'equal to the difference' : 'NOT equal to the difference'
+    }`,
+    ...refused.map(
+      (r) =>
+        `refused ${r.voucherDate} ${r.voucherNo} ${r.reason} ${show(r.amount)}`
+    ),
+    ...diffs,
+  ];
+  report(
+    '16',
+    '2025 replay',
+    diffs.length || !gapOk ? 'FAIL' : 'PASS',
+    `${journal.created} vouchers + opening posted (${posted}), ${
+      diffs.length
+    } unexplained differences, ${
+      fxOpeningLines + fxJournalLines
+    } lines on foreign-currency accounts as fxAdjustment (opening ${fxOpeningLines}, NKC ${fxJournalLines}; VND only, foreign balances untouched), ${exchange}`,
+    details
+  );
+  replays.push({
+    fyo,
+    reimport: async (f) => {
+      const c = await tool(f, 'import_chart_from_trial_balance', {
+        content: tb.content,
+        ...currencies,
+      });
+      const o = await tool(f, 'import_opening_balances', {
+        content: tb.content,
+        date: '2025-01-01',
+        balances: 'opening',
+        foreignAccountLines: 'fxAdjustment',
+      });
+      const j = await tool(f, 'import_journal', {
+        layout: 'nkc',
+        content: nkc,
+        foreignAccountLines: 'fxAdjustment',
+      });
+      return {
+        chart: c.createdCount,
+        opening: o.created ? 1 : 0,
+        journal: j.created,
+      };
+    },
+  });
+}
+
+/** What import_sales_invoices / import_purchase_invoices return (the parts used here). */
+interface VatImport {
+  created: number;
+  existing: number;
+  refused: {
+    series: string;
+    number: string;
+    reason: string;
+    message: string;
+  }[];
+  convertedOnList: {
+    series: string;
+    number: string;
+    currency: string;
+    original: string | null;
+    rate: string | null;
+    net: string;
+    vat: string;
+  }[];
+  byRate: { net: string; vat: string }[];
+  drafts: { schemaName: string; name: string }[];
+}
+
+async function invariant17(fyo2026: Fyo | undefined) {
+  const expectedFile = path.join(DIR, 'expected.json');
+  const sales = findFiles(path.join(DIR, 'source', '2026'), /\.xml$/i);
+  const purchases = findFile(
+    path.join(DIR, 'source', '2026'),
+    /(mua.?vao|purchase|MV).*\.(csv|xlsx)$/i
+  );
+  const missing = [
+    !fs.existsSync(expectedFile) && 'expected.json',
+    !sales.length && 'source/2026/**/*.xml (sales e-invoices)',
+    !purchases && 'source/2026 purchase list (…mua vao… / …purchase…)',
+    !fyo2026 && 'the 2026 company of invariant 15',
+  ].filter(Boolean);
+  if (missing.length)
+    return report(
+      '17',
+      'Q3 2026 VAT',
+      'SKIP',
+      `missing: ${missing.join(', ')}`
+    );
+  const expected = JSON.parse(fs.readFileSync(expectedFile, 'utf8')).q3_2026 as
+    | Record<string, number | string>
+    | undefined;
+  if (!expected)
+    return report('17', 'Q3 2026 VAT', 'SKIP', 'expected.json has no q3_2026');
+  const fyo = fyo2026!;
+  const q3 = { fromDate: '2026-07-01', toDate: '2026-09-30' };
+  const salesAccount = flag('sales-account') ?? '5113';
+  const purchaseAccount = flag('purchase-account') ?? '64227';
+  const s: VatImport = await tool(fyo, 'import_sales_invoices', {
+    layout: 'einvoice-xml',
+    account: salesAccount,
+    files: sales.map((f) => ({
+      name: path.basename(f),
+      content: fs.readFileSync(f, 'utf8'),
+    })),
+    ...q3,
+  });
+  const p: VatImport = await tool(fyo, 'import_purchase_invoices', {
+    layout: 'vat-list',
+    content: csvOf(purchases!),
+    account: purchaseAccount,
+    ...q3,
+  });
+  await approveAndPost(fyo, [...s.drafts, ...p.drafts]);
+  const total = (rows: { net: string; vat: string }[], k: 'net' | 'vat') =>
+    rows.reduce((a, r) => a + parseUnits(r[k])!, ZERO);
+  const got: Record<string, Units> = {
+    sales: total(s.byRate, 'net'),
+    outputVat: total(s.byRate, 'vat'),
+    purchases: total(p.byRate, 'net'),
+    inputVat: total(p.byRate, 'vat'),
+  };
+  got.vatCarriedForward = got.inputVat - got.outputVat;
+  const details: string[] = [];
+  let ok = true;
+  for (const [k, v] of Object.entries(got)) {
+    const want =
+      expected[k] === undefined ? null : parseUnits(String(expected[k]));
+    const same = want !== null && want === v;
+    ok &&= same;
+    details.push(
+      `${k}: Pacioli ${fmt(v)}, expected ${
+        want === null ? '(missing)' : fmt(want)
+      }${same ? '' : '  ← differs'}`
+    );
+  }
+  for (const r of [...s.refused, ...p.refused])
+    details.push(`refused ${r.series}-${r.number} ${r.reason}: ${r.message}`);
+  for (const c of [...s.convertedOnList, ...p.convertedOnList])
+    details.push(
+      `converted on the list ${c.series}-${c.number}: ${c.currency}${
+        c.original ? ` ${c.original}` : ''
+      }${c.rate ? ` at ${c.rate}` : ''}, booked at ${show(c.net)} + VAT ${show(
+        c.vat
+      )}`
+    );
+  ok &&= !s.refused.length && !p.refused.length;
+  report(
+    '17',
+    'Q3 2026 VAT',
+    ok ? 'PASS' : 'FAIL',
+    `${s.created + s.existing} sales (to ${salesAccount}), ${
+      p.created + p.existing
+    } purchase invoices (to ${purchaseAccount}), ${
+      s.convertedOnList.length + p.convertedOnList.length
+    } converted on the list, ${s.refused.length + p.refused.length} refused`,
+    details
+  );
+  replays.push({
+    fyo,
+    reimport: async (f) => {
+      const s2 = await tool(f, 'import_sales_invoices', {
+        layout: 'einvoice-xml',
+        account: salesAccount,
+        files: sales.map((x) => ({
+          name: path.basename(x),
+          content: fs.readFileSync(x, 'utf8'),
+        })),
+        ...q3,
+      });
+      const p2 = await tool(f, 'import_purchase_invoices', {
+        layout: 'vat-list',
+        content: csvOf(purchases!),
+        account: purchaseAccount,
+        ...q3,
+      });
+      return { sales: s2.created, purchases: p2.created };
+    },
+  });
+}
+
+async function invariant18() {
+  if (!replays.length)
+    return report('18', 'Re-import', 'SKIP', 'no import ran');
+  const details: string[] = [];
+  let ok = true;
+  for (const r of replays) {
+    const before = await counts(r.fyo);
+    const created = await r.reimport(r.fyo);
+    const after = await counts(r.fyo);
+    for (const [k, v] of Object.entries(created)) {
+      if (v) ok = false;
+      details.push(
+        `${
+          r.fyo.singles.AccountingSettings?.companyName as string
+        }: ${k} created ${v}`
+      );
+    }
+    for (const k of Object.keys(before)) {
+      if (before[k] !== after[k]) {
+        ok = false;
+        details.push(`${k}: ${before[k]} → ${after[k]}`);
+      }
+    }
+  }
+  report(
+    '18',
+    'Re-import',
+    ok ? 'PASS' : 'FAIL',
+    'every import again with new keys',
+    details
+  );
+}
+
+/* ---------------- main ---------------- */
+
+(async () => {
+  console.log(`rta:check — ${DIR}`);
+  console.log(
+    'The output below contains RTA figures: keep it out of the repository, commits and notes.'
+  );
+  const tb = cdsps();
+  if (!tb) {
+    console.log(
+      `no CĐSPS 2025 (derived/cdsps-2025.csv or source/**/…CDSPS…2025….xlsx) under ${DIR}`
+    );
+    process.exit(1);
+  }
+  let fyo2026: Fyo | undefined;
+  if (ONLY.has('15'))
+    fyo2026 =
+      (await guarded('15', 'Opening 1/1/2026', () => invariant15(tb))) ??
+      undefined;
+  if (ONLY.has('16')) await guarded('16', '2025 replay', () => invariant16(tb));
+  if (ONLY.has('17'))
+    await guarded('17', 'Q3 2026 VAT', () => invariant17(fyo2026));
+  if (ONLY.has('18')) await guarded('18', 'Re-import', () => invariant18());
+  const failed = verdicts.filter(([, v]) => v === 'FAIL').map(([id]) => id);
+  console.log(
+    `\nrta:check: ${verdicts.map(([id, v]) => `${id} ${v}`).join(', ')}`
+  );
+  await removeCopies();
+  process.exit(failed.length ? 1 : 0);
+})().catch(async (error) => {
+  console.error(error);
+  await removeCopies();
+  process.exit(2);
+});

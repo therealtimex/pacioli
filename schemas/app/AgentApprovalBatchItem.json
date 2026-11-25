@@ -1,0 +1,77 @@
+{
+  "name": "AgentApprovalBatchItem",
+  "label": "Agent Approval Batch Item",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Item Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "batch",
+      "label": "Batch",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "position",
+      "label": "Position",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "contentHash",
+      "label": "Content Hash",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "snapshot",
+      "label": "Approved Content",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "consumedAt",
+      "label": "Posted At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "consumedBy",
+      "label": "Posted By (agent)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "consumedByKey",
+      "label": "Posting Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["batch", "referenceType", "referenceName"],
+  "keywordFields": ["name", "batch", "referenceName"]
+}

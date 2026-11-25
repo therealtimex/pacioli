@@ -1,0 +1,27 @@
+,,,,,BẢNG KÊ HOÁ ĐƠN CHỨNG TỪ HÀNG HOÁ DỊCH VỤ MUA VÀO
+,,,,,[01b] Kỳ tính thuế: Quý 03 năm 2026
+[02] Người nộp thuế: CÔNG TY TNHH MẪU THỬ
+[03] Mã số thuế: 9900000999
+,,,,,,,,,,,Đơn vị tiền: Đồng Việt Nam (VND)
+"STT
+(No.)","Hoá đơn, chứng từ mua vào",,,,"Mã số thuế
+người bán",Tên người bán,Địa chỉ,Mặt hàng,Giá trị HHDV mua vào chưa có thuế,Thuế suất,Thuế GTGT,Tổng tiền chiết khấu thương mại,Tổng tiền phí,Tổng tiền thanh toán,Đơn vị tiền tệ,Trạng thái hóa đơn,Kết quả kiểm tra hóa đơn
+,Mẫu,Ký hiệu HĐ,Số HĐ,Ngày
+(1),(2),(3),(4),(5),(6),(7),(8),(9),(10),(11),A1,A2,A3,A4,(12),(13),(14)
+,,"1. Hàng hoá, dịch vụ dùng riêng cho SXKD chịu thuế GTGT"
+1,1,C26AAA,0001234,2026-07-03,9900000101,Công ty Mẫu Viễn thông,Hà Nội,Cước viễn thông,31417,0.1,3142,0,0,34559,VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+2,1,C26BBB,77,2026-07-05,9900000102,Công ty Mẫu Phần mềm,TP HCM,Bản quyền phần mềm,1234500,0.08,98760,0,0,1333260,VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+3,1,C26BBB,77,2026-07-05,9900000102,Công ty Mẫu Phần mềm,TP HCM,Hỗ trợ kỹ thuật,45670,0.1,4567,0,0,50237,VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+4,1,C26CCC,88,2026-07-09,9900000103,Công ty Mẫu Dịch vụ,Đà Nẵng,Dịch vụ tư vấn,271828,0.1,27182,0,0,299010,VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+5,1,C26DDD,99,2026-07-10,9900000104,Hộ kinh doanh Mẫu,Huế,Văn phòng phẩm,161803,,0,0,0,161803,VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+6,1,C26EEE,100,2026-07-11,9900000105,Công ty Mẫu Quốc tế,Hà Nội,"Dịch vụ đám mây
+0,56 USD * Tỷ giá 25.432 VND/USD",14142,0.1,1414,0,0,15556,USD,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+7,1,C26FFF,101,2026-07-12,9900000106,Công ty Mẫu Điều chỉnh,Hà Nội,Điều chỉnh giảm,-27183,0.1,-2718,0,0,-29901,VND,Hóa đơn điều chỉnh,Tổng cục thuế đã nhận không mã
+8,1,C26GGG,102,2026-07-15,9900000107,Công ty Mẫu Thay thế,Hà Nội,Thuê chỗ đặt máy,173205,0.05,8660,0,0,181865,VND,Hóa đơn đã bị thay thế,Tổng cục thuế đã nhận không mã
+9,1,C26GGG,103,2026-07-16,9900000107,Công ty Mẫu Thay thế,Hà Nội,Thuê chỗ đặt máy,173205,0.05,8660,0,0,181865,VND,Hóa đơn thay thế,Tổng cục thuế đã nhận không mã
+10,1,C26AAA,1235,2026-08-01,9900000101,Công ty Mẫu Viễn thông,Hà Nội,Cước viễn thông,22360,0.1,2236,0,0,24596,VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã
+,,Tổng,,,,,,,1951965,,143041
+,,"2. Hàng hoá, dịch vụ không đủ điều kiện khấu trừ"
+,,Tổng,,,,,,,0,,0
+
+,Người lập biểu,,,,,,,Giám đốc

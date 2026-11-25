@@ -44,7 +44,7 @@ function index(ctx: RouteContext) {
     endpoints: {
       health: 'GET /api/health',
       agentTools: 'GET /api/agent-tools (manifest), POST /api/agent-tools/<tool>',
-      approvals: 'GET /api/approvals, GET /api/approvals/<id>, POST /api/approvals/<id>/decide (approver token only)',
+      approvals: 'GET /api/approvals[?kind=batch], GET /api/approvals/<APR-id|APB-id>, POST /api/approvals/<APR-id|APB-id>/decide (approver token only)',
     },
     docs: ['agent-tools/README.md', 'agent-tools/APPROVALS.md', 'local-app/README.md'],
   });
