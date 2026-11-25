@@ -5,6 +5,7 @@
  */
 import fs from 'fs';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { getForeignBalance } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { parseCsv } from 'models/bank/csv';
 import path from 'path';
 import test from 'tape';
@@ -249,7 +250,111 @@ test('import_chart_from_trial_balance: dry run, create, idempotent', async (t) =
     currencies: [{ code: '1122-01', currency: 'USD' }],
   });
   t.equal(again.createdCount, 0, 'second run creates nothing');
+  t.deepEqual(
+    again.currencyChecked,
+    ['1122-01'],
+    'the existing currency checked'
+  );
   t.equal(await fyo.db.count('Account'), accountsBefore + 7);
+
+  const eur = await refusal('import_chart_from_trial_balance', {
+    idempotencyKey: k('ch'),
+    ...who,
+    content: TB,
+    currencies: [{ code: '1122-01', currency: 'EUR' }],
+  });
+  t.deepEqual(
+    [eur.code, eur.details?.field],
+    ['VALIDATION_ERROR', 'currencies'],
+    `another currency for an existing account is refused: ${eur.message}`
+  );
+  t.equal(
+    (await getAccountByCode(fyo, '1122-01'))?.currency,
+    'USD',
+    'and not changed'
+  );
+  const vnd = await refusal('import_chart_from_trial_balance', {
+    idempotencyKey: k('ch'),
+    ...who,
+    content: TB,
+    currencies: [{ code: '1121-01', currency: 'USD' }],
+  });
+  t.ok(/1121-01 exists in VND, not USD/.test(vnd.message), vnd.message);
+});
+
+const USD_OPENING = [{ code: '1122-01', currency: 'USD', foreign: '863.47' }];
+
+test('import_opening_balances: foreign-currency accounts need their foreign balance', async (t) => {
+  const base = {
+    idempotencyKey: k('ob'),
+    ...who,
+    content: TB,
+    date: '2026-01-01',
+  };
+  const none = await refusal('import_opening_balances', base);
+  t.deepEqual(
+    [none.code, none.details?.field, none.details?.accounts],
+    [
+      'VALIDATION_ERROR',
+      'foreignBalances',
+      [{ code: '1122-01', currency: 'USD' }],
+    ],
+    `no foreign balance: refused and named (${none.message})`
+  );
+  const bad = async (foreignBalances: unknown[]) =>
+    (
+      await refusal('import_opening_balances', {
+        ...base,
+        idempotencyKey: k('ob'),
+        foreignBalances,
+      })
+    ).message;
+  t.ok(
+    /is in USD, not EUR/.test(
+      await bad([{ code: '1122-01', currency: 'EUR', foreign: '863.47' }])
+    ),
+    'wrong currency'
+  );
+  t.ok(
+    /on the other side/.test(
+      await bad([{ code: '1122-01', currency: 'USD', foreign: '-863.47' }])
+    ),
+    'opposite side'
+  );
+  t.ok(
+    /2 decimals/.test(
+      await bad([{ code: '1122-01', currency: 'USD', foreign: '863.475' }])
+    ),
+    'beyond the minor unit'
+  );
+  t.ok(
+    /a USD balance of 0/.test(
+      await bad([{ code: '1122-01', currency: 'USD', foreign: '0' }])
+    ),
+    'zero'
+  );
+  t.ok(
+    /1121-01 is not a foreign-currency account/.test(
+      await bad([
+        ...USD_OPENING,
+        { code: '1121-01', currency: 'VND', foreign: '1' },
+      ])
+    ),
+    'a company-currency account'
+  );
+  const adjusted = await run('import_opening_balances', {
+    ...base,
+    idempotencyKey: k('ob'),
+    foreignAccountLines: 'fxAdjustment',
+    dryRun: true,
+  });
+  t.deepEqual(
+    adjusted.fxAdjustmentLines,
+    [{ code: '1122-01', currency: 'USD', amount: '21987654' }],
+    'only when asked: a company-currency-only line, listed'
+  );
+  t.ok(/replay or test company only/.test(adjusted.fxAdjustmentNote));
+  t.equal(await fyo.db.count('JournalEntry'), 0, 'nothing created');
 });
 
 test('import_opening_balances: one draft entry, rounded, idempotent, approved', async (t) => {
@@ -258,7 +363,21 @@ test('import_opening_balances: one draft entry, rounded, idempotent, approved', 
     ...who,
     content: TB,
     date: '2026-01-01',
+    foreignBalances: USD_OPENING,
   });
+  t.deepEqual(
+    out.foreignLines,
+    [
+      {
+        code: '1122-01',
+        currency: 'USD',
+        foreign: '863.47',
+        amount: '21987654',
+      },
+    ],
+    'the USD account posts its VND amount and its USD balance'
+  );
+  t.deepEqual(out.fxAdjustmentLines, []);
   t.equal(out.created, true);
   t.equal(out.lines, 10, 'one line per leaf with a closing balance');
   t.deepEqual(
@@ -302,6 +421,7 @@ test('import_opening_balances: one draft entry, rounded, idempotent, approved', 
     ...who,
     content: TB,
     date: '2026-01-01',
+    foreignBalances: USD_OPENING,
   });
   t.equal(again.created, false, 'same file and date: nothing created');
   t.equal(again.document, out.document);
@@ -313,6 +433,7 @@ test('import_opening_balances: one draft entry, rounded, idempotent, approved', 
     content: TB,
     date: '2026-01-01',
     balances: 'opening',
+    foreignAccountLines: 'fxAdjustment',
   });
   t.equal(
     other.code,
@@ -357,12 +478,19 @@ test('import_opening_balances: one draft entry, rounded, idempotent, approved', 
   t.equal((await row('1121-01')).closingDebit, '209702500.00');
   t.equal((await row('131')).closingDebit, '2221431.00', '131 net, rounded');
   t.equal((await row('4111')).closingCredit, '282380155.00');
+  const fb = await getForeignBalance(fyo, await name('1122-01'), '2026-01-01');
+  t.deepEqual(
+    [fb.foreign.float, fb.base.float],
+    [863.47, 21987654],
+    'the USD account holds its USD balance and its VND amount'
+  );
 
   const after = await run('import_opening_balances', {
     idempotencyKey: k('ob'),
     ...who,
     content: TB,
     date: '2026-01-01',
+    foreignBalances: USD_OPENING,
   });
   t.equal(after.created, false, 're-import after posting creates nothing');
   t.deepEqual(after.drafts, [], 'and offers no drafts');

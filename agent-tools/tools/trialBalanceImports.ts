@@ -18,14 +18,25 @@ import { Fyo } from 'fyo';
 import {
   AccountError,
   createSubAccount,
+  getAccountByCode,
 } from 'models/baseModels/Account/accountCode';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { parseCsv } from 'models/bank/csv';
-import { Units, ZERO, abs, formatUnits, parseUnits } from '../decimal';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import {
+  Units,
+  ZERO,
+  abs,
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+} from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { JOURNAL_ENTRY } from '../helpers';
 import {
   AccountIndex,
   loadAccountIndex,
+  loadForeignAccounts,
   resolveAccountCode,
 } from '../imports/accounts';
 import {
@@ -47,6 +58,7 @@ import { WriteTool } from '../types';
 import {
   MAX_IMPORT_CONTENT,
   companyDecimals,
+  DraftLine,
   createDraftJournalEntry,
 } from './imports';
 
@@ -172,6 +184,42 @@ export const importChartFromTrialBalanceTool: WriteTool = {
       if (!byCode.has(code))
         throw fieldError('currencies', `code ${code} is not in the file`);
     }
+    // An account that exists keeps its currency: a different one is refused,
+    // never changed (core: the currency cannot change once it has rows).
+    const base = companyCurrency(fyo);
+    const currencyConflicts: {
+      code: string;
+      account: string;
+      currency: string;
+      requested: string;
+    }[] = [];
+    const currencyChecked: string[] = [];
+    for (const [code, requested] of currencies) {
+      if (!existing.has(code)) continue;
+      const account = await getAccountByCode(fyo, code);
+      if (!account) continue;
+      const currency = account.currency || base;
+      if (currency === requested) currencyChecked.push(code);
+      else
+        currencyConflicts.push({
+          code,
+          account: account.name,
+          currency,
+          requested,
+        });
+    }
+    if (currencyConflicts.length) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `currencies: ${currencyConflicts
+          .map(
+            (c) =>
+              `account ${c.code} exists in ${c.currency}, not ${c.requested}`
+          )
+          .join('; ')}. An existing account's currency is not changed.`,
+        { field: 'currencies', currencyConflicts }
+      );
+    }
 
     // What to create: wanted new codes and their new ancestors in the file.
     const wanted = parsed.rows.filter(
@@ -294,6 +342,7 @@ export const importChartFromTrialBalanceTool: WriteTool = {
         newCodes: parsed.rows.filter((r) => !existing.has(r.code)).length,
         created,
         createdCount: created.length,
+        currencyChecked,
         planned: input.dryRun ? planned : undefined,
         parentsMadeGroups,
         skippedUnused: parsed.rows
@@ -333,6 +382,37 @@ const openingInput = s.object({
     s.enum(
       ['closing', 'opening'] as const,
       'Which columns to take (default "closing").'
+    )
+  ),
+  foreignBalances: s.optional(
+    s.array(
+      s.object({
+        code: s.string({
+          max: 40,
+          description: 'Code of a foreign-currency account, e.g. "1122-01".',
+        }),
+        currency: s.string({
+          min: 3,
+          max: 3,
+          description: "The account's currency, e.g. USD.",
+        }),
+        foreign: s.money({
+          signed: true,
+          description:
+            'Its balance in that currency at the opening date, on the same side as its balance in the trial balance (positive for a debit balance).',
+        }),
+      }),
+      {
+        max: 200,
+        description:
+          'The foreign-currency balance of each foreign-currency account (the bank statement or the ledger in that currency). The trial balance gives only the company-currency amount; the line posts both, and the core derives the rate (company amount ÷ foreign).',
+      }
+    )
+  ),
+  foreignAccountLines: s.optional(
+    s.enum(
+      ['refuse', 'fxAdjustment'] as const,
+      'A balance on a foreign-currency account with no entry in foreignBalances: "refuse" (default) refuses the import and names the accounts; "fxAdjustment" posts it as a company-currency-only line, which leaves the account\'s foreign balance at 0. Only for a replay or test company, never for real books.'
     )
   ),
   dryRun: s.optional(
@@ -419,19 +499,43 @@ export const importOpeningBalancesTool: WriteTool = {
       );
     }
 
+    const fx = await foreignLines(fyo, input, posted, accounts);
+
     const { amounts, changes } = roundBalanced(
       posted.map((l) => l.net),
       decimals
     );
-    const jeLines = posted
-      .map((l, i) => ({ account: accounts[i], amount: amounts[i] }))
+    const jeLines: DraftLine[] = posted
+      .map((l, i) => ({
+        account: accounts[i],
+        amount: amounts[i],
+        ...(fx.foreign.has(i)
+          ? { foreign: abs(fx.foreign.get(i)!.foreign) }
+          : {}),
+        ...(fx.adjusted.has(i) ? { fxAdjustment: true } : {}),
+      }))
       .filter((l) => l.amount !== ZERO);
 
-    // Source key: the date and the exact balances taken.
+    // Source key: the date and the exact balances taken (and the foreign
+    // balances, when there are any).
+    const foreignKey = posted
+      .map((l, i) =>
+        fx.foreign.has(i)
+          ? [
+              l.row.code,
+              fx.foreign.get(i)!.currency,
+              formatUnits(fx.foreign.get(i)!.foreign),
+            ]
+          : fx.adjusted.has(i)
+          ? [l.row.code, 'fxAdjustment']
+          : null
+      )
+      .filter(Boolean);
     const canonical = JSON.stringify([
       input.date,
       column,
       posted.map((l) => [l.row.code, formatUnits(l.net)]),
+      ...(foreignKey.length ? [foreignKey] : []),
     ]);
     const hash = createHash('sha256')
       .update(canonical)
@@ -508,6 +612,23 @@ export const importOpeningBalancesTool: WriteTool = {
           .filter((l) => l.net === ZERO)
           .map((l) => l.row.code),
         offBalanceSheet: offChart.map((l) => l.row.code),
+        foreignLines: [...fx.foreign.entries()].map(([i, f]) => ({
+          code: posted[i].row.code,
+          currency: f.currency,
+          foreign: formatUnits(f.foreign),
+          amount: formatUnits(amounts[i], decimals),
+        })),
+        fxAdjustmentLines: [...fx.adjusted.entries()].map(([i, currency]) => ({
+          code: posted[i].row.code,
+          currency,
+          amount: formatUnits(amounts[i], decimals),
+        })),
+        ...(fx.adjusted.size
+          ? {
+              fxAdjustmentNote:
+                'fxAdjustment lines post the company-currency amount only: these accounts keep a foreign balance of 0 and a book rate of nothing. Acceptable for a replay or test company only.',
+            }
+          : {}),
         rounding: changes.map((c) => ({
           ...c,
           code: posted[c.index].row.code,
@@ -519,6 +640,131 @@ export const importOpeningBalancesTool: WriteTool = {
     };
   },
 };
+
+/**
+ * The foreign-currency part of an opening: for each posted line on a
+ * foreign-currency account, its foreign balance from `foreignBalances`, or
+ * (only with foreignAccountLines "fxAdjustment") an fxAdjustment line.
+ * Anything else is refused, naming every account at once.
+ */
+async function foreignLines(
+  fyo: Fyo,
+  input: {
+    foreignBalances?: { code: string; currency: string; foreign: string }[];
+    foreignAccountLines?: 'refuse' | 'fxAdjustment';
+  },
+  posted: { row: TbRow; net: Units }[],
+  accounts: string[]
+): Promise<{
+  foreign: Map<number, { currency: string; foreign: Units }>;
+  adjusted: Map<number, string>;
+}> {
+  const foreignAccounts = await loadForeignAccounts(fyo);
+  const given = new Map<
+    string,
+    { currency: string; foreign: Units; i: number }
+  >();
+  const issues: { field: string; message: string }[] = [];
+  for (const [i, f] of (input.foreignBalances ?? []).entries()) {
+    const code = f.code.trim();
+    const amount = parseUnits(f.foreign);
+    if (given.has(code))
+      issues.push({
+        field: `foreignBalances[${i}].code`,
+        message: `${code} is given twice`,
+      });
+    else if (amount === null)
+      issues.push({
+        field: `foreignBalances[${i}].foreign`,
+        message: 'not a number',
+      });
+    else
+      given.set(code, {
+        currency: f.currency.trim().toUpperCase(),
+        foreign: amount,
+        i,
+      });
+  }
+
+  const foreign = new Map<number, { currency: string; foreign: Units }>();
+  const adjusted = new Map<number, string>();
+  const missing: { code: string; currency: string }[] = [];
+  const used = new Set<string>();
+  for (const [i, l] of posted.entries()) {
+    const currency = foreignAccounts.get(accounts[i]);
+    if (!currency) continue;
+    const code = l.row.code;
+    const g = given.get(code);
+    if (!g) {
+      if (input.foreignAccountLines === 'fxAdjustment')
+        adjusted.set(i, currency);
+      else missing.push({ code, currency });
+      continue;
+    }
+    used.add(code);
+    const at = `foreignBalances[${g.i}]`;
+    const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+    if (g.currency !== currency) {
+      issues.push({
+        field: `${at}.currency`,
+        message: `account ${code} is in ${currency}, not ${g.currency}`,
+      });
+    } else if (g.foreign === ZERO) {
+      issues.push({
+        field: `${at}.foreign`,
+        message: `account ${code} has a balance of ${formatUnits(
+          l.net
+        )} but a ${currency} balance of 0`,
+      });
+    } else if (g.foreign > ZERO !== l.net > ZERO) {
+      issues.push({
+        field: `${at}.foreign`,
+        message: `account ${code}: the ${currency} balance is on the other side from its balance ${formatUnits(
+          l.net
+        )} in the trial balance`,
+      });
+    } else if (roundHalfAwayFromZero(g.foreign, decimals) !== g.foreign) {
+      issues.push({
+        field: `${at}.foreign`,
+        message: `more than ${currency}'s ${decimals} decimals`,
+      });
+    } else {
+      foreign.set(i, { currency, foreign: g.foreign });
+    }
+  }
+  for (const [code, g] of given) {
+    if (
+      !used.has(code) &&
+      !issues.some((x) => x.field.startsWith(`foreignBalances[${g.i}]`))
+    )
+      issues.push({
+        field: `foreignBalances[${g.i}].code`,
+        message: `${code} is not a foreign-currency account with a balance in this trial balance`,
+      });
+  }
+  if (missing.length) {
+    issues.push({
+      field: 'foreignBalances',
+      message: `${missing
+        .map((m) => `${m.code} (${m.currency})`)
+        .join(
+          ', '
+        )}: a balance on a foreign-currency account needs its foreign balance in foreignBalances`,
+    });
+  }
+  if (issues.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      issues.map((x) => `${x.field}: ${x.message}`).join('; '),
+      {
+        field: issues[0].field,
+        issues,
+        ...(missing.length ? { accounts: missing } : {}),
+      }
+    );
+  }
+  return { foreign, adjusted };
+}
 
 /** A live opening entry for `date` other than the one with `sourceKey`. */
 async function otherOpening(

@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import test from 'tape';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { parseUnits } from '../decimal';
@@ -262,6 +263,75 @@ test('import_journal: drafts, refusals, rounding, idempotent', async (t) => {
   });
   t.equal(after.created, 0, 're-import after posting creates nothing');
   t.equal(after.drafts.length, 0, 'and offers no drafts');
+});
+
+test('import_journal: rows on a foreign-currency account', async (t) => {
+  const usdAccount = (
+    await createSubAccount(fyo, {
+      parent: '1122',
+      code: '1122-09',
+      name: 'Ngân hàng thử (USD)',
+      currency: 'USD',
+    })
+  ).name;
+  const usd = [
+    '2025-03-05,BC03-001,2025-03-05,,Thu tiền USD,v,1,1,1122-09,1111,2500000,',
+    '2025-03-05,BC03-001,2025-03-05,,Thu tiền USD,v,1,2,1111,1122-09,,2500000',
+    '2025-03-06,PC03-002,2025-03-06,,Chi tiền mặt,v,1,3,64227,1111,12345,',
+    '2025-03-06,PC03-002,2025-03-06,,Chi tiền mặt,v,1,4,1111,64227,,12345',
+  ].join('\n');
+  const input = { ...who, layout: 'nkc', content: usd };
+
+  const refused = await run('import_journal', {
+    ...input,
+    idempotencyKey: k('fx'),
+    dryRun: true,
+  });
+  t.deepEqual(
+    refused.refused.map((r: { voucherNo: string; reason: string }) => [
+      r.voucherNo,
+      r.reason,
+    ]),
+    [['BC03-001', 'foreign-account']],
+    'by default the voucher is refused: NKC has no USD amount'
+  );
+  t.ok(
+    /is in USD/.test(refused.refused[0].message),
+    refused.refused[0].message
+  );
+  t.equal(refused.fxAdjustmentLines, 0);
+
+  const out = await run('import_journal', {
+    ...input,
+    idempotencyKey: k('fx'),
+    foreignAccountLines: 'fxAdjustment',
+  });
+  t.deepEqual(
+    [out.created, out.refusedCount],
+    [2, 0],
+    'with fxAdjustment both are drafted'
+  );
+  t.equal(out.fxAdjustmentLines, 1, 'one fxAdjustment line');
+  t.deepEqual(
+    out.fxAdjustmentAccounts,
+    [{ account: usdAccount, currency: 'USD', lines: 1 }],
+    'listed per account'
+  );
+  t.ok(/foreign balances are untouched/.test(out.fxAdjustmentNote));
+  const je = await fyo.doc.getDoc('JournalEntry', out.documents[0].name);
+  t.deepEqual(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (je.accounts as any[]).map((l) => [
+      l.account,
+      Boolean(l.fxAdjustment),
+      l.foreignDebit ?? 0,
+    ]),
+    [
+      [usdAccount, true, 0],
+      [accountName('1111'), false, 0],
+    ],
+    'the USD row is company-currency-only'
+  );
 });
 
 test('import_journal: input errors', async (t) => {

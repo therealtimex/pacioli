@@ -15,6 +15,7 @@
  * index is loaded once per import, so thousands of rows cost one query.
  */
 import { Fyo } from 'fyo';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 
 /** A TT133-style code: 3+ digits, then letters/digits, then `-xx` parts. */
 export const ACCOUNT_CODE = /^\d{3,}[0-9A-Za-z]*(?:-[0-9A-Za-z]+)*$/;
@@ -156,4 +157,23 @@ export async function resolveAccountRef(
         ? `account "${v}" does not exist (give its name or its code)`
         : res.message,
   };
+}
+
+/**
+ * Accounts kept in a foreign currency (core's `Account.currency`, set and
+ * not the company currency), by account name. Their journal lines need a
+ * foreign amount, or `fxAdjustment` for a company-currency-only line.
+ */
+export async function loadForeignAccounts(
+  fyo: Fyo
+): Promise<Map<string, string>> {
+  const base = companyCurrency(fyo);
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'currency'],
+  })) as { name: string; currency: string | null }[];
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (r.currency && r.currency !== base) out.set(r.name, r.currency);
+  }
+  return out;
 }

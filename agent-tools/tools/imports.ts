@@ -20,6 +20,7 @@ import { JOURNAL_ENTRY, companyCurrency } from '../helpers';
 import {
   AccountIndex,
   loadAccountIndex,
+  loadForeignAccounts,
   resolveAccountCode,
 } from '../imports/accounts';
 import { NkcVoucher, parseNkc } from '../imports/nkc';
@@ -38,6 +39,23 @@ export function companyDecimals(fyo: Fyo): number {
 
 const money = (fyo: Fyo, u: Units) => fyo.pesa(formatUnits(u < ZERO ? -u : u));
 
+/**
+ * One line of a draft journal entry. `amount` is the company-currency amount,
+ * debit positive (0 when core computes it from `foreign` × `exchangeRate`).
+ * On a foreign-currency account give `foreign` (positive, in the account's
+ * currency) with `exchangeRate` or a non-zero `amount`, or set `fxAdjustment`
+ * for a company-currency-only line.
+ */
+export interface DraftLine {
+  account: string;
+  amount: Units;
+  foreign?: Units;
+  /** Which side the foreign amount is on when `amount` is 0. */
+  foreignSide?: 'debit' | 'credit';
+  exchangeRate?: string;
+  fxAdjustment?: boolean;
+}
+
 export async function createDraftJournalEntry(
   fyo: Fyo,
   args: {
@@ -46,7 +64,7 @@ export async function createDraftJournalEntry(
     referenceNumber: string | null;
     referenceDate: string | null;
     userRemark: string | null;
-    lines: { account: string; amount: Units }[];
+    lines: DraftLine[];
   }
 ): Promise<string> {
   const zero = fyo.pesa(0);
@@ -56,11 +74,25 @@ export async function createDraftJournalEntry(
     referenceNumber: args.referenceNumber,
     referenceDate: args.referenceDate ? dateFromISO(args.referenceDate) : null,
     userRemark: args.userRemark,
-    accounts: args.lines.map((l) => ({
-      account: l.account,
-      debit: l.amount > ZERO ? money(fyo, l.amount) : zero,
-      credit: l.amount < ZERO ? money(fyo, l.amount) : zero,
-    })),
+    accounts: args.lines.map((l) => {
+      const debitSide =
+        l.amount > ZERO || (l.amount === ZERO && l.foreignSide === 'debit');
+      const foreign =
+        l.foreign !== undefined ? Number(formatUnits(l.foreign)) : 0;
+      return {
+        account: l.account,
+        debit: l.amount > ZERO ? money(fyo, l.amount) : zero,
+        credit: l.amount < ZERO ? money(fyo, l.amount) : zero,
+        ...(l.foreign !== undefined
+          ? {
+              foreignDebit: debitSide ? foreign : 0,
+              foreignCredit: debitSide ? 0 : foreign,
+            }
+          : {}),
+        ...(l.exchangeRate ? { exchangeRate: Number(l.exchangeRate) } : {}),
+        ...(l.fxAdjustment ? { fxAdjustment: true } : {}),
+      };
+    }),
   });
   await doc.sync();
   return doc.name as string;
@@ -86,6 +118,12 @@ const journalInput = s.object({
   ),
   fromDate: s.optional(s.date('Only vouchers dated on or after this date.')),
   toDate: s.optional(s.date('Only vouchers dated on or before this date.')),
+  foreignAccountLines: s.optional(
+    s.enum(
+      ['refuse', 'fxAdjustment'] as const,
+      'A row on a foreign-currency account (1122-xx in USD, …): NKC has no foreign amounts. "refuse" (default) refuses its voucher (reason foreign-account); "fxAdjustment" posts the row as a company-currency-only line, which leaves the account\'s foreign balance and book rate untouched. Only for a replay or test company, never for real books: book those vouchers with create_draft_journal_entry and the foreign amount from the bank advice.'
+    )
+  ),
   dryRun: s.optional(
     s.boolean('Parse and check everything, create nothing (default false).')
   ),
@@ -106,7 +144,7 @@ export const importJournalTool: WriteTool = {
   name: 'import_journal',
   kind: 'write',
   description:
-    'Import a general journal kept elsewhere (layout "nkc": the Vietnamese Nhật ký chung, where every line appears twice, once from each side) as DRAFT journal entries, one per voucher (consecutive rows with the same voucher date, number, document date, party code and description), one line per row on its own account. Amounts are rounded to the company currency (whole đồng for VND) half away from zero; if a voucher then no longer balances, the difference goes on its line with the largest rounding remainder; every changed line is listed in `rounding`. Vouchers are refused and listed, never guessed, when a row has no valid account (e.g. "Đã ĐK"), an account that does not exist or is a group, or no mirror row. Idempotent per voucher: importing the same journal again creates nothing (existing). Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.',
+    'Import a general journal kept elsewhere (layout "nkc": the Vietnamese Nhật ký chung, where every line appears twice, once from each side) as DRAFT journal entries, one per voucher (consecutive rows with the same voucher date, number, document date, party code and description), one line per row on its own account. Amounts are rounded to the company currency (whole đồng for VND) half away from zero; if a voucher then no longer balances, the difference goes on its line with the largest rounding remainder; every changed line is listed in `rounding`. Vouchers are refused and listed, never guessed, when a row has no valid account (e.g. "Đã ĐK"), an account that does not exist or is a group, or no mirror row; and when a row is on a foreign-currency account, since NKC has no foreign amount (with foreignAccountLines "fxAdjustment" such rows post company-currency-only, leaving the foreign balance untouched: for a replay company only). Idempotent per voucher: importing the same journal again creates nothing (existing). Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.',
   input: journalInput,
   async run(ctx, input: InferShape<typeof journalInput.shape>, call) {
     const { fyo } = ctx;
@@ -114,6 +152,9 @@ export const importJournalTool: WriteTool = {
     const parsed = parseNkc(grid);
     const decimals = companyDecimals(fyo);
     const index = await loadAccountIndex(fyo);
+    const foreignAccounts = await loadForeignAccounts(fyo);
+    const fxAdjustment = input.foreignAccountLines === 'fxAdjustment';
+    const fxLines = new Map<string, { currency: string; lines: number }>();
 
     const inRange = (v: NkcVoucher) =>
       (!input.fromDate || v.voucherDate >= input.fromDate) &&
@@ -178,12 +219,33 @@ export const importJournalTool: WriteTool = {
         continue;
       }
 
+      const onForeign = accounts.names.filter((n) => foreignAccounts.has(n));
+      if (onForeign.length && !fxAdjustment) {
+        refuse(
+          'foreign-account',
+          `${[...new Set(onForeign)]
+            .map((n) => `${n} is in ${foreignAccounts.get(n)!}`)
+            .join('; ')}: the journal has no ${[
+            ...new Set(onForeign.map((n) => foreignAccounts.get(n)!)),
+          ].join(
+            '/'
+          )} amount for it. Book it with create_draft_journal_entry and the foreign amount (or, for a replay company only, foreignAccountLines "fxAdjustment")`
+        );
+        continue;
+      }
+
       const { amounts, changes } = roundBalanced(
         v.rows.map((r) => r.amount),
         decimals
       );
-      const lines = v.rows
-        .map((r, i) => ({ account: accounts.names[i], amount: amounts[i] }))
+      const lines: DraftLine[] = v.rows
+        .map((r, i) => ({
+          account: accounts.names[i],
+          amount: amounts[i],
+          ...(foreignAccounts.has(accounts.names[i])
+            ? { fxAdjustment: true }
+            : {}),
+        }))
         .filter((l) => l.amount !== ZERO);
       if (!lines.length) {
         // Not refused: there is nothing to post at the currency's precision.
@@ -196,6 +258,15 @@ export const importJournalTool: WriteTool = {
         continue;
       }
       if (v.partyCode) partyCodes.add(v.partyCode);
+      for (const l of lines) {
+        if (!l.fxAdjustment) continue;
+        const f = fxLines.get(l.account) ?? {
+          currency: foreignAccounts.get(l.account)!,
+          lines: 0,
+        };
+        f.lines++;
+        fxLines.set(l.account, f);
+      }
 
       const record = await findImportRecord(fyo, 'nkc', v.sourceKey);
       let name: string | null = null;
@@ -279,6 +350,20 @@ export const importJournalTool: WriteTool = {
         roundedToZero,
         roundedLines: rounding.reduce((n, r) => n + r.changes.length, 0),
         unknownPartyCodes,
+        fxAdjustmentLines: [...fxLines.values()].reduce(
+          (n, f) => n + f.lines,
+          0
+        ),
+        fxAdjustmentAccounts: [...fxLines.entries()].map(([account, f]) => ({
+          account,
+          ...f,
+        })),
+        ...(fxLines.size
+          ? {
+              fxAdjustmentNote:
+                "Rows on foreign-currency accounts were posted as fxAdjustment lines (company currency only): those accounts' foreign balances are untouched by this import. Acceptable for a replay company only.",
+            }
+          : {}),
         documents,
         drafts: drafts.map((name) => ({ schemaName: JOURNAL_ENTRY, name })),
       },
