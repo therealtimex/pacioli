@@ -12,6 +12,12 @@ export class TaxSummary extends Doc {
   from_account?: string;
   rate?: number;
   amount?: Money;
+  statedAmount?: Money;
+  // Pacioli (Spike 04 r2 addendum): the foreign basis of a stated VAT. Not
+  // `currency`/`exchangeRate`: those getters are the invoice's own.
+  foreignNet?: number;
+  foreignCurrency?: string;
+  foreignExchangeRate?: number;
   parentdoc?: Invoice;
 
   get exchangeRate() {

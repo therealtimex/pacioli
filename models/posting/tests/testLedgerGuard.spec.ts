@@ -5,7 +5,11 @@
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { AccountingLedgerEntry } from 'models/baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
-import { postingPermit, runLedgerMigration } from 'models/posting/ledgerGuard';
+import {
+  postingPermit,
+  runLedgerMigration,
+  withPermit,
+} from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import test, { Test } from 'tape';
 import { getTestFyo } from 'tests/helpers';
@@ -268,6 +272,108 @@ test('allowed: cancelling, then deleting a cancelled document (audited)', async 
       'LedgerMigration',
     ],
     'through the audited route'
+  );
+});
+
+test('r2 decision 6: a migration permit works only through its writer', async (t) => {
+  const before = await rowCount();
+  let audited = 0;
+  const run = await runLedgerMigration(
+    fyo,
+    { name: 'probe-direct-permit', reason: 'test', by: 'test' },
+    async (writer) => {
+      await refused(
+        t,
+        () =>
+          fyo.db.insert(
+            ALE,
+            withPermit({ ...oneSided(), name: 'FORGED-2' }, writer.permit)
+          ),
+        "fyo.db.insert with the writer's permit, not through the writer"
+      );
+      await refused(
+        t,
+        () => fyo.db.delete(ALE, 'FORGED-2', writer.permit),
+        "fyo.db.delete with the writer's permit"
+      );
+      audited = (
+        await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+          fields: ['name'],
+          filters: { source: 'probe-direct-permit' },
+        })
+      ).length;
+    }
+  );
+  t.equal(await rowCount(), before, 'nothing written');
+  t.equal(run.writes, 0, 'the run counts no writes');
+  t.equal(audited, 1, 'only the run itself is recorded');
+});
+
+test('r2 decision 6: audit records are insert-only', async (t) => {
+  const [record] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name', 'note'],
+    limit: 1,
+  })) as { name: string; note: string }[];
+  t.ok(record, `an audit record exists (${record?.name})`);
+  const immutable = async (run: () => Promise<unknown>, msg: string) => {
+    try {
+      await run();
+      t.fail(`${msg}: allowed`);
+    } catch (error) {
+      t.equal(
+        (error as { code?: string }).code,
+        'AUDIT_RECORD_IMMUTABLE',
+        `${msg}: AUDIT_RECORD_IMMUTABLE`
+      );
+    }
+  };
+
+  await immutable(
+    () =>
+      fyo.db.update(ModelNameEnum.AuditRecord, {
+        name: record.name,
+        note: 'changed',
+      }),
+    'fyo.db.update'
+  );
+  await immutable(
+    () => fyo.db.delete(ModelNameEnum.AuditRecord, record.name),
+    'fyo.db.delete'
+  );
+  await immutable(
+    () => fyo.db.deleteAll(ModelNameEnum.AuditRecord, { name: record.name }),
+    'fyo.db.deleteAll'
+  );
+  await immutable(
+    () =>
+      fyo.db.rename(ModelNameEnum.AuditRecord, record.name, `${record.name}x`),
+    'fyo.db.rename'
+  );
+  const doc = await fyo.doc.getDoc(ModelNameEnum.AuditRecord, record.name);
+  await immutable(async () => {
+    await doc.set('note', 'changed');
+    await doc.sync();
+  }, 'a doc edit');
+  await immutable(() => doc.delete(), 'a doc delete');
+  fyo.doc.removeFromCache(ModelNameEnum.AuditRecord, record.name);
+  const [after] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['note'],
+    filters: { name: record.name },
+  })) as { note: string }[];
+  t.equal(after?.note, record.note, 'the record is unchanged');
+
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.AuditRecord, {
+      name: 'probe-insert#0',
+      run: 'probe-insert',
+      source: 'test',
+      kind: 'LedgerMigration',
+      note: 'inserting is allowed',
+    })
+    .sync();
+  t.ok(
+    await fyo.db.exists(ModelNameEnum.AuditRecord, 'probe-insert#0'),
+    'inserting is allowed'
   );
 });
 

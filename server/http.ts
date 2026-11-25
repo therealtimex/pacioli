@@ -21,6 +21,7 @@
  *   and docs are multi-step async; serialising keeps a submit from
  *   interleaving with another write or a report read.
  */
+import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
@@ -267,6 +268,15 @@ function sendError(res: http.ServerResponse, error: unknown) {
   if (error instanceof HttpError) {
     sendJson(res, error.status, {
       error: { code: error.code, message: error.message },
+    });
+    return;
+  }
+
+  // Pacioli (Spike 04 r2): raw SQL text is logged, never returned.
+  if (isRawDatabaseError(error)) {
+    console.error('[pacioli] database error', error);
+    sendJson(res, 500, {
+      error: { code: 'internal_error', message: DATABASE_ERROR_MESSAGE },
     });
     return;
   }

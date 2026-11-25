@@ -13,6 +13,12 @@
       "groupBy": "rootType"
     },
     {
+      "fieldname": "party",
+      "label": "Party",
+      "fieldtype": "Link",
+      "target": "Party"
+    },
+    {
       "fieldname": "debit",
       "label": "Debit",
       "fieldtype": "Currency"
@@ -58,6 +64,6 @@
       "readOnly": true
     }
   ],
-  "tableFields": ["account", "debit", "credit"],
+  "tableFields": ["account", "party", "debit", "credit"],
   "keywordFields": ["account"]
 }

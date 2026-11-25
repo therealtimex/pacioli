@@ -60,6 +60,19 @@ export interface VatListRow {
   rate: string;
   net: string;
   vat: string;
+  /**
+   * Spike 04 r2 addendum: when the stated VAT at this rate has a foreign
+   * basis, that basis as printed on the invoice. Absent otherwise.
+   */
+  foreignBasis?: VatForeignBasis;
+}
+
+export interface VatForeignBasis {
+  currency: string;
+  /** The net at this rate in `currency`. */
+  foreignNet: string;
+  /** Company currency per unit of `currency`. */
+  exchangeRate: string;
 }
 
 export interface VatListTotal {
@@ -100,6 +113,7 @@ interface Part {
   rate: string;
   base: Money;
   tax: Money;
+  foreignBasis?: VatForeignBasis;
 }
 
 export async function getVatInvoiceList(
@@ -241,6 +255,7 @@ export async function getVatInvoiceList(
         rate: part.rate,
         net: out(part.base),
         vat: out(part.tax),
+        ...(part.foreignBasis ? { foreignBasis: part.foreignBasis } : {}),
       });
       const t = totals.get(part.rate) ?? {
         invoices: 0,
@@ -337,6 +352,51 @@ async function categoryParts(
     parts.set(category, part);
   }
 
+  // Spike 04 r2: a Vietnam invoice has one tax row per rate (the stated VAT
+  // where given). When every row's rate is one category's, the rows are the
+  // VAT per category, exactly as posted.
+  const rows = ((invoice.taxes ?? []) as Doc[]).filter(
+    (row) => !(row.amount as Money).isZero()
+  );
+  const byRate = new Map<number, Money>();
+  for (const row of rows) {
+    const r = Number(row.rate ?? 0);
+    byRate.set(
+      r,
+      (byRate.get(r) ?? zeroOf(fyo)).add((row.amount as Money).mul(rate))
+    );
+  }
+
+  const numeric = [...parts.values()].filter(
+    (p) => !Number.isNaN(Number(p.rate)) && Number(p.rate) > 0
+  );
+  const covered = [...byRate.keys()].every(
+    (r) => numeric.filter((p) => Number(p.rate) === r).length === 1
+  );
+  if (rows.length && covered) {
+    for (const part of parts.values()) {
+      const r = Number(part.rate);
+      if (!Number.isNaN(r) && r > 0) {
+        part.tax = byRate.get(r) ?? zeroOf(fyo);
+      }
+    }
+  }
+
+  // Spike 04 r2 addendum: a stated VAT's foreign basis, on its category.
+  for (const row of rows) {
+    const currency = row.foreignCurrency as string | undefined;
+    const part = numeric.find((p) => Number(p.rate) === Number(row.rate));
+    if (!currency || !part) {
+      continue;
+    }
+
+    part.foreignBasis = {
+      currency,
+      foreignNet: String(row.foreignNet),
+      exchangeRate: String(row.foreignExchangeRate),
+    };
+  }
+
   return [...parts.values()];
 }
 
@@ -359,7 +419,7 @@ function allocate(
   }
 
   const rounded = parts.map((p) => ({
-    rate: p.rate,
+    ...p,
     base: round(p.base),
     tax: round(p.tax),
   }));

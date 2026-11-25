@@ -493,6 +493,36 @@ test('taking the whole balance after revaluation leaves exactly 0', async (t) =>
   t.deepEqual(await balance(USD), ['0.00', '0'], 'USD 0 and VND exactly 0');
 });
 
+test("r2 decision 5: a foreign line dated before the account's latest row is refused", async (t) => {
+  // USD's latest row is 2027-01-10 (the full take above).
+  await code(
+    t,
+    () =>
+      entry('2026-12-20', [
+        { account: USD, foreignDebit: 10, exchangeRate: 25500 },
+        { account: SALES, credit: fyo.pesa(255000) },
+      ]),
+    'FOREIGN_LINE_BACKDATED',
+    'a USD receipt dated 2026-12-20'
+  );
+  const sameDay = await entry('2027-01-10', [
+    { account: USD, foreignDebit: 10, exchangeRate: 25500 },
+    { account: SALES, credit: fyo.pesa(255000) },
+  ]);
+  t.ok(sameDay.submitted, 'the same day as the latest row is allowed');
+  const adjustment = await entry('2026-12-31', [
+    { account: USD, debit: fyo.pesa(1000), fxAdjustment: true },
+    { account: REVAL, credit: fyo.pesa(1000) },
+  ]);
+  t.ok(
+    adjustment.submitted,
+    'a VND-only adjustment (revaluation) dated before is allowed'
+  );
+  await adjustment.cancel();
+  t.ok(adjustment.cancelled, 'and cancelling an earlier entry is allowed');
+  await sameDay.cancel();
+});
+
 test('a VND-only entry hashes as before (no foreign fields in its content)', async (t) => {
   const je = await entry(
     '2027-01-15',

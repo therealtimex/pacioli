@@ -5,6 +5,7 @@
  * `message` and, where it applies, `details.field` (or `details.issues[]`)
  * naming the offending input path, e.g. `items[2].rate`.
  */
+import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import {
   BaseError,
   ConflictError,
@@ -138,7 +139,10 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
  * The core bank model's BankError codes (models/bank) and the agent error
  * they become; the core code stays in details.bankCode.
  */
-export const BANK_CODES: Record<string, { code: AgentToolErrorCode; field: string }> = {
+export const BANK_CODES: Record<
+  string,
+  { code: AgentToolErrorCode; field: string }
+> = {
   BANK_LINE_NOT_FOUND: { code: 'NOT_FOUND', field: 'line' },
   BANK_ACCOUNT_NOT_FOUND: { code: 'VALIDATION_ERROR', field: 'account' },
   BANK_ACCOUNT_INVALID: { code: 'VALIDATION_ERROR', field: 'account' },
@@ -155,7 +159,10 @@ export const BANK_CODES: Record<string, { code: AgentToolErrorCode; field: strin
 };
 
 export function bankToolError(error: BankError, fieldOverride?: string) {
-  const known = BANK_CODES[error.code] ?? { code: 'BUSINESS_RULE_VIOLATION' as const, field: 'line' };
+  const known = BANK_CODES[error.code] ?? {
+    code: 'BUSINESS_RULE_VIOLATION' as const,
+    field: 'line',
+  };
   const field = fieldOverride ?? known.field;
   const message = cleanMessage(error.message);
   return new AgentToolError(known.code, `${field}: ${message}`, {
@@ -175,10 +182,24 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return err;
   }
 
+  // Pacioli (Spike 04 r2): raw SQL text is logged, never returned.
+  if (isRawDatabaseError(err)) {
+    // eslint-disable-next-line no-console
+    console.error('[pacioli] database error', err);
+    return new AgentToolError('EXECUTION_ERROR', DATABASE_ERROR_MESSAGE, {
+      coreError: 'DatabaseError',
+    });
+  }
+
   const message = cleanMessage(
     err instanceof Error ? err.message : String(err)
   );
-  const core = { coreError: (err as Error)?.name ?? typeof err };
+  // A core error's own code (e.g. STATED_VAT_OUT_OF_BOUNDS) goes in details.
+  const coreCode = (err as { code?: unknown })?.code;
+  const core = {
+    coreError: (err as Error)?.name ?? typeof err,
+    ...(typeof coreCode === 'string' ? { coreCode } : {}),
+  };
 
   if (err instanceof PostingRefusedError) {
     // The posting gate refused (models/posting/gate.ts). Approval codes keep

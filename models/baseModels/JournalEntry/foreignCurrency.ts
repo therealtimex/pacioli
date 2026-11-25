@@ -36,6 +36,7 @@
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
+import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -348,9 +349,9 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
     const currency = await foreignCurrencyOf(fyo, line.account);
     const hasForeign =
       num(line.foreignDebit) !== 0 || num(line.foreignCredit) !== 0;
-    const label = `${entry.name ?? 'Journal entry'} row ${String(
-      line.idx ?? ''
-    )} (${String(line.account)})`;
+    const label = `${entry.name ?? 'Journal entry'} row ${
+      typeof line.idx === 'number' ? line.idx + 1 : '?'
+    } (${String(line.account)})`;
     if (!currency) {
       if (hasForeign || num(line.exchangeRate) !== 0) {
         throw new ForeignCurrencyError(
@@ -395,6 +396,58 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
         `${label}: give exchangeRate, or the ${companyCurrency(
           fyo
         )} amount with the foreign amount.`
+      );
+    }
+  }
+}
+
+/**
+ * Pacioli (Spike 04 r2, lead decision 5): a line with a foreign amount dated
+ * before the account's latest live ledger row is refused
+ * (`FOREIGN_LINE_BACKDATED`): the book rate of the later rows would no
+ * longer hold. Same-day lines are allowed. VND-only `fxAdjustment` lines
+ * (the year-end revaluation, often posted after the new year's first
+ * entries) are not checked. Imports go in date order per account.
+ */
+export async function assertForeignLinesInDateOrder(
+  entry: ForeignCurrencyEntry
+) {
+  const fyo = entry.fyo;
+  const date = toCalendarDate(entry.date as Date | string) ?? '';
+  const checked = new Set<string>();
+  for (const line of (entry.accounts ?? []) as Line[]) {
+    if (line.isExchangeDifference || line.fxAdjustment || !line.account) {
+      continue;
+    }
+
+    const account = line.account;
+    if (checked.has(account) || !(await foreignCurrencyOf(fyo, account))) {
+      continue;
+    }
+
+    checked.add(account);
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['date', 'referenceType', 'referenceName'],
+      filters: { account, reverted: false },
+    })) as { date: string; referenceType: string; referenceName: string }[];
+    const latest = rows
+      .filter(
+        (r) =>
+          !(
+            r.referenceType === entry.schemaName &&
+            r.referenceName === entry.name
+          )
+      )
+      .map((r) => String(r.date).slice(0, 10))
+      .sort()
+      .pop();
+    if (latest && date < latest) {
+      throw new ForeignCurrencyError(
+        'FOREIGN_LINE_BACKDATED',
+        `${entry.name ?? 'Journal entry'}: ${account} has entries up to ` +
+          `${latest}; a ${String(line.currency ?? 'foreign')} line dated ` +
+          `${date} would change the book rate they were posted at. Post ` +
+          `foreign-currency entries in date order per account.`
       );
     }
   }
@@ -457,11 +510,157 @@ export interface RevaluationResult {
  * revaluation account (4131), then the net of those moved from 4131 to the
  * exchange gain (515) or loss (635) account. The draft goes through approval
  * like any journal entry.
+ *
+ * Spike 04 r2 item 10: the draft records what it was built from
+ * (`revaluationBasis`); at submit it is rebuilt from that and refused
+ * (`REVALUATION_STALE`) if its lines no longer match, e.g. after another
+ * revaluation or a receipt on the account (assertRevaluationCurrent).
  */
 export async function revalueForeignCurrencyAccounts(
   fyo: Fyo,
   input: RevaluationInput
 ): Promise<RevaluationResult> {
+  const { date, lines, rows, net } = await buildRevaluation(fyo, input);
+  const base = companyCurrency(fyo);
+  if (!rows.length) {
+    return {
+      journalEntry: null,
+      lines,
+      net: net.round(currencyDecimals(base)),
+    };
+  }
+
+  const basis = revaluationBasisOf(date, input);
+  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Exchange Rate Revaluation',
+    date: parseCalendarDate(date),
+    userRemark: `Revaluation of foreign-currency balances at ${date}: ${Object.entries(
+      basis.rates
+    )
+      .map(([c, r]) => `${c} ${r}`)
+      .join(', ')}`,
+    revaluationBasis: JSON.stringify(basis),
+    accounts: rows,
+  } as DocValueMap);
+  await entry.sync();
+  return {
+    journalEntry: entry.name!,
+    lines,
+    net: net.round(currencyDecimals(base)),
+  };
+}
+
+/** What a revaluation draft was built from, as stored on it. */
+export interface RevaluationBasis {
+  date: string;
+  rates: Record<string, string>;
+  accounts?: string[];
+}
+
+function revaluationBasisOf(
+  date: string,
+  input: RevaluationInput
+): RevaluationBasis {
+  const rates = Object.fromEntries(
+    Object.entries(input.rates)
+      .map(([c, r]) => [c, String(r)] as [string, string])
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  );
+  return {
+    date,
+    rates,
+    ...(input.accounts?.length
+      ? { accounts: input.accounts.map((a) => a.trim()) }
+      : {}),
+  };
+}
+
+/** A journal line as compared: account, signed amount, fxAdjustment. */
+function lineKey(
+  fyo: Fyo,
+  row: Record<string, unknown>,
+  decimals: number
+): string | null {
+  const money = (v: unknown) => (isPesa(v) ? v : pesa(fyo, v));
+  const amount = money(row.debit).sub(money(row.credit));
+  if (amount.isZero()) {
+    return null;
+  }
+
+  return `${String(row.account)} ${amount.round(decimals)}${
+    row.fxAdjustment ? ' fx' : ''
+  }`;
+}
+
+/**
+ * Spike 04 r2 item 10: a revaluation draft (one with `revaluationBasis`) is
+ * rebuilt from its basis at submit. If its date or lines differ from the
+ * rebuilt ones, it is refused with `REVALUATION_STALE` and stays a draft;
+ * nothing is adjusted. Draft the revaluation again.
+ */
+export async function assertRevaluationCurrent(entry: Doc): Promise<void> {
+  const raw = entry.revaluationBasis as string | undefined | null;
+  if (!raw) {
+    return;
+  }
+
+  const fyo = entry.fyo;
+  const label = entry.name ?? 'Revaluation entry';
+  let basis: RevaluationBasis;
+  try {
+    basis = JSON.parse(raw) as RevaluationBasis;
+  } catch {
+    throw new ForeignCurrencyError(
+      'REVALUATION_STALE',
+      `${label}: its revaluation basis cannot be read. Draft it again.`
+    );
+  }
+
+  const stale = (why: string) =>
+    new ForeignCurrencyError(
+      'REVALUATION_STALE',
+      `${label}: the revaluation at ${basis.date} no longer matches the ` +
+        `books (${why}). It was not posted and stays a draft; draft the ` +
+        `revaluation again (revalueForeignCurrencyAccounts).`
+    );
+
+  if (toCalendarDate(entry.date as Date) !== basis.date) {
+    throw stale(`its date is ${String(toCalendarDate(entry.date as Date))}`);
+  }
+
+  let rebuilt: Awaited<ReturnType<typeof buildRevaluation>>;
+  try {
+    rebuilt = await buildRevaluation(fyo, basis);
+  } catch (error) {
+    throw stale(String((error as Error).message));
+  }
+
+  const decimals = currencyDecimals(companyCurrency(fyo));
+  const keys = (rows: Record<string, unknown>[]) =>
+    rows
+      .map((r) => lineKey(fyo, r, decimals))
+      .filter((k): k is string => k !== null)
+      .sort();
+  const draft = keys(
+    (entry.accounts ?? []) as Doc[] as unknown as Record<string, unknown>[]
+  );
+  const now = keys(rebuilt.rows as Record<string, unknown>[]);
+  if (draft.join('\n') !== now.join('\n')) {
+    const fmt = (k: string[]) => (k.length ? k.join('; ') : 'no lines');
+    throw stale(`draft: ${fmt(draft)}; now: ${fmt(now)}`);
+  }
+}
+
+/** The revaluation's lines and journal rows, computed; nothing is written. */
+async function buildRevaluation(
+  fyo: Fyo,
+  input: RevaluationInput
+): Promise<{
+  date: string;
+  lines: RevaluationLine[];
+  rows: DocValueMap[];
+  net: Money;
+}> {
   const date = toCalendarDate(input.date);
   if (!date) {
     throw new ForeignCurrencyError(
@@ -569,11 +768,7 @@ export async function revalueForeignCurrencyAccounts(
   }
 
   if (!rows.length) {
-    return {
-      journalEntry: null,
-      lines,
-      net: net.round(currencyDecimals(base)),
-    };
+    return { date, lines, rows, net };
   }
 
   // Close this revaluation's 4131 into 515 / 635.
@@ -607,20 +802,5 @@ export async function revalueForeignCurrencyAccounts(
     );
   }
 
-  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
-    entryType: 'Exchange Rate Revaluation',
-    date: parseCalendarDate(date),
-    userRemark: `Revaluation of foreign-currency balances at ${date}: ${Object.entries(
-      input.rates
-    )
-      .map(([c, r]) => `${c} ${String(r)}`)
-      .join(', ')}`,
-    accounts: rows,
-  } as DocValueMap);
-  await entry.sync();
-  return {
-    journalEntry: entry.name!,
-    lines,
-    net: net.round(currencyDecimals(base)),
-  };
+  return { date, lines, rows, net };
 }
