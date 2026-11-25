@@ -78,16 +78,16 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     'the converted row is printed with what the list states'
   );
   t.ok(
-    /^\[15\] .* PASS .* 2 foreign-currency accounts checked, exchange accounts: 515-08 \/ 635-08$/m.test(
+    /^\[15\] .* PASS .* 2 foreign-currency accounts: opening faithful to the FX file, its VND checked against CĐSPS; exchange accounts: 515-08 \/ 635-08$/m.test(
       out
     ),
-    'invariant 15: the foreign-currency accounts checked, 515-08 / 635-08 set'
+    'invariant 15: the opening faithful to the FX file, its VND checked against CĐSPS; 515-08 / 635-08 set'
   );
   t.ok(
-    /^\s+1122-01 USD: foreign 618\.47 \(file 618\.47\), VND 15707964 \(file 15707963\.55\)$/m.test(
+    /^\s+1122-01 USD: opening 618\.47 USD, FX file 618\.47 \(fidelity to the file\); opening VND 15707964 from CĐSPS, FX file 15707963\.55 \(independent check\)$/m.test(
       out
     ) &&
-      /^\s+1122-02 EUR: foreign 300 \(file 300\), VND 8100000 \(file 8100000\)$/m.test(
+      /^\s+1122-02 EUR: opening 300 EUR, FX file 300 \(fidelity to the file\); opening VND 8100000 from CĐSPS, FX file 8100000 \(independent check\)$/m.test(
         out
       ),
     'each foreign balance after the opening equals the file'
@@ -118,16 +118,16 @@ test('rta:check: the FX file is checked against CĐSPS', (t) => {
     t.equal(a.status, 1, 'exit code 1');
     t.ok(
       /^\[15\] .* FAIL /m.test(a.out) &&
-        /^\s+1122-02 EUR: foreign 300 \(file 300\), VND 8100000 \(file 8100001\): differs$/m.test(
+        /^\s+1122-02 EUR: .*FX file 8100001 \(independent check\): the FX file's VND differs from CĐSPS$/m.test(
           a.out
         ),
-      'a VND balance that differs from the file'
+      "the FX file's VND differs from CĐSPS: the independent check fails"
     );
     // 1122-02 is then not a foreign-currency account in the chart: its
     // opening is plain VND, and the file no longer names it.
     const b = check(missing, '--only', '15');
     t.equal(b.status, 0, 'only the accounts the file names are foreign');
-    t.ok(/1 foreign-currency accounts checked/.test(b.out));
+    t.ok(/1 foreign-currency accounts: opening faithful/.test(b.out));
   } finally {
     fs.rmSync(wrong, { recursive: true, force: true });
     fs.rmSync(missing, { recursive: true, force: true });
