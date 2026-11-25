@@ -1,0 +1,478 @@
+/**
+ * import_purchase_invoices and import_sales_invoices (Spike 04 / WP2.5) on
+ * synthetic VAT invoice lists and e-invoice XML, then approval to the
+ * ledger. All data is made up (shared rule 9).
+ */
+import fs from 'fs';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { parseCsv } from 'models/bank/csv';
+import path from 'path';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import {
+  parseEInvoiceXml,
+  parseVatList,
+  vatCategory,
+} from '../imports/vatInvoices';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { setupVnTestFyo } from './vnFixture';
+
+const APPROVER_TOKEN = 'test-approver-token-vat-0123456789ab';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+
+test('setup: approver token for this file', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+const FIX = path.join(__dirname, 'fixtures');
+const LIST = fs.readFileSync(
+  path.join(FIX, 'vat-purchase-list-synthetic.csv'),
+  'utf8'
+);
+const PORTAL = fs.readFileSync(
+  path.join(FIX, 'vat-purchase-portal-synthetic.csv'),
+  'utf8'
+);
+const XML_DIR = path.join(FIX, 'einvoice');
+const FILES = fs
+  .readdirSync(XML_DIR)
+  .sort()
+  .map((name) => ({
+    name,
+    content: fs.readFileSync(path.join(XML_DIR, name), 'utf8'),
+  }));
+
+const who = { agentId: 'import-agent', reason: 'VAT invoice import test' };
+let seq = 0;
+const k = (label: string) => `vat-import-${label}-${++seq}`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function run(tool: string, input: Record<string, unknown>): Promise<any> {
+  return (await invokeAgentTool(fyo, tool, input)).result;
+}
+
+const purchase = (extra: Record<string, unknown> = {}) => ({
+  idempotencyKey: k('pi'),
+  ...who,
+  layout: 'vat-list',
+  content: LIST,
+  account: '64227',
+  accounts: [{ taxId: '9900000102', account: '242-05' }],
+  ...extra,
+});
+const sales = (extra: Record<string, unknown> = {}) => ({
+  idempotencyKey: k('si'),
+  ...who,
+  layout: 'einvoice-xml',
+  files: FILES,
+  series: ['1C26TXX'],
+  account: '5113-05',
+  sellerTaxId: '9900000999',
+  ...extra,
+});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const reasons = (out: any) =>
+  out.refused.map((r: { number: string; reason: string }) => [
+    r.number,
+    r.reason,
+  ]);
+
+test('parse: VAT list, portal export, e-invoice XML', (t) => {
+  t.deepEqual(
+    [
+      '0.1',
+      '10%',
+      '0.08',
+      '5',
+      '0',
+      'KCT',
+      'kkknt',
+      '',
+      '0.07',
+      'KHAC:3.5%',
+    ].map(vatCategory),
+    ['10', '10', '8', '5', '0', 'KCT', 'KKKNT', null, 'invalid', 'invalid'],
+    'rate cells'
+  );
+
+  const list = parseVatList(parseCsv(LIST));
+  t.deepEqual(list.badRows, []);
+  t.equal(
+    list.invoices.length,
+    9,
+    'ten rows, nine invoices (one has two rates)'
+  );
+  const two = list.invoices.find((i) => i.number === '77')!;
+  t.deepEqual(
+    [two.series, two.rows, two.lines.map((l) => l.category)],
+    ['1C26BBB', [11, 12], ['8', '10']],
+    'form and series joined; one line per rate'
+  );
+  t.equal(list.invoices[0].number, '1234', 'leading zeros dropped');
+  t.deepEqual(
+    list.invoices.map((i) => i.kind),
+    [
+      'original',
+      'original',
+      'original',
+      'original',
+      'original',
+      'adjustment',
+      'replaced',
+      'replacement',
+      'original',
+    ],
+    'statuses'
+  );
+
+  const portal = parseVatList(parseCsv(PORTAL));
+  t.equal(portal.invoices.length, 3, 'portal export: one header row');
+  t.ok(!('rate' in portal.columns), 'no rate column');
+  t.equal(portal.invoices[1].date, '2026-09-05', 'DD/MM/YYYY');
+
+  const x1 = parseEInvoiceXml(
+    FILES.find((f) => f.name.endsWith('0000001.xml'))!.content,
+    'f1'
+  );
+  t.deepEqual(
+    [
+      x1.series,
+      x1.number,
+      x1.date,
+      x1.taxId,
+      x1.sellerTaxId,
+      x1.partyName,
+      x1.kind,
+      x1.problems,
+    ],
+    [
+      '1C26TXX',
+      '1',
+      '2026-07-02',
+      '9900000201',
+      '9900000999',
+      'Công ty Khách hàng Mẫu A & Cộng sự',
+      'original',
+      [],
+    ],
+    'XML header, parties'
+  );
+  t.equal(
+    x1.description,
+    'Dịch vụ phân tích dữ liệu; Phí triển khai',
+    'item names'
+  );
+  const x3 = parseEInvoiceXml(
+    FILES.find((f) => f.name.endsWith('0000003.xml'))!.content,
+    'f3'
+  );
+  t.deepEqual(
+    [x3.kind, x3.relatedTo],
+    ['adjustment', '1C26TXX-1'],
+    'adjustment of invoice 1'
+  );
+  t.ok(parseEInvoiceXml('<x/>', 'bad').problems.length > 0, 'not an e-invoice');
+  t.end();
+});
+
+test('import_purchase_invoices: dry run creates nothing', async (t) => {
+  const out = await run('import_purchase_invoices', purchase({ dryRun: true }));
+  t.equal(out.created, 0);
+  t.equal(out.documents.length, 4, 'four would be created');
+  t.equal(out.partiesCreated.length, 3, 'three suppliers would be created');
+  t.equal(await fyo.db.count('PurchaseInvoice'), 0);
+  t.equal(await fyo.db.count('Party'), 0);
+});
+
+test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
+  const out = await run('import_purchase_invoices', purchase());
+  t.equal(out.invoices, 9);
+  t.equal(out.created, 4, 'four drafts');
+  t.deepEqual(
+    reasons(out),
+    [
+      ['88', 'vat-differs'],
+      ['99', 'rate-missing'],
+      ['100', 'foreign-currency'],
+      ['101', 'adjustment'],
+    ],
+    'refused and listed, never adjusted'
+  );
+  t.ok(
+    /says 27182, Pacioli computes 27183/.test(out.refused[0].message),
+    out.refused[0].message
+  );
+  t.deepEqual(
+    out.skipped.map((s: { number: string }) => s.number),
+    ['102'],
+    'the replaced invoice is skipped'
+  );
+  t.deepEqual(
+    out.partiesCreated.map((p: { taxId: string }) => p.taxId),
+    ['9900000101', '9900000102', '9900000107'],
+    'suppliers created from the tax code'
+  );
+  t.deepEqual(
+    out.byRate,
+    [
+      { category: '10', invoices: 3, net: '99447', vat: '9945' },
+      { category: '8', invoices: 1, net: '1234500', vat: '98760' },
+      { category: '5', invoices: 1, net: '173205', vat: '8660' },
+    ],
+    'net and VAT per rate'
+  );
+
+  const name = out.documents.find(
+    (d: { number: string }) => d.number === '77'
+  ).name;
+  const doc = await fyo.doc.getDoc('PurchaseInvoice', name);
+  t.deepEqual(
+    [doc.invoiceSeries, doc.invoiceNumber, doc.party],
+    ['1C26BBB', '77', 'Công ty Mẫu Phần mềm'],
+    'series and number kept'
+  );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const items = doc.items as any[];
+  const a242 = (await getAccountByCode(fyo, '242-05'))!.name;
+  t.deepEqual(
+    items.map((i) => [i.account, i.tax, i.amount.float]),
+    [
+      [a242, 'VAT-8-IN', 1234500],
+      [a242, 'VAT-10-IN', 45670],
+    ],
+    "one line per rate, on the supplier's account"
+  );
+  t.equal(
+    (doc.grandTotal as { float: number }).float,
+    1383497,
+    'total as on the invoice'
+  );
+  t.equal(doc.submitted, false, 'a draft');
+
+  const again = await run('import_purchase_invoices', purchase());
+  t.equal(again.created, 0, 're-import creates nothing');
+  t.equal(again.existing, 4);
+  t.deepEqual(again.conflicts, []);
+  t.deepEqual(again.partiesCreated, [], 'no party created twice');
+  t.equal(await fyo.db.count('PurchaseInvoice'), 4);
+
+  const kct = await run(
+    'import_purchase_invoices',
+    purchase({ blankRate: 'KCT' })
+  );
+  t.equal(
+    kct.created,
+    1,
+    'with blankRate the no-rate invoice is booked as KCT'
+  );
+  t.equal(kct.existing, 4);
+
+  const changed = await run(
+    'import_purchase_invoices',
+    purchase({ content: LIST.replace(',31417,0.1,3142,', ',31418,0.1,3142,') })
+  );
+  t.equal(changed.created, 0);
+  t.deepEqual(
+    changed.conflicts.map((c: { number: string; differences: string[] }) => [
+      c.number,
+      c.differences,
+    ]),
+    [['1234', ['net at VAT-10-IN is 31417, source says 31418']]],
+    'a changed invoice is a conflict, nothing changes'
+  );
+});
+
+test('import_purchase_invoices: the portal export (no rate column)', async (t) => {
+  const out = await run(
+    'import_purchase_invoices',
+    purchase({ content: PORTAL, accounts: undefined })
+  );
+  t.equal(out.created, 2);
+  t.deepEqual(
+    out.ratesInferred.map((r: { number: string; categories: string[] }) => [
+      r.number,
+      r.categories,
+    ]),
+    [
+      ['2001', ['10']],
+      ['17', ['8']],
+    ],
+    'the one rate that gives the printed VAT'
+  );
+  t.deepEqual(
+    reasons(out),
+    [['9', 'rate-missing']],
+    'several rates fit: refused'
+  );
+  t.deepEqual(
+    out.partiesCreated.map((p: { taxId: string }) => p.taxId),
+    ['9900000108'],
+    'a known supplier is reused'
+  );
+});
+
+test('import_sales_invoices: e-invoice XML', async (t) => {
+  const wrong = await run(
+    'import_sales_invoices',
+    sales({ sellerTaxId: '9900000998', dryRun: true })
+  );
+  t.equal(
+    wrong.refused.filter(
+      (r: { reason: string }) => r.reason === 'not-our-invoice'
+    ).length,
+    5,
+    "another seller's invoices are refused"
+  );
+
+  const out = await run('import_sales_invoices', sales());
+  t.equal(out.created, 3);
+  t.deepEqual(reasons(out), [
+    ['3', 'adjustment'],
+    ['4', 'foreign-currency'],
+  ]);
+  t.deepEqual(
+    out.skipped.map((s: { number: string; reason: string }) => [
+      s.number,
+      s.reason,
+    ]),
+    [['5', 'series 1C26TAA not selected']]
+  );
+  t.deepEqual(
+    out.partiesCreated.map((p: { name: string; taxId: string }) => [
+      p.name,
+      p.taxId,
+    ]),
+    [
+      ['Công ty Khách hàng Mẫu A & Cộng sự', '9900000201'],
+      ['Nguyễn Văn Mẫu', ''],
+      ['Công ty Khách hàng Mẫu B', '9900000202'],
+    ],
+    'customers from the buyer; a buyer with no tax code by name'
+  );
+  const six = out.documents.find(
+    (d: { number: string }) => d.number === '6'
+  ).name;
+  const doc = await fyo.doc.getDoc('SalesInvoice', six);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  t.deepEqual(
+    (doc.items as any[]).map((i) => i.tax),
+    ['VAT-10-OUT', 'VAT-8-OUT', 'VAT-KCT-OUT'],
+    'three rates'
+  );
+  t.equal((doc.grandTotal as { float: number }).float, 218427);
+  t.equal(doc.invoiceSeries, '1C26TXX');
+
+  const again = await run('import_sales_invoices', sales());
+  t.deepEqual(
+    [again.created, again.existing],
+    [0, 3],
+    're-import creates nothing'
+  );
+});
+
+test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
+  const drafts = [
+    ...(await fyo.db.getAllRaw('PurchaseInvoice', { fields: ['name'] })).map(
+      (r) => ({
+        schemaName: 'PurchaseInvoice',
+        name: r.name,
+      })
+    ),
+    ...(await fyo.db.getAllRaw('SalesInvoice', { fields: ['name'] })).map(
+      (r) => ({
+        schemaName: 'SalesInvoice',
+        name: r.name,
+      })
+    ),
+  ];
+  t.equal(drafts.length, 10);
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: drafts,
+  });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const posted = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req.batch.id,
+  });
+  t.equal(posted.posted, 10);
+
+  const tb = await run('get_trial_balance', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  t.equal(tb.balanced, true);
+  const row = async (code: string) => {
+    const name = (await getAccountByCode(fyo, code))!.name;
+    return tb.accounts.find((a: { account: string }) => a.account === name);
+  };
+  t.equal(
+    (await row('1331')).closingDebit,
+    '236333.00',
+    'input VAT: the purchase invoices'
+  );
+  t.equal(
+    (await row('33311')).closingCredit,
+    '354752.00',
+    'output VAT: the sales invoices'
+  );
+
+  const after = await run(
+    'import_purchase_invoices',
+    purchase({ blankRate: 'KCT' })
+  );
+  t.deepEqual(
+    [after.created, after.existing, after.drafts.length],
+    [0, 5, 0],
+    're-import after posting'
+  );
+});
+
+test('input errors', async (t) => {
+  try {
+    await invokeAgentTool(
+      fyo,
+      'import_sales_invoices',
+      sales({ files: undefined })
+    );
+    t.fail('expected an error');
+  } catch (e) {
+    t.ok(
+      e instanceof AgentToolError && e.code === 'VALIDATION_ERROR',
+      'einvoice-xml needs files'
+    );
+  }
+  try {
+    await invokeAgentTool(
+      fyo,
+      'import_purchase_invoices',
+      purchase({ content: 'a,b\n1,2\n' })
+    );
+    t.fail('expected an error');
+  } catch (e) {
+    t.ok(
+      e instanceof AgentToolError && /no header row/.test(e.message),
+      'no header row'
+    );
+  }
+});
+
+closeTestFyo(fyo, __filename);

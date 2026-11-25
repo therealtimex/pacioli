@@ -1,0 +1,865 @@
+/**
+ * import_sales_invoices and import_purchase_invoices (Spike 04 / WP2.5):
+ * Vietnamese VAT invoices (imports/vatInvoices.ts) as DRAFT sales and
+ * purchase invoices, one line per VAT rate, with the Vietnam pack's VAT
+ * templates (`VAT-<rate>-OUT` / `-IN`) and the invoice's series, number and
+ * date in `invoiceSeries`, `invoiceNumber` and `invoiceDate`.
+ *
+ * The VAT must come out exactly as printed: Pacioli computes it per tax
+ * account as round(net × rate), so an invoice whose printed VAT differs is
+ * refused and listed, never adjusted. So are adjustment invoices, foreign-
+ * currency invoices (multi-currency invoices are out of scope) and rows
+ * with no rate (unless `blankRate` says which category they are).
+ * Replaced and cancelled invoices are skipped and listed.
+ *
+ * An invoice is identified by party tax code, series and number. Importing
+ * it again creates nothing; one already in the books with the same series,
+ * number and party counts as existing too. If the source now says something
+ * different, the invoice is listed under `conflicts` and nothing changes.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { parseCsv } from 'models/bank/csv';
+import { VatCategory, vatTemplateName } from 'src/regional/vn/vn';
+import {
+  Units,
+  ZERO,
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+} from '../decimal';
+import { fieldError } from '../errors';
+import { PURCHASE_INVOICE, SALES_INVOICE, companyCurrency } from '../helpers';
+import { loadAccountIndex, resolveAccountCode } from '../imports/accounts';
+import { findImportRecord, writeImportRecord } from '../imports/records';
+import {
+  VatInvoice,
+  parseEInvoiceXml,
+  parseVatList,
+} from '../imports/vatInvoices';
+import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { WriteTool } from '../types';
+import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
+
+type Side = 'sales' | 'purchase';
+
+const SIDE = {
+  sales: {
+    schemaName: SALES_INVOICE,
+    source: 'vat-invoice-sales',
+    template: 'OUT' as const,
+    role: 'Customer',
+    partyAccountCode: '131',
+    defaultAccountCode: '5113',
+    item: 'Hàng hóa, dịch vụ bán ra',
+    itemFor: 'Sales',
+  },
+  purchase: {
+    schemaName: PURCHASE_INVOICE,
+    source: 'vat-invoice-purchase',
+    template: 'IN' as const,
+    role: 'Supplier',
+    partyAccountCode: '331',
+    defaultAccountCode: null,
+    item: 'Hàng hóa, dịch vụ mua vào',
+    itemFor: 'Purchases',
+  },
+};
+
+const commonFields = {
+  ...writeFields,
+  delimiter: s.optional(
+    s.string({
+      min: 1,
+      max: 1,
+      description: 'Field delimiter of a vat-list (default ",").',
+    })
+  ),
+  series: s.optional(
+    s.array(s.string({ min: 2, max: 20 }), {
+      max: 50,
+      description:
+        'Only invoices of these series (form and series, e.g. "1C26TXX"); others are skipped.',
+    })
+  ),
+  fromDate: s.optional(s.date('Only invoices dated on or after this date.')),
+  toDate: s.optional(s.date('Only invoices dated on or before this date.')),
+  blankRate: s.optional(
+    s.enum(
+      ['KCT', 'KKKNT', '0'] as const,
+      'The VAT category of rows with no rate and no VAT. Without it such invoices are refused (never guessed).'
+    )
+  ),
+  createParties: s.optional(
+    s.boolean(
+      'Create a missing customer/supplier from the tax code and name on the invoice (default true).'
+    )
+  ),
+  dryRun: s.optional(
+    s.boolean('Check everything, create nothing (default false).')
+  ),
+};
+
+const salesInput = s.object({
+  ...commonFields,
+  layout: s.enum(
+    ['einvoice-xml', 'vat-list'] as const,
+    '"einvoice-xml": e-invoice XML files (meInvoice etc.) in `files`. "vat-list": the sales invoice list (portal export or Bảng kê bán ra) as CSV in `content`.'
+  ),
+  files: s.optional(
+    s.array(
+      s.object({
+        name: s.string({ max: 300, description: 'File name, for the report.' }),
+        content: s.string({
+          max: MAX_IMPORT_CONTENT,
+          description: 'The XML text.',
+        }),
+      }),
+      {
+        min: 1,
+        max: 500,
+        description:
+          'E-invoice XML files, one invoice each (layout einvoice-xml).',
+      }
+    )
+  ),
+  content: s.optional(
+    s.string({
+      max: MAX_IMPORT_CONTENT,
+      description:
+        'The list as CSV text (layout vat-list). Convert an .xlsx sheet with `yarn xlsx:csv`.',
+    })
+  ),
+  sellerTaxId: s.optional(
+    s.string({
+      max: 20,
+      description:
+        "The company's tax code. XML invoices from another seller are refused.",
+    })
+  ),
+  account: s.optional(
+    s.string({
+      max: 40,
+      description: 'Income account code for the lines (default 5113).',
+    })
+  ),
+});
+
+const purchaseInput = s.object({
+  ...commonFields,
+  layout: s.enum(
+    ['vat-list'] as const,
+    '"vat-list": the purchase invoice list from the tax portal, or a Bảng kê mua vào, as CSV.'
+  ),
+  content: s.string({
+    max: MAX_IMPORT_CONTENT,
+    description:
+      'The list as CSV text. Convert an .xlsx sheet with `yarn xlsx:csv`.',
+  }),
+  account: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'Default account code for the lines (expense, 242, 211, …), for suppliers not in `accounts`.',
+    })
+  ),
+  accounts: s.optional(
+    s.array(
+      s.object({
+        taxId: s.string({ max: 20, description: "Supplier's tax code." }),
+        account: s.string({
+          max: 40,
+          description: 'Account code for its invoices.',
+        }),
+      }),
+      { max: 1000, description: 'Account per supplier tax code.' }
+    )
+  ),
+});
+
+interface Refused {
+  source: string;
+  series: string;
+  number: string;
+  date: string | null;
+  taxId: string;
+  reason: string;
+  message: string;
+  net: string;
+  vat: string;
+}
+
+const sum = (xs: Units[]) => xs.reduce((a, b) => a + b, ZERO);
+const where = (inv: VatInvoice) =>
+  inv.file ? inv.file : `rows ${inv.rows!.join(', ')}`;
+
+/** Net and VAT per category; null with a reason when it cannot be booked. */
+function categorize(
+  inv: VatInvoice,
+  blankRate: VatCategory | undefined,
+  decimals: number
+):
+  | {
+      lines: { category: VatCategory; net: Units; vat: Units }[];
+      inferred: VatCategory[];
+    }
+  | { reason: string; message: string } {
+  const by = new Map<VatCategory, { net: Units; vat: Units }>();
+  const inferred: VatCategory[] = [];
+  for (const l of inv.lines) {
+    let category = l.category;
+    if (category === 'invalid') {
+      return {
+        reason: 'rate-invalid',
+        message: `rate "${l.rateText}" has no VAT template (10, 8, 5, 0, KCT, KKKNT)`,
+      };
+    }
+    if (category === null && l.vat !== ZERO) {
+      // No rate (e.g. the portal's own export): the one rate that gives the
+      // printed VAT exactly, or refused.
+      const fits = (['10', '8', '5'] as const).filter(
+        (c) =>
+          roundHalfAwayFromZero(
+            (l.net * BigInt(Number(c) * 100)) / 10000n,
+            decimals
+          ) === l.vat
+      );
+      if (fits.length !== 1) {
+        return {
+          reason: 'rate-missing',
+          message: `a row has no rate, and ${
+            fits.length ? `several rates (${fits.join(', ')})` : 'no rate'
+          } gives its VAT`,
+        };
+      }
+      category = fits[0];
+      inferred.push(category);
+    }
+    if (category === null) {
+      if (!blankRate) {
+        return {
+          reason: 'rate-missing',
+          message:
+            'a row has no rate and no VAT; say which category such rows are with blankRate (KCT, KKKNT or 0)',
+        };
+      }
+      category = blankRate;
+    }
+    const t = by.get(category) ?? { net: ZERO, vat: ZERO };
+    by.set(category, { net: t.net + l.net, vat: t.vat + l.vat });
+  }
+  const lines = [...by.entries()].map(([category, t]) => ({ category, ...t }));
+  for (const l of lines) {
+    if (l.net < ZERO || l.vat < ZERO) {
+      return {
+        reason: 'negative',
+        message:
+          'negative amounts (an adjustment): book it as a credit or debit note',
+      };
+    }
+    if (
+      roundHalfAwayFromZero(l.net, decimals) !== l.net ||
+      roundHalfAwayFromZero(l.vat, decimals) !== l.vat
+    ) {
+      return {
+        reason: 'amount-fraction',
+        message: `amounts beyond the currency's ${decimals} decimals`,
+      };
+    }
+    const rate = Number(l.category);
+    const computed = Number.isNaN(rate)
+      ? ZERO
+      : roundHalfAwayFromZero((l.net * BigInt(rate * 100)) / 10000n, decimals);
+    if (computed !== l.vat) {
+      return {
+        reason: 'vat-differs',
+        message: `VAT ${l.category}%: the invoice says ${formatUnits(
+          l.vat,
+          0
+        )}, Pacioli computes ${formatUnits(
+          computed,
+          0
+        )} (round of ${formatUnits(l.net, 0)} × ${
+          l.category
+        }%); book it by hand`,
+      };
+    }
+  }
+  if (!lines.length) return { reason: 'empty', message: 'no amounts' };
+  return { lines, inferred };
+}
+
+async function ensureItem(
+  fyo: Fyo,
+  side: Side,
+  lineAccount: string,
+  dryRun: boolean
+): Promise<string> {
+  const cfg = SIDE[side];
+  if (dryRun || (await fyo.db.exists('Item', cfg.item))) return cfg.item;
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+        limit: 1,
+      })) as { name: string }[]
+    )[0]?.name ?? '';
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: cfg.item,
+      for: cfg.itemFor,
+      itemType: 'Service',
+      incomeAccount: side === 'sales' ? lineAccount : await leaf('Income'),
+      expenseAccount: side === 'purchase' ? lineAccount : await leaf('Expense'),
+      description:
+        'Imported VAT invoices: one line per VAT rate; the account is set on each line.',
+    })
+    .sync();
+  return cfg.item;
+}
+
+interface PartyIndex {
+  byTaxId: Map<string, { name: string; role: string }>;
+  names: Set<string>;
+  byName: Map<string, { name: string; role: string; taxId: string }>;
+}
+
+async function loadParties(fyo: Fyo): Promise<PartyIndex> {
+  const rows = (await fyo.db.getAllRaw('Party', {
+    fields: ['name', 'role', 'taxId'],
+  })) as {
+    name: string;
+    role: string;
+    taxId: string | null;
+  }[];
+  const index: PartyIndex = {
+    byTaxId: new Map(),
+    names: new Set(),
+    byName: new Map(),
+  };
+  for (const r of rows) {
+    index.names.add(r.name);
+    index.byName.set(r.name, {
+      name: r.name,
+      role: r.role,
+      taxId: (r.taxId ?? '').trim(),
+    });
+    if (r.taxId?.trim())
+      index.byTaxId.set(r.taxId.trim(), { name: r.name, role: r.role });
+  }
+  return index;
+}
+
+/** Existing invoices by series, number and party tax code. */
+async function existingInvoices(
+  fyo: Fyo,
+  schemaName: string,
+  parties: PartyIndex
+) {
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'party', 'invoiceSeries', 'invoiceNumber', 'cancelled'],
+  })) as {
+    name: string;
+    party: string;
+    invoiceSeries: string | null;
+    invoiceNumber: string | null;
+    cancelled: unknown;
+  }[];
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (r.cancelled || !r.invoiceSeries || !r.invoiceNumber) continue;
+    const taxId = parties.byName.get(r.party)?.taxId ?? '';
+    out.set(`${taxId}|${r.invoiceSeries}|${r.invoiceNumber}`, r.name);
+  }
+  return out;
+}
+
+/** What differs between an existing invoice and the source. */
+async function differences(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  inv: VatInvoice,
+  lines: { category: VatCategory; net: Units; vat: Units }[],
+  side: Side
+): Promise<string[]> {
+  const doc = await fyo.doc.getDoc(schemaName, name, {
+    skipDocumentCache: true,
+  });
+  const problems: string[] = [];
+  if (inv.date && dateToISO(doc.invoiceDate ?? doc.date) !== inv.date) {
+    problems.push(
+      `date is ${String(dateToISO(doc.invoiceDate ?? doc.date))}, source says ${
+        inv.date
+      }`
+    );
+  }
+  const have = new Map<string, Units>();
+  for (const row of (doc.items as Doc[]) ?? []) {
+    const tax = (row.tax as string) || '';
+    have.set(
+      tax,
+      (have.get(tax) ?? ZERO) + (parseUnits(moneyToString(row.amount)) ?? ZERO)
+    );
+  }
+  for (const l of lines) {
+    const tax = vatTemplateName(l.category, SIDE[side].template);
+    const got = have.get(tax) ?? ZERO;
+    if (got !== l.net)
+      problems.push(
+        `net at ${tax} is ${formatUnits(got, 0)}, source says ${formatUnits(
+          l.net,
+          0
+        )}`
+      );
+    have.delete(tax);
+  }
+  for (const [tax] of have)
+    problems.push(
+      `the invoice has a ${tax || 'no-tax'} line the source does not`
+    );
+  return problems;
+}
+
+async function importVatInvoices(
+  fyo: Fyo,
+  side: Side,
+  invoices: VatInvoice[],
+  input: {
+    agentId: string;
+    series?: string[];
+    fromDate?: string;
+    toDate?: string;
+    blankRate?: VatCategory;
+    createParties?: boolean;
+    dryRun?: boolean;
+    sellerTaxId?: string;
+    account?: string;
+    accounts?: { taxId: string; account: string }[];
+  },
+  key: string
+) {
+  const cfg = SIDE[side];
+  const decimals = companyDecimals(fyo);
+  const currency = companyCurrency(fyo);
+  const index = await loadAccountIndex(fyo);
+  const parties = await loadParties(fyo);
+  const existing = await existingInvoices(fyo, cfg.schemaName, parties);
+  const dryRun = Boolean(input.dryRun);
+
+  const resolve = (code: string, field: string) => {
+    const res = resolveAccountCode(index, code.trim());
+    if (!res.ok) throw fieldError(field, res.message);
+    return res.account.name;
+  };
+  const partyAccount = resolve(cfg.partyAccountCode, 'account');
+  const defaultCode = input.account ?? cfg.defaultAccountCode;
+  const defaultAccount = defaultCode ? resolve(defaultCode, 'account') : null;
+  const perParty = new Map<string, string>();
+  for (const [i, a] of (input.accounts ?? []).entries()) {
+    perParty.set(
+      a.taxId.replace(/\s/g, ''),
+      resolve(a.account, `accounts[${i}].account`)
+    );
+  }
+
+  const refused: Refused[] = [];
+  const skipped: {
+    source: string;
+    series: string;
+    number: string;
+    reason: string;
+  }[] = [];
+  const conflicts: {
+    source: string;
+    series: string;
+    number: string;
+    document: string;
+    differences: string[];
+  }[] = [];
+  const documents: {
+    name: string | null;
+    created: boolean;
+    series: string;
+    number: string;
+    date: string;
+  }[] = [];
+  const partiesCreated: { name: string; taxId: string }[] = [];
+  const ratesInferred: {
+    source: string;
+    series: string;
+    number: string;
+    categories: string[];
+  }[] = [];
+  const totals = new Map<
+    string,
+    { net: Units; vat: Units; invoices: number }
+  >();
+  let created = 0;
+  let existingCount = 0;
+
+  for (const inv of invoices) {
+    const net = sum(inv.lines.map((l) => l.net));
+    const vat = sum(inv.lines.map((l) => l.vat));
+    const refuse = (reason: string, message: string) =>
+      refused.push({
+        source: where(inv),
+        series: inv.series,
+        number: inv.number,
+        date: inv.date,
+        taxId: inv.taxId,
+        reason,
+        message,
+        net: formatUnits(net, 0),
+        vat: formatUnits(vat, 0),
+      });
+    const skip = (reason: string) =>
+      skipped.push({
+        source: where(inv),
+        series: inv.series,
+        number: inv.number,
+        reason,
+      });
+
+    if (input.series?.length && !input.series.includes(inv.series)) {
+      skip(`series ${inv.series} not selected`);
+      continue;
+    }
+    if (
+      inv.date &&
+      ((input.fromDate && inv.date < input.fromDate) ||
+        (input.toDate && inv.date > input.toDate))
+    ) {
+      skip('outside the dates');
+      continue;
+    }
+    if (inv.kind === 'replaced' || inv.kind === 'cancelled') {
+      skip(`${inv.kind} (${inv.status})`);
+      continue;
+    }
+    if (inv.problems.length) {
+      refuse('unreadable', inv.problems.join('; '));
+      continue;
+    }
+    if (
+      side === 'sales' &&
+      input.sellerTaxId &&
+      inv.sellerTaxId !== undefined &&
+      inv.sellerTaxId !== input.sellerTaxId
+    ) {
+      refuse(
+        'not-our-invoice',
+        `the seller's tax code is ${inv.sellerTaxId || 'missing'}, not ${
+          input.sellerTaxId
+        }`
+      );
+      continue;
+    }
+    if (inv.kind === 'adjustment') {
+      refuse(
+        'adjustment',
+        `an adjustment invoice${
+          inv.relatedTo ? ` of ${inv.relatedTo}` : ''
+        }: book it as a credit or debit note by hand`
+      );
+      continue;
+    }
+    const cur = inv.currency && inv.currency !== '0' ? inv.currency : currency;
+    if (cur !== currency) {
+      refuse(
+        /^[A-Z]{3}$/.test(cur) ? 'foreign-currency' : 'currency-invalid',
+        `currency "${inv.currency}": only ${currency} invoices are imported (multi-currency invoices are out of scope)`
+      );
+      continue;
+    }
+    const cat = categorize(inv, input.blankRate, decimals);
+    if ('reason' in cat) {
+      refuse(cat.reason, cat.message);
+      continue;
+    }
+    if (cat.inferred.length) {
+      ratesInferred.push({
+        source: where(inv),
+        series: inv.series,
+        number: inv.number,
+        categories: cat.inferred,
+      });
+    }
+    const lineAccount = perParty.get(inv.taxId) ?? defaultAccount;
+    if (!lineAccount) {
+      refuse(
+        'no-account',
+        `no account for supplier ${inv.taxId}: pass account, or accounts [{ taxId, account }]`
+      );
+      continue;
+    }
+
+    const sourceKey = `${side === 'sales' ? 'self' : inv.taxId}|${inv.series}|${
+      inv.number
+    }`;
+    const record = await findImportRecord(fyo, cfg.source, sourceKey);
+    const found =
+      record && (await fyo.db.exists(record.schemaName, record.name))
+        ? record.name
+        : existing.get(`${inv.taxId}|${inv.series}|${inv.number}`) ?? null;
+    if (found) {
+      const diff = await differences(
+        fyo,
+        cfg.schemaName,
+        found,
+        inv,
+        cat.lines,
+        side
+      );
+      if (diff.length) {
+        conflicts.push({
+          source: where(inv),
+          series: inv.series,
+          number: inv.number,
+          document: found,
+          differences: diff,
+        });
+        continue;
+      }
+      existingCount++;
+      documents.push({
+        name: found,
+        created: false,
+        series: inv.series,
+        number: inv.number,
+        date: inv.date!,
+      });
+      addTotals(totals, cat.lines);
+      continue;
+    }
+
+    // Party.
+    let party = inv.taxId
+      ? parties.byTaxId.get(inv.taxId)
+      : parties.byName.get(inv.partyName);
+    if (party && party.role !== 'Both' && party.role !== cfg.role) {
+      refuse(
+        'party-role',
+        `party "${party.name}" (${inv.taxId}) is a ${party.role}; set its role to Both to book this invoice`
+      );
+      continue;
+    }
+    if (!party) {
+      if (input.createParties === false) {
+        refuse(
+          'party-missing',
+          `no party with tax code ${
+            inv.taxId || '(none)'
+          }; create it or allow createParties`
+        );
+        continue;
+      }
+      const base = (inv.partyName || inv.taxId).slice(0, 140);
+      if (!base) {
+        refuse('party-missing', 'the invoice names no party');
+        continue;
+      }
+      let name = base;
+      if (parties.names.has(name))
+        name = `${base} (${inv.taxId || 'no tax code'})`;
+      if (!dryRun) {
+        await fyo.doc
+          .getNewDoc('Party', {
+            name,
+            role: cfg.role,
+            ...(inv.taxId ? { taxId: inv.taxId } : {}),
+          })
+          .sync();
+      }
+      party = { name, role: cfg.role };
+      parties.names.add(name);
+      if (inv.taxId) parties.byTaxId.set(inv.taxId, party);
+      else parties.byName.set(name, { ...party, taxId: '' });
+      partiesCreated.push({ name, taxId: inv.taxId });
+    }
+
+    if (dryRun) {
+      documents.push({
+        name: null,
+        created: false,
+        series: inv.series,
+        number: inv.number,
+        date: inv.date!,
+      });
+      addTotals(totals, cat.lines);
+      continue;
+    }
+
+    const item = await ensureItem(fyo, side, lineAccount, dryRun);
+    const doc = fyo.doc.getNewDoc(cfg.schemaName, {});
+    await doc.set('party', party.name);
+    await doc.set('date', dateFromISO(inv.date!));
+    await doc.set('account', partyAccount);
+    await doc.set('makeAutoPayment', false);
+    await doc.set('makeAutoStockTransfer', false);
+    await doc.set('invoiceSeries', inv.series);
+    await doc.set('invoiceNumber', inv.number);
+    await doc.set('invoiceDate', dateFromISO(inv.date!));
+    for (const l of cat.lines) {
+      await doc.append('items', {});
+      const row = (doc.items as Doc[]).at(-1)!;
+      await row.set('item', item);
+      await row.set('account', lineAccount);
+      await row.set('quantity', 1);
+      await row.set('rate', fyo.pesa(formatUnits(l.net)));
+      await row.set('tax', vatTemplateName(l.category, cfg.template));
+      if (inv.description) await row.set('description', inv.description);
+    }
+    await doc.sync();
+    const name = doc.name as string;
+
+    // The core must give exactly the invoice's figures.
+    const grand = (doc.grandTotal as { float: number }).float;
+    const expected = Number(
+      formatUnits(net + sum(cat.lines.map((l) => l.vat)))
+    );
+    if (Math.abs(grand - expected) > 1e-6) {
+      await doc.delete();
+      refuse(
+        'core-differs',
+        `Pacioli's total is ${grand}, the invoice's ${expected}; nothing was created`
+      );
+      continue;
+    }
+    await writeImportRecord(fyo, {
+      source: cfg.source,
+      sourceKey,
+      schemaName: cfg.schemaName,
+      name,
+      agentId: input.agentId,
+      key,
+    });
+    created++;
+    documents.push({
+      name,
+      created: true,
+      series: inv.series,
+      number: inv.number,
+      date: inv.date!,
+    });
+    addTotals(totals, cat.lines);
+  }
+
+  const drafts: { schemaName: string; name: string }[] = [];
+  for (const d of documents) {
+    if (!d.name) continue;
+    const row = (await fyo.db.get(cfg.schemaName, d.name, [
+      'submitted',
+      'cancelled',
+    ])) as {
+      submitted?: unknown;
+      cancelled?: unknown;
+    };
+    if (!row.submitted && !row.cancelled)
+      drafts.push({ schemaName: cfg.schemaName, name: d.name });
+  }
+
+  return {
+    dryRun,
+    invoices: invoices.length,
+    created,
+    existing: existingCount,
+    refused,
+    refusedCount: refused.length,
+    skipped,
+    conflicts,
+    partiesCreated,
+    ratesInferred,
+    byRate: [...totals.entries()].map(([category, t]) => ({
+      category,
+      invoices: t.invoices,
+      net: formatUnits(t.net, 0),
+      vat: formatUnits(t.vat, 0),
+    })),
+    documents,
+    drafts,
+  };
+}
+
+function addTotals(
+  totals: Map<string, { net: Units; vat: Units; invoices: number }>,
+  lines: { category: VatCategory; net: Units; vat: Units }[]
+) {
+  for (const l of lines) {
+    const t = totals.get(l.category) ?? { net: ZERO, vat: ZERO, invoices: 0 };
+    totals.set(l.category, {
+      net: t.net + l.net,
+      vat: t.vat + l.vat,
+      invoices: t.invoices + 1,
+    });
+  }
+}
+
+const COMMON_DESCRIPTION =
+  "One line per VAT rate with the pack's VAT template, and the series, number and date in invoiceSeries, invoiceNumber and invoiceDate. The VAT must equal round(net × rate) per rate, as Pacioli computes it; otherwise the invoice is refused and listed (vat-differs), never adjusted. Also refused and listed: adjustment invoices, foreign-currency invoices, rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently is listed under conflicts. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+
+export const importSalesInvoicesTool: WriteTool = {
+  name: 'import_sales_invoices',
+  kind: 'write',
+  description: `Import issued sales e-invoices as DRAFT sales invoices, from e-invoice XML (meInvoice; layout einvoice-xml, e.g. series 1C26TXX) or a sales invoice list (layout vat-list). Lines go to account (default 5113), the receivable to 131. ${COMMON_DESCRIPTION}`,
+  input: salesInput,
+  async run(ctx, input: InferShape<typeof salesInput.shape>, call) {
+    let invoices: VatInvoice[];
+    if (input.layout === 'einvoice-xml') {
+      if (!input.files?.length)
+        throw fieldError('files', 'layout einvoice-xml needs files');
+      invoices = input.files.map((f) => parseEInvoiceXml(f.content, f.name));
+    } else {
+      if (!input.content)
+        throw fieldError('content', 'layout vat-list needs content');
+      const parsed = parseVatList(
+        parseCsv(input.content, input.delimiter ?? ',')
+      );
+      if (!parsed.invoices.length) {
+        throw fieldError(
+          'content',
+          parsed.badRows[0]?.message ?? 'no invoice rows were found'
+        );
+      }
+      invoices = parsed.invoices;
+    }
+    const result = await importVatInvoices(
+      ctx.fyo,
+      'sales',
+      invoices,
+      input,
+      call.key
+    );
+    return { result: { layout: input.layout, ...result }, reference: null };
+  },
+};
+
+export const importPurchaseInvoicesTool: WriteTool = {
+  name: 'import_purchase_invoices',
+  kind: 'write',
+  description: `Import purchase invoices from the tax portal's purchase invoice list, or a Bảng kê mua vào (layout vat-list, CSV), as DRAFT purchase invoices. Lines go to the supplier's account from accounts [{ taxId, account }], else account; the payable to 331, VAT to 1331. ${COMMON_DESCRIPTION}`,
+  input: purchaseInput,
+  async run(ctx, input: InferShape<typeof purchaseInput.shape>, call) {
+    const parsed = parseVatList(
+      parseCsv(input.content, input.delimiter ?? ',')
+    );
+    if (!parsed.invoices.length) {
+      throw fieldError(
+        'content',
+        parsed.badRows[0]?.message ?? 'no invoice rows were found'
+      );
+    }
+    const result = await importVatInvoices(
+      ctx.fyo,
+      'purchase',
+      parsed.invoices,
+      input,
+      call.key
+    );
+    return { result: { layout: input.layout, ...result }, reference: null };
+  },
+};
