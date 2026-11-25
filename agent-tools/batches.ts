@@ -602,7 +602,10 @@ export function batchIntegrityProblem(
   batch: BatchRecord,
   items: BatchItem[]
 ): string | null {
-  if (items.length !== batch.itemCount) {
+  if (items.length > batch.itemCount) {
+    return `it has ${items.length} documents, more than the ${batch.itemCount} it was requested with (rows added outside Pacioli)`;
+  }
+  if (items.length < batch.itemCount) {
     return `it has ${items.length} of its ${batch.itemCount} documents (the request was interrupted; repeat it with the same idempotency key)`;
   }
   if (batchHashOf(items) !== batch.batchHash) {

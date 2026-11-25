@@ -420,6 +420,11 @@ test('batch: rows written outside the approver surface do not verify', async (t)
     batchId: req2.batch.id,
   });
   t.equal(blocked.code, 'APPROVAL_INVALID', 'and the whole batch is refused');
+  t.ok(
+    /more than the 1 it was requested with/.test(blocked.message) &&
+      !/interrupted/.test(blocked.message),
+    `an extra item is reported as tampering, not as an interrupted request: ${blocked.message}`
+  );
   t.equal(
     (await fyo.db.get('JournalEntry', b, ['submitted'])).submitted,
     false,
