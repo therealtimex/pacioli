@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * One command for Spike 01 acceptance: fresh company -> month scenario over
- * HTTP -> all five invariant checks (with replay + probe) -> scenario re-run
+ * One command for the invariants: fresh company -> month scenario over
+ * HTTP -> invariant checks 1-5, 7, 8 (with replay + probe) -> scenario re-run
  * -> invariants again. Run from the repository root (needs server/ and
  * agent-tools/scenario.mjs, i.e. spike/agent-api or master after the merge).
+ * Uses $PACIOLI_APPROVER_TOKEN / $PACIOLI_AGENT_TOOL_TOKEN if set, otherwise
+ * generates both for the run.
  *
  *   node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"] [--port 17439] [--keep]
  *
@@ -11,6 +13,7 @@
  * end. --keep leaves the temp directory for inspection. Exit 0 = all passed.
  */
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -69,6 +72,16 @@ try {
   /* port free */
 }
 
+// Spike 02: posting needs approvals decided with the approver token; the
+// scenario and the probe play the approver as a separate client. Use the
+// caller's tokens if set, else fresh random ones for this run only.
+const token = () => crypto.randomBytes(32).toString('hex');
+const tokens = {
+  PACIOLI_APPROVER_TOKEN: process.env.PACIOLI_APPROVER_TOKEN?.trim() || token(),
+  PACIOLI_AGENT_TOOL_TOKEN: process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim() || token(),
+};
+Object.assign(process.env, tokens);
+
 console.log(`[invariants] company ${db} (${country}), month ${month}, ${base}`);
 const server = spawn(process.execPath, ['server/start.js'], {
   cwd: root,
@@ -84,7 +97,7 @@ try {
 
   const steps = [
     ['scenario run 1', process.execPath, [...scenario, '--out', path.join(dir, 'run1.json')]],
-    ['invariants 1-5 (+ replay of every write, + live draft/submit/pay probe)', process.execPath, [...check, '--replay', '--probe']],
+    ['invariants 1-5, 7, 8 (+ replay of every write, + live approval/refusal probe)', process.execPath, [...check, '--replay', '--probe']],
     ['scenario run 2 (every write must replay)', process.execPath, [...scenario, '--out', path.join(dir, 'run2.json')]],
     ['invariants after re-run', process.execPath, [...check, '--replay']],
   ];

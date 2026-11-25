@@ -1,35 +1,52 @@
 #!/usr/bin/env node
 /**
- * Pacioli accounting invariant checks (Spike 01, WP3). Owner: verifier.
+ * Pacioli accounting invariant checks (Spike 01 + Spike 02, WP3). Owner: verifier.
  *
  *   node tests/invariants/check-invariants.mjs --db <company.books.db> \
  *        [--base-url http://127.0.0.1:7430] [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD] \
- *        [--replay] [--probe] [--json]
+ *        [--approver-token T] [--agent-token T] [--replay] [--probe] [--json]
  *
  * Ground truth is the company `.books.db`, read directly (read-only) with
  * node:sqlite and summed with exact decimal arithmetic (BigInt), never floats.
  * The agent API is called only where an invariant is about the API
- * (list_outstanding_invoices, get_trial_balance, idempotent replays).
+ * (outstanding lists, get_trial_balance, idempotent replays, refusals).
  *
- *   1  total debits == total credits (whole ledger and the period), exact;
- *      get_trial_balance totals equal the database sums.
- *   2  Accounts Receivable balance == sum of list_outstanding_invoices
- *      outstanding == sum of SalesInvoice.outstandingAmount (submitted).
- *   3  Income for the period == sum of netTotal of submitted invoices posted
- *      in the period; get_trial_balance Income agrees.
+ *   1  total debits == total credits (whole ledger, the period, every voucher),
+ *      exact; get_trial_balance totals and per-account sums equal the db.
+ *   2  Receivable balance == sum SalesInvoice.outstandingAmount (submitted)
+ *      == list_outstanding_invoices, invoice by invoice.
+ *   3  Income for the period == sum netTotal of submitted sales invoices
+ *      posted in the period; get_trial_balance Income agrees.
  *   4  (--replay) re-sending every completed write with its idempotency key
- *      returns the original result and changes nothing (row counts, ledger,
- *      outstanding, audit rows); a reused key with different input is refused
- *      with 409 IDEMPOTENCY_KEY_REUSED and changes nothing.
- *   5  every draft invoice has zero ledger rows; (--probe) a new draft made
- *      through the API posts nothing until submit_document, then posts a
- *      balanced entry; replays of both writes add nothing.
+ *      returns the original result and changes nothing; a reused key with
+ *      different input is refused (409 IDEMPOTENCY_KEY_REUSED).
+ *   5  drafts (sales, purchase, payments; including rejected ones) have zero
+ *      ledger rows; (--probe) drafts made through the API post nothing.
+ *   7  Payables: Payable balance == sum PurchaseInvoice.outstandingAmount
+ *      (submitted) == list_outstanding_purchase_invoices, invoice by invoice;
+ *      Expense postings (period) == sum netTotal of submitted purchase
+ *      invoices posted in the period; per bill: payable credit ==
+ *      baseGrandTotal and expense debit == netTotal.
+ *   8  Approval: every submitted SalesInvoice/PurchaseInvoice/Payment has
+ *      exactly one approved, signed, consumed approval whose contentHash ==
+ *      sha256(canonical(snapshot)), whose snapshot equals the document as
+ *      stored (field by field) and whose ledger rows equal what the snapshot
+ *      implies, account by account; the API reports it current with a valid
+ *      signature. No consumed approval points at a draft; no posted content
+ *      equals rejected content.
+ *      (--probe) submit without / pending / rejected / stale approval is
+ *      refused and posts nothing; decide without token, with the agent
+ *      token or a wrong token is refused; the approver token is refused on
+ *      the agent surface; the approved path posts exactly the approved content.
  *
- * --probe WRITES to the company (one invoice, one payment). Use it only on a
- * scratch database. Exit code 0 = all checks passed, 1 = a check failed,
- * 2 = usage or connection error.
+ * Tokens default to $PACIOLI_APPROVER_TOKEN and $PACIOLI_AGENT_TOOL_TOKEN.
+ * --probe needs the approver token and WRITES to the company (sales invoice,
+ * purchase invoice, two payments, approvals). Use it only on a scratch
+ * database. Exit 0 = all checks passed, 1 = a check failed, 2 = usage or
+ * connection error.
  */
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 
 // ---------- args ----------
@@ -48,6 +65,8 @@ function parseArgs(argv) {
     else if (a === '--from') out.from = next();
     else if (a === '--to') out.to = next();
     else if (a === '--agent-id') out.agentId = next();
+    else if (a === '--approver-token') out.approverToken = next();
+    else if (a === '--agent-token') out.agentToken = next();
     else if (a === '--replay') out.replay = true;
     else if (a === '--probe') out.probe = true;
     else if (a === '--json') out.json = true;
@@ -58,6 +77,8 @@ function parseArgs(argv) {
   if (!fs.existsSync(out.db)) usage(`database not found: ${out.db}`);
   out.baseUrl = (out.baseUrl ?? `http://127.0.0.1:${process.env.PACIOLI_PORT || 7430}`).replace(/\/$/, '');
   out.agentId ??= 'verifier-invariants';
+  out.approverToken ??= process.env.PACIOLI_APPROVER_TOKEN?.trim() || null;
+  out.agentToken ??= process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim() || null;
   if (out.month) {
     if (!/^\d{4}-\d{2}$/.test(out.month)) usage('--month must be YYYY-MM');
     const [y, m] = out.month.split('-').map(Number);
@@ -68,6 +89,7 @@ function parseArgs(argv) {
   for (const k of ['from', 'to']) {
     if (out[k] && !/^\d{4}-\d{2}-\d{2}$/.test(out[k])) usage(`--${k} must be YYYY-MM-DD`);
   }
+  if (out.probe && !out.approverToken) usage('--probe plays the approver: set PACIOLI_APPROVER_TOKEN or --approver-token');
   return out;
 }
 
@@ -120,6 +142,8 @@ const hasTable = (db, t) =>
   !!db.prepare(`select 1 from sqlite_master where type='table' and name=?`).get(t);
 const day = (iso) => String(iso).slice(0, 10);
 
+const INVOICE_COLS = 'name, party, account, date, netTotal, grandTotal, baseGrandTotal, outstandingAmount, discountAmount, discountPercent, discountAfterTax, makeAutoPayment, makeAutoStockTransfer, returnAgainst, submitted, cancelled';
+
 function readLedger(dbPath) {
   return withDb(dbPath, (db) => {
     const accounts = new Map(
@@ -129,17 +153,35 @@ function readLedger(dbPath) {
       db,
       'select name, account, date, debit, credit, referenceType, referenceName, reverted from AccountingLedgerEntry'
     ).map((r) => ({ ...r, day: day(r.date), dr: dec(r.debit), cr: dec(r.credit) }));
-    const sinv = all(
-      db,
-      'select name, date, netTotal, grandTotal, outstandingAmount, submitted, cancelled, returnAgainst from SalesInvoice'
-    );
-    return { accounts, ale, sinv };
+    const sinv = all(db, `select ${INVOICE_COLS} from SalesInvoice`);
+    const pinv = hasTable(db, 'PurchaseInvoice') ? all(db, `select ${INVOICE_COLS} from PurchaseInvoice`) : [];
+    const pay = hasTable(db, 'Payment')
+      ? all(db, 'select name, party, date, paymentType, account, paymentAccount, paymentMethod, amount, writeoff, referenceId, clearanceDate, submitted, cancelled from Payment')
+      : [];
+    const items = (t) =>
+      hasTable(db, t)
+        ? all(db, `select parent, idx, item, account, quantity, rate, amount, tax, itemDiscountAmount, itemDiscountPercent from ${t} order by parent, idx`)
+        : [];
+    const children = {
+      SalesInvoice: items('SalesInvoiceItem'),
+      PurchaseInvoice: items('PurchaseInvoiceItem'),
+      TaxSummary: all(db, 'select parent, parentSchemaName, idx, account, rate, amount from TaxSummary order by parent, idx'),
+      PaymentFor: hasTable(db, 'PaymentFor')
+        ? all(db, 'select parent, idx, referenceType, referenceName, amount from PaymentFor order by parent, idx')
+        : [],
+    };
+    const approvals = hasTable(db, 'AgentApproval')
+      ? all(db, 'select name, referenceType, referenceName, status, contentHash, snapshot, approverId, approverKind, decidedAt, signature, keyId, consumedAt, consumedByKey from AgentApproval order by name')
+      : null;
+    return { accounts, ale, sinv, pinv, pay, children, approvals };
   });
 }
 
 const TABLES = [
   'SalesInvoice',
   'SalesInvoiceItem',
+  'PurchaseInvoice',
+  'PurchaseInvoiceItem',
   'TaxSummary',
   'Payment',
   'PaymentFor',
@@ -147,10 +189,11 @@ const TABLES = [
   'Party',
   'Item',
   'Tax',
+  'AgentApproval',
   'AgentToolCall',
 ];
 
-/** Everything an idempotent replay must leave unchanged. */
+/** Everything an idempotent replay or a refused write must leave unchanged. */
 function snapshot(dbPath) {
   return withDb(dbPath, (db) => {
     const counts = {};
@@ -165,53 +208,74 @@ function snapshot(dbPath) {
       .sort()
       .map((k) => `${k}:${fmt(perAccount[k].dr)}/${fmt(perAccount[k].cr)}`)
       .join('|');
-    const outstanding = all(db, 'select name, outstandingAmount o from SalesInvoice order by name')
-      .map((r) => `${r.name}:${fmt(dec(r.o))}`)
+    const docs = ['SalesInvoice', 'PurchaseInvoice']
+      .filter((t) => hasTable(db, t))
+      .flatMap((t) => all(db, `select name, outstandingAmount o, submitted s from ${t} order by name`))
+      .concat(hasTable(db, 'Payment') ? all(db, 'select name, amount o, submitted s from Payment order by name') : [])
+      .map((r) => `${r.name}:${fmt(dec(r.o))}:${r.s}`)
       .join('|');
+    const approvals = hasTable(db, 'AgentApproval')
+      ? all(db, 'select name, status, contentHash, signature, consumedAt from AgentApproval order by name')
+          .map((r) => `${r.name}:${r.status}:${r.contentHash}:${r.signature ?? ''}:${r.consumedAt ?? ''}`)
+          .join('|')
+      : '';
     const audit = hasTable(db, 'AgentToolCall')
       ? all(db, 'select name, status, attempts, referenceName from AgentToolCall order by name')
           .map((r) => `${r.name}:${r.status}:${r.attempts}:${r.referenceName ?? ''}`)
           .join('|')
       : '';
-    return { counts, ledger, outstanding, audit };
+    return { counts, ledger, docs, approvals, audit };
   });
 }
 
-function diffSnapshots(a, b, { ignoreAudit = false } = {}) {
+/**
+ * Differences between two snapshots. `ignoreAudit` skips AgentToolCall (a
+ * refused call is still audited); `allowApprovals` skips AgentApproval (for
+ * steps that legitimately create or decide approvals but must post nothing).
+ */
+function diffSnapshots(a, b, { ignoreAudit = false, allowApprovals = false } = {}) {
   const out = [];
   for (const t of TABLES) {
     if (ignoreAudit && t === 'AgentToolCall') continue;
+    if (allowApprovals && t === 'AgentApproval') continue;
     if (a.counts[t] !== b.counts[t]) out.push(`${t} rows ${a.counts[t]} -> ${b.counts[t]}`);
   }
   if (a.ledger !== b.ledger) out.push('ledger per-account sums changed');
-  if (a.outstanding !== b.outstanding) out.push('invoice outstanding amounts changed');
+  if (a.docs !== b.docs) out.push('document outstanding/submitted state changed');
+  if (!allowApprovals && a.approvals !== b.approvals) out.push('approvals changed');
   if (!ignoreAudit && a.audit !== b.audit) out.push('AgentToolCall status/attempts/references changed');
   return out;
 }
 
 // ---------- API ----------
-async function call(baseUrl, tool, input) {
+class UsageError extends Error {}
+
+async function http(baseUrl, method, path, { body, bearer } = {}) {
   let res;
+  const headers = { 'content-type': 'application/json' };
+  if (bearer) headers.authorization = `Bearer ${bearer}`;
   try {
-    res = await fetch(`${baseUrl}/api/agent-tools/${tool}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(input ?? {}),
-    });
+    res = await fetch(`${baseUrl}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (err) {
     throw new UsageError(`cannot reach ${baseUrl}: ${err.cause?.code ?? err.message}`);
   }
   const text = await res.text();
-  let body;
+  let parsed;
   try {
-    body = JSON.parse(text);
+    parsed = JSON.parse(text);
   } catch {
-    body = { raw: text };
+    parsed = { raw: text };
   }
-  return { status: res.status, body };
+  return { status: res.status, body: parsed };
 }
 
-class UsageError extends Error {}
+let OPTS;
+/** Agent tool call; sends the agent token when one is configured. */
+const call = (baseUrl, tool, input, bearer = OPTS?.agentToken) =>
+  http(baseUrl, 'POST', `/api/agent-tools/${tool}`, { body: input ?? {}, bearer });
+
+const decide = (baseUrl, id, body, bearer) =>
+  http(baseUrl, 'POST', `/api/approvals/${encodeURIComponent(id)}/decide`, { body, bearer });
 
 function canonical(v) {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
@@ -224,6 +288,8 @@ function canonical(v) {
   return JSON.stringify(v);
 }
 
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+
 // ---------- reporting ----------
 const results = [];
 function check(id, name, ok, detail) {
@@ -235,20 +301,63 @@ function inPeriod(d, opts) {
   return (!opts.from || d >= opts.from) && (!opts.to || d <= opts.to);
 }
 
+function localDay(iso) {
+  if (iso === null || iso === undefined || iso === '') return null;
+  // Date fields are stored as plain calendar dates; Datetime fields as ISO instants.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return String(iso);
+  const d = new Date(iso);
+  if (Number.isNaN(+d)) return day(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+const live = (s) => s.submitted && !s.cancelled;
+
+/** First ledger day of every posted voucher. */
+function postedDays(ale) {
+  const m = new Map();
+  for (const r of ale) if (!r.reverted && !m.has(`${r.referenceType}/${r.referenceName}`)) m.set(`${r.referenceType}/${r.referenceName}`, r.day);
+  return m;
+}
+
+async function outstandingApiCheck(opts, inv, tool, id, label, partyBalance, tag) {
+  const submitted = inv.filter(live);
+  const api = await call(opts.baseUrl, tool, {});
+  if (api.status !== 200 || !api.body.success) {
+    check(id, tag(`${tool} responds`), false, `${api.status} ${JSON.stringify(api.body).slice(0, 300)}`);
+    return;
+  }
+  const r = api.body.result;
+  const apiItems = sum(r.invoices.map((i) => dec(i.outstandingAmount)));
+  check(id, tag(`${label} balance (ledger) == ${tool}.totalOutstanding`), partyBalance === dec(r.totalOutstanding), `${fmt(partyBalance)} vs ${r.totalOutstanding}`);
+  check(id, tag(`${tool}: totalOutstanding == sum of listed invoices`), apiItems === dec(r.totalOutstanding), `${fmt(apiItems)} vs ${r.totalOutstanding} (${r.invoices.length} invoices)`);
+  const dbOpen = new Map(submitted.filter((s) => dec(s.outstandingAmount) !== 0n).map((s) => [s.name, dec(s.outstandingAmount)]));
+  const mism = [];
+  for (const i of r.invoices) {
+    if (dbOpen.get(i.name) !== dec(i.outstandingAmount)) mism.push(`${i.name}: api ${i.outstandingAmount} db ${dbOpen.has(i.name) ? fmt(dbOpen.get(i.name)) : 'not open'}`);
+    dbOpen.delete(i.name);
+  }
+  for (const n of dbOpen.keys()) mism.push(`${n}: open in db, not listed`);
+  check(id, tag(`${tool}: listed == open submitted invoices in db, amount by amount`), mism.length === 0, mism.length ? mism.slice(0, 5).join('; ') : `${r.invoices.length} invoices`);
+}
+
 async function staticChecks(opts, label = '') {
-  const { accounts, ale, sinv } = readLedger(opts.db);
+  const L = readLedger(opts.db);
+  const { accounts, ale, sinv, pinv, pay } = L;
   const tag = (s) => (label ? `${s} [${label}]` : s);
-  const live = ale.filter((r) => !r.reverted);
+  const liveRows = ale.filter((r) => !r.reverted);
+  const posted = postedDays(ale);
+  const period = `${opts.from ?? 'start'}..${opts.to ?? 'end'}`;
+  const accountsOf = (pred) => new Set([...accounts.values()].filter(pred).map((a) => a.name));
 
   // 1. debits == credits
   const dr = sum(ale.map((r) => r.dr));
   const cr = sum(ale.map((r) => r.cr));
   check('1', tag('whole ledger: total debits == total credits'), dr === cr, `${fmt(dr)} vs ${fmt(cr)} (${ale.length} rows)`);
 
-  const periodRows = live.filter((r) => inPeriod(r.day, opts));
+  const periodRows = liveRows.filter((r) => inPeriod(r.day, opts));
   const pdr = sum(periodRows.map((r) => r.dr));
   const pcr = sum(periodRows.map((r) => r.cr));
-  const period = `${opts.from ?? 'start'}..${opts.to ?? 'end'}`;
   check('1', tag(`period ${period}: debits == credits`), pdr === pcr, `${fmt(pdr)} vs ${fmt(pcr)} (${periodRows.length} rows)`);
 
   const neg = ale.filter((r) => r.dr < 0n || r.cr < 0n);
@@ -266,50 +375,66 @@ async function staticChecks(opts, label = '') {
   check('1', tag('every voucher balances on its own'), unbalanced.length === 0, unbalanced.length ? unbalanced.join(', ') : `${byVoucher.size} vouchers`);
 
   // 2. AR == outstanding
-  const receivable = new Set([...accounts.values()].filter((a) => a.accountType === 'Receivable').map((a) => a.name));
-  const ar = sum(live.filter((r) => receivable.has(r.account)).map((r) => r.dr - r.cr));
-  const submitted = sinv.filter((s) => s.submitted && !s.cancelled);
-  const dbOutstanding = sum(submitted.map((s) => dec(s.outstandingAmount)));
-  check('2', tag('Receivable balance (ledger) == sum SalesInvoice.outstandingAmount (db)'), ar === dbOutstanding, `${fmt(ar)} vs ${fmt(dbOutstanding)} (accounts: ${[...receivable].join(', ')})`);
+  const receivable = accountsOf((a) => a.accountType === 'Receivable');
+  const ar = sum(liveRows.filter((r) => receivable.has(r.account)).map((r) => r.dr - r.cr));
+  const dbAr = sum(sinv.filter(live).map((s) => dec(s.outstandingAmount)));
+  check('2', tag('Receivable balance (ledger) == sum SalesInvoice.outstandingAmount (db)'), ar === dbAr, `${fmt(ar)} vs ${fmt(dbAr)} (accounts: ${[...receivable].join(', ')})`);
+  await outstandingApiCheck(opts, sinv, 'list_outstanding_invoices', '2', 'Receivable', ar, tag);
 
-  const api = await call(opts.baseUrl, 'list_outstanding_invoices', {});
-  if (api.status !== 200 || !api.body.success) {
-    check('2', tag('list_outstanding_invoices responds'), false, `${api.status} ${JSON.stringify(api.body).slice(0, 300)}`);
-  } else {
-    const r = api.body.result;
-    const apiItems = sum(r.invoices.map((i) => dec(i.outstandingAmount)));
-    check('2', tag('Receivable balance (ledger) == list_outstanding_invoices.totalOutstanding'), ar === dec(r.totalOutstanding), `${fmt(ar)} vs ${r.totalOutstanding}`);
-    check('2', tag('totalOutstanding == sum of listed invoices'), apiItems === dec(r.totalOutstanding), `${fmt(apiItems)} vs ${r.totalOutstanding} (${r.invoices.length} invoices)`);
-    const dbOpen = new Map(submitted.filter((s) => dec(s.outstandingAmount) !== 0n).map((s) => [s.name, dec(s.outstandingAmount)]));
-    const mism = [];
-    for (const i of r.invoices) {
-      if (dbOpen.get(i.name) !== dec(i.outstandingAmount)) mism.push(`${i.name}: api ${i.outstandingAmount} db ${dbOpen.has(i.name) ? fmt(dbOpen.get(i.name)) : 'not open'}`);
-      dbOpen.delete(i.name);
-    }
-    for (const n of dbOpen.keys()) mism.push(`${n}: open in db, not listed`);
-    check('2', tag('listed invoices == open submitted invoices in db, amount by amount'), mism.length === 0, mism.length ? mism.slice(0, 5).join('; ') : `${r.invoices.length} invoices`);
-  }
+  // 7. AP == outstanding purchase invoices
+  const payable = accountsOf((a) => a.accountType === 'Payable');
+  const ap = sum(liveRows.filter((r) => payable.has(r.account)).map((r) => r.cr - r.dr));
+  const dbAp = sum(pinv.filter(live).map((s) => dec(s.outstandingAmount)));
+  check('7', tag('Payable balance (ledger, credit) == sum PurchaseInvoice.outstandingAmount (db)'), ap === dbAp, `${fmt(ap)} vs ${fmt(dbAp)} (accounts: ${[...payable].join(', ')}; ${pinv.filter(live).length} bills)`);
+  await outstandingApiCheck(opts, pinv, 'list_outstanding_purchase_invoices', '7', 'Payable', ap, tag);
 
   // 3. income == submitted invoice net totals (period)
-  const income = new Set([...accounts.values()].filter((a) => a.rootType === 'Income').map((a) => a.name));
+  const income = accountsOf((a) => a.rootType === 'Income');
   const periodIncome = sum(periodRows.filter((r) => income.has(r.account)).map((r) => r.cr - r.dr));
-  const postedDay = new Map();
-  for (const r of live) if (r.referenceType === 'SalesInvoice' && !postedDay.has(r.referenceName)) postedDay.set(r.referenceName, r.day);
-  const periodInvoices = submitted.filter((s) => {
-    const d = postedDay.get(s.name);
-    return d && inPeriod(d, opts);
+  const inPeriodDocs = (docs, type) =>
+    docs.filter(live).filter((s) => {
+      const d = posted.get(`${type}/${s.name}`);
+      return d && inPeriod(d, opts);
+    });
+  const periodSales = inPeriodDocs(sinv, 'SalesInvoice');
+  const net = sum(periodSales.map((s) => dec(s.netTotal)));
+  check('3', tag(`period ${period}: Income (ledger) == sum netTotal of submitted sales invoices`), periodIncome === net, `${fmt(periodIncome)} vs ${fmt(net)} (${periodSales.length} invoices)`);
+
+  // 7. expense postings == submitted purchase invoice net totals (period)
+  const expense = accountsOf((a) => a.rootType === 'Expense');
+  const periodExpense = sum(periodRows.filter((r) => expense.has(r.account)).map((r) => r.dr - r.cr));
+  const periodBills = inPeriodDocs(pinv, 'PurchaseInvoice');
+  const billNet = sum(periodBills.map((s) => dec(s.netTotal)));
+  check('7', tag(`period ${period}: Expense postings (ledger) == sum netTotal of submitted purchase invoices`), periodExpense === billNet, `${fmt(periodExpense)} vs ${fmt(billNet)} (${periodBills.length} bills)`);
+
+  const perBill = [];
+  for (const b of pinv.filter(live)) {
+    const rows = liveRows.filter((r) => r.referenceType === 'PurchaseInvoice' && r.referenceName === b.name);
+    const exp = sum(rows.filter((r) => expense.has(r.account)).map((r) => r.dr - r.cr));
+    const pcred = sum(rows.filter((r) => payable.has(r.account)).map((r) => r.cr - r.dr));
+    if (exp !== dec(b.netTotal) || pcred !== dec(b.baseGrandTotal)) perBill.push(`${b.name}: expense ${fmt(exp)} vs net ${fmt(dec(b.netTotal))}, payable ${fmt(pcred)} vs baseGrand ${fmt(dec(b.baseGrandTotal))}`);
+  }
+  check('7', tag('per bill: expense debit == netTotal and payable credit == baseGrandTotal'), perBill.length === 0, perBill.length ? perBill.slice(0, 5).join('; ') : `${pinv.filter(live).length} bills`);
+
+  const supplierPays = pay.filter(live).filter((p) => p.paymentType === 'Pay');
+  const badPays = supplierPays.filter((p) => {
+    const rows = liveRows.filter((r) => r.referenceType === 'Payment' && r.referenceName === p.name);
+    return sum(rows.filter((r) => payable.has(r.account)).map((r) => r.dr - r.cr)) !== dec(p.amount);
   });
-  const net = sum(periodInvoices.map((s) => dec(s.netTotal)));
-  check('3', tag(`period ${period}: Income (ledger) == sum netTotal of submitted invoices`), periodIncome === net, `${fmt(periodIncome)} vs ${fmt(net)} (${periodInvoices.length} invoices)`);
+  check('7', tag('supplier payments (Pay) debit Payable by their amount'), badPays.length === 0, badPays.length ? badPays.map((p) => p.name).join(', ') : `${supplierPays.length} supplier payments`);
 
-  const notPosted = submitted.filter((s) => !postedDay.has(s.name)).map((s) => s.name);
-  check('3', tag('every submitted invoice has ledger rows'), notPosted.length === 0, notPosted.length ? notPosted.join(', ') : `${submitted.length} invoices`);
-
-  const dateDrift = submitted
-    .filter((s) => postedDay.has(s.name))
-    .filter((s) => localDay(s.date) !== postedDay.get(s.name))
-    .map((s) => `${s.name}: doc ${localDay(s.date)} ledger ${postedDay.get(s.name)}`);
-  check('3', tag('invoice date (local) == ledger date'), dateDrift.length === 0, dateDrift.length ? dateDrift.slice(0, 5).join('; ') : 'all equal');
+  // every submitted document has ledger rows; doc date == ledger date
+  const notPosted = [];
+  const dateDrift = [];
+  for (const [type, docs] of [['SalesInvoice', sinv], ['PurchaseInvoice', pinv], ['Payment', pay]]) {
+    for (const s of docs.filter(live)) {
+      const d = posted.get(`${type}/${s.name}`);
+      if (!d) notPosted.push(s.name);
+      else if (localDay(s.date) !== d) dateDrift.push(`${s.name}: doc ${localDay(s.date)} ledger ${d}`);
+    }
+  }
+  check('3', tag('every submitted document has ledger rows'), notPosted.length === 0, notPosted.length ? notPosted.join(', ') : `${sinv.filter(live).length + pinv.filter(live).length + pay.filter(live).length} documents`);
+  check('3', tag('document date (local) == ledger date'), dateDrift.length === 0, dateDrift.length ? dateDrift.slice(0, 5).join('; ') : 'all equal');
 
   if (opts.from && opts.to) {
     const tb = await call(opts.baseUrl, 'get_trial_balance', { fromDate: opts.from, toDate: opts.to });
@@ -319,9 +444,12 @@ async function staticChecks(opts, label = '') {
       const t = tb.body.result;
       check('1', tag('get_trial_balance period debit/credit == db period sums'), dec(t.totals.debit) === pdr && dec(t.totals.credit) === pcr, `api ${t.totals.debit}/${t.totals.credit} db ${fmt(pdr)}/${fmt(pcr)}`);
       check('1', tag('get_trial_balance reports balanced'), t.balanced === true, `balanced=${t.balanced}`);
-      const inc = t.rootTypeTotals?.Income;
-      const apiIncome = inc ? dec(inc.credit) - dec(inc.debit) : 0n;
-      check('3', tag('get_trial_balance Income period net == db'), apiIncome === periodIncome, `api ${fmt(apiIncome)} db ${fmt(periodIncome)}`);
+      const rootNet = (k, sign) => {
+        const x = t.rootTypeTotals?.[k];
+        return x ? sign * 1n * (dec(x.credit) - dec(x.debit)) : 0n;
+      };
+      check('3', tag('get_trial_balance Income period net == db'), rootNet('Income', 1n) === periodIncome, `api ${fmt(rootNet('Income', 1n))} db ${fmt(periodIncome)}`);
+      check('7', tag('get_trial_balance Expense period net == db'), -rootNet('Expense', 1n) === periodExpense, `api ${fmt(-rootNet('Expense', 1n))} db ${fmt(periodExpense)}`);
       const perAcct = new Map();
       for (const r of periodRows) {
         const p = perAcct.get(r.account) ?? { dr: 0n, cr: 0n };
@@ -337,17 +465,161 @@ async function staticChecks(opts, label = '') {
     }
   }
 
-  // 5. drafts post nothing
-  const drafts = sinv.filter((s) => !s.submitted);
-  const draftRows = drafts.filter((s) => ale.some((r) => r.referenceType === 'SalesInvoice' && r.referenceName === s.name));
-  check('5', tag('draft invoices have zero ledger rows'), draftRows.length === 0, draftRows.length ? draftRows.map((s) => s.name).join(', ') : `${drafts.length} drafts: ${drafts.map((s) => s.name).join(', ') || '-'}`);
+  // 5. drafts post nothing (sales, purchase, payments)
+  const vouchers = new Set(ale.map((r) => `${r.referenceType}/${r.referenceName}`));
+  for (const [type, docs] of [['SalesInvoice', sinv], ['PurchaseInvoice', pinv], ['Payment', pay]]) {
+    const drafts = docs.filter((s) => !s.submitted);
+    const leaked = drafts.filter((s) => vouchers.has(`${type}/${s.name}`));
+    check('5', tag(`draft ${type} documents have zero ledger rows`), leaked.length === 0, leaked.length ? leaked.map((s) => s.name).join(', ') : `${drafts.length} drafts: ${drafts.map((s) => s.name).join(', ') || '-'}`);
+  }
+
+  await approvalChecks(opts, L, tag);
 }
 
-function localDay(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(+d)) return day(iso);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+// ---------- 8. approvals (database + API) ----------
+const n = (v) => (v === null || v === undefined || v === '' ? null : String(v));
+const sameMoney = (a, b) => dec(a ?? '0') === dec(b ?? '0');
+const sameNum = (a, b) => Number(a ?? 0) === Number(b ?? 0);
+
+/** Field-by-field differences between an approval snapshot and the stored document. */
+function snapshotDiff(type, snap, doc, children) {
+  const d = [];
+  const cmp = (field, ok, a, b) => {
+    if (!ok) d.push(`${field}: approved ${JSON.stringify(a)} stored ${JSON.stringify(b)}`);
+  };
+  cmp('name', snap.name === doc.name, snap.name, doc.name);
+  cmp('schemaName', snap.schemaName === type, snap.schemaName, type);
+  cmp('party', n(snap.party) === n(doc.party), snap.party, doc.party);
+  cmp('date', snap.date === localDay(doc.date), snap.date, localDay(doc.date));
+  cmp('account', n(snap.account) === n(doc.account), snap.account, doc.account);
+  if (type === 'Payment') {
+    for (const f of ['paymentType', 'paymentAccount', 'paymentMethod', 'referenceId']) cmp(f, n(snap[f]) === n(doc[f]), snap[f], doc[f]);
+    for (const f of ['amount', 'writeoff']) cmp(f, sameMoney(snap[f], doc[f]), snap[f], doc[f]);
+    cmp('clearanceDate', n(snap.clearanceDate) === localDay(doc.clearanceDate), snap.clearanceDate, localDay(doc.clearanceDate));
+    const rows = children.PaymentFor.filter((r) => r.parent === doc.name);
+    cmp('for.length', (snap.for ?? []).length === rows.length, (snap.for ?? []).length, rows.length);
+    (snap.for ?? []).forEach((s, i) => {
+      const r = rows[i] ?? {};
+      cmp(`for[${i}]`, n(s.referenceType) === n(r.referenceType) && n(s.referenceName) === n(r.referenceName) && sameMoney(s.amount, r.amount), s, r);
+    });
+    return d;
+  }
+  for (const f of ['netTotal', 'grandTotal', 'baseGrandTotal', 'discountAmount']) cmp(f, sameMoney(snap[f], doc[f]), snap[f], doc[f]);
+  cmp('discountPercent', sameNum(snap.discountPercent, doc.discountPercent), snap.discountPercent, doc.discountPercent);
+  cmp('returnAgainst', n(snap.returnAgainst) === n(doc.returnAgainst), snap.returnAgainst, doc.returnAgainst);
+  for (const f of ['makeAutoPayment', 'makeAutoStockTransfer', 'discountAfterTax']) cmp(f, Boolean(snap[f]) === Boolean(doc[f]), snap[f], doc[f]);
+  const items = children[type].filter((r) => r.parent === doc.name);
+  cmp('items.length', (snap.items ?? []).length === items.length, (snap.items ?? []).length, items.length);
+  (snap.items ?? []).forEach((s, i) => {
+    const r = items[i] ?? {};
+    const ok = n(s.item) === n(r.item) && n(s.account) === n(r.account) && sameNum(s.quantity, r.quantity) && sameMoney(s.rate, r.rate) && sameMoney(s.amount, r.amount) && n(s.tax) === n(r.tax) && sameMoney(s.itemDiscountAmount, r.itemDiscountAmount) && sameNum(s.itemDiscountPercent, r.itemDiscountPercent);
+    cmp(`items[${i}]`, ok, s, r);
+  });
+  const taxes = children.TaxSummary.filter((r) => r.parent === doc.name && r.parentSchemaName === type);
+  cmp('taxes.length', (snap.taxes ?? []).length === taxes.length, (snap.taxes ?? []).length, taxes.length);
+  (snap.taxes ?? []).forEach((s, i) => {
+    const r = taxes[i] ?? {};
+    cmp(`taxes[${i}]`, n(s.account) === n(r.account) && sameNum(s.rate, r.rate) && sameMoney(s.amount, r.amount), s, r);
+  });
+  return d;
+}
+
+/**
+ * Net debit per account that the approved snapshot implies. Returns null for
+ * content this derivation does not cover (discounts, write-offs, returns,
+ * foreign currency), which is then reported, not silently passed.
+ */
+function expectedPosting(type, snap) {
+  const m = new Map();
+  const add = (acct, v) => m.set(acct, (m.get(acct) ?? 0n) + v);
+  if (type === 'Payment') {
+    if (dec(snap.writeoff) !== 0n || (snap.taxes ?? []).length) return null;
+    add(snap.paymentAccount, dec(snap.amount));
+    add(snap.account, -dec(snap.amount));
+    return m;
+  }
+  if (dec(snap.discountAmount) !== 0n || Number(snap.discountPercent ?? 0) !== 0 || snap.isReturn || snap.returnAgainst) return null;
+  if ((snap.items ?? []).some((i) => dec(i.itemDiscountAmount) !== 0n || Number(i.itemDiscountPercent ?? 0) !== 0)) return null;
+  if (snap.exchangeRate && Number(snap.exchangeRate) !== 1) return null;
+  const s = type === 'SalesInvoice' ? 1n : -1n; // sales: debit party, credit income/tax
+  add(snap.account, s * dec(snap.baseGrandTotal));
+  for (const i of snap.items ?? []) add(i.account, -s * dec(i.amount));
+  for (const t of snap.taxes ?? []) add(t.account, -s * dec(t.amount));
+  return m;
+}
+
+async function approvalChecks(opts, L, tag) {
+  const { ale, sinv, pinv, pay, children, approvals } = L;
+  if (!approvals) {
+    check('8', tag('AgentApproval table exists'), false, 'missing');
+    return;
+  }
+  const docs = { SalesInvoice: sinv, PurchaseInvoice: pinv, Payment: pay };
+  const byDoc = new Map();
+  for (const a of approvals) {
+    const k = `${a.referenceType}/${a.referenceName}`;
+    byDoc.set(k, [...(byDoc.get(k) ?? []), a]);
+  }
+
+  const problems = { count: [], hash: [], snap: [], ledger: [], signed: [], api: [] };
+  const notDerived = [];
+  let checked = 0;
+  for (const [type, list] of Object.entries(docs)) {
+    for (const doc of list.filter(live)) {
+      checked++;
+      const used = (byDoc.get(`${type}/${doc.name}`) ?? []).filter((a) => a.status === 'approved' && a.consumedAt);
+      if (used.length !== 1) {
+        problems.count.push(`${doc.name}: ${used.length} approved+consumed approvals`);
+        continue;
+      }
+      const a = used[0];
+      let snap;
+      try {
+        snap = JSON.parse(a.snapshot);
+      } catch {
+        problems.hash.push(`${a.name}: snapshot is not JSON`);
+        continue;
+      }
+      if (sha256(canonical(snap)) !== a.contentHash) problems.hash.push(`${a.name} (${doc.name}): sha256(snapshot) != contentHash`);
+      const diff = snapshotDiff(type, snap, doc, children);
+      if (diff.length) problems.snap.push(`${doc.name} vs ${a.name}: ${diff.slice(0, 3).join('; ')}`);
+      if (!/^[0-9a-f]{64}$/.test(a.signature ?? '') || !a.approverId || !['human', 'delegate'].includes(a.approverKind) || !a.decidedAt)
+        problems.signed.push(`${a.name}: signature/approver/kind/decidedAt missing`);
+
+      const exp = expectedPosting(type, snap);
+      if (!exp) notDerived.push(doc.name);
+      else {
+        const got = new Map();
+        for (const r of ale.filter((r) => !r.reverted && r.referenceType === type && r.referenceName === doc.name)) got.set(r.account, (got.get(r.account) ?? 0n) + r.dr - r.cr);
+        const accts = new Set([...exp.keys(), ...got.keys()]);
+        const off = [...accts].filter((k) => (exp.get(k) ?? 0n) !== (got.get(k) ?? 0n)).map((k) => `${k} approved ${fmt(exp.get(k) ?? 0n)} posted ${fmt(got.get(k) ?? 0n)}`);
+        if (off.length) problems.ledger.push(`${doc.name}: ${off.slice(0, 3).join('; ')}`);
+      }
+
+      const api = await call(opts.baseUrl, 'get_approval', { id: a.name });
+      const r = api.body?.result;
+      if (api.status !== 200 || !r) problems.api.push(`${a.name}: get_approval ${api.status} ${api.body?.code ?? ''}`);
+      else if (r.current !== true || r.currentContentHash !== a.contentHash || r.effectiveStatus !== 'posted' || r.decision?.signatureValid !== true)
+        problems.api.push(`${a.name}: current=${r.current} effectiveStatus=${r.effectiveStatus} signatureValid=${r.decision?.signatureValid}`);
+    }
+  }
+  check('8', tag('every submitted document has exactly one approved + consumed approval'), problems.count.length === 0, problems.count.length ? problems.count.slice(0, 5).join('; ') : `${checked} documents`);
+  check('8', tag('approval contentHash == sha256(canonical(snapshot))'), problems.hash.length === 0, problems.hash.slice(0, 5).join('; ') || `${checked} approvals`);
+  check('8', tag('approved snapshot == document as stored, field by field'), problems.snap.length === 0, problems.snap.slice(0, 3).join(' | ') || `${checked} documents`);
+  check('8', tag('ledger rows == posting implied by the approved snapshot, account by account'), problems.ledger.length === 0, problems.ledger.slice(0, 3).join(' | ') || `${checked - notDerived.length} documents${notDerived.length ? `; not derivable (discount/write-off/return/FX): ${notDerived.join(', ')}` : ''}`);
+  check('8', tag('every used approval is signed, with approverId, approverKind human|delegate, decidedAt'), problems.signed.length === 0, problems.signed.slice(0, 5).join('; ') || `${checked} approvals`);
+  check('8', tag('API: used approval is current, posted, signatureValid'), problems.api.length === 0, problems.api.slice(0, 5).join('; ') || `${checked} approvals`);
+
+  const isDraft = new Map();
+  for (const [type, list] of Object.entries(docs)) for (const d of list) isDraft.set(`${type}/${d.name}`, !d.submitted);
+  const consumedOnDraft = approvals.filter((a) => a.consumedAt && isDraft.get(`${a.referenceType}/${a.referenceName}`) !== false);
+  check('8', tag('no consumed approval points at a draft or missing document'), consumedOnDraft.length === 0, consumedOnDraft.map((a) => `${a.name}->${a.referenceName}`).join(', ') || `${approvals.filter((a) => a.consumedAt).length} consumed`);
+  const consumedNotApproved = approvals.filter((a) => a.consumedAt && a.status !== 'approved');
+  check('8', tag('only approved approvals are consumed'), consumedNotApproved.length === 0, consumedNotApproved.map((a) => `${a.name}:${a.status}`).join(', ') || 'ok');
+
+  const rejected = approvals.filter((a) => a.status === 'rejected');
+  const postedRejected = rejected.filter((r) => (byDoc.get(`${r.referenceType}/${r.referenceName}`) ?? []).some((a) => a.consumedAt && a.contentHash === r.contentHash));
+  check('8', tag('no posted content equals rejected content'), postedRejected.length === 0, postedRejected.map((a) => a.name).join(', ') || `${rejected.length} rejected approvals`);
 }
 
 // ---------- 4. idempotent replay ----------
@@ -380,7 +652,7 @@ async function replayChecks(opts) {
   check('4', 'replaying all writes changes nothing', d.length === 0, d.length ? d.join('; ') : `counts ${JSON.stringify(after.counts)}`);
 
   // key reuse with different input
-  const sample = completed.find((r) => r.tool === 'record_payment') ?? completed[0];
+  const sample = completed.find((r) => r.tool === 'create_draft_payment') ?? completed.find((r) => r.tool === 'record_payment') ?? completed[0];
   if (sample) {
     const req = JSON.parse(sample.request);
     const variants = [{ ...req, reason: `${req.reason} (verifier: changed input)` }];
@@ -388,81 +660,172 @@ async function replayChecks(opts) {
     for (const v of variants) {
       const res = await call(opts.baseUrl, sample.tool, v);
       const changed = Object.keys(v).find((k) => canonical(v[k]) !== canonical(req[k]));
-      check('4', `same key, different ${changed} -> 409 IDEMPOTENCY_KEY_REUSED`, res.status === 409 && res.body.code === 'IDEMPOTENCY_KEY_REUSED', `${sample.name}: ${res.status} ${res.body.code}`);
+      check('4', `same key, different ${changed} -> 409 IDEMPOTENCY_KEY_REUSED (${sample.tool})`, res.status === 409 && res.body.code === 'IDEMPOTENCY_KEY_REUSED', `${sample.name}: ${res.status} ${res.body.code}`);
     }
     const d2 = diffSnapshots(after, snapshot(opts.db));
     check('4', 'refused key reuse changes nothing', d2.length === 0, d2.join('; ') || 'unchanged');
   }
 }
 
-// ---------- 5 (live) probe: draft -> submit -> pay, each replayed ----------
+// ---------- live probe: drafts, every refusal, then the approved path ----------
 async function probe(opts) {
   const tag = `verifier:probe:${Date.now()}`;
   const w = (suffix, reason) => ({ idempotencyKey: `${tag}:${suffix}`, agentId: opts.agentId, reason });
+  const base = opts.baseUrl;
   const pick = withDb(opts.db, (db) => {
-    const party = all(db, `select name from Party where role in ('Customer','Both') order by name limit 1`)[0];
-    const item = all(db, `select name, tax, itemGroup from Item where "for" in ('Sales','Both') and coalesce(trackItem,0)=0 order by name limit 1`)[0];
-    let tax = item?.tax || null;
-    if (!tax && item?.itemGroup) tax = all(db, 'select tax from ItemGroup where name=?', item.itemGroup)[0]?.tax || null;
-    return { party: party?.name, item: item?.name, tax };
+    const one = (sql, ...p) => all(db, sql, ...p)[0];
+    const taxOf = (item) => item?.tax || (item?.itemGroup ? one('select tax from ItemGroup where name=?', item.itemGroup)?.tax : null) || null;
+    const customer = one(`select name from Party where role in ('Customer','Both') order by name limit 1`)?.name;
+    const supplier = one(`select name from Party where role in ('Supplier','Both') order by name limit 1`)?.name;
+    const sItem = one(`select name, tax, itemGroup from Item where "for" in ('Sales','Both') and coalesce(trackItem,0)=0 order by name limit 1`);
+    const pItem = one(`select name, tax, itemGroup from Item where "for" in ('Purchases','Both') and coalesce(trackItem,0)=0 order by name limit 1`);
+    return { customer, supplier, sItem: sItem?.name, sTax: taxOf(sItem), pItem: pItem?.name, pTax: taxOf(pItem) };
   });
-  if (!pick.party || !pick.item) {
-    check('5', 'probe: a customer and a sales item exist', false, JSON.stringify(pick));
+  if (!pick.customer || !pick.sItem || !pick.supplier || !pick.pItem) {
+    check('8', 'probe: a customer, a supplier, a sales item and a purchase item exist', false, JSON.stringify(pick));
     return;
   }
   const date = opts.to ?? new Date().toISOString().slice(0, 10);
   const aleFor = (name) => withDb(opts.db, (db) => all(db, `select account, debit, credit from AccountingLedgerEntry where referenceName=?`, name));
+  const approverBody = (decision, reason) => ({ decision, approverId: 'verifier-probe', approverKind: 'human', reason });
+  const tok = opts.approverToken;
+  const expectRefused = async (label, fn, wantStatus, wantCode, { allowApprovals = false } = {}) => {
+    const s0 = snapshot(opts.db);
+    const res = await fn();
+    const d = diffSnapshots(s0, snapshot(opts.db), { ignoreAudit: true, allowApprovals });
+    check('8', `probe: ${label} -> ${wantStatus} ${wantCode}, nothing posted`, res.status === wantStatus && res.body.code === wantCode && d.length === 0, `${res.status} ${res.body.code ?? ''}; ${d.join('; ') || 'business data unchanged'}`);
+    return res;
+  };
+  const approve = async (id) => {
+    const r = await decide(base, id, approverBody('approve', 'verifier probe: approve'), tok);
+    if (r.status !== 200) check('8', `probe: approver can approve ${id}`, false, `${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    return r;
+  };
+  const request = async (suffix, schemaName, name) => {
+    const r = await call(base, 'request_approval', { ...w(suffix, `Verifier probe: approval for ${name}`), schemaName, name });
+    if (r.status !== 200) check('8', `probe: request_approval ${name}`, false, `${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    return r.body.result?.approval;
+  };
 
+  // --- sales draft: posts nothing
+  const line = (qty) => [{ item: pick.sItem, quantity: qty, rate: '123.45', tax: pick.sTax }];
   const s0 = snapshot(opts.db);
-  const draftReq = { ...w('draft', 'Verifier probe: draft must post nothing'), party: pick.party, date, items: [{ item: pick.item, quantity: 3, rate: '123.45', tax: pick.tax }] };
-  const d1 = await call(opts.baseUrl, 'create_draft_sales_invoice', draftReq);
+  const d1 = await call(base, 'create_draft_sales_invoice', { ...w('sinv', 'Verifier probe: draft must post nothing'), party: pick.customer, date, items: line(3) });
   if (d1.status !== 200 || !d1.body.success) {
     check('5', 'probe: create_draft_sales_invoice succeeds', false, `${d1.status} ${JSON.stringify(d1.body).slice(0, 400)}`);
     return;
   }
   const inv = d1.body.result;
   const s1 = snapshot(opts.db);
-  check('5', `probe: draft ${inv.name} posts nothing`, s1.counts.AccountingLedgerEntry === s0.counts.AccountingLedgerEntry && s1.ledger === s0.ledger && aleFor(inv.name).length === 0 && inv.postedToLedger === false, `ledger rows ${s0.counts.AccountingLedgerEntry} -> ${s1.counts.AccountingLedgerEntry}, rows for ${inv.name}: ${aleFor(inv.name).length}`);
+  check('5', `probe: draft ${inv.name} posts nothing`, s1.ledger === s0.ledger && s1.counts.AccountingLedgerEntry === s0.counts.AccountingLedgerEntry && aleFor(inv.name).length === 0, `ledger rows ${s0.counts.AccountingLedgerEntry} -> ${s1.counts.AccountingLedgerEntry}`);
 
-  const d2 = await call(opts.baseUrl, 'create_draft_sales_invoice', draftReq);
-  check('4', 'probe: draft replay returns same invoice, nothing new', d2.body.idempotency?.replayed === true && d2.body.result?.name === inv.name && diffSnapshots(s1, snapshot(opts.db)).length === 0, `${d2.status} replayed=${d2.body.idempotency?.replayed}`);
+  const submit = (suffix, schemaName, name) => () => call(base, 'submit_document', { ...w(suffix, `Verifier probe: submit ${name}`), schemaName, name });
 
-  const submitReq = { ...w('submit', 'Verifier probe: submit posts the invoice'), schemaName: 'SalesInvoice', name: inv.name };
-  const sub = await call(opts.baseUrl, 'submit_document', submitReq);
+  // --- no approval
+  await expectRefused(`submit ${inv.name} without approval`, submit('sub-none', 'SalesInvoice', inv.name), 428, 'APPROVAL_REQUIRED');
+
+  // --- pending
+  const a1 = await request('req1', 'SalesInvoice', inv.name);
+  if (!a1) return;
+  check('8', `probe: request_approval creates pending ${a1.id}`, a1.status === 'pending' && a1.current === true, `${a1.status} current=${a1.current}`);
+  await expectRefused(`submit ${inv.name} with pending ${a1.id}`, submit('sub-pending', 'SalesInvoice', inv.name), 409, 'APPROVAL_PENDING');
+
+  // --- the approver surface refuses everything but the approver token
+  await expectRefused(`decide ${a1.id} without a token`, () => decide(base, a1.id, approverBody('approve', 'no token'), null), 401, 'UNAUTHORIZED');
+  await expectRefused(`decide ${a1.id} with a wrong token`, () => decide(base, a1.id, approverBody('approve', 'wrong token'), `${tok}x`), 401, 'UNAUTHORIZED');
+  if (opts.agentToken) {
+    await expectRefused(`decide ${a1.id} with the agent token`, () => decide(base, a1.id, approverBody('approve', 'agent token'), opts.agentToken), 403, 'FORBIDDEN');
+    await expectRefused('GET /api/approvals with the agent token', () => http(base, 'GET', '/api/approvals', { bearer: opts.agentToken }), 403, 'FORBIDDEN');
+  } else {
+    check('8', 'probe: agent token configured (decide-with-agent-token probe)', false, 'PACIOLI_AGENT_TOOL_TOKEN not set; that refusal was not exercised');
+  }
+  await expectRefused('approver token on the agent surface (get_company_context)', () => call(base, 'get_company_context', {}, tok), 403, 'FORBIDDEN');
+  await expectRefused('approver token on the agent surface (submit_document)', () => call(base, 'submit_document', { ...w('sub-approver-token', 'approver token on agent surface'), schemaName: 'SalesInvoice', name: inv.name }, tok), 403, 'FORBIDDEN');
+  const tools = await http(base, 'GET', '/api/agent-tools');
+  const toolNames = (tools.body.tools ?? tools.body.result?.tools ?? []).map((t) => t.name);
+  check('8', 'probe: no agent tool can decide an approval', toolNames.length > 0 && !toolNames.some((t) => /decide|approve|reject/i.test(t)), `${toolNames.length} tools: ${toolNames.filter((t) => /approv/i.test(t)).join(', ')}`);
+  const still = await call(base, 'get_approval', { id: a1.id });
+  check('8', `probe: ${a1.id} still pending after the refused decisions`, still.body.result?.status === 'pending', `status ${still.body.result?.status}`);
+
+  // --- approved, then edited: stale
+  await approve(a1.id);
+  const upd = await call(base, 'update_draft_invoice', { ...w('upd1', 'Verifier probe: edit after approval'), schemaName: 'SalesInvoice', name: inv.name, party: pick.customer, date, items: line(4) });
+  check('8', `probe: update_draft_invoice after approval lists ${a1.id} as invalidated`, upd.status === 200 && (upd.body.result?.approvalsInvalidated ?? []).includes(a1.id), `${upd.status} ${JSON.stringify(upd.body.result?.approvalsInvalidated ?? upd.body.code)}`);
+  await expectRefused(`submit ${inv.name} with stale ${a1.id}`, submit('sub-stale', 'SalesInvoice', inv.name), 409, 'APPROVAL_STALE');
+
+  // --- rejected
+  const a2 = await request('req2', 'SalesInvoice', inv.name);
+  if (!a2) return;
+  await expectRefused(`approver approves ${a1.id} again with a different reason (decisions are final)`, () => decide(base, a1.id, approverBody('approve', 'changed mind'), tok), 409, 'CONFLICT');
+  const rj = await decide(base, a2.id, approverBody('reject', 'verifier probe: reject'), tok);
+  check('8', `probe: approver rejects ${a2.id}`, rj.status === 200 && rj.body.approval?.status === 'rejected', `${rj.status}`);
+  await expectRefused(`submit ${inv.name} with rejected ${a2.id}`, submit('sub-rejected', 'SalesInvoice', inv.name), 409, 'APPROVAL_REJECTED');
+  await expectRefused(`request_approval again for the rejected content`, () => call(base, 'request_approval', { ...w('req-rejected', 'Verifier probe: re-request rejected content'), schemaName: 'SalesInvoice', name: inv.name }), 409, 'APPROVAL_REJECTED');
+
+  // --- approved path: posts exactly the approved content
+  await call(base, 'update_draft_invoice', { ...w('upd2', 'Verifier probe: change after rejection'), schemaName: 'SalesInvoice', name: inv.name, party: pick.customer, date, items: line(5) });
+  const a3 = await request('req3', 'SalesInvoice', inv.name);
+  if (!a3) return;
+  await approve(a3.id);
+  const sp = await call(base, 'submit_document', { ...w('sub-ok', 'Verifier probe: post approved content'), schemaName: 'SalesInvoice', name: inv.name });
   const rows = aleFor(inv.name);
   const rdr = sum(rows.map((r) => dec(r.debit)));
   const rcr = sum(rows.map((r) => dec(r.credit)));
-  check('5', `probe: submit_document posts ${inv.name}, balanced, debit == grandTotal`, sub.status === 200 && rows.length > 0 && rdr === rcr && rdr === dec(sub.body.result?.grandTotal), `${sub.status} rows ${rows.length} dr ${fmt(rdr)} cr ${fmt(rcr)} grand ${sub.body.result?.grandTotal}`);
-  const s2 = snapshot(opts.db);
-  const sub2 = await call(opts.baseUrl, 'submit_document', submitReq);
-  check('4', 'probe: submit replay posts nothing new', sub2.body.idempotency?.replayed === true && diffSnapshots(s2, snapshot(opts.db)).length === 0, `${sub2.status} replayed=${sub2.body.idempotency?.replayed}`);
-  const sub3 = await call(opts.baseUrl, 'submit_document', { ...submitReq, idempotencyKey: `${tag}:submit-again` });
-  // A refused call is still audited (AgentToolCall row, status failed); business data must not change.
-  const d3 = diffSnapshots(s2, snapshot(opts.db), { ignoreAudit: true });
-  const auditRow = withDb(opts.db, (db) => all(db, 'select status from AgentToolCall where name=?', `${tag}:submit-again`)[0]);
-  check('4', 'probe: submitting again with a new key is refused (409), nothing posted, refusal audited', sub3.status === 409 && d3.length === 0 && auditRow?.status === 'failed', `${sub3.status} ${sub3.body.code}; audit ${auditRow?.status ?? 'none'}; ${d3.join('; ') || 'business data unchanged'}`);
+  check('8', `probe: submit ${inv.name} with approved ${a3.id} posts, balanced, debit == grandTotal`, sp.status === 200 && rows.length > 0 && rdr === rcr && rdr === dec(sp.body.result?.grandTotal), `${sp.status} ${sp.body.code ?? ''} rows ${rows.length} dr ${fmt(rdr)} grand ${sp.body.result?.grandTotal}`);
+  check('8', `probe: posted with ${a3.id}, current, signature valid`, sp.body.result?.approval?.id === a3.id && sp.body.result?.approval?.current === true && sp.body.result?.approval?.decision?.signatureValid === true, JSON.stringify({ id: sp.body.result?.approval?.id, current: sp.body.result?.approval?.current }));
+  const sAfter = snapshot(opts.db);
+  const sp2 = await call(base, 'submit_document', { ...w('sub-ok', 'Verifier probe: post approved content'), schemaName: 'SalesInvoice', name: inv.name });
+  check('4', 'probe: submit replay posts nothing new', sp2.body.idempotency?.replayed === true && diffSnapshots(sAfter, snapshot(opts.db)).length === 0, `${sp2.status} replayed=${sp2.body.idempotency?.replayed}`);
+  await expectRefused(`submit ${inv.name} again with a new key after posting`, submit('sub-again', 'SalesInvoice', inv.name), 409, 'CONFLICT');
 
-  // partial payment of 10.00 (or full outstanding when partials are off)
-  const ctx = await call(opts.baseUrl, 'get_company_context', {});
-  const accts = ctx.body.result?.accounts ?? [];
-  const cash = accts.find((a) => a.accountType === 'Cash')?.name;
+  // --- customer payment: draft, refused, approved
+  const ctx = await call(base, 'get_company_context', {});
+  const cash = (ctx.body.result?.accounts ?? []).find((a) => a.accountType === 'Cash')?.name;
   const methods = ctx.body.result?.paymentMethods ?? [];
   const method = (methods.find((m) => (m.type ?? m.paymentType) === 'Cash') ?? methods.find((m) => m.name === 'Cash'))?.name ?? 'Cash';
   const partial = ctx.body.result?.settings?.enablePartialPayment;
-  const amount = partial ? '10.00' : sub.body.result.outstandingAmount;
-  const payReq = { ...w('pay', 'Verifier probe: payment against probe invoice'), invoice: inv.name, amount, date, paymentAccount: cash, paymentMethod: method };
-  const pay = await call(opts.baseUrl, 'record_payment', payReq);
-  const payName = pay.body.result?.payment?.name;
-  const prow = payName ? aleFor(payName) : [];
-  check('5', `probe: record_payment ${amount} posts a balanced payment`, pay.status === 200 && prow.length > 0 && sum(prow.map((r) => dec(r.debit))) === sum(prow.map((r) => dec(r.credit))) && sum(prow.map((r) => dec(r.debit))) === dec(amount), `${pay.status} ${pay.body.code ?? ''} ${payName ?? ''} rows ${prow.length}`);
-  const s3 = snapshot(opts.db);
-  const pay2 = await call(opts.baseUrl, 'record_payment', payReq);
-  check('4', 'probe: payment replay creates nothing', pay2.body.idempotency?.replayed === true && diffSnapshots(s3, snapshot(opts.db)).length === 0, `${pay2.status} replayed=${pay2.body.idempotency?.replayed}`);
+  const payFlow = async (suffix, invoiceType, invoice, outstanding) => {
+    const amount = partial ? '10.00' : outstanding;
+    const before = snapshot(opts.db);
+    const dp = await call(base, 'create_draft_payment', { ...w(`${suffix}-draft`, `Verifier probe: draft payment for ${invoice}`), invoiceType, invoice, amount, date, cashAccount: cash, paymentMethod: method });
+    const pname = dp.body.result?.payment?.name;
+    const mid = snapshot(opts.db);
+    check('5', `probe: create_draft_payment ${pname ?? '?'} (${invoiceType}) posts nothing, outstanding unchanged`, dp.status === 200 && pname && mid.ledger === before.ledger && aleFor(pname).length === 0 && mid.docs.split('|').filter((x) => x.startsWith(`${invoice}:`))[0] === before.docs.split('|').filter((x) => x.startsWith(`${invoice}:`))[0], `${dp.status} ${dp.body.code ?? ''}`);
+    if (!pname) return;
+    await expectRefused(`submit payment ${pname} without approval`, submit(`${suffix}-none`, 'Payment', pname), 428, 'APPROVAL_REQUIRED');
+    const pa = await request(`${suffix}-req`, 'Payment', pname);
+    if (!pa) return;
+    await approve(pa.id);
+    const ps = await call(base, 'submit_document', { ...w(`${suffix}-sub`, `Verifier probe: post payment ${pname}`), schemaName: 'Payment', name: pname });
+    const prow = aleFor(pname);
+    const pdr = sum(prow.map((r) => dec(r.debit)));
+    check('8', `probe: approved payment ${pname} ${amount} posts balanced, debit == amount`, ps.status === 200 && prow.length > 0 && pdr === sum(prow.map((r) => dec(r.credit))) && pdr === dec(amount), `${ps.status} ${ps.body.code ?? ''} rows ${prow.length} dr ${fmt(pdr)}`);
+  };
+  await payFlow('rcv', 'SalesInvoice', inv.name, sp.body.result?.outstandingAmount);
+
+  // --- purchase side: bill, approval, payment
+  const pb = await call(base, 'create_draft_purchase_invoice', { ...w('pinv', 'Verifier probe: supplier bill'), party: pick.supplier, date, items: [{ item: pick.pItem, quantity: 2, rate: '77.70', tax: pick.pTax }] });
+  if (pb.status !== 200) {
+    check('7', 'probe: create_draft_purchase_invoice succeeds', false, `${pb.status} ${JSON.stringify(pb.body).slice(0, 400)}`);
+    return;
+  }
+  const bill = pb.body.result;
+  check('5', `probe: draft bill ${bill.name} posts nothing`, aleFor(bill.name).length === 0, `${aleFor(bill.name).length} rows`);
+  await expectRefused(`submit bill ${bill.name} without approval`, submit('pinv-none', 'PurchaseInvoice', bill.name), 428, 'APPROVAL_REQUIRED');
+  const pa = await request('pinv-req', 'PurchaseInvoice', bill.name);
+  if (!pa) return;
+  await approve(pa.id);
+  const bs = await call(base, 'submit_document', { ...w('pinv-sub', `Verifier probe: post bill ${bill.name}`), schemaName: 'PurchaseInvoice', name: bill.name });
+  const brows = aleFor(bill.name);
+  const bcr = sum(brows.map((r) => dec(r.credit)));
+  check('7', `probe: approved bill ${bill.name} posts balanced, credit == grandTotal`, bs.status === 200 && brows.length > 0 && bcr === sum(brows.map((r) => dec(r.debit))) && bcr === dec(bs.body.result?.grandTotal), `${bs.status} ${bs.body.code ?? ''} rows ${brows.length} cr ${fmt(bcr)} grand ${bs.body.result?.grandTotal}`);
+  await payFlow('pay', 'PurchaseInvoice', bill.name, bs.body.result?.outstandingAmount);
 }
 
 // ---------- main ----------
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  OPTS = opts;
   const health = await fetch(`${opts.baseUrl}/health`).then((r) => r.json()).catch(() => null);
   if (!health?.ok) throw new UsageError(`server not healthy at ${opts.baseUrl}/health`);
   if (health.dbPath && fs.realpathSync(health.dbPath) !== fs.realpathSync(opts.db)) {
