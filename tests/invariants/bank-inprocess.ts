@@ -13,7 +13,11 @@
  *     AccountingLedgerEntry, and difference is 0 when books and bank agree —
  *     including a cheque written before the first statement line that the
  *     bank clears inside the statement more than MATCH_WINDOW_DAYS later;
- *   - after cancelling a cleared payment, its line can clear the replacement.
+ *   - a cleared payment entered by mistake: either the cancel is refused and
+ *     the line can be released (unreconcileBankLine), or the cancel releases
+ *     it; then the line clears the replacement and difference is 0;
+ *   - a books error before the first line (a 500 receipt the bank never had)
+ *     makes difference non-zero.
  *
  * Run from the root of the worktree under review:
  *   IS_TEST=true ./scripts/runner.sh <path>/bank-inprocess.ts /abs/new.books.db
@@ -54,7 +58,8 @@ async function code(p: Promise<unknown>): Promise<string> {
 const MAP = { date: 'Date', amount: 'Amount', description: 'Description', reference: 'Ref' };
 
 let bank = '';
-async function paid(party: string, rate: number, day: string, ref: string) {
+/** Invoice for `rate`, paid `amount` (default: in full) through the bank. */
+async function paid(party: string, rate: number, day: string, ref: string, amount?: number) {
   const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
     party, account: 'Debtors', date: parseCalendarDate(day),
     items: [{ item: 'Widget', rate: fyo.pesa(rate), quantity: 1 }],
@@ -67,6 +72,10 @@ async function paid(party: string, rate: number, day: string, ref: string) {
   await pay.set('referenceId', ref);
   await pay.set('referenceDate', parseCalendarDate(day));
   await pay.set('clearanceDate', parseCalendarDate(day));
+  if (amount !== undefined) {
+    await pay.set('amount', fyo.pesa(amount));
+    await (pay.for as { set: (f: string, v: unknown) => Promise<void> }[])[0].set('amount', fyo.pesa(amount));
+  }
   await pay.sync(); await pay.submit();
   return pay.name!;
 }
@@ -137,6 +146,7 @@ async function main() {
   const expense = accts.find((a) => a.rootType === 'Expense' && !a.isGroup)!.name as string;
   await fyo.doc.getNewDoc(ModelNameEnum.Item, { name: 'Widget', rate: fyo.pesa(100), unit: 'Unit', for: 'Both' }).sync();
   for (const name of ['A', 'B', 'C', 'S']) await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  await (await fyo.doc.getDoc(ModelNameEnum.AccountingSettings)).setAndSync('enablePartialPayment', true);
 
   // Books: opening capital 1000 on 05-20 (agreed with the bank), a cheque
   // to S written 05-27 that the bank clears 06-04 (8 days later), and June
@@ -149,7 +159,9 @@ async function main() {
   const cheque = await supplierPay('S', 200, '2026-05-27', 'CHQ-77');
   const pa = await paid('A', 110, '2026-06-02', 'A1');
   const pb1 = await paid('B', 50, '2026-06-10', 'B1');
-  const pb2 = await paid('B', 50, '2026-06-10', 'B2');
+  // Partly paid (120 invoice, 50 paid, 70 left): upstream refuses to cancel a payment
+  // larger than its invoice's current outstanding (F2), which would hide R4.
+  const pb2 = await paid('B', 120, '2026-06-10', 'B2', 50);
   const pc = await paid('C', 300, '2026-06-20', 'C1'); // not on the statement (uncleared)
 
   // Statement 06-01..06-30: opening 1000 (the bank has not cleared the
@@ -215,18 +227,48 @@ async function main() {
   ok(fmt(id.diff) === rep.difference?.round(2) && fmt(id.ledger) === rep.ledgerBalance.round(2), 'getBankReconciliation agrees with the identity rebuilt from AccountingLedgerEntry');
   ok(id.diff === 0n, `with every item accounted for, difference is 0 (books and bank agree: real-world difference is 0): ${fmt(id.diff)}`);
 
-  // Cancel a reconciled payment.
+  // Cancel a reconciled payment. Either the cancel is refused and the line
+  // can be released (unreconcileBankLine, Spike 03 r2), or the cancel
+  // releases the line; never a line Reconciled to a cancelled document.
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const bankModel = require('models/bank/bankStatement');
+  const lineRow = async (nm: string) => (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, { fields: ['status', 'payment'], filters: { name: nm } }))[0] as Record<string, unknown>;
   const pdoc = await fyo.doc.getDoc(ModelNameEnum.Payment, pb2);
-  const cancel = await code(pdoc.cancel());
-  const lb2 = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, { fields: ['status', 'payment'], filters: { name: lB2 } }))[0] as Record<string, unknown>;
-  console.log(`      cancel reconciled ${pb2}: ${cancel}; its line is now ${lb2.status} -> ${lb2.payment}`);
+  let cancel = await code(pdoc.cancel());
+  console.log(`      cancel reconciled ${pb2}: ${cancel}; its line is now ${(await lineRow(lB2)).status} -> ${(await lineRow(lB2)).payment}`);
+  if (cancel !== 'OK' && typeof bankModel.unreconcileBankLine === 'function') {
+    const u = await code(bankModel.unreconcileBankLine(fyo, lB2, { by: 'verifier', reason: 'payment entered twice' }));
+    const pc = (await fyo.db.getAllRaw(ModelNameEnum.Payment, { fields: ['clearanceDate'], filters: { name: pb2 } }))[0] as Record<string, unknown>;
+    const l = await lineRow(lB2);
+    ok(u === 'OK' && l.status === 'Unreconciled' && !l.payment, `unreconcileBankLine releases the line: ${u}, line ${l.status} -> ${l.payment ?? '-'}, ${pb2}.clearanceDate ${pc.clearanceDate ?? 'null'}`);
+    const p2 = await fyo.doc.getDoc(ModelNameEnum.Payment, pb2, { skipDocumentCache: true } as never);
+    cancel = await code(p2.cancel());
+    console.log(`      cancel after unreconcile: ${cancel}`);
+  }
   if (cancel === 'OK') {
-    const rep2 = await getBankReconciliation(fyo, st);
-    console.log(`      after cancel: unreconciled [${rep2.unreconciledLines.map((l) => `${l.date} ${l.amount.round(2)}`).join(', ')}] difference ${rep2.difference?.round(2)}`);
     const repl = await paid('B', 50, '2026-06-10', 'B2-again');
     const rr = await code(reconcileBankLine(fyo, lB2, { payment: repl, by: 'v', reason: 'replacement' }));
-    ok(lb2.status !== 'Reconciled' || rr === 'OK', `after cancelling a cleared payment, its bank line can be reconciled to the replacement: ${rr}`);
+    ok(rr === 'OK', `after cancelling a cleared payment, its bank line can be reconciled to the replacement: ${rr}`);
+    const rep2 = await getBankReconciliation(fyo, st);
+    const id2 = identity(st);
+    ok(id2.diff === 0n && rep2.difference?.isZero() === true, `after the replacement, difference is 0: core ${rep2.difference?.round(2)}, mine ${fmt(id2.diff)}`);
+  } else {
+    ok(false, `a cleared payment entered by mistake can be cancelled somehow (cancel: ${cancel}; no unreconcile available)`);
   }
+
+  // A books error before the statement: a bank receipt of 500 booked on
+  // 05-25 that the bank never had (its opening balance 1000 says so). The
+  // books and the bank now disagree by 500; the reconciliation must not say 0.
+  const bogus = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry', date: parseCalendarDate('2026-05-25'),
+    accounts: [{ account: bank, debit: fyo.pesa(500), credit: fyo.pesa(0) }, { account: 'Capital Stock', debit: fyo.pesa(0), credit: fyo.pesa(500) }],
+  });
+  await bogus.sync(); await bogus.submit();
+  const rep3 = await getBankReconciliation(fyo, st);
+  const id3 = identity(st);
+  const od = (rep3 as unknown as { openingDifference?: { amount: { round: (n: number) => string }; candidates: { name: string }[] } | null }).openingDifference;
+  console.log(`      books error ${bogus.name} +500 on 05-25: core difference ${rep3.difference?.round(2)}, openingDifference ${od ? `${od.amount.round(2)} (candidates ${od.candidates.map((c) => c.name).join(', ')})` : 'n/a'}; mine ${fmt(id3.diff)}`);
+  ok(rep3.difference?.isZero() === false, `a 500 books error before the first line makes difference non-zero (it is ${rep3.difference?.round(2)})`);
 
   await fyo.close();
   console.log(`\n${fail ? 'FAILED' : 'ALL PASSED'}: ${pass}/${pass + fail}`);
