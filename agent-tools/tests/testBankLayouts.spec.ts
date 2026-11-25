@@ -22,6 +22,7 @@ const read = (name: string) =>
 const VND = read('vcb-vnd-synthetic.csv');
 const USD = read('vcb-usd-synthetic.csv');
 const EUR = read('vcb-eur-synthetic.csv');
+const DIGIBIZ = read('vcb-digibiz-synthetic.csv');
 const who = { agentId: 'bank-agent', reason: 'statement import test' };
 let seq = 0;
 const k = (label: string) => `vcb-layout-${label}-${++seq}`;
@@ -143,6 +144,43 @@ test('vcb layout: header, title block and footer', (t) => {
         () => 0
       ),
     'no header: an error'
+  );
+  t.end();
+});
+
+test('vcb layout: the VCB DigiBiz export (document number in the date cell)', async (t) => {
+  const out = normalizeStatement('vcb', parseCsv(DIGIBIZ), () => 0);
+  if ('error' in out) return t.fail(out.error);
+  t.deepEqual(
+    [out.columns, out.lines],
+    [{ date: 1, balance: 5, debit: 3, credit: 4, description: 6 }, 3],
+    'one bilingual header row; the transaction date, not the effective date'
+  );
+  t.deepEqual(
+    [out.currency, out.accountNumber, out.openingBalance, out.closingBalance],
+    ['VND', '0011223344556', '12345678', '13818359'],
+    'balances written with their currency'
+  );
+  t.deepEqual(
+    out.content.split('\n').slice(1),
+    [
+      '2026-07-02,,1234567,CK den NCC A thanh toan hoa don 1234,5213 - 1029384756',
+      '2026-07-10,2718281,,KH B chuyen tien,5213 - 1029384757',
+      '2026-07-31,,11033,GOI SME ONLINE,0001 - 1029384758',
+    ],
+    'the date from "date / document number", the document number as reference'
+  );
+
+  const read = await run({
+    account: '1121-02',
+    layout: 'vcb',
+    content: DIGIBIZ,
+    dryRun: true,
+  });
+  t.deepEqual(
+    [read.currency, read.linesInFile, read.openingBalance, read.closingBalance],
+    ['VND', 3, '12345678', '13818359'],
+    'import_bank_statement reads it'
   );
   t.end();
 });

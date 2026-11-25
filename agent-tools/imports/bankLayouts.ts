@@ -15,6 +15,11 @@
  *   amount column), balance (số dư) and description (nội dung / mô tả);
  * - a transaction row has a date and an amount; every other row after the
  *   header (totals, footer, blank) is skipped and counted;
+ * - the export from VCB DigiBiz has one bilingual header row and puts the
+ *   document number in the date cell ("Ngày GD/ TNX Date/ Số CT/ Doc No":
+ *   "02/07/2026 / 5213 - 1029384756"): the date is read from it, and the
+ *   document number is the line's reference when there is no reference
+ *   column. Its balances carry the currency ("12,345,678 VND");
  * - dates DD/MM/YYYY or YYYY-MM-DD, with or without a time; amounts with
  *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
  *   for USD/EUR), or plain numbers from xlsx:csv.
@@ -117,6 +122,15 @@ export function parseBankAmount(text: string, decimals: number): string | null {
 function statementDate(text: string): string | null {
   const t = text.trim().replace(/\s+\d{1,2}:\d{2}(:\d{2})?$/, '');
   return parseSourceDate(t);
+}
+
+/** A date cell, or a "date / document number" cell (VCB DigiBiz). */
+function dateCell(text: string): { date: string | null; doc: string } {
+  const m = /^(.+?)\s+\/\s+(.+)$/.exec(text.trim());
+  const date = m ? statementDate(m[1]) : null;
+  return date
+    ? { date, doc: m![2].trim() }
+    : { date: statementDate(text), doc: '' };
 }
 
 /** The first amount in the cells after the one that matched. */
@@ -238,7 +252,7 @@ export function normalizeStatement(
     if (!row.some((x) => (x ?? '').trim())) continue;
     const cell = (key: string) =>
       key in columns ? (row[columns[key]] ?? '').trim() : '';
-    const date = statementDate(cell('date'));
+    const { date, doc } = dateCell(cell('date'));
     if (!date) {
       skippedRows.push(i + 1);
       continue;
@@ -278,7 +292,7 @@ export function normalizeStatement(
         zero(moneyIn) ? '' : moneyIn,
         zero(moneyOut) ? '' : moneyOut,
         cell('description').replace(/\s+/g, ' '),
-        cell('reference'),
+        cell('reference') || doc,
       ]
         .map(csvCell)
         .join(',')
