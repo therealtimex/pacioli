@@ -120,12 +120,18 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
 | `list_agent_actions` | read | Audit trail: agent, reason, tool, document, status, attempts |
+| `import_bank_statement` | write | Import a bank statement CSV into a Bank or Cash account with a column `mapping` (`date`; a signed `amount`, or `moneyIn`/`moneyOut`; optional `description`, `reference`; `dateFormat`, `decimalSeparator`, `delimiter`, `hasHeader`, `invertSign`). Any invalid row refuses the whole file. Lines already imported come back as `duplicates` and create nothing, whatever the key. Posts nothing |
+| `list_unreconciled_bank_lines` | read | Lines not reconciled yet (`Unreconciled`, or `Drafted` when a draft was made from the line), oldest first; filter by `account` or `statement` |
+| `suggest_matches` | read | Posted payments and journal entries a line can be reconciled to: same bank account and signed amount, within 3 days (`windowDays` to look wider), not cleared by another line; reference matches first |
+| `reconcile_bank_line` | write | Tie a line to one posted `payment` or `journalEntry` from the match rules above. Posts nothing; stores `agentId` and `reason` on the line and sets the payment's `clearanceDate` to the line date (reported in `clearanceDate.before/after/changed`). Again to the same document: `changed: false`; to another: `CONFLICT` |
+| `create_draft_from_bank_line` | write | For a line nothing matches: a draft `JournalEntry` (bank against `account`) or a draft `Payment` on account for a `party` (to settle an invoice use `create_draft_payment` instead). Posts nothing; post it with `request_approval` and `submit_document`, then `reconcile_bank_line` |
+| `get_bank_reconciliation` | read | For a statement: the bank's ledger balance at its last date against its closing balance, with the reconciling items (unreconciled lines, posted movements no line clears) and `difference` (0 when they agree) |
 
 `get_trial_balance` uses `reports/TrialBalance` for entry selection, date
 buckets and the account map, and re-sums the same entries from their stored
 decimal strings with `pesa` (the report itself sums in floats for display).
 
-## Scenario driver (scenario v3, in progress)
+## Scenario driver (scenario v3)
 
 ```sh
 PACIOLI_APPROVER_TOKEN=<same as the server> yarn agent:scenario --month 2026-10 \
@@ -143,7 +149,8 @@ One month of activity:
 - 18 purchase invoices: 16 posted, 1 rejected, 1 draft that is never requested.
 - 22 customer payments: 12 full, 6 partial, 2 partial then settled.
 - 12 supplier payments, including 1 duplicate that is rejected and then paid properly, partial payments, and partial-then-settled payments.
-- Credit notes (v3), each approved and posted: a full one on an unpaid sales invoice, one by line on an unpaid sales invoice, one by line on a partly paid sales invoice, and one supplier debit note by line. Listed in `summary.creditNotes`. The bank statement part of v3 waits on the core's bank model (WP1.5).
+- Credit notes (v3), each approved and posted: a full one on an unpaid sales invoice, one by line on an unpaid sales invoice, one by line on a partly paid sales invoice, and one supplier debit note by line. Listed in `summary.creditNotes`.
+- The bank (v3). Every payment goes through the bank account, cleared 0-2 days after its date. The month's statement has 40 lines: the 34 payments, a customer transfer and a supplier direct debit that settle open invoices nobody had recorded, and 4 bank-only movements (account fee, interest, cash withdrawal, wire fee). It arrives as two CSV files in different formats (signed amount, `YYYY-MM-DD`, `,`; money in/out, `DD/MM/YYYY`, `;`) that overlap by three days, so the second import reports its overlapping lines as duplicates. The agent reconciles every line: payments through `suggest_matches`, the two invoice settlements with `create_draft_payment`, the bank-only movements with `create_draft_from_bank_line`, each approved and posted. Then it reads `get_bank_reconciliation` for both statements. Listed in `summary.bank`.
 - One sales invoice and one purchase invoice are edited after approval. The submit is refused (`APPROVAL_STALE`); the invoice is re-approved and then posted.
 - Probes that must be refused, and are recorded in `summary.probes`:
   - submitting without an approval;
@@ -152,8 +159,10 @@ One month of activity:
   - deciding without the approver token;
   - deciding with the agent token, when `PACIOLI_AGENT_TOOL_TOKEN` is set;
   - sending the approver token to the agent surface.
+  - importing a statement with an invalid row (`VALIDATION_ERROR`, nothing imported);
+  - reconciling an already reconciled line to another payment (`CONFLICT`).
 
-Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 308 writes and a re-run 307, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`, and the rejected duplicate payment `BUSINESS_RULE_VIOLATION` (its invoice is paid by then, and the core validates before it asks the gate) instead of `APPROVAL_REJECTED`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
+Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 368 writes and a re-run 367, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`, and the rejected duplicate payment `BUSINESS_RULE_VIOLATION` (its invoice is paid by then, and the core validates before it asks the gate) instead of `APPROVAL_REJECTED`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
 
 ## Known core behaviours surfaced to agents
 
@@ -172,3 +181,16 @@ Idempotency keys come from the month and seed, so re-running the same command re
 - If an item has a default tax template, the core applies a template to
   every line of that item; `tax: null` is refused for such items.
 - Partial payments require `enablePartialPayment` (off by default).
+- Reconciling a bank line to a posted payment sets the payment's
+  `clearanceDate` to the line date (the brief's rule, done by the core's
+  `reconcileBankLine`). `clearanceDate` is part of the posting content an
+  approval covers, so when the date changes, that payment's used approval
+  reports `current: false`, though no ledger row changed.
+  `reconcile_bank_line` reports it in `clearanceDate.changed`. The scenario
+  dates each statement line on the payment's clearance date, so nothing
+  changes there. This is open for lead: see team notes.
+- `import_bank_statement` is not atomic in the core (`importBankLines`
+  writes the statement, then line by line). If it stops after some lines,
+  importing the same file again is refused (`CONFLICT`: the statement for
+  those lines already exists), so its remaining lines cannot be imported
+  from that file. Reported to core-dev.

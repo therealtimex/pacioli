@@ -491,10 +491,22 @@ async function main() {
   const payments = [];
   let bankRef = 1;
   async function pay(doc, step, amount, day, reason, { kind = 'human', reject = null } = {}) {
-    const useBank = bankMethod && bankAccount && rand() < 0.35;
-    const date = dayDate(Math.max(day, doc.day));
+    // Scenario v3: every payment goes through the bank, so the month's bank
+    // statement (below) is mostly these payments. The bank clears a payment
+    // 0-2 days after its date; the statement shows it on that day. (The
+    // random draw of v2's cash/bank choice is kept so the rest of the month
+    // is unchanged.)
+    const useBank = Boolean(bankMethod && bankAccount);
+    if (useBank) rand();
+    const payDay = Math.max(day, doc.day);
+    const date = dayDate(payDay);
     const extra = useBank
-      ? { paymentMethod: bankMethod, cashAccount: bankAccount, referenceId: `BANK-${MONTH}-${String(bankRef++).padStart(4, '0')}`, clearanceDate: date }
+      ? {
+          paymentMethod: bankMethod,
+          cashAccount: bankAccount,
+          referenceId: `BANK-${MONTH}-${String(bankRef).padStart(4, '0')}`,
+          clearanceDate: dayDate(payDay + (bankRef++ % 3)),
+        }
       : { paymentMethod: cashMethod, cashAccount };
     const tag = `${doc.tag}:${step}`;
     const draft = await write('create_draft_payment', key(tag, 'draft'), reason, {
@@ -519,7 +531,10 @@ async function main() {
     payments.push({
       name,
       side: doc.side,
+      party: doc.party,
       paymentType: res.result.payment.paymentType,
+      referenceId: extra.referenceId ?? null,
+      clearanceDate: extra.clearanceDate ?? null,
       invoice: doc.name,
       amount,
       date,
@@ -622,6 +637,170 @@ async function main() {
   await creditNote(partlyPaid, 'cn-part', partOf(partlyPaid), `${partlyPaid.party} returned part of ${partlyPaid.name}, which is partly paid; credit the returned goods.`);
   await creditNote(billDoc, 'dn-part', partOf(billDoc), `Returned part of ${billDoc.name} to ${billDoc.party}; record their debit note.`);
 
+  /* bank (scenario v3, WP2.4): the month's statement arrives in two CSV
+     files in different formats that overlap by three days, so the second
+     import finds duplicates. 40 lines: one per payment (cleared through the
+     bank), a customer receipt and a supplier direct debit for open invoices
+     nobody recorded, and four bank-only movements (fee, interest, cash
+     withdrawal, wire fee). The agent reconciles every line: payments by
+     suggest_matches; the two invoice payments with create_draft_payment; the
+     bank-only movements with create_draft_from_bank_line → approval →
+     submit_document. Every write is keyed by the line's reference, so a
+     re-run replays all of it. */
+  if (!bankAccount || !bankMethod) throw new Error('company has no Bank account or Bank payment method');
+  const monthStart = `${MONTH}-01`;
+  const monthEnd = dayDate(daysInMonth);
+  const tbBank = (await call('get_trial_balance', { fromDate: monthStart, toDate: monthEnd })).result.accounts.find((r) => r.account === bankAccount);
+  const bankOpening = tbBank ? toUnits(tbBank.openingDebit) - toUnits(tbBank.openingCredit) : 0n;
+  const whole = (n) => BigInt(n) * 10n ** BigInt(SCALE);
+  const creditNoted = new Set(creditNotes.map((c) => c.returnAgainst));
+  const openDoc = (docs) => docs.find((d) => !d.paidKind && !creditNoted.has(d.name));
+  const receiptDoc = openDoc(salesOut.toPost);
+  const debitDoc = openDoc(billsOut.toPost);
+  if (!receiptDoc || !debitDoc) throw new Error('scenario: no open invoice for the bank receipt / direct debit');
+  const expenseAccount = accountOf('Bank Charges', 'Expense');
+  const incomeAccount = accountOf('Interest Income', 'Income');
+
+  const statement = [
+    ...payments.filter((p) => p.referenceId).map((p) => ({
+      date: p.clearanceDate,
+      description: `${p.paymentType === 'Receive' ? 'Payment from' : 'Payment to'} ${p.party}`,
+      reference: p.referenceId,
+      units: p.paymentType === 'Receive' ? toUnits(p.amount) : -toUnits(p.amount),
+      kind: 'payment',
+      payment: p.name,
+    })),
+    { date: dayDate(3), description: 'Monthly account fee', reference: `STMT-${MONTH}-FEE`, units: -whole(25), kind: 'je', account: expenseAccount },
+    { date: dayDate(Math.min(receiptDoc.day + 4, daysInMonth)), description: `Transfer from ${receiptDoc.party}`, reference: `STMT-${MONTH}-RCPT`, units: toUnits(receiptDoc.outstandingAtSubmit), kind: 'invoice', doc: receiptDoc },
+    { date: dayDate(19), description: 'Interest', reference: `STMT-${MONTH}-INT`, units: whole(12), kind: 'je', account: incomeAccount },
+    { date: dayDate(Math.min(debitDoc.day + 5, daysInMonth)), description: `Direct debit ${debitDoc.party}`, reference: `STMT-${MONTH}-DD`, units: -toUnits(debitDoc.outstandingAtSubmit), kind: 'invoice', doc: debitDoc },
+    { date: dayDate(25), description: 'Cash withdrawal', reference: `STMT-${MONTH}-CASH`, units: -whole(300), kind: 'je', account: cashAccount },
+    { date: dayDate(28), description: 'Wire transfer fee', reference: `STMT-${MONTH}-WIRE`, units: -whole(40), kind: 'je', account: expenseAccount },
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference));
+
+  const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const sumUnits = (lines) => lines.reduce((s, l) => s + l.units, 0n);
+  const cut1 = dayDate(20);
+  const cut2 = dayDate(18);
+  const file1 = statement.filter((l) => l.date <= cut1);
+  const file2 = statement.filter((l) => l.date >= cut2);
+  const before2 = statement.filter((l) => l.date < cut2);
+  const csv1 = ['Date,Description,Reference,Amount', ...file1.map((l) => [l.date, q(l.description), l.reference, fromUnits(l.units)].join(','))].join('\r\n');
+  const ddmmyyyy = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  const csv2 = [
+    'Booking date;Details;Ref;Credit;Debit',
+    ...file2.map((l) => [ddmmyyyy(l.date), q(l.description), l.reference, l.units > 0n ? fromUnits(l.units) : '', l.units < 0n ? fromUnits(-l.units) : ''].join(';')),
+  ].join('\n');
+
+  const imp1 = await write('import_bank_statement', key('bank', 'import-1'), `Import the bank statement for ${MONTH}, part 1 (to ${cut1}).`, {
+    account: bankAccount,
+    content: csv1,
+    mapping: { date: 'Date', amount: 'Amount', description: 'Description', reference: 'Reference' },
+    source: `bank-${MONTH}-part1.csv`,
+    openingBalance: fromUnits(bankOpening),
+    closingBalance: fromUnits(bankOpening + sumUnits(file1)),
+  });
+  const imp2 = await write('import_bank_statement', key('bank', 'import-2'), `Import the bank statement for ${MONTH}, part 2 (from ${cut2}; overlaps part 1).`, {
+    account: bankAccount,
+    content: csv2,
+    mapping: { date: 'booking date', moneyIn: 'Credit', moneyOut: 'Debit', description: 'Details', reference: 'Ref', dateFormat: 'DD/MM/YYYY', delimiter: ';' },
+    source: `bank-${MONTH}-part2.csv`,
+    openingBalance: fromUnits(bankOpening + sumUnits(before2)),
+    closingBalance: fromUnits(bankOpening + sumUnits(statement)),
+  });
+  const overlap = file2.filter((l) => l.date <= cut1).length;
+  if (imp1.result.created !== file1.length || imp2.result.duplicates !== overlap || imp2.result.created !== file2.length - overlap) {
+    throw new Error(`bank import: expected ${file1.length} + ${file2.length - overlap} new lines and ${overlap} duplicates, got ${JSON.stringify([imp1.result, imp2.result].map((r) => [r.created, r.duplicates]))}`);
+  }
+  // Line names, in file order (createdLines lists the new lines in order).
+  const lineName = new Map();
+  file1.forEach((l, i) => lineName.set(l.reference, imp1.result.createdLines[i]));
+  file2.filter((l) => l.date > cut1).forEach((l, i) => lineName.set(l.reference, imp2.result.createdLines[i]));
+
+  const badImport = await write('import_bank_statement', key('bank', 'import-bad'), 'Import a statement with a malformed row (must be refused whole).', {
+    account: bankAccount,
+    content: `${csv1}\r\n31/02/${MONTH.slice(0, 4)},Bad row,X,1.00`,
+    mapping: { date: 'Date', amount: 'Amount', description: 'Description', reference: 'Reference' },
+  }, { allowCodes: ['VALIDATION_ERROR'] });
+  probe('import a statement with a malformed row', ['VALIDATION_ERROR'], badImport.code ?? 'IMPORTED');
+
+  const bankDrafts = [];
+  let reconciledToExisting = 0;
+  for (const l of statement) {
+    const line = lineName.get(l.reference);
+    const tag = `bank:${l.reference}`;
+    let target;
+    if (l.kind === 'payment') {
+      const cands = (await call('suggest_matches', { line })).result.candidates;
+      if (cands[0]?.name !== l.payment || !cands[0].referenceMatches) {
+        throw new Error(`suggest_matches ${l.reference}: expected ${l.payment} first, got ${JSON.stringify(cands.map((c) => c.name))}`);
+      }
+      target = { payment: l.payment };
+      reconciledToExisting++;
+    } else if (l.kind === 'invoice') {
+      const amount = fromUnits(l.units < 0n ? -l.units : l.units);
+      const draft = await write('create_draft_payment', key(tag, 'draft'), `Bank line ${l.reference} (${l.description}) settles ${l.doc.name}; record the payment.`, {
+        invoiceType: l.doc.schemaName,
+        invoice: l.doc.name,
+        amount,
+        date: l.date,
+        paymentMethod: bankMethod,
+        cashAccount: bankAccount,
+        referenceId: l.reference,
+        clearanceDate: l.date,
+      });
+      const name = draft.result.payment.name;
+      const { approvalId } = await approveAndPost('Payment', name, tag, { total: amount, why: `Bank line ${l.reference}: ${l.doc.party} settled ${l.doc.name} (${amount}).` });
+      l.doc.paidKind = 'bank';
+      bankDrafts.push({ line, reference: l.reference, via: 'create_draft_payment', schemaName: 'Payment', name, invoice: l.doc.name, amount: fromUnits(l.units), approvalId });
+      target = { payment: name };
+    } else {
+      const draft = await write('create_draft_from_bank_line', key(tag, 'draft'), `Bank line ${l.reference} (${l.description}) has no document; book it to ${l.account}.`, {
+        line,
+        type: 'JournalEntry',
+        account: l.account,
+      });
+      const name = draft.result.draft.name;
+      const { approvalId } = await approveAndPost('JournalEntry', name, tag, { total: null, why: `Bank line ${l.reference}: ${l.description}, ${fromUnits(l.units)} against ${l.account}.` });
+      bankDrafts.push({ line, reference: l.reference, via: 'create_draft_from_bank_line', schemaName: 'JournalEntry', name, account: l.account, amount: fromUnits(l.units), approvalId });
+      target = { journalEntry: name };
+    }
+    await write('reconcile_bank_line', key(tag, 'reconcile'), `Bank line ${l.reference} is ${Object.values(target)[0]}.`, { line, ...target });
+  }
+
+  const firstLine = lineName.get(statement[0].reference);
+  const otherPayment = statement.find((l) => l.kind === 'payment' && l.reference !== statement[0].reference)?.payment;
+  const reReconcile = await write('reconcile_bank_line', key('bank', 'probe-rereconcile'), 'Reconcile an already reconciled line to another payment (must be refused).', {
+    line: firstLine,
+    payment: otherPayment ?? 'none',
+  }, { allowCodes: ['CONFLICT'] });
+  probe('reconcile an already reconciled line to another payment', ['CONFLICT'], reReconcile.code ?? 'RECONCILED');
+
+  const stillOpen = (await call('list_unreconciled_bank_lines', { account: bankAccount })).result;
+  const bankRecon = [];
+  for (const st of [imp1.result.statement, imp2.result.statement]) {
+    const r = (await call('get_bank_reconciliation', { statement: st })).result;
+    bankRecon.push({
+      statement: st,
+      date: r.date,
+      ledgerBalance: r.ledgerBalance,
+      statementBalance: r.statementBalance,
+      difference: r.difference,
+      unreconciledLines: r.unreconciledLines.length,
+      unclearedDocuments: r.unclearedDocuments.map((d) => d.name),
+    });
+  }
+  const bankSummary = {
+    account: bankAccount,
+    statements: [imp1.result.statement, imp2.result.statement],
+    lines: statement.length,
+    secondImport: { created: imp2.result.created, duplicates: imp2.result.duplicates },
+    reconciledToExisting,
+    drafts: bankDrafts,
+    unreconciledAfter: stillOpen.count,
+    reconciliation: bankRecon,
+  };
+
   /* close-out reads */
   const fromDate = `${MONTH}-01`;
   const toDate = dayDate(daysInMonth);
@@ -655,6 +834,10 @@ async function main() {
       salesCreditNotes: creditNotes.filter((c) => c.side === 'sales').length,
       purchaseCreditNotes: creditNotes.filter((c) => c.side === 'purchase').length,
       partialCreditNotes: creditNotes.filter((c) => c.kind === 'partial').length,
+      bankLines: bankSummary.lines,
+      bankDuplicatesOnSecondImport: bankSummary.secondImport.duplicates,
+      bankReconciledToExisting: bankSummary.reconciledToExisting,
+      bankDraftsPosted: bankDrafts.length,
       // Spike 01 names, kept for existing checks:
       invoicesCreated: sales.length,
       payments: customerPayments.length,
@@ -674,6 +857,7 @@ async function main() {
     submittedPurchaseInvoices: billsOut.toPost.map((i) => i.name),
     payments,
     creditNotes,
+    bank: bankSummary,
     outstanding: { count: receivables.count, totalOutstanding: receivables.totalOutstanding },
     outstandingPurchases: { count: payables.count, totalOutstanding: payables.totalOutstanding },
     trialBalance: { totals: tb.totals, balanced: tb.balanced, rootTypeTotals: tb.rootTypeTotals },
