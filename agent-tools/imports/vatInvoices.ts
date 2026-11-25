@@ -18,6 +18,7 @@
  * Both give `VatInvoice`s; booking is in tools/vatInvoiceImports.ts.
  */
 import { VAT_CATEGORIES, VatCategory } from 'src/regional/vn/vn';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, parseUnits } from '../decimal';
 import { parseSourceDate } from './nkc';
 
@@ -269,10 +270,17 @@ export function declaredUnit(rows: string[][]): string | null {
     for (const c of row) {
       const m = /don vi tien[^:]*:\s*(.+)$/.exec(fold(c ?? ''));
       if (!m) continue;
+      const rest = m[1].trim();
+      // "(VND)" anywhere; "Đồng" / "Đồng Việt Nam"; or the rest is just a
+      // currency code ("USD"). Anything else ("các loại": several) is no
+      // single unit.
       const code =
-        /\(([a-z]{3})\)/.exec(m[1])?.[1] ?? /^([a-z]{3})\b/.exec(m[1])?.[1];
-      if (code) return code.toUpperCase();
-      if (/dong viet nam/.test(m[1])) return 'VND';
+        /\(([a-z]{3})\)/.exec(rest)?.[1] ??
+        (/^dong\b/.test(rest) ? 'vnd' : null) ??
+        (/^[a-z]{3}$/.test(rest) ? rest : null);
+      if (code && getCurrencyMinorUnit(code.toUpperCase()))
+        return code.toUpperCase();
+      return null;
     }
   }
   return null;

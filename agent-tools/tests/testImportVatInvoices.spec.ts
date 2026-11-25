@@ -387,6 +387,38 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
     ),
     'refused as amounts in USD'
   );
+
+  // The declaration itself: the currency is named, or it is Đồng.
+  t.equal(declaredUnit([['Đơn vị tiền: Đồng']]), 'VND', 'Đồng alone');
+  t.equal(declaredUnit([['Đơn vị tiền: đồng Việt Nam']]), 'VND');
+  t.equal(declaredUnit([['Đơn vị tiền: EUR']]), 'EUR', 'a bare code');
+  t.equal(declaredUnit([['Đơn vị tiền: các loại']]), null, 'các loại: none');
+  t.equal(declaredUnit([['Đơn vị tiền: ABC']]), null, 'an unknown code');
+
+  // Re-imported after its list lost the declaration: found as existing
+  // before the currency check, not refused as foreign-currency.
+  const undeclared = await run(
+    'import_purchase_invoices',
+    purchase({
+      content: LIST.replace('Đơn vị tiền: Đồng Việt Nam (VND)', ''),
+      dryRun: true,
+    })
+  );
+  t.equal(
+    undeclared.refused.filter(
+      (r: { number: string }) => r.number === '100'
+    ).length,
+    0,
+    'not refused'
+  );
+  t.ok(
+    undeclared.documents.some(
+      (d: { number: string; name: string; created: boolean }) =>
+        d.number === '100' && d.name === name && !d.created
+    ),
+    'the booked invoice, as existing'
+  );
+  t.deepEqual(undeclared.convertedOnList, [], 'not converted again');
 });
 
 test('import_purchase_invoices: the portal export (no rate column)', async (t) => {

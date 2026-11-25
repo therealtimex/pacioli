@@ -575,6 +575,18 @@ async function importVatInvoices(
       );
       continue;
     }
+    // Already in the books: found before the row's currency check, so a
+    // list that has since lost its unit declaration still finds it
+    // (existing). A list declared in another currency is refused even so:
+    // it contradicts the amounts the books hold.
+    const sourceKey = `${side === 'sales' ? 'self' : inv.taxId}|${inv.series}|${
+      inv.number
+    }`;
+    const record = await findImportRecord(fyo, cfg.source, sourceKey);
+    const found =
+      record && (await fyo.db.exists(record.schemaName, record.name))
+        ? record.name
+        : existing.get(`${inv.taxId}|${inv.series}|${inv.number}`) ?? null;
     if (inv.amountsCurrency && inv.amountsCurrency !== currency) {
       refuse(
         'foreign-currency',
@@ -600,7 +612,7 @@ async function importVatInvoices(
           net: formatUnits(net, 0),
           vat: formatUnits(vat, 0),
         };
-      } else {
+      } else if (!found) {
         refuse(
           /^[A-Z]{3}$/.test(cur) ? 'foreign-currency' : 'currency-invalid',
           `currency "${inv.currency}": the amounts are in ${inv.currency}, and only ${currency} amounts are imported (a list that declares its unit as ${currency}, such as a Bảng kê, is imported at its ${currency} amounts)`
@@ -630,14 +642,6 @@ async function importVatInvoices(
       continue;
     }
 
-    const sourceKey = `${side === 'sales' ? 'self' : inv.taxId}|${inv.series}|${
-      inv.number
-    }`;
-    const record = await findImportRecord(fyo, cfg.source, sourceKey);
-    const found =
-      record && (await fyo.db.exists(record.schemaName, record.name))
-        ? record.name
-        : existing.get(`${inv.taxId}|${inv.series}|${inv.number}`) ?? null;
     if (found) {
       const diff = await differences(
         fyo,
