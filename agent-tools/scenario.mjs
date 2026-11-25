@@ -253,7 +253,7 @@ async function main() {
 
   // Only when needed: an agent should not record a settings change that
   // changes nothing. A re-run finds the setting on and skips this write, so a
-  // re-run sends one write fewer than the first run (295 vs 296), all replayed.
+  // re-run sends one write fewer than the first run (307 vs 308), all replayed.
   if (!ctx.settings.enablePartialPayment) {
     await write(
       'update_accounting_settings',
@@ -541,6 +541,7 @@ async function main() {
       chosen.push({ doc: pool.splice(Math.floor(rand() * pool.length), 1)[0], kind });
     }
     for (const [i, { doc, kind }] of chosen.entries()) {
+      doc.paidKind = kind;
       const outstanding = doc.outstandingAtSubmit;
       const payDay = doc.day + randInt(1, 6);
       const who = label === 'sales' ? `Customer ${doc.party} paid` : `Paid supplier ${doc.party} for`;
@@ -567,6 +568,59 @@ async function main() {
   const rep = (n, k) => Array(n).fill(k);
   await payPlan(salesOut.toPost, [...rep(12, 'full'), ...rep(6, 'partial'), ...rep(2, 'partial-then-full')], 'sales');
   await payPlan(billsOut.toPost, ['reject-then-full', ...rep(4, 'full'), ...rep(3, 'partial'), ...rep(2, 'partial-then-full')], 'purchase');
+
+  /* credit notes (scenario v3): sales full, by line, against a partly paid
+     invoice; one purchase debit note by line. Each goes through approval. */
+  const creditNotes = [];
+  async function creditNote(doc, step, lines, reason) {
+    const tag = `${doc.tag}:${step}`;
+    const date = dayDate(Math.min(daysInMonth, doc.day + randInt(3, 8)));
+    const draft = await write('create_draft_credit_note', key(tag, 'draft'), reason, {
+      invoiceType: doc.schemaName,
+      invoice: doc.name,
+      date,
+      ...(lines ? { lines } : {}),
+    });
+    const note = draft.result;
+    const { res, approvalId } = await approveAndPost(doc.schemaName, note.name, tag, {
+      total: note.grandTotal,
+      why: `${reason} Credit note ${note.name} for ${note.grandTotal}.`,
+    });
+    creditNotes.push({
+      schemaName: doc.schemaName,
+      side: doc.side,
+      name: note.name,
+      returnAgainst: doc.name,
+      kind: lines ? 'partial' : 'full',
+      against: doc.paidKind ?? 'unpaid',
+      date,
+      grandTotal: res.result.grandTotal,
+      netTotal: res.result.netTotal,
+      taxes: res.result.taxes,
+      status: res.result.status,
+      approvalId,
+    });
+  }
+
+  // One line returned in part: half its quantity (at least 1, less than all
+  // of it), or the whole of one line of a multi-line invoice.
+  const partOf = (doc) => {
+    const line = doc.lines.find((l) => l.quantity >= 2) ?? doc.lines[0];
+    const quantity = line.quantity >= 2 ? Math.floor(line.quantity / 2) : line.quantity;
+    return doc.lines.length > 1 || quantity < line.quantity ? [{ item: line.item, quantity }] : null;
+  };
+  const unpaid = (docs) => docs.filter((d) => !d.paidKind);
+  const salesUnpaid = unpaid(salesOut.toPost);
+  const fullDoc = salesUnpaid[0];
+  const partDoc = salesUnpaid.slice(1).find((d) => partOf(d));
+  const partlyPaid = salesOut.toPost.find((d) => d.paidKind === 'partial' && partOf(d));
+  const billDoc = unpaid(billsOut.toPost).find((d) => partOf(d));
+  if (!fullDoc || !partDoc || !partlyPaid || !billDoc) throw new Error('scenario: no invoice fits a credit-note case');
+
+  await creditNote(fullDoc, 'cn-full', null, `${fullDoc.party} returned everything on ${fullDoc.name}; credit the full invoice.`);
+  await creditNote(partDoc, 'cn-part', partOf(partDoc), `${partDoc.party} returned part of ${partDoc.name}; credit the returned goods.`);
+  await creditNote(partlyPaid, 'cn-part', partOf(partlyPaid), `${partlyPaid.party} returned part of ${partlyPaid.name}, which is partly paid; credit the returned goods.`);
+  await creditNote(billDoc, 'dn-part', partOf(billDoc), `Returned part of ${billDoc.name} to ${billDoc.party}; record their debit note.`);
 
   /* close-out reads */
   const fromDate = `${MONTH}-01`;
@@ -598,6 +652,9 @@ async function main() {
       draftsNeverRequested: salesOut.drafts.length + billsOut.drafts.length,
       rejected: rejected.length,
       staleThenReapproved: stale.length,
+      salesCreditNotes: creditNotes.filter((c) => c.side === 'sales').length,
+      purchaseCreditNotes: creditNotes.filter((c) => c.side === 'purchase').length,
+      partialCreditNotes: creditNotes.filter((c) => c.kind === 'partial').length,
       // Spike 01 names, kept for existing checks:
       invoicesCreated: sales.length,
       payments: customerPayments.length,
@@ -616,6 +673,7 @@ async function main() {
     submittedInvoices: salesOut.toPost.map((i) => i.name),
     submittedPurchaseInvoices: billsOut.toPost.map((i) => i.name),
     payments,
+    creditNotes,
     outstanding: { count: receivables.count, totalOutstanding: receivables.totalOutstanding },
     outstandingPurchases: { count: payables.count, totalOutstanding: payables.totalOutstanding },
     trialBalance: { totals: tb.totals, balanced: tb.balanced, rootTypeTotals: tb.rootTypeTotals },

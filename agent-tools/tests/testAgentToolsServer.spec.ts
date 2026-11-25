@@ -87,6 +87,8 @@ test('scenario v2: one month, both sides, approvals, over HTTP', async (t) => {
   t.ok(c.customerPartialPayments > 0 && c.supplierPartialPayments > 0, 'partial payments on both sides');
   t.ok(c.rejected >= 1, `${c.rejected} rejected drafts never posted`);
   t.ok(c.staleThenReapproved >= 1, `${c.staleThenReapproved} stale approvals re-approved`);
+  t.ok(c.salesCreditNotes >= 3 && c.purchaseCreditNotes >= 1, `${c.salesCreditNotes} sales and ${c.purchaseCreditNotes} purchase credit notes posted`);
+  t.ok(c.partialCreditNotes >= 1, `${c.partialCreditNotes} partial credit notes`);
   t.ok(first.probes.length >= 7 && first.probes.every((p) => p.ok), 'every refusal probe refused');
   t.ok(first.probes.some((p) => p.name === 'decide with the agent token' && p.got === 'FORBIDDEN'), 'agent token cannot decide');
   t.equal(first.http.replayed, 0);

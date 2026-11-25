@@ -125,7 +125,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 buckets and the account map, and re-sums the same entries from their stored
 decimal strings with `pesa` (the report itself sums in floats for display).
 
-## Scenario driver (scenario v2)
+## Scenario driver (scenario v3, in progress)
 
 ```sh
 PACIOLI_APPROVER_TOKEN=<same as the server> yarn agent:scenario --month 2026-10 \
@@ -143,6 +143,7 @@ One month of activity:
 - 18 purchase invoices: 16 posted, 1 rejected, 1 draft that is never requested.
 - 22 customer payments: 12 full, 6 partial, 2 partial then settled.
 - 12 supplier payments, including 1 duplicate that is rejected and then paid properly, partial payments, and partial-then-settled payments.
+- Credit notes (v3), each approved and posted: a full one on an unpaid sales invoice, one by line on an unpaid sales invoice, one by line on a partly paid sales invoice, and one supplier debit note by line. Listed in `summary.creditNotes`. The bank statement part of v3 waits on the core's bank model (WP1.5).
 - One sales invoice and one purchase invoice are edited after approval. The submit is refused (`APPROVAL_STALE`); the invoice is re-approved and then posted.
 - Probes that must be refused, and are recorded in `summary.probes`:
   - submitting without an approval;
@@ -152,7 +153,7 @@ One month of activity:
   - deciding with the agent token, when `PACIOLI_AGENT_TOOL_TOKEN` is set;
   - sending the approver token to the agent surface.
 
-Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 296 writes and a re-run 295, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`, and the rejected duplicate payment `BUSINESS_RULE_VIOLATION` (its invoice is paid by then, and the core validates before it asks the gate) instead of `APPROVAL_REJECTED`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
+Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 308 writes and a re-run 307, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`, and the rejected duplicate payment `BUSINESS_RULE_VIOLATION` (its invoice is paid by then, and the core validates before it asks the gate) instead of `APPROVAL_REJECTED`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
 
 ## Known core behaviours surfaced to agents
 
