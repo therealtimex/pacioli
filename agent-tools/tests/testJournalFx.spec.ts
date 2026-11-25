@@ -131,6 +131,47 @@ test('update_accounting_settings: the exchange accounts', async (t) => {
     exchangeGainAccount: '515',
   });
   t.ok(/is a group/.test(group.message), '515 is a group now: refused');
+  for (const [field, code, re] of [
+    [
+      'exchangeGainAccount',
+      '1111',
+      /root type Asset; exchangeGainAccount must be Income/,
+    ],
+    [
+      'exchangeLossAccount',
+      '515-08',
+      /root type Income; exchangeLossAccount must be Expense/,
+    ],
+    ['exchangeRevaluationAccount', '1121-02', /must be Equity or Liability/],
+    ['exchangeRevaluationAccount', '635-08', /root type Expense/],
+  ] as const) {
+    const e = await refused('update_accounting_settings', { [field]: code });
+    t.ok(
+      e.code === 'VALIDATION_ERROR' && re.test(e.message),
+      `${field} ${code} refused`
+    );
+  }
+  const usd = await refused('update_accounting_settings', {
+    exchangeRevaluationAccount: '4131',
+    exchangeGainAccount: '1122-01',
+  });
+  t.ok(
+    /root type Asset/.test(usd.message),
+    'a bank account is no gain account'
+  );
+  await createSubAccount(fyo, {
+    parent: '515',
+    code: '515-09',
+    name: 'Thu nhập USD (thử nghiệm)',
+    currency: 'USD',
+  });
+  const inUsd = await refused('update_accounting_settings', {
+    exchangeGainAccount: '515-09',
+  });
+  t.ok(
+    /is in USD; exchangeGainAccount must be in VND/.test(inUsd.message),
+    'a foreign-currency income account refused'
+  );
 
   const out = await run('update_accounting_settings', {
     exchangeGainAccount: '515-08',
