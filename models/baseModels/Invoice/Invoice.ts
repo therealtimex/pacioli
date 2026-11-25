@@ -1251,6 +1251,19 @@ export abstract class Invoice extends Transactional {
       },
       dependsOn: ['party', 'currency'],
     },
+    // Pacioli (WP1.1): the stored invoice discount is the one applied and
+    // posted, i.e. rounded to the minor unit. No dependsOn: it re-applies on
+    // every formula pass (also before sync and in approval projections) and
+    // is idempotent; it returns undefined (no change) when nothing rounds.
+    discountAmount: {
+      formula: () => {
+        if (!this.discountAmount || this.minorUnitDecimals === undefined) {
+          return undefined;
+        }
+
+        return this.roundToMinorUnit(this.discountAmount);
+      },
+    },
     netTotal: { formula: () => this.getSum('items', 'amount', false) },
     taxes: { formula: async () => await this.getTaxSummary() },
     grandTotal: {

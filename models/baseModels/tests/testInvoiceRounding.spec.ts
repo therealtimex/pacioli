@@ -240,6 +240,14 @@ class Ctx {
     }
     const discount = doc.getTotalDiscount();
     whole(discount, 'discount');
+    const storedDiscount = (await fyo.getValue(
+      doc.schemaName,
+      doc.name!,
+      'discountAmount'
+    )) as Money | undefined;
+    if (storedDiscount) {
+      whole(storedDiscount, 'stored discountAmount');
+    }
     whole(doc.netTotal, 'net total');
     whole(doc.grandTotal, 'grand total');
     whole(doc.baseGrandTotal, 'base grand total');
@@ -319,6 +327,11 @@ companyTests('United States', 'USD', 2, (ctx) => {
     });
     t.equal(doc.getItemDiscountAmount().round(4), '1.2800');
     t.equal(doc.getInvoiceDiscountAmount().round(4), '3.3400');
+    t.equal(
+      ((await ctx.fyo.getValue(S, doc.name!, 'discountAmount')) as Money).round(4),
+      '3.3400',
+      'stored discountAmount 3.335 → 3.34 (stored == posted)'
+    );
     t.equal(doc.taxes![0].amount!.round(4), '0.9000');
     t.equal(await ctx.check(t, doc, 'USD discount'), '6.53');
   });
@@ -380,7 +393,37 @@ companyTests('Japan', 'JPY', 0, (ctx) => {
       discountPercent: 3.3,
     });
     t.equal(doc.getItemDiscountAmount().round(2), '154.00');
-    t.equal(await ctx.check(t, doc, 'JPY rows'), doc.grandTotal!.round(0));
+    t.equal(doc.netTotal!.round(2), '1234.00');
+    t.equal(doc.taxes![0].amount!.round(2), '81.00', 'Tax A 7.5% of 1080 = 81');
+    t.equal(doc.taxes![1].amount!.round(2), '24.00', 'Tax B 2.25% of 1080 = 24.3 → 24');
+    // The invoice-level 3.3% is taken on InvoiceItem.itemDiscountedTotal,
+    // which upstream sets to the item's discount (154.25), not its discounted
+    // total: an upstream discount rule, see notes.md finding 5. Only its
+    // rounding and the grand-total identity are asserted here.
+    t.ok(isWholeMinorUnits(doc.getInvoiceDiscountAmount(), 0), 'invoice discount whole');
+    const grand = await ctx.check(t, doc, 'JPY rows');
+    t.equal(
+      grand,
+      ctx.fyo
+        .pesa(1234 + 81 + 24 - 154)
+        .sub(doc.getInvoiceDiscountAmount())
+        .round(0),
+      'grand = 1234 + 81 + 24 − 154 − invoice discount'
+    );
+  });
+
+  test('JPY: stored invoice discount amount is whole yen', async (t) => {
+    // 0.70 typed → ¥1 stored, applied and posted
+    const doc = await ctx.submit(S, {
+      lines: [{ item: 'Gadget', rate: '9', quantity: 1 }],
+      discountAmount: '0.70',
+    });
+    const stored = (await ctx.fyo.getValue(S, doc.name!, 'discountAmount')) as Money;
+    t.equal(stored.round(2), '1.00', 'stored discountAmount 0.70 → 1');
+    t.ok(stored.eq(doc.getInvoiceDiscountAmount()), 'stored == applied');
+    const discountRow = (await ctx.ledger(doc)).find((e) => e.account === 'Discounts');
+    t.equal(ctx.fyo.pesa(discountRow!.debit).round(2), '1.00', 'posted discount 1');
+    t.equal(await ctx.check(t, doc, 'JPY stored discount'), '8');
   });
 
   test('JPY: credit note', async (t) => {
