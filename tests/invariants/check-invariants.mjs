@@ -50,7 +50,7 @@
  *  (10 is compare-tz.mjs: two companies built in different timezones.)
  *  11 Credit notes (Spike 03): each live credit note returns a live invoice of
  *      the same type/party/account, line by line (item, rate, tax, account,
- *      negative quantity), never more than invoiced per item; its ledger rows
+ *      negative quantity), never more than invoiced per item and rate; its ledger rows
  *      are magnitudes on the flipped side only and equal its own totals account
  *      by account; per invoice family outstanding == grand totals - payments;
  *      receivable/income/tax (sales) and payable/expense/tax (purchase) rows of
@@ -705,8 +705,9 @@ async function bankChecks(opts, L, tag) {
  * (negative quantities and totals). Checks, on the database:
  * - each live credit note returns a live, non-return invoice of the same type,
  *   party and account; each line repeats an invoice line's item, rate, tax and
- *   account with a negative quantity; per item, live credit notes return at
- *   most the invoice quantity;
+ *   account with a negative quantity (matched on item and rate, as an
+ *   invoice may hold an item at several rates); per item and rate, live
+ *   credit notes return at most the invoice quantity (lead decision 3);
  * - its ledger rows are the reversal, as magnitudes on the flipped side only
  *   (sales: party account credit, income and tax debit; purchase: party
  *   account debit, expense and tax credit), account by account equal to its
@@ -778,10 +779,13 @@ function creditNoteChecks(opts, L, tag) {
       if (!inv || !live(inv) || inv.returnAgainst || inv.party !== n.party || inv.account !== n.account) {
         bad.link.push(`${n.name} -> ${n.returnAgainst}: ${!inv ? 'missing' : !live(inv) ? (inv.cancelled ? 'cancelled' : 'draft') : inv.returnAgainst ? 'is a return' : 'party/account differ'}`);
       }
-      const invLines = new Map((items.get(n.returnAgainst) ?? []).map((l) => [l.item, l]));
+      // An invoice may hold the same item on several lines (at several rates):
+      // a note line must repeat one of them, matched on item and rate.
+      const invLines = items.get(n.returnAgainst) ?? [];
       for (const l of items.get(n.name) ?? []) {
-        const src = invLines.get(l.item);
-        const why = !src ? 'item not on invoice' : dec(l.quantity) > 0n ? `quantity ${l.quantity}` : dec(l.rate) !== dec(src.rate) ? `rate ${l.rate} vs ${src.rate}` : (l.tax || null) !== (src.tax || null) ? `tax ${l.tax} vs ${src.tax}` : l.account !== src.account ? `account ${l.account} vs ${src.account}` : null;
+        const same = invLines.filter((s) => s.item === l.item);
+        const src = same.find((s) => dec(s.rate) === dec(l.rate));
+        const why = !same.length ? 'item not on invoice' : dec(l.quantity) > 0n ? `quantity ${l.quantity}` : !src ? `rate ${l.rate} is on no invoice line of the item (${same.map((s) => s.rate).join(', ')})` : (l.tax || null) !== (src.tax || null) ? `tax ${l.tax} vs ${src.tax}` : l.account !== src.account ? `account ${l.account} vs ${src.account}` : null;
         if (why) bad.lines.push(`${n.name}#${l.idx} ${l.item}: ${why}`);
       }
       // Ledger: flipped side only, as magnitudes.
@@ -803,10 +807,12 @@ function creditNoteChecks(opts, L, tag) {
     for (const inv of docs.filter((d) => live(d) && !d.returnAgainst)) {
       const cns = notes.filter((n) => n.returnAgainst === inv.name);
       if (!cns.length) continue;
+      // Per invoice line, i.e. per item and rate (lead decision 3).
+      const key = (l) => `${l.item} at ${fmt(dec(l.rate))}`;
       const sold = new Map();
-      for (const l of items.get(inv.name) ?? []) sold.set(l.item, (sold.get(l.item) ?? 0n) + dec(l.quantity));
+      for (const l of items.get(inv.name) ?? []) sold.set(key(l), (sold.get(key(l)) ?? 0n) + dec(l.quantity));
       const returned = new Map();
-      for (const n of cns) for (const l of items.get(n.name) ?? []) returned.set(l.item, (returned.get(l.item) ?? 0n) - dec(l.quantity));
+      for (const n of cns) for (const l of items.get(n.name) ?? []) returned.set(key(l), (returned.get(key(l)) ?? 0n) - dec(l.quantity));
       for (const [item, q] of returned) if (q > (sold.get(item) ?? 0n)) bad.qty.push(`${inv.name} ${item}: returned ${fmt(q)} of ${fmt(sold.get(item) ?? 0n)}`);
       const totalSold = sum([...sold.values()]);
       for (const n of cns) {
@@ -831,7 +837,7 @@ function creditNoteChecks(opts, L, tag) {
     check('11', tag(`${label}: each line repeats an invoice line (item, rate, tax, account), quantity <= 0`), bad.lines.length === 0, bad.lines.slice(0, 5).join('; ') || `${n} notes`);
     check('11', tag(`${label}: ledger rows are magnitudes on the flipped side only (no negative amounts)`), bad.side.length === 0, bad.side.slice(0, 5).join('; ') || `${sum(notes.map((x) => BigInt((rowsOf.get(x.name) ?? []).length)))} rows`);
     check('11', tag(`${label}: ledger per account == the note's own totals (party, line accounts, tax rows)`), bad.amounts.length === 0, bad.amounts.slice(0, 5).join('; ') || `${n} notes`);
-    check('11', tag(`${label}: per item, returned quantity <= invoiced quantity`), bad.qty.length === 0, bad.qty.slice(0, 5).join('; ') || 'within');
+    check('11', tag(`${label}: per item and rate (invoice line), returned quantity <= invoiced quantity`), bad.qty.length === 0, bad.qty.slice(0, 5).join('; ') || 'within');
     check('11', tag(`${label}: per invoice family, sum outstanding == sum grand totals - payments allocated`), bad.family.length === 0, bad.family.slice(0, 5).join('; ') || 'all equal');
 
     // Whole ledger, rows of this type's vouchers.
