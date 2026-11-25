@@ -13,11 +13,35 @@ invariant is about the API.
 | 3 | Income == invoiced | Income-root ledger net for the period == Σ `netTotal` of submitted sales invoices posted in the period; `get_trial_balance` Income agrees; every submitted document has ledger rows dated on its document date |
 | 4 | Idempotency | `--replay`: re-sends every completed `AgentToolCall` request with its key. Each must return `replayed: true` and the original result, and row counts, per-account sums, outstanding amounts, approvals and audit rows must be unchanged. The same key with a changed `reason` or `amount` must return 409 `IDEMPOTENCY_KEY_REUSED`. |
 | 5 | Drafts post nothing | Every draft sales invoice, purchase invoice and payment (including rejected ones) has 0 ledger rows. `--probe` creates drafts of each kind through the API and checks that none posts. |
+| 6 | Rounding | For submitted invoices and payments in the company currency: every stored money field (line amounts, tax rows, net/grand/base grand totals, outstanding, a set invoice discount amount, payment amounts, ledger rows) is a whole number of minor units. The unit is the ISO 4217 exponent from the checker's own table (or `--minor-unit`). Grand total == net − discount as posted + Σ tax rows, exactly. Lines, tax rows, discounts and grand totals equal an independent half-away-from-zero recomputation with exact rationals; an invoice percent on top of item percent discounts is not recomputed (upstream quirk, see below). No ledger row on the Round Off account. |
 | 7 | Payables | Payable-account balance (credit) == Σ `PurchaseInvoice.outstandingAmount` (submitted) == `list_outstanding_purchase_invoices`, invoice by invoice. Expense-root postings in the period == Σ `netTotal` of submitted purchase invoices posted in the period, and `get_trial_balance` Expense agrees. Per bill: expense debit == `netTotal`, payable credit == `baseGrandTotal`. Supplier payments debit Payable by their amount. |
 | 8 | Approval | Every submitted sales invoice, purchase invoice and payment has exactly one `AgentApproval` that is approved, signed and consumed. Its `contentHash` == sha256 of the canonical JSON of its `snapshot`. The snapshot equals the document as stored, field by field (header, lines, tax rows, allocations). The document's ledger rows equal the posting the snapshot implies, account by account. `get_approval` reports it current, posted, with a valid signature. No consumed approval points at a draft; no posted content equals rejected content. `--probe` checks every refusal (no approval, pending, stale after `update_draft_invoice`, rejected, re-request of rejected content, decide without a token / with a wrong token / with the agent token, the approver token on the agent surface, a second decision) changes no business data, then posts an approved sales invoice, purchase invoice and both payment directions. |
+| 9 | Trial balance | `get_trial_balance` for the period: every account's opening, period and closing debit/credit, and the column totals, equal the **signed** ledger sums (a negative stored amount must not be hidden by `abs()`). |
+| 10 | Timezone | `compare-tz.mjs --a <db> --b <db>`: two companies built from the same input under different `TZ` hold identical rows (invoices, lines, tax rows, payments, ledger, approvals), ignoring wall-clock columns. |
 
-Items 6 (rounding), 9 (trial balance signed sums) and 10 (timezone) follow
-when core-dev's WP1 lands.
+`--only 1,2,6` runs just those invariants (e.g. on `spike/core`, which has no
+approvals).
+
+`rounding-company.ts` builds a company file of seeded random invoices that
+stress rounding (fractional rates and quantities, .5 cases, one and two tax
+rows, item and invoice discounts, sales and purchase, credit notes), filled
+through the models as the desktop form fills them. Run it from the root of the
+worktree under review (it needs that tree's `node_modules`; copy it inside the
+tree first, since `tslib` is resolved next to the file):
+
+```sh
+TZ=Pacific/Kiritimati TS_NODE_TRANSPILE_ONLY=true scripts/runner.sh <copy>/rounding-company.ts \
+  --db /abs/jpy.books.db --country Japan --currency JPY --seed 23 --count 60
+```
+
+Then start the server on that file and run `check-invariants.mjs --only 1,6,9`.
+Generate the same seed in two timezones and `compare-tz.mjs` the two files for
+item 10.
+
+Known upstream behaviour (present before Spike 02) that item 6 reports on such
+files: a credit note with a discount posts the discount to Round Off, and an
+invoice percent discount on top of an item percent discount is computed on the
+item's discount amount (`InvoiceItem.ts` `getDiscountedTotalBeforeTaxation`).
 
 ## Commands
 

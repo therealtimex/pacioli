@@ -5,6 +5,7 @@
  *   node tests/invariants/check-invariants.mjs --db <company.books.db> \
  *        [--base-url http://127.0.0.1:7430] [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD] \
  *        [--approver-token T] [--agent-token T] [--replay] [--probe] [--json]
+ *        [--only 1,2,6] [--minor-unit N]
  *
  * Ground truth is the company `.books.db`, read directly (read-only) with
  * node:sqlite and summed with exact decimal arithmetic (BigInt), never floats.
@@ -22,6 +23,12 @@
  *      different input is refused (409 IDEMPOTENCY_KEY_REUSED).
  *   5  drafts (sales, purchase, payments; including rejected ones) have zero
  *      ledger rows; (--probe) drafts made through the API post nothing.
+ *   6  Rounding: every money field of submitted documents in the company
+ *      currency (lines, tax rows, totals, outstanding, set discount amounts,
+ *      payments, ledger rows) is whole minor units (ISO 4217 exponent, own
+ *      table here, or --minor-unit); grand == net - posted discount + sum of
+ *      tax rows exactly; lines, tax rows, discounts and grand totals equal an
+ *      independent half-away-from-zero recomputation; no Round Off rows.
  *   7  Payables: Payable balance == sum PurchaseInvoice.outstandingAmount
  *      (submitted) == list_outstanding_purchase_invoices, invoice by invoice;
  *      Expense postings (period) == sum netTotal of submitted purchase
@@ -38,6 +45,12 @@
  *      refused and posts nothing; decide without token, with the agent
  *      token or a wrong token is refused; the approver token is refused on
  *      the agent surface; the approved path posts exactly the approved content.
+ *   9  get_trial_balance: every account's opening / period / closing debit and
+ *      credit, and the column totals, equal the signed ledger sums (no abs()).
+ *  (10 is compare-tz.mjs: two companies built in different timezones.)
+ *
+ * --only runs (reports) just the listed invariant ids, e.g. on a branch that
+ * does not have approvals yet.
  *
  * Tokens default to $PACIOLI_APPROVER_TOKEN and $PACIOLI_AGENT_TOOL_TOKEN.
  * --probe needs the approver token and WRITES to the company (sales invoice,
@@ -70,6 +83,8 @@ function parseArgs(argv) {
     else if (a === '--replay') out.replay = true;
     else if (a === '--probe') out.probe = true;
     else if (a === '--json') out.json = true;
+    else if (a === '--only') out.only = new Set(next().split(',').map((x) => x.trim()));
+    else if (a === '--minor-unit') out.minorUnit = Number(next());
     else if (a === '-h' || a === '--help') usage();
     else usage(`unknown argument ${a}`);
   }
@@ -89,6 +104,7 @@ function parseArgs(argv) {
   for (const k of ['from', 'to']) {
     if (out[k] && !/^\d{4}-\d{2}-\d{2}$/.test(out[k])) usage(`--${k} must be YYYY-MM-DD`);
   }
+  if (out.minorUnit !== undefined && !(Number.isInteger(out.minorUnit) && out.minorUnit >= 0 && out.minorUnit <= 4)) usage('--minor-unit must be 0..4');
   if (out.probe && !out.approverToken) usage('--probe plays the approver: set PACIOLI_APPROVER_TOKEN or --approver-token');
   return out;
 }
@@ -142,7 +158,7 @@ const hasTable = (db, t) =>
   !!db.prepare(`select 1 from sqlite_master where type='table' and name=?`).get(t);
 const day = (iso) => String(iso).slice(0, 10);
 
-const INVOICE_COLS = 'name, party, account, date, netTotal, grandTotal, baseGrandTotal, outstandingAmount, discountAmount, discountPercent, discountAfterTax, makeAutoPayment, makeAutoStockTransfer, returnAgainst, submitted, cancelled';
+const INVOICE_COLS = 'name, party, account, date, currency, exchangeRate, netTotal, grandTotal, baseGrandTotal, outstandingAmount, setDiscountAmount, discountAmount, discountPercent, discountAfterTax, makeAutoPayment, makeAutoStockTransfer, returnAgainst, submitted, cancelled';
 
 function readLedger(dbPath) {
   return withDb(dbPath, (db) => {
@@ -160,7 +176,7 @@ function readLedger(dbPath) {
       : [];
     const items = (t) =>
       hasTable(db, t)
-        ? all(db, `select parent, idx, item, account, quantity, rate, amount, tax, itemDiscountAmount, itemDiscountPercent from ${t} order by parent, idx`)
+        ? all(db, `select parent, idx, item, account, quantity, rate, amount, tax, setItemDiscountAmount, itemDiscountAmount, itemDiscountPercent from ${t} order by parent, idx`)
         : [];
     const children = {
       SalesInvoice: items('SalesInvoiceItem'),
@@ -173,7 +189,11 @@ function readLedger(dbPath) {
     const approvals = hasTable(db, 'AgentApproval')
       ? all(db, 'select name, referenceType, referenceName, status, contentHash, snapshot, approverId, approverKind, decidedAt, signature, keyId, consumedAt, consumedByKey from AgentApproval order by name')
       : null;
-    return { accounts, ale, sinv, pinv, pay, children, approvals };
+    const taxDetails = all(db, 'select parent, account, rate from TaxDetail order by parent, idx');
+    const singles = Object.fromEntries(
+      all(db, `select parent || '.' || fieldname k, value from SingleValue where parent in ('SystemSettings', 'AccountingSettings')`).map((r) => [r.k, r.value])
+    );
+    return { accounts, ale, sinv, pinv, pay, children, approvals, taxDetails, singles };
   });
 }
 
@@ -293,6 +313,7 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 // ---------- reporting ----------
 const results = [];
 function check(id, name, ok, detail) {
+  if (OPTS?.only && !OPTS.only.has(id)) return;
   results.push({ id, name, ok: !!ok, detail });
 }
 
@@ -303,8 +324,11 @@ function inPeriod(d, opts) {
 
 function localDay(iso) {
   if (iso === null || iso === undefined || iso === '') return null;
-  // Date fields are stored as plain calendar dates; Datetime fields as ISO instants.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return String(iso);
+  // Date fields are stored as plain calendar dates. Since Spike 02 WP1.3 a
+  // document date (calendar date in a Datetime field) is stored as UTC
+  // midnight of that day, `YYYY-MM-DDT00:00:00.000Z`, and means that day in
+  // every timezone. Any other Datetime value is an instant (local day).
+  if (/^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(String(iso))) return String(iso).slice(0, 10);
   const d = new Date(iso);
   if (Number.isNaN(+d)) return day(iso);
   const p = (n) => String(n).padStart(2, '0');
@@ -462,6 +486,7 @@ async function staticChecks(opts, label = '') {
         return dec(a.debit) !== p.dr || dec(a.credit) !== p.cr;
       });
       check('1', tag('get_trial_balance per-account period debit/credit == db'), bad.length === 0, bad.length ? bad.map((a) => a.account).join(', ') : `${t.accounts.length} accounts`);
+      trialBalanceSignedCheck(opts, liveRows, t, tag);
     }
   }
 
@@ -473,7 +498,219 @@ async function staticChecks(opts, label = '') {
     check('5', tag(`draft ${type} documents have zero ledger rows`), leaked.length === 0, leaked.length ? leaked.map((s) => s.name).join(', ') : `${drafts.length} drafts: ${drafts.map((s) => s.name).join(', ') || '-'}`);
   }
 
+  roundingChecks(opts, L, tag);
   await approvalChecks(opts, L, tag);
+}
+
+
+// ---------- 6. rounding to the currency minor unit ----------
+/**
+ * ISO 4217 exponents, kept here on purpose (independent of the code under
+ * test and its fixture). Pass --minor-unit for a currency not listed.
+ */
+const ISO_MINOR_UNIT = {
+  AED: 2, AUD: 2, BRL: 2, CAD: 2, CHF: 2, CNY: 2, EUR: 2, GBP: 2, HUF: 2, IDR: 2, INR: 2,
+  MXN: 2, NZD: 2, SGD: 2, USD: 2, ZAR: 2,
+  CLP: 0, ISK: 0, JPY: 0, KRW: 0, VND: 0, XAF: 0, XOF: 0,
+  BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
+};
+
+/** Round numer / 10^sc half away from zero to d decimals; result at SCALE. */
+function rnd(numer, sc, d) {
+  const q = 10n ** BigInt(sc - d);
+  const neg = numer < 0n;
+  const a = neg ? -numer : numer;
+  let k = a / q;
+  if ((a % q) * 2n >= q) k += 1n;
+  const v = k * 10n ** BigInt(SCALE - d);
+  return neg ? -v : v;
+}
+const whole = (v, d) => v % 10n ** BigInt(SCALE - d) === 0n;
+const abs = (v) => (v < 0n ? -v : v);
+const S2 = 2 * SCALE;
+
+function roundingChecks(opts, L, tag) {
+  const { ale, sinv, pinv, pay, children, taxDetails, singles } = L;
+  const currency = singles['SystemSettings.currency'];
+  const d = opts.minorUnit ?? ISO_MINOR_UNIT[currency];
+  if (d === undefined) {
+    check('6', tag('minor unit of the company currency is known'), false, `${currency}: not in the verifier's ISO 4217 table; pass --minor-unit`);
+    return;
+  }
+  const discounting = Number(singles['AccountingSettings.enableDiscounting'] ?? 0) === 1; // stored as '1.0'
+  const discountAccount = singles['AccountingSettings.discountAccount'] ?? null;
+  const roundOff = singles['AccountingSettings.roundOffAccount'] ?? 'Round Off';
+  const rates = new Map();
+  for (const t of taxDetails) rates.set(t.parent, [...(rates.get(t.parent) ?? []), t]);
+  const rowsOf = (type, name) => ale.filter((r) => !r.reverted && r.referenceType === type && r.referenceName === name);
+
+  const notWhole = [];
+  const identity = [];
+  const recompute = [];
+  const roundOffRows = [];
+  let checked = 0;
+  let recomputed = 0;
+  let partial = 0;
+  let foreign = 0;
+  const w = (doc, what, v) => {
+    if (!whole(v, d)) notWhole.push(`${doc} ${what} ${fmt(v)}`);
+  };
+
+  for (const [type, docs, itemTable] of [['SalesInvoice', sinv, 'SalesInvoice'], ['PurchaseInvoice', pinv, 'PurchaseInvoice']]) {
+    for (const inv of docs.filter(live)) {
+      if (inv.currency && inv.currency !== currency) {
+        foreign++;
+        continue;
+      }
+      checked++;
+      const items = children[itemTable].filter((i) => i.parent === inv.name);
+      const taxes = children.TaxSummary.filter((t) => t.parent === inv.name && t.parentSchemaName === type);
+      const ledger = rowsOf(type, inv.name);
+      for (const f of ['netTotal', 'grandTotal', 'baseGrandTotal', 'outstandingAmount']) w(inv.name, f, dec(inv[f]));
+      if (Number(inv.setDiscountAmount)) w(inv.name, 'discountAmount', dec(inv.discountAmount));
+      for (const i of items) {
+        w(inv.name, `line ${i.idx} amount`, dec(i.amount));
+        if (Number(i.setItemDiscountAmount)) w(inv.name, `line ${i.idx} itemDiscountAmount`, dec(i.itemDiscountAmount));
+      }
+      for (const t of taxes) w(inv.name, `tax ${t.account}`, dec(t.amount));
+      for (const r of ledger) {
+        w(inv.name, `ledger ${r.account} debit`, r.dr);
+        w(inv.name, `ledger ${r.account} credit`, r.cr);
+        if (r.account === roundOff) roundOffRows.push(`${inv.name} ${r.account}`);
+      }
+
+      // grand = net - discounts + sum(tax rows), exactly; discounts as posted.
+      const net = dec(inv.netTotal);
+      const grand = dec(inv.grandTotal);
+      const taxSum = sum(taxes.map((t) => dec(t.amount)));
+      const discPosted = abs(sum(ledger.filter((r) => r.account === discountAccount).map((r) => r.dr - r.cr)));
+      w(inv.name, 'posted discount', discPosted);
+      if (abs(grand) !== abs(net) - discPosted + abs(taxSum)) {
+        identity.push(`${inv.name}: |grand| ${fmt(abs(grand))} != |net| ${fmt(abs(net))} - discount ${fmt(discPosted)} + |taxes| ${fmt(abs(taxSum))}`);
+      }
+      if (dec(inv.baseGrandTotal) !== grand) identity.push(`${inv.name}: baseGrandTotal ${fmt(dec(inv.baseGrandTotal))} != grandTotal ${fmt(grand)}`);
+
+      // Independent recomputation (half away from zero, exact rationals).
+      if (Number(inv.discountAfterTax)) continue;
+      recomputed++;
+      const isReturn = !!inv.returnAgainst;
+      const errs = [];
+      let netExp = 0n;
+      let itemDisc = 0n;
+      let discountedSum = 0n;
+      const taxNumer = new Map();
+      for (const i of items) {
+        const line = rnd(dec(i.rate) * dec(String(i.quantity)), S2, d);
+        if (line !== dec(i.amount)) errs.push(`line ${i.idx}: ${fmt(dec(i.amount))} expected ${fmt(line)} (${i.rate} x ${i.quantity})`);
+        netExp += line;
+        let dmag = 0n;
+        if (discounting) {
+          dmag = Number(i.setItemDiscountAmount)
+            ? rnd(abs(dec(i.itemDiscountAmount) * dec(String(i.quantity))), S2, d)
+            : rnd(abs(line) * abs(dec(String(i.itemDiscountPercent ?? 0))), S2 + 2, d);
+        }
+        itemDisc += dmag;
+        const base = abs(line) - dmag;
+        discountedSum += base;
+        for (const t of rates.get(i.tax) ?? []) {
+          taxNumer.set(t.account, (taxNumer.get(t.account) ?? 0n) + base * dec(String(t.rate)));
+        }
+      }
+      let taxExp = 0n;
+      const stored = new Map(taxes.map((t) => [t.account, dec(t.amount)]));
+      for (const [acct, numer] of taxNumer) {
+        const mag = rnd(numer, S2 + 2, d);
+        if (mag === 0n) continue;
+        const v = isReturn ? -mag : mag;
+        taxExp += mag;
+        if (stored.get(acct) !== v) errs.push(`tax ${acct}: ${fmt(stored.get(acct) ?? 0n)} expected ${fmt(v)}`);
+        stored.delete(acct);
+      }
+      for (const [acct, v] of stored) errs.push(`tax ${acct}: ${fmt(v)} not expected`);
+      let invDisc = 0n;
+      if (discounting && Number(inv.setDiscountAmount)) invDisc = rnd(abs(dec(inv.discountAmount)), SCALE, d);
+      else if (discounting && Number(inv.discountPercent ?? 0)) {
+        if (items.some((i) => Number(i.setItemDiscountAmount) || Number(i.itemDiscountPercent ?? 0))) {
+          // Upstream bases an invoice percent on Item.itemDiscountedTotal, which
+          // for a line with its own percent discount is not amount - discount
+          // (same on the base SHA). Not modelled here: check the rounded
+          // components only, via wholeness and the identity checks above.
+          if (errs.length) recompute.push(`${inv.name}: ${errs.join('; ')}`);
+          partial++;
+          continue;
+        }
+        invDisc = rnd(discountedSum * abs(dec(String(inv.discountPercent))), S2 + 2, d);
+      }
+      if (netExp !== net) errs.push(`net ${fmt(net)} expected ${fmt(netExp)}`);
+      const grandMag = abs(netExp) - itemDisc - invDisc + taxExp;
+      if (abs(grand) !== grandMag) errs.push(`grand ${fmt(grand)} expected ${isReturn ? '-' : ''}${fmt(grandMag)}`);
+      if (discPosted !== itemDisc + invDisc) errs.push(`posted discount ${fmt(discPosted)} expected ${fmt(itemDisc + invDisc)}`);
+      if (errs.length) recompute.push(`${inv.name}: ${errs.join('; ')}`);
+    }
+  }
+
+  for (const p of pay.filter(live)) {
+    checked++;
+    w(p.name, 'amount', dec(p.amount));
+    w(p.name, 'writeoff', dec(p.writeoff));
+    for (const f of children.PaymentFor.filter((x) => x.parent === p.name)) w(p.name, `for ${f.referenceName}`, dec(f.amount));
+    for (const r of rowsOf('Payment', p.name)) {
+      w(p.name, `ledger ${r.account} debit`, r.dr);
+      w(p.name, `ledger ${r.account} credit`, r.cr);
+      if (r.account === roundOff) roundOffRows.push(`${p.name} ${r.account}`);
+    }
+  }
+
+  const unit = `${currency}, ${d} dp${opts.minorUnit !== undefined ? ' (--minor-unit)' : ''}`;
+  check('6', tag(`every money field of submitted documents is whole minor units (${unit})`), notWhole.length === 0, notWhole.length ? `${notWhole.length}: ${notWhole.slice(0, 6).join('; ')}` : `${checked} documents${foreign ? `, ${foreign} foreign-currency skipped` : ''}`);
+  check('6', tag('grand total == net - discounts (as posted) + sum of tax rows, exactly; base grand == grand'), identity.length === 0, identity.length ? identity.slice(0, 5).join('; ') : `${checked - pay.filter(live).length} invoices`);
+  check('6', tag('lines, tax rows, discounts and totals equal an independent half-away-from-zero recomputation'), recompute.length === 0, recompute.length ? `${recompute.length}: ${recompute.slice(0, 4).join(' | ')}` : `${recomputed} invoices recomputed${partial ? ` (${partial} without the invoice-level percent: item + invoice percent discounts)` : ''}`);
+  check('6', tag('no Round Off ledger entries on submitted documents'), roundOffRows.length === 0, roundOffRows.length ? roundOffRows.slice(0, 5).join(', ') : `account "${roundOff}" unused`);
+}
+
+// ---------- 9. trial balance == signed ledger sums ----------
+function trialBalanceSignedCheck(opts, liveRows, t, tag) {
+  const acc = new Map();
+  const get = (a) => {
+    if (!acc.has(a)) acc.set(a, { open: 0n, dr: 0n, cr: 0n });
+    return acc.get(a);
+  };
+  for (const r of liveRows) {
+    if (r.day < opts.from) get(r.account).open += r.dr - r.cr;
+    else if (r.day <= opts.to) {
+      get(r.account).dr += r.dr;
+      get(r.account).cr += r.cr;
+    }
+  }
+  const expected = new Map();
+  for (const [a, v] of acc) {
+    if (v.open === 0n && v.dr === 0n && v.cr === 0n) continue;
+    const close = v.open + v.dr - v.cr;
+    expected.set(a, {
+      openingDebit: v.open > 0n ? v.open : 0n,
+      openingCredit: v.open < 0n ? -v.open : 0n,
+      debit: v.dr,
+      credit: v.cr,
+      closingDebit: close > 0n ? close : 0n,
+      closingCredit: close < 0n ? -close : 0n,
+    });
+  }
+  const cols = ['openingDebit', 'openingCredit', 'debit', 'credit', 'closingDebit', 'closingCredit'];
+  const bad = [];
+  const seen = new Set();
+  for (const row of t.accounts) {
+    seen.add(row.account);
+    const e = expected.get(row.account);
+    if (!e) {
+      bad.push(`${row.account}: in tool, no ledger activity`);
+      continue;
+    }
+    for (const c of cols) if (dec(row[c]) !== e[c]) bad.push(`${row.account}.${c}: tool ${row[c]} ledger ${fmt(e[c])}`);
+  }
+  for (const a of expected.keys()) if (!seen.has(a)) bad.push(`${a}: ledger activity, missing in tool`);
+  check('9', tag(`get_trial_balance ${opts.from}..${opts.to}: every account's opening/period/closing == signed ledger sums`), bad.length === 0, bad.length ? `${bad.length}: ${bad.slice(0, 5).join('; ')}` : `${expected.size} accounts`);
+  const totBad = cols.filter((c) => t.totals?.[c] !== undefined && dec(t.totals[c]) !== sum([...expected.values()].map((e) => e[c])));
+  check('9', tag('get_trial_balance column totals == signed ledger sums'), totBad.length === 0, totBad.length ? totBad.map((c) => `${c}: tool ${t.totals[c]} ledger ${fmt(sum([...expected.values()].map((e) => e[c])))}`).join('; ') : cols.map((c) => `${c} ${t.totals?.[c] ?? '-'}`).join(', '));
 }
 
 // ---------- 8. approvals (database + API) ----------
