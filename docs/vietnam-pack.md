@@ -107,6 +107,7 @@ An account can have a currency, for example a USD bank account `1122-01` (`creat
 - **The currency is fixed** once the account has ledger rows.
 - **Year-end revaluation.** `revalueForeignCurrencyAccounts(fyo, { date, rates: { USD: '25400' } })` builds a draft entry, for approval. It restates each balance at the closing rate against 4131, then moves the net of 4131 to 515 or 635.
 - **VND-only lines.** `fxAdjustment` marks a line with no foreign amount on a foreign account, such as a revaluation line.
+- **A revaluation draft is checked again at submit.** The draft records what it was built from (`revaluationBasis`: date, rates, accounts). At submit it is rebuilt from that. If the books have moved since it was drafted (another revaluation, a receipt or payment on the account), or its date or lines were edited, it is refused with `REVALUATION_STALE` and stays an editable draft. Nothing is adjusted silently; draft the revaluation again. The check runs before the approval gate, so the approval is not used up. The basis is in the approval hash. Ordinary entries have none, so their hashes are unchanged.
 - **No backdating.** A foreign line dated before the account's latest live ledger row is refused with `FOREIGN_LINE_BACKDATED`, because it would change the book rate that later entries already used. Lines on the same day are allowed. Exchange-difference and `fxAdjustment` lines are not checked.
 
 ## Parties on journal entries
