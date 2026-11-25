@@ -14,6 +14,8 @@ import { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
 import { toAgentToolError } from 'agent-tools/errors';
+import { DatabaseError } from 'fyo/utils/errors';
+import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
 import { ModelNameEnum } from 'models/types';
 import { RunningServer, startServer } from 'server/app';
 import { getFyo } from 'server/core';
@@ -127,6 +129,32 @@ test('a database error: logged, not returned', async (t) => {
   t.notOk(
     isRawDatabaseError(new Error('Account 1121-01 does not exist')),
     'a business message is not'
+  );
+  t.ok(
+    isRawDatabaseError(
+      new DatabaseError(
+        'SqliteError\nselect `taxId` from `Party` - no such column: taxId'
+      )
+    ),
+    "fyo's DatabaseError wrapping driver text is"
+  );
+
+  // core-verify s04r2 R3: a core refusal that quotes user data whose name
+  // reads like SQL keeps its code.
+  const role = new JournalPartyError(
+    'PARTY_ROLE_MISMATCH',
+    'row 1 (331 - Phải trả cho người bán): Update Set Co is a Customer; a ' +
+      'Payable account takes a Supplier or Both party.'
+  );
+  t.notOk(
+    isRawDatabaseError(role),
+    'a core error naming "Update Set Co" is not'
+  );
+  const kept = toAgentToolError(role);
+  t.deepEqual(
+    [kept.code, kept.details?.coreCode, kept.message.includes('Update Set Co')],
+    ['BUSINESS_RULE_VIOLATION', 'PARTY_ROLE_MISMATCH', true],
+    'and reaches the agent with its code'
   );
 
   const quiet = console.error;
