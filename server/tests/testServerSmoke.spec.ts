@@ -5,7 +5,8 @@
  *    (company created with chart of accounts).
  * 2. GET /health over HTTP.
  * 3. Through fyo docs in the server process: create a customer, an item and a
- *    sales invoice, submit it, and check the ledger entries balance.
+ *    sales invoice. A direct submit is refused by the posting gate (nothing
+ *    written); after an approval it submits and the ledger entries balance.
  * 4. Stop, make the file look like an older version with a pending patch,
  *    restart on the same file: the patch runs and the books are unchanged.
  * 5. Start on a port that is already bound: start fails with EADDRINUSE and
@@ -15,6 +16,8 @@ import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
 import http from 'http';
 import { AddressInfo } from 'net';
+import { decideApproval, requestApproval } from 'agent-tools/approvals';
+import { PostingRefusedError } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
 import os from 'os';
@@ -111,7 +114,63 @@ test('smoke: customer + item + sales invoice, submit, ledger balances', async (t
 
   t.equal((await getLedger(invoiceName)).length, 0, 'draft posts nothing');
 
-  await sinv.submit();
+  // Spike 03 / WP1.4: a direct submit in the server process without an
+  // approval is refused by the posting gate, and nothing is written.
+  let refused: unknown = null;
+  try {
+    await sinv.submit();
+  } catch (error) {
+    refused = error;
+  }
+  t.equal(
+    (refused as PostingRefusedError)?.name,
+    'PostingRefusedError',
+    'direct submit without approval refused'
+  );
+  t.equal(
+    (refused as PostingRefusedError)?.code,
+    'APPROVAL_REQUIRED',
+    'refused with APPROVAL_REQUIRED'
+  );
+  t.equal(sinv.submitted, false, 'in-memory doc not submitted');
+  t.equal(
+    await fyo.getValue(ModelNameEnum.SalesInvoice, invoiceName, 'submitted'),
+    false,
+    'stored doc still a draft'
+  );
+  t.equal((await getLedger(invoiceName)).length, 0, 'refused submit posts nothing');
+
+  // With a current, signed approval the same instance posts.
+  const savedToken = process.env.PACIOLI_APPROVER_TOKEN;
+  const token = 'smoke-approver-token-0123456789abcdef';
+  process.env.PACIOLI_APPROVER_TOKEN = token;
+  try {
+    const { record } = await requestApproval(fyo, {
+      schemaName: 'SalesInvoice',
+      name: invoiceName,
+      agentId: 'smoke',
+      reason: 'smoke test',
+      key: 'smoke-1',
+    });
+    await decideApproval(
+      fyo,
+      record.id,
+      {
+        decision: 'approve',
+        approverId: 'smoke-approver',
+        approverKind: 'human',
+        reason: 'smoke test',
+      },
+      token
+    );
+    await sinv.submit();
+  } finally {
+    if (savedToken === undefined) {
+      delete process.env.PACIOLI_APPROVER_TOKEN;
+    } else {
+      process.env.PACIOLI_APPROVER_TOKEN = savedToken;
+    }
+  }
   t.equal(sinv.submitted, true, `${invoiceName} submitted`);
 
   grandTotal = sinv.grandTotal!.float.toFixed(2);

@@ -10,13 +10,11 @@
  * - a balanced ledger with no Round Off entry.
  */
 import { Fyo } from 'fyo';
-import { DatabaseManager } from 'backend/database/manager';
-import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import { getMoneyMaker, Money } from 'pesa';
 import setupInstance from 'src/setup/setupInstance';
 import test, { Test } from 'tape';
-import { getTestSetupWizardOptions } from 'tests/helpers';
+import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import {
   getCurrencyMinorUnit,
   isWholeMinorUnits,
@@ -82,12 +80,7 @@ function companyTests(
   decimals: number,
   cases: (ctx: Ctx) => void
 ) {
-  const fyo = new Fyo({
-    DatabaseDemux: DatabaseManager,
-    AuthDemux: DummyAuthDemux,
-    isTest: true,
-    isElectron: false,
-  });
+  const fyo = getTestFyo();
 
   const ctx = new Ctx(fyo, currency, decimals);
 

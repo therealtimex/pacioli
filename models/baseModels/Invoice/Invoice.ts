@@ -34,6 +34,7 @@ import {
 } from 'models/helpers';
 import { StockTransfer } from 'models/inventory/StockTransfer';
 import { validateBatch } from 'models/inventory/helpers';
+import { derivePosting } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { FieldTypeEnum, Schema } from 'schemas/types';
@@ -370,6 +371,9 @@ export abstract class Invoice extends Transactional {
 
     if (this.makeAutoPayment && this.autoPaymentAccount) {
       const payment = this.getPayment();
+      if (payment) {
+        derivePosting(payment, this);
+      }
       await payment?.sync();
       await payment?.submit();
       await this.load();
@@ -377,6 +381,9 @@ export abstract class Invoice extends Transactional {
 
     if (this.makeAutoStockTransfer && this.autoStockTransferLocation) {
       const stockTransfer = await this.getStockTransfer(true);
+      if (stockTransfer) {
+        derivePosting(stockTransfer, this);
+      }
       await stockTransfer?.sync();
       await stockTransfer?.submit();
       await this.load();

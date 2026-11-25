@@ -47,6 +47,7 @@ import { validateOptions, validateRequired } from './validationFunction';
 import { getShouldDocSyncToERPNext } from 'src/utils/erpnextSync';
 import { ModelNameEnum } from 'models/types';
 import { DocItem } from 'models/inventory/types';
+import { checkPostingGate, postingTransition } from 'models/posting/gate';
 
 export class Doc extends Observable<DocValue | Doc[]> {
   /* eslint-disable @typescript-eslint/no-floating-promises */
@@ -892,6 +893,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
     this._setBaseMetaValues();
     await this._preSync();
     await setName(this, this.fyo);
+    await this._checkPostingGate(null);
 
     const validDict = this.getValidDict(false, true);
     let data: DocValueMap;
@@ -908,8 +910,17 @@ export class Doc extends Observable<DocValue | Doc[]> {
 
   async _update() {
     await this._validateDbNotModified();
+    const { modified, modifiedBy } = this;
     this._updateModifiedMetaValues();
     await this._preSync();
+    try {
+      await this._checkPostingGate(await this._getStoredPostingFlags());
+    } catch (error) {
+      // Refused: leave the instance as it was, so it can still be saved.
+      this.modified = modified;
+      this.modifiedBy = modifiedBy;
+      throw error;
+    }
 
     const data = this.getValidDict(false, true);
     try {
@@ -921,6 +932,50 @@ export class Doc extends Observable<DocValue | Doc[]> {
 
     return this;
   }
+  /**
+   * Pacioli (Spike 03 / WP1.4): a write that submits or cancels a document
+   * that posts to the ledger must pass the posting gate first, with the
+   * content as it is about to be written. See models/posting/gate.ts.
+   */
+  async _getStoredPostingFlags(): Promise<{
+    submitted: boolean;
+    cancelled: boolean;
+  } | null> {
+    if (this.schema.isSingle || !this.schema.isSubmittable || !this.name) {
+      return null;
+    }
+
+    const row = (await this.fyo.db.get(this.schemaName, this.name, [
+      'submitted',
+      'cancelled',
+    ])) as { submitted?: unknown; cancelled?: unknown } | undefined;
+
+    return {
+      submitted: !!row?.submitted,
+      cancelled: !!row?.cancelled,
+    };
+  }
+
+  async _checkPostingGate(
+    stored: { submitted: boolean; cancelled: boolean } | null
+  ) {
+    const action = postingTransition(this, stored);
+    if (!action) {
+      return;
+    }
+
+    try {
+      await checkPostingGate(this, action);
+    } catch (error) {
+      if (action === 'submit') {
+        this.submitted = stored?.submitted ?? false;
+      } else {
+        this.cancelled = stored?.cancelled ?? false;
+      }
+      throw error;
+    }
+  }
+
   async _hasERPSyncableItems(): Promise<boolean> {
     const isSalesInvoice = this.schemaName === ModelNameEnum.SalesInvoice;
     if (!isSalesInvoice) {

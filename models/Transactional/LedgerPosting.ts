@@ -1,6 +1,7 @@
 import { Fyo, t } from 'fyo';
 import { NotFoundError, ValidationError } from 'fyo/utils/errors';
 import { AccountingLedgerEntry } from 'models/baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
+import { assertPostingAuthorised } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
@@ -49,11 +50,13 @@ export class LedgerPosting {
   }
 
   async post() {
+    assertPostingAuthorised(this.refDoc, 'submit');
     this._validateIsEqual();
     await this._sync();
   }
 
   async postReverse() {
+    assertPostingAuthorised(this.refDoc, 'cancel');
     this._validateIsEqual();
     await this._syncReverse();
   }
