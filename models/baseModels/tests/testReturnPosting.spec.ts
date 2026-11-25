@@ -327,6 +327,153 @@ test('a return line keeps the invoice rate when its quantity or date changes', a
   }
 });
 
+test('a return that completes the invoice nets it to exactly 0 (tax rounding)', async (t) => {
+  // Lead decision 2. Tax rounded per note: 22.68 + 22.68 + 45.37 = 90.73,
+  // but the invoice's tax is 90.74 (4 x 226.84 x 10%). The last note takes
+  // the remaining amounts instead.
+  for (const name of ['Lambda', 'Mu', 'Nu']) {
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
+  }
+
+  const si = await invoice(ModelNameEnum.SalesInvoice, 'Lambda', [
+    { rate: 226.84, quantity: 4, tax: 'GST 10' },
+  ]);
+  eq(t, si.grandTotal!, 998.1, 'invoice 907.36 + tax 90.74');
+  const n1 = await returnOf(si, { Widget: 1 });
+  const n2 = await returnOf(si, { Widget: 1 });
+  eq(t, n1.grandTotal!, -249.52, 'first note: its own tax, 22.68');
+  eq(t, n2.grandTotal!, -249.52, 'second note: its own tax, 22.68');
+  const n3 = await returnOf(si);
+  t.equal(n3.items![0].quantity, -2, 'the last note returns the 2 left');
+  eq(t, n3.netTotal!, -453.68, 'last note: remaining net 907.36 − 453.68');
+  eq(
+    t,
+    n3.taxes![0].amount!,
+    -45.38,
+    'last note: remaining tax 90.74 − 45.36 (not 45.37)'
+  );
+  eq(t, n3.grandTotal!, -499.06, 'last note: remaining grand');
+
+  const refs = [si.name!, n1.name!, n2.name!, n3.name!];
+  eq(t, await balance('Debtors', refs, 'Lambda'), 0, 'receivable exactly 0');
+  eq(t, await balance('Sales', refs), 0, 'income exactly 0');
+  eq(t, await balance('Tax A', refs), 0, 'tax exactly 0');
+  eq(
+    t,
+    await outstanding(ModelNameEnum.SalesInvoice, si.name!),
+    0,
+    'invoice outstanding 0'
+  );
+  await noNegatives(t, refs, 'completed by three notes');
+
+  // Purchase side, two notes.
+  const pi = await invoice(ModelNameEnum.PurchaseInvoice, 'Lambda', [
+    { rate: 226.84, quantity: 4, tax: 'GST 10' },
+  ]);
+  const d1 = await returnOf(pi, { Widget: 1 });
+  const d2 = await returnOf(pi);
+  const prefs = [pi.name!, d1.name!, d2.name!];
+  eq(t, d2.grandTotal!, -748.58, 'last debit note: 998.10 − 249.52');
+  eq(t, await balance('Creditors', prefs, 'Lambda'), 0, 'payable exactly 0');
+  eq(t, await balance('Tax A', prefs), 0, 'tax exactly 0');
+  await noNegatives(t, prefs, 'debit notes');
+});
+
+test('a return that completes the invoice nets discounts to exactly 0 too', async (t) => {
+  const discountAccount = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'discountAccount'
+  )) as string;
+  const si = await invoice(
+    ModelNameEnum.SalesInvoice,
+    'Mu',
+    [
+      {
+        item: 'Widget',
+        rate: 33.33,
+        quantity: 3,
+        tax: 'GST 10',
+        itemDiscountPercent: 10,
+      },
+      { item: 'Gadget', rate: 12.35, quantity: 3, tax: 'GST 10' },
+    ],
+    { discountPercent: 7.25 }
+  );
+  const n1 = await returnOf(si, { Widget: 1, Gadget: 1 });
+  const n2 = await returnOf(si, { Widget: 1, Gadget: 1 });
+  const n3 = await returnOf(si);
+  const refs = [si.name!, n1.name!, n2.name!, n3.name!];
+  eq(t, await balance('Debtors', refs, 'Mu'), 0, 'receivable exactly 0');
+  eq(t, await balance('Sales', refs), 0, 'income exactly 0');
+  eq(t, await balance('Tax A', refs), 0, 'tax exactly 0');
+  eq(t, await balance(discountAccount, refs), 0, 'discount exactly 0');
+  await noNegatives(t, refs, 'discounted, three notes');
+});
+
+test('over-return is refused on every path that submits', async (t) => {
+  const si = await invoice(ModelNameEnum.SalesInvoice, 'Nu', [
+    { rate: 100, quantity: 2, tax: 'GST 10' },
+  ]);
+  const rejects = async (p: Promise<unknown>, msg: string) => {
+    try {
+      await p;
+      t.fail(`${msg}: did not throw`);
+    } catch (error) {
+      t.match(
+        String((error as Error).message),
+        /returns more than is still unreturned/,
+        msg
+      );
+    }
+  };
+
+  const tooMany = (await si.getReturnDoc()) as Invoice;
+  tooMany.date = DATE;
+  await tooMany.items![0].set('quantity', -3);
+  await tooMany.runFormulas();
+  await tooMany.sync();
+  await rejects(tooMany.submit(), 'submit of −3 against 2: refused');
+  const stored = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['submitted'],
+    filters: { name: tooMany.name! },
+  })) as { submitted: unknown }[];
+  t.equal(!!stored[0].submitted, false, 'still a draft (stored)');
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, tooMany.name!, {
+      skipDocumentCache: true,
+    })
+  ).delete();
+
+  const full = await returnOf(si);
+  t.equal(full.items![0].quantity, -2, 'a full return is allowed');
+
+  const again = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: 'Nu',
+    account: 'Debtors',
+    date: DATE,
+    returnAgainst: si.name,
+    items: [
+      { item: 'Widget', rate: fyo.pesa(100), quantity: -1, tax: 'GST 10' },
+    ],
+  }) as Invoice;
+  await again.runFormulas();
+  await again.sync();
+  await rejects(again.submit(), 'a second return after a full one: refused');
+  const reloaded = await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    again.name!,
+    { skipDocumentCache: true }
+  );
+  await rejects(
+    reloaded.setAndSync('submitted', true),
+    'setting submitted directly: refused'
+  );
+  const posted = await rows({ referenceName: again.name! });
+  t.equal(posted.length, 0, 'nothing posted for it');
+  const ledger = await rows({ referenceName: si.name! });
+  t.ok(ledger.length > 0, 'the invoice is unchanged');
+});
+
 test('sales: credit note against a partly paid invoice, then refund', async (t) => {
   const si = await invoice(ModelNameEnum.SalesInvoice, 'Gamma', [
     { rate: 100, quantity: 2, tax: 'GST 10' },
