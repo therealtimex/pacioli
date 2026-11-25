@@ -220,9 +220,13 @@ async function exchangeAccountProblem(
   name: string
 ): Promise<string | null> {
   const [row] = (await fyo.db.getAllRaw('Account', {
-    fields: ['rootType', 'currency'],
+    fields: ['rootType', 'accountType', 'currency'],
     filters: { name },
-  })) as { rootType: string | null; currency: string | null }[];
+  })) as {
+    rootType: string | null;
+    accountType: string | null;
+    currency: string | null;
+  }[];
   const allowed = EXCHANGE_ROOT_TYPES[field];
   if (!row || !allowed.includes(row.rootType ?? '')) {
     return `account "${name}" has root type ${
@@ -234,6 +238,13 @@ async function exchangeAccountProblem(
         ? '635'
         : '4131'
     } or a sub-account of it)`;
+  }
+  // A party account (331 is a Liability) would mix revaluation into what a
+  // customer or supplier owes (verifier agent-verify s04 r4 note 2).
+  if (['Receivable', 'Payable'].includes(row.accountType ?? '')) {
+    return `account "${name}" is a ${String(
+      row.accountType
+    ).toLowerCase()} account; ${field} must not be a party account (e.g. 4131 or a sub-account of it)`;
   }
   const company = companyCurrency(fyo);
   if (row.currency && row.currency !== company) {
@@ -252,7 +263,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment, and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment, and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;

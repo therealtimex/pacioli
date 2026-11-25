@@ -144,6 +144,11 @@ test('update_accounting_settings: the exchange accounts', async (t) => {
     ],
     ['exchangeRevaluationAccount', '1121-02', /must be Equity or Liability/],
     ['exchangeRevaluationAccount', '635-08', /root type Expense/],
+    [
+      'exchangeRevaluationAccount',
+      '331',
+      /is a payable account; exchangeRevaluationAccount must not be a party account/,
+    ],
   ] as const) {
     const e = await refused('update_accounting_settings', { [field]: code });
     t.ok(

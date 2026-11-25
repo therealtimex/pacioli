@@ -106,7 +106,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_company_context` | read | Currency, fiscal year, settings, leaf accounts, tax templates, payment methods |
 | `create_party` | write | Customer/supplier; `role` required |
 | `create_item` | write | Non-stock item/service with explicit income/expense accounts and default tax |
-| `update_accounting_settings` | write | `enablePartialPayment`, and the accounts the core posts foreign-currency differences to: `exchangeGainAccount`, `exchangeLossAccount`, `exchangeRevaluationAccount` (by code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability; e.g. `515-08` / `635-08` where the chart has them). At least one; returns before and after. No other tool sets them |
+| `update_accounting_settings` | write | `enablePartialPayment`, and the accounts the core posts foreign-currency differences to: `exchangeGainAccount`, `exchangeLossAccount`, `exchangeRevaluationAccount` (by code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable; e.g. `515-08` / `635-08` where the chart has them). At least one; returns before and after. No other tool sets them |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
