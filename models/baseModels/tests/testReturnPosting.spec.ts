@@ -251,6 +251,82 @@ test('sales: partial credit note nets proportionally', async (t) => {
   await noNegatives(t, refs, 'sales partial');
 });
 
+test('a return line keeps the invoice rate when its quantity or date changes', async (t) => {
+  // The item master's rate differs from the invoice's: upstream re-priced a
+  // return line from the master when its quantity or the return's date was
+  // set, so a partial note posted 1 x 1 instead of 1 x 226.80. (Figures
+  // chosen so per-document tax rounding leaves no cent: see notes.md,
+  // finding 9.)
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Repriced',
+      rate: fyo.pesa(1),
+      unit: 'Unit',
+      for: 'Both',
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'Kappa', role: 'Both' })
+    .sync();
+  const later = parseCalendarDate('2026-06-20');
+
+  for (const schemaName of [
+    ModelNameEnum.SalesInvoice,
+    ModelNameEnum.PurchaseInvoice,
+  ] as const) {
+    const label =
+      schemaName === ModelNameEnum.SalesInvoice ? 'sales' : 'purchase';
+    const inv = await invoice(schemaName, 'Kappa', [
+      { item: 'Repriced', rate: 226.8, quantity: 4, tax: 'GST 10' },
+    ]);
+    eq(t, inv.grandTotal!, 997.92, `${label}: invoice 4 x 226.80 + 10%`);
+
+    // Partial, as documented for agent-dev: set the quantity, then the date.
+    const partial = (await inv.getReturnDoc()) as Invoice;
+    await partial.items![0].set('quantity', -1);
+    await partial.set('date', later);
+    await partial.runFormulas();
+    await partial.sync();
+    await partial.submit();
+    const line = partial.items![0];
+    eq(t, line.rate!, 226.8, `${label} partial: rate as on the invoice`);
+    eq(t, line.amount!, -226.8, `${label} partial: amount -1 x 226.80`);
+    eq(t, partial.grandTotal!, -249.48, `${label} partial: grand total`);
+    eq(
+      t,
+      await outstanding(schemaName, inv.name!),
+      748.44,
+      `${label}: invoice outstanding 997.92 − 249.48`
+    );
+
+    // The rest, with the date set on the return.
+    const rest = (await inv.getReturnDoc()) as Invoice;
+    await rest.set('date', later);
+    await rest.runFormulas();
+    await rest.sync();
+    await rest.submit();
+    t.equal(rest.items![0].quantity, -3, `${label} rest: the 3 left`);
+    eq(t, rest.items![0].rate!, 226.8, `${label} rest: rate as on the invoice`);
+    eq(t, rest.grandTotal!, -748.44, `${label} rest: grand total`);
+    eq(
+      t,
+      await outstanding(schemaName, inv.name!),
+      0,
+      `${label}: invoice fully returned`
+    );
+    const refs = [inv.name!, partial.name!, rest.name!];
+    const control =
+      schemaName === ModelNameEnum.SalesInvoice ? 'Debtors' : 'Creditors';
+    eq(
+      t,
+      await balance(control, refs, 'Kappa'),
+      0,
+      `${label}: party nets to 0`
+    );
+    await noNegatives(t, refs, `${label} repriced`);
+  }
+});
+
 test('sales: credit note against a partly paid invoice, then refund', async (t) => {
   const si = await invoice(ModelNameEnum.SalesInvoice, 'Gamma', [
     { rate: 100, quantity: 2, tax: 'GST 10' },
