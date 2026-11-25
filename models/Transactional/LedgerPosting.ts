@@ -1,9 +1,18 @@
 import { Fyo, t } from 'fyo';
 import { NotFoundError, ValidationError } from 'fyo/utils/errors';
 import { AccountingLedgerEntry } from 'models/baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
-import { assertPostingAuthorised } from 'models/posting/gate';
+import {
+  closePermit,
+  LedgerPermit,
+  postingPermit,
+} from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import {
+  assertNoForeignAccounts,
+  currencyDecimals,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
 import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
 import { Transactional } from './Transactional';
 import { TransactionType } from './types';
@@ -22,6 +31,11 @@ import { TransactionType } from './types';
  * Unless `post()` or `postReverese()` is called the entries aren't made.
  */
 
+export interface ForeignAmount {
+  currency: string;
+  amount: number;
+}
+
 export class LedgerPosting {
   fyo: Fyo;
   refDoc: Transactional;
@@ -39,26 +53,70 @@ export class LedgerPosting {
     this.reverted = false;
   }
 
-  async debit(account: string, amount: Money) {
+  /**
+   * Pacioli (Spike 04 / WP1.3): `foreign` is the line's amount in the
+   * account's currency (journal entries on foreign-currency accounts). It is
+   * added up on the ledger row like the company-currency amount.
+   */
+  async debit(account: string, amount: Money, foreign?: ForeignAmount) {
     const ledgerEntry = this._getLedgerEntry(account, 'debit');
     await ledgerEntry.set('debit', ledgerEntry.debit!.add(amount));
+    this._addForeign(ledgerEntry, 'foreignDebit', foreign);
   }
 
-  async credit(account: string, amount: Money) {
+  async credit(account: string, amount: Money, foreign?: ForeignAmount) {
     const ledgerEntry = this._getLedgerEntry(account, 'credit');
     await ledgerEntry.set('credit', ledgerEntry.credit!.add(amount));
+    this._addForeign(ledgerEntry, 'foreignCredit', foreign);
   }
 
+  _addForeign(
+    entry: AccountingLedgerEntry,
+    field: 'foreignDebit' | 'foreignCredit',
+    foreign?: ForeignAmount
+  ) {
+    if (!foreign?.currency) {
+      return;
+    }
+
+    const sum = this.fyo
+      .pesa(String(entry[field] ?? 0))
+      .add(String(foreign.amount ?? 0));
+    entry.currency = foreign.currency;
+    entry[field] = Number(
+      roundHalfAwayFromZero(sum, currencyDecimals(foreign.currency)).store
+    );
+  }
+
+  /**
+   * Pacioli (Spike 04 / WP1.6): the gate check issues the ledger permit the
+   * entries are written with (models/posting/ledgerGuard.ts); it closes once
+   * they are written.
+   */
   async post() {
-    assertPostingAuthorised(this.refDoc, 'submit');
-    this._validateIsEqual();
-    await this._sync();
+    await assertNoForeignAccounts(
+      this.fyo,
+      this.refDoc.schemaName,
+      String(this.refDoc.name ?? ''),
+      this.entries.map((e) => e.account!)
+    );
+    const permit = postingPermit(this.refDoc, 'submit');
+    try {
+      this._validateIsEqual();
+      await this._sync(permit);
+    } finally {
+      closePermit(permit);
+    }
   }
 
   async postReverse() {
-    assertPostingAuthorised(this.refDoc, 'cancel');
-    this._validateIsEqual();
-    await this._syncReverse();
+    const permit = postingPermit(this.refDoc, 'cancel');
+    try {
+      this._validateIsEqual();
+      await this._syncReverse(permit);
+    } finally {
+      closePermit(permit);
+    }
   }
 
   validate() {
@@ -181,21 +239,22 @@ export class LedgerPosting {
     return { debit, credit };
   }
 
-  async _sync() {
-    await this._syncLedgerEntries();
+  async _sync(permit: LedgerPermit) {
+    await this._syncLedgerEntries(permit);
   }
 
-  async _syncLedgerEntries() {
+  async _syncLedgerEntries(permit: LedgerPermit) {
     for (const entry of this.entries) {
+      entry.ledgerPermit = permit;
       await entry.sync();
     }
   }
 
-  async _syncReverse() {
-    await this._syncReverseLedgerEntries();
+  async _syncReverse(permit: LedgerPermit) {
+    await this._syncReverseLedgerEntries(permit);
   }
 
-  async _syncReverseLedgerEntries() {
+  async _syncReverseLedgerEntries(permit: LedgerPermit) {
     const data = (await this.fyo.db.getAll('AccountingLedgerEntry', {
       fields: ['name'],
       filters: {
@@ -210,7 +269,7 @@ export class LedgerPosting {
         'AccountingLedgerEntry',
         name
       )) as AccountingLedgerEntry;
-      await doc.revert();
+      await doc.revert(permit);
     }
   }
 

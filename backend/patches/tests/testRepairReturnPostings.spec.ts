@@ -190,6 +190,27 @@ function sha256(file: string) {
 }
 
 /** The fixture's ledger, read on a raw connection (no patches run). */
+/**
+ * `rows` on the columns of `reference`. Pacioli (Spike 04 / WP1.3): opening
+ * a file adds the ledger's foreign-currency columns (`currency`,
+ * `foreignDebit`, `foreignCredit`, null on legacy rows) before any patch
+ * runs, so "unchanged" compares the columns the file had.
+ */
+function onColumnsOf(rows: Row[], reference: Row[]): Row[] {
+  const columns = Object.keys(reference[0] ?? {});
+  return rows.map((row) => Object.fromEntries(columns.map((c) => [c, row[c]])));
+}
+
+/** The columns a legacy file did not have are null on its rows. */
+function addedColumnsNull(rows: Row[], reference: Row[]): boolean {
+  const columns = new Set(Object.keys(reference[0] ?? {}));
+  return rows.every((row) =>
+    Object.keys(row)
+      .filter((c) => !columns.has(c))
+      .every((c) => row[c] === null)
+  );
+}
+
 async function legacyLedger(): Promise<Row[]> {
   return await rawLedger(FIXTURE);
 }
@@ -565,10 +586,17 @@ test('repair: a failed check rolls everything back and refuses to open', async (
   t.match(message, /backup is at/, 'names the backup');
 
   const knex = dm!.db!.knex!;
+  const ledgerAfter = (await knex('AccountingLedgerEntry')
+    .select()
+    .orderBy('name')) as Row[];
   t.deepEqual(
-    (await knex('AccountingLedgerEntry').select().orderBy('name')) as Row[],
+    onColumnsOf(ledgerAfter, ledgerBefore),
     ledgerBefore,
     'ledger unchanged'
+  );
+  t.ok(
+    addedColumnsNull(ledgerAfter, ledgerBefore),
+    'columns added on open are null'
   );
   t.deepEqual(
     (await knex('SalesInvoice')
@@ -611,13 +639,12 @@ test('repair: a process without the models (Electron main) refuses the file', as
   }
   const message = String((error as Error)?.message);
   t.match(message, /Open the file once with the Pacioli server/, message);
-  t.deepEqual(
-    (await dm!.db!.knex!('AccountingLedgerEntry')
-      .select()
-      .orderBy('name')) as Row[],
-    await legacyLedger(),
-    'ledger unchanged'
-  );
+  const legacy = await legacyLedger();
+  const after = (await dm!.db!.knex!('AccountingLedgerEntry')
+    .select()
+    .orderBy('name')) as Row[];
+  t.deepEqual(onColumnsOf(after, legacy), legacy, 'ledger unchanged');
+  t.ok(addedColumnsNull(after, legacy), 'columns added on open are null');
   await dm!.db!.close();
 });
 

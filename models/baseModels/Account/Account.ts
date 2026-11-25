@@ -1,4 +1,5 @@
-import { Fyo } from 'fyo';
+import { Fyo, t } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 import { Doc } from 'fyo/model/doc';
 import {
   DefaultMap,
@@ -53,6 +54,62 @@ export class Account extends Doc {
     lft: () => 0,
     rgt: () => 0,
   };
+
+  async validate() {
+    await super.validate();
+    await this.validateAccountNumber();
+    await this.validateCurrencyChange();
+  }
+
+  /**
+   * Pacioli (Spike 04 / WP1.3): an account's currency cannot change once it
+   * has ledger rows; their foreign amounts are in the old currency.
+   */
+  async validateCurrencyChange() {
+    if (this.notInserted || !this.name) {
+      return;
+    }
+
+    // From the database: fyo.getValue would read this (edited) cached doc.
+    const [{ currency: stored } = { currency: null }] =
+      (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['currency'],
+        filters: { name: this.name },
+        limit: 1,
+      })) as { currency?: string | null }[];
+    if ((stored || null) === ((this.currency as string) || null)) {
+      return;
+    }
+
+    const [row] = (await this.fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      { fields: ['name'], filters: { account: this.name }, limit: 1 }
+    )) as { name: string }[];
+    if (row) {
+      throw new ValidationError(
+        t`The currency of ${this.name} cannot change: it has ledger entries.`
+      );
+    }
+  }
+
+  /** Pacioli (Spike 04): an account number (code) is unique when set. */
+  async validateAccountNumber() {
+    const accountNumber = ((this.accountNumber as string) ?? '').trim();
+    if (!accountNumber) {
+      return;
+    }
+
+    const rows = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountNumber },
+    })) as { name: string }[];
+    const other = rows.find((r) => r.name !== this.name);
+    if (other) {
+      throw new ValidationError(
+        t`Account number ${accountNumber} is already used by ${other.name}.`
+      );
+    }
+  }
 
   async beforeSync() {
     if (this.accountType || !this.parentAccount) {

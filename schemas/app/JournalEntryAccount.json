@@ -21,6 +21,41 @@
       "fieldname": "credit",
       "label": "Credit",
       "fieldtype": "Currency"
+    },
+    {
+      "fieldname": "currency",
+      "label": "Account Currency",
+      "fieldtype": "Link",
+      "target": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "foreignDebit",
+      "label": "Debit (Account Currency)",
+      "fieldtype": "Float"
+    },
+    {
+      "fieldname": "foreignCredit",
+      "label": "Credit (Account Currency)",
+      "fieldtype": "Float"
+    },
+    {
+      "fieldname": "exchangeRate",
+      "label": "Exchange Rate",
+      "fieldtype": "Float"
+    },
+    {
+      "fieldname": "fxAdjustment",
+      "label": "Company-Currency Adjustment Only",
+      "fieldtype": "Check",
+      "default": false
+    },
+    {
+      "fieldname": "isExchangeDifference",
+      "label": "Exchange Difference",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
     }
   ],
   "tableFields": ["account", "debit", "credit"],

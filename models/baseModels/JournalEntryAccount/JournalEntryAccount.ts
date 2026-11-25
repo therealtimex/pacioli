@@ -1,9 +1,16 @@
 import { Doc } from 'fyo/model/doc';
 import { FiltersMap, FormulaMap } from 'fyo/model/types';
 import { Money } from 'pesa';
+import { foreignCurrencyOf } from '../JournalEntry/foreignCurrency';
 
 export class JournalEntryAccount extends Doc {
   getAutoDebitCredit(type: 'debit' | 'credit') {
+    // Pacioli (Spike 04 / WP1.3): the entry sets foreign-currency lines and
+    // the generated exchange-difference line.
+    if ((this.currency && !this.fxAdjustment) || this.isExchangeDifference) {
+      return;
+    }
+
     const currentValue = this.get(type) as Money;
     if (!currentValue.isZero()) {
       return;
@@ -28,6 +35,16 @@ export class JournalEntryAccount extends Doc {
   }
 
   formulas: FormulaMap = {
+    currency: {
+      formula: async () => {
+        if (this.isExchangeDifference) {
+          return null;
+        }
+
+        return await foreignCurrencyOf(this.fyo, this.account as string);
+      },
+      dependsOn: ['account'],
+    },
     debit: {
       formula: () => this.getAutoDebitCredit('debit'),
     },

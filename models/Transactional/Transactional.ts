@@ -1,5 +1,9 @@
 import { Doc } from 'fyo/model/doc';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
+import {
+  assertNoLiveLedgerRows,
+  deleteLedgerRowsOfDeleted,
+} from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { LedgerPosting } from './LedgerPosting';
 
@@ -78,29 +82,25 @@ export abstract class Transactional extends Doc {
     await posting.postReverse();
   }
 
+  async beforeDelete(): Promise<void> {
+    await super.beforeDelete();
+    if (!this.isTransactional) {
+      return;
+    }
+
+    // Pacioli (Spike 04 / WP1.6): a document with live ledger rows is not
+    // deleted (cancel it first).
+    await assertNoLiveLedgerRows(this);
+  }
+
   async afterDelete(): Promise<void> {
     await super.afterDelete();
     if (!this.isTransactional) {
       return;
     }
 
-    const ledgerEntryIds = (await this.fyo.db.getAll(
-      ModelNameEnum.AccountingLedgerEntry,
-      {
-        fields: ['name'],
-        filters: {
-          referenceType: this.schemaName,
-          referenceName: this.name!,
-        },
-      }
-    )) as { name: string }[];
-
-    for (const { name } of ledgerEntryIds) {
-      const ledgerEntryDoc = await this.fyo.doc.getDoc(
-        ModelNameEnum.AccountingLedgerEntry,
-        name
-      );
-      await ledgerEntryDoc.delete();
-    }
+    // Upstream deleted the rows directly; they now go through an audited
+    // ledger migration (models/posting/ledgerGuard.ts).
+    await deleteLedgerRowsOfDeleted(this);
   }
 }

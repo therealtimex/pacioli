@@ -26,9 +26,13 @@ test('Meta Properties', function (t) {
 });
 
 test('Field Counts', function (t) {
-  t.equal(appSchemaMap.Account.fields?.length, 5);
-  t.equal(appSchemaMap.JournalEntry.fields?.length, 9);
-  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 3);
+  // Pacioli (Spike 04): + accountNumber, currency.
+  t.equal(appSchemaMap.Account.fields?.length, 7);
+  // Pacioli (Spike 04 / WP1.3): JournalEntry + exchangeDifference;
+  // JournalEntryAccount + currency, foreignDebit, foreignCredit, exchangeRate,
+  // fxAdjustment, isExchangeDifference.
+  t.equal(appSchemaMap.JournalEntry.fields?.length, 10);
+  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 9);
   t.equal(appSchemaMap.Party.fields?.length, 9);
   t.equal(appSchemaMap.Customer.fields?.length, undefined);
   t.equal(regionalSchemaMap.Party.fields?.length, 2);

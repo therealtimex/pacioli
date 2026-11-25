@@ -34,18 +34,46 @@
       "readOnly": true,
       "required": true,
       "options": [
-        { "value": "RunCompleted", "label": "Run Completed" },
-        { "value": "LedgerEntryChanged", "label": "Ledger Entry Changed" },
-        { "value": "LedgerEntryAdded", "label": "Ledger Entry Added" },
-        { "value": "LedgerEntryRemoved", "label": "Ledger Entry Removed" },
-        { "value": "OutstandingChanged", "label": "Outstanding Changed" },
-        { "value": "SettingChanged", "label": "Setting Changed" },
-        { "value": "DocumentNotRepaired", "label": "Document Not Repaired" },
+        {
+          "value": "RunCompleted",
+          "label": "Run Completed"
+        },
+        {
+          "value": "LedgerEntryChanged",
+          "label": "Ledger Entry Changed"
+        },
+        {
+          "value": "LedgerEntryAdded",
+          "label": "Ledger Entry Added"
+        },
+        {
+          "value": "LedgerEntryRemoved",
+          "label": "Ledger Entry Removed"
+        },
+        {
+          "value": "OutstandingChanged",
+          "label": "Outstanding Changed"
+        },
+        {
+          "value": "SettingChanged",
+          "label": "Setting Changed"
+        },
+        {
+          "value": "DocumentNotRepaired",
+          "label": "Document Not Repaired"
+        },
         {
           "value": "RepairedWithResidue",
           "label": "Repaired With Round Off Residue"
         },
-        { "value": "BankLineUnreconciled", "label": "Bank Line Unreconciled" }
+        {
+          "value": "BankLineUnreconciled",
+          "label": "Bank Line Unreconciled"
+        },
+        {
+          "value": "LedgerMigration",
+          "label": "Ledger migration"
+        }
       ]
     },
     {

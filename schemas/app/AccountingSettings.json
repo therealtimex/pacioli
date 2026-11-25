@@ -66,6 +66,27 @@
       "section": "Accounts"
     },
     {
+      "fieldname": "exchangeGainAccount",
+      "label": "Exchange Gain Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "section": "Accounts"
+    },
+    {
+      "fieldname": "exchangeLossAccount",
+      "label": "Exchange Loss Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "section": "Accounts"
+    },
+    {
+      "fieldname": "exchangeRevaluationAccount",
+      "label": "Exchange Revaluation Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "section": "Accounts"
+    },
+    {
       "fieldname": "enableDiscounting",
       "label": "Enable Discount Accounting",
       "fieldtype": "Check",

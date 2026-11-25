@@ -1,0 +1,107 @@
+/**
+ * Spike 04 / WP1.1, core-verify r1 R1 and R2: a company created without a
+ * fiscal year or date format gets the country's defaults, as the server's
+ * `PACIOLI_COUNTRY=…` path and the setup wizard build them.
+ *
+ * - R1: Vietnam's fiscal year is the calendar year (upstream's getFiscalYear
+ *   turned 01-01 … 12-31 into two years).
+ * - R2: Vietnam's date format is dd/MM/yyyy.
+ */
+import { DateTime } from 'luxon';
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'src/setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
+import { getFiscalYear } from 'utils/misc';
+
+const day = (iso: string) => DateTime.fromISO(iso);
+const fy = (start: string, end: string, today: string) =>
+  [
+    toCalendarDate(getFiscalYear(start, true, day(today))!),
+    toCalendarDate(getFiscalYear(end, false, day(today))!),
+  ].join(' … ');
+
+test('getFiscalYear: the fiscal year that contains today', (t) => {
+  for (const [today, expected] of [
+    ['2026-01-01', '2026-01-01 … 2026-12-31'],
+    ['2026-02-10', '2026-01-01 … 2026-12-31'],
+    ['2026-11-25', '2026-01-01 … 2026-12-31'],
+    ['2026-12-31', '2026-01-01 … 2026-12-31'],
+  ]) {
+    t.equal(fy('01-01', '12-31', today), expected, `calendar year on ${today}`);
+  }
+
+  // April–March (India): as upstream gave.
+  t.equal(fy('04-01', '03-31', '2026-02-10'), '2025-04-01 … 2026-03-31');
+  t.equal(fy('04-01', '03-31', '2026-04-01'), '2026-04-01 … 2027-03-31');
+  t.equal(fy('04-01', '03-31', '2026-11-25'), '2026-04-01 … 2027-03-31');
+  // July–June: upstream started it in the future from April to June.
+  t.equal(fy('07-01', '06-30', '2026-05-10'), '2025-07-01 … 2026-06-30');
+  t.equal(fy('07-01', '06-30', '2026-08-10'), '2026-07-01 … 2027-06-30');
+  t.equal(getFiscalYear('', true), undefined, 'no date, no year');
+  t.end();
+});
+
+test('a Vietnam company created with no fiscal year or date format', async (t) => {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, { country: 'Vietnam' });
+  const year = DateTime.local().year;
+  t.deepEqual(
+    [
+      toCalendarDate(options.fiscalYearStart as unknown as Date),
+      toCalendarDate(options.fiscalYearEnd as unknown as Date),
+    ],
+    [`${year}-01-01`, `${year}-12-31`],
+    'the wizard defaults to the calendar year'
+  );
+  t.equal(options.currency, 'VND');
+  t.equal(options.chartOfAccounts, 'Vietnam - Hệ thống tài khoản TT133');
+
+  await setupInstance(':memory:', options, fyo);
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  t.deepEqual(
+    [
+      toCalendarDate(settings.fiscalYearStart as Date),
+      toCalendarDate(settings.fiscalYearEnd as Date),
+    ],
+    [`${year}-01-01`, `${year}-12-31`],
+    'the company has a 12-month calendar fiscal year'
+  );
+  t.equal(
+    fyo.singles.SystemSettings?.dateFormat,
+    'dd/MM/yyyy',
+    'date format dd/MM/yyyy'
+  );
+  t.equal(
+    fyo.format(new Date(year, 1, 3), 'Date'),
+    `03/02/${year}`,
+    '3 February shows as 03/02'
+  );
+  await fyo.close();
+});
+
+test('a US company keeps its defaults', async (t) => {
+  const fyo = getTestFyo();
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const year = DateTime.local().year;
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  t.deepEqual(
+    [
+      toCalendarDate(settings.fiscalYearStart as Date),
+      toCalendarDate(settings.fiscalYearEnd as Date),
+    ],
+    [`${year}-01-01`, `${year}-12-31`],
+    'calendar year, as before'
+  );
+  t.equal(
+    fyo.singles.SystemSettings?.dateFormat,
+    'MMM d, y',
+    'date format unchanged (MMM d, y)'
+  );
+  await fyo.close();
+});
