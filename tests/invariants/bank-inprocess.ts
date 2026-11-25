@@ -21,7 +21,10 @@
  *     makes difference non-zero.
  *
  * Run from the root of the worktree under review:
- *   IS_TEST=true ./scripts/runner.sh <path>/bank-inprocess.ts /abs/new.books.db
+ * (./scripts/runner.sh does not work here: from a path outside the worktree,
+ * importHelpers needs a tslib this directory does not have)
+ *   IS_TEST=true TS_NODE_TRANSPILE_ONLY=true TS_NODE_COMPILER_OPTIONS='{"module":"commonjs","importHelpers":false}' \
+ *     node -r ts-node/register -r tsconfig-paths/register <path>/bank-inprocess.ts /abs/new.books.db
  * Exit 0 = all passed, 1 = a check failed.
  */
 import { ModelNameEnum } from 'models/types';
@@ -75,7 +78,7 @@ async function paid(party: string, rate: number, day: string, ref: string, amoun
   await pay.set('clearanceDate', parseCalendarDate(day));
   if (amount !== undefined) {
     await pay.set('amount', fyo.pesa(amount));
-    await (pay.for as { set: (f: string, v: unknown) => Promise<void> }[])[0].set('amount', fyo.pesa(amount));
+    await (pay.for as unknown as { set: (f: string, v: unknown) => Promise<void> }[])[0].set('amount', fyo.pesa(amount));
   }
   await pay.sync(); await pay.submit();
   return pay.name!;
