@@ -68,8 +68,10 @@ The app's tax template has one account per line, used by sales and purchases ali
 
 - **One tax row per rate.** A Vietnam invoice has one row in `taxes` per account and rate, each rounded on its own, as the e-invoice prints it. An invoice with lines at 10% and 8% has two 33311 rows. The ledger still posts one 33311 amount, the sum of the rows. Other countries keep upstream's one row per account.
 - **VAT as printed.** A row may carry `statedAmount`, the VAT printed on the e-invoice for that rate. It is accepted when it is within 1 đồng per invoice line at that rate of the computed amount (`|stated − computed| ≤ lines`). Then it is the row's amount: it is posted exactly, it is in the approval hash, and the VAT list shows it.
-  - A stated amount further off is refused with `STATED_VAT_OUT_OF_BOUNDS`.
+  - A stated amount further off is refused with `STATED_VAT_OUT_OF_BOUNDS`. A 0% row has nothing to round, so any stated VAT on it is refused.
   - A stated amount for a rate that no line has is refused with `STATED_VAT_NO_ROW`.
+  - A stated amount must be whole đồng (`STATED_VAT_NOT_WHOLE_UNITS`): a receivable of x.5 đồng could never be paid.
+  - Two rows for the same account and rate are refused (`STATED_VAT_DUPLICATE_ROW`).
   - On a credit note, a positive stated amount means its size; it is posted negative.
 - **VAT on an invoice priced in another currency.** Some VND invoices are priced in EUR or USD. The supplier computes the VAT in that currency, rounds it to that currency's minor unit, and converts it, so the đồng VAT can be far from 10% of the đồng net. Such a row gives the **foreign basis** printed on the invoice next to `statedAmount`: `foreignNet` (the net at that rate, in the foreign currency), `foreignCurrency` and `foreignExchangeRate` (đồng per unit). Then, instead of the per-line bound:
   - the lines' net at that rate must be `round(foreignNet × foreignExchangeRate)` ± 1 đồng (`STATED_VAT_NET_OUT_OF_BOUNDS`);
@@ -110,6 +112,8 @@ An account can have a currency, for example a USD bank account `1122-01` (`creat
 ## Parties on journal entries
 
 A journal line on a receivable (131) or payable (331) account may name a `party`. The ledger row carries that party, the approval hash covers it, and the party's outstanding amount includes it: a receivable line counts as sales, a payable line as purchases. The same account with two parties gives two ledger rows.
+
+A payment can't reference a journal entry, so a balance from a journal entry (an opening balance, say) is settled by an ordinary payment with no reference. The party's outstanding amount therefore also counts the part of its payments that is not allocated to an invoice (amount + write-off − allocated). A receipt reduces a receivable, and a payment to a supplier reduces a payable. Then the outstanding amount equals the party's ledger balance on 131 and 331. Upstream left unallocated payments (advances) out of the outstanding amount.
 
 - A party on any other account is refused with `JOURNAL_PARTY_NOT_ALLOWED`.
 - The party must exist (`PARTY_NOT_FOUND`). Its role must fit the account (`PARTY_ROLE_MISMATCH`): Customer or Both on a receivable, Supplier or Both on a payable.
