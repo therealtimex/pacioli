@@ -245,10 +245,11 @@ test('R3: a cheque written before the statement is reconciled to its line', asyn
     reason: 'cheque 77, written 05-27, cleared 06-04',
   });
   t.equal(result.changed, true, 'reconciled');
+  t.equal(result.clearedOn, '2026-06-04', "cleared on the line's date");
   t.equal(
     await clearanceDate(docs.cheque),
-    '2026-06-04',
-    "the cheque's clearance date is the line's date"
+    '2026-05-27',
+    "the cheque's own clearance date is not written to"
   );
 
   const fee = await line((l) => l.amount.eq(-12.5));
@@ -343,7 +344,11 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
     ['Unreconciled', null, null],
     'the line is Unreconciled, with no link'
   );
-  t.equal(await clearanceDate(docs.a1), null, 'clearance date cleared');
+  t.equal(
+    await clearanceDate(docs.a1),
+    '2026-06-03',
+    'the payment is not written to'
+  );
 
   const [record] = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
     fields: ['kind', 'referenceName', 'targetName', 'before', 'after', 'note'],
@@ -358,7 +363,7 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
       before.payment,
       before.reconciledBy,
       before.reconcileReason,
-      before.clearanceDate,
+      before.clearedOn,
     ],
     [
       'BankLineUnreconciled',
@@ -495,6 +500,103 @@ test('a draft payment for money out to a customer (a refund) credits the bank an
     reason: 'own draft',
   });
   t.equal(reconciled.changed, true, 'and the line is reconciled to it');
+});
+
+test('import: a retry after a partial import finishes the file', async (t) => {
+  const input = {
+    account: bank,
+    content: [
+      'Date,Amount,Description,Ref',
+      '2026-08-03,10.00,AUG ONE,',
+      '2026-08-04,20.00,AUG TWO,',
+      '2026-08-05,30.00,AUG THREE,',
+    ].join('\n'),
+    mapping: {
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Description',
+      reference: 'Ref',
+    },
+    source: 'august.csv',
+    openingBalance: '0',
+    closingBalance: '60.00',
+  };
+
+  // The third line's insert fails (disk full, crash, …).
+  const insert = fyo.db.insert.bind(fyo.db);
+  let lines = 0;
+  fyo.db.insert = (async (schemaName: string, fieldValueMap: never) => {
+    if (
+      schemaName === (ModelNameEnum.BankStatementLine as string) &&
+      ++lines === 3
+    ) {
+      throw new Error('simulated failure');
+    }
+    return await insert(schemaName, fieldValueMap);
+  }) as typeof fyo.db.insert;
+  await rejects(
+    t,
+    importBankStatementCsv(fyo, input),
+    /simulated failure/,
+    'the first import fails part-way'
+  );
+  fyo.db.insert = insert;
+
+  const count = async () =>
+    (
+      await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+        fields: ['name'],
+        filters: { description: ['like', 'AUG %'] },
+      })
+    ).length;
+  t.equal(await count(), 2, 'two of three lines were written');
+
+  const retry = await importBankStatementCsv(fyo, input);
+  t.equal(retry.created.length, 1, 'the retry writes the missing line');
+  t.equal(retry.duplicates.length, 2, 'and skips the two already in');
+  t.ok(retry.statement, `into the same statement ${String(retry.statement)}`);
+  t.equal(await count(), 3, 'all three lines are in');
+  const statement = await fyo.doc.getDoc(
+    ModelNameEnum.BankStatement,
+    retry.statement!,
+    { skipDocumentCache: true }
+  );
+  t.equal(statement.lineCount, 3, 'the statement counts three lines');
+
+  const again = await importBankStatementCsv(fyo, input);
+  t.deepEqual(
+    [again.statement, again.created.length],
+    [null, 0],
+    'a third run creates nothing'
+  );
+
+  // The same lines with other balances: refused, nothing written.
+  fyo.db.insert = (async (schemaName: string, fieldValueMap: never) => {
+    if (schemaName === (ModelNameEnum.BankStatementLine as string)) {
+      throw new Error('simulated failure');
+    }
+    return await insert(schemaName, fieldValueMap);
+  }) as typeof fyo.db.insert;
+  const other = {
+    ...input,
+    content: input.content + '\n2026-08-06,5.00,AUG FOUR,',
+    closingBalance: '65.00',
+  };
+  await rejects(
+    t,
+    importBankStatementCsv(fyo, other),
+    /simulated failure/,
+    'a second file fails before any line'
+  );
+  fyo.db.insert = insert;
+  await rejects(
+    t,
+    importBankStatementCsv(fyo, { ...other, closingBalance: '99.00' }),
+    /imported earlier with other balances/,
+    'its retry with other balances is refused (BANK_STATEMENT_CONFLICT)'
+  );
+  const finished = await importBankStatementCsv(fyo, other);
+  t.equal(finished.created.length, 1, 'its retry as given finishes it');
 });
 
 test('cleanup', async () => {

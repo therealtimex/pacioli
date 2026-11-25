@@ -10,6 +10,7 @@ import setupInstance from 'src/setup/setupInstance';
 import test, { Test } from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
+import { postingContentHash } from 'models/posting/postingContent';
 import {
   createDraftFromBankLine,
   getBankLine,
@@ -286,14 +287,23 @@ test('matching: same bank account, same amount, within 3 days', async (t) => {
   );
 });
 
-test('reconcile: sets the clearance date, once per line and per payment, idempotent', async (t) => {
+test('reconcile: the line records it; the payment is not written to; once per line and per payment; idempotent', async (t) => {
   const lines = await listUnreconciledBankLines(fyo, { account: bank });
   const acme = lines.find((l) => l.reference === 'INV-ACME')!;
   const before = await ledgerCount();
-  const payBefore = await fyo.db.get(ModelNameEnum.Payment, payments.acme, [
-    'amount',
-    'modified',
-  ]);
+  const rawPayment = async () =>
+    JSON.stringify(
+      await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+        fields: ['*'],
+        filters: { name: payments.acme },
+      })
+    );
+  const payBefore = await rawPayment();
+  const hashBefore = postingContentHash(
+    await fyo.doc.getDoc(ModelNameEnum.Payment, payments.acme, {
+      skipDocumentCache: true,
+    })
+  );
 
   const result = await reconcileBankLine(fyo, acme.name, {
     payment: payments.acme,
@@ -301,23 +311,20 @@ test('reconcile: sets the clearance date, once per line and per payment, idempot
     reason: 'amount, date and reference match',
   });
   t.equal(result.changed, true, 'reconciled');
-  const [cleared] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['clearanceDate'],
-    filters: { name: payments.acme },
-  })) as { clearanceDate: string }[];
+  t.equal(result.clearedOn, '2026-06-16', "cleared on the line's date");
   t.equal(
-    cleared.clearanceDate,
-    '2026-06-16',
-    "payment's clearance date is the line's date"
-  );
-  const payAfter = await fyo.db.get(ModelNameEnum.Payment, payments.acme, [
-    'amount',
-    'modified',
-  ]);
-  t.deepEqual(
-    payAfter,
+    await rawPayment(),
     payBefore,
-    'payment amount (and row) otherwise unchanged'
+    'the payment row is unchanged (clearance date included)'
+  );
+  t.equal(
+    postingContentHash(
+      await fyo.doc.getDoc(ModelNameEnum.Payment, payments.acme, {
+        skipDocumentCache: true,
+      })
+    ),
+    hashBefore,
+    'its posting content hash (what was approved) is unchanged'
   );
   t.equal(await ledgerCount(), before, 'nothing posted');
   const line = await getBankLine(fyo, acme.name);

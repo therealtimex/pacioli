@@ -10,7 +10,9 @@
  * whitespace collapsed, and `occurrence` numbers identical lines within one
  * import (1, 2, …) so that two genuine identical movements on a day are both
  * kept. Re-importing a statement, or an overlapping one, creates only the
- * lines whose hash is new; if none is new, nothing is created.
+ * lines whose hash is new; if none is new, nothing is created. An import
+ * that failed part-way is finished by running it again: the statement is
+ * named by its lines, so the retry reuses it and writes the missing lines.
  *
  * Matching (MATCH_WINDOW_DAYS = 3): a line matches a submitted, uncancelled
  * Payment (or JournalEntry) on the same bank account, with the same signed
@@ -28,10 +30,11 @@
  * (BANK_DOCUMENT_RECONCILED, models/bank/errors.ts): `unreconcileBankLine`
  * first, which keeps what it undid in an AuditRecord.
  *
- * Reconciling a line to a Payment sets the payment's `clearanceDate` to the
- * line's date (a direct column write: no formulas run on the submitted
- * payment, so its posted amounts cannot change). A JournalEntry has no
- * clearance date; the link lives on the line.
+ * Reconciliation never writes to the submitted document (lead decision,
+ * Spike 03: `Payment.clearanceDate` is in the approved posting content, so a
+ * write would make the payment differ from its approval). The bank line is
+ * the reconciliation record: its date is the day the bank cleared the
+ * document, with the link, `reconciledBy`, the reason and `reconciledAt`.
  *
  * An unmatched line can become a *draft* Payment or JournalEntry; it posts
  * only through the normal submit, i.e. through the posting gate (approval).
@@ -184,18 +187,44 @@ export async function importBankLines(
   const hasBalances =
     input.openingBalance !== undefined || input.closingBalance !== undefined;
 
-  const statement = fyo.doc.getNewDoc(ModelNameEnum.BankStatement, {
-    name: statementName,
-    account: input.account,
-    fromDate: dates[0],
-    toDate: dates[dates.length - 1],
+  // Resumable: the statement is named by its lines, so a retry after a
+  // partial import (statement written, some lines not) finds the statement
+  // and writes only the lines still missing. Its balances must agree.
+  const balances = {
     openingBalance: fyo.pesa(input.openingBalance ?? 0),
     closingBalance: fyo.pesa(input.closingBalance ?? 0),
     hasBalances,
-    source: input.source ?? null,
-    lineCount: fresh.length,
-  });
-  await statement.sync();
+  };
+  if (await fyo.db.exists(ModelNameEnum.BankStatement, statementName)) {
+    const existing = await fyo.doc.getDoc(
+      ModelNameEnum.BankStatement,
+      statementName,
+      { skipDocumentCache: true }
+    );
+    const same =
+      !!existing.hasBalances === hasBalances &&
+      (!hasBalances ||
+        ((existing.openingBalance as Money).eq(balances.openingBalance) &&
+          (existing.closingBalance as Money).eq(balances.closingBalance)));
+    if (!same) {
+      throw new BankError(
+        'BANK_STATEMENT_CONFLICT',
+        `Statement ${statementName} (the same lines) was imported earlier ` +
+          `with other balances; nothing was imported.`
+      );
+    }
+  } else {
+    const statement = fyo.doc.getNewDoc(ModelNameEnum.BankStatement, {
+      name: statementName,
+      account: input.account,
+      fromDate: dates[0],
+      toDate: dates[dates.length - 1],
+      ...balances,
+      source: input.source ?? null,
+      lineCount: 0,
+    });
+    await statement.sync();
+  }
 
   for (const line of fresh) {
     const doc = fyo.doc.getNewDoc(ModelNameEnum.BankStatementLine, {
@@ -213,6 +242,17 @@ export async function importBankLines(
     await doc.sync();
     created.push(doc.name!);
   }
+
+  const lineCount = (
+    await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+      fields: ['name'],
+      filters: { statement: statementName },
+    })
+  ).length;
+  await fyo.db.update(ModelNameEnum.BankStatement, {
+    name: statementName,
+    lineCount,
+  });
 
   return {
     statement: statementName,
@@ -537,7 +577,8 @@ export interface ReconcileResult {
   line: string;
   schemaName: 'Payment' | 'JournalEntry';
   name: string;
-  clearanceDate: string | null;
+  /** The line's date: the day the bank cleared the document. */
+  clearedOn: string;
   changed: boolean;
 }
 
@@ -571,14 +612,11 @@ export async function reconcileBankLine(
 
   if (line.status === 'Reconciled') {
     if (current === target && (schemaName === 'Payment') === !!line.payment) {
-      if (schemaName === 'Payment') {
-        await setClearanceDate(fyo, target, line.date);
-      }
       return {
         line: line.name,
         schemaName,
         name: target,
-        clearanceDate: schemaName === 'Payment' ? line.date : null,
+        clearedOn: line.date,
         changed: false,
       };
     }
@@ -626,12 +664,6 @@ export async function reconcileBankLine(
     );
   }
 
-  // The payment first: if writing the line fails, a retry finds the line
-  // unreconciled and the payment not cleared by any line.
-  if (schemaName === 'Payment') {
-    await setClearanceDate(fyo, target, line.date);
-  }
-
   const doc = await fyo.doc.getDoc(ModelNameEnum.BankStatementLine, line.name, {
     skipDocumentCache: true,
   });
@@ -648,20 +680,9 @@ export async function reconcileBankLine(
     line: line.name,
     schemaName,
     name: target,
-    clearanceDate: schemaName === 'Payment' ? line.date : null,
+    clearedOn: line.date,
     changed: true,
   };
-}
-
-async function setClearanceDate(
-  fyo: Fyo,
-  payment: string,
-  date: string | null
-) {
-  await fyo.db.update(ModelNameEnum.Payment, {
-    name: payment,
-    clearanceDate: date,
-  });
 }
 
 export interface UnreconcileInput {
@@ -681,8 +702,8 @@ export interface UnreconcileResult {
 }
 
 /**
- * Undoes a reconciliation: the line is Unreconciled again with no link, the
- * payment's clearance date is cleared, and an AuditRecord
+ * Undoes a reconciliation: the line is Unreconciled again with no link (the
+ * document is not written to), and an AuditRecord
  * (`BankLineUnreconciled`) keeps what was undone (document, who reconciled
  * it, why, when) and who undid it and why. Needed before the document can be
  * cancelled (BANK_DOCUMENT_RECONCILED). Idempotent: a line that is not
@@ -716,17 +737,6 @@ export async function unreconcileBankLine(
   const doc = await fyo.doc.getDoc(ModelNameEnum.BankStatementLine, line.name, {
     skipDocumentCache: true,
   });
-  let clearanceDate: string | null = null;
-  if (schemaName === 'Payment' && (await fyo.db.exists('Payment', target))) {
-    const [payment] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-      fields: ['clearanceDate'],
-      filters: { name: target },
-    })) as { clearanceDate?: unknown }[];
-    clearanceDate = payment?.clearanceDate
-      ? calendarDay(payment.clearanceDate)
-      : null;
-  }
-
   const at = new Date();
   const run = `bankUnreconcile@${at.toISOString()}`;
   const record = fyo.doc.getNewDoc(ModelNameEnum.AuditRecord, {
@@ -746,17 +756,11 @@ export async function unreconcileBankLine(
       reconciledAt: doc.reconciledAt
         ? new Date(doc.reconciledAt as Date).toISOString()
         : null,
-      clearanceDate,
+      clearedOn: line.date,
     }),
-    after: JSON.stringify({ status: 'Unreconciled', clearanceDate: null }),
+    after: JSON.stringify({ status: 'Unreconciled' }),
     note: `Unreconciled by ${input.by.trim()}: ${input.reason.trim()}`,
   });
-
-  // The payment first: if a later write fails, a retry finds the line still
-  // reconciled and does it all again.
-  if (schemaName === 'Payment' && clearanceDate) {
-    await setClearanceDate(fyo, target, null);
-  }
 
   await doc.setAndSync({
     status: 'Unreconciled',
