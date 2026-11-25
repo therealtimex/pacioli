@@ -19,6 +19,7 @@
 import { IncomingMessage, ServerResponse } from 'http';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
+import { approverToken, tokensEqual } from './approvals';
 import { invokeAgentTool } from './invoke';
 import { listAgentToolsManifest } from './registry';
 
@@ -49,10 +50,28 @@ function isLoopbackHost(headers: IncomingMessage['headers']) {
   return ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 }
 
+export function bearerOf(headers: IncomingMessage['headers']): string | null {
+  const value = headers.authorization;
+  if (typeof value !== 'string') return null;
+  const m = /^Bearer\s+(.+)$/i.exec(value.trim());
+  return m ? m[1].trim() : null;
+}
+
 function authorize(
   headers: IncomingMessage['headers'],
   token?: string
 ): AgentToolError | null {
+  // The approver credential grants nothing here. Refusing it outright also
+  // surfaces a misconfiguration where an agent was handed the approver token.
+  const bearer = bearerOf(headers);
+  const approver = approverToken();
+  if (bearer && approver && tokensEqual(bearer, approver)) {
+    return new AgentToolError(
+      'FORBIDDEN',
+      'The approver token is not accepted on the agent-tools surface. Agents use their own credentials; approvals are decided only at /api/approvals/:id/decide.'
+    );
+  }
+
   if (isLoopbackHost(headers)) {
     return null;
   }
@@ -64,7 +83,7 @@ function authorize(
     );
   }
 
-  if (headers.authorization === `Bearer ${token}`) {
+  if (bearer && tokensEqual(bearer, token)) {
     return null;
   }
 
