@@ -174,6 +174,15 @@ export abstract class InvoiceItem extends Doc {
     },
     rate: {
       formula: async (fieldname) => {
+        // Pacioli (Spike 03 / WP1.1): a return line repeats a line of the
+        // invoice it returns, at that line's rate. Upstream re-priced it from
+        // the item master (or price list) whenever its quantity or the
+        // return's date changed, so a partial note set up as documented
+        // posted the master rate, not the invoice's.
+        if (this.isReturn && this.rate !== undefined && this.rate !== null) {
+          return this.rate;
+        }
+
         const rate = await getItemRate(this);
         if (!rate?.float && this.rate?.float) {
           return this.rate;

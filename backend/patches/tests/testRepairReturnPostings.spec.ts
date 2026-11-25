@@ -316,19 +316,21 @@ test('repair: the books balance and outstanding amounts match the fixed code', a
 });
 
 test('repair: backup, audit record, approval setting', async (t) => {
-  const backups = fs.readdirSync(
-    path.join(path.dirname(repairedPath), 'backups')
-  );
-  t.equal(backups.length, 1, `a backup was taken (${backups[0]})`);
+  const backups = fs
+    .readdirSync(path.join(path.dirname(repairedPath), 'backups'))
+    .sort();
+  t.equal(backups.length, 2, `two backups (${backups.join(', ')})`);
+  const kept = backups.find((b) => b.includes('_before-return-repair_'));
+  t.ok(kept, `the repair kept its own copy (${String(kept)})`);
   const backupPath = path.join(
     path.dirname(repairedPath),
     'backups',
-    backups[0]
+    kept ?? ''
   );
   t.deepEqual(
     await rawLedger(backupPath),
     await legacyLedger(),
-    'the backup holds the ledger as it was'
+    'the kept backup holds the ledger as it was'
   );
 
   const before = new Map(
@@ -432,11 +434,36 @@ test('repair: a second open changes nothing', async (t) => {
   const first = await tableDump(repaired);
   await repaired.close();
 
+  // The open's own backup is named by day: a later open the same day writes
+  // the repaired file over it. Do that here whether or not this open would.
+  const backupDir = path.join(path.dirname(repairedPath), 'backups');
+  const daily = fs
+    .readdirSync(backupDir)
+    .filter((b) => !b.includes('_before-return-repair_'));
+  t.equal(daily.length, 1, `the open's backup (${daily[0]})`);
+  fs.copyFileSync(repairedPath, path.join(backupDir, daily[0]));
+
   repaired = await open(repairedPath);
   t.equal(
     await tableDump(repaired),
     first,
     'ledger, audit, outstanding and setting unchanged'
+  );
+
+  const recorded = new Set(
+    (await audit(repaired)).map((r) => r.backupPath as string | null)
+  );
+  t.equal(recorded.size, 1, 'every audit record names the same backup');
+  const [recordedPath] = [...recorded];
+  t.ok(
+    recordedPath && fs.existsSync(recordedPath),
+    `the named backup exists (${String(recordedPath)})`
+  );
+  t.deepEqual(
+    await rawLedger(recordedPath!),
+    await legacyLedger(),
+    'after a second open the same day, the named backup still holds the ' +
+      'ledger as it was before the repair'
   );
 
   const plan = await planReturnRepair(repaired);
@@ -691,8 +718,8 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
       });
   }
 
-  // :memory: has no backup; stand in with an existing file.
-  dm!.backupPath = FIXTURE;
+  // :memory: has no backup; stand in with a copy of a file.
+  dm!.backupPath = copyFixture();
   dm!.openedAt = new Date().toISOString();
   await repairReturnPostings.execute(dm!);
 
@@ -718,6 +745,111 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     kind: 'LedgerEntryChanged',
   })) as Row[];
   t.equal(records.length, 4, 'four changed rows recorded');
+  await fyo.close();
+});
+
+test('repair: a repaired note that still posts to Round Off is recorded', async (t) => {
+  // A legacy note whose stored grand total the current formulas would not
+  // give (as with finding 6): the repair posts it as stored, and the
+  // difference goes to Round Off. The audit says so.
+  let dm: DatabaseManager | undefined;
+  const fyo = new Fyo({
+    DatabaseDemux: demuxWith({ backup: false, capture: (d) => (dm = d) }),
+    AuthDemux: DummyAuthDemux,
+    isTest: true,
+    isElectron: false,
+  });
+  registerPostingGate(fyo, allowAllPostingGateForTests);
+  await setupInstance(':memory:', getTestSetupWizardOptions(), fyo);
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'Acme', role: 'Both' })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Pen',
+      rate: fyo.pesa(100),
+      unit: 'Unit',
+      for: 'Both',
+    })
+    .sync();
+  const si = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: 'Acme',
+    account: 'Debtors',
+    date: parseCalendarDate('2026-06-15'),
+    items: [{ item: 'Pen', rate: fyo.pesa(100), quantity: 2 }],
+  }) as Doc & { getReturnDoc(): Promise<Doc> };
+  await si.sync();
+  await si.submit();
+  const note = await si.getReturnDoc();
+  note.date = parseCalendarDate('2026-06-16');
+  await note.sync();
+  await note.submit();
+
+  const knex = dm!.db!.knex!;
+  const roundOff = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'roundOffAccount'
+  )) as string;
+  // Stored grand total off by 4 (−196 instead of −200), and the ledger as
+  // the pre-fix code posted it: amounts negated in place, Debtors at −196.
+  await knex('SalesInvoice')
+    .where({ name: note.name })
+    .update({
+      grandTotal: fyo.pesa(-196).store,
+      baseGrandTotal: fyo.pesa(-196).store,
+    });
+  const rows = (await knex('AccountingLedgerEntry').where({
+    referenceName: note.name,
+  })) as Row[];
+  for (const row of rows) {
+    const isDebtors = row.account === 'Debtors';
+    await knex('AccountingLedgerEntry')
+      .where({ name: row.name })
+      .update({
+        debit: fyo.pesa(row.debit as string).neg().store,
+        credit: isDebtors
+          ? fyo.pesa(-196).store
+          : fyo.pesa(row.credit as string).neg().store,
+      });
+  }
+  await knex('AccountingLedgerEntry').insert({
+    ...rows[0],
+    name: 'LEGACY-ROUNDOFF',
+    account: roundOff,
+    debit: fyo.pesa(-4).store,
+    credit: fyo.pesa(0).store,
+  });
+
+  dm!.backupPath = copyFixture();
+  dm!.openedAt = new Date().toISOString();
+  await repairReturnPostings.execute(dm!);
+
+  const residue = (await knex('AuditRecord').where({
+    kind: 'RepairedWithResidue',
+  })) as Row[];
+  t.deepEqual(
+    residue.map((r) => r.referenceName),
+    [note.name],
+    'the note is recorded as repaired with a residue'
+  );
+  t.match(String(residue[0]?.note), /4\.00 on /, String(residue[0]?.note));
+  const [run] = (await knex('AuditRecord').where({
+    kind: 'RunCompleted',
+  })) as Row[];
+  t.deepEqual(
+    (JSON.parse(run.note as string) as { repairedWithResidue: string[] })
+      .repairedWithResidue,
+    [`SalesInvoice ${note.name!}`],
+    'and listed on the run'
+  );
+  const negative = (await knex('AccountingLedgerEntry')
+    .where({ referenceName: note.name })
+    .andWhere((q) =>
+      q
+        .whereRaw('CAST(debit AS REAL) < 0')
+        .orWhereRaw('CAST(credit AS REAL) < 0')
+    )) as Row[];
+  t.equal(negative.length, 0, 'no negative rows left');
   await fyo.close();
 });
 
