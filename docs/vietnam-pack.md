@@ -71,6 +71,33 @@ The app's tax template has one account per line, used by sales and purchases ali
 
 Set these in Accounting Settings to sub-accounts if the company uses them, for example 515-08.
 
+## Foreign-currency accounts
+
+An account can have a currency, for example a USD bank account `1122-01` (`createSubAccount(fyo, { parent: '1122', code: '1122-01', name, currency: 'USD' })`). The ledger stays in VND. Every journal line and ledger row on such an account also records the foreign amount.
+
+- **Journal lines** give `foreignDebit` or `foreignCredit` and the transaction rate `exchangeRate` (VND per unit). Instead of the rate, the line can give the VND amount.
+- **Money coming in** posts `round(foreign × rate)`.
+- **Money going out** posts at the account's book rate: the moving average of its live ledger rows up to the entry's date. Taking the whole balance posts exactly its VND balance, so no residue is left.
+- **Exchange differences.** The difference from the transaction rate goes on one generated line: a gain to 515, a loss to 635. This happens on the draft, so the approval covers it.
+- **Only journal entries** post to a foreign account. An invoice or payment to one is refused with `FOREIGN_ACCOUNT_NEEDS_JOURNAL`. Multi-currency invoices are not part of this.
+- **The currency is fixed** once the account has ledger rows.
+- **Year-end revaluation.** `revalueForeignCurrencyAccounts(fyo, { date, rates: { USD: '25400' } })` builds a draft entry, for approval. It restates each balance at the closing rate against 4131, then moves the net of 4131 to 515 or 635.
+- **VND-only lines.** `fxAdjustment` marks a line with no foreign amount on a foreign account, such as a revaluation line.
+
+## Reports
+
+Both reports read only live ledger rows. A cancelled document and its reversal are both left out. Dates are calendar dates, `YYYY-MM-DD`.
+
+- **Bảng cân đối số phát sinh.** `getTrialBalanceTT133(fyo, { fromDate, toDate, includeZero? })` (`reports/vn/trialBalanceTT133.ts`).
+  - It gives one row per numbered account, in code order, each parent before its children. Each row has its level, its opening, period and closing debit and credit, and whether it is a group.
+  - Opening and closing balances are net, on the side they fall. Period columns are gross.
+  - Parents are rolled up from their children.
+  - The totals are the level-1 rows: debits equal credits, and the period totals equal the ledger's debits and credits.
+- **Bảng kê hóa đơn bán ra / mua vào.** `getVatInvoiceList(fyo, { fromDate, toDate, kind: 'sales' | 'purchase' })` (`reports/vn/vatInvoiceList.ts`).
+  - It gives one row per submitted invoice and VAT category (`10`, `8`, `5`, `0`, `KCT`, `KKKNT`, or `none` for an item without a VAT template). Each row has the invoice's series, number, date and the party's tax code. Credit and debit notes count negative.
+  - `vat` is the invoice's movement on 33311 (sales) or 1331 (purchases). `net` is its movement on the party account less `vat`. So the totals equal the ledger.
+  - An invoice with items at several rates posts one VAT amount. That amount is split by category from the items, and any rounding left over goes to the category with the largest amount.
+
 ## Checking the pack against a real trial balance
 
 `node scripts/rta/pack-coverage.mjs [cdsps.csv]` checks that every level-1 and level-2 code used in a CĐSPS extract exists in the pack. It prints codes and counts only, so the extract itself stays outside the repository.
