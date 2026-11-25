@@ -20,8 +20,10 @@ import { Money } from 'pesa';
 import { LedgerPosting } from '../../Transactional/LedgerPosting';
 import {
   applyForeignCurrency,
+  assertForeignLinesInDateOrder,
   validateForeignCurrency,
 } from './foreignCurrency';
+import { updateJournalParties, validateJournalParties } from './journalParty';
 
 export class JournalEntry extends Transactional {
   accounts?: Doc[];
@@ -45,10 +47,13 @@ export class JournalEntry extends Transactional {
           }
         : undefined;
 
+      // Pacioli (Spike 04 r2, lead decision 1): a line's party posts to its
+      // ledger row (journalParty.ts).
+      const party = (row.party as string) || undefined;
       if (!debit.isZero()) {
-        await posting.debit(account, debit, foreign);
+        await posting.debit(account, debit, foreign, party);
       } else if (!credit.isZero()) {
-        await posting.credit(account, credit, foreign);
+        await posting.credit(account, credit, foreign, party);
       }
     }
 
@@ -88,6 +93,20 @@ export class JournalEntry extends Transactional {
   async validate() {
     await super.validate();
     await validateForeignCurrency(this);
+    await validateJournalParties(this);
+    if (!(await this.isStoredAsSubmitted())) {
+      await assertForeignLinesInDateOrder(this);
+    }
+  }
+
+  async afterSubmit() {
+    await super.afterSubmit();
+    await updateJournalParties(this);
+  }
+
+  async afterCancel() {
+    await super.afterCancel();
+    await updateJournalParties(this);
   }
 
   hidden: HiddenMap = {

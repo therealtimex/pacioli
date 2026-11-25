@@ -165,6 +165,8 @@ function journalEntryContent(doc: Doc): PostingContent {
       account: str(row.account),
       debit: money(row.debit),
       credit: money(row.credit),
+      // Pacioli (Spike 04 r2): the line's party, only when set.
+      ...(row.party ? { party: str(row.party) } : {}),
       // Pacioli (Spike 04 / WP1.3): only on foreign-currency and generated
       // lines, so the hash of every other entry is unchanged.
       ...foreignLineContent(row),

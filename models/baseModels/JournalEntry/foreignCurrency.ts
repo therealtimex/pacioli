@@ -400,6 +400,58 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
   }
 }
 
+/**
+ * Pacioli (Spike 04 r2, lead decision 5): a line with a foreign amount dated
+ * before the account's latest live ledger row is refused
+ * (`FOREIGN_LINE_BACKDATED`): the book rate of the later rows would no
+ * longer hold. Same-day lines are allowed. VND-only `fxAdjustment` lines
+ * (the year-end revaluation, often posted after the new year's first
+ * entries) are not checked. Imports go in date order per account.
+ */
+export async function assertForeignLinesInDateOrder(
+  entry: ForeignCurrencyEntry
+) {
+  const fyo = entry.fyo;
+  const date = toCalendarDate(entry.date as Date | string) ?? '';
+  const checked = new Set<string>();
+  for (const line of (entry.accounts ?? []) as Line[]) {
+    if (line.isExchangeDifference || line.fxAdjustment || !line.account) {
+      continue;
+    }
+
+    const account = line.account;
+    if (checked.has(account) || !(await foreignCurrencyOf(fyo, account))) {
+      continue;
+    }
+
+    checked.add(account);
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['date', 'referenceType', 'referenceName'],
+      filters: { account, reverted: false },
+    })) as { date: string; referenceType: string; referenceName: string }[];
+    const latest = rows
+      .filter(
+        (r) =>
+          !(
+            r.referenceType === entry.schemaName &&
+            r.referenceName === entry.name
+          )
+      )
+      .map((r) => String(r.date).slice(0, 10))
+      .sort()
+      .pop();
+    if (latest && date < latest) {
+      throw new ForeignCurrencyError(
+        'FOREIGN_LINE_BACKDATED',
+        `${entry.name ?? 'Journal entry'}: ${account} has entries up to ` +
+          `${latest}; a ${String(line.currency ?? 'foreign')} line dated ` +
+          `${date} would change the book rate they were posted at. Post ` +
+          `foreign-currency entries in date order per account.`
+      );
+    }
+  }
+}
+
 /** Refuses a posting by another document to a foreign-currency account. */
 export async function assertNoForeignAccounts(
   fyo: Fyo,
