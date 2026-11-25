@@ -1,0 +1,118 @@
+/**
+ * Accounts by code (Vietnamese TT133 codes such as `1121`, `1121-01`,
+ * `642280`).
+ *
+ * Until the Vietnam pack fixes how a code is stored (question to core-dev in
+ * team/core-dev/notes.md), an account's code is read from its name, which
+ * is the one field every account has:
+ * - the whole name is the code (`1121-01`);
+ * - the name starts with the code, then a space or " - " (`1121-01 Tiền gửi
+ *   VCB`, `1121 - Tiền gửi ngân hàng`);
+ * - upstream's form, the name ends with " - <code>" (`Cash - 1111`).
+ * Lookups go through this module only, so the rule changes in one place.
+ */
+import { Fyo } from 'fyo';
+
+/** A TT133-style code: 3+ digits, then letters/digits, then `-xx` parts. */
+export const ACCOUNT_CODE = /^\d{3,}[0-9A-Za-z]*(?:-[0-9A-Za-z]+)*$/;
+
+export function isAccountCode(value: string): boolean {
+  return ACCOUNT_CODE.test(value);
+}
+
+/** The code in an account name, or null. */
+export function codeOfAccountName(name: string): string | null {
+  const trimmed = name.trim();
+  if (isAccountCode(trimmed)) return trimmed;
+  const lead = /^(\d{3,}[0-9A-Za-z]*(?:-[0-9A-Za-z]+)*)(?:\s+-\s+|\s+)\S/.exec(
+    trimmed
+  );
+  if (lead) return lead[1];
+  const tail = /\s-\s(\d{3,}[0-9A-Za-z]*(?:-[0-9A-Za-z]+)*)$/.exec(trimmed);
+  if (tail) return tail[1];
+  return null;
+}
+
+export interface AccountInfo {
+  name: string;
+  code: string;
+  isGroup: boolean;
+  rootType: string;
+  parentAccount: string | null;
+}
+
+export interface AccountIndex {
+  byCode: Map<string, AccountInfo[]>;
+}
+
+export async function loadAccountIndex(fyo: Fyo): Promise<AccountIndex> {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'isGroup', 'rootType', 'parentAccount'],
+  })) as {
+    name: string;
+    isGroup: unknown;
+    rootType: string;
+    parentAccount: string | null;
+  }[];
+  const byCode = new Map<string, AccountInfo[]>();
+  for (const r of rows) {
+    const code = codeOfAccountName(r.name);
+    if (!code) continue;
+    const info = {
+      name: r.name,
+      code,
+      isGroup: Boolean(r.isGroup),
+      rootType: r.rootType,
+      parentAccount: r.parentAccount || null,
+    };
+    byCode.set(code, [...(byCode.get(code) ?? []), info]);
+  }
+  return { byCode };
+}
+
+export type Resolved =
+  | { ok: true; account: AccountInfo }
+  | {
+      ok: false;
+      reason: 'invalid' | 'missing' | 'ambiguous' | 'group';
+      message: string;
+    };
+
+/** The postable (leaf) account for `code`. */
+export function resolveAccountCode(
+  index: AccountIndex,
+  code: string
+): Resolved {
+  if (!isAccountCode(code)) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      message: `"${code}" is not an account code`,
+    };
+  }
+  const found = index.byCode.get(code) ?? [];
+  if (!found.length) {
+    return {
+      ok: false,
+      reason: 'missing',
+      message: `account ${code} does not exist (create it, e.g. with import_chart_from_trial_balance)`,
+    };
+  }
+  if (found.length > 1) {
+    return {
+      ok: false,
+      reason: 'ambiguous',
+      message: `account code ${code} matches ${found
+        .map((a) => `"${a.name}"`)
+        .join(', ')}`,
+    };
+  }
+  if (found[0].isGroup) {
+    return {
+      ok: false,
+      reason: 'group',
+      message: `account ${code} ("${found[0].name}") is a group; post to one of its sub-accounts`,
+    };
+  }
+  return { ok: true, account: found[0] };
+}

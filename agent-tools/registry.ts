@@ -21,6 +21,7 @@ import {
   requestBatchApprovalTool,
   submitBatchTool,
 } from './tools/batches';
+import { importJournalTool } from './tools/imports';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
@@ -66,6 +67,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     unreconcileBankLineTool,
     createDraftFromBankLineTool,
     getBankReconciliationTool,
+    importJournalTool,
   ].map((t) => [t.name, t])
 );
 
