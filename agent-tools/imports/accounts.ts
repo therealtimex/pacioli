@@ -2,14 +2,17 @@
  * Accounts by code (Vietnamese TT133 codes such as `1121`, `1121-01`,
  * `642280`).
  *
- * Until the Vietnam pack fixes how a code is stored (question to core-dev in
- * team/core-dev/notes.md), an account's code is read from its name, which
- * is the one field every account has:
+ * The Vietnam pack stores the code in `Account.accountNumber` (core's
+ * getAccountByCode / createSubAccount, models/baseModels/Account/
+ * accountCode.ts); that is the code when set. Accounts without a number
+ * (other charts, accounts made by hand) fall back to a code read from the
+ * name:
  * - the whole name is the code (`1121-01`);
  * - the name starts with the code, then a space or " - " (`1121-01 Tiền gửi
  *   VCB`, `1121 - Tiền gửi ngân hàng`);
  * - upstream's form, the name ends with " - <code>" (`Cash - 1111`).
- * Lookups go through this module only, so the rule changes in one place.
+ * Lookups go through this module only, so the rule changes in one place. An
+ * index is loaded once per import, so thousands of rows cost one query.
  */
 import { Fyo } from 'fyo';
 
@@ -47,16 +50,17 @@ export interface AccountIndex {
 
 export async function loadAccountIndex(fyo: Fyo): Promise<AccountIndex> {
   const rows = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'isGroup', 'rootType', 'parentAccount'],
+    fields: ['name', 'accountNumber', 'isGroup', 'rootType', 'parentAccount'],
   })) as {
     name: string;
+    accountNumber: string | null;
     isGroup: unknown;
     rootType: string;
     parentAccount: string | null;
   }[];
   const byCode = new Map<string, AccountInfo[]>();
   for (const r of rows) {
-    const code = codeOfAccountName(r.name);
+    const code = r.accountNumber?.trim() || codeOfAccountName(r.name);
     if (!code) continue;
     const info = {
       name: r.name,

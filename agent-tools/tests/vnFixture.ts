@@ -1,83 +1,74 @@
 /**
  * A synthetic Vietnamese company for import tests (Spike 04): VND, calendar
- * year 2025, the standard chart plus TT133-style coded accounts. Every code,
- * name and amount here is made up (shared rule 9: no real company data).
- *
- * Until core-dev's Vietnam pack lands, the coded accounts are created under
- * the standard chart's groups; an account's code is the start of its name
- * (agent-tools/imports/accounts.ts).
+ * year 2025, core's TT133 pack, and a few sub-accounts made with core's
+ * createSubAccount. Every sub-account code, name and amount here is made up
+ * (shared rule 9: no real company data).
  */
 import { Fyo } from 'fyo';
-import { getTestSetupWizardOptions } from 'tests/helpers';
+import { createSubAccount, getAccountByCode } from 'models/baseModels/Account/accountCode';
+import path from 'path';
 import setupInstance from 'src/setup/setupInstance';
 import test from 'tape';
-import path from 'path';
+import { getTestSetupWizardOptions } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
 
-export const VN_ACCOUNTS: [
-  code: string,
-  label: string,
-  group: string,
-  rootType: string
-][] = [
-  ['1111', 'Tiền mặt VND', 'Cash In Hand', 'Asset'],
-  ['1121-02', 'Tiền gửi ngân hàng B (VND)', 'Bank Accounts', 'Asset'],
-  ['1122-03', 'Tiền gửi ngân hàng B (USD)', 'Bank Accounts', 'Asset'],
-  ['131', 'Phải thu khách hàng', 'Accounts Receivable', 'Asset'],
-  ['1331', 'Thuế GTGT được khấu trừ', 'Tax Assets', 'Asset'],
-  ['242-05', 'Chi phí trả trước', 'Loans and Advances (Assets)', 'Asset'],
-  ['2141', 'Hao mòn TSCĐ hữu hình', 'Fixed Assets', 'Asset'],
-  ['331', 'Phải trả người bán', 'Accounts Payable', 'Liability'],
-  ['33311', 'Thuế GTGT đầu ra', 'Duties and Taxes', 'Liability'],
-  ['3335', 'Thuế thu nhập cá nhân', 'Duties and Taxes', 'Liability'],
-  ['3339', 'Phí, lệ phí', 'Duties and Taxes', 'Liability'],
-  ['3341', 'Phải trả người lao động', 'Accounts Payable', 'Liability'],
-  ['3388-05', 'Phải trả khác', 'Accounts Payable', 'Liability'],
-  ['4212', 'Lợi nhuận chưa phân phối năm nay', 'Capital Stock', 'Equity'],
-  ['5113-05', 'Doanh thu dịch vụ', 'Direct Income', 'Income'],
-  ['515-05', 'Doanh thu hoạt động tài chính', 'Indirect Income', 'Income'],
-  ['635-05', 'Chi phí tài chính', 'Indirect Expenses', 'Expense'],
-  ['64224', 'Khấu hao TSCĐ', 'Indirect Expenses', 'Expense'],
-  ['64225', 'Thuế, phí, lệ phí', 'Indirect Expenses', 'Expense'],
-  ['64227', 'Dịch vụ mua ngoài', 'Indirect Expenses', 'Expense'],
-  ['642290', 'Chi phí bằng tiền khác', 'Indirect Expenses', 'Expense'],
+/** Sub-accounts the synthetic journals use: [code, parent code, name]. */
+export const VN_SUB_ACCOUNTS: [code: string, parent: string, name: string][] = [
+  ['1121-02', '1121', 'Ngân hàng B (VND)'],
+  ['1122-03', '1122', 'Ngân hàng B (USD)'],
+  ['242-05', '242', 'Chi phí trả trước phần mềm'],
+  ['3388-05', '3388', 'Phải trả khác (thử nghiệm)'],
+  ['5113-05', '5113', 'Doanh thu dịch vụ (thử nghiệm)'],
+  ['515-05', '515', 'Lãi tỷ giá (thử nghiệm)'],
+  ['635-05', '635', 'Lỗ tỷ giá (thử nghiệm)'],
+  ['64224', '6422', 'Khấu hao TSCĐ'],
+  ['64225', '6422', 'Thuế, phí, lệ phí'],
+  ['64227', '6422', 'Dịch vụ mua ngoài'],
+  ['642290', '6422', 'Chi phí bằng tiền khác (thử nghiệm)'],
 ];
 
-export const accountName = (code: string) => {
-  const a = VN_ACCOUNTS.find((x) => x[0] === code);
-  if (!a) throw new Error(`no synthetic account ${code}`);
-  return `${a[0]} ${a[1]}`;
-};
+const names = new Map<string, string>();
+
+/** The account name for a code (pack account or synthetic sub-account). */
+export function accountName(code: string): string {
+  const name = names.get(code);
+  if (!name) throw new Error(`account ${code} not set up`);
+  return name;
+}
 
 export function setupVnTestFyo(
   fyo: Fyo,
   filename: string,
-  options: { accounts?: boolean } = {}
+  options: { subAccounts?: boolean; fiscalYear?: number } = {}
 ) {
   const name = path.basename(filename, '.spec.ts');
-  return test(`setup: ${name} (synthetic VND company)`, async () => {
+  const year = options.fiscalYear ?? 2025;
+  return test(`setup: ${name} (synthetic VND company, TT133)`, async () => {
     await setupInstance(
       ':memory:',
       {
         ...getTestSetupWizardOptions(),
-        companyName: 'Công ty Thử nghiệm',
+        companyName: 'Công ty TNHH Mẫu Thử',
         country: 'Vietnam',
         currency: 'VND',
-        fiscalYearStart: '2025-01-01',
-        fiscalYearEnd: '2025-12-31',
-        chartOfAccounts: 'Standard Chart of Accounts',
+        bankName: 'Ngân hàng Mẫu',
+        fiscalYearStart: `${year}-01-01`,
+        fiscalYearEnd: `${year}-12-31`,
+        chartOfAccounts: VN_CHART,
       },
       fyo
     );
-    if (options.accounts === false) return;
-    for (const [code, label, group, rootType] of VN_ACCOUNTS) {
-      await fyo.doc
-        .getNewDoc('Account', {
-          name: `${code} ${label}`,
-          parentAccount: group,
-          rootType,
-          isGroup: false,
-        })
-        .sync();
+    names.clear();
+    const rows = (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'accountNumber'],
+    })) as { name: string; accountNumber: string | null }[];
+    for (const r of rows) if (r.accountNumber) names.set(r.accountNumber, r.name);
+    if (options.subAccounts === false) return;
+    for (const [code, parent, label] of VN_SUB_ACCOUNTS) {
+      const out = await createSubAccount(fyo, { parent, code, name: label });
+      names.set(code, out.name);
     }
+    // Sanity: the lookup the imports use finds them.
+    if (!(await getAccountByCode(fyo, '1122-03'))) throw new Error('sub-account lookup failed');
   });
 }
