@@ -118,8 +118,11 @@ test('create SINV return for one qty', async (t) => {
   );
 
   t.equals(
+    // Pacioli (Spike 03 / WP1.1): a return's outstanding amount is what is
+    // owed to the party (<= 0); upstream dropped the sign. The invoice is
+    // fully paid, so the whole return is owed.
     returnDoc.outstandingAmount?.float,
-    itemData.rate,
+    -itemData.rate,
     'returnDoc outstanding amount matches'
   );
 
@@ -179,8 +182,11 @@ test('create SINV return for balance qty', async (t) => {
   );
 
   t.equals(
+    // Pacioli (Spike 03 / WP1.1): a return's outstanding amount is what is
+    // owed to the party (<= 0); upstream dropped the sign. The invoice is
+    // fully paid, so the whole return is owed.
     returnDoc.outstandingAmount?.float,
-    itemData.rate,
+    -itemData.rate,
     'return doc outstanding amount matches'
   );
 });

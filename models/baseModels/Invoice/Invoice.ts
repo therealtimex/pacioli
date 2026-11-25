@@ -285,6 +285,15 @@ export abstract class Invoice extends Transactional {
   }
 
   async beforeSubmit() {
+    if (this.isReturn && this.redeemLoyaltyPoints) {
+      // Pacioli (Spike 03 / WP1.1): upstream computes such a return's total
+      // from loyalty points as if they were money and posts the redemption
+      // on the wrong side. Refused until that is fixed (team/core-dev/notes.md).
+      throw new ValidationError(
+        t`Returns of invoices that redeemed loyalty points are not supported yet.`
+      );
+    }
+
     this._submitting = true;
     const partyDoc = (await this.fyo.doc.getDoc(
       ModelNameEnum.Party,
@@ -357,10 +366,14 @@ export abstract class Invoice extends Transactional {
     }
 
     // update outstanding amounts
-    await this.fyo.db.update(this.schemaName, {
-      name: this.name as string,
-      outstandingAmount: lpAddedBaseGrandTotal! || this.baseGrandTotal!,
-    });
+    if (this.isReturn && this.returnAgainst) {
+      await this._applyReturnToOriginal();
+    } else {
+      await this.fyo.db.update(this.schemaName, {
+        name: this.name as string,
+        outstandingAmount: lpAddedBaseGrandTotal! || this.baseGrandTotal!,
+      });
+    }
 
     const party = (await this.fyo.doc.getDoc(
       ModelNameEnum.Party,
@@ -406,6 +419,9 @@ export abstract class Invoice extends Transactional {
   async afterCancel() {
     await super.afterCancel();
     await this._cancelPayments();
+    if (this.isReturn && this.returnAgainst) {
+      await this._unapplyReturnFromOriginal();
+    }
     await this._updatePartyOutStanding();
     await this._updateIsItemsReturned();
     await this._removeLoyaltyPointEntry();
@@ -427,8 +443,66 @@ export abstract class Invoice extends Transactional {
         'Payment',
         paymentId
       )) as Payment;
+      derivePosting(paymentDoc, this);
       await paymentDoc.cancel();
     }
+  }
+
+  /**
+   * Pacioli (Spike 03 / WP1.1): a submitted return (credit or debit note) is
+   * applied to the invoice it returns. It reduces that invoice's outstanding
+   * amount by min(|return|, invoice outstanding); the rest is owed to the
+   * party and is the return's outstanding amount (<= 0), settled by a
+   * refund. So the outstanding amounts of a party's documents add up to its
+   * ledger balance. Upstream left the invoice unchanged and stored -|return|
+   * (in the database only; the instance kept the draft formula's value).
+   */
+  async _applyReturnToOriginal() {
+    const original = await this._loadReturnedInvoice();
+    const total = (this.baseGrandTotal as Money).abs();
+    const originalOutstanding = original.outstandingAmount as Money;
+    const applied = originalOutstanding.isPositive()
+      ? originalOutstanding.lt(total)
+        ? originalOutstanding
+        : total
+      : this.fyo.pesa(0);
+
+    if (!applied.isZero()) {
+      await original.setAndSync({
+        outstandingAmount: originalOutstanding.sub(applied),
+      });
+    }
+
+    const outstandingAmount = total.sub(applied).neg();
+    await this.fyo.db.update(this.schemaName, {
+      name: this.name as string,
+      outstandingAmount,
+    });
+    this.outstandingAmount = outstandingAmount;
+  }
+
+  /** Reverse of _applyReturnToOriginal, after its refunds are cancelled. */
+  async _unapplyReturnFromOriginal() {
+    const stored = (await this.fyo.db.get(this.schemaName, this.name!, [
+      'outstandingAmount',
+    ])) as { outstandingAmount?: Money };
+    const total = (this.baseGrandTotal as Money).abs();
+    const owed = (stored.outstandingAmount ?? this.fyo.pesa(0)).abs();
+    const applied = total.sub(owed);
+    if (!applied.isPositive()) {
+      return;
+    }
+
+    const original = await this._loadReturnedInvoice();
+    await original.setAndSync({
+      outstandingAmount: (original.outstandingAmount as Money).add(applied),
+    });
+  }
+
+  async _loadReturnedInvoice(): Promise<Invoice> {
+    return (await this.fyo.doc.getDoc(this.schemaName, this.returnAgainst, {
+      skipDocumentCache: true,
+    })) as Invoice;
   }
 
   async _updatePartyOutStanding() {
@@ -583,6 +657,29 @@ export abstract class Invoice extends Transactional {
     return this._taxes[tax];
   }
 
+  /**
+   * Pacioli (Spike 03 / WP1.1): the amount a return posts for `amount`.
+   *
+   * A return (credit note, debit note) carries negative quantities, so its
+   * line, tax, discount and grand totals are negative. Its posting already
+   * uses the reversed direction (e.g. a sales return credits Debtors), so it
+   * must post the magnitudes. Upstream posted the negative amounts in the
+   * reversed direction, which, read signed, repeats the original posting.
+   *
+   * A return entered with positive quantities (possible through the form;
+   * upstream's own tests do it) already posts magnitudes, so only a return
+   * whose net total is negative is negated. Rows that come out negative
+   * either way (e.g. a negative-rate tax) are moved to the other side by
+   * LedgerPosting.moveNegativesToOtherSide. Other invoices are unchanged.
+   */
+  returnMagnitude(amount: Money): Money {
+    if (!this.isReturn || !this.netTotal?.isNegative()) {
+      return amount;
+    }
+
+    return amount.neg();
+  }
+
   getTotalDiscount() {
     if (!this.enableDiscounting) {
       return this.fyo.pesa(0);
@@ -611,15 +708,17 @@ export abstract class Invoice extends Transactional {
       return (this.netTotal as Money).sub(totalDiscount);
     }
 
+    // Pacioli (Spike 03 / WP1.1): grand = net + Σ tax rows − discount, signed.
+    // Upstream added the magnitudes of a return's tax rows, so a return with a
+    // negative-rate tax row came out larger than the invoice it returns.
+    // Unchanged for invoices and for returns whose tax rows are all <= 0.
+    const netTotal = this.netTotal as Money;
     const grandTotal = ((this.taxes ?? []) as Doc[])
       .map((doc) => doc.amount as Money)
-      .reduce((a, b) => {
-        if (this.isReturn) {
-          return a.abs().add(b.abs()).neg();
-        }
-
-        return a.add(b);
-      }, (this.netTotal as Money).abs())
+      .reduce(
+        (a, b) => a.add(b),
+        this.isReturn ? netTotal : netTotal.abs()
+      )
       .sub(totalDiscount);
 
     if (this.redeemLoyaltyPoints) {
@@ -1581,9 +1680,9 @@ export abstract class Invoice extends Transactional {
         paymentType = PaymentTypeEnum.Receive;
       }
     }
-    const paymentAmount = this.isReturn
-      ? outstandingAmount
-      : outstandingAmount?.abs();
+    // Pacioli (Spike 03 / WP1.1): a refund pays the magnitude still owed on
+    // the return (its outstanding amount is <= 0).
+    const paymentAmount = outstandingAmount?.abs();
 
     const data = {
       party: this.party,
@@ -1596,7 +1695,7 @@ export abstract class Invoice extends Transactional {
         {
           referenceType: this.schemaName,
           referenceName: this.name,
-          amount: this.isReturn ? this.grandTotal : outstandingAmount,
+          amount: this.isReturn ? outstandingAmount.abs() : outstandingAmount,
         },
       ],
     };
