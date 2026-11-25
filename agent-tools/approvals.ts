@@ -312,9 +312,8 @@ export async function listApprovalRecords(
   }
 
   // created has millisecond resolution; break ties by sequence number.
-  out.sort((a, b) =>
-    (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') || b.id.localeCompare(a.id)
-  );
+  const seq = (id: string) => Number(/^APR-(\d+)$/.exec(id)?.[1] ?? 0);
+  out.sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') || seq(b.id) - seq(a.id));
   return out;
 }
 
