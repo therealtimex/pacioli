@@ -19,8 +19,10 @@ import { Fyo } from 'fyo';
 /** A TT133-style code: 3+ digits, then letters/digits, then `-xx` parts. */
 export const ACCOUNT_CODE = /^\d{3,}[0-9A-Za-z]*(?:-[0-9A-Za-z]+)*$/;
 
+const DATE_LIKE = /^\d{4}-\d{1,2}-\d{1,2}$/;
+
 export function isAccountCode(value: string): boolean {
-  return ACCOUNT_CODE.test(value);
+  return ACCOUNT_CODE.test(value) && !DATE_LIKE.test(value);
 }
 
 /** The code in an account name, or null. */

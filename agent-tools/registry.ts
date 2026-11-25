@@ -22,6 +22,10 @@ import {
   submitBatchTool,
 } from './tools/batches';
 import { importJournalTool } from './tools/imports';
+import {
+  importChartFromTrialBalanceTool,
+  importOpeningBalancesTool,
+} from './tools/trialBalanceImports';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
@@ -68,6 +72,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftFromBankLineTool,
     getBankReconciliationTool,
     importJournalTool,
+    importChartFromTrialBalanceTool,
+    importOpeningBalancesTool,
   ].map((t) => [t.name, t])
 );
 
