@@ -1141,9 +1141,10 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal((await run('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'Payment', name: payA })).payment.status, 'Cancelled', 'then the cancel goes through');
   t.ok((await counts()).ledger > ledgerU, 'the core reversed the payment');
   const reopened = await run('get_bank_reconciliation', { statement: imported.statement });
-  // The reversal is dated on the cancel day, after this statement. payA is
-  // dated before the first line, so the core reports it in openingDifference
-  // (with payA as a candidate), and difference equals that amount.
+  // The core counts live ledger rows only, as the trial balance does (lead
+  // core-task r4): the cancelled payA is out of the books whatever the date
+  // of its reversal, and is listed nowhere. The bank's 50.00 is now the open
+  // line, which explains the books/bank gap, so difference is 0.
   t.deepEqual(
     [
       reopened.reconciled,
@@ -1151,10 +1152,12 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
       reopened.openingDifference?.amount,
       reopened.unreconciledLines.map((l: { name: string }) => l.name),
       reopened.openingDifference?.candidates.map((d: { name: string }) => d.name),
+      reopened.unclearedDocuments.map((d: { name: string }) => d.name),
     ],
-    [false, '50.00', '50.00', [lineA.name], [payA]],
-    'not reconciled: the line is open again and openingDifference explains the 50.00'
+    [true, '0.00', '0.00', [lineA.name], [], []],
+    'the cancelled payment is gone; the open line is the reconciling item'
   );
+  t.equal(reopened.ledgerBalance, fyo.pesa(closing).sub('50.00').round(2), 'ledger balance is the closing balance less the open line');
 });
 
 test('teardown: approver token for this file', (t) => {
