@@ -1,6 +1,7 @@
 import { Fyo, t } from 'fyo';
 import { NotFoundError, ValidationError } from 'fyo/utils/errors';
 import { AccountingLedgerEntry } from 'models/baseModels/AccountingLedgerEntry/AccountingLedgerEntry';
+import { assertPostingAuthorised } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
@@ -49,17 +50,40 @@ export class LedgerPosting {
   }
 
   async post() {
+    assertPostingAuthorised(this.refDoc, 'submit');
     this._validateIsEqual();
     await this._sync();
   }
 
   async postReverse() {
+    assertPostingAuthorised(this.refDoc, 'cancel');
     this._validateIsEqual();
     await this._syncReverse();
   }
 
   validate() {
     this._validateIsEqual();
+  }
+
+  /**
+   * Pacioli (Spike 03 / WP1.1): move every negative debit or credit to the
+   * other side of its row as a positive amount, so no entry holds a negative
+   * amount. Used for returns, where a line that adds to the return (e.g. a
+   * negative tax rate) would otherwise post a negative magnitude.
+   */
+  async moveNegativesToOtherSide() {
+    for (const entry of this.entries) {
+      const debit = entry.debit!;
+      const credit = entry.credit!;
+      if (!debit.isNegative() && !credit.isNegative()) {
+        continue;
+      }
+
+      const net = debit.sub(credit);
+      const zero = this.fyo.pesa(0);
+      await entry.set('debit', net.isPositive() ? net : zero);
+      await entry.set('credit', net.isNegative() ? net.neg() : zero);
+    }
   }
 
   /**

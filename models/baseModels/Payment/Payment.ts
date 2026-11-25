@@ -466,10 +466,13 @@ export class Payment extends Transactional {
       let outstandingAmount: Money;
 
       if (isReturnInvoice) {
+        // Pacioli (Spike 03 / WP1.1): a return's outstanding amount is <= 0
+        // (owed to the party); a refund moves it toward 0. Upstream dropped
+        // the sign, so a partial refund turned it positive.
         const paymentAmount = row.amount!.abs();
         const previous = previousOutstandingAmount.abs();
 
-        outstandingAmount = previous.sub(paymentAmount);
+        outstandingAmount = previous.sub(paymentAmount).neg();
       } else {
         outstandingAmount = previousOutstandingAmount.sub(row.amount!);
       }
@@ -517,8 +520,13 @@ export class Payment extends Transactional {
         ref.referenceName
       );
       const isReturnInvoice = (refDoc as Invoice).isReturn;
+      // Pacioli (Spike 03 / WP1.1): cancelling a refund moves a return's
+      // outstanding amount back away from 0 (see updateReferenceDocOutstanding).
       const outstandingAmount = isReturnInvoice
-        ? (refDoc.outstandingAmount as Money).sub(ref.amount!)
+        ? (refDoc.outstandingAmount as Money)
+            .abs()
+            .add(ref.amount!.abs())
+            .neg()
         : (refDoc.outstandingAmount as Money).add(ref.amount!);
       await refDoc.setAndSync({ outstandingAmount });
     }

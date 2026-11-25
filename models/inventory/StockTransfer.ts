@@ -215,7 +215,13 @@ export abstract class StockTransfer extends Transfer {
       'stockInHand'
     )) as string;
 
-    const amount = await this.getPostingAmount();
+    // Pacioli (Spike 03 / WP1.1): a return's amount is negative and is posted
+    // in the reversed direction below, so post its magnitude. Upstream posted
+    // the negative amount, which read signed repeats the original movement.
+    let amount = await this.getPostingAmount();
+    if (this.isReturn && amount.isNegative()) {
+      amount = amount.neg();
+    }
     const posting = new LedgerPosting(this, this.fyo);
 
     if (this.isSales) {

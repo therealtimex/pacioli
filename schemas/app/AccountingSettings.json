@@ -164,6 +164,14 @@
       "section": "Features"
     },
     {
+      "fieldname": "requirePostingApproval",
+      "label": "Require Approval to Post",
+      "fieldtype": "Check",
+      "default": true,
+      "readOnly": true,
+      "section": "Features"
+    },
+    {
       "fieldname": "fiscalYearStart",
       "label": "Fiscal Year Start Date",
       "fieldtype": "Date",
