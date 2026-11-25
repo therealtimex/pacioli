@@ -951,9 +951,11 @@ export interface BankReconciliation {
    *   amount = ledgerBefore − statementOpening − clearedSince
    *
    * Non-zero means something before the first line is in the books and not
-   * yet in the bank (an outstanding cheque) or the other way round;
-   * `candidates` are the uncleared documents dated in the
-   * OPENING_LOOKBACK_DAYS before the first line, the likely items. Null when
+   * yet in the bank (an outstanding cheque), the other way round, or a books
+   * error; `candidates` are the uncleared documents dated in the
+   * OPENING_LOOKBACK_DAYS before the first line, the likely items. It is not
+   * added into `difference`, which therefore stays non-zero until the item
+   * is reconciled or corrected. Null when
    * the first statement has no balances: then the books and the bank are
    * taken to agree before the first line.
    */
@@ -966,10 +968,11 @@ export interface BankReconciliation {
     candidates: BankDocumentAmount[];
   } | null;
   /**
-   * ledgerBalance − (statementBalance − Σ unreconciled lines
-   * + Σ uncleared documents + openingDifference.amount). Non-zero means the
-   * statements do not add up (a missing line, a wrong balance) or a bank
-   * movement was booked with no document.
+   * ledgerBalance − (statementBalance − Σ unreconciled lines + Σ uncleared
+   * documents). 0 means books and bank agree. When the statements add up,
+   * it equals `openingDifference.amount`: a disagreement before the first
+   * line (an outstanding cheque not yet reconciled, or a books error) is
+   * not reconciled away; `openingDifference` explains it (verifier r2 R5).
    */
   difference: Money | null;
 }
@@ -986,10 +989,9 @@ export const OPENING_LOOKBACK_DAYS = 90;
 /**
  * The bank account's ledger balance at the statement's last date, and the
  * reconciling items that explain its difference from the statement's
- * closing balance: unreconciled lines, uncleared documents, and the
- * difference between books and bank before the first imported line
- * (`openingDifference`). When every line and document is accounted for,
- * `difference` is 0.
+ * closing balance: unreconciled lines and uncleared documents.
+ * `openingDifference` explains a difference that comes from before the first
+ * imported line. `difference` is 0 only when books and bank agree.
  */
 export async function getBankReconciliation(
   fyo: Fyo,
@@ -1097,7 +1099,6 @@ export async function getBankReconciliation(
         statementBalance
           .sub(sum(unreconciledLines))
           .add(sum(unclearedDocuments))
-          .add(openingDifference?.amount ?? fyo.pesa(0))
       )
     : null;
 

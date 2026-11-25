@@ -195,7 +195,7 @@ test('setup: opening balance, a cheque before the statement, June receipts', asy
   });
 });
 
-test('R3: before the cheque is reconciled, the opening difference explains it', async (t) => {
+test('R3: before the cheque is reconciled, the opening difference explains a non-zero difference', async (t) => {
   const rec = await getBankReconciliation(fyo, statement);
   t.equal(
     rec.ledgerBalance.round(2),
@@ -229,7 +229,11 @@ test('R3: before the cheque is reconciled, the opening difference explains it', 
     [`${docs.opening} 1000.00`, `${docs.cheque} -200.00`],
     'the likely items before the first line are listed'
   );
-  t.equal(rec.difference!.round(2), '0.00', 'books and bank agree: 0');
+  t.equal(
+    rec.difference!.round(2),
+    '-200.00',
+    'not agreed yet: difference = the opening difference (verifier r2 R5)'
+  );
 });
 
 test('R3: a cheque written before the statement is reconciled to its line', async (t) => {
@@ -597,6 +601,32 @@ test('import: a retry after a partial import finishes the file', async (t) => {
   );
   const finished = await importBankStatementCsv(fyo, other);
   t.equal(finished.created.length, 1, 'its retry as given finishes it');
+});
+
+test('R5: a books error before the first line is not reconciled away', async (t) => {
+  // A 500 bank receipt booked on 05-25 that the bank never had.
+  const error = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate('2026-05-25'),
+    accounts: [
+      { account: bank, debit: fyo.pesa(500), credit: fyo.pesa(0) },
+      { account: equity, debit: fyo.pesa(0), credit: fyo.pesa(500) },
+    ],
+  });
+  await error.sync();
+  await error.submit();
+
+  const rec = await getBankReconciliation(fyo, statement);
+  t.equal(rec.difference!.round(2), '500.00', 'difference 500: not agreed');
+  t.equal(
+    rec.openingDifference!.amount.round(2),
+    '500.00',
+    'explained as an opening difference'
+  );
+  t.ok(
+    rec.openingDifference!.candidates.some((d) => d.name === error.name),
+    'with the entry among the candidates'
+  );
 });
 
 test('cleanup', async () => {
