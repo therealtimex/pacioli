@@ -71,8 +71,14 @@ The app's tax template has one account per line, used by sales and purchases ali
   - A stated amount further off is refused with `STATED_VAT_OUT_OF_BOUNDS`.
   - A stated amount for a rate that no line has is refused with `STATED_VAT_NO_ROW`.
   - On a credit note, a positive stated amount means its size; it is posted negative.
+- **VAT on an invoice priced in another currency.** Some VND invoices are priced in EUR or USD. The supplier computes the VAT in that currency, rounds it to that currency's minor unit, and converts it, so the đồng VAT can be far from 10% of the đồng net. Such a row gives the **foreign basis** printed on the invoice next to `statedAmount`: `foreignNet` (the net at that rate, in the foreign currency), `foreignCurrency` and `foreignExchangeRate` (đồng per unit). Then, instead of the per-line bound:
+  - the lines' net at that rate must be `round(foreignNet × foreignExchangeRate)` ± 1 đồng (`STATED_VAT_NET_OUT_OF_BOUNDS`);
+  - the stated VAT must be `round(round(foreignNet × rate, the currency's minor unit) × foreignExchangeRate)` ± 1 đồng (`STATED_VAT_OUT_OF_BOUNDS`).
+  - A partial basis, a basis without `statedAmount`, a non-positive amount or rate, the company currency, or a currency with no known minor unit is refused with `STATED_VAT_BASIS_INVALID`.
+  - The basis is stored on the tax row, is in the approval hash, and is shown on the VAT list (`foreignBasis`). The invoice, the payable and the ledger stay in VND. Pacioli picks no rate.
+  - Example (synthetic): 0.83 EUR at 27,345.5. The net is 22,697. The VAT is 0.08 EUR, which is 2,188 đồng, not 2,270.
 - **Never recomputed.** A submitted invoice keeps its stored tax rows. A payment or a return re-syncs it without changing them.
-- **Credit notes** (`getReturnDoc()`) start with no `invoiceSeries`, `invoiceNumber` or `statedAmount`. The credit note gets its own e-invoice. A full return takes back each tax row exactly.
+- **Credit notes** (`getReturnDoc()`) start with no `invoiceSeries`, `invoiceNumber`, `statedAmount` or foreign basis. The credit note gets its own e-invoice. A full return takes back each tax row exactly. A stated VAT on a full return (with or without a basis) is kept on the row, but it must equal what the return takes back.
 
 ### Discounts on an invoice
 
@@ -125,7 +131,7 @@ Both reports read only live ledger rows. A cancelled document and its reversal a
 - **Bảng kê hóa đơn bán ra / mua vào.** `getVatInvoiceList(fyo, { fromDate, toDate, kind: 'sales' | 'purchase' })` (`reports/vn/vatInvoiceList.ts`).
   - It gives one row per submitted invoice and VAT category (`10`, `8`, `5`, `0`, `KCT`, `KKKNT`, or `none` for an item without a VAT template). Each row has the invoice's series, number, date and the party's tax code. Credit and debit notes count negative.
   - `vat` is the invoice's movement on 33311 (sales) or 1331 (purchases). `net` is its movement on the party account less `vat`. So the totals equal the ledger.
-  - An invoice with items at several rates takes each category's VAT from its tax row for that rate, so a stated VAT shows as printed. Where a rate does not map to one category (0% is `0`, `KCT` or `KKKNT`), the VAT is split by category from the items, and any rounding left over goes to the category with the largest amount. A discount after tax is spread over the categories in proportion to their base.
+  - An invoice with items at several rates takes each category's VAT from its tax row for that rate, so a stated VAT shows as printed. Where a rate does not map to one category (0% is `0`, `KCT` or `KKKNT`), the VAT is split by category from the items, and any rounding left over goes to the category with the largest amount. A discount after tax is spread over the categories in proportion to their base. A row whose stated VAT has a foreign basis carries it as `foreignBasis: { currency, foreignNet, exchangeRate }`.
 
 ## Checking the pack against a real trial balance
 
