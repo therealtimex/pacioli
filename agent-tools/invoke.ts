@@ -1,6 +1,6 @@
 import { Fyo } from 'fyo';
 import { AgentToolError, FieldIssue, toAgentToolError, validationError } from './errors';
-import { AGENT_TOOLS } from './registry';
+import { AGENT_TOOLS, RETIRED_TOOLS } from './registry';
 import { AgentCallStore, hashRequest } from './store';
 import { ToolContext } from './types';
 
@@ -22,7 +22,7 @@ export interface InvokeResult {
  * they never observe a half-applied write.
  */
 let queue: Promise<unknown> = Promise.resolve();
-function serialized<T>(fn: () => Promise<T>): Promise<T> {
+export function serialized<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn);
   queue = run.catch(() => undefined);
   return run;
@@ -44,6 +44,12 @@ export async function invokeAgentTool(
   rawInput: unknown
 ): Promise<InvokeResult> {
   const tool = AGENT_TOOLS[toolName];
+  if (!tool && RETIRED_TOOLS[toolName]) {
+    throw new AgentToolError('TOOL_NOT_FOUND', RETIRED_TOOLS[toolName], {
+      retired: true,
+      available: Object.keys(AGENT_TOOLS),
+    });
+  }
   if (!tool) {
     throw new AgentToolError('TOOL_NOT_FOUND', `Unknown tool "${toolName}"`, {
       available: Object.keys(AGENT_TOOLS),

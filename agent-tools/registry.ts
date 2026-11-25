@@ -1,11 +1,18 @@
-import { createDraftSalesInvoice, submitDocument } from './tools/invoices';
+import {
+  createDraftPurchaseInvoice,
+  createDraftSalesInvoice,
+  submitDocument,
+  updateDraftInvoice,
+} from './tools/invoices';
+import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
-import { recordPayment } from './tools/payments';
+import { createDraftPayment } from './tools/payments';
 import {
   describeSchema,
   getCompanyContext,
   listAgentActions,
   listOutstandingInvoices,
+  listOutstandingPurchaseInvoices,
 } from './tools/read';
 import { getTrialBalance } from './tools/trialBalance';
 import { AgentTool } from './types';
@@ -18,13 +25,25 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createItem,
     updateAccountingSettings,
     createDraftSalesInvoice,
+    createDraftPurchaseInvoice,
+    updateDraftInvoice,
+    createDraftPayment,
+    requestApproval,
+    getApprovalTool,
+    listApprovals,
     submitDocument,
-    recordPayment,
     listOutstandingInvoices,
+    listOutstandingPurchaseInvoices,
     getTrialBalance,
     listAgentActions,
   ].map((t) => [t.name, t])
 );
+
+/** Tools that existed in an earlier version, with what replaces them. */
+export const RETIRED_TOOLS: Record<string, string> = {
+  record_payment:
+    'record_payment was replaced in Spike 02: call create_draft_payment, then request_approval, and after an approver approves it, submit_document { schemaName: "Payment" }.',
+};
 
 export const CONVENTIONS = {
   transport:
@@ -37,13 +56,15 @@ export const CONVENTIONS = {
   writes:
     'Every write tool requires idempotencyKey, agentId and reason. Same key + same input → original result, nothing new created (idempotency.replayed = true). Same key + different input → 409 IDEMPOTENCY_KEY_REUSED.',
   drafts:
-    'create_draft_sales_invoice never posts to the ledger; submit_document is the only tool that posts a sales invoice.',
+    'create_draft_* and update_draft_invoice never post to the ledger. submit_document is the only tool that posts (sales invoices, purchase invoices, payments).',
+  approvals:
+    'Posting needs an approval: request_approval → an approver approves it on the approver surface (agents cannot) → submit_document. The approval covers the draft exactly as it was when requested; any later change makes it stale (APPROVAL_STALE) and needs a new request_approval.',
 };
 
 export function listAgentToolsManifest() {
   return {
     name: 'pacioli-agent-tools',
-    version: 1,
+    version: 2,
     conventions: CONVENTIONS,
     tools: Object.values(AGENT_TOOLS).map((t) => ({
       name: t.name,
