@@ -19,7 +19,8 @@
  * end. --keep leaves the temp directory for inspection. Exit 0 = all passed.
  * The scenario must post >= 3 sales and >= 1 purchase credit notes, >= 1 of
  * them partial (Spike 03 scenario v3; --expect-credit-notes S,P,PARTIAL to
- * change, 0,0,0 to skip).
+ * change, 0,0,0 to skip), and import >= 40 bank statement lines
+ * (--expect-bank-lines N, 0 to skip).
  */
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -30,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
-const VALUED = ['--month', '--country', '--port', '--compare-tz', '--expect-credit-notes'];
+const VALUED = ['--month', '--country', '--port', '--compare-tz', '--expect-credit-notes', '--expect-bank-lines'];
 const KNOWN = new Set([...VALUED, '--keep']);
 const unknown = args.filter((a, i) => a.startsWith('-') && !KNOWN.has(a) && !(i > 0 && VALUED.includes(args[i - 1])));
 if (unknown.length || args.includes('-h') || args.includes('--help')) {
@@ -50,6 +51,8 @@ const port = opt('port', '17439');
 const keep = args.includes('--keep');
 const compareTz = opt('compare-tz', null);
 const expectCn = opt('expect-credit-notes', '3,1,1');
+// Spike 03 scenario v3: a bank statement of >= 40 lines (0 on a branch without the bank half).
+const expectBank = opt('expect-bank-lines', '40');
 const root = process.cwd();
 
 for (const f of ['server/start.js', 'agent-tools/scenario.mjs']) {
@@ -121,7 +124,7 @@ let code = 1;
 try {
   if (!(await waitHealthy())) throw new Error(`server did not become healthy; see ${dir}/server.log`);
   const scenario = ['agent-tools/scenario.mjs', '--base-url', base, '--month', month, '--quiet'];
-  const check = [path.join(here, 'check-invariants.mjs'), '--db', db, '--base-url', base, '--month', month, '--expect-credit-notes', expectCn];
+  const check = [path.join(here, 'check-invariants.mjs'), '--db', db, '--base-url', base, '--month', month, '--expect-credit-notes', expectCn, '--expect-bank-lines', expectBank];
 
   const steps = [
     ['scenario run 1', process.execPath, [...scenario, '--out', path.join(dir, 'run1.json')]],
@@ -167,7 +170,7 @@ let otherDir = null;
 if (code === 0 && compareTz) {
   console.log(`\n[invariants] 10: same month on a second company, server and scenario under TZ=${compareTz}`);
   const self = fileURLToPath(import.meta.url);
-  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep', '--expect-credit-notes', expectCn];
+  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep', '--expect-credit-notes', expectCn, '--expect-bank-lines', expectBank];
   const c = await run(process.execPath, argv, { TZ: compareTz }, (line) => {
     const m = /^\[invariants\] kept (.+)$/.exec(line.trim());
     if (m) otherDir = m[1];

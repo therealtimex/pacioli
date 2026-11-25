@@ -5,7 +5,7 @@
  *   node tests/invariants/check-invariants.mjs --db <company.books.db> \
  *        [--base-url http://127.0.0.1:7430] [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD] \
  *        [--approver-token T] [--agent-token T] [--replay] [--probe] [--json]
- *        [--only 1,2,6] [--minor-unit N]
+ *        [--only 1,2,6] [--minor-unit N] [--expect-credit-notes S,P,PARTIAL] [--expect-bank-lines N]
  *
  * Ground truth is the company `.books.db`, read directly (read-only) with
  * node:sqlite and summed with exact decimal arithmetic (BigInt), never floats.
@@ -58,6 +58,13 @@
  *      --expect-credit-notes S,P,PARTIAL requires that many to be posted.
  *      (--probe) a credit note: draft posts nothing, over-return refused,
  *      posted reversed when approved.
+ *  14 Bank (Spike 03): no line imported twice; statement closing - opening
+ *      == its lines; each reconciled line clears one live Payment/JournalEntry
+ *      that moves the account by the line amount (payment clearanceDate ==
+ *      line date), no document cleared twice; per statement the
+ *      reconciliation rebuilt from the ledger == get_bank_reconciliation and
+ *      difference == 0; the ledger before the first line == the earliest
+ *      opening balance. --expect-bank-lines N requires N lines.
  *  13 Gate, agent-tools half (--probe): submit of a credit note and cancel of
  *      a bill without approval, and cancel of an invoice with a posted
  *      payment, are refused and change nothing. The in-process half (direct
@@ -101,6 +108,7 @@ function parseArgs(argv) {
     else if (a === '--only') out.only = new Set(next().split(',').map((x) => x.trim()));
     else if (a === '--minor-unit') out.minorUnit = Number(next());
     else if (a === '--expect-credit-notes') out.expectCreditNotes = next().split(',').map(Number);
+    else if (a === '--expect-bank-lines') out.expectBankLines = Number(next());
     else if (a === '-h' || a === '--help') usage();
     else usage(`unknown argument ${a}`);
   }
@@ -201,7 +209,15 @@ function readLedger(dbPath) {
       PaymentFor: hasTable(db, 'PaymentFor')
         ? all(db, 'select parent, idx, referenceType, referenceName, amount from PaymentFor order by parent, idx')
         : [],
+      JournalEntryAccount: hasTable(db, 'JournalEntryAccount')
+        ? all(db, 'select parent, idx, account, debit, credit from JournalEntryAccount order by parent, idx')
+        : [],
     };
+    const je = hasTable(db, 'JournalEntry')
+      ? all(db, 'select name, entryType, date, referenceNumber, referenceDate, userRemark, submitted, cancelled from JournalEntry')
+      : [];
+    const bankStatements = hasTable(db, 'BankStatement') ? all(db, 'select * from BankStatement order by name') : [];
+    const bankLines = hasTable(db, 'BankStatementLine') ? all(db, 'select * from BankStatementLine order by date, name') : [];
     const approvals = hasTable(db, 'AgentApproval')
       ? all(db, 'select name, referenceType, referenceName, status, contentHash, snapshot, approverId, approverKind, decidedAt, signature, keyId, consumedAt, consumedByKey from AgentApproval order by name')
       : null;
@@ -209,7 +225,7 @@ function readLedger(dbPath) {
     const singles = Object.fromEntries(
       all(db, `select parent || '.' || fieldname k, value from SingleValue where parent in ('SystemSettings', 'AccountingSettings')`).map((r) => [r.k, r.value])
     );
-    return { accounts, ale, sinv, pinv, pay, children, approvals, taxDetails, singles };
+    return { accounts, ale, sinv, pinv, pay, je, children, approvals, taxDetails, singles, bankStatements, bankLines };
   });
 }
 
@@ -227,6 +243,10 @@ const TABLES = [
   'Tax',
   'AgentApproval',
   'AgentToolCall',
+  'JournalEntry',
+  'JournalEntryAccount',
+  'BankStatement',
+  'BankStatementLine',
 ];
 
 /** Everything an idempotent replay or a refused write must leave unchanged. */
@@ -247,7 +267,13 @@ function snapshot(dbPath) {
     const docs = ['SalesInvoice', 'PurchaseInvoice']
       .filter((t) => hasTable(db, t))
       .flatMap((t) => all(db, `select name, outstandingAmount o, submitted s from ${t} order by name`))
-      .concat(hasTable(db, 'Payment') ? all(db, 'select name, amount o, submitted s from Payment order by name') : [])
+      .concat(hasTable(db, 'Payment') ? all(db, "select name, amount o, submitted || ':' || coalesce(clearanceDate, '') s from Payment order by name") : [])
+      .concat(hasTable(db, 'JournalEntry') ? all(db, "select name, '0' o, submitted || ':' || cancelled s from JournalEntry order by name") : [])
+      .concat(
+        hasTable(db, 'BankStatementLine')
+          ? all(db, "select name, amount o, status || ':' || coalesce(payment, '') || ':' || coalesce(journalEntry, '') s from BankStatementLine order by name")
+          : []
+      )
       .map((r) => `${r.name}:${fmt(dec(r.o))}:${r.s}`)
       .join('|');
     const approvals = hasTable(db, 'AgentApproval')
@@ -277,7 +303,7 @@ function diffSnapshots(a, b, { ignoreAudit = false, allowApprovals = false } = {
     if (a.counts[t] !== b.counts[t]) out.push(`${t} rows ${a.counts[t]} -> ${b.counts[t]}`);
   }
   if (a.ledger !== b.ledger) out.push('ledger per-account sums changed');
-  if (a.docs !== b.docs) out.push('document outstanding/submitted state changed');
+  if (a.docs !== b.docs) out.push('document outstanding/submitted/clearance or bank-line state changed');
   if (!allowApprovals && a.approvals !== b.approvals) out.push('approvals changed');
   if (!ignoreAudit && a.audit !== b.audit) out.push('AgentToolCall status/attempts/references changed');
   return out;
@@ -383,7 +409,7 @@ async function outstandingApiCheck(opts, inv, tool, id, label, partyBalance, tag
 
 async function staticChecks(opts, label = '') {
   const L = readLedger(opts.db);
-  const { accounts, ale, sinv, pinv, pay } = L;
+  const { accounts, ale, sinv, pinv, pay, je, children } = L;
   const tag = (s) => (label ? `${s} [${label}]` : s);
   const liveRows = ale.filter((r) => !r.reverted);
   const posted = postedDays(ale);
@@ -438,14 +464,29 @@ async function staticChecks(opts, label = '') {
     });
   const periodSales = inPeriodDocs(sinv, 'SalesInvoice');
   const net = sum(periodSales.map((s) => dec(s.netTotal)));
-  check('3', tag(`period ${period}: Income (ledger) == sum netTotal of submitted sales invoices`), periodIncome === net, `${fmt(periodIncome)} vs ${fmt(net)} (${periodSales.length} invoices)`);
+  // Journal entries (bank fees, interest, ...) post to income/expense too: count
+  // them from the documents (JournalEntryAccount rows), not from the ledger.
+  const periodJes = inPeriodDocs(je, 'JournalEntry');
+  const jeNet = (accts, sign) => {
+    const parts = [];
+    let total = 0n;
+    for (const j of periodJes) {
+      const v = sum(children.JournalEntryAccount.filter((r) => r.parent === j.name && accts.has(r.account)).map((r) => sign * (dec(r.credit) - dec(r.debit))));
+      if (v !== 0n) parts.push(`${j.name} ${fmt(v)}`);
+      total += v;
+    }
+    return { total, parts };
+  };
+  const jeIncome = jeNet(income, 1n);
+  check('3', tag(`period ${period}: Income (ledger) == sum netTotal of submitted sales invoices + income lines of submitted journal entries`), periodIncome === net + jeIncome.total, `${fmt(periodIncome)} vs ${fmt(net)} + ${fmt(jeIncome.total)} (${periodSales.length} invoices; JEs: ${jeIncome.parts.join(', ') || '-'})`);
 
   // 7. expense postings == submitted purchase invoice net totals (period)
   const expense = accountsOf((a) => a.rootType === 'Expense');
   const periodExpense = sum(periodRows.filter((r) => expense.has(r.account)).map((r) => r.dr - r.cr));
   const periodBills = inPeriodDocs(pinv, 'PurchaseInvoice');
   const billNet = sum(periodBills.map((s) => dec(s.netTotal)));
-  check('7', tag(`period ${period}: Expense postings (ledger) == sum netTotal of submitted purchase invoices`), periodExpense === billNet, `${fmt(periodExpense)} vs ${fmt(billNet)} (${periodBills.length} bills)`);
+  const jeExpense = jeNet(expense, -1n);
+  check('7', tag(`period ${period}: Expense postings (ledger) == sum netTotal of submitted purchase invoices + expense lines of submitted journal entries`), periodExpense === billNet + jeExpense.total, `${fmt(periodExpense)} vs ${fmt(billNet)} + ${fmt(jeExpense.total)} (${periodBills.length} bills; JEs: ${jeExpense.parts.join(', ') || '-'})`);
 
   const perBill = [];
   for (const b of pinv.filter(live)) {
@@ -456,8 +497,9 @@ async function staticChecks(opts, label = '') {
   }
   check('7', tag('per bill: expense debit == netTotal and payable credit == baseGrandTotal'), perBill.length === 0, perBill.length ? perBill.slice(0, 5).join('; ') : `${pinv.filter(live).length} bills`);
 
-  // Pay to a supplier: the party side is a Payable account (a Pay to a customer is a refund of a credit note).
-  const supplierPays = pay.filter(live).filter((p) => p.paymentType === 'Pay' && payable.has(p.account));
+  // Pay to a supplier: the party side (paymentAccount for a Pay; account for a
+  // Receive) is a Payable account. A Pay against Debtors is a customer refund.
+  const supplierPays = pay.filter(live).filter((p) => p.paymentType === 'Pay' && payable.has(p.paymentAccount));
   const badPays = supplierPays.filter((p) => {
     const rows = liveRows.filter((r) => r.referenceType === 'Payment' && r.referenceName === p.name);
     return sum(rows.filter((r) => payable.has(r.account)).map((r) => r.dr - r.cr)) !== dec(p.amount);
@@ -467,14 +509,14 @@ async function staticChecks(opts, label = '') {
   // every submitted document has ledger rows; doc date == ledger date
   const notPosted = [];
   const dateDrift = [];
-  for (const [type, docs] of [['SalesInvoice', sinv], ['PurchaseInvoice', pinv], ['Payment', pay]]) {
+  for (const [type, docs] of [['SalesInvoice', sinv], ['PurchaseInvoice', pinv], ['Payment', pay], ['JournalEntry', je]]) {
     for (const s of docs.filter(live)) {
       const d = posted.get(`${type}/${s.name}`);
       if (!d) notPosted.push(s.name);
       else if (localDay(s.date) !== d) dateDrift.push(`${s.name}: doc ${localDay(s.date)} ledger ${d}`);
     }
   }
-  check('3', tag('every submitted document has ledger rows'), notPosted.length === 0, notPosted.length ? notPosted.join(', ') : `${sinv.filter(live).length + pinv.filter(live).length + pay.filter(live).length} documents`);
+  check('3', tag('every submitted document has ledger rows'), notPosted.length === 0, notPosted.length ? notPosted.join(', ') : `${sinv.filter(live).length + pinv.filter(live).length + pay.filter(live).length + je.filter(live).length} documents`);
   check('3', tag('document date (local) == ledger date'), dateDrift.length === 0, dateDrift.length ? dateDrift.slice(0, 5).join('; ') : 'all equal');
 
   if (opts.from && opts.to) {
@@ -509,7 +551,7 @@ async function staticChecks(opts, label = '') {
 
   // 5. drafts post nothing (sales, purchase, payments)
   const vouchers = new Set(ale.map((r) => `${r.referenceType}/${r.referenceName}`));
-  for (const [type, docs] of [['SalesInvoice', sinv], ['PurchaseInvoice', pinv], ['Payment', pay]]) {
+  for (const [type, docs] of [['SalesInvoice', sinv], ['PurchaseInvoice', pinv], ['Payment', pay], ['JournalEntry', je]]) {
     const drafts = docs.filter((s) => !s.submitted);
     const leaked = drafts.filter((s) => vouchers.has(`${type}/${s.name}`));
     check('5', tag(`draft ${type} documents have zero ledger rows`), leaked.length === 0, leaked.length ? leaked.map((s) => s.name).join(', ') : `${drafts.length} drafts: ${drafts.map((s) => s.name).join(', ') || '-'}`);
@@ -518,8 +560,140 @@ async function staticChecks(opts, label = '') {
   roundingChecks(opts, L, tag);
   await approvalChecks(opts, L, tag);
   creditNoteChecks(opts, L, tag);
+  await bankChecks(opts, L, tag);
 }
 
+
+// ---------- 14. bank (Spike 03) ----------
+/**
+ * On the database (BankStatement, BankStatementLine, ledger), and against
+ * get_bank_reconciliation:
+ * - (--expect-bank-lines N) at least N lines are imported;
+ * - no line is imported twice (account, date, amount, description,
+ *   reference, occurrence are unique);
+ * - each statement's own arithmetic: closing - opening == sum of the
+ *   account's lines dated in [fromDate, toDate] (files that overlap share lines);
+ * - each Reconciled line clears exactly one live (submitted, uncancelled)
+ *   Payment or JournalEntry whose ledger rows move the line's account by the
+ *   line's signed amount; a payment's clearanceDate is the line date; no
+ *   document is cleared by two lines;
+ * - per statement with balances: the reconciliation rebuilt from
+ *   AccountingLedgerEntry (ledger balance at toDate; lines not reconciled;
+ *   documents moving the account from the first imported line on that no
+ *   line clears) equals get_bank_reconciliation item by item, and
+ *   difference == 0;
+ * - the opening-balance assumption: the ledger balance of the account before
+ *   its first imported line == the earliest statement's opening balance,
+ *   unless documents dated before that line are cleared by later lines.
+ */
+async function bankChecks(opts, L, tag) {
+  const { ale, pay, je, bankStatements: sts, bankLines: lines } = L;
+  if (opts.expectBankLines) {
+    const st = {};
+    for (const l of lines) st[l.status] = (st[l.status] ?? 0) + 1;
+    check('14', tag(`at least ${opts.expectBankLines} bank statement lines imported`), lines.length >= opts.expectBankLines, `${lines.length} lines in ${sts.length} statements; ${JSON.stringify(st)}`);
+  }
+  if (!sts.length && !lines.length) return;
+  const lday = (v) => (v ? String(v).slice(0, 10) : null);
+
+  const seen = new Map();
+  const dup = [];
+  for (const l of lines) {
+    const k = [l.account, lday(l.date), fmt(dec(l.amount)), l.description ?? '', l.reference ?? '', l.occurrence].join('|');
+    if (seen.has(k)) dup.push(`${seen.get(k)} = ${l.name}`);
+    else seen.set(k, l.name);
+  }
+  check('14', tag('no bank line is imported twice (account, date, amount, description, reference, occurrence)'), dup.length === 0, dup.join('; ') || `${lines.length} lines`);
+
+  const arith = [];
+  for (const s of sts.filter((s) => Number(s.hasBalances))) {
+    const own = sum(lines.filter((l) => l.account === s.account && lday(l.date) >= lday(s.fromDate) && lday(l.date) <= lday(s.toDate)).map((l) => dec(l.amount)));
+    if (dec(s.closingBalance) - dec(s.openingBalance) !== own) arith.push(`${s.name}: closing ${fmt(dec(s.closingBalance))} - opening ${fmt(dec(s.openingBalance))} != lines ${fmt(own)}`);
+  }
+  check('14', tag('statement closing - opening == sum of its lines'), arith.length === 0, arith.join('; ') || `${sts.filter((s) => Number(s.hasBalances)).length} statements with balances`);
+
+  const payBy = new Map(pay.map((p) => [p.name, p]));
+  const jeBy = new Map(je.map((j) => [j.name, j]));
+  const clearedBy = new Map();
+  const bad = [];
+  const multi = [];
+  for (const l of lines.filter((l) => l.status === 'Reconciled')) {
+    const type = l.payment && !l.journalEntry ? 'Payment' : l.journalEntry && !l.payment ? 'JournalEntry' : null;
+    if (!type) {
+      bad.push(`${l.name}: reconciled to payment=${l.payment} journalEntry=${l.journalEntry}`);
+      continue;
+    }
+    const name = l.payment ?? l.journalEntry;
+    const doc = (type === 'Payment' ? payBy : jeBy).get(name);
+    if (!doc || !live(doc)) {
+      bad.push(`${l.name}: ${type} ${name} ${doc ? (doc.cancelled ? 'is cancelled' : 'is a draft') : 'does not exist'}`);
+      continue;
+    }
+    const k = `${type}/${name}`;
+    if (clearedBy.has(k)) multi.push(`${k}: ${clearedBy.get(k)} and ${l.name}`);
+    else clearedBy.set(k, l.name);
+    const moved = sum(ale.filter((r) => r.referenceType === type && r.referenceName === name && r.account === l.account).map((r) => r.dr - r.cr));
+    if (moved !== dec(l.amount)) bad.push(`${l.name} ${fmt(dec(l.amount))}: ${k} moves ${l.account} by ${fmt(moved)}`);
+    if (type === 'Payment' && lday(doc.clearanceDate) !== lday(l.date)) bad.push(`${l.name}: ${name}.clearanceDate ${lday(doc.clearanceDate)} != line date ${lday(l.date)}`);
+  }
+  check('14', tag('each reconciled line clears one live Payment/JournalEntry moving its account by the line amount; payment clearanceDate == line date'), bad.length === 0, bad.slice(0, 5).join('; ') || `${clearedBy.size} reconciled lines`);
+  check('14', tag('no document is cleared by two lines'), multi.length === 0, multi.join('; ') || `${clearedBy.size} documents cleared`);
+
+  const recon = [];
+  const nonzero = [];
+  const zero = [];
+  for (const s of sts.filter((s) => Number(s.hasBalances))) {
+    const to = lday(s.toDate);
+    const acctRows = ale.filter((r) => r.account === s.account && localDay(r.date) <= to);
+    const ledger = sum(acctRows.map((r) => r.dr - r.cr));
+    const acctLines = lines.filter((l) => l.account === s.account && lday(l.date) <= to);
+    const first = acctLines.map((l) => lday(l.date)).sort()[0];
+    const cleared = new Set(acctLines.filter((l) => l.status === 'Reconciled').map((l) => (l.payment ? `Payment/${l.payment}` : `JournalEntry/${l.journalEntry}`)));
+    const unrec = acctLines.filter((l) => l.status !== 'Reconciled');
+    const byDoc = new Map();
+    for (const r of acctRows) {
+      const k = `${r.referenceType}/${r.referenceName}`;
+      const e = byDoc.get(k) ?? { amt: 0n, date: localDay(r.date) };
+      e.amt += r.dr - r.cr;
+      if (localDay(r.date) < e.date) e.date = localDay(r.date);
+      byDoc.set(k, e);
+    }
+    const unclr = [...byDoc].filter(([k, e]) => !cleared.has(k) && e.amt !== 0n && e.date >= first);
+    const diff = ledger - (dec(s.closingBalance) - sum(unrec.map((l) => dec(l.amount))) + sum(unclr.map(([, e]) => e.amt)));
+    const api = await call(opts.baseUrl, 'get_bank_reconciliation', { statement: s.name });
+    const r = api.body?.result;
+    if (api.status !== 200 || !r) {
+      recon.push(`${s.name}: get_bank_reconciliation ${api.status} ${api.body?.code ?? ''}`);
+    } else {
+      const names = (xs) => xs.map((x) => x.name).sort().join(',');
+      const mine = { ledger: fmt(ledger), difference: fmt(diff), unrec: unrec.map((l) => l.name).sort().join(','), unclr: unclr.map(([k]) => k.split('/')[1]).sort().join(',') };
+      const theirs = { ledger: fmt(dec(r.ledgerBalance)), difference: fmt(dec(r.difference)), unrec: names(r.unreconciledLines ?? []), unclr: names(r.unclearedDocuments ?? []) };
+      for (const f of Object.keys(mine)) if (mine[f] !== theirs[f]) recon.push(`${s.name} ${f}: db ${mine[f] || '-'} api ${theirs[f] || '-'}`);
+    }
+    const detail = `${s.name} to ${to}: ledger ${fmt(ledger)}, closing ${fmt(dec(s.closingBalance))}, unreconciled [${unrec.map((l) => `${lday(l.date)} ${fmt(dec(l.amount))}`).join(', ')}], uncleared [${unclr.map(([k, e]) => `${k}@${e.date} ${fmt(e.amt)}`).join(', ')}], difference ${fmt(diff)}`;
+    (diff === 0n ? zero : nonzero).push(detail);
+  }
+  check('14', tag('get_bank_reconciliation == the reconciliation rebuilt from the ledger (balance, difference, items)'), recon.length === 0, recon.slice(0, 5).join('; ') || `${sts.filter((s) => Number(s.hasBalances)).length} statements`);
+  check('14', tag('ledger balance at the statement date == closing - unreconciled lines + uncleared documents (difference 0)'), nonzero.length === 0, nonzero.length ? nonzero.join(' | ') : zero.join(' | ') || 'no statement with balances');
+
+  // The core's assumption: movements before the first imported line are in
+  // the earliest statement's opening balance.
+  const opening = [];
+  for (const account of new Set(sts.map((s) => s.account))) {
+    const acctLines = lines.filter((l) => l.account === account);
+    const first = acctLines.map((l) => lday(l.date)).sort()[0];
+    const earliest = sts.filter((s) => s.account === account && Number(s.hasBalances)).sort((a, b) => lday(a.fromDate).localeCompare(lday(b.fromDate)))[0];
+    if (!earliest || !first) continue;
+    const before = sum(ale.filter((r) => r.account === account && localDay(r.date) < first).map((r) => r.dr - r.cr));
+    const clearedLater = acctLines
+      .filter((l) => l.status === 'Reconciled')
+      .map((l) => (l.payment ? ['Payment', l.payment] : ['JournalEntry', l.journalEntry]))
+      .map(([t, nm]) => sum(ale.filter((r) => r.account === account && r.referenceType === t && r.referenceName === nm && localDay(r.date) < first).map((r) => r.dr - r.cr)));
+    const agreed = before - sum(clearedLater);
+    if (agreed !== dec(earliest.openingBalance)) opening.push(`${account}: ledger before ${first} ${fmt(before)} (of which cleared by later lines ${fmt(sum(clearedLater))}) vs ${earliest.name} opening ${fmt(dec(earliest.openingBalance))}`);
+  }
+  check('14', tag('ledger before the first imported line == earliest statement opening balance (the reconciliation assumes it)'), opening.length === 0, opening.join('; ') || 'holds');
+}
 
 // ---------- 11. credit notes (Spike 03) ----------
 /**
@@ -910,6 +1084,17 @@ function snapshotDiff(type, snap, doc, children) {
   cmp('schemaName', snap.schemaName === type, snap.schemaName, type);
   cmp('party', n(snap.party) === n(doc.party), snap.party, doc.party);
   cmp('date', snap.date === localDay(doc.date), snap.date, localDay(doc.date));
+  if (type === 'JournalEntry') {
+    for (const f of ['entryType', 'referenceNumber', 'userRemark']) cmp(f, n(snap[f]) === n(doc[f]), snap[f], doc[f]);
+    cmp('referenceDate', n(snap.referenceDate) === (doc.referenceDate ? localDay(doc.referenceDate) : null), snap.referenceDate, doc.referenceDate);
+    const rows = children.JournalEntryAccount.filter((r) => r.parent === doc.name);
+    cmp('accounts.length', (snap.accounts ?? []).length === rows.length, (snap.accounts ?? []).length, rows.length);
+    (snap.accounts ?? []).forEach((s, i) => {
+      const r = rows[i] ?? {};
+      cmp(`accounts[${i}]`, n(s.account) === n(r.account) && sameMoney(s.debit, r.debit) && sameMoney(s.credit, r.credit), s, r);
+    });
+    return d;
+  }
   cmp('account', n(snap.account) === n(doc.account), snap.account, doc.account);
   if (type === 'Payment') {
     for (const f of ['paymentType', 'paymentAccount', 'paymentMethod', 'referenceId']) cmp(f, n(snap[f]) === n(doc[f]), snap[f], doc[f]);
@@ -951,6 +1136,11 @@ function snapshotDiff(type, snap, doc, children) {
 function expectedPosting(type, snap) {
   const m = new Map();
   const add = (acct, v) => m.set(acct, (m.get(acct) ?? 0n) + v);
+  if (type === 'JournalEntry') {
+    for (const r of snap.accounts ?? []) add(r.account, dec(r.debit) - dec(r.credit));
+    for (const [k, v] of m) if (v === 0n) m.delete(k);
+    return m;
+  }
   if (type === 'Payment') {
     if (dec(snap.writeoff) !== 0n || (snap.taxes ?? []).length) return null;
     add(snap.paymentAccount, dec(snap.amount));
@@ -968,12 +1158,12 @@ function expectedPosting(type, snap) {
 }
 
 async function approvalChecks(opts, L, tag) {
-  const { ale, sinv, pinv, pay, children, approvals } = L;
+  const { ale, sinv, pinv, pay, je, children, approvals } = L;
   if (!approvals) {
     check('8', tag('AgentApproval table exists'), false, 'missing');
     return;
   }
-  const docs = { SalesInvoice: sinv, PurchaseInvoice: pinv, Payment: pay };
+  const docs = { SalesInvoice: sinv, PurchaseInvoice: pinv, Payment: pay, JournalEntry: je };
   const byDoc = new Map();
   for (const a of approvals) {
     const k = `${a.referenceType}/${a.referenceName}`;

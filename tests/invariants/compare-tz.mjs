@@ -45,6 +45,7 @@ const IGNORE = new Set([
   'consumedAt',
   'requestedAt',
   'signature',
+  'reconciledAt',
   ...(opt('ignore') ? opt('ignore').split(',') : []),
 ]);
 const TABLES = [
@@ -59,6 +60,10 @@ const TABLES = [
   ['Party', 'name'],
   ['Item', 'name'],
   ['AgentApproval', 'name'],
+  ['JournalEntry', 'name'],
+  ['JournalEntryAccount', 'parent, idx'],
+  ['BankStatement', 'name'],
+  ['BankStatementLine', 'name'],
 ];
 
 function dump(path) {
