@@ -216,6 +216,11 @@ async function validateContent(
   }
 }
 
+function roundLine(doc: Doc, amount: Money): Money {
+  const round = (doc as Doc & { roundToMinorUnit?: (m: Money) => Money }).roundToMinorUnit;
+  return typeof round === 'function' ? round.call(doc, amount) : amount;
+}
+
 function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
   const problems: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
@@ -230,7 +235,10 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
     if (row.item !== line.item) problems.push(`items[${i}].item is ${String(row.item)}`);
     if (row.quantity !== line.quantity) problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
     if (!(row.rate as Money)?.eq(rate)) problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
-    if (!(row.amount as Money)?.eq(rate.mul(line.quantity))) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}`);
+    // WP1.1: line amounts are rate × quantity rounded to the minor unit by
+    // the model itself (Invoice.roundToMinorUnit); compare with the same rule.
+    const expected = roundLine(doc, rate.mul(line.quantity));
+    if (!(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
     if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
     const itemDiscount = row.itemDiscountAmount as Money | undefined;
     if ((itemDiscount && !itemDiscount.isZero()) || Number(row.itemDiscountPercent ?? 0) !== 0) {

@@ -152,10 +152,12 @@ Idempotency keys come from the month and seed, so re-running the same command re
 
 ## Known core behaviours surfaced to agents
 
-- Tax is computed per line at full precision and not rounded to cents, so
-  grand totals and outstanding amounts can carry sub-cent values.
-- Ledger entries are dated with the server-local calendar date of the
-  document datetime; tools store dates at local noon so all three agree.
+- Invoices in the company currency round each line amount, each tax row and
+  each discount to the currency's minor unit, half away from zero (WP1.1;
+  ISO 4217 exponent: USD/INR 2, JPY 0, KWD 3). `get_company_context` reports
+  it as `currencyDecimals`. Foreign-currency invoices are not rounded.
+- A `YYYY-MM-DD` date is a calendar date: the document, its ledger entries and
+  the reports use that day whatever the server's timezone (WP1.3).
 - If an item has a default tax template, the core applies a template to
   every line of that item; `tax: null` is refused for such items.
 - Partial payments require `enablePartialPayment` (off by default).

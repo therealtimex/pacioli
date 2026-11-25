@@ -10,6 +10,7 @@ import {
   companyCurrency,
   docStatus,
 } from '../helpers';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -121,17 +122,16 @@ export const getCompanyContext: ReadTool = {
     });
 
     const currency = companyCurrency(fyo);
-    const currencyRow = (await fyo.db.exists('Currency', currency))
-      ? ((await fyo.db.get('Currency', currency)) as Record<string, unknown>)
-      : null;
-    const fractionUnits = Number(currencyRow?.fractionUnits ?? 100) || 100;
+    // The minor unit invoices are rounded to (WP1.1): ISO 4217 exponent, with
+    // countryInfo fraction units as the fallback. Null: no rounding applies.
+    const minorUnit = getCurrencyMinorUnit(currency);
 
     return {
       companyName: acc.companyName ?? null,
       country: acc.country ?? null,
       currency,
-      currencyFractionUnits: fractionUnits,
-      currencyDecimals: Math.round(Math.log10(fractionUnits)),
+      currencyFractionUnits: minorUnit?.fractionUnits ?? null,
+      currencyDecimals: minorUnit?.decimals ?? null,
       fiscalYearStart: dateToISO(acc.fiscalYearStart),
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
       settings: {
