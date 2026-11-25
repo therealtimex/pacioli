@@ -107,7 +107,7 @@ An account can have a currency, for example a USD bank account `1122-01` (`creat
 - **The currency is fixed** once the account has ledger rows.
 - **Year-end revaluation.** `revalueForeignCurrencyAccounts(fyo, { date, rates: { USD: '25400' } })` builds a draft entry, for approval. It restates each balance at the closing rate against 4131, then moves the net of 4131 to 515 or 635.
 - **VND-only lines.** `fxAdjustment` marks a line with no foreign amount on a foreign account, such as a revaluation line.
-- **A revaluation draft is checked again at submit.** The draft records what it was built from (`revaluationBasis`: date, rates, accounts). At submit it is rebuilt from that. If the books have moved since it was drafted (another revaluation, a receipt or payment on the account), or its date or lines were edited, it is refused with `REVALUATION_STALE` and stays an editable draft. Nothing is adjusted silently; draft the revaluation again. The check runs before the approval gate, so the approval is not used up. The basis is in the approval hash. Ordinary entries have none, so their hashes are unchanged.
+- **A revaluation draft is checked again at submit.** The draft records what it was built from (`revaluationBasis`: date, rates, accounts). At submit it is rebuilt from that. If the books have moved since it was drafted (another revaluation, a receipt or payment on the account), or its date or lines were edited, it is refused with `REVALUATION_STALE` and stays an editable draft. Nothing is adjusted silently; draft the revaluation again. The check runs before the approval gate, so the approval is not used up. The basis is in the approval hash. Ordinary entries have none, so their hashes are unchanged. Once an entry is written, its basis cannot change: changing or clearing it on a draft, or adding one to an ordinary entry, is refused with `REVALUATION_BASIS_LOCKED`. Re-drafting makes a new entry.
 - **No backdating.** A foreign line dated before the account's latest live ledger row is refused with `FOREIGN_LINE_BACKDATED`, because it would change the book rate that later entries already used. Lines on the same day are allowed. Exchange-difference and `fxAdjustment` lines are not checked.
 
 ## Parties on journal entries
@@ -119,6 +119,10 @@ A payment can't reference a journal entry, so a balance from a journal entry (an
 - A party on any other account is refused with `JOURNAL_PARTY_NOT_ALLOWED`.
 - The party must exist (`PARTY_NOT_FOUND`). Its role must fit the account (`PARTY_ROLE_MISMATCH`): Customer or Both on a receivable, Supplier or Both on a payable.
 - Journal entries without a party are unchanged.
+
+## Known issue: write-off on a receipt (upstream, not changed)
+
+A Payment's `writeoff` on a **Receive** is posted by upstream as a debit to the party account (`Payment.applyWriteOffPosting`), not a credit. After a receipt fully allocated to an invoice with a write-off, the invoice's outstanding is 0, but 131 still shows a debit for the party (core-verify s04r2 r2 reproduced it at the write-off amount). So outstanding and the ledger disagree. This is expected to fail until the posting is fixed. It was left as is in Spike 04 (lead's decision), because no agent tool takes `writeoff`. Don't use write-offs on a Vietnam company until it's fixed.
 
 ## Audit records
 
