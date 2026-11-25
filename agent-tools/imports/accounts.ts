@@ -122,3 +122,38 @@ export function resolveAccountCode(
   }
   return { ok: true, account: found[0] };
 }
+
+/**
+ * The postable account an agent named, by account name or by code (`3341`,
+ * `1121-01`, or a name such as `1121-01 Tiền gửi VCB`): the name is tried
+ * first, then the code. A group account is refused either way.
+ */
+export async function resolveAccountRef(
+  fyo: Fyo,
+  value: string,
+  index?: AccountIndex
+): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+  const v = value.trim();
+  const [row] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'isGroup'],
+    filters: { name: v },
+  })) as { name: string; isGroup: unknown }[];
+  if (row) {
+    return row.isGroup
+      ? {
+          ok: false,
+          message: `account "${v}" is a group; post to one of its sub-accounts`,
+        }
+      : { ok: true, name: row.name };
+  }
+  const code = codeOfAccountName(v) ?? v;
+  const res = resolveAccountCode(index ?? (await loadAccountIndex(fyo)), code);
+  if (res.ok) return { ok: true, name: res.account.name };
+  return {
+    ok: false,
+    message:
+      res.reason === 'invalid'
+        ? `account "${v}" does not exist (give its name or its code)`
+        : res.message,
+  };
+}

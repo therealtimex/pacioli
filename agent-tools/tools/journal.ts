@@ -22,12 +22,7 @@ import {
   loadRaw,
   serializeJournalEntry,
 } from '../helpers';
-import {
-  AccountIndex,
-  codeOfAccountName,
-  loadAccountIndex,
-  resolveAccountCode,
-} from '../imports/accounts';
+import { loadAccountIndex, resolveAccountRef } from '../imports/accounts';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { companyDecimals, createDraftJournalEntry } from './imports';
@@ -81,24 +76,6 @@ const input = s.object({
 
 type Input = InferShape<typeof input.shape>;
 
-async function resolveAccount(
-  fyo: Fyo,
-  index: AccountIndex,
-  value: string
-): Promise<{ name: string } | { message: string }> {
-  const v = value.trim();
-  const byName = await loadRaw(fyo, 'Account', v);
-  if (byName) {
-    if (byName.isGroup)
-      return {
-        message: `account "${v}" is a group; post to one of its sub-accounts`,
-      };
-    return { name: v };
-  }
-  const res = resolveAccountCode(index, codeOfAccountName(v) ?? v);
-  return res.ok ? { name: res.account.name } : { message: res.message };
-}
-
 export const createDraftJournalEntryTool: WriteTool = {
   name: 'create_draft_journal_entry',
   kind: 'write',
@@ -147,8 +124,8 @@ export const createDraftJournalEntryTool: WriteTool = {
           message: `has more than the company currency's ${decimals} decimals; round it first`,
         });
       }
-      const account = await resolveAccount(fyo, index, line.account);
-      if ('message' in account) {
+      const account = await resolveAccountRef(fyo, line.account, index);
+      if (!account.ok) {
         issues.push({ field: `${path}.account`, message: account.message });
         continue;
       }

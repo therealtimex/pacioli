@@ -254,4 +254,47 @@ test('import_bank_statement: mapping or layout', async (t) => {
   t.ok(/give a mapping, or a layout/.test(neither.message), neither.message);
 });
 
+test('import_bank_statement: the account by TT133 code, checked in dryRun too', async (t) => {
+  const dry = await run({
+    account: '1121-02',
+    content: VND,
+    layout: 'vcb',
+    dryRun: true,
+  });
+  t.deepEqual(
+    [dry.account, dry.linesInFile],
+    [accountName('1121-02'), 3],
+    'dryRun by code'
+  );
+  const usd = await run({
+    account: '1122-07',
+    content: USD,
+    layout: 'vcb',
+    dryRun: true,
+  });
+  t.equal(usd.account, accounts.usd, 'a USD sub-account by code');
+  const again = await run({ account: '1121-02', content: VND, layout: 'vcb' });
+  t.deepEqual(
+    [again.account, again.created, again.duplicates],
+    [accountName('1121-02'), 0, 3],
+    'the import by code finds the lines imported by name'
+  );
+
+  for (const [account, bankCode, label] of [
+    ['1121-99', 'BANK_ACCOUNT_NOT_FOUND', 'unknown code'],
+    ['Ngân hàng không có', 'BANK_ACCOUNT_NOT_FOUND', 'unknown name'],
+    ['1121', 'BANK_ACCOUNT_INVALID', 'group'],
+    ['5113', 'BANK_ACCOUNT_INVALID', 'not a bank or cash account'],
+  ]) {
+    for (const dryRun of [true, false]) {
+      const e = await refusal({ account, content: VND, layout: 'vcb', dryRun });
+      t.deepEqual(
+        [e.code, e.details?.field, e.details?.bankCode],
+        ['VALIDATION_ERROR', 'account', bankCode],
+        `${label}${dryRun ? ', dryRun' : ''}: ${e.message}`
+      );
+    }
+  }
+});
+
 closeTestFyo(fyo, __filename);
