@@ -2,7 +2,6 @@ import { Fyo, t } from 'fyo';
 import { DateTime } from 'luxon';
 import { isPesa } from 'fyo/utils';
 import { ModelNameEnum } from 'models/types';
-import { Money } from 'pesa';
 import { LedgerReport } from 'reports/LedgerReport';
 import {
   ColumnField,
@@ -127,7 +126,7 @@ export class GeneralLedger extends LedgerReport {
 
       let value = entry[fieldname as keyof LedgerEntry];
       // Amounts are exact (pesa); rawValue is a number only for the UI/export.
-      const rawValue = isPesa(value) ? (value as Money).float : value;
+      const rawValue = isPesa(value) ? value.float : value;
       if (value === null || value === undefined) {
         value = '';
       }

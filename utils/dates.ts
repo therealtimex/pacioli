@@ -94,7 +94,7 @@ export function toCalendarDate(
  * entry date): UTC midnight of that day, `YYYY-MM-DDT00:00:00.000Z`.
  */
 export function calendarDateToLedgerDate(calendarDate: string): string {
-  if (!isCalendarDateString(calendarDate)) {
+  if (!CALENDAR_DATE.test(calendarDate)) {
     throw new RangeError(`not a calendar date (YYYY-MM-DD): ${calendarDate}`);
   }
 
