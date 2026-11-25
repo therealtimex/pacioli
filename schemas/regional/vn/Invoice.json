@@ -1,0 +1,24 @@
+{
+  "name": "Invoice",
+  "fields": [
+    {
+      "fieldname": "invoiceSeries",
+      "label": "Invoice Series (Ký hiệu)",
+      "fieldtype": "Data",
+      "placeholder": "1C26TAA",
+      "section": "References"
+    },
+    {
+      "fieldname": "invoiceNumber",
+      "label": "Invoice Number (Số hóa đơn)",
+      "fieldtype": "Data",
+      "section": "References"
+    },
+    {
+      "fieldname": "invoiceDate",
+      "label": "Invoice Date (Ngày hóa đơn)",
+      "fieldtype": "Date",
+      "section": "References"
+    }
+  ]
+}

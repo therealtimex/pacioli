@@ -1,4 +1,5 @@
-import { Fyo } from 'fyo';
+import { Fyo, t } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 import { Doc } from 'fyo/model/doc';
 import {
   DefaultMap,
@@ -53,6 +54,30 @@ export class Account extends Doc {
     lft: () => 0,
     rgt: () => 0,
   };
+
+  async validate() {
+    await super.validate();
+    await this.validateAccountNumber();
+  }
+
+  /** Pacioli (Spike 04): an account number (code) is unique when set. */
+  async validateAccountNumber() {
+    const accountNumber = ((this.accountNumber as string) ?? '').trim();
+    if (!accountNumber) {
+      return;
+    }
+
+    const rows = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountNumber },
+    })) as { name: string }[];
+    const other = rows.find((r) => r.name !== this.name);
+    if (other) {
+      throw new ValidationError(
+        t`Account number ${accountNumber} is already used by ${other.name}.`
+      );
+    }
+  }
 
   async beforeSync() {
     if (this.accountType || !this.parentAccount) {

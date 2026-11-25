@@ -1,0 +1,496 @@
+{
+  "countryCode": "vn",
+  "name": "Vietnam - Hệ thống tài khoản TT133",
+  "accountNameFormat": "number-first",
+  "createBankAccount": false,
+  "customary": [
+    "1561",
+    "1562",
+    "1567",
+    "3341",
+    "3348",
+    "4131",
+    "4132"
+  ],
+  "tree": {
+    "Tài sản": {
+      "rootType": "Asset",
+      "Tiền mặt": {
+        "accountNumber": "111",
+        "accountType": "Cash",
+        "Tiền Việt Nam": {
+          "accountNumber": "1111",
+          "accountType": "Cash"
+        },
+        "Ngoại tệ": {
+          "accountNumber": "1112",
+          "accountType": "Cash"
+        },
+        "Vàng tiền tệ": {
+          "accountNumber": "1113",
+          "accountType": "Cash"
+        }
+      },
+      "Tiền gửi Ngân hàng": {
+        "accountNumber": "112",
+        "accountType": "Bank",
+        "Tiền Việt Nam": {
+          "accountNumber": "1121",
+          "accountType": "Bank"
+        },
+        "Ngoại tệ": {
+          "accountNumber": "1122",
+          "accountType": "Bank"
+        },
+        "Vàng tiền tệ": {
+          "accountNumber": "1123",
+          "accountType": "Bank"
+        }
+      },
+      "Chứng khoán kinh doanh": {
+        "accountNumber": "121"
+      },
+      "Đầu tư nắm giữ đến ngày đáo hạn": {
+        "accountNumber": "128",
+        "Tiền gửi có kỳ hạn": {
+          "accountNumber": "1281"
+        },
+        "Các khoản đầu tư khác nắm giữ đến ngày đáo hạn": {
+          "accountNumber": "1288"
+        }
+      },
+      "Phải thu của khách hàng": {
+        "accountNumber": "131",
+        "accountType": "Receivable"
+      },
+      "Thuế GTGT được khấu trừ": {
+        "accountNumber": "133",
+        "accountType": "Tax",
+        "Thuế GTGT được khấu trừ của hàng hóa, dịch vụ": {
+          "accountNumber": "1331",
+          "accountType": "Tax"
+        },
+        "Thuế GTGT được khấu trừ của TSCĐ": {
+          "accountNumber": "1332",
+          "accountType": "Tax"
+        }
+      },
+      "Phải thu nội bộ": {
+        "accountNumber": "136",
+        "Vốn kinh doanh ở đơn vị trực thuộc": {
+          "accountNumber": "1361"
+        },
+        "Phải thu nội bộ khác": {
+          "accountNumber": "1368"
+        }
+      },
+      "Phải thu khác": {
+        "accountNumber": "138",
+        "Tài sản thiếu chờ xử lý": {
+          "accountNumber": "1381"
+        },
+        "Cầm cố, thế chấp, ký quỹ, ký cược": {
+          "accountNumber": "1386"
+        },
+        "Phải thu khác": {
+          "accountNumber": "1388"
+        }
+      },
+      "Tạm ứng": {
+        "accountNumber": "141"
+      },
+      "Hàng mua đang đi đường": {
+        "accountNumber": "151"
+      },
+      "Nguyên liệu, vật liệu": {
+        "accountNumber": "152"
+      },
+      "Công cụ, dụng cụ": {
+        "accountNumber": "153"
+      },
+      "Chi phí sản xuất, kinh doanh dở dang": {
+        "accountNumber": "154"
+      },
+      "Thành phẩm": {
+        "accountNumber": "155"
+      },
+      "Hàng hóa": {
+        "accountNumber": "156",
+        "accountType": "Stock",
+        "Giá mua hàng hóa": {
+          "accountNumber": "1561",
+          "accountType": "Stock"
+        },
+        "Chi phí thu mua hàng hóa": {
+          "accountNumber": "1562",
+          "accountType": "Stock"
+        },
+        "Hàng hóa bất động sản": {
+          "accountNumber": "1567",
+          "accountType": "Stock"
+        }
+      },
+      "Hàng gửi đi bán": {
+        "accountNumber": "157"
+      },
+      "Tài sản cố định": {
+        "accountNumber": "211",
+        "accountType": "Fixed Asset",
+        "TSCĐ hữu hình": {
+          "accountNumber": "2111",
+          "accountType": "Fixed Asset"
+        },
+        "TSCĐ thuê tài chính": {
+          "accountNumber": "2112",
+          "accountType": "Fixed Asset"
+        },
+        "TSCĐ vô hình": {
+          "accountNumber": "2113",
+          "accountType": "Fixed Asset"
+        }
+      },
+      "Hao mòn tài sản cố định": {
+        "accountNumber": "214",
+        "accountType": "Accumulated Depreciation",
+        "Hao mòn TSCĐ hữu hình": {
+          "accountNumber": "2141",
+          "accountType": "Accumulated Depreciation"
+        },
+        "Hao mòn TSCĐ thuê tài chính": {
+          "accountNumber": "2142",
+          "accountType": "Accumulated Depreciation"
+        },
+        "Hao mòn TSCĐ vô hình": {
+          "accountNumber": "2143",
+          "accountType": "Accumulated Depreciation"
+        },
+        "Hao mòn bất động sản đầu tư": {
+          "accountNumber": "2147",
+          "accountType": "Accumulated Depreciation"
+        }
+      },
+      "Bất động sản đầu tư": {
+        "accountNumber": "217"
+      },
+      "Đầu tư góp vốn vào đơn vị khác": {
+        "accountNumber": "228",
+        "Đầu tư vào công ty liên doanh, liên kết": {
+          "accountNumber": "2281"
+        },
+        "Đầu tư khác": {
+          "accountNumber": "2288"
+        }
+      },
+      "Dự phòng tổn thất tài sản": {
+        "accountNumber": "229",
+        "Dự phòng giảm giá chứng khoán kinh doanh": {
+          "accountNumber": "2291"
+        },
+        "Dự phòng tổn thất đầu tư vào đơn vị khác": {
+          "accountNumber": "2292"
+        },
+        "Dự phòng phải thu khó đòi": {
+          "accountNumber": "2293"
+        },
+        "Dự phòng giảm giá hàng tồn kho": {
+          "accountNumber": "2294"
+        }
+      },
+      "Xây dựng cơ bản dở dang": {
+        "accountNumber": "241",
+        "Mua sắm TSCĐ": {
+          "accountNumber": "2411"
+        },
+        "Xây dựng cơ bản": {
+          "accountNumber": "2412"
+        },
+        "Sửa chữa lớn TSCĐ": {
+          "accountNumber": "2413"
+        }
+      },
+      "Chi phí trả trước": {
+        "accountNumber": "242"
+      }
+    },
+    "Nợ phải trả": {
+      "rootType": "Liability",
+      "Phải trả cho người bán": {
+        "accountNumber": "331",
+        "accountType": "Payable"
+      },
+      "Thuế và các khoản phải nộp Nhà nước": {
+        "accountNumber": "333",
+        "accountType": "Tax",
+        "Thuế giá trị gia tăng phải nộp": {
+          "accountNumber": "3331",
+          "accountType": "Tax",
+          "Thuế GTGT đầu ra": {
+            "accountNumber": "33311",
+            "accountType": "Tax"
+          },
+          "Thuế GTGT hàng nhập khẩu": {
+            "accountNumber": "33312",
+            "accountType": "Tax"
+          }
+        },
+        "Thuế tiêu thụ đặc biệt": {
+          "accountNumber": "3332",
+          "accountType": "Tax"
+        },
+        "Thuế xuất, nhập khẩu": {
+          "accountNumber": "3333",
+          "accountType": "Tax"
+        },
+        "Thuế thu nhập doanh nghiệp": {
+          "accountNumber": "3334",
+          "accountType": "Tax"
+        },
+        "Thuế thu nhập cá nhân": {
+          "accountNumber": "3335",
+          "accountType": "Tax"
+        },
+        "Thuế tài nguyên": {
+          "accountNumber": "3336",
+          "accountType": "Tax"
+        },
+        "Thuế nhà đất, tiền thuê đất": {
+          "accountNumber": "3337",
+          "accountType": "Tax"
+        },
+        "Thuế bảo vệ môi trường và các loại thuế khác": {
+          "accountNumber": "3338",
+          "accountType": "Tax",
+          "Thuế bảo vệ môi trường": {
+            "accountNumber": "33381",
+            "accountType": "Tax"
+          },
+          "Các loại thuế khác": {
+            "accountNumber": "33382",
+            "accountType": "Tax"
+          }
+        },
+        "Phí, lệ phí và các khoản phải nộp khác": {
+          "accountNumber": "3339",
+          "accountType": "Tax"
+        }
+      },
+      "Phải trả người lao động": {
+        "accountNumber": "334",
+        "Phải trả công nhân viên": {
+          "accountNumber": "3341"
+        },
+        "Phải trả người lao động khác": {
+          "accountNumber": "3348"
+        }
+      },
+      "Chi phí phải trả": {
+        "accountNumber": "335"
+      },
+      "Phải trả nội bộ": {
+        "accountNumber": "336",
+        "Phải trả nội bộ về vốn kinh doanh": {
+          "accountNumber": "3361"
+        },
+        "Phải trả nội bộ khác": {
+          "accountNumber": "3368"
+        }
+      },
+      "Phải trả, phải nộp khác": {
+        "accountNumber": "338",
+        "Tài sản thừa chờ giải quyết": {
+          "accountNumber": "3381"
+        },
+        "Kinh phí công đoàn": {
+          "accountNumber": "3382"
+        },
+        "Bảo hiểm xã hội": {
+          "accountNumber": "3383"
+        },
+        "Bảo hiểm y tế": {
+          "accountNumber": "3384"
+        },
+        "Bảo hiểm thất nghiệp": {
+          "accountNumber": "3385"
+        },
+        "Nhận ký quỹ, ký cược": {
+          "accountNumber": "3386"
+        },
+        "Doanh thu chưa thực hiện": {
+          "accountNumber": "3387"
+        },
+        "Phải trả, phải nộp khác": {
+          "accountNumber": "3388"
+        }
+      },
+      "Vay và nợ thuê tài chính": {
+        "accountNumber": "341",
+        "Các khoản đi vay": {
+          "accountNumber": "3411"
+        },
+        "Nợ thuê tài chính": {
+          "accountNumber": "3412"
+        }
+      },
+      "Dự phòng phải trả": {
+        "accountNumber": "352",
+        "Dự phòng bảo hành sản phẩm hàng hóa": {
+          "accountNumber": "3521"
+        },
+        "Dự phòng bảo hành công trình xây dựng": {
+          "accountNumber": "3522"
+        },
+        "Dự phòng phải trả khác": {
+          "accountNumber": "3524"
+        }
+      },
+      "Quỹ khen thưởng phúc lợi": {
+        "accountNumber": "353",
+        "Quỹ khen thưởng": {
+          "accountNumber": "3531"
+        },
+        "Quỹ phúc lợi": {
+          "accountNumber": "3532"
+        },
+        "Quỹ phúc lợi đã hình thành TSCĐ": {
+          "accountNumber": "3533"
+        },
+        "Quỹ thưởng ban quản lý điều hành công ty": {
+          "accountNumber": "3534"
+        }
+      },
+      "Quỹ phát triển khoa học và công nghệ": {
+        "accountNumber": "356",
+        "Quỹ phát triển khoa học và công nghệ": {
+          "accountNumber": "3561"
+        },
+        "Quỹ phát triển khoa học và công nghệ đã hình thành TSCĐ": {
+          "accountNumber": "3562"
+        }
+      }
+    },
+    "Vốn chủ sở hữu": {
+      "rootType": "Equity",
+      "Vốn đầu tư của chủ sở hữu": {
+        "accountNumber": "411",
+        "accountType": "Equity",
+        "Vốn góp của chủ sở hữu": {
+          "accountNumber": "4111",
+          "accountType": "Equity"
+        },
+        "Thặng dư vốn cổ phần": {
+          "accountNumber": "4112",
+          "accountType": "Equity"
+        },
+        "Vốn khác": {
+          "accountNumber": "4118",
+          "accountType": "Equity"
+        }
+      },
+      "Chênh lệch tỷ giá hối đoái": {
+        "accountNumber": "413",
+        "accountType": "Equity",
+        "Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ": {
+          "accountNumber": "4131",
+          "accountType": "Equity"
+        },
+        "Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động": {
+          "accountNumber": "4132",
+          "accountType": "Equity"
+        }
+      },
+      "Các quỹ thuộc vốn chủ sở hữu": {
+        "accountNumber": "418",
+        "accountType": "Equity"
+      },
+      "Cổ phiếu quỹ": {
+        "accountNumber": "419",
+        "accountType": "Equity"
+      },
+      "Lợi nhuận sau thuế chưa phân phối": {
+        "accountNumber": "421",
+        "accountType": "Equity",
+        "Lợi nhuận sau thuế chưa phân phối năm trước": {
+          "accountNumber": "4211",
+          "accountType": "Equity"
+        },
+        "Lợi nhuận sau thuế chưa phân phối năm nay": {
+          "accountNumber": "4212",
+          "accountType": "Equity"
+        }
+      },
+      "Xác định kết quả kinh doanh": {
+        "accountNumber": "911"
+      }
+    },
+    "Doanh thu và thu nhập": {
+      "rootType": "Income",
+      "Doanh thu bán hàng và cung cấp dịch vụ": {
+        "accountNumber": "511",
+        "accountType": "Income Account",
+        "Doanh thu bán hàng hóa": {
+          "accountNumber": "5111",
+          "accountType": "Income Account"
+        },
+        "Doanh thu bán các thành phẩm": {
+          "accountNumber": "5112",
+          "accountType": "Income Account"
+        },
+        "Doanh thu cung cấp dịch vụ": {
+          "accountNumber": "5113",
+          "accountType": "Income Account"
+        },
+        "Doanh thu khác": {
+          "accountNumber": "5118",
+          "accountType": "Income Account"
+        }
+      },
+      "Doanh thu hoạt động tài chính": {
+        "accountNumber": "515",
+        "accountType": "Income Account"
+      },
+      "Thu nhập khác": {
+        "accountNumber": "711",
+        "accountType": "Income Account"
+      }
+    },
+    "Chi phí": {
+      "rootType": "Expense",
+      "Mua hàng": {
+        "accountNumber": "611",
+        "accountType": "Expense Account"
+      },
+      "Giá thành sản xuất": {
+        "accountNumber": "631",
+        "accountType": "Expense Account"
+      },
+      "Giá vốn hàng bán": {
+        "accountNumber": "632",
+        "accountType": "Cost of Goods Sold"
+      },
+      "Chi phí tài chính": {
+        "accountNumber": "635",
+        "accountType": "Expense Account"
+      },
+      "Chi phí quản lý kinh doanh": {
+        "accountNumber": "642",
+        "accountType": "Expense Account",
+        "Chi phí bán hàng": {
+          "accountNumber": "6421",
+          "accountType": "Expense Account"
+        },
+        "Chi phí quản lý doanh nghiệp": {
+          "accountNumber": "6422",
+          "accountType": "Expense Account"
+        }
+      },
+      "Chi phí khác": {
+        "accountNumber": "811",
+        "accountType": "Expense Account"
+      },
+      "Chi phí thuế thu nhập doanh nghiệp": {
+        "accountNumber": "821",
+        "accountType": "Expense Account"
+      }
+    }
+  }
+}
