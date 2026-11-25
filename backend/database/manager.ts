@@ -22,6 +22,8 @@ import { BespokeFunction, Patch, RawCustomField } from './types';
 export class DatabaseManager extends DatabaseDemuxBase {
   db?: DatabaseCore;
   rawCustomFields: RawCustomField[] = [];
+  /** Pacioli (Spike 04 r2): the country code the open file was connected with. */
+  countryCode?: string;
   /**
    * Pacioli (Spike 03 / WP1.2): the backup taken by this open before the
    * patches ran, if any. Patches that rewrite data refuse to run without it.
@@ -58,7 +60,18 @@ export class DatabaseManager extends DatabaseDemuxBase {
   async _connect(dbPath: string, countryCode?: string) {
     this.backupPath = undefined;
     this.openedAt = new Date().toISOString();
-    countryCode ??= await DatabaseCore.getCountryCode(dbPath);
+    // Pacioli (Spike 04 r2, lead item 7): a reconnect during the first
+    // session (updateSchemas' replaceDatabaseCore) keeps the country the file
+    // was opened with; SystemSettings has no countryCode yet, and reading it
+    // would give 'in'.
+    const kept =
+      this.countryCode && this.db?.dbPath === dbPath
+        ? this.countryCode
+        : undefined;
+    const code: string =
+      countryCode ?? kept ?? (await DatabaseCore.getCountryCode(dbPath));
+    countryCode = code;
+    this.countryCode = code;
     this.db = new DatabaseCore(dbPath);
     await this.db.connect();
     await this.setRawCustomFields();
