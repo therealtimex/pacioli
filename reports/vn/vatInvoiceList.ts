@@ -1,0 +1,394 @@
+/**
+ * Pacioli (Spike 04 / WP1.4): Bảng kê hóa đơn bán ra / mua vào, the VAT
+ * lists of sales and purchase invoices for a period.
+ *
+ * One row per submitted, uncancelled invoice dated in the period and per VAT
+ * category on it (`10`, `8`, `5`, `0`, `KCT`, `KKKNT`; items without a VAT
+ * template are category `none`). Credit and debit notes (returns) count
+ * negative.
+ *
+ * The figures come from the ledger. For each invoice, `vat` is its movement
+ * on the VAT accounts of the side (sales: credit − debit on the `-OUT`
+ * templates' account, 33311; purchases: debit − credit on the `-IN` one,
+ * 1331) and `net` is its movement on the party account less `vat`. So the
+ * totals equal the ledger exactly.
+ *
+ * Upstream's tax summary has one row per tax account, so an invoice with 10%
+ * and 8% items posts one 33311 amount. That amount is split by category
+ * from the items (base and tax per category, rounded), and any rounding
+ * difference left goes to the category with the largest amount, so the
+ * categories still add up to the ledger. An invoice-level discount (the net
+ * left beyond rounding) is first spread over the categories by base.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { calendarDateString } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import {
+  INPUT_VAT_ACCOUNT,
+  OUTPUT_VAT_ACCOUNT,
+  parseVatTemplateName,
+  VAT_CATEGORIES,
+} from 'src/regional/vn/vn';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { isCalendarDateString } from 'utils/dates';
+
+export type VatListKind = 'sales' | 'purchase';
+
+export interface VatListInput {
+  fromDate: string;
+  toDate: string;
+  kind: VatListKind;
+}
+
+export interface VatListRow {
+  invoice: string;
+  /** Posting date, `YYYY-MM-DD`. */
+  date: string;
+  invoiceSeries: string | null;
+  invoiceNumber: string | null;
+  /** The date on the invoice (the supplier's, for a purchase). */
+  invoiceDate: string | null;
+  party: string;
+  taxId: string | null;
+  isReturn: boolean;
+  /** VAT category: 10, 8, 5, 0, KCT, KKKNT, or none. */
+  rate: string;
+  net: string;
+  vat: string;
+}
+
+export interface VatListTotal {
+  rate: string;
+  invoices: number;
+  net: string;
+  vat: string;
+}
+
+export interface VatListResult {
+  kind: VatListKind;
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  /** The VAT account(s) the `vat` column is read from. */
+  vatAccounts: string[];
+  rows: VatListRow[];
+  /** Per category, in the order 10, 8, 5, 0, KCT, KKKNT, none. */
+  byRate: VatListTotal[];
+  total: { invoices: number; net: string; vat: string };
+}
+
+const CATEGORY_ORDER = [...VAT_CATEGORIES, 'none'] as string[];
+
+interface InvoiceRecord {
+  name: string;
+  date: string;
+  party: string;
+  account: string;
+  returnAgainst?: string | null;
+  exchangeRate?: number | null;
+  invoiceSeries?: string | null;
+  invoiceNumber?: string | null;
+  invoiceDate?: string | null;
+}
+
+interface Part {
+  rate: string;
+  base: Money;
+  tax: Money;
+}
+
+export async function getVatInvoiceList(
+  fyo: Fyo,
+  input: VatListInput
+): Promise<VatListResult> {
+  const { fromDate, toDate, kind } = input;
+  if (!isCalendarDateString(fromDate) || !isCalendarDateString(toDate)) {
+    throw new ValidationError(
+      `fromDate and toDate must be YYYY-MM-DD (got ${String(
+        fromDate
+      )}, ${String(toDate)}).`
+    );
+  }
+
+  if (kind !== 'sales' && kind !== 'purchase') {
+    throw new ValidationError(`kind must be sales or purchase.`);
+  }
+
+  const sales = kind === 'sales';
+  const schemaName = sales
+    ? ModelNameEnum.SalesInvoice
+    : ModelNameEnum.PurchaseInvoice;
+  const side = sales ? 'OUT' : 'IN';
+  const currency = (fyo.singles.SystemSettings?.currency as string) || '';
+  const decimals = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  const round = (m: Money) => roundHalfAwayFromZero(m, decimals);
+  const out = (m: Money) => m.round(decimals);
+  const zero = () => fyo.pesa(0);
+
+  // The VAT accounts of this side: those of its VAT templates, else the
+  // TT133 default (33311 or 1331).
+  const templates = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Tax, { fields: ['name'] })) as {
+      name: string;
+    }[]
+  ).filter((t) => parseVatTemplateName(t.name)?.side === side);
+  const details = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+    fields: ['parent', 'account'],
+  })) as { parent: string; account: string }[];
+  const vatAccounts = new Set(
+    details
+      .filter((d) => templates.some((t) => t.name === d.parent))
+      .map((d) => d.account)
+  );
+  if (!vatAccounts.size) {
+    const fallback = await getAccountByCode(
+      fyo,
+      sales ? OUTPUT_VAT_ACCOUNT : INPUT_VAT_ACCOUNT
+    );
+    if (fallback) {
+      vatAccounts.add(fallback.name);
+    }
+  }
+
+  const hasVnFields = fyo.schemaMap[schemaName]?.fields.some(
+    (f) => f.fieldname === 'invoiceSeries'
+  );
+  const invoices = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: [
+        'name',
+        'date',
+        'party',
+        'account',
+        'returnAgainst',
+        'exchangeRate',
+        ...(hasVnFields
+          ? ['invoiceSeries', 'invoiceNumber', 'invoiceDate']
+          : []),
+      ],
+      filters: { submitted: true, cancelled: false },
+    })) as unknown as InvoiceRecord[]
+  )
+    .map((r) => ({ ...r, day: calendarDateString(r.date) ?? '' }))
+    .filter((r) => r.day >= fromDate && r.day <= toDate)
+    .sort((a, b) =>
+      a.day === b.day ? (a.name < b.name ? -1 : 1) : a.day < b.day ? -1 : 1
+    );
+
+  const taxIds = new Map<string, string | null>();
+  const result: VatListRow[] = [];
+  const totals = new Map<
+    string,
+    { invoices: number; net: Money; vat: Money }
+  >();
+
+  for (const record of invoices) {
+    // From the ledger: the party account and the VAT accounts.
+    const ledger = (await fyo.db.getAllRaw(
+      ModelNameEnum.AccountingLedgerEntry,
+      {
+        fields: ['account', 'debit', 'credit'],
+        filters: {
+          referenceType: schemaName,
+          referenceName: record.name,
+          reverted: false,
+        },
+      }
+    )) as { account: string; debit: string; credit: string }[];
+    let gross = zero();
+    let vat = zero();
+    for (const row of ledger) {
+      // Sales: Dr party, Cr VAT. Purchases: Cr party, Dr VAT.
+      const dr = fyo.pesa(row.debit ?? 0).sub(row.credit ?? 0);
+      if (row.account === record.account) {
+        gross = gross.add(sales ? dr : dr.neg());
+      }
+
+      if (vatAccounts.has(row.account)) {
+        vat = vat.add(sales ? dr.neg() : dr);
+      }
+    }
+
+    const net = gross.sub(vat);
+    const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+    const parts = await categoryParts(fyo, invoice, record);
+    const split = allocate(parts, net, vat, round);
+
+    if (!taxIds.has(record.party)) {
+      taxIds.set(
+        record.party,
+        ((await fyo.getValue(ModelNameEnum.Party, record.party, 'taxId')) as
+          | string
+          | null) || null
+      );
+    }
+
+    for (const part of split) {
+      result.push({
+        invoice: record.name,
+        date: record.day,
+        invoiceSeries: record.invoiceSeries || null,
+        invoiceNumber: record.invoiceNumber || null,
+        invoiceDate: calendarDateString(record.invoiceDate) ?? null,
+        party: record.party,
+        taxId: taxIds.get(record.party) ?? null,
+        isReturn: Boolean(record.returnAgainst),
+        rate: part.rate,
+        net: out(part.base),
+        vat: out(part.tax),
+      });
+      const t = totals.get(part.rate) ?? {
+        invoices: 0,
+        net: zero(),
+        vat: zero(),
+      };
+      t.invoices += 1;
+      t.net = t.net.add(part.base);
+      t.vat = t.vat.add(part.tax);
+      totals.set(part.rate, t);
+    }
+  }
+
+  const order = (rate: string) => {
+    const i = CATEGORY_ORDER.indexOf(rate);
+    return i === -1 ? CATEGORY_ORDER.length : i;
+  };
+  const byRate = [...totals.entries()]
+    .sort(([a], [b]) => order(a) - order(b) || (a < b ? -1 : 1))
+    .map(([rate, t]) => ({
+      rate,
+      invoices: t.invoices,
+      net: out(t.net),
+      vat: out(t.vat),
+    }));
+
+  return {
+    kind,
+    fromDate,
+    toDate,
+    currency,
+    vatAccounts: [...vatAccounts].sort(),
+    rows: result,
+    byRate,
+    total: {
+      invoices: invoices.length,
+      net: out(
+        [...totals.values()].reduce((a, t) => a.add(t.net), fyo.pesa(0))
+      ),
+      vat: out(
+        [...totals.values()].reduce((a, t) => a.add(t.vat), fyo.pesa(0))
+      ),
+    },
+  };
+}
+
+/**
+ * Base and tax per VAT category from the invoice's items, in the company
+ * currency, unrounded. Mirrors Invoice.getTaxItems (a return's amounts are
+ * negative; the item discount comes off the base unless it is after tax).
+ */
+async function categoryParts(
+  fyo: Fyo,
+  invoice: Invoice,
+  record: InvoiceRecord
+): Promise<Part[]> {
+  const rate = record.exchangeRate || 1;
+  const parts = new Map<string, Part>();
+  const taxItems = await invoice.getTaxItems();
+  let next = 0;
+  for (const item of (invoice.items ?? []) as Doc[]) {
+    const template = item.tax as string | undefined;
+    const category = template
+      ? parseVatTemplateName(template)?.category ?? template
+      : 'none';
+    let base = zeroOf(fyo);
+    let tax = zeroOf(fyo);
+    if (template) {
+      const count = (
+        ((await invoice.getTax(template)).details as Doc[] | undefined) ?? []
+      ).length;
+      for (let i = 0; i < count; i++) {
+        const taxItem = taxItems[next++];
+        if (i === 0) {
+          base = taxItem.fullAmount;
+        }
+
+        tax = tax.add(taxItem.taxAmount);
+      }
+    } else {
+      base = item.amount as Money;
+      if (invoice.isReturn && base.isPositive()) {
+        base = base.neg();
+      }
+    }
+
+    const part = parts.get(category) ?? {
+      rate: category,
+      base: zeroOf(fyo),
+      tax: zeroOf(fyo),
+    };
+    part.base = part.base.add(base.mul(rate));
+    part.tax = part.tax.add(tax.mul(rate));
+    parts.set(category, part);
+  }
+
+  return [...parts.values()];
+}
+
+function zeroOf(fyo: Fyo) {
+  return fyo.pesa(0);
+}
+
+/**
+ * Rounds each part and puts what is left of `net` and `vat` (the ledger's
+ * figures) on the part with the largest amount, so the parts add up to them.
+ */
+function allocate(
+  parts: Part[],
+  net: Money,
+  vat: Money,
+  round: (m: Money) => Money
+): Part[] {
+  if (!parts.length) {
+    return [{ rate: 'none', base: net, tax: vat }];
+  }
+
+  const rounded = parts.map((p) => ({
+    rate: p.rate,
+    base: round(p.base),
+    tax: round(p.tax),
+  }));
+  const largest = (key: 'base' | 'tax') =>
+    rounded.reduce((best, p) => (p[key].abs().gt(best[key].abs()) ? p : best));
+  // core-verify r1 §5.1: what is left of `net` beyond rounding (an
+  // invoice-level discount) is spread over the categories in proportion to
+  // their base; only the rounding residue goes to the largest.
+  const totalBase = rounded.reduce((a, p) => a.add(p.base), net.mul(0));
+  let netLeft = rounded.reduce((a, p) => a.sub(p.base), net);
+  if (!netLeft.isZero() && !totalBase.isZero() && rounded.length > 1) {
+    const share = netLeft;
+    for (const p of rounded) {
+      const part = round(share.mul(p.base).div(totalBase));
+      p.base = p.base.add(part);
+      netLeft = netLeft.sub(part);
+    }
+  }
+
+  const vatLeft = rounded.reduce((a, p) => a.sub(p.tax), vat);
+  if (!netLeft.isZero()) {
+    const p = largest('base');
+    p.base = p.base.add(netLeft);
+  }
+
+  if (!vatLeft.isZero()) {
+    const p = largest('tax');
+    p.tax = p.tax.add(vatLeft);
+  }
+
+  return rounded;
+}

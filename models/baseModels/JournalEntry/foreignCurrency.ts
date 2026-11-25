@@ -1,0 +1,626 @@
+/**
+ * Pacioli (Spike 04 / WP1.3): foreign-currency accounts on journal entries.
+ *
+ * An account may carry a currency (`Account.currency`, e.g. a USD bank
+ * account 1122-01). The ledger stays in the company currency (VND); each
+ * journal line and ledger row on such an account also records the foreign
+ * amount (`foreignDebit` / `foreignCredit`).
+ *
+ * Lines are written at the **transaction rate** (`exchangeRate`) and must
+ * balance in the company currency at that rate. Then:
+ *
+ * - a line that adds to the account's foreign balance posts
+ *   `round(foreign × rate)`;
+ * - a line that takes from it (opposite sign to the current foreign balance)
+ *   posts at the account's **book rate**, the moving average
+ *   `company-currency balance ÷ foreign balance` of its live ledger rows up to
+ *   the entry's date. Taking the whole foreign balance posts exactly the
+ *   company-currency balance (no residue);
+ * - the difference between the transaction-rate amounts and the posted
+ *   amounts is put on one generated line (`isExchangeDifference`): a gain to
+ *   `AccountingSettings.exchangeGainAccount` (515), a loss to
+ *   `exchangeLossAccount` (635).
+ *
+ * This runs in the entry's formulas, on the draft, so the approval hash covers
+ * the posted amounts and the generated line; if the book rate changes before
+ * submit, the hash changes and the gate refuses.
+ *
+ * `fxAdjustment` marks a company-currency-only line on a foreign account
+ * (revaluation, or an import whose source has no foreign amount): it posts
+ * its debit or credit as given, with no foreign amount.
+ *
+ * Year-end revaluation (`revalueForeignCurrencyAccounts`) restates each
+ * foreign balance at the closing rate through 4131 and transfers the net of
+ * 4131 to 515 / 635, as TT133 requires.
+ */
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+
+export class ForeignCurrencyError extends ValidationError {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'ForeignCurrencyError';
+  }
+}
+
+export function companyCurrency(fyo: Fyo): string {
+  return (fyo.singles.SystemSettings?.currency as string) || '';
+}
+
+export function currencyDecimals(currency: string): number {
+  return getCurrencyMinorUnit(currency)?.decimals ?? 2;
+}
+
+/** The account's currency if it differs from the company's, else null. */
+export async function foreignCurrencyOf(
+  fyo: Fyo,
+  account: string | undefined | null
+): Promise<string | null> {
+  if (!account) {
+    return null;
+  }
+
+  const currency = (await fyo.getValue(
+    ModelNameEnum.Account,
+    account,
+    'currency'
+  )) as string | null | undefined;
+  if (!currency || currency === companyCurrency(fyo)) {
+    return null;
+  }
+
+  return currency;
+}
+
+export interface ForeignBalance {
+  /** Signed: debit positive. */
+  foreign: Money;
+  /** Signed, company currency. */
+  base: Money;
+}
+
+function pesa(fyo: Fyo, value: unknown): Money {
+  if (value === null || value === undefined || value === '') {
+    return fyo.pesa(0);
+  }
+
+  return fyo.pesa(
+    typeof value === 'number' ? String(value) : (value as string)
+  );
+}
+
+/**
+ * The account's foreign and company-currency balance from live ledger rows
+ * dated on or before `date`, leaving out `exceptReference`'s own rows.
+ */
+export async function getForeignBalance(
+  fyo: Fyo,
+  account: string,
+  date: string,
+  exceptReference?: { schemaName: string; name: string }
+): Promise<ForeignBalance> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'date',
+      'debit',
+      'credit',
+      'foreignDebit',
+      'foreignCredit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { account, reverted: false },
+  })) as Record<string, unknown>[];
+
+  let foreign = fyo.pesa(0);
+  let base = fyo.pesa(0);
+  for (const r of rows) {
+    if (String(r.date).slice(0, 10) > date) {
+      continue;
+    }
+
+    if (
+      exceptReference &&
+      r.referenceType === exceptReference.schemaName &&
+      r.referenceName === exceptReference.name
+    ) {
+      continue;
+    }
+
+    foreign = foreign
+      .add(pesa(fyo, r.foreignDebit))
+      .sub(pesa(fyo, r.foreignCredit));
+    base = base.add(pesa(fyo, r.debit)).sub(pesa(fyo, r.credit));
+  }
+
+  return { foreign, base };
+}
+
+function sign(m: Money): number {
+  return m.isZero() ? 0 : m.isPositive() ? 1 : -1;
+}
+
+interface Line extends Doc {
+  account?: string;
+  debit?: Money;
+  credit?: Money;
+  currency?: string | null;
+  foreignDebit?: number | null;
+  foreignCredit?: number | null;
+  exchangeRate?: number | null;
+  fxAdjustment?: boolean;
+  isExchangeDifference?: boolean;
+}
+
+function num(value: unknown): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** A line's foreign amount (positive) and side, or null. */
+function foreignSide(
+  line: Line
+): { side: 'debit' | 'credit'; amount: number } | null {
+  const fd = num(line.foreignDebit);
+  const fc = num(line.foreignCredit);
+  if (fd > 0 && fc === 0) {
+    return { side: 'debit', amount: fd };
+  }
+
+  if (fc > 0 && fd === 0) {
+    return { side: 'credit', amount: fc };
+  }
+
+  return null;
+}
+
+async function exchangeAccount(
+  fyo: Fyo,
+  field: 'exchangeGainAccount' | 'exchangeLossAccount'
+): Promise<string> {
+  const account = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    field
+  )) as string | undefined;
+  if (!account) {
+    throw new ForeignCurrencyError(
+      'EXCHANGE_ACCOUNT_MISSING',
+      `Set ${field} in Accounting Settings to post exchange differences.`
+    );
+  }
+
+  return account;
+}
+
+export interface ForeignCurrencyEntry extends Doc {
+  accounts?: Doc[];
+  date?: Date | string;
+}
+
+/**
+ * Sets the posted amounts of the entry's foreign-currency lines and its one
+ * generated exchange-difference line. Returns the net difference (gain
+ * positive), or 0. Leaves an entry without foreign-currency lines unchanged.
+ */
+export async function applyForeignCurrency(
+  entry: ForeignCurrencyEntry
+): Promise<Money> {
+  const fyo = entry.fyo;
+  const zero = fyo.pesa(0);
+  const all = (entry.accounts ?? []) as Line[];
+  for (const line of all) {
+    if (!line.isExchangeDifference) {
+      line.currency = await foreignCurrencyOf(fyo, line.account);
+    }
+  }
+
+  const lines = all.filter((l) => !l.isExchangeDifference);
+  const generated = all.filter((l) => l.isExchangeDifference);
+  const foreignLines = lines.filter((l) => l.currency && !l.fxAdjustment);
+  if (!foreignLines.length) {
+    if (generated.length) {
+      entry.accounts = lines;
+      entry._setChildDocsIdx();
+    }
+
+    return zero;
+  }
+
+  const date = toCalendarDate(entry.date as Date | string) ?? '';
+  const baseDecimals = currencyDecimals(companyCurrency(fyo));
+  const round = (m: Money) => roundHalfAwayFromZero(m, baseDecimals);
+  const self = entry.name
+    ? { schemaName: entry.schemaName, name: entry.name }
+    : undefined;
+  const running = new Map<string, ForeignBalance>();
+
+  // Gain positive: credit lines posted below, debit lines posted above, their
+  // transaction-rate amounts.
+  let difference = zero;
+  for (const line of lines) {
+    if (!line.currency || line.fxAdjustment) {
+      continue;
+    }
+
+    const account = line.account!;
+    const movement = foreignSide(line);
+    if (!movement) {
+      continue; // validate() reports it
+    }
+
+    const decimals = currencyDecimals(line.currency);
+    const amount = roundHalfAwayFromZero(
+      fyo.pesa(String(movement.amount)),
+      decimals
+    );
+    const rate = num(line.exchangeRate);
+    const given =
+      (movement.side === 'debit' ? line.debit : line.credit) ?? zero;
+    const atRate = rate > 0 ? round(amount.mul(String(rate))) : round(given);
+
+    const balance =
+      running.get(account) ??
+      (await getForeignBalance(fyo, account, date, self));
+    const signed = movement.side === 'debit' ? amount : amount.neg();
+
+    let posted = atRate;
+    if (
+      sign(balance.foreign) !== 0 &&
+      sign(signed) === -sign(balance.foreign)
+    ) {
+      // Takes from the balance: the part up to the balance at the book rate.
+      const available = balance.foreign.abs();
+      const taken = amount.lte(available) ? amount : available;
+      const atBook = taken.eq(available)
+        ? balance.base.abs()
+        : round(balance.base.abs().mul(taken).div(available));
+      const rest = amount.sub(taken);
+      if (!rest.isZero() && !(rate > 0)) {
+        throw new ForeignCurrencyError(
+          'EXCHANGE_RATE_REQUIRED',
+          `${account}: the line takes more than the ${line.currency} ` +
+            `balance; give exchangeRate for the rest.`
+        );
+      }
+
+      posted = atBook.add(rest.isZero() ? zero : round(rest.mul(String(rate))));
+      const delta = atRate.sub(posted);
+      difference =
+        movement.side === 'credit'
+          ? difference.add(delta)
+          : difference.sub(delta);
+    }
+
+    line.debit = movement.side === 'debit' ? posted : zero;
+    line.credit = movement.side === 'credit' ? posted : zero;
+    running.set(account, {
+      foreign: balance.foreign.add(signed),
+      base: balance.base.add(movement.side === 'debit' ? posted : posted.neg()),
+    });
+  }
+
+  let rows: Doc[] = lines;
+  if (!difference.isZero()) {
+    const gain = difference.isPositive();
+    const account = await exchangeAccount(
+      fyo,
+      gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
+    );
+    const existing = generated[0];
+    const values = {
+      account,
+      debit: gain ? zero : difference.abs(),
+      credit: gain ? difference.abs() : zero,
+      isExchangeDifference: true,
+      currency: null,
+    };
+    if (existing) {
+      Object.assign(existing, values);
+      rows = [...lines, existing];
+    } else {
+      entry.accounts = lines;
+      entry.push('accounts', values);
+      rows = entry.accounts;
+    }
+  }
+
+  entry.accounts = rows;
+  entry._setChildDocsIdx();
+  return difference;
+}
+
+/** Throws unless every line on a foreign-currency account is well formed. */
+export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
+  const fyo = entry.fyo;
+  for (const line of (entry.accounts ?? []) as Line[]) {
+    if (line.isExchangeDifference) {
+      continue;
+    }
+
+    const currency = await foreignCurrencyOf(fyo, line.account);
+    const hasForeign =
+      num(line.foreignDebit) !== 0 || num(line.foreignCredit) !== 0;
+    const label = `${entry.name ?? 'Journal entry'} row ${String(
+      line.idx ?? ''
+    )} (${String(line.account)})`;
+    if (!currency) {
+      if (hasForeign || num(line.exchangeRate) !== 0) {
+        throw new ForeignCurrencyError(
+          'FOREIGN_AMOUNT_ON_COMPANY_ACCOUNT',
+          `${label}: the account has no foreign currency, so the line takes no foreign amount or rate.`
+        );
+      }
+
+      continue;
+    }
+
+    if (line.fxAdjustment) {
+      if (hasForeign) {
+        throw new ForeignCurrencyError(
+          'FOREIGN_AMOUNT_ON_ADJUSTMENT',
+          `${label}: a company-currency adjustment has no foreign amount.`
+        );
+      }
+
+      continue;
+    }
+
+    if (
+      num(line.foreignDebit) < 0 ||
+      num(line.foreignCredit) < 0 ||
+      !foreignSide(line)
+    ) {
+      throw new ForeignCurrencyError(
+        'FOREIGN_AMOUNT_REQUIRED',
+        `${label}: a ${currency} account needs a positive foreignDebit or foreignCredit (one of them), or fxAdjustment for a ${companyCurrency(
+          fyo
+        )}-only line.`
+      );
+    }
+
+    const given = ((line.debit as Money) ?? fyo.pesa(0)).add(
+      (line.credit as Money) ?? fyo.pesa(0)
+    );
+    if (!(num(line.exchangeRate) > 0) && given.isZero()) {
+      throw new ForeignCurrencyError(
+        'EXCHANGE_RATE_REQUIRED',
+        `${label}: give exchangeRate, or the ${companyCurrency(
+          fyo
+        )} amount with the foreign amount.`
+      );
+    }
+  }
+}
+
+/** Refuses a posting by another document to a foreign-currency account. */
+export async function assertNoForeignAccounts(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  accounts: string[]
+) {
+  if (schemaName === ModelNameEnum.JournalEntry) {
+    return;
+  }
+
+  for (const account of new Set(accounts)) {
+    const currency = await foreignCurrencyOf(fyo, account);
+    if (currency) {
+      throw new ForeignCurrencyError(
+        'FOREIGN_ACCOUNT_NEEDS_JOURNAL',
+        `${schemaName} ${name} posts to ${account}, a ${currency} account. ` +
+          `Only journal entries, which record the ${currency} amount, can ` +
+          `post to it. Nothing was posted.`
+      );
+    }
+  }
+}
+
+export interface RevaluationInput {
+  /** Calendar date of the revaluation, `YYYY-MM-DD`. */
+  date: string;
+  /** Closing rate per currency, company currency per unit, e.g. `{ USD: '25400' }`. */
+  rates: Record<string, string | number>;
+  /** Limit to these accounts (names or codes); default all foreign accounts. */
+  accounts?: string[];
+}
+
+export interface RevaluationLine {
+  account: string;
+  currency: string;
+  foreignBalance: string;
+  bookBalance: string;
+  rate: string;
+  revalued: string;
+  difference: string;
+}
+
+export interface RevaluationResult {
+  /** The draft journal entry, or null when nothing changes. */
+  journalEntry: string | null;
+  lines: RevaluationLine[];
+  /** Net gain (positive) or loss, company currency. */
+  net: string;
+}
+
+/**
+ * Builds (does not submit) the year-end revaluation of foreign-currency
+ * balances: for each account, `round(foreign × rate) − balance` against the
+ * revaluation account (4131), then the net of those moved from 4131 to the
+ * exchange gain (515) or loss (635) account. The draft goes through approval
+ * like any journal entry.
+ */
+export async function revalueForeignCurrencyAccounts(
+  fyo: Fyo,
+  input: RevaluationInput
+): Promise<RevaluationResult> {
+  const date = toCalendarDate(input.date);
+  if (!date) {
+    throw new ForeignCurrencyError(
+      'VALIDATION_ERROR',
+      `Invalid date: ${input.date}`
+    );
+  }
+
+  const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountNumber', 'currency', 'isGroup'],
+  })) as {
+    name: string;
+    accountNumber?: string;
+    currency?: string;
+    isGroup?: number;
+  }[];
+  const base = companyCurrency(fyo);
+  const wanted = input.accounts?.map((a) => a.trim());
+  const targets = accounts.filter(
+    (a) =>
+      !a.isGroup &&
+      a.currency &&
+      a.currency !== base &&
+      (!wanted ||
+        wanted.includes(a.name) ||
+        wanted.includes(a.accountNumber ?? ''))
+  );
+  // Deterministic lines (and so a deterministic draft and hash): by code.
+  const key = (a: { name: string; accountNumber?: string }) =>
+    a.accountNumber || a.name;
+  targets.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+  if (wanted) {
+    const unknown = wanted.filter(
+      (w) => !targets.some((a) => a.name === w || a.accountNumber === w)
+    );
+    if (unknown.length) {
+      throw new ForeignCurrencyError(
+        'ACCOUNT_NOT_FOUND',
+        `Not foreign-currency accounts: ${unknown.join(', ')}.`
+      );
+    }
+  }
+
+  const round = (m: Money) => roundHalfAwayFromZero(m, currencyDecimals(base));
+  const revaluation = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'exchangeRevaluationAccount'
+  )) as string | undefined;
+  if (!revaluation) {
+    throw new ForeignCurrencyError(
+      'EXCHANGE_ACCOUNT_MISSING',
+      'Set exchangeRevaluationAccount in Accounting Settings.'
+    );
+  }
+
+  const lines: RevaluationLine[] = [];
+  const rows: DocValueMap[] = [];
+  let net = fyo.pesa(0);
+  for (const account of targets) {
+    const currency = account.currency!;
+    const rate = input.rates[currency];
+    const balance = await getForeignBalance(fyo, account.name, date);
+    if (balance.foreign.isZero() && balance.base.isZero()) {
+      continue;
+    }
+
+    if (rate === undefined || !(Number(rate) > 0)) {
+      throw new ForeignCurrencyError(
+        'EXCHANGE_RATE_REQUIRED',
+        `No closing rate for ${currency} (${account.name}).`
+      );
+    }
+
+    const revalued = round(balance.foreign.mul(String(rate)));
+    const difference = revalued.sub(balance.base);
+    lines.push({
+      account: account.name,
+      currency,
+      foreignBalance: balance.foreign.round(currencyDecimals(currency)),
+      bookBalance: balance.base.round(currencyDecimals(base)),
+      rate: String(rate),
+      revalued: revalued.round(currencyDecimals(base)),
+      difference: difference.round(currencyDecimals(base)),
+    });
+    if (difference.isZero()) {
+      continue;
+    }
+
+    net = net.add(difference);
+    const up = difference.isPositive();
+    const abs = difference.abs();
+    rows.push(
+      {
+        account: account.name,
+        debit: up ? abs : fyo.pesa(0),
+        credit: up ? fyo.pesa(0) : abs,
+        fxAdjustment: true,
+      },
+      {
+        account: revaluation,
+        debit: up ? fyo.pesa(0) : abs,
+        credit: up ? abs : fyo.pesa(0),
+      }
+    );
+  }
+
+  if (!rows.length) {
+    return {
+      journalEntry: null,
+      lines,
+      net: net.round(currencyDecimals(base)),
+    };
+  }
+
+  // Close this revaluation's 4131 into 515 / 635.
+  const gain = net.isPositive();
+  const target = (await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
+  )) as string | undefined;
+  if (!target) {
+    throw new ForeignCurrencyError(
+      'EXCHANGE_ACCOUNT_MISSING',
+      `Set ${
+        gain ? 'exchangeGainAccount' : 'exchangeLossAccount'
+      } in Accounting Settings.`
+    );
+  }
+
+  if (!net.isZero()) {
+    const abs = net.abs();
+    rows.push(
+      {
+        account: revaluation,
+        debit: gain ? abs : fyo.pesa(0),
+        credit: gain ? fyo.pesa(0) : abs,
+      },
+      {
+        account: target,
+        debit: gain ? fyo.pesa(0) : abs,
+        credit: gain ? abs : fyo.pesa(0),
+      }
+    );
+  }
+
+  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Exchange Rate Revaluation',
+    date: parseCalendarDate(date),
+    userRemark: `Revaluation of foreign-currency balances at ${date}: ${Object.entries(
+      input.rates
+    )
+      .map(([c, r]) => `${c} ${String(r)}`)
+      .join(', ')}`,
+    accounts: rows,
+  } as DocValueMap);
+  await entry.sync();
+  return {
+    journalEntry: entry.name!,
+    lines,
+    net: net.round(currencyDecimals(base)),
+  };
+}

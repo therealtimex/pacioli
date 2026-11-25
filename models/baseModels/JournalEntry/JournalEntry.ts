@@ -4,6 +4,7 @@ import {
   Action,
   DefaultMap,
   FiltersMap,
+  FormulaMap,
   HiddenMap,
   ListViewSettings,
 } from 'fyo/model/types';
@@ -17,6 +18,10 @@ import {
 import { Transactional } from 'models/Transactional/Transactional';
 import { Money } from 'pesa';
 import { LedgerPosting } from '../../Transactional/LedgerPosting';
+import {
+  applyForeignCurrency,
+  validateForeignCurrency,
+} from './foreignCurrency';
 
 export class JournalEntry extends Transactional {
   accounts?: Doc[];
@@ -28,15 +33,61 @@ export class JournalEntry extends Transactional {
       const debit = row.debit as Money;
       const credit = row.credit as Money;
       const account = row.account as string;
+      // Pacioli (Spike 04 / WP1.3): a foreign-currency line also posts its
+      // foreign amount.
+      const currency = (row.currency as string) || null;
+      const foreign = currency
+        ? {
+            currency,
+            amount: Number(
+              (!debit.isZero() ? row.foreignDebit : row.foreignCredit) ?? 0
+            ),
+          }
+        : undefined;
 
       if (!debit.isZero()) {
-        await posting.debit(account, debit);
+        await posting.debit(account, debit, foreign);
       } else if (!credit.isZero()) {
-        await posting.credit(account, credit);
+        await posting.credit(account, credit, foreign);
       }
     }
 
     return posting;
+  }
+
+  /**
+   * Pacioli (Spike 04 / WP1.3): lines on foreign-currency accounts post at
+   * the transaction or book rate, and the exchange difference gets its own
+   * generated line (models/baseModels/JournalEntry/foreignCurrency.ts). Not
+   * re-applied to an entry already stored as submitted.
+   */
+  formulas: FormulaMap = {
+    exchangeDifference: {
+      formula: async () => {
+        if (await this.isStoredAsSubmitted()) {
+          return;
+        }
+
+        return await applyForeignCurrency(this);
+      },
+    },
+  };
+
+  async isStoredAsSubmitted() {
+    if (!this.name || !(await this.fyo.db.exists(this.schemaName, this.name))) {
+      return false;
+    }
+
+    const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['submitted'],
+      filters: { name: this.name },
+    })) as { submitted?: unknown }[];
+    return !!row?.submitted;
+  }
+
+  async validate() {
+    await super.validate();
+    await validateForeignCurrency(this);
   }
 
   hidden: HiddenMap = {

@@ -18,6 +18,9 @@ export class AccountingLedgerEntry extends Doc {
   referenceType?: string;
   referenceName?: string;
   reverted?: boolean;
+  currency?: string | null;
+  foreignDebit?: number | null;
+  foreignCredit?: number | null;
 
   /**
    * Pacioli (Spike 04 / WP1.6): writes to this table need a live ledger
@@ -51,6 +54,9 @@ export class AccountingLedgerEntry extends Doc {
         referenceName: this.referenceName,
         debit: this.credit,
         credit: this.debit,
+        currency: this.currency ?? null,
+        foreignDebit: this.foreignCredit ?? null,
+        foreignCredit: this.foreignDebit ?? null,
         reverted: true,
         reverts: this.name,
       }
