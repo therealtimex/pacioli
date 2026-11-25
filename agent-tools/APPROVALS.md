@@ -35,8 +35,15 @@ submit_document ────────────► re-applies the model for
   - Repeating the same decision returns the original and changes nothing; a different decision is `CONFLICT`.
   - A content that was rejected cannot be re-requested unchanged; the agent must change the draft.
   - The approver surface refuses to approve an approval whose document has changed since the request (`APPROVAL_STALE`).
+- **Cancelling is approved separately** (Spike 03).
+  - Cancelling a posted document writes reversing ledger entries, so it needs its own approval: `request_approval { …, action: "cancel" }`, then the approver decides, then `cancel_document`.
+  - A cancel approval is bound to `{ action: "cancel", document: <posting content of the posted document> }`. The action is inside the hashed content, so a submit approval can never authorise a cancel, nor a cancel approval a posting. The decision signature covers the hash, so it binds the action as well. Flipping the `action` column of a row makes the approval match nothing.
+  - `yarn approvals show` prints "ACTION: CANCEL" for these.
+  - Approvals written before Spike 03 have no action and are submit approvals.
 - **After posting.** `submit_document` records the posting on the approval (`consumedAt`, `consumedBy`, `consumedByKey`). It also checks that the hash of the document as posted equals the approved hash.
 - **Audit.** `list_approvals` and `get_approval` (agent, read-only), `GET /api/approvals` (approver), and `yarn approvals list|show` show who requested what and why, who decided (`approverKind` `human` or `delegate`) and why, and whether the approval was posted.
+
+- **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision). Rewriting the ledger entries of old returns when a company file is opened is the Human-approved migration, with its own backup, audit record and verification. It does not pass the posting gate and creates no approval.
 
 ## Credentials
 

@@ -521,3 +521,62 @@ export const submitDocument: WriteTool = {
     };
   },
 };
+
+const cancelInput = s.object({
+  ...writeFields,
+  schemaName: s.enum(POSTABLE_SCHEMAS, 'Record type of the posted document to cancel.'),
+  name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
+});
+
+export const cancelDocument: WriteTool = {
+  name: 'cancel_document',
+  kind: 'write',
+  description:
+    'Cancel a posted SalesInvoice, PurchaseInvoice or Payment: the core writes reversing ledger entries. Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. The core may also refuse a cancellation (e.g. an invoice with payments against it).',
+  input: cancelInput,
+  async run(ctx, input: InferShape<typeof cancelInput.shape>, call) {
+    const { fyo } = ctx;
+    const doc = await loadDoc(fyo, input.schemaName, input.name, 'name');
+    const resumed =
+      call.reference?.schemaName === input.schemaName &&
+      call.reference?.name === input.name;
+
+    if (doc.cancelled) {
+      const used = resumed ? await approvalForPosted(fyo, doc, 'cancel') : null;
+      if (resumed && used) {
+        await markConsumed(fyo, used.id, { agentId: input.agentId, key: call.key });
+        return { result: await submitResult(fyo, doc, used.id, null), reference: call.reference };
+      }
+      throw conflict(`${input.schemaName} ${input.name} is already cancelled; nothing was changed`, {
+        field: 'name',
+        status: 'Cancelled',
+      });
+    }
+
+    if (!doc.submitted) {
+      throw conflict(
+        `${input.schemaName} ${input.name} is a draft; only posted documents can be cancelled (a draft posts nothing)`,
+        { field: 'name', status: 'Draft' }
+      );
+    }
+
+    const approval = await requireCurrentApproval(fyo, doc, 'cancel');
+    await call.attach(input.schemaName, input.name);
+    await doc.cancel();
+
+    const cancelled = await loadDoc(fyo, input.schemaName, input.name, 'name');
+    if (!cancelled.cancelled) {
+      throw new AgentToolError(
+        'EXECUTION_ERROR',
+        `${input.schemaName} ${input.name}: cancel() returned but the document is not cancelled. Investigate before continuing.`,
+        { field: 'name', approvalId: approval.id }
+      );
+    }
+    await markConsumed(fyo, approval.id, { agentId: input.agentId, key: call.key });
+
+    return {
+      result: await submitResult(fyo, cancelled, approval.id, null),
+      reference: { schemaName: input.schemaName, name: input.name },
+    };
+  },
+};

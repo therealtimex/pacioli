@@ -26,6 +26,24 @@
       "required": true
     },
     {
+      "fieldname": "action",
+      "label": "Action",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "default": "submit",
+      "options": [
+        {
+          "value": "submit",
+          "label": "Submit (post)"
+        },
+        {
+          "value": "cancel",
+          "label": "Cancel (reverse)"
+        }
+      ]
+    },
+    {
       "fieldname": "status",
       "label": "Status",
       "fieldtype": "Select",

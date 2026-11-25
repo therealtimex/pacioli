@@ -65,7 +65,8 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   `create_draft_purchase_invoice`, `update_draft_invoice` and
   `create_draft_payment` save drafts. `submit_document` is the only tool that
   posts, for all three document types, and only with an approved, current
-  approval.
+  approval. `cancel_document` is the only tool that reverses a posting, and
+  it needs its own approval (`request_approval` with `action: "cancel"`).
 - **Payments are drafts too.** Spike 01's `record_payment` created and
   submitted a payment in one call. Spike 02 replaced it with
   `create_draft_payment` (draft only) so payments go through the same
@@ -109,9 +110,10 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
 | `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial |
-| `request_approval` | write | Pending approval bound to the draft's content hash; returns the open one if it already exists |
-| `get_approval` / `list_approvals` | read | Approval status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot |
+| `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists |
+| `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot; filter by `action` |
 | `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice` or `Payment`; needs an approved, current approval; result includes ledger entries and the approval |
+| `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice` or `Payment` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts |
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |

@@ -101,30 +101,41 @@ async function call(method, path, body) {
   return json;
 }
 
+// A cancel approval's snapshot is { action: 'cancel', document: <content> }.
+const contentOf = (a) => (a.action === 'cancel' ? a.snapshot?.document : a.snapshot) ?? {};
+const actionLabel = (a) => (a.action === 'cancel' ? 'CANCEL' : 'post');
+
 function line(a) {
+  const c = contentOf(a);
   const who = a.decision ? `${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind})` : '';
   return [
     a.id.padEnd(9),
     a.effectiveStatus.padEnd(10),
+    actionLabel(a).padEnd(6),
     `${a.schemaName} ${a.name}`.padEnd(26),
-    `${String(a.snapshot?.party ?? '')}`.padEnd(22),
-    String(a.snapshot?.grandTotal ?? a.snapshot?.amount ?? '').padStart(14),
+    `${String(c.party ?? '')}`.padEnd(22),
+    String(c.grandTotal ?? c.amount ?? '').padStart(14),
     `  by ${a.requestedBy}`,
     who ? `  ${who}` : '',
   ].join(' ');
 }
 
 function show(a) {
-  const s = a.snapshot ?? {};
+  const s = contentOf(a);
   const out = [];
   out.push(`${a.id}  ${a.schemaName} ${a.name}  status=${a.status}  effective=${a.effectiveStatus}  current=${a.current}`);
+  out.push(
+    a.action === 'cancel'
+      ? 'ACTION: CANCEL this posted document. Approving writes reversing ledger entries for everything below.'
+      : 'action: post this draft to the ledger'
+  );
   out.push(`requested by ${a.requestedBy} at ${a.requestedAt}: ${a.requestReason}`);
   if (a.decision) {
     out.push(
       `decision: ${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind}) at ${a.decision.decidedAt}: ${a.decision.reason}  signature ${a.decision.signatureValid ? 'valid' : 'INVALID'}`
     );
   }
-  if (a.posted) out.push(`posted at ${a.posted.at} by ${a.posted.by}`);
+  if (a.posted) out.push(`${a.action === 'cancel' ? 'cancelled' : 'posted'} at ${a.posted.at} by ${a.posted.by}`);
   out.push(`content hash ${a.contentHash}${a.current ? '' : `  (document as it would post now: ${a.currentContentHash ?? 'missing'})`}`);
   if (a.snapshotValid === false) {
     out.push('WARNING: the content below does NOT hash to the content hash; this approval row was changed outside Pacioli. Do not approve.');

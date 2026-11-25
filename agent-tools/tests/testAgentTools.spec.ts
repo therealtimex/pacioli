@@ -555,6 +555,63 @@ test('http: manifest, tool route, invoke envelope, loopback guard', async (t) =>
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
+test('cancel needs its own approval; a submit approval never authorises a cancel', async (t) => {
+  const d = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-12' }));
+  const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  t.equal(req.approval.action, 'submit', 'default action is submit');
+  await approve(req.approval.id);
+  await run('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  const posted = await counts();
+
+  const cancel = { ...who, schemaName: 'SalesInvoice', name: d.name };
+  t.equal((await fails('cancel_document', { ...cancel, idempotencyKey: k('cancel') })).code, 'APPROVAL_REQUIRED', 'the submit approval does not authorise a cancel');
+  t.equal(
+    (await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: d.name })).code,
+    'CONFLICT',
+    'a posted document cannot be approved for posting again'
+  );
+
+  const creq = await run('request_approval', { idempotencyKey: k('creq'), ...who, schemaName: 'SalesInvoice', name: d.name, action: 'cancel' });
+  t.equal(creq.approval.action, 'cancel');
+  t.equal(creq.approval.snapshot.action, 'cancel', 'the action is part of the hashed content');
+  t.equal(creq.approval.snapshot.document.name, d.name);
+  t.equal(creq.approval.snapshot.document.grandTotal, d.grandTotal, 'the approver sees what is being reversed');
+  t.notEqual(creq.approval.contentHash, req.approval.contentHash);
+  t.equal((await fails('cancel_document', { ...cancel, idempotencyKey: k('cancel') })).code, 'APPROVAL_PENDING');
+
+  await approve(creq.approval.id);
+  await fyo.db.update('AgentApproval', { name: creq.approval.id, action: 'submit' });
+  t.equal(
+    (await fails('cancel_document', { ...cancel, idempotencyKey: k('cancel') })).code,
+    'APPROVAL_REQUIRED',
+    'a cancel approval whose action column is flipped no longer counts as a cancel approval'
+  );
+  t.equal((await run('get_approval', { id: creq.approval.id })).current, false, 'and its hash matches no submit content');
+  await fyo.db.update('AgentApproval', { name: creq.approval.id, action: 'cancel' });
+  t.deepEqual(await counts(), { ...posted, calls: (await counts()).calls, approvals: posted.approvals + 1 }, 'refusals changed nothing');
+
+  const key = k('cancel');
+  const done = await run('cancel_document', { ...cancel, idempotencyKey: key });
+  t.equal(done.status, 'Cancelled');
+  t.equal(done.approval.id, creq.approval.id);
+  t.equal(done.approval.effectiveStatus, 'posted', 'cancel approval consumed');
+  t.ok((await counts()).ledger > posted.ledger, 'reversing entries written');
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: d.name },
+  })) as { account: string; debit: string; credit: string }[];
+  const net: Record<string, number> = {};
+  for (const r of rows) net[r.account] = (net[r.account] ?? 0) + Number(r.debit) - Number(r.credit);
+  t.ok(Object.values(net).every((v) => Math.abs(v) < 1e-9), 'every account nets to zero for the cancelled invoice');
+
+  const replay = await invokeAgentTool(fyo, 'cancel_document', { ...cancel, idempotencyKey: key });
+  t.equal(replay.idempotency?.replayed, true);
+  t.equal((await fails('cancel_document', { ...cancel, idempotencyKey: k('cancel') })).code, 'CONFLICT', 'already cancelled');
+  const list = await run('list_approvals', { name: d.name, action: 'cancel' });
+  t.deepEqual(list.approvals.map((a: { id: string }) => a.id), [creq.approval.id]);
+  t.equal((await run('list_approvals', { name: d.name, action: 'submit' })).approvals[0].id, req.approval.id);
+});
+
 test('teardown: approver token for this file', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
