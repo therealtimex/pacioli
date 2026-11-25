@@ -21,6 +21,15 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+const KNOWN = new Set(['--month', '--country', '--port', '--keep']);
+const unknown = args.filter((a, i) => a.startsWith('-') && !KNOWN.has(a) && !(i > 0 && ['--month', '--country', '--port'].includes(args[i - 1])));
+if (unknown.length || args.includes('-h') || args.includes('--help')) {
+  // Print usage and start nothing (no server, no port use).
+  const head = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0];
+  if (unknown.length && !unknown.some((a) => a === '-h' || a === '--help')) console.error(`error: unknown option ${unknown.join(' ')}\n`);
+  console.error(head.replace(/^#!.*\n\/\*\*\n?/, '').replace(/^ \* ?/gm, ''));
+  process.exit(unknown.length && !unknown.some((a) => a === '-h' || a === '--help') ? 2 : 0);
+}
 const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : dflt;
