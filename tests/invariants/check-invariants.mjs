@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pacioli accounting invariant checks (Spike 01 + Spike 02, WP3). Owner: verifier.
+ * Pacioli accounting invariant checks (Spike 01-03, WP3). Owner: verifier.
  *
  *   node tests/invariants/check-invariants.mjs --db <company.books.db> \
  *        [--base-url http://127.0.0.1:7430] [--month YYYY-MM | --from YYYY-MM-DD --to YYYY-MM-DD] \
@@ -48,6 +48,21 @@
  *   9  get_trial_balance: every account's opening / period / closing debit and
  *      credit, and the column totals, equal the signed ledger sums (no abs()).
  *  (10 is compare-tz.mjs: two companies built in different timezones.)
+ *  11 Credit notes (Spike 03): each live credit note returns a live invoice of
+ *      the same type/party/account, line by line (item, rate, tax, account,
+ *      negative quantity), never more than invoiced per item; its ledger rows
+ *      are magnitudes on the flipped side only and equal its own totals account
+ *      by account; per invoice family outstanding == grand totals - payments;
+ *      receivable/income/tax (sales) and payable/expense/tax (purchase) rows of
+ *      invoice vouchers == invoices posted - credit notes posted, exactly.
+ *      --expect-credit-notes S,P,PARTIAL requires that many to be posted.
+ *      (--probe) a credit note: draft posts nothing, over-return refused,
+ *      posted reversed when approved.
+ *  13 Gate, agent-tools half (--probe): submit of a credit note and cancel of
+ *      a bill without approval, and cancel of an invoice with a posted
+ *      payment, are refused and change nothing. The in-process half (direct
+ *      doc.submit() on the server Fyo; a Fyo with no gate) is
+ *      gate-inprocess.ts, run by run-month.mjs.
  *
  * --only runs (reports) just the listed invariant ids, e.g. on a branch that
  * does not have approvals yet.
@@ -85,6 +100,7 @@ function parseArgs(argv) {
     else if (a === '--json') out.json = true;
     else if (a === '--only') out.only = new Set(next().split(',').map((x) => x.trim()));
     else if (a === '--minor-unit') out.minorUnit = Number(next());
+    else if (a === '--expect-credit-notes') out.expectCreditNotes = next().split(',').map(Number);
     else if (a === '-h' || a === '--help') usage();
     else usage(`unknown argument ${a}`);
   }
@@ -500,8 +516,154 @@ async function staticChecks(opts, label = '') {
 
   roundingChecks(opts, L, tag);
   await approvalChecks(opts, L, tag);
+  creditNoteChecks(opts, L, tag);
 }
 
+
+// ---------- 11. credit notes (Spike 03) ----------
+/**
+ * Credit notes are SalesInvoice / PurchaseInvoice rows with returnAgainst set
+ * (negative quantities and totals). Checks, on the database:
+ * - each live credit note returns a live, non-return invoice of the same type,
+ *   party and account; each line repeats an invoice line's item, rate, tax and
+ *   account with a negative quantity; per item, live credit notes return at
+ *   most the invoice quantity;
+ * - its ledger rows are the reversal, as magnitudes on the flipped side only
+ *   (sales: party account credit, income and tax debit; purchase: party
+ *   account debit, expense and tax credit), account by account equal to its
+ *   own totals: party == |baseGrandTotal|, per line account == sum |amount|,
+ *   per tax account == sum |TaxSummary.amount|;
+ * - per invoice family (an invoice and its credit notes): sum of outstanding
+ *   == sum of grand totals (signed) - payments allocated to them (signed);
+ * - whole ledger: receivable / income / tax rows of sales-invoice vouchers ==
+ *   invoices posted - credit notes posted, exactly; payable / expense / tax
+ *   rows of purchase-invoice vouchers likewise;
+ * - (--expect-credit-notes S,P,PARTIAL) at least S sales and P purchase
+ *   credit notes are posted, PARTIAL of them partial.
+ */
+function creditNoteChecks(opts, L, tag) {
+  const { accounts, ale, sinv, pinv, pay, children } = L;
+  const liveRows = ale.filter((r) => !r.reverted);
+  const accountsOf = (pred) => new Set([...accounts.values()].filter(pred).map((a) => a.name));
+  const receivable = accountsOf((a) => a.accountType === 'Receivable');
+  const payable = accountsOf((a) => a.accountType === 'Payable');
+  const income = accountsOf((a) => a.rootType === 'Income');
+  const expense = accountsOf((a) => a.rootType === 'Expense');
+  const taxAccts = new Set(children.TaxSummary.map((t) => t.account));
+  const group = (rows, key) => {
+    const m = new Map();
+    for (const r of rows) (m.get(r[key]) ?? m.set(r[key], []).get(r[key])).push(r);
+    return m;
+  };
+  const rowsOf = group(liveRows, 'referenceName');
+  const taxOf = group(children.TaxSummary, 'parent');
+  const allocs = pay.filter(live).map((p) => ({ p, rows: children.PaymentFor.filter((f) => f.parent === p.name) }));
+  const counts = { SalesInvoice: 0, PurchaseInvoice: 0, partial: 0 };
+  const neg = (x) => (x < 0n ? -x : x);
+
+  for (const [type, docs, partyAccts, lineAccts] of [
+    ['SalesInvoice', sinv, receivable, income],
+    ['PurchaseInvoice', pinv, payable, expense],
+  ]) {
+    const sales = type === 'SalesInvoice';
+    const items = group(children[type], 'parent');
+    const byName = new Map(docs.map((d) => [d.name, d]));
+    const notes = docs.filter((d) => live(d) && d.returnAgainst);
+    counts[type] = notes.length;
+    const label = sales ? 'sales credit notes' : 'purchase debit notes';
+    const bad = { link: [], lines: [], side: [], amounts: [], qty: [], family: [] };
+
+    for (const n of notes) {
+      const inv = byName.get(n.returnAgainst);
+      if (!inv || !live(inv) || inv.returnAgainst || inv.party !== n.party || inv.account !== n.account) {
+        bad.link.push(`${n.name} -> ${n.returnAgainst}: ${!inv ? 'missing' : !live(inv) ? (inv.cancelled ? 'cancelled' : 'draft') : inv.returnAgainst ? 'is a return' : 'party/account differ'}`);
+      }
+      const invLines = new Map((items.get(n.returnAgainst) ?? []).map((l) => [l.item, l]));
+      for (const l of items.get(n.name) ?? []) {
+        const src = invLines.get(l.item);
+        const why = !src ? 'item not on invoice' : !(dec(l.quantity) < 0n) ? `quantity ${l.quantity}` : dec(l.rate) !== dec(src.rate) ? `rate ${l.rate} vs ${src.rate}` : (l.tax || null) !== (src.tax || null) ? `tax ${l.tax} vs ${src.tax}` : l.account !== src.account ? `account ${l.account} vs ${src.account}` : null;
+        if (why) bad.lines.push(`${n.name}#${l.idx} ${l.item}: ${why}`);
+      }
+      // Ledger: flipped side only, as magnitudes.
+      const rows = rowsOf.get(n.name) ?? [];
+      for (const r of rows) {
+        const party = partyAccts.has(r.account);
+        const wrongSide = r.dr < 0n || r.cr < 0n || (r.dr !== 0n && r.cr !== 0n) || (party ? (sales ? r.dr : r.cr) !== 0n : (sales ? r.cr : r.dr) !== 0n);
+        if (wrongSide) bad.side.push(`${n.name} ${r.account} dr ${fmt(r.dr)} cr ${fmt(r.cr)}`);
+      }
+      const net = (acct) => sum(rows.filter((r) => r.account === acct).map((r) => (sales ? r.dr - r.cr : r.cr - r.dr)));
+      const expect = new Map();
+      const add = (k, v) => expect.set(k, (expect.get(k) ?? 0n) + v);
+      add(n.account, -neg(dec(n.baseGrandTotal)));
+      for (const l of items.get(n.name) ?? []) add(l.account, neg(dec(l.amount)));
+      for (const t of taxOf.get(n.name) ?? []) add(t.account, neg(dec(t.amount)));
+      const accts = new Set([...expect.keys(), ...rows.map((r) => r.account)]);
+      for (const a of accts) {
+        if (net(a) !== (expect.get(a) ?? 0n)) bad.amounts.push(`${n.name} ${a}: ledger ${fmt(net(a))} expected ${fmt(expect.get(a) ?? 0n)}`);
+      }
+    }
+
+    // Per item: returned <= invoiced; per family: outstanding == grand - payments.
+    for (const inv of docs.filter((d) => live(d) && !d.returnAgainst)) {
+      const cns = notes.filter((n) => n.returnAgainst === inv.name);
+      if (!cns.length) continue;
+      const sold = new Map();
+      for (const l of items.get(inv.name) ?? []) sold.set(l.item, (sold.get(l.item) ?? 0n) + dec(l.quantity));
+      const returned = new Map();
+      for (const n of cns) for (const l of items.get(n.name) ?? []) returned.set(l.item, (returned.get(l.item) ?? 0n) - dec(l.quantity));
+      for (const [item, q] of returned) if (q > (sold.get(item) ?? 0n)) bad.qty.push(`${inv.name} ${item}: returned ${fmt(q)} of ${fmt(sold.get(item) ?? 0n)}`);
+      const totalSold = sum([...sold.values()]);
+      for (const n of cns) {
+        const q = sum((items.get(n.name) ?? []).map((l) => -dec(l.quantity)));
+        if (q < totalSold) counts.partial += 1;
+      }
+      const family = new Set([inv.name, ...cns.map((n) => n.name)]);
+      const grand = sum([inv, ...cns].map((d) => dec(d.baseGrandTotal)));
+      const out = sum([inv, ...cns].map((d) => dec(d.outstandingAmount)));
+      let paid = 0n;
+      for (const { p, rows } of allocs) {
+        for (const f of rows.filter((f) => family.has(f.referenceName))) {
+          const reduces = sales ? p.paymentType === 'Receive' : p.paymentType === 'Pay';
+          paid += reduces ? neg(dec(f.amount)) : -neg(dec(f.amount));
+        }
+      }
+      if (out !== grand - paid) bad.family.push(`${[...family].join('+')}: outstanding ${fmt(out)}, grand ${fmt(grand)} - paid ${fmt(paid)} = ${fmt(grand - paid)}`);
+    }
+
+    const n = notes.length;
+    check('11', tag(`${label}: each returns a live invoice of the same type, party and account`), bad.link.length === 0, bad.link.slice(0, 5).join('; ') || `${n} notes`);
+    check('11', tag(`${label}: each line repeats an invoice line (item, rate, tax, account), negative quantity`), bad.lines.length === 0, bad.lines.slice(0, 5).join('; ') || `${n} notes`);
+    check('11', tag(`${label}: ledger rows are magnitudes on the flipped side only (no negative amounts)`), bad.side.length === 0, bad.side.slice(0, 5).join('; ') || `${sum(notes.map((x) => BigInt((rowsOf.get(x.name) ?? []).length)))} rows`);
+    check('11', tag(`${label}: ledger per account == the note's own totals (party, line accounts, tax rows)`), bad.amounts.length === 0, bad.amounts.slice(0, 5).join('; ') || `${n} notes`);
+    check('11', tag(`${label}: per item, returned quantity <= invoiced quantity`), bad.qty.length === 0, bad.qty.slice(0, 5).join('; ') || 'within');
+    check('11', tag(`${label}: per invoice family, sum outstanding == sum grand totals - payments allocated`), bad.family.length === 0, bad.family.slice(0, 5).join('; ') || 'all equal');
+
+    // Whole ledger, rows of this type's vouchers.
+    const vouchers = new Set(docs.filter(live).map((d) => d.name));
+    const vrows = liveRows.filter((r) => r.referenceType === type && vouchers.has(r.referenceName));
+    // Natural balance from these vouchers: Receivable, purchase Expense and
+    // purchase Tax are debit balances; Payable, Income and sales Tax credit.
+    const natural = (set, debit) => sum(vrows.filter((r) => set.has(r.account)).map((r) => (debit ? r.dr - r.cr : r.cr - r.dr)));
+    const invs = docs.filter((d) => live(d) && !d.returnAgainst);
+    const tot = (ds, f) => sum(ds.map(f));
+    const taxTot = (ds) => sum(ds.flatMap((d) => (taxOf.get(d.name) ?? []).map((t) => dec(t.amount))));
+    const fx = docs.filter(live).filter((d) => dec(d.exchangeRate || '1') !== UNIT);
+    const lines = [
+      [sales ? 'Receivable' : 'Payable', partyAccts, sales, tot(invs, (d) => dec(d.baseGrandTotal)), tot(notes, (d) => neg(dec(d.baseGrandTotal)))],
+      [sales ? 'Income' : 'Expense', lineAccts, !sales, tot(invs, (d) => dec(d.netTotal)), tot(notes, (d) => neg(dec(d.netTotal)))],
+      ['Tax', taxAccts, !sales, taxTot(invs), neg(taxTot(notes))],
+    ];
+    for (const [what, set, debit, gross, returned] of lines) {
+      const ledger = natural(set, debit);
+      check('11', tag(`${type} vouchers: ${what} (ledger) == invoices posted - credit notes posted`), ledger === gross - returned && fx.length === 0, `${fmt(ledger)} vs ${fmt(gross)} - ${fmt(returned)} = ${fmt(gross - returned)} (${invs.length} invoices, ${notes.length} notes)${fx.length ? `; foreign currency: ${fx.map((d) => d.name).join(',')}` : ''}`);
+    }
+  }
+
+  if (opts.expectCreditNotes) {
+    const [s, p, partial] = opts.expectCreditNotes;
+    check('11', tag(`coverage: >= ${s} sales and >= ${p} purchase credit notes posted, >= ${partial} partial`), counts.SalesInvoice >= s && counts.PurchaseInvoice >= p && counts.partial >= partial, `sales ${counts.SalesInvoice}, purchase ${counts.PurchaseInvoice}, partial ${counts.partial}`);
+  }
+}
 
 // ---------- 6. rounding to the currency minor unit ----------
 /**
@@ -926,11 +1088,11 @@ async function probe(opts) {
   const aleFor = (name) => withDb(opts.db, (db) => all(db, `select account, debit, credit from AccountingLedgerEntry where referenceName=?`, name));
   const approverBody = (decision, reason) => ({ decision, approverId: 'verifier-probe', approverKind: 'human', reason });
   const tok = opts.approverToken;
-  const expectRefused = async (label, fn, wantStatus, wantCode, { allowApprovals = false } = {}) => {
+  const expectRefused = async (label, fn, wantStatus, wantCode, { allowApprovals = false, id = '8' } = {}) => {
     const s0 = snapshot(opts.db);
     const res = await fn();
     const d = diffSnapshots(s0, snapshot(opts.db), { ignoreAudit: true, allowApprovals });
-    check('8', `probe: ${label} -> ${wantStatus} ${wantCode}, nothing posted`, res.status === wantStatus && res.body.code === wantCode && d.length === 0, `${res.status} ${res.body.code ?? ''}; ${d.join('; ') || 'business data unchanged'}`);
+    check(id, `probe: ${label} -> ${wantStatus} ${wantCode}, nothing posted`, res.status === wantStatus && res.body.code === wantCode && d.length === 0, `${res.status} ${res.body.code ?? ''}; ${d.join('; ') || 'business data unchanged'}`);
     return res;
   };
   const approve = async (id) => {
@@ -1040,6 +1202,32 @@ async function probe(opts) {
   };
   await payFlow('rcv', 'SalesInvoice', inv.name, sp.body.result?.outstandingAmount);
 
+  // --- 13 (agent-tools half): cancel without approval is refused, nothing changes.
+  const cancel = (suffix, schemaName, name) => () => call(base, 'cancel_document', { ...w(suffix, `Verifier probe: cancel ${name}`), schemaName, name });
+  await expectRefused(`cancel_document ${inv.name} (has a posted payment) without approval`, cancel('cancel-inv', 'SalesInvoice', inv.name), 409, 'CONFLICT', { id: '13' });
+
+  // --- 11 + 13: a credit note by line: draft posts nothing, refused without approval, posts reversed when approved.
+  const cn = await call(base, 'create_draft_credit_note', { ...w('cn', `Verifier probe: credit note for ${inv.name}`), invoiceType: 'SalesInvoice', invoice: inv.name, date, lines: [{ item: pick.sItem, quantity: 2 }] });
+  if (cn.status !== 200 || !cn.body.success) {
+    check('11', 'probe: create_draft_credit_note succeeds', false, `${cn.status} ${JSON.stringify(cn.body).slice(0, 400)}`);
+  } else {
+    const note = cn.body.result;
+    check('5', `probe: draft credit note ${note.name} posts nothing`, aleFor(note.name).length === 0, `${aleFor(note.name).length} rows`);
+    await expectRefused(`submit credit note ${note.name} without approval`, submit('cn-none', 'SalesInvoice', note.name), 428, 'APPROVAL_REQUIRED', { id: '13' });
+    await expectRefused(`create_draft_credit_note for more than is left on ${inv.name}`, () => call(base, 'create_draft_credit_note', { ...w('cn-over', 'Verifier probe: over-return'), invoiceType: 'SalesInvoice', invoice: inv.name, date, lines: [{ item: pick.sItem, quantity: 4 }] }), 400, 'VALIDATION_ERROR', { id: '11' });
+    const outBefore = withDb(opts.db, (db) => all(db, 'select outstandingAmount o from SalesInvoice where name=?', inv.name)[0]?.o);
+    const ca = await request('cn-req', 'SalesInvoice', note.name);
+    if (ca) {
+      await approve(ca.id);
+      const cs = await call(base, 'submit_document', { ...w('cn-sub', `Verifier probe: post credit note ${note.name}`), schemaName: 'SalesInvoice', name: note.name });
+      const rows = aleFor(note.name);
+      const recv = rows.filter((r) => /debtor|receivable/i.test(r.account));
+      const outAfter = withDb(opts.db, (db) => all(db, 'select outstandingAmount o from SalesInvoice where name=?', inv.name)[0]?.o);
+      const g = dec(cs.body.result?.grandTotal);
+      check('11', `probe: approved credit note ${note.name} posts reversed (receivable credit == |grandTotal|, no negative rows), invoice outstanding drops by it`, cs.status === 200 && g < 0n && rows.length > 0 && rows.every((r) => dec(r.debit) >= 0n && dec(r.credit) >= 0n) && sum(recv.map((r) => dec(r.credit) - dec(r.debit))) === -g && dec(outBefore) + g === dec(outAfter), `${cs.status} ${cs.body.code ?? ''} grand ${cs.body.result?.grandTotal} rows ${rows.length} outstanding ${outBefore} -> ${outAfter}`);
+    }
+  }
+
   // --- purchase side: bill, approval, payment
   const pb = await call(base, 'create_draft_purchase_invoice', { ...w('pinv', 'Verifier probe: supplier bill'), party: pick.supplier, date, items: [{ item: pick.pItem, quantity: 2, rate: '77.70', tax: pick.pTax }] });
   if (pb.status !== 200) {
@@ -1056,6 +1244,7 @@ async function probe(opts) {
   const brows = aleFor(bill.name);
   const bcr = sum(brows.map((r) => dec(r.credit)));
   check('7', `probe: approved bill ${bill.name} posts balanced, credit == grandTotal`, bs.status === 200 && brows.length > 0 && bcr === sum(brows.map((r) => dec(r.debit))) && bcr === dec(bs.body.result?.grandTotal), `${bs.status} ${bs.body.code ?? ''} rows ${brows.length} cr ${fmt(bcr)} grand ${bs.body.result?.grandTotal}`);
+  await expectRefused(`cancel_document bill ${bill.name} without approval`, () => call(base, 'cancel_document', { ...w('pinv-cancel', `Verifier probe: cancel ${bill.name}`), schemaName: 'PurchaseInvoice', name: bill.name }), 428, 'APPROVAL_REQUIRED', { id: '13' });
   await payFlow('pay', 'PurchaseInvoice', bill.name, bs.body.result?.outstandingAmount);
 }
 

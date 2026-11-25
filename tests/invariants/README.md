@@ -1,4 +1,4 @@
-# Accounting invariant checks (Spike 01 + Spike 02, WP3)
+# Accounting invariant checks (Spike 01–03, WP3)
 
 Owner: verifier. No dependencies beyond Node ≥ 22.5 (uses `node:sqlite`).
 
@@ -18,6 +18,8 @@ invariant is about the API.
 | 8 | Approval | Every submitted sales invoice, purchase invoice and payment has exactly one `AgentApproval` that is approved, signed and consumed. Its `contentHash` == sha256 of the canonical JSON of its `snapshot`. The snapshot equals the document as stored, field by field (header, lines, tax rows, allocations). The document's ledger rows equal the posting the snapshot implies, account by account. `get_approval` reports it current, posted, with a valid signature. No consumed approval points at a draft; no posted content equals rejected content. `--probe` checks every refusal (no approval, pending, stale after `update_draft_invoice`, rejected, re-request of rejected content, decide without a token / with a wrong token / with the agent token, the approver token on the agent surface, a second decision) changes no business data, then posts an approved sales invoice, purchase invoice and both payment directions. |
 | 9 | Trial balance | `get_trial_balance` for the period: every account's opening, period and closing debit/credit, and the column totals, equal the **signed** ledger sums (a negative stored amount must not be hidden by `abs()`). |
 | 10 | Timezone | `compare-tz.mjs --a <db> --b <db>`: two companies built from the same input under different `TZ` hold identical rows (invoices, lines, tax rows, payments, ledger, approvals), ignoring wall-clock columns. |
+| 11 | Credit notes | Each live credit note (SalesInvoice/PurchaseInvoice with `returnAgainst`) returns a live, non-return invoice of the same type, party and account; each line repeats an invoice line's item, rate, tax and account with a negative quantity; per item the credit notes return at most the invoice quantity. Its ledger rows are magnitudes on the flipped side only (sales: party credit, income and tax debit; purchase: the mirror), and equal its own totals account by account. Per invoice family, Σ outstanding == Σ grand totals − payments allocated. Receivable / Income / Tax rows of sales-invoice vouchers == invoices posted − credit notes posted, exactly; Payable / Expense / Tax of purchase-invoice vouchers likewise. `--expect-credit-notes S,P,PARTIAL` (run-month: `3,1,1`). `--probe`: a credit note's draft posts nothing, an over-return is refused, the approved note posts reversed and lowers the invoice outstanding by its total. |
+| 13 | Gate | `--probe` (HTTP): `submit_document` of a credit note and `cancel_document` of a bill without approval → `APPROVAL_REQUIRED`; cancel of an invoice with a posted payment → `CONFLICT`; nothing changes. `gate-inprocess.ts` on a copy of the company: on the server's Fyo (approvals gate) and on a Fyo with no gate (the desktop path), `doc.submit()`, `submitted = true; sync()`, `getPosting().post()`, `doc.cancel()` of posted documents (SalesInvoice, credit note, PurchaseInvoice, Payment, JournalEntry) and turning `requirePostingApproval` off are each refused; a new document inserted with `submitted: true` lands as a draft; `makeAutoPayment` is refused; a second gate cannot be registered; every business table is byte-identical afterwards. |
 
 `--only 1,2,6` runs just those invariants (e.g. on `spike/core`, which has no
 approvals).
@@ -65,7 +67,7 @@ node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"
      [--compare-tz Pacific/Kiritimati]
 ```
 
-All 10 invariants from one command: add `--compare-tz <TZ>`. The month then
+All 10 invariants, plus 11 and 13 (Spike 03), from one command: add `--compare-tz <TZ>`. Item 13's in-process half runs after the server stops, on a copy of the company (`gate-inprocess.ts`, through the tree's `ts-node`). The month then
 runs again on a second fresh company with the server and scenario under that
 TZ (port + 1, all checks), and `compare-tz.mjs` compares the two companies
 row by row (item 10). Example: `TZ=UTC node tests/invariants/run-month.mjs
