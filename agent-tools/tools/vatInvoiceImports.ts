@@ -7,9 +7,14 @@
  *
  * The VAT must come out exactly as printed: Pacioli computes it per tax
  * account as round(net × rate), so an invoice whose printed VAT differs is
- * refused and listed, never adjusted. So are adjustment invoices, foreign-
- * currency invoices (multi-currency invoices are out of scope) and rows
- * with no rate (unless `blankRate` says which category they are).
+ * refused and listed, never adjusted. So are adjustment invoices, invoices
+ * whose amounts are in a foreign currency (multi-currency invoices are out
+ * of scope) and rows with no rate (unless `blankRate` says which category
+ * they are). A USD or EUR invoice on a list that declares its unit as the
+ * company currency (a Bảng kê: "Đơn vị tiền: Đồng Việt Nam (VND)") is
+ * already converted on the list: it is booked at those amounts, with its
+ * original amount and rate, as the row states them, in the notes, and
+ * listed in `convertedOnList`.
  * Replaced and cancelled invoices are skipped and listed.
  *
  * An invoice is identified by party tax code, series and number. Importing
@@ -36,6 +41,7 @@ import {
   VatInvoice,
   parseEInvoiceXml,
   parseVatList,
+  statedConversion,
 } from '../imports/vatInvoices';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
@@ -499,6 +505,7 @@ async function importVatInvoices(
     string,
     { net: Units; vat: Units; invoices: number }
   >();
+  const convertedOnList: Converted[] = [];
   let created = 0;
   let existingCount = 0;
 
@@ -568,13 +575,38 @@ async function importVatInvoices(
       );
       continue;
     }
-    const cur = inv.currency && inv.currency !== '0' ? inv.currency : currency;
-    if (cur !== currency) {
+    if (inv.amountsCurrency && inv.amountsCurrency !== currency) {
       refuse(
-        /^[A-Z]{3}$/.test(cur) ? 'foreign-currency' : 'currency-invalid',
-        `currency "${inv.currency}": only ${currency} invoices are imported (multi-currency invoices are out of scope)`
+        'foreign-currency',
+        `the list's amounts are in ${inv.amountsCurrency}: only ${currency} amounts are imported`
       );
       continue;
+    }
+    const cur = inv.currency && inv.currency !== '0' ? inv.currency : currency;
+    // A foreign-currency invoice on a list declared in the company currency
+    // (a Bảng kê) is booked at the list's amounts, already converted; its
+    // original amount and rate, as the row states them, go in the notes.
+    // Pacioli never converts at a rate of its own.
+    let converted: Converted | null = null;
+    if (cur !== currency) {
+      if (/^[A-Z]{3}$/.test(cur) && inv.amountsCurrency === currency) {
+        converted = {
+          source: where(inv),
+          series: inv.series,
+          number: inv.number,
+          taxId: inv.taxId,
+          currency: cur,
+          ...statedConversion(inv.description, cur),
+          net: formatUnits(net, 0),
+          vat: formatUnits(vat, 0),
+        };
+      } else {
+        refuse(
+          /^[A-Z]{3}$/.test(cur) ? 'foreign-currency' : 'currency-invalid',
+          `currency "${inv.currency}": the amounts are in ${inv.currency}, and only ${currency} amounts are imported (a list that declares its unit as ${currency}, such as a Bảng kê, is imported at its ${currency} amounts)`
+        );
+        continue;
+      }
     }
     const cat = categorize(inv, input.blankRate, decimals);
     if ('reason' in cat) {
@@ -626,6 +658,7 @@ async function importVatInvoices(
         continue;
       }
       existingCount++;
+      if (converted) convertedOnList.push(converted);
       documents.push({
         name: found,
         created: false,
@@ -683,6 +716,7 @@ async function importVatInvoices(
     }
 
     if (dryRun) {
+      if (converted) convertedOnList.push(converted);
       documents.push({
         name: null,
         created: false,
@@ -704,6 +738,7 @@ async function importVatInvoices(
     await doc.set('invoiceSeries', inv.series);
     await doc.set('invoiceNumber', inv.number);
     await doc.set('invoiceDate', dateFromISO(inv.date!));
+    if (converted) await doc.set('terms', conversionNote(converted, currency));
     for (const l of cat.lines) {
       await doc.append('items', {});
       const row = (doc.items as Doc[]).at(-1)!;
@@ -739,6 +774,7 @@ async function importVatInvoices(
       key,
     });
     created++;
+    if (converted) convertedOnList.push(converted);
     documents.push({
       name,
       created: true,
@@ -774,6 +810,7 @@ async function importVatInvoices(
     conflicts,
     partiesCreated,
     ratesInferred,
+    convertedOnList,
     byRate: [...totals.entries()].map(([category, t]) => ({
       category,
       invoices: t.invoices,
@@ -783,6 +820,30 @@ async function importVatInvoices(
     documents,
     drafts,
   };
+}
+
+interface Converted {
+  source: string;
+  series: string;
+  number: string;
+  taxId: string;
+  /** The invoice's own currency. */
+  currency: string;
+  /** As the row states them, e.g. "9,99 EUR" and "25.123 VND/EUR"; null if it does not. */
+  original: string | null;
+  rate: string | null;
+  /** Booked at the list's amounts, in the company currency. */
+  net: string;
+  vat: string;
+}
+
+function conversionNote(c: Converted, currency: string): string {
+  const stated = [c.original, c.rate && `rate ${c.rate}`]
+    .filter(Boolean)
+    .join(', ');
+  return `Invoice in ${c.currency}${
+    stated ? ` (${stated})` : ''
+  }; booked at the ${currency} amounts of the VAT list it came from.`;
 }
 
 function addTotals(
@@ -800,7 +861,7 @@ function addTotals(
 }
 
 const COMMON_DESCRIPTION =
-  "One line per VAT rate with the pack's VAT template, and the series, number and date in invoiceSeries, invoiceNumber and invoiceDate. The VAT must equal round(net × rate) per rate, as Pacioli computes it; otherwise the invoice is refused and listed (vat-differs), never adjusted. Also refused and listed: adjustment invoices, foreign-currency invoices, rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently is listed under conflicts. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+  'One line per VAT rate with the pack\'s VAT template, and the series, number and date in invoiceSeries, invoiceNumber and invoiceDate. The VAT must equal round(net × rate) per rate, as Pacioli computes it; otherwise the invoice is refused and listed (vat-differs), never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê "Đơn vị tiền: Đồng Việt Nam (VND)", is booked at the list\'s amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently is listed under conflicts. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.';
 
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',

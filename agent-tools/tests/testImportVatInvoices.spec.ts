@@ -12,8 +12,10 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import {
+  declaredUnit,
   parseEInvoiceXml,
   parseVatList,
+  statedConversion,
   vatCategory,
 } from '../imports/vatInvoices';
 import { invokeAgentTool } from '../invoke';
@@ -184,8 +186,9 @@ test('parse: VAT list, portal export, e-invoice XML', (t) => {
 test('import_purchase_invoices: dry run creates nothing', async (t) => {
   const out = await run('import_purchase_invoices', purchase({ dryRun: true }));
   t.equal(out.created, 0);
-  t.equal(out.documents.length, 4, 'four would be created');
-  t.equal(out.partiesCreated.length, 3, 'three suppliers would be created');
+  t.equal(out.documents.length, 5, 'five would be created');
+  t.equal(out.partiesCreated.length, 4, 'four suppliers would be created');
+  t.equal(out.convertedOnList.length, 1, 'the USD row is listed in a dry run');
   t.equal(await fyo.db.count('PurchaseInvoice'), 0);
   t.equal(await fyo.db.count('Party'), 0);
 });
@@ -193,13 +196,12 @@ test('import_purchase_invoices: dry run creates nothing', async (t) => {
 test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
   const out = await run('import_purchase_invoices', purchase());
   t.equal(out.invoices, 9);
-  t.equal(out.created, 4, 'four drafts');
+  t.equal(out.created, 5, 'five drafts');
   t.deepEqual(
     reasons(out),
     [
       ['88', 'vat-differs'],
       ['99', 'rate-missing'],
-      ['100', 'foreign-currency'],
       ['101', 'adjustment'],
     ],
     'refused and listed, never adjusted'
@@ -215,13 +217,13 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
   );
   t.deepEqual(
     out.partiesCreated.map((p: { taxId: string }) => p.taxId),
-    ['9900000101', '9900000102', '9900000107'],
+    ['9900000101', '9900000102', '9900000105', '9900000107'],
     'suppliers created from the tax code'
   );
   t.deepEqual(
     out.byRate,
     [
-      { category: '10', invoices: 3, net: '99447', vat: '9945' },
+      { category: '10', invoices: 4, net: '113589', vat: '11359' },
       { category: '8', invoices: 1, net: '1234500', vat: '98760' },
       { category: '5', invoices: 1, net: '173205', vat: '8660' },
     ],
@@ -257,10 +259,11 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
 
   const again = await run('import_purchase_invoices', purchase());
   t.equal(again.created, 0, 're-import creates nothing');
-  t.equal(again.existing, 4);
+  t.equal(again.existing, 5);
   t.deepEqual(again.conflicts, []);
   t.deepEqual(again.partiesCreated, [], 'no party created twice');
-  t.equal(await fyo.db.count('PurchaseInvoice'), 4);
+  t.equal(again.convertedOnList.length, 1, 'still listed when it exists');
+  t.equal(await fyo.db.count('PurchaseInvoice'), 5);
 
   const kct = await run(
     'import_purchase_invoices',
@@ -271,7 +274,7 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
     1,
     'with blankRate the no-rate invoice is booked as KCT'
   );
-  t.equal(kct.existing, 4);
+  t.equal(kct.existing, 5);
 
   const changed = await run(
     'import_purchase_invoices',
@@ -285,6 +288,104 @@ test('import_purchase_invoices: drafts, refusals, idempotent', async (t) => {
     ]),
     [['1234', ['net at VAT-10-IN is 31417, source says 31418']]],
     'a changed invoice is a conflict, nothing changes'
+  );
+});
+
+test('import_purchase_invoices: a USD invoice on a list declared in VND', async (t) => {
+  const list = parseVatList(parseCsv(LIST));
+  t.equal(list.amountsCurrency, 'VND', 'the unit declared above the header');
+  t.equal(
+    declaredUnit([['', 'Đơn vị tiền tệ']]),
+    null,
+    'a column header is no declaration'
+  );
+  t.deepEqual(
+    statedConversion(
+      'Phí dịch vụ ngân hàng 9,99 EUR * Tỷ giá 27.123,45 VND/EUR',
+      'EUR'
+    ),
+    { original: '9,99 EUR', rate: '27.123,45 VND/EUR' },
+    'the original amount and rate, as written'
+  );
+  t.deepEqual(
+    statedConversion('Phí dịch vụ ngân hàng', 'USD'),
+    { original: null, rate: null },
+    'none stated'
+  );
+
+  const out = await run('import_purchase_invoices', purchase());
+  t.deepEqual(
+    out.convertedOnList,
+    [
+      {
+        source: 'rows 15',
+        series: '1C26EEE',
+        number: '100',
+        taxId: '9900000105',
+        currency: 'USD',
+        original: '0,56 USD',
+        rate: '25.432 VND/USD',
+        net: '14142',
+        vat: '1414',
+      },
+    ],
+    'listed, with what the row states'
+  );
+  const name = out.documents.find(
+    (d: { number: string }) => d.number === '100'
+  ).name;
+  const doc = await fyo.doc.getDoc('PurchaseInvoice', name);
+  t.deepEqual(
+    [
+      (doc.netTotal as { float: number }).float,
+      (doc.grandTotal as { float: number }).float,
+      doc.currency,
+    ],
+    [14142, 15556, 'VND'],
+    "booked at the list's VND amounts, in VND"
+  );
+  t.equal(
+    doc.terms,
+    'Invoice in USD (0,56 USD, rate 25.432 VND/USD); booked at the VND amounts of the VAT list it came from.',
+    'the original currency and rate in the notes'
+  );
+
+  // The portal export declares no unit: a USD row's amounts are in USD.
+  const usdPortal = PORTAL.replace(
+    ',58309,5831,0,0,64140,VND,',
+    ',58309,5831,0,0,64140,USD,'
+  );
+  const portal = await run(
+    'import_purchase_invoices',
+    purchase({ content: usdPortal, accounts: undefined, dryRun: true })
+  );
+  t.deepEqual(
+    portal.refused
+      .filter((r: { reason: string }) => r.reason === 'foreign-currency')
+      .map((r: { number: string }) => r.number),
+    ['2001'],
+    'still refused where the amounts are in USD'
+  );
+  t.deepEqual(portal.convertedOnList, []);
+
+  // A list declared in another currency is not booked at all.
+  const inUsd = await run(
+    'import_purchase_invoices',
+    purchase({
+      content: LIST.replace(
+        'Đơn vị tiền: Đồng Việt Nam (VND)',
+        'Đơn vị tiền: Đô la Mỹ (USD)'
+      ),
+      dryRun: true,
+    })
+  );
+  t.equal(inUsd.documents.length, 0, 'nothing from a list in USD');
+  t.ok(
+    inUsd.refused.every(
+      (r: { reason: string; message: string }) =>
+        r.reason !== 'foreign-currency' || /amounts are in USD/.test(r.message)
+    ),
+    'refused as amounts in USD'
   );
 });
 
@@ -391,7 +492,7 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
       })
     ),
   ];
-  t.equal(drafts.length, 10);
+  t.equal(drafts.length, 11);
   const req = await run('request_batch_approval', {
     idempotencyKey: k('req'),
     ...who,
@@ -413,7 +514,7 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
     ...who,
     batchId: req.batch.id,
   });
-  t.equal(posted.posted, 10);
+  t.equal(posted.posted, 11);
 
   const tb = await run('get_trial_balance', {
     fromDate: '2026-01-01',
@@ -426,8 +527,8 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
   };
   t.equal(
     (await row('1331')).closingDebit,
-    '236333.00',
-    'input VAT: the purchase invoices'
+    '237747.00',
+    'input VAT: the purchase invoices, the converted USD row included'
   );
   t.equal(
     (await row('33311')).closingCredit,
@@ -441,7 +542,7 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
   );
   t.deepEqual(
     [after.created, after.existing, after.drafts.length],
-    [0, 5, 0],
+    [0, 6, 0],
     're-import after posting'
   );
 });

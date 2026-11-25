@@ -50,7 +50,14 @@ export interface VatInvoice {
   /** The seller's tax code, from XML (a sale's seller is the company). */
   sellerTaxId?: string;
   description: string;
+  /** The invoice's currency (the list's currency column, or XML `DVTTe`). */
   currency: string;
+  /**
+   * The currency the amounts are in, when the list declares it above its
+   * header ("Đơn vị tiền: Đồng Việt Nam (VND)", as on a Bảng kê). On such a
+   * list a USD or EUR invoice's amounts are already converted.
+   */
+  amountsCurrency?: string;
   status: string;
   kind: InvoiceKind;
   /** For a replacement or adjustment from XML: the invoice it relates to. */
@@ -126,6 +133,8 @@ const REQUIRED = ['series', 'number', 'date', 'taxId', 'net', 'vat'];
 export interface VatListResult {
   invoices: VatInvoice[];
   columns: Record<string, number>;
+  /** The unit the list declares above its header, e.g. `VND`; null if none. */
+  amountsCurrency: string | null;
   badRows: { row: number; message: string }[];
 }
 
@@ -168,6 +177,7 @@ export function parseVatList(grid: string[][]): VatListResult {
     return {
       invoices: [],
       columns: {},
+      amountsCurrency: null,
       badRows: [
         {
           row: 0,
@@ -179,6 +189,7 @@ export function parseVatList(grid: string[][]): VatListResult {
     };
   }
 
+  const amountsCurrency = declaredUnit(grid.slice(0, h));
   const cell = (r: string[], key: string) =>
     key in columns ? (r[columns[key]] ?? '').trim() : '';
   const byKey = new Map<string, VatInvoice>();
@@ -238,13 +249,50 @@ export function parseVatList(grid: string[][]): VatListResult {
       partyName: cell(r, 'name').replace(/\s+/g, ' '),
       description: cell(r, 'description').replace(/\s+/g, ' '),
       currency: cell(r, 'currency').toUpperCase(),
+      ...(amountsCurrency ? { amountsCurrency } : {}),
       status,
       kind: invoiceKind(status),
       lines: [line],
       problems,
     });
   }
-  return { invoices: [...byKey.values()], columns, badRows };
+  return { invoices: [...byKey.values()], columns, amountsCurrency, badRows };
+}
+
+/**
+ * The unit a list declares above its header: "Đơn vị tiền (unit): Đồng Việt
+ * Nam (VND)" → `VND`. Only a declaration line counts (a label, a colon and a
+ * currency), not the header's "Đơn vị tiền tệ" column.
+ */
+export function declaredUnit(rows: string[][]): string | null {
+  for (const row of rows) {
+    for (const c of row) {
+      const m = /don vi tien[^:]*:\s*(.+)$/.exec(fold(c ?? ''));
+      if (!m) continue;
+      const code =
+        /\(([a-z]{3})\)/.exec(m[1])?.[1] ?? /^([a-z]{3})\b/.exec(m[1])?.[1];
+      if (code) return code.toUpperCase();
+      if (/dong viet nam/.test(m[1])) return 'VND';
+    }
+  }
+  return null;
+}
+
+/**
+ * The original amount and rate a converted row states in its description,
+ * as written: "9,99 EUR * Tỷ giá 25.123 VND/EUR" → { original: "9,99 EUR",
+ * rate: "25.123 VND/EUR" }. Kept as text: Pacioli converts nothing.
+ */
+export function statedConversion(
+  description: string,
+  currency: string
+): { original: string | null; rate: string | null } {
+  const d = description.replace(/\s+/g, ' ');
+  const cur = currency.replace(/[^A-Z]/g, '');
+  const original = new RegExp(`([\\d.,]+\\s*${cur})\\b`).exec(d)?.[1] ?? null;
+  const rate =
+    new RegExp(`([\\d.,]+\\s*[A-Z]{3}\\s*/\\s*${cur})\\b`).exec(d)?.[1] ?? null;
+  return { original, rate };
 }
 
 /* ------------------------------------------------------------------ */
