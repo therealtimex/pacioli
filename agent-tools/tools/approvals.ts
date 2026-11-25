@@ -57,7 +57,7 @@ export const getApprovalTool: ReadTool = {
   name: 'get_approval',
   kind: 'read',
   description:
-    'One approval: status (pending, approved, rejected, superseded), effectiveStatus (adds stale and posted), whether it still matches the document (current), the decision with approver and reason, and the approved content snapshot.',
+    'One approval: status (pending, approved, rejected, superseded), effectiveStatus (adds stale, posted and invalid), whether it still matches the document (current), the decision with approver and reason, and the approved content snapshot.',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const record = await getApproval(ctx.fyo, input.id);

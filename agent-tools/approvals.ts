@@ -172,6 +172,34 @@ export function documentHash(doc: Doc): string {
   return contentHashOf(postingContent(doc));
 }
 
+/**
+ * Bring `doc` (a freshly loaded, unsaved instance) to the state `submit()`
+ * will write. `submit()` → `setAndSync('submitted')` → `_preSync()` re-applies
+ * the model formulas before writing, and some (e.g. Invoice.taxes, which has
+ * no dependsOn) recompute from master data such as Tax templates. Hashing
+ * the stored draft is therefore not enough: we hash what would post.
+ * Nothing is written.
+ */
+export async function projectForPosting(doc: Doc): Promise<Doc> {
+  if (doc.submitted || doc.cancelled) {
+    return doc;
+  }
+  doc._setChildDocsIdx();
+  doc._setChildDocsParent();
+  await doc._applyFormula();
+  return doc;
+}
+
+/** Load a fresh instance and project it (see projectForPosting). */
+export async function loadProjected(fyo: Fyo, schemaName: string, name: string, field = 'name') {
+  return projectForPosting(await loadPostable(fyo, schemaName, name, field));
+}
+
+/** The snapshot stored on an approval must hash to its contentHash. */
+export function snapshotValid(a: ApprovalRecord): boolean {
+  return contentHashOf(a.snapshot) === a.contentHash;
+}
+
 /* ------------------------------------------------------------------ */
 /* Records                                                             */
 /* ------------------------------------------------------------------ */
@@ -243,10 +271,12 @@ function signaturePayload(a: {
   status: string;
   approverId: string | null;
   approverKind: string | null;
+  decisionReason: string | null;
   decidedAt: string | null;
 }) {
   return canonical({
-    v: 1,
+    v: 2,
+    decisionReason: a.decisionReason,
     id: a.id,
     schemaName: a.schemaName,
     name: a.name,
@@ -344,20 +374,24 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
   if (await fyo.db.exists(a.schemaName, a.name)) {
-    const doc = await fyo.doc.getDoc(a.schemaName, a.name, { skipDocumentCache: true });
+    const doc = await loadProjected(fyo, a.schemaName, a.name);
     currentContentHash = documentHash(doc);
     documentStatus = doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
   }
 
   const current = currentContentHash === a.contentHash;
+  const token = approverToken();
+  const signature = a.decidedAt && token ? signatureValid(token, a) : null;
+  const snapshotOk = snapshotValid(a);
   let effectiveStatus: string = a.status;
-  if (a.consumedAt) {
+  if (!snapshotOk || signature === false) {
+    effectiveStatus = 'invalid';
+  } else if (a.consumedAt) {
     effectiveStatus = 'posted';
   } else if ((a.status === 'approved' || a.status === 'pending') && !current) {
     effectiveStatus = 'stale';
   }
 
-  const token = approverToken();
   return {
     id: a.id,
     schemaName: a.schemaName,
@@ -365,6 +399,7 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     status: a.status,
     effectiveStatus,
     current,
+    snapshotValid: snapshotOk,
     contentHash: a.contentHash,
     currentContentHash,
     documentStatus,
@@ -380,7 +415,7 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
           reason: a.decisionReason,
           decidedAt: a.decidedAt,
           keyId: a.keyId,
-          signatureValid: token ? signatureValid(token, a) : null,
+          signatureValid: signature,
         }
       : null,
     posted: a.consumedAt
@@ -398,7 +433,7 @@ export async function requestApproval(
   fyo: Fyo,
   args: { schemaName: PostableSchema; name: string; agentId: string; reason: string; key: string }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
-  const doc = await loadPostable(fyo, args.schemaName, args.name);
+  const doc = await loadProjected(fyo, args.schemaName, args.name);
   if (doc.cancelled || doc.submitted) {
     throw new AgentToolError(
       'CONFLICT',
@@ -499,6 +534,14 @@ export async function decideApproval(
     );
   }
 
+  if (!snapshotValid(approval)) {
+    throw new AgentToolError(
+      'APPROVAL_INVALID',
+      `Approval ${id}: its stored snapshot does not hash to its contentHash, so what you would be shown is not what was requested (the row was changed outside Pacioli). Nothing was decided; ask the agent to request a new approval.`,
+      { field: 'id' }
+    );
+  }
+
   if (approval.status === 'superseded') {
     throw new AgentToolError(
       'CONFLICT',
@@ -507,7 +550,7 @@ export async function decideApproval(
     );
   }
 
-  const doc = await loadPostable(fyo, approval.schemaName, approval.name, 'id');
+  const doc = await loadProjected(fyo, approval.schemaName, approval.name, 'id');
   if (doc.submitted || doc.cancelled) {
     throw new AgentToolError(
       'CONFLICT',
@@ -531,6 +574,7 @@ export async function decideApproval(
     status: target as ApprovalStatus,
     approverId: input.approverId,
     approverKind: input.approverKind,
+    decisionReason: input.reason,
     decidedAt,
   };
 
@@ -553,7 +597,8 @@ export async function decideApproval(
 
 /**
  * Returns the approval that authorises posting `doc` as it is now, or throws
- * an APPROVAL_* error naming why nothing may be posted.
+ * an APPROVAL_* error naming why nothing may be posted. `doc` must already be
+ * projected (projectForPosting), and be the instance that is then submitted.
  */
 export async function requireCurrentApproval(fyo: Fyo, doc: Doc): Promise<ApprovalRecord> {
   const schemaName = doc.schemaName;
@@ -574,10 +619,10 @@ export async function requireCurrentApproval(fyo: Fyo, doc: Doc): Promise<Approv
   const approved = matching.find((a) => a.status === 'approved');
   if (approved) {
     const token = requireApproverToken();
-    if (!signatureValid(token, approved)) {
+    if (!signatureValid(token, approved) || !snapshotValid(approved)) {
       throw new AgentToolError(
         'APPROVAL_INVALID',
-        `Approval ${approved.id} for ${schemaName} ${name} is marked approved but its decision signature does not verify with the server's approver token (written outside the approver surface, or the token was rotated). Nothing was posted; request a new approval.`,
+        `Approval ${approved.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new approval.`,
         { ...base, approvalId: approved.id }
       );
     }
@@ -604,7 +649,7 @@ export async function requireCurrentApproval(fyo: Fyo, doc: Doc): Promise<Approv
   const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
   throw new AgentToolError(
     'APPROVAL_STALE',
-    `${schemaName} ${name} changed after approval ${stale.id} (${stale.status}) was requested: the approval covers content ${stale.contentHash.slice(0, 12)}…, the draft is now ${currentHash.slice(0, 12)}…. Call request_approval again for the current content. Nothing was posted.`,
+    `${schemaName} ${name} would not post what approval ${stale.id} (${stale.status}) covers: the approval is for content ${stale.contentHash.slice(0, 12)}…, the document as it would post now is ${currentHash.slice(0, 12)}… (the draft was edited, or master data such as a Tax template changed). Call request_approval again for the current content. Nothing was posted.`,
     { ...base, approvalId: stale.id, approvalStatus: stale.status, approvalContentHash: stale.contentHash }
   );
 }

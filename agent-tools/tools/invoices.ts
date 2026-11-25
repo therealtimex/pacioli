@@ -25,6 +25,7 @@ import {
   getApproval,
   listApprovalRecords,
   markConsumed,
+  projectForPosting,
   requireCurrentApproval,
 } from '../approvals';
 import { AgentToolError, FieldIssue, fieldError, validationError } from '../errors';
@@ -477,6 +478,10 @@ export const submitDocument: WriteTool = {
       );
     }
 
+    // Hash the document as submit() will write it (formulas re-applied from
+    // current master data, e.g. Tax templates), on the very instance that is
+    // then submitted, so the approved content is the posted content.
+    await projectForPosting(doc);
     const approval = await requireCurrentApproval(fyo, doc);
 
     let outstandingBefore: Money | null = null;
@@ -493,8 +498,8 @@ export const submitDocument: WriteTool = {
     const postedHash = documentHash(submitted);
     await markConsumed(fyo, approval.id, { agentId: input.agentId, key: call.key });
     if (postedHash !== approval.contentHash) {
-      // Should be impossible: submit re-ran a formula that changed posting
-      // content. Fail loudly so the verifier and the audit trail see it.
+      // Backstop only; the gate above hashed the projected document. If
+      // submit still changed posting content, fail loudly.
       throw new AgentToolError(
         'EXECUTION_ERROR',
         `${input.schemaName} ${input.name} was posted but its content hash after submit (${postedHash}) differs from approval ${approval.id} (${approval.contentHash}). Investigate before continuing.`,

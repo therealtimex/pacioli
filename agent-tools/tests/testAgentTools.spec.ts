@@ -279,6 +279,74 @@ test('forged approval row (no valid signature) does not authorise posting', asyn
   t.deepEqual(await counts(), { ...before, calls: before.calls + 1 }, 'nothing posted');
 });
 
+test('tax template edited after approval: refused as stale before anything posts', async (t) => {
+  const gst12 = await fyo.doc.getDoc('Tax', 'GST-12');
+  const detail = (gst12.details as { account: string }[])[0];
+  const tax = fyo.doc.getNewDoc('Tax', { name: 'Agent Test Tax', details: [{ account: detail.account, rate: 9 }] });
+  await tax.sync();
+
+  const d = await run('create_draft_sales_invoice', draftInput(k('draft'), {
+    date: '2026-10-09',
+    items: [{ item: 'Agent Widget', quantity: 2, rate: '1000.00', tax: 'Agent Test Tax' }],
+  }));
+  t.equal(d.grandTotal, '2180.00');
+  const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  await approve(req.approval.id);
+
+  const template = await fyo.doc.getDoc('Tax', 'Agent Test Tax');
+  await (template.details as { set: (f: string, v: number) => Promise<boolean> }[])[0].set('rate', 10);
+  await template.sync();
+
+  const shown = await run('get_approval', { id: req.approval.id });
+  t.equal(shown.current, false, 'approval no longer matches what would post');
+  t.equal(shown.effectiveStatus, 'stale');
+
+  const before = await counts();
+  const err = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  t.equal(err.code, 'APPROVAL_STALE', 'recomputed taxes differ from approved content → refused');
+  const after = await counts();
+  t.equal(after.ledger, before.ledger, 'no ledger rows written');
+  t.equal((await fyo.db.get('SalesInvoice', d.name)).submitted, false, 'still a draft');
+  t.equal((await fyo.db.get('AgentApproval', req.approval.id)).consumedAt, null, 'approval not consumed');
+
+  const req2 = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  t.equal(req2.approval.snapshot.grandTotal, '2200.00', 'new request shows what would post now');
+  await approve(req2.approval.id);
+  const posted = await run('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  t.equal(posted.grandTotal, '2200.00');
+  t.equal(posted.contentHash, req2.approval.contentHash, 'posted content = approved content');
+});
+
+test('tampered approval rows: snapshot swap and reason rewrite are detected', async (t) => {
+  const d = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-09' }));
+  const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  const id = req.approval.id as string;
+  const row = await fyo.db.get('AgentApproval', id);
+  const original = row.snapshot as string;
+  const fake = JSON.parse(original);
+  fake.grandTotal = '1.00';
+  await fyo.db.update('AgentApproval', { name: id, snapshot: JSON.stringify(fake) });
+
+  const shown = await run('get_approval', { id });
+  t.equal(shown.snapshotValid, false);
+  t.equal(shown.effectiveStatus, 'invalid', 'swap visible in status');
+  const decided = await handleApprovalsRequest(
+    { method: 'POST', id, action: 'decide', body: { decision: 'approve', approverId: 'h', approverKind: 'human', reason: 'looks like 1.00' }, headers: { authorization: `Bearer ${APPROVER_TOKEN}` } },
+    { getFyo: () => fyo }
+  );
+  t.equal((decided.payload as { code: string }).code, 'APPROVAL_INVALID', 'approver cannot decide a swapped snapshot');
+  t.equal((await fyo.db.get('AgentApproval', id)).status, 'pending');
+
+  await fyo.db.update('AgentApproval', { name: id, snapshot: original });
+  await approve(id);
+  await fyo.db.update('AgentApproval', { name: id, decisionReason: 'rewritten reason' });
+  t.equal((await run('get_approval', { id })).effectiveStatus, 'invalid', 'rewritten reason breaks the signature');
+  const before = await counts();
+  const err = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: d.name });
+  t.equal(err.code, 'APPROVAL_INVALID');
+  t.equal((await counts()).ledger, before.ledger, 'nothing posted');
+});
+
 let paymentName = '';
 test('create_draft_payment: partial gating, retry after failure, approve, post', async (t) => {
   const key = k('pay');
@@ -405,7 +473,7 @@ test('crash recovery: pending call from a previous boot resumes, no duplicate', 
 
 test('outstanding, trial balance: AR equals outstanding; balanced', async (t) => {
   const outstanding = await run('list_outstanding_invoices', {});
-  t.equal(outstanding.totalOutstanding, '1019.8888');
+  t.equal(outstanding.totalOutstanding, '3219.8888', '1019.8888 + the 2200.00 re-approved invoice');
 
   const tb = await run('get_trial_balance', { fromDate: '2026-10-01', toDate: '2026-10-31' });
   t.equal(tb.balanced, true);
@@ -413,7 +481,7 @@ test('outstanding, trial balance: AR equals outstanding; balanced', async (t) =>
   const debtors = tb.accounts.find((a: { account: string }) => a.account === 'Debtors');
   t.equal(debtors.closingDebit, outstanding.totalOutstanding, 'AR = outstanding');
   const sales = tb.accounts.find((a: { account: string }) => a.account === 'Sales');
-  t.equal(sales.closingCredit, '999.99', 'income = submitted net total (drafts excluded)');
+  t.equal(sales.closingCredit, '2999.99', 'income = submitted net totals 999.99 + 2000.00 (drafts excluded)');
 
   const payables = await run('list_outstanding_purchase_invoices', {});
   const creditors = tb.accounts.find((a: { account: string }) => a.account === 'Creditors');

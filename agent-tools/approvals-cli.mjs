@@ -125,7 +125,10 @@ function show(a) {
     );
   }
   if (a.posted) out.push(`posted at ${a.posted.at} by ${a.posted.by}`);
-  out.push(`content hash ${a.contentHash}${a.current ? '' : `  (document now ${a.currentContentHash ?? 'missing'})`}`);
+  out.push(`content hash ${a.contentHash}${a.current ? '' : `  (document as it would post now: ${a.currentContentHash ?? 'missing'})`}`);
+  if (a.snapshotValid === false) {
+    out.push('WARNING: the content below does NOT hash to the content hash; this approval row was changed outside Pacioli. Do not approve.');
+  }
   out.push('');
   if (a.schemaName === 'Payment') {
     out.push(`${s.paymentType} ${s.amount} ${s.currency ?? ''}  party ${s.party}  date ${s.date}  method ${s.paymentMethod}`);
