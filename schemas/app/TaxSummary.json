@@ -37,6 +37,25 @@
       "label": "Stated Tax Amount",
       "fieldtype": "Currency",
       "description": "The VAT printed on the e-invoice for this row, posted exactly when within one minor unit per line of the computed amount."
+    },
+    {
+      "fieldname": "foreignNet",
+      "label": "Foreign Net",
+      "fieldtype": "Float",
+      "description": "With a stated VAT on an invoice priced in another currency: the net at this rate in that currency, as printed."
+    },
+    {
+      "fieldname": "foreignCurrency",
+      "label": "Foreign Currency",
+      "fieldtype": "Link",
+      "target": "Currency",
+      "description": "The currency the invoice is priced in, as printed. The invoice itself stays in the company currency."
+    },
+    {
+      "fieldname": "foreignExchangeRate",
+      "label": "Foreign Exchange Rate",
+      "fieldtype": "Float",
+      "description": "The invoice's printed rate: company currency per unit of the foreign currency."
     }
   ],
   "tableFields": ["account", "rate", "amount"]

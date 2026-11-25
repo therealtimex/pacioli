@@ -2,6 +2,8 @@
  * Spike 04 r2, lead decisions 2–4 and item 9: Vietnamese invoices.
  * - VAT per rate, rounded per rate; VAT as printed (stated), within one
  *   đồng per line; never recomputed on re-sync (a payment).
+ * - Addendum: a stated VAT with a foreign basis (an invoice priced in EUR
+ *   or JPY): the net and the VAT each within one đồng of the basis.
  * - An invoice-level discount before tax is refused; line discounts reduce
  *   the line's account (no discount row).
  * - A credit note does not copy the e-invoice series and number, nor the
@@ -356,6 +358,264 @@ test('4: line discounts reduce the line account; no discount account needed', as
   );
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
   await settings.setAndSync({ enableDiscounting: false });
+});
+
+// Addendum to 3b: a VND invoice priced in EUR. Synthetic figures: 0.83 EUR
+// at 27,345.5 VND/EUR. Net round(22,696.765) = 22,697. The supplier's VAT
+// is 10% of 0.83 = 0.083 → 0.08 EUR → 2,187.64 → 2,188 đồng, far from the
+// 2,270 that 10% of the VND net gives.
+const IN = '1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ';
+const EUR = (over: Row = {}) => ({
+  account: IN,
+  rate: 10,
+  statedAmount: fyo.pesa(2188),
+  foreignNet: 0.83,
+  foreignCurrency: 'EUR',
+  foreignExchangeRate: 27345.5,
+  ...over,
+});
+const eurInvoice = (net: number, tax: Row) =>
+  draft('purchase', [{ rate: net, tax: 'VAT-10-IN' }], { taxes: [tax] });
+
+test('3b addendum: stated VAT with a foreign basis', async (t) => {
+  await refused(
+    t,
+    eurInvoice(22697, {
+      account: IN,
+      rate: 10,
+      statedAmount: fyo.pesa(2188),
+    }),
+    'STATED_VAT_OUT_OF_BOUNDS',
+    'without a basis the VND bound applies: 2,188 vs 2,270'
+  );
+
+  const other = eurInvoice(22697, EUR({ foreignExchangeRate: 27345.4 }));
+  await other.runFormulas();
+  const inv = eurInvoice(22697, EUR());
+  await inv.runFormulas();
+  t.deepEqual(
+    taxes(inv),
+    [['1331', 10, '2188', '2188']],
+    'with the basis, the stated 2,188 is the row amount'
+  );
+  t.notEqual(
+    postingContentHash(inv),
+    postingContentHash(other),
+    'the approval hash covers the basis (27,345.5 vs 27,345.4, both in bounds)'
+  );
+  await submit(inv);
+  t.deepEqual(
+    await ledger(inv.name!),
+    ['1331 2188', '331 -24885', '6422 22697'],
+    'posted exactly, in VND'
+  );
+  const stored = (await fyo.doc.getDoc(
+    ModelNameEnum.PurchaseInvoice,
+    inv.name!,
+    { skipDocumentCache: true }
+  )) as Invoice;
+  const row = (stored.taxes as Doc[])[0];
+  t.deepEqual(
+    [row.foreignNet, row.foreignCurrency, row.foreignExchangeRate],
+    [0.83, 'EUR', 27345.5],
+    'the basis is stored on the invoice'
+  );
+
+  // A payment re-syncs the invoice; the stated VAT and basis stay.
+  const payment = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: 'Nhà cung cấp B',
+    paymentType: 'Pay',
+    date: parseCalendarDate('2026-03-15'),
+    account: CASH,
+    paymentAccount: AP,
+    paymentMethod: 'Cash',
+    amount: fyo.pesa(24885),
+    for: [
+      {
+        referenceType: ModelNameEnum.PurchaseInvoice,
+        referenceName: inv.name,
+        amount: fyo.pesa(24885),
+      },
+    ],
+  } as DocValueMap);
+  await payment.sync();
+  await payment.submit();
+  const after = (await fyo.doc.getDoc(
+    ModelNameEnum.PurchaseInvoice,
+    inv.name!,
+    { skipDocumentCache: true }
+  )) as Invoice;
+  t.deepEqual(
+    [taxes(after), (after.taxes as Doc[])[0].foreignExchangeRate],
+    [[['1331', 10, '2188', '2188']], 27345.5],
+    'after the payment the stated VAT and basis are unchanged'
+  );
+
+  const list = await getVatInvoiceList(fyo, {
+    fromDate: '2026-03-10',
+    toDate: '2026-03-10',
+    kind: 'purchase',
+  });
+  t.deepEqual(
+    list.rows
+      .filter((r) => r.invoice === inv.name)
+      .map((r) => [r.rate, r.net, r.vat, r.foreignBasis]),
+    [
+      [
+        '10',
+        '22697',
+        '2188',
+        { currency: 'EUR', foreignNet: '0.83', exchangeRate: '27345.5' },
+      ],
+    ],
+    'the VAT list shows 2,188 and its basis'
+  );
+  t.notOk(
+    list.rows.some((r) => r.invoice !== inv.name && r.foreignBasis),
+    'rows without a basis have none'
+  );
+});
+
+test('3b addendum: each bound, just inside and just outside', async (t) => {
+  // VAT: 2,188 ± 1.
+  for (const vat of [2187, 2189]) {
+    const ok = await submit(
+      eurInvoice(22697, EUR({ statedAmount: fyo.pesa(vat) }))
+    );
+    t.deepEqual(
+      taxes(ok),
+      [['1331', 10, String(vat), String(vat)]],
+      `VAT ${vat} accepted`
+    );
+  }
+  for (const vat of [2186, 2190]) {
+    await refused(
+      t,
+      eurInvoice(22697, EUR({ statedAmount: fyo.pesa(vat) })),
+      'STATED_VAT_OUT_OF_BOUNDS',
+      `VAT ${vat} (2 off)`
+    );
+  }
+
+  // Net: 22,697 ± 1.
+  for (const net of [22696, 22698]) {
+    const ok = await submit(eurInvoice(net, EUR()));
+    t.deepEqual(
+      taxes(ok),
+      [['1331', 10, '2188', '2188']],
+      `net ${net} accepted`
+    );
+  }
+  for (const net of [22695, 22699]) {
+    await refused(
+      t,
+      eurInvoice(net, EUR()),
+      'STATED_VAT_NET_OUT_OF_BOUNDS',
+      `net ${net} (2 off)`
+    );
+  }
+
+  // The currency's minor unit: JPY has none. 10% of 1,234 JPY = 123.4 →
+  // 123 JPY at 172.6 = 21,229.8 → 21,230 đồng; net 1,234 × 172.6 = 212,988.4
+  // → 212,988.
+  const jpy = await submit(
+    eurInvoice(
+      212988,
+      EUR({
+        statedAmount: fyo.pesa(21230),
+        foreignNet: 1234,
+        foreignCurrency: 'JPY',
+        foreignExchangeRate: 172.6,
+      })
+    )
+  );
+  t.deepEqual(
+    taxes(jpy),
+    [['1331', 10, '21230', '21230']],
+    'JPY: VAT rounded to whole yen first'
+  );
+});
+
+test('3b addendum: an incomplete or wrong basis is refused', async (t) => {
+  await refused(
+    t,
+    eurInvoice(22697, EUR({ foreignCurrency: undefined })),
+    'STATED_VAT_BASIS_INVALID',
+    'no currency'
+  );
+  await refused(
+    t,
+    eurInvoice(22697, EUR({ foreignExchangeRate: undefined })),
+    'STATED_VAT_BASIS_INVALID',
+    'no rate'
+  );
+  await refused(
+    t,
+    eurInvoice(22697, EUR({ statedAmount: undefined })),
+    'STATED_VAT_BASIS_INVALID',
+    'a basis without a stated amount'
+  );
+  await refused(
+    t,
+    eurInvoice(22697, EUR({ foreignCurrency: 'VND' })),
+    'STATED_VAT_BASIS_INVALID',
+    'the company currency as the basis'
+  );
+});
+
+test('3b addendum: a credit note does not copy the basis', async (t) => {
+  const inv = await submit(eurInvoice(22697, EUR()));
+  const ret = (await inv.getReturnDoc())!;
+  ret.date = parseCalendarDate('2026-03-20');
+  await ret.runFormulas();
+  const row = (ret.taxes as Doc[])[0];
+  t.deepEqual(
+    [
+      row.foreignNet || null,
+      row.foreignCurrency || null,
+      row.foreignExchangeRate || null,
+    ],
+    [null, null, null],
+    'no basis on the credit note'
+  );
+  await submit(ret);
+  t.deepEqual(
+    taxes(ret),
+    [['1331', 10, '-2188', null]],
+    'the full return takes back exactly the stated VAT'
+  );
+
+  // A full credit note with its own printed VAT and basis (positive, as
+  // printed): kept on the row; it must be exactly what the return takes back.
+  const inv2 = await submit(eurInvoice(22697, EUR()));
+  const off = (await inv2.getReturnDoc())!;
+  off.date = parseCalendarDate('2026-03-21');
+  await off.set('taxes', [EUR({ statedAmount: fyo.pesa(2187) })]);
+  await refused(
+    t,
+    off,
+    'STATED_VAT_OUT_OF_BOUNDS',
+    'a full return stating 2,187 of the remaining 2,188'
+  );
+
+  const own = (await inv2.getReturnDoc())!;
+  own.date = parseCalendarDate('2026-03-21');
+  await own.set('taxes', [EUR()]);
+  await submit(own);
+  const ownRow = (own.taxes as Doc[])[0];
+  t.deepEqual(
+    [
+      taxes(own),
+      [ownRow.foreignNet, ownRow.foreignCurrency, ownRow.foreignExchangeRate],
+      await ledger(own.name!),
+    ],
+    [
+      [['1331', 10, '-2188', '2188']],
+      [0.83, 'EUR', 27345.5],
+      ['1331 -2188', '331 24885', '6422 -22697'],
+    ],
+    'a full return stating the remaining 2,188: kept with its basis, posts −2,188'
+  );
 });
 
 test('cleanup', async () => {

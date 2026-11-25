@@ -149,6 +149,14 @@ function invoiceContent(doc: Doc): PostingContent {
       ...(isPesa(row.statedAmount) && !row.statedAmount.isZero()
         ? { statedAmount: money(row.statedAmount) }
         : {}),
+      // Pacioli (Spike 04 r2 addendum): its foreign basis, only when set.
+      ...(row.foreignCurrency
+        ? {
+            foreignNet: str(row.foreignNet),
+            foreignCurrency: str(row.foreignCurrency),
+            foreignExchangeRate: str(row.foreignExchangeRate),
+          }
+        : {}),
     })),
     netTotal: money(doc.netTotal),
     grandTotal: money(doc.grandTotal),

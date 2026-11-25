@@ -60,6 +60,19 @@ export interface VatListRow {
   rate: string;
   net: string;
   vat: string;
+  /**
+   * Spike 04 r2 addendum: when the stated VAT at this rate has a foreign
+   * basis, that basis as printed on the invoice. Absent otherwise.
+   */
+  foreignBasis?: VatForeignBasis;
+}
+
+export interface VatForeignBasis {
+  currency: string;
+  /** The net at this rate in `currency`. */
+  foreignNet: string;
+  /** Company currency per unit of `currency`. */
+  exchangeRate: string;
 }
 
 export interface VatListTotal {
@@ -100,6 +113,7 @@ interface Part {
   rate: string;
   base: Money;
   tax: Money;
+  foreignBasis?: VatForeignBasis;
 }
 
 export async function getVatInvoiceList(
@@ -241,6 +255,7 @@ export async function getVatInvoiceList(
         rate: part.rate,
         net: out(part.base),
         vat: out(part.tax),
+        ...(part.foreignBasis ? { foreignBasis: part.foreignBasis } : {}),
       });
       const t = totals.get(part.rate) ?? {
         invoices: 0,
@@ -367,6 +382,21 @@ async function categoryParts(
     }
   }
 
+  // Spike 04 r2 addendum: a stated VAT's foreign basis, on its category.
+  for (const row of rows) {
+    const currency = row.foreignCurrency as string | undefined;
+    const part = numeric.find((p) => Number(p.rate) === Number(row.rate));
+    if (!currency || !part) {
+      continue;
+    }
+
+    part.foreignBasis = {
+      currency,
+      foreignNet: String(row.foreignNet),
+      exchangeRate: String(row.foreignExchangeRate),
+    };
+  }
+
   return [...parts.values()];
 }
 
@@ -389,7 +419,7 @@ function allocate(
   }
 
   const rounded = parts.map((p) => ({
-    rate: p.rate,
+    ...p,
     base: round(p.base),
     tax: round(p.tax),
   }));

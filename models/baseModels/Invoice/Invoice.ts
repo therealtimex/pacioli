@@ -56,9 +56,12 @@ import { AccountFieldEnum, PaymentTypeEnum } from '../Payment/types';
 import { PricingRule } from '../PricingRule/PricingRule';
 import { ApplicablePricingRules } from './types';
 import {
+  applyForeignBasis,
   applyStatedAmount,
   InvoiceTaxError,
   isVietnamCompany,
+  StatedTaxError,
+  StatedTaxRow,
   statedTaxAmounts,
   taxRowKey,
 } from './vietnamInvoice';
@@ -89,6 +92,18 @@ export type InvoiceTaxItem = {
   exchangeRate?: number;
   fullAmount: Money;
   taxAmount: Money;
+};
+
+/** Pacioli (Spike 04 r2): a row of Invoice.taxes as the formula builds it. */
+export type TaxSummaryRow = {
+  account: string;
+  rate: number;
+  amount: Money;
+  statedAmount?: Money;
+  foreignNet?: number;
+  foreignCurrency?: string;
+  foreignExchangeRate?: number;
+  idx: number;
 };
 
 export abstract class Invoice extends Transactional {
@@ -322,12 +337,12 @@ export abstract class Invoice extends Transactional {
     }
 
     if (this._statedTaxErrors.length) {
-      const outOfBounds = this._statedTaxErrors.some((e) =>
-        e.includes('differs from the computed')
-      );
+      // The first problem's code; the message lists them all.
       throw new InvoiceTaxError(
-        outOfBounds ? 'STATED_VAT_OUT_OF_BOUNDS' : 'STATED_VAT_NO_ROW',
-        `${this.name ?? this.schemaName}: ${this._statedTaxErrors.join('; ')}.`
+        this._statedTaxErrors[0].code,
+        `${this.name ?? this.schemaName}: ${this._statedTaxErrors
+          .map((e) => e.message)
+          .join('; ')}.`
       );
     }
 
@@ -694,16 +709,25 @@ export abstract class Invoice extends Transactional {
     return taxItems;
   }
 
-  /** Pacioli (Spike 04 r2): stated-VAT errors of the last tax summary. */
-  _statedTaxErrors: string[] = [];
+  /** Pacioli (Spike 04 r2): stated-VAT errors of the `taxes` formula. */
+  _statedTaxErrors: StatedTaxError[] = [];
+
+  async getTaxSummary(): Promise<TaxSummaryRow[]> {
+    return (await this.computeTaxSummary()).rows;
+  }
 
   /**
    * Pacioli (Spike 04 r2, lead decision 3): a Vietnam company's invoice has
    * one row per account and rate; a row may carry the VAT stated on the
-   * e-invoice (`statedAmount`), posted exactly when within bounds
-   * (models/baseModels/Invoice/vietnamInvoice.ts).
+   * e-invoice (`statedAmount`) and its foreign basis, posted exactly when
+   * within bounds (models/baseModels/Invoice/vietnamInvoice.ts). Returns the
+   * rows and the stated-VAT problems (keyed by row); only the `taxes`
+   * formula records them for validate.
    */
-  async getTaxSummary() {
+  async computeTaxSummary(): Promise<{
+    rows: TaxSummaryRow[];
+    errors: StatedTaxError[];
+  }> {
     const perRate = isVietnamCompany(this.fyo);
     const taxes: Record<
       string,
@@ -711,11 +735,12 @@ export abstract class Invoice extends Transactional {
         account: string;
         rate: number;
         amount: Money;
+        net: Money;
         lines: number;
       }
     > = {};
 
-    for (const { details, taxAmount } of await this.getTaxItems()) {
+    for (const { details, taxAmount, fullAmount } of await this.getTaxItems()) {
       const account = details.account;
       const key = taxRowKey(perRate, account, details.rate);
 
@@ -723,33 +748,59 @@ export abstract class Invoice extends Transactional {
         account,
         rate: details.rate,
         amount: this.fyo.pesa(0),
+        net: this.fyo.pesa(0),
         lines: 0,
       };
 
       taxes[key].amount = taxes[key].amount.add(taxAmount);
+      taxes[key].net = taxes[key].net.add(fullAmount);
       taxes[key].lines += 1;
     }
 
-    const stated = statedTaxAmounts(this.taxes, perRate);
-    const errors: string[] = [];
+    const stated = statedTaxAmounts(this.fyo, this.taxes, perRate);
+    const errors: StatedTaxError[] = [];
     const decimals = this.minorUnitDecimals ?? 2;
 
-    type Summary = {
-      account: string;
-      rate: number;
-      amount: Money;
-      statedAmount?: Money;
-      idx: number;
-    };
-    const taxArr: Summary[] = [];
+    // The basis as given stays on the row, so every pass (and validate)
+    // still sees it, even when it is refused.
+    const basisFields = (row: StatedTaxRow | undefined) =>
+      row?.basisFields ?? {};
+    const taxArr: TaxSummaryRow[] = [];
     let idx = 0;
     for (const key in taxes) {
-      const { account, rate, lines } = taxes[key];
+      const { account, rate, lines, net } = taxes[key];
       let amount = this.roundToMinorUnit(taxes[key].amount);
       const given = stated.get(key);
       stated.delete(key);
-      let statedAmount: Money | undefined;
-      if (given) {
+      const where = `${account} at ${rate}%`;
+      const errorCount = errors.length;
+      if (given?.basisError) {
+        errors.push({
+          code: 'STATED_VAT_BASIS_INVALID',
+          message: `${where}: ${given.basisError}`,
+        });
+      } else if (given?.basis && !given.stated) {
+        errors.push({
+          code: 'STATED_VAT_BASIS_INVALID',
+          message: `${where}: a foreign basis is given without a statedAmount`,
+        });
+      } else if (given?.stated && given.basis) {
+        const applied = applyForeignBasis(this.fyo, {
+          net,
+          computed: amount,
+          stated: given.stated,
+          rate,
+          basis: given.basis,
+          decimals,
+        });
+        errors.push(
+          ...applied.errors.map((e) => ({
+            code: e.code,
+            message: `${where}: ${e.message}`,
+          }))
+        );
+        amount = applied.amount;
+      } else if (given?.stated) {
         const applied = applyStatedAmount(
           this.fyo,
           amount,
@@ -758,14 +809,21 @@ export abstract class Invoice extends Transactional {
           decimals
         );
         if (applied.error) {
-          errors.push(`${account} at ${rate}%: ${applied.error}`);
+          errors.push({
+            code: 'STATED_VAT_OUT_OF_BOUNDS',
+            message: `${where}: ${applied.error}`,
+          });
         }
 
         amount = applied.amount;
-        statedAmount = given.stated;
       }
 
-      if (amount.isZero() && !statedAmount) {
+      for (const error of errors.slice(errorCount)) {
+        error.key = key;
+      }
+
+      const statedAmount = given?.stated;
+      if (amount.isZero() && !given) {
         continue;
       }
 
@@ -774,6 +832,7 @@ export abstract class Invoice extends Transactional {
         rate,
         amount,
         ...(statedAmount ? { statedAmount } : {}),
+        ...basisFields(given),
         idx,
       });
       idx += 1;
@@ -781,23 +840,101 @@ export abstract class Invoice extends Transactional {
 
     // An unmatched stated row stays (amount 0) so that every formula pass,
     // and validate, still sees it; the invoice is refused until it goes.
-    for (const { account, rate, stated: statedAmount } of stated.values()) {
-      errors.push(
-        `${account} at ${rate}%: a VAT amount is stated, but no line of the ` +
-          `invoice is taxed to that account at that rate`
-      );
+    for (const [key, row] of stated) {
+      const { account, rate, stated: statedAmount } = row;
+      errors.push({
+        key,
+        code: 'STATED_VAT_NO_ROW',
+        message:
+          `${account} at ${rate}%: a VAT amount is stated, but no line of ` +
+          `the invoice is taxed to that account at that rate`,
+      });
       taxArr.push({
         account,
         rate,
         amount: this.fyo.pesa(0),
-        statedAmount,
+        ...(statedAmount ? { statedAmount } : {}),
+        ...basisFields(row),
         idx,
       });
       idx += 1;
     }
 
-    this._statedTaxErrors = errors;
-    return taxArr;
+    return { rows: taxArr, errors };
+  }
+
+  /**
+   * Pacioli (Spike 04 r2 addendum): a return that completes its invoice
+   * takes back exactly the remaining tax (getReturnCompletion). A stated
+   * VAT on it, and its basis, stay on the row (hashed, on the VAT list), and
+   * the stated amount must be that remainder exactly; the per-line and
+   * foreign-basis bounds do not apply. An invalid basis is still refused.
+   */
+  completedTaxSummary(
+    completed: TaxSummaryRow[],
+    { rows, errors }: { rows: TaxSummaryRow[]; errors: StatedTaxError[] }
+  ): { rows: TaxSummaryRow[]; errors: StatedTaxError[] } {
+    const perRate = isVietnamCompany(this.fyo);
+    const keyOf = (r: TaxSummaryRow) => taxRowKey(perRate, r.account, r.rate);
+    const keys = new Set(completed.map(keyOf));
+    const given = new Map(
+      rows
+        .filter((r) => r.statedAmount || r.foreignCurrency || r.foreignNet)
+        .map((r) => [keyOf(r), r])
+    );
+    const kept = errors.filter(
+      (e) => !e.key || !keys.has(e.key) || e.code === 'STATED_VAT_BASIS_INVALID'
+    );
+    const decimals = this.minorUnitDecimals ?? 2;
+
+    const out = completed.map((row) => {
+      const g = given.get(keyOf(row));
+      given.delete(keyOf(row));
+      if (!g) {
+        return row;
+      }
+
+      if (g.statedAmount && !g.statedAmount.abs().eq(row.amount.abs())) {
+        kept.push({
+          key: keyOf(row),
+          code: 'STATED_VAT_OUT_OF_BOUNDS',
+          message:
+            `${row.account} at ${row.rate}%: this return completes ` +
+            `${String(this.returnAgainst)}, so it takes back exactly the ` +
+            `remaining ${row.amount.abs().round(decimals)}; stated ` +
+            `${g.statedAmount.abs().round(decimals)}`,
+        });
+      }
+
+      const { statedAmount, foreignNet, foreignCurrency, foreignExchangeRate } =
+        g;
+      return {
+        ...row,
+        ...(statedAmount ? { statedAmount } : {}),
+        ...(foreignNet !== undefined ? { foreignNet } : {}),
+        ...(foreignCurrency !== undefined ? { foreignCurrency } : {}),
+        ...(foreignExchangeRate !== undefined ? { foreignExchangeRate } : {}),
+      };
+    });
+
+    // A stated row the return does not take back: refused, and kept so that
+    // every pass sees it.
+    let idx = out.length;
+    for (const [key, g] of given) {
+      if (!kept.some((e) => e.key === key)) {
+        kept.push({
+          key,
+          code: 'STATED_VAT_NO_ROW',
+          message:
+            `${g.account} at ${g.rate}%: a VAT amount is stated, but this ` +
+            `return takes back no tax on that account at that rate`,
+        });
+      }
+
+      out.push({ ...g, amount: this.fyo.pesa(0), idx: idx++ });
+    }
+
+    return { rows: out, errors: kept };
   }
 
   /**
@@ -1367,6 +1504,9 @@ export abstract class Invoice extends Transactional {
     delete docData.invoiceNumber;
     for (const tax of (docData.taxes ?? []) as DocValueMap[]) {
       delete tax.statedAmount;
+      delete tax.foreignNet;
+      delete tax.foreignCurrency;
+      delete tax.foreignExchangeRate;
     }
     const docItems = docData.items as DocValueMap[];
 
@@ -1876,7 +2016,12 @@ export abstract class Invoice extends Transactional {
         }
 
         const completion = await this.getReturnCompletion();
-        return completion ? completion.taxes : await this.getTaxSummary();
+        const summary = await this.computeTaxSummary();
+        const { rows, errors } = completion
+          ? this.completedTaxSummary(completion.taxes, summary)
+          : summary;
+        this._statedTaxErrors = errors;
+        return rows;
       },
     },
     grandTotal: {
