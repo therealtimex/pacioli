@@ -165,7 +165,26 @@ function journalEntryContent(doc: Doc): PostingContent {
       account: str(row.account),
       debit: money(row.debit),
       credit: money(row.credit),
+      // Pacioli (Spike 04 / WP1.3): only on foreign-currency and generated
+      // lines, so the hash of every other entry is unchanged.
+      ...foreignLineContent(row),
     })),
+  };
+}
+
+function foreignLineContent(row: Doc): PostingContent {
+  if (!row.currency && !row.isExchangeDifference) {
+    return {};
+  }
+
+  const n = (v: unknown) => String(Number(v ?? 0));
+  return {
+    currency: str(row.currency),
+    foreignDebit: n(row.foreignDebit),
+    foreignCredit: n(row.foreignCredit),
+    exchangeRate: n(row.exchangeRate),
+    fxAdjustment: bool(row.fxAdjustment),
+    isExchangeDifference: bool(row.isExchangeDifference),
   };
 }
 

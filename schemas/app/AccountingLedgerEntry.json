@@ -53,6 +53,25 @@
       "section": "Details"
     },
     {
+      "fieldname": "currency",
+      "label": "Account Currency",
+      "fieldtype": "Link",
+      "target": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "foreignDebit",
+      "label": "Debit (Account Currency)",
+      "fieldtype": "Float",
+      "readOnly": true
+    },
+    {
+      "fieldname": "foreignCredit",
+      "label": "Credit (Account Currency)",
+      "fieldtype": "Float",
+      "readOnly": true
+    },
+    {
       "fieldname": "referenceType",
       "label": "Ref. Type",
       "fieldtype": "Data",

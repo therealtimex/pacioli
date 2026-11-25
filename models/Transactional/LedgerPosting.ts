@@ -8,6 +8,11 @@ import {
 } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import {
+  assertNoForeignAccounts,
+  currencyDecimals,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
 import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
 import { Transactional } from './Transactional';
 import { TransactionType } from './types';
@@ -26,6 +31,11 @@ import { TransactionType } from './types';
  * Unless `post()` or `postReverese()` is called the entries aren't made.
  */
 
+export interface ForeignAmount {
+  currency: string;
+  amount: number;
+}
+
 export class LedgerPosting {
   fyo: Fyo;
   refDoc: Transactional;
@@ -43,14 +53,39 @@ export class LedgerPosting {
     this.reverted = false;
   }
 
-  async debit(account: string, amount: Money) {
+  /**
+   * Pacioli (Spike 04 / WP1.3): `foreign` is the line's amount in the
+   * account's currency (journal entries on foreign-currency accounts). It is
+   * added up on the ledger row like the company-currency amount.
+   */
+  async debit(account: string, amount: Money, foreign?: ForeignAmount) {
     const ledgerEntry = this._getLedgerEntry(account, 'debit');
     await ledgerEntry.set('debit', ledgerEntry.debit!.add(amount));
+    this._addForeign(ledgerEntry, 'foreignDebit', foreign);
   }
 
-  async credit(account: string, amount: Money) {
+  async credit(account: string, amount: Money, foreign?: ForeignAmount) {
     const ledgerEntry = this._getLedgerEntry(account, 'credit');
     await ledgerEntry.set('credit', ledgerEntry.credit!.add(amount));
+    this._addForeign(ledgerEntry, 'foreignCredit', foreign);
+  }
+
+  _addForeign(
+    entry: AccountingLedgerEntry,
+    field: 'foreignDebit' | 'foreignCredit',
+    foreign?: ForeignAmount
+  ) {
+    if (!foreign?.currency) {
+      return;
+    }
+
+    const sum = this.fyo
+      .pesa(String(entry[field] ?? 0))
+      .add(String(foreign.amount ?? 0));
+    entry.currency = foreign.currency;
+    entry[field] = Number(
+      roundHalfAwayFromZero(sum, currencyDecimals(foreign.currency)).store
+    );
   }
 
   /**
@@ -59,6 +94,12 @@ export class LedgerPosting {
    * they are written.
    */
   async post() {
+    await assertNoForeignAccounts(
+      this.fyo,
+      this.refDoc.schemaName,
+      String(this.refDoc.name ?? ''),
+      this.entries.map((e) => e.account!)
+    );
     const permit = postingPermit(this.refDoc, 'submit');
     try {
       this._validateIsEqual();
