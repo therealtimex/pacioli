@@ -1,0 +1,313 @@
+/**
+ * Bank statement layouts (Spike 04 / WP2.6): a statement as the bank
+ * exports it, turned into the plain CSV and mapping that Spike 03's
+ * import_bank_statement takes.
+ *
+ * `vcb`: Vietcombank's account statement (sao kê tài khoản), as exported to
+ * Excel (convert with `yarn xlsx:csv`) or CSV, for VND, USD and EUR
+ * accounts alike:
+ * - a title block with the account number, the currency and the opening
+ *   balance (số dư đầu kỳ), then a header row, the transactions, and a
+ *   footer with totals and the closing balance (số dư cuối kỳ);
+ * - the header is found by name, Vietnamese or English, one or two rows:
+ *   date (ngày giao dịch / transaction date), reference (số tham chiếu /
+ *   reference no.), debit and credit (ghi nợ / ghi có, or one signed
+ *   amount column), balance (số dư) and description (nội dung / mô tả);
+ * - a transaction row has a date and an amount; every other row after the
+ *   header (totals, footer, blank) is skipped and counted;
+ * - dates DD/MM/YYYY or YYYY-MM-DD, with or without a time; amounts with
+ *   thousands separators ("1,234,567" or "1.234.567" for VND, "1,234.56"
+ *   for USD/EUR), or plain numbers from xlsx:csv.
+ */
+import { BankCsvMapping } from 'models/bank/csv';
+import { fold } from './vatInvoices';
+import { parseSourceDate } from './nkc';
+
+export const BANK_LAYOUTS = ['vcb'] as const;
+export type BankLayout = typeof BANK_LAYOUTS[number];
+
+export interface NormalizedStatement {
+  /** Canonical CSV: date, money in, money out, description, reference. */
+  content: string;
+  mapping: BankCsvMapping;
+  lines: number;
+  /** 1-based row of the header. */
+  headerRow: number;
+  columns: Record<string, number>;
+  skippedRows: number[];
+  currency: string | null;
+  accountNumber: string | null;
+  openingBalance: string | null;
+  closingBalance: string | null;
+}
+
+const RULES: [key: string, test: (h: string) => boolean][] = [
+  ['date', (h) => /\bngay\b|transaction date|effective date|\bdate\b/.test(h)],
+  ['balance', (h) => /\bso du\b|balance/.test(h)],
+  [
+    'debit',
+    (h) =>
+      /ghi no|\bdebit\b|so tien rut|withdraw/.test(h) &&
+      !/ghi co|credit/.test(h),
+  ],
+  [
+    'credit',
+    (h) =>
+      /ghi co|\bcredit\b|so tien gui|deposit/.test(h) &&
+      !/ghi no|debit/.test(h),
+  ],
+  ['amount', (h) => /so tien|amount/.test(h)],
+  [
+    'reference',
+    (h) =>
+      /so (tham chieu|ct|chung tu|giao dich|but toan)|reference|\bref\b|transaction no|doc(ument)? no/.test(
+        h
+      ),
+  ],
+  [
+    'description',
+    (h) =>
+      /noi dung|mo ta|dien giai|description|details|remark|narrative/.test(h),
+  ],
+];
+
+/**
+ * A bank amount as a plain decimal string, or null. `decimals` is the
+ * statement currency's minor unit, used to read "1,234" (thousands for VND).
+ */
+export function parseBankAmount(text: string, decimals: number): string | null {
+  let t = text.replace(/[\s\u00a0]/g, '');
+  t = t.replace(/(\d)(VND|USD|EUR|JPY|GBP|AUD|SGD|CNY)$/i, '$1');
+  if (!t) return '';
+  let negative = false;
+  if (/^\(.*\)$/.test(t)) {
+    negative = true;
+    t = t.slice(1, -1);
+  }
+  if (t.startsWith('-')) {
+    negative = !negative;
+    t = t.slice(1);
+  } else if (t.startsWith('+')) {
+    t = t.slice(1);
+  }
+  if (!/^[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
+  const commas = (t.match(/,/g) ?? []).length;
+  const dots = (t.match(/\./g) ?? []).length;
+  let decimalSep: ',' | '.' | null = null;
+  if (commas && dots) {
+    decimalSep = t.lastIndexOf(',') > t.lastIndexOf('.') ? ',' : '.';
+  } else if (commas + dots === 1) {
+    const sep = commas ? ',' : '.';
+    const after = t.length - t.indexOf(sep) - 1;
+    // "1,234" is thousands when the currency has no 3-decimal amounts.
+    decimalSep = after === 3 && decimals !== 3 ? null : sep;
+  } else if (commas + dots > 1) {
+    decimalSep = null; // "1,234,567" or "1.234.567"
+    if (commas && dots === 0 && !/^\d{1,3}(,\d{3})+$/.test(t)) return null;
+    if (dots && commas === 0 && !/^\d{1,3}(\.\d{3})+$/.test(t)) return null;
+  }
+  const cut = decimalSep ? t.lastIndexOf(decimalSep) : t.length;
+  const int = t.slice(0, cut).replace(/[.,]/g, '');
+  const frac = t.slice(cut + 1);
+  if (!/^\d+$/.test(int) || !/^\d*$/.test(frac)) return null;
+  const value = frac ? `${int}.${frac}` : int;
+  return negative && /[1-9]/.test(value) ? `-${value}` : value;
+}
+
+function statementDate(text: string): string | null {
+  const t = text.trim().replace(/\s+\d{1,2}:\d{2}(:\d{2})?$/, '');
+  return parseSourceDate(t);
+}
+
+/** The first amount in the cells after the one that matched. */
+function amountAfter(
+  row: string[],
+  from: number,
+  decimals: number
+): string | null {
+  const inCell = /[:：]\s*([-()\d.,\s]+)\s*$/.exec(row[from] ?? '');
+  if (inCell) {
+    const v = parseBankAmount(inCell[1], decimals);
+    if (v) return v;
+  }
+  for (let c = from + 1; c < row.length; c++) {
+    const v = parseBankAmount(row[c] ?? '', decimals);
+    if (v) return v;
+  }
+  return null;
+}
+
+const csvCell = (v: string) =>
+  /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+
+export function normalizeStatement(
+  layout: BankLayout,
+  grid: string[][],
+  decimalsOf: (currency: string | null) => number
+): NormalizedStatement | { error: string } {
+  // Header row (one or two rows).
+  let h = -1;
+  let span = 1;
+  let columns: Record<string, number> = {};
+  const match = (heads: string[]) => {
+    const found: Record<string, number> = {};
+    const used = new Set<number>();
+    for (const [key, test] of RULES) {
+      const c = heads.findIndex((x, j) => !used.has(j) && x && test(x));
+      if (c >= 0) {
+        found[key] = c;
+        used.add(c);
+      }
+    }
+    const amounts =
+      ('debit' in found && 'credit' in found) || 'amount' in found;
+    return 'date' in found && amounts ? found : null;
+  };
+  for (let i = 0; i < Math.min(grid.length, 80) && h < 0; i++) {
+    const row = (grid[i] ?? []).map((x) => fold(x ?? ''));
+    if (row.filter(Boolean).length < 3) continue;
+    const one = match(row);
+    if (one) {
+      [h, span, columns] = [i, 1, one];
+      break;
+    }
+    const next = (grid[i + 1] ?? []).map((x) => fold(x ?? ''));
+    const width = Math.max(row.length, next.length);
+    const two = match(
+      Array.from({ length: width }, (_, c) =>
+        `${row[c] ?? ''} ${next[c] ?? ''}`.trim()
+      )
+    );
+    if (two) [h, span, columns] = [i, 2, two];
+  }
+  if (h < 0) {
+    return {
+      error: `${layout}: no header row with a date column and debit/credit (ghi nợ/ghi có) or amount columns`,
+    };
+  }
+  if ('debit' in columns && 'credit' in columns) delete columns.amount;
+
+  // Title block and footer: account, currency, balances.
+  let currency: string | null = null;
+  let accountNumber: string | null = null;
+  for (let i = 0; i < h; i++) {
+    for (const [c, raw] of (grid[i] ?? []).entries()) {
+      const f = fold(raw ?? '');
+      if (!currency && /loai tien|currency|tien te/.test(f)) {
+        const code = /\b(VND|USD|EUR|JPY|GBP|AUD|SGD|CNY)\b/.exec(
+          [raw, ...(grid[i] ?? []).slice(c + 1)].join(' ')
+        );
+        if (code) currency = code[1];
+      }
+      if (!accountNumber && /so tai khoan|account (no|number)/.test(f)) {
+        const digits = /(\d[\d\s.-]{5,}\d)/.exec(
+          [raw, ...(grid[i] ?? []).slice(c + 1)].join(' ')
+        );
+        if (digits) accountNumber = digits[1].replace(/\D/g, '');
+      }
+    }
+  }
+  const decimals = decimalsOf(currency);
+  let openingBalance: string | null = null;
+  let closingBalance: string | null = null;
+  grid.forEach((row, i) => {
+    if (i >= h && i < h + span) return;
+    for (const [c, raw] of (row ?? []).entries()) {
+      const f = fold(raw ?? '');
+      if (
+        openingBalance === null &&
+        /so du dau( ky)?|opening balance|beginning balance/.test(f)
+      ) {
+        openingBalance = amountAfter(row, c, decimals);
+      }
+      if (
+        closingBalance === null &&
+        /so du cuoi( ky)?|closing balance|ending balance/.test(f)
+      ) {
+        closingBalance = amountAfter(row, c, decimals);
+      }
+    }
+  });
+
+  // Transactions.
+  const out: string[] = [];
+  const skippedRows: number[] = [];
+  const bad: string[] = [];
+  for (let i = h + span; i < grid.length; i++) {
+    const row = grid[i] ?? [];
+    if (!row.some((x) => (x ?? '').trim())) continue;
+    const cell = (key: string) =>
+      key in columns ? (row[columns[key]] ?? '').trim() : '';
+    const date = statementDate(cell('date'));
+    if (!date) {
+      skippedRows.push(i + 1);
+      continue;
+    }
+    let moneyIn = '';
+    let moneyOut = '';
+    if ('amount' in columns) {
+      const v = parseBankAmount(cell('amount'), decimals);
+      if (v === null) {
+        bad.push(`row ${i + 1}: amount "${cell('amount')}" is not a number`);
+        continue;
+      }
+      if (v.startsWith('-')) moneyOut = v.slice(1);
+      else moneyIn = v;
+    } else {
+      const d = parseBankAmount(cell('debit'), decimals);
+      const c = parseBankAmount(cell('credit'), decimals);
+      if (d === null || c === null) {
+        bad.push(
+          `row ${i + 1}: debit "${cell('debit')}" / credit "${cell(
+            'credit'
+          )}" is not a number`
+        );
+        continue;
+      }
+      moneyOut = d.replace(/^-/, '');
+      moneyIn = c.replace(/^-/, '');
+    }
+    const zero = (v: string) => !/[1-9]/.test(v);
+    if (zero(moneyIn) && zero(moneyOut)) {
+      skippedRows.push(i + 1);
+      continue;
+    }
+    out.push(
+      [
+        date,
+        zero(moneyIn) ? '' : moneyIn,
+        zero(moneyOut) ? '' : moneyOut,
+        cell('description').replace(/\s+/g, ' '),
+        cell('reference'),
+      ]
+        .map(csvCell)
+        .join(',')
+    );
+  }
+  if (bad.length)
+    return {
+      error: `${layout}: ${bad.length} unreadable row(s): ${bad
+        .slice(0, 10)
+        .join('; ')}`,
+    };
+
+  return {
+    content: ['date,in,out,description,reference', ...out].join('\n'),
+    mapping: {
+      date: 'date',
+      moneyIn: 'in',
+      moneyOut: 'out',
+      description: 'description',
+      reference: 'reference',
+      dateFormat: 'YYYY-MM-DD',
+    },
+    lines: out.length,
+    headerRow: h + 1,
+    columns,
+    skippedRows,
+    currency,
+    accountNumber,
+    openingBalance,
+    closingBalance,
+  };
+}

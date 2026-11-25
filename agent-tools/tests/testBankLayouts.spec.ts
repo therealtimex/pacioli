@@ -1,0 +1,257 @@
+/**
+ * Vietcombank statement layout for import_bank_statement (Spike 04 /
+ * WP2.6), on synthetic VND, USD and EUR statements. All data is made up
+ * (shared rule 9).
+ */
+import fs from 'fs';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { parseCsv } from 'models/bank/csv';
+import path from 'path';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { AgentToolError } from '../errors';
+import { normalizeStatement, parseBankAmount } from '../imports/bankLayouts';
+import { invokeAgentTool } from '../invoke';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+const fyo = getTestFyo();
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+
+const read = (name: string) =>
+  fs.readFileSync(path.join(__dirname, 'fixtures', 'vcb', name), 'utf8');
+const VND = read('vcb-vnd-synthetic.csv');
+const USD = read('vcb-usd-synthetic.csv');
+const EUR = read('vcb-eur-synthetic.csv');
+const who = { agentId: 'bank-agent', reason: 'statement import test' };
+let seq = 0;
+const k = (label: string) => `vcb-layout-${label}-${++seq}`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function run(input: Record<string, unknown>): Promise<any> {
+  return (
+    await invokeAgentTool(fyo, 'import_bank_statement', {
+      idempotencyKey: k('imp'),
+      ...who,
+      ...input,
+    })
+  ).result;
+}
+async function refusal(
+  input: Record<string, unknown>
+): Promise<AgentToolError> {
+  try {
+    await run(input);
+  } catch (e) {
+    if (e instanceof AgentToolError) return e;
+    throw e;
+  }
+  throw new Error('expected a refusal');
+}
+
+const accounts: Record<string, string> = {};
+test('setup: USD and EUR bank sub-accounts', async (t) => {
+  accounts.usd = (
+    await createSubAccount(fyo, {
+      parent: '1122',
+      code: '1122-07',
+      name: 'Ngân hàng C (USD)',
+      currency: 'USD',
+    })
+  ).name;
+  accounts.eur = (
+    await createSubAccount(fyo, {
+      parent: '1122',
+      code: '1122-08',
+      name: 'Ngân hàng C (EUR)',
+      currency: 'EUR',
+    })
+  ).name;
+  t.ok(accounts.usd && accounts.eur);
+});
+
+test('bank amounts', (t) => {
+  const cases: [string, number, string | null][] = [
+    ['1,234,567', 0, '1234567'],
+    ['1.234.567', 0, '1234567'],
+    ['1,234', 0, '1234'],
+    ['1,234', 2, '1234'],
+    ['1,234.56', 2, '1234.56'],
+    ['1.234,56', 2, '1234.56'],
+    ['12.5', 2, '12.5'],
+    ['31415.300000000003', 0, '31415.300000000003'],
+    ['(2,345)', 0, '-2345'],
+    ['-7.89', 2, '-7.89'],
+    ['1,234 VND', 0, '1234'],
+    ['', 0, ''],
+    ['abc', 0, null],
+    ['1,23,4', 0, null],
+  ];
+  t.deepEqual(
+    cases.map(([text, d]) => parseBankAmount(text, d)),
+    cases.map(([, , want]) => want),
+    'thousands and decimal separators by currency'
+  );
+  t.end();
+});
+
+test('vcb layout: header, title block and footer', (t) => {
+  const vnd = normalizeStatement('vcb', parseCsv(VND), () => 0);
+  if ('error' in vnd) return t.fail(vnd.error);
+  t.deepEqual(
+    [vnd.headerRow, vnd.columns, vnd.lines],
+    [
+      8,
+      {
+        date: 1,
+        balance: 5,
+        debit: 3,
+        credit: 4,
+        reference: 2,
+        description: 6,
+      },
+      3,
+    ],
+    'two-language header found; three transactions'
+  );
+  t.deepEqual(
+    [vnd.currency, vnd.accountNumber, vnd.openingBalance, vnd.closingBalance],
+    ['VND', '0123456789', '12345678', '13818359'],
+    'currency, account and balances from the title block and footer'
+  );
+  t.deepEqual(vnd.skippedRows, [12, 13], 'totals and closing rows skipped');
+  t.equal(
+    vnd.content.split('\n')[1],
+    '2026-07-02,,1234567,CK den NCC A thanh toan hoa don 1234,5213.20260702.091501',
+    'date without time, money out'
+  );
+
+  const eur = normalizeStatement('vcb', parseCsv(EUR), () => 2);
+  if ('error' in eur) return t.fail(eur.error);
+  t.deepEqual(
+    [eur.columns.amount, eur.currency, eur.lines],
+    [2, 'EUR', 2],
+    'one signed amount column'
+  );
+  t.ok(
+    'error' in
+      normalizeStatement(
+        'vcb',
+        [
+          ['a', 'b'],
+          ['1', '2'],
+        ],
+        () => 0
+      ),
+    'no header: an error'
+  );
+  t.end();
+});
+
+test('import_bank_statement layout vcb: VND imports, re-import is duplicates', async (t) => {
+  const account = accountName('1121-02');
+  const out = await run({
+    account,
+    content: VND,
+    layout: 'vcb',
+    source: 'vcb-vnd-synthetic.csv',
+  });
+  t.equal(out.created, 3);
+  t.deepEqual(
+    [out.openingBalance, out.closingBalance, out.currency],
+    ['12345678', '13818359', 'VND']
+  );
+  const statement = await fyo.doc.getDoc('BankStatement', out.statement);
+  t.deepEqual(
+    [
+      (statement.openingBalance as { float: number }).float,
+      (statement.closingBalance as { float: number }).float,
+    ],
+    [12345678, 13818359],
+    'balances stored on the statement'
+  );
+  const lines = (
+    await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', { account })
+  ).result;
+  t.deepEqual(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (lines as any).lines.map((l: { amount: string }) => l.amount),
+    ['-1234567.00', '2718281.00', '-11033.00'],
+    'signed amounts'
+  );
+  const again = await run({ account, content: VND, layout: 'vcb' });
+  t.deepEqual(
+    [again.created, again.duplicates],
+    [0, 3],
+    'importing again creates nothing'
+  );
+});
+
+test('import_bank_statement layout vcb: USD and EUR are read, not imported yet', async (t) => {
+  const usd = await run({
+    account: accounts.usd,
+    content: USD,
+    layout: 'vcb',
+    dryRun: true,
+  });
+  t.deepEqual(
+    usd.lines.map((l: { date: string; amount: string }) => [l.date, l.amount]),
+    [
+      ['2026-07-03', '2345.67'],
+      ['2026-07-15', '-12.5'],
+    ],
+    'USD lines read in USD'
+  );
+  t.deepEqual(
+    [usd.openingBalance, usd.closingBalance, usd.accountNumber],
+    ['1500.25', '3833.42', '0987654321']
+  );
+
+  const eur = await run({
+    account: accounts.eur,
+    content: EUR,
+    layout: 'vcb',
+    dryRun: true,
+  });
+  t.deepEqual(
+    eur.lines.map((l: { amount: string }) => l.amount),
+    ['-7.89', '1234.56']
+  );
+
+  const blocked = await refusal({
+    account: accounts.usd,
+    content: USD,
+    layout: 'vcb',
+  });
+  t.equal(
+    blocked.code,
+    'BUSINESS_RULE_VIOLATION',
+    'a USD statement is not stored in VND'
+  );
+  const wrong = await refusal({
+    account: accountName('1121-02'),
+    content: USD,
+    layout: 'vcb',
+    dryRun: true,
+  });
+  t.ok(
+    /statement is in USD/.test(wrong.message),
+    'currency checked against the account'
+  );
+});
+
+test('import_bank_statement: mapping or layout', async (t) => {
+  const both = await refusal({
+    account: accountName('1121-02'),
+    content: VND,
+    layout: 'vcb',
+    mapping: { date: 'Date', amount: 'Amount' },
+  });
+  t.equal(both.code, 'VALIDATION_ERROR');
+  const neither = await refusal({
+    account: accountName('1121-02'),
+    content: VND,
+  });
+  t.ok(/give a mapping, or a layout/.test(neither.message), neither.message);
+});
+
+closeTestFyo(fyo, __filename);

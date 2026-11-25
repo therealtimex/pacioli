@@ -2,7 +2,9 @@
  * Bank statements (Spike 03 / WP2.4): agent tools over core-dev's bank model
  * (models/bank/bankStatement.ts, WP1.5).
  *
- * - import_bank_statement: CSV text plus a column mapping. Lines are keyed by
+ * - import_bank_statement: CSV text plus a column mapping, or a bank's own
+ *   export with `layout` (Spike 04 / WP2.6: `vcb`, imports/bankLayouts.ts),
+ *   which finds the columns and the balances itself. Lines are keyed by
  *   a hash of (account, date, amount, description, reference, occurrence), so
  *   importing the same lines again creates nothing (they come back as
  *   duplicates), whatever the idempotency key.
@@ -36,12 +38,15 @@ import {
   unreconcileBankLine,
   MATCH_WINDOW_DAYS,
 } from 'models/bank/bankStatement';
-import { BankCsvMapping } from 'models/bank/csv';
-import { AgentToolError, BANK_CODES, FieldIssue, bankToolError, validationError } from '../errors';
+import { BankCsvMapping, parseBankCsv, parseCsv } from 'models/bank/csv';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import { BANK_LAYOUTS, NormalizedStatement, normalizeStatement } from '../imports/bankLayouts';
+import { AgentToolError, BANK_CODES, FieldIssue, bankToolError, fieldError, validationError } from '../errors';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
   assertCompanyCurrency,
+  companyCurrency,
   conflict,
   loadDoc,
   loadRaw,
@@ -143,7 +148,14 @@ const importInput = s.object({
     max: 900_000,
     description: 'The statement as CSV text (RFC 4180: quoted fields, "" inside quotes, CRLF or LF).',
   }),
-  mapping: mappingSpec,
+  mapping: s.optional(mappingSpec),
+  layout: s.optional(
+    s.enum(
+      BANK_LAYOUTS,
+      '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx. The header, balances and currency are found in the file; give no mapping.'
+    )
+  ),
+  dryRun: s.optional(s.boolean('Read and check the statement, import nothing; returns the lines read (default false).')),
   source: s.optional(s.string({ max: 200, description: 'Where the file came from, e.g. the file name. Stored on the statement.' })),
   openingBalance: s.optional(s.money({ signed: true, description: 'Statement opening balance, decimal string, may be negative.' })),
   closingBalance: s.optional(
@@ -159,6 +171,7 @@ type ImportArgs = InferShape<typeof importInput.shape>;
 
 function mappingOf(args: ImportArgs): BankCsvMapping {
   const m = args.mapping;
+  if (!m) throw fieldError('mapping', 'give a mapping, or a layout');
   const issues: FieldIssue[] = [];
   if (m.amount === undefined && m.moneyIn === undefined && m.moneyOut === undefined) {
     issues.push({ field: 'mapping.amount', message: 'give an amount column, or moneyIn and/or moneyOut columns' });
@@ -201,15 +214,71 @@ export const importBankStatement: WriteTool = {
   input: importInput,
   async run(ctx, args: ImportArgs) {
     const { fyo } = ctx;
-    const mapping = mappingOf(args);
+    let content = args.content;
+    let mapping: BankCsvMapping;
+    let layout: NormalizedStatement | null = null;
+    let openingBalance = args.openingBalance;
+    let closingBalance = args.closingBalance;
+    const accountCurrency = await currencyOfAccount(fyo, args.account);
+    if (args.layout) {
+      if (args.mapping) throw fieldError('mapping', 'give a mapping or a layout, not both');
+      const normalized = normalizeStatement(
+        args.layout,
+        parseCsv(args.content),
+        (currency) => getCurrencyMinorUnit(currency ?? accountCurrency)?.decimals ?? 2
+      );
+      if ('error' in normalized) throw fieldError('content', normalized.error);
+      layout = normalized;
+      if (normalized.currency && normalized.currency !== accountCurrency) {
+        throw fieldError(
+          'account',
+          `the statement is in ${normalized.currency}; account ${args.account} is in ${accountCurrency}`
+        );
+      }
+      content = normalized.content;
+      mapping = normalized.mapping;
+      openingBalance ??= normalized.openingBalance ?? undefined;
+      closingBalance ??= normalized.closingBalance ?? undefined;
+    } else {
+      mapping = mappingOf(args);
+    }
+    const layoutInfo = layout && {
+      layout: args.layout,
+      headerRow: layout.headerRow,
+      columns: layout.columns,
+      skippedRows: layout.skippedRows,
+      currency: layout.currency,
+      accountNumber: layout.accountNumber,
+      openingBalance: layout.openingBalance,
+      closingBalance: layout.closingBalance,
+    };
+
+    if (args.dryRun) {
+      const lines = await bankCall(() => Promise.resolve(parseBankCsv(content, mapping)));
+      return {
+        result: { dryRun: true, account: args.account, currency: accountCurrency, ...layoutInfo, linesInFile: lines.length, lines },
+        reference: null,
+      };
+    }
+    // Core's bank statements are in the company currency (amounts rounded
+    // to its minor unit), so a USD or EUR statement cannot be stored
+    // faithfully yet.
+    if (accountCurrency !== companyCurrency(fyo)) {
+      throw fieldError(
+        'account',
+        `account ${args.account} is in ${accountCurrency}; bank statements are kept in ${companyCurrency(fyo)} only (models/bank/bankStatement.ts), so a ${accountCurrency} statement can be read with dryRun but not imported yet`,
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
+
     const result = await bankCall(() =>
       importBankStatementCsv(fyo, {
         account: args.account,
-        content: args.content,
+        content,
         mapping,
         source: args.source,
-        openingBalance: args.openingBalance,
-        closingBalance: args.closingBalance,
+        openingBalance,
+        closingBalance,
       })
     );
 
@@ -222,6 +291,7 @@ export const importBankStatement: WriteTool = {
         duplicates: result.duplicates.length,
         createdLines: result.created,
         duplicateLines: result.duplicates,
+        ...layoutInfo,
         postedToLedger: false,
       },
       reference: result.statement ? { schemaName: BANK_STATEMENT, name: result.statement } : null,
@@ -551,3 +621,10 @@ export const createDraftFromBankLineTool: WriteTool = {
     };
   },
 };
+
+async function currencyOfAccount(fyo: Fyo, account: string): Promise<string> {
+  const row = (await fyo.db.exists('Account', account))
+    ? ((await fyo.db.get('Account', account, ['currency'])) as { currency?: string | null })
+    : null;
+  return row?.currency || companyCurrency(fyo);
+}
