@@ -148,7 +148,7 @@ One month of activity:
   - deciding with the agent token, when `PACIOLI_AGENT_TOOL_TOKEN` is set;
   - sending the approver token to the agent surface.
 
-Idempotency keys come from the month and seed, so re-running the same command replays every write and every decision and creates nothing. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
+Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 296 writes and a re-run 295, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
 
 ## Known core behaviours surfaced to agents
 
