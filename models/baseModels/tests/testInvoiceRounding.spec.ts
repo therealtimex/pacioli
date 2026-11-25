@@ -10,6 +10,7 @@
  * - a balanced ledger with no Round Off entry.
  */
 import { Fyo } from 'fyo';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { getMoneyMaker, Money } from 'pesa';
 import setupInstance from 'src/setup/setupInstance';
@@ -438,15 +439,27 @@ async function makeLegacy(ctx: Ctx, doc: Invoice) {
     'Tax A': legacy.tax,
     Discounts: legacy.discount,
   };
-  for (const e of ledger) {
-    const amount = fyo.pesa(amountFor[e.account]);
-    const isDebit = fyo.pesa(e.debit).isPositive();
-    await fyo.db.update(ModelNameEnum.AccountingLedgerEntry, {
-      name: e.name,
-      debit: isDebit ? amount : fyo.pesa(0),
-      credit: isDebit ? fyo.pesa(0) : amount,
-    });
-  }
+  // Ledger rows are written only through a posting or an audited ledger
+  // migration (Spike 04 / WP1.6); this test fixture uses the latter.
+  await runLedgerMigration(
+    fyo,
+    {
+      name: 'test-legacy-invoice',
+      reason: 'build a pre-rounding invoice',
+      by: 'test',
+    },
+    async (writer) => {
+      for (const e of ledger) {
+        const amount = fyo.pesa(amountFor[e.account]);
+        const isDebit = fyo.pesa(e.debit).isPositive();
+        await writer.update({
+          name: e.name,
+          debit: isDebit ? amount : fyo.pesa(0),
+          credit: isDebit ? fyo.pesa(0) : amount,
+        });
+      }
+    }
+  );
 
   fyo.doc.removeFromCache(schema, name);
   return legacy;

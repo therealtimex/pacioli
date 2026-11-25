@@ -101,10 +101,30 @@ export class DatabaseHandler extends DatabaseBase {
     this.#fieldMap = {};
   }
 
+  /**
+   * Pacioli (Spike 04 / WP1.6): a model may refuse writes to its table
+   * (`static guardWrite`). AccountingLedgerEntry uses this to accept only
+   * writes that carry a ledger permit (models/posting/ledgerGuard.ts).
+   */
+  #guardWrite(
+    op: 'insert' | 'update' | 'rename' | 'delete' | 'deleteAll',
+    schemaName: string,
+    payload: unknown,
+    permit?: unknown
+  ) {
+    const model = this.#fyo.doc?.models?.[schemaName] as
+      | {
+          guardWrite?: (op: string, payload: unknown, permit?: unknown) => void;
+        }
+      | undefined;
+    model?.guardWrite?.(op, payload, permit);
+  }
+
   async insert(
     schemaName: string,
     docValueMap: DocValueMap
   ): Promise<DocValueMap> {
+    this.#guardWrite('insert', schemaName, docValueMap);
     let rawValueMap = this.converter.toRawValueMap(
       schemaName,
       docValueMap
@@ -196,14 +216,17 @@ export class DatabaseHandler extends DatabaseBase {
   async rename(
     schemaName: string,
     oldName: string,
-    newName: string
+    newName: string,
+    permit?: unknown
   ): Promise<void> {
+    this.#guardWrite('rename', schemaName, { oldName, newName }, permit);
     await this.#demux.call('rename', schemaName, oldName, newName);
 
     this.observer.trigger(`rename:${schemaName}`, { oldName, newName });
   }
 
   async update(schemaName: string, docValueMap: DocValueMap): Promise<void> {
+    this.#guardWrite('update', schemaName, docValueMap);
     const rawValueMap = this.converter.toRawValueMap(schemaName, docValueMap);
     await this.#demux.call('update', schemaName, rawValueMap);
 
@@ -211,13 +234,23 @@ export class DatabaseHandler extends DatabaseBase {
   }
 
   // Delete
-  async delete(schemaName: string, name: string): Promise<void> {
+  async delete(
+    schemaName: string,
+    name: string,
+    permit?: unknown
+  ): Promise<void> {
+    this.#guardWrite('delete', schemaName, { name }, permit);
     await this.#demux.call('delete', schemaName, name);
 
     this.observer.trigger(`delete:${schemaName}`, name);
   }
 
-  async deleteAll(schemaName: string, filters: QueryFilter): Promise<number> {
+  async deleteAll(
+    schemaName: string,
+    filters: QueryFilter,
+    permit?: unknown
+  ): Promise<number> {
+    this.#guardWrite('deleteAll', schemaName, { filters }, permit);
     const count = (await this.#demux.call(
       'deleteAll',
       schemaName,
