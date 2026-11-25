@@ -5,7 +5,8 @@
  * models of the worktree under review, imports a CSV statement and checks,
  * reading the file back with node:sqlite:
  *   - re-importing (same order, other order) creates nothing; import posts nothing;
- *   - reconcile sets the payment's clearance date; same line + same payment
+ *   - reconcile leaves the payment unchanged (lead decision, core-task r3:
+ *     the line is the record, cleared on its date); same line + same payment
  *     again changes nothing; a line clears at most one document and a
  *     document is cleared by at most one line; caller required;
  *   - drafts from unmatched lines (JE, Payment) are unsubmitted and post nothing;
@@ -192,9 +193,18 @@ async function main() {
   const lineOf = (amt: number, i = 0) => L.filter((l) => l.amount.float === amt)[i].name;
   const lA = lineOf(110), lChq = lineOf(-200), lB1 = lineOf(50, 0), lB2 = lineOf(50, 1), lFee = lineOf(-12.5), lUnk = lineOf(40);
 
-  const r1 = await reconcileBankLine(fyo, lA, { payment: pa, by: 'verifier', reason: 'A1' });
-  const ca = (await fyo.db.getAllRaw(ModelNameEnum.Payment, { fields: ['clearanceDate'], filters: { name: pa } }))[0] as Record<string, unknown>;
-  ok(r1.changed && String(ca.clearanceDate).slice(0, 10) === '2026-06-03', `reconcile sets the payment clearance date to the line date: ${String(ca.clearanceDate)}`);
+  // Lead decision (core-task r3, 1): reconciliation never writes to the
+  // approved, submitted document; the line (its date) is the record.
+  const payRow = () => {
+    const db = raw();
+    const r = JSON.stringify(db.prepare('select * from Payment where name=?').get(pa));
+    db.close();
+    return r;
+  };
+  const payBefore = payRow();
+  const r1 = (await reconcileBankLine(fyo, lA, { payment: pa, by: 'verifier', reason: 'A1' })) as unknown as { changed: boolean; clearedOn?: string };
+  const lineA = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, { fields: ['status', 'payment', 'date'], filters: { name: lA } }))[0] as Record<string, unknown>;
+  ok(r1.changed && payRow() === payBefore && lineA.status === 'Reconciled' && lineA.payment === pa && r1.clearedOn === '2026-06-03', `reconcile leaves the payment row unchanged; the line records it, cleared on the line date: payment ${payRow() === payBefore ? 'unchanged' : 'CHANGED'}, line ${lineA.status} -> ${lineA.payment}, clearedOn ${r1.clearedOn}`);
   const c0 = counts();
   const r1b = await reconcileBankLine(fyo, lA, { payment: pa, by: 'verifier', reason: 'again' });
   ok(!r1b.changed && counts() === c0, 'reconciling the same line to the same payment again changes nothing');

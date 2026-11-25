@@ -54,14 +54,18 @@
  *      are magnitudes on the flipped side only and equal its own totals account
  *      by account; per invoice family outstanding == grand totals - payments;
  *      receivable/income/tax (sales) and payable/expense/tax (purchase) rows of
- *      invoice vouchers == invoices posted - credit notes posted, exactly.
+ *      invoice vouchers == invoices posted - credit notes posted, exactly;
+ *      a fully returned invoice nets net, grand, each tax account and every
+ *      ledger account of its vouchers to exactly 0 (lead decision 2; under 6
+ *      a completing note is checked for lines and net only, since its tax
+ *      and grand are the invoice's remainder).
  *      --expect-credit-notes S,P,PARTIAL requires that many to be posted.
  *      (--probe) a credit note: draft posts nothing, over-return refused,
  *      posted reversed when approved.
  *  14 Bank (Spike 03): no line imported twice; statement closing - opening
  *      == its lines; each reconciled line clears one live Payment/JournalEntry
- *      that moves the account by the line amount (payment clearanceDate ==
- *      line date), no document cleared twice; per statement the
+ *      that moves the account by the line amount (the line, not the
+ *      payment, records the clearing), no document cleared twice; per statement the
  *      reconciliation rebuilt from the ledger == get_bank_reconciliation and
  *      difference == 0; the ledger before the first line == the earliest
  *      opening balance. --expect-bank-lines N requires N lines.
@@ -575,7 +579,8 @@ async function staticChecks(opts, label = '') {
  *   account's lines dated in [fromDate, toDate] (files that overlap share lines);
  * - each Reconciled line clears exactly one live (submitted, uncancelled)
  *   Payment or JournalEntry whose ledger rows move the line's account by the
- *   line's signed amount; a payment's clearanceDate is the line date; no
+ *   line's signed amount (lead decision core-task r3: reconciling writes
+ *   nothing to the document, so invariant 8 keeps it equal to its approval); no
  *   document is cleared by two lines;
  * - per statement with balances: the reconciliation rebuilt from
  *   AccountingLedgerEntry (ledger balance at toDate; lines not reconciled;
@@ -634,9 +639,8 @@ async function bankChecks(opts, L, tag) {
     else clearedBy.set(k, l.name);
     const moved = sum(ale.filter((r) => r.referenceType === type && r.referenceName === name && r.account === l.account).map((r) => r.dr - r.cr));
     if (moved !== dec(l.amount)) bad.push(`${l.name} ${fmt(dec(l.amount))}: ${k} moves ${l.account} by ${fmt(moved)}`);
-    if (type === 'Payment' && lday(doc.clearanceDate) !== lday(l.date)) bad.push(`${l.name}: ${name}.clearanceDate ${lday(doc.clearanceDate)} != line date ${lday(l.date)}`);
   }
-  check('14', tag('each reconciled line clears one live Payment/JournalEntry moving its account by the line amount; payment clearanceDate == line date'), bad.length === 0, bad.slice(0, 5).join('; ') || `${clearedBy.size} reconciled lines`);
+  check('14', tag('each reconciled line clears one live Payment/JournalEntry moving its account by the line amount'), bad.length === 0, bad.slice(0, 5).join('; ') || `${clearedBy.size} reconciled lines`);
   check('14', tag('no document is cleared by two lines'), multi.length === 0, multi.join('; ') || `${clearedBy.size} documents cleared`);
 
   const recon = [];
@@ -853,6 +857,31 @@ function creditNoteChecks(opts, L, tag) {
     }
   }
 
+  // Lead decision 2: a fully returned invoice nets to exactly zero: totals,
+  // each tax account, and every ledger account of its vouchers (receivable,
+  // income, tax, discount; or payable, expense, tax, discount).
+  {
+    const { full } = returnFamilies(L);
+    const bad = [];
+    for (const { type, inv, notes } of full) {
+      const docs = [inv, ...notes];
+      const names = new Set(docs.map((x) => x.name));
+      const errs = [];
+      for (const f of ['netTotal', 'grandTotal']) {
+        const s = sum(docs.map((x) => dec(x[f])));
+        if (s !== 0n) errs.push(`${f} ${fmt(s)}`);
+      }
+      const tax = new Map();
+      for (const t of children.TaxSummary) if (names.has(t.parent) && t.parentSchemaName === type) tax.set(t.account, (tax.get(t.account) ?? 0n) + dec(t.amount));
+      for (const [a, v] of tax) if (v !== 0n) errs.push(`tax ${a} ${fmt(v)}`);
+      const led = new Map();
+      for (const r of liveRows) if (r.referenceType === type && names.has(r.referenceName)) led.set(r.account, (led.get(r.account) ?? 0n) + r.dr - r.cr);
+      for (const [a, v] of led) if (v !== 0n) errs.push(`ledger ${a} ${fmt(v)}`);
+      if (errs.length) bad.push(`${inv.name}+${notes.map((n) => n.name).join('+')}: ${errs.join(', ')}`);
+    }
+    check('11', tag('a fully returned invoice nets to exactly 0: net, grand, each tax account and every ledger account of its vouchers (lead decision 2)'), bad.length === 0, bad.length ? `${bad.length}: ${bad.slice(0, 4).join(' | ')}` : `${full.length} fully returned families`);
+  }
+
   if (opts.expectCreditNotes) {
     const [s, p, partial] = opts.expectCreditNotes;
     check('11', tag(`coverage: >= ${s} sales and >= ${p} purchase credit notes posted, >= ${partial} partial`), counts.SalesInvoice >= s && counts.PurchaseInvoice >= p && counts.partial >= partial, `sales ${counts.SalesInvoice}, purchase ${counts.PurchaseInvoice}, partial ${counts.partial}`);
@@ -885,8 +914,46 @@ const whole = (v, d) => v % 10n ** BigInt(SCALE - d) === 0n;
 const abs = (v) => (v < 0n ? -v : v);
 const S2 = 2 * SCALE;
 
+/**
+ * Return families (lead decision 2, Spike 03). A return that completes its
+ * invoice takes the invoice's remaining tax and totals instead of a fresh
+ * recomputation. A note counts as completing when the submitted notes of its
+ * invoice (cancelled ones too) up to and including it, in name order, return
+ * at least every invoiced quantity per item. A family is fully returned when
+ * its live notes return every invoiced quantity per item.
+ */
+function returnFamilies(L) {
+  const completing = new Set();
+  const full = [];
+  const byNum = (a, b) => a.name.localeCompare(b.name, 'en', { numeric: true });
+  for (const [type, docs] of [['SalesInvoice', L.sinv], ['PurchaseInvoice', L.pinv]]) {
+    const lines = L.children[type];
+    const qtyOf = (name) => {
+      const m = new Map();
+      for (const l of lines) if (l.parent === name) m.set(l.item, (m.get(l.item) ?? 0) + Math.abs(Number(l.quantity)));
+      return m;
+    };
+    const covers = (invQ, notes) => {
+      const got = new Map();
+      for (const n of notes) for (const [k, v] of qtyOf(n.name)) got.set(k, (got.get(k) ?? 0) + v);
+      return invQ.size > 0 && [...invQ].every(([k, v]) => (got.get(k) ?? 0) >= v - 1e-9);
+    };
+    for (const inv of docs.filter((d) => !d.returnAgainst && live(d))) {
+      const notes = docs.filter((n) => n.returnAgainst === inv.name && n.submitted).sort(byNum);
+      if (!notes.length) continue;
+      const invQ = qtyOf(inv.name);
+      for (let k = 0; k < notes.length; k++) if (covers(invQ, notes.slice(0, k + 1))) completing.add(notes[k].name);
+      const liveNotes = notes.filter(live);
+      if (covers(invQ, liveNotes)) full.push({ type, inv, notes: liveNotes });
+    }
+  }
+  return { completing, full };
+}
+
 function roundingChecks(opts, L, tag) {
   const { ale, sinv, pinv, pay, children, taxDetails, singles } = L;
+  const { completing } = returnFamilies(L);
+  let completingSeen = 0;
   const currency = singles['SystemSettings.currency'];
   const d = opts.minorUnit ?? ISO_MINOR_UNIT[currency];
   if (d === undefined) {
@@ -983,6 +1050,15 @@ function roundingChecks(opts, L, tag) {
         stored.delete(acct);
       }
       for (const [acct, v] of stored) errs.push(`tax ${acct}: ${fmt(v)} not expected`);
+      if (completing.has(inv.name)) {
+        // Lead decision 2: tax, grand and discount are the invoice's
+        // remainder (checked per family under 11); lines and net still hold.
+        completingSeen++;
+        const keep = errs.filter((e) => e.startsWith('line '));
+        if (netExp !== net) keep.push(`net ${fmt(net)} expected ${fmt(netExp)}`);
+        if (keep.length) recompute.push(`${inv.name} (completing): ${keep.join('; ')}`);
+        continue;
+      }
       let invDisc = 0n;
       if (discounting && Number(inv.setDiscountAmount)) invDisc = rnd(abs(dec(inv.discountAmount)), SCALE, d);
       else if (discounting && Number(inv.discountPercent ?? 0)) {
@@ -1020,7 +1096,7 @@ function roundingChecks(opts, L, tag) {
   const unit = `${currency}, ${d} dp${opts.minorUnit !== undefined ? ' (--minor-unit)' : ''}`;
   check('6', tag(`every money field of submitted documents is whole minor units (${unit})`), notWhole.length === 0, notWhole.length ? `${notWhole.length}: ${notWhole.slice(0, 6).join('; ')}` : `${checked} documents${foreign ? `, ${foreign} foreign-currency skipped` : ''}`);
   check('6', tag('grand total == net - discounts (as posted) + sum of tax rows, exactly; base grand == grand'), identity.length === 0, identity.length ? identity.slice(0, 5).join('; ') : `${checked - pay.filter(live).length} invoices`);
-  check('6', tag('lines, tax rows, discounts and totals equal an independent half-away-from-zero recomputation'), recompute.length === 0, recompute.length ? `${recompute.length}: ${recompute.slice(0, 4).join(' | ')}` : `${recomputed} invoices recomputed${partial ? ` (${partial} without the invoice-level percent: item + invoice percent discounts)` : ''}`);
+  check('6', tag('lines, tax rows, discounts and totals equal an independent half-away-from-zero recomputation'), recompute.length === 0, recompute.length ? `${recompute.length}: ${recompute.slice(0, 4).join(' | ')}` : `${recomputed} invoices recomputed${partial ? ` (${partial} without the invoice-level percent: item + invoice percent discounts)` : ''}${completingSeen ? ` (${completingSeen} completing credit notes: lines and net only)` : ''}`);
   check('6', tag('no Round Off ledger entries on submitted documents'), roundOffRows.length === 0, roundOffRows.length ? roundOffRows.slice(0, 5).join(', ') : `account "${roundOff}" unused`);
 }
 
