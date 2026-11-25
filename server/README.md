@@ -87,8 +87,11 @@ before `sync()`.
 ## Checks
 
 ```sh
-yarn server:smoke          # temp DB: create company, invoice, submit, ledger balances, reopen + patch
-yarn server:trace          # runtime: modules actually loaded; fails if electron is among them
+yarn server:smoke          # temp DB: create company, invoice; unapproved submit refused, approved submit
+                           # posts, ledger balances, reopen + patch
+yarn server:trace          # temp DB: party, item, approved invoice submit, Trial Balance; then lists the
+                           # modules Node loaded and fails if an electron package is among them or a
+                           # loaded project file imports electron
 yarn server:trace:static   # esbuild graph of server/index.ts + reports/index.ts; fails on electron
 yarn server:typecheck      # tsc over the server import graph
                            # (1 pre-existing error: reports/ProfitAndLoss/ProfitAndLoss.ts:84, same on master)
