@@ -8,6 +8,7 @@ import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
 export const PURCHASE_INVOICE = 'PurchaseInvoice';
+export const JOURNAL_ENTRY = 'JournalEntry';
 
 export function companyCurrency(fyo: Fyo): string {
   return (fyo.singles.SystemSettings?.currency as string) ?? 'INR';
@@ -112,6 +113,34 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     taxes,
     grandTotal: moneyToString(doc.grandTotal),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
+    contentHash: documentHash(doc),
+    postedToLedger: ledgerEntries.length > 0,
+    ledgerEntries,
+  };
+}
+
+export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
+  const submitted = Boolean(doc.submitted);
+  const ledgerEntries = submitted
+    ? await ledgerEntriesFor(fyo, doc.schemaName, doc.name as string)
+    : [];
+
+  return {
+    schemaName: doc.schemaName,
+    name: doc.name as string,
+    status: doc.cancelled ? 'Cancelled' : submitted ? 'Submitted' : 'Draft',
+    submitted,
+    cancelled: Boolean(doc.cancelled),
+    entryType: (doc.entryType as string) ?? null,
+    date: dateToISO(doc.date),
+    referenceNumber: (doc.referenceNumber as string) || null,
+    referenceDate: dateToISO(doc.referenceDate),
+    userRemark: (doc.userRemark as string) || null,
+    accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
+      account: row.account as string,
+      debit: moneyToString(row.debit),
+      credit: moneyToString(row.credit),
+    })),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,

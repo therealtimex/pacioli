@@ -34,7 +34,7 @@ import { AuthDemuxBase } from 'utils/auth/types';
 import { CUSTOM_EVENTS } from 'utils/messages';
 import { Creds } from 'utils/types';
 import packageJson from '../package.json';
-import { interimApprovalsGate } from './postingGate';
+import { approvalsPostingGate } from 'agent-tools/postingGate';
 
 /** Options for a company created on first start. All optional. */
 export type NewCompanyOptions = Partial<Omit<SetupWizardOptions, 'logo'>>;
@@ -111,9 +111,9 @@ export function createServerFyo(): Fyo {
   fyo.store.appVersion = packageJson.version;
   fyo.store.platform = process.platform;
   fyo.store.language = 'English';
-  // Spike 03 / WP1.4: posting is fail-closed without a gate. Interim gate
-  // until agent-dev's WP2.2 gate replaces server/postingGate.ts.
-  registerPostingGate(fyo, interimApprovalsGate);
+  // Spike 03 / WP1.4 + WP2.2: posting is fail-closed without a gate. The
+  // server's one gate is the approval store (agent-tools/postingGate.ts).
+  registerPostingGate(fyo, approvalsPostingGate);
   return fyo;
 }
 

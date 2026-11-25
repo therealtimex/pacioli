@@ -13,7 +13,7 @@ PACIOLI_DB=./.pacioli/pacioli.books.db yarn server       # 127.0.0.1:7430
 curl -s http://127.0.0.1:7430/api/agent-tools
 ```
 
-**Nothing posts without an approval the agent cannot grant itself.** An approver decides on a separate surface (`/api/approvals`, approver token) or with `yarn approvals`. See [APPROVALS.md](APPROVALS.md) for the flow, the credentials and the threat model.
+**Nothing posts without an approval the agent cannot grant itself.** An approver decides on a separate surface (`/api/approvals`, approver token) or with `yarn approvals`. The check is the core's posting gate, which the server backs with the approval store (`agent-tools/postingGate.ts`): every submit or cancel that posts asks it, whichever code path calls it. See [APPROVALS.md](APPROVALS.md) for the flow, the credentials and the threat model.
 
 ## Transport
 
@@ -45,6 +45,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `APPROVAL_REQUIRED` | 428 | `submit_document` on a draft with no approval; call `request_approval` |
 | `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected / covers different content than the draft has now |
 | `APPROVAL_INVALID` | 403 | Approval row marked approved, but its decision signature does not verify |
+| `POSTING_REFUSED` | 409 | The posting gate refused for a reason other than the approval: a derived posting, `makeAutoPayment`/`makeAutoStockTransfer` on, a document type the approval store does not cover, or a core refusal such as `POSTING_GATE_MISSING` (`details.postingCode`) |
 | `APPROVER_SURFACE_DISABLED` | 503 | `PACIOLI_APPROVER_TOKEN` unset, too short or equal to the agent token; nothing can post |
 | `FORBIDDEN` / `UNAUTHORIZED` | 403 / 401 | Non-loopback caller without a valid token, or the approver token sent to the agent surface |
 | `EXECUTION_ERROR` | 500 | Unexpected failure |
@@ -64,8 +65,8 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 - **Drafts post nothing.** `create_draft_sales_invoice`,
   `create_draft_purchase_invoice`, `update_draft_invoice` and
   `create_draft_payment` save drafts. `submit_document` is the only tool that
-  posts, for all three document types, and only with an approved, current
-  approval. `cancel_document` is the only tool that reverses a posting, and
+  posts (SalesInvoice, PurchaseInvoice, Payment, JournalEntry), and the
+  core's posting gate lets it only with an approved, current approval. `cancel_document` is the only tool that reverses a posting, and
   it needs its own approval (`request_approval` with `action: "cancel"`).
 - **Payments are drafts too.** Spike 01's `record_payment` created and
   submitted a payment in one call. Spike 02 replaced it with
@@ -112,8 +113,8 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial |
 | `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists |
 | `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot; filter by `action` |
-| `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice` or `Payment`; needs an approved, current approval; result includes ledger entries and the approval |
-| `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice` or `Payment` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts |
+| `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry`; the posting gate needs an approved, current approval; result includes ledger entries and the approval |
+| `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts; an invoice with posted payments is refused until they are cancelled |
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
@@ -150,7 +151,7 @@ One month of activity:
   - deciding with the agent token, when `PACIOLI_AGENT_TOOL_TOKEN` is set;
   - sending the approver token to the agent surface.
 
-Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 296 writes and a re-run 295, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
+Idempotency keys come from the month and seed, so re-running the same command replays every write it sends and every decision, and creates nothing. One write is sent only when needed: the scenario enables partial payments (`update_accounting_settings`, key `…:settings:partial-payments`) only if `get_company_context` reports them off. On a fresh company run 1 therefore makes 296 writes and a re-run 295, all replayed. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`, and the rejected duplicate payment `BUSINESS_RULE_VIOLATION` (its invoice is paid by then, and the core validates before it asks the gate) instead of `APPROVAL_REJECTED`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
 
 ## Known core behaviours surfaced to agents
 

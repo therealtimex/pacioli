@@ -8,9 +8,11 @@
  *   PACIOLI_APPROVER_TOKEN) can approve or reject. The decision is signed
  *   with an HMAC keyed by the approver token, so a row written into the
  *   database by anything other than the approver surface does not verify.
- * - `submit_document` posts only if an approval for the document is
+ * - The posting gate (agent-tools/postingGate.ts, registered on the server's
+ *   Fyo) lets the core post or cancel only if an approval for that action is
  *   `approved`, its signature verifies and its content hash equals the hash
- *   of the document as it is now. Editing the draft makes the approval stale.
+ *   of the content the core is about to write. Editing the draft makes the
+ *   approval stale.
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
@@ -18,12 +20,21 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
+import {
+  contentHashOf as coreContentHashOf,
+  postingContent as corePostingContent,
+} from 'models/posting/postingContent';
 import { AgentToolError } from './errors';
-import { dateToISO, moneyToString } from './money';
 import { canonical } from './store';
 
 export const AGENT_APPROVAL = 'AgentApproval';
-export const POSTABLE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice', 'Payment'] as const;
+/**
+ * Document types an agent can ask approval for, and post or cancel through
+ * submit_document / cancel_document. Shipment and PurchaseReceipt also pass
+ * the posting gate (models/posting/gate.ts POSTING_SCHEMAS); agent tools
+ * never create them, and the gate refuses them (agent-tools/postingGate.ts).
+ */
+export const POSTABLE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry'] as const;
 export type PostableSchema = (typeof POSTABLE_SCHEMAS)[number];
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
@@ -97,100 +108,21 @@ export function keyIdFor(token: string): string {
 /* Content hash                                                        */
 /* ------------------------------------------------------------------ */
 
-const str = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v));
-const money = (v: unknown) => (v === undefined || v === null ? null : moneyToString(v));
-const bool = (v: unknown) => Boolean(v);
-
 /**
- * Everything about a document that decides what it posts. Field values are
- * normalised (money as exact decimal strings, dates as YYYY-MM-DD) so the
- * hash only changes when the posting content changes.
+ * Everything about a document that decides what it posts: the core's
+ * posting content (models/posting/postingContent.ts), the same content the
+ * posting gate is asked about. Field values are normalised (money as exact
+ * decimal strings, dates as YYYY-MM-DD) so the hash only changes when the
+ * posting content changes. For SalesInvoice, PurchaseInvoice and Payment it
+ * is byte-identical to Spike 02's agent-tools content, so older approvals
+ * keep their hash.
  */
 export function postingContent(doc: Doc): Record<string, unknown> {
-  if (doc.schemaName === 'JournalEntry') {
-    // JournalEntry.getPosting posts each row's non-zero debit, else its credit.
-    return {
-      schemaName: 'JournalEntry',
-      name: str(doc.name),
-      entryType: str(doc.entryType),
-      date: dateToISO(doc.date),
-      referenceNumber: str(doc.referenceNumber),
-      referenceDate: dateToISO(doc.referenceDate),
-      userRemark: str(doc.userRemark),
-      accounts: ((doc.accounts as Doc[]) ?? []).map((row) => ({
-        account: str(row.account),
-        debit: money(row.debit),
-        credit: money(row.credit),
-      })),
-    };
-  }
-
-  if (doc.schemaName === 'Payment') {
-    return {
-      schemaName: 'Payment',
-      name: str(doc.name),
-      party: str(doc.party),
-      paymentType: str(doc.paymentType),
-      date: dateToISO(doc.date),
-      account: str(doc.account),
-      paymentAccount: str(doc.paymentAccount),
-      paymentMethod: str(doc.paymentMethod),
-      amount: money(doc.amount),
-      writeoff: money(doc.writeoff),
-      currency: str(doc.currency),
-      exchangeRate: str(doc.exchangeRate),
-      referenceId: str(doc.referenceId),
-      clearanceDate: dateToISO(doc.clearanceDate),
-      for: ((doc.for as Doc[]) ?? []).map((row) => ({
-        referenceType: str(row.referenceType),
-        referenceName: str(row.referenceName),
-        amount: money(row.amount),
-      })),
-      taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
-        account: str(row.account),
-        amount: money(row.amount),
-      })),
-    };
-  }
-
-  return {
-    schemaName: doc.schemaName,
-    name: str(doc.name),
-    party: str(doc.party),
-    date: dateToISO(doc.date),
-    account: str(doc.account),
-    currency: str(doc.currency),
-    exchangeRate: str(doc.exchangeRate),
-    isReturn: bool(doc.isReturn),
-    returnAgainst: str(doc.returnAgainst),
-    makeAutoPayment: bool(doc.makeAutoPayment),
-    makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
-    discountAmount: money(doc.discountAmount),
-    discountPercent: str(doc.discountPercent),
-    discountAfterTax: bool(doc.discountAfterTax),
-    items: ((doc.items as Doc[]) ?? []).map((row) => ({
-      item: str(row.item),
-      account: str(row.account),
-      quantity: str(row.quantity),
-      rate: money(row.rate),
-      amount: money(row.amount),
-      tax: str(row.tax),
-      itemDiscountAmount: money(row.itemDiscountAmount),
-      itemDiscountPercent: str(row.itemDiscountPercent),
-    })),
-    taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
-      account: str(row.account),
-      rate: str(row.rate),
-      amount: money(row.amount),
-    })),
-    netTotal: money(doc.netTotal),
-    grandTotal: money(doc.grandTotal),
-    baseGrandTotal: money(doc.baseGrandTotal),
-  };
+  return corePostingContent(doc);
 }
 
 export function contentHashOf(content: Record<string, unknown>): string {
-  return createHash('sha256').update(canonical(content)).digest('hex');
+  return coreContentHashOf(content);
 }
 
 export function documentHash(doc: Doc): string {
@@ -207,7 +139,14 @@ export function documentHash(doc: Doc): string {
  *   signature (which covers contentHash) binds the action too.
  */
 export function approvalContent(doc: Doc, action: ApprovalAction): Record<string, unknown> {
-  const content = postingContent(doc);
+  return approvalContentOf(postingContent(doc), action);
+}
+
+/** approvalContent from posting content already read (e.g. the gate's request). */
+export function approvalContentOf(
+  content: Record<string, unknown>,
+  action: ApprovalAction
+): Record<string, unknown> {
   return action === 'cancel' ? { action: 'cancel', document: content } : content;
 }
 
@@ -223,12 +162,16 @@ function actionMismatch(doc: Doc, action: ApprovalAction): string | null {
 }
 
 /**
- * Bring `doc` (a freshly loaded, unsaved instance) to the state `submit()`
- * will write. `submit()` → `setAndSync('submitted')` → `_preSync()` re-applies
- * the model formulas before writing, and some (e.g. Invoice.taxes, which has
- * no dependsOn) recompute from master data such as Tax templates. Hashing
- * the stored draft is therefore not enough: we hash what would post.
- * Nothing is written.
+ * Bring `doc` (a freshly loaded, unsaved draft) to the state `submit()` will
+ * write, in memory only. `submit()` → `setAndSync('submitted')` →
+ * `_preSync()` re-applies the model formulas before writing, and some (e.g.
+ * Invoice.taxes, which has no dependsOn) recompute from master data such as
+ * Tax templates. So the content an approver is shown (request_approval, the
+ * decide endpoint, get_approval) is the draft as it would post.
+ *
+ * This is a preview only. The check itself is the posting gate
+ * (agent-tools/postingGate.ts), which the core asks with the content it is
+ * about to write; nothing posts on the strength of this projection.
  */
 export async function projectForPosting(doc: Doc): Promise<Doc> {
   if (doc.submitted || doc.cancelled) {
@@ -495,6 +438,40 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
   };
 }
 
+/**
+ * Posted, not cancelled payments against an invoice. Cancelling the invoice
+ * would make the core cancel them too, as derived postings, which the gate
+ * does not accept: each payment needs its own cancel approval first.
+ */
+export async function livePaymentsOf(fyo: Fyo, doc: Doc): Promise<string[]> {
+  if (doc.schemaName !== 'SalesInvoice' && doc.schemaName !== 'PurchaseInvoice') {
+    return [];
+  }
+
+  const rows = (await fyo.db.getAll('PaymentFor', {
+    fields: ['parent'],
+    filters: { referenceType: doc.schemaName, referenceName: doc.name as string },
+  })) as { parent: string }[];
+
+  const live: string[] = [];
+  for (const parent of [...new Set(rows.map((r) => r.parent))].sort()) {
+    const payment = (await fyo.db.get('Payment', parent, ['submitted', 'cancelled'])) as {
+      submitted?: unknown;
+      cancelled?: unknown;
+    };
+    if (payment?.submitted && !payment.cancelled) live.push(parent);
+  }
+  return live;
+}
+
+export function livePaymentsError(schemaName: string, name: string, payments: string[]) {
+  return new AgentToolError(
+    'CONFLICT',
+    `${schemaName} ${name} has posted payments (${payments.join(', ')}). Cancel each payment first, each with its own cancel approval (request_approval { schemaName: "Payment", name, action: "cancel" }, then cancel_document); the invoice can be cancelled after that. Nothing was cancelled.`,
+    { field: 'name', payments }
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Request                                                             */
 /* ------------------------------------------------------------------ */
@@ -519,6 +496,11 @@ export async function requestApproval(
       `name: ${args.schemaName} ${args.name} is ${mismatch}; ${action === 'submit' ? 'only drafts can be approved for posting' : 'only posted documents can be approved for cancellation'}`,
       { field: 'name', action, status: doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft' }
     );
+  }
+
+  if (action === 'cancel') {
+    const payments = await livePaymentsOf(fyo, doc);
+    if (payments.length) throw livePaymentsError(args.schemaName, args.name, payments);
   }
 
   const content = approvalContent(doc, action);
@@ -674,22 +656,21 @@ export async function decideApproval(
 }
 
 /* ------------------------------------------------------------------ */
-/* Gate used by submit_document                                        */
+/* The check behind the posting gate                                   */
 /* ------------------------------------------------------------------ */
 
 /**
- * Returns the approval that authorises posting `doc` as it is now, or throws
- * an APPROVAL_* error naming why nothing may be posted. `doc` must already be
- * projected (projectForPosting), and be the instance that is then submitted.
+ * Returns the approval that authorises `action` on the document whose
+ * approval content (approvalContent) hashes to `currentHash`, or throws an
+ * APPROVAL_* error naming why nothing may be posted. Used by the posting
+ * gate (agent-tools/postingGate.ts) with the content the core is about to
+ * write.
  */
-export async function requireCurrentApproval(
+export async function findCurrentApproval(
   fyo: Fyo,
-  doc: Doc,
-  action: ApprovalAction = 'submit'
+  args: { schemaName: string; name: string; action: ApprovalAction; currentHash: string }
 ): Promise<ApprovalRecord> {
-  const schemaName = doc.schemaName;
-  const name = doc.name as string;
-  const currentHash = approvalHash(doc, action);
+  const { schemaName, name, action, currentHash } = args;
   const approvals = await listApprovalRecords(fyo, { schemaName, name, action });
   const base = { field: 'name', schemaName, documentName: name, action, currentContentHash: currentHash };
   const verb = action === 'cancel' ? 'cancel' : 'post';
@@ -741,6 +722,20 @@ export async function requireCurrentApproval(
   );
 }
 
+/** findCurrentApproval for `doc` as it is in memory. */
+export async function requireCurrentApproval(
+  fyo: Fyo,
+  doc: Doc,
+  action: ApprovalAction = 'submit'
+): Promise<ApprovalRecord> {
+  return findCurrentApproval(fyo, {
+    schemaName: doc.schemaName,
+    name: doc.name as string,
+    action,
+    currentHash: approvalHash(doc, action),
+  });
+}
+
 export async function markConsumed(
   fyo: Fyo,
   id: string,
@@ -755,11 +750,19 @@ export async function markConsumed(
   });
 }
 
-/** The approval that a previous (interrupted) submit of `doc` relied on. */
+/**
+ * The approval that a previous, interrupted call with idempotency key `key`
+ * posted `doc` with (`action`): approved for the content as posted, and
+ * either not yet marked consumed (the call stopped between the posting and
+ * markConsumed) or consumed by this same key. An approval consumed by
+ * another call means this key did not post it: a retried call that was
+ * refused (e.g. APPROVAL_STALE) must not report another call's posting.
+ */
 export async function approvalForPosted(
   fyo: Fyo,
   doc: Doc,
-  action: ApprovalAction = 'submit'
+  action: ApprovalAction,
+  key: string
 ): Promise<ApprovalRecord | null> {
   const hash = approvalHash(doc, action);
   const approvals = await listApprovalRecords(fyo, {
@@ -767,5 +770,12 @@ export async function approvalForPosted(
     name: doc.name as string,
     action,
   });
-  return approvals.find((a) => a.status === 'approved' && a.contentHash === hash) ?? null;
+  return (
+    approvals.find(
+      (a) =>
+        a.status === 'approved' &&
+        a.contentHash === hash &&
+        (!a.consumedAt || a.consumedByKey === key)
+    ) ?? null
+  );
 }

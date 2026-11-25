@@ -15,6 +15,7 @@ import {
   ValidationError,
   ValueError,
 } from 'fyo/utils/errors';
+import { PostingRefusedError } from 'models/posting/gate';
 
 export type AgentToolErrorCode =
   | 'BAD_REQUEST'
@@ -36,6 +37,7 @@ export type AgentToolErrorCode =
   | 'APPROVAL_STALE'
   | 'APPROVAL_INVALID'
   | 'APPROVER_SURFACE_DISABLED'
+  | 'POSTING_REFUSED'
   | 'SERVICE_UNAVAILABLE'
   | 'EXECUTION_ERROR';
 
@@ -80,6 +82,17 @@ export function validationError(issues: FieldIssue[]) {
   });
 }
 
+const APPROVAL_CODES = [
+  'APPROVAL_REQUIRED',
+  'APPROVAL_PENDING',
+  'APPROVAL_REJECTED',
+  'APPROVAL_STALE',
+  'APPROVAL_INVALID',
+  'APPROVER_SURFACE_DISABLED',
+  'CONFLICT',
+  'POSTING_REFUSED',
+] as const;
+
 export function httpStatusFor(code: AgentToolErrorCode): number {
   switch (code) {
     case 'BAD_REQUEST':
@@ -101,6 +114,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_PENDING':
     case 'APPROVAL_REJECTED':
     case 'APPROVAL_STALE':
+    case 'POSTING_REFUSED':
       return 409;
     case 'APPROVAL_REQUIRED':
       return 428;
@@ -132,6 +146,26 @@ export function toAgentToolError(err: unknown): AgentToolError {
     err instanceof Error ? err.message : String(err)
   );
   const core = { coreError: (err as Error)?.name ?? typeof err };
+
+  if (err instanceof PostingRefusedError) {
+    // The posting gate refused (models/posting/gate.ts). Approval codes keep
+    // their meaning; the core's own codes (POSTING_GATE_MISSING, ...) are
+    // POSTING_REFUSED with the core code in details.
+    const details = {
+      ...core,
+      field: 'name',
+      postingCode: err.code,
+      schemaName: err.schemaName,
+      documentName: err.documentName,
+      action: err.action,
+      contentHash: err.contentHash,
+      gateId: err.gateId,
+    };
+    const code = (APPROVAL_CODES as readonly string[]).includes(err.code)
+      ? (err.code as AgentToolErrorCode)
+      : 'POSTING_REFUSED';
+    return new AgentToolError(code, message, details);
+  }
 
   if (err instanceof NotFoundError) {
     return new AgentToolError('NOT_FOUND', message, core);

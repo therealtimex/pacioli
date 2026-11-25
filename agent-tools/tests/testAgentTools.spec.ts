@@ -3,6 +3,8 @@ import { AddressInfo } from 'net';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { decideApproval, documentHash, postingContent } from '../approvals';
+import { PostingRefusedError, PostingRequest } from 'models/posting/gate';
+import { approvalsPostingGate } from '../postingGate';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
 import { createAgentToolsHandler, handleAgentToolsRequest } from '../http';
@@ -13,7 +15,7 @@ import { AGENT_TOOL_CALL } from '../store';
 const APPROVER_TOKEN = 'test-approver-token-0123456789abcdef';
 const AGENT_TOKEN = 'test-agent-token-0123456789abcdef';
 
-const fyo = getTestFyo();
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 setupTestFyo(fyo, __filename);
 
 // tape loads every spec file into one process before running; set the
@@ -185,8 +187,10 @@ test('draft posts nothing; submit needs an approved, current approval; replay', 
   });
   t.equal(changed.changed, true);
   t.deepEqual(changed.approvalsInvalidated, [id], 'update reports the approval it made stale');
-  const stale = await fails('submit_document', submit(k('submit')));
+  const staleKey = k('submit');
+  const stale = await fails('submit_document', submit(staleKey));
   t.equal(stale.code, 'APPROVAL_STALE', 'edited after approval → refused');
+  t.equal(stale.details?.approvalId, id, "the gate's refusal keeps the tool's details (approvalId)");
   t.equal((await counts()).ledger, afterDraft.ledger, 'stale refusal posts nothing');
 
   const restored = await run('update_draft_invoice', {
@@ -218,6 +222,13 @@ test('draft posts nothing; submit needs an approved, current approval; replay', 
 
   const second = await fails('submit_document', submit(k('submit')));
   t.equal(second.code, 'CONFLICT', 'a second submit with a new key is refused');
+
+  // The refused call was attached to the invoice before the gate refused it
+  // (the gate runs inside submit()). Retrying it now must not report the
+  // posting that another key made with another approval.
+  const retried = await fails('submit_document', submit(staleKey));
+  t.equal(retried.code, 'CONFLICT', "retrying the refused key does not claim another call's posting");
+  t.deepEqual((await counts()).ledger, afterSubmit.ledger, 'retry posts nothing');
 });
 
 test('approver surface: token required, agent token refused, decisions final', async (t) => {
@@ -630,6 +641,104 @@ test('JournalEntry posting content: rows, date and reference are hashed', async 
   const before = documentHash(je);
   await (je.accounts as { set: (f: string, v: unknown) => Promise<void> }[])[0].set('debit', fyo.pesa('125.51'));
   t.notEqual(documentHash(je), before, 'changing a row changes the hash');
+});
+
+async function refusedPosting(post: () => Promise<unknown>) {
+  try {
+    await post();
+  } catch (err) {
+    if (err instanceof PostingRefusedError) return err;
+    throw err;
+  }
+  throw new Error('posting unexpectedly succeeded');
+}
+
+test('WP2.2: the posting gate is the only check, for every path into the core', async (t) => {
+  const leaf = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, rootType: 'Expense' },
+    limit: 1,
+  })) as { name: string }[];
+  const before = await counts();
+
+  // A direct in-process submit, not through submit_document, is asked too.
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-10-21',
+    referenceNumber: 'BANK-0002',
+    userRemark: 'bank fee',
+    accounts: [
+      { account: leaf[0].name, debit: fyo.pesa('12.00'), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa('12.00') },
+    ],
+  });
+  await je.sync();
+  const direct = await refusedPosting(() => je.submit());
+  t.equal(direct.code, 'APPROVAL_REQUIRED', 'direct je.submit() without an approval is refused by the gate');
+  t.equal(direct.gateId, 'agent-approvals');
+  t.equal(je.submitted, false, 'the instance is left a draft');
+  t.equal((await fyo.db.get('JournalEntry', je.name!, ['submitted'])).submitted, false, 'nothing written');
+  t.equal((await counts()).ledger, before.ledger, 'no ledger entries');
+
+  // JournalEntry through the tools: approve, post, cancel on its own approval.
+  const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'JournalEntry', name: je.name });
+  t.equal(req.approval.contentHash, documentHash(je), 'approval bound to the core posting content');
+  t.equal(req.approval.snapshot.userRemark, 'bank fee');
+  await approve(req.approval.id);
+  const posted = await run('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'JournalEntry', name: je.name });
+  t.equal(posted.status, 'Submitted');
+  t.equal(posted.approval.id, req.approval.id, 'the gate ref is the approval id');
+  t.equal(posted.approval.effectiveStatus, 'posted', 'consumed after the core posted');
+  t.deepEqual(
+    posted.ledgerEntries.map((e: { account: string; debit: string; credit: string }) => [e.account, e.debit, e.credit]),
+    [[leaf[0].name, '12.00', '0.00'], ['Cash', '0.00', '12.00']]
+  );
+  const creq = await run('request_approval', { idempotencyKey: k('creq'), ...who, schemaName: 'JournalEntry', name: je.name, action: 'cancel' });
+  await approve(creq.approval.id);
+  const cancelled = await run('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'JournalEntry', name: je.name });
+  t.equal(cancelled.status, 'Cancelled');
+  t.equal(cancelled.approval.id, creq.approval.id);
+
+  // makeAutoPayment would make the core post a payment nobody approved:
+  // refused up front, even with an approved approval for the invoice.
+  const auto = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-22' }));
+  const autoDoc = await fyo.doc.getDoc('SalesInvoice', auto.name, { skipDocumentCache: true });
+  await autoDoc.setAndSync({ makeAutoPayment: true, autoPaymentAccount: 'Cash' });
+  const areq = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: auto.name });
+  t.equal(areq.approval.snapshot.makeAutoPayment, true, 'the approver sees the flag');
+  await approve(areq.approval.id);
+  const beforeAuto = await counts();
+  const autoErr = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: auto.name });
+  t.equal(autoErr.code, 'POSTING_REFUSED');
+  t.deepEqual(autoErr.details?.fields, ['makeAutoPayment']);
+  const afterAuto = await counts();
+  t.deepEqual([afterAuto.ledger, afterAuto.payments], [beforeAuto.ledger, beforeAuto.payments], 'no invoice posting, no payment');
+  t.equal((await fyo.db.get('SalesInvoice', auto.name, ['submitted'])).submitted, false);
+
+  // An invoice with a posted payment: the core would cancel the payment as a
+  // derived posting. Refused at request time and by the gate itself.
+  const paid = (await fyo.db.getAll('PaymentFor', { fields: ['parent', 'referenceName'], filters: { referenceType: 'SalesInvoice' } })) as { parent: string; referenceName: string }[];
+  const withPayment = paid.find((p) => p.parent === paymentName)!.referenceName;
+  const conflict = await fails('request_approval', { idempotencyKey: k('creq'), ...who, schemaName: 'SalesInvoice', name: withPayment, action: 'cancel' });
+  t.equal(conflict.code, 'CONFLICT');
+  t.deepEqual(conflict.details?.payments, [paymentName], 'names the payments to cancel first');
+  const inv = await fyo.doc.getDoc('SalesInvoice', withPayment, { skipDocumentCache: true });
+  const cancelErr = await refusedPosting(() => inv.cancel());
+  t.equal(cancelErr.code, 'CONFLICT', 'direct inv.cancel() refused before anything is written');
+  t.equal((await fyo.db.get('SalesInvoice', withPayment, ['cancelled'])).cancelled, false);
+  t.equal((await fyo.db.get('Payment', paymentName, ['cancelled'])).cancelled, false);
+
+  // Derived postings and types the approval store does not cover.
+  const base = { action: 'submit' as const, name: 'X-1', content: {}, contentHash: 'h', doc: je };
+  const derived = await approvalsPostingGate.check(
+    { ...base, schemaName: 'Payment', derivedFrom: { schemaName: 'SalesInvoice', name: 'S-1', action: 'submit', contentHash: 'h', ref: req.approval.id } } as PostingRequest,
+    fyo
+  );
+  t.deepEqual([derived.allow, !derived.allow && derived.code], [false, 'POSTING_REFUSED'], 'derived postings refused');
+  for (const schemaName of ['Shipment', 'PurchaseReceipt']) {
+    const d = await approvalsPostingGate.check({ ...base, schemaName, derivedFrom: null } as PostingRequest, fyo);
+    t.deepEqual([d.allow, !d.allow && d.code], [false, 'POSTING_REFUSED'], `${schemaName} refused`);
+  }
 });
 
 test('teardown: approver token for this file', (t) => {

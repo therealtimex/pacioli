@@ -412,9 +412,14 @@ async function main() {
       key(doc.tag, 'submit-rejected'),
       `Try to post rejected ${doc.name} (must be refused).`,
       { schemaName: doc.schemaName, name: doc.name },
-      { allowCodes: ['APPROVAL_REJECTED'] }
+      { allowCodes: ['APPROVAL_REJECTED', 'BUSINESS_RULE_VIOLATION'] }
     );
-    probe(`submit ${doc.name} with rejected approval ${req.id}`, ['APPROVAL_REJECTED'], refused.code ?? 'POSTED');
+    // The core validates a document before it asks the posting gate. On a
+    // re-run the rejected duplicate payment's invoice is already paid, so the
+    // core refuses it first ("amount cannot exceed"); still nothing posts.
+    probe(`submit ${doc.name} with rejected approval ${req.id}`, ['APPROVAL_REJECTED'], refused.code ?? 'POSTED', {
+      onReplay: ['BUSINESS_RULE_VIOLATION'],
+    });
     return req.id;
   }
 
