@@ -18,7 +18,15 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 
 ## Status
 
-Early development; not ready for real books. The current spike runs the Frappe Books accounting core headless, as a local Node server with no Electron, and exposes the first agent tools (`/api/agent-tools/*`). There are no releases yet.
+Early development; not ready for real books. There are no releases yet. What works today:
+
+- The Frappe Books accounting core runs headless, as a local Node server with no Electron.
+- Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, payments, outstanding lists and the trial balance.
+- Nothing an agent submits through the tool API posts to the ledger without an approval that the agent cannot grant itself. The legacy desktop UI and direct `doc.submit()` calls bypass this gate (see risk 4 in `docs/spike-02-report.md`).
+- Sales and purchase invoices in the company currency are rounded to the currency's minor unit (ISO 4217).
+- Pacioli runs as a RealTimeX Local App.
+
+Known defect: credit notes (return invoices) inherited from Frappe Books post with the wrong sign. The agent tools cannot create them yet. See `docs/spike-02-report.md`.
 
 ## Under the hood
 
@@ -38,7 +46,7 @@ yarn
 yarn test
 ```
 
-Start the headless server (Node 20 or later; tested on Node 24):
+Start the headless server (Node 20 or later; tested on Node 22.16 and 24):
 
 ```bash
 PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server
@@ -46,6 +54,10 @@ curl -s http://127.0.0.1:7430/health
 ```
 
 If `PACIOLI_DB` does not exist, a new company is created there; otherwise it is opened. The server only listens on `127.0.0.1`. See [`server/README.md`](server/README.md) for all settings.
+
+Agent tools are served under `/api/agent-tools/<tool>` (see [`agent-tools/README.md`](agent-tools/README.md)). Postings need an approval. Approve from the command line with `yarn approvals list|show|approve|reject`, using the approver token described in [`agent-tools/APPROVALS.md`](agent-tools/APPROVALS.md). `yarn agent:scenario --month 2026-10` runs a sample month of bookkeeping over HTTP, and `node tests/invariants/run-month.mjs` checks that the books stay right.
+
+To run Pacioli as a RealTimeX Local App, see [`local-app/README.md`](local-app/README.md).
 
 The legacy Electron app can still be started with `yarn dev`. Pacioli does not maintain it, and it may break as the server replaces it.
 

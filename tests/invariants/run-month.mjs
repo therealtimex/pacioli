@@ -1,16 +1,24 @@
 #!/usr/bin/env node
 /**
- * One command for Spike 01 acceptance: fresh company -> month scenario over
- * HTTP -> all five invariant checks (with replay + probe) -> scenario re-run
+ * One command for the invariants: fresh company -> month scenario over
+ * HTTP -> invariant checks 1-9 (with replay + probe) -> scenario re-run
  * -> invariants again. Run from the repository root (needs server/ and
  * agent-tools/scenario.mjs, i.e. spike/agent-api or master after the merge).
+ * Uses $PACIOLI_APPROVER_TOKEN / $PACIOLI_AGENT_TOOL_TOKEN if set, otherwise
+ * generates both for the run.
  *
  *   node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"] [--port 17439] [--keep]
+ *        [--compare-tz Pacific/Kiritimati]
+ *
+ * --compare-tz runs the same month again on a second fresh company with the
+ * server and scenario under that TZ (port + 1), with every check, then
+ * compares the two companies row by row (invariant 10, compare-tz.mjs).
  *
  * Starts its own server on a new temp `.books.db`, stops it (by PID) at the
  * end. --keep leaves the temp directory for inspection. Exit 0 = all passed.
  */
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +26,16 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
+const VALUED = ['--month', '--country', '--port', '--compare-tz'];
+const KNOWN = new Set([...VALUED, '--keep']);
+const unknown = args.filter((a, i) => a.startsWith('-') && !KNOWN.has(a) && !(i > 0 && VALUED.includes(args[i - 1])));
+if (unknown.length || args.includes('-h') || args.includes('--help')) {
+  // Print usage and start nothing (no server, no port use).
+  const head = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0];
+  if (unknown.length && !unknown.some((a) => a === '-h' || a === '--help')) console.error(`error: unknown option ${unknown.join(' ')}\n`);
+  console.error(head.replace(/^#!.*\n\/\*\*\n?/, '').replace(/^ \* ?/gm, ''));
+  process.exit(unknown.length && !unknown.some((a) => a === '-h' || a === '--help') ? 2 : 0);
+}
 const opt = (name, dflt) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : dflt;
@@ -26,6 +44,7 @@ const month = opt('month', '2026-10');
 const country = opt('country', 'United States');
 const port = opt('port', '17439');
 const keep = args.includes('--keep');
+const compareTz = opt('compare-tz', null);
 const root = process.cwd();
 
 for (const f of ['server/start.js', 'agent-tools/scenario.mjs']) {
@@ -40,9 +59,16 @@ const db = path.join(dir, 'company.books.db');
 const base = `http://127.0.0.1:${port}`;
 const log = fs.openSync(path.join(dir, 'server.log'), 'a');
 
-function run(cmd, argv, env = {}) {
+function run(cmd, argv, env = {}, onLine) {
   return new Promise((resolve) => {
-    const p = spawn(cmd, argv, { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...env } });
+    const p = spawn(cmd, argv, { cwd: root, stdio: ['ignore', onLine ? 'pipe' : 'inherit', 'inherit'], env: { ...process.env, ...env } });
+    if (onLine) {
+      p.stdout.setEncoding('utf8');
+      p.stdout.on('data', (chunk) => {
+        process.stdout.write(chunk);
+        for (const line of chunk.split('\n')) onLine(line);
+      });
+    }
     p.on('exit', (code) => resolve(code ?? 1));
   });
 }
@@ -69,6 +95,16 @@ try {
   /* port free */
 }
 
+// Spike 02: posting needs approvals decided with the approver token; the
+// scenario and the probe play the approver as a separate client. Use the
+// caller's tokens if set, else fresh random ones for this run only.
+const token = () => crypto.randomBytes(32).toString('hex');
+const tokens = {
+  PACIOLI_APPROVER_TOKEN: process.env.PACIOLI_APPROVER_TOKEN?.trim() || token(),
+  PACIOLI_AGENT_TOOL_TOKEN: process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim() || token(),
+};
+Object.assign(process.env, tokens);
+
 console.log(`[invariants] company ${db} (${country}), month ${month}, ${base}`);
 const server = spawn(process.execPath, ['server/start.js'], {
   cwd: root,
@@ -84,7 +120,7 @@ try {
 
   const steps = [
     ['scenario run 1', process.execPath, [...scenario, '--out', path.join(dir, 'run1.json')]],
-    ['invariants 1-5 (+ replay of every write, + live draft/submit/pay probe)', process.execPath, [...check, '--replay', '--probe']],
+    [`invariants 1-9 (+ replay of every write, + live approval/refusal probe)`, process.execPath, [...check, '--replay', '--probe']],
     ['scenario run 2 (every write must replay)', process.execPath, [...scenario, '--out', path.join(dir, 'run2.json')]],
     ['invariants after re-run', process.execPath, [...check, '--replay']],
   ];
@@ -104,8 +140,31 @@ try {
 } finally {
   server.kill('SIGINT');
   await new Promise((r) => server.on('exit', r));
-  if (!keep && code === 0) fs.rmSync(dir, { recursive: true, force: true });
-  else console.log(`[invariants] kept ${dir}`);
+}
+
+// 10. Timezone: the same month in a second company under another TZ.
+let otherDir = null;
+if (code === 0 && compareTz) {
+  console.log(`\n[invariants] 10: same month on a second company, server and scenario under TZ=${compareTz}`);
+  const self = fileURLToPath(import.meta.url);
+  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep'];
+  const c = await run(process.execPath, argv, { TZ: compareTz }, (line) => {
+    const m = /^\[invariants\] kept (.+)$/.exec(line.trim());
+    if (m) otherDir = m[1];
+  });
+  if (c !== 0 || !otherDir) {
+    console.log(`[invariants] step failed (exit ${c}): run under TZ=${compareTz}`);
+    code = 1;
+  } else {
+    console.log(`\n[invariants] 10: compare ${process.env.TZ || 'process TZ'} vs ${compareTz}`);
+    const c2 = await run(process.execPath, [path.join(here, 'compare-tz.mjs'), '--a', db, '--b', path.join(otherDir, 'company.books.db'), '--ignore', 'keyId']);
+    if (c2 !== 0) code = 1;
+  }
+}
+
+for (const d of [dir, otherDir].filter(Boolean)) {
+  if (!keep && code === 0) fs.rmSync(d, { recursive: true, force: true });
+  else console.log(`[invariants] kept ${d}`);
 }
 
 console.log(`\n[invariants] ${code === 0 ? 'ALL PASSED' : 'FAILED'}`);

@@ -188,9 +188,14 @@ class Ctx {
       ...(input.currency ? { currency: input.currency } : {}),
       ...(input.exchangeRate ? { exchangeRate: input.exchangeRate } : {}),
       ...(input.discountAmount
-        ? { setDiscountAmount: true, discountAmount: fyo.pesa(input.discountAmount) }
+        ? {
+            setDiscountAmount: true,
+            discountAmount: fyo.pesa(input.discountAmount),
+          }
         : {}),
-      ...(input.discountPercent ? { discountPercent: input.discountPercent } : {}),
+      ...(input.discountPercent
+        ? { discountPercent: input.discountPercent }
+        : {}),
       items: input.lines.map((l) => ({
         item: l.item ?? 'Widget',
         rate: fyo.pesa(l.rate),
@@ -240,6 +245,14 @@ class Ctx {
     }
     const discount = doc.getTotalDiscount();
     whole(discount, 'discount');
+    const storedDiscount = (await fyo.getValue(
+      doc.schemaName,
+      doc.name!,
+      'discountAmount'
+    )) as Money | undefined;
+    if (storedDiscount) {
+      whole(storedDiscount, 'stored discountAmount');
+    }
     whole(doc.netTotal, 'net total');
     whole(doc.grandTotal, 'grand total');
     whole(doc.baseGrandTotal, 'base grand total');
@@ -253,9 +266,11 @@ class Ctx {
 
     t.ok(
       doc.grandTotal!.eq(doc.netTotal!.sub(discount).add(taxSum)),
-      `${label}: grand ${doc.grandTotal!.round(decimals)} = net ${doc.netTotal!.round(
+      `${label}: grand ${doc.grandTotal!.round(
         decimals
-      )} − discount ${discount.round(decimals)} + taxes ${taxSum.round(decimals)}`
+      )} = net ${doc.netTotal!.round(decimals)} − discount ${discount.round(
+        decimals
+      )} + taxes ${taxSum.round(decimals)}`
     );
 
     const entries = await this.ledger(doc);
@@ -267,7 +282,10 @@ class Ctx {
       debit = debit.add(e.debit);
       credit = credit.add(e.credit);
     }
-    t.ok(debit.eq(credit), `${label}: ledger balances (${debit.round(decimals)})`);
+    t.ok(
+      debit.eq(credit),
+      `${label}: ledger balances (${debit.round(decimals)})`
+    );
     t.notOk(
       entries.some((e) => e.account === 'Round Off'),
       `${label}: no Round Off entry`
@@ -313,12 +331,24 @@ companyTests('United States', 'USD', 2, (ctx) => {
     // invoice discount 3.335 → 3.34
     const doc = await ctx.submit(S, {
       lines: [
-        { rate: '10.25', quantity: 1, tax: 'GST 10', itemDiscountPercent: 12.5 },
+        {
+          rate: '10.25',
+          quantity: 1,
+          tax: 'GST 10',
+          itemDiscountPercent: 12.5,
+        },
       ],
       discountAmount: '3.335',
     });
     t.equal(doc.getItemDiscountAmount().round(4), '1.2800');
     t.equal(doc.getInvoiceDiscountAmount().round(4), '3.3400');
+    t.equal(
+      ((await ctx.fyo.getValue(S, doc.name!, 'discountAmount')) as Money).round(
+        4
+      ),
+      '3.3400',
+      'stored discountAmount 3.335 → 3.34 (stored == posted)'
+    );
     t.equal(doc.taxes![0].amount!.round(4), '0.9000');
     t.equal(await ctx.check(t, doc, 'USD discount'), '6.53');
   });
@@ -340,7 +370,11 @@ companyTests('United States', 'USD', 2, (ctx) => {
 
   test('USD: foreign-currency invoice keeps the old behaviour', async (t) => {
     await ctx.fyo.doc
-      .getNewDoc(ModelNameEnum.Party, { name: 'Euro GmbH', role: 'Both', currency: 'EUR' })
+      .getNewDoc(ModelNameEnum.Party, {
+        name: 'Euro GmbH',
+        role: 'Both',
+        currency: 'EUR',
+      })
       .sync();
     const doc = await ctx.submit(S, {
       party: 'Euro GmbH',
@@ -351,6 +385,175 @@ companyTests('United States', 'USD', 2, (ctx) => {
     t.equal(doc.minorUnitDecimals, undefined, 'no rounding');
     t.equal(doc.items![0].amount!.round(4), '10.2550', 'line not rounded');
     t.equal(doc.taxes![0].amount!.round(4), '1.0255', 'tax not rounded');
+  });
+});
+
+/**
+ * Turn a submitted invoice into one as stored before rounding (or by Frappe
+ * Books): unrounded line, tax row, discount and totals, with matching
+ * unrounded ledger rows. Then drop it from the doc cache.
+ *
+ * line 10.255, tax 10% 1.0255, invoice discount 0.505,
+ * grand = 10.255 + 1.0255 - 0.505 = 10.7755
+ */
+async function makeLegacy(ctx: Ctx, doc: Invoice) {
+  const { fyo } = ctx;
+  const name = doc.name!;
+  const schema = doc.schemaName;
+  const itemSchema = `${schema}Item`;
+  const legacy = {
+    line: '10.255',
+    tax: '1.0255',
+    discount: '0.505',
+    grand: '10.7755',
+  };
+
+  await fyo.db.update(schema, {
+    name,
+    netTotal: fyo.pesa(legacy.line),
+    discountAmount: fyo.pesa(legacy.discount),
+    grandTotal: fyo.pesa(legacy.grand),
+    baseGrandTotal: fyo.pesa(legacy.grand),
+    outstandingAmount: fyo.pesa(legacy.grand),
+  });
+
+  const children = async (schemaName: string) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name'],
+      filters: { parent: name },
+    })) as { name: string }[];
+  for (const { name: item } of await children(itemSchema)) {
+    await fyo.db.update(itemSchema, {
+      name: item,
+      amount: fyo.pesa(legacy.line),
+    });
+  }
+  for (const { name: tax } of await children(ModelNameEnum.TaxSummary)) {
+    await fyo.db.update(ModelNameEnum.TaxSummary, {
+      name: tax,
+      amount: fyo.pesa(legacy.tax),
+    });
+  }
+
+  const ledger = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['name', 'account', 'debit', 'credit'],
+    filters: { referenceName: name },
+  })) as { name: string; account: string; debit: string; credit: string }[];
+  const amountFor: Record<string, string> = {
+    Debtors: legacy.grand,
+    Sales: legacy.line,
+    'Tax A': legacy.tax,
+    Discounts: legacy.discount,
+  };
+  for (const e of ledger) {
+    const amount = fyo.pesa(amountFor[e.account]);
+    const isDebit = fyo.pesa(e.debit).isPositive();
+    await fyo.db.update(ModelNameEnum.AccountingLedgerEntry, {
+      name: e.name,
+      debit: isDebit ? amount : fyo.pesa(0),
+      credit: isDebit ? fyo.pesa(0) : amount,
+    });
+  }
+
+  fyo.doc.removeFromCache(schema, name);
+  return legacy;
+}
+
+/** The stored money fields of an invoice, as raw strings. */
+async function storedAmounts(ctx: Ctx, doc: Invoice) {
+  const { fyo } = ctx;
+  const filters = { parent: doc.name! };
+  const [row] = (await fyo.db.getAllRaw(doc.schemaName, {
+    fields: ['netTotal', 'discountAmount', 'grandTotal', 'baseGrandTotal'],
+    filters: { name: doc.name! },
+  })) as Record<string, string>[];
+  const lines = await fyo.db.getAllRaw(`${doc.schemaName}Item`, {
+    fields: ['amount'],
+    filters,
+  });
+  const taxes = await fyo.db.getAllRaw(ModelNameEnum.TaxSummary, {
+    fields: ['account', 'amount'],
+    filters,
+  });
+  const ledger = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: doc.name!, reverted: false },
+    orderBy: 'account',
+  });
+  return JSON.stringify({ row, lines, taxes, ledger });
+}
+
+companyTests('United States', 'USD', 2, (ctx) => {
+  const legacyInput: InvoiceInput = {
+    lines: [{ rate: '10.255', quantity: 1, tax: 'GST 10' }],
+    discountAmount: '0.505',
+  };
+
+  test('legacy: a payment does not rewrite a submitted unrounded invoice', async (t) => {
+    const submitted = await ctx.submit(S, legacyInput);
+    const legacy = await makeLegacy(ctx, submitted);
+    const before = await storedAmounts(ctx, submitted);
+    t.ok(before.includes('10.77550000000'), 'legacy grand total stored');
+
+    const invoice = (await ctx.fyo.doc.getDoc(S, submitted.name!)) as Invoice;
+    t.ok(
+      invoice.keepsStoredAmounts,
+      'loaded submitted invoice keeps its amounts'
+    );
+    const payment = invoice.getPayment()!;
+    t.equal(
+      payment.amount!.round(4),
+      legacy.grand,
+      'pays the stored outstanding'
+    );
+    await payment.sync();
+    await payment.submit();
+
+    t.equal(
+      await storedAmounts(ctx, submitted),
+      before,
+      'lines, taxes, discount, totals, ledger unchanged'
+    );
+    const outstanding = (await ctx.fyo.getValue(
+      S,
+      submitted.name!,
+      'outstandingAmount'
+    )) as Money;
+    t.ok(outstanding.isZero(), 'outstanding updated by the payment');
+  });
+
+  test('legacy: a return does not rewrite a submitted unrounded invoice', async (t) => {
+    const submitted = await ctx.submit(S, legacyInput);
+    await makeLegacy(ctx, submitted);
+    const before = await storedAmounts(ctx, submitted);
+
+    const invoice = (await ctx.fyo.doc.getDoc(S, submitted.name!)) as Invoice;
+    const ret = await ctx.returnOf(invoice);
+    t.ok(ret.isReturn, `return ${ret.name!} submitted`);
+    t.ok(
+      isWholeMinorUnits(ret.grandTotal!, 2),
+      `the new return is computed rounded: ${ret.grandTotal!.round(4)}`
+    );
+    t.equal(
+      await storedAmounts(ctx, submitted),
+      before,
+      'original invoice unchanged'
+    );
+    const isReturned = await ctx.fyo.getValue(S, submitted.name!, 'isReturned');
+    t.ok(isReturned, 'original re-synced (isReturned set)');
+  });
+
+  test('legacy: an invoice submitted after the change re-syncs unchanged', async (t) => {
+    const doc = await ctx.submit(S, legacyInput);
+    const before = await storedAmounts(ctx, doc);
+    t.ok(
+      before.includes('10.78000000000'),
+      'rounded at submit: 10.26 + 1.03 - 0.51'
+    );
+    const payment = doc.getPayment()!;
+    await payment.sync();
+    await payment.submit();
+    t.equal(await storedAmounts(ctx, doc), before, 'unchanged after payment');
   });
 });
 
@@ -375,12 +578,64 @@ companyTests('Japan', 'JPY', 0, (ctx) => {
     // 1234 − 12.5% (154.25 → 154) = 1080; A 7.5% = 81; B 2.25% = 24.3 → 24
     const doc = await ctx.submit(S, {
       lines: [
-        { rate: '1234', quantity: 1, tax: 'Two rows', itemDiscountPercent: 12.5 },
+        {
+          rate: '1234',
+          quantity: 1,
+          tax: 'Two rows',
+          itemDiscountPercent: 12.5,
+        },
       ],
       discountPercent: 3.3,
     });
     t.equal(doc.getItemDiscountAmount().round(2), '154.00');
-    t.equal(await ctx.check(t, doc, 'JPY rows'), doc.grandTotal!.round(0));
+    t.equal(doc.netTotal!.round(2), '1234.00');
+    t.equal(doc.taxes![0].amount!.round(2), '81.00', 'Tax A 7.5% of 1080 = 81');
+    t.equal(
+      doc.taxes![1].amount!.round(2),
+      '24.00',
+      'Tax B 2.25% of 1080 = 24.3 → 24'
+    );
+    // The invoice-level 3.3% is taken on InvoiceItem.itemDiscountedTotal,
+    // which upstream sets to the item's discount (154.25), not its discounted
+    // total: an upstream discount rule, see notes.md finding 5. Only its
+    // rounding and the grand-total identity are asserted here.
+    t.ok(
+      isWholeMinorUnits(doc.getInvoiceDiscountAmount(), 0),
+      'invoice discount whole'
+    );
+    const grand = await ctx.check(t, doc, 'JPY rows');
+    t.equal(
+      grand,
+      ctx.fyo
+        .pesa(1234 + 81 + 24 - 154)
+        .sub(doc.getInvoiceDiscountAmount())
+        .round(0),
+      'grand = 1234 + 81 + 24 − 154 − invoice discount'
+    );
+  });
+
+  test('JPY: stored invoice discount amount is whole yen', async (t) => {
+    // 0.70 typed → ¥1 stored, applied and posted
+    const doc = await ctx.submit(S, {
+      lines: [{ item: 'Gadget', rate: '9', quantity: 1 }],
+      discountAmount: '0.70',
+    });
+    const stored = (await ctx.fyo.getValue(
+      S,
+      doc.name!,
+      'discountAmount'
+    )) as Money;
+    t.equal(stored.round(2), '1.00', 'stored discountAmount 0.70 → 1');
+    t.ok(stored.eq(doc.getInvoiceDiscountAmount()), 'stored == applied');
+    const discountRow = (await ctx.ledger(doc)).find(
+      (e) => e.account === 'Discounts'
+    );
+    t.equal(
+      ctx.fyo.pesa(discountRow!.debit).round(2),
+      '1.00',
+      'posted discount 1'
+    );
+    t.equal(await ctx.check(t, doc, 'JPY stored discount'), '8');
   });
 
   test('JPY: credit note', async (t) => {
@@ -415,7 +670,12 @@ companyTests('Kuwait', 'KWD', 3, (ctx) => {
   test('KWD: purchase with several tax rows and a discount', async (t) => {
     const doc = await ctx.submit(P, {
       lines: [
-        { rate: '7.777', quantity: 3, tax: 'Two rows', itemDiscountPercent: 2.5 },
+        {
+          rate: '7.777',
+          quantity: 3,
+          tax: 'Two rows',
+          itemDiscountPercent: 2.5,
+        },
       ],
       discountAmount: '0.1234',
     });
