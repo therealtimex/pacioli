@@ -14,7 +14,12 @@ import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { documentHash } from '../approvals';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
-import { AgentToolError, FX_CODES, FieldIssue, validationError } from '../errors';
+import {
+  AgentToolError,
+  FX_CODES,
+  FieldIssue,
+  validationError,
+} from '../errors';
 import {
   PAYMENT,
   PURCHASE_INVOICE,
@@ -135,7 +140,11 @@ export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBef
 export async function draftResult(fyo: Fyo, payment: Doc) {
   const invoice = await invoiceOf(fyo, payment);
   if (!invoice) {
-    return { payment: await serializePaymentDoc(fyo, payment), invoice: null, postedToLedger: false };
+    return {
+      payment: await serializePaymentDoc(fyo, payment),
+      invoice: null,
+      postedToLedger: false,
+    };
   }
   return {
     payment: await serializePaymentDoc(fyo, payment),
@@ -223,10 +232,16 @@ export const createDraftPayment: WriteTool = {
     if (account?.currency && account.currency !== company) {
       throw new AgentToolError(
         FX_CODES.FOREIGN_ACCOUNT_NEEDS_JOURNAL,
-        `cashAccount: "${args.cashAccount}" is a ${String(account.currency)} account. A payment records no ${String(
+        `cashAccount: "${args.cashAccount}" is a ${String(
+          account.currency
+        )} account. A payment records no ${String(
           account.currency
         )} amount, so only a journal entry can post to it: use create_draft_journal_entry with foreignDebit/foreignCredit and the rate on the bank advice (JOURNAL_RECIPES.md §8).`,
-        { field: 'cashAccount', fxCode: 'FOREIGN_ACCOUNT_NEEDS_JOURNAL', currency: account.currency }
+        {
+          field: 'cashAccount',
+          fxCode: 'FOREIGN_ACCOUNT_NEEDS_JOURNAL',
+          currency: account.currency,
+        }
       );
     }
 
