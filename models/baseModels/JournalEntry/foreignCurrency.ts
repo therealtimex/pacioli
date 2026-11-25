@@ -651,6 +651,39 @@ export async function assertRevaluationCurrent(entry: Doc): Promise<void> {
   }
 }
 
+/**
+ * Spike 04 r3 item 5: `revaluationBasis` is fixed when the entry is first
+ * written. Any later change to it, clearing included, is refused
+ * (`REVALUATION_BASIS_LOCKED`), so a stale revaluation cannot shed its check.
+ * Re-drafting makes a new entry.
+ */
+export async function assertRevaluationBasisUnchanged(
+  entry: Doc
+): Promise<void> {
+  if (!entry.name) {
+    return;
+  }
+
+  const [stored] = (await entry.fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['revaluationBasis'],
+    filters: { name: entry.name },
+  })) as { revaluationBasis?: string | null }[];
+  if (!stored) {
+    return;
+  }
+
+  const before = stored.revaluationBasis || '';
+  const now = (entry.revaluationBasis as string | null | undefined) || '';
+  if (before !== now) {
+    throw new ForeignCurrencyError(
+      'REVALUATION_BASIS_LOCKED',
+      `${entry.name}: revaluationBasis cannot change once the entry is ` +
+        `written (${before ? 'it is set' : 'it was not set'}). Draft the ` +
+        `revaluation again (revalueForeignCurrencyAccounts) for a new entry.`
+    );
+  }
+}
+
 /** The revaluation's lines and journal rows, computed; nothing is written. */
 async function buildRevaluation(
   fyo: Fyo,

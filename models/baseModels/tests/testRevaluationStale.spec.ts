@@ -2,7 +2,8 @@
  * Spike 04 r2 item 10 (agent-verify s04 r3 §4.1): a revaluation draft is
  * rebuilt from its basis at submit; if the books moved since it was drafted
  * (another revaluation, a receipt on the account), it is refused with
- * REVALUATION_STALE and stays an editable draft. Synthetic figures (rule 9).
+ * REVALUATION_STALE and stays an editable draft. Spike 04 r3: the basis is
+ * fixed once written (REVALUATION_BASIS_LOCKED). Synthetic figures (rule 9).
  */
 import type { DocValueMap } from 'fyo/core/types';
 import type { Doc } from 'fyo/model/doc';
@@ -201,6 +202,78 @@ test('an edited draft is refused, not adjusted', async (t) => {
   await stale(t, f, 'a draft whose date was changed');
   await e.delete();
   await f.delete();
+});
+
+test('r3: the basis is locked once written', async (t) => {
+  const g = await draft('25800');
+  const basis = g.revaluationBasis as string;
+  // A receipt makes g stale; clearing or changing the basis must not
+  // let it post.
+  await entry(DAY, [
+    { account: USD, foreignDebit: 5, exchangeRate: 25500 },
+    { account: SALES, credit: fyo.pesa(127500) },
+  ]);
+  for (const [label, value] of [
+    ['cleared', ''],
+    ['set to null', null],
+    ['changed to other rates', basis.replace('25800', '25900')],
+  ] as const) {
+    const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, g.name!, {
+      skipDocumentCache: true,
+    });
+    try {
+      await doc.setAndSync({ revaluationBasis: value });
+      t.fail(`${label}: saved`);
+    } catch (error) {
+      t.equal(
+        (error as { code?: string }).code,
+        'REVALUATION_BASIS_LOCKED',
+        `${label}: REVALUATION_BASIS_LOCKED`
+      );
+    }
+  }
+
+  const stored = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, g.name!, {
+    skipDocumentCache: true,
+  });
+  t.equal(stored.revaluationBasis, basis, 'the stored basis is unchanged');
+  await stale(t, stored, 'and the draft is still refused as stale');
+
+  // An ordinary draft cannot gain a basis either.
+  const plain = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(DAY),
+    accounts: [
+      { account: SALES, debit: fyo.pesa(1000) },
+      { account: CAPITAL, credit: fyo.pesa(1000) },
+    ],
+  } as DocValueMap);
+  await plain.sync();
+  try {
+    await plain.setAndSync({ revaluationBasis: basis });
+    t.fail('an ordinary draft gained a basis');
+  } catch (error) {
+    t.equal(
+      (error as { code?: string }).code,
+      'REVALUATION_BASIS_LOCKED',
+      'an ordinary draft cannot gain a basis'
+    );
+  }
+
+  // Other edits to a revaluation draft are still allowed (and checked at
+  // submit), and re-drafting makes a new entry that posts.
+  const h = await draft('25800');
+  t.notEqual(h.name, g.name, 're-drafting makes a new entry');
+  await h.submit();
+  t.ok(h.submitted, 'and it posts');
+  await fyo.doc
+    .getDoc(ModelNameEnum.JournalEntry, g.name!)
+    .then((d) => d.delete());
+  await fyo.doc
+    .getDoc(ModelNameEnum.JournalEntry, plain.name!, {
+      skipDocumentCache: true,
+    })
+    .then((d) => d.delete());
 });
 
 test('the ledger balances', async (t) => {
