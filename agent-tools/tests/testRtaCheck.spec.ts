@@ -62,7 +62,7 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     'the refused voucher explains the journal–trial balance gap'
   );
   t.ok(
-    /rounding 4111: -162527036\.5 → -162527037/.test(out),
+    /rounding 4111: -170627036\.5 → -170627037/.test(out),
     'opening roundings are listed'
   );
   t.ok(
@@ -77,7 +77,61 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     ),
     'the converted row is printed with what the list states'
   );
+  t.ok(
+    /^\[15\] .* PASS .* 2 foreign-currency accounts checked, exchange accounts: 515-08 \/ 635-08$/m.test(
+      out
+    ),
+    'invariant 15: the foreign-currency accounts checked, 515-08 / 635-08 set'
+  );
+  t.ok(
+    /^\s+1122-01 USD: foreign 618\.47 \(file 618\.47\), VND 15707964 \(file 15707963\.55\)$/m.test(
+      out
+    ) &&
+      /^\s+1122-02 EUR: foreign 300 \(file 300\), VND 8100000 \(file 8100000\)$/m.test(
+        out
+      ),
+    'each foreign balance after the opening equals the file'
+  );
+  t.ok(
+    /^\[16\] .* PASS .* 3 lines on foreign-currency accounts as fxAdjustment \(opening 2, NKC 1; VND only, foreign balances untouched\)/m.test(
+      out
+    ),
+    'invariant 16: the fxAdjustment lines are counted'
+  );
   if (run.status !== 0) t.comment(out.slice(-3000));
+  t.end();
+});
+
+test('rta:check: the FX file is checked against CĐSPS', (t) => {
+  const FX = path.join('derived', 'fx-opening-2026.json');
+  // The file's VND balance must be CĐSPS's: 1 đồng more is a FAIL.
+  const wrong = mutated(FX, (text) =>
+    text.replace('"vnd": 8100000', '"vnd": 8100001')
+  );
+  const missing = mutated(FX, (text) => {
+    const fx = JSON.parse(text);
+    delete fx.accounts['1122-02'];
+    return JSON.stringify(fx);
+  });
+  try {
+    const a = check(wrong, '--only', '15');
+    t.equal(a.status, 1, 'exit code 1');
+    t.ok(
+      /^\[15\] .* FAIL /m.test(a.out) &&
+        /^\s+1122-02 EUR: foreign 300 \(file 300\), VND 8100000 \(file 8100001\): differs$/m.test(
+          a.out
+        ),
+      'a VND balance that differs from the file'
+    );
+    // 1122-02 is then not a foreign-currency account in the chart: its
+    // opening is plain VND, and the file no longer names it.
+    const b = check(missing, '--only', '15');
+    t.equal(b.status, 0, 'only the accounts the file names are foreign');
+    t.ok(/1 foreign-currency accounts checked/.test(b.out));
+  } finally {
+    fs.rmSync(wrong, { recursive: true, force: true });
+    fs.rmSync(missing, { recursive: true, force: true });
+  }
   t.end();
 });
 
@@ -96,8 +150,8 @@ test('rta:check: a trial balance whose sides differ is a FAIL line, not a crash'
   // One side only: 1,000 more closing debit on 111 and 1111.
   const dir = mutated(CDSPS, (text) =>
     text
-      .replace(/^(111,Tiền mặt,.*),7434796,0$/m, '$1,7435796,0')
-      .replace(/^(1111,Tiền Việt Nam,.*),7434796,0$/m, '$1,7435796,0')
+      .replace(/^(111,Tiền mặt,.*),7433796,0$/m, '$1,7434796,0')
+      .replace(/^(1111,Tiền Việt Nam,.*),7433796,0$/m, '$1,7434796,0')
   );
   try {
     const { status, out } = check(dir, '--only', '15,16');

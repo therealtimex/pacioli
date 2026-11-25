@@ -15,12 +15,22 @@
  *    are the import's whole-đồng roundings, each printed. With `--db`, a
  *    copy of that company file is checked instead (every difference is
  *    printed; each must be under 1 đồng and they must sum to zero).
+ *    Foreign-currency accounts come from `derived/fx-opening-2026.json`
+ *    (`{ date, accounts: { "<code>": { currency, foreign, vnd } } }`): the
+ *    chart import creates them in their currency, the opening posts each
+ *    one's VND balance with its foreign balance, and after posting each
+ *    account's foreign balance must equal `foreign` and its VND balance
+ *    `vnd`. Where the chart has 515-08 / 635-08, they are set as the
+ *    exchange gain / loss accounts (update_accounting_settings).
  * 16 2025 replay. A 2025 company gets CĐSPS's 1/1/2025 opening balances,
  *    then NKC 2025 through import_journal. At 31/12/2025 its trial balance
  *    must equal CĐSPS's closing balances, allowing only the roundings and
  *    the vouchers rounded to nothing (each per account). The refused
  *    vouchers must account for the difference between NKC's period total
- *    and CĐSPS's.
+ *    and CĐSPS's. NKC and the 2025 opening have no foreign amounts, so
+ *    their lines on foreign-currency accounts post as fxAdjustment lines
+ *    (VND only), counted in the report: acceptable for this replay
+ *    company only, since it leaves the foreign balances untouched.
  * 17 Q3 2026 VAT. Sales e-invoice XML and the purchase list for Q3 2026
  *    (`source/2026/`), imported and posted; sales, output VAT, purchases,
  *    input VAT and VAT carried forward must equal `expected.json`
@@ -50,6 +60,8 @@ import { VN_CHART } from 'tests/vietnam';
 import { decideBatch } from 'agent-tools/batches';
 import { Units, ZERO, abs, formatUnits, parseUnits } from 'agent-tools/decimal';
 import { loadAccountIndex } from 'agent-tools/imports/accounts';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { getForeignBalance } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { parseNkc } from 'agent-tools/imports/nkc';
 import { roundBalanced } from 'agent-tools/imports/rounding';
 import {
@@ -330,6 +342,57 @@ const cdspsFile =
   findFile(path.join(DIR, 'source'), /CDSPS.*2025.*\.xlsx$/i);
 const nkcFile = findFile(path.join(DIR, 'source'), /NKC.*2025.*\.(xlsx|csv)$/i);
 
+/* ---------------- foreign-currency accounts ---------------- */
+
+interface FxOpening {
+  date: string;
+  accounts: { code: string; currency: string; foreign: string; vnd: string }[];
+}
+function fxOpening(): FxOpening | null {
+  const file = path.join(DIR, 'derived', 'fx-opening-2026.json');
+  if (!fs.existsSync(file)) return null;
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+    date?: string;
+    accounts?: Record<
+      string,
+      { currency?: string; foreign?: unknown; vnd?: unknown }
+    >;
+  };
+  const accounts = Object.entries(raw.accounts ?? {}).map(([code, a]) => {
+    if (!a.currency || a.foreign === undefined || a.vnd === undefined)
+      throw new Error(
+        `fx-opening-2026.json: ${code} needs currency, foreign and vnd`
+      );
+    return {
+      code,
+      currency: a.currency,
+      foreign: String(a.foreign),
+      vnd: String(a.vnd),
+    };
+  });
+  return { date: raw.date ?? '', accounts };
+}
+const FX = fxOpening();
+const currencies = FX
+  ? {
+      currencies: FX.accounts.map(({ code, currency }) => ({ code, currency })),
+    }
+  : {};
+
+/** Exchange gain / loss to 515-08 / 635-08 where the chart has them. */
+async function exchangeAccounts(fyo: Fyo): Promise<string> {
+  const index = await loadAccountIndex(fyo);
+  const set: Record<string, string> = {};
+  if (index.byCode.has('515-08')) set.exchangeGainAccount = '515-08';
+  if (index.byCode.has('635-08')) set.exchangeLossAccount = '635-08';
+  if (!Object.keys(set).length) return 'exchange accounts: the defaults';
+  await tool(fyo, 'update_accounting_settings', set);
+  return `exchange accounts: ${[
+    set.exchangeGainAccount ?? 'gain unchanged',
+    set.exchangeLossAccount ?? 'loss unchanged',
+  ].join(' / ')}`;
+}
+
 function cdsps() {
   if (!cdspsFile) return null;
   const content = csvOf(cdspsFile);
@@ -412,13 +475,43 @@ async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
   const fyo = await scratchCompany(2026);
   const chart = await tool(fyo, 'import_chart_from_trial_balance', {
     content: tb.content,
+    ...currencies,
   });
+  const exchange = await exchangeAccounts(fyo);
+  const foreignBalances = FX?.accounts.map(({ code, currency, foreign }) => ({
+    code,
+    currency,
+    foreign,
+  }));
   const opening = await tool(fyo, 'import_opening_balances', {
     content: tb.content,
     date: '2026-01-01',
+    ...(foreignBalances ? { foreignBalances } : {}),
   });
   await approveAndPost(fyo, opening.drafts);
   const actual = await balancesByCode(fyo, '2026-01-01', '2026-01-01');
+  // Each foreign-currency account: its foreign and VND balances.
+  const fxDiffs: string[] = [];
+  const fxLines: string[] = [];
+  if (FX && FX.date && FX.date !== '2026-01-01')
+    fxDiffs.push(`fx-opening-2026.json is dated ${FX.date}, not 2026-01-01`);
+  for (const a of FX?.accounts ?? []) {
+    const name = (await getAccountByCode(fyo, a.code))?.name;
+    if (!name) {
+      fxDiffs.push(`${a.code}: no such account after the import`);
+      continue;
+    }
+    const b = await getForeignBalance(fyo, name, '2026-01-01');
+    const foreign = parseUnits(b.foreign.round(12))!;
+    const vnd = parseUnits(b.base.round(12))!;
+    const ok =
+      foreign === parseUnits(a.foreign) &&
+      abs(vnd - parseUnits(a.vnd)!) < parseUnits('1')!;
+    const line = `${a.code} ${a.currency}: foreign ${show(
+      foreign
+    )} (file ${show(a.foreign)}), VND ${show(vnd)} (file ${show(a.vnd)})`;
+    (ok ? fxLines : fxDiffs).push(ok ? line : `${line}: differs`);
+  }
   const allowance = new Map<string, Units>();
   const roundings: string[] = [];
   for (const r of opening.rounding as {
@@ -432,23 +525,31 @@ async function invariant15(tb: NonNullable<ReturnType<typeof cdsps>>) {
       `rounding ${r.code}: ${show(r.before)} → ${show(r.after)} (${r.reason})`
     );
   }
-  const diffs = compare(actual, expected, allowance);
+  const diffs = [...compare(actual, expected, allowance), ...fxDiffs];
   report(
     '15',
     'Opening 1/1/2026',
     diffs.length ? 'FAIL' : 'PASS',
-    `${expected.size} leaf accounts, ${chart.createdCount} sub-accounts created, ${roundings.length} roundings`,
-    [...diffs, ...roundings]
+    `${expected.size} leaf accounts, ${
+      chart.createdCount
+    } sub-accounts created, ${roundings.length} roundings, ${
+      FX
+        ? `${FX.accounts.length} foreign-currency accounts checked`
+        : 'no fx-opening-2026.json'
+    }, ${exchange}`,
+    [...diffs, ...fxLines, ...roundings]
   );
   replays.push({
     fyo,
     reimport: async (f) => {
       const c = await tool(f, 'import_chart_from_trial_balance', {
         content: tb.content,
+        ...currencies,
       });
       const o = await tool(f, 'import_opening_balances', {
         content: tb.content,
         date: '2026-01-01',
+        ...(foreignBalances ? { foreignBalances } : {}),
       });
       return { chart: c.createdCount, opening: o.created ? 1 : 0 };
     },
@@ -466,16 +567,28 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
     );
   const nkc = csvOf(nkcFile);
   const fyo = await scratchCompany(2025);
-  await tool(fyo, 'import_chart_from_trial_balance', { content: tb.content });
+  await tool(fyo, 'import_chart_from_trial_balance', {
+    content: tb.content,
+    ...currencies,
+  });
+  const exchange = await exchangeAccounts(fyo);
+  // No foreign amounts in the 2025 sources: VND-only lines (fxAdjustment).
   const opening = await tool(fyo, 'import_opening_balances', {
     content: tb.content,
     date: '2025-01-01',
     balances: 'opening',
+    foreignAccountLines: 'fxAdjustment',
   });
   const journal = await tool(fyo, 'import_journal', {
     layout: 'nkc',
     content: nkc,
+    foreignAccountLines: 'fxAdjustment',
   });
+  const fxOpeningLines = (
+    (opening as { fxAdjustmentLines?: unknown[] }).fxAdjustmentLines ?? []
+  ).length;
+  const fxJournalLines =
+    (journal as { fxAdjustmentLines?: number }).fxAdjustmentLines ?? 0;
   const posted = await approveAndPost(fyo, [
     ...opening.drafts,
     ...journal.drafts,
@@ -549,7 +662,11 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
     '16',
     '2025 replay',
     diffs.length || !gapOk ? 'FAIL' : 'PASS',
-    `${journal.created} vouchers + opening posted (${posted}), ${diffs.length} unexplained differences`,
+    `${journal.created} vouchers + opening posted (${posted}), ${
+      diffs.length
+    } unexplained differences, ${
+      fxOpeningLines + fxJournalLines
+    } lines on foreign-currency accounts as fxAdjustment (opening ${fxOpeningLines}, NKC ${fxJournalLines}; VND only, foreign balances untouched), ${exchange}`,
     details
   );
   replays.push({
@@ -557,15 +674,18 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
     reimport: async (f) => {
       const c = await tool(f, 'import_chart_from_trial_balance', {
         content: tb.content,
+        ...currencies,
       });
       const o = await tool(f, 'import_opening_balances', {
         content: tb.content,
         date: '2025-01-01',
         balances: 'opening',
+        foreignAccountLines: 'fxAdjustment',
       });
       const j = await tool(f, 'import_journal', {
         layout: 'nkc',
         content: nkc,
+        foreignAccountLines: 'fxAdjustment',
       });
       return {
         chart: c.createdCount,
