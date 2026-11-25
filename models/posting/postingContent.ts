@@ -173,6 +173,10 @@ function journalEntryContent(doc: Doc): PostingContent {
     referenceNumber: str(doc.referenceNumber),
     referenceDate: calendarDateString(doc.referenceDate),
     userRemark: str(doc.userRemark),
+    // Pacioli (Spike 04 r2 item 10): a revaluation's basis, only when set.
+    ...(doc.revaluationBasis
+      ? { revaluationBasis: str(doc.revaluationBasis) }
+      : {}),
     accounts: rows(doc.accounts).map((row) => ({
       account: str(row.account),
       debit: money(row.debit),

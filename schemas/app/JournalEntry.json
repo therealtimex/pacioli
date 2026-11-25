@@ -126,6 +126,14 @@
       "label": "Attachment",
       "fieldtype": "Attachment",
       "section": "References"
+    },
+    {
+      "fieldname": "revaluationBasis",
+      "label": "Revaluation Basis",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Set by revalueForeignCurrencyAccounts: the date, rates and accounts the draft was built from (JSON). At submit the revaluation is recomputed from it; a draft that no longer matches is refused (REVALUATION_STALE)."
     }
   ],
   "keywordFields": ["name", "entryType"]

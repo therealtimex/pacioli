@@ -21,12 +21,15 @@ import { LedgerPosting } from '../../Transactional/LedgerPosting';
 import {
   applyForeignCurrency,
   assertForeignLinesInDateOrder,
+  assertRevaluationCurrent,
   validateForeignCurrency,
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
 
 export class JournalEntry extends Transactional {
   accounts?: Doc[];
+  /** Pacioli (Spike 04 r2 item 10): set on a revaluation draft. */
+  revaluationBasis?: string;
 
   async getPosting() {
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
@@ -96,7 +99,19 @@ export class JournalEntry extends Transactional {
     await validateJournalParties(this);
     if (!(await this.isStoredAsSubmitted())) {
       await assertForeignLinesInDateOrder(this);
+      // Item 10: also when a revaluation is written as submitted without
+      // submit() (beforeSubmit is the usual place).
+      if (this.submitted) {
+        await assertRevaluationCurrent(this);
+      }
     }
+  }
+
+  // Pacioli (Spike 04 r2 item 10): before the posting gate, so a stale
+  // revaluation is refused without using its approval, and stays a draft.
+  async beforeSubmit() {
+    await super.beforeSubmit();
+    await assertRevaluationCurrent(this);
   }
 
   async afterSubmit() {

@@ -30,8 +30,9 @@ test('Field Counts', function (t) {
   t.equal(appSchemaMap.Account.fields?.length, 7);
   // Pacioli (Spike 04 / WP1.3): JournalEntry + exchangeDifference;
   // JournalEntryAccount + currency, foreignDebit, foreignCredit, exchangeRate,
-  // fxAdjustment, isExchangeDifference; Spike 04 r2: + party.
-  t.equal(appSchemaMap.JournalEntry.fields?.length, 10);
+  // fxAdjustment, isExchangeDifference; Spike 04 r2: + party, and
+  // JournalEntry + revaluationBasis (item 10).
+  t.equal(appSchemaMap.JournalEntry.fields?.length, 11);
   t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 10);
   t.equal(appSchemaMap.Party.fields?.length, 9);
   t.equal(appSchemaMap.Customer.fields?.length, undefined);
