@@ -111,8 +111,9 @@ function fromUnits(units) {
   if (frac.length < 2) frac = frac.padEnd(2, '0');
   return `${neg ? '-' : ''}${int}.${frac}`;
 }
-/** Round a units amount down to whole cents. */
-const floorCents = (units) => units - (units % 10000n);
+/** Round a units amount down to the company currency's minor unit (set from get_company_context). */
+let minorUnit = 10000n; // cents, until the company currency is known
+const floorCents = (units) => units - (units % minorUnit);
 
 const daysInMonth = (() => {
   const [y, m] = MONTH.split('-').map(Number);
@@ -238,6 +239,7 @@ async function main() {
   log(`[scenario] ${BASE} month=${MONTH} seed=${SEED} agent=${AGENT}`);
 
   const ctx = (await call('get_company_context', {})).result;
+  minorUnit = 10n ** BigInt(SCALE - (ctx.currencyDecimals ?? 2));
   const leaves = ctx.accounts;
   const accountOf = (name, rootType) =>
     leaves.find((a) => a.name === name && a.rootType === rootType)?.name ??
@@ -289,7 +291,7 @@ async function main() {
   const buyable = [];
   for (const i of items) {
     const tax = i.tax && taxNames.has(i.tax) ? i.tax : null;
-    const rate = fromUnits(toUnits(String(i.rate)));
+    const rate = fromUnits(floorCents(toUnits(String(i.rate))));
     const res = await write(
       'create_item',
       key('item', slug(i.name)),

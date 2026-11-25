@@ -101,7 +101,7 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency, fiscal year, relevant settings, leaf accounts (with root and account type), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
+    'Company currency (with its minor unit: currencyDecimals), fiscal year, relevant settings, leaf accounts (with root and account type), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
@@ -120,10 +120,18 @@ export const getCompanyContext: ReadTool = {
       fields: ['name', 'type', 'account'],
     });
 
+    const currency = companyCurrency(fyo);
+    const currencyRow = (await fyo.db.exists('Currency', currency))
+      ? ((await fyo.db.get('Currency', currency)) as Record<string, unknown>)
+      : null;
+    const fractionUnits = Number(currencyRow?.fractionUnits ?? 100) || 100;
+
     return {
       companyName: acc.companyName ?? null,
       country: acc.country ?? null,
-      currency: companyCurrency(fyo),
+      currency,
+      currencyFractionUnits: fractionUnits,
+      currencyDecimals: Math.round(Math.log10(fractionUnits)),
       fiscalYearStart: dateToISO(acc.fiscalYearStart),
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
       settings: {
