@@ -13,7 +13,8 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { documentHash } from '../approvals';
-import { AgentToolError, FieldIssue, validationError } from '../errors';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { AgentToolError, FX_CODES, FieldIssue, validationError } from '../errors';
 import {
   PAYMENT,
   PURCHASE_INVOICE,
@@ -195,6 +196,18 @@ export const createDraftPayment: WriteTool = {
 
     if (issues.length) {
       throw validationError(issues);
+    }
+    // A foreign-currency account takes only journal entries (core refuses the
+    // payment at submit): refused here, at draft time, with core's code.
+    const company = companyCurrency(fyo);
+    if (account?.currency && account.currency !== company) {
+      throw new AgentToolError(
+        FX_CODES.FOREIGN_ACCOUNT_NEEDS_JOURNAL,
+        `cashAccount: "${args.cashAccount}" is a ${String(account.currency)} account. A payment records no ${String(
+          account.currency
+        )} amount, so only a journal entry can post to it: use create_draft_journal_entry with foreignDebit/foreignCredit and the rate on the bank advice (JOURNAL_RECIPES.md §8).`,
+        { field: 'cashAccount', fxCode: 'FOREIGN_ACCOUNT_NEEDS_JOURNAL', currency: account.currency }
+      );
     }
 
     // Receive: account = receivable (from), paymentAccount = cash (to).

@@ -4,7 +4,10 @@
  * ledger. All data is made up (shared rule 9).
  */
 import fs from 'fs';
-import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import {
+  createSubAccount,
+  getAccountByCode,
+} from 'models/baseModels/Account/accountCode';
 import { parseCsv } from 'models/bank/csv';
 import path from 'path';
 import test from 'tape';
@@ -405,9 +408,8 @@ test('import_purchase_invoices: a USD invoice on a list declared in VND', async 
     })
   );
   t.equal(
-    undeclared.refused.filter(
-      (r: { number: string }) => r.number === '100'
-    ).length,
+    undeclared.refused.filter((r: { number: string }) => r.number === '100')
+      .length,
     0,
     'not refused'
   );
@@ -577,6 +579,50 @@ test('approved in one batch, posted, VAT on 1331 and 33311', async (t) => {
     [0, 6, 0],
     're-import after posting'
   );
+});
+
+test('create_draft_payment: a foreign-currency account is refused at draft time', async (t) => {
+  const usd = await createSubAccount(fyo, {
+    parent: '1122',
+    code: '1122-06',
+    name: 'Ngân hàng D (USD)',
+    currency: 'USD',
+  });
+  const [inv] = (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name', 'outstandingAmount'],
+    filters: { submitted: true },
+  })) as { name: string; outstandingAmount: number }[];
+  const payments = await fyo.db.count('Payment');
+  try {
+    await run('create_draft_payment', {
+      idempotencyKey: k('pay'),
+      ...who,
+      invoiceType: 'PurchaseInvoice',
+      invoice: inv.name,
+      amount: String(Number(inv.outstandingAmount)),
+      cashAccount: usd.name,
+      paymentMethod: 'Cash',
+      date: '2026-09-30',
+    });
+    t.fail('expected a refusal');
+  } catch (e) {
+    t.ok(e instanceof AgentToolError, String(e));
+    const err = e as AgentToolError;
+    t.deepEqual(
+      [err.code, err.details?.fxCode, err.details?.field],
+      [
+        'BUSINESS_RULE_VIOLATION',
+        'FOREIGN_ACCOUNT_NEEDS_JOURNAL',
+        'cashAccount',
+      ],
+      "core's code, before any draft"
+    );
+    t.ok(
+      /create_draft_journal_entry .*JOURNAL_RECIPES\.md §8/.test(err.message),
+      'points to the journal recipes'
+    );
+  }
+  t.equal(await fyo.db.count('Payment'), payments, 'no payment drafted');
 });
 
 test('input errors', async (t) => {
