@@ -192,6 +192,37 @@ test('import_chart_from_trial_balance: dry run, create, idempotent', async (t) =
     'dry run creates nothing'
   );
 
+  // Currency codes are checked up front, dryRun included: nothing created.
+  for (const dryRun of [true, false]) {
+    const bad = await refusal('import_chart_from_trial_balance', {
+      idempotencyKey: k('ch'),
+      ...who,
+      content: TB,
+      dryRun,
+      currencies: [
+        { code: '1122-01', currency: 'XYZ' },
+        { code: '1122-01', currency: 'USD' },
+        { code: '9999-01', currency: 'EUR' },
+      ],
+    });
+    t.deepEqual(
+      [
+        bad.code,
+        (bad.details?.issues as { field: string }[]).map((i) => i.field),
+      ],
+      [
+        'VALIDATION_ERROR',
+        ['currencies[0].currency', 'currencies[1].code', 'currencies[2].code'],
+      ],
+      `dryRun ${dryRun}: unknown currency, a code twice, a code not in the file: ${bad.message}`
+    );
+  }
+  t.equal(
+    await fyo.db.count('Account'),
+    accountsBefore,
+    'a refused currency creates nothing'
+  );
+
   const out = await run('import_chart_from_trial_balance', {
     idempotencyKey: k('ch'),
     ...who,
