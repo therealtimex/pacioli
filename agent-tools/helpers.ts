@@ -41,9 +41,21 @@ export async function loadRaw(
   return (await fyo.db.get(schemaName, name)) as Record<string, unknown>;
 }
 
+/** A line amount as the model computes it: rounded to the minor unit (WP1.1). */
+export function roundLine(doc: Doc, amount: Money): Money {
+  const round = (doc as Doc & { roundToMinorUnit?: (m: Money) => Money }).roundToMinorUnit;
+  return typeof round === 'function' ? round.call(doc, amount) : amount;
+}
+
 export function docStatus(doc: Doc | Record<string, unknown>): string {
   if (doc.cancelled) return 'Cancelled';
   if (!doc.submitted) return 'Draft';
+  if (doc.returnAgainst) {
+    // A posted credit note is applied to its invoice; what is left (<= 0)
+    // is owed to the party, settled by a refund.
+    const owed = doc.outstandingAmount as Money | undefined;
+    return !owed || owed.isZero() ? 'Applied' : 'RefundDue';
+  }
   const outstanding = doc.outstandingAmount as Money | undefined;
   const grandTotal = (doc.baseGrandTotal ?? doc.grandTotal) as Money | undefined;
   if (!outstanding || outstanding.isZero()) return 'Paid';
@@ -108,6 +120,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
       ? { payableAccount: doc.account as string }
       : { receivableAccount: doc.account as string }),
     currency: (doc.currency as string) ?? companyCurrency(fyo),
+    ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

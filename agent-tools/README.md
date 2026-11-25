@@ -110,6 +110,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
+| `create_draft_credit_note` | write | Draft credit note (sales) or debit note (purchase) against a submitted invoice; omit `lines` for a full return, or list `{ item, quantity }` to return part. Lines repeat the invoice's rate, tax and account; an item can be returned up to what posted and draft credit notes have not already returned. Posted through the same approval and `submit_document`; it reduces the invoice outstanding. Discounted invoices and an item on two lines are refused for now |
 | `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial |
 | `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists |
 | `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot; filter by `action` |
@@ -161,6 +162,12 @@ Idempotency keys come from the month and seed, so re-running the same command re
   it as `currencyDecimals`. Foreign-currency invoices are not rounded.
 - A `YYYY-MM-DD` date is a calendar date: the document, its ledger entries and
   the reports use that day whatever the server's timezone (WP1.3).
+- A posted credit note is applied to the invoice it returns: the invoice's
+  outstanding drops by up to the credit note's total, and any rest is owed
+  to the party (status `RefundDue`; refunds are not an agent tool yet).
+  Otherwise its status is `Applied`. Cancelling it, on its own cancel
+  approval, restores the invoice. Returns post magnitudes in the reversed
+  direction (WP1.1), so no ledger row holds a negative amount.
 - If an item has a default tax template, the core applies a template to
   every line of that item; `tax: null` is refused for such items.
 - Partial payments require `enablePartialPayment` (off by default).

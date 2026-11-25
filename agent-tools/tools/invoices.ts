@@ -37,9 +37,11 @@ import {
   conflict,
   loadDoc,
   loadRaw,
+  roundLine,
   serializeInvoice,
   serializeJournalEntry,
 } from '../helpers';
+import { assertReturnable } from './returns';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -217,11 +219,6 @@ async function validateContent(
   }
 }
 
-function roundLine(doc: Doc, amount: Money): Money {
-  const round = (doc as Doc & { roundToMinorUnit?: (m: Money) => Money }).roundToMinorUnit;
-  return typeof round === 'function' ? round.call(doc, amount) : amount;
-}
-
 function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
   const problems: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
@@ -384,6 +381,14 @@ export const updateDraftInvoice: WriteTool = {
       );
     }
 
+    if (doc.returnAgainst) {
+      throw fieldError(
+        'name',
+        `${input.name} is a credit note against ${String(doc.returnAgainst)}; it cannot be changed with update_draft_invoice. Create another credit note with create_draft_credit_note instead.`,
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
+
     const content = contentFrom(schemaName, input as Record<string, unknown>);
     await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
@@ -481,6 +486,12 @@ export const submitDocument: WriteTool = {
         `${input.schemaName} ${input.name} is already submitted; nothing was changed`,
         { field: 'name', status: 'Submitted' }
       );
+    }
+
+    // A business rule, not an approval check: a credit note may not return
+    // more than the invoice still has (the core does not refuse it).
+    if (doc.returnAgainst) {
+      await assertReturnable(fyo, doc);
     }
 
     let outstandingBefore: Money | null = null;

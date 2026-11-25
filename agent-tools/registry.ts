@@ -8,6 +8,7 @@ import {
 import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
+import { createDraftCreditNote } from './tools/returns';
 import {
   describeSchema,
   getCompanyContext,
@@ -28,6 +29,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
+    createDraftCreditNote,
     createDraftPayment,
     requestApproval,
     getApprovalTool,

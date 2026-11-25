@@ -741,6 +741,145 @@ test('WP2.2: the posting gate is the only check, for every path into the core', 
   }
 });
 
+async function loadInvoice(name: string) {
+  return (await fyo.doc.getDoc('SalesInvoice', name, { skipDocumentCache: true })) as unknown as { outstandingAmount: { round(n: number): string } };
+}
+
+/** Post a draft through request_approval → approve → submit_document. */
+async function post(schemaName: string, name: string) {
+  const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName, name });
+  await approve(req.approval.id);
+  return run('submit_document', { idempotencyKey: k('submit'), ...who, schemaName, name });
+}
+
+async function ledgerOf(names: string[]) {
+  return (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit', 'referenceName', 'reverted'],
+    filters: { referenceName: ['in', names] },
+  })) as { account: string; debit: string; credit: string; referenceName: string; reverted: number }[];
+}
+
+function netByAccount(rows: { account: string; debit: string; credit: string }[]) {
+  const net: Record<string, string> = {};
+  const sums: Record<string, ReturnType<typeof fyo.pesa>> = {};
+  for (const r of rows) sums[r.account] = (sums[r.account] ?? fyo.pesa(0)).add(r.debit).sub(r.credit);
+  for (const [a, v] of Object.entries(sums)) net[a] = v.round(2);
+  return net;
+}
+
+test('WP2.1 credit notes: full and by line, sales and purchase, through the gate', async (t) => {
+  const inv = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
+  await post('SalesInvoice', inv.name);
+  const cn = (input: Record<string, unknown>) => ({ idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, date: '2026-10-25', ...input });
+
+  const draftOf = await fails('create_draft_credit_note', cn({ invoice: (await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }))).name }));
+  t.equal(draftOf.code, 'CONFLICT', 'a draft invoice cannot be returned');
+  t.equal((await fails('create_draft_credit_note', cn({ date: '2026-10-22' }))).details?.field, 'date', 'before the invoice date');
+  t.equal((await fails('create_draft_credit_note', cn({ lines: [{ item: 'Nope', quantity: 1 }] }))).details?.field, 'lines[0].item');
+  t.equal((await fails('create_draft_credit_note', cn({ lines: [{ item: 'Agent Widget', quantity: 4 }] }))).details?.field, 'lines[0].quantity', 'more than sold');
+
+  const before = await counts();
+  const partialKey = k('cn');
+  const partial = await run('create_draft_credit_note', { ...cn({ lines: [{ item: 'Agent Widget', quantity: 1 }] }), idempotencyKey: partialKey });
+  t.equal(partial.status, 'Draft');
+  t.equal(partial.isReturn, true);
+  t.equal(partial.returnAgainst, inv.name);
+  t.equal(partial.items[0].quantity, -1);
+  t.equal(partial.items[0].rate, '333.33', 'rate from the invoice line');
+  t.equal(partial.items[0].tax, 'GST-12', 'tax from the invoice line, not the item default (GST-18)');
+  t.equal(partial.grandTotal, '-373.33', '333.33 + 12% tax, reversed');
+  t.equal((await counts()).ledger, before.ledger, 'a draft credit note posts nothing');
+  const replay = await invokeAgentTool(fyo, 'create_draft_credit_note', { ...cn({ lines: [{ item: 'Agent Widget', quantity: 1 }] }), idempotencyKey: partialKey });
+  t.equal(replay.idempotency?.replayed, true);
+
+  const rest = await run('create_draft_credit_note', cn({}));
+  t.equal(rest.items[0].quantity, -2, 'full = what is still returnable, counting the open draft');
+  t.equal(rest.grandTotal, '-746.66');
+  t.equal((await fails('create_draft_credit_note', cn({}))).code, 'CONFLICT', 'nothing left to return');
+  t.equal(
+    (await fails('update_draft_invoice', { idempotencyKey: k('upd'), ...who, schemaName: 'SalesInvoice', name: rest.name, party: 'Agent Customer', date: '2026-10-25', items: [{ item: 'Agent Widget', quantity: 1, rate: '333.33', tax: 'GST-12' }] })).code,
+    'BUSINESS_RULE_VIOLATION',
+    'a credit note is not edited as an invoice'
+  );
+
+  t.equal((await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: partial.name })).code, 'APPROVAL_REQUIRED', 'the gate applies to credit notes');
+  const postedPartial = await post('SalesInvoice', partial.name);
+  t.equal(postedPartial.status, 'Applied');
+  t.equal(postedPartial.approval.snapshot.isReturn, true, 'the approver sees a return');
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '746.66', 'invoice outstanding reduced by the credit note');
+
+  const postedRest = await post('SalesInvoice', rest.name);
+  t.equal(postedRest.status, 'Applied');
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '0.00');
+
+  const rows = await ledgerOf([inv.name, partial.name, rest.name]);
+  t.ok(rows.every((r) => !fyo.pesa(r.debit).isNegative() && !fyo.pesa(r.credit).isNegative()), 'no ledger row holds a negative amount');
+  const net = netByAccount(rows);
+  t.ok(Object.values(net).every((v) => v === '0.00'), `invoice + credit notes net every account to zero (${JSON.stringify(net)})`);
+  const cnRows = rows.filter((r) => r.referenceName === partial.name);
+  t.deepEqual(
+    cnRows.map((r) => [r.account, fyo.pesa(r.debit).round(2), fyo.pesa(r.credit).round(2)]).sort(),
+    [['CGST', '20.00', '0.00'], ['Debtors', '0.00', '373.33'], ['SGST', '20.00', '0.00'], ['Sales', '333.33', '0.00']].sort(),
+    'the partial credit note reverses the receivable, income and tax'
+  );
+
+  // A return document built outside the tool (directly on the model, as
+  // the desktop app would) cannot over-return: submit_document refuses it
+  // before the gate.
+  const extra = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Agent Customer',
+    account: 'Debtors',
+    date: '2026-10-26',
+    returnAgainst: inv.name,
+    items: [{ item: 'Agent Widget', quantity: -1, rate: fyo.pesa('333.33'), tax: 'GST-12' }],
+  });
+  await extra.sync();
+  const xreq = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: extra.name });
+  await approve(xreq.approval.id);
+  const over = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: extra.name });
+  t.equal(over.code, 'CONFLICT', 'over-return refused');
+  t.equal((await ledgerOf([extra.name!])).length, 0, 'nothing posted');
+
+  // Cancelling a credit note needs its own approval and restores the invoice.
+  const creq = await run('request_approval', { idempotencyKey: k('creq'), ...who, schemaName: 'SalesInvoice', name: rest.name, action: 'cancel' });
+  await approve(creq.approval.id);
+  const cancelled = await run('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'SalesInvoice', name: rest.name });
+  t.equal(cancelled.status, 'Cancelled');
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '746.66', 'cancelling the credit note restores the outstanding');
+
+  // Purchase side: a debit note by line.
+  const bill = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pinv'), ...who, party: 'Agent Supplier', date: '2026-10-23',
+    items: [{ item: 'Agent Widget', quantity: 5, rate: '200.00', tax: 'GST-18' }],
+  });
+  await post('PurchaseInvoice', bill.name);
+  const dn = await run('create_draft_credit_note', {
+    idempotencyKey: k('dn'), ...who, invoiceType: 'PurchaseInvoice', invoice: bill.name, date: '2026-10-24',
+    lines: [{ item: 'Agent Widget', quantity: 2 }],
+  });
+  t.equal(dn.grandTotal, '-472.00', '2 × 200 + 18% tax, reversed');
+  t.equal(dn.payableAccount, 'Creditors');
+  const postedDn = await post('PurchaseInvoice', dn.name);
+  t.equal(postedDn.status, 'Applied');
+  const billDoc = await fyo.doc.getDoc('PurchaseInvoice', bill.name, { skipDocumentCache: true });
+  t.equal((billDoc.outstandingAmount as unknown as { round(n: number): string }).round(2), '708.00', 'payable reduced to 3 × 236');
+  const dnRows = await ledgerOf([dn.name]);
+  t.ok(dnRows.every((r) => !fyo.pesa(r.debit).isNegative() && !fyo.pesa(r.credit).isNegative()), 'no negative amounts on the purchase side');
+  t.equal(netByAccount(dnRows).Creditors, '472.00', 'the debit note debits the payable');
+
+  // Discounted invoices are refused until the core's discounted-return fix.
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync('enableDiscounting', true);
+  const disc = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-23' }));
+  const discDoc = await fyo.doc.getDoc('SalesInvoice', disc.name, { skipDocumentCache: true });
+  await discDoc.setAndSync({ discountPercent: 10 });
+  await post('SalesInvoice', disc.name);
+  const refused = await fails('create_draft_credit_note', cn({ invoice: disc.name }));
+  t.equal(refused.code, 'BUSINESS_RULE_VIOLATION');
+  t.ok(refused.message.includes('discount'), 'names the discount');
+  await settings.setAndSync('enableDiscounting', false);
+});
+
 test('teardown: approver token for this file', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
