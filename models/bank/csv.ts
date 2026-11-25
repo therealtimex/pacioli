@@ -82,7 +82,11 @@ export function parseCsv(text: string, delimiter = ','): string[][] {
 /** A column, by header name (case-insensitive) or 0-based index. */
 export type CsvColumn = string | number;
 
-export type DateFormat = 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'DD.MM.YYYY';
+export type DateFormat =
+  | 'YYYY-MM-DD'
+  | 'DD/MM/YYYY'
+  | 'MM/DD/YYYY'
+  | 'DD.MM.YYYY';
 
 export interface BankCsvMapping {
   date: CsvColumn;
@@ -117,7 +121,11 @@ export function parseBankCsv(
   content: string,
   mapping: BankCsvMapping
 ): ParsedBankLine[] {
-  if (mapping.amount === undefined && mapping.moneyIn === undefined && mapping.moneyOut === undefined) {
+  if (
+    mapping.amount === undefined &&
+    mapping.moneyIn === undefined &&
+    mapping.moneyOut === undefined
+  ) {
     throw new ValidationError(
       'CSV mapping: give an amount column, or money-in and money-out columns.'
     );
@@ -125,7 +133,9 @@ export function parseBankCsv(
 
   const rows = parseCsv(content, mapping.delimiter ?? ',');
   const hasHeader = mapping.hasHeader ?? true;
-  const header = hasHeader ? (rows[0] ?? []).map((h) => h.trim().toLowerCase()) : [];
+  const header = hasHeader
+    ? (rows[0] ?? []).map((h) => h.trim().toLowerCase())
+    : [];
   const body = hasHeader ? rows.slice(1) : rows;
   const first = hasHeader ? 2 : 1;
 
@@ -141,7 +151,9 @@ export function parseBankCsv(
     const i = header.indexOf(column.trim().toLowerCase());
     if (i === -1) {
       throw new ValidationError(
-        `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(', ')}).`
+        `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(
+          ', '
+        )}).`
       );
     }
 
@@ -161,9 +173,13 @@ export function parseBankCsv(
   const lines: ParsedBankLine[] = [];
   body.forEach((cells, i) => {
     const row = first + i;
-    const cell = (c: number | undefined) => (c === undefined ? '' : (cells[c] ?? '').trim());
+    const cell = (c: number | undefined) =>
+      c === undefined ? '' : (cells[c] ?? '').trim();
     try {
-      const date = parseDate(cell(columns.date), mapping.dateFormat ?? 'YYYY-MM-DD');
+      const date = parseDate(
+        cell(columns.date),
+        mapping.dateFormat ?? 'YYYY-MM-DD'
+      );
       let amount: string;
       if (columns.amount !== undefined) {
         amount = parseAmount(cell(columns.amount), mapping.decimalSeparator);
@@ -176,9 +192,10 @@ export function parseBankCsv(
         if (moneyIn && moneyOut && !isZero(moneyIn) && !isZero(moneyOut)) {
           throw new Error('both money in and money out are set');
         }
-        amount = moneyOut && !isZero(moneyOut)
-          ? negate(abs(parseAmount(moneyOut, mapping.decimalSeparator)))
-          : abs(parseAmount(moneyIn || '0', mapping.decimalSeparator));
+        amount =
+          moneyOut && !isZero(moneyOut)
+            ? negate(abs(parseAmount(moneyOut, mapping.decimalSeparator)))
+            : abs(parseAmount(moneyIn || '0', mapping.decimalSeparator));
       }
 
       if (isZero(amount)) {
@@ -209,11 +226,23 @@ export function parseBankCsv(
 }
 
 function parseDate(value: string, format: DateFormat): string {
-  const patterns: Record<DateFormat, [RegExp, (m: RegExpMatchArray) => [string, string, string]]> = {
+  const patterns: Record<
+    DateFormat,
+    [RegExp, (m: RegExpMatchArray) => [string, string, string]]
+  > = {
     'YYYY-MM-DD': [/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m) => [m[1], m[2], m[3]]],
-    'DD/MM/YYYY': [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, (m) => [m[3], m[2], m[1]]],
-    'MM/DD/YYYY': [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, (m) => [m[3], m[1], m[2]]],
-    'DD.MM.YYYY': [/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, (m) => [m[3], m[2], m[1]]],
+    'DD/MM/YYYY': [
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/,
+      (m) => [m[3], m[2], m[1]],
+    ],
+    'MM/DD/YYYY': [
+      /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/,
+      (m) => [m[3], m[1], m[2]],
+    ],
+    'DD.MM.YYYY': [
+      /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/,
+      (m) => [m[3], m[2], m[1]],
+    ],
   };
   const [pattern, pick] = patterns[format];
   const match = value.match(pattern);

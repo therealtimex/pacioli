@@ -143,7 +143,10 @@ async function execute(dm: DatabaseManager) {
 
 async function isSetUpCompany(knex: Knex) {
   const row = (await knex('SingleValue')
-    .where({ parent: ModelNameEnum.AccountingSettings, fieldname: 'setupComplete' })
+    .where({
+      parent: ModelNameEnum.AccountingSettings,
+      fieldname: 'setupComplete',
+    })
     .first()) as { value?: unknown } | undefined;
   return isTruthy(row?.value);
 }
@@ -156,7 +159,9 @@ async function hasNegativeReturnRows(knex: Knex) {
   const row = (await knex(ALE)
     .whereIn('referenceType', RETURN_REPAIR_SCHEMAS as string[])
     .andWhere((q) =>
-      q.whereRaw('CAST(debit AS REAL) < 0').orWhereRaw('CAST(credit AS REAL) < 0')
+      q
+        .whereRaw('CAST(debit AS REAL) < 0')
+        .orWhereRaw('CAST(credit AS REAL) < 0')
     )
     .count({ n: '*' })
     .first()) as { n: number } | undefined;
@@ -242,7 +247,10 @@ function emptyPlan(): ReturnRepairPlan {
 /** Money at the file's internal precision, as fyo.pesa. */
 async function getMoney(knex: Knex): Promise<MoneyMaker> {
   const row = (await knex('SingleValue')
-    .where({ parent: ModelNameEnum.SystemSettings, fieldname: 'internalPrecision' })
+    .where({
+      parent: ModelNameEnum.SystemSettings,
+      fieldname: 'internalPrecision',
+    })
     .first()) as { value?: unknown } | undefined;
   const precision = Number(row?.value ?? 11) || 11;
   return getMoneyMaker({ currency: 'XXX', precision, display: 2 });
@@ -270,7 +278,10 @@ async function writePlan(trx: Knex.Transaction, plan: ReturnRepairPlan) {
     }
 
     if (change.kind === 'LedgerEntryAdded') {
-      await trx(ALE).insert({ ...getDefaultMetaFieldValueMap(), ...change.after });
+      await trx(ALE).insert({
+        ...getDefaultMetaFieldValueMap(),
+        ...change.after,
+      });
     }
   }
 
@@ -281,7 +292,10 @@ async function writePlan(trx: Knex.Transaction, plan: ReturnRepairPlan) {
   }
 }
 
-async function writeSetting(trx: Knex.Transaction, setting: SettingNote | null) {
+async function writeSetting(
+  trx: Knex.Transaction,
+  setting: SettingNote | null
+) {
   const key = { parent: ModelNameEnum.AccountingSettings, fieldname: SETTING };
   if (setting?.write === 'update') {
     await trx('SingleValue').where(key).update({ value: setting.after });
@@ -424,7 +438,10 @@ async function check(
   for (const doc of plan.repaired) {
     const where = { referenceType: doc.schemaName, referenceName: doc.name };
     const all = await sumRows(money, trx(ALE).where(where));
-    const live = await sumRows(money, trx(ALE).where({ ...where, reverted: false }));
+    const live = await sumRows(
+      money,
+      trx(ALE).where({ ...where, reverted: false })
+    );
     const label = `${doc.schemaName} ${doc.name}`;
 
     if (!all.debit.eq(all.credit) || !live.debit.eq(live.credit)) {

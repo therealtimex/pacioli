@@ -56,11 +56,19 @@ async function paidInvoice(
 }
 
 async function ledgerCount() {
-  return (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, { fields: ['name'] }))
-    .length;
+  return (
+    await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['name'],
+    })
+  ).length;
 }
 
-async function rejects(t: Test, promise: Promise<unknown>, pattern: RegExp, msg: string) {
+async function rejects(
+  t: Test,
+  promise: Promise<unknown>,
+  pattern: RegExp,
+  msg: string
+) {
   try {
     await promise;
     t.fail(`${msg}: did not throw`);
@@ -91,20 +99,28 @@ test('setup', async (t) => {
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'accountType', 'rootType', 'isGroup', 'parentAccount'],
   })) as Record<string, unknown>[];
-  bank = accounts.find((a) => a.accountType === 'Bank' && !a.isGroup)!.name as string;
-  expense = accounts.find((a) => a.rootType === 'Expense' && !a.isGroup)!.name as string;
+  bank = accounts.find((a) => a.accountType === 'Bank' && !a.isGroup)!
+    .name as string;
+  expense = accounts.find((a) => a.rootType === 'Expense' && !a.isGroup)!
+    .name as string;
   await fyo.doc
     .getNewDoc(ModelNameEnum.Account, {
       name: 'Second Bank',
       rootType: 'Asset',
-      parentAccount: accounts.find((a) => a.name === bank)!.parentAccount as string,
+      parentAccount: accounts.find((a) => a.name === bank)!
+        .parentAccount as string,
       accountType: 'Bank',
       isGroup: false,
     })
     .sync();
   otherBank = 'Second Bank';
   await fyo.doc
-    .getNewDoc(ModelNameEnum.Item, { name: 'Widget', rate: fyo.pesa(100), unit: 'Unit', for: 'Both' })
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Widget',
+      rate: fyo.pesa(100),
+      unit: 'Unit',
+      for: 'Both',
+    })
     .sync();
   for (const name of ['Acme', 'Beta', 'Gamma']) {
     await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
@@ -148,10 +164,18 @@ test('csv: quotes, CRLF, BOM, delimiters, formats', (t) => {
     moneyOut: 'out',
     dateFormat: 'MM/DD/YYYY',
   });
-  t.deepEqual(split.map((l) => l.amount), ['10.00', '-4.5'], 'money in / out columns');
+  t.deepEqual(
+    split.map((l) => l.amount),
+    ['10.00', '-4.5'],
+    'money in / out columns'
+  );
 
   t.throws(
-    () => parseBankCsv('Date,Amount\n2026-02-30,1\nx,2\n2026-06-01,0\n', { date: 'Date', amount: 'Amount' }),
+    () =>
+      parseBankCsv('Date,Amount\n2026-02-30,1\nx,2\n2026-06-01,0\n', {
+        date: 'Date',
+        amount: 'Amount',
+      }),
     /3 invalid row\(s\); nothing was imported\. row 2: .*does not exist; row 3: .*; row 4: the amount is 0/,
     'every bad row is listed'
   );
@@ -176,10 +200,18 @@ test('import: lines created once; identical lines kept; re-import creates nothin
     openingBalance: 0,
     closingBalance: '820.00',
   });
-  t.equal(first.created.length, 6, 'six lines (two identical card lines both kept)');
+  t.equal(
+    first.created.length,
+    6,
+    'six lines (two identical card lines both kept)'
+  );
   t.ok(first.statement, `statement ${first.statement!}`);
 
-  const again = await importBankStatementCsv(fyo, { account: bank, content: csv, mapping: MAPPING });
+  const again = await importBankStatementCsv(fyo, {
+    account: bank,
+    content: csv,
+    mapping: MAPPING,
+  });
   t.equal(again.statement, null, 're-import: no statement');
   t.equal(again.created.length, 0, 're-import: no line');
   t.equal(again.duplicates.length, 6, 're-import: six duplicates');
@@ -191,14 +223,22 @@ test('import: lines created once; identical lines kept; re-import creates nothin
   });
   t.equal(overlap.created.length, 1, 'overlapping import: only the new line');
   t.equal(
-    (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, { fields: ['name'] })).length,
+    (
+      await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+        fields: ['name'],
+      })
+    ).length,
     7,
     'seven lines in all'
   );
 
   await rejects(
     t,
-    importBankStatementCsv(fyo, { account: 'Debtors', content: csv, mapping: MAPPING }),
+    importBankStatementCsv(fyo, {
+      account: 'Debtors',
+      content: csv,
+      mapping: MAPPING,
+    }),
     /not a Bank or Cash/,
     'only a bank or cash account'
   );
@@ -209,22 +249,38 @@ test('matching: same bank account, same amount, within 3 days', async (t) => {
   const acme = lines.find((l) => l.reference === 'INV-ACME')!;
   const matches = await suggestMatches(fyo, acme.name);
   t.deepEqual(
-    matches.map((m) => `${m.schemaName} ${m.name} ${m.dayDistance}d ref=${String(m.referenceMatches)}`),
+    matches.map(
+      (m) =>
+        `${m.schemaName} ${m.name} ${m.dayDistance}d ref=${String(
+          m.referenceMatches
+        )}`
+    ),
     [`Payment ${payments.acme} 1d ref=true`],
     'the Acme payment (1 day earlier, same reference)'
   );
 
   const beta = lines.find((l) => l.date === '2026-06-12')!;
   t.deepEqual(
-    (await suggestMatches(fyo, beta.name)).map((m) => `${m.name} ${m.dayDistance}d`),
+    (await suggestMatches(fyo, beta.name)).map(
+      (m) => `${m.name} ${m.dayDistance}d`
+    ),
     [`${payments.betaTwin} 1d`, `${payments.beta} 2d`],
     'two candidates, nearest first'
   );
 
   const card = lines.find((l) => l.amount.eq(-45))!;
-  t.equal((await suggestMatches(fyo, card.name)).length, 0, 'no payment for the card line');
   t.equal(
-    (await suggestMatches(fyo, lines.find((l) => l.reference === 'DEP-1')!.name)).length,
+    (await suggestMatches(fyo, card.name)).length,
+    0,
+    'no payment for the card line'
+  );
+  t.equal(
+    (
+      await suggestMatches(
+        fyo,
+        lines.find((l) => l.reference === 'DEP-1')!.name
+      )
+    ).length,
     0,
     'no match for an unknown deposit'
   );
@@ -234,7 +290,10 @@ test('reconcile: sets the clearance date, once per line and per payment, idempot
   const lines = await listUnreconciledBankLines(fyo, { account: bank });
   const acme = lines.find((l) => l.reference === 'INV-ACME')!;
   const before = await ledgerCount();
-  const payBefore = await fyo.db.get(ModelNameEnum.Payment, payments.acme, ['amount', 'modified']);
+  const payBefore = await fyo.db.get(ModelNameEnum.Payment, payments.acme, [
+    'amount',
+    'modified',
+  ]);
 
   const result = await reconcileBankLine(fyo, acme.name, {
     payment: payments.acme,
@@ -246,9 +305,20 @@ test('reconcile: sets the clearance date, once per line and per payment, idempot
     fields: ['clearanceDate'],
     filters: { name: payments.acme },
   })) as { clearanceDate: string }[];
-  t.equal(cleared.clearanceDate, '2026-06-16', "payment's clearance date is the line's date");
-  const payAfter = await fyo.db.get(ModelNameEnum.Payment, payments.acme, ['amount', 'modified']);
-  t.deepEqual(payAfter, payBefore, 'payment amount (and row) otherwise unchanged');
+  t.equal(
+    cleared.clearanceDate,
+    '2026-06-16',
+    "payment's clearance date is the line's date"
+  );
+  const payAfter = await fyo.db.get(ModelNameEnum.Payment, payments.acme, [
+    'amount',
+    'modified',
+  ]);
+  t.deepEqual(
+    payAfter,
+    payBefore,
+    'payment amount (and row) otherwise unchanged'
+  );
   t.equal(await ledgerCount(), before, 'nothing posted');
   const line = await getBankLine(fyo, acme.name);
   t.equal(line.status, 'Reconciled', 'line reconciled');
@@ -261,31 +331,55 @@ test('reconcile: sets the clearance date, once per line and per payment, idempot
   t.equal(again.changed, false, 'again: no change');
 
   const beta = lines.filter((l) => l.amount.eq(250));
-  await reconcileBankLine(fyo, beta[0].name, { payment: payments.beta, by: 'agent:test', reason: 'match' });
+  await reconcileBankLine(fyo, beta[0].name, {
+    payment: payments.beta,
+    by: 'agent:test',
+    reason: 'match',
+  });
   await rejects(
     t,
-    reconcileBankLine(fyo, beta[1].name, { payment: payments.beta, by: 'agent:test', reason: 'match' }),
+    reconcileBankLine(fyo, beta[1].name, {
+      payment: payments.beta,
+      by: 'agent:test',
+      reason: 'match',
+    }),
     /already cleared by bank line/,
     'a payment is cleared by at most one line'
   );
   await rejects(
     t,
-    reconcileBankLine(fyo, beta[0].name, { payment: payments.betaTwin, by: 'agent:test', reason: 'match' }),
+    reconcileBankLine(fyo, beta[0].name, {
+      payment: payments.betaTwin,
+      by: 'agent:test',
+      reason: 'match',
+    }),
     /already reconciled/,
     'a line clears at most one payment'
   );
-  await reconcileBankLine(fyo, beta[1].name, { payment: payments.betaTwin, by: 'agent:test', reason: 'match' });
+  await reconcileBankLine(fyo, beta[1].name, {
+    payment: payments.betaTwin,
+    by: 'agent:test',
+    reason: 'match',
+  });
 
   const card = lines.find((l) => l.amount.eq(-45))!;
   await rejects(
     t,
-    reconcileBankLine(fyo, card.name, { payment: payments.gamma, by: 'agent:test', reason: 'x' }),
+    reconcileBankLine(fyo, card.name, {
+      payment: payments.gamma,
+      by: 'agent:test',
+      reason: 'x',
+    }),
     /does not match/,
     'another account and amount: refused'
   );
   await rejects(
     t,
-    reconcileBankLine(fyo, card.name, { payment: payments.gamma, by: '', reason: 'x' }),
+    reconcileBankLine(fyo, card.name, {
+      payment: payments.gamma,
+      by: '',
+      reason: 'x',
+    }),
     /needs who reconciles/,
     'caller required'
   );
@@ -297,17 +391,32 @@ test('drafts from unmatched lines: not posted until submitted, then reconciled',
   const deposit = lines.find((l) => l.reference === 'DEP-1')!;
   const before = await ledgerCount();
 
-  const je = await createDraftFromBankLine(fyo, card.name, { type: 'JournalEntry', account: expense });
+  const je = await createDraftFromBankLine(fyo, card.name, {
+    type: 'JournalEntry',
+    account: expense,
+  });
   t.equal(je.created, true, 'draft journal entry');
-  const jeAgain = await createDraftFromBankLine(fyo, card.name, { type: 'JournalEntry', account: expense });
+  const jeAgain = await createDraftFromBankLine(fyo, card.name, {
+    type: 'JournalEntry',
+    account: expense,
+  });
   t.deepEqual([jeAgain.name, jeAgain.created], [je.name, false], 'idempotent');
 
-  const pay = await createDraftFromBankLine(fyo, deposit.name, { type: 'Payment', party: 'Gamma' });
+  const pay = await createDraftFromBankLine(fyo, deposit.name, {
+    type: 'Payment',
+    party: 'Gamma',
+  });
   t.equal(pay.created, true, 'draft payment');
   t.equal(await ledgerCount(), before, 'drafts post nothing');
-  t.equal((await getBankLine(fyo, card.name)).status, 'Drafted', 'line marked Drafted');
   t.equal(
-    (await listUnreconciledBankLines(fyo, { account: bank })).some((l) => l.name === card.name),
+    (await getBankLine(fyo, card.name)).status,
+    'Drafted',
+    'line marked Drafted'
+  );
+  t.equal(
+    (await listUnreconciledBankLines(fyo, { account: bank })).some(
+      (l) => l.name === card.name
+    ),
     true,
     'a drafted line is still unreconciled'
   );
@@ -319,10 +428,26 @@ test('drafts from unmatched lines: not posted until submitted, then reconciled',
   t.equal(payDoc.paymentType, 'Receive', 'money in → Receive');
   await payDoc.submit();
 
-  await reconcileBankLine(fyo, card.name, { journalEntry: je.name, by: 'agent:test', reason: 'own draft' });
-  await reconcileBankLine(fyo, deposit.name, { payment: pay.name, by: 'agent:test', reason: 'own draft' });
-  t.equal((await getBankLine(fyo, card.name)).status, 'Reconciled', 'card line reconciled to its entry');
-  t.equal((await getBankLine(fyo, deposit.name)).status, 'Reconciled', 'deposit reconciled to its payment');
+  await reconcileBankLine(fyo, card.name, {
+    journalEntry: je.name,
+    by: 'agent:test',
+    reason: 'own draft',
+  });
+  await reconcileBankLine(fyo, deposit.name, {
+    payment: pay.name,
+    by: 'agent:test',
+    reason: 'own draft',
+  });
+  t.equal(
+    (await getBankLine(fyo, card.name)).status,
+    'Reconciled',
+    'card line reconciled to its entry'
+  );
+  t.equal(
+    (await getBankLine(fyo, deposit.name)).status,
+    'Reconciled',
+    'deposit reconciled to its payment'
+  );
 });
 
 test('reconciliation: ledger = statement − unreconciled lines + uncleared documents', async (t) => {
@@ -338,7 +463,11 @@ test('reconciliation: ledger = statement − unreconciled lines + uncleared docu
     'one card line left (the second identical one)'
   );
   t.deepEqual(rec.unclearedDocuments, [], 'every posted bank movement cleared');
-  t.equal(rec.ledgerBalance.round(2), '865.00', 'ledger 110 + 250 + 250 − 45 + 300');
+  t.equal(
+    rec.ledgerBalance.round(2),
+    '865.00',
+    'ledger 110 + 250 + 250 − 45 + 300'
+  );
   t.equal(rec.difference!.round(2), '0.00', 'difference 0');
 });
 
