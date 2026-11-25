@@ -12,11 +12,17 @@ import { AGENT_TOOL_CALL } from '../store';
 
 const APPROVER_TOKEN = 'test-approver-token-0123456789abcdef';
 const AGENT_TOKEN = 'test-agent-token-0123456789abcdef';
-process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
-delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
 
 const fyo = getTestFyo();
 setupTestFyo(fyo, __filename);
+
+// tape loads every spec file into one process before running; set the
+// tokens when this file's tests start, not at import.
+test('setup: approver token for this file', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
 
 async function approve(id: string, approverKind: 'human' | 'delegate' = 'human') {
   await decideApproval(
@@ -479,6 +485,11 @@ test('http: manifest, tool route, invoke envelope, loopback guard', async (t) =>
   t.equal(foreignStatus, 403, 'non-loopback Host refused without token');
 
   await new Promise<void>((resolve) => server.close(() => resolve()));
+});
+
+test('teardown: approver token for this file', (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  t.end();
 });
 
 closeTestFyo(fyo, __filename);

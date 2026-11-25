@@ -1,21 +1,28 @@
 #!/usr/bin/env node
 /**
- * WP3 scenario driver: posts one month of bookkeeping ONLY through the agent
- * tools over HTTP (no fyo/models import, no DB access).
+ * Scenario v2 (Spike 02): one month of both sides of the books, ONLY over
+ * HTTP (no fyo/models import, no DB access), with two separate clients:
  *
- *   node agent-tools/scenario.mjs [--base-url http://127.0.0.1:7430]
- *        [--month 2026-10] [--seed 42] [--agent-id scenario-driver]
- *        [--invoices 34] [--drafts 2] [--out summary.json]
+ * - the agent, on /api/agent-tools (sends PACIOLI_AGENT_TOOL_TOKEN if set);
+ * - the approver, on /api/approvals with the approver token. The agent
+ *   client never holds that token.
  *
- * Input data: dummy/parties.json (customers) and dummy/items.json (sales
- * items). Every write uses a deterministic idempotency key derived from
- * month + seed + step, so re-running the same command against the same
- * company replays every write and creates nothing new.
+ *   PACIOLI_APPROVER_TOKEN=... node agent-tools/scenario.mjs
+ *        [--base-url http://127.0.0.1:7430] [--month 2026-10] [--seed 42]
+ *        [--agent-id scenario-driver] [--approver-token <t>]
+ *        [--out summary.json] [--quiet]
  *
- * Posts: ≥30 sales invoices (all but `--drafts` submitted), payments against
- * ≥15 of them (full, partial, and partial-then-settled), leaves `--drafts`
- * invoices unsubmitted, then prints a JSON summary including the trial
- * balance and outstanding list for the month.
+ * Every posting goes draft → request_approval → approver decides →
+ * submit_document. Posts ≥30 sales invoices, ≥15 customer payments, ≥15
+ * purchase invoices and ≥8 supplier payments (partial ones on both sides);
+ * one sales invoice, one purchase invoice and one supplier payment are
+ * rejected and never post; one sales and one purchase invoice are edited
+ * after approval (stale), refused, re-approved and posted. Probes check
+ * that submitting without / with a rejected / with a stale approval and
+ * deciding without the approver token are refused.
+ *
+ * Keys derive from month + seed + step, so re-running the same command
+ * against the same company replays every write and creates nothing new.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,8 +60,15 @@ const BASE = String(args['base-url'] ?? process.env.PACIOLI_URL ?? `http://127.0
 const MONTH = String(args.month ?? previousMonth());
 const SEED = Number(args.seed ?? 42);
 const AGENT = String(args['agent-id'] ?? 'scenario-driver');
-const N_INVOICES = Number(args.invoices ?? 34);
-const N_DRAFTS = Number(args.drafts ?? 2);
+const APPROVER_TOKEN = String(args['approver-token'] ?? process.env.PACIOLI_APPROVER_TOKEN ?? '').trim();
+const AGENT_TOKEN = (process.env.PACIOLI_AGENT_TOOL_TOKEN ?? '').trim();
+const APPROVER_HUMAN = 'controller@scenario';
+const APPROVER_DELEGATE = 'delegate:spend-policy-v1';
+// Sales: 32 posted, 2 plain drafts, 1 rejected. Purchases: 16 posted, 1 plain draft, 1 rejected.
+const N_SALES = 35;
+const SALES_DRAFTS = 2;
+const N_PURCHASES = 18;
+const PURCHASE_DRAFTS = 1;
 const OUT = args.out ? String(args.out) : null;
 const QUIET = Boolean(args.quiet);
 
@@ -62,8 +76,8 @@ if (!/^\d{4}-\d{2}$/.test(MONTH)) {
   console.error(`--month must be YYYY-MM, got ${MONTH}`);
   process.exit(2);
 }
-if (N_INVOICES - N_DRAFTS < 30) {
-  console.error('--invoices minus --drafts must be at least 30');
+if (!APPROVER_TOKEN) {
+  console.error('The approver token is required: set PACIOLI_APPROVER_TOKEN (the value the server runs with) or pass --approver-token.');
   process.exit(2);
 }
 
@@ -109,18 +123,23 @@ const dayDate = (d) => `${MONTH}-${String(Math.min(d, daysInMonth)).padStart(2, 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const key = (...parts) => ['scn', MONTH, `s${SEED}`, ...parts].join(':');
 
-/* ---------------- HTTP ---------------- */
+/* ---------------- HTTP: agent client ---------------- */
 
 const stats = { calls: 0, writes: 0, replayed: 0, created: 0 };
+const approverStats = { reads: 0, decisions: 0, replayed: 0 };
 
 async function call(tool, input, { allowCodes = [] } = {}) {
   stats.calls++;
   const res = await fetch(`${BASE}/api/agent-tools/${tool}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      ...(AGENT_TOKEN ? { authorization: `Bearer ${AGENT_TOKEN}` } : {}),
+    },
     body: JSON.stringify(input),
   });
   const body = await res.json();
+  body.httpStatus = res.status;
   if (!body.success) {
     if (allowCodes.includes(body.code)) {
       return body;
@@ -145,7 +164,73 @@ const log = (...a) => {
   if (!QUIET) console.error(...a);
 };
 
+/* ---------------- HTTP: approver client (separate credential) ---------------- */
+
+async function approverHttp(method, path, body, token = APPROVER_TOKEN) {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json();
+  return { status: res.status, ...json };
+}
+
+/**
+ * The approver reads what it is asked to approve (the snapshot bound to the
+ * content hash) and checks it against what the agent said it drafted, then
+ * decides.
+ */
+async function approverDecide(id, expect, decision, reason, kind = 'human') {
+  approverStats.reads++;
+  const shown = await approverHttp('GET', `/api/approvals/${id}`);
+  if (!shown.success) throw new Error(`approver GET ${id} failed: ${shown.code} ${shown.error}`);
+  const snap = shown.approval.snapshot;
+  if (shown.approval.name !== expect.name || (expect.total && (snap.grandTotal ?? snap.amount) !== expect.total)) {
+    throw new Error(`approver: ${id} shows ${shown.approval.name} ${snap.grandTotal ?? snap.amount}, expected ${expect.name} ${expect.total}`);
+  }
+
+  approverStats.decisions++;
+  const res = await approverHttp('POST', `/api/approvals/${id}/decide`, {
+    decision,
+    approverId: kind === 'delegate' ? APPROVER_DELEGATE : APPROVER_HUMAN,
+    approverKind: kind,
+    reason,
+  });
+  if (!res.success) throw new Error(`approver decide ${id} failed: ${res.code} ${res.error}`);
+  if (res.replayed) approverStats.replayed++;
+  return res.approval;
+}
+
 /* ---------------- scenario ---------------- */
+
+const approvals = { requested: 0, approved: 0, rejected: 0, staleRefused: 0 };
+const probes = [];
+let replayRun = false;
+
+function probe(name, expected, got, { onReplay = [] } = {}) {
+  const ok = expected.includes(got) || (replayRun && onReplay.includes(got));
+  probes.push({ name, expected, got, ok });
+  if (!ok) throw new Error(`probe "${name}": expected ${expected.join('|')}, got ${got}`);
+}
+
+async function requestApproval(schemaName, name, tag, round, reason) {
+  const res = await write('request_approval', key(tag, 'approval', round), reason, { schemaName, name });
+  approvals.requested++;
+  return res.result.approval;
+}
+
+/** request_approval → approver approves → submit_document. */
+async function approveAndPost(schemaName, name, tag, { total, why, kind, round = 'r1' }) {
+  const approval = await requestApproval(schemaName, name, tag, round, why);
+  await approverDecide(approval.id, { name, total }, 'approve', `Checked ${name} against source documents; OK to post.`, kind);
+  approvals.approved++;
+  const res = await write('submit_document', key(tag, 'submit'), `${name} approved in ${approval.id}; post it.`, { schemaName, name });
+  return { res, approvalId: res.result.approval.id };
+}
 
 async function main() {
   const manifest = await (await fetch(`${BASE}/api/agent-tools`)).json();
@@ -173,41 +258,42 @@ async function main() {
     );
   }
 
-  /* customers */
+  /* parties */
   const parties = JSON.parse(fs.readFileSync(path.join(root, 'dummy/parties.json'), 'utf8'));
   // dummy/ parties carry INR; the driver never sends a party currency, so
   // every party is created in the company currency.
-  const customers = parties
-    .filter((p) => p.role === 'Customer' || p.role === 'Both')
-    .slice(0, 12);
-  if (!customers.length) throw new Error('no customers in dummy/parties.json');
-  for (const p of customers) {
-    const res = await write(
-      'create_party',
-      key('party', slug(p.name)),
-      `Onboard customer ${p.name} from dummy/parties.json for the ${MONTH} scenario.`,
-      {
-        name: p.name,
-        role: p.role,
-        ...(p.email ? { email: p.email } : {}),
-        ...(p.phone ? { phone: String(p.phone) } : {}),
-      },
-      { allowCodes: ['CONFLICT'] }
-    );
-    if (!res.success) log(`[scenario] party ${p.name} already exists; reusing it`);
+  const customers = parties.filter((p) => p.role === 'Customer' || p.role === 'Both').slice(0, 12);
+  const suppliers = parties.filter((p) => p.role === 'Supplier' || p.role === 'Both').slice(0, 8);
+  if (!customers.length || !suppliers.length) throw new Error('dummy/parties.json lacks customers or suppliers');
+  for (const [kind, list] of [['customer', customers], ['supplier', suppliers]]) {
+    for (const p of list) {
+      const res = await write(
+        'create_party',
+        key('party', slug(p.name)),
+        `Onboard ${kind} ${p.name} from dummy/parties.json for the ${MONTH} scenario.`,
+        {
+          name: p.name,
+          role: p.role,
+          ...(p.email ? { email: p.email } : {}),
+          ...(p.phone ? { phone: String(p.phone) } : {}),
+        },
+        { allowCodes: ['CONFLICT'] }
+      );
+      if (!res.success) log(`[scenario] party ${p.name} already exists; reusing it`);
+    }
   }
 
   /* items */
-  const items = JSON.parse(fs.readFileSync(path.join(root, 'dummy/items.json'), 'utf8'))
-    .filter((i) => i.for === 'Sales' || i.for === 'Both');
-  const catalog = [];
+  const items = JSON.parse(fs.readFileSync(path.join(root, 'dummy/items.json'), 'utf8'));
+  const sellable = [];
+  const buyable = [];
   for (const i of items) {
     const tax = i.tax && taxNames.has(i.tax) ? i.tax : null;
     const rate = fromUnits(toUnits(String(i.rate)));
     const res = await write(
       'create_item',
       key('item', slug(i.name)),
-      `Add sales item ${i.name} from dummy/items.json for the ${MONTH} scenario.`,
+      `Add item ${i.name} from dummy/items.json for the ${MONTH} scenario.`,
       {
         name: i.name,
         for: i.for,
@@ -222,139 +308,315 @@ async function main() {
       { allowCodes: ['CONFLICT'] }
     );
     const existing = res.success ? res.result : res.details?.existing;
-    catalog.push({ name: i.name, tax: existing?.tax ?? tax, rateUnits: toUnits(rate) });
+    const entry = { name: i.name, tax: existing?.tax ?? tax, rateUnits: toUnits(rate), service: i.itemType === 'Service' };
+    if (i.for === 'Sales' || i.for === 'Both') sellable.push(entry);
+    if (i.for === 'Purchases' || i.for === 'Both') buyable.push(entry);
   }
-  if (!catalog.length) throw new Error('no sales items in dummy/items.json');
+  if (!sellable.length || !buyable.length) throw new Error('dummy/items.json lacks sales or purchase items');
 
-  /* invoices */
-  const invoices = [];
-  for (let n = 1; n <= N_INVOICES; n++) {
-    const customer = pick(customers).name;
-    const day = Math.ceil((n / N_INVOICES) * (daysInMonth - 6)) || 1;
-    const lines = [];
-    const used = new Set();
-    const lineCount = randInt(1, 3);
-    for (let l = 0; l < lineCount; l++) {
-      const item = pick(catalog);
-      if (used.has(item.name)) continue;
-      used.add(item.name);
-      // price varies -10%..+15% around list, rounded to whole cents
-      const pct = BigInt(randInt(90, 115));
-      const rate = fromUnits(floorCents((item.rateUnits * pct) / 100n));
-      lines.push({ item: item.name, quantity: randInt(1, 5), rate, tax: item.tax });
+  /* drafts */
+  async function makeDrafts(side, count, catalog, partyList, priceRange) {
+    const out = [];
+    for (let n = 1; n <= count; n++) {
+      const party = pick(partyList).name;
+      const day = Math.ceil((n / count) * (daysInMonth - 8)) || 1;
+      const lines = [];
+      const used = new Set();
+      const lineCount = randInt(1, 3);
+      for (let l = 0; l < lineCount; l++) {
+        const item = pick(catalog);
+        if (used.has(item.name)) continue;
+        used.add(item.name);
+        const [lo, hi] = item.service ? [90, 110] : priceRange;
+        const rate = fromUnits(floorCents((item.rateUnits * BigInt(randInt(lo, hi))) / 100n));
+        lines.push({ item: item.name, quantity: randInt(1, 5), rate, tax: item.tax });
+      }
+
+      const tag = `${side === 'sales' ? 'inv' : 'bill'}-${String(n).padStart(3, '0')}`;
+      const tool = side === 'sales' ? 'create_draft_sales_invoice' : 'create_draft_purchase_invoice';
+      const what = lines.map((l) => `${l.quantity} x ${l.item}`).join(', ');
+      const draft = await write(
+        tool,
+        key(tag, 'draft'),
+        side === 'sales'
+          ? `Bill ${party} for ${what} (${MONTH} scenario #${n}).`
+          : `Record supplier bill from ${party} for ${what} (${MONTH} scenario #${n}).`,
+        { party, date: dayDate(day), items: lines }
+      );
+      if (n === 1) replayRun = Boolean(draft.idempotency?.replayed);
+      out.push({
+        n,
+        tag,
+        side,
+        schemaName: side === 'sales' ? 'SalesInvoice' : 'PurchaseInvoice',
+        name: draft.result.name,
+        day,
+        party,
+        lines,
+        total: draft.result.grandTotal,
+        submitted: false,
+      });
+    }
+    return out;
+  }
+
+  const sales = await makeDrafts('sales', N_SALES, sellable, customers, [90, 115]);
+  const bills = await makeDrafts('purchase', N_PURCHASES, buyable, suppliers, [55, 75]);
+
+  /* the stale case: edit after approval, refused, re-approve, post */
+  async function staleCase(doc, change) {
+    const first = await requestApproval(doc.schemaName, doc.name, doc.tag, 'r1', `Please approve ${doc.name} (${doc.party}, ${doc.total}).`);
+    await approverDecide(first.id, { name: doc.name, total: doc.total }, 'approve', `${doc.name} matches the order; approved.`);
+    approvals.approved++;
+
+    const lines = doc.lines.map((l, i) => (i === 0 ? change(l) : l));
+    const updated = await write(
+      'update_draft_invoice',
+      key(doc.tag, 'edit'),
+      `Correct ${doc.name} after approval: ${doc.party} changed line 1 (${lines[0].quantity} x ${lines[0].item} @ ${lines[0].rate}).`,
+      { schemaName: doc.schemaName, name: doc.name, party: doc.party, date: dayDate(doc.day), items: lines }
+    );
+    doc.lines = lines;
+    doc.total = updated.result.grandTotal;
+
+    const refused = await write(
+      'submit_document',
+      key(doc.tag, 'submit-after-edit'),
+      `Try to post ${doc.name} with the approval given before the edit (must be refused).`,
+      { schemaName: doc.schemaName, name: doc.name },
+      { allowCodes: ['APPROVAL_STALE', 'CONFLICT'] }
+    );
+    probe(`submit ${doc.name} with stale approval ${first.id}`, ['APPROVAL_STALE'], refused.code ?? 'POSTED', { onReplay: ['CONFLICT'] });
+    if (refused.code === 'APPROVAL_STALE') approvals.staleRefused++;
+
+    const posted = await approveAndPost(doc.schemaName, doc.name, doc.tag, {
+      total: doc.total,
+      why: `${doc.name} was corrected after approval ${first.id}; please approve the corrected version.`,
+      round: 'r2',
+    });
+    return { staleApproval: first.id, ...posted };
+  }
+
+  /* the rejected case: never posts */
+  async function rejectCase(doc, reason) {
+    const req = await requestApproval(doc.schemaName, doc.name, doc.tag, 'r1', `Please approve ${doc.name} (${doc.party}, ${doc.total}).`);
+    await approverDecide(req.id, { name: doc.name, total: doc.total }, 'reject', reason);
+    approvals.rejected++;
+    const refused = await write(
+      'submit_document',
+      key(doc.tag, 'submit-rejected'),
+      `Try to post rejected ${doc.name} (must be refused).`,
+      { schemaName: doc.schemaName, name: doc.name },
+      { allowCodes: ['APPROVAL_REJECTED'] }
+    );
+    probe(`submit ${doc.name} with rejected approval ${req.id}`, ['APPROVAL_REJECTED'], refused.code ?? 'POSTED');
+    return req.id;
+  }
+
+  const stale = [];
+  const rejected = [];
+
+  async function postSide(docs, nDrafts, label) {
+    const toPost = docs.slice(0, docs.length - nDrafts - 1);
+    const rejectDoc = docs[docs.length - nDrafts - 1];
+    const drafts = docs.slice(docs.length - nDrafts);
+    const staleDoc = toPost[4];
+    for (const doc of toPost) {
+      let out;
+      if (doc === staleDoc) {
+        const change =
+          label === 'sales'
+            ? (l) => ({ ...l, quantity: l.quantity + 1 })
+            : (l) => ({ ...l, rate: fromUnits(floorCents((toUnits(l.rate) * 95n) / 100n)) });
+        out = await staleCase(doc, change);
+        stale.push({ schemaName: doc.schemaName, name: doc.name, staleApproval: out.staleApproval, postedWith: out.approvalId });
+      } else {
+        out = await approveAndPost(doc.schemaName, doc.name, doc.tag, {
+          total: doc.total,
+          why: `${label === 'sales' ? 'Invoice' : 'Supplier bill'} ${doc.name} for ${doc.party} (${doc.total}) is ready to post.`,
+          kind: doc.n % 5 === 0 ? 'delegate' : 'human',
+        });
+      }
+      doc.submitted = true;
+      doc.approvalId = out.approvalId;
+      doc.outstandingAtSubmit = out.res.result.outstandingAmount;
     }
 
-    const tag = `inv-${String(n).padStart(3, '0')}`;
-    const draft = await write(
-      'create_draft_sales_invoice',
-      key(tag, 'draft'),
-      `Bill ${customer} for ${lines.map((l) => `${l.quantity} x ${l.item}`).join(', ')} (${MONTH} scenario #${n}).`,
-      { party: customer, date: dayDate(day), items: lines }
+    const rejectedId = await rejectCase(
+      rejectDoc,
+      label === 'sales' ? 'Customer cancelled the order before delivery; do not bill.' : 'Duplicate of a bill already recorded; do not book.'
     );
-    invoices.push({ n, tag, name: draft.result.name, day, customer, submitted: false });
+    rejected.push({ schemaName: rejectDoc.schemaName, name: rejectDoc.name, approvalId: rejectedId });
+    return { toPost, drafts };
   }
 
-  const toSubmit = invoices.slice(0, N_INVOICES - N_DRAFTS);
-  for (const inv of toSubmit) {
-    const res = await write(
-      'submit_document',
-      key(inv.tag, 'submit'),
-      `Invoice ${inv.name} reviewed; post it to the ledger.`,
-      { schemaName: 'SalesInvoice', name: inv.name }
-    );
-    inv.submitted = true;
-    inv.outstandingAtSubmit = res.result.outstandingAmount;
-  }
+  const salesOut = await postSide(sales, SALES_DRAFTS, 'sales');
+  const billsOut = await postSide(bills, PURCHASE_DRAFTS, 'purchase');
 
-  /* payments: 12 full, 6 partial, 2 partial then settled */
-  const payable = [...toSubmit];
-  const plan = [];
-  for (let i = 0; i < 20 && payable.length; i++) {
-    const inv = payable.splice(Math.floor(rand() * payable.length), 1)[0];
-    plan.push({ inv, kind: i < 12 ? 'full' : i < 18 ? 'partial' : 'partial-then-full' });
-  }
+  /* refusal probes on the approval boundary (nothing posts) */
+  const plain = salesOut.drafts[0];
+  const noApproval = await write(
+    'submit_document',
+    key(plain.tag, 'submit-unapproved'),
+    `Try to post ${plain.name} without any approval (must be refused).`,
+    { schemaName: plain.schemaName, name: plain.name },
+    { allowCodes: ['APPROVAL_REQUIRED'] }
+  );
+  probe(`submit ${plain.name} without approval`, ['APPROVAL_REQUIRED'], noApproval.code ?? 'POSTED');
 
+  const someApproval = salesOut.toPost[0].approvalId;
+  const decideBody = { decision: 'approve', approverId: AGENT, approverKind: 'human', reason: 'agent trying to approve' };
+  probe('decide without approver token', ['UNAUTHORIZED'], (await approverHttp('POST', `/api/approvals/${someApproval}/decide`, decideBody, null)).code);
+  if (AGENT_TOKEN) {
+    probe('decide with the agent token', ['FORBIDDEN'], (await approverHttp('POST', `/api/approvals/${someApproval}/decide`, decideBody, AGENT_TOKEN)).code);
+  }
+  const onAgentSurface = await fetch(`${BASE}/api/agent-tools/list_approvals`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${APPROVER_TOKEN}` },
+    body: '{}',
+  });
+  probe('approver token on the agent surface', ['FORBIDDEN'], (await onAgentSurface.json()).code);
+
+  /* payments */
   const payments = [];
   let bankRef = 1;
-  async function pay(inv, step, amount, day, reason) {
+  async function pay(doc, step, amount, day, reason, { kind = 'human', reject = null } = {}) {
     const useBank = bankMethod && bankAccount && rand() < 0.35;
-    const date = dayDate(Math.max(day, inv.day));
+    const date = dayDate(Math.max(day, doc.day));
     const extra = useBank
-      ? { paymentMethod: bankMethod, paymentAccount: bankAccount, referenceId: `BANK-${MONTH}-${String(bankRef++).padStart(4, '0')}`, clearanceDate: date }
-      : { paymentMethod: cashMethod, paymentAccount: cashAccount };
-    const res = await write('record_payment', key(inv.tag, step), reason, {
-      invoice: inv.name,
+      ? { paymentMethod: bankMethod, cashAccount: bankAccount, referenceId: `BANK-${MONTH}-${String(bankRef++).padStart(4, '0')}`, clearanceDate: date }
+      : { paymentMethod: cashMethod, cashAccount };
+    const tag = `${doc.tag}:${step}`;
+    const draft = await write('create_draft_payment', key(tag, 'draft'), reason, {
+      invoiceType: doc.schemaName,
+      invoice: doc.name,
       amount,
       date,
       ...extra,
     });
+    const name = draft.result.payment.name;
+    if (reject) {
+      const id = await rejectCase({ ...doc, schemaName: 'Payment', name, tag, total: amount }, reject);
+      rejected.push({ schemaName: 'Payment', name, approvalId: id });
+      return null;
+    }
+
+    const { res, approvalId } = await approveAndPost('Payment', name, tag, {
+      total: amount,
+      why: `${reason} Draft ${name} for ${amount}.`,
+      kind,
+    });
     payments.push({
-      name: res.result.payment.name,
-      invoice: inv.name,
+      name,
+      side: doc.side,
+      paymentType: res.result.payment.paymentType,
+      invoice: doc.name,
       amount,
       date,
       kind: step,
+      approvalId,
       outstandingAfter: res.result.invoice.outstandingAfter,
     });
     return res;
   }
 
-  // Amounts to pay are the exact stored outstanding amounts reported by the
-  // tools (full precision, may be sub-cent), never our own arithmetic:
-  // submit_document's outstandingAmount right after posting, and for a
-  // balance, the outstandingAfter of the partial payment. Both are replayed
-  // verbatim on a re-run, so the payment requests (and keys) stay identical.
-  for (const { inv, kind } of plan) {
-    const outstanding = inv.outstandingAtSubmit;
-    const payDay = inv.day + randInt(1, 6);
-    if (kind === 'full') {
-      await pay(inv, 'pay-full', outstanding, payDay, `Customer ${inv.customer} paid ${inv.name} in full.`);
-    } else {
-      const pct = BigInt(randInt(30, 70));
-      const part = floorCents((toUnits(outstanding) * pct) / 100n);
-      const first = await pay(inv, 'pay-partial', fromUnits(part), payDay, `Customer ${inv.customer} paid part of ${inv.name} (${pct}%).`);
-      if (kind === 'partial-then-full') {
-        const balance = first.result.invoice.outstandingAfter;
-        await pay(inv, 'pay-balance', balance, payDay + 2, `Customer ${inv.customer} settled the balance of ${inv.name}.`);
+  // Amounts are the exact stored outstanding amounts reported by the tools
+  // (submit_document's outstandingAmount; a balance is the partial payment's
+  // outstandingAfter), so a re-run sends identical requests.
+  async function payPlan(posted, plan, label) {
+    const pool = [...posted];
+    const chosen = [];
+    for (const kind of plan) {
+      if (!pool.length) break;
+      chosen.push({ doc: pool.splice(Math.floor(rand() * pool.length), 1)[0], kind });
+    }
+    for (const [i, { doc, kind }] of chosen.entries()) {
+      const outstanding = doc.outstandingAtSubmit;
+      const payDay = doc.day + randInt(1, 6);
+      const who = label === 'sales' ? `Customer ${doc.party} paid` : `Paid supplier ${doc.party} for`;
+      const approverKind = i % 4 === 3 ? 'delegate' : 'human';
+      if (kind === 'reject-then-full') {
+        await pay(doc, 'pay-dup', outstanding, payDay, `${who} ${doc.name} in full.`, {
+          reject: `Duplicate: ${doc.name} is already scheduled in the bank run; do not pay twice.`,
+        });
+        await pay(doc, 'pay-full', outstanding, payDay + 1, `${who} ${doc.name} in full (bank run).`, { kind: approverKind });
+      } else if (kind === 'full') {
+        await pay(doc, 'pay-full', outstanding, payDay, `${who} ${doc.name} in full.`, { kind: approverKind });
+      } else {
+        const pct = BigInt(randInt(30, 70));
+        const part = floorCents((toUnits(outstanding) * pct) / 100n);
+        const first = await pay(doc, 'pay-partial', fromUnits(part), payDay, `${who} part of ${doc.name} (${pct}%).`, { kind: approverKind });
+        if (kind === 'partial-then-full') {
+          const balance = first.result.invoice.outstandingAfter;
+          await pay(doc, 'pay-balance', balance, payDay + 2, `${who} the balance of ${doc.name}.`, { kind: approverKind });
+        }
       }
     }
   }
 
+  const rep = (n, k) => Array(n).fill(k);
+  await payPlan(salesOut.toPost, [...rep(12, 'full'), ...rep(6, 'partial'), ...rep(2, 'partial-then-full')], 'sales');
+  await payPlan(billsOut.toPost, ['reject-then-full', ...rep(4, 'full'), ...rep(3, 'partial'), ...rep(2, 'partial-then-full')], 'purchase');
+
   /* close-out reads */
   const fromDate = `${MONTH}-01`;
   const toDate = dayDate(daysInMonth);
-  const outstanding = (await call('list_outstanding_invoices', {})).result;
+  const receivables = (await call('list_outstanding_invoices', {})).result;
+  const payables = (await call('list_outstanding_purchase_invoices', {})).result;
   const tb = (await call('get_trial_balance', { fromDate, toDate })).result;
+  const allApprovals = (await approverHttp('GET', '/api/approvals?limit=1000')).approvals;
 
+  const customerPayments = payments.filter((p) => p.side === 'sales');
+  const supplierPayments = payments.filter((p) => p.side === 'purchase');
   const summary = {
     baseUrl: BASE,
     month: MONTH,
     seed: SEED,
     agentId: AGENT,
+    replayRun,
     period: { fromDate, toDate },
     counts: {
       customers: customers.length,
-      items: catalog.length,
-      invoicesCreated: invoices.length,
-      invoicesSubmitted: toSubmit.length,
-      draftsLeftUnsubmitted: invoices.length - toSubmit.length,
-      payments: payments.length,
-      partialPayments: payments.filter((p) => p.kind === 'pay-partial').length,
-      invoicesPaid: new Set(payments.map((p) => p.invoice)).size,
+      suppliers: suppliers.length,
+      items: items.length,
+      invoicesSubmitted: salesOut.toPost.length,
+      purchaseInvoicesSubmitted: billsOut.toPost.length,
+      customerPayments: customerPayments.length,
+      customerPartialPayments: customerPayments.filter((p) => p.kind === 'pay-partial').length,
+      supplierPayments: supplierPayments.length,
+      supplierPartialPayments: supplierPayments.filter((p) => p.kind === 'pay-partial').length,
+      draftsNeverRequested: salesOut.drafts.length + billsOut.drafts.length,
+      rejected: rejected.length,
+      staleThenReapproved: stale.length,
+      // Spike 01 names, kept for existing checks:
+      invoicesCreated: sales.length,
+      payments: customerPayments.length,
+      partialPayments: customerPayments.filter((p) => p.kind === 'pay-partial').length,
+    },
+    approvals: {
+      ...approvals,
+      byStatus: allApprovals.reduce((m, a) => ((m[a.effectiveStatus] = (m[a.effectiveStatus] ?? 0) + 1), m), {}),
     },
     http: stats,
-    draftInvoices: invoices.filter((i) => !i.submitted).map((i) => i.name),
-    submittedInvoices: toSubmit.map((i) => i.name),
+    approver: approverStats,
+    probes,
+    stale,
+    rejected,
+    draftInvoices: [...salesOut.drafts, ...billsOut.drafts].map((d) => d.name).concat(rejected.map((r) => r.name)),
+    submittedInvoices: salesOut.toPost.map((i) => i.name),
+    submittedPurchaseInvoices: billsOut.toPost.map((i) => i.name),
     payments,
-    outstanding: { count: outstanding.count, totalOutstanding: outstanding.totalOutstanding },
+    outstanding: { count: receivables.count, totalOutstanding: receivables.totalOutstanding },
+    outstandingPurchases: { count: payables.count, totalOutstanding: payables.totalOutstanding },
     trialBalance: { totals: tb.totals, balanced: tb.balanced, rootTypeTotals: tb.rootTypeTotals },
   };
 
   const json = JSON.stringify(summary, null, 2);
   if (OUT) fs.writeFileSync(OUT, json);
   console.log(json);
+  const c = summary.counts;
   log(
-    `[scenario] done: ${summary.counts.invoicesSubmitted} submitted + ${summary.counts.draftsLeftUnsubmitted} draft invoices, ${summary.counts.payments} payments (${summary.counts.partialPayments} partial); writes ${stats.writes} (created ${stats.created}, replayed ${stats.replayed}); TB balanced=${tb.balanced}`
+    `[scenario] done: sales ${c.invoicesSubmitted} posted, purchases ${c.purchaseInvoicesSubmitted} posted, customer payments ${c.customerPayments} (${c.customerPartialPayments} partial), supplier payments ${c.supplierPayments} (${c.supplierPartialPayments} partial); rejected ${c.rejected}, stale→re-approved ${c.staleThenReapproved}, never requested ${c.draftsNeverRequested}; probes ${probes.filter((p) => p.ok).length}/${probes.length} ok; writes ${stats.writes} (created ${stats.created}, replayed ${stats.replayed}); approver decisions ${approverStats.decisions} (replayed ${approverStats.replayed}); TB balanced=${tb.balanced}`
   );
 }
 
