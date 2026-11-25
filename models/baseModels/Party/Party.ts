@@ -15,7 +15,7 @@ import { Money } from 'pesa';
 import { PartyRole } from './types';
 import { ModelNameEnum } from 'models/types';
 import { isLoyaltyProgramExpiredAndMaxed } from 'models/helpers';
-import { journalOutstanding } from 'models/baseModels/JournalEntry/journalParty';
+import { partyLedgerOutstanding } from 'models/baseModels/JournalEntry/journalParty';
 
 export class Party extends Doc {
   role?: PartyRole;
@@ -31,9 +31,10 @@ export class Party extends Doc {
      */
 
     // Pacioli (Spike 04 r2): plus the party's journal-entry lines on
-    // receivable and payable accounts (models/baseModels/JournalEntry/
-    // journalParty.ts), e.g. an imported opening balance or journal.
-    const journal = await journalOutstanding(this.fyo, this.name as string);
+    // receivable and payable accounts, e.g. an imported opening balance, and
+    // its unallocated payments (models/baseModels/JournalEntry/
+    // journalParty.ts), so that it matches the party's ledger balance.
+    const journal = await partyLedgerOutstanding(this.fyo, this.name as string);
     const outstandingAmount = Party.combineOutstanding(
       this.role as PartyRole,
       (await this._getTotalOutstandingAmount('SalesInvoice')).add(

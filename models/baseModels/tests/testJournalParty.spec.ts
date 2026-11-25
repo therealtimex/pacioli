@@ -162,6 +162,129 @@ test('a party adds to its invoices', async (t) => {
   t.equal(await outstanding('Khách hàng B'), '3000000', 'B: 3,000,000 left');
 });
 
+// core-verify s04r2 R2: an ordinary payment settles a journal-entry balance
+// (a payment cannot reference a journal entry), so the party's unallocated
+// payments count too, and outstanding equals the party's ledger balance.
+const CASH = '1111 - Tiền Việt Nam';
+
+async function partyBalance(party: string, account: string) {
+  return (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit', 'credit'],
+      filters: { party, account, reverted: false },
+    })) as Row[]
+  )
+    .reduce(
+      (a, r) => a.add(r.debit as string).sub(r.credit as string),
+      fyo.pesa(0)
+    )
+    .round(0);
+}
+
+async function pay(
+  party: string,
+  type: 'Receive' | 'Pay',
+  amount: number,
+  invoice?: { schema: ModelNameEnum; name: string }
+) {
+  const receive = type === 'Receive';
+  const payment = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party,
+    paymentType: type,
+    date: parseCalendarDate('2026-02-10'),
+    account: receive ? AR : CASH,
+    paymentAccount: receive ? CASH : AP,
+    paymentMethod: 'Cash',
+    amount: fyo.pesa(amount),
+    ...(invoice
+      ? {
+          for: [
+            {
+              referenceType: invoice.schema,
+              referenceName: invoice.name,
+              amount: fyo.pesa(amount),
+            },
+          ],
+        }
+      : {}),
+  } as DocValueMap);
+  await payment.sync();
+  await payment.submit();
+  return payment;
+}
+
+test('R2: a payment settles a journal-entry balance', async (t) => {
+  for (const [name, role] of [
+    ['Khách hàng E', 'Customer'],
+    ['Nhà cung cấp F', 'Supplier'],
+  ]) {
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role }).sync();
+  }
+
+  await post('2026-02-01', [
+    { account: AR, party: 'Khách hàng E', debit: fyo.pesa(250000) },
+    { account: SALES, credit: fyo.pesa(250000) },
+  ]);
+  t.deepEqual(
+    [await outstanding('Khách hàng E'), await partyBalance('Khách hàng E', AR)],
+    ['250000', '250000'],
+    'E: a 250,000 journal receivable'
+  );
+
+  const receipt = await pay('Khách hàng E', 'Receive', 250000);
+  t.deepEqual(
+    [await outstanding('Khách hàng E'), await partyBalance('Khách hàng E', AR)],
+    ['0', '0'],
+    'an unallocated receipt of 250,000 settles it: outstanding 0, 131 0'
+  );
+
+  // An invoice paid against itself is counted once.
+  const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: 'Khách hàng E',
+    account: AR,
+    date: parseCalendarDate('2026-02-05'),
+    items: [{ item: 'Dịch vụ', rate: fyo.pesa(100000), quantity: 1 }],
+  } as DocValueMap);
+  await inv.sync();
+  await inv.submit();
+  t.equal(
+    await outstanding('Khách hàng E'),
+    '100000',
+    'E: an invoice of 100,000'
+  );
+  await pay('Khách hàng E', 'Receive', 100000, {
+    schema: ModelNameEnum.SalesInvoice,
+    name: inv.name!,
+  });
+  t.deepEqual(
+    [await outstanding('Khách hàng E'), await partyBalance('Khách hàng E', AR)],
+    ['0', '0'],
+    'paid against the invoice: counted once'
+  );
+
+  await receipt.cancel();
+  t.deepEqual(
+    [await outstanding('Khách hàng E'), await partyBalance('Khách hàng E', AR)],
+    ['250000', '250000'],
+    'the receipt cancelled: 250,000 again'
+  );
+
+  // A supplier: a journal payable of 400,000, 150,000 paid on account.
+  await post('2026-02-01', [
+    { account: ADMIN, debit: fyo.pesa(400000) },
+    { account: AP, party: 'Nhà cung cấp F', credit: fyo.pesa(400000) },
+  ]);
+  await pay('Nhà cung cấp F', 'Pay', 150000);
+  t.deepEqual(
+    [
+      await outstanding('Nhà cung cấp F'),
+      await partyBalance('Nhà cung cấp F', AP),
+    ],
+    ['250000', '-250000'],
+    'F: 250,000 still owed (331 credit 250,000)'
+  );
+});
+
 test('refused: a party on another account, a role that does not fit', async (t) => {
   await refused(
     t,
@@ -190,6 +313,25 @@ test('refused: a party on another account, a role that does not fit', async (t) 
     'PARTY_ROLE_MISMATCH',
     'a customer on 331'
   );
+});
+
+test('core-verify s04r2 note 3: messages number rows from 1', async (t) => {
+  const je = journal('2026-02-01', [
+    { account: CASH, party: 'Khách hàng A', debit: fyo.pesa(1000) },
+    { account: CAPITAL, credit: fyo.pesa(1000) },
+  ]);
+  try {
+    await je.sync();
+    t.fail('saved');
+  } catch (error) {
+    t.ok(
+      String((error as Error).message).includes('row 1 (1111'),
+      `the first line is row 1: ${String((error as Error).message).slice(
+        0,
+        80
+      )}`
+    );
+  }
 });
 
 test('the party is in the approval content only when set', async (t) => {

@@ -348,9 +348,9 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
     const currency = await foreignCurrencyOf(fyo, line.account);
     const hasForeign =
       num(line.foreignDebit) !== 0 || num(line.foreignCredit) !== 0;
-    const label = `${entry.name ?? 'Journal entry'} row ${String(
-      line.idx ?? ''
-    )} (${String(line.account)})`;
+    const label = `${entry.name ?? 'Journal entry'} row ${
+      typeof line.idx === 'number' ? line.idx + 1 : '?'
+    } (${String(line.account)})`;
     if (!currency) {
       if (hasForeign || num(line.exchangeRate) !== 0) {
         throw new ForeignCurrencyError(

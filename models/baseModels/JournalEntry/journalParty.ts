@@ -4,7 +4,10 @@
  * A line on a Receivable or Payable account may name a party. It posts to
  * the ledger row's `party` (rows are kept apart per account and party) and
  * is part of the approval hash. The party counts in `Party.outstandingAmount`
- * (see journalOutstanding).
+ * (see journalOutstanding), together with the part of its payments that is
+ * not allocated to an invoice (unallocatedPayments): a receivable from a
+ * journal entry is settled by an ordinary payment, which cannot reference a
+ * journal entry (core-verify s04r2 R2).
  *
  * Refused:
  * - a party on any other account (`JOURNAL_PARTY_NOT_ALLOWED`);
@@ -46,9 +49,9 @@ export async function validateJournalParties(entry: Doc) {
     }
 
     const account = line.account as string;
-    const label = `${entry.name ?? 'Journal entry'} row ${String(
-      line.idx ?? ''
-    )} (${account})`;
+    const label = `${entry.name ?? 'Journal entry'} row ${
+      typeof line.idx === 'number' ? line.idx + 1 : '?'
+    } (${account})`;
     const accountType = (await fyo.getValue(
       ModelNameEnum.Account,
       account,
@@ -140,6 +143,98 @@ export async function journalOutstanding(
   }
 
   return { receivable, payable };
+}
+
+/**
+ * The part of a party's live payments not allocated to an invoice
+ * (amount + writeoff − Σ `for` amounts), on the side of the party's account
+ * (Receive credits it, Pay debits it): an advance, or the settlement of a
+ * journal-entry balance. Upstream left it out of the party's outstanding,
+ * which then disagreed with the ledger.
+ */
+export async function unallocatedPayments(
+  fyo: Fyo,
+  party: string
+): Promise<{ receivable: Money; payable: Money }> {
+  const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+    fields: [
+      'name',
+      'paymentType',
+      'account',
+      'paymentAccount',
+      'amount',
+      'writeoff',
+    ],
+    filters: { party, submitted: true, cancelled: false },
+  })) as {
+    name: string;
+    paymentType: string;
+    account: string;
+    paymentAccount: string;
+    amount?: string;
+    writeoff?: string;
+  }[];
+
+  let receivable = fyo.pesa(0);
+  let payable = fyo.pesa(0);
+  if (!payments.length) {
+    return { receivable, payable };
+  }
+
+  const allocated = new Map<string, Money>();
+  for (const row of (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent', 'amount'],
+    filters: { parent: ['in', payments.map((p) => p.name)] },
+  })) as { parent: string; amount?: string }[]) {
+    allocated.set(
+      row.parent,
+      (allocated.get(row.parent) ?? fyo.pesa(0)).add(row.amount ?? 0)
+    );
+  }
+
+  for (const p of payments) {
+    const left = fyo
+      .pesa(p.amount ?? 0)
+      .add(p.writeoff ?? 0)
+      .sub(allocated.get(p.name) ?? 0);
+    if (!left.isPositive()) {
+      continue;
+    }
+
+    // Receive: Cr party account (account). Pay: Dr party account
+    // (paymentAccount). As a debit − credit amount on that account:
+    const receive = p.paymentType === 'Receive';
+    const partyAccount = receive ? p.account : p.paymentAccount;
+    const net = receive ? left.neg() : left;
+    const type = (await fyo.getValue(
+      ModelNameEnum.Account,
+      partyAccount,
+      'accountType'
+    )) as string | undefined;
+    if (type === AccountTypeEnum.Receivable) {
+      receivable = receivable.add(net);
+    } else if (type === AccountTypeEnum.Payable) {
+      payable = payable.sub(net);
+    }
+  }
+
+  return { receivable, payable };
+}
+
+/**
+ * What a party's outstanding adds to its invoices' outstanding amounts:
+ * its journal-entry lines and its unallocated payments.
+ */
+export async function partyLedgerOutstanding(
+  fyo: Fyo,
+  party: string
+): Promise<{ receivable: Money; payable: Money }> {
+  const journal = await journalOutstanding(fyo, party);
+  const payments = await unallocatedPayments(fyo, party);
+  return {
+    receivable: journal.receivable.add(payments.receivable),
+    payable: journal.payable.add(payments.payable),
+  };
 }
 
 /** Refreshes the outstanding amount of every party on the entry. */
