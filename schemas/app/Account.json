@@ -136,7 +136,26 @@
       "label": "Is Group",
       "fieldtype": "Check",
       "default": false
+    },
+    {
+      "fieldname": "accountNumber",
+      "label": "Account Number",
+      "fieldtype": "Data",
+      "placeholder": "e.g. 1121 or 1121-01"
+    },
+    {
+      "fieldname": "currency",
+      "label": "Account Currency",
+      "fieldtype": "Link",
+      "target": "Currency"
     }
   ],
-  "quickEditFields": ["rootType", "parentAccount", "accountType", "isGroup"]
+  "quickEditFields": [
+    "rootType",
+    "parentAccount",
+    "accountType",
+    "isGroup",
+    "accountNumber",
+    "currency"
+  ]
 }

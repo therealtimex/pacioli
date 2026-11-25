@@ -2206,6 +2206,11 @@
     "code": "vn",
     "currency": "VND",
     "currency_name": "Dong",
+    "currency_symbol": "₫",
+    "date_format": "dd/MM/yyyy",
+    "timezones": ["Asia/Ho_Chi_Minh"],
+    "fiscal_year_start": "01-01",
+    "fiscal_year_end": "12-31",
     "locale": "vi-VN"
   },
   "Virgin Islands, British": {

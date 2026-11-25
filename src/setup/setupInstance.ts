@@ -181,7 +181,13 @@ async function createAccountRecords(
   fyo: Fyo
 ) {
   const createCOA = new CreateCOA(chartOfAccounts, fyo);
-  await createCOA.run();
+  const pack = await createCOA.run();
+  if (pack.createBankAccount === false) {
+    await createDiscountAccount(fyo);
+    await setDefaultAccounts(fyo);
+    return;
+  }
+
   const parentAccount = await getBankAccountParentName(country, fyo);
   const bankAccountDoc = {
     name: bankName,
