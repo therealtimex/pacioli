@@ -22,6 +22,7 @@ import {
   submitBatchTool,
 } from './tools/batches';
 import { importJournalTool } from './tools/imports';
+import { createDraftJournalEntryTool } from './tools/journal';
 import {
   importChartFromTrialBalanceTool,
   importOpeningBalancesTool,
@@ -75,6 +76,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     unreconcileBankLineTool,
     createDraftFromBankLineTool,
     getBankReconciliationTool,
+    createDraftJournalEntryTool,
     importJournalTool,
     importChartFromTrialBalanceTool,
     importOpeningBalancesTool,
