@@ -321,7 +321,7 @@ async function main() {
     for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  [13] ${r.name} — ${r.detail}`);
     console.log(`\n${failed.length ? 'FAILED' : 'OK'}: ${results.length - failed.length}/${results.length} in-process gate checks passed`);
   }
-  process.exit(failed.length ? 1 : 0);
+  process.stdout.write('', () => process.exit(failed.length ? 1 : 0)); // flush (async pipe on macOS)
 }
 
 main().catch((err) => {

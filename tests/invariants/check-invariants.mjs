@@ -1570,7 +1570,9 @@ async function main() {
     for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  [${r.id}] ${r.name} — ${r.detail}`);
     console.log(`\n${failed.length ? 'FAILED' : 'OK'}: ${results.length - failed.length}/${results.length} checks passed`);
   }
-  process.exit(failed.length ? 1 : 0);
+  // stdout to a pipe is asynchronous on macOS: flush before exiting, or the
+  // report is cut off (seen in run-month's second company, agent-verify s03 r4).
+  process.stdout.write('', () => process.exit(failed.length ? 1 : 0));
 }
 
 main().catch((err) => {

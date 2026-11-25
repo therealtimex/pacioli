@@ -191,4 +191,4 @@ for (const d of [dir, otherDir].filter(Boolean)) {
 }
 
 console.log(`\n[invariants] ${code === 0 ? 'ALL PASSED' : 'FAILED'}`);
-process.exit(code);
+process.stdout.write('', () => process.exit(code)); // flush (async pipe on macOS)
