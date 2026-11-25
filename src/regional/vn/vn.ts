@@ -40,7 +40,15 @@ function categoryRate(category: VatCategory): number {
   return Number.isNaN(rate) ? 0 : rate;
 }
 
+export const VN_DATE_FORMAT = 'dd/MM/yyyy';
+
 export async function createVietnamRecords(fyo: Fyo) {
+  // core-verify r1 R2: upstream never applies countryInfo's date_format, so
+  // Vietnam's day-first format is set here, whatever the chart.
+  await fyo.doc
+    .getDoc(ModelNameEnum.SystemSettings)
+    .then((s) => s.setAndSync({ dateFormat: VN_DATE_FORMAT }));
+
   if (!(await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT))) {
     // Vietnam with another chart (e.g. the standard one): no TT133 records.
     return;

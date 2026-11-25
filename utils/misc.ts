@@ -18,25 +18,39 @@ export function getCountryCodeFromCountry(countryName: string): string {
   return countryInfo.code;
 }
 
+/**
+ * The start (or end) of the fiscal year that contains `today`, from a
+ * country's `MM-dd` start (or end).
+ *
+ * Pacioli (Spike 04 / WP1.1, core-verify r1 R1): upstream assumed every
+ * fiscal year ends in January–March, so a January–December year (Vietnam)
+ * came out as two years, and a July–June year started in the future from
+ * April to June. Now: the start is the latest `MM-dd` on or before today, the
+ * end the earliest `MM-dd` on or after today. April–March years are as before.
+ */
 export function getFiscalYear(
   date: string,
-  isStart: boolean
+  isStart: boolean,
+  today: DateTime = DateTime.local()
 ): undefined | Date {
   if (!date) {
     return undefined;
   }
 
-  const today = DateTime.local();
-  const dateTime = DateTime.fromFormat(date, 'MM-dd');
-  if (isStart) {
-    return dateTime
-      .plus({ year: [1, 2, 3].includes(today.month) ? -1 : 0 })
-      .toJSDate();
+  const day = today.startOf('day');
+  const parsed = DateTime.fromFormat(date, 'MM-dd');
+  if (!parsed.isValid) {
+    return undefined;
   }
 
-  return dateTime
-    .plus({ year: [1, 2, 3].includes(today.month) ? 0 : 1 })
-    .toJSDate();
+  const thisYear = day.set({ month: parsed.month, day: parsed.day });
+  if (isStart) {
+    return (
+      thisYear > day ? thisYear.minus({ years: 1 }) : thisYear
+    ).toJSDate();
+  }
+
+  return (thisYear < day ? thisYear.plus({ years: 1 }) : thisYear).toJSDate();
 }
 
 export function logUnexpected(detail: Partial<UnexpectedLogObject>) {

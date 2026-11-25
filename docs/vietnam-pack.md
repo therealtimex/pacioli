@@ -4,12 +4,13 @@ Pacioli's regional pack for Vietnamese small and medium enterprises. It covers t
 
 ## What is in it
 
-| Part                                                            | Where                                                             |
-| --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Chart of accounts                                               | `fixtures/verified/vn.json`                                       |
-| VAT templates and default accounts                              | `src/regional/vn/vn.ts` (run by `createRegionalRecords` at setup) |
-| Invoice fields: series, number and date of the e-invoice        | `schemas/regional/vn/Invoice.json`                                |
-| Fiscal year (calendar), currency (VND, 0 decimals), date format | `fixtures/countryInfo.json`, `fixtures/iso4217MinorUnits.json`    |
+| Part                                                     | Where                                                                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Chart of accounts                                        | `fixtures/verified/vn.json`                                                                                 |
+| VAT templates and default accounts                       | `src/regional/vn/vn.ts` (run by `createRegionalRecords` at setup)                                           |
+| Invoice fields: series, number and date of the e-invoice | `schemas/regional/vn/Invoice.json`                                                                          |
+| Fiscal year (calendar), currency (VND, 0 decimals)       | `fixtures/countryInfo.json` (read by `getFiscalYear` in `utils/misc.ts`), `fixtures/iso4217MinorUnits.json` |
+| Date format `dd/MM/yyyy`                                 | set by `src/regional/vn/vn.ts` at setup                                                                     |
 
 ### Chart of accounts
 
@@ -96,7 +97,7 @@ Both reports read only live ledger rows. A cancelled document and its reversal a
 - **Bảng kê hóa đơn bán ra / mua vào.** `getVatInvoiceList(fyo, { fromDate, toDate, kind: 'sales' | 'purchase' })` (`reports/vn/vatInvoiceList.ts`).
   - It gives one row per submitted invoice and VAT category (`10`, `8`, `5`, `0`, `KCT`, `KKKNT`, or `none` for an item without a VAT template). Each row has the invoice's series, number, date and the party's tax code. Credit and debit notes count negative.
   - `vat` is the invoice's movement on 33311 (sales) or 1331 (purchases). `net` is its movement on the party account less `vat`. So the totals equal the ledger.
-  - An invoice with items at several rates posts one VAT amount. That amount is split by category from the items, and any rounding left over goes to the category with the largest amount.
+  - An invoice with items at several rates posts one VAT amount. That amount is split by category from the items, and any rounding left over goes to the category with the largest amount. An invoice-level discount is spread over the categories in proportion to their base. VAT is as posted: today it is computed on the amounts before an invoice-level discount.
 
 ## Checking the pack against a real trial balance
 
