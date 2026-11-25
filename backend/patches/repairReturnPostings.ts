@@ -15,7 +15,12 @@
  *    is refused with a message saying to open it once with the Pacioli
  *    server;
  * 3. refuses to run, and refuses to open the file, if the plan changes data
- *    and `DatabaseManager` did not take its backup before the patches ran;
+ *    and `DatabaseManager` did not take its backup before the patches ran.
+ *    That backup is named by day and a later open the same day overwrites
+ *    it, so the repair copies it to
+ *    `backups/<file>_before-return-repair_<open time>.books.db` (never
+ *    overwritten; refused if the name exists) and its audit records name
+ *    the copy;
  * 4. writes the plan, the approval setting and an `AuditRecord` for every
  *    changed row (before and after) in one SQLite transaction;
  * 5. checks, inside that transaction, that every repaired document balances,
@@ -38,6 +43,7 @@
  * on here. Either way an AuditRecord notes it.
  */
 import fs from 'fs-extra';
+import path from 'path';
 import type { Knex } from 'knex';
 import {
   isEmptyPlan,
@@ -121,13 +127,17 @@ async function execute(dm: DatabaseManager) {
     return;
   }
 
-  const run = `${PATCH_NAME}@${dm.openedAt ?? new Date().toISOString()}`;
+  const openedAt = dm.openedAt ?? new Date().toISOString();
+  const run = `${PATCH_NAME}@${openedAt}`;
+  const backupPath = changesData
+    ? keepBackup(dm.backupPath!, dbPath, openedAt)
+    : null;
   try {
     await knex.transaction(async (trx) => {
       const before = await companyTotals(trx, money);
       await writePlan(trx, plan);
       await writeSetting(trx, setting);
-      await writeAudit(trx, money, run, dm.backupPath ?? null, plan, setting);
+      await writeAudit(trx, money, run, backupPath, plan, setting);
       await check(trx, money, plan, before);
     });
   } catch (error) {
@@ -136,9 +146,44 @@ async function execute(dm: DatabaseManager) {
       `Pacioli did not open ${dbPath}: the repair of credit and debit note ` +
         `postings failed (${detail}). Every change was rolled back; the file ` +
         `is as it was.` +
-        (dm.backupPath ? ` A backup is at ${dm.backupPath}.` : '')
+        (backupPath ? ` A backup is at ${backupPath}.` : '')
     );
   }
+}
+
+/**
+ * The open's own backup is named by file, version and day
+ * (`DatabaseManager.#getBackupFilePath`), so the next open on the same day
+ * overwrites it with the repaired file. The repair keeps a copy under a name
+ * no later open reuses, and its audit records name that copy.
+ */
+function keepBackup(source: string, dbPath: string, openedAt: string) {
+  let fileName = path.basename(dbPath);
+  for (const ext of ['.db', '.books']) {
+    if (fileName.endsWith(ext)) {
+      fileName = fileName.slice(0, -ext.length);
+    }
+  }
+
+  const stamp = openedAt.replace(/[:.]/g, '-');
+  const target = path.join(
+    path.dirname(source),
+    `${fileName || 'books'}_before-return-repair_${stamp}.books.db`
+  );
+
+  try {
+    fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new ReturnRepairError(
+      `Pacioli did not open ${dbPath}: it holds credit or debit notes posted ` +
+        `with the old sign convention, and the backup kept for their repair ` +
+        `could not be written to ${target} (${detail}). The file was not ` +
+        `changed.`
+    );
+  }
+
+  return target;
 }
 
 async function isSetUpCompany(knex: Knex) {
@@ -358,6 +403,42 @@ async function writeAudit(
     });
   }
 
+  // A repaired document that still posts to Round Off carries a residue
+  // (e.g. a legacy note whose stored discounts the fixed formulas would not
+  // give, finding 6): a person should look at that party.
+  const withResidue: string[] = [];
+  const roundOff = await getRoundOffAccount(trx);
+  for (const doc of roundOff ? plan.repaired : []) {
+    const rows = (await trx(ALE)
+      .where({
+        referenceType: doc.schemaName,
+        referenceName: doc.name,
+        account: roundOff,
+        reverted: false,
+      })
+      .select('debit', 'credit')) as { debit: string; credit: string }[];
+    const net = rows.reduce(
+      (a, r) => a.add(money(r.debit ?? 0)).sub(money(r.credit ?? 0)),
+      money(0)
+    );
+    if (net.isZero()) {
+      continue;
+    }
+
+    withResidue.push(`${doc.schemaName} ${doc.name}`);
+    await insert({
+      kind: 'RepairedWithResidue',
+      referenceType: doc.schemaName,
+      referenceName: doc.name,
+      targetType: ALE,
+      after: json({ account: roundOff, net: net.round() }),
+      note:
+        `Repaired, but its posting still puts ${net.abs().round()} on ` +
+        `${String(roundOff)}: its stored totals differ from what the current ` +
+        `formulas give. Check the party's balance.`,
+    });
+  }
+
   for (const doc of plan.notRepaired) {
     await insert({
       kind: 'DocumentNotRepaired',
@@ -387,10 +468,21 @@ async function writeAudit(
       ledgerChanges: plan.ledger.length,
       outstandingChanges: plan.outstanding.length,
       notRepaired: plan.notRepaired.length,
+      repairedWithResidue: withResidue,
       companyDebit: totals.debit,
       companyCredit: totals.credit,
     }),
   });
+}
+
+async function getRoundOffAccount(trx: Knex.Transaction) {
+  const row = (await trx('SingleValue')
+    .where({
+      parent: ModelNameEnum.AccountingSettings,
+      fieldname: 'roundOffAccount',
+    })
+    .first()) as { value?: string } | undefined;
+  return row?.value || null;
 }
 
 function ledgerRowOf(change: LedgerChange) {
