@@ -5,6 +5,14 @@ import {
   submitDocument,
   updateDraftInvoice,
 } from './tools/invoices';
+import {
+  createDraftFromBankLineTool,
+  getBankReconciliationTool,
+  importBankStatement,
+  listUnreconciledBankLinesTool,
+  reconcileBankLineTool,
+  suggestMatchesTool,
+} from './tools/bank';
 import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
@@ -40,6 +48,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listOutstandingPurchaseInvoices,
     getTrialBalance,
     listAgentActions,
+    importBankStatement,
+    listUnreconciledBankLinesTool,
+    suggestMatchesTool,
+    reconcileBankLineTool,
+    createDraftFromBankLineTool,
+    getBankReconciliationTool,
   ].map((t) => [t.name, t])
 );
 
@@ -60,7 +74,7 @@ export const CONVENTIONS = {
   writes:
     'Every write tool requires idempotencyKey, agentId and reason. Same key + same input → original result, nothing new created (idempotency.replayed = true). Same key + different input → 409 IDEMPOTENCY_KEY_REUSED.',
   drafts:
-    'create_draft_* and update_draft_invoice never post to the ledger. submit_document is the only tool that posts (sales invoices, purchase invoices, payments); cancel_document is the only tool that reverses a posting.',
+    'create_draft_* and update_draft_invoice never post to the ledger. submit_document is the only tool that posts (sales invoices, purchase invoices, payments, journal entries); cancel_document is the only tool that reverses a posting. Bank tools (import_bank_statement, reconcile_bank_line, create_draft_from_bank_line) post nothing.',
   approvals:
     'Posting needs an approval: request_approval → an approver approves it on the approver surface (agents cannot) → submit_document. The approval covers the draft exactly as it was when requested; any later change makes it stale (APPROVAL_STALE) and needs a new request_approval. Cancelling a posted document needs its own approval: request_approval with action "cancel", then cancel_document.',
 };

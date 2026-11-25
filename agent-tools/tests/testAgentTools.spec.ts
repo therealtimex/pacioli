@@ -4,6 +4,7 @@ import { AddressInfo } from 'net';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { decideApproval, documentHash, postingContent } from '../approvals';
+import { getBankReconciliation } from 'models/bank/bankStatement';
 import { PostingRefusedError, PostingRequest } from 'models/posting/gate';
 import { approvalsPostingGate } from '../postingGate';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -949,6 +950,159 @@ test('WP2.1 credit notes: rounding residue is reported (verifier r1 F1); an item
   await post('SalesInvoice', second.name);
   const restTwo = await run('create_draft_credit_note', { idempotencyKey: k('cn'), ...who, invoiceType: 'SalesInvoice', invoice: two.name, date: '2026-10-25' });
   t.deepEqual(restTwo.items.map((r: { quantity: number; rate: string }) => [r.quantity, r.rate]), [[-2, '100.00']], 'only line 1 is left (not doubled)');
+});
+
+test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines through the gate', async (t) => {
+  const [bankRow] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  const [expenseRow] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  const bank = bankRow.name;
+  const expense = expenseRow.name;
+  const bankBalance = async () =>
+    netByAccount(
+      (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+        fields: ['account', 'debit', 'credit'],
+        filters: { account: bank },
+      })) as { account: string; debit: string; credit: string }[]
+    )[bank] ?? '0.00';
+  const opening = await bankBalance();
+  const lineCount = () => fyo.db.count('BankStatementLine');
+
+  // Two posted payments into the bank: one cleared the day the bank shows
+  // it, one with a clearance date the bank line will correct.
+  const paid = async (rate: string, day: string, ref: string, clearanceDate: string) => {
+    const inv = await run('create_draft_sales_invoice', draftInput(k('draft'), {
+      date: '2026-11-01', items: [{ item: 'Agent Widget', quantity: 1, rate, tax: 'GST-18' }],
+    }));
+    await post('SalesInvoice', inv.name);
+    const pay = await run('create_draft_payment', {
+      idempotencyKey: k('pay'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, amount: inv.grandTotal,
+      date: day, cashAccount: bank, paymentMethod: 'Bank', referenceId: ref, clearanceDate,
+    });
+    await post('Payment', pay.payment.name);
+    return pay.payment.name as string;
+  };
+  const payA = await paid('100.00', '2026-11-02', 'REF-A1', '2026-11-03'); // 118.00
+  const payB = await paid('50.00', '2026-11-05', 'REF-B2', '2026-11-05'); // 59.00
+
+  const csv = [
+    'Date,Description,Reference,Amount',
+    '2026-11-03,"Agent Customer, invoice",REF-A1,118.00',
+    '2026-11-04,Bank charges,,-12.50',
+    '2026-11-05,Deposit from Agent Customer,DEP-9,250.00',
+    '2026-11-06,Agent Customer,REF-B2,59.00',
+  ].join('\r\n');
+  const mapping = { date: 'Date', description: 'description', reference: 'Reference', amount: 'Amount' };
+  const imp = (input: Record<string, unknown>) => ({ idempotencyKey: k('imp'), ...who, account: bank, content: csv, mapping, ...input });
+
+  // Refusals create nothing.
+  const linesBefore = await lineCount();
+  const badRow = await fails('import_bank_statement', imp({ content: `${csv}\r\n2026-13-01,Bad,,1.00` }));
+  t.equal(badRow.details?.field, 'content', 'an invalid row refuses the whole file');
+  t.ok(badRow.message.includes('row 6'), 'the error names the row');
+  t.equal((await fails('import_bank_statement', imp({ mapping: { ...mapping, amount: 'Value' } }))).details?.field, 'mapping', 'unknown column');
+  t.equal((await fails('import_bank_statement', imp({ mapping: { date: 'Date' } }))).details?.field, 'mapping.amount', 'no amount column');
+  const notBank = await fails('import_bank_statement', imp({ account: 'Sales' }));
+  t.deepEqual([notBank.code, notBank.details?.field, notBank.details?.bankCode], ['VALIDATION_ERROR', 'account', 'BANK_ACCOUNT_INVALID']);
+  t.equal((await fails('import_bank_statement', imp({ closingBalance: 10 }))).details?.field, 'closingBalance', 'JSON number refused');
+  t.equal(await lineCount(), linesBefore, 'refused imports created no line');
+
+  const ledgerBefore = (await counts()).ledger;
+  const closing = fyo.pesa(opening).add('118.00').sub('12.50').add('250.00').add('59.00').round(2);
+  const input = imp({ source: 'test.csv', closingBalance: closing });
+  const first = await invokeAgentTool(fyo, 'import_bank_statement', input);
+  const imported = first.result as { statement: string; created: number; duplicates: number; createdLines: string[] };
+  t.equal(imported.created, 4);
+  t.equal(imported.duplicates, 0);
+  t.equal((await counts()).ledger, ledgerBefore, 'import posts nothing');
+  t.equal((await invokeAgentTool(fyo, 'import_bank_statement', input)).idempotency?.replayed, true, 'same key: replay');
+  const again = await run('import_bank_statement', imp({}));
+  t.deepEqual([again.statement, again.created, again.duplicates], [null, 0, 4], 'same lines, new key: all duplicates, nothing created');
+  t.equal(await lineCount(), linesBefore + 4);
+
+  const open = await run('list_unreconciled_bank_lines', { statement: imported.statement });
+  t.equal(open.count, 4);
+  const [lineA, charges, deposit, lineB] = open.lines as { name: string; amount: string; description: string; status: string }[];
+  t.deepEqual(open.lines.map((l: { amount: string }) => l.amount), ['118.00', '-12.50', '250.00', '59.00'], 'signed, oldest first');
+  t.equal(lineA.description, 'Agent Customer, invoice', 'quoted field kept whole');
+
+  const sugg = await run('suggest_matches', { line: lineA.name });
+  t.equal(sugg.candidates[0].name, payA, 'the payment is suggested');
+  t.equal(sugg.candidates[0].referenceMatches, true);
+  t.equal((await run('suggest_matches', { line: deposit.name })).candidates.length, 0, 'nothing matches the deposit');
+  t.equal((await fails('suggest_matches', { line: 'BSL-missing' })).code, 'NOT_FOUND');
+
+  // Reconcile: no posting; idempotent; one line per payment.
+  const rec = (line: string, target: Record<string, unknown>) => ({ idempotencyKey: k('rec'), ...who, line, ...target });
+  t.equal((await fails('reconcile_bank_line', rec(lineA.name, {}))).code, 'VALIDATION_ERROR', 'payment or journalEntry required');
+  const noMatch = await fails('reconcile_bank_line', rec(deposit.name, { payment: payA }));
+  t.deepEqual([noMatch.code, noMatch.details?.field, noMatch.details?.bankCode], ['BUSINESS_RULE_VIOLATION', 'payment', 'BANK_NO_MATCH']);
+  const ledger1 = (await counts()).ledger;
+  const done = await run('reconcile_bank_line', rec(lineA.name, { payment: payA }));
+  t.equal(done.changed, true);
+  t.equal(done.line.status, 'Reconciled');
+  t.deepEqual(done.clearanceDate, { before: '2026-11-03', after: '2026-11-03', changed: false }, 'clearance date already the bank date');
+  t.equal((await counts()).ledger, ledger1, 'reconciling posts nothing');
+  t.equal((await run('reconcile_bank_line', rec(lineA.name, { payment: payA }))).changed, false, 'again: no change');
+  t.equal((await fails('reconcile_bank_line', rec(lineA.name, { payment: payB }))).code, 'CONFLICT', 'line already reconciled to another payment');
+  const stored = (await fyo.db.getAllRaw('BankStatementLine', { fields: ['reconciledBy', 'reconcileReason'], filters: { name: lineA.name } }))[0];
+  t.deepEqual([stored.reconciledBy, stored.reconcileReason], ['test-agent', 'unit test'], 'caller and reason stored on the line');
+
+  const moved = await run('reconcile_bank_line', rec(lineB.name, { payment: payB }));
+  t.deepEqual(moved.clearanceDate, { before: '2026-11-05', after: '2026-11-06', changed: true }, 'the bank date is reported when it changes a posted payment');
+  const usedB = (await run('list_approvals', { schemaName: 'Payment', name: payB })).approvals[0];
+  const afterB = await run('get_approval', { id: usedB.id });
+  // Known behaviour (notes-spike-03.md, for lead): clearanceDate is part of
+  // the approved posting content, so the approval no longer matches the
+  // stored payment. Nothing in the ledger changed.
+  t.deepEqual([afterB.current, afterB.effectiveStatus], [false, 'posted'], 'known: the used approval no longer matches the stored clearanceDate');
+
+  // Unmatched lines → drafts → approval → post → reconcile.
+  const draft = (line: string, extra: Record<string, unknown>) => ({ idempotencyKey: k('fromline'), ...who, line, ...extra });
+  t.equal((await fails('create_draft_from_bank_line', draft(charges.name, { type: 'JournalEntry' }))).details?.field, 'account');
+  t.equal((await fails('create_draft_from_bank_line', draft(charges.name, { type: 'JournalEntry', account: expense, party: 'Agent Customer' }))).details?.field, 'party', 'party is for payments only');
+  t.equal((await fails('create_draft_from_bank_line', draft(lineA.name, { type: 'JournalEntry', account: expense }))).code, 'CONFLICT', 'a reconciled line gets no draft');
+  const ledger2 = (await counts()).ledger;
+  const je = await run('create_draft_from_bank_line', draft(charges.name, { type: 'JournalEntry', account: expense }));
+  t.equal(je.created, true);
+  t.equal(je.line.status, 'Drafted');
+  t.equal(je.draft.status, 'Draft');
+  t.deepEqual(je.draft.accounts.map((r: { account: string; debit: string; credit: string }) => [r.account, r.debit, r.credit]), [[bank, '0.00', '12.50'], [expense, '12.50', '0.00']]);
+  t.equal((await run('create_draft_from_bank_line', draft(charges.name, { type: 'JournalEntry', account: expense }))).created, false, 'the line keeps its draft');
+  t.equal((await fails('create_draft_from_bank_line', draft(charges.name, { type: 'Payment', party: 'Agent Customer' }))).code, 'CONFLICT', 'a different kind of draft is refused');
+  t.equal((await counts()).ledger, ledger2, 'drafts post nothing');
+  t.equal((await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'JournalEntry', name: je.draft.name })).code, 'APPROVAL_REQUIRED', 'a draft from a bank line needs an approval like any draft');
+  await post('JournalEntry', je.draft.name);
+  t.equal((await run('reconcile_bank_line', rec(charges.name, { journalEntry: je.draft.name }))).line.status, 'Reconciled');
+
+  const dep = await run('create_draft_from_bank_line', draft(deposit.name, { type: 'Payment', party: 'Agent Customer', paymentMethod: 'Bank' }));
+  t.equal(dep.draft.invoice, null, 'a payment on account');
+  t.deepEqual([dep.draft.payment.paymentType, dep.draft.payment.amount, dep.draft.payment.cashAccount, dep.draft.payment.date], ['Receive', '250.00', bank, '2026-11-05']);
+  const depPosted = await post('Payment', dep.draft.payment.name);
+  t.equal(depPosted.invoice, null);
+  t.equal(depPosted.payment.ledgerEntries.length, 2);
+  t.equal((await run('reconcile_bank_line', rec(deposit.name, { payment: dep.draft.payment.name }))).clearanceDate.changed, false);
+
+  t.equal((await run('list_unreconciled_bank_lines', { statement: imported.statement })).count, 0, 'every line reconciled');
+  t.equal(await bankBalance(), closing, 'bank ledger balance == statement closing balance');
+  const recon = await getBankReconciliation(fyo, imported.statement);
+  t.equal(recon.difference?.round(2), '0.00', 'core reconciliation: no difference');
+  const tool = await run('get_bank_reconciliation', { statement: imported.statement });
+  t.deepEqual(
+    [tool.ledgerBalance, tool.statementBalance, tool.difference, tool.reconciled, tool.unreconciledLines.length, tool.unclearedDocuments.length],
+    [fyo.pesa(closing).round(2), fyo.pesa(closing).round(2), '0.00', true, 0, 0],
+    'get_bank_reconciliation: ledger == statement, no reconciling items'
+  );
+  t.equal((await fails('get_bank_reconciliation', { statement: 'BST-missing' })).code, 'NOT_FOUND');
 });
 
 test('teardown: approver token for this file', (t) => {
