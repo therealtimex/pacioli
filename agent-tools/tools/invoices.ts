@@ -5,9 +5,11 @@
  * SalesInvoice / PurchaseInvoice model (formulas, validations) but never
  * submit it: a draft posts nothing.
  *
- * submit_document is the only tool that posts anything to the ledger, and
- * only with an approved approval whose content hash matches the document as
- * it is now (see agent-tools/approvals.ts).
+ * submit_document (and submit_batch, which runs the same posting for each
+ * document of an approved batch) is the only tool that posts anything to the
+ * ledger, and only with an approval, single or batch, whose content hash
+ * matches the document as it is now (see agent-tools/approvals.ts and
+ * agent-tools/batches.ts).
  *
  * The models fill several fields from master data (item price, item tax
  * template, auto-payment). Agents must state rate and tax explicitly; the
@@ -20,12 +22,14 @@ import { Money } from 'pesa';
 import {
   POSTABLE_SCHEMAS,
   approvalForPosted,
+  approvalHash,
   describeApproval,
   documentHash,
   getApproval,
   listApprovalRecords,
   markConsumed,
 } from '../approvals';
+import { BATCH_ITEM_ID, batchItemForPosted, consumeApprovalRef, getBatchItem } from '../batches';
 import { approvalRefFor, refusalFor } from '../postingGate';
 import { AgentToolError, FieldIssue, fieldError, validationError } from '../errors';
 import {
@@ -433,8 +437,44 @@ const submitInput = s.object({
   name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
 });
 
+/**
+ * The approval a posting used, as shown in results: a single approval, or
+ * the batch item and its batch (Spike 04).
+ */
+export async function approvalUsed(fyo: Fyo, ref: string) {
+  if (BATCH_ITEM_ID.test(ref)) {
+    const item = await getBatchItem(fyo, ref);
+    return item
+      ? {
+          kind: 'batch',
+          id: ref,
+          batchId: item.batch,
+          schemaName: item.schemaName,
+          name: item.name,
+          contentHash: item.contentHash,
+          posted: item.consumedAt ? { at: item.consumedAt, by: item.consumedBy, idempotencyKey: item.consumedByKey } : null,
+        }
+      : null;
+  }
+  const approval = await getApproval(fyo, ref);
+  return approval ? await describeApproval(fyo, approval) : null;
+}
+
+/** The approval ref a previous call with `key` posted `doc` with (resume). */
+export async function postedWith(fyo: Fyo, doc: Doc, key: string): Promise<string | null> {
+  const single = await approvalForPosted(fyo, doc, 'submit', key);
+  if (single) return single.id;
+  const item = await batchItemForPosted(fyo, {
+    schemaName: doc.schemaName,
+    name: doc.name as string,
+    hash: approvalHash(doc, 'submit'),
+    key,
+  });
+  return item?.id ?? null;
+}
+
 /** Run a posting; a refusal by the posting gate surfaces as the gate's own error. */
-async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
+export async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
   try {
     await post();
   } catch (error) {
@@ -443,8 +483,7 @@ async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
 }
 
 async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingBefore: Money | null) {
-  const approval = await getApproval(fyo, approvalId);
-  const approvalOut = approval ? await describeApproval(fyo, approval) : null;
+  const approvalOut = await approvalUsed(fyo, approvalId);
   if (doc.schemaName === PAYMENT) {
     return { ...(await paymentSubmitResult(fyo, doc, outstandingBefore)), approval: approvalOut };
   }
@@ -475,10 +514,10 @@ export const submitDocument: WriteTool = {
     }
 
     if (doc.submitted) {
-      const used = resumed ? await approvalForPosted(fyo, doc, 'submit', call.key) : null;
+      const used = resumed ? await postedWith(fyo, doc, call.key) : null;
       if (resumed && used) {
-        await markConsumed(fyo, used.id, { agentId: input.agentId, key: call.key });
-        return { result: await submitResult(fyo, doc, used.id, null), reference: call.reference };
+        await consumeApprovalRef(fyo, used, { agentId: input.agentId, key: call.key });
+        return { result: await submitResult(fyo, doc, used, null), reference: call.reference };
       }
 
       throw conflict(
@@ -508,7 +547,7 @@ export const submitDocument: WriteTool = {
         { field: 'name' }
       );
     }
-    await markConsumed(fyo, approvalId, { agentId: input.agentId, key: call.key });
+    await consumeApprovalRef(fyo, approvalId, { agentId: input.agentId, key: call.key });
     const submitted = await loadDoc(fyo, input.schemaName, input.name, 'name');
 
     return {

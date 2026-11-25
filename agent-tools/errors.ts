@@ -16,6 +16,7 @@ import {
   ValidationError,
   ValueError,
 } from 'fyo/utils/errors';
+import { ForeignCurrencyError } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 
@@ -224,6 +225,10 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return bankToolError(err);
   }
 
+  if (err instanceof ForeignCurrencyError) {
+    return foreignCurrencyToolError(err, message, core);
+  }
+
   if (err instanceof NotFoundError) {
     return new AgentToolError('NOT_FOUND', message, core);
   }
@@ -246,6 +251,36 @@ export function toAgentToolError(err: unknown): AgentToolError {
   }
 
   return new AgentToolError('EXECUTION_ERROR', message, core);
+}
+
+/**
+ * Core's foreign-currency refusals (models/baseModels/JournalEntry/
+ * foreignCurrency.ts). Input the caller can fix is VALIDATION_ERROR; a rule
+ * of the books is BUSINESS_RULE_VIOLATION. The core code stays in
+ * details.fxCode.
+ */
+export const FX_CODES: Record<string, AgentToolErrorCode> = {
+  FOREIGN_AMOUNT_REQUIRED: 'VALIDATION_ERROR',
+  EXCHANGE_RATE_REQUIRED: 'VALIDATION_ERROR',
+  FOREIGN_AMOUNT_ON_COMPANY_ACCOUNT: 'VALIDATION_ERROR',
+  FOREIGN_AMOUNT_ON_ADJUSTMENT: 'VALIDATION_ERROR',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  ACCOUNT_NOT_FOUND: 'VALIDATION_ERROR',
+  FOREIGN_ACCOUNT_NEEDS_JOURNAL: 'BUSINESS_RULE_VIOLATION',
+  EXCHANGE_ACCOUNT_MISSING: 'BUSINESS_RULE_VIOLATION',
+  FOREIGN_LINE_BACKDATED: 'BUSINESS_RULE_VIOLATION',
+};
+
+function foreignCurrencyToolError(
+  err: ForeignCurrencyError,
+  message: string,
+  core: Record<string, unknown>
+): AgentToolError {
+  return new AgentToolError(
+    FX_CODES[err.code] ?? 'BUSINESS_RULE_VIOLATION',
+    message,
+    { ...core, fxCode: err.code }
+  );
 }
 
 function cleanMessage(message: string) {

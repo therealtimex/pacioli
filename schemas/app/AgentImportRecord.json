@@ -1,0 +1,58 @@
+{
+  "name": "AgentImportRecord",
+  "label": "Agent Import Record",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Record Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "source",
+      "label": "Source Layout",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "sourceKey",
+      "label": "Source Key",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "importedBy",
+      "label": "Imported By (agent)",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "importKey",
+      "label": "Import Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["source", "referenceType", "referenceName"],
+  "keywordFields": ["name", "source", "referenceName"]
+}

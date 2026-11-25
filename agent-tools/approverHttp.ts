@@ -6,6 +6,12 @@
  *   POST /api/approvals/:id/decide      { decision: approve|reject, approverId,
  *                                         approverKind: human|delegate, reason }
  *
+ * Batches (Spike 04) use the same routes with a batch id (APB-…):
+ *   GET  /api/approvals?kind=batch      list batches (filters: status, limit)
+ *   GET  /api/approvals/APB-0001        summary, batch hash, decision
+ *                                       (?items=1 lists the documents, ?snapshots=1 their content)
+ *   POST /api/approvals/APB-0001/decide approve or reject the whole batch
+ *
  * Every request needs `Authorization: Bearer <PACIOLI_APPROVER_TOKEN>`.
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
@@ -30,6 +36,7 @@ import {
   toAgentToolError,
   validationError,
 } from './errors';
+import { BATCH_ID, BatchStatus, decideBatch, describeBatch, getBatch, listBatches } from './batches';
 import { bearerOf } from './http';
 import { serialized } from './invoke';
 import { InferShape, s } from './spec';
@@ -102,6 +109,28 @@ export async function handleApprovalsRequest(
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
     }
 
+    if (request.id && BATCH_ID.test(request.id)) {
+      return await handleBatch(fyo, request, token);
+    }
+
+    if (request.method === 'GET' && !request.id && request.query?.kind === 'batch') {
+      const status = request.query.status;
+      if (status && !['pending', 'approved', 'rejected'].includes(status)) {
+        throw validationError([{ field: 'status', message: 'must be one of pending, approved, rejected' }]);
+      }
+      const batches = await serialized(async () => {
+        const out = [];
+        for (const b of await listBatches(fyo, {
+          status: status as BatchStatus | undefined,
+          limit: Number(request.query?.limit) || 100,
+        })) {
+          out.push(await describeBatch(fyo, b));
+        }
+        return out;
+      });
+      return { status: 200, payload: { success: true, count: batches.length, batches } };
+    }
+
     if (request.action === 'decide') {
       if (request.method !== 'POST') {
         throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval');
@@ -161,4 +190,44 @@ export async function handleApprovalsRequest(
       payload: { success: false, error: e.message, code: e.code, details: e.details ?? null },
     };
   }
+}
+
+async function handleBatch(
+  fyo: Fyo,
+  request: ApprovalsRequest,
+  token: string
+): Promise<{ status: number; payload: unknown }> {
+  const id = request.id!;
+  if (request.action === 'decide') {
+    if (request.method !== 'POST') {
+      throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');
+    }
+    const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
+    const out = await serialized(() => decideBatch(fyo, id, input, token));
+    return {
+      status: 200,
+      payload: { success: true, replayed: out.replayed, batch: await serialized(() => describeBatch(fyo, out.batch)) },
+    };
+  }
+
+  if (request.method !== 'GET') {
+    throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to read an approval batch');
+  }
+  const batch = await serialized(() => getBatch(fyo, id));
+  if (!batch) throw new AgentToolError('NOT_FOUND', `Approval batch "${id}" does not exist`, { field: 'id' });
+  const flag = (v: string | undefined) => v === '1' || v === 'true';
+  const snapshots = flag(request.query?.snapshots);
+  return {
+    status: 200,
+    payload: {
+      success: true,
+      batch: await serialized(() =>
+        describeBatch(fyo, batch, {
+          items: snapshots || flag(request.query?.items),
+          snapshots,
+          checkCurrent: batch.status === 'pending',
+        })
+      ),
+    },
+  };
 }

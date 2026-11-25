@@ -64,6 +64,56 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 - **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
 - **Not a posting: bank import and reconciliation** (Spike 03 WP2.4). `import_bank_statement` and `reconcile_bank_line` write bank statement records and no ledger rows, so they need no approval. They are agent writes with `agentId` and `reason` (reconcile stores them on the line). `create_draft_from_bank_line` makes a draft, which posts only through the gate like any other. **Reconciliation does not touch approved content** (lead decision 1): reconciling and unreconciling write only the bank line (and, for an undo, an `AuditRecord`), never the Payment or JournalEntry, so a reconciled payment still equals its approval snapshot, `clearanceDate` included. The core refuses to cancel a document a reconciled line clears (`BANK_DOCUMENT_RECONCILED`); unreconcile the line first.
 
+## Batch approval (Spike 04)
+
+Importing a year of journal entries one approval at a time would mean thousands of decisions. A batch lets one decision cover many drafts without weakening what each posting needs.
+
+```
+request_batch_approval { documents: [{schemaName, name}, …] }
+        ──► AgentApprovalBatch APB-n: pending, itemCount, batchHash
+            AgentApprovalBatchItem APB-n-00001…: per draft, its contentHash
+            (as submit() would write it) and snapshot, in the requested order
+                                     ◄── GET /api/approvals/APB-n          summary + batch hash
+                                         (yarn approvals show APB-n [--items])
+                                     ◄── POST /api/approvals/APB-n/decide  approve | reject the whole batch
+            approved|rejected, HMAC signature over id, batchHash, itemCount
+            and the decision fields
+submit_batch { batchId } ──► for each unposted item, in order: doc.submit();
+            the gate allows it through that item, then marks the item consumed
+```
+
+- **What the approver sees.**
+  - Document counts by type, the date range, and debit and credit per account with totals.
+  - It is computed from the item snapshots alone (`summarizeBatch`), so anyone holding the snapshots gets the same figures.
+  - Journal entries are exact. Invoices and payments are exact unless they carry discounts, write-offs, payment taxes or a foreign currency; those documents are listed under `partial`, with what is not itemised.
+  - Before a decision, the approver surface also checks that every draft still has the requested content (`notCurrent`).
+  - `--items` lists every document and its hash, so the approver can open any one of them.
+- **The batch hash** is sha256 over the ordered list of `{ schemaName, name, contentHash }`. Each item's snapshot must hash to its `contentHash`.
+- **Deciding.**
+  - Only the approver surface decides, with the approver token, exactly as for single approvals. The agent token is refused (403), and the agent tools have no decide tool.
+  - Approving is refused when the stored items do not make up the batch (missing items, a changed hash, a bad snapshot: `APPROVAL_INVALID`).
+  - It is also refused when any draft changed since the request (`APPROVAL_STALE`, listing them).
+  - Decisions are final, as for single approvals.
+- **What the gate allows.** For a submit with no approved, current single approval, the gate looks up the document's batch items. It allows the posting only through an item that:
+  - has the content hash being written;
+  - has not been consumed;
+  - belongs to an `approved` batch whose signature verifies;
+  - belongs to a batch whose items still hash to its batch hash, with item snapshots that verify.
+
+  The decision's reference is the item id (`APB-0001-00001`). `submit_batch` and `submit_document` mark that item consumed after the core has posted.
+- **Refusals name the batch:**
+  - `APPROVAL_PENDING`: the batch is not decided yet.
+  - `APPROVAL_STALE`: the draft changed after it was put in the batch.
+  - `APPROVAL_INVALID`: an "approved" batch without a valid signature, or with an item added or changed after the decision.
+- **`submit_batch`:**
+  - Posts in the requested order.
+  - Skips documents already posted from the batch, so calling it again continues.
+  - Stops at the first refusal (`stoppedAt`); everything before it stays posted.
+  - `limit` posts a large batch in parts.
+  - A draft edited after approval is refused on its own; the rest of the batch is unaffected.
+- **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
+- **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
+
 ## Credentials
 
 | Surface | Path | Credential |
@@ -113,6 +163,8 @@ yarn approvals list                         # pending approvals
 yarn approvals show APR-0007                # what exactly would be posted
 yarn approvals approve APR-0007 --reason "matches PO 4411"
 yarn approvals reject  APR-0008 --reason "duplicate bill"
+yarn approvals show APB-0002 [--items]      # a batch: summary per account, date range, batch hash
+yarn approvals approve APB-0002 --reason "2025 opening balances, checked against the trial balance"
 ```
 
 The approver id defaults to `PACIOLI_APPROVER_ID`, then the OS user name, and `--kind` defaults to `human`. Use `--kind delegate --approver <delegate-id>` when a Delegate decides. Wiring approvals to RealTimeX approval cards was dropped from Spike 03 by the Human (no supported host path yet; see `team/agent-dev/notes-spike-03.md`). The approver surface is the approver token and this CLI.

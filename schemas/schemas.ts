@@ -86,6 +86,9 @@ import { Schema, SchemaStub } from './types';
 import ItemEnquiry from './app/ItemEnquiry.json';
 import AgentToolCall from './app/AgentToolCall.json';
 import AgentApproval from './app/AgentApproval.json';
+import AgentApprovalBatch from './app/AgentApprovalBatch.json';
+import AgentApprovalBatchItem from './app/AgentApprovalBatchItem.json';
+import AgentImportRecord from './app/AgentImportRecord.json';
 import AuditRecord from './app/AuditRecord.json';
 import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
@@ -204,6 +207,9 @@ export const appSchemas: Schema[] | SchemaStub[] = [
 
   AgentToolCall as Schema,
   AgentApproval as Schema,
+  AgentApprovalBatch as Schema,
+  AgentApprovalBatchItem as Schema,
+  AgentImportRecord as Schema,
 
   AuditRecord as Schema,
 

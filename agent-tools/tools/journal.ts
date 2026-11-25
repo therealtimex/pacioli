@@ -1,0 +1,414 @@
+/**
+ * create_draft_journal_entry (Spike 04 / WP2.7): a DRAFT journal entry from
+ * explicit lines, for the bookings JOURNAL_RECIPES.md describes (payroll,
+ * insurance, PIT, prepaid allocation, depreciation, owner funding). Accounts
+ * are given by TT133 code (`3341`, `1121-01`) or by account name. Amounts
+ * must already be in the company currency's minor unit: nothing is rounded
+ * here. Posts nothing: request_approval (or request_batch_approval), then
+ * submit_document.
+ */
+import {
+  Units,
+  ZERO,
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+} from '../decimal';
+import { FieldIssue, validationError } from '../errors';
+import {
+  JOURNAL_ENTRY,
+  loadDoc,
+  loadRaw,
+  serializeJournalEntry,
+} from '../helpers';
+import {
+  loadAccountIndex,
+  loadForeignAccounts,
+  resolveAccountRef,
+} from '../imports/accounts';
+import { InferShape, s, writeFields } from '../spec';
+import { WriteTool } from '../types';
+import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/foreignCurrency';
+import { getCurrencyMinorUnit } from 'utils/currency';
+import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
+
+const ENTRY_TYPES = [
+  'Journal Entry',
+  'Bank Entry',
+  'Cash Entry',
+  'Depreciation Entry',
+  'Opening Entry',
+] as const;
+
+const input = s.object({
+  ...writeFields,
+  date: s.date('Posting date, YYYY-MM-DD.'),
+  entryType: s.optional(s.enum(ENTRY_TYPES, 'Default "Journal Entry".')),
+  referenceNumber: s.optional(
+    s.string({
+      max: 140,
+      description: 'Voucher or document number, e.g. "BL-2026-07".',
+    })
+  ),
+  referenceDate: s.optional(s.date('Date of the source document.')),
+  userRemark: s.optional(
+    s.string({
+      max: 2000,
+      description: 'What the entry is, e.g. "Lương tháng 7/2026".',
+    })
+  ),
+  lines: s.array(
+    s.object({
+      account: s.string({
+        max: 200,
+        description:
+          'TT133 code (e.g. "3341", "1121-01") or the account name. Must be a leaf account.',
+      }),
+      debit: s.optional(
+        s.money({
+          description: 'Debit amount; give debit or credit, not both.',
+        })
+      ),
+      credit: s.optional(
+        s.money({
+          description: 'Credit amount; give debit or credit, not both.',
+        })
+      ),
+      foreignDebit: s.optional(
+        s.money({
+          description:
+            "Foreign-currency account only: the debit in the account's currency (e.g. USD). Give it with exchangeRate (the company amount is then foreign × rate, rounded) or with the debit in the company currency.",
+        })
+      ),
+      foreignCredit: s.optional(
+        s.money({
+          description:
+            "Foreign-currency account only: the credit in the account's currency; as foreignDebit.",
+        })
+      ),
+      exchangeRate: s.optional(
+        s.money({
+          description:
+            'Foreign-currency account only: the transaction rate, company currency per unit, as printed on the bank advice or voucher (e.g. "25432"). Pacioli never picks a rate.',
+        })
+      ),
+      fxAdjustment: s.optional(
+        s.boolean(
+          'Foreign-currency account only: a company-currency-only line (no foreign amount), e.g. a correction; it changes the book value, not the foreign balance.'
+        )
+      ),
+    }),
+    { min: 2, max: 200, description: 'The lines. Debits must equal credits.' }
+  ),
+});
+
+type Input = InferShape<typeof input.shape>;
+
+const num = (v?: string) => (v ? parseUnits(v) ?? ZERO : ZERO);
+
+/**
+ * The company-currency amount of one line (debit positive) and its foreign
+ * part, or null after recording the line's problems in `issues`.
+ * - Company-currency account: debit or credit, nothing foreign.
+ * - Foreign-currency account: foreignDebit or foreignCredit with exchangeRate
+ *   (the amount is foreign × rate, rounded half away from zero, as the core
+ *   posts it) and/or the company amount on the same side; or fxAdjustment
+ *   with a company amount only.
+ */
+function lineAmounts(
+  line: {
+    debit?: string;
+    credit?: string;
+    foreignDebit?: string;
+    foreignCredit?: string;
+    exchangeRate?: string;
+    fxAdjustment?: boolean;
+  },
+  currency: string | null,
+  decimals: number,
+  path: string,
+  issues: FieldIssue[]
+): Omit<DraftLine, 'account'> | null {
+  const d = num(line.debit);
+  const c = num(line.credit);
+  const fd = num(line.foreignDebit);
+  const fc = num(line.foreignCredit);
+  const rate = num(line.exchangeRate);
+  const hasForeign = fd !== ZERO || fc !== ZERO || rate !== ZERO;
+  const before = issues.length;
+  const add = (field: string, message: string) =>
+    issues.push({ field: `${path}${field}`, message });
+
+  if (d !== ZERO && c !== ZERO) add('', 'give a debit or a credit, not both');
+
+  if (!currency || line.fxAdjustment) {
+    if (!currency && (hasForeign || line.fxAdjustment))
+      add(
+        '',
+        'the account is in the company currency: no foreign amount, exchangeRate or fxAdjustment'
+      );
+    if (currency && hasForeign)
+      add('', 'an fxAdjustment line has no foreign amount or exchangeRate');
+    if (d === ZERO && c === ZERO)
+      add('', 'give a non-zero debit or credit, not both');
+    const amount = d - c;
+    if (roundHalfAwayFromZero(amount, decimals) !== amount)
+      add(
+        d ? '.debit' : '.credit',
+        `has more than the company currency's ${decimals} decimals; round it first`
+      );
+    if (issues.length > before) return null;
+    return { amount, ...(line.fxAdjustment ? { fxAdjustment: true } : {}) };
+  }
+
+  // A foreign-currency account.
+  if ((fd === ZERO) === (fc === ZERO)) {
+    add(
+      '',
+      `the account is in ${currency}: give foreignDebit or foreignCredit (one of them), or fxAdjustment for a company-currency-only line`
+    );
+    return null;
+  }
+  const side = fd !== ZERO ? 'debit' : 'credit';
+  const foreign = fd !== ZERO ? fd : fc;
+  const minor = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  if (roundHalfAwayFromZero(foreign, minor) !== foreign)
+    add(
+      `.foreign${side === 'debit' ? 'Debit' : 'Credit'}`,
+      `more than ${currency}'s ${minor} decimals`
+    );
+  if ((side === 'debit' && c !== ZERO) || (side === 'credit' && d !== ZERO))
+    add(
+      '',
+      `the ${currency} amount and the company amount must be on the same side`
+    );
+  const given = side === 'debit' ? d : c;
+  let amount = given;
+  if (rate !== ZERO) {
+    const atRate = roundHalfAwayFromZero(
+      (foreign * rate) / parseUnits('1')!,
+      decimals
+    );
+    if (given !== ZERO && given !== atRate)
+      add(
+        `.${side}`,
+        `is ${formatUnits(given, 0)}, but ${formatUnits(
+          foreign,
+          0
+        )} ${currency} × ${formatUnits(rate, 0)} = ${formatUnits(
+          atRate,
+          0
+        )}; give one or make them agree`
+      );
+    amount = atRate;
+  } else if (given === ZERO) {
+    add(
+      '.exchangeRate',
+      `give the rate printed on the voucher, or the company amount with the ${currency} amount; Pacioli never picks a rate`
+    );
+  } else if (roundHalfAwayFromZero(given, decimals) !== given) {
+    add(
+      `.${side}`,
+      `has more than the company currency's ${decimals} decimals; round it first`
+    );
+  }
+  if (issues.length > before) return null;
+  return {
+    amount: side === 'debit' ? amount : -amount,
+    foreign,
+    foreignSide: side,
+    ...(rate !== ZERO ? { exchangeRate: formatUnits(rate) } : {}),
+  };
+}
+
+export const createDraftJournalEntryTool: WriteTool = {
+  name: 'create_draft_journal_entry',
+  kind: 'write',
+  description:
+    'Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.',
+  input,
+  async run(ctx, args: Input, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: await serializeJournalEntry(fyo, doc),
+        reference: call.reference,
+      };
+    }
+
+    const decimals = companyDecimals(fyo);
+    const index = await loadAccountIndex(fyo);
+    const foreignAccounts = await loadForeignAccounts(fyo);
+    const issues: FieldIssue[] = [];
+    const lines: DraftLine[] = [];
+    let debit = ZERO;
+    let credit = ZERO;
+    for (const [i, line] of args.lines.entries()) {
+      const path = `lines[${i}]`;
+      const account = await resolveAccountRef(fyo, line.account, index);
+      if (!account.ok) {
+        issues.push({ field: `${path}.account`, message: account.message });
+        continue;
+      }
+      const currency = foreignAccounts.get(account.name) ?? null;
+      const out = lineAmounts(line, currency, decimals, path, issues);
+      if (!out) continue;
+      if (out.amount > ZERO) debit += out.amount;
+      else credit -= out.amount;
+      lines.push({ account: account.name, ...out });
+    }
+    if (!issues.length && debit !== credit) {
+      issues.push({
+        field: 'lines',
+        message: `debits ${formatUnits(debit)} and credits ${formatUnits(
+          credit
+        )} differ by ${formatUnits(debit - credit)}`,
+      });
+    }
+    if (issues.length) throw validationError(issues);
+
+    const name = await createDraftJournalEntry(fyo, {
+      date: args.date,
+      entryType: args.entryType,
+      referenceNumber: args.referenceNumber ?? null,
+      referenceDate: args.referenceDate ?? null,
+      userRemark: args.userRemark ?? null,
+      lines,
+    });
+    await call.attach(JOURNAL_ENTRY, name);
+    const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+    return {
+      result: await serializeJournalEntry(fyo, doc),
+      reference: { schemaName: JOURNAL_ENTRY, name },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* create_draft_revaluation                                            */
+/* ------------------------------------------------------------------ */
+
+const revaluationInput = s.object({
+  ...writeFields,
+  date: s.date('Revaluation date, YYYY-MM-DD (usually the year end).'),
+  rates: s.array(
+    s.object({
+      currency: s.string({
+        min: 3,
+        max: 3,
+        description: 'Currency code, e.g. USD.',
+      }),
+      rate: s.money({
+        positive: true,
+        description:
+          "Closing rate, company currency per unit, as given by the caller (e.g. the bank's buying rate at the year end). Pacioli never picks a rate.",
+      }),
+    }),
+    {
+      min: 1,
+      max: 20,
+      description:
+        'One closing rate per currency. A foreign-currency account with a balance in a currency with no rate refuses the whole revaluation.',
+    }
+  ),
+  accounts: s.optional(
+    s.array(
+      s.string({
+        max: 200,
+        description: 'Account code (e.g. "1122-01") or name.',
+      }),
+      {
+        max: 100,
+        description: 'Only these foreign-currency accounts (default: all).',
+      }
+    )
+  ),
+});
+
+type RevaluationArgs = InferShape<typeof revaluationInput.shape>;
+
+export const createDraftRevaluationTool: WriteTool = {
+  name: 'create_draft_revaluation',
+  kind: 'write',
+  description:
+    "Create the DRAFT year-end revaluation of foreign-currency accounts (core's revalueForeignCurrencyAccounts): for each account with a balance, round(foreign balance × closing rate) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). Posts nothing: request_approval, then submit_document. See JOURNAL_RECIPES.md.",
+  input: revaluationInput,
+  async run(ctx, args: RevaluationArgs, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: {
+          journalEntry: await serializeJournalEntry(fyo, doc),
+          drafts: doc.submitted
+            ? []
+            : [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
+        },
+        reference: call.reference,
+      };
+    }
+
+    const rates: Record<string, string> = {};
+    const issues: FieldIssue[] = [];
+    for (const [i, r] of args.rates.entries()) {
+      const currency = r.currency.trim().toUpperCase();
+      if (currency in rates)
+        issues.push({
+          field: `rates[${i}].currency`,
+          message: `${currency} is given twice`,
+        });
+      rates[currency] = r.rate;
+    }
+    if (issues.length) throw validationError(issues);
+
+    const out = await revalueForeignCurrencyAccounts(fyo, {
+      date: args.date,
+      rates,
+      ...(args.accounts?.length ? { accounts: args.accounts } : {}),
+    });
+    if (!out.journalEntry) {
+      return {
+        result: {
+          journalEntry: null,
+          lines: out.lines,
+          net: out.net,
+          drafts: [],
+        },
+        reference: null,
+      };
+    }
+    await call.attach(JOURNAL_ENTRY, out.journalEntry);
+    const doc = await loadDoc(
+      fyo,
+      JOURNAL_ENTRY,
+      out.journalEntry,
+      'idempotencyKey'
+    );
+    return {
+      result: {
+        journalEntry: await serializeJournalEntry(fyo, doc),
+        lines: out.lines,
+        net: out.net,
+        drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },
+    };
+  },
+};

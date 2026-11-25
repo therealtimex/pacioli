@@ -1,0 +1,132 @@
+{
+  "name": "AgentApprovalBatch",
+  "label": "Agent Approval Batch",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Batch Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "action",
+      "label": "Action",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "default": "submit",
+      "options": [
+        {
+          "value": "submit",
+          "label": "Submit (post)"
+        }
+      ]
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        {
+          "value": "pending",
+          "label": "Pending"
+        },
+        {
+          "value": "approved",
+          "label": "Approved"
+        },
+        {
+          "value": "rejected",
+          "label": "Rejected"
+        }
+      ]
+    },
+    {
+      "fieldname": "batchHash",
+      "label": "Batch Hash",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "itemCount",
+      "label": "Documents",
+      "fieldtype": "Int",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "requestedBy",
+      "label": "Requested By (agent)",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "requestReason",
+      "label": "Request Reason",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "requestKey",
+      "label": "Request Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Approver",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        {
+          "value": "human",
+          "label": "Human"
+        },
+        {
+          "value": "delegate",
+          "label": "Delegate"
+        }
+      ]
+    },
+    {
+      "fieldname": "decisionReason",
+      "label": "Decision Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "decidedAt",
+      "label": "Decided At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "signature",
+      "label": "Decision Signature",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "keyId",
+      "label": "Approver Key Id",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["status", "itemCount", "requestedBy", "approverId"],
+  "keywordFields": ["name", "status", "requestedBy", "approverId"]
+}

@@ -13,8 +13,12 @@
  *   token and a snapshot that hashes to its contentHash,
  * - for exactly the content being written (for `cancel`, the content is
  *   `{ action: 'cancel', document: <posting content> }`).
- * The decision's `ref` is the approval id; the tools mark it consumed after
- * the core has posted (`approvalRefFor`).
+ * For a submit, an unconsumed item of an approved batch (agent-tools/
+ * batches.ts) allows it too, when the batch's signature verifies, its items
+ * still hash to its batch hash and the item's content hash is the one being
+ * written.
+ * The decision's `ref` is the approval id (or the batch item id); the tools
+ * mark it consumed after the core has posted (`approvalRefFor`).
  *
  * Refused, whatever approvals exist:
  * - Derived postings (`derivedFrom` set: an invoice's automatic payment or
@@ -47,6 +51,7 @@ import {
   livePaymentsError,
   livePaymentsOf,
 } from './approvals';
+import { findBatchItemFor } from './batches';
 import { AgentToolError } from './errors';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
@@ -63,7 +68,11 @@ function deny(request: PostingRequest, error: AgentToolError): PostingDecision {
   return { allow: false, code: error.code, message: error.message };
 }
 
-function refused(request: PostingRequest, message: string, details: Record<string, unknown> = {}) {
+function refused(
+  request: PostingRequest,
+  message: string,
+  details: Record<string, unknown> = {}
+) {
   return deny(
     request,
     new AgentToolError('POSTING_REFUSED', message, {
@@ -87,62 +96,152 @@ export const approvalsPostingGate: PostingGate = {
       const parent = request.derivedFrom;
       return refused(
         request,
-        `${label} would be ${action === 'submit' ? 'posted' : 'cancelled'} automatically as part of ${parent.schemaName} ${parent.name}. Derived postings are not accepted: each document is posted and cancelled on its own approval. Nothing was posted.`,
-        { derivedFrom: { schemaName: parent.schemaName, name: parent.name, action: parent.action } }
+        `${label} would be ${
+          action === 'submit' ? 'posted' : 'cancelled'
+        } automatically as part of ${parent.schemaName} ${
+          parent.name
+        }. Derived postings are not accepted: each document is posted and cancelled on its own approval. Nothing was posted.`,
+        {
+          derivedFrom: {
+            schemaName: parent.schemaName,
+            name: parent.name,
+            action: parent.action,
+          },
+        }
       );
     }
 
     if (!(POSTABLE_SCHEMAS as readonly string[]).includes(request.schemaName)) {
       return refused(
         request,
-        `${label}: approvals cover ${POSTABLE_SCHEMAS.join(', ')} only, so a ${request.schemaName} cannot be ${action === 'submit' ? 'posted' : 'cancelled'} on this server. Nothing was posted.`
+        `${label}: approvals cover ${POSTABLE_SCHEMAS.join(', ')} only, so a ${
+          request.schemaName
+        } cannot be ${
+          action === 'submit' ? 'posted' : 'cancelled'
+        } on this server. Nothing was posted.`
       );
     }
 
     if (action === 'submit') {
-      const content = request.content as { makeAutoPayment?: unknown; makeAutoStockTransfer?: unknown };
+      const content = request.content as {
+        makeAutoPayment?: unknown;
+        makeAutoStockTransfer?: unknown;
+      };
       const auto = ['makeAutoPayment', 'makeAutoStockTransfer'].filter(
         (f) => content[f as keyof typeof content]
       );
       if (auto.length) {
         return refused(
           request,
-          `${label} has ${auto.join(' and ')} on, which would post another document automatically without its own approval. Turn it off (draft payments with create_draft_payment). Nothing was posted.`,
+          `${label} has ${auto.join(
+            ' and '
+          )} on, which would post another document automatically without its own approval. Turn it off (draft payments with create_draft_payment). Nothing was posted.`,
           { fields: auto }
         );
       }
     } else {
       const payments = await livePaymentsOf(fyo, request.doc);
       if (payments.length) {
-        return deny(request, livePaymentsError(request.schemaName, request.name, payments));
+        return deny(
+          request,
+          livePaymentsError(request.schemaName, request.name, payments)
+        );
       }
     }
 
+    const currentHash =
+      action === 'submit'
+        ? request.contentHash
+        : contentHashOf(approvalContentOf(request.content, action));
     try {
       const approval = await findCurrentApproval(fyo, {
         schemaName: request.schemaName,
         name: request.name,
         action,
-        currentHash:
-          action === 'submit'
-            ? request.contentHash
-            : contentHashOf(approvalContentOf(request.content, action)),
+        currentHash,
       });
       return { allow: true, ref: approval.id };
     } catch (error) {
-      if (error instanceof AgentToolError) return deny(request, error);
-      throw error;
+      if (!(error instanceof AgentToolError)) throw error;
+      if (action !== 'submit') return deny(request, error);
+
+      // No single approval allows it: an approved batch may (Spike 04).
+      const batch = await findBatchItemFor(fyo, {
+        schemaName: request.schemaName,
+        name: request.name,
+        currentHash,
+      });
+      if (batch.item) return { allow: true, ref: batch.item.id };
+      return deny(request, batchRefusal(error, batch, currentHash));
     }
   },
 };
 
 /**
- * The approval id this gate allowed `doc`'s last posting with, or null (no
- * posting, or another gate allowed it).
+ * The refusal when neither a single approval nor a batch allows a submit:
+ * the single-approval error, unless a batch explains it better (pending,
+ * or approved but not verifying).
  */
-export function approvalRefFor(doc: Doc, action: ApprovalAction): string | null {
+function batchRefusal(
+  error: AgentToolError,
+  batch: { pending: string[]; invalid: string[]; stale: string[] },
+  currentHash: string
+): AgentToolError {
+  const details = error.details ?? {};
+  const label = `${String(details.schemaName)} ${String(details.documentName)}`;
+  if (error.code !== 'APPROVAL_REQUIRED') return error;
+  if (batch.pending.length) {
+    return new AgentToolError(
+      'APPROVAL_PENDING',
+      `${label} is in approval batch ${batch.pending.join(
+        ', '
+      )}, which is still pending; wait for the approver's decision. Nothing was posted.`,
+      { ...details, batchIds: batch.pending }
+    );
+  }
+  if (batch.invalid.length) {
+    return new AgentToolError(
+      'APPROVAL_INVALID',
+      `${label} is in approval batch ${batch.invalid.join(
+        ', '
+      )}, marked approved, but its decision signature or its documents do not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new batch.`,
+      { ...details, batchIds: batch.invalid, currentContentHash: currentHash }
+    );
+  }
+  if (batch.stale.length) {
+    return new AgentToolError(
+      'APPROVAL_STALE',
+      `${label} changed after it was put in approval batch ${batch.stale.join(
+        ', '
+      )}: the batch covers other content than the document as it would post now (${currentHash.slice(
+        0,
+        12
+      )}…). Request approval again for the current content. Nothing was posted.`,
+      { ...details, batchIds: batch.stale, currentContentHash: currentHash }
+    );
+  }
+  return new AgentToolError(
+    'APPROVAL_REQUIRED',
+    `${error.message.replace(
+      / Nothing was posted\.$/,
+      ''
+    )} (or include it in request_batch_approval). Nothing was posted.`,
+    details
+  );
+}
+
+/**
+ * The approval id this gate allowed `doc`'s last posting with, or null (no
+ * posting, or another gate allowed it). For a batch it is the batch item id
+ * (`APB-0001-00001`).
+ */
+export function approvalRefFor(
+  doc: Doc,
+  action: ApprovalAction
+): string | null {
   const auth = getPostingAuthorisation(doc);
-  if (!auth || auth.gateId !== APPROVALS_GATE_ID || auth.action !== action) return null;
+  if (!auth || auth.gateId !== APPROVALS_GATE_ID || auth.action !== action)
+    return null;
   return auth.ref;
 }
 
@@ -152,7 +251,10 @@ export function approvalRefFor(doc: Doc, action: ApprovalAction): string | null 
  * otherwise the core's refusal mapped by toAgentToolError.
  */
 export function refusalFor(doc: Doc, error: unknown): unknown {
-  if (error instanceof PostingRefusedError && error.gateId === APPROVALS_GATE_ID) {
+  if (
+    error instanceof PostingRefusedError &&
+    error.gateId === APPROVALS_GATE_ID
+  ) {
     const own = refusals.get(doc);
     refusals.delete(doc);
     if (own && own.code === error.code) return own;
