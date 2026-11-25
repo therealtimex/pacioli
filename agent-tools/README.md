@@ -110,7 +110,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
 | `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial |
 | `request_approval` | write | Pending approval bound to the draft's content hash; returns the open one if it already exists |
-| `get_approval` / `list_approvals` | read | Approval status, `effectiveStatus` (adds `stale`, `posted`), decision, snapshot |
+| `get_approval` / `list_approvals` | read | Approval status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot |
 | `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice` or `Payment`; needs an approved, current approval; result includes ledger entries and the approval |
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
