@@ -22,8 +22,8 @@ Early development; not ready for real books. There are no releases yet. What wor
 
 - The Frappe Books accounting core runs headless, as a local Node server with no Electron.
 - Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, payments, outstanding lists and the trial balance.
-- Nothing posts to the ledger without an approval that the agent cannot grant itself.
-- Amounts are rounded to the currency's minor unit (ISO 4217).
+- Nothing an agent submits through the tool API posts to the ledger without an approval that the agent cannot grant itself. The legacy desktop UI and direct `doc.submit()` calls bypass this gate (see risk 4 in `docs/spike-02-report.md`).
+- Sales and purchase invoices in the company currency are rounded to the currency's minor unit (ISO 4217).
 - Pacioli runs as a RealTimeX Local App.
 
 Known defect: credit notes (return invoices) inherited from Frappe Books post with the wrong sign. The agent tools cannot create them yet. See `docs/spike-02-report.md`.

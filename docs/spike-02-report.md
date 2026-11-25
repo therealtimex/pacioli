@@ -21,7 +21,7 @@ An agent keeps both sides of the books through the tool API. Nothing reaches the
 - **Rounding (the Human's decision).**
   - Line amounts, tax rows and discounts are rounded half away from zero to the **ISO 4217** minor unit: JPY 0 dp, USD 2 dp, KWD 3 dp.
   - The minor unit comes from a checked-in table, `fixtures/iso4217MinorUnits.json`, taken from SIX List One, 2026-09-17.
-  - Grand total = net − discounts + Σ tax rows, exactly. The ledger balances without a Round Off entry.
+  - Grand total = net − discounts + Σ tax rows, exactly. For invoices, the ledger balances without a Round Off entry; discounted credit notes still post their discount to Round Off (risk 2).
   - Submitted invoices are never recomputed, including when a later payment or return touches them again.
   - Foreign-currency documents and quotes are unchanged.
 - **Reports.** The trial balance and ledger reports now sum with `pesa`. Negative stored amounts are shown **signed** instead of being hidden by `abs()`.
@@ -33,12 +33,13 @@ An agent keeps both sides of the books through the tool API. Nothing reaches the
   - `local-app/build.mjs` builds `~/.pacioli/app/<sha>` with `better-sqlite3` for ABI 127.
   - `local-app/start.js` re-runs itself under `PACIOLI_NODE`, because the host starts source apps with its own npm on Node 24.
   - It is registered on this machine only: app `5a1f6370-…`, port 8080. Nothing was published.
+  - At the time of milestone verification, the registered app runs a build of `fde72196`. That build lacks `60b1089e` (rounded stored `discountAmount`) and `2d5f223a` (submitted invoices are never rewritten). The verifier showed that the launcher works at the milestone SHA. Lead will have the app rebuilt from the milestone SHA after the PASS.
 - **Scenario v2, over HTTP only.**
   - 32 sales invoices posted and 22 customer payments, 8 of them partial.
   - 16 purchase invoices posted and 12 supplier payments, 5 of them partial.
   - 3 rejected drafts, which never post.
   - 2 approvals that went stale and were re-approved.
-  - A re-run replays all 295 writes and 87 decisions and creates nothing.
+  - A re-run replays 295 writes and 87 decisions and creates nothing. Run 1 made 296 writes; which one the re-run does not repeat has not been traced yet.
 
 ## Evidence (reproduced by the verifier)
 
@@ -46,9 +47,9 @@ An agent keeps both sides of the books through the tool API. Nothing reaches the
 |---|---|---|
 | `yarn test`, `spike/core` @ `2d5f223a` | 1406/1406 on Node 24 in UTC, LA, Kolkata and Kiritimati; on Node 22.16 in UTC, LA and Kiritimati | `team/verifier/core-verify-s02-r3.md` |
 | `yarn test`, `spike/agent-api` @ `fde72196` | 1442/1442 on Node 24 and Node 22.16, in all 4 TZs | `team/verifier/agent-verify-s02-r3.md` |
-| All 10 invariants from one command (`run-month.mjs --compare-tz`) | Japan (0 dp) and US: 119/119, re-run 47/47; item 10 identical across TZs. Plus 5 more runs (US, Japan, India) | agent-verify s02 r3 |
+| All 10 invariants from one command (`run-month.mjs --compare-tz`) | Japan (0 dp) and US: 119/119, re-run 47/47; item 10 identical across TZs. Plus 7 more runs on Node 24 (US and Japan, each in LA, UTC and Kiritimati; India in LA), all 119/119 → 47/47. At the milestone SHA `7500bcae`: US, Japan and India again, all `ALL PASSED` | agent-verify s02 r3; milestone-verify s02 |
 | Half a minor unit over HTTP, through approval | JPY 1000.5 → 1001; INR GST 9% of 2.50 = 0.225 → 0.23 (banker's rounding would give 1000 and 0.22) | agent-verify s02 r3 |
-| Stress test: 60 invoices plus credit notes, each in USD, JPY and KWD | Every money field is a whole number of minor units. The grand-total identity holds exactly on all non-return invoices | core-verify s02 r3 |
+| Stress test: about 60 invoices plus credit notes per company | USD, JPY and KWD at `60b1089e` (r2); USD and JPY again at `2d5f223a` (r3, 72 and 73 documents). Every money field is a whole number of minor units. The grand-total identity holds exactly on all non-return invoices | core-verify s02 r2 and r3 |
 | Legacy invoice, submitted before rounding, then paid and returned | Amounts unchanged | core-verify s02 r3 |
 
 The milestone verification of the merged `master` is in `team/verifier/milestone-verify-s02-r1.md`.
@@ -77,8 +78,8 @@ Shared rule 5 still governs everything not listed here.
 2. **Discounted credit notes post their discount to Round Off** (inherited). Fix it together with item 1.
 3. **Other inherited invoice bugs that the agent tools cannot reach** (the tools refuse discounts and returns):
    - the invoice-level % discount is taken on the item's discount amount, not on its discounted total;
-   - `getReturnDoc` doubles quantities when the same item appears on two lines;
-   - `discountAfterTax` invoices get no tax rows.
+   - `getReturnDoc` doubles quantities when the same item appears on two lines (reported by core-dev, not reproduced by the verifier);
+   - `discountAfterTax` invoices get no tax rows (reported by core-dev from reading the code, not reproduced by the verifier).
 4. **The approval gate lives in `agent-tools`, not in `models/`.** The legacy desktop UI, and any code that calls `doc.submit()` directly, bypass it. The threat model also does not protect against an agent running as the same OS user with shell access (it could read the approver token file) or against a compromised approver. See `agent-tools/APPROVALS.md`.
 5. **Approvals are not yet linked to RealTimeX.** `approverKind: delegate` is recorded only; there is no Delegate or human-request integration.
 6. **Rows written before WP1.3** keep their old stored timestamps. There is no migration, and Pacioli has no production data yet.
