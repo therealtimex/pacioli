@@ -12,7 +12,9 @@
  *
  * Run from the root of the worktree under review (needs its node_modules):
  *   TS_NODE_TRANSPILE_ONLY=true scripts/runner.sh <path>/rounding-company.ts \
- *     --db /abs/out.books.db --country Japan --currency JPY [--seed 7] [--count 40]
+ *     --db /abs/out.books.db --country Japan --currency JPY [--seed 7] [--count 40] \
+ *     [--discount-after-tax] [--partial-returns]
+ * Where the core has a posting gate (Spike 03) it registers an allow-all one.
  */
 import { Fyo } from 'fyo';
 import { DatabaseManager } from 'backend/database/manager';
@@ -31,6 +33,9 @@ const country = arg('country', 'United States')!;
 const currency = arg('currency', 'USD')!;
 const count = Number(arg('count', '40'));
 let seed = Number(arg('seed', '7'));
+// Spike 03 options (off by default, so earlier seeds build the same files):
+const afterTax = argv.includes('--discount-after-tax');
+const partials = argv.includes('--partial-returns');
 if (!dbPath) {
   console.error('--db is required');
   process.exit(2);
@@ -60,6 +65,15 @@ async function main() {
     isTest: true,
     isElectron: false,
   });
+  // Spike 03: submit is gated in the core. This generator is a test fixture,
+  // so it registers an allow-all gate where the core has one.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const gate = require('models/posting/gate');
+    gate.registerPostingGate(fyo, { id: 'verifier-rounding-fixture', check: async () => ({ allow: true, ref: 'rounding-company' }) });
+  } catch {
+    /* no posting gate on this branch */
+  }
   await setupInstance(
     dbPath!,
     {
@@ -127,13 +141,16 @@ async function main() {
       const row = (doc.items as any[])[l];
       await row.set('item', items[l]);
       const rate = money(currency === 'JPY' ? 20000 : 900, dp);
-      await row.set('rate', fyo.pesa(rate));
+      // Quantity first: a quantity change re-prices the line from the item
+      // master (upstream rate formula dependsOn), so a rate set before it is lost.
       await row.set('quantity', pick([1, 1, 2, 3, 7, 0.5, 1.25, 12]));
+      await row.set('rate', fyo.pesa(rate));
       if (chance(0.8)) await row.set('tax', pick(Object.keys(templates)));
       // Item discount by percent only: setting setItemDiscountAmount through
       // the form formulas resets the row rate (upstream UI behaviour).
       if (chance(0.3)) await row.set('itemDiscountPercent', pick([2.5, 5, 12.5, 3.3, 33.333]));
     }
+    if (afterTax && chance(0.12)) await doc.set('discountAfterTax', true);
     if (chance(0.2)) await doc.set('discountPercent', pick([1.5, 3.3, 7.25]));
     else if (chance(0.15)) {
       await doc.set('setDiscountAmount', true);
@@ -145,7 +162,13 @@ async function main() {
 
     if (chance(0.2)) {
       const ret = await (doc as any).getReturnDoc();
-      await ret.set('date', date); // getReturnDoc stamps "now"; pin it for TZ comparisons
+      // getReturnDoc stamps "now"; pin it for TZ comparisons. Assigned, not
+      // set(): set('date') re-prices every line from the item master.
+      ret.date = date;
+      if (partials && chance(0.5)) {
+        // a partial return: half of each line (or drop the line)
+        for (const row of ret.items as any[]) await row.set('quantity', chance(0.3) ? 0 : Number(row.quantity) / 2);
+      }
       await ret.runFormulas();
       await ret.sync();
       await ret.submit();

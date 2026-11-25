@@ -167,7 +167,7 @@ let otherDir = null;
 if (code === 0 && compareTz) {
   console.log(`\n[invariants] 10: same month on a second company, server and scenario under TZ=${compareTz}`);
   const self = fileURLToPath(import.meta.url);
-  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep'];
+  const argv = [self, '--month', month, '--country', country, '--port', String(Number(port) + 1), '--keep', '--expect-credit-notes', expectCn];
   const c = await run(process.execPath, argv, { TZ: compareTz }, (line) => {
     const m = /^\[invariants\] kept (.+)$/.exec(line.trim());
     if (m) otherDir = m[1];

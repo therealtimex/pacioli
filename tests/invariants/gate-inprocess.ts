@@ -260,7 +260,7 @@ async function main() {
       const d = await server.doc.getDoc('SalesInvoice', sinvDraft);
       await d.set('makeAutoPayment', true);
       await d.submit();
-    }, ['POSTING_REFUSED', 'ValidationError', 'MandatoryError']);
+    }, ['POSTING_REFUSED', 'ValidationError', 'MandatoryError', ...SERVER_REFUSALS]); // no approved approval exists, so any refusal is right
   }
   let swapped: string | null = null;
   try {
