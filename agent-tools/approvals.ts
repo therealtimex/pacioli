@@ -184,9 +184,17 @@ export async function projectForPosting(doc: Doc): Promise<Doc> {
   if (doc.submitted || doc.cancelled) {
     return doc;
   }
-  doc._setChildDocsIdx();
-  doc._setChildDocsParent();
-  await doc._applyFormula();
+  // sync() sets _syncing before _preSync, and shouldApplyFormula then also
+  // re-applies falsy (not only null) parent fields with dependsOn. Mirror it.
+  const wasSyncing = doc._syncing;
+  doc._syncing = true;
+  try {
+    doc._setChildDocsIdx();
+    doc._setChildDocsParent();
+    await doc._applyFormula();
+  } finally {
+    doc._syncing = wasSyncing;
+  }
   return doc;
 }
 
