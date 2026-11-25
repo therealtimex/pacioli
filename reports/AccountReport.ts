@@ -4,6 +4,8 @@ import { DateTime } from 'luxon';
 import { AccountRootType } from 'models/baseModels/Account/types';
 import { isCredit } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
+import { Money } from 'pesa';
+import { toCalendarDate } from 'utils/dates';
 import { LedgerReport } from 'reports/LedgerReport';
 import {
   Account,
@@ -97,9 +99,9 @@ export abstract class AccountReport extends LedgerReport {
 
     const totalMap = leafNodes.reduce((acc, node) => {
       for (const key of this._dateRanges!) {
-        const bal = acc.get(key)?.balance ?? 0;
-        const val = node.valueMap?.get(key)?.balance ?? 0;
-        acc.set(key, { balance: bal + val });
+        const bal = acc.get(key)?.balance ?? this.fyo.pesa(0);
+        const val = node.valueMap?.get(key)?.balance ?? this.fyo.pesa(0);
+        acc.set(key, { balance: bal.add(val) });
       }
 
       return acc;
@@ -125,8 +127,10 @@ export abstract class AccountReport extends LedgerReport {
     } as ReportCell;
 
     const balanceCells = this._dateRanges!.map((k) => {
-      const rawValue = al.valueMap?.get(k)?.balance ?? 0;
-      let value = this.fyo.format(rawValue, 'Currency');
+      const balance = al.valueMap?.get(k)?.balance ?? this.fyo.pesa(0);
+      // Sums are exact (pesa); rawValue is a number only for the UI/export.
+      const rawValue = balance.float;
+      let value = this.fyo.format(balance, 'Currency');
       if (this.hideGroupAmounts && al.isGroup) {
         value = '';
       }
@@ -172,14 +176,16 @@ export abstract class AccountReport extends LedgerReport {
           await this._setAndReturnAccountMap(true);
         }
 
-        const totalBalance = valueMap.get(key)?.balance ?? 0;
-        const balance = (entry.debit ?? 0) - (entry.credit ?? 0);
+        const totalBalance = valueMap.get(key)?.balance ?? this.fyo.pesa(0);
+        const balance = (entry.debit ?? this.fyo.pesa(0)).sub(
+          entry.credit ?? 0
+        );
         const rootType = this.accountMap![entry.account]?.rootType;
 
         if (isCredit(rootType)) {
-          valueMap.set(key, { balance: totalBalance - balance });
+          valueMap.set(key, { balance: totalBalance.sub(balance) });
         } else {
-          valueMap.set(key, { balance: totalBalance + balance });
+          valueMap.set(key, { balance: totalBalance.add(balance) });
         }
       }
       accountValueMap.set(account, valueMap);
@@ -449,31 +455,26 @@ export async function getFiscalEndpoints(
   fromYear: number,
   fyo: Fyo
 ) {
-  const fys = (await fyo.getValue(
+  // Pacioli (WP1.3): the stored value is a calendar date; in the process
+  // that ran setupInstance the cached doc still holds the input string.
+  const monthDay = (value: unknown) =>
+    toCalendarDate(value as Date | string)?.slice(5) ?? '01-01';
+
+  const fys = await fyo.getValue(
     ModelNameEnum.AccountingSettings,
     'fiscalYearStart'
-  )) as Date;
-  const fye = (await fyo.getValue(
+  );
+  const fye = await fyo.getValue(
     ModelNameEnum.AccountingSettings,
     'fiscalYearEnd'
-  )) as Date;
+  );
 
   /**
    * Get the month and the day, and
    * prepend with the passed year.
    */
-
-  const fromDate = [
-    fromYear,
-    (fys.getMonth() + 1).toString().padStart(2, '0'),
-    fys.getDate().toString().padStart(2, '0'),
-  ].join('-');
-
-  const toDate = [
-    toYear,
-    (fye.getMonth() + 1).toString().padStart(2, '0'),
-    fye.getDate().toString().padStart(2, '0'),
-  ].join('-');
+  const fromDate = `${fromYear}-${monthDay(fys)}`;
+  const toDate = `${toYear}-${monthDay(fye)}`;
 
   return { fromDate, toDate };
 }
@@ -532,10 +533,14 @@ function updateParentAccountWithChildValues(
   for (const key of valueMap.keys()) {
     const value = parentAccount.valueMap.get(key);
     const childValue = valueMap.get(key);
-    const map: Record<string, number> = {};
+    const map: Record<string, Money> = {};
 
     for (const key of Object.keys(childValue!)) {
-      map[key] = (value?.[key] ?? 0) + (childValue?.[key] ?? 0);
+      const parentAmount = value?.[key];
+      const childAmount = childValue?.[key];
+      map[key] = parentAmount
+        ? parentAmount.add(childAmount ?? 0)
+        : childAmount!.copy();
     }
     parentAccount.valueMap.set(key, map);
   }

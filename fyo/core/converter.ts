@@ -3,6 +3,14 @@ import { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { ValueError } from 'fyo/utils/errors';
 import { DateTime } from 'luxon';
+import {
+  calendarDateToLedgerDate,
+  isCalendarDateField,
+  isCalendarDateString,
+  isLocalMidnight,
+  storedCalendarDateToDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { Field, FieldTypeEnum, RawValue, TargetField } from 'schemas/types';
 import { getIsNullOrUndef, safeParseFloat, safeParseInt } from 'utils';
 import { DatabaseHandler } from './dbHandler';
@@ -190,6 +198,14 @@ function toDocDate(value: RawValue, field: Field) {
     throwError(value, field, 'doc');
   }
 
+  // Pacioli (WP1.3): a stored calendar date of a document date field.
+  if (isCalendarDateField(field)) {
+    const calendarDate = storedCalendarDateToDate(value);
+    if (calendarDate) {
+      return calendarDate;
+    }
+  }
+
   const date = DateTime.fromISO(value).toJSDate();
   if (date.toString() === 'Invalid Date') {
     throwError(value, field, 'doc');
@@ -351,6 +367,12 @@ function toRawDate(value: DocValue, field: Field): string | null {
     return null;
   }
 
+  // Pacioli (WP1.3): `new Date('YYYY-MM-DD')` is UTC midnight, i.e. the
+  // previous local day west of UTC. A calendar date string is stored as is.
+  if (isCalendarDateString(value)) {
+    return value;
+  }
+
   if (typeof value === 'string' || typeof value === 'number') {
     value = new Date(value);
   }
@@ -375,12 +397,19 @@ function toRawDateTime(value: DocValue, field: Field): string | null {
     return value;
   }
 
-  if (value instanceof Date) {
-    return value.toISOString();
+  if (value instanceof DateTime) {
+    value = value.toJSDate();
   }
 
-  if (value instanceof DateTime) {
-    return value.toJSDate().toISOString();
+  if (value instanceof Date) {
+    // Pacioli (WP1.3): a document's calendar date (local midnight) is stored
+    // as UTC midnight of that day; toDocDate reads it back as local midnight
+    // of the same day, in any timezone.
+    if (isCalendarDateField(field) && isLocalMidnight(value)) {
+      return calendarDateToLedgerDate(toCalendarDate(value)!);
+    }
+
+    return value.toISOString();
   }
 
   throwError(value, field, 'raw');

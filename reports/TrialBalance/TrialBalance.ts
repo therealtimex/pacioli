@@ -115,12 +115,12 @@ export class TrialBalance extends AccountReport {
         }
 
         const map = valueMap.get(key);
-        const totalCredit = map?.credit ?? 0;
-        const totalDebit = map?.debit ?? 0;
+        const totalCredit = map?.credit ?? this.fyo.pesa(0);
+        const totalDebit = map?.debit ?? this.fyo.pesa(0);
 
         valueMap.set(key, {
-          credit: totalCredit + (entry.credit ?? 0),
-          debit: totalDebit + (entry.debit ?? 0),
+          credit: totalCredit.add(entry.credit ?? 0),
+          debit: totalDebit.add(entry.debit ?? 0),
         });
       }
 
@@ -164,17 +164,20 @@ export class TrialBalance extends AccountReport {
     const balanceCells = this._dateRanges!.map((k) => {
       const map = al.valueMap?.get(k);
       const hide = this.hideGroupAmounts && al.isGroup;
+      const debit = map?.debit ?? this.fyo.pesa(0);
+      const credit = map?.credit ?? this.fyo.pesa(0);
 
+      // Sums are exact (pesa); rawValue is a number only for the UI/export.
       return [
         {
-          rawValue: map?.debit ?? 0,
-          value: hide ? '' : this.fyo.format(map?.debit ?? 0, 'Currency'),
+          rawValue: debit.float,
+          value: hide ? '' : this.fyo.format(debit, 'Currency'),
           align: 'right',
           width: ACC_BAL_WIDTH,
         },
         {
-          rawValue: map?.credit ?? 0,
-          value: hide ? '' : this.fyo.format(map?.credit ?? 0, 'Currency'),
+          rawValue: credit.float,
+          value: hide ? '' : this.fyo.format(credit, 'Currency'),
           align: 'right',
           width: ACC_BAL_WIDTH,
         } as ReportCell,

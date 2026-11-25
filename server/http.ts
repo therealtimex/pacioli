@@ -24,7 +24,7 @@
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
-import { getFyo } from './core';
+import { getFyo, isCoreReady } from './core';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -127,6 +127,14 @@ export class Router {
           query: url.searchParams,
           body,
           get fyo() {
+            if (!isCoreReady()) {
+              throw new HttpError(
+                503,
+                'core_not_ready',
+                'The company file is still opening; retry shortly'
+              );
+            }
+
             return getFyo();
           },
         };

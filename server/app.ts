@@ -17,14 +17,15 @@ export interface RunningServer {
   close: () => Promise<void>;
 }
 
+/**
+ * Binds the port first, then creates or opens the company file. If the port
+ * cannot be bound (e.g. EADDRINUSE) the company file is never touched. While
+ * the core is starting, /health answers 503 and routes that need fyo get 503
+ * `core_not_ready`.
+ */
 export async function startServer(
   config: Pick<ServerConfig, 'port' | 'dbPath' | 'newCompany'>
 ): Promise<RunningServer> {
-  const core = await initCore({
-    dbPath: config.dbPath,
-    newCompany: config.newCompany,
-  });
-
   const router = new Router();
   registerRoutes(router);
 
@@ -32,15 +33,22 @@ export async function startServer(
     void router.handle(req, res);
   });
 
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(config.port, HOST, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+
+  let core: CoreInfo;
   try {
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(config.port, HOST, () => {
-        server.off('error', reject);
-        resolve();
-      });
+    core = await initCore({
+      dbPath: config.dbPath,
+      newCompany: config.newCompany,
     });
   } catch (error) {
+    await closeHttp(server);
     await closeCore();
     throw error;
   }
@@ -60,14 +68,18 @@ export async function startServer(
       }
 
       closed = true;
-      await new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        // Node >= 18.2; not in the repo's @types/node@17.
-        (
-          server as unknown as { closeAllConnections?: () => void }
-        ).closeAllConnections?.();
-      });
+      await closeHttp(server);
       await closeCore();
     },
   };
+}
+
+function closeHttp(server: http.Server): Promise<void> {
+  return new Promise<void>((resolve) => {
+    server.close(() => resolve());
+    // Node >= 18.2; not in the repo's @types/node@17.
+    (
+      server as unknown as { closeAllConnections?: () => void }
+    ).closeAllConnections?.();
+  });
 }

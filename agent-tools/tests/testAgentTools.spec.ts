@@ -113,7 +113,7 @@ test('draft posts nothing; submit_document posts; idempotent replay', async (t) 
   t.equal(draft.postedToLedger, false);
   t.equal(draft.items[0].rate, '333.33', 'explicit rate kept (item list price is 500)');
   t.equal(draft.netTotal, '999.99');
-  t.equal(draft.grandTotal, '1119.9888', 'money serialised at full precision');
+  t.equal(draft.grandTotal, '1119.99', 'tax row rounded to the minor unit (WP1.1)');
 
   const afterDraft = await counts();
   t.equal(afterDraft.ledger, before.ledger, 'draft posts no ledger entries');
@@ -187,8 +187,8 @@ test('record_payment: partial gating, retry after failure, replay', async (t) =>
   const paid = await invokeAgentTool(fyo, 'record_payment', input);
   t.equal(paid.idempotency?.replayed, false, 'failed call with same key re-executes');
   const result = paid.result as { payment: { name: string }; invoice: Record<string, string> };
-  t.equal(result.invoice.outstandingBefore, '1119.9888');
-  t.equal(result.invoice.outstandingAfter, '1019.8888');
+  t.equal(result.invoice.outstandingBefore, '1119.99');
+  t.equal(result.invoice.outstandingAfter, '1019.89');
   t.equal(result.invoice.status, 'PartlyPaid');
 
   const before = await counts();
@@ -217,7 +217,7 @@ test('crash recovery: pending call from a previous boot resumes, no duplicate', 
 
 test('outstanding, trial balance: AR equals outstanding; balanced', async (t) => {
   const outstanding = await run('list_outstanding_invoices', {});
-  t.equal(outstanding.totalOutstanding, '1019.8888');
+  t.equal(outstanding.totalOutstanding, '1019.89');
 
   const tb = await run('get_trial_balance', { fromDate: '2026-10-01', toDate: '2026-10-31' });
   t.equal(tb.balanced, true);

@@ -1,0 +1,144 @@
+/**
+ * Pacioli: calendar dates that do not shift with the process timezone
+ * (Spike 02 / WP1.3).
+ *
+ * Convention
+ * - A calendar date is `YYYY-MM-DD`. In memory, fyo represents it as a `Date`
+ *   at *local* midnight of that day (what `toDocDate('YYYY-MM-DD')` and the
+ *   desktop date picker produce). Reading it back with local getters gives the
+ *   same `YYYY-MM-DD` in every timezone.
+ * - `Date` fields are stored date-only (`YYYY-MM-DD`), as before.
+ * - The document `date` of invoices, quotes and payments is a `Datetime`
+ *   field (see `isCalendarDateField`). A calendar date in it is stored as UTC
+ *   midnight of that day, `YYYY-MM-DDT00:00:00.000Z`: the form ledger entries
+ *   already use, and one that still compares correctly with ISO instants
+ *   (POS shift queries). Reading that form back gives local midnight of the
+ *   same day. Before, the value was stored with `toISOString()`, so local
+ *   midnight of Nov 20 in UTC+14 was stored as `2026-11-19T10:00:00.000Z` and
+ *   read back as Nov 19 by a process in UTC.
+ * - Any other time of day is an instant (e.g. a POS sale stamped "now") and
+ *   keeps its full timestamp, read back as that instant.
+ *
+ * Never parse a calendar date with `new Date('YYYY-MM-DD')`: JS reads that as
+ * UTC midnight, which is the previous day in any timezone west of UTC.
+ */
+import { DateTime } from 'luxon';
+
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** `YYYY-MM-DD` → `Date` at local midnight of that day. Throws if invalid. */
+export function parseCalendarDate(value: string): Date {
+  const match = CALENDAR_DATE.exec(value);
+  if (!match) {
+    throw new RangeError(`not a calendar date (YYYY-MM-DD): ${value}`);
+  }
+
+  const [y, m, d] = match.slice(1).map(Number);
+  const date = new Date(y, m - 1, d);
+  if (
+    date.getFullYear() !== y ||
+    date.getMonth() !== m - 1 ||
+    date.getDate() !== d
+  ) {
+    throw new RangeError(`not a calendar date (YYYY-MM-DD): ${value}`);
+  }
+
+  return date;
+}
+
+export function isCalendarDateString(value: unknown): value is string {
+  return typeof value === 'string' && CALENDAR_DATE.test(value);
+}
+
+/** True if `date` is exactly local midnight (a calendar date in memory). */
+export function isLocalMidnight(date: Date): boolean {
+  return (
+    date.getHours() === 0 &&
+    date.getMinutes() === 0 &&
+    date.getSeconds() === 0 &&
+    date.getMilliseconds() === 0
+  );
+}
+
+/**
+ * The calendar date a document date value denotes, as `YYYY-MM-DD`.
+ * - `YYYY-MM-DD` strings are returned as they are (no timezone involved);
+ * - a `Date` or `DateTime` gives its local calendar date;
+ * - other strings (full ISO datetimes) are parsed as instants first.
+ */
+export function toCalendarDate(
+  value: Date | DateTime | string | null | undefined
+): string | null {
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  if (isCalendarDateString(value)) {
+    return value;
+  }
+
+  let dt: DateTime;
+  if (value instanceof DateTime) {
+    dt = value;
+  } else if (value instanceof Date) {
+    dt = DateTime.fromJSDate(value);
+  } else {
+    dt = DateTime.fromISO(value);
+  }
+
+  return dt.isValid ? dt.toISODate() : null;
+}
+
+/**
+ * Stored form of a calendar date in a `Datetime` field (document date, ledger
+ * entry date): UTC midnight of that day, `YYYY-MM-DDT00:00:00.000Z`.
+ */
+export function calendarDateToLedgerDate(calendarDate: string): string {
+  if (!CALENDAR_DATE.test(calendarDate)) {
+    throw new RangeError(`not a calendar date (YYYY-MM-DD): ${calendarDate}`);
+  }
+
+  return `${calendarDate}T00:00:00.000Z`;
+}
+
+/**
+ * Datetime fields that hold a document's calendar date: `date` on invoices,
+ * quotes and payments. A local-midnight value in one of these is stored
+ * date-only. Any other time of day (e.g. a POS sale stamped "now") is an
+ * instant and keeps its full ISO timestamp.
+ */
+const CALENDAR_DATE_SCHEMAS = new Set([
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'SalesQuote',
+  'Payment',
+]);
+
+export function isCalendarDateField(field: {
+  fieldname: string;
+  fieldtype: string;
+  schemaName?: string;
+}): boolean {
+  return (
+    field.fieldname === 'date' &&
+    field.fieldtype === 'Datetime' &&
+    !!field.schemaName &&
+    CALENDAR_DATE_SCHEMAS.has(field.schemaName)
+  );
+}
+
+const STORED_CALENDAR_DATE = /^(\d{4}-\d{2}-\d{2})(T00:00:00(\.000)?Z)?$/;
+
+/**
+ * A stored calendar-date field value (`YYYY-MM-DD` or
+ * `YYYY-MM-DDT00:00:00.000Z`) → `Date` at local midnight of that day.
+ * Returns `undefined` for anything else (an instant).
+ */
+export function storedCalendarDateToDate(raw: string): Date | undefined {
+  const match = STORED_CALENDAR_DATE.exec(raw);
+  if (!match) {
+    return undefined;
+  }
+
+  return parseCalendarDate(match[1]);
+}
