@@ -472,6 +472,40 @@ export function livePaymentsError(schemaName: string, name: string, payments: st
   );
 }
 
+/**
+ * Bank lines tied to a posted Payment or JournalEntry: Reconciled (the line
+ * clears it) or Drafted (the line's own draft, posted but not reconciled yet).
+ * Cancelling the document would leave the line pointing at a document that no
+ * longer posts, and no tool can release the line (core bank model, verifier
+ * r2 F3 / core-verify R4), so the gate refuses that cancel.
+ */
+export async function bankLinesOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<{ name: string; status: string }[]> {
+  const field = schemaName === 'Payment' ? 'payment' : schemaName === 'JournalEntry' ? 'journalEntry' : null;
+  if (!field) {
+    return [];
+  }
+
+  return (await fyo.db.getAllRaw('BankStatementLine', {
+    fields: ['name', 'status'],
+    filters: { [field]: name, status: ['in', ['Reconciled', 'Drafted']] },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string; status: string }[];
+}
+
+export function bankLinesError(schemaName: string, name: string, lines: { name: string; status: string }[]) {
+  const list = lines.map((l) => `${l.name} (${l.status})`).join(', ');
+  return new AgentToolError(
+    'CONFLICT',
+    `${schemaName} ${name} is tied to bank statement line ${list}. Cancelling it would leave the line pointing at a document that no longer posts, and a bank line cannot be released yet. Nothing was cancelled.`,
+    { field: 'name', bankLines: lines.map((l) => l.name), bankLineStatus: lines.map((l) => l.status) }
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Request                                                             */
 /* ------------------------------------------------------------------ */
@@ -501,6 +535,8 @@ export async function requestApproval(
   if (action === 'cancel') {
     const payments = await livePaymentsOf(fyo, doc);
     if (payments.length) throw livePaymentsError(args.schemaName, args.name, payments);
+    const lines = await bankLinesOf(fyo, args.schemaName, args.name);
+    if (lines.length) throw bankLinesError(args.schemaName, args.name, lines);
   }
 
   const content = approvalContent(doc, action);

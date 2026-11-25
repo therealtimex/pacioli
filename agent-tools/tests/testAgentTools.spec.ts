@@ -979,24 +979,26 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
 
   // Two posted payments into the bank: one cleared the day the bank shows
   // it, one with a clearance date the bank line will correct.
-  const paid = async (rate: string, day: string, ref: string, clearanceDate: string) => {
+  const paid = async (rate: string, day: string, ref: string, clearanceDate: string, amount?: string) => {
     const inv = await run('create_draft_sales_invoice', draftInput(k('draft'), {
       date: '2026-11-01', items: [{ item: 'Agent Widget', quantity: 1, rate, tax: 'GST-18' }],
     }));
     await post('SalesInvoice', inv.name);
     const pay = await run('create_draft_payment', {
-      idempotencyKey: k('pay'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, amount: inv.grandTotal,
+      idempotencyKey: k('pay'), ...who, invoiceType: 'SalesInvoice', invoice: inv.name, amount: amount ?? inv.grandTotal,
       date: day, cashAccount: bank, paymentMethod: 'Bank', referenceId: ref, clearanceDate,
     });
     await post('Payment', pay.payment.name);
     return pay.payment.name as string;
   };
-  const payA = await paid('100.00', '2026-11-02', 'REF-A1', '2026-11-03'); // 118.00
+  // payA pays 50.00 of 118.00: upstream refuses to cancel a payment larger
+  // than its invoice's outstanding (verifier r1 F2), which would hide F3.
+  const payA = await paid('100.00', '2026-11-02', 'REF-A1', '2026-11-03', '50.00');
   const payB = await paid('50.00', '2026-11-05', 'REF-B2', '2026-11-05'); // 59.00
 
   const csv = [
     'Date,Description,Reference,Amount',
-    '2026-11-03,"Agent Customer, invoice",REF-A1,118.00',
+    '2026-11-03,"Agent Customer, invoice",REF-A1,50.00',
     '2026-11-04,Bank charges,,-12.50',
     '2026-11-05,Deposit from Agent Customer,DEP-9,250.00',
     '2026-11-06,Agent Customer,REF-B2,59.00',
@@ -1017,7 +1019,7 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal(await lineCount(), linesBefore, 'refused imports created no line');
 
   const ledgerBefore = (await counts()).ledger;
-  const closing = fyo.pesa(opening).add('118.00').sub('12.50').add('250.00').add('59.00').round(2);
+  const closing = fyo.pesa(opening).add('50.00').sub('12.50').add('250.00').add('59.00').round(2);
   const input = imp({ source: 'test.csv', closingBalance: closing });
   const first = await invokeAgentTool(fyo, 'import_bank_statement', input);
   const imported = first.result as { statement: string; created: number; duplicates: number; createdLines: string[] };
@@ -1032,7 +1034,7 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   const open = await run('list_unreconciled_bank_lines', { statement: imported.statement });
   t.equal(open.count, 4);
   const [lineA, charges, deposit, lineB] = open.lines as { name: string; amount: string; description: string; status: string }[];
-  t.deepEqual(open.lines.map((l: { amount: string }) => l.amount), ['118.00', '-12.50', '250.00', '59.00'], 'signed, oldest first');
+  t.deepEqual(open.lines.map((l: { amount: string }) => l.amount), ['50.00', '-12.50', '250.00', '59.00'], 'signed, oldest first');
   t.equal(lineA.description, 'Agent Customer, invoice', 'quoted field kept whole');
 
   const sugg = await run('suggest_matches', { line: lineA.name });
@@ -1046,6 +1048,9 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal((await fails('reconcile_bank_line', rec(lineA.name, {}))).code, 'VALIDATION_ERROR', 'payment or journalEntry required');
   const noMatch = await fails('reconcile_bank_line', rec(deposit.name, { payment: payA }));
   t.deepEqual([noMatch.code, noMatch.details?.field, noMatch.details?.bankCode], ['BUSINESS_RULE_VIOLATION', 'payment', 'BANK_NO_MATCH']);
+  // F3 (verifier r2): a cancel approved before the payment was reconciled.
+  const cancelA = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'Payment', name: payA, action: 'cancel' });
+  await approve(cancelA.approval.id);
   const ledger1 = (await counts()).ledger;
   const done = await run('reconcile_bank_line', rec(lineA.name, { payment: payA }));
   t.equal(done.changed, true);
@@ -1055,6 +1060,20 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal((await run('reconcile_bank_line', rec(lineA.name, { payment: payA }))).changed, false, 'again: no change');
   t.equal((await fails('reconcile_bank_line', rec(lineA.name, { payment: payB }))).code, 'CONFLICT', 'line already reconciled to another payment');
   const stored = (await fyo.db.getAllRaw('BankStatementLine', { fields: ['reconciledBy', 'reconcileReason'], filters: { name: lineA.name } }))[0];
+
+  // F3: a payment a bank line clears cannot be cancelled, on any path.
+  const ledgerF3 = (await counts()).ledger;
+  const cancelled = await fails('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'Payment', name: payA });
+  t.deepEqual([cancelled.code, cancelled.details?.bankLines], ['CONFLICT', [lineA.name]], 'cancel_document refused even with an approved cancel; names the line');
+  t.equal((await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'Payment', name: payA, action: 'cancel' })).code, 'CONFLICT', 'no cancel approval is asked for');
+  const payDoc = await fyo.doc.getDoc('Payment', payA, { skipDocumentCache: true });
+  const direct = await refusedPosting(() => payDoc.cancel());
+  t.equal(direct.code, 'CONFLICT', 'a direct in-process cancel meets the same gate');
+  const afterF3 = (await fyo.db.getAllRaw('Payment', { fields: ['submitted', 'cancelled'], filters: { name: payA } }))[0];
+  t.deepEqual([Boolean(afterF3.submitted), Boolean(afterF3.cancelled)], [true, false], 'the payment is still posted');
+  const lineF3 = (await run('suggest_matches', { line: lineA.name })).line;
+  t.deepEqual([lineF3.status, lineF3.payment], ['Reconciled', payA], 'the line is unchanged');
+  t.equal((await counts()).ledger, ledgerF3, 'no ledger row written');
   t.deepEqual([stored.reconciledBy, stored.reconcileReason], ['test-agent', 'unit test'], 'caller and reason stored on the line');
 
   const moved = await run('reconcile_bank_line', rec(lineB.name, { payment: payB }));
@@ -1082,6 +1101,8 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   t.equal((await counts()).ledger, ledger2, 'drafts post nothing');
   t.equal((await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'JournalEntry', name: je.draft.name })).code, 'APPROVAL_REQUIRED', 'a draft from a bank line needs an approval like any draft');
   await post('JournalEntry', je.draft.name);
+  const draftedCancel = await fails('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'JournalEntry', name: je.draft.name, action: 'cancel' });
+  t.deepEqual([draftedCancel.code, draftedCancel.details?.bankLineStatus], ['CONFLICT', ['Drafted']], "a posted draft of a Drafted line cannot be cancelled either");
   t.equal((await run('reconcile_bank_line', rec(charges.name, { journalEntry: je.draft.name }))).line.status, 'Reconciled');
 
   const dep = await run('create_draft_from_bank_line', draft(deposit.name, { type: 'Payment', party: 'Agent Customer', paymentMethod: 'Bank' }));

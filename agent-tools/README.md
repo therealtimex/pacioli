@@ -115,7 +115,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists |
 | `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot; filter by `action` |
 | `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry`; the posting gate needs an approved, current approval; result includes ledger entries and the approval |
-| `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts; an invoice with posted payments is refused until they are cancelled |
+| `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts; an invoice with posted payments is refused until they are cancelled; a payment or journal entry tied to a bank statement line (Reconciled, or Drafted from it) is refused (`CONFLICT`, `details.bankLines`) |
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
@@ -189,6 +189,14 @@ Idempotency keys come from the month and seed, so re-running the same command re
   `reconcile_bank_line` reports it in `clearanceDate.changed`. The scenario
   dates each statement line on the payment's clearance date, so nothing
   changes there. This is open for lead: see team notes.
+- A payment or journal entry that a bank line clears (or that was drafted
+  from a bank line) cannot be cancelled: the posting gate and
+  `request_approval` refuse it with `CONFLICT` naming the line. The core
+  cannot release a bank line yet, so cancelling would leave the line pointing
+  at a document that no longer posts (verifier r2 F3).
+- The core refuses to cancel a payment larger than its invoice's current
+  outstanding ("Payment amount cannot exceed …"; upstream
+  `Payment.validations.amount`), e.g. any payment of a fully paid invoice.
 - `import_bank_statement` is not atomic in the core (`importBankLines`
   writes the statement, then line by line). If it stops after some lines,
   importing the same file again is refused (`CONFLICT`: the statement for
