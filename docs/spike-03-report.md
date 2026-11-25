@@ -40,7 +40,7 @@ Brief: `team/briefs/spike-03-returns-gate-bank.md` (workspace, not in this repos
   - `LedgerPosting.post()` refuses unless that same document passed the gate with an unchanged content hash.
 - **Bank** (core + agent tools):
   - Bank statement and line records. CSV import with a column mapping; re-importing the same lines creates nothing.
-  - Matching: same bank account, same signed amount, within 3 days. One line clears at most one document, and one document is cleared by at most one line.
+  - Matching: same bank account, same signed amount. Suggestions are within 3 days either side; a document may be dated any time before its line, or up to 3 days after it, so a cheque written before the statement can clear late. One line clears at most one document, and one document is cleared by at most one line.
   - Unmatched lines become **draft** payments or journal entries, which still need approval.
   - Reconciliation never writes to an approved document: the bank line is the record, with the date it cleared, the matched document, who reconciled it and why. Undo (`unreconcile_bank_line`) leaves an audit record.
   - A cleared document cannot be cancelled until its line is unreconciled.
@@ -57,8 +57,9 @@ Brief: `team/briefs/spike-03-returns-gate-bank.md` (workspace, not in this repos
 ## Evidence (reproduced by the verifier)
 
 - core-verify s03 r4 PASS `team-41c2770d62364f3d87bb9cde` (`spike/core` `1c524d39`): `yarn test` 2030/2030, Node 24.22.2 and 22.16.0, TZ UTC and America/Los_Angeles.
-- agent-verify s03 r4 PASS `team-fb87a25cc0ddb96859b65a3d` (`spike/agent-api` `701353b3`): `yarn test` 2213/2213, Node 22.16 and 24, UTC and LA. `run-month` (invariants 1–14): 183/183 US, 76/76 Japan, 74/74 India in-process; the TZ compare is identical.
+- agent-verify s03 r4 PASS `team-fb87a25cc0ddb96859b65a3d` (`spike/agent-api` `701353b3`): `yarn test` 2213/2213, Node 22.16 and 24, UTC and LA. `run-month` (invariants 1–14).
 - core-verify s03 r5 PASS `team-e9a0c5e9cbc17eaa04b88830` (`spike/core` `32c4c14b`): reconciliation counts live ledger rows only, and a re-import with other balances is refused. `yarn test` 2231/2231, Node 24.22.2 and 22.16.0, UTC and LA; checker `fa341f3c`, `bank-inprocess` 19/19.
+- milestone-verify s03 r1 at `c86509bd` (`team/verifier/milestone-verify-s03-r1.md`): items 1–5 reproduced. `yarn test` 2231/2231 on Node 22.16 and 24, UTC and LA. `run-month` for the US, Japan and India: each gave 183/183 (run 1 + replay + probe), 76/76 (re-run) and 74/74 (invariant 13 in-process), and the US and Japan TZ compares were identical. The pre-fix fixture was repaired: 21 changed, 1 added and 1 removed entries, every one audited; a second open changes nothing. The Local App on 8080 runs a build identical to `c86509bd`. The verdict was REVISE for docs only (README gate wording, this evidence line), corrected in the next commit.
 - Merged: `spike/core` (`aa97952c`, `3ec1ae87`), `spike/agent-api` (`190ad357`), `verify/invariants` (`3505fb41`).
 
 ## Risks and open items
@@ -78,7 +79,8 @@ Brief: `team/briefs/spike-03-returns-gate-bank.md` (workspace, not in this repos
    - Finding 9: a partial note rounds its own tax; only the completing note is exact.
    - Under VAT and GST, an invoice discount normally reduces the taxable amount. `discountAfterTax` fits settlement-style discounts only.
 5. **Payment label (finding 10).** `Payment.paymentType` ignores an explicit value when there is no invoice reference, so a refund to a customer is labelled Receive. Amounts are right, because posting follows the accounts.
-6. **Other items:**
+6. **Ledger rows written directly are not gated.** In-process code can still insert an `AccountingLedgerEntry` document directly (`getNewDoc('AccountingLedgerEntry', …).sync()`), and that writes a one-sided row without approval. The gate guards posting documents, and `LedgerPosting.post()`. This path is not reachable from the desktop UI (the schema is `create: false`, all fields read-only) or from the agent tools. Guarding those inserts as well is a candidate for a later spike. The one-time return repair also writes ledger rows without approval, by design, after a backup and with an audit record.
+7. **Other items:**
    - A cached new invoice with discount-after-tax can store a stale outstanding (finding 8).
    - The invoice % discount is taken on unrounded line totals.
    - A discount larger than the net is not refused.
