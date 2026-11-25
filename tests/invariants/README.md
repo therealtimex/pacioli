@@ -61,8 +61,15 @@ Everything in one command, from the repository root of a branch that has
 `server/` and `agent-tools/scenario.mjs`:
 
 ```sh
-node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India|Japan] [--port 17439] [--keep]
+node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India|Japan] [--port 17439] [--keep] \
+     [--compare-tz Pacific/Kiritimati]
 ```
+
+All 10 invariants from one command: add `--compare-tz <TZ>`. The month then
+runs again on a second fresh company with the server and scenario under that
+TZ (port + 1, all checks), and `compare-tz.mjs` compares the two companies
+row by row (item 10). Example: `TZ=UTC node tests/invariants/run-month.mjs
+--country Japan --compare-tz Pacific/Kiritimati`.
 
 This starts a server on a new temp company (with the caller's tokens, or
 fresh random ones), runs the scenario, runs all checks with replay and probe,

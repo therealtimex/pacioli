@@ -12,7 +12,8 @@
  * (status, content hash, snapshot). Ignored columns: created, modified,
  * createdBy, modifiedBy, the approval decision/consumption instants and
  * signature (they carry wall-clock time) and the random `name` of child rows;
- * add more with --ignore.
+ * add more with --ignore. The probe's idempotency keys
+ * (`verifier:probe:<time>:…`) are compared without their time part.
  * Exit 0 = identical, 1 = differences, 2 = usage error.
  */
 import { DatabaseSync } from 'node:sqlite';
@@ -73,7 +74,11 @@ function dump(path) {
       const child = order.includes('idx'); // child rows: `name` is a random id
       out[t] = db.prepare(`select * from ${t} order by ${order}`).all().map((r) => {
         const o = {};
-        for (const [k, v] of Object.entries(r)) if (!IGNORE.has(k) && !(child && k === 'name')) o[k] = v;
+        for (const [k, v] of Object.entries(r)) {
+          if (IGNORE.has(k) || (child && k === 'name')) continue;
+          // check-invariants --probe keys carry the run's wall-clock time
+          o[k] = typeof v === 'string' ? v.replace(/^verifier:probe:\d+:/, 'verifier:probe:<t>:') : v;
+        }
         return o;
       });
     }
