@@ -64,6 +64,21 @@ Some accounts can carry a balance on either side: 131, 331, 333x, 338x and 421. 
 
 The app's tax template has one account per line, used by sales and purchases alike, so there are two sets. Use `-OUT` on sales invoices and `-IN` on purchase invoices.
 
+### VAT on an invoice
+
+- **One tax row per rate.** A Vietnam invoice has one row in `taxes` per account and rate, each rounded on its own, as the e-invoice prints it. An invoice with lines at 10% and 8% has two 33311 rows. The ledger still posts one 33311 amount, the sum of the rows. Other countries keep upstream's one row per account.
+- **VAT as printed.** A row may carry `statedAmount`, the VAT printed on the e-invoice for that rate. It is accepted when it is within 1 đồng per invoice line at that rate of the computed amount (`|stated − computed| ≤ lines`). Then it is the row's amount: it is posted exactly, it is in the approval hash, and the VAT list shows it.
+  - A stated amount further off is refused with `STATED_VAT_OUT_OF_BOUNDS`.
+  - A stated amount for a rate that no line has is refused with `STATED_VAT_NO_ROW`.
+  - On a credit note, a positive stated amount means its size; it is posted negative.
+- **Never recomputed.** A submitted invoice keeps its stored tax rows. A payment or a return re-syncs it without changing them.
+- **Credit notes** (`getReturnDoc()`) start with no `invoiceSeries`, `invoiceNumber` or `statedAmount`. The credit note gets its own e-invoice. A full return takes back each tax row exactly.
+
+### Discounts on an invoice
+
+- **An invoice-level discount before tax is refused** for a Vietnam company (`VN_INVOICE_DISCOUNT_BEFORE_TAX`). Upstream computes VAT on the line amounts before such a discount, so the VAT would be wrong. Discount each line instead, or set `discountAfterTax`.
+- **A line discount** reduces the line's amount. For a Vietnam company it is netted into the line's income (or expense) account, with no separate discount row, as Vietnamese invoices show net revenue. `discountAccount` is needed only for a discount after tax. Other countries post the discount to `discountAccount`, as upstream.
+
 ### Default accounts
 
 - Round off and write off: 811.
@@ -84,6 +99,19 @@ An account can have a currency, for example a USD bank account `1122-01` (`creat
 - **The currency is fixed** once the account has ledger rows.
 - **Year-end revaluation.** `revalueForeignCurrencyAccounts(fyo, { date, rates: { USD: '25400' } })` builds a draft entry, for approval. It restates each balance at the closing rate against 4131, then moves the net of 4131 to 515 or 635.
 - **VND-only lines.** `fxAdjustment` marks a line with no foreign amount on a foreign account, such as a revaluation line.
+- **No backdating.** A foreign line dated before the account's latest live ledger row is refused with `FOREIGN_LINE_BACKDATED`, because it would change the book rate that later entries already used. Lines on the same day are allowed. Exchange-difference and `fxAdjustment` lines are not checked.
+
+## Parties on journal entries
+
+A journal line on a receivable (131) or payable (331) account may name a `party`. The ledger row carries that party, the approval hash covers it, and the party's outstanding amount includes it: a receivable line counts as sales, a payable line as purchases. The same account with two parties gives two ledger rows.
+
+- A party on any other account is refused with `JOURNAL_PARTY_NOT_ALLOWED`.
+- The party must exist (`PARTY_NOT_FOUND`). Its role must fit the account (`PARTY_ROLE_MISMATCH`): Customer or Both on a receivable, Supplier or Both on a payable.
+- Journal entries without a party are unchanged.
+
+## Audit records
+
+`AuditRecord` rows are insert-only. Updating or deleting one is refused with `AUDIT_RECORD_IMMUTABLE`, including from inside the app. The ledger's migration permit works only inside `runLedgerMigration`.
 
 ## Reports
 
@@ -97,7 +125,7 @@ Both reports read only live ledger rows. A cancelled document and its reversal a
 - **Bảng kê hóa đơn bán ra / mua vào.** `getVatInvoiceList(fyo, { fromDate, toDate, kind: 'sales' | 'purchase' })` (`reports/vn/vatInvoiceList.ts`).
   - It gives one row per submitted invoice and VAT category (`10`, `8`, `5`, `0`, `KCT`, `KKKNT`, or `none` for an item without a VAT template). Each row has the invoice's series, number, date and the party's tax code. Credit and debit notes count negative.
   - `vat` is the invoice's movement on 33311 (sales) or 1331 (purchases). `net` is its movement on the party account less `vat`. So the totals equal the ledger.
-  - An invoice with items at several rates posts one VAT amount. That amount is split by category from the items, and any rounding left over goes to the category with the largest amount. An invoice-level discount is spread over the categories in proportion to their base. VAT is as posted: today it is computed on the amounts before an invoice-level discount.
+  - An invoice with items at several rates takes each category's VAT from its tax row for that rate, so a stated VAT shows as printed. Where a rate does not map to one category (0% is `0`, `KCT` or `KKKNT`), the VAT is split by category from the items, and any rounding left over goes to the category with the largest amount. A discount after tax is spread over the categories in proportion to their base.
 
 ## Checking the pack against a real trial balance
 
