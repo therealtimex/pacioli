@@ -30,6 +30,12 @@ export type AgentToolErrorCode =
   | 'IDEMPOTENCY_IN_PROGRESS'
   | 'IDEMPOTENCY_INCOMPLETE'
   | 'BUSINESS_RULE_VIOLATION'
+  | 'APPROVAL_REQUIRED'
+  | 'APPROVAL_PENDING'
+  | 'APPROVAL_REJECTED'
+  | 'APPROVAL_STALE'
+  | 'APPROVAL_INVALID'
+  | 'APPROVER_SURFACE_DISABLED'
   | 'SERVICE_UNAVAILABLE'
   | 'EXECUTION_ERROR';
 
@@ -92,12 +98,20 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'IDEMPOTENCY_KEY_REUSED':
     case 'IDEMPOTENCY_IN_PROGRESS':
     case 'IDEMPOTENCY_INCOMPLETE':
+    case 'APPROVAL_PENDING':
+    case 'APPROVAL_REJECTED':
+    case 'APPROVAL_STALE':
       return 409;
+    case 'APPROVAL_REQUIRED':
+      return 428;
+    case 'APPROVAL_INVALID':
+      return 403;
     case 'PAYLOAD_TOO_LARGE':
       return 413;
     case 'BUSINESS_RULE_VIOLATION':
       return 422;
     case 'SERVICE_UNAVAILABLE':
+    case 'APPROVER_SURFACE_DISABLED':
       return 503;
     default:
       return 500;

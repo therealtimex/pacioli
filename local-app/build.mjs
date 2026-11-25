@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+/**
+ * Build a runnable Pacioli Local App folder for the RealTimeX host's Node
+ * (22.16, module ABI 127) from a commit, without touching this checkout's
+ * node_modules (which may be built for another Node, e.g. 24 for yarn test).
+ *
+ *   node local-app/build.mjs [--ref HEAD] [--out ~/.pacioli/app]
+ *                            [--node ~/.nvm/versions/node/v22.16.0/bin/node]
+ *
+ * Result: <out>/<short-sha>/ (git archive of the commit + node_modules
+ * cloned from this checkout, better-sqlite3 rebuilt for --node) and the
+ * symlink <out>/current → <short-sha>. Point the Local App's source folder
+ * at <out>/current; a later build only moves the symlink.
+ *
+ * Local only: nothing is published or uploaded.
+ */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function arg(name, fallback) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+}
+
+const run = (cmd, args, opts = {}) =>
+  execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...opts }).trim();
+const log = (m) => console.error(`[local-app build] ${m}`);
+
+const ref = arg('ref', 'HEAD');
+const out = path.resolve(arg('out', path.join(os.homedir(), '.pacioli', 'app')));
+const node = path.resolve(
+  arg('node', process.env.PACIOLI_HOST_NODE || path.join(os.homedir(), '.nvm/versions/node/v22.16.0/bin/node'))
+);
+if (!fs.existsSync(node)) {
+  console.error(`Node not found at ${node}; pass --node <path to node 22.16>`);
+  process.exit(2);
+}
+
+const sha = run('git', ['rev-parse', '--short=8', ref]);
+if (ref === 'HEAD' && run('git', ['status', '--porcelain', '--untracked-files=no'])) {
+  log('warning: uncommitted changes are NOT included (the build is a git archive of HEAD)');
+}
+const nodeVersion = run(node, ['-p', 'process.version']);
+const nodeAbi = run(node, ['-p', 'process.versions.modules']);
+const dest = path.join(out, sha);
+const marker = path.join(dest, '.pacioli-build.json');
+
+fs.mkdirSync(out, { recursive: true });
+if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi === nodeAbi) {
+  log(`${dest} already built for ABI ${nodeAbi}; reusing it`);
+} else {
+  if (fs.existsSync(dest) && fs.readdirSync(dest).length) {
+    console.error(`${dest} exists but is incomplete; move it aside and rerun`);
+    process.exit(2);
+  }
+  fs.mkdirSync(dest, { recursive: true });
+
+  log(`git archive ${ref} (${sha}) → ${dest}`);
+  const tar = path.join(os.tmpdir(), `pacioli-${sha}-${process.pid}.tar`);
+  run('git', ['archive', '--format=tar', '-o', tar, ref]);
+  run('tar', ['-xf', tar, '-C', dest]);
+  fs.renameSync(tar, path.join(os.tmpdir(), `pacioli-${sha}-${process.pid}.used.tar`));
+
+  log('cloning node_modules from this checkout (copy-on-write where supported)');
+  try {
+    run('cp', ['-cR', path.join(root, 'node_modules'), path.join(dest, 'node_modules')]);
+  } catch {
+    run('cp', ['-R', path.join(root, 'node_modules'), path.join(dest, 'node_modules')]);
+  }
+
+  log(`rebuilding better-sqlite3 for Node ${nodeVersion} (ABI ${nodeAbi})`);
+  const npm = path.join(path.dirname(node), 'npm');
+  const env = { ...process.env, PATH: `${path.dirname(node)}:${process.env.PATH}` };
+  execFileSync(npm, ['rebuild', 'better-sqlite3'], { cwd: dest, env, stdio: ['ignore', 'inherit', 'inherit'] });
+
+  const check = run(
+    node,
+    ['-e', "const D=require('better-sqlite3');const d=new D(':memory:');console.log(d.prepare('select sqlite_version() v').get().v);d.close()"],
+    { cwd: dest }
+  );
+  log(`better-sqlite3 loads on ${nodeVersion}: sqlite ${check}`);
+
+  fs.writeFileSync(
+    marker,
+    JSON.stringify({ sha, ref, node: nodeVersion, abi: nodeAbi, builtAt: new Date().toISOString() }, null, 2) + '\n'
+  );
+}
+
+const current = path.join(out, 'current');
+const tmpLink = path.join(out, `.current-${process.pid}`);
+fs.symlinkSync(sha, tmpLink);
+fs.renameSync(tmpLink, current);
+log(`${current} → ${sha}`);
+console.log(JSON.stringify({ dir: dest, current, sha, node: nodeVersion, abi: nodeAbi }));

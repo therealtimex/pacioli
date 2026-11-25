@@ -57,7 +57,7 @@ export type BeginResult =
   | { kind: 'replay'; record: CallRecord }
   | { kind: 'run'; handle: CallHandle; resumed: boolean };
 
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonical).join(',')}]`;
   }

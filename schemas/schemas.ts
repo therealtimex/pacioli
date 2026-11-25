@@ -85,6 +85,7 @@ import ItemGroup from './app/ItemGroup.json';
 import { Schema, SchemaStub } from './types';
 import ItemEnquiry from './app/ItemEnquiry.json';
 import AgentToolCall from './app/AgentToolCall.json';
+import AgentApproval from './app/AgentApproval.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -199,4 +200,5 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   IntegrationErrorLog as Schema,
 
   AgentToolCall as Schema,
+  AgentApproval as Schema,
 ];

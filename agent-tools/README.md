@@ -8,9 +8,12 @@ The shape follows Signals' `/api/agent-tools`. The routes are mounted in the
 headless server by `server/routes/agentTools.ts`:
 
 ```sh
-PACIOLI_DB=./.pacioli/pacioli.books.db yarn server     # 127.0.0.1:7430
+export PACIOLI_APPROVER_TOKEN=$(openssl rand -hex 32)   # needed to approve, and so to post
+PACIOLI_DB=./.pacioli/pacioli.books.db yarn server       # 127.0.0.1:7430
 curl -s http://127.0.0.1:7430/api/agent-tools
 ```
+
+**Nothing posts without an approval the agent cannot grant itself.** An approver decides on a separate surface (`/api/approvals`, approver token) or with `yarn approvals`. See [APPROVALS.md](APPROVALS.md) for the flow, the credentials and the threat model.
 
 ## Transport
 
@@ -39,7 +42,11 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Key already used with a different input |
 | `IDEMPOTENCY_IN_PROGRESS` | 409 | Same key is still running; retry with the same key |
 | `BUSINESS_RULE_VIOLATION` | 422 | A rule in `models/` refused the operation (core message kept verbatim) |
-| `FORBIDDEN` / `UNAUTHORIZED` | 403 / 401 | Non-loopback caller without a valid token |
+| `APPROVAL_REQUIRED` | 428 | `submit_document` on a draft with no approval; call `request_approval` |
+| `APPROVAL_PENDING` / `APPROVAL_REJECTED` / `APPROVAL_STALE` | 409 | Approval not decided yet / rejected / covers different content than the draft has now |
+| `APPROVAL_INVALID` | 403 | Approval row marked approved, but its decision signature does not verify |
+| `APPROVER_SURFACE_DISABLED` | 503 | `PACIOLI_APPROVER_TOKEN` unset, too short or equal to the agent token; nothing can post |
+| `FORBIDDEN` / `UNAUTHORIZED` | 403 / 401 | Non-loopback caller without a valid token, or the approver token sent to the agent surface |
 | `EXECUTION_ERROR` | 500 | Unexpected failure |
 
 ## Conventions
@@ -54,9 +61,17 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   `rate` and `tax` (template name or `null`); the item list price is never
   applied silently. Payments need an explicit amount, payment account and
   method. Unknown input fields are refused.
-- **Drafts post nothing.** `create_draft_sales_invoice` saves a draft;
-  `submit_document` is the only tool that posts a sales invoice.
-  `record_payment` drafts and submits its own payment.
+- **Drafts post nothing.** `create_draft_sales_invoice`,
+  `create_draft_purchase_invoice`, `update_draft_invoice` and
+  `create_draft_payment` save drafts. `submit_document` is the only tool that
+  posts, for all three document types, and only with an approved, current
+  approval.
+- **Payments are drafts too.** Spike 01's `record_payment` created and
+  submitted a payment in one call. Spike 02 replaced it with
+  `create_draft_payment` (draft only) so payments go through the same
+  approval as invoices. A tool named "record" that only drafts would
+  mislead an agent. Calling `record_payment` now returns `TOOL_NOT_FOUND`
+  with that explanation.
 
 ## Writes: idempotency, caller, reason
 
@@ -90,10 +105,15 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_party` | write | Customer/supplier; `role` required |
 | `create_item` | write | Non-stock item/service with explicit income/expense accounts and default tax |
 | `update_accounting_settings` | write | Currently only `enablePartialPayment` |
-| `create_draft_sales_invoice` | write | Draft invoice (posts nothing); result shows totals and taxes |
-| `submit_document` | write | Submit a draft `SalesInvoice`; result includes the ledger entries posted |
-| `record_payment` | write | Receive money against one submitted invoice (full or partial) |
-| `list_outstanding_invoices` | read | Unpaid / partly paid submitted invoices and the total outstanding |
+| `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
+| `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
+| `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
+| `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial |
+| `request_approval` | write | Pending approval bound to the draft's content hash; returns the open one if it already exists |
+| `get_approval` / `list_approvals` | read | Approval status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot |
+| `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice` or `Payment`; needs an approved, current approval; result includes ledger entries and the approval |
+| `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
+| `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
 | `list_agent_actions` | read | Audit trail: agent, reason, tool, document, status, attempts |
 
@@ -101,25 +121,43 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 buckets and the account map, and re-sums the same entries from their stored
 decimal strings with `pesa` (the report itself sums in floats for display).
 
-## Scenario driver (WP3)
+## Scenario driver (scenario v2)
 
 ```sh
-yarn agent:scenario --month 2026-10 [--base-url http://127.0.0.1:7430] [--seed 42] [--out summary.json]
+PACIOLI_APPROVER_TOKEN=<same as the server> yarn agent:scenario --month 2026-10 \
+  [--base-url http://127.0.0.1:7430] [--seed 42] [--out summary.json] [--quiet]
 ```
 
-Uses only the HTTP tools and `dummy/parties.json` / `dummy/items.json`:
-creates customers and items, enables partial payments, posts 34 invoices
-(32 submitted, 2 left as drafts), 22 payments (12 full, 6 partial,
-2 partial-then-settled), and prints a JSON summary with the outstanding list
-and trial balance. Idempotency keys are derived from month + seed, so
-re-running the same command replays every write and creates nothing.
+It uses only HTTP and the `dummy/parties.json` and `dummy/items.json` files. It runs two clients:
+- **The agent** on `/api/agent-tools`. It sends `PACIOLI_AGENT_TOOL_TOKEN` if that is set.
+- **The approver** on `/api/approvals`, with the approver token. The approver reads each approval's snapshot and checks it before deciding.
+
+One month of activity:
+
+- 12 customers, 8 suppliers and 16 items.
+- 35 sales invoices: 32 posted, 1 rejected, 2 drafts that are never requested.
+- 18 purchase invoices: 16 posted, 1 rejected, 1 draft that is never requested.
+- 22 customer payments: 12 full, 6 partial, 2 partial then settled.
+- 12 supplier payments, including 1 duplicate that is rejected and then paid properly, partial payments, and partial-then-settled payments.
+- One sales invoice and one purchase invoice are edited after approval. The submit is refused (`APPROVAL_STALE`); the invoice is re-approved and then posted.
+- Probes that must be refused, and are recorded in `summary.probes`:
+  - submitting without an approval;
+  - submitting with a rejected approval;
+  - submitting with a stale approval;
+  - deciding without the approver token;
+  - deciding with the agent token, when `PACIOLI_AGENT_TOOL_TOKEN` is set;
+  - sending the approver token to the agent surface.
+
+Idempotency keys come from the month and seed, so re-running the same command replays every write and every decision and creates nothing. On a re-run, the stale probe answers `CONFLICT` (already posted) instead of `APPROVAL_STALE`; the summary reports `replayRun: true`. A probe's refused call is stored as a `failed` AgentToolCall, so a re-run retries it and raises its `attempts`. No business document changes.
 
 ## Known core behaviours surfaced to agents
 
-- Tax is computed per line at full precision and not rounded to cents, so
-  grand totals and outstanding amounts can carry sub-cent values.
-- Ledger entries are dated with the server-local calendar date of the
-  document datetime; tools store dates at local noon so all three agree.
+- Invoices in the company currency round each line amount, each tax row and
+  each discount to the currency's minor unit, half away from zero (WP1.1;
+  ISO 4217 exponent: USD/INR 2, JPY 0, KWD 3). `get_company_context` reports
+  it as `currencyDecimals`. Foreign-currency invoices are not rounded.
+- A `YYYY-MM-DD` date is a calendar date: the document, its ledger entries and
+  the reports use that day whatever the server's timezone (WP1.3).
 - If an item has a default tax template, the core applies a template to
   every line of that item; `tax: null` is refused for such items.
 - Partial payments require `enablePartialPayment` (off by default).

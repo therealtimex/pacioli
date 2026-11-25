@@ -2,10 +2,12 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { AgentToolError, fieldError } from './errors';
+import { documentHash } from './approvals';
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
 
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
+export const PURCHASE_INVOICE = 'PurchaseInvoice';
 
 export function companyCurrency(fyo: Fyo): string {
   return (fyo.singles.SystemSettings?.currency as string) ?? 'INR';
@@ -100,13 +102,17 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     cancelled: Boolean(doc.cancelled),
     party: doc.party as string,
     date: dateToISO(doc.date),
-    receivableAccount: doc.account as string,
+    account: doc.account as string,
+    ...(doc.schemaName === PURCHASE_INVOICE
+      ? { payableAccount: doc.account as string }
+      : { receivableAccount: doc.account as string }),
     currency: (doc.currency as string) ?? companyCurrency(fyo),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,
     grandTotal: moneyToString(doc.grandTotal),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
+    contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,
   };

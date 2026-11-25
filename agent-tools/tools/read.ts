@@ -5,10 +5,12 @@ import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
 import {
+  PURCHASE_INVOICE,
   SALES_INVOICE,
   companyCurrency,
   docStatus,
 } from '../helpers';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { dateToISO, moneyToString, sumMoney } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool, ToolContext } from '../types';
@@ -100,7 +102,7 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency, fiscal year, relevant settings, leaf accounts (with root and account type), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
+    'Company currency (with its minor unit: currencyDecimals), fiscal year, relevant settings, leaf accounts (with root and account type), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
@@ -119,10 +121,17 @@ export const getCompanyContext: ReadTool = {
       fields: ['name', 'type', 'account'],
     });
 
+    const currency = companyCurrency(fyo);
+    // The minor unit invoices are rounded to (WP1.1): ISO 4217 exponent, with
+    // countryInfo fraction units as the fallback. Null: no rounding applies.
+    const minorUnit = getCurrencyMinorUnit(currency);
+
     return {
       companyName: acc.companyName ?? null,
       country: acc.country ?? null,
-      currency: companyCurrency(fyo),
+      currency,
+      currencyFractionUnits: minorUnit?.fractionUnits ?? null,
+      currencyDecimals: minorUnit?.decimals ?? null,
       fiscalYearStart: dateToISO(acc.fiscalYearStart),
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
       settings: {
@@ -158,52 +167,60 @@ const outstandingInput = s.object({
   party: s.optional(s.string({ max: 200, description: 'Only invoices for this party.' })),
 });
 
-export const listOutstandingInvoices: ReadTool = {
-  name: 'list_outstanding_invoices',
-  kind: 'read',
-  description:
-    'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid), oldest first, with the total outstanding.',
-  input: outstandingInput,
-  async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
-    const { fyo } = ctx;
-    const filters: Record<string, unknown> = { submitted: true, cancelled: false };
-    if (input.party) filters.party = input.party;
+function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVOICE): ReadTool {
+  const sales = schemaName === SALES_INVOICE;
+  return {
+    name: sales ? 'list_outstanding_invoices' : 'list_outstanding_purchase_invoices',
+    kind: 'read',
+    description: sales
+      ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding.'
+      : 'Submitted, uncancelled purchase invoices with a non-zero outstanding amount (unpaid or partly paid; money owed to suppliers), oldest first, with the total outstanding.',
+    input: outstandingInput,
+    async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
+      const { fyo } = ctx;
+      const filters: Record<string, unknown> = { submitted: true, cancelled: false };
+      if (input.party) filters.party = input.party;
 
-    const rows = (await fyo.db.getAll(SALES_INVOICE, {
-      fields: ['name', 'party', 'date', 'grandTotal', 'baseGrandTotal', 'outstandingAmount', 'submitted', 'cancelled', 'returnAgainst'],
-      filters: filters as never,
-      orderBy: 'date',
-      order: 'asc',
-    })) as Record<string, unknown>[];
+      const rows = (await fyo.db.getAll(schemaName, {
+        fields: ['name', 'party', 'date', 'grandTotal', 'baseGrandTotal', 'outstandingAmount', 'submitted', 'cancelled', 'returnAgainst'],
+        filters: filters as never,
+        orderBy: 'date',
+        order: 'asc',
+      })) as Record<string, unknown>[];
 
-    const open = rows.filter((r) => {
-      const outstanding = r.outstandingAmount as Money | undefined;
-      return outstanding && !outstanding.isZero();
-    });
+      const open = rows.filter((r) => {
+        const outstanding = r.outstandingAmount as Money | undefined;
+        return outstanding && !outstanding.isZero();
+      });
 
-    open.sort((a, b) => {
-      const d = +(a.date as Date) - +(b.date as Date);
-      return d !== 0 ? d : String(a.name).localeCompare(String(b.name));
-    });
+      open.sort((a, b) => {
+        const d = +(a.date as Date) - +(b.date as Date);
+        return d !== 0 ? d : String(a.name).localeCompare(String(b.name));
+      });
 
-    return {
-      currency: companyCurrency(fyo),
-      count: open.length,
-      totalOutstanding: moneyToString(
-        sumMoney(fyo, open.map((r) => r.outstandingAmount as Money))
-      ),
-      invoices: open.map((r) => ({
-        name: r.name,
-        party: r.party,
-        date: dateToISO(r.date),
-        grandTotal: moneyToString(r.baseGrandTotal ?? r.grandTotal),
-        outstandingAmount: moneyToString(r.outstandingAmount),
-        status: docStatus(r as unknown as Doc),
-        isReturn: Boolean(r.returnAgainst),
-      })),
-    };
-  },
-};
+      return {
+        schemaName,
+        currency: companyCurrency(fyo),
+        count: open.length,
+        totalOutstanding: moneyToString(
+          sumMoney(fyo, open.map((r) => r.outstandingAmount as Money))
+        ),
+        invoices: open.map((r) => ({
+          name: r.name,
+          party: r.party,
+          date: dateToISO(r.date),
+          grandTotal: moneyToString(r.baseGrandTotal ?? r.grandTotal),
+          outstandingAmount: moneyToString(r.outstandingAmount),
+          status: docStatus(r as unknown as Doc),
+          isReturn: Boolean(r.returnAgainst),
+        })),
+      };
+    },
+  };
+}
+
+export const listOutstandingInvoices = outstandingTool(SALES_INVOICE);
+export const listOutstandingPurchaseInvoices = outstandingTool(PURCHASE_INVOICE);
 
 const agentActionsInput = s.object({
   agentId: s.optional(s.string({ max: 200 })),
