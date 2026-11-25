@@ -38,6 +38,8 @@ export enum ModelNameEnum {
   CouponCode = 'CouponCode',
   IntegrationErrorLog = 'IntegrationErrorLog',
   AuditRecord = 'AuditRecord',
+  BankStatement = 'BankStatement',
+  BankStatementLine = 'BankStatementLine',
   AppliedCouponCodes = 'AppliedCouponCodes',
   Payment = 'Payment',
   PaymentMethod = 'PaymentMethod',

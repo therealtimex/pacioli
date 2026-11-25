@@ -87,6 +87,8 @@ import ItemEnquiry from './app/ItemEnquiry.json';
 import AgentToolCall from './app/AgentToolCall.json';
 import AgentApproval from './app/AgentApproval.json';
 import AuditRecord from './app/AuditRecord.json';
+import BankStatement from './app/BankStatement.json';
+import BankStatementLine from './app/BankStatementLine.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -204,4 +206,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentApproval as Schema,
 
   AuditRecord as Schema,
+
+  BankStatement as Schema,
+  BankStatementLine as Schema,
 ];
