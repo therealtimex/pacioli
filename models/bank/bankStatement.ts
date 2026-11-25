@@ -175,7 +175,10 @@ export async function importBankLines(
 
   const dates = prepared.map((l) => l.date).sort();
   const statementName = `BST-${sha256(
-    canonicalJSON({ account: input.account, lines: prepared.map((l) => l.hash) })
+    canonicalJSON({
+      account: input.account,
+      lines: prepared.map((l) => l.hash),
+    })
   ).slice(0, 12)}`;
   const hasBalances =
     input.openingBalance !== undefined || input.closingBalance !== undefined;
@@ -250,13 +253,15 @@ function sha256(text: string) {
 }
 
 function currencyDecimals(fyo: Fyo): number | undefined {
-  const currency = fyo.singles.SystemSettings?.currency as string | undefined;
+  const currency = fyo.singles.SystemSettings?.currency;
   return getCurrencyMinorUnit(currency)?.decimals;
 }
 
 function roundToCurrency(fyo: Fyo, amount: Money): Money {
   const decimals = currencyDecimals(fyo);
-  return decimals === undefined ? amount : roundHalfAwayFromZero(amount, decimals);
+  return decimals === undefined
+    ? amount
+    : roundHalfAwayFromZero(amount, decimals);
 }
 
 function amountString(fyo: Fyo, amount: Money): string {
@@ -269,7 +274,10 @@ async function assertBankAccount(fyo: Fyo, account: string) {
     filters: { name: account },
   })) as { accountType?: string; isGroup?: unknown }[];
   if (!row) {
-    throw new BankError('BANK_ACCOUNT_NOT_FOUND', `Account ${account} does not exist.`);
+    throw new BankError(
+      'BANK_ACCOUNT_NOT_FOUND',
+      `Account ${account} does not exist.`
+    );
   }
 
   if (row.isGroup || !['Bank', 'Cash'].includes(row.accountType ?? '')) {
@@ -318,7 +326,10 @@ export async function getBankLine(fyo: Fyo, name: string): Promise<BankLine> {
     filters: { name },
   })) as Record<string, unknown>[];
   if (!raw) {
-    throw new BankError('BANK_LINE_NOT_FOUND', `Bank line ${name} does not exist.`);
+    throw new BankError(
+      'BANK_LINE_NOT_FOUND',
+      `Bank line ${name} does not exist.`
+    );
   }
 
   return toLine(fyo, raw);
@@ -539,10 +550,7 @@ export async function reconcileBankLine(
   const current = line.payment ?? line.journalEntry;
 
   if (line.status === 'Reconciled') {
-    if (
-      current === target &&
-      (schemaName === 'Payment') === !!line.payment
-    ) {
+    if (current === target && (schemaName === 'Payment') === !!line.payment) {
       if (schemaName === 'Payment') {
         await setClearanceDate(fyo, target, line.date);
       }
@@ -577,7 +585,9 @@ export async function reconcileBankLine(
     throw new BankError(
       'BANK_NO_MATCH',
       `${schemaName} ${target} does not match bank line ${line.name}: it must ` +
-        `be submitted, on account ${line.account}, for ${line.amount.round(2)}, ` +
+        `be submitted, on account ${line.account}, for ${line.amount.round(
+          2
+        )}, ` +
         `dated within ${MATCH_WINDOW_DAYS} days of ${line.date}, and not ` +
         `cleared by another line.`
     );
@@ -683,7 +693,12 @@ export async function createDraftFromBankLine(
     journalEntry: input.type === 'JournalEntry' ? draft.name : null,
   });
 
-  return { line: line.name, schemaName: input.type, name: draft.name!, created: true };
+  return {
+    line: line.name,
+    schemaName: input.type,
+    name: draft.name!,
+    created: true,
+  };
 }
 
 async function draftPayment(
@@ -767,7 +782,12 @@ export interface BankReconciliation {
    * line up to `date` clears. Earlier movements count as agreed with the
    * bank (in the earliest statement's opening balance).
    */
-  unclearedDocuments: { schemaName: string; name: string; date: string; amount: Money }[];
+  unclearedDocuments: {
+    schemaName: string;
+    name: string;
+    date: string;
+    amount: Money;
+  }[];
   /** ledgerBalance − (statementBalance − Σ unreconciled lines + Σ uncleared documents). */
   difference: Money | null;
 }
@@ -782,24 +802,35 @@ export async function getBankReconciliation(
   fyo: Fyo,
   statementName: string
 ): Promise<BankReconciliation> {
-  const statement = await fyo.doc.getDoc(ModelNameEnum.BankStatement, statementName);
+  const statement = await fyo.doc.getDoc(
+    ModelNameEnum.BankStatement,
+    statementName
+  );
   const account = statement.account as string;
   const date = calendarDay(statement.toDate);
 
-  const ledgerRows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['date', 'debit', 'credit', 'referenceType', 'referenceName'],
-    filters: { account },
-  })) as Record<string, unknown>[];
+  const ledgerRows = (await fyo.db.getAllRaw(
+    ModelNameEnum.AccountingLedgerEntry,
+    {
+      fields: ['date', 'debit', 'credit', 'referenceType', 'referenceName'],
+      filters: { account },
+    }
+  )) as Record<string, unknown>[];
 
   let ledgerBalance = fyo.pesa(0);
-  const byDocument = new Map<string, { schemaName: string; name: string; date: string; amount: Money }>();
+  const byDocument = new Map<
+    string,
+    { schemaName: string; name: string; date: string; amount: Money }
+  >();
   for (const r of ledgerRows) {
     const rowDate = calendarDay(r.date);
     if (rowDate > date) {
       continue;
     }
 
-    const net = fyo.pesa((r.debit ?? 0) as string).sub((r.credit ?? 0) as string);
+    const net = fyo
+      .pesa((r.debit ?? 0) as string)
+      .sub((r.credit ?? 0) as string);
     ledgerBalance = ledgerBalance.add(net);
     const key = `${String(r.referenceType)}:${String(r.referenceName)}`;
     const entry = byDocument.get(key) ?? {
@@ -813,17 +844,21 @@ export async function getBankReconciliation(
     byDocument.set(key, entry);
   }
 
-  const lines = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
-    fields: LINE_FIELDS,
-    filters: { account },
-  }))
+  const lines = (
+    await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+      fields: LINE_FIELDS,
+      filters: { account },
+    })
+  )
     .map((r) => toLine(fyo, r as Record<string, unknown>))
     .filter((l) => l.date <= date);
 
   const clearedKeys = new Set(
     lines
       .filter((l) => l.status === 'Reconciled')
-      .map((l) => (l.payment ? `Payment:${l.payment}` : `JournalEntry:${l.journalEntry!}`))
+      .map((l) =>
+        l.payment ? `Payment:${l.payment}` : `JournalEntry:${l.journalEntry!}`
+      )
   );
 
   // Movements before the first imported line are taken as agreed with the
@@ -838,7 +873,9 @@ export async function getBankReconciliation(
         !clearedKeys.has(key) && !d.amount.isZero() && d.date >= firstDate
     )
     .map(([, d]) => d)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
+    );
 
   const statementBalance = statement.hasBalances
     ? (statement.closingBalance as Money)
@@ -847,7 +884,9 @@ export async function getBankReconciliation(
     ? ledgerBalance.sub(
         statementBalance
           .sub(unreconciledLines.reduce((a, l) => a.add(l.amount), fyo.pesa(0)))
-          .add(unclearedDocuments.reduce((a, d) => a.add(d.amount), fyo.pesa(0)))
+          .add(
+            unclearedDocuments.reduce((a, d) => a.add(d.amount), fyo.pesa(0))
+          )
       )
     : null;
 

@@ -61,7 +61,10 @@ function copyFixture() {
   return dbPath;
 }
 
-function demuxWith(options: { backup: boolean; capture?: (dm: DatabaseManager) => void }) {
+function demuxWith(options: {
+  backup: boolean;
+  capture?: (dm: DatabaseManager) => void;
+}) {
   return class extends DatabaseManager {
     constructor() {
       super();
@@ -124,7 +127,9 @@ function signature(fyo: Fyo, rows: Row[], referenceName: string) {
     .map(
       (r) =>
         `${String(r.account)} Dr ${fyo.pesa(r.debit as string).round(2)} ` +
-        `Cr ${fyo.pesa(r.credit as string).round(2)}${r.reverted ? ' reverted' : ''}`
+        `Cr ${fyo.pesa(r.credit as string).round(2)}${
+          r.reverted ? ' reverted' : ''
+        }`
     )
     .sort();
 }
@@ -243,7 +248,11 @@ test('repair: a pre-fix file opens with its returns posted as the fixed code pos
   const roundOff = rows.filter(
     (r) => r.referenceName === 'SINV-1008' && r.account === 'Round Off'
   );
-  t.equal(roundOff.length, 0, 'SINV-1008 (discounted) no longer posts to Round Off');
+  t.equal(
+    roundOff.length,
+    0,
+    'SINV-1008 (discounted) no longer posts to Round Off'
+  );
 });
 
 test('repair: the books balance and outstanding amounts match the fixed code', async (t) => {
@@ -254,7 +263,10 @@ test('repair: the books balance and outstanding amounts match the fixed code', a
     debit = debit.add(r.debit as string);
     credit = credit.add(r.credit as string);
   }
-  t.ok(debit.eq(credit), `company debits ${debit.round(2)} = credits ${credit.round(2)}`);
+  t.ok(
+    debit.eq(credit),
+    `company debits ${debit.round(2)} = credits ${credit.round(2)}`
+  );
 
   for (const name of RETURNS) {
     const own = rows.filter((r) => r.referenceName === name && !r.reverted);
@@ -270,7 +282,15 @@ test('repair: the books balance and outstanding amounts match the fixed code', a
   );
 
   // Each party's outstanding equals its receivable/payable ledger balance.
-  for (const party of ['Acme', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta']) {
+  for (const party of [
+    'Acme',
+    'Beta',
+    'Gamma',
+    'Delta',
+    'Epsilon',
+    'Zeta',
+    'Eta',
+  ]) {
     const own = rows.filter((r) => r.party === party && !r.reverted);
     const net = own
       .filter((r) => r.account === 'Debtors' || r.account === 'Creditors')
@@ -287,22 +307,36 @@ test('repair: the books balance and outstanding amounts match the fixed code', a
       'outstandingAmount'
     )) as ReturnType<Fyo['pesa']>;
     const expected = party === 'Delta' ? net.neg() : net;
-    t.equal(stored.round(2), expected.round(2), `${party}: outstanding = ledger balance`);
+    t.equal(
+      stored.round(2),
+      expected.round(2),
+      `${party}: outstanding = ledger balance`
+    );
   }
 });
 
 test('repair: backup, audit record, approval setting', async (t) => {
-  const backups = fs.readdirSync(path.join(path.dirname(repairedPath), 'backups'));
+  const backups = fs.readdirSync(
+    path.join(path.dirname(repairedPath), 'backups')
+  );
   t.equal(backups.length, 1, `a backup was taken (${backups[0]})`);
-  const backupPath = path.join(path.dirname(repairedPath), 'backups', backups[0]);
+  const backupPath = path.join(
+    path.dirname(repairedPath),
+    'backups',
+    backups[0]
+  );
   t.deepEqual(
     await rawLedger(backupPath),
     await legacyLedger(),
     'the backup holds the ledger as it was'
   );
 
-  const before = new Map((await legacyLedger()).map((r) => [r.name as string, r]));
-  const after = new Map((await ledger(repaired)).map((r) => [r.name as string, r]));
+  const before = new Map(
+    (await legacyLedger()).map((r) => [r.name as string, r])
+  );
+  const after = new Map(
+    (await ledger(repaired)).map((r) => [r.name as string, r])
+  );
   const records = await audit(repaired);
   const byTarget = new Map(
     records
@@ -335,24 +369,34 @@ test('repair: backup, audit record, approval setting', async (t) => {
     const record = byTarget.get(name)!;
     const b = before.get(name);
     const a = after.get(name);
-    const recordedBefore = record.before ? (JSON.parse(record.before as string) as Row) : null;
-    const recordedAfter = record.after ? (JSON.parse(record.after as string) as Row) : null;
+    const recordedBefore = record.before
+      ? (JSON.parse(record.before as string) as Row)
+      : null;
+    const recordedAfter = record.after
+      ? (JSON.parse(record.after as string) as Row)
+      : null;
     t.equal(
-      recordedBefore ? `${String(recordedBefore.debit)}|${String(recordedBefore.credit)}` : null,
+      recordedBefore
+        ? `${String(recordedBefore.debit)}|${String(recordedBefore.credit)}`
+        : null,
       b ? `${String(b.debit)}|${String(b.credit)}` : null,
       `${name} (${String(record.kind)}): before as stored`
     );
     t.ok(
       recordedAfter
         ? repaired.pesa(recordedAfter.debit as string).eq(a!.debit as string) &&
-            repaired.pesa(recordedAfter.credit as string).eq(a!.credit as string)
+            repaired
+              .pesa(recordedAfter.credit as string)
+              .eq(a!.credit as string)
         : !a,
       `${name}: after as now stored`
     );
     t.equal(record.backupPath, backupPath, `${name}: names the backup`);
   }
 
-  const outstandingRecords = records.filter((r) => r.kind === 'OutstandingChanged');
+  const outstandingRecords = records.filter(
+    (r) => r.kind === 'OutstandingChanged'
+  );
   t.ok(
     outstandingRecords.some((r) => r.referenceName === 'SINV-1001'),
     'outstanding changes are recorded (SINV-1001 220 → 0)'
@@ -360,7 +404,11 @@ test('repair: backup, audit record, approval setting', async (t) => {
 
   const setting = records.find((r) => r.kind === 'SettingChanged');
   t.ok(setting, 'the approval setting is noted');
-  t.match(String(setting?.note), /turned it on|default, on/, String(setting?.note));
+  t.match(
+    String(setting?.note),
+    /turned it on|default, on/,
+    String(setting?.note)
+  );
   const value = await repaired.getValue(
     ModelNameEnum.AccountingSettings,
     'requirePostingApproval'
@@ -373,7 +421,9 @@ test('repair: backup, audit record, approval setting', async (t) => {
     'one run'
   );
   t.ok(
-    records.every((r) => r.referenceName !== 'SINV-1011' || r.kind === 'RunCompleted'),
+    records.every(
+      (r) => r.referenceName !== 'SINV-1011' || r.kind === 'RunCompleted'
+    ),
     'the control invoice is not touched'
   );
 });
@@ -383,10 +433,18 @@ test('repair: a second open changes nothing', async (t) => {
   await repaired.close();
 
   repaired = await open(repairedPath);
-  t.equal(await tableDump(repaired), first, 'ledger, audit, outstanding and setting unchanged');
+  t.equal(
+    await tableDump(repaired),
+    first,
+    'ledger, audit, outstanding and setting unchanged'
+  );
 
   const plan = await planReturnRepair(repaired);
-  t.equal(plan.ledger.length + plan.outstanding.length, 0, 'nothing left to repair');
+  t.equal(
+    plan.ledger.length + plan.outstanding.length,
+    0,
+    'nothing left to repair'
+  );
   await repaired.close();
   await fresh.close();
 });
@@ -409,15 +467,23 @@ test('repair: refuses to open without the backup, and changes nothing', async (t
     error = e;
   }
   t.ok(error instanceof Error, 'the open fails');
-  t.match(String((error as Error)?.message), /backup .* was not made/, String((error as Error)?.message));
+  t.match(
+    String((error as Error)?.message),
+    /backup .* was not made/,
+    String((error as Error)?.message)
+  );
 
   const rows = (await dm!.db!.knex!('AccountingLedgerEntry').select()) as Row[];
   t.deepEqual(
     rows.map((r) => `${String(r.name)} ${String(r.debit)} ${String(r.credit)}`),
-    (await legacyLedger()).map((r) => `${String(r.name)} ${String(r.debit)} ${String(r.credit)}`),
+    (await legacyLedger()).map(
+      (r) => `${String(r.name)} ${String(r.debit)} ${String(r.credit)}`
+    ),
     'ledger unchanged'
   );
-  const run = (await dm!.db!.knex!('PatchRun').where({ name: 'repairReturnPostings' })) as Row[];
+  const run = (await dm!.db!.knex!('PatchRun').where({
+    name: 'repairReturnPostings',
+  })) as Row[];
   t.equal(run.length, 0, 'not recorded as run: the next open tries again');
   await dm!.db!.close();
   t.notEqual(sha256(dbPath), '', `file readable (was ${hash.slice(0, 8)})`);
@@ -444,8 +510,12 @@ test('repair: a failed check rolls everything back and refuses to open', async (
     created: '2026-06-15T00:00:00.000Z',
     modified: '2026-06-15T00:00:00.000Z',
   });
-  const ledgerBefore = (await raw.db!.knex!('AccountingLedgerEntry').select().orderBy('name')) as Row[];
-  const invoicesBefore = (await raw.db!.knex!('SalesInvoice').select('name', 'outstandingAmount').orderBy('name')) as Row[];
+  const ledgerBefore = (await raw.db!.knex!('AccountingLedgerEntry')
+    .select()
+    .orderBy('name')) as Row[];
+  const invoicesBefore = (await raw.db!.knex!('SalesInvoice')
+    .select('name', 'outstandingAmount')
+    .orderBy('name')) as Row[];
   await raw.db!.close();
 
   let dm: DatabaseManager | undefined;
@@ -474,13 +544,20 @@ test('repair: a failed check rolls everything back and refuses to open', async (
     'ledger unchanged'
   );
   t.deepEqual(
-    (await knex('SalesInvoice').select('name', 'outstandingAmount').orderBy('name')) as Row[],
+    (await knex('SalesInvoice')
+      .select('name', 'outstandingAmount')
+      .orderBy('name')) as Row[],
     invoicesBefore,
     'outstanding amounts unchanged'
   );
-  t.equal(((await knex('AuditRecord').select()) as Row[]).length, 0, 'no audit record');
   t.equal(
-    ((await knex('PatchRun').where({ name: 'repairReturnPostings' })) as Row[]).length,
+    ((await knex('AuditRecord').select()) as Row[]).length,
+    0,
+    'no audit record'
+  );
+  t.equal(
+    ((await knex('PatchRun').where({ name: 'repairReturnPostings' })) as Row[])
+      .length,
     0,
     'not recorded as run'
   );
@@ -508,7 +585,9 @@ test('repair: a process without the models (Electron main) refuses the file', as
   const message = String((error as Error)?.message);
   t.match(message, /Open the file once with the Pacioli server/, message);
   t.deepEqual(
-    (await dm!.db!.knex!('AccountingLedgerEntry').select().orderBy('name')) as Row[],
+    (await dm!.db!.knex!('AccountingLedgerEntry')
+      .select()
+      .orderBy('name')) as Row[],
     await legacyLedger(),
     'ledger unchanged'
   );
@@ -551,7 +630,9 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
   registerPostingGate(fyo, allowAllPostingGateForTests);
   await setupInstance(':memory:', getTestSetupWizardOptions(), fyo);
   await fyo.doc.getNewDoc(ModelNameEnum.Location, { name: 'Store' }).sync();
-  await fyo.doc.getNewDoc(ModelNameEnum.Party, { name: 'Acme', role: 'Both' }).sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: 'Acme', role: 'Both' })
+    .sync();
   await fyo.doc
     .getNewDoc(ModelNameEnum.Item, {
       name: 'Pen',
@@ -562,7 +643,11 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     })
     .sync();
 
-  const transfer = async (schemaName: string, quantity: number, day: string) => {
+  const transfer = async (
+    schemaName: string,
+    quantity: number,
+    day: string
+  ) => {
     const doc = fyo.doc.getNewDoc(schemaName, {
       party: 'Acme',
       date: parseCalendarDate(day),
@@ -572,7 +657,10 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     await doc.submit();
     return doc;
   };
-  const returnOf = async (doc: Doc & { getReturnDoc(): Promise<Doc> }, day: string) => {
+  const returnOf = async (
+    doc: Doc & { getReturnDoc(): Promise<Doc> },
+    day: string
+  ) => {
     const ret = await doc.getReturnDoc();
     ret.date = parseCalendarDate(day);
     await ret.sync();
@@ -612,11 +700,23 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     .whereIn('referenceName', returns)
     .orderBy('name')) as Row[];
   t.deepEqual(
-    after.map((r) => [r.name, r.account, fyo.pesa(r.debit as string).round(2), fyo.pesa(r.credit as string).round(2)]),
-    fixed.map((r) => [r.name, r.account, fyo.pesa(r.debit as string).round(2), fyo.pesa(r.credit as string).round(2)]),
+    after.map((r) => [
+      r.name,
+      r.account,
+      fyo.pesa(r.debit as string).round(2),
+      fyo.pesa(r.credit as string).round(2),
+    ]),
+    fixed.map((r) => [
+      r.name,
+      r.account,
+      fyo.pesa(r.debit as string).round(2),
+      fyo.pesa(r.credit as string).round(2),
+    ]),
     'stock returns are back to the fixed posting'
   );
-  const records = (await knex('AuditRecord').where({ kind: 'LedgerEntryChanged' })) as Row[];
+  const records = (await knex('AuditRecord').where({
+    kind: 'LedgerEntryChanged',
+  })) as Row[];
   t.equal(records.length, 4, 'four changed rows recorded');
   await fyo.close();
 });

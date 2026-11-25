@@ -128,7 +128,15 @@ export async function buildLegacyReturns(fyo: Fyo) {
       })
       .sync();
   }
-  for (const name of ['Acme', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta']) {
+  for (const name of [
+    'Acme',
+    'Beta',
+    'Gamma',
+    'Delta',
+    'Epsilon',
+    'Zeta',
+    'Eta',
+  ]) {
     await fyo.doc.getNewDoc(ModelNameEnum.Party, { name, role: 'Both' }).sync();
   }
   const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
@@ -161,7 +169,10 @@ export async function buildLegacyReturns(fyo: Fyo) {
     return doc;
   };
 
-  const returnOf = async (inv: Invoice, quantities?: Record<string, number>) => {
+  const returnOf = async (
+    inv: Invoice,
+    quantities?: Record<string, number>
+  ) => {
     const ret = (await inv.getReturnDoc()) as Invoice;
     ret.date = DATE;
     if (quantities) {
@@ -237,7 +248,9 @@ export async function buildLegacyReturns(fyo: Fyo) {
   ]);
   await returnOf(p1);
 
-  await invoice(ModelNameEnum.SalesInvoice, 'Eta', [{ rate: 100, quantity: 1 }]);
+  await invoice(ModelNameEnum.SalesInvoice, 'Eta', [
+    { rate: 100, quantity: 1 },
+  ]);
 }
 
 if (require.main === module) {

@@ -722,10 +722,7 @@ export abstract class Invoice extends Transactional {
     const netTotal = this.netTotal as Money;
     const grandTotal = ((this.taxes ?? []) as Doc[])
       .map((doc) => doc.amount as Money)
-      .reduce(
-        (a, b) => a.add(b),
-        this.isReturn ? netTotal : netTotal.abs()
-      )
+      .reduce((a, b) => a.add(b), this.isReturn ? netTotal : netTotal.abs())
       .sub(totalDiscount);
 
     if (this.redeemLoyaltyPoints) {
@@ -922,7 +919,9 @@ export abstract class Invoice extends Transactional {
    * off any line with the same item, in line order.
    */
   async getReturnableQuantities(docItems: DocValueMap[]): Promise<number[]> {
-    const remaining = docItems.map((d) => Math.abs((d.quantity as number) ?? 0));
+    const remaining = docItems.map((d) =>
+      Math.abs((d.quantity as number) ?? 0)
+    );
     const returns = (await this.fyo.db.getAllRaw(this.schemaName, {
       fields: ['name'],
       filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
@@ -945,7 +944,11 @@ export abstract class Invoice extends Transactional {
     const take = (sameRate: boolean) => {
       for (const ret of returned) {
         docItems.forEach((line, i) => {
-          if (ret.quantity <= 0 || remaining[i] <= 0 || line.item !== ret.item) {
+          if (
+            ret.quantity <= 0 ||
+            remaining[i] <= 0 ||
+            line.item !== ret.item
+          ) {
             return;
           }
 

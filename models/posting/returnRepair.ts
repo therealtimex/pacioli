@@ -152,9 +152,11 @@ async function findLegacyReturns(
     return [];
   }
 
-  const fields = fyo.schemaMap[ModelNameEnum.AccountingLedgerEntry]!.fields
-    .filter((f) => !f.computed && f.fieldtype !== 'Table')
-    .map((f) => f.fieldname);
+  const fields = fyo.schemaMap[
+    ModelNameEnum.AccountingLedgerEntry
+  ]!.fields.filter((f) => !f.computed && f.fieldtype !== 'Table').map(
+    (f) => f.fieldname
+  );
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields,
     filters: { referenceType: schemaName },
@@ -240,7 +242,7 @@ function planLedgerRows(
 
     const raw = fyo.db.converter.toRawValueMap(
       ModelNameEnum.AccountingLedgerEntry,
-      entry.getValidDict(true, true) as DocValueMap
+      entry.getValidDict(true, true)
     ) as RawValueMap;
     const added = {
       ...raw,
