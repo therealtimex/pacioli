@@ -1,4 +1,5 @@
 import { Doc } from 'fyo/model/doc';
+import { assertNotClearedByBankLine } from 'models/bank/errors';
 import { ModelNameEnum } from 'models/types';
 import { LedgerPosting } from './LedgerPosting';
 
@@ -54,6 +55,13 @@ export abstract class Transactional extends Doc {
     }
 
     await posting.post();
+  }
+
+  async beforeCancel(): Promise<void> {
+    await super.beforeCancel();
+    // Pacioli (Spike 03 / WP1.5): a bank line must not stay reconciled to a
+    // cancelled document.
+    await assertNotClearedByBankLine(this);
   }
 
   async afterCancel(): Promise<void> {

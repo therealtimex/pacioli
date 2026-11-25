@@ -34,11 +34,16 @@ import {
 } from 'models/helpers';
 import { StockTransfer } from 'models/inventory/StockTransfer';
 import { validateBatch } from 'models/inventory/helpers';
+import { derivePosting } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { FieldTypeEnum, Schema } from 'schemas/types';
 import { getIsNullOrUndef, joinMapLists, safeParseFloat } from 'utils';
-import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import {
+  getCurrencyMinorUnit,
+  isWholeMinorUnits,
+  roundHalfAwayFromZero,
+} from 'utils/currency';
 import { Defaults } from '../Defaults/Defaults';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
@@ -281,9 +286,39 @@ export abstract class Invoice extends Transactional {
     }
     await validateBatch(this);
     await this._validatePricingRule();
+    if (
+      this.isReturn &&
+      this.submitted &&
+      !this.cancelled &&
+      !(await this.isStoredAsSubmitted())
+    ) {
+      await this.validateReturnQuantities();
+    }
+  }
+
+  /** Whether the stored row (if any) is already submitted. */
+  async isStoredAsSubmitted() {
+    if (!this.name || !(await this.fyo.db.exists(this.schemaName, this.name))) {
+      return false;
+    }
+
+    const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['submitted'],
+      filters: { name: this.name },
+    })) as { submitted?: unknown }[];
+    return !!row?.submitted;
   }
 
   async beforeSubmit() {
+    if (this.isReturn && this.redeemLoyaltyPoints) {
+      // Pacioli (Spike 03 / WP1.1): upstream computes such a return's total
+      // from loyalty points as if they were money and posts the redemption
+      // on the wrong side. Refused until that is fixed (team/core-dev/notes.md).
+      throw new ValidationError(
+        t`Returns of invoices that redeemed loyalty points are not supported yet.`
+      );
+    }
+
     this._submitting = true;
     const partyDoc = (await this.fyo.doc.getDoc(
       ModelNameEnum.Party,
@@ -356,10 +391,14 @@ export abstract class Invoice extends Transactional {
     }
 
     // update outstanding amounts
-    await this.fyo.db.update(this.schemaName, {
-      name: this.name as string,
-      outstandingAmount: lpAddedBaseGrandTotal! || this.baseGrandTotal!,
-    });
+    if (this.isReturn && this.returnAgainst) {
+      await this._applyReturnToOriginal();
+    } else {
+      await this.fyo.db.update(this.schemaName, {
+        name: this.name as string,
+        outstandingAmount: lpAddedBaseGrandTotal! || this.baseGrandTotal!,
+      });
+    }
 
     const party = (await this.fyo.doc.getDoc(
       ModelNameEnum.Party,
@@ -370,6 +409,9 @@ export abstract class Invoice extends Transactional {
 
     if (this.makeAutoPayment && this.autoPaymentAccount) {
       const payment = this.getPayment();
+      if (payment) {
+        derivePosting(payment, this);
+      }
       await payment?.sync();
       await payment?.submit();
       await this.load();
@@ -377,6 +419,9 @@ export abstract class Invoice extends Transactional {
 
     if (this.makeAutoStockTransfer && this.autoStockTransferLocation) {
       const stockTransfer = await this.getStockTransfer(true);
+      if (stockTransfer) {
+        derivePosting(stockTransfer, this);
+      }
       await stockTransfer?.sync();
       await stockTransfer?.submit();
       await this.load();
@@ -399,6 +444,9 @@ export abstract class Invoice extends Transactional {
   async afterCancel() {
     await super.afterCancel();
     await this._cancelPayments();
+    if (this.isReturn && this.returnAgainst) {
+      await this._unapplyReturnFromOriginal();
+    }
     await this._updatePartyOutStanding();
     await this._updateIsItemsReturned();
     await this._removeLoyaltyPointEntry();
@@ -420,8 +468,66 @@ export abstract class Invoice extends Transactional {
         'Payment',
         paymentId
       )) as Payment;
+      derivePosting(paymentDoc, this);
       await paymentDoc.cancel();
     }
+  }
+
+  /**
+   * Pacioli (Spike 03 / WP1.1): a submitted return (credit or debit note) is
+   * applied to the invoice it returns. It reduces that invoice's outstanding
+   * amount by min(|return|, invoice outstanding); the rest is owed to the
+   * party and is the return's outstanding amount (<= 0), settled by a
+   * refund. So the outstanding amounts of a party's documents add up to its
+   * ledger balance. Upstream left the invoice unchanged and stored -|return|
+   * (in the database only; the instance kept the draft formula's value).
+   */
+  async _applyReturnToOriginal() {
+    const original = await this._loadReturnedInvoice();
+    const total = (this.baseGrandTotal as Money).abs();
+    const originalOutstanding = original.outstandingAmount as Money;
+    const applied = originalOutstanding.isPositive()
+      ? originalOutstanding.lt(total)
+        ? originalOutstanding
+        : total
+      : this.fyo.pesa(0);
+
+    if (!applied.isZero()) {
+      await original.setAndSync({
+        outstandingAmount: originalOutstanding.sub(applied),
+      });
+    }
+
+    const outstandingAmount = total.sub(applied).neg();
+    await this.fyo.db.update(this.schemaName, {
+      name: this.name as string,
+      outstandingAmount,
+    });
+    this.outstandingAmount = outstandingAmount;
+  }
+
+  /** Reverse of _applyReturnToOriginal, after its refunds are cancelled. */
+  async _unapplyReturnFromOriginal() {
+    const stored = (await this.fyo.db.get(this.schemaName, this.name!, [
+      'outstandingAmount',
+    ])) as { outstandingAmount?: Money };
+    const total = (this.baseGrandTotal as Money).abs();
+    const owed = (stored.outstandingAmount ?? this.fyo.pesa(0)).abs();
+    const applied = total.sub(owed);
+    if (!applied.isPositive()) {
+      return;
+    }
+
+    const original = await this._loadReturnedInvoice();
+    await original.setAndSync({
+      outstandingAmount: (original.outstandingAmount as Money).add(applied),
+    });
+  }
+
+  async _loadReturnedInvoice(): Promise<Invoice> {
+    return (await this.fyo.doc.getDoc(this.schemaName, this.returnAgainst, {
+      skipDocumentCache: true,
+    })) as Invoice;
   }
 
   async _updatePartyOutStanding() {
@@ -503,16 +609,22 @@ export abstract class Invoice extends Transactional {
           } else {
             amount = amount.sub(itemDiscountAmount);
           }
-
-          const taxItem: InvoiceTaxItem = {
-            details,
-            exchangeRate: this.exchangeRate ?? 1,
-            fullAmount: amount,
-            taxAmount: amount.mul(details.rate / 100),
-          };
-
-          taxItems.push(taxItem);
         }
+
+        // Pacioli (Spike 03 / WP1.3, finding 3): upstream pushed the tax item
+        // only inside `if (!this.discountAfterTax)`, so an invoice with the
+        // discount after tax had no tax at all. With the discount after tax,
+        // tax is on the undiscounted line amount and the discount comes off
+        // the tax-inclusive total (itemTaxedTotal = rate × qty × (1 + tax));
+        // see team/core-dev/notes.md.
+        const taxItem: InvoiceTaxItem = {
+          details,
+          exchangeRate: this.exchangeRate ?? 1,
+          fullAmount: amount,
+          taxAmount: amount.mul(details.rate / 100),
+        };
+
+        taxItems.push(taxItem);
       }
     }
 
@@ -576,6 +688,29 @@ export abstract class Invoice extends Transactional {
     return this._taxes[tax];
   }
 
+  /**
+   * Pacioli (Spike 03 / WP1.1): the amount a return posts for `amount`.
+   *
+   * A return (credit note, debit note) carries negative quantities, so its
+   * line, tax, discount and grand totals are negative. Its posting already
+   * uses the reversed direction (e.g. a sales return credits Debtors), so it
+   * must post the magnitudes. Upstream posted the negative amounts in the
+   * reversed direction, which, read signed, repeats the original posting.
+   *
+   * A return entered with positive quantities (possible through the form;
+   * upstream's own tests do it) already posts magnitudes, so only a return
+   * whose net total is negative is negated. Rows that come out negative
+   * either way (e.g. a negative-rate tax) are moved to the other side by
+   * LedgerPosting.moveNegativesToOtherSide. Other invoices are unchanged.
+   */
+  returnMagnitude(amount: Money): Money {
+    if (!this.isReturn || !this.netTotal?.isNegative()) {
+      return amount;
+    }
+
+    return amount.neg();
+  }
+
   getTotalDiscount() {
     if (!this.enableDiscounting) {
       return this.fyo.pesa(0);
@@ -584,11 +719,12 @@ export abstract class Invoice extends Transactional {
     const itemDiscountAmount = this.getItemDiscountAmount();
     const invoiceDiscountAmount = this.getInvoiceDiscountAmount();
 
-    if (
-      this.isReturn &&
-      itemDiscountAmount.add(invoiceDiscountAmount).isPositive()
-    ) {
-      return itemDiscountAmount.add(invoiceDiscountAmount).neg();
+    if (this.isReturn) {
+      // Pacioli (Spike 03 / WP1.3, with finding 6): on a return the item
+      // discount comes out positive (before tax) and the invoice discount
+      // negative, so upstream's signed sum cancelled them (item 20 + invoice
+      // −18 → −2). Both are discounts of the return: their magnitudes add.
+      return itemDiscountAmount.abs().add(invoiceDiscountAmount.abs()).neg();
     }
 
     return itemDiscountAmount.add(invoiceDiscountAmount);
@@ -604,15 +740,14 @@ export abstract class Invoice extends Transactional {
       return (this.netTotal as Money).sub(totalDiscount);
     }
 
+    // Pacioli (Spike 03 / WP1.1): grand = net + Σ tax rows − discount, signed.
+    // Upstream added the magnitudes of a return's tax rows, so a return with a
+    // negative-rate tax row came out larger than the invoice it returns.
+    // Unchanged for invoices and for returns whose tax rows are all <= 0.
+    const netTotal = this.netTotal as Money;
     const grandTotal = ((this.taxes ?? []) as Doc[])
       .map((doc) => doc.amount as Money)
-      .reduce((a, b) => {
-        if (this.isReturn) {
-          return a.abs().add(b.abs()).neg();
-        }
-
-        return a.add(b);
-      }, (this.netTotal as Money).abs())
+      .reduce((a, b) => a.add(b), this.isReturn ? netTotal : netTotal.abs())
       .sub(totalDiscount);
 
     if (this.redeemLoyaltyPoints) {
@@ -802,6 +937,264 @@ export abstract class Invoice extends Transactional {
     return taxedTotal.mul(1 - itemDiscountPercent / 100);
   }
 
+  /**
+   * Pacioli (Spike 03 / WP1.3, finding 2): the quantity of each line of this
+   * invoice that is not returned yet. The lines of submitted, uncancelled
+   * returns are taken off the lines with the same item and rate first, then
+   * off any line with the same item, in line order (allocateReturnLines).
+   */
+  async getReturnableQuantities(docItems: DocValueMap[]): Promise<number[]> {
+    const lines = docItems.map((d) => ({
+      item: d.item as string,
+      rate: (d.rate as Money | undefined) ?? this.fyo.pesa(0),
+      quantity: Math.abs((d.quantity as number) ?? 0),
+      amount: (d.amount as Money | undefined) ?? this.fyo.pesa(0),
+    }));
+    const state = newAllocation(lines);
+    for (const ret of await this.getSubmittedReturns()) {
+      allocateReturnLines(state, returnLinesOf(ret));
+    }
+
+    return state.remaining;
+  }
+
+  /** Submitted, uncancelled returns of this invoice, except `except`. */
+  async getSubmittedReturns(except?: string): Promise<Invoice[]> {
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    const returns: Invoice[] = [];
+    for (const { name } of rows) {
+      if (name === except) {
+        continue;
+      }
+
+      returns.push(
+        (await this.fyo.doc.getDoc(this.schemaName, name)) as Invoice
+      );
+    }
+
+    return returns;
+  }
+
+  /**
+   * Pacioli (Spike 03, lead decision 3): a return may not return more of an
+   * invoice line than is still unreturned (after the submitted, uncancelled
+   * returns). Checked in validate when the return becomes submitted, so it
+   * holds for every path that submits.
+   */
+  async validateReturnQuantities() {
+    if (!this.isReturn || !this.returnAgainst) {
+      return;
+    }
+
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    const state = newAllocation(invoiceLinesOf(original));
+    for (const ret of await original.getSubmittedReturns(this.name)) {
+      allocateReturnLines(state, returnLinesOf(ret));
+    }
+
+    const mine = returnLinesOf(this);
+    const before = [...state.remaining];
+    const { leftover } = allocateReturnLines(state, mine, true);
+    const over = mine
+      .map((line, j) => ({ line, left: leftover[j] }))
+      .filter(({ left }) => left > 1e-9);
+    if (!over.length) {
+      return;
+    }
+
+    const unreturned = (line: AllocLine) =>
+      before
+        .filter(
+          (_, i) =>
+            state.lines[i].item === line.item &&
+            state.lines[i].rate.eq(line.rate)
+        )
+        .reduce((a, b) => a + b, 0);
+    throw new ValidationError(
+      t`${
+        this.name ?? 'This return'
+      } returns more than is still unreturned on ${this.returnAgainst}: ${over
+        .map(
+          ({ line }) =>
+            `${line.item} ${line.quantity} at ${line.rate.round(
+              2
+            )} (unreturned at that rate: ${unreturned(line)})`
+        )
+        .join(', ')}.`
+    );
+  }
+
+  /**
+   * Pacioli (Spike 03, lead decision 2): when this return takes everything
+   * still unreturned on its invoice, its amounts are the invoice's remaining
+   * amounts, not recomputed and rounded again: each line amount is the
+   * invoice line's amount less what earlier returns took of it, each tax
+   * row the invoice's tax less the earlier returns' tax on that account, and
+   * the total discount the invoice's less the earlier returns' (each as
+   * posted: net + Σ tax − grand). Not applied to a legacy invoice whose
+   * amounts are not whole minor units (submitted before Spike 02 rounding). Invoice and
+   * returns then net to exactly 0 on the party, income, tax and discount
+   * accounts. `null` when this is not such a return.
+   *
+   * An earlier return line that took from two invoice lines (same item at
+   * two rates) is split between them by quantity; the completing lines are
+   * then rounded and any residue is put on the last line.
+   */
+  async getReturnCompletion(): Promise<ReturnCompletion | null> {
+    if (!this.isReturn || !this.returnAgainst || !this.items?.length) {
+      return null;
+    }
+
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    if (!original.submitted || original.cancelled) {
+      return null;
+    }
+
+    // A legacy invoice submitted before minor-unit rounding (Spike 02) can
+    // hold amounts a new document cannot (its discount is always rounded):
+    // its returns stay as computed.
+    const decimals = this.minorUnitDecimals;
+    if (
+      decimals !== undefined &&
+      ![
+        original.netTotal,
+        original.grandTotal,
+        ...(original.taxes ?? []).map((tax) => tax.amount),
+      ].every((amount) =>
+        isWholeMinorUnits(amount ?? this.fyo.pesa(0), decimals)
+      )
+    ) {
+      return null;
+    }
+
+    const earlier = await original.getSubmittedReturns(this.name);
+    const state = newAllocation(invoiceLinesOf(original));
+    for (const ret of earlier) {
+      allocateReturnLines(state, returnLinesOf(ret));
+    }
+
+    const remainingQty = [...state.remaining];
+    const remainingAmount = [...state.remainingAmount];
+    const mine = returnLinesOf(this);
+    const { leftover, takes } = allocateReturnLines(state, mine, true);
+    if (
+      leftover.some((l) => l > 1e-9) ||
+      state.remaining.some((r) => r > 1e-9)
+    ) {
+      return null;
+    }
+
+    const zero = this.fyo.pesa(0);
+    let lineAmounts = takes.map((list) =>
+      list.reduce(
+        (sum, { line, quantity }) =>
+          sum.add(
+            quantity >= remainingQty[line]
+              ? remainingAmount[line]
+              : remainingAmount[line].mul(quantity).div(remainingQty[line])
+          ),
+        zero
+      )
+    );
+    const total = remainingAmount.reduce((a, b) => a.add(b), zero);
+    lineAmounts = lineAmounts.map((a) => this.roundToMinorUnit(a));
+    const residue = total.sub(lineAmounts.reduce((a, b) => a.add(b), zero));
+    if (!residue.isZero()) {
+      const last = lineAmounts.map((a) => !a.isZero()).lastIndexOf(true);
+      lineAmounts[last === -1 ? lineAmounts.length - 1 : last] =
+        lineAmounts[last === -1 ? lineAmounts.length - 1 : last].add(residue);
+    }
+
+    const taxes = new Map<string, { rate: number; amount: Money }>();
+    for (const tax of original.taxes ?? []) {
+      const entry = taxes.get(tax.account!) ?? {
+        rate: tax.rate ?? 0,
+        amount: zero,
+      };
+      entry.amount = entry.amount.add(tax.amount ?? zero);
+      taxes.set(tax.account!, entry);
+    }
+    for (const ret of earlier) {
+      for (const tax of ret.taxes ?? []) {
+        const entry = taxes.get(tax.account!) ?? {
+          rate: tax.rate ?? 0,
+          amount: zero,
+        };
+        entry.amount = entry.amount.add(tax.amount ?? zero);
+        taxes.set(tax.account!, entry);
+      }
+    }
+
+    // What each document posted as discount: net + Σ tax − grand.
+    const discount = earlier.reduce(
+      (a, ret) => a.sub(postedDiscount(ret)),
+      postedDiscount(original)
+    );
+
+    let idx = 0;
+    return {
+      lineAmounts: lineAmounts.map((a) => a.neg()),
+      taxes: [...taxes.entries()]
+        .filter(([, t]) => !t.amount.isZero())
+        .map(([account, t]) => ({
+          account,
+          rate: t.rate,
+          amount: t.amount.neg(),
+          idx: idx++,
+        })),
+      discount,
+    };
+  }
+
+  /**
+   * Applies a completion (getReturnCompletion) to this return's lines and
+   * discount fields, so the document holds the amounts it posts. The
+   * discount is only touched when the computed one differs: the difference
+   * goes to the invoice-level discount amount, or, if the line discounts
+   * alone exceed what is left, every discount becomes one invoice-level
+   * amount.
+   */
+  applyReturnCompletion(completion: ReturnCompletion) {
+    (this.items ?? []).forEach((item, j) => {
+      item.amount = completion.lineAmounts[j];
+    });
+
+    if (!this.enableDiscounting) {
+      return;
+    }
+
+    const remaining = completion.discount;
+    if (remaining.isNegative() || this.getTotalDiscount().abs().eq(remaining)) {
+      return;
+    }
+
+    const lineDiscount = this.getItemDiscountAmount().abs();
+    this.setDiscountAmount = true;
+    this.discountPercent = 0;
+    if (remaining.gte(lineDiscount)) {
+      this.discountAmount = remaining.sub(lineDiscount);
+      return;
+    }
+
+    for (const item of this.items ?? []) {
+      item.itemDiscountPercent = 0;
+      item.itemDiscountAmount = this.fyo.pesa(0);
+      item.setItemDiscountAmount = false;
+    }
+    this.discountAmount = remaining;
+  }
+
   async getReturnDoc(): Promise<Invoice | undefined> {
     if (!this.name) {
       return;
@@ -856,18 +1249,22 @@ export abstract class Invoice extends Transactional {
             });
           }
         } else {
-          returnDocItems = docItems.map((docItem: DocValueMap) => ({
-            ...docItem,
-            name: undefined,
-            quantity: -(totalQtyOfReturnedItems[docItem.item as string] || 0),
-            qty:
-              -(totalQtyOfReturnedItems[docItem.item as string] as number) /
-              (item.unitConversionFactor as number),
-            transferQuantity: -(
-              (totalQtyOfReturnedItems[docItem.item as string] as number) /
-              (item.unitConversionFactor as number)
-            ),
-          }));
+          // Pacioli (Spike 03 / WP1.3, finding 2): upstream gave every line
+          // the item's total returnable quantity, so an item on two lines was
+          // returned twice. Each line now gets what is left of its own
+          // quantity (getReturnableQuantities).
+          const returnable = await this.getReturnableQuantities(docItems);
+          returnDocItems = docItems.map((docItem: DocValueMap, i: number) => {
+            const quantity = -returnable[i];
+            const factor = (docItem.unitConversionFactor as number) || 1;
+            return {
+              ...docItem,
+              name: undefined,
+              quantity,
+              qty: quantity / factor,
+              transferQuantity: quantity / factor,
+            };
+          });
         }
 
         for (const row of returnDocItems) {
@@ -1290,15 +1687,31 @@ export abstract class Invoice extends Transactional {
     },
     // Money formulas keep the stored value on a submitted invoice (undefined
     // = no change), see keepsStoredAmounts.
+    // A return that completes its invoice takes the invoice's remaining
+    // amounts (lead decision 2, getReturnCompletion).
     netTotal: {
-      formula: () =>
-        this.keepsStoredAmounts
-          ? undefined
-          : this.getSum('items', 'amount', false),
+      formula: async () => {
+        if (this.keepsStoredAmounts) {
+          return undefined;
+        }
+
+        const completion = await this.getReturnCompletion();
+        if (completion) {
+          this.applyReturnCompletion(completion);
+        }
+
+        return this.getSum('items', 'amount', false);
+      },
     },
     taxes: {
-      formula: async () =>
-        this.keepsStoredAmounts ? undefined : await this.getTaxSummary(),
+      formula: async () => {
+        if (this.keepsStoredAmounts) {
+          return undefined;
+        }
+
+        const completion = await this.getReturnCompletion();
+        return completion ? completion.taxes : await this.getTaxSummary();
+      },
     },
     grandTotal: {
       formula: async () =>
@@ -1574,9 +1987,9 @@ export abstract class Invoice extends Transactional {
         paymentType = PaymentTypeEnum.Receive;
       }
     }
-    const paymentAmount = this.isReturn
-      ? outstandingAmount
-      : outstandingAmount?.abs();
+    // Pacioli (Spike 03 / WP1.1): a refund pays the magnitude still owed on
+    // the return (its outstanding amount is <= 0).
+    const paymentAmount = outstandingAmount?.abs();
 
     const data = {
       party: this.party,
@@ -1589,7 +2002,7 @@ export abstract class Invoice extends Transactional {
         {
           referenceType: this.schemaName,
           referenceName: this.name,
-          amount: this.isReturn ? this.grandTotal : outstandingAmount,
+          amount: this.isReturn ? outstandingAmount.abs() : outstandingAmount,
         },
       ],
     };
@@ -2186,4 +2599,111 @@ export abstract class Invoice extends Transactional {
     }
     await this.getPricingRule();
   }
+}
+
+/* Pacioli (Spike 03): return allocation, shared by getReturnableQuantities,
+ * validateReturnQuantities and getReturnCompletion. */
+
+export interface ReturnCompletion {
+  /** Per line of the return, negative. */
+  lineAmounts: Money[];
+  taxes: { account: string; rate: number; amount: Money; idx: number }[];
+  /** Magnitude of the return's total discount. */
+  discount: Money;
+}
+
+interface AllocLine {
+  item: string;
+  rate: Money;
+  quantity: number;
+  amount: Money;
+}
+
+interface Allocation {
+  lines: AllocLine[];
+  remaining: number[];
+  remainingAmount: Money[];
+}
+
+/** Magnitude of the discount `invoice` posted, from its stored totals. */
+function postedDiscount(invoice: Invoice): Money {
+  const zero = invoice.fyo.pesa(0);
+  return (invoice.taxes ?? [])
+    .reduce((a, tax) => a.add(tax.amount ?? zero), invoice.netTotal ?? zero)
+    .sub(invoice.grandTotal ?? zero)
+    .abs();
+}
+
+function invoiceLinesOf(invoice: Invoice): AllocLine[] {
+  return (invoice.items ?? []).map((row) => ({
+    item: row.item as string,
+    rate: row.rate ?? invoice.fyo.pesa(0),
+    quantity: Math.abs(row.quantity ?? 0),
+    amount: (row.amount ?? invoice.fyo.pesa(0)).abs(),
+  }));
+}
+
+function returnLinesOf(ret: Invoice): AllocLine[] {
+  return invoiceLinesOf(ret);
+}
+
+function newAllocation(lines: AllocLine[]): Allocation {
+  return {
+    lines,
+    remaining: lines.map((l) => l.quantity),
+    remainingAmount: lines.map((l) => l.amount),
+  };
+}
+
+/**
+ * Takes `returnLines` off the invoice lines still remaining: the same item
+ * and rate first, then (unless `sameRateOnly`) any line with the same item,
+ * in line order. The return being checked or completed uses `sameRateOnly`:
+ * each of its lines returns units of invoice lines with its own rate (lead
+ * decision 3, "on that invoice line"; core-verify r3 R6). The fallback is
+ * kept for counting returns already submitted, e.g. legacy notes. Each
+ * return line's amount is taken off in proportion to the quantity taken.
+ */
+function allocateReturnLines(
+  state: Allocation,
+  returnLines: AllocLine[],
+  sameRateOnly = false
+) {
+  const left = returnLines.map((r) => r.quantity);
+  const leftAmount = returnLines.map((r) => r.amount);
+  const takes: { line: number; quantity: number }[][] = returnLines.map(
+    () => []
+  );
+
+  const pass = (sameRate: boolean) => {
+    returnLines.forEach((ret, j) => {
+      state.lines.forEach((line, i) => {
+        if (left[j] <= 0 || state.remaining[i] <= 0 || line.item !== ret.item) {
+          return;
+        }
+
+        if (sameRate && !line.rate.eq(ret.rate)) {
+          return;
+        }
+
+        const quantity = Math.min(state.remaining[i], left[j]);
+        // The last share takes what is left, so the shares add up exactly.
+        const amount =
+          quantity >= left[j]
+            ? leftAmount[j]
+            : ret.amount.mul(quantity).div(ret.quantity);
+        state.remaining[i] -= quantity;
+        state.remainingAmount[i] = state.remainingAmount[i].sub(amount);
+        left[j] -= quantity;
+        leftAmount[j] = leftAmount[j].sub(amount);
+        takes[j].push({ line: i, quantity });
+      });
+    });
+  };
+
+  pass(true);
+  if (!sameRateOnly) {
+    pass(false);
+  }
+  return { leftover: left, takes };
 }

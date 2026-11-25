@@ -20,6 +20,7 @@ import { DatabaseManager } from 'backend/database/manager';
 import fs from 'fs';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
+import { registerPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { SetupWizard } from 'models/baseModels/SetupWizard/SetupWizard';
 import { cloneDeep } from 'lodash';
@@ -33,6 +34,7 @@ import { AuthDemuxBase } from 'utils/auth/types';
 import { CUSTOM_EVENTS } from 'utils/messages';
 import { Creds } from 'utils/types';
 import packageJson from '../package.json';
+import { interimApprovalsGate } from './postingGate';
 
 /** Options for a company created on first start. All optional. */
 export type NewCompanyOptions = Partial<Omit<SetupWizardOptions, 'logo'>>;
@@ -109,6 +111,9 @@ export function createServerFyo(): Fyo {
   fyo.store.appVersion = packageJson.version;
   fyo.store.platform = process.platform;
   fyo.store.language = 'English';
+  // Spike 03 / WP1.4: posting is fail-closed without a gate. Interim gate
+  // until agent-dev's WP2.2 gate replaces server/postingGate.ts.
+  registerPostingGate(fyo, interimApprovalsGate);
   return fyo;
 }
 

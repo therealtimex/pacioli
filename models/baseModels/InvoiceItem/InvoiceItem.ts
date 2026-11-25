@@ -174,6 +174,15 @@ export abstract class InvoiceItem extends Doc {
     },
     rate: {
       formula: async (fieldname) => {
+        // Pacioli (Spike 03 / WP1.1): a return line repeats a line of the
+        // invoice it returns, at that line's rate. Upstream re-priced it from
+        // the item master (or price list) whenever its quantity or the
+        // return's date changed, so a partial note set up as documented
+        // posted the master rate, not the invoice's.
+        if (this.isReturn && this.rate !== undefined && this.rate !== null) {
+          return this.rate;
+        }
+
         const rate = await getItemRate(this);
         if (!rate?.float && this.rate?.float) {
           return this.rate;
@@ -1039,7 +1048,11 @@ function getDiscountedTotalBeforeTaxation(
   if (setDiscountAmount) {
     return rate.sub(itemDiscountAmount).mul(quantity);
   } else if (itemDiscountPercent > 0) {
-    return rate.mul(quantity).percent(itemDiscountPercent);
+    // Pacioli (Spike 03 / WP1.3, finding 6): upstream returned
+    // `percent(itemDiscountPercent)`, i.e. the discount, not the discounted
+    // total; an invoice-level percent discount was then taken on that.
+    const amount = rate.mul(quantity);
+    return amount.sub(amount.percent(itemDiscountPercent));
   }
   return rate.mul(quantity);
 }

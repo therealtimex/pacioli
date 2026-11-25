@@ -23,15 +23,18 @@ export class SalesInvoice extends Invoice {
   async getPosting() {
     const exchangeRate = this.exchangeRate ?? 1;
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
+    // Pacioli (Spike 03 / WP1.1): a return's amounts are negative; it posts
+    // their magnitudes in the reversed direction (see returnMagnitude).
+    const m = (amount: Money) => this.returnMagnitude(amount);
     if (this.isReturn) {
-      await posting.credit(this.account!, this.baseGrandTotal!);
+      await posting.credit(this.account!, m(this.baseGrandTotal!));
     } else {
       await posting.debit(this.account!, this.baseGrandTotal!);
     }
 
     for (const item of this.items!) {
       if (this.isReturn) {
-        await posting.debit(item.account!, item.amount!.mul(exchangeRate));
+        await posting.debit(item.account!, m(item.amount!.mul(exchangeRate)));
         continue;
       }
       await posting.credit(item.account!, item.amount!.mul(exchangeRate));
@@ -64,14 +67,14 @@ export class SalesInvoice extends Invoice {
     if (this.taxes) {
       for (const tax of this.taxes) {
         if (this.isReturn) {
-          await posting.debit(tax.account!, tax.amount!.mul(exchangeRate));
+          await posting.debit(tax.account!, m(tax.amount!.mul(exchangeRate)));
           continue;
         }
         await posting.credit(tax.account!, tax.amount!.mul(exchangeRate));
       }
     }
 
-    const discountAmount = this.getTotalDiscount();
+    const discountAmount = m(this.getTotalDiscount());
     const discountAccount = this.fyo.singles.AccountingSettings
       ?.discountAccount as string | undefined;
     if (discountAccount && discountAmount.isPositive()) {
@@ -80,6 +83,10 @@ export class SalesInvoice extends Invoice {
       } else {
         await posting.debit(discountAccount, discountAmount.mul(exchangeRate));
       }
+    }
+
+    if (this.isReturn) {
+      await posting.moveNegativesToOtherSide();
     }
 
     await posting.makeRoundOffEntry();

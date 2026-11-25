@@ -3,6 +3,7 @@ import { config } from 'dotenv';
 import { Fyo } from 'fyo';
 import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { DateTime } from 'luxon';
+import { PostingGate, registerPostingGate } from 'models/posting/gate';
 import path from 'path';
 import setupInstance from 'src/setup/setupInstance';
 import { SetupWizardOptions } from 'src/setup/types';
@@ -48,13 +49,36 @@ export function getTestDbPath(dbPath?: string) {
  * If `closeTestFyo` is not called the test process won't exit.
  */
 
-export function getTestFyo(): Fyo {
-  return new Fyo({
+/**
+ * Pacioli (Spike 03 / WP1.4): posting is fail-closed, so a Fyo without a
+ * posting gate cannot submit or cancel anything that posts. Unit tests that
+ * exercise the models post through this explicit allow-all gate. Tests of
+ * the gate itself use `getTestFyo({ postingGate: null })` or their own gate.
+ */
+export const allowAllPostingGateForTests: PostingGate = {
+  id: 'tests-allow-all',
+  check: () => Promise.resolve({ allow: true, ref: 'tests-allow-all' }),
+};
+
+export function getTestFyo(
+  options: { postingGate?: PostingGate | null } = {}
+): Fyo {
+  const fyo = new Fyo({
     DatabaseDemux: DatabaseManager,
     AuthDemux: DummyAuthDemux,
     isTest: true,
     isElectron: false,
   });
+
+  const gate =
+    options.postingGate === undefined
+      ? allowAllPostingGateForTests
+      : options.postingGate;
+  if (gate) {
+    registerPostingGate(fyo, gate);
+  }
+
+  return fyo;
 }
 
 const ext = '.spec.ts';

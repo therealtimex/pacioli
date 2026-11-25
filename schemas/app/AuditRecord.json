@@ -1,0 +1,101 @@
+{
+  "name": "AuditRecord",
+  "label": "Audit Record",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Record Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "run",
+      "label": "Run",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "required": true,
+      "options": [
+        { "value": "RunCompleted", "label": "Run Completed" },
+        { "value": "LedgerEntryChanged", "label": "Ledger Entry Changed" },
+        { "value": "LedgerEntryAdded", "label": "Ledger Entry Added" },
+        { "value": "LedgerEntryRemoved", "label": "Ledger Entry Removed" },
+        { "value": "OutstandingChanged", "label": "Outstanding Changed" },
+        { "value": "SettingChanged", "label": "Setting Changed" },
+        { "value": "DocumentNotRepaired", "label": "Document Not Repaired" },
+        {
+          "value": "RepairedWithResidue",
+          "label": "Repaired With Round Off Residue"
+        },
+        { "value": "BankLineUnreconciled", "label": "Bank Line Unreconciled" }
+      ]
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "targetType",
+      "label": "Changed Record Type",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "targetName",
+      "label": "Changed Record",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "before",
+      "label": "Before (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "after",
+      "label": "After (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "note",
+      "label": "Note",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "backupPath",
+      "label": "Backup",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["run", "kind", "referenceName"]
+}

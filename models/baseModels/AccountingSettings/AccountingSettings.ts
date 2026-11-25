@@ -1,4 +1,5 @@
 import { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
 import {
   ChangeArg,
   FiltersMap,
@@ -28,6 +29,7 @@ export class AccountingSettings extends Doc {
   enablePointOfSaleWithOutInventory?: boolean;
   enablePartialPayment?: boolean;
   enableitemGroup?: boolean;
+  requirePostingApproval?: boolean;
 
   static filters: FiltersMap = {
     writeOffAccount: () => ({
@@ -47,6 +49,34 @@ export class AccountingSettings extends Doc {
   validations: ValidationMap = {
     email: validateEmail,
   };
+
+  /**
+   * Pacioli (Spike 03 / WP1.4): posting approval cannot be turned off. The
+   * posting gate (models/posting/gate.ts) treats a missing value as on.
+   */
+  async beforeSync() {
+    await super.beforeSync();
+    if (this.requirePostingApproval) {
+      return;
+    }
+
+    const stored = await this.fyo.db.getSingleValues({
+      fieldname: 'requirePostingApproval',
+      parent: this.schemaName,
+    });
+    if (stored.length && !stored[0].value) {
+      return;
+    }
+
+    if (!stored.length && this.requirePostingApproval === undefined) {
+      this.requirePostingApproval = true;
+      return;
+    }
+
+    throw new ValidationError(
+      this.fyo.t`Require Approval to Post cannot be turned off.`
+    );
+  }
 
   static lists: ListsMap = {
     country: () => Object.keys(getCountryInfo()),

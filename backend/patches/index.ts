@@ -8,6 +8,7 @@ import setPaymentReferenceType from './setPaymentReferenceType';
 import fixLedgerDateTime from './v0_21_0/fixLedgerDateTime';
 import fixItemHSNField from './fixItemHSNField';
 import createPaymentMethods from './createPaymentMethods';
+import repairReturnPostings from './repairReturnPostings';
 
 export default [
   { name: 'testPatch', version: '0.5.0-beta.0', patch: testPatch },
@@ -47,5 +48,13 @@ export default [
     name: 'createPaymentMethods',
     version: '0.25.1',
     patch: createPaymentMethods,
+  },
+  {
+    // Pacioli (Spike 03 / WP1.2): Frappe Books v0.37.0 files and Pacioli
+    // files from before the return-posting fix. Refuses to open the file if
+    // the repair cannot be made safely (see the patch).
+    name: 'repairReturnPostings',
+    version: '0.37.0',
+    patch: repairReturnPostings,
   },
 ] as Patch[];

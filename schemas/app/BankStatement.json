@@ -1,0 +1,69 @@
+{
+  "name": "BankStatement",
+  "label": "Bank Statement",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Statement",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "account",
+      "label": "Bank Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "fromDate",
+      "label": "From Date",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "toDate",
+      "label": "To Date",
+      "fieldtype": "Date",
+      "readOnly": true
+    },
+    {
+      "fieldname": "openingBalance",
+      "label": "Opening Balance",
+      "fieldtype": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closingBalance",
+      "label": "Closing Balance",
+      "fieldtype": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "hasBalances",
+      "label": "Balances Given",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true
+    },
+    {
+      "fieldname": "source",
+      "label": "Source",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "lineCount",
+      "label": "Lines Created",
+      "fieldtype": "Int",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["account", "source"]
+}

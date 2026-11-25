@@ -1,0 +1,118 @@
+{
+  "name": "BankStatementLine",
+  "label": "Bank Statement Line",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Line",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "statement",
+      "label": "Statement",
+      "fieldtype": "Link",
+      "target": "BankStatement",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "account",
+      "label": "Bank Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "date",
+      "label": "Date",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount (+ in, - out)",
+      "fieldtype": "Currency",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "reference",
+      "label": "Reference",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "occurrence",
+      "label": "Occurrence",
+      "fieldtype": "Int",
+      "default": 1,
+      "readOnly": true
+    },
+    {
+      "fieldname": "hash",
+      "label": "Hash",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "default": "Unreconciled",
+      "readOnly": true,
+      "options": [
+        { "value": "Unreconciled", "label": "Unreconciled" },
+        { "value": "Drafted", "label": "Drafted" },
+        { "value": "Reconciled", "label": "Reconciled" }
+      ]
+    },
+    {
+      "fieldname": "payment",
+      "label": "Payment",
+      "fieldtype": "Link",
+      "target": "Payment",
+      "readOnly": true
+    },
+    {
+      "fieldname": "journalEntry",
+      "label": "Journal Entry",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "readOnly": true
+    },
+    {
+      "fieldname": "reconciledBy",
+      "label": "Reconciled By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "reconcileReason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "reconciledAt",
+      "label": "Reconciled At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["description", "reference", "status"]
+}

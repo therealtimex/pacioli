@@ -25,6 +25,10 @@ async function runPatch(
     await patch.patch.execute(dm);
   } catch (error) {
     failed = true;
+    if (patch.patch.refuseOpenOnFailure) {
+      throw error;
+    }
+
     if (error instanceof Error) {
       error.message = `Patch Failed: ${patch.name}\n${error.message}`;
       emitMainProcessError(error, { patchName: patch.name, notifyUser: false });

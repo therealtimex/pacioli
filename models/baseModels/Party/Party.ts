@@ -29,31 +29,41 @@ export class Party extends Doc {
      * will be the amount to be paid to the party.
      */
 
-    const role = this.role as PartyRole;
-    let outstandingAmount = this.fyo.pesa(0);
+    const outstandingAmount = Party.combineOutstanding(
+      this.role as PartyRole,
+      await this._getTotalOutstandingAmount('SalesInvoice'),
+      await this._getTotalOutstandingAmount('PurchaseInvoice')
+    );
+
+    await this.setAndSync({ outstandingAmount });
+  }
+
+  /**
+   * A party's outstanding amount from the summed outstanding amounts of its
+   * submitted sales and purchase invoices. Pacioli: extracted unchanged from
+   * updateOutstandingAmount so the WP1.2 repair (models/posting/returnRepair)
+   * applies the same rule.
+   */
+  static combineOutstanding(
+    role: PartyRole | undefined,
+    salesOutstanding: Money,
+    purchaseOutstanding: Money
+  ): Money {
+    let outstandingAmount = salesOutstanding.mul(0);
 
     if (role === 'Customer' || role === 'Both') {
-      const outstandingReceive = await this._getTotalOutstandingAmount(
-        'SalesInvoice'
-      );
-      outstandingAmount = outstandingAmount.add(outstandingReceive);
+      outstandingAmount = outstandingAmount.add(salesOutstanding);
     }
 
     if (role === 'Supplier') {
-      const outstandingPay = await this._getTotalOutstandingAmount(
-        'PurchaseInvoice'
-      );
-      outstandingAmount = outstandingAmount.add(outstandingPay);
+      outstandingAmount = outstandingAmount.add(purchaseOutstanding);
     }
 
     if (role === 'Both') {
-      const outstandingPay = await this._getTotalOutstandingAmount(
-        'PurchaseInvoice'
-      );
-      outstandingAmount = outstandingAmount.sub(outstandingPay);
+      outstandingAmount = outstandingAmount.sub(purchaseOutstanding);
     }
 
-    await this.setAndSync({ outstandingAmount });
+    return outstandingAmount;
   }
 
   async updateLoyaltyPoints() {

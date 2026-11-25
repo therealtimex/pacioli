@@ -1,5 +1,6 @@
 import { Fyo } from 'fyo';
 import { Action, ListViewSettings } from 'fyo/model/types';
+import { Money } from 'pesa';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import { getInvoiceActions, getTransactionStatusColumn } from '../../helpers';
@@ -46,15 +47,18 @@ export class PurchaseInvoice extends Invoice {
   async getPosting() {
     const exchangeRate = this.exchangeRate ?? 1;
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
+    // Pacioli (Spike 03 / WP1.1): a return's amounts are negative; it posts
+    // their magnitudes in the reversed direction (see returnMagnitude).
+    const m = (amount: Money) => this.returnMagnitude(amount);
     if (this.isReturn) {
-      await posting.debit(this.account!, this.baseGrandTotal!);
+      await posting.debit(this.account!, m(this.baseGrandTotal!));
     } else {
       await posting.credit(this.account!, this.baseGrandTotal!);
     }
 
     for (const item of this.items!) {
       if (this.isReturn) {
-        await posting.credit(item.account!, item.amount!.mul(exchangeRate));
+        await posting.credit(item.account!, m(item.amount!.mul(exchangeRate)));
         continue;
       }
       await posting.debit(item.account!, item.amount!.mul(exchangeRate));
@@ -63,14 +67,14 @@ export class PurchaseInvoice extends Invoice {
     if (this.taxes) {
       for (const tax of this.taxes) {
         if (this.isReturn) {
-          await posting.credit(tax.account!, tax.amount!.mul(exchangeRate));
+          await posting.credit(tax.account!, m(tax.amount!.mul(exchangeRate)));
           continue;
         }
         await posting.debit(tax.account!, tax.amount!.mul(exchangeRate));
       }
     }
 
-    const discountAmount = this.getTotalDiscount();
+    const discountAmount = m(this.getTotalDiscount());
     const discountAccount = this.fyo.singles.AccountingSettings
       ?.discountAccount as string | undefined;
     if (discountAccount && discountAmount.isPositive()) {
@@ -79,6 +83,10 @@ export class PurchaseInvoice extends Invoice {
       } else {
         await posting.credit(discountAccount, discountAmount.mul(exchangeRate));
       }
+    }
+
+    if (this.isReturn) {
+      await posting.moveNegativesToOtherSide();
     }
 
     await posting.makeRoundOffEntry();
