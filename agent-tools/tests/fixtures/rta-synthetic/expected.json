@@ -3,8 +3,8 @@
   "q3_2026": {
     "sales": 3613001,
     "outputVat": 354752,
-    "purchases": 1316934,
-    "inputVat": 107004,
-    "vatCarriedForward": -247748
+    "purchases": 1353364,
+    "inputVat": 110705,
+    "vatCarriedForward": -244047
   }
 }

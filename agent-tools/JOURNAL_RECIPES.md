@@ -138,7 +138,7 @@ The USD leave `1122-xx` at its book rate, and the core puts the difference on 51
 
 ### 8c. A bank fee charged in EUR (voucher BN)
 
-Needed from the bank advice: the fee and its VAT in EUR, and the rate printed on it. The VAT invoice for the fee may also be on the purchase VAT list. If so, import it from there and don't book it twice.
+Needed from the bank advice: the fee and its VAT in EUR, and the rate printed on it. The VAT invoice for the fee may also be on the purchase VAT list. If so, import it from there and don't book it twice: `import_purchase_invoices` passes the list's stated EUR amount and rate to the core as the VAT's basis, so the VAT posts as printed.
 
 | Debit | Credit |
 |---|---|

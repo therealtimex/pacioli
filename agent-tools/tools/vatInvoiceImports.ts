@@ -23,9 +23,14 @@
  * different, the invoice is listed under `conflicts` and nothing changes.
  */
 import { Fyo } from 'fyo';
+import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { parseCsv } from 'models/bank/csv';
+import { InvoiceTaxError } from 'models/baseModels/Invoice/vietnamInvoice';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { getCurrencyMinorUnit } from 'utils/currency';
 import { VatCategory, vatTemplateName } from 'src/regional/vn/vn';
+import { parseBankAmount } from '../imports/bankLayouts';
 import {
   Units,
   ZERO,
@@ -194,6 +199,8 @@ interface Refused {
   message: string;
   net: string;
   vat: string;
+  /** Core's code when the core refused it, e.g. STATED_VAT_OUT_OF_BOUNDS. */
+  coreCode?: string;
 }
 
 const sum = (xs: Units[]) => xs.reduce((a, b) => a + b, ZERO);
@@ -273,24 +280,8 @@ function categorize(
         message: `amounts beyond the currency's ${decimals} decimals`,
       };
     }
-    const rate = Number(l.category);
-    const computed = Number.isNaN(rate)
-      ? ZERO
-      : roundHalfAwayFromZero((l.net * BigInt(rate * 100)) / 10000n, decimals);
-    if (computed !== l.vat) {
-      return {
-        reason: 'vat-differs',
-        message: `VAT ${l.category}%: the invoice says ${formatUnits(
-          l.vat,
-          0
-        )}, Pacioli computes ${formatUnits(
-          computed,
-          0
-        )} (round of ${formatUnits(l.net, 0)} × ${
-          l.category
-        }%); book it by hand`,
-      };
-    }
+    // The printed VAT is passed to the core as stated (statedAmount), and
+    // the core decides whether it is within bounds (STATED_VAT_*).
   }
   if (!lines.length) return { reason: 'empty', message: 'no amounts' };
   return { lines, inferred };
@@ -512,7 +503,7 @@ async function importVatInvoices(
   for (const inv of invoices) {
     const net = sum(inv.lines.map((l) => l.net));
     const vat = sum(inv.lines.map((l) => l.vat));
-    const refuse = (reason: string, message: string) =>
+    const refuse = (reason: string, message: string, coreCode?: string) =>
       refused.push({
         source: where(inv),
         series: inv.series,
@@ -523,6 +514,7 @@ async function importVatInvoices(
         message,
         net: formatUnits(net, 0),
         vat: formatUnits(vat, 0),
+        ...(coreCode ? { coreCode } : {}),
       });
     const skip = (reason: string) =>
       skipped.push({
@@ -674,6 +666,29 @@ async function importVatInvoices(
       continue;
     }
 
+    let basis: ForeignBasis | null = null;
+    if (converted) {
+      const b = foreignBasis(converted, cat.lines);
+      if ('reason' in b) {
+        refuse(b.reason, b.message);
+        continue;
+      }
+      basis = b;
+    }
+    const taxes = await statedTaxes(fyo, cfg.template, cat.lines, basis);
+    // Not in the books yet. The core checks the printed VAT (and the basis) before anything is
+    // created, dryRun included: a refusal is listed with its code.
+    const vatProblem = await statedVatProblem(
+      fyo,
+      cfg.schemaName,
+      cat.lines,
+      cfg.template,
+      taxes
+    );
+    if (vatProblem) {
+      refuse('stated-vat', vatProblem.message, vatProblem.code);
+      continue;
+    }
     // Party.
     let party = inv.taxId
       ? parties.byTaxId.get(inv.taxId)
@@ -753,6 +768,7 @@ async function importVatInvoices(
       await row.set('tax', vatTemplateName(l.category, cfg.template));
       if (inv.description) await row.set('description', inv.description);
     }
+    if (taxes.length) await doc.set('taxes', taxes);
     await doc.sync();
     const name = doc.name as string;
 
@@ -841,6 +857,127 @@ interface Converted {
   vat: string;
 }
 
+interface ForeignBasis {
+  foreignNet: number;
+  foreignCurrency: string;
+  foreignExchangeRate: number;
+}
+
+/**
+ * The foreign basis of a row converted on the list: the original net and
+ * rate as the row states them ("0,56 USD", "25.432 VND/USD"), for the one
+ * taxed rate it has. Refused when it cannot be read: the core bounds a
+ * converted row's stated VAT by its basis.
+ */
+function foreignBasis(
+  c: Converted,
+  lines: { category: VatCategory; net: Units; vat: Units }[]
+): ForeignBasis | { reason: string; message: string } {
+  const minor = getCurrencyMinorUnit(c.currency)?.decimals ?? 2;
+  const original = c.original
+    ? parseBankAmount(c.original.replace(/[A-Za-z]/g, ''), minor)
+    : null;
+  const rate = c.rate
+    ? parseBankAmount(c.rate.replace(/[A-Za-z/\s]/g, ''), 0)
+    : null;
+  if (!original || !rate || !(Number(original) > 0) || !(Number(rate) > 0)) {
+    return {
+      reason: 'basis-missing',
+      message: `a ${c.currency} invoice converted on the list, but its ${
+        !original ? `${c.currency} amount` : 'rate'
+      } cannot be read from the row (${c.original ?? 'no amount'}, ${
+        c.rate ?? 'no rate'
+      }): the core needs the basis to check the printed VAT; book it by hand`,
+    };
+  }
+  const taxed = lines.filter((l) => Number(l.category) > 0);
+  if (taxed.length > 1) {
+    return {
+      reason: 'basis-ambiguous',
+      message: `a ${
+        c.currency
+      } invoice converted on the list with VAT at ${taxed
+        .map((l) => `${l.category}%`)
+        .join(' and ')}: the row states one ${
+        c.currency
+      } amount, not one per rate; book it by hand`,
+    };
+  }
+  return {
+    foreignNet: Number(original),
+    foreignCurrency: c.currency,
+    foreignExchangeRate: Number(rate),
+  };
+}
+
+const taxAccounts = new Map<string, string>();
+/** The VAT account of a pack template (e.g. VAT-10-IN → 1331 …). */
+async function templateAccount(fyo: Fyo, template: string): Promise<string> {
+  const known = taxAccounts.get(template);
+  if (known) return known;
+  const tax = await fyo.doc.getDoc('Tax', template);
+  const account = ((tax.details as Doc[]) ?? [])[0]?.account as string;
+  taxAccounts.set(template, account);
+  return account;
+}
+
+/** One tax row per taxed rate, with the printed VAT (and basis) as stated. */
+async function statedTaxes(
+  fyo: Fyo,
+  template: 'OUT' | 'IN',
+  lines: { category: VatCategory; net: Units; vat: Units }[],
+  basis: ForeignBasis | null
+): Promise<DocValueMap[]> {
+  const rows: DocValueMap[] = [];
+  for (const l of lines) {
+    const rate = Number(l.category);
+    if (!(rate > 0) || l.vat === ZERO) continue;
+    rows.push({
+      account: await templateAccount(
+        fyo,
+        vatTemplateName(l.category, template)
+      ),
+      rate,
+      statedAmount: fyo.pesa(formatUnits(l.vat, 0)),
+      ...(basis ?? {}),
+    });
+  }
+  return rows;
+}
+
+/** The core's verdict on the stated VAT, on an unsaved invoice. */
+async function statedVatProblem(
+  fyo: Fyo,
+  schemaName: string,
+  lines: { category: VatCategory; net: Units; vat: Units }[],
+  template: 'OUT' | 'IN',
+  taxes: DocValueMap[]
+): Promise<{ code: string; message: string } | null> {
+  if (!taxes.length) return null;
+  const doc = fyo.doc.getNewDoc(schemaName, {}) as Invoice;
+  for (const l of lines) {
+    await doc.append('items', {});
+    const row = (doc.items as Doc[]).at(-1)!;
+    await row.set('quantity', 1);
+    await row.set('rate', fyo.pesa(formatUnits(l.net)));
+    await row.set('tax', vatTemplateName(l.category, template));
+  }
+  await doc.set('taxes', taxes);
+  await doc.runFormulas();
+  try {
+    await doc.validateVietnamTaxes();
+  } catch (e) {
+    if (e instanceof InvoiceTaxError) {
+      return {
+        code: e.code,
+        message: `${e.code}: ${e.message.replace(/^[^:]*:\s*/, '')}`,
+      };
+    }
+    throw e;
+  }
+  return null;
+}
+
 function conversionNote(c: Converted, currency: string): string {
   const stated = [c.original, c.rate && `rate ${c.rate}`]
     .filter(Boolean)
@@ -865,7 +1002,7 @@ function addTotals(
 }
 
 const COMMON_DESCRIPTION =
-  'One line per VAT rate with the pack\'s VAT template, and the series, number and date in invoiceSeries, invoiceNumber and invoiceDate. The VAT must equal round(net × rate) per rate, as Pacioli computes it; otherwise the invoice is refused and listed (vat-differs), never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê "Đơn vị tiền: Đồng Việt Nam (VND)", is booked at the list\'s amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently is listed under conflicts. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.';
+  "One line per VAT rate with the pack's VAT template, and the series, number and date in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently is listed under conflicts. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
 
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',

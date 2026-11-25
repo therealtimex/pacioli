@@ -66,16 +66,22 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     'opening roundings are listed'
   );
   t.ok(
-    /^\[17\] .* PASS  3 sales \(to 51131\), 4 purchase invoices \(to 64227\), 1 converted on the list, 0 refused$/m.test(
+    /^\[17\] .* PASS  3 sales \(to 51131\), 5 purchase invoices \(to 64227\), 2 converted on the list, 0 refused$/m.test(
       out
     ),
-    'invariant 17: sales to the leaf given, the USD row converted on the list, nothing refused'
+    'invariant 17: sales to the leaf given, the USD and EUR rows converted on the list, nothing refused'
   );
   t.ok(
-    /converted on the list 1K26TBB-4711: USD 1,23 USD at 25\.477 VND\/USD, booked at 28657 \+ VAT 2866/.test(
+    /converted on the list 1K26TBB-4711: USD 1,23 USD at 25\.477 VND\/USD, booked at 31337 \+ VAT 3057/.test(
       out
     ),
     'the converted row is printed with what the list states'
+  );
+  t.ok(
+    /converted on the list 1K26TBB-4790: EUR 1,25 EUR at 27\.000 VND\/EUR, booked at 33750 \+ VAT 3510/.test(
+      out
+    ),
+    'the EUR fee posts its printed VAT through its basis (0.13 EUR × 27000), not round(net × 10%) = 3375'
   );
   t.ok(
     /^\[15\] .* PASS .* 2 foreign-currency accounts: opening faithful to the FX file, its VND checked against CĐSPS; exchange accounts: 515-08 \/ 635-08$/m.test(
