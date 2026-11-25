@@ -153,7 +153,22 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
       account: row.account as string,
       debit: moneyToString(row.debit),
       credit: moneyToString(row.credit),
+      // Foreign-currency lines (core: JournalEntry/foreignCurrency.ts) only.
+      ...(row.currency || row.fxAdjustment || row.isExchangeDifference
+        ? {
+            currency: (row.currency as string) || null,
+            foreignDebit: Number(row.foreignDebit ?? 0),
+            foreignCredit: Number(row.foreignCredit ?? 0),
+            exchangeRate: Number(row.exchangeRate ?? 0) || null,
+            fxAdjustment: Boolean(row.fxAdjustment),
+            isExchangeDifference: Boolean(row.isExchangeDifference),
+          }
+        : {}),
     })),
+    ...(doc.exchangeDifference !== undefined &&
+    !(doc.exchangeDifference as { isZero?: () => boolean })?.isZero?.()
+      ? { exchangeDifference: moneyToString(doc.exchangeDifference) }
+      : {}),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,

@@ -4,8 +4,9 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
-import { FieldIssue, validationError } from '../errors';
+import { FieldIssue, fieldError, validationError } from '../errors';
 import { assertCompanyCurrency, conflict, loadDoc, loadRaw } from '../helpers';
+import { resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -174,31 +175,102 @@ export const createItem: WriteTool = {
 
 const settingsInput = s.object({
   ...writeFields,
-  enablePartialPayment: s.boolean(
-    'Allow payments smaller than the invoice outstanding amount.'
+  enablePartialPayment: s.optional(
+    s.boolean('Allow payments smaller than the invoice outstanding amount.')
+  ),
+  exchangeGainAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Account for exchange gains (TT133 515, or a sub-account such as "515-08"), by code or name.',
+    })
+  ),
+  exchangeLossAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Account for exchange losses (TT133 635, or a sub-account such as "635-08"), by code or name.',
+    })
+  ),
+  exchangeRevaluationAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Account the year-end revaluation goes through (TT133 4131), by code or name.',
+    })
   ),
 });
+
+const EXCHANGE_FIELDS = [
+  'exchangeGainAccount',
+  'exchangeLossAccount',
+  'exchangeRevaluationAccount',
+] as const;
 
 export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings. Currently supports only enablePartialPayment. Returns the before and after values.',
+    'Change company accounting settings: enablePartialPayment, and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts only). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
-    const settings = await fyo.doc.getDoc('AccountingSettings');
-    const before = { enablePartialPayment: Boolean(settings.enablePartialPayment) };
-    await call.attach('AccountingSettings', 'AccountingSettings');
-    if (before.enablePartialPayment !== input.enablePartialPayment) {
-      await settings.setAndSync('enablePartialPayment', input.enablePartialPayment);
+    const given = [
+      ...(input.enablePartialPayment !== undefined
+        ? ['enablePartialPayment']
+        : []),
+      ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
+    ];
+    if (!given.length) {
+      throw fieldError(
+        'enablePartialPayment',
+        'give at least one setting to change'
+      );
     }
+    const accounts: Partial<Record<typeof EXCHANGE_FIELDS[number], string>> =
+      {};
+    const issues: FieldIssue[] = [];
+    for (const f of EXCHANGE_FIELDS) {
+      const value = input[f];
+      if (value === undefined) continue;
+      const res = await resolveAccountRef(fyo, value);
+      if (res.ok) accounts[f] = res.name;
+      else issues.push({ field: f, message: res.message });
+    }
+    if (issues.length) throw validationError(issues);
+
+    const settings = await fyo.doc.getDoc('AccountingSettings');
+    const read = () => ({
+      enablePartialPayment: Boolean(
+        fyo.singles.AccountingSettings?.enablePartialPayment
+      ),
+      ...Object.fromEntries(
+        EXCHANGE_FIELDS.map((f) => [
+          f,
+          (fyo.singles.AccountingSettings?.[f] as string | undefined) || null,
+        ])
+      ),
+    });
+    const before = read();
+    await call.attach('AccountingSettings', 'AccountingSettings');
+    let changed = false;
+    if (
+      input.enablePartialPayment !== undefined &&
+      before.enablePartialPayment !== input.enablePartialPayment
+    ) {
+      await settings.set('enablePartialPayment', input.enablePartialPayment);
+      changed = true;
+    }
+    for (const [f, name] of Object.entries(accounts)) {
+      if ((before as Record<string, unknown>)[f] !== name) {
+        await settings.set(f, name);
+        changed = true;
+      }
+    }
+    if (changed) await settings.sync();
 
     return {
-      result: {
-        before,
-        after: { enablePartialPayment: Boolean(fyo.singles.AccountingSettings?.enablePartialPayment) },
-      },
+      result: { before, after: read() },
       reference: { schemaName: 'AccountingSettings', name: 'AccountingSettings' },
     };
   },
