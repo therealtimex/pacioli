@@ -1,0 +1,937 @@
+/**
+ * Batch approvals (Spike 04 / WP2.1): one decision covers many drafts.
+ *
+ * - An agent asks for a batch with `request_batch_approval`, listing drafts.
+ *   Each draft becomes a batch item recording its approval content hash and
+ *   snapshot, exactly as a single approval does (approvals.ts).
+ * - The batch hash binds the items: sha256 over the ordered list of
+ *   { schemaName, name, contentHash }. The approver is shown a summary
+ *   computed from the item snapshots (document counts, debit and credit per
+ *   account, date range) and the batch hash, and decides the whole batch.
+ * - Only the approver surface decides (approverHttp.ts, approver token). The
+ *   decision is signed like a single approval's, over the batch id, its hash
+ *   and item count, and the decision fields.
+ * - The posting gate (postingGate.ts) allows a draft whose content hash is an
+ *   item of an approved batch whose signature verifies, whose items still
+ *   hash to the batch hash, whose item snapshot hashes to its content hash,
+ *   and which has not been consumed. Posting marks the item consumed.
+ *
+ * Batches approve posting only (`submit`). Cancelling stays one approval per
+ * document.
+ */
+import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { Fyo } from 'fyo';
+import { DocValueMap } from 'fyo/core/types';
+import {
+  ApproverKind,
+  Decision,
+  POSTABLE_SCHEMAS,
+  approvalContent,
+  approvalHash,
+  approverToken,
+  markConsumed,
+  contentHashOf,
+  keyIdFor,
+  loadProjected,
+  requireApproverToken,
+} from './approvals';
+import { Units, ZERO, formatUnits, parseUnits } from './decimal';
+import { AgentToolError } from './errors';
+import { canonical } from './store';
+
+export const AGENT_APPROVAL_BATCH = 'AgentApprovalBatch';
+export const AGENT_APPROVAL_BATCH_ITEM = 'AgentApprovalBatchItem';
+export const MAX_BATCH_DOCUMENTS = 5000;
+export const BATCH_ID = /^APB-\d+$/;
+export const BATCH_ITEM_ID = /^(APB-\d+)-(\d+)$/;
+
+export type BatchStatus = 'pending' | 'approved' | 'rejected';
+
+export interface BatchRecord {
+  id: string;
+  action: 'submit';
+  status: BatchStatus;
+  batchHash: string;
+  itemCount: number;
+  requestedBy: string;
+  requestReason: string;
+  requestKey: string | null;
+  requestedAt: string | null;
+  approverId: string | null;
+  approverKind: ApproverKind | null;
+  decisionReason: string | null;
+  decidedAt: string | null;
+  signature: string | null;
+  keyId: string | null;
+}
+
+export interface BatchItem {
+  id: string;
+  batch: string;
+  position: number;
+  schemaName: string;
+  name: string;
+  contentHash: string;
+  snapshot: Record<string, unknown>;
+  consumedAt: string | null;
+  consumedBy: string | null;
+  consumedByKey: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hashes and signature                                                */
+/* ------------------------------------------------------------------ */
+
+type HashedItem = Pick<BatchItem, 'schemaName' | 'name' | 'contentHash'>;
+
+export function batchHashOf(items: HashedItem[]): string {
+  return createHash('sha256')
+    .update(
+      canonical({
+        v: 1,
+        action: 'submit',
+        items: items.map((i) => ({
+          schemaName: i.schemaName,
+          name: i.name,
+          contentHash: i.contentHash,
+        })),
+      })
+    )
+    .digest('hex');
+}
+
+function signaturePayload(b: BatchRecord) {
+  return canonical({
+    v: 'batch-1',
+    id: b.id,
+    action: b.action,
+    batchHash: b.batchHash,
+    itemCount: b.itemCount,
+    status: b.status,
+    approverId: b.approverId,
+    approverKind: b.approverKind,
+    decisionReason: b.decisionReason,
+    decidedAt: b.decidedAt,
+  });
+}
+
+function sign(token: string, b: BatchRecord) {
+  return createHmac('sha256', token).update(signaturePayload(b)).digest('hex');
+}
+
+export function batchSignatureValid(token: string, b: BatchRecord): boolean {
+  if (!b.signature || b.signature.length !== 64) return false;
+  const expected = Buffer.from(sign(token, b), 'hex');
+  return timingSafeEqual(expected, Buffer.from(b.signature, 'hex'));
+}
+
+export const itemSnapshotValid = (i: BatchItem) =>
+  contentHashOf(i.snapshot) === i.contentHash;
+
+/* ------------------------------------------------------------------ */
+/* Store                                                               */
+/* ------------------------------------------------------------------ */
+
+function toISO(value: unknown): string | null {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value as string);
+  return Number.isNaN(+d) ? null : d.toISOString();
+}
+
+function rowToBatch(row: Record<string, unknown>): BatchRecord {
+  return {
+    id: row.name as string,
+    action: 'submit',
+    status: row.status as BatchStatus,
+    batchHash: row.batchHash as string,
+    itemCount: Number(row.itemCount),
+    requestedBy: row.requestedBy as string,
+    requestReason: row.requestReason as string,
+    requestKey: (row.requestKey as string) || null,
+    requestedAt: toISO(row.created),
+    approverId: (row.approverId as string) || null,
+    approverKind: (row.approverKind as ApproverKind) || null,
+    decisionReason: (row.decisionReason as string) || null,
+    decidedAt: toISO(row.decidedAt),
+    signature: (row.signature as string) || null,
+    keyId: (row.keyId as string) || null,
+  };
+}
+
+function rowToItem(row: Record<string, unknown>): BatchItem {
+  let snapshot: Record<string, unknown> = {};
+  try {
+    snapshot = JSON.parse(row.snapshot as string) as Record<string, unknown>;
+  } catch {
+    snapshot = {};
+  }
+  return {
+    id: row.name as string,
+    batch: row.batch as string,
+    position: Number(row.position),
+    schemaName: row.referenceType as string,
+    name: row.referenceName as string,
+    contentHash: row.contentHash as string,
+    snapshot,
+    consumedAt: toISO(row.consumedAt),
+    consumedBy: (row.consumedBy as string) || null,
+    consumedByKey: (row.consumedByKey as string) || null,
+  };
+}
+
+const ITEM_FIELDS = [
+  'name',
+  'batch',
+  'position',
+  'referenceType',
+  'referenceName',
+  'contentHash',
+  'snapshot',
+  'consumedAt',
+  'consumedBy',
+  'consumedByKey',
+];
+
+export async function getBatch(
+  fyo: Fyo,
+  id: string
+): Promise<BatchRecord | null> {
+  if (!BATCH_ID.test(id) || !(await fyo.db.exists(AGENT_APPROVAL_BATCH, id)))
+    return null;
+  return rowToBatch(
+    (await fyo.db.get(AGENT_APPROVAL_BATCH, id)) as Record<string, unknown>
+  );
+}
+
+export async function getBatchItems(
+  fyo: Fyo,
+  batch: string
+): Promise<BatchItem[]> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ITEM_FIELDS,
+    filters: { batch },
+  })) as Record<string, unknown>[];
+  return rows.map(rowToItem).sort((a, b) => a.position - b.position);
+}
+
+export async function listBatches(
+  fyo: Fyo,
+  filters: { status?: BatchStatus; limit?: number } = {}
+): Promise<BatchRecord[]> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['*'],
+    filters: (filters.status ? { status: filters.status } : {}) as never,
+  })) as Record<string, unknown>[];
+  const seq = (id: string) => Number(/^APB-(\d+)$/.exec(id)?.[1] ?? 0);
+  const out = rows.map(rowToBatch).sort((a, b) => seq(b.id) - seq(a.id));
+  return filters.limit ? out.slice(0, filters.limit) : out;
+}
+
+async function nextBatchId(fyo: Fyo): Promise<string> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['name'],
+  })) as { name: string }[];
+  let max = 0;
+  for (const { name } of rows) {
+    const n = Number(/^APB-(\d+)$/.exec(name)?.[1] ?? 0);
+    if (n > max) max = n;
+  }
+  return `APB-${String(max + 1).padStart(4, '0')}`;
+}
+
+const itemId = (batch: string, position: number) =>
+  `${batch}-${String(position).padStart(5, '0')}`;
+
+async function updateRow(
+  fyo: Fyo,
+  schema: string,
+  id: string,
+  values: Record<string, unknown>
+) {
+  const doc = await fyo.doc.getDoc(schema, id, { skipDocumentCache: true });
+  await doc.setAndSync(values as DocValueMap);
+}
+
+/* ------------------------------------------------------------------ */
+/* Summary                                                             */
+/* ------------------------------------------------------------------ */
+
+export interface BatchSummary {
+  documents: number;
+  bySchema: Record<string, number>;
+  dateRange: { from: string | null; to: string | null };
+  accounts: { account: string; debit: string; credit: string }[];
+  totals: { debit: string; credit: string };
+  /** Documents whose ledger effect the summary shows only in part (see note). */
+  partial: { schemaName: string; name: string; note: string }[];
+}
+
+type Effect = { lines: [string, Units][]; partial: string | null };
+
+const u = (v: unknown) => parseUnits(v ?? '0') ?? ZERO;
+const nonZero = (v: unknown) => u(v) !== ZERO;
+
+/**
+ * What a document's approval content posts, as signed amounts per account
+ * (debit positive, credit negative), read from the snapshot alone so that
+ * anyone holding the snapshots can recompute it. Journal entries are exact.
+ * Invoices and payments are exact unless they carry discounts, write-offs or
+ * payment taxes; then the lines shown are the ones the snapshot names, and
+ * `partial` says what is missing.
+ */
+export function ledgerEffectOf(content: Record<string, unknown>): Effect {
+  const lines: [string, Units][] = [];
+  const add = (account: unknown, amount: Units) => {
+    if (amount !== ZERO) lines.push([String(account), amount]);
+  };
+  const schemaName = content.schemaName as string;
+  const rows = (v: unknown) =>
+    Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+
+  if (schemaName === 'JournalEntry') {
+    for (const r of rows(content.accounts))
+      add(r.account, u(r.debit) - u(r.credit));
+    return { lines, partial: null };
+  }
+
+  if (schemaName === 'Payment') {
+    add(content.paymentAccount, u(content.amount));
+    add(content.account, -u(content.amount));
+    const partial =
+      nonZero(content.writeoff) || rows(content.taxes).length
+        ? 'write-off or payment taxes are not itemised'
+        : null;
+    return { lines, partial };
+  }
+
+  // Sales: Dr party, Cr income and tax. Purchase: the reverse. Returns carry
+  // negative amounts, which put each line on the other side.
+  const sign = schemaName === 'PurchaseInvoice' ? -1n : 1n;
+  add(content.account, sign * u(content.baseGrandTotal ?? content.grandTotal));
+  for (const r of rows(content.items)) add(r.account, -sign * u(r.amount));
+  for (const r of rows(content.taxes)) add(r.account, -sign * u(r.amount));
+  const discounted =
+    nonZero(content.discountAmount) ||
+    nonZero(content.discountPercent) ||
+    rows(content.items).some(
+      (r) => nonZero(r.itemDiscountAmount) || nonZero(r.itemDiscountPercent)
+    );
+  const foreign =
+    content.exchangeRate !== null &&
+    content.exchangeRate !== undefined &&
+    u(content.exchangeRate) !== u('1');
+  const partial = discounted
+    ? 'discounts are not itemised'
+    : foreign
+    ? 'foreign-currency lines are shown in the document currency'
+    : null;
+  return { lines, partial };
+}
+
+export function summarizeBatch(items: BatchItem[]): BatchSummary {
+  const bySchema: Record<string, number> = {};
+  const perAccount = new Map<string, { debit: Units; credit: Units }>();
+  const partial: BatchSummary['partial'] = [];
+  let from: string | null = null;
+  let to: string | null = null;
+
+  for (const item of items) {
+    bySchema[item.schemaName] = (bySchema[item.schemaName] ?? 0) + 1;
+    const date = (item.snapshot.date as string) ?? null;
+    if (date) {
+      if (!from || date < from) from = date;
+      if (!to || date > to) to = date;
+    }
+    const effect = ledgerEffectOf(item.snapshot);
+    if (effect.partial)
+      partial.push({
+        schemaName: item.schemaName,
+        name: item.name,
+        note: effect.partial,
+      });
+    for (const [account, amount] of effect.lines) {
+      const acc = perAccount.get(account) ?? { debit: ZERO, credit: ZERO };
+      if (amount > ZERO) acc.debit += amount;
+      else acc.credit -= amount;
+      perAccount.set(account, acc);
+    }
+  }
+
+  let debit = ZERO;
+  let credit = ZERO;
+  const accounts = [...perAccount.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([account, v]) => {
+      debit += v.debit;
+      credit += v.credit;
+      return {
+        account,
+        debit: formatUnits(v.debit),
+        credit: formatUnits(v.credit),
+      };
+    });
+
+  return {
+    documents: items.length,
+    bySchema,
+    dateRange: { from, to },
+    accounts,
+    totals: { debit: formatUnits(debit), credit: formatUnits(credit) },
+    partial,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Request                                                             */
+/* ------------------------------------------------------------------ */
+
+export interface BatchDocumentRef {
+  schemaName: typeof POSTABLE_SCHEMAS[number];
+  name: string;
+}
+
+/**
+ * Create (or complete, when `resumeId` names a batch this call started) a
+ * pending batch. Every document must be a draft. An open batch (pending or
+ * approved) with exactly the same items is returned instead.
+ */
+export async function requestBatchApproval(
+  fyo: Fyo,
+  args: {
+    documents: BatchDocumentRef[];
+    agentId: string;
+    reason: string;
+    key: string;
+    resumeId?: string | null;
+    onCreate?: (id: string) => Promise<void>;
+  }
+): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
+  const { documents } = args;
+  if (!documents.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      'documents: list at least one draft',
+      {
+        field: 'documents',
+        issues: [{ field: 'documents', message: 'must not be empty' }],
+      }
+    );
+  }
+  if (documents.length > MAX_BATCH_DOCUMENTS) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: at most ${MAX_BATCH_DOCUMENTS} per batch (got ${documents.length}); split the drafts into several batches`,
+      {
+        field: 'documents',
+        issues: [
+          { field: 'documents', message: `at most ${MAX_BATCH_DOCUMENTS}` },
+        ],
+      }
+    );
+  }
+
+  const seen = new Set<string>();
+  const issues: { field: string; message: string }[] = [];
+  documents.forEach((d, i) => {
+    const k = `${d.schemaName}\u0000${d.name}`;
+    if (seen.has(k))
+      issues.push({
+        field: `documents[${i}]`,
+        message: `${d.schemaName} ${d.name} is listed twice`,
+      });
+    seen.add(k);
+  });
+  if (issues.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: ${issues.map((i) => i.message).join('; ')}`,
+      {
+        field: 'documents',
+        issues,
+      }
+    );
+  }
+
+  // What each draft would post now (formulas re-applied, as for one approval).
+  const planned: {
+    schemaName: string;
+    name: string;
+    contentHash: string;
+    snapshot: Record<string, unknown>;
+  }[] = [];
+  const notDrafts: { field: string; message: string }[] = [];
+  for (const [i, d] of documents.entries()) {
+    if (!(await fyo.db.exists(d.schemaName, d.name))) {
+      notDrafts.push({
+        field: `documents[${i}].name`,
+        message: `${d.schemaName} "${d.name}" does not exist`,
+      });
+      continue;
+    }
+    const doc = await loadProjected(
+      fyo,
+      d.schemaName,
+      d.name,
+      `documents[${i}].name`
+    );
+    if (doc.submitted || doc.cancelled) {
+      notDrafts.push({
+        field: `documents[${i}].name`,
+        message: `${d.schemaName} ${d.name} is ${
+          doc.cancelled ? 'cancelled' : 'already submitted'
+        }; only drafts can be approved for posting`,
+      });
+      continue;
+    }
+    const content = approvalContent(doc, 'submit');
+    planned.push({
+      schemaName: d.schemaName,
+      name: d.name,
+      contentHash: contentHashOf(content),
+      snapshot: content,
+    });
+  }
+  if (notDrafts.length) {
+    const missing = notDrafts.some((n) => n.message.endsWith('does not exist'));
+    throw new AgentToolError(
+      missing ? 'NOT_FOUND' : 'CONFLICT',
+      `documents: ${notDrafts.length} of ${
+        documents.length
+      } cannot be approved for posting: ${notDrafts
+        .slice(0, 5)
+        .map((n) => n.message)
+        .join('; ')}${
+        notDrafts.length > 5 ? '; …' : ''
+      }. Nothing was requested.`,
+      { field: 'documents', issues: notDrafts }
+    );
+  }
+
+  const batchHash = batchHashOf(planned);
+
+  if (args.resumeId) {
+    const batch = await getBatch(fyo, args.resumeId);
+    if (batch && batch.batchHash === batchHash) {
+      await writeMissingItems(fyo, batch.id, planned);
+      return {
+        batch,
+        items: await getBatchItems(fyo, batch.id),
+        created: true,
+      };
+    }
+  }
+
+  for (const status of ['pending', 'approved'] as const) {
+    const same = (await listBatches(fyo, { status })).find(
+      (b) => b.batchHash === batchHash
+    );
+    if (same) {
+      const items = await getBatchItems(fyo, same.id);
+      if (items.length === same.itemCount)
+        return { batch: same, items, created: false };
+    }
+  }
+
+  const id = await nextBatchId(fyo);
+  await fyo.doc
+    .getNewDoc(
+      AGENT_APPROVAL_BATCH,
+      {
+        name: id,
+        action: 'submit',
+        status: 'pending',
+        batchHash,
+        itemCount: planned.length,
+        requestedBy: args.agentId,
+        requestReason: args.reason,
+        requestKey: args.key,
+      },
+      false
+    )
+    .sync();
+  // The call records the batch before its items, so a retry of an
+  // interrupted request completes this batch instead of starting another.
+  await args.onCreate?.(id);
+  await writeMissingItems(fyo, id, planned);
+
+  return {
+    batch: (await getBatch(fyo, id))!,
+    items: await getBatchItems(fyo, id),
+    created: true,
+  };
+}
+
+async function writeMissingItems(
+  fyo: Fyo,
+  batch: string,
+  planned: {
+    schemaName: string;
+    name: string;
+    contentHash: string;
+    snapshot: Record<string, unknown>;
+  }[]
+) {
+  const existing = new Set((await getBatchItems(fyo, batch)).map((i) => i.id));
+  for (const [i, p] of planned.entries()) {
+    const id = itemId(batch, i + 1);
+    if (existing.has(id)) continue;
+    await fyo.doc
+      .getNewDoc(
+        AGENT_APPROVAL_BATCH_ITEM,
+        {
+          name: id,
+          batch,
+          position: i + 1,
+          referenceType: p.schemaName,
+          referenceName: p.name,
+          contentHash: p.contentHash,
+          snapshot: JSON.stringify(p.snapshot),
+        },
+        false
+      )
+      .sync();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Integrity                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Why the stored items do not make up this batch, or null if they do. */
+export function batchIntegrityProblem(
+  batch: BatchRecord,
+  items: BatchItem[]
+): string | null {
+  if (items.length !== batch.itemCount) {
+    return `it has ${items.length} of its ${batch.itemCount} documents (the request was interrupted; repeat it with the same idempotency key)`;
+  }
+  if (batchHashOf(items) !== batch.batchHash) {
+    return 'its documents do not hash to its batch hash (rows changed outside Pacioli)';
+  }
+  const bad = items.find((i) => !itemSnapshotValid(i));
+  if (bad)
+    return `the content stored for ${bad.schemaName} ${bad.name} does not hash to its content hash`;
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Describe                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function describeBatch(
+  fyo: Fyo,
+  batch: BatchRecord,
+  options: { items?: boolean; snapshots?: boolean; checkCurrent?: boolean } = {}
+) {
+  const items = await getBatchItems(fyo, batch.id);
+  const integrity = batchIntegrityProblem(batch, items);
+  const token = approverToken();
+  const signature =
+    batch.decidedAt && token ? batchSignatureValid(token, batch) : null;
+  const posted = items.filter((i) => i.consumedAt).length;
+
+  let stale: { schemaName: string; name: string; status: string }[] | null =
+    null;
+  if (options.checkCurrent) {
+    stale = [];
+    for (const i of items) {
+      if (i.consumedAt) continue;
+      const state = await itemState(fyo, i);
+      if (state !== 'current')
+        stale.push({ schemaName: i.schemaName, name: i.name, status: state });
+    }
+  }
+
+  let effectiveStatus: string = batch.status;
+  if (integrity || signature === false) effectiveStatus = 'invalid';
+  else if (batch.status === 'approved' && posted === items.length)
+    effectiveStatus = 'posted';
+  else if (batch.status === 'approved' && posted > 0)
+    effectiveStatus = 'partly-posted';
+  else if (stale && stale.length && batch.status !== 'rejected')
+    effectiveStatus = 'stale';
+
+  return {
+    id: batch.id,
+    kind: 'batch',
+    action: batch.action,
+    status: batch.status,
+    effectiveStatus,
+    batchHash: batch.batchHash,
+    integrity: integrity ? { ok: false, problem: integrity } : { ok: true },
+    documents: batch.itemCount,
+    posted,
+    summary: summarizeBatch(items),
+    requestedBy: batch.requestedBy,
+    requestReason: batch.requestReason,
+    requestKey: batch.requestKey,
+    requestedAt: batch.requestedAt,
+    decision: batch.decidedAt
+      ? {
+          decision: batch.status === 'rejected' ? 'reject' : 'approve',
+          approverId: batch.approverId,
+          approverKind: batch.approverKind,
+          reason: batch.decisionReason,
+          decidedAt: batch.decidedAt,
+          keyId: batch.keyId,
+          signatureValid: signature,
+        }
+      : null,
+    ...(stale ? { notCurrent: stale } : {}),
+    ...(options.items
+      ? {
+          items: items.map((i) => ({
+            id: i.id,
+            position: i.position,
+            schemaName: i.schemaName,
+            name: i.name,
+            contentHash: i.contentHash,
+            posted: i.consumedAt
+              ? {
+                  at: i.consumedAt,
+                  by: i.consumedBy,
+                  idempotencyKey: i.consumedByKey,
+                }
+              : null,
+            ...(options.snapshots ? { snapshot: i.snapshot } : {}),
+          })),
+        }
+      : {}),
+  };
+}
+
+/** 'current' if the draft would still post exactly what the item holds. */
+async function itemState(fyo: Fyo, item: BatchItem): Promise<string> {
+  if (!(await fyo.db.exists(item.schemaName, item.name))) return 'missing';
+  const doc = await loadProjected(fyo, item.schemaName, item.name);
+  if (doc.cancelled) return 'cancelled';
+  if (doc.submitted) return 'submitted';
+  return approvalHash(doc, 'submit') === item.contentHash
+    ? 'current'
+    : 'changed';
+}
+
+/* ------------------------------------------------------------------ */
+/* Decide (approver surface only)                                      */
+/* ------------------------------------------------------------------ */
+
+export async function decideBatch(
+  fyo: Fyo,
+  id: string,
+  input: {
+    decision: Decision;
+    approverId: string;
+    approverKind: ApproverKind;
+    reason: string;
+  },
+  token: string
+): Promise<{ batch: BatchRecord; replayed: boolean }> {
+  const batch = await getBatch(fyo, id);
+  if (!batch)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Approval batch "${id}" does not exist`,
+      { field: 'id' }
+    );
+
+  const target: BatchStatus =
+    input.decision === 'approve' ? 'approved' : 'rejected';
+  if (batch.status !== 'pending') {
+    if (
+      batch.status === target &&
+      batch.approverId === input.approverId &&
+      batch.approverKind === input.approverKind &&
+      batch.decisionReason === input.reason
+    ) {
+      return { batch, replayed: true };
+    }
+    throw new AgentToolError(
+      'CONFLICT',
+      `Approval batch ${id} was already ${batch.status} by ${
+        batch.approverId ?? '?'
+      } at ${batch.decidedAt ?? '?'}; decisions are final.`,
+      { field: 'id', status: batch.status }
+    );
+  }
+
+  const items = await getBatchItems(fyo, id);
+  const problem = batchIntegrityProblem(batch, items);
+  if (problem) {
+    throw new AgentToolError(
+      'APPROVAL_INVALID',
+      `Approval batch ${id} cannot be decided: ${problem}. Nothing was decided.`,
+      {
+        field: 'id',
+      }
+    );
+  }
+
+  if (target === 'approved') {
+    const notCurrent: { schemaName: string; name: string; status: string }[] =
+      [];
+    for (const i of items) {
+      const state = await itemState(fyo, i);
+      if (state !== 'current')
+        notCurrent.push({
+          schemaName: i.schemaName,
+          name: i.name,
+          status: state,
+        });
+    }
+    if (notCurrent.length) {
+      throw new AgentToolError(
+        'APPROVAL_STALE',
+        `Approval batch ${id}: ${notCurrent.length} of ${
+          items.length
+        } documents no longer match what was requested (${notCurrent
+          .slice(0, 5)
+          .map((n) => `${n.schemaName} ${n.name}: ${n.status}`)
+          .join(', ')}${
+          notCurrent.length > 5 ? ', …' : ''
+        }). Nothing was approved; the agent must request a new batch.`,
+        { field: 'id', notCurrent }
+      );
+    }
+  }
+
+  const decidedAt = new Date().toISOString();
+  const signed: BatchRecord = {
+    ...batch,
+    status: target,
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    decisionReason: input.reason,
+    decidedAt,
+  };
+  await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
+    status: target,
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    decisionReason: input.reason,
+    decidedAt,
+    signature: sign(token, signed),
+    keyId: keyIdFor(token),
+  });
+  return { batch: (await getBatch(fyo, id))!, replayed: false };
+}
+
+/* ------------------------------------------------------------------ */
+/* The check behind the posting gate                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The unconsumed item of an approved, verified batch that allows posting
+ * the draft whose approval content hashes to `currentHash`, or null.
+ * `pending` lists batches that would allow it once approved (for the
+ * refusal message).
+ */
+export async function findBatchItemFor(
+  fyo: Fyo,
+  args: { schemaName: string; name: string; currentHash: string }
+): Promise<{
+  item: BatchItem | null;
+  pending: string[];
+  invalid: string[];
+  stale: string[];
+}> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ITEM_FIELDS,
+    filters: { referenceType: args.schemaName, referenceName: args.name },
+  })) as Record<string, unknown>[];
+  const pending: string[] = [];
+  const invalid: string[] = [];
+  const stale: string[] = [];
+  if (!rows.length) return { item: null, pending, invalid, stale };
+
+  const token = requireApproverToken();
+  for (const item of rows
+    .map(rowToItem)
+    .sort((a, b) => a.id.localeCompare(b.id))) {
+    if (item.consumedAt) continue;
+    const batch = await getBatch(fyo, item.batch);
+    if (!batch || batch.status === 'rejected') continue;
+    if (item.contentHash !== args.currentHash) {
+      // In a batch, but for other content: the draft changed since.
+      stale.push(batch.id);
+      continue;
+    }
+    if (batch.status === 'pending') {
+      pending.push(batch.id);
+      continue;
+    }
+    if (
+      !batchSignatureValid(token, batch) ||
+      batchIntegrityProblem(batch, await getBatchItems(fyo, batch.id))
+    ) {
+      invalid.push(batch.id);
+      continue;
+    }
+    return { item, pending, invalid, stale };
+  }
+  return { item: null, pending, invalid, stale };
+}
+
+export async function getBatchItem(
+  fyo: Fyo,
+  id: string
+): Promise<BatchItem | null> {
+  if (
+    !BATCH_ITEM_ID.test(id) ||
+    !(await fyo.db.exists(AGENT_APPROVAL_BATCH_ITEM, id))
+  )
+    return null;
+  return rowToItem(
+    (await fyo.db.get(AGENT_APPROVAL_BATCH_ITEM, id)) as Record<string, unknown>
+  );
+}
+
+export async function markItemConsumed(
+  fyo: Fyo,
+  id: string,
+  by: { agentId: string; key: string }
+) {
+  const item = await getBatchItem(fyo, id);
+  if (!item || item.consumedAt) return;
+  await updateRow(fyo, AGENT_APPROVAL_BATCH_ITEM, id, {
+    consumedAt: new Date().toISOString(),
+    consumedBy: by.agentId,
+    consumedByKey: by.key,
+  });
+}
+
+/**
+ * Mark the approval a posting used as consumed: a single approval
+ * (APR-…) or a batch item (APB-…-nnnnn).
+ */
+export async function consumeApprovalRef(
+  fyo: Fyo,
+  ref: string,
+  by: { agentId: string; key: string }
+) {
+  if (BATCH_ITEM_ID.test(ref)) return markItemConsumed(fyo, ref, by);
+  return markConsumed(fyo, ref, by);
+}
+
+/** The batch item a previous call with idempotency key `key` posted `hash` with. */
+export async function batchItemForPosted(
+  fyo: Fyo,
+  args: { schemaName: string; name: string; hash: string; key: string }
+): Promise<BatchItem | null> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ITEM_FIELDS,
+    filters: {
+      referenceType: args.schemaName,
+      referenceName: args.name,
+      contentHash: args.hash,
+    },
+  })) as Record<string, unknown>[];
+  for (const item of rows.map(rowToItem)) {
+    const batch = await getBatch(fyo, item.batch);
+    if (
+      batch?.status === 'approved' &&
+      (!item.consumedAt || item.consumedByKey === args.key)
+    )
+      return item;
+  }
+  return null;
+}

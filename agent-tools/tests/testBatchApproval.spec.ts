@@ -1,0 +1,498 @@
+/**
+ * Batch approval (Spike 04 / WP2.1): one approver decision covers many
+ * drafts; the posting gate allows each draft only through its own,
+ * unconsumed item of an approved, verified batch.
+ */
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { PostingRequest } from 'models/posting/gate';
+import { postingContent, contentHashOf } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
+import {
+  batchHashOf,
+  getBatchItems,
+  ledgerEffectOf,
+  summarizeBatch,
+} from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+
+const APPROVER_TOKEN = 'test-approver-token-batch-0123456789';
+const AGENT_TOKEN = 'test-agent-token-batch-0123456789ab';
+
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupTestFyo(fyo, __filename);
+
+test('setup: approver token for this file', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+const who = { agentId: 'batch-agent', reason: 'batch test' };
+let seq = 0;
+const k = (label: string) => `batch-${label}-${++seq}`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function run(tool: string, input: Record<string, unknown>): Promise<any> {
+  return (await invokeAgentTool(fyo, tool, input)).result;
+}
+
+async function fails(tool: string, input: Record<string, unknown>) {
+  try {
+    await invokeAgentTool(fyo, tool, input);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error(`${tool} unexpectedly succeeded`);
+}
+
+function decide(
+  id: string,
+  decision: 'approve' | 'reject',
+  authorization = `Bearer ${APPROVER_TOKEN}`
+) {
+  return handleApprovalsRequest(
+    {
+      method: 'POST',
+      id,
+      action: 'decide',
+      body: {
+        decision,
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: `${decision} in test`,
+      },
+      headers: { authorization },
+    },
+    { getFyo: () => fyo }
+  );
+}
+
+let expense = '';
+async function draftJE(date: string, amount: string, remark: string) {
+  if (!expense) {
+    const leaf = (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[];
+    expense = leaf[0].name;
+  }
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date,
+    userRemark: remark,
+    accounts: [
+      { account: expense, debit: fyo.pesa(amount), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(amount) },
+    ],
+  });
+  await je.sync();
+  return je.name as string;
+}
+
+const ledgerCount = () => fyo.db.count('AccountingLedgerEntry');
+const refs = (names: string[]) =>
+  names.map((name) => ({ schemaName: 'JournalEntry', name }));
+
+test('batch: request, summary, approve on the approver surface only, submit_batch', async (t) => {
+  const names = [
+    await draftJE('2026-01-03', '100.50', 'fee a'),
+    await draftJE('2026-01-01', '200.25', 'fee b'),
+    await draftJE('2026-01-31', '0.25', 'fee c'),
+  ];
+  const ledgerBefore = await ledgerCount();
+
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs(names),
+  });
+  const batch = req.batch;
+  t.match(batch.id, /^APB-\d{4}$/, 'batch id');
+  t.equal(batch.status, 'pending');
+  t.equal(batch.documents, 3);
+  t.equal(req.alreadyRequested, false);
+  t.deepEqual(batch.summary.bySchema, { JournalEntry: 3 }, 'counts by type');
+  t.deepEqual(
+    batch.summary.dateRange,
+    { from: '2026-01-01', to: '2026-01-31' },
+    'date range'
+  );
+  t.deepEqual(
+    batch.summary.accounts,
+    [
+      { account: 'Cash', debit: '0.00', credit: '301.00' },
+      { account: expense, debit: '301.00', credit: '0.00' },
+    ].sort((a, b) => a.account.localeCompare(b.account)),
+    'debit and credit per account'
+  );
+  t.deepEqual(batch.summary.totals, { debit: '301.00', credit: '301.00' });
+  const items = await getBatchItems(fyo, batch.id);
+  t.equal(
+    batch.batchHash,
+    batchHashOf(items),
+    'batch hash = hash of the ordered items'
+  );
+  t.deepEqual(
+    items.map((i) => i.name),
+    names,
+    'items keep the requested order'
+  );
+
+  const again = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs(names),
+  });
+  t.equal(again.batch.id, batch.id, 'the same drafts again → the open batch');
+  t.equal(again.alreadyRequested, true);
+
+  // Pending: the gate refuses and names the batch.
+  const pending = await fails('submit_document', {
+    idempotencyKey: k('sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: names[0],
+  });
+  t.equal(pending.code, 'APPROVAL_PENDING');
+  t.ok(pending.message.includes(batch.id), 'refusal names the pending batch');
+  const early = await fails('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: batch.id,
+  });
+  t.equal(
+    early.code,
+    'APPROVAL_PENDING',
+    'submit_batch refuses a pending batch'
+  );
+
+  // Only the approver decides.
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  t.equal(
+    (await decide(batch.id, 'approve', `Bearer ${AGENT_TOKEN}`)).status,
+    403,
+    'agent token → 403'
+  );
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.equal(
+    (await decide(batch.id, 'approve', 'Bearer wrong-token-wrong-token-wrong'))
+      .status,
+    401,
+    'wrong token → 401'
+  );
+  t.equal(
+    (await fyo.db.get('AgentApprovalBatch', batch.id)).status,
+    'pending',
+    'refused calls decided nothing'
+  );
+  t.equal(await ledgerCount(), ledgerBefore, 'nothing posted');
+
+  const shown = await handleApprovalsRequest(
+    {
+      method: 'GET',
+      id: batch.id,
+      query: { items: '1' },
+      body: null,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const shownBatch = (shown.payload as any).batch;
+  t.equal(
+    shownBatch.batchHash,
+    batch.batchHash,
+    'approver sees the batch hash'
+  );
+  t.equal(shownBatch.items.length, 3, 'and every document');
+  t.deepEqual(shownBatch.notCurrent, [], 'all drafts current');
+
+  const ok = await decide(batch.id, 'approve');
+  t.equal(ok.status, 200);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  t.equal(
+    (ok.payload as any).batch.decision.signatureValid,
+    true,
+    'decision signed'
+  );
+  t.equal(
+    (await decide(batch.id, 'approve')).status,
+    200,
+    'same decision again is a no-op'
+  );
+  t.equal(
+    (await decide(batch.id, 'reject')).status,
+    409,
+    'a decision cannot be flipped'
+  );
+
+  // Post in two calls: limit, then the rest.
+  const first = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: batch.id,
+    limit: 1,
+  });
+  t.equal(first.posted, 1);
+  t.equal(first.remaining, 2);
+  t.equal(first.complete, false);
+  t.equal(first.documents[0].name, names[0], 'posted in the requested order');
+  const rest = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: batch.id,
+  });
+  t.equal(rest.posted, 2);
+  t.equal(rest.alreadyPosted, 1, 'the first call’s document is skipped');
+  t.equal(rest.complete, true);
+  t.equal(rest.stoppedAt, null);
+  t.equal(
+    await ledgerCount(),
+    ledgerBefore + 6,
+    'three entries, two rows each'
+  );
+  const done = await run('get_batch_approval', { id: batch.id });
+  t.equal(done.effectiveStatus, 'posted');
+  t.equal(done.posted, 3);
+
+  const replay = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: batch.id,
+  });
+  t.equal(replay.posted, 0, 're-running posts nothing');
+  t.equal(replay.alreadyPosted, 3);
+  t.equal(await ledgerCount(), ledgerBefore + 6, 'ledger unchanged');
+
+  // A consumed item allows nothing more: ask the gate directly.
+  const je = await fyo.doc.getDoc('JournalEntry', names[0], {
+    skipDocumentCache: true,
+  });
+  const content = postingContent(je);
+  const decision = await approvalsPostingGate.check(
+    {
+      action: 'submit',
+      schemaName: 'JournalEntry',
+      name: names[0],
+      doc: je,
+      content,
+      contentHash: contentHashOf(content),
+      derivedFrom: null,
+    } as unknown as PostingRequest,
+    fyo
+  );
+  t.equal(decision.allow, false, 'a consumed batch item is not reused');
+});
+
+test('batch: an edited draft makes approval stale; submit_batch stops at it', async (t) => {
+  const a = await draftJE('2026-02-01', '10.00', 'a');
+  const b = await draftJE('2026-02-02', '20.00', 'b');
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([a, b]),
+  });
+
+  // Edited before the decision: approving is refused, nothing approved.
+  const doc = await fyo.doc.getDoc('JournalEntry', b, {
+    skipDocumentCache: true,
+  });
+  await doc.set('userRemark', 'b edited');
+  await doc.sync();
+  const stale = await decide(req.batch.id, 'approve');
+  t.equal(stale.status, 409);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  t.equal((stale.payload as any).code, 'APPROVAL_STALE');
+  t.equal(
+    (await fyo.db.get('AgentApprovalBatch', req.batch.id)).status,
+    'pending',
+    'not approved'
+  );
+
+  // A new batch for the current content; then edit after approval.
+  const req2 = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([a, b]),
+  });
+  t.notEqual(req2.batch.id, req.batch.id, 'changed content → a new batch');
+  t.equal((await decide(req2.batch.id, 'approve')).status, 200);
+  const doc2 = await fyo.doc.getDoc('JournalEntry', b, {
+    skipDocumentCache: true,
+  });
+  await doc2.set('userRemark', 'b edited again');
+  await doc2.sync();
+
+  const ledgerBefore = await ledgerCount();
+  const out = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req2.batch.id,
+  });
+  t.equal(out.posted, 1, 'the unchanged draft posts');
+  t.equal(out.complete, false);
+  t.equal(out.stoppedAt.name, b, 'stops at the edited draft');
+  t.equal(
+    out.stoppedAt.code,
+    'APPROVAL_STALE',
+    'refused as stale, naming the batch'
+  );
+  t.ok(out.stoppedAt.error.includes(req2.batch.id));
+  t.equal(
+    await ledgerCount(),
+    ledgerBefore + 2,
+    'only the unchanged draft posted'
+  );
+  t.equal(
+    (await fyo.db.get('JournalEntry', b, ['submitted'])).submitted,
+    false,
+    'edited draft stays a draft'
+  );
+});
+
+test('batch: rows written outside the approver surface do not verify', async (t) => {
+  const a = await draftJE('2026-03-01', '5.00', 'forge a');
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([a]),
+  });
+
+  // Forged decision: status approved without a signature.
+  await fyo.db.update('AgentApprovalBatch', {
+    name: req.batch.id,
+    status: 'approved',
+    decidedAt: new Date().toISOString(),
+  });
+  const forged = await fails('submit_document', {
+    idempotencyKey: k('sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: a,
+  });
+  t.equal(forged.code, 'APPROVAL_INVALID', 'unsigned "approved" batch refused');
+
+  // A properly approved batch, then a document slipped in as an extra item.
+  const b = await draftJE('2026-03-02', '6.00', 'forge b');
+  const c = await draftJE('2026-03-03', '7.00', 'forge c');
+  const req2 = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([b]),
+  });
+  t.equal((await decide(req2.batch.id, 'approve')).status, 200);
+  const cdoc = await fyo.doc.getDoc('JournalEntry', c, {
+    skipDocumentCache: true,
+  });
+  const content = postingContent(cdoc);
+  await fyo.db.insert('AgentApprovalBatchItem', {
+    name: `${req2.batch.id}-00002`,
+    batch: req2.batch.id,
+    position: 2,
+    referenceType: 'JournalEntry',
+    referenceName: c,
+    contentHash: contentHashOf(content),
+    snapshot: JSON.stringify(content),
+    created: new Date().toISOString(),
+    modified: new Date().toISOString(),
+    createdBy: 'forger',
+    modifiedBy: 'forger',
+  });
+  const slipped = await fails('submit_document', {
+    idempotencyKey: k('sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: c,
+  });
+  t.equal(
+    slipped.code,
+    'APPROVAL_INVALID',
+    'an item added after the decision breaks the batch'
+  );
+  const blocked = await fails('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req2.batch.id,
+  });
+  t.equal(blocked.code, 'APPROVAL_INVALID', 'and the whole batch is refused');
+  t.equal(
+    (await fyo.db.get('JournalEntry', b, ['submitted'])).submitted,
+    false,
+    'nothing posted from it'
+  );
+});
+
+test('batch: validation', async (t) => {
+  const a = await draftJE('2026-04-01', '1.00', 'v');
+  const dup = await fails('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([a, a]),
+  });
+  t.equal(dup.code, 'VALIDATION_ERROR', 'a document listed twice');
+  const missing = await fails('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs(['JV-9999']),
+  });
+  t.equal(missing.code, 'NOT_FOUND');
+  const empty = await fails('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: [],
+  });
+  t.equal(empty.code, 'VALIDATION_ERROR');
+});
+
+test('batch: summary from snapshots (pure)', (t) => {
+  const inv = {
+    schemaName: 'SalesInvoice',
+    date: '2026-05-01',
+    account: 'Debtors',
+    grandTotal: '110.00',
+    items: [{ account: 'Sales', amount: '100.00' }],
+    taxes: [{ account: 'Output VAT', amount: '10.00' }],
+  };
+  t.deepEqual(
+    ledgerEffectOf(inv).lines.map(([a, v]) => [a, String(v)]),
+    [
+      ['Debtors', String(110n * 10n ** 12n)],
+      ['Sales', String(-100n * 10n ** 12n)],
+      ['Output VAT', String(-10n * 10n ** 12n)],
+    ]
+  );
+  const ret = {
+    ...inv,
+    grandTotal: '-110.00',
+    items: [{ account: 'Sales', amount: '-100.00' }],
+    taxes: [{ account: 'Output VAT', amount: '-10.00' }],
+  };
+  const sum = summarizeBatch(
+    [inv, ret].map((snapshot, i) => ({
+      id: `APB-0001-0000${i + 1}`,
+      batch: 'APB-0001',
+      position: i + 1,
+      schemaName: 'SalesInvoice',
+      name: `S${i}`,
+      contentHash: '',
+      snapshot,
+      consumedAt: null,
+      consumedBy: null,
+      consumedByKey: null,
+    }))
+  );
+  t.deepEqual(
+    sum.accounts.find((a) => a.account === 'Debtors'),
+    { account: 'Debtors', debit: '110.00', credit: '110.00' },
+    'a return lands on the other side'
+  );
+  t.equal(sum.totals.debit, sum.totals.credit, 'balanced');
+  t.end();
+});
+
+closeTestFyo(fyo, __filename);

@@ -1,0 +1,326 @@
+/**
+ * Batch approval tools (Spike 04 / WP2.1).
+ *
+ * request_batch_approval asks for one approval covering many drafts (an
+ * import's journal entries, a month's invoices). The approver decides the
+ * batch on the approver surface (`yarn approvals approve APB-…`), from a
+ * summary: counts, debit and credit per account, date range, and the batch
+ * hash. submit_batch then posts every document of the approved batch through
+ * the posting gate, in the order requested. Agents cannot approve.
+ */
+import { Doc } from 'fyo/model/doc';
+import {
+  POSTABLE_SCHEMAS,
+  approvalHash,
+  listApprovalRecords,
+} from '../approvals';
+import {
+  AGENT_APPROVAL_BATCH,
+  MAX_BATCH_DOCUMENTS,
+  batchIntegrityProblem,
+  batchSignatureValid,
+  consumeApprovalRef,
+  describeBatch,
+  getBatch,
+  getBatchItems,
+  listBatches,
+  requestBatchApproval,
+} from '../batches';
+import { approverToken } from '../approvals';
+import { AgentToolError, fieldError, toAgentToolError } from '../errors';
+import { loadDoc } from '../helpers';
+import { approvalRefFor } from '../postingGate';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { postOrRefuse } from './invoices';
+
+const documentRef = s.object({
+  schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft.'),
+  name: s.string({
+    max: 200,
+    description: 'Draft name, e.g. "JV-1001", "SINV-1001".',
+  }),
+});
+
+const requestInput = s.object({
+  ...writeFields,
+  documents: s.array(documentRef, {
+    min: 1,
+    max: MAX_BATCH_DOCUMENTS,
+    description: `Drafts to approve together, in the order submit_batch will post them (1-${MAX_BATCH_DOCUMENTS}).`,
+  }),
+});
+
+export const requestBatchApprovalTool: WriteTool = {
+  name: 'request_batch_approval',
+  kind: 'write',
+  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch.`,
+  input: requestInput,
+  async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
+    const { fyo } = ctx;
+    const resumeId =
+      call.reference?.schemaName === AGENT_APPROVAL_BATCH
+        ? call.reference.name
+        : null;
+    const out = await requestBatchApproval(fyo, {
+      documents: input.documents,
+      agentId: input.agentId,
+      reason: input.reason,
+      key: call.key,
+      resumeId,
+      onCreate: (id) => call.attach(AGENT_APPROVAL_BATCH, id),
+    });
+    if (!out.created) await call.attach(AGENT_APPROVAL_BATCH, out.batch.id);
+    return {
+      result: {
+        batch: await describeBatch(fyo, out.batch),
+        alreadyRequested: !out.created,
+      },
+      reference: { schemaName: AGENT_APPROVAL_BATCH, name: out.batch.id },
+    };
+  },
+};
+
+const getInput = s.object({
+  id: s.string({ max: 50, description: 'Batch id, e.g. "APB-0001".' }),
+  includeItems: s.optional(
+    s.boolean(
+      'List every document with its content hash and posted state (default false).'
+    )
+  ),
+  checkCurrent: s.optional(
+    s.boolean(
+      'Check that each unposted draft still has the content requested (default false; slower on big batches).'
+    )
+  ),
+});
+
+export const getBatchApprovalTool: ReadTool = {
+  name: 'get_batch_approval',
+  kind: 'read',
+  description:
+    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision, and how many documents are posted.',
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    const batch = await getBatch(ctx.fyo, input.id);
+    if (!batch)
+      throw fieldError(
+        'id',
+        `Approval batch "${input.id}" does not exist`,
+        'NOT_FOUND'
+      );
+    return describeBatch(ctx.fyo, batch, {
+      items: input.includeItems,
+      checkCurrent: input.checkCurrent,
+    });
+  },
+};
+
+const listInput = s.object({
+  status: s.optional(s.enum(['pending', 'approved', 'rejected'] as const)),
+  limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 50.' })),
+});
+
+export const listBatchApprovalsTool: ReadTool = {
+  name: 'list_batch_approvals',
+  kind: 'read',
+  description:
+    'Approval batches, newest first, with their summary, decision and how many documents are posted.',
+  input: listInput,
+  async run(ctx, input: InferShape<typeof listInput.shape>) {
+    const batches = await listBatches(ctx.fyo, {
+      status: input.status,
+      limit: input.limit ?? 50,
+    });
+    const out = [];
+    for (const b of batches) out.push(await describeBatch(ctx.fyo, b));
+    return { count: out.length, batches: out };
+  },
+};
+
+const submitInput = s.object({
+  ...writeFields,
+  batchId: s.string({
+    max: 50,
+    description: 'Approved batch id, e.g. "APB-0001".',
+  }),
+  limit: s.optional(
+    s.int({
+      min: 1,
+      max: MAX_BATCH_DOCUMENTS,
+      description:
+        'Post at most this many documents in this call (default: all).',
+    })
+  ),
+});
+
+type Stop = {
+  schemaName: string;
+  name: string;
+  code: string;
+  error: string;
+  details: unknown;
+};
+
+export const submitBatchTool: WriteTool = {
+  name: 'submit_batch',
+  kind: 'write',
+  description:
+    'Post the drafts of an approved batch, in the order they were requested, each through the posting gate exactly like submit_document. Documents already posted from this batch are skipped, so calling again (with a new idempotencyKey) continues where an earlier call stopped. It stops at the first document the core or the gate refuses (for example one edited after the request, APPROVAL_STALE) and reports it in stoppedAt; everything before it stays posted. Use limit to post a large batch in parts.',
+  input: submitInput,
+  async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
+    const { fyo } = ctx;
+    const batch = await getBatch(fyo, input.batchId);
+    if (!batch)
+      throw fieldError(
+        'batchId',
+        `Approval batch "${input.batchId}" does not exist`,
+        'NOT_FOUND'
+      );
+    if (batch.status !== 'approved') {
+      throw new AgentToolError(
+        batch.status === 'pending' ? 'APPROVAL_PENDING' : 'APPROVAL_REJECTED',
+        batch.status === 'pending'
+          ? `Approval batch ${batch.id} is still pending; wait for the approver's decision. Nothing was posted.`
+          : `Approval batch ${batch.id} was rejected by ${
+              batch.approverId ?? 'the approver'
+            }: ${
+              batch.decisionReason ?? 'no reason given'
+            }. Nothing was posted.`,
+        { field: 'batchId', batchId: batch.id, status: batch.status }
+      );
+    }
+    const items = await getBatchItems(fyo, batch.id);
+    const token = approverToken();
+    const problem =
+      (!token || !batchSignatureValid(token, batch)
+        ? 'its decision signature does not verify'
+        : null) ?? batchIntegrityProblem(batch, items);
+    if (problem) {
+      throw new AgentToolError(
+        'APPROVAL_INVALID',
+        `Approval batch ${batch.id} cannot be used: ${problem}. Nothing was posted; request a new batch.`,
+        { field: 'batchId', batchId: batch.id }
+      );
+    }
+
+    await call.attach(AGENT_APPROVAL_BATCH, batch.id);
+    const posted: { schemaName: string; name: string }[] = [];
+    const postedElsewhere: {
+      schemaName: string;
+      name: string;
+      approvalId: string | null;
+    }[] = [];
+    let alreadyPosted = 0;
+    let stoppedAt: Stop | null = null;
+    const by = { agentId: input.agentId, key: call.key };
+
+    for (const item of items) {
+      if (item.consumedAt) {
+        alreadyPosted++;
+        continue;
+      }
+      if (input.limit && posted.length >= input.limit) break;
+
+      let doc: Doc;
+      try {
+        doc = await loadDoc(fyo, item.schemaName, item.name, 'name');
+      } catch (error) {
+        stoppedAt = stop(item, error);
+        break;
+      }
+
+      if (doc.submitted && !doc.cancelled) {
+        // Posted already: by this batch in an interrupted call (no single
+        // approval was used for it), or on another approval.
+        const single = (
+          await listApprovalRecords(fyo, {
+            schemaName: item.schemaName,
+            name: item.name,
+            action: 'submit',
+          })
+        ).find(
+          (a) => a.consumedAt && a.contentHash === approvalHash(doc, 'submit')
+        );
+        if (!single && approvalHash(doc, 'submit') === item.contentHash) {
+          await consumeApprovalRef(fyo, item.id, by);
+          posted.push({ schemaName: item.schemaName, name: item.name });
+        } else {
+          postedElsewhere.push({
+            schemaName: item.schemaName,
+            name: item.name,
+            approvalId: single?.id ?? null,
+          });
+        }
+        continue;
+      }
+
+      try {
+        await postOrRefuse(doc, () => doc.submit());
+      } catch (error) {
+        stoppedAt = stop(item, error);
+        break;
+      }
+      const ref = approvalRefFor(doc, 'submit');
+      if (!ref) {
+        stoppedAt = stop(
+          item,
+          new AgentToolError(
+            'EXECUTION_ERROR',
+            `${item.schemaName} ${item.name}: submit() returned without an approval from the posting gate. Investigate before continuing.`
+          )
+        );
+        break;
+      }
+      await consumeApprovalRef(fyo, ref, by);
+      if (ref === item.id)
+        posted.push({ schemaName: item.schemaName, name: item.name });
+      else
+        postedElsewhere.push({
+          schemaName: item.schemaName,
+          name: item.name,
+          approvalId: ref,
+        });
+    }
+
+    // Remaining: drafts of this batch not posted yet (an item whose
+    // document was posted on another approval stays unconsumed but is done).
+    let remaining = 0;
+    for (const i of await getBatchItems(fyo, batch.id)) {
+      if (i.consumedAt) continue;
+      const row = (await fyo.db.exists(i.schemaName, i.name))
+        ? ((await fyo.db.get(i.schemaName, i.name, ['submitted'])) as {
+            submitted?: unknown;
+          })
+        : null;
+      if (!row?.submitted) remaining++;
+    }
+    return {
+      result: {
+        batchId: batch.id,
+        posted: posted.length,
+        alreadyPosted,
+        postedElsewhere,
+        remaining,
+        complete: remaining === 0,
+        stoppedAt,
+        documents: posted,
+      },
+      reference: { schemaName: AGENT_APPROVAL_BATCH, name: batch.id },
+    };
+  },
+};
+
+function stop(
+  item: { schemaName: string; name: string },
+  error: unknown
+): Stop {
+  const e = toAgentToolError(error);
+  return {
+    schemaName: item.schemaName,
+    name: item.name,
+    code: e.code,
+    error: e.message,
+    details: e.details ?? null,
+  };
+}
