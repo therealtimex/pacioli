@@ -26,8 +26,13 @@ Early development; not ready for real books. There are no releases yet. What wor
 - Credit notes post in the correct direction. Opening a company file made before this fix repairs its return entries, after a backup and with an audit record.
 - Sales and purchase invoices in the company currency are rounded to the currency's minor unit (ISO 4217).
 - Pacioli runs as a RealTimeX Local App.
+- A Vietnam pack (TT133): chart of accounts, sub-accounts, VAT at every Vietnamese rate posted as printed on the e-invoice, and the Bảng cân đối số phát sinh and VAT invoice-list reports (`docs/vietnam-pack.md`).
+- USD and EUR bank accounts: journal lines carry the foreign amount and rate, exchange differences go to 515/635, and the year-end revaluation goes through 4131. The ledger stays in the company currency.
+- Ledger rows can no longer be written directly, outside a gated posting or a named, audited migration. Audit records are insert-only, and backups never overwrite one another.
+- Agents import a chart and opening balances from a trial balance, a general journal, e-invoice XML, a purchase invoice list and Vietcombank statements. Every import is idempotent, and one approval can cover a whole batch.
+- Pacioli can keep a real company's books in parallel with its official books (`docs/runbook-parallel-books.md`).
 
-Known limits are listed under "Risks" in `docs/spike-03-report.md`: payment reversals, discounts on credit notes, and price-only credits.
+Known limits are listed under "Risks" in `docs/spike-04-report.md` (foreign-currency statements are not reconciled, `.xls` is not read, write-offs on receipts) and `docs/spike-03-report.md` (payment reversals, discounts on credit notes, price-only credits).
 
 ## Under the hood
 
