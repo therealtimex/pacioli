@@ -1,0 +1,276 @@
+/**
+ * Pacioli (Spike 03 / WP1.5): bank statement CSV parsing.
+ *
+ * `parseCsv` reads RFC 4180 text: quoted fields, `""` inside quotes, CRLF or
+ * LF line ends, any one-character delimiter, an optional UTF-8 BOM. (The
+ * upstream utils/csvParser.ts splits on commas only and mis-reads escaped
+ * quotes, so it is not used here.)
+ *
+ * `parseBankCsv` maps columns to statement lines with a `BankCsvMapping`.
+ * Every row is checked; if any row is invalid nothing is returned and the
+ * errors list every bad row (row numbers are 1-based lines of the file).
+ */
+import { ValidationError } from 'fyo/utils/errors';
+
+export function parseCsv(text: string, delimiter = ','): string[][] {
+  if (text.charCodeAt(0) === 0xfeff) {
+    text = text.slice(1);
+  }
+
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  let i = 0;
+
+  const endField = () => {
+    row.push(field);
+    field = '';
+  };
+  const endRow = () => {
+    endField();
+    rows.push(row);
+    row = [];
+  };
+
+  while (i < text.length) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        field += '"';
+        i += 2;
+        continue;
+      }
+
+      if (c === '"') {
+        quoted = false;
+        i += 1;
+        continue;
+      }
+
+      field += c;
+      i += 1;
+      continue;
+    }
+
+    if (c === '"' && field === '') {
+      quoted = true;
+    } else if (c === delimiter) {
+      endField();
+    } else if (c === '\r' && text[i + 1] === '\n') {
+      endRow();
+      i += 1;
+    } else if (c === '\n' || c === '\r') {
+      endRow();
+    } else {
+      field += c;
+    }
+    i += 1;
+  }
+
+  if (quoted) {
+    throw new ValidationError('CSV: a quoted field is not closed.');
+  }
+
+  if (field !== '' || row.length) {
+    endRow();
+  }
+
+  return rows.filter((r) => r.some((f) => f.trim() !== ''));
+}
+
+/** A column, by header name (case-insensitive) or 0-based index. */
+export type CsvColumn = string | number;
+
+export type DateFormat = 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY' | 'DD.MM.YYYY';
+
+export interface BankCsvMapping {
+  date: CsvColumn;
+  /** One signed column (+ money in, − money out)… */
+  amount?: CsvColumn;
+  /** …or two unsigned columns. */
+  moneyIn?: CsvColumn;
+  moneyOut?: CsvColumn;
+  description?: CsvColumn;
+  reference?: CsvColumn;
+  dateFormat?: DateFormat;
+  /** '.' (default) or ','. Thousands separators (space, ', ', '.') are dropped. */
+  decimalSeparator?: '.' | ',';
+  delimiter?: string;
+  /** Default true. */
+  hasHeader?: boolean;
+  /** Negate the signed amount column (banks that show withdrawals as +). */
+  invertSign?: boolean;
+}
+
+export interface ParsedBankLine {
+  /** 1-based row of the file. */
+  row: number;
+  date: string;
+  /** Signed decimal string, '.' separator. */
+  amount: string;
+  description: string;
+  reference: string;
+}
+
+export function parseBankCsv(
+  content: string,
+  mapping: BankCsvMapping
+): ParsedBankLine[] {
+  if (mapping.amount === undefined && mapping.moneyIn === undefined && mapping.moneyOut === undefined) {
+    throw new ValidationError(
+      'CSV mapping: give an amount column, or money-in and money-out columns.'
+    );
+  }
+
+  const rows = parseCsv(content, mapping.delimiter ?? ',');
+  const hasHeader = mapping.hasHeader ?? true;
+  const header = hasHeader ? (rows[0] ?? []).map((h) => h.trim().toLowerCase()) : [];
+  const body = hasHeader ? rows.slice(1) : rows;
+  const first = hasHeader ? 2 : 1;
+
+  const index = (column: CsvColumn | undefined, name: string) => {
+    if (column === undefined) {
+      return undefined;
+    }
+
+    if (typeof column === 'number') {
+      return column;
+    }
+
+    const i = header.indexOf(column.trim().toLowerCase());
+    if (i === -1) {
+      throw new ValidationError(
+        `CSV mapping: no column "${column}" for ${name} (columns: ${header.join(', ')}).`
+      );
+    }
+
+    return i;
+  };
+
+  const columns = {
+    date: index(mapping.date, 'date')!,
+    amount: index(mapping.amount, 'amount'),
+    moneyIn: index(mapping.moneyIn, 'money in'),
+    moneyOut: index(mapping.moneyOut, 'money out'),
+    description: index(mapping.description, 'description'),
+    reference: index(mapping.reference, 'reference'),
+  };
+
+  const errors: string[] = [];
+  const lines: ParsedBankLine[] = [];
+  body.forEach((cells, i) => {
+    const row = first + i;
+    const cell = (c: number | undefined) => (c === undefined ? '' : (cells[c] ?? '').trim());
+    try {
+      const date = parseDate(cell(columns.date), mapping.dateFormat ?? 'YYYY-MM-DD');
+      let amount: string;
+      if (columns.amount !== undefined) {
+        amount = parseAmount(cell(columns.amount), mapping.decimalSeparator);
+        if (mapping.invertSign) {
+          amount = negate(amount);
+        }
+      } else {
+        const moneyIn = cell(columns.moneyIn);
+        const moneyOut = cell(columns.moneyOut);
+        if (moneyIn && moneyOut && !isZero(moneyIn) && !isZero(moneyOut)) {
+          throw new Error('both money in and money out are set');
+        }
+        amount = moneyOut && !isZero(moneyOut)
+          ? negate(abs(parseAmount(moneyOut, mapping.decimalSeparator)))
+          : abs(parseAmount(moneyIn || '0', mapping.decimalSeparator));
+      }
+
+      if (isZero(amount)) {
+        throw new Error('the amount is 0');
+      }
+
+      lines.push({
+        row,
+        date,
+        amount,
+        description: cell(columns.description).replace(/\s+/g, ' '),
+        reference: cell(columns.reference),
+      });
+    } catch (error) {
+      errors.push(`row ${row}: ${(error as Error).message}`);
+    }
+  });
+
+  if (errors.length) {
+    throw new ValidationError(
+      `CSV: ${errors.length} invalid row(s); nothing was imported. ${errors
+        .slice(0, 20)
+        .join('; ')}`
+    );
+  }
+
+  return lines;
+}
+
+function parseDate(value: string, format: DateFormat): string {
+  const patterns: Record<DateFormat, [RegExp, (m: RegExpMatchArray) => [string, string, string]]> = {
+    'YYYY-MM-DD': [/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m) => [m[1], m[2], m[3]]],
+    'DD/MM/YYYY': [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, (m) => [m[3], m[2], m[1]]],
+    'MM/DD/YYYY': [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, (m) => [m[3], m[1], m[2]]],
+    'DD.MM.YYYY': [/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/, (m) => [m[3], m[2], m[1]]],
+  };
+  const [pattern, pick] = patterns[format];
+  const match = value.match(pattern);
+  if (!match) {
+    throw new Error(`date "${value}" is not ${format}`);
+  }
+
+  const [y, m, d] = pick(match);
+  const iso = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso) {
+    throw new Error(`date "${value}" does not exist`);
+  }
+
+  return iso;
+}
+
+function parseAmount(value: string, decimalSeparator: '.' | ',' = '.'): string {
+  let v = value.replace(/[\s ]/g, '');
+  let negative = false;
+  if (/^\(.*\)$/.test(v)) {
+    negative = true;
+    v = v.slice(1, -1);
+  }
+  if (v.endsWith('-')) {
+    negative = true;
+    v = v.slice(0, -1);
+  }
+  if (v.startsWith('-')) {
+    negative = !negative;
+    v = v.slice(1);
+  } else if (v.startsWith('+')) {
+    v = v.slice(1);
+  }
+  v = v.replace(/^[^\d.,]+/, ''); // a leading currency symbol
+
+  if (decimalSeparator === ',') {
+    v = v.replace(/[.']/g, '').replace(',', '.');
+  } else {
+    v = v.replace(/[,']/g, '');
+  }
+
+  if (!/^\d+(\.\d+)?$/.test(v)) {
+    throw new Error(`amount "${value}" is not a number`);
+  }
+
+  return negative ? `-${v}` : v;
+}
+
+function negate(amount: string) {
+  return amount.startsWith('-') ? amount.slice(1) : `-${amount}`;
+}
+
+function abs(amount: string) {
+  return amount.startsWith('-') ? amount.slice(1) : amount;
+}
+
+function isZero(amount: string) {
+  return !/[1-9]/.test(amount);
+}

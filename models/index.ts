@@ -125,6 +125,10 @@ export const models = {
   IntegrationErrorLog,
 } as ModelMap;
 
+// Pacioli (Spike 03 / WP1.2): registers the return-posting repair planner
+// with backend/patches/repairReturnPostings.ts for this process.
+import './posting/returnRepair';
+
 export async function getRegionalModels(
   countryCode: string
 ): Promise<ModelMap> {

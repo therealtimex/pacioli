@@ -44,6 +44,19 @@ type Line = {
   itemDiscountPercent?: number;
 };
 
+export const LEGACY_COMPANY = {
+  logo: null,
+  companyName: 'Legacy Returns Co',
+  country: 'United States',
+  fullname: 'Legacy Tester',
+  email: 'legacy@example.com',
+  bankName: 'Legacy Bank',
+  currency: 'USD',
+  fiscalYearStart: '2026-01-01',
+  fiscalYearEnd: '2026-12-31',
+  chartOfAccounts: 'Standard Chart of Accounts',
+};
+
 async function main() {
   const out = process.argv[2];
   if (!out) {
@@ -63,23 +76,33 @@ async function main() {
   // file's SystemSettings.version, which decides which patches run.
   fyo.store.appVersion = '0.37.0';
 
-  await setupInstance(
-    out,
-    {
-      logo: null,
-      companyName: 'Legacy Returns Co',
-      country: 'United States',
-      fullname: 'Legacy Tester',
-      email: 'legacy@example.com',
-      bankName: 'Legacy Bank',
-      currency: 'USD',
-      fiscalYearStart: '2026-01-01',
-      fiscalYearEnd: '2026-12-31',
-      chartOfAccounts: 'Standard Chart of Accounts',
-    },
-    fyo
-  );
+  await setupInstance(out, LEGACY_COMPANY, fyo);
+  await buildLegacyReturns(fyo);
 
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['referenceName', 'account', 'debit', 'credit', 'reverted'],
+    orderBy: 'name',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    console.log(
+      `${String(r.referenceName)}\t${String(r.account)}\tDr ${fyo
+        .pesa(r.debit as string)
+        .round(2)}\tCr ${fyo.pesa(r.credit as string).round(2)}${
+        r.reverted ? '\treverted' : ''
+      }`
+    );
+  }
+
+  await fyo.close();
+}
+
+/**
+ * The documents of the fixture, in order. The repair test
+ * (backend/patches/tests) builds them again with the current models and
+ * compares the two files.
+ */
+export async function buildLegacyReturns(fyo: Fyo) {
   await fyo.doc
     .getNewDoc(ModelNameEnum.Account, {
       name: 'Tax A',
@@ -215,26 +238,11 @@ async function main() {
   await returnOf(p1);
 
   await invoice(ModelNameEnum.SalesInvoice, 'Eta', [{ rate: 100, quantity: 1 }]);
-
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['referenceName', 'account', 'debit', 'credit', 'reverted'],
-    orderBy: 'name',
-    order: 'asc',
-  })) as Record<string, unknown>[];
-  for (const r of rows) {
-    console.log(
-      `${String(r.referenceName)}\t${String(r.account)}\tDr ${fyo
-        .pesa(r.debit as string)
-        .round(2)}\tCr ${fyo.pesa(r.credit as string).round(2)}${
-        r.reverted ? '\treverted' : ''
-      }`
-    );
-  }
-
-  await fyo.close();
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

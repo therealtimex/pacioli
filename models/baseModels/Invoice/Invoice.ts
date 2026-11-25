@@ -584,16 +584,22 @@ export abstract class Invoice extends Transactional {
           } else {
             amount = amount.sub(itemDiscountAmount);
           }
-
-          const taxItem: InvoiceTaxItem = {
-            details,
-            exchangeRate: this.exchangeRate ?? 1,
-            fullAmount: amount,
-            taxAmount: amount.mul(details.rate / 100),
-          };
-
-          taxItems.push(taxItem);
         }
+
+        // Pacioli (Spike 03 / WP1.3, finding 3): upstream pushed the tax item
+        // only inside `if (!this.discountAfterTax)`, so an invoice with the
+        // discount after tax had no tax at all. With the discount after tax,
+        // tax is on the undiscounted line amount and the discount comes off
+        // the tax-inclusive total (itemTaxedTotal = rate × qty × (1 + tax));
+        // see team/core-dev/notes.md.
+        const taxItem: InvoiceTaxItem = {
+          details,
+          exchangeRate: this.exchangeRate ?? 1,
+          fullAmount: amount,
+          taxAmount: amount.mul(details.rate / 100),
+        };
+
+        taxItems.push(taxItem);
       }
     }
 
@@ -688,11 +694,12 @@ export abstract class Invoice extends Transactional {
     const itemDiscountAmount = this.getItemDiscountAmount();
     const invoiceDiscountAmount = this.getInvoiceDiscountAmount();
 
-    if (
-      this.isReturn &&
-      itemDiscountAmount.add(invoiceDiscountAmount).isPositive()
-    ) {
-      return itemDiscountAmount.add(invoiceDiscountAmount).neg();
+    if (this.isReturn) {
+      // Pacioli (Spike 03 / WP1.3, with finding 6): on a return the item
+      // discount comes out positive (before tax) and the invoice discount
+      // negative, so upstream's signed sum cancelled them (item 20 + invoice
+      // −18 → −2). Both are discounts of the return: their magnitudes add.
+      return itemDiscountAmount.abs().add(invoiceDiscountAmount.abs()).neg();
     }
 
     return itemDiscountAmount.add(invoiceDiscountAmount);
@@ -908,6 +915,57 @@ export abstract class Invoice extends Transactional {
     return taxedTotal.mul(1 - itemDiscountPercent / 100);
   }
 
+  /**
+   * Pacioli (Spike 03 / WP1.3, finding 2): the quantity of each line of this
+   * invoice that is not returned yet. The lines of submitted, uncancelled
+   * returns are taken off the lines with the same item and rate first, then
+   * off any line with the same item, in line order.
+   */
+  async getReturnableQuantities(docItems: DocValueMap[]): Promise<number[]> {
+    const remaining = docItems.map((d) => Math.abs((d.quantity as number) ?? 0));
+    const returns = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
+    })) as { name: string }[];
+    if (!returns.length) {
+      return remaining;
+    }
+
+    const returned = (
+      (await this.fyo.db.getAllRaw(`${this.schemaName}Item`, {
+        fields: ['item', 'rate', 'quantity'],
+        filters: { parent: ['in', returns.map((r) => r.name)] },
+      })) as { item: string; rate: string; quantity: number }[]
+    ).map((r) => ({
+      item: r.item,
+      rate: this.fyo.pesa(r.rate ?? 0),
+      quantity: Math.abs(r.quantity ?? 0),
+    }));
+
+    const take = (sameRate: boolean) => {
+      for (const ret of returned) {
+        docItems.forEach((line, i) => {
+          if (ret.quantity <= 0 || remaining[i] <= 0 || line.item !== ret.item) {
+            return;
+          }
+
+          const rate = (line.rate as Money | undefined) ?? this.fyo.pesa(0);
+          if (sameRate && !rate.eq(ret.rate)) {
+            return;
+          }
+
+          const taken = Math.min(remaining[i], ret.quantity);
+          remaining[i] -= taken;
+          ret.quantity -= taken;
+        });
+      }
+    };
+
+    take(true);
+    take(false);
+    return remaining;
+  }
+
   async getReturnDoc(): Promise<Invoice | undefined> {
     if (!this.name) {
       return;
@@ -962,18 +1020,22 @@ export abstract class Invoice extends Transactional {
             });
           }
         } else {
-          returnDocItems = docItems.map((docItem: DocValueMap) => ({
-            ...docItem,
-            name: undefined,
-            quantity: -(totalQtyOfReturnedItems[docItem.item as string] || 0),
-            qty:
-              -(totalQtyOfReturnedItems[docItem.item as string] as number) /
-              (item.unitConversionFactor as number),
-            transferQuantity: -(
-              (totalQtyOfReturnedItems[docItem.item as string] as number) /
-              (item.unitConversionFactor as number)
-            ),
-          }));
+          // Pacioli (Spike 03 / WP1.3, finding 2): upstream gave every line
+          // the item's total returnable quantity, so an item on two lines was
+          // returned twice. Each line now gets what is left of its own
+          // quantity (getReturnableQuantities).
+          const returnable = await this.getReturnableQuantities(docItems);
+          returnDocItems = docItems.map((docItem: DocValueMap, i: number) => {
+            const quantity = -returnable[i];
+            const factor = (docItem.unitConversionFactor as number) || 1;
+            return {
+              ...docItem,
+              name: undefined,
+              quantity,
+              qty: quantity / factor,
+              transferQuantity: quantity / factor,
+            };
+          });
         }
 
         for (const row of returnDocItems) {

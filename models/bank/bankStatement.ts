@@ -1,0 +1,863 @@
+/**
+ * Pacioli (Spike 03 / WP1.5): bank statements, matching and reconciliation.
+ *
+ * Records: `BankStatement` (one import) and `BankStatementLine` (one bank
+ * movement; amount signed: + money in, − money out, in company currency).
+ *
+ * De-duplication: a line's `hash` is sha256 of the canonical JSON of
+ * `{ account, date, amount, description, reference, occurrence }`, where
+ * `amount` is rounded to the currency's minor unit, `description` has its
+ * whitespace collapsed, and `occurrence` numbers identical lines within one
+ * import (1, 2, …) so that two genuine identical movements on a day are both
+ * kept. Re-importing a statement, or an overlapping one, creates only the
+ * lines whose hash is new; if none is new, nothing is created.
+ *
+ * Matching (MATCH_WINDOW_DAYS = 3): a line matches a submitted, uncancelled
+ * Payment (or JournalEntry) on the same bank account, with the same signed
+ * amount (Payment: Receive = +amount, Pay = −amount; JournalEntry: the bank
+ * row's debit − credit), dated at most 3 calendar days before or after the
+ * line (banks book card and transfer movements up to a few days late). One
+ * line clears at most one document and one document is cleared by at most
+ * one line.
+ *
+ * Reconciling a line to a Payment sets the payment's `clearanceDate` to the
+ * line's date (a direct column write: no formulas run on the submitted
+ * payment, so its posted amounts cannot change). A JournalEntry has no
+ * clearance date; the link lives on the line.
+ *
+ * An unmatched line can become a *draft* Payment or JournalEntry; it posts
+ * only through the normal submit, i.e. through the posting gate (approval).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { canonicalJSON } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import { Money } from 'pesa';
+import { createHash } from 'crypto';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
+import { BankCsvMapping, ParsedBankLine, parseBankCsv } from './csv';
+
+export const MATCH_WINDOW_DAYS = 3;
+
+/**
+ * Calendar day of a stored date value: `YYYY-MM-DD` and the stored
+ * `YYYY-MM-DDT00:00:00.000Z` form are that day in every TZ (WP1.3 of
+ * Spike 02); any other instant is read in local time.
+ */
+function calendarDay(value: unknown): string {
+  if (typeof value === 'string') {
+    const stored = storedCalendarDateToDate(value);
+    if (stored) {
+      return toCalendarDate(stored) ?? value;
+    }
+  }
+
+  return toCalendarDate(value as string | Date) ?? String(value);
+}
+
+export type BankLineStatus = 'Unreconciled' | 'Drafted' | 'Reconciled';
+
+export interface BankLine {
+  name: string;
+  statement: string;
+  account: string;
+  date: string;
+  amount: Money;
+  description: string;
+  reference: string;
+  status: BankLineStatus;
+  payment: string | null;
+  journalEntry: string | null;
+}
+
+export interface MatchCandidate {
+  schemaName: 'Payment' | 'JournalEntry';
+  name: string;
+  date: string;
+  amount: Money;
+  party: string | null;
+  reference: string | null;
+  /** Calendar days between the line and the document. */
+  dayDistance: number;
+  referenceMatches: boolean;
+}
+
+export class BankError extends ValidationError {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'BankError';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Import                                                              */
+/* ------------------------------------------------------------------ */
+
+export interface ImportInput {
+  account: string;
+  content: string;
+  mapping: BankCsvMapping;
+  source?: string;
+  openingBalance?: string | number;
+  closingBalance?: string | number;
+}
+
+export interface ImportResult {
+  statement: string | null;
+  created: string[];
+  duplicates: string[];
+  lines: number;
+}
+
+export async function importBankStatementCsv(
+  fyo: Fyo,
+  input: ImportInput
+): Promise<ImportResult> {
+  return await importBankLines(fyo, {
+    ...input,
+    lines: parseBankCsv(input.content, input.mapping),
+  });
+}
+
+export async function importBankLines(
+  fyo: Fyo,
+  input: Omit<ImportInput, 'content' | 'mapping'> & { lines: ParsedBankLine[] }
+): Promise<ImportResult> {
+  await assertBankAccount(fyo, input.account);
+  if (!input.lines.length) {
+    throw new BankError('BANK_EMPTY_STATEMENT', 'The statement has no lines.');
+  }
+
+  const occurrences = new Map<string, number>();
+  const prepared = input.lines.map((line) => {
+    const amount = roundToCurrency(fyo, fyo.pesa(line.amount));
+    const description = (line.description ?? '').trim().replace(/\s+/g, ' ');
+    const reference = (line.reference ?? '').trim();
+    const key = canonicalJSON({
+      account: input.account,
+      date: line.date,
+      amount: amountString(fyo, amount),
+      description,
+      reference,
+    });
+    const occurrence = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, occurrence);
+    const hash = lineHash(fyo, {
+      account: input.account,
+      date: line.date,
+      amount,
+      description,
+      reference,
+      occurrence,
+    });
+    return { ...line, amount, description, reference, occurrence, hash };
+  });
+
+  const created: string[] = [];
+  const duplicates: string[] = [];
+  const fresh: typeof prepared = [];
+  for (const line of prepared) {
+    const name = lineName(line.hash);
+    if (await fyo.db.exists(ModelNameEnum.BankStatementLine, name)) {
+      duplicates.push(name);
+    } else {
+      fresh.push(line);
+    }
+  }
+
+  if (!fresh.length) {
+    return { statement: null, created, duplicates, lines: prepared.length };
+  }
+
+  const dates = prepared.map((l) => l.date).sort();
+  const statementName = `BST-${sha256(
+    canonicalJSON({ account: input.account, lines: prepared.map((l) => l.hash) })
+  ).slice(0, 12)}`;
+  const hasBalances =
+    input.openingBalance !== undefined || input.closingBalance !== undefined;
+
+  const statement = fyo.doc.getNewDoc(ModelNameEnum.BankStatement, {
+    name: statementName,
+    account: input.account,
+    fromDate: dates[0],
+    toDate: dates[dates.length - 1],
+    openingBalance: fyo.pesa(input.openingBalance ?? 0),
+    closingBalance: fyo.pesa(input.closingBalance ?? 0),
+    hasBalances,
+    source: input.source ?? null,
+    lineCount: fresh.length,
+  });
+  await statement.sync();
+
+  for (const line of fresh) {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.BankStatementLine, {
+      name: lineName(line.hash),
+      statement: statementName,
+      account: input.account,
+      date: line.date,
+      amount: line.amount,
+      description: line.description,
+      reference: line.reference,
+      occurrence: line.occurrence,
+      hash: line.hash,
+      status: 'Unreconciled',
+    });
+    await doc.sync();
+    created.push(doc.name!);
+  }
+
+  return {
+    statement: statementName,
+    created,
+    duplicates,
+    lines: prepared.length,
+  };
+}
+
+export function lineHash(
+  fyo: Fyo,
+  line: {
+    account: string;
+    date: string;
+    amount: Money;
+    description: string;
+    reference: string;
+    occurrence: number;
+  }
+): string {
+  return sha256(
+    canonicalJSON({
+      account: line.account,
+      date: line.date,
+      amount: amountString(fyo, line.amount),
+      description: line.description,
+      reference: line.reference,
+      occurrence: line.occurrence,
+    })
+  );
+}
+
+function lineName(hash: string) {
+  return `BSL-${hash.slice(0, 20)}`;
+}
+
+function sha256(text: string) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function currencyDecimals(fyo: Fyo): number | undefined {
+  const currency = fyo.singles.SystemSettings?.currency as string | undefined;
+  return getCurrencyMinorUnit(currency)?.decimals;
+}
+
+function roundToCurrency(fyo: Fyo, amount: Money): Money {
+  const decimals = currencyDecimals(fyo);
+  return decimals === undefined ? amount : roundHalfAwayFromZero(amount, decimals);
+}
+
+function amountString(fyo: Fyo, amount: Money): string {
+  return amount.round(currencyDecimals(fyo) ?? 2);
+}
+
+async function assertBankAccount(fyo: Fyo, account: string) {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountType', 'isGroup'],
+    filters: { name: account },
+  })) as { accountType?: string; isGroup?: unknown }[];
+  if (!row) {
+    throw new BankError('BANK_ACCOUNT_NOT_FOUND', `Account ${account} does not exist.`);
+  }
+
+  if (row.isGroup || !['Bank', 'Cash'].includes(row.accountType ?? '')) {
+    throw new BankError(
+      'BANK_ACCOUNT_INVALID',
+      `Account ${account} is not a Bank or Cash ledger account.`
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Lines                                                               */
+/* ------------------------------------------------------------------ */
+
+const LINE_FIELDS = [
+  'name',
+  'statement',
+  'account',
+  'date',
+  'amount',
+  'description',
+  'reference',
+  'status',
+  'payment',
+  'journalEntry',
+];
+
+function toLine(fyo: Fyo, raw: Record<string, unknown>): BankLine {
+  return {
+    name: raw.name as string,
+    statement: raw.statement as string,
+    account: raw.account as string,
+    date: calendarDay(raw.date),
+    amount: fyo.pesa((raw.amount ?? 0) as string),
+    description: (raw.description as string) ?? '',
+    reference: (raw.reference as string) ?? '',
+    status: (raw.status as BankLineStatus) ?? 'Unreconciled',
+    payment: (raw.payment as string) || null,
+    journalEntry: (raw.journalEntry as string) || null,
+  };
+}
+
+export async function getBankLine(fyo: Fyo, name: string): Promise<BankLine> {
+  const [raw] = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+    fields: LINE_FIELDS,
+    filters: { name },
+  })) as Record<string, unknown>[];
+  if (!raw) {
+    throw new BankError('BANK_LINE_NOT_FOUND', `Bank line ${name} does not exist.`);
+  }
+
+  return toLine(fyo, raw);
+}
+
+/** Lines not reconciled yet (Unreconciled and Drafted), oldest first. */
+export async function listUnreconciledBankLines(
+  fyo: Fyo,
+  filters: { account?: string; statement?: string } = {}
+): Promise<BankLine[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+    fields: LINE_FIELDS,
+    filters: {
+      ...filters,
+      status: ['in', ['Unreconciled', 'Drafted']],
+    },
+    orderBy: ['date', 'name'],
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => toLine(fyo, r));
+}
+
+/* ------------------------------------------------------------------ */
+/* Matching                                                            */
+/* ------------------------------------------------------------------ */
+
+function dayDistance(a: string, b: string) {
+  const ms = Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`);
+  return Math.abs(Math.round(ms / 86_400_000));
+}
+
+function shiftDays(date: string, days: number) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Documents already cleared by a reconciled line. */
+async function clearedTargets(fyo: Fyo) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+    fields: ['name', 'payment', 'journalEntry'],
+    filters: { status: 'Reconciled' },
+  })) as { name: string; payment?: string; journalEntry?: string }[];
+  const map = new Map<string, string>();
+  for (const r of rows) {
+    if (r.payment) {
+      map.set(`Payment:${r.payment}`, r.name);
+    }
+    if (r.journalEntry) {
+      map.set(`JournalEntry:${r.journalEntry}`, r.name);
+    }
+  }
+  return map;
+}
+
+/** Bank movements of submitted, uncancelled Payments and JournalEntries. */
+async function bankDocuments(
+  fyo: Fyo,
+  account: string,
+  fromDate: string,
+  toDate: string
+): Promise<Omit<MatchCandidate, 'dayDistance' | 'referenceMatches'>[]> {
+  const docs: Omit<MatchCandidate, 'dayDistance' | 'referenceMatches'>[] = [];
+
+  for (const paymentType of ['Receive', 'Pay']) {
+    const bankField = paymentType === 'Receive' ? 'paymentAccount' : 'account';
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+      fields: ['name', 'date', 'amount', 'party', 'referenceId'],
+      filters: {
+        paymentType,
+        [bankField]: account,
+        submitted: true,
+        cancelled: false,
+      },
+    })) as Record<string, unknown>[];
+    for (const r of rows) {
+      const date = calendarDay(r.date);
+      if (date < fromDate || date > toDate) {
+        continue;
+      }
+
+      const amount = fyo.pesa((r.amount ?? 0) as string);
+      docs.push({
+        schemaName: 'Payment',
+        name: r.name as string,
+        date,
+        amount: paymentType === 'Receive' ? amount : amount.neg(),
+        party: (r.party as string) || null,
+        reference: (r.referenceId as string) || null,
+      });
+    }
+  }
+
+  const jeRows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'debit', 'credit'],
+    filters: { account },
+  })) as { parent: string; debit: string; credit: string }[];
+  const byJe = new Map<string, Money>();
+  for (const r of jeRows) {
+    byJe.set(
+      r.parent,
+      (byJe.get(r.parent) ?? fyo.pesa(0)).add(r.debit ?? 0).sub(r.credit ?? 0)
+    );
+  }
+  for (const [name, amount] of byJe) {
+    const [je] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['name', 'date', 'referenceNumber', 'submitted', 'cancelled'],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    if (!je?.submitted || je.cancelled || amount.isZero()) {
+      continue;
+    }
+
+    const date = calendarDay(je.date);
+    if (date < fromDate || date > toDate) {
+      continue;
+    }
+
+    docs.push({
+      schemaName: 'JournalEntry',
+      name,
+      date,
+      amount,
+      party: null,
+      reference: (je.referenceNumber as string) || null,
+    });
+  }
+
+  return docs;
+}
+
+/**
+ * Documents that a line may be reconciled to: same bank account, same signed
+ * amount, within MATCH_WINDOW_DAYS, not cleared by another line. Ordered by
+ * reference match, then date distance, then name.
+ */
+export async function suggestMatches(
+  fyo: Fyo,
+  lineName: string,
+  windowDays = MATCH_WINDOW_DAYS
+): Promise<MatchCandidate[]> {
+  const line = await getBankLine(fyo, lineName);
+  const cleared = await clearedTargets(fyo);
+  const docs = await bankDocuments(
+    fyo,
+    line.account,
+    shiftDays(line.date, -windowDays),
+    shiftDays(line.date, windowDays)
+  );
+
+  return docs
+    .filter((d) => d.amount.eq(line.amount))
+    .filter((d) => {
+      const by = cleared.get(`${d.schemaName}:${d.name}`);
+      return !by || by === line.name;
+    })
+    .map((d) => ({
+      ...d,
+      dayDistance: dayDistance(d.date, line.date),
+      referenceMatches:
+        !!line.reference && !!d.reference && line.reference === d.reference,
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.referenceMatches) - Number(a.referenceMatches) ||
+        a.dayDistance - b.dayDistance ||
+        a.name.localeCompare(b.name)
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Reconcile                                                           */
+/* ------------------------------------------------------------------ */
+
+export interface ReconcileInput {
+  /** Exactly one of payment / journalEntry. */
+  payment?: string;
+  journalEntry?: string;
+  /** Who reconciles (agent id, user). Required. */
+  by: string;
+  reason: string;
+}
+
+export interface ReconcileResult {
+  line: string;
+  schemaName: 'Payment' | 'JournalEntry';
+  name: string;
+  clearanceDate: string | null;
+  changed: boolean;
+}
+
+/**
+ * Reconciles a line to an existing posted Payment or JournalEntry.
+ * Idempotent: reconciling a line again to the same document changes nothing.
+ */
+export async function reconcileBankLine(
+  fyo: Fyo,
+  lineName: string,
+  input: ReconcileInput
+): Promise<ReconcileResult> {
+  if (!!input.payment === !!input.journalEntry) {
+    throw new BankError(
+      'BANK_TARGET_REQUIRED',
+      'Give exactly one of payment or journalEntry.'
+    );
+  }
+
+  if (!input.by?.trim() || !input.reason?.trim()) {
+    throw new BankError(
+      'BANK_CALLER_REQUIRED',
+      'Reconciliation needs who reconciles (by) and a reason.'
+    );
+  }
+
+  const schemaName = input.payment ? 'Payment' : 'JournalEntry';
+  const target = (input.payment ?? input.journalEntry)!;
+  const line = await getBankLine(fyo, lineName);
+  const current = line.payment ?? line.journalEntry;
+
+  if (line.status === 'Reconciled') {
+    if (
+      current === target &&
+      (schemaName === 'Payment') === !!line.payment
+    ) {
+      if (schemaName === 'Payment') {
+        await setClearanceDate(fyo, target, line.date);
+      }
+      return {
+        line: line.name,
+        schemaName,
+        name: target,
+        clearanceDate: schemaName === 'Payment' ? line.date : null,
+        changed: false,
+      };
+    }
+
+    throw new BankError(
+      'BANK_LINE_ALREADY_RECONCILED',
+      `Bank line ${line.name} is already reconciled to ${current ?? '?'}.`
+    );
+  }
+
+  const clearedBy = (await clearedTargets(fyo)).get(`${schemaName}:${target}`);
+  if (clearedBy && clearedBy !== line.name) {
+    throw new BankError(
+      'BANK_DOCUMENT_ALREADY_RECONCILED',
+      `${schemaName} ${target} is already cleared by bank line ${clearedBy}.`
+    );
+  }
+
+  const candidates = await suggestMatches(fyo, line.name);
+  const match = candidates.find(
+    (c) => c.schemaName === schemaName && c.name === target
+  );
+  if (!match) {
+    throw new BankError(
+      'BANK_NO_MATCH',
+      `${schemaName} ${target} does not match bank line ${line.name}: it must ` +
+        `be submitted, on account ${line.account}, for ${line.amount.round(2)}, ` +
+        `dated within ${MATCH_WINDOW_DAYS} days of ${line.date}, and not ` +
+        `cleared by another line.`
+    );
+  }
+
+  // The payment first: if writing the line fails, a retry finds the line
+  // unreconciled and the payment not cleared by any line.
+  if (schemaName === 'Payment') {
+    await setClearanceDate(fyo, target, line.date);
+  }
+
+  const doc = await fyo.doc.getDoc(ModelNameEnum.BankStatementLine, line.name, {
+    skipDocumentCache: true,
+  });
+  await doc.setAndSync({
+    status: 'Reconciled',
+    payment: schemaName === 'Payment' ? target : null,
+    journalEntry: schemaName === 'JournalEntry' ? target : null,
+    reconciledBy: input.by.trim(),
+    reconcileReason: input.reason.trim(),
+    reconciledAt: new Date(),
+  });
+
+  return {
+    line: line.name,
+    schemaName,
+    name: target,
+    clearanceDate: schemaName === 'Payment' ? line.date : null,
+    changed: true,
+  };
+}
+
+async function setClearanceDate(fyo: Fyo, payment: string, date: string) {
+  await fyo.db.update(ModelNameEnum.Payment, {
+    name: payment,
+    clearanceDate: date,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Drafts from unmatched lines                                         */
+/* ------------------------------------------------------------------ */
+
+export type DraftInput =
+  | {
+      type: 'Payment';
+      party: string;
+      /** Party side (Receivable/Payable); default: the party's default. */
+      account?: string;
+      paymentMethod?: string;
+    }
+  | {
+      type: 'JournalEntry';
+      /** The other side of the bank movement (expense, income, …). */
+      account: string;
+      entryType?: string;
+    };
+
+export interface DraftResult {
+  line: string;
+  schemaName: 'Payment' | 'JournalEntry';
+  name: string;
+  created: boolean;
+}
+
+/**
+ * Turns an unmatched line into a draft Payment or JournalEntry. The draft
+ * posts only through submit (the posting gate). Idempotent: a line already
+ * drafted returns its draft.
+ */
+export async function createDraftFromBankLine(
+  fyo: Fyo,
+  lineName: string,
+  input: DraftInput
+): Promise<DraftResult> {
+  const line = await getBankLine(fyo, lineName);
+  if (line.status === 'Reconciled') {
+    throw new BankError(
+      'BANK_LINE_ALREADY_RECONCILED',
+      `Bank line ${line.name} is already reconciled.`
+    );
+  }
+
+  if (line.status === 'Drafted') {
+    const schemaName = line.payment ? 'Payment' : 'JournalEntry';
+    const name = (line.payment ?? line.journalEntry)!;
+    if (await fyo.db.exists(schemaName, name)) {
+      return { line: line.name, schemaName, name, created: false };
+    }
+  }
+
+  const draft =
+    input.type === 'Payment'
+      ? await draftPayment(fyo, line, input)
+      : await draftJournalEntry(fyo, line, input);
+
+  const doc = await fyo.doc.getDoc(ModelNameEnum.BankStatementLine, line.name, {
+    skipDocumentCache: true,
+  });
+  await doc.setAndSync({
+    status: 'Drafted',
+    payment: input.type === 'Payment' ? draft.name : null,
+    journalEntry: input.type === 'JournalEntry' ? draft.name : null,
+  });
+
+  return { line: line.name, schemaName: input.type, name: draft.name!, created: true };
+}
+
+async function draftPayment(
+  fyo: Fyo,
+  line: BankLine,
+  input: Extract<DraftInput, { type: 'Payment' }>
+): Promise<Doc> {
+  const receive = line.amount.isPositive();
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.Payment);
+  await doc.set('paymentType', receive ? 'Receive' : 'Pay');
+  await doc.set('party', input.party);
+  await doc.set('date', line.date);
+  if (input.paymentMethod) {
+    await doc.set('paymentMethod', input.paymentMethod);
+  }
+
+  if (receive) {
+    await doc.set('paymentAccount', line.account);
+    if (input.account) {
+      await doc.set('account', input.account);
+    }
+  } else {
+    await doc.set('account', line.account);
+    if (input.account) {
+      await doc.set('paymentAccount', input.account);
+    }
+  }
+
+  await doc.set('amount', line.amount.abs());
+  await doc.set('referenceId', line.reference || line.name);
+  await doc.set('referenceDate', line.date);
+  await doc.set('clearanceDate', line.date);
+  await doc.sync();
+  return doc;
+}
+
+async function draftJournalEntry(
+  fyo: Fyo,
+  line: BankLine,
+  input: Extract<DraftInput, { type: 'JournalEntry' }>
+): Promise<Doc> {
+  const amount = line.amount.abs();
+  const zero = fyo.pesa(0);
+  const moneyIn = line.amount.isPositive();
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: input.entryType ?? 'Bank Entry',
+    date: line.date,
+    referenceNumber: line.reference || line.name,
+    referenceDate: line.date,
+    userRemark: line.description || `Bank line ${line.name}`,
+    accounts: [
+      {
+        account: line.account,
+        debit: moneyIn ? amount : zero,
+        credit: moneyIn ? zero : amount,
+      },
+      {
+        account: input.account,
+        debit: moneyIn ? zero : amount,
+        credit: moneyIn ? amount : zero,
+      },
+    ],
+  });
+  await doc.sync();
+  return doc;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reconciliation summary                                              */
+/* ------------------------------------------------------------------ */
+
+export interface BankReconciliation {
+  account: string;
+  date: string;
+  ledgerBalance: Money;
+  statementBalance: Money | null;
+  /** Bank lines up to `date` not reconciled: on the statement, not yet in the books. */
+  unreconciledLines: { name: string; date: string; amount: Money }[];
+  /**
+   * Posted bank movements from the first imported line up to `date` that no
+   * line up to `date` clears. Earlier movements count as agreed with the
+   * bank (in the earliest statement's opening balance).
+   */
+  unclearedDocuments: { schemaName: string; name: string; date: string; amount: Money }[];
+  /** ledgerBalance − (statementBalance − Σ unreconciled lines + Σ uncleared documents). */
+  difference: Money | null;
+}
+
+/**
+ * The bank account's ledger balance at the statement's last date, and the
+ * reconciling items that explain its difference from the statement's
+ * closing balance. When the books and the bank agreed before the first
+ * imported line, `difference` is 0.
+ */
+export async function getBankReconciliation(
+  fyo: Fyo,
+  statementName: string
+): Promise<BankReconciliation> {
+  const statement = await fyo.doc.getDoc(ModelNameEnum.BankStatement, statementName);
+  const account = statement.account as string;
+  const date = calendarDay(statement.toDate);
+
+  const ledgerRows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['date', 'debit', 'credit', 'referenceType', 'referenceName'],
+    filters: { account },
+  })) as Record<string, unknown>[];
+
+  let ledgerBalance = fyo.pesa(0);
+  const byDocument = new Map<string, { schemaName: string; name: string; date: string; amount: Money }>();
+  for (const r of ledgerRows) {
+    const rowDate = calendarDay(r.date);
+    if (rowDate > date) {
+      continue;
+    }
+
+    const net = fyo.pesa((r.debit ?? 0) as string).sub((r.credit ?? 0) as string);
+    ledgerBalance = ledgerBalance.add(net);
+    const key = `${String(r.referenceType)}:${String(r.referenceName)}`;
+    const entry = byDocument.get(key) ?? {
+      schemaName: r.referenceType as string,
+      name: r.referenceName as string,
+      date: rowDate,
+      amount: fyo.pesa(0),
+    };
+    entry.amount = entry.amount.add(net);
+    entry.date = entry.date < rowDate ? entry.date : rowDate;
+    byDocument.set(key, entry);
+  }
+
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
+    fields: LINE_FIELDS,
+    filters: { account },
+  }))
+    .map((r) => toLine(fyo, r as Record<string, unknown>))
+    .filter((l) => l.date <= date);
+
+  const clearedKeys = new Set(
+    lines
+      .filter((l) => l.status === 'Reconciled')
+      .map((l) => (l.payment ? `Payment:${l.payment}` : `JournalEntry:${l.journalEntry!}`))
+  );
+
+  // Movements before the first imported line are taken as agreed with the
+  // bank (they are in the earliest statement's opening balance).
+  const firstDate = lines.map((l) => l.date).sort()[0] ?? date;
+  const unreconciledLines = lines
+    .filter((l) => l.status !== 'Reconciled')
+    .map((l) => ({ name: l.name, date: l.date, amount: l.amount }));
+  const unclearedDocuments = [...byDocument.entries()]
+    .filter(
+      ([key, d]) =>
+        !clearedKeys.has(key) && !d.amount.isZero() && d.date >= firstDate
+    )
+    .map(([, d]) => d)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+
+  const statementBalance = statement.hasBalances
+    ? (statement.closingBalance as Money)
+    : null;
+  const difference = statementBalance
+    ? ledgerBalance.sub(
+        statementBalance
+          .sub(unreconciledLines.reduce((a, l) => a.add(l.amount), fyo.pesa(0)))
+          .add(unclearedDocuments.reduce((a, d) => a.add(d.amount), fyo.pesa(0)))
+      )
+    : null;
+
+  return {
+    account,
+    date,
+    ledgerBalance,
+    statementBalance,
+    unreconciledLines,
+    unclearedDocuments,
+    difference,
+  };
+}
