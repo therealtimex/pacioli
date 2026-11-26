@@ -169,17 +169,20 @@ test('a party with role Both: by the direction', async (t) => {
   );
 });
 
-test('the role is checked against the account used', async (t) => {
+test('the role is checked against the account chosen', async (t) => {
+  // A customer whose stored default account is a payable one.
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: 'Odd',
+      role: 'Customer',
+      defaultAccount: 'Creditors',
+    })
+    .sync();
   await refused(
     t,
-    () =>
-      createDraftFromBankLine(fyo, L[3], {
-        type: 'Payment',
-        party: 'Cust',
-        account: 'Creditors',
-      }),
+    () => createDraftFromBankLine(fyo, L[3], { type: 'Payment', party: 'Odd' }),
     'PARTY_ROLE_MISMATCH',
-    'a customer on Creditors'
+    'no account given; the default Creditors does not fit a customer'
   );
   await refused(
     t,
@@ -203,6 +206,19 @@ test('the role is checked against the account used', async (t) => {
     (await getBankLine(fyo, L[3])).status,
     'Unreconciled',
     'nothing was drafted'
+  );
+
+  // An account the caller gives is taken as given, as upstream allows.
+  const given = await createDraftFromBankLine(fyo, L[3], {
+    type: 'Payment',
+    party: 'Cust',
+    account: 'Creditors',
+  });
+  await post(given.name);
+  t.deepEqual(
+    await rows(given.name),
+    [`${bank} Cr 10`, 'Creditors Dr 10'].sort(),
+    'a customer refund through Creditors, given by the caller'
   );
 });
 

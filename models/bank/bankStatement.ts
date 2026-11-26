@@ -1030,7 +1030,8 @@ export type DraftInput =
       /**
        * Party side (Receivable/Payable). Default: the party's default
        * account, else the first receivable or payable account for its role
-       * and the direction. Checked against the party's role either way.
+       * and the direction, checked against the party's role. A given account
+       * must be receivable or payable.
        */
       account?: string;
       paymentMethod?: string;
@@ -1168,7 +1169,8 @@ const PARTY_ROLES: Record<string, string[]> = {
  * payment uses, and the party's role checked against it. The account given,
  * else the party's default account, else the first receivable (Customer, or
  * Both with money in) or payable (Supplier, or Both with money out) ledger
- * account. Refused with PARTY_ROLE_MISMATCH when the role does not fit.
+ * account. When no account is given, the one chosen must fit the party's
+ * role (PARTY_ROLE_MISMATCH); a given one must be receivable or payable.
  */
 async function partyAccountFor(
   fyo: Fyo,
@@ -1225,7 +1227,10 @@ async function partyAccountFor(
     );
   }
 
-  if (!allowed.includes(role)) {
+  // An account the caller gives is taken as given (upstream allows a
+  // customer's refund through a payable account); one chosen here must fit
+  // the party's role.
+  if (!input.account && !allowed.includes(role)) {
     throw new BankError(
       'PARTY_ROLE_MISMATCH',
       `${input.party} is a ${role || 'party without a role'}; ${account} ` +
