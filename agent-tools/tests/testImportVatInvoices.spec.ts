@@ -846,4 +846,34 @@ test('import_sales_invoices: e-invoice XML is booked one line per printed line (
   );
 });
 
+test('re-import: a changed stated VAT or basis is a conflict, never existing (lead s05 r2)', async (t) => {
+  const changed = LIST.replace('31417,0.1,3142,', '31417,0.1,3141,').replace(
+    '0,56 USD * Tỷ giá 25.432 VND/USD',
+    '0,56 USD * Tỷ giá 25.433 VND/USD'
+  );
+  t.notEqual(changed, LIST, 'the fixture was changed');
+  const out = await run(
+    'import_purchase_invoices',
+    purchase({ content: changed, blankRate: 'KCT', dryRun: true })
+  );
+  t.deepEqual(
+    out.conflicts.map((c: { number: string; differences: string[] }) => [
+      c.number,
+      c.differences,
+    ]),
+    [
+      ['1234', ['VAT at 10% is 3142, source says 3141']],
+      [
+        '100',
+        [
+          'the basis of the VAT at 10% is 0.56 USD at 25432, source says 0.56 USD at 25433',
+        ],
+      ],
+    ],
+    'the stated VAT and the basis are compared'
+  );
+  t.equal(out.existing, 4, 'the others are existing');
+  t.equal(out.created, 0, 'nothing created');
+});
+
 closeTestFyo(fyo, __filename);
