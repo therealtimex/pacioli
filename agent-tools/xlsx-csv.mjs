@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 /**
- * yarn xlsx:csv — one sheet of an .xlsx workbook as CSV, for the import
- * tools (import_journal, import_opening_balances, …), which take CSV text.
+ * yarn xlsx:csv — one sheet of an .xlsx or .xls workbook as CSV, for the
+ * import tools (import_journal, import_bank_statement, …), which take CSV
+ * text.
  *
- *   yarn xlsx:csv <file.xlsx> [--sheet <name|index>] [--out <file.csv>] [--list]
+ *   yarn xlsx:csv <file.xlsx|file.xls> [--sheet <name|index>] [--out <file.csv>] [--list]
  *
  * - Cached cell values are written (formulas are not evaluated).
  * - Cells with a date number format are written as YYYY-MM-DD (or
  *   YYYY-MM-DD hh:mm:ss when they carry a time).
  * - Numbers are written in JavaScript's shortest round-trip form, so a
  *   spreadsheet value such as 31415.300000000003 is kept exactly.
- * - No dependencies: a small ZIP reader (node:zlib) and XML scanning.
+ * - .xls (Excel 97–2003, BIFF8, e.g. Vietcombank DigiBiz exports) gives the
+ *   same cells as the same sheet saved as .xlsx (Spike 05). The file type is
+ *   read from its first bytes, not its name.
+ * - No dependencies: a small ZIP reader (node:zlib) and XML scanning; for
+ *   .xls a small compound-file and BIFF8 record reader.
  *
  * Also importable: `readXlsxSheet(path, sheet)` returns rows of strings.
  */
@@ -134,7 +139,9 @@ function colIndex(ref) {
 }
 
 export function openWorkbook(path) {
-  const zip = readZip(fs.readFileSync(path));
+  const buffer = fs.readFileSync(path);
+  if (isCompoundFile(buffer)) return openXlsWorkbook(buffer);
+  const zip = readZip(buffer);
   const workbook = zip.read('xl/workbook.xml') ?? '';
   const rels = zip.read('xl/_rels/workbook.xml.rels') ?? '';
   const date1904 = /<workbookPr\b[^>]*\sdate1904="(1|true)"/.test(workbook);
@@ -232,6 +239,322 @@ export function openWorkbook(path) {
   };
 }
 
+/* ---------------- XLS: Excel 97–2003 (BIFF8) ---------------- */
+
+/*
+ * An .xls file is a compound file (OLE2: a small FAT file system in 512- or
+ * 4096-byte sectors) holding a `Workbook` stream of BIFF8 records. Read:
+ * the shared strings (SST, run over CONTINUE records), text (LABELSST,
+ * LABEL), numbers (NUMBER, RK, MULRK), formulas' cached values (FORMULA,
+ * STRING), booleans and errors (BOOLERR), and each cell's number format
+ * (XF, FORMAT) to write dates as dates. Excel 5.0/95 (BIFF5) is refused.
+ */
+
+const CFB_SIGNATURE = 'd0cf11e0a1b11ae1';
+const ENDOFCHAIN = 0xfffffffe;
+
+export function isCompoundFile(buffer) {
+  return (
+    buffer.length >= 512 &&
+    buffer.subarray(0, 8).toString('hex') === CFB_SIGNATURE
+  );
+}
+
+/** The named stream of a compound file (e.g. `Workbook`), or null. */
+function readCompoundStream(buffer, wanted) {
+  const u32 = (p) => buffer.readUInt32LE(p);
+  const sectorSize = 1 << buffer.readUInt16LE(0x1e);
+  const miniSize = 1 << buffer.readUInt16LE(0x20);
+  const cutoff = u32(0x38);
+  const offset = (id) => (id + 1) * sectorSize;
+  if (sectorSize !== 512 && sectorSize !== 4096)
+    throw new Error(`not a readable .xls (sector size ${sectorSize})`);
+
+  // The FAT's own sectors: 109 in the header, the rest in the DIFAT chain.
+  const fatSectors = [];
+  for (let i = 0; i < 109; i++) fatSectors.push(u32(0x4c + i * 4));
+  const perSector = sectorSize / 4;
+  for (
+    let d = u32(0x44), n = 0;
+    d !== ENDOFCHAIN && d < 0xfffffffa && n < u32(0x48);
+    n++
+  ) {
+    for (let i = 0; i < perSector - 1; i++)
+      fatSectors.push(u32(offset(d) + i * 4));
+    d = u32(offset(d) + (perSector - 1) * 4);
+  }
+  const fat = [];
+  for (const s of fatSectors.slice(0, u32(0x2c)))
+    for (let i = 0; i < perSector; i++) fat.push(u32(offset(s) + i * 4));
+
+  const chain = (start, table) => {
+    const ids = [];
+    const seen = new Set();
+    for (let id = start; id !== ENDOFCHAIN; id = table[id]) {
+      if (id === undefined || id >= 0xfffffffa || seen.has(id))
+        throw new Error('not a readable .xls (broken sector chain)');
+      seen.add(id);
+      ids.push(id);
+    }
+    return ids;
+  };
+  const readChain = (start) =>
+    Buffer.concat(
+      chain(start, fat).map((id) =>
+        buffer.subarray(offset(id), offset(id) + sectorSize)
+      )
+    );
+
+  const dir = readChain(u32(0x30));
+  let root = null;
+  let entry = null;
+  for (let p = 0; p + 128 <= dir.length; p += 128) {
+    const nameLen = dir.readUInt16LE(p + 0x40);
+    const type = dir[p + 0x42];
+    if (!type || nameLen < 2) continue;
+    const name = dir.toString('utf16le', p, p + nameLen - 2);
+    const e = {
+      start: dir.readUInt32LE(p + 0x74),
+      size: dir.readUInt32LE(p + 0x78),
+    };
+    if (type === 5) root = e;
+    else if (type === 2 && name === wanted) entry = e;
+  }
+  if (!entry) return null;
+  if (entry.size >= cutoff || !root)
+    return readChain(entry.start).subarray(0, entry.size);
+  // A small stream lives in the mini stream (the root entry's data).
+  const miniStream = readChain(root.start);
+  const miniFat = [];
+  if (u32(0x3c) !== ENDOFCHAIN) {
+    const table = readChain(u32(0x3c));
+    for (let i = 0; i + 4 <= table.length; i += 4)
+      miniFat.push(table.readUInt32LE(i));
+  }
+  return Buffer.concat(
+    chain(entry.start, miniFat).map((id) =>
+      miniStream.subarray(id * miniSize, (id + 1) * miniSize)
+    )
+  ).subarray(0, entry.size);
+}
+
+/** BIFF records: { op, data, at } (at: the record's offset in the stream). */
+function* biffRecords(stream, from = 0) {
+  for (let p = from; p + 4 <= stream.length; ) {
+    const op = stream.readUInt16LE(p);
+    const len = stream.readUInt16LE(p + 2);
+    yield { op, data: stream.subarray(p + 4, p + 4 + len), at: p };
+    p += 4 + len;
+  }
+}
+
+/**
+ * A reader over one record and its CONTINUE records. Where characters of a
+ * string run into the next record, that record starts with a flags byte
+ * again (compressed or not).
+ */
+function continuedReader(parts) {
+  const data = Buffer.concat(parts);
+  const bounds = [];
+  let at = 0;
+  for (const p of parts.slice(0, -1)) bounds.push((at += p.length));
+  let pos = 0;
+  return {
+    get pos() {
+      return pos;
+    },
+    u8: () => data[pos++],
+    u16() {
+      const v = data.readUInt16LE(pos);
+      pos += 2;
+      return v;
+    },
+    u32() {
+      const v = data.readUInt32LE(pos);
+      pos += 4;
+      return v;
+    },
+    skip(n) {
+      pos += n;
+    },
+    chars(count, high) {
+      let out = '';
+      let wide = high;
+      for (let i = 0; i < count; i++) {
+        if (bounds.includes(pos)) wide = (data[pos++] & 1) === 1;
+        if (wide) {
+          out += String.fromCharCode(data.readUInt16LE(pos));
+          pos += 2;
+        } else out += String.fromCharCode(data[pos++]);
+      }
+      return out;
+    },
+    get done() {
+      return pos >= data.length;
+    },
+  };
+}
+
+/** XLUnicodeRichExtendedString (SST) at the reader's position. */
+function sstString(r) {
+  const count = r.u16();
+  const flags = r.u8();
+  const runs = flags & 0x08 ? r.u16() : 0;
+  const ext = flags & 0x04 ? r.u32() : 0;
+  const text = r.chars(count, (flags & 1) === 1);
+  r.skip(runs * 4 + ext);
+  return text;
+}
+
+/** XLUnicodeString (LABEL, STRING, FORMAT): u16 length, flags, characters. */
+function xlString(data, at = 0, lengthBytes = 2) {
+  const count = lengthBytes === 2 ? data.readUInt16LE(at) : data[at];
+  const flags = data[at + lengthBytes];
+  const start = at + lengthBytes + 1;
+  return flags & 1
+    ? data.toString('utf16le', start, start + count * 2)
+    : data.toString('latin1', start, start + count);
+}
+
+function rkNumber(rk) {
+  let v;
+  if (rk & 2) v = rk >> 2;
+  else {
+    const b = Buffer.alloc(8);
+    b.writeUInt32LE((rk & 0xfffffffc) >>> 0, 4);
+    v = b.readDoubleLE(0);
+  }
+  return rk & 1 ? v / 100 : v;
+}
+
+const BIFF_ERRORS = {
+  0x00: '#NULL!',
+  0x07: '#DIV/0!',
+  0x0f: '#VALUE!',
+  0x17: '#REF!',
+  0x1d: '#NAME?',
+  0x24: '#NUM!',
+  0x2a: '#N/A',
+};
+
+export function openXlsWorkbook(buffer) {
+  const stream =
+    readCompoundStream(buffer, 'Workbook') ??
+    readCompoundStream(buffer, 'Book');
+  if (!stream) throw new Error('not an Excel workbook (no Workbook stream)');
+  const records = biffRecords(stream);
+  const first = records.next().value;
+  if (!first || first.op !== 0x0809 || first.data.readUInt16LE(0) !== 0x0600)
+    throw new Error(
+      'an Excel 5.0/95 or older workbook: only Excel 97–2003 (BIFF8) .xls is read; save it as .xlsx'
+    );
+
+  let date1904 = false;
+  const formats = new Map();
+  const xfFormats = [];
+  const sheets = [];
+  const shared = [];
+  let sstParts = null;
+  const flushSst = () => {
+    if (!sstParts) return;
+    const r = continuedReader(sstParts);
+    r.skip(4);
+    const unique = r.u32();
+    for (let i = 0; i < unique && !r.done; i++) shared.push(sstString(r));
+    sstParts = null;
+  };
+  for (const { op, data } of records) {
+    if (sstParts && op === 0x003c) {
+      sstParts.push(data);
+      continue;
+    }
+    flushSst();
+    if (op === 0x000a) break;
+    else if (op === 0x0022) date1904 = data.readUInt16LE(0) === 1;
+    else if (op === 0x041e)
+      formats.set(data.readUInt16LE(0), xlString(data, 2));
+    else if (op === 0x00e0) xfFormats.push(data.readUInt16LE(2));
+    else if (op === 0x0085)
+      sheets.push({
+        name: xlString(data, 6, 1),
+        at: data.readUInt32LE(0),
+        kind: data[5],
+      });
+    else if (op === 0x00fc) sstParts = [data];
+  }
+  flushSst();
+  const isDateXf = (xf) => {
+    const id = xfFormats[xf];
+    return (
+      id !== undefined &&
+      (BUILTIN_DATE_FORMATS.has(id) ||
+        (formats.has(id) && isDateFormat(formats.get(id))))
+    );
+  };
+  const worksheets = sheets.filter((s) => s.kind === 0);
+
+  return {
+    sheets: worksheets.map((s) => s.name),
+    read(which = 0) {
+      const sheet =
+        typeof which === 'number' || /^\d+$/.test(String(which))
+          ? worksheets[Number(which)]
+          : worksheets.find((s) => s.name === which);
+      if (!sheet)
+        throw new Error(
+          `no sheet ${which} (sheets: ${worksheets
+            .map((s) => s.name)
+            .join(', ')})`
+        );
+      const rows = [];
+      const put = (r, c, value) => {
+        (rows[r] ??= [])[c] = value;
+      };
+      const number = (r, c, xf, v) =>
+        put(r, c, isDateXf(xf) ? excelDate(v, date1904) : String(v));
+      let pendingString = null;
+      for (const { op, data } of biffRecords(stream, sheet.at)) {
+        if (op === 0x000a) break;
+        const r = data.length >= 4 ? data.readUInt16LE(0) : 0;
+        const c = data.length >= 4 ? data.readUInt16LE(2) : 0;
+        if (op === 0x00fd) put(r, c, shared[data.readUInt32LE(6)] ?? '');
+        else if (op === 0x0204) put(r, c, xlString(data, 6));
+        else if (op === 0x0203)
+          number(r, c, data.readUInt16LE(4), data.readDoubleLE(6));
+        else if (op === 0x027e)
+          number(r, c, data.readUInt16LE(4), rkNumber(data.readUInt32LE(6)));
+        else if (op === 0x00bd) {
+          const last = data.readUInt16LE(data.length - 2);
+          for (let col = c, p = 4; col <= last; col++, p += 6)
+            number(
+              r,
+              col,
+              data.readUInt16LE(p),
+              rkNumber(data.readUInt32LE(p + 2))
+            );
+        } else if (op === 0x0205) {
+          const v = data[6];
+          put(r, c, data[7] ? BIFF_ERRORS[v] ?? '#ERR' : v ? 'TRUE' : 'FALSE');
+        } else if (op === 0x0006) {
+          const xf = data.readUInt16LE(4);
+          if (data.readUInt16LE(12) !== 0xffff)
+            number(r, c, xf, data.readDoubleLE(6));
+          else if (data[6] === 0) pendingString = [r, c];
+          else if (data[6] === 1) put(r, c, data[8] ? 'TRUE' : 'FALSE');
+          else if (data[6] === 2) put(r, c, BIFF_ERRORS[data[8]] ?? '#ERR');
+          else put(r, c, '');
+        } else if (op === 0x0207 && pendingString) {
+          put(pendingString[0], pendingString[1], xlString(data, 0));
+          pendingString = null;
+        } else if (op === 0x0201 || op === 0x00be) {
+          // Blank cells: nothing to write.
+        }
+      }
+      return Array.from(rows, (row) => Array.from(row ?? [], (v) => v ?? ''));
+    },
+  };
+}
+
 export function readXlsxSheet(path, sheet = 0) {
   return openWorkbook(path).read(sheet);
 }
@@ -265,7 +588,7 @@ if (isMain) {
   }
   if (!positional[0]) {
     process.stderr.write(
-      'usage: yarn xlsx:csv <file.xlsx> [--sheet <name|index>] [--out <file.csv>] [--list]\n'
+      'usage: yarn xlsx:csv <file.xlsx|file.xls> [--sheet <name|index>] [--out <file.csv>] [--list]\n'
     );
     process.exit(1);
   }

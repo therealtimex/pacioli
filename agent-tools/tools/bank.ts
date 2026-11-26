@@ -165,7 +165,7 @@ const importInput = s.object({
   layout: s.optional(
     s.enum(
       BANK_LAYOUTS,
-      '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx. The header, balances and currency are found in the file; give no mapping.'
+      '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx or .xls (the DigiBiz export, Excel 97–2003: read as is, the same lines as when saved as .xlsx). The header, balances and currency are found in the file; give no mapping.'
     )
   ),
   dryRun: s.optional(s.boolean('Read and check the statement, import nothing; returns the lines read (default false).')),

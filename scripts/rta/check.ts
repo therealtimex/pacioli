@@ -141,7 +141,7 @@ const sheetCsv = (file: string, sheet?: string) =>
     maxBuffer: 64 * 1024 * 1024,
   });
 const csvOf = (file: string) =>
-  /\.xlsx$/i.test(file) ? sheetCsv(file) : fs.readFileSync(file, 'utf8');
+  /\.xlsx?$/i.test(file) ? sheetCsv(file) : fs.readFileSync(file, 'utf8');
 
 /* ---------------- output ---------------- */
 
@@ -432,7 +432,10 @@ async function counts(fyo: Fyo) {
 const cdspsFile =
   findFile(path.join(DIR, 'derived'), /^cdsps-2025\.csv$/) ??
   findFile(path.join(DIR, 'source'), /CDSPS.*2025.*\.xlsx$/i);
-const nkcFile = findFile(path.join(DIR, 'source'), /NKC.*2025.*\.(xlsx|csv)$/i);
+const nkcFile = findFile(
+  path.join(DIR, 'source'),
+  /NKC.*2025.*\.(xlsx?|csv)$/i
+);
 
 /* ---------------- foreign-currency accounts ---------------- */
 
@@ -830,7 +833,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
   const purchases = quarterFile(
     findFiles(
       path.join(DIR, 'source', '2026'),
-      /(mua.?vao|purchase|MV).*\.(csv|xlsx)$/i
+      /(mua.?vao|purchase|MV).*\.(csv|xlsx?)$/i
     ),
     3
   );
