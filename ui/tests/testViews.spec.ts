@@ -26,6 +26,7 @@ import {
   groupOwnAccounts,
   ledgerProblems,
   lineMatch,
+  lineState,
   periodFrom,
   referenceLink,
   sided,
@@ -249,6 +250,35 @@ test('views: bank accounts, the latest statement, the difference as stated', (t)
     }),
     { schemaName: 'Payment', name: 'PAY-1009' },
     'a drafted match links too'
+  );
+
+  // The match cell says one thing per line (verifier s06 r2 R1: a
+  // Reconciled line also said "Not matched").
+  const [reconciled, open] = lines.lines;
+  t.equal(
+    reconciled.status,
+    'Reconciled',
+    'the real capture has a Reconciled line'
+  );
+  t.deepEqual(
+    [lineState(reconciled), Boolean(lineMatch(reconciled))],
+    ['reconciled', true],
+    'Reconciled: the link, and not "Not matched"'
+  );
+  t.deepEqual(
+    [lineState(open), Boolean(lineMatch(open))],
+    ['unmatched', false],
+    'Unreconciled: "Not matched", no link'
+  );
+  const drafted = {
+    ...open,
+    status: 'Drafted',
+    match: { schemaName: 'Payment', name: 'PAY-1009' },
+  };
+  t.deepEqual(
+    [lineState(drafted), Boolean(lineMatch(drafted))],
+    ['drafted', true],
+    'Drafted: the link and "Drafted", not "Not matched"'
   );
   t.end();
 });

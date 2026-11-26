@@ -404,6 +404,17 @@ export function lineMatch(
   return null;
 }
 
+/**
+ * What a bank line's match cell says, from its status: Reconciled shows the
+ * document it cleared against; Drafted shows the document and that it is a
+ * draft; anything else says it is not matched. Never more than one of them.
+ */
+export function lineState(l: BankLine): 'reconciled' | 'drafted' | 'unmatched' {
+  if (l.status === 'Reconciled') return 'reconciled';
+  if (l.status === 'Drafted') return 'drafted';
+  return 'unmatched';
+}
+
 export interface VatListView {
   kind: 'sales' | 'purchase';
   fromDate: string;

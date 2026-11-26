@@ -2,7 +2,7 @@
 /** Bank accounts, and for one account its statement lines (matched / unmatched), each match linking to its document (a draft says so). */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { lineMatch, type BankLinesView, type BankView } from '../lib/views';
+import { lineMatch, lineState, type BankLinesView, type BankView } from '../lib/views';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -128,14 +128,17 @@ watch([account, status], () => account.value && void lines.load());
                   {{ lineMatch(l)!.name }}</router-link
                 >
                 <span
-                  v-if="lineMatch(l) && l.status === 'Drafted'"
+                  v-if="lineState(l) === 'drafted'"
                   class="block text-xs font-semibold text-yellow-800"
                   data-test="line-drafted"
                   >{{ t('bank.drafted') }}</span
                 >
-                <span v-else class="font-semibold text-yellow-800">{{
-                  t('bank.unmatched')
-                }}</span>
+                <span
+                  v-else-if="lineState(l) === 'unmatched'"
+                  class="font-semibold text-yellow-800"
+                  data-test="line-unmatched"
+                  >{{ t('bank.unmatched') }}</span
+                >
               </td>
             </tr>
           </tbody>
