@@ -46,6 +46,24 @@
       "readOnly": true
     },
     {
+      "fieldname": "currency",
+      "label": "Currency (foreign account)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "foreignOpeningBalance",
+      "label": "Opening Balance (account currency)",
+      "fieldtype": "Float",
+      "readOnly": true
+    },
+    {
+      "fieldname": "foreignClosingBalance",
+      "label": "Closing Balance (account currency)",
+      "fieldtype": "Float",
+      "readOnly": true
+    },
+    {
       "fieldname": "hasBalances",
       "label": "Balances Given",
       "fieldtype": "Check",

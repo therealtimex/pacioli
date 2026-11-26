@@ -35,6 +35,7 @@ import { CUSTOM_EVENTS } from 'utils/messages';
 import { Creds } from 'utils/types';
 import packageJson from '../package.json';
 import { approvalsPostingGate } from 'agent-tools/postingGate';
+import { repairWriteOffsOnOpen } from './writeOffRepairOnOpen';
 
 /** Options for a company created on first start. All optional. */
 export type NewCompanyOptions = Partial<Omit<SetupWizardOptions, 'logo'>>;
@@ -226,6 +227,18 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   }
 
   await initializeInstance(dbPath, false, countryCode, fyo);
+
+  // Spike 05 / WP1.2: payments with a write-off posted the upstream way.
+  try {
+    await repairWriteOffsOnOpen(fyo, dbPath);
+  } catch (error) {
+    await fyo.close();
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `Pacioli did not open ${dbPath}: the repair of write-off postings ` +
+        `failed (${detail}).`
+    );
+  }
 }
 
 export async function resolveSetupWizardOptions(

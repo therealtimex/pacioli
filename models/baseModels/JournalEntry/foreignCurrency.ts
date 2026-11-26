@@ -620,8 +620,9 @@ export async function assertRevaluationCurrent(entry: Doc): Promise<void> {
     new ForeignCurrencyError(
       'REVALUATION_STALE',
       `${label}: the revaluation at ${basis.date} no longer matches the ` +
-        `books (${why}). It was not posted and stays a draft; draft the ` +
-        `revaluation again (revalueForeignCurrencyAccounts).`
+        `books (${why}). It was not posted and stays a draft. Draft the ` +
+        `revaluation again for ${basis.date} with the same rates; that ` +
+        `makes a new entry, which needs its own approval.`
     );
 
   if (toCalendarDate(entry.date as Date) !== basis.date) {
@@ -679,7 +680,7 @@ export async function assertRevaluationBasisUnchanged(
       'REVALUATION_BASIS_LOCKED',
       `${entry.name}: revaluationBasis cannot change once the entry is ` +
         `written (${before ? 'it is set' : 'it was not set'}). Draft the ` +
-        `revaluation again (revalueForeignCurrencyAccounts) for a new entry.`
+        `revaluation again for a new entry.`
     );
   }
 }
