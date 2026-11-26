@@ -196,6 +196,34 @@ async function decide(id, decision) {
     'data-status'
   );
   await shot(page, `32-list-after-${id}.png`);
+  if (delegate) {
+    // Sign out and back in on the same page: "Deciding as" starts on Human
+    // again, with no Delegate id or authority carried over.
+    await page.click('[data-test=signout]');
+    await page.waitForSelector('[data-test=signin]');
+    await page.fill('[data-test=token]', token);
+    await page.fill('[data-test=name]', name);
+    await page.click('button[type=submit]');
+    await page.waitForSelector('[data-test=nav]');
+    await page.goto(`${base}/#/approvals`);
+    await page.waitForSelector('[data-test=filters]');
+    const pending = page.locator('[data-status=pending]').first();
+    const row = (await pending.count())
+      ? await page
+          .locator('[data-id]', { has: page.locator('[data-status=pending]') })
+          .first()
+          .getAttribute('data-id')
+      : null;
+    if (row) {
+      await page.goto(`${base}/#/a/${row}`);
+      await page.waitForSelector('[data-test=decide]');
+      report.checks[`deciderAfterSignOut-${id}`] = {
+        item: row,
+        human: await page.isChecked('[data-test=as-human]'),
+        delegateIdShown: await page.locator('[data-test=delegate-id]').count(),
+      };
+    }
+  }
   await page.context().close();
 }
 if (toReject) await decide(toReject, 'reject');
@@ -362,6 +390,37 @@ if (process.argv.includes('--views')) {
       report.checks.homeBankDiffers = (await differs.count())
         ? await differs.first().textContent()
         : null;
+      // Each bank line's match cell says one thing: a link (reconciled), a
+      // link and "Drafted", or "Not matched", never a link and "Not matched".
+      report.checks.bankLineCells = {};
+      for (const a of await page
+        .locator('[data-test=bank-accounts] [data-account]')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('data-account')))) {
+        await page.goto(
+          `${base}/#/bank?account=${encodeURIComponent(a)}&status=all`
+        );
+        await page.waitForSelector(
+          '[data-test=bank-lines] table, [data-test=bank-lines] [role=alert]'
+        );
+        await page.waitForLoadState('networkidle');
+        report.checks.bankLineCells[a] = await page
+          .locator('[data-test=bank-lines] tbody tr')
+          .evaluateAll((rows) =>
+            rows
+              .filter((r) => r.cells.length === 5)
+              .map((r) => ({
+                link: r.querySelectorAll('[data-test=line-match]').length,
+                drafted: r.querySelectorAll('[data-test=line-drafted]').length,
+                unmatched: r.querySelectorAll('[data-test=line-unmatched]')
+                  .length,
+              }))
+          );
+      }
+      report.checks.bankLineCellsConsistent = Object.values(
+        report.checks.bankLineCells
+      ).every((cells) =>
+        cells.every((c) => !(c.link && c.unmatched) && (c.link || c.unmatched))
+      );
     }
     await page.context().close();
   }

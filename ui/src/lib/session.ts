@@ -52,7 +52,11 @@ export const session = reactive({
   company: null as null | { name: string; currency: string },
   /** /api/view/company once loaded (decimals, fiscal year, accounts). */
   companyView: null as null | import('./views').CompanyView,
-  /** The decide panel's last "Deciding as" choice (memory only, this page). */
+  /**
+   * The decide panel's last "Deciding as" choice (memory only, this page,
+   * this session): sign-out resets it to Human, so the next person to sign in
+   * never starts on someone else's Delegate id and authority.
+   */
   decider: {
     kind: 'human' as 'human' | 'delegate',
     delegateId: '',
@@ -75,6 +79,11 @@ export function signOut(notice = '') {
   session.token = null;
   session.company = null;
   session.companyView = null;
+  Object.assign(session.decider, {
+    kind: 'human',
+    delegateId: '',
+    authority: '',
+  });
   session.notice = notice;
   try {
     window.sessionStorage.removeItem(SESSION_KEY);
