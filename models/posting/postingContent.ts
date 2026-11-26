@@ -203,7 +203,24 @@ function foreignLineContent(row: Doc): PostingContent {
     exchangeRate: n(row.exchangeRate),
     fxAdjustment: bool(row.fxAdjustment),
     isExchangeDifference: bool(row.isExchangeDifference),
+    // Spike 05 r3: a rate-less line's company amount, only when it differs
+    // from the posted one, so no other entry's hash changes.
+    ...transactionAmountContent(row),
   };
+}
+
+function transactionAmountContent(row: Doc): PostingContent {
+  const amount = row.transactionAmount;
+  if (!isPesa(amount) || amount.isZero() || Number(row.exchangeRate ?? 0) > 0) {
+    return {};
+  }
+
+  const posted = [row.debit, row.credit].find((m) => isPesa(m) && !m.isZero());
+  if (isPesa(posted) && posted.eq(amount)) {
+    return {};
+  }
+
+  return { transactionAmount: money(amount) };
 }
 
 function stockTransferContent(doc: Doc): PostingContent {
