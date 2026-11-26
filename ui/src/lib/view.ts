@@ -1,0 +1,603 @@
+/**
+ * Pacioli approval UI: what the pages show, derived only from what the
+ * approver API returns (the stored summary and the stored snapshots). Nothing
+ * here reads a live draft: the approver sees what was hashed.
+ *
+ * Kept free of Vue and the DOM so `yarn test` can check it under Node.
+ */
+import { sumUnits, toUnits, unitsToString } from './money';
+
+/* ------------------------------------------------------------------ */
+/* API shapes (as returned by agent-tools/approverHttp.ts)            */
+/* ------------------------------------------------------------------ */
+
+export type Snapshot = Record<string, unknown>;
+
+export interface Decision {
+  decision: 'approve' | 'reject';
+  approverId: string;
+  approverKind: string;
+  reason: string;
+  decidedAt: string;
+  keyId?: string | null;
+  signatureValid: boolean | null;
+}
+
+export interface Imbalance {
+  debit: string;
+  credit: string;
+  cause?: string | null;
+}
+
+export interface BatchSummary {
+  documents: number;
+  bySchema: Record<string, number>;
+  dateRange: { from: string | null; to: string | null };
+  accounts: { account: string; debit: string; credit: string }[];
+  totals: { debit: string; credit: string };
+  /** Whether the totals balance (agent r5, on master since 64b969bb). */
+  balanced: boolean;
+  /** Journal entries whose content, as it would post, does not balance. */
+  unbalanced: ({ schemaName: string; name: string } & Imbalance)[];
+  partial: { schemaName: string; name: string; note: string }[];
+}
+
+export interface BatchItem {
+  id?: string;
+  position: number;
+  schemaName: string;
+  name: string;
+  contentHash: string;
+  posted: { at: string; by: string } | null;
+  /** A per-document flag, if the API adds one. */
+  balanced?: boolean;
+  snapshot?: Snapshot;
+}
+
+export interface Batch {
+  id: string;
+  kind: 'batch';
+  action: string;
+  status: string;
+  effectiveStatus: string;
+  batchHash: string;
+  integrity: { ok: boolean; problem?: string };
+  documents: number;
+  posted: number;
+  summary: BatchSummary;
+  requestedBy: string;
+  requestReason: string;
+  requestedAt: string;
+  decision: Decision | null;
+  notCurrent?: { schemaName: string; name: string; status: string }[];
+  items?: BatchItem[];
+}
+
+export interface Approval {
+  id: string;
+  schemaName: string;
+  name: string;
+  action: 'submit' | 'cancel' | string;
+  status: string;
+  effectiveStatus: string;
+  current: boolean;
+  snapshotValid: boolean;
+  contentHash: string;
+  currentContentHash: string | null;
+  documentStatus: string | null;
+  requestedBy: string;
+  requestReason: string;
+  requestedAt: string;
+  decision: Decision | null;
+  posted: { at: string; by: string } | null;
+  snapshot: Snapshot;
+  /** Set when the content, as it would post, does not balance (agent r5). */
+  imbalance: Imbalance | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Balance                                                             */
+/* ------------------------------------------------------------------ */
+
+export interface BalanceIssue {
+  debit: string;
+  credit: string;
+  difference: string;
+}
+
+/**
+ * Whether the summary's totals balance. Unbalanced when the API says so or
+ * when the stated totals differ (either is enough; neither is ever ignored).
+ */
+export function summaryBalanceIssue(
+  summary: BatchSummary
+): BalanceIssue | null {
+  const debit = toUnits(summary.totals?.debit);
+  const credit = toUnits(summary.totals?.credit);
+  const differs = debit === null || credit === null || debit !== credit;
+  if (!differs && summary.balanced !== false) {
+    return null;
+  }
+
+  return {
+    debit: summary.totals?.debit ?? '',
+    credit: summary.totals?.credit ?? '',
+    difference:
+      debit !== null && credit !== null ? unitsToString(debit - credit) : '?',
+  };
+}
+
+/** A cancel approval's snapshot wraps the document: { action: 'cancel', document }. */
+export function contentOf(snapshot: Snapshot | undefined | null): Snapshot {
+  if (!snapshot) return {};
+  if (snapshot.action === 'cancel' && snapshot.document) {
+    return snapshot.document as Snapshot;
+  }
+
+  return snapshot;
+}
+
+export function isCancelSnapshot(snapshot: Snapshot | undefined | null) {
+  return Boolean(snapshot && snapshot.action === 'cancel');
+}
+
+const rowsOf = (v: unknown) =>
+  Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+
+/** A stored journal entry whose debit and credit lines differ. */
+export function journalImbalance(
+  snapshot: Snapshot | undefined
+): Imbalance | null {
+  const content = contentOf(snapshot);
+  if (content.schemaName !== 'JournalEntry') return null;
+  const rows = rowsOf(content.accounts);
+  const debit = sumUnits(rows.map((r) => r.debit));
+  const credit = sumUnits(rows.map((r) => r.credit));
+  if (debit === credit) return null;
+  return {
+    debit: unitsToString(debit),
+    credit: unitsToString(credit),
+    cause: null,
+  };
+}
+
+export interface DocumentWarning extends Imbalance {
+  schemaName: string;
+  name: string;
+}
+
+const docKey = (schemaName: string, name: string) =>
+  `${schemaName}\u0000${name}`;
+
+/**
+ * Every document in the batch known not to balance: from the API's summary
+ * (agent r5), from a per-item flag, and from the stored snapshots themselves
+ * when they were loaded. Keyed by schema and name, in posting order.
+ */
+export function unbalancedDocuments(
+  batch: Batch
+): Map<string, DocumentWarning> {
+  const out = new Map<string, DocumentWarning>();
+  for (const u of batch.summary?.unbalanced ?? []) {
+    out.set(docKey(u.schemaName, u.name), { ...u, cause: u.cause ?? null });
+  }
+
+  for (const item of batch.items ?? []) {
+    const key = docKey(item.schemaName, item.name);
+    if (out.has(key)) continue;
+    const fromSnapshot = item.snapshot ? journalImbalance(item.snapshot) : null;
+    if (fromSnapshot) {
+      out.set(key, {
+        schemaName: item.schemaName,
+        name: item.name,
+        ...fromSnapshot,
+      });
+    } else if (item.balanced === false) {
+      out.set(key, {
+        schemaName: item.schemaName,
+        name: item.name,
+        debit: '',
+        credit: '',
+        cause: null,
+      });
+    }
+  }
+
+  return out;
+}
+
+export function itemWarning(
+  warnings: Map<string, DocumentWarning>,
+  item: { schemaName: string; name: string }
+): DocumentWarning | null {
+  return warnings.get(docKey(item.schemaName, item.name)) ?? null;
+}
+
+export function approvalImbalance(a: Approval): Imbalance | null {
+  return a.imbalance ?? journalImbalance(a.snapshot);
+}
+
+/* ------------------------------------------------------------------ */
+/* Deciding                                                            */
+/* ------------------------------------------------------------------ */
+
+/** i18n keys of the reasons Approve is not offered (Reject stays possible). */
+export function batchApproveBlockers(batch: Batch): string[] {
+  const out: string[] = [];
+  if (!batch.integrity?.ok) out.push('block.integrity');
+  if (batch.effectiveStatus === 'invalid' && batch.integrity?.ok)
+    out.push('block.invalid');
+  if (batch.notCurrent?.length) out.push('block.notCurrent');
+  if (unbalancedDocuments(batch).size) out.push('block.unbalancedDocs');
+  return out;
+}
+
+export function approvalApproveBlockers(a: Approval): string[] {
+  const out: string[] = [];
+  if (a.snapshotValid === false) out.push('block.snapshot');
+  if (a.effectiveStatus === 'invalid' && a.snapshotValid !== false)
+    out.push('block.invalid');
+  if (a.status === 'pending' && a.current === false) out.push('block.stale');
+  if (approvalImbalance(a)) out.push('block.unbalancedDoc');
+  return out;
+}
+
+export type ApproverKind = 'human' | 'delegate';
+
+/** How a recorded decision is labelled: "Human: Demo Approver", "Delegate: pacioli-lead". */
+export function decisionLabel(d: { approverKind: string; approverId: string }) {
+  const kind: ApproverKind =
+    d.approverKind === 'delegate' ? 'delegate' : 'human';
+  return { kind, key: `approverKind.${kind}`, id: d.approverId };
+}
+
+/**
+ * The reason a Delegate's decision is stored with: it starts by saying on
+ * whose authority. Always in English, whatever the UI language, so the
+ * record reads the same for everyone.
+ */
+export function delegateReason(authority: string, reason: string): string {
+  return `On the authority of ${authority.trim()}: ${reason.trim()}`;
+}
+
+/** What is sent as the decision, from the panel's fields; null when incomplete. */
+export function decisionInput(f: {
+  kind: ApproverKind;
+  humanName: string;
+  delegateId: string;
+  authority: string;
+  reason: string;
+}): { approverKind: ApproverKind; approverId: string; reason: string } | null {
+  const reason = f.reason.trim();
+  if (!reason) return null;
+  if (f.kind === 'human') {
+    const name = f.humanName.trim();
+    return name ? { approverKind: 'human', approverId: name, reason } : null;
+  }
+  const id = f.delegateId.trim();
+  const authority = f.authority.trim();
+  if (!id || !authority) return null;
+  return {
+    approverKind: 'delegate',
+    approverId: id,
+    reason: delegateReason(authority, reason),
+  };
+}
+
+/** Only a pending request can be decided; anything else shows why not. */
+export function isDecidable(x: { status: string }) {
+  return x.status === 'pending';
+}
+
+/* ------------------------------------------------------------------ */
+/* List                                                                */
+/* ------------------------------------------------------------------ */
+
+export interface ListRow {
+  id: string;
+  kind: 'batch' | 'single';
+  /** e.g. "3 JournalEntry, 1 Payment" or "JournalEntry JV-0001". */
+  what: { schemaName: string; count: number; name?: string }[];
+  action: string;
+  documents: number;
+  dateFrom: string | null;
+  dateTo: string | null;
+  requestedBy: string;
+  requestedAt: string;
+  reason: string;
+  status: string;
+  effectiveStatus: string;
+  decision: Decision | null;
+  /** Warnings worth seeing in the list already. */
+  flags: string[];
+}
+
+export function batchRow(b: Batch): ListRow {
+  const flags: string[] = [];
+  if (summaryBalanceIssue(b.summary)) flags.push('flag.unbalanced');
+  if (b.summary?.unbalanced?.length) flags.push('flag.unbalancedDocs');
+  if (!b.integrity?.ok) flags.push('flag.integrity');
+  return {
+    id: b.id,
+    kind: 'batch',
+    what: Object.entries(b.summary?.bySchema ?? {}).map(
+      ([schemaName, count]) => ({ schemaName, count })
+    ),
+    action: b.action,
+    documents: b.documents,
+    dateFrom: b.summary?.dateRange?.from ?? null,
+    dateTo: b.summary?.dateRange?.to ?? null,
+    requestedBy: b.requestedBy,
+    requestedAt: b.requestedAt,
+    reason: b.requestReason,
+    status: b.status,
+    effectiveStatus: b.effectiveStatus,
+    decision: b.decision,
+    flags,
+  };
+}
+
+export function approvalRow(a: Approval): ListRow {
+  const date = (contentOf(a.snapshot).date as string | undefined) ?? null;
+  const flags: string[] = [];
+  if (approvalImbalance(a)) flags.push('flag.unbalancedDocs');
+  if (a.snapshotValid === false) flags.push('flag.integrity');
+  return {
+    id: a.id,
+    kind: 'single',
+    what: [{ schemaName: a.schemaName, count: 1, name: a.name }],
+    action: a.action,
+    documents: 1,
+    dateFrom: date,
+    dateTo: date,
+    requestedBy: a.requestedBy,
+    requestedAt: a.requestedAt,
+    reason: a.requestReason,
+    status: a.status,
+    effectiveStatus: a.effectiveStatus,
+    decision: a.decision,
+    flags,
+  };
+}
+
+/** Pending first, then the rest; newest request first within each. */
+export function listRows(batches: Batch[], approvals: Approval[]): ListRow[] {
+  const rows = [...batches.map(batchRow), ...approvals.map(approvalRow)];
+  return rows.sort((a, b) => {
+    const pa = a.status === 'pending' ? 0 : 1;
+    const pb = b.status === 'pending' ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    if (a.requestedAt !== b.requestedAt)
+      return a.requestedAt < b.requestedAt ? 1 : -1;
+    return a.id < b.id ? 1 : -1;
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* One document's stored snapshot                                      */
+/* ------------------------------------------------------------------ */
+
+export interface LedgerLine {
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+  /** Foreign-currency lines: the line currency, foreign amount and rate. */
+  currency: string | null;
+  foreignAmount: string | null;
+  rate: string | null;
+  /** i18n key: exchange difference / FX adjustment line. */
+  note: string | null;
+}
+
+export interface DocumentView {
+  schemaName: string;
+  name: string;
+  cancel: boolean;
+  /** Header fields: [i18n key, value]; values shown as stored. */
+  fields: [string, string][];
+  lines: LedgerLine[];
+  /** Currency the line amounts are in (null: the company currency). */
+  linesCurrency: string | null;
+  totals: { debit: string; credit: string };
+  balanced: boolean;
+  items: Record<string, unknown>[];
+  taxes: Record<string, unknown>[];
+  references: Record<string, unknown>[];
+  /** i18n key when the lines are not the complete ledger effect. */
+  partial: string | null;
+}
+
+const str = (v: unknown) =>
+  v === null || v === undefined || v === '' ? null : String(v);
+
+const neg = (v: unknown) => {
+  const u = toUnits(v);
+  return u === null ? String(v) : unitsToString(-u);
+};
+
+/** Signed amount (debit positive) to a debit/credit pair. */
+function sided(units: bigint): { debit: string; credit: string } {
+  return units >= 0n
+    ? { debit: unitsToString(units), credit: '0.00' }
+    : { debit: '0.00', credit: unitsToString(-units) };
+}
+
+function foreign(rate: unknown) {
+  const u = toUnits(rate);
+  return (
+    rate !== null &&
+    rate !== undefined &&
+    rate !== '' &&
+    u !== 0n &&
+    u !== toUnits('1')
+  );
+}
+
+export function documentView(
+  snapshot: Snapshot | undefined,
+  companyCurrency: string | null
+): DocumentView {
+  const cancel = isCancelSnapshot(snapshot);
+  const c = contentOf(snapshot);
+  const schemaName = String(c.schemaName ?? '');
+  const fields: [string, string][] = [];
+  const lines: LedgerLine[] = [];
+  const field = (key: string, v: unknown) => {
+    const s = str(v);
+    if (s !== null) fields.push([key, s]);
+  };
+  let linesCurrency: string | null = null;
+  let partial: string | null = null;
+  let items: Record<string, unknown>[] = [];
+  let taxes: Record<string, unknown>[] = [];
+  let references: Record<string, unknown>[] = [];
+
+  field('field.date', c.date);
+
+  if (schemaName === 'JournalEntry') {
+    field('field.entryType', c.entryType);
+    field('field.referenceNumber', c.referenceNumber);
+    field('field.referenceDate', c.referenceDate);
+    field('field.remark', c.userRemark);
+    field('field.revaluationBasis', c.revaluationBasis);
+    for (const r of rowsOf(c.accounts)) {
+      const isForeign = Boolean(r.currency);
+      const foreignAmount = isForeign
+        ? toUnits(r.foreignDebit) !== 0n
+          ? str(r.foreignDebit)
+          : toUnits(r.foreignCredit) !== 0n
+          ? neg(r.foreignCredit)
+          : '0'
+        : null;
+      lines.push({
+        account: String(r.account ?? ''),
+        party: str(r.party),
+        debit: String(r.debit ?? '0.00'),
+        credit: String(r.credit ?? '0.00'),
+        currency: str(r.currency),
+        foreignAmount,
+        rate: isForeign ? str(r.exchangeRate) : null,
+        note: r.isExchangeDifference
+          ? 'line.exchangeDifference'
+          : r.fxAdjustment
+          ? 'line.fxAdjustment'
+          : null,
+      });
+    }
+  } else if (schemaName === 'Payment') {
+    field('field.paymentType', c.paymentType);
+    field('field.party', c.party);
+    field('field.paymentMethod', c.paymentMethod);
+    field('field.amount', c.amount);
+    // The view API's serialisation names the accounts by role instead.
+    field('field.cashAccount', c.cashAccount);
+    field('field.partyAccount', c.partyAccount);
+    field('field.currency', c.currency);
+    field('field.exchangeRate', c.exchangeRate);
+    field('field.referenceId', c.referenceId);
+    field('field.clearanceDate', c.clearanceDate);
+    if (toUnits(c.writeoff)) field('field.writeoff', c.writeoff);
+    const isForeign =
+      foreign(c.exchangeRate) && str(c.currency) !== companyCurrency;
+    // What the payment posts (agent-tools/batches.ts ledgerEffectOf):
+    // Dr paymentAccount, Cr account, by the amount.
+    const partyAccount = c.paymentType === 'Pay' ? c.paymentAccount : c.account;
+    for (const [account, units] of [
+      [c.paymentAccount, toUnits(c.amount) ?? 0n],
+      [c.account, -(toUnits(c.amount) ?? 0n)],
+    ] as [unknown, bigint][]) {
+      lines.push({
+        account: String(account ?? ''),
+        party: account === partyAccount ? str(c.party) : null,
+        ...sided(units),
+        currency: isForeign ? str(c.currency) : null,
+        foreignAmount: null,
+        rate: isForeign ? str(c.exchangeRate) : null,
+        note: null,
+      });
+    }
+    references = rowsOf(c.for);
+    taxes = rowsOf(c.taxes);
+    if (toUnits(c.writeoff) || taxes.length) partial = 'partial.writeoff';
+  } else if (
+    schemaName === 'SalesInvoice' ||
+    schemaName === 'PurchaseInvoice'
+  ) {
+    field('field.party', c.party);
+    field('field.currency', c.currency);
+    field('field.exchangeRate', c.exchangeRate);
+    if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
+    field('field.netTotal', c.netTotal);
+    field('field.grandTotal', c.grandTotal);
+    field('field.outstandingAmount', c.outstandingAmount);
+    if (
+      c.baseGrandTotal !== undefined &&
+      !sameNumber(c.baseGrandTotal, c.grandTotal)
+    ) {
+      field('field.baseGrandTotal', c.baseGrandTotal);
+    }
+    items = rowsOf(c.items);
+    taxes = rowsOf(c.taxes);
+    const isForeign = foreign(c.exchangeRate);
+    if (isForeign) linesCurrency = str(c.currency);
+    // Sales: Dr party account, Cr income and tax. Purchase: the reverse.
+    const sign = schemaName === 'PurchaseInvoice' ? -1n : 1n;
+    const total = isForeign ? c.grandTotal : c.baseGrandTotal ?? c.grandTotal;
+    const push = (account: unknown, units: bigint, party: unknown) =>
+      units !== 0n &&
+      lines.push({
+        account: String(account ?? ''),
+        party: str(party),
+        ...sided(units),
+        currency: null,
+        foreignAmount: null,
+        rate: null,
+        note: null,
+      });
+    push(c.account, sign * (toUnits(total) ?? 0n), c.party);
+    for (const r of items)
+      push(r.account, -sign * (toUnits(r.amount) ?? 0n), null);
+    for (const r of taxes)
+      push(r.account, -sign * (toUnits(r.amount) ?? 0n), null);
+    const discounted =
+      toUnits(c.discountAmount) ||
+      toUnits(c.discountPercent) ||
+      items.some(
+        (r) => toUnits(r.itemDiscountAmount) || toUnits(r.itemDiscountPercent)
+      );
+    partial = discounted
+      ? 'partial.discount'
+      : isForeign
+      ? 'partial.foreign'
+      : null;
+  } else {
+    // Shipment / PurchaseReceipt: stock moves, shown as their items.
+    field('field.party', c.party);
+    field('field.grandTotal', c.grandTotal);
+    items = rowsOf(c.items);
+  }
+
+  const debit = sumUnits(lines.map((l) => l.debit));
+  const credit = sumUnits(lines.map((l) => l.credit));
+  return {
+    schemaName,
+    name: String(c.name ?? ''),
+    cancel,
+    fields,
+    lines,
+    linesCurrency,
+    totals: { debit: unitsToString(debit), credit: unitsToString(credit) },
+    balanced: debit === credit,
+    items,
+    taxes,
+    references,
+    partial,
+  };
+}
+
+function sameNumber(a: unknown, b: unknown) {
+  const x = toUnits(a);
+  const y = toUnits(b);
+  return x !== null && x === y;
+}

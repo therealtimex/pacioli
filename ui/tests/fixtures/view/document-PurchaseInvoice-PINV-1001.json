@@ -1,0 +1,83 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "PurchaseInvoice",
+    "name": "PINV-1001",
+    "status": "Unpaid",
+    "submitted": true,
+    "cancelled": false,
+    "party": "Công ty Mẫu Viễn thông",
+    "date": "2026-07-03",
+    "account": "331 - Phải trả cho người bán",
+    "payableAccount": "331 - Phải trả cho người bán",
+    "currency": "VND",
+    "items": [
+      {
+        "item": "Hàng hóa, dịch vụ mua vào",
+        "description": "Cước viễn thông",
+        "quantity": 1,
+        "rate": "31417.00",
+        "amount": "31417.00",
+        "tax": "VAT-10-IN",
+        "account": "6422 - Chi phí quản lý doanh nghiệp"
+      }
+    ],
+    "netTotal": "31417.00",
+    "taxes": [
+      {
+        "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+        "rate": 10,
+        "amount": "3142.00"
+      }
+    ],
+    "grandTotal": "34559.00",
+    "outstandingAmount": "34559.00",
+    "contentHash": "f2b90fe7937d97d926f85ba29a58d7494347833001d1892180b816a24901bb72",
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "331 - Phải trả cho người bán",
+        "date": "2026-07-03",
+        "debit": "0.00",
+        "credit": "34559.00",
+        "party": "Công ty Mẫu Viễn thông",
+        "reverted": false
+      },
+      {
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "date": "2026-07-03",
+        "debit": "31417.00",
+        "credit": "0.00",
+        "party": "Công ty Mẫu Viễn thông",
+        "reverted": false
+      },
+      {
+        "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+        "date": "2026-07-03",
+        "debit": "3142.00",
+        "credit": "0.00",
+        "party": "Công ty Mẫu Viễn thông",
+        "reverted": false
+      }
+    ]
+  },
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0003",
+      "item": "APB-0003-00001",
+      "position": 1,
+      "status": "approved",
+      "itemCount": 8,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T11:35:19.070Z",
+      "decision": {
+        "approverId": "Demo Approver",
+        "approverKind": "human",
+        "reason": "Checked (synthetic)",
+        "decidedAt": "2026-11-26T11:35:19.109Z"
+      },
+      "postedFromBatch": true
+    }
+  ]
+}

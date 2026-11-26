@@ -1,0 +1,102 @@
+{
+  "success": true,
+  "vatInvoices": {
+    "kind": "sales",
+    "fromDate": "2026-01-01",
+    "toDate": "2026-12-31",
+    "currency": "VND",
+    "vatAccounts": ["33311 - Thuế GTGT đầu ra"],
+    "rows": [
+      {
+        "invoice": "SINV-1001",
+        "date": "2026-07-02",
+        "invoiceSeries": "1C26TXX",
+        "invoiceNumber": "1",
+        "invoiceDate": "2026-07-02",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "taxId": "9900000201",
+        "isReturn": false,
+        "rate": "10",
+        "net": "3141593",
+        "vat": "314159"
+      },
+      {
+        "invoice": "SINV-1002",
+        "date": "2026-07-10",
+        "invoiceSeries": "1C26TXX",
+        "invoiceNumber": "2",
+        "invoiceDate": "2026-07-10",
+        "party": "Nguyễn Văn Mẫu",
+        "taxId": null,
+        "isReturn": false,
+        "rate": "8",
+        "net": "271828",
+        "vat": "21746"
+      },
+      {
+        "invoice": "SINV-1003",
+        "date": "2026-08-03",
+        "invoiceSeries": "1C26TXX",
+        "invoiceNumber": "6",
+        "invoiceDate": "2026-08-03",
+        "party": "Công ty Khách hàng Mẫu B",
+        "taxId": "9900000202",
+        "isReturn": false,
+        "rate": "10",
+        "net": "161803",
+        "vat": "16180"
+      },
+      {
+        "invoice": "SINV-1003",
+        "date": "2026-08-03",
+        "invoiceSeries": "1C26TXX",
+        "invoiceNumber": "6",
+        "invoiceDate": "2026-08-03",
+        "party": "Công ty Khách hàng Mẫu B",
+        "taxId": "9900000202",
+        "isReturn": false,
+        "rate": "8",
+        "net": "33333",
+        "vat": "2667"
+      },
+      {
+        "invoice": "SINV-1003",
+        "date": "2026-08-03",
+        "invoiceSeries": "1C26TXX",
+        "invoiceNumber": "6",
+        "invoiceDate": "2026-08-03",
+        "party": "Công ty Khách hàng Mẫu B",
+        "taxId": "9900000202",
+        "isReturn": false,
+        "rate": "KCT",
+        "net": "4444",
+        "vat": "0"
+      }
+    ],
+    "byRate": [
+      {
+        "rate": "10",
+        "invoices": 2,
+        "net": "3303396",
+        "vat": "330339"
+      },
+      {
+        "rate": "8",
+        "invoices": 2,
+        "net": "305161",
+        "vat": "24413"
+      },
+      {
+        "rate": "KCT",
+        "invoices": 1,
+        "net": "4444",
+        "vat": "0"
+      }
+    ],
+    "total": {
+      "invoices": 3,
+      "net": "3613001",
+      "vat": "354752"
+    }
+  }
+}

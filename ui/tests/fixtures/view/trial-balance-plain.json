@@ -1,0 +1,154 @@
+{
+  "success": true,
+  "format": "plain",
+  "trialBalance": {
+    "fromDate": "2026-01-01",
+    "toDate": "2026-12-31",
+    "currency": "VND",
+    "source": "reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums",
+    "accounts": [
+      {
+        "account": "1121-01 - Ngân hàng Mẫu (VND)",
+        "rootType": "Asset",
+        "parentAccount": "1121 - Tiền Việt Nam",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "3455752.00",
+        "credit": "33000.00",
+        "closingDebit": "3422752.00",
+        "closingCredit": "0.00"
+      },
+      {
+        "account": "1122-01 - Ngân hàng Mẫu (USD)",
+        "rootType": "Asset",
+        "parentAccount": "1122 - Ngoại tệ",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "30492000.00",
+        "credit": "0.00",
+        "closingDebit": "30492000.00",
+        "closingCredit": "0.00"
+      },
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "rootType": "Asset",
+        "parentAccount": "Tài sản",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "31467753.00",
+        "credit": "33947752.00",
+        "closingDebit": "0.00",
+        "closingCredit": "2479999.00"
+      },
+      {
+        "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+        "rootType": "Asset",
+        "parentAccount": "133 - Thuế GTGT được khấu trừ",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "118891.00",
+        "credit": "0.00",
+        "closingDebit": "118891.00",
+        "closingCredit": "0.00"
+      },
+      {
+        "account": "331 - Phải trả cho người bán",
+        "rootType": "Liability",
+        "parentAccount": "Nợ phải trả",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "0.00",
+        "credit": "1640285.00",
+        "closingDebit": "0.00",
+        "closingCredit": "1640285.00"
+      },
+      {
+        "account": "33311 - Thuế GTGT đầu ra",
+        "rootType": "Liability",
+        "parentAccount": "3331 - Thuế giá trị gia tăng phải nộp",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "0.00",
+        "credit": "2854752.00",
+        "closingDebit": "0.00",
+        "closingCredit": "2854752.00"
+      },
+      {
+        "account": "3341 - Phải trả công nhân viên",
+        "rootType": "Liability",
+        "parentAccount": "334 - Phải trả người lao động",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "0.00",
+        "credit": "45000000.00",
+        "closingDebit": "0.00",
+        "closingCredit": "45000000.00"
+      },
+      {
+        "account": "5113 - Doanh thu cung cấp dịch vụ",
+        "rootType": "Income",
+        "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "0.00",
+        "credit": "28613001.00",
+        "closingDebit": "0.00",
+        "closingCredit": "28613001.00"
+      },
+      {
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "rootType": "Expense",
+        "parentAccount": "642 - Chi phí quản lý kinh doanh",
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "46554394.00",
+        "credit": "0.00",
+        "closingDebit": "46554394.00",
+        "closingCredit": "0.00"
+      }
+    ],
+    "rootTypeTotals": {
+      "Asset": {
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "65534396.00",
+        "credit": "33980752.00",
+        "closingDebit": "34033643.00",
+        "closingCredit": "2479999.00"
+      },
+      "Liability": {
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "0.00",
+        "credit": "49495037.00",
+        "closingDebit": "0.00",
+        "closingCredit": "49495037.00"
+      },
+      "Income": {
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "0.00",
+        "credit": "28613001.00",
+        "closingDebit": "0.00",
+        "closingCredit": "28613001.00"
+      },
+      "Expense": {
+        "openingDebit": "0.00",
+        "openingCredit": "0.00",
+        "debit": "46554394.00",
+        "credit": "0.00",
+        "closingDebit": "46554394.00",
+        "closingCredit": "0.00"
+      }
+    },
+    "totals": {
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "112088790.00",
+      "credit": "112088790.00",
+      "closingDebit": "80588037.00",
+      "closingCredit": "80588037.00"
+    },
+    "balanced": true
+  }
+}

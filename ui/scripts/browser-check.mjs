@@ -1,0 +1,432 @@
+#!/usr/bin/env node
+/**
+ * Browser check of the approval UI against a running Pacioli server with a
+ * SYNTHETIC company (shared rule 9: never RTA's company, never port 8090).
+ * Takes screenshots at desktop, Local App panel and phone widths.
+ *
+ *   node ui/scripts/browser-check.mjs --base-url http://127.0.0.1:7460 \
+ *        --token-file <data dir>/approver.token --out <dir> \
+ *        [--approve APB-0001] [--reject APB-0002] [--name "Demo Approver"]
+ *        [--delegate pacioli-lead --authority "<on whose authority>"]
+ *                              (decide as a Delegate instead of the Human)
+ *        [--views]            (also the read-only views, /api/view/…)
+ *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
+ *                               browser build is not installed)
+ *
+ * Steps: sign-in screen; a wrong token refused; sign in; the list; every
+ * batch and approval in the list opened (documents expanded); then, when
+ * asked, reject one batch and approve another through the confirm step, and
+ * screenshot the recorded decision. Prints a JSON report.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+function arg(name, fallback) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+}
+
+const base = String(arg('base-url', 'http://127.0.0.1:7460')).replace(
+  /\/+$/,
+  ''
+);
+if (/:8090\b/.test(base))
+  throw new Error('port 8090 is RTA’s company; use a synthetic one');
+const token = fs.readFileSync(arg('token-file', ''), 'utf8').trim();
+const out = path.resolve(arg('out', 'ui-screenshots'));
+const name = arg('name', 'Demo Approver');
+const toApprove = arg('approve');
+const toReject = arg('reject');
+const delegate = arg('delegate');
+const authority = arg(
+  'authority',
+  "the Human's standing delegation (browser check)"
+);
+fs.mkdirSync(out, { recursive: true });
+
+const report = { base, shots: [], checks: {}, consoleErrors: [] };
+// Console errors (a CSP violation shows up here) on every page opened.
+const watch = (page) => {
+  page.on(
+    'console',
+    (m) => m.type() === 'error' && report.consoleErrors.push(m.text())
+  );
+  page.on('pageerror', (e) => report.consoleErrors.push(String(e)));
+  return page;
+};
+const executablePath = arg('chromium', process.env.PACIOLI_CHROMIUM);
+const browser = await chromium.launch(executablePath ? { executablePath } : {});
+const shot = async (page, file) => {
+  const p = path.join(out, file);
+  await page.screenshot({ path: p, fullPage: true });
+  report.shots.push(p);
+};
+
+async function signedInPage(width, height) {
+  const context = await browser.newContext({ viewport: { width, height } });
+  const page = watch(await context.newPage());
+  await page.goto(`${base}/`);
+  await page.fill('[data-test=token]', token);
+  await page.fill('[data-test=name]', name);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('[data-test=nav]');
+  await page.goto(`${base}/#/approvals`);
+  await page.waitForSelector('[data-test=filters]');
+  return page;
+}
+
+// 1. Sign-in, a wrong token refused, nothing sensitive before sign-in.
+{
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
+  const page = watch(await context.newPage());
+  await page.goto(`${base}/#/a/APB-0001`);
+  await page.waitForSelector('[data-test=signin]');
+  report.checks.redirectedToSignIn = page.url().includes('#/signin');
+  report.checks.noApprovalsBeforeSignIn =
+    (await page.locator('[data-test=list], [data-test=summary]').count()) === 0;
+  await shot(page, '01-signin.png');
+  await page.fill('[data-test=token]', 'not-the-approver-token-0000000000');
+  await page.fill('[data-test=name]', name);
+  await page.click('button[type=submit]');
+  await page.waitForSelector('[data-test=signin-error]');
+  report.checks.wrongTokenMessage = await page.textContent(
+    '[data-test=signin-error]'
+  );
+  await shot(page, '02-signin-wrong-token.png');
+  report.checks.tokenInLocalStorage = await page.evaluate(
+    (t) =>
+      Object.keys(localStorage).some((k) =>
+        (localStorage.getItem(k) ?? '').includes(t)
+      ),
+    token
+  );
+  await context.close();
+}
+
+// 2. Signed in: list and every detail, at three widths.
+const widths = [
+  ['desktop', 1280, 900],
+  ['panel', 560, 900],
+  ['phone', 390, 844],
+];
+for (const [label, w, h] of widths) {
+  const page = await signedInPage(w, h);
+  await page.waitForLoadState('networkidle');
+  await shot(page, `10-list-${label}.png`);
+  const ids = await page.evaluate(() => [
+    ...new Set(
+      [...document.querySelectorAll('a[href*="#/a/"]')].map((a) =>
+        decodeURIComponent(a.getAttribute('href').split('#/a/')[1])
+      )
+    ),
+  ]);
+  report.checks[`ids-${label}`] = ids;
+  report.checks.tokenInSessionOnly = await page.evaluate(
+    (t) => ({
+      session: Object.keys(sessionStorage).some((k) =>
+        (sessionStorage.getItem(k) ?? '').includes(t)
+      ),
+      local: Object.keys(localStorage).some((k) =>
+        (localStorage.getItem(k) ?? '').includes(t)
+      ),
+      cookie: document.cookie.includes(t),
+    }),
+    token
+  );
+  if (label !== 'desktop') {
+    // At narrow widths, the first batch is enough.
+    const first = ids.find((i) => i.startsWith('APB-')) ?? ids[0];
+    ids.splice(0, ids.length, ...(first ? [first] : []));
+  }
+  for (const id of ids) {
+    await page.goto(`${base}/#/a/${id}`);
+    await page.waitForSelector('[data-test=decide], [data-test=already]');
+    if (id.startsWith('APB-')) {
+      await page.click(
+        'text=' +
+          (await page.evaluate(() =>
+            document.documentElement.lang === 'vi' ? 'Xem tất cả' : 'Show all'
+          ))
+      );
+    }
+    await shot(page, `20-${id}-${label}.png`);
+  }
+  await page.context().close();
+}
+
+// 3. Decide: reject one batch, approve another, through the confirm step.
+async function decide(id, decision) {
+  const page = await signedInPage(1280, 900);
+  await page.goto(`${base}/#/a/${id}`);
+  await page.waitForSelector('[data-test=decide]');
+  if (delegate) {
+    await page.check('[data-test=as-delegate]');
+    await page.fill('[data-test=delegate-id]', delegate);
+    await page.fill('[data-test=authority]', authority);
+  }
+  await page.fill(
+    '[data-test=reason]',
+    `${
+      decision === 'approve'
+        ? 'Checked against the source documents'
+        : 'Wrong period; re-draft'
+    } (browser check)`
+  );
+  await page.click(`[data-test=${decision}]`);
+  await page.waitForSelector('[data-test=confirm]');
+  report.checks[`confirm-${id}`] = await page.textContent(
+    '[data-test=confirm]'
+  );
+  await shot(page, `30-${id}-confirm-${decision}.png`);
+  await page.click('[data-test=confirm-send]');
+  await page.waitForSelector('[data-test=decision]');
+  report.checks[`decision-${id}`] = await page.textContent(
+    '[data-test=decision]'
+  );
+  report.checks[`already-${id}`] =
+    (await page.locator('[data-test=already]').count()) === 1;
+  await shot(page, `31-${id}-decided.png`);
+  await page.goto(`${base}/#/approvals`);
+  await page.waitForSelector(`[data-id="${id}"]`);
+  report.checks[`list-status-${id}`] = await page.getAttribute(
+    `[data-id="${id}"] [data-status]`,
+    'data-status'
+  );
+  await shot(page, `32-list-after-${id}.png`);
+  if (delegate) {
+    // Sign out and back in on the same page: "Deciding as" starts on Human
+    // again, with no Delegate id or authority carried over.
+    await page.click('[data-test=signout]');
+    await page.waitForSelector('[data-test=signin]');
+    await page.fill('[data-test=token]', token);
+    await page.fill('[data-test=name]', name);
+    await page.click('button[type=submit]');
+    await page.waitForSelector('[data-test=nav]');
+    await page.goto(`${base}/#/approvals`);
+    await page.waitForSelector('[data-id]');
+    await page.waitForLoadState('networkidle');
+    const pending = page.locator('[data-status=pending]').first();
+    const row = (await pending.count())
+      ? await page
+          .locator('[data-id]', { has: page.locator('[data-status=pending]') })
+          .first()
+          .getAttribute('data-id')
+      : null;
+    report.checks[`deciderAfterSignOut-${id}`] = { item: null };
+    if (row) {
+      await page.goto(`${base}/#/a/${row}`);
+      await page.waitForSelector('[data-test=decide]');
+      report.checks[`deciderAfterSignOut-${id}`] = {
+        item: row,
+        human: await page.isChecked('[data-test=as-human]'),
+        delegateIdShown: await page.locator('[data-test=delegate-id]').count(),
+      };
+    }
+  }
+  await page.context().close();
+}
+if (toReject) await decide(toReject, 'reject');
+if (toApprove) await decide(toApprove, 'approve');
+
+// 4. Vietnamese labels, sign-out clears the session.
+{
+  const page = await signedInPage(1280, 900);
+  await page.selectOption('[data-test=lang]', 'vi');
+  await page.waitForTimeout(100);
+  await shot(page, '40-list-vi.png');
+  const firstBatch = (report.checks['ids-desktop'] ?? []).find((i) =>
+    i.startsWith('APB-')
+  );
+  if (firstBatch) {
+    await page.goto(`${base}/#/a/${firstBatch}`);
+    await page.waitForSelector('[data-test=summary]');
+    await shot(page, `41-${firstBatch}-vi.png`);
+  }
+  await page.selectOption('[data-test=lang]', 'en');
+  await page.click('[data-test=signout]');
+  await page.waitForSelector('[data-test=signin]');
+  report.checks.signOutClearsSession = await page.evaluate(
+    () => sessionStorage.length === 0
+  );
+  await page.goto(`${base}/#/`);
+  await page.waitForSelector('[data-test=signin]');
+  report.checks.afterSignOutNoList =
+    (await page.locator('[data-test=list]').count()) === 0;
+  await page.goto(`${base}/#/tb`);
+  await page.waitForSelector('[data-test=signin]');
+  report.checks.afterSignOutNoViews =
+    (await page.locator('[data-test=nav], [data-test=tb-table]').count()) === 0;
+  await page.context().close();
+}
+
+// 5. Read-only views (WP5), with --views: home, trial balance (both
+// layouts), ledgers, documents, bank, VAT, agent activity; desktop and phone.
+if (process.argv.includes('--views')) {
+  const pages = [
+    ['50-home', '/', '[data-test=home-activity] ul'],
+    ['51-tb-plain', '/tb', '[data-test=tb-table]'],
+    ['52-tb-tt133', '/tb?format=tt133', '[data-test=tb-table]'],
+    [
+      '53-ledger-usd',
+      `/ledger?account=${encodeURIComponent('1122-01 - Ngân hàng Mẫu (USD)')}`,
+      '[data-test=ledger-closing]',
+    ],
+    [
+      '54-ledger-131',
+      `/ledger?account=${encodeURIComponent('131 - Phải thu của khách hàng')}`,
+      '[data-test=ledger-closing]',
+    ],
+    [
+      '55-doc-JV-1004',
+      '/doc/JournalEntry/JV-1004',
+      '[data-test=doc-approvals]',
+    ],
+    [
+      '56-doc-JV-1007-cancelled',
+      '/doc/JournalEntry/JV-1007',
+      '[data-test=doc-approvals]',
+    ],
+    [
+      '56b-doc-SINV-1001',
+      '/doc/SalesInvoice/SINV-1001',
+      '[data-test=doc-approvals]',
+    ],
+    ['56c-doc-PAY-1001', '/doc/Payment/PAY-1001', '[data-test=doc-approvals]'],
+    [
+      '56d-ledger-642-group',
+      `/ledger?account=${encodeURIComponent(
+        '642 - Chi phí quản lý kinh doanh'
+      )}`,
+      '[data-test=ledger-closing]',
+    ],
+    [
+      '57-bank-1121-01',
+      `/bank?account=${encodeURIComponent(
+        '1121-01 - Ngân hàng Mẫu (VND)'
+      )}&status=all`,
+      '[data-test=bank-lines] table',
+    ],
+    [
+      '58-bank-unmatched',
+      `/bank?account=${encodeURIComponent(
+        '1121-01 - Ngân hàng Mẫu (VND)'
+      )}&status=unreconciled`,
+      '[data-test=bank-lines] table',
+    ],
+    ['59-vat-sales', '/vat?kind=sales', '[data-test=vat-rows]'],
+    ['60-activity', '/activity', '[data-test=activity-table]'],
+  ];
+  for (const [label, w, h] of [
+    ['desktop', 1280, 900],
+    ['phone', 390, 844],
+  ]) {
+    const page = await signedInPage(w, h);
+    for (const [file, route, ready] of pages) {
+      if (
+        label === 'phone' &&
+        !/home|ledger-usd|bank-1121|doc-JV-1004/.test(file)
+      )
+        continue;
+      await page.goto(`${base}/#${route}`);
+      // Ready, or the page's error (a company without that document or
+      // account): then the page must show the error and nothing else.
+      const failed = 'main [role=alert][data-tone=error]';
+      await page.waitForSelector(`${ready}, ${failed}`);
+      await page.waitForLoadState('networkidle');
+      if (await page.locator(failed).count()) {
+        report.checks.errorAlerts ??= {};
+        report.checks.errorAlerts[`${file}-${label}`] = {
+          error: (await page.locator(failed).first().textContent()).trim(),
+          contentShownToo: (await page.locator(ready).count()) > 0,
+        };
+      }
+      await shot(page, `${file}-${label}.png`);
+    }
+    if (label === 'desktop') {
+      // Follow links: trial balance → ledger → document (131 when the
+      // company has it, else the first account with a row).
+      await page.goto(`${base}/#/tb`);
+      await page.waitForSelector('[data-test=tb-account]');
+      const r131 = page.locator('[data-test=tb-account] >> text=131');
+      await ((await r131.count())
+        ? r131.first()
+        : page.locator('[data-test=tb-account]').first()
+      ).click();
+      await page.waitForSelector('[data-test=ledger-closing]');
+      report.checks.tbToLedger = page.url();
+      await page.click('[data-test=ledger-doc] >> nth=0');
+      await page.waitForSelector('[data-test=doc-status]');
+      report.checks.ledgerToDocument = page.url();
+      // A TT133 group row opens its ledger (all its leaf accounts).
+      await page.goto(`${base}/#/tb?format=tt133`);
+      await page.click('[data-test=tb-group] >> nth=0');
+      await page.waitForSelector('[data-test=ledger-group]');
+      report.checks.tt133GroupToLedger = page.url();
+      // Rows posted on a group itself (older books), if the company has the
+      // synthetic 711-01 case: shown as lines and named in the group note.
+      // (Wait for 711-01's own lines or an error, not the previous ledger.)
+      await page.goto(`${base}/#/ledger?account=711-01`);
+      await page.waitForSelector(
+        '[data-test=ledger-line-account][title^="711-01"], [data-test=ledger] [role=alert]'
+      );
+      const own = page.locator('[data-test=ledger-group-own]');
+      report.checks.groupOwnRows = (await own.count())
+        ? {
+            note: (await own.textContent()).trim(),
+            lines: (
+              await page
+                .locator('[data-test=ledger-line-account]')
+                .allTextContents()
+            ).map((x) => x.trim()),
+          }
+        : null;
+      if (report.checks.groupOwnRows)
+        await shot(page, `56e-ledger-711-01-group-own-${label}.png`);
+      // A bank difference, if the company has one, is on the home page.
+      await page.goto(`${base}/#/`);
+      await page.waitForSelector('[data-test=bank-accounts]');
+      const differs = page.locator('[data-test=bank-differs]');
+      report.checks.homeBankDiffers = (await differs.count())
+        ? await differs.first().textContent()
+        : null;
+      // Each bank line's match cell says one thing: a link (reconciled), a
+      // link and "Drafted", or "Not matched", never a link and "Not matched".
+      report.checks.bankLineCells = {};
+      for (const a of await page
+        .locator('[data-test=bank-accounts] [data-account]')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('data-account')))) {
+        await page.goto(
+          `${base}/#/bank?account=${encodeURIComponent(a)}&status=all`
+        );
+        await page.waitForSelector(
+          '[data-test=bank-lines] table, [data-test=bank-lines] [role=alert]'
+        );
+        await page.waitForLoadState('networkidle');
+        report.checks.bankLineCells[a] = await page
+          .locator('[data-test=bank-lines] tbody tr')
+          .evaluateAll((rows) =>
+            rows
+              .filter((r) => r.cells.length === 5)
+              .map((r) => ({
+                link: r.querySelectorAll('[data-test=line-match]').length,
+                drafted: r.querySelectorAll('[data-test=line-drafted]').length,
+                unmatched: r.querySelectorAll('[data-test=line-unmatched]')
+                  .length,
+              }))
+          );
+      }
+      report.checks.bankLineCellsConsistent = Object.values(
+        report.checks.bankLineCells
+      ).every((cells) =>
+        cells.every((c) => !(c.link && c.unmatched) && (c.link || c.unmatched))
+      );
+    }
+    await page.context().close();
+  }
+}
+
+await browser.close();
+console.log(JSON.stringify(report, null, 2));

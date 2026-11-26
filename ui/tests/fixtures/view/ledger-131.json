@@ -1,0 +1,88 @@
+{
+  "success": true,
+  "ledger": {
+    "account": "131 - Phải thu của khách hàng",
+    "isGroup": false,
+    "accounts": ["131 - Phải thu của khách hàng"],
+    "rootType": "Asset",
+    "currency": "VND",
+    "foreignCurrency": null,
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "openingBalance": "0.00",
+    "totals": {
+      "debit": "31467753.00",
+      "credit": "33947752.00"
+    },
+    "closingBalance": "-2479999.00",
+    "count": 6,
+    "lines": [
+      {
+        "date": "2026-07-02",
+        "referenceType": "SalesInvoice",
+        "referenceName": "SINV-1001",
+        "account": "131 - Phải thu của khách hàng",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "remark": null,
+        "debit": "3455752.00",
+        "credit": "0.00",
+        "balance": "3455752.00"
+      },
+      {
+        "date": "2026-07-10",
+        "referenceType": "SalesInvoice",
+        "referenceName": "SINV-1002",
+        "account": "131 - Phải thu của khách hàng",
+        "party": "Nguyễn Văn Mẫu",
+        "remark": null,
+        "debit": "293574.00",
+        "credit": "0.00",
+        "balance": "3749326.00"
+      },
+      {
+        "date": "2026-08-03",
+        "referenceType": "SalesInvoice",
+        "referenceName": "SINV-1003",
+        "account": "131 - Phải thu của khách hàng",
+        "party": "Công ty Khách hàng Mẫu B",
+        "remark": null,
+        "debit": "218427.00",
+        "credit": "0.00",
+        "balance": "3967753.00"
+      },
+      {
+        "date": "2026-10-12",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1003",
+        "account": "131 - Phải thu của khách hàng",
+        "party": "Khách hàng Mẫu A",
+        "remark": "Doanh thu dịch vụ tư vấn (mẫu)",
+        "debit": "27500000.00",
+        "credit": "0.00",
+        "balance": "31467753.00"
+      },
+      {
+        "date": "2026-10-20",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1004",
+        "account": "131 - Phải thu của khách hàng",
+        "party": "Khách hàng Mẫu A",
+        "remark": "Khách hàng trả bằng USD (mẫu)",
+        "debit": "0.00",
+        "credit": "30492000.00",
+        "balance": "975753.00"
+      },
+      {
+        "date": "2026-11-20",
+        "referenceType": "Payment",
+        "referenceName": "PAY-1001",
+        "account": "131 - Phải thu của khách hàng",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "remark": "FT003",
+        "debit": "0.00",
+        "credit": "3455752.00",
+        "balance": "-2479999.00"
+      }
+    ]
+  }
+}

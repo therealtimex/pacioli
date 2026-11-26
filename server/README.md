@@ -15,6 +15,7 @@ yarn server           # = node server/start.js
 |---|---|---|
 | `PACIOLI_PORT` | `7430` | TCP port. `0` picks a free port. Always bound to `127.0.0.1` (not configurable). |
 | `PACIOLI_DB` | `./.pacioli/pacioli.books.db` | Company database file (resolved against the current directory). Missing → a new company is created there. Present → opened and pending patches/migrations run. `:memory:` works for throwaway runs. |
+| `PACIOLI_UI_DIR` | `ui/dist` | The built approval UI served at `/` (`yarn ui:build`). Missing → `/` answers 503 with a note. |
 
 Used only when `PACIOLI_DB` does not exist yet (new company):
 
@@ -49,6 +50,7 @@ the DB gets a copy before patches run.
 ## HTTP
 
 - `GET /health` → `{ ok, dbPath, companyName, countryCode, currency, appVersion, dbVersion, created }`
+- `GET /` and `GET /assets/<file>` → the approval UI (static files from `PACIOLI_UI_DIR`; see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` → a JSON index, `GET /api/health` → the Local App health check (`local-app/README.md`).
 - Errors: `{ "error": { "code", "message" } }` with status from `HttpError` or the fyo error's `statusCode` (e.g. `ValidationError` → 417, `NotFoundError` → 404).
 
 ## Adding routes (stable module boundaries)

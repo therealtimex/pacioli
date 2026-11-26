@@ -1,0 +1,38 @@
+{
+  "success": true,
+  "ledger": {
+    "account": "1122-01 - Ngân hàng Mẫu (USD)",
+    "isGroup": false,
+    "accounts": ["1122-01 - Ngân hàng Mẫu (USD)"],
+    "rootType": "Asset",
+    "currency": "VND",
+    "foreignCurrency": "USD",
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "openingBalance": "0.00",
+    "totals": {
+      "debit": "30492000.00",
+      "credit": "0.00"
+    },
+    "closingBalance": "30492000.00",
+    "foreignOpeningBalance": "0.00",
+    "foreignClosingBalance": "1200.00",
+    "count": 1,
+    "lines": [
+      {
+        "date": "2026-10-20",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1004",
+        "account": "1122-01 - Ngân hàng Mẫu (USD)",
+        "party": null,
+        "remark": "Khách hàng trả bằng USD (mẫu)",
+        "debit": "30492000.00",
+        "credit": "0.00",
+        "balance": "30492000.00",
+        "foreignDebit": "1200.00",
+        "foreignCredit": "0.00",
+        "foreignBalance": "1200.00"
+      }
+    ]
+  }
+}

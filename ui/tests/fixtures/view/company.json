@@ -1,0 +1,779 @@
+{
+  "success": true,
+  "company": {
+    "companyName": "Công ty TNHH Mẫu Thử",
+    "country": "Vietnam",
+    "currency": "VND",
+    "currencyFractionUnits": 1,
+    "currencyDecimals": 0,
+    "fiscalYearStart": "2026-01-01",
+    "fiscalYearEnd": "2026-12-31",
+    "settings": {
+      "enablePartialPayment": false,
+      "enableInventory": false,
+      "enableDiscounting": false,
+      "enablePriceList": false,
+      "enablePricingRule": false,
+      "writeOffAccount": "811 - Chi phí khác"
+    },
+    "accounts": [
+      {
+        "name": "1111 - Tiền Việt Nam",
+        "rootType": "Asset",
+        "accountType": "Cash",
+        "parentAccount": "111 - Tiền mặt"
+      },
+      {
+        "name": "1112 - Ngoại tệ",
+        "rootType": "Asset",
+        "accountType": "Cash",
+        "parentAccount": "111 - Tiền mặt"
+      },
+      {
+        "name": "1113 - Vàng tiền tệ",
+        "rootType": "Asset",
+        "accountType": "Cash",
+        "parentAccount": "111 - Tiền mặt"
+      },
+      {
+        "name": "1121-01 - Ngân hàng Mẫu (VND)",
+        "rootType": "Asset",
+        "accountType": "Bank",
+        "parentAccount": "1121 - Tiền Việt Nam"
+      },
+      {
+        "name": "1122-01 - Ngân hàng Mẫu (USD)",
+        "rootType": "Asset",
+        "accountType": "Bank",
+        "parentAccount": "1122 - Ngoại tệ"
+      },
+      {
+        "name": "1123 - Vàng tiền tệ",
+        "rootType": "Asset",
+        "accountType": "Bank",
+        "parentAccount": "112 - Tiền gửi Ngân hàng"
+      },
+      {
+        "name": "121 - Chứng khoán kinh doanh",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "1281 - Tiền gửi có kỳ hạn",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "128 - Đầu tư nắm giữ đến ngày đáo hạn"
+      },
+      {
+        "name": "1288 - Các khoản đầu tư khác nắm giữ đến ngày đáo hạn",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "128 - Đầu tư nắm giữ đến ngày đáo hạn"
+      },
+      {
+        "name": "131 - Phải thu của khách hàng",
+        "rootType": "Asset",
+        "accountType": "Receivable",
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+        "rootType": "Asset",
+        "accountType": "Tax",
+        "parentAccount": "133 - Thuế GTGT được khấu trừ"
+      },
+      {
+        "name": "1332 - Thuế GTGT được khấu trừ của TSCĐ",
+        "rootType": "Asset",
+        "accountType": "Tax",
+        "parentAccount": "133 - Thuế GTGT được khấu trừ"
+      },
+      {
+        "name": "1361 - Vốn kinh doanh ở đơn vị trực thuộc",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "136 - Phải thu nội bộ"
+      },
+      {
+        "name": "1368 - Phải thu nội bộ khác",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "136 - Phải thu nội bộ"
+      },
+      {
+        "name": "1381 - Tài sản thiếu chờ xử lý",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "138 - Phải thu khác"
+      },
+      {
+        "name": "1386 - Cầm cố, thế chấp, ký quỹ, ký cược",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "138 - Phải thu khác"
+      },
+      {
+        "name": "1388 - Phải thu khác",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "138 - Phải thu khác"
+      },
+      {
+        "name": "141 - Tạm ứng",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "151 - Hàng mua đang đi đường",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "152 - Nguyên liệu, vật liệu",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "153 - Công cụ, dụng cụ",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "154 - Chi phí sản xuất, kinh doanh dở dang",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "155 - Thành phẩm",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "1561 - Giá mua hàng hóa",
+        "rootType": "Asset",
+        "accountType": "Stock",
+        "parentAccount": "156 - Hàng hóa"
+      },
+      {
+        "name": "1562 - Chi phí thu mua hàng hóa",
+        "rootType": "Asset",
+        "accountType": "Stock",
+        "parentAccount": "156 - Hàng hóa"
+      },
+      {
+        "name": "1567 - Hàng hóa bất động sản",
+        "rootType": "Asset",
+        "accountType": "Stock",
+        "parentAccount": "156 - Hàng hóa"
+      },
+      {
+        "name": "157 - Hàng gửi đi bán",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "2111 - TSCĐ hữu hình",
+        "rootType": "Asset",
+        "accountType": "Fixed Asset",
+        "parentAccount": "211 - Tài sản cố định"
+      },
+      {
+        "name": "2112 - TSCĐ thuê tài chính",
+        "rootType": "Asset",
+        "accountType": "Fixed Asset",
+        "parentAccount": "211 - Tài sản cố định"
+      },
+      {
+        "name": "2113 - TSCĐ vô hình",
+        "rootType": "Asset",
+        "accountType": "Fixed Asset",
+        "parentAccount": "211 - Tài sản cố định"
+      },
+      {
+        "name": "2141 - Hao mòn TSCĐ hữu hình",
+        "rootType": "Asset",
+        "accountType": "Accumulated Depreciation",
+        "parentAccount": "214 - Hao mòn tài sản cố định"
+      },
+      {
+        "name": "2142 - Hao mòn TSCĐ thuê tài chính",
+        "rootType": "Asset",
+        "accountType": "Accumulated Depreciation",
+        "parentAccount": "214 - Hao mòn tài sản cố định"
+      },
+      {
+        "name": "2143 - Hao mòn TSCĐ vô hình",
+        "rootType": "Asset",
+        "accountType": "Accumulated Depreciation",
+        "parentAccount": "214 - Hao mòn tài sản cố định"
+      },
+      {
+        "name": "2147 - Hao mòn bất động sản đầu tư",
+        "rootType": "Asset",
+        "accountType": "Accumulated Depreciation",
+        "parentAccount": "214 - Hao mòn tài sản cố định"
+      },
+      {
+        "name": "217 - Bất động sản đầu tư",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "2281 - Đầu tư vào công ty liên doanh, liên kết",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "228 - Đầu tư góp vốn vào đơn vị khác"
+      },
+      {
+        "name": "2288 - Đầu tư khác",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "228 - Đầu tư góp vốn vào đơn vị khác"
+      },
+      {
+        "name": "2291 - Dự phòng giảm giá chứng khoán kinh doanh",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "229 - Dự phòng tổn thất tài sản"
+      },
+      {
+        "name": "2292 - Dự phòng tổn thất đầu tư vào đơn vị khác",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "229 - Dự phòng tổn thất tài sản"
+      },
+      {
+        "name": "2293 - Dự phòng phải thu khó đòi",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "229 - Dự phòng tổn thất tài sản"
+      },
+      {
+        "name": "2294 - Dự phòng giảm giá hàng tồn kho",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "229 - Dự phòng tổn thất tài sản"
+      },
+      {
+        "name": "2411 - Mua sắm TSCĐ",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "241 - Xây dựng cơ bản dở dang"
+      },
+      {
+        "name": "2412 - Xây dựng cơ bản",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "241 - Xây dựng cơ bản dở dang"
+      },
+      {
+        "name": "2413 - Sửa chữa lớn TSCĐ",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "241 - Xây dựng cơ bản dở dang"
+      },
+      {
+        "name": "242 - Chi phí trả trước",
+        "rootType": "Asset",
+        "accountType": null,
+        "parentAccount": "Tài sản"
+      },
+      {
+        "name": "331 - Phải trả cho người bán",
+        "rootType": "Liability",
+        "accountType": "Payable",
+        "parentAccount": "Nợ phải trả"
+      },
+      {
+        "name": "33311 - Thuế GTGT đầu ra",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "3331 - Thuế giá trị gia tăng phải nộp"
+      },
+      {
+        "name": "33312 - Thuế GTGT hàng nhập khẩu",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "3331 - Thuế giá trị gia tăng phải nộp"
+      },
+      {
+        "name": "3332 - Thuế tiêu thụ đặc biệt",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "3333 - Thuế xuất, nhập khẩu",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "3334 - Thuế thu nhập doanh nghiệp",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "3335 - Thuế thu nhập cá nhân",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "3336 - Thuế tài nguyên",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "3337 - Thuế nhà đất, tiền thuê đất",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "33381 - Thuế bảo vệ môi trường",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "3338 - Thuế bảo vệ môi trường và các loại thuế khác"
+      },
+      {
+        "name": "33382 - Các loại thuế khác",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "3338 - Thuế bảo vệ môi trường và các loại thuế khác"
+      },
+      {
+        "name": "3339 - Phí, lệ phí và các khoản phải nộp khác",
+        "rootType": "Liability",
+        "accountType": "Tax",
+        "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước"
+      },
+      {
+        "name": "3341 - Phải trả công nhân viên",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "334 - Phải trả người lao động"
+      },
+      {
+        "name": "3348 - Phải trả người lao động khác",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "334 - Phải trả người lao động"
+      },
+      {
+        "name": "335 - Chi phí phải trả",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "Nợ phải trả"
+      },
+      {
+        "name": "3361 - Phải trả nội bộ về vốn kinh doanh",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "336 - Phải trả nội bộ"
+      },
+      {
+        "name": "3368 - Phải trả nội bộ khác",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "336 - Phải trả nội bộ"
+      },
+      {
+        "name": "3381 - Tài sản thừa chờ giải quyết",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3382 - Kinh phí công đoàn",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3383 - Bảo hiểm xã hội",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3384 - Bảo hiểm y tế",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3385 - Bảo hiểm thất nghiệp",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3386 - Nhận ký quỹ, ký cược",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3387 - Doanh thu chưa thực hiện",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3388 - Phải trả, phải nộp khác",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "338 - Phải trả, phải nộp khác"
+      },
+      {
+        "name": "3411 - Các khoản đi vay",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "341 - Vay và nợ thuê tài chính"
+      },
+      {
+        "name": "3412 - Nợ thuê tài chính",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "341 - Vay và nợ thuê tài chính"
+      },
+      {
+        "name": "3521 - Dự phòng bảo hành sản phẩm hàng hóa",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "352 - Dự phòng phải trả"
+      },
+      {
+        "name": "3522 - Dự phòng bảo hành công trình xây dựng",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "352 - Dự phòng phải trả"
+      },
+      {
+        "name": "3524 - Dự phòng phải trả khác",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "352 - Dự phòng phải trả"
+      },
+      {
+        "name": "3531 - Quỹ khen thưởng",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "353 - Quỹ khen thưởng phúc lợi"
+      },
+      {
+        "name": "3532 - Quỹ phúc lợi",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "353 - Quỹ khen thưởng phúc lợi"
+      },
+      {
+        "name": "3533 - Quỹ phúc lợi đã hình thành TSCĐ",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "353 - Quỹ khen thưởng phúc lợi"
+      },
+      {
+        "name": "3534 - Quỹ thưởng ban quản lý điều hành công ty",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "353 - Quỹ khen thưởng phúc lợi"
+      },
+      {
+        "name": "3561 - Quỹ phát triển khoa học và công nghệ",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "356 - Quỹ phát triển khoa học và công nghệ"
+      },
+      {
+        "name": "3562 - Quỹ phát triển khoa học và công nghệ đã hình thành TSCĐ",
+        "rootType": "Liability",
+        "accountType": null,
+        "parentAccount": "356 - Quỹ phát triển khoa học và công nghệ"
+      },
+      {
+        "name": "4111 - Vốn góp của chủ sở hữu",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "411 - Vốn đầu tư của chủ sở hữu"
+      },
+      {
+        "name": "4112 - Thặng dư vốn cổ phần",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "411 - Vốn đầu tư của chủ sở hữu"
+      },
+      {
+        "name": "4118 - Vốn khác",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "411 - Vốn đầu tư của chủ sở hữu"
+      },
+      {
+        "name": "4131 - Chênh lệch tỷ giá do đánh giá lại các khoản mục tiền tệ có gốc ngoại tệ",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "413 - Chênh lệch tỷ giá hối đoái"
+      },
+      {
+        "name": "4132 - Chênh lệch tỷ giá hối đoái trong giai đoạn trước hoạt động",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "413 - Chênh lệch tỷ giá hối đoái"
+      },
+      {
+        "name": "418 - Các quỹ thuộc vốn chủ sở hữu",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "Vốn chủ sở hữu"
+      },
+      {
+        "name": "419 - Cổ phiếu quỹ",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "Vốn chủ sở hữu"
+      },
+      {
+        "name": "4211 - Lợi nhuận sau thuế chưa phân phối năm trước",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "421 - Lợi nhuận sau thuế chưa phân phối"
+      },
+      {
+        "name": "4212 - Lợi nhuận sau thuế chưa phân phối năm nay",
+        "rootType": "Equity",
+        "accountType": "Equity",
+        "parentAccount": "421 - Lợi nhuận sau thuế chưa phân phối"
+      },
+      {
+        "name": "5111 - Doanh thu bán hàng hóa",
+        "rootType": "Income",
+        "accountType": "Income Account",
+        "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ"
+      },
+      {
+        "name": "5112 - Doanh thu bán các thành phẩm",
+        "rootType": "Income",
+        "accountType": "Income Account",
+        "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ"
+      },
+      {
+        "name": "5113 - Doanh thu cung cấp dịch vụ",
+        "rootType": "Income",
+        "accountType": "Income Account",
+        "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ"
+      },
+      {
+        "name": "5118 - Doanh thu khác",
+        "rootType": "Income",
+        "accountType": "Income Account",
+        "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ"
+      },
+      {
+        "name": "515 - Doanh thu hoạt động tài chính",
+        "rootType": "Income",
+        "accountType": "Income Account",
+        "parentAccount": "Doanh thu và thu nhập"
+      },
+      {
+        "name": "611 - Mua hàng",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "Chi phí"
+      },
+      {
+        "name": "631 - Giá thành sản xuất",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "Chi phí"
+      },
+      {
+        "name": "632 - Giá vốn hàng bán",
+        "rootType": "Expense",
+        "accountType": "Cost of Goods Sold",
+        "parentAccount": "Chi phí"
+      },
+      {
+        "name": "635 - Chi phí tài chính",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "Chi phí"
+      },
+      {
+        "name": "6421 - Chi phí bán hàng",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "642 - Chi phí quản lý kinh doanh"
+      },
+      {
+        "name": "6422 - Chi phí quản lý doanh nghiệp",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "642 - Chi phí quản lý kinh doanh"
+      },
+      {
+        "name": "711 - Thu nhập khác",
+        "rootType": "Income",
+        "accountType": "Income Account",
+        "parentAccount": "Doanh thu và thu nhập"
+      },
+      {
+        "name": "811 - Chi phí khác",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "Chi phí"
+      },
+      {
+        "name": "821 - Chi phí thuế thu nhập doanh nghiệp",
+        "rootType": "Expense",
+        "accountType": "Expense Account",
+        "parentAccount": "Chi phí"
+      },
+      {
+        "name": "911 - Xác định kết quả kinh doanh",
+        "rootType": "Equity",
+        "accountType": null,
+        "parentAccount": "Vốn chủ sở hữu"
+      }
+    ],
+    "taxTemplates": [
+      {
+        "name": "VAT-0-IN",
+        "details": [
+          {
+            "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "rate": 0
+          }
+        ]
+      },
+      {
+        "name": "VAT-0-OUT",
+        "details": [
+          {
+            "account": "33311 - Thuế GTGT đầu ra",
+            "rate": 0
+          }
+        ]
+      },
+      {
+        "name": "VAT-10-IN",
+        "details": [
+          {
+            "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "rate": 10
+          }
+        ]
+      },
+      {
+        "name": "VAT-10-OUT",
+        "details": [
+          {
+            "account": "33311 - Thuế GTGT đầu ra",
+            "rate": 10
+          }
+        ]
+      },
+      {
+        "name": "VAT-5-IN",
+        "details": [
+          {
+            "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "rate": 5
+          }
+        ]
+      },
+      {
+        "name": "VAT-5-OUT",
+        "details": [
+          {
+            "account": "33311 - Thuế GTGT đầu ra",
+            "rate": 5
+          }
+        ]
+      },
+      {
+        "name": "VAT-8-IN",
+        "details": [
+          {
+            "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "rate": 8
+          }
+        ]
+      },
+      {
+        "name": "VAT-8-OUT",
+        "details": [
+          {
+            "account": "33311 - Thuế GTGT đầu ra",
+            "rate": 8
+          }
+        ]
+      },
+      {
+        "name": "VAT-KCT-IN",
+        "details": [
+          {
+            "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "rate": 0
+          }
+        ]
+      },
+      {
+        "name": "VAT-KCT-OUT",
+        "details": [
+          {
+            "account": "33311 - Thuế GTGT đầu ra",
+            "rate": 0
+          }
+        ]
+      },
+      {
+        "name": "VAT-KKKNT-IN",
+        "details": [
+          {
+            "account": "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ",
+            "rate": 0
+          }
+        ]
+      },
+      {
+        "name": "VAT-KKKNT-OUT",
+        "details": [
+          {
+            "account": "33311 - Thuế GTGT đầu ra",
+            "rate": 0
+          }
+        ]
+      }
+    ],
+    "paymentMethods": [
+      {
+        "name": "Cash",
+        "type": "Cash",
+        "account": null
+      },
+      {
+        "name": "Bank",
+        "type": "Bank",
+        "account": null
+      },
+      {
+        "name": "Transfer",
+        "type": "Bank",
+        "account": null
+      }
+    ]
+  }
+}

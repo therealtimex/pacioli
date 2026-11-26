@@ -5,8 +5,8 @@ Pacioli lets an agent keep the books, but **nothing reaches the ledger without a
 ## Flow
 
 ```
-agent                         server                            approver (Human CLI / Delegate)
------                         ------                            --------------------------------
+agent                         server                            approver (Human UI or CLI / Delegate)
+-----                         ------                            -------------------------------------
 create_draft_* ─────────────► draft saved, posts nothing
 request_approval ───────────► AgentApproval APR-n: pending,
                               contentHash = sha256(posting content of the
@@ -113,7 +113,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - A draft edited after approval is refused on its own; the rest of the batch is unaffected.
 - **The summary balances, or says so.** It sums every line each document posts, the core's generated exchange-difference lines (515 / 635) included, and gives `balanced` (total debit = total credit) and `unbalanced`: each journal entry whose content does not balance, with its debit, credit and the cause when known. `yarn approvals show` prints a warning for both. A journal entry that would not post balanced is refused at request (`request_batch_approval`, `request_approval`), so a new batch never holds one. A batch or approval stored before that check is shown with the warning (`imbalance` on a single approval); it cannot be posted, so reject it and request again.
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
-- **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
+- **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
 
 ## Credentials
 
@@ -155,7 +155,8 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
    - `keyId` on each decision records which key signed it.
 4. **Code that builds its own `Fyo` and registers its own gate**, or turns `requirePostingApproval` off in the file. Since Spike 03 the check is in the core: the server's in-process `doc.submit()` meets the gate, and the desktop app, which registers none, cannot post at all while approval is required. A gate is registered once per `Fyo` and cannot be swapped afterwards, but a separate script with file access can open the company with a gate of its own. That is the same-OS-user case of item 1.
 5. **Network exposure.** The server binds `127.0.0.1`. Anyone who exposes it through a proxy should require TLS. The tokens are bearer secrets.
-6. **What the approver reads.** The snapshot is verified against the hash, and the hash is of the content as it would post. The approver still has to read it. `yarn approvals show` prints the lines, taxes and totals before you decide.
+6. **What the approver reads.** The snapshot is verified against the hash, and the hash is of the content as it would post. The approver still has to read it. `yarn approvals show` and the approval UI show the lines, taxes and totals before you decide.
+7. **A browser the agent drives.** The approval UI keeps the token in the tab's `sessionStorage`. An agent that controls that browser (for example through a browser automation session) can read it. Sign in only in a browser window the agent does not drive. This is the same-OS-user case of item 1.
 
 ## Human CLI
 
@@ -169,4 +170,44 @@ yarn approvals show APB-0002 [--items]      # a batch: summary per account, date
 yarn approvals approve APB-0002 --reason "2025 opening balances, checked against the trial balance"
 ```
 
-The approver id defaults to `PACIOLI_APPROVER_ID`, then the OS user name, and `--kind` defaults to `human`. Use `--kind delegate --approver <delegate-id>` when a Delegate decides. Wiring approvals to RealTimeX approval cards was dropped from Spike 03 by the Human (no supported host path yet; see `team/agent-dev/notes-spike-03.md`). The approver surface is the approver token and this CLI.
+The approver id defaults to `PACIOLI_APPROVER_ID`, then the OS user name, and `--kind` defaults to `human`. Use `--kind delegate --approver <delegate-id>` when a Delegate decides. Wiring approvals to RealTimeX approval cards was dropped from Spike 03 by the Human (no supported host path yet; see `team/agent-dev/notes-spike-03.md`). The approver surface is the approver token, used by this CLI or by the approval UI below.
+
+## Approval UI (Spike 06)
+
+The server serves a web page at `/`: the same approver surface, for a person. It is also the Local App's home page (`local-app/README.md`). Build it with `yarn ui:build` (the Local App build does this itself).
+
+- **Sign in.** The page asks for the approver token (the contents of `<data dir>/approver.token`, by default `~/.pacioli/approver.token`) and the approver's name. It checks the token with a harmless read (`GET /api/approvals?status=pending&limit=1`). A wrong token is refused with the server's message, and the agent token is refused as the agent's. Sign out clears it.
+- **List.** Pending batches and single approvals first, then decided ones, with id, kind, document count, date range, who asked, when, the agent's reason and the status. Filter by status. Unbalanced totals or documents and integrity problems are flagged in the list already.
+- **Batch detail** (`GET /api/approvals/APB-n?snapshots=1`). The stored summary: documents by type, date range, and debit and credit per account with totals. Totals that do not balance are shown as an error with the difference. Also the batch hash and its integrity, documents that changed since the request, documents that do not balance, and documents summarised in part. Then the documents in posting order, each opening its stored snapshot: ledger lines with account, party, debit and credit, plus the currency, foreign amount and rate on foreign-currency lines. Invoice items and taxes and payment references are shown too.
+- **Single approval detail** (`GET /api/approvals/APR-n`). The same for one document, including whether the document changed since the request and a CANCEL banner for cancel approvals.
+- **Decide.** Approve or Reject, with a required reason. Afterwards the UI shows the recorded decision: who, when, the reason, and whether the signature is valid. A decided request shows its decision and cannot be decided again from the UI.
+  - **Deciding as.** "Human" is the default; it sends `approverKind: "human"` with the name given at sign-in as `approverId`. "Delegate" sends `approverKind: "delegate"` with a delegate id (for example `pacioli-lead`) as `approverId`. It also needs "on whose authority", which is stored at the start of the reason: `On the authority of <authority>: <reason>`, always in English.
+  - **The confirm step** repeats the id, the document count and the totals, and who decides ("As Delegate: pacioli-lead").
+  - **Labels.** The list and the detail label every decision with its kind and id: "Human: …" or "Delegate: …".
+  - **Who may decide.** A Delegate decides with the same approver token, so the token holder chooses the kind, as with `yarn approvals --kind delegate`. The kind records who decided; it grants nothing. The agent token is refused whatever kind it claims.
+- **Approve is withheld** when the batch fails its integrity check or is invalid, when a document changed since the request, or when a document does not balance. Reject stays available. The server enforces its own rules regardless. This only makes the UI stricter.
+- **Money.** Amounts are exact decimal strings, never floats. They are grouped by thousands, shown with the currency's decimals (VND 0, USD 2), and right-aligned. Non-zero digits beyond those decimals are shown, never rounded away. Account and party names are shown as stored. Labels go through one translation table (`ui/src/lib/i18n.ts`), in English and Vietnamese.
+
+What the UI does not change:
+- The UI is static files (`ui/dist`, served at `/` and `/assets/*`). No route it adds reads or writes data, and none decides.
+- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response.
+- The token is kept in memory and in `sessionStorage` (this tab, until sign-out or the tab closes). It is never in `localStorage` or a cookie.
+- What the page shows is the stored summary and snapshots, never a recomputation from live drafts. The one check the page runs itself, a journal entry whose stored lines do not add up, is computed from the stored snapshot. It only adds a warning.
+
+`ui/scripts/browser-check.mjs` drives the UI against a running server on a synthetic company and saves screenshots.
+
+### Read-only views (Spike 06 WP5)
+
+Signed in, the UI also shows the books, read-only, from the `/api/view/…` routes ([VIEW.md](VIEW.md)). Those routes take the same approver token and refuse the agent token. Nothing on these pages posts, edits or decides.
+
+| Page | Route in the UI | API |
+|---|---|---|
+| Home: the company, what waits for approval, bank accounts (the ledger; the latest statement next to the books on its date; a difference, as the API states it after the reconciling items, is a warning), the agent's last actions | `#/` | `company`, `/api/approvals`, `bank`, `agent-actions` |
+| Trial balance: a period, plain or TT133, each account (a TT133 group too) linking to its ledger | `#/tb` | `trial-balance` |
+| Account ledger: opening, posted lines with the running balance, closing, and the foreign amounts and balance on a foreign account. A group shows the leaf account on each line. Each line opens its document. | `#/ledger?account=` | `ledger` |
+| Document (sales and purchase invoices, payments, journal entries): status (an invoice's payment status too), content (the same renderer as an approval; a journal entry's lines, an invoice's items and taxes, a payment's cash and party accounts), the ledger entries it posted (reversed rows struck through), and the approvals and batches it went through | `#/doc/<schema>/<name>` | `document` |
+| Bank: per account, statement lines filtered by matched or not matched, each match linking to its document (a match to a draft says so) | `#/bank` | `bank`, `bank/lines` |
+| VAT lists: sales or purchases for a period, totals by rate | `#/vat` | `vat-invoices` |
+| Agent activity: newest first, paged, each action linking to what it touched | `#/activity` | `agent-actions` |
+
+Balances, totals and differences are shown as the API returns them. The only arithmetic in the browser is a consistency check of a ledger against itself: the opening, plus every line, must give each running balance and the closing, in the company currency and on a foreign account in its own. If it doesn't, the page shows a warning. The approvals list moved from `#/` to `#/approvals`.
