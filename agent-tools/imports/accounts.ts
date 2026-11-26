@@ -133,7 +133,14 @@ export async function resolveAccountRef(
   fyo: Fyo,
   value: string,
   index?: AccountIndex
-): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; name: string }
+  | {
+      ok: false;
+      reason: 'invalid' | 'missing' | 'ambiguous' | 'group';
+      message: string;
+    }
+> {
   const v = value.trim();
   const [row] = (await fyo.db.getAllRaw('Account', {
     fields: ['name', 'isGroup'],
@@ -143,6 +150,7 @@ export async function resolveAccountRef(
     return row.isGroup
       ? {
           ok: false,
+          reason: 'group',
           message: `account "${v}" is a group; post to one of its sub-accounts`,
         }
       : { ok: true, name: row.name };
@@ -152,6 +160,7 @@ export async function resolveAccountRef(
   if (res.ok) return { ok: true, name: res.account.name };
   return {
     ok: false,
+    reason: res.reason,
     message:
       res.reason === 'invalid'
         ? `account "${v}" does not exist (give its name or its code)`
