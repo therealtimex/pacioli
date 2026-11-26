@@ -110,19 +110,56 @@ An account can have a currency, for example a USD bank account `1122-01` (`creat
 - **A revaluation draft is checked again at submit.** The draft records what it was built from (`revaluationBasis`: date, rates, accounts). At submit it is rebuilt from that. If the books have moved since it was drafted (another revaluation, a receipt or payment on the account), or its date or lines were edited, it is refused with `REVALUATION_STALE` and stays an editable draft. Nothing is adjusted silently; draft the revaluation again. The check runs before the approval gate, so the approval is not used up. The basis is in the approval hash. Ordinary entries have none, so their hashes are unchanged. Once an entry is written, its basis cannot change: changing or clearing it on a draft, or adding one to an ordinary entry, is refused with `REVALUATION_BASIS_LOCKED`. Re-drafting makes a new entry.
 - **No backdating.** A foreign line dated before the account's latest live ledger row is refused with `FOREIGN_LINE_BACKDATED`, because it would change the book rate that later entries already used. Lines on the same day are allowed. Exchange-difference and `fxAdjustment` lines are not checked.
 
+### Bank statements in the account's currency
+
+A statement for a foreign-currency bank account is imported in that account's currency (`models/bank/bankStatement.ts`). VND statements work as before.
+
+- **Lines.** The amounts are read as printed (USD `500.00`, `-12.50`). Each line keeps `currency` and `foreignAmount`, rounded half away from zero to the currency's minor unit. Its VND `amount` is 0 until the line is booked.
+- **Statement.** It keeps `foreignOpeningBalance` and `foreignClosingBalance`. A `currency` given with the import must be the account's (`BANK_CURRENCY_MISMATCH`). Re-importing the same lines creates nothing.
+- **Matching.** A line matches a posted journal entry that moved the same foreign amount, with the same sign, on that account, in the same date window as VND. A revaluation moves no foreign amount, so it is never a match.
+- **Drafts.** `createDraftFromBankLine` drafts a journal entry: the bank line in the foreign currency at the `exchangeRate` the caller gives (VND per unit, as on the bank advice), and the other line at the foreign amount × rate in VND, with an optional `party` for 131 or 331.
+  - Pacioli picks no rate: without one the draft is refused (`BANK_EXCHANGE_RATE_REQUIRED`).
+  - A payment is refused (`BANK_FOREIGN_LINE_NEEDS_JOURNAL`), and so is a foreign account on the other side (`BANK_COUNTER_ACCOUNT_FOREIGN`).
+  - The bank line posts at the book rate when it takes from the balance, with the difference to 515 or 635, as for any journal entry.
+- **Reconciliation.** It is in the account's currency: `ledgerBalance`, `statementBalance`, `difference` and the reconciling items. It also gives `baseLedgerBalance`, the ledger in VND. `difference` is 0 when the foreign ledger balance agrees with the statement's closing balance.
+
 ## Parties on journal entries
 
 A journal line on a receivable (131) or payable (331) account may name a `party`. The ledger row carries that party, the approval hash covers it, and the party's outstanding amount includes it: a receivable line counts as sales, a payable line as purchases. The same account with two parties gives two ledger rows.
 
-A payment can't reference a journal entry, so a balance from a journal entry (an opening balance, say) is settled by an ordinary payment with no reference. The party's outstanding amount therefore also counts the part of its payments that is not allocated to an invoice (amount + write-off − allocated). The side comes from the posting, not from the payment type: a payment always debits its `paymentAccount` and credits its `account`, and whichever of the two is 131 or 331 is the party's. Upstream's `paymentType` follows the party's role, so a payment to a Both party's 331 can be stored as a Receive. Then the outstanding amount equals the party's ledger balance on 131 and 331. Upstream left unallocated payments (advances) out of the outstanding amount.
+A payment can't reference a journal entry, so a balance from a journal entry (an opening balance, say) is settled by an ordinary payment with no reference. The party's outstanding amount therefore also counts the part of its payments that is not allocated to an invoice (amount − allocated; the write-off is part of the amount). The side comes from the posting, not from the payment type: a payment always debits its `paymentAccount` and credits its `account`, and whichever of the two is 131 or 331 is the party's. Upstream's `paymentType` follows the party's role, so a payment to a Both party's 331 can be stored as a Receive. Then the outstanding amount equals the party's ledger balance on 131 and 331. Upstream left unallocated payments (advances) out of the outstanding amount.
 
 - A party on any other account is refused with `JOURNAL_PARTY_NOT_ALLOWED`.
 - The party must exist (`PARTY_NOT_FOUND`). Its role must fit the account (`PARTY_ROLE_MISMATCH`): Customer or Both on a receivable, Supplier or Both on a payable.
 - Journal entries without a party are unchanged.
 
-## Known issue: write-off on a receipt (upstream, not changed)
+## Write-off on a payment (fixed in Spike 05)
 
-A Payment's `writeoff` on a **Receive** is posted by upstream as a debit to the party account (`Payment.applyWriteOffPosting`), not a credit. After a receipt fully allocated to an invoice with a write-off, the invoice's outstanding is 0, but 131 still shows a debit for the party (core-verify s04r2 r2 reproduced it at the write-off amount). So outstanding and the ledger disagree. This is expected to fail until the posting is fixed. It was left as is in Spike 04 (lead's decision), because no agent tool takes `writeoff`. Don't use write-offs on a Vietnam company until it's fixed.
+A payment settles `amount` with the party, and `writeoff` is the part of it that does not go through the bank, so the money is `amount − writeoff` (`models/baseModels/Payment/writeOff.ts`).
+
+- **A receipt** posts: Dr bank (amount − write-off), Dr the write-off account (811), Cr 131 (amount).
+- **A payment out** mirrors it: Dr 331 (amount), Cr bank (amount − write-off), Cr the write-off account.
+- So after a fully allocated payment, the invoice's outstanding and the party's 131 or 331 balance are both 0.
+- The write-off must lie between 0 and the amount, and the invoices the payment settles cannot add up to more than the amount.
+
+Upstream had the two sides the wrong way round. A receipt debited 131 and credited the write-off account.
+
+**Repairing old files.** When the server opens a company file with payments posted the upstream way, it repairs them (`models/posting/writeOffRepair.ts`, `server/writeOffRepairOnOpen.ts`):
+
+- It first copies the file to `backups/<file>_before-writeoff-repair_<time>.books.db`.
+- It then turns the two wrong rows of each payment through `runLedgerMigration`, writing an `AuditRecord` for each row (before and after) and one for the run, each naming the backup. Cancelled payments get their reversal rows turned too.
+- It repairs only rows that are exactly the upstream posting. Any other shape is logged and left alone. So is a payment whose invoices add up to more than its amount: upstream allowed the write-off on top of the amount, and no change of rows makes such a payment agree with its invoices, so it needs a person.
+- It refuses to copy a company that has a non-empty `-wal` file, because a plain copy would miss it.
+- If the books would not balance afterwards, nothing is written and the file is not opened.
+- A second open changes nothing.
+
+## Cancelling a payment
+
+A posted payment can be cancelled even when it is larger than its invoice's current outstanding, for example a full payment, or the earlier of two payments. The limit `amount ≤ outstanding` applies only to a new payment. The cancel reverses exactly the rows that were posted, and the invoice's outstanding comes back.
+
+## Payments drafted from a bank line
+
+With no party account given, `createDraftFromBankLine` uses the party's own account: its default account, otherwise the first receivable account (a Customer, or a Both party receiving money) or payable account (a Supplier, or a Both party paying). It checks the party's role against that account (`PARTY_ROLE_MISMATCH`). This also works when money moves against the party's role, such as a refund to a customer.
 
 ## Audit records
 
