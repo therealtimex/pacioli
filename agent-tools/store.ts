@@ -119,6 +119,28 @@ export function rowToRecord(row: Record<string, unknown>): CallRecord {
   };
 }
 
+/** An opaque page cursor: the last call's raw `created` and its name. */
+function encodeCursor(created: string, name: string): string {
+  return Buffer.from(JSON.stringify([created, name])).toString('base64url');
+}
+
+function decodeCursor(cursor: string): { created: string; name: string } {
+  try {
+    const [created, name] = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString('utf8')
+    ) as unknown[];
+    if (typeof created === 'string' && typeof name === 'string')
+      return { created, name };
+  } catch {
+    // fall through
+  }
+  throw new AgentToolError(
+    'VALIDATION_ERROR',
+    'before: not a cursor from a previous page (nextBefore)',
+    { field: 'before' }
+  );
+}
+
 export class AgentCallStore {
   constructor(private fyo: Fyo) {}
 
@@ -280,6 +302,79 @@ export class AgentCallStore {
     });
 
     return rows.map((r) => rowToRecord(r as Record<string, unknown>));
+  }
+
+  /**
+   * One page of calls, newest first (by `created`, then name, both
+   * descending), and the cursor for the next page (null on the last). The
+   * cursor names the last call returned, so calls created in the same
+   * millisecond are neither skipped nor repeated.
+   */
+  async page(filters: {
+    agentId?: string;
+    tool?: string;
+    referenceName?: string;
+    idempotencyKey?: string;
+    status?: string;
+    limit: number;
+    before?: string;
+  }): Promise<{ records: CallRecord[]; nextBefore: string | null }> {
+    const where: Record<string, unknown> = {};
+    if (filters.agentId) where.agentId = filters.agentId;
+    if (filters.tool) where.tool = filters.tool;
+    if (filters.referenceName) where.referenceName = filters.referenceName;
+    if (filters.idempotencyKey) where.name = filters.idempotencyKey;
+    if (filters.status) where.status = filters.status;
+    const after = filters.before ? decodeCursor(filters.before) : null;
+
+    const get = (extra: Record<string, unknown>, limit?: number) =>
+      this.fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+        fields: ['*'],
+        filters: { ...where, ...extra } as never,
+        orderBy: 'created',
+        order: 'desc',
+        ...(limit ? { limit } : {}),
+      }) as Promise<Record<string, unknown>[]>;
+
+    // The rest of the cursor's own millisecond, then older calls; and the
+    // whole millisecond the page ends in, so a tie is never cut in two.
+    const older = await get(
+      after ? { created: ['<', after.created] } : {},
+      filters.limit
+    );
+    const rows = [
+      ...(after
+        ? await get({ created: after.created, name: ['<', after.name] })
+        : []),
+      ...older,
+    ];
+    const last = older[older.length - 1];
+    if (last && older.length === filters.limit) {
+      const tie = await get({
+        created: last.created,
+      });
+      rows.push(...tie);
+    }
+
+    const seen = new Set<string>();
+    const sorted = rows
+      .filter((r) => !seen.has(r.name as string) && seen.add(r.name as string))
+      .sort((a, b) =>
+        a.created === b.created
+          ? String(b.name).localeCompare(String(a.name))
+          : String(b.created).localeCompare(String(a.created))
+      );
+    const records = sorted.slice(0, filters.limit);
+    const more =
+      sorted.length > filters.limit || older.length === filters.limit;
+    const end = records[records.length - 1];
+    return {
+      records: records.map(rowToRecord),
+      nextBefore:
+        more && end
+          ? encodeCursor(String(end.created), String(end.name))
+          : null,
+    };
   }
 
   private async update(key: string, values: Record<string, unknown>) {
