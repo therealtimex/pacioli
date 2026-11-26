@@ -7,6 +7,7 @@
  *   yarn rta:check [--dir <rta dir>] [--db <company file>] [--only 15,16,17,18,23]
  *                  [--sales-account <code>] [--purchase-account <code>]
  *                  [--through 2026-MM] [--bank <currency>=<code> …]
+ *                  [--blank-rate KCT|KKKNT|0]
  *
  * 15 Opening. A company with the Vietnam pack gets its chart and its
  *    1/1/2026 opening balances from CĐSPS 2025's closing columns through
@@ -74,6 +75,15 @@
  *      purchase lists (`purchases/`) of the quarters checked. Refused rows
  *      are listed, not failures.
  *
+ * `--blank-rate` is the VAT category of list rows with no rate and no VAT,
+ * passed to every `vat-list` import as `blankRate`, as the books were
+ * imported. Without it such rows are refused (listed in 23).
+ *
+ * Copies of the company file go in a private temporary directory
+ * (`rta-check-XXXXXX`, mode 700) that is removed at exit. A run that was
+ * killed leaves its copy: each run first removes its own stale copies,
+ * those directories older than an hour that hold only SQLite files.
+ *
  * Exit code 1 if an invariant fails. A skipped invariant is printed with
  * what is missing.
  */
@@ -122,6 +132,9 @@ const ONLY = new Set(
 );
 /** The last month invariant 23 checks, `YYYY-MM` (default 2026-09). */
 const THROUGH = flag('through') ?? '2026-09';
+/** `--blank-rate KCT`: the category of list rows with no rate and no VAT. */
+const BLANK_RATE = flag('blank-rate');
+const blankRate = BLANK_RATE ? { blankRate: BLANK_RATE } : {};
 /** `--bank VND=1121-01` (repeatable): the account a currency's statements are for. */
 const BANK_FLAGS = new Map(
   args.flatMap((a, i) =>
@@ -322,6 +335,45 @@ async function openCopy(file: string): Promise<Fyo> {
   await initializeInstance(copy, false, country, fyo);
   return fyo;
 }
+const COPY_DIR = /^rta-check-[A-Za-z0-9]{6}$/;
+const COPY_FILE = /\.(db|db-journal|db-wal|db-shm)$/;
+const STALE_MS = 60 * 60 * 1000;
+
+/**
+ * Removes copies a killed run left behind: only this script's own
+ * directories (`rta-check-` + mkdtemp's six characters, owned by this user,
+ * mode 700, older than an hour, holding only SQLite files). Returns how
+ * many were removed.
+ */
+function sweepStaleCopies(): number {
+  const root = os.tmpdir();
+  const uid = process.getuid?.();
+  let removed = 0;
+  for (const name of fs.readdirSync(root)) {
+    if (!COPY_DIR.test(name)) continue;
+    const dir = path.join(root, name);
+    try {
+      const st = fs.lstatSync(dir);
+      if (!st.isDirectory() || st.isSymbolicLink()) continue;
+      if (uid !== undefined && st.uid !== uid) continue;
+      if ((st.mode & 0o777) !== 0o700) continue;
+      const entries = fs.readdirSync(dir);
+      if (!entries.every((e) => COPY_FILE.test(e))) continue;
+      // A long run still writing its copy is not stale: the newest time.
+      const newest = Math.max(
+        st.mtimeMs,
+        ...entries.map((e) => fs.statSync(path.join(dir, e)).mtimeMs)
+      );
+      if (Date.now() - newest < STALE_MS) continue;
+      fs.rmSync(dir, { recursive: true, force: true });
+      removed++;
+    } catch {
+      // Gone already, or not ours to read: leave it.
+    }
+  }
+  return removed;
+}
+
 async function removeCopies() {
   for (const { fyo, dir } of copies) {
     await fyo.close().catch(() => undefined);
@@ -917,6 +969,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
     layout: 'vat-list',
     content: csvOf(purchases!),
     account: purchaseAccount,
+    ...blankRate,
     ...q3,
   });
   await approveAndPost(fyo, [...s.drafts, ...p.drafts]);
@@ -1026,6 +1079,7 @@ async function invariant17(fyo2026: Fyo | undefined) {
         layout: 'vat-list',
         content: csvOf(purchases!),
         account: purchaseAccount,
+        ...blankRate,
         ...q3,
       });
       return { sales: s2.created, purchases: p2.created };
@@ -1377,12 +1431,14 @@ async function invariant23() {
       layout: 'vat-list',
       account: salesAccount,
       content: csvOf(f),
+      ...blankRate,
     });
   for (const f of lists('purchases'))
     await vatImport(path.basename(f), 'import_purchase_invoices', {
       layout: 'vat-list',
       account: purchaseAccount,
       content: csvOf(f),
+      ...blankRate,
     });
   problems.push(
     ...created.map((c) => `re-import created ${c}`),
@@ -1415,6 +1471,13 @@ async function invariant23() {
 
 (async () => {
   console.log(`rta:check — ${DIR}`);
+  if (BLANK_RATE && !['KCT', 'KKKNT', '0'].includes(BLANK_RATE)) {
+    console.log(`--blank-rate must be KCT, KKKNT or 0, not "${BLANK_RATE}"`);
+    process.exit(1);
+  }
+  const swept = sweepStaleCopies();
+  if (swept)
+    console.log(`removed ${swept} stale temporary copies of a company file`);
   console.log(
     'The output below contains RTA figures: keep it out of the repository, commits and notes.'
   );

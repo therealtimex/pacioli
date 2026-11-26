@@ -380,4 +380,98 @@ test('import_bank_statement: the account by TT133 code, checked in dryRun too', 
   }
 });
 
+// Spike 05 r3 (verifier note 3): accounts by TT133 code; unknown ones refused.
+test('list_unreconciled_bank_lines and create_draft_from_bank_line take TT133 codes; unknown accounts are refused', async (t) => {
+  const imported = await run({
+    account: '1121-02',
+    content:
+      'Date,Amount,Description\n2026-08-03,-33017,Phi ma (mau)\n2026-08-04,-44019,Phi ma 2 (mau)\n',
+    mapping: { date: 'Date', amount: 'Amount', description: 'Description' },
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const list = async (args: Record<string, unknown>): Promise<any> =>
+    (await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', args)).result;
+  const byName = await list({ account: accountName('1121-02') });
+  const byCode = await list({ account: '1121-02' });
+  t.ok(byCode.count >= 2, 'lines found by code');
+  t.deepEqual(
+    byCode.lines.map((l: { name: string }) => l.name),
+    byName.lines.map((l: { name: string }) => l.name),
+    'by code = by name'
+  );
+
+  const listRefused = async (args: Record<string, unknown>) => {
+    try {
+      await list(args);
+    } catch (e) {
+      if (e instanceof AgentToolError) return e;
+      throw e;
+    }
+    throw new Error('expected a refusal');
+  };
+  for (const [label, args, code, bankCode] of [
+    [
+      'an unknown code',
+      { account: '1121-99' },
+      'VALIDATION_ERROR',
+      'BANK_ACCOUNT_NOT_FOUND',
+    ],
+    [
+      'a group',
+      { account: '1121' },
+      'VALIDATION_ERROR',
+      'BANK_ACCOUNT_INVALID',
+    ],
+    [
+      'not a bank account',
+      { account: '64227' },
+      'VALIDATION_ERROR',
+      'BANK_ACCOUNT_INVALID',
+    ],
+    ['an unknown statement', { statement: 'BST-NOPE' }, 'NOT_FOUND', undefined],
+  ] as const) {
+    const e = await listRefused(args);
+    t.deepEqual(
+      [e.code, e.details?.bankCode],
+      [code, bankCode],
+      `list, ${label}: refused`
+    );
+  }
+
+  const lines = (await list({ statement: imported.statement })).lines;
+  const draft = async (line: string, account: string) =>
+    invokeAgentTool(fyo, 'create_draft_from_bank_line', {
+      idempotencyKey: k('draft'),
+      ...who,
+      line,
+      type: 'JournalEntry',
+      account,
+    });
+  for (const [label, account, bankCode] of [
+    ['an unknown code', '6499', 'BANK_ACCOUNT_NOT_FOUND'],
+    ['a group', '6422', 'BANK_ACCOUNT_INVALID'],
+  ] as const) {
+    try {
+      await draft(lines[0].name, account);
+      t.fail(`draft, ${label}: not refused`);
+    } catch (e) {
+      const err = e as AgentToolError;
+      t.deepEqual(
+        [err.code, err.details?.field, err.details?.bankCode],
+        ['VALIDATION_ERROR', 'account', bankCode],
+        `draft, ${label}: refused`
+      );
+    }
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const out: any = (await draft(lines[0].name, '642290')).result;
+  t.equal(out.created, true, 'drafted with the account given by code');
+  t.ok(
+    out.draft.accounts.some(
+      (a: { account: string }) => a.account === accountName('642290')
+    ),
+    'on that account'
+  );
+});
+
 closeTestFyo(fyo, __filename);

@@ -92,13 +92,14 @@ const PURCHASE_LIST = `,,,,,BẢNG KÊ HOÁ ĐƠN CHỨNG TỪ HÀNG HOÁ DỊCH
 ,,,,,,,,,,,Đơn vị tiền: Đồng Việt Nam (VND)
 STT,Ký hiệu hóa đơn,Số hóa đơn,Ngày,Mã số thuế người bán,Tên người bán,Mặt hàng,Giá trị HHDV mua vào chưa có thuế,Thuế suất,Thuế GTGT,Đơn vị tiền tệ
 1,1C26AQQ,77,2026-03-03,9900000302,Công ty Nhà cung cấp Mẫu Q,Dịch vụ mẫu,345679,0.08,27654,VND
+2,1C26AQR,79,2026-03-17,9900000303,Công ty Nhà cung cấp Mẫu R,Phần mềm mẫu,55013,,0,VND
 `;
 const EXPECTED = {
   _comment: 'Synthetic (rule 9).',
   q1_2026: {
     sales: 1234567,
     outputVat: 123457,
-    purchases: 345679,
+    purchases: 400692,
     inputVat: 27654,
     vatCarriedForward: 0,
   },
@@ -111,6 +112,14 @@ function write(rel: string, text: string) {
 }
 
 function check(dir: string, ...extra: string[]) {
+  return checkWith({}, dir, ...extra);
+}
+
+function checkWith(
+  env: Record<string, string>,
+  dir: string,
+  ...extra: string[]
+) {
   const run = spawnSync(
     path.join(ROOT, 'scripts', 'runner.sh'),
     [
@@ -134,7 +143,7 @@ function check(dir: string, ...extra: string[]) {
       cwd: ROOT,
       encoding: 'utf8',
       timeout: 300_000,
-      env: { ...process.env, PACIOLI_AGENT_TOOL_TOKEN: '' },
+      env: { ...process.env, PACIOLI_AGENT_TOOL_TOKEN: '', ...env },
     }
   );
   return { status: run.status, out: `${run.stdout}${run.stderr}` };
@@ -284,8 +293,10 @@ test('setup: a synthetic company booked January–March 2026, on disk', async (t
     layout: 'vat-list',
     content: PURCHASE_LIST,
     account: '6422',
+    // The row with no rate and no VAT is KCT, as lead books RTA's.
+    blankRate: 'KCT',
   });
-  t.deepEqual([sales.created, purchases.created], [1, 1], 'Q1 invoices');
+  t.deepEqual([sales.created, purchases.created], [1, 2], 'Q1 invoices');
   drafts.push(...sales.drafts, ...purchases.drafts);
 
   const req = await run('request_batch_approval', { documents: drafts });
@@ -308,7 +319,13 @@ test('setup: a synthetic company booked January–March 2026, on disk', async (t
 
 test('rta:check --db invariant 23: the backfilled company passes', (t) => {
   const before = hash();
-  const { status, out } = check(DIR, '--bank', 'VND=1121-01');
+  const { status, out } = check(
+    DIR,
+    '--bank',
+    'VND=1121-01',
+    '--blank-rate',
+    'KCT'
+  );
   t.equal(status, 0, 'exit 0');
   t.ok(
     /^\[23\] .* PASS  month-end balances 6\/6 equal to the statements \(USD, VND\), VAT Q1 equal, trial balance balanced, re-import: 0 sources created something, 0 conflicts, 0 sources failed, 0 refused$/m.test(
@@ -317,6 +334,79 @@ test('rta:check --db invariant 23: the backfilled company passes', (t) => {
     out.split('\n').find((l) => l.startsWith('[23]')) ?? out.slice(-2000)
   );
   t.equal(hash(), before, 'the company file is not changed');
+  t.end();
+});
+
+test('rta:check --db invariant 23: without --blank-rate the KCT row is refused, listed, not a failure', (t) => {
+  const { status, out } = check(DIR, '--bank', 'VND=1121-01');
+  t.equal(status, 0, 'exit 0');
+  t.ok(
+    /PASS .* 0 conflicts, 0 sources failed, 1 refused$/m.test(out),
+    out.split('\n').find((l) => l.startsWith('[23]')) ?? out.slice(-2000)
+  );
+  t.ok(
+    /re-import refused \(listed, not a failure\): bang-ke-mua-vao-q1-2026\.csv .*rate-missing/.test(
+      out
+    ),
+    'the row and why'
+  );
+  const bad = check(DIR, '--blank-rate', '10');
+  t.equal(bad.status, 1, '--blank-rate 10: exit 1');
+  t.ok(
+    /--blank-rate must be KCT, KKKNT or 0/.test(bad.out),
+    bad.out.slice(-300)
+  );
+  t.end();
+});
+
+test('rta:check --db: stale copies of its own are removed at start, nothing else', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-sweep-'));
+  const old = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+  const make = (name: string, mode: number, file: string, stale: boolean) => {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, file), 'x');
+    fs.chmodSync(dir, mode);
+    if (stale) {
+      fs.utimesSync(path.join(dir, file), old, old);
+      fs.utimesSync(dir, old, old);
+    }
+    return dir;
+  };
+  const stale = make('rta-check-Aa1Bb2', 0o700, 'c.books.db', true);
+  const kept = [
+    make('rta-check-Cc3Dd4', 0o700, 'c.books.db', false), // fresh
+    make('rta-check-Ee5Ff6', 0o755, 'c.books.db', true), // not private
+    make('rta-check-Gg7Hh8', 0o700, 'notes.txt', true), // not a copy
+    make('rta-check-test-Ii9Jj0', 0o700, 'c.books.db', true), // not its name
+  ];
+  const { out } = checkWith(
+    { TMPDIR: root },
+    DIR,
+    '--bank',
+    'VND=1121-01',
+    '--blank-rate',
+    'KCT'
+  );
+  t.ok(
+    /removed 1 stale temporary copies of a company file/.test(out),
+    'one copy removed'
+  );
+  t.notOk(fs.existsSync(stale), 'the stale copy is gone');
+  t.ok(
+    kept.every((d) => fs.existsSync(d)),
+    'fresh, non-private, non-copy and other-named directories are kept'
+  );
+  t.deepEqual(
+    fs
+      .readdirSync(root)
+      .filter((n) => /^rta-check-/.test(n))
+      .sort(),
+    kept.map((d) => path.basename(d)).sort(),
+    "this run's own copy is removed at exit"
+  );
+  for (const d of kept) fs.chmodSync(d, 0o700);
+  fs.rmSync(root, { recursive: true, force: true });
   t.end();
 });
 
