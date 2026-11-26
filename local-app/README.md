@@ -7,7 +7,7 @@ Pacioli runs as a RealTimeX Local App with the same startup contract as Signals 
 | Runtime | The host's Node 22.16.0 (module ABI 127). If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
 | Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`. While the company file opens it returns 503 `{ status: "starting" }`. |
-| Home URL | `http://localhost:{port}/api` (a JSON index of the endpoints; there is no UI) |
+| Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
 | Port | `--port`, else `RTX_PORT`, else `PORT`, else `PACIOLI_PORT`, else `7430`. The server binds `127.0.0.1` only. |
 | Data directory | `PACIOLI_DATA_DIR`, else `~/.pacioli/`. It holds the company file `pacioli.books.db` (override with `PACIOLI_DB`), `backups/`, and `approver.token`. |
 | Approver token | `PACIOLI_APPROVER_TOKEN`, else the file `PACIOLI_APPROVER_TOKEN_FILE` (default `<data dir>/approver.token`, created with mode 0600 on first start). `yarn approvals` reads the same file. |
@@ -31,7 +31,8 @@ The build:
 2. Clones this checkout's `node_modules` into it (copy-on-write).
 3. Runs `npm rebuild better-sqlite3` with Node 22.16.
 4. Checks that the module loads.
-5. Points `<out>/current` at the new folder.
+5. Builds the approval UI (`node ui/build.mjs`) into `<out>/<sha>/ui/dist`, which the server serves at `/`.
+6. Points `<out>/current` at the new folder.
 
 Rebuilding later only moves the symlink.
 
@@ -42,11 +43,13 @@ Use the `realtimex-local-apps` skill (`realtimex-pp-cli`):
 ```sh
 realtimex-pp-cli create-local-app --agent --display-name "Pacioli" \
   --source-type source --source-path ~/.pacioli/app/current \
-  --home-url "http://localhost:{port}/api" \
-  --description "Agent-first accounting (headless): agents draft, an approver approves" \
+  --home-url "http://localhost:{port}/" \
+  --description "Agent-first accounting: agents draft, an approver approves" \
   --env '{"PACIOLI_NODE":"<path to node 22.16>"}'
 realtimex-pp-cli start-local-app <appId> --agent
 realtimex-pp-cli get-local-app-status <appId> --agent
 ```
 
 The host runs `npm run start` with the `npm` it finds itself. On this machine that is Node 24's `npm`, even with Node 22's `bin` first in the app's `PATH`. So `PACIOLI_NODE` selects the runtime: the launcher re-runs itself under that Node.
+
+An app registered before Spike 06 has the home URL `http://localhost:{port}/api`. Change it to `http://localhost:{port}/` so the panel opens the approval UI. The health check (`/api/health`) is unchanged.
