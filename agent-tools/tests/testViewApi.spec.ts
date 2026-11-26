@@ -1,0 +1,817 @@
+/**
+ * The read-only view API (Spike 06 WP4) over HTTP on the headless server:
+ * the auth matrix on every route, an empty company, the ledger against the
+ * trial balance, reverted rows left out, foreign accounts, the document,
+ * bank and VAT views, paged agent actions, and nothing written by any
+ * route. A synthetic Vietnamese company (shared rule 9: no real data).
+ */
+import fs from 'fs';
+import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import os from 'os';
+import path from 'path';
+import { RunningServer, startServer } from 'server/app';
+import { getFyo } from 'server/core';
+import test from 'tape';
+import { createHash } from 'crypto';
+import { VN_CHART } from 'tests/vietnam';
+import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { VN_SUB_ACCOUNTS } from './vnFixture';
+
+const APPROVER_TOKEN = 'view-test-approver-token-0123456789ab';
+const AGENT_TOKEN = 'view-test-agent-token-0123456789abcd';
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-view-'));
+const dbPath = path.join(tmpDir, 'view.books.db');
+let server: RunningServer;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const who = { agentId: 'view-test-agent', reason: 'view api test' };
+let seq = 0;
+const k = (label: string) => `view-${label}-${++seq}`;
+const names: Record<string, string> = {};
+
+async function run(tool: string, input: Record<string, unknown>): Promise<Any> {
+  return (await invokeAgentTool(getFyo(), tool, input)).result;
+}
+const write = (tool: string, input: Record<string, unknown>) =>
+  run(tool, { idempotencyKey: k(tool), ...who, ...input });
+
+async function api(
+  route: string,
+  token: string | null = APPROVER_TOKEN,
+  method = 'GET'
+): Promise<{ status: number; body: Any }> {
+  const res = await fetch(`${server.url}${route}`, {
+    method,
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  const text = await res.text();
+  let body: Any = text;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // not JSON
+  }
+  return { status: res.status, body };
+}
+
+async function postAll(documents: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents });
+  await decideBatch(
+    getFyo(),
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (out.posted !== documents.length) throw new Error('not all posted');
+  return req.batch.id as string;
+}
+
+async function je(date: string, ref: string, lines: Record<string, unknown>[]) {
+  const d = await write('create_draft_journal_entry', {
+    date,
+    referenceNumber: ref,
+    userRemark: `remark ${ref}`,
+    lines,
+  });
+  return d.name as string;
+}
+
+/** Every table's rows, hashed: a write of any kind changes it. */
+async function dbHash() {
+  const fyo = getFyo();
+  const h = createHash('sha256');
+  for (const schema of Object.values(fyo.schemaMap).sort((a, b) =>
+    a!.name.localeCompare(b!.name)
+  )) {
+    if (!schema || schema.isSingle || schema.isAbstract) continue;
+    const rows = await fyo.db.getAllRaw(schema.name, {
+      fields: ['*'],
+      orderBy: 'name',
+      order: 'asc',
+    });
+    h.update(`${schema.name}:${JSON.stringify(rows)}\n`);
+  }
+  h.update(
+    JSON.stringify(
+      await fyo.db.getAllRaw('SingleValue', { fields: ['*'], orderBy: 'name' })
+    )
+  );
+  return h.digest('hex');
+}
+
+const ROUTES = [
+  '/api/view/company',
+  '/api/view/trial-balance?from=2026-01-01&to=2026-12-31',
+  '/api/view/trial-balance?from=2026-01-01&to=2026-12-31&format=tt133',
+  '/api/view/ledger?account=1121-02&from=2026-01-01&to=2026-12-31',
+  '/api/view/document/JournalEntry/JV-9999',
+  '/api/view/vat-invoices?kind=sales&from=2026-01-01&to=2026-12-31',
+  '/api/view/bank',
+  '/api/view/bank/lines',
+  '/api/view/agent-actions',
+];
+
+test('setup: a synthetic VND company on the headless server', async (t) => {
+  // Set here, not at import: tape loads all spec files before running any.
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  server = await startServer({
+    port: 0,
+    dbPath,
+    newCompany: {
+      companyName: 'Công ty TNHH Xem Thử',
+      country: 'Vietnam',
+      currency: 'VND',
+      chartOfAccounts: VN_CHART,
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+    },
+  });
+  const fyo = getFyo();
+  for (const [code, parent, name] of [
+    ...VN_SUB_ACCOUNTS,
+    ['1122-01', '1122', 'Ngân hàng C (USD)'],
+  ]) {
+    const out = await createSubAccount(fyo, {
+      parent,
+      code,
+      name,
+      ...(code === '1122-01' ? { currency: 'USD' } : {}),
+    });
+    names[code] = out.name;
+  }
+  t.ok(server.url, 'server up');
+});
+
+test('the auth matrix, on every route', async (t) => {
+  for (const route of ROUTES) {
+    const none = await api(route, null);
+    const wrong = await api(route, 'not-the-approver-token-0123456789');
+    const agent = await api(route, AGENT_TOKEN);
+    const ok = await api(route);
+    const post = await api(route, APPROVER_TOKEN, 'POST');
+    t.deepEqual(
+      [
+        none.status,
+        none.body.code,
+        wrong.status,
+        wrong.body.code,
+        agent.status,
+        agent.body.code,
+      ],
+      [401, 'UNAUTHORIZED', 401, 'UNAUTHORIZED', 403, 'FORBIDDEN'],
+      `${route}: none 401, wrong 401, agent 403`
+    );
+    t.ok(
+      ok.status === 200 || (route.includes('/document/') && ok.status === 404),
+      `${route}: the approver token is accepted (${ok.status})`
+    );
+    t.equal(post.status, 405, `${route}: POST is not allowed`);
+  }
+  const loop = await fetch(`${server.url}/api/view/company`, {
+    headers: { host: 'localhost', 'x-forwarded-for': '127.0.0.1' },
+  });
+  t.equal(loop.status, 401, 'no loopback exemption');
+});
+
+test('an empty company: every view answers, with nothing in it', async (t) => {
+  const company = await api('/api/view/company');
+  t.deepEqual(
+    [company.status, company.body.success, company.body.company.currency],
+    [200, true, 'VND'],
+    'company'
+  );
+  t.deepEqual(
+    company.body.company,
+    await run('get_company_context', {}),
+    'company = get_company_context'
+  );
+  const tb = await api(ROUTES[1]);
+  t.deepEqual(
+    [tb.body.format, tb.body.trialBalance.accounts.length],
+    ['plain', 0],
+    'trial balance: no accounts'
+  );
+  const ledger = await api(ROUTES[3]);
+  t.deepEqual(
+    [
+      ledger.body.ledger.account,
+      ledger.body.ledger.openingBalance,
+      ledger.body.ledger.count,
+      ledger.body.ledger.closingBalance,
+    ],
+    [names['1121-02'], '0.00', 0, '0.00'],
+    'ledger: opening 0, no lines, closing 0'
+  );
+  const doc = await api(ROUTES[4]);
+  t.deepEqual(
+    [doc.status, doc.body.code],
+    [404, 'NOT_FOUND'],
+    'a missing document: 404'
+  );
+  const vat = await api(ROUTES[5]);
+  t.deepEqual(
+    vat.body.vatInvoices,
+    await run('get_vat_invoice_list', {
+      kind: 'sales',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    }),
+    'VAT list = get_vat_invoice_list (empty)'
+  );
+  const bank = await api('/api/view/bank');
+  t.ok(
+    bank.body.accounts.every(
+      (a: Any) =>
+        a.ledgerBalance === '0.00' &&
+        a.latestStatement === null &&
+        a.unreconciledLines === 0
+    ) && bank.body.accounts.some((a: Any) => a.account === names['1121-02']),
+    'bank: every account at 0, no statement'
+  );
+  const lines = await api('/api/view/bank/lines');
+  t.deepEqual([lines.body.count, lines.body.total], [0, 0], 'bank lines: none');
+  const actions = await api('/api/view/agent-actions');
+  t.deepEqual(
+    [actions.body.count, actions.body.nextBefore],
+    [0, null],
+    'agent actions: none'
+  );
+});
+
+let jeOpen: string;
+let jeFee: string;
+let jeCancelled: string;
+let jeUsd: string;
+let jeGain: string;
+let feeBatch: string;
+
+test('setup: posted entries, a cancelled one, USD, invoices and a statement', async (t) => {
+  await write('update_accounting_settings', {
+    exchangeGainAccount: '515-05',
+    exchangeLossAccount: '635-05',
+  });
+  jeOpen = await je('2026-01-05', 'OPEN-1', [
+    { account: '1121-02', debit: '50003117' },
+    { account: '4111', credit: '50003117' },
+  ]);
+  jeUsd = await je('2026-01-06', 'OPEN-USD', [
+    { account: '1122-01', foreignDebit: '300', exchangeRate: '25013' },
+    { account: '4111', credit: '7503900' },
+  ]);
+  await postAll([
+    { schemaName: 'JournalEntry', name: jeOpen },
+    { schemaName: 'JournalEntry', name: jeUsd },
+  ]);
+  jeFee = await je('2026-02-10', 'FEE-1', [
+    { account: '64227', debit: '1234567' },
+    { account: '1121-02', credit: '1234567' },
+  ]);
+  jeCancelled = await je('2026-02-15', 'FEE-X', [
+    { account: '64227', debit: '77713' },
+    { account: '1121-02', credit: '77713' },
+  ]);
+  feeBatch = await postAll([
+    { schemaName: 'JournalEntry', name: jeFee },
+    { schemaName: 'JournalEntry', name: jeCancelled },
+  ]);
+  const creq = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: jeCancelled,
+    action: 'cancel',
+  });
+  await decideApproval(
+    getFyo(),
+    creq.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'duplicate',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: jeCancelled,
+  });
+  jeGain = await je('2026-03-02', 'FEE-USD', [
+    { account: '64227', debit: '25387' },
+    { account: '1122-01', foreignCredit: '1', exchangeRate: '25387' },
+  ]);
+  await postAll([{ schemaName: 'JournalEntry', name: jeGain }]);
+
+  const fix = path.join(__dirname, 'fixtures');
+  const p = await write('import_purchase_invoices', {
+    layout: 'vat-list',
+    content: fs.readFileSync(
+      path.join(fix, 'vat-purchase-list-synthetic.csv'),
+      'utf8'
+    ),
+    account: '64227',
+    accounts: [{ taxId: '9900000102', account: '242-05' }],
+  });
+  const xmlDir = path.join(fix, 'einvoice');
+  const s = await write('import_sales_invoices', {
+    layout: 'einvoice-xml',
+    files: fs
+      .readdirSync(xmlDir)
+      .sort()
+      .map((name) => ({
+        name,
+        content: fs.readFileSync(path.join(xmlDir, name), 'utf8'),
+      })),
+    series: ['1C26TXX'],
+    account: '5113-05',
+    sellerTaxId: '9900000999',
+  });
+  await postAll([...p.drafts, ...s.drafts]);
+
+  const st = await write('import_bank_statement', {
+    account: '1121-02',
+    content:
+      'Date,Amount,Description\n2026-02-10,-1234567,phi dich vu\n2026-02-20,9871,lai tien gui\n',
+    mapping: { date: 'Date', amount: 'Amount', description: 'Description' },
+  });
+  const unrec = await run('list_unreconciled_bank_lines', {
+    account: '1121-02',
+  });
+  const feeLine = unrec.lines.find((l: Any) => l.date === '2026-02-10');
+  await write('reconcile_bank_line', {
+    line: feeLine.name,
+    journalEntry: jeFee,
+  });
+  t.ok(st.statement, 'statement imported, one line reconciled');
+});
+
+test('the ledger agrees with the trial balance, account by account', async (t) => {
+  const from = '2026-02-01';
+  const to = '2026-09-30';
+  const tb = (await api(`/api/view/trial-balance?from=${from}&to=${to}`)).body
+    .trialBalance;
+  t.ok(
+    tb.accounts.length > 5,
+    `${tb.accounts.length} accounts in the trial balance`
+  );
+  const net = (d: string, c: string) => (Number(d) - Number(c)).toFixed(2);
+  const off: string[] = [];
+  for (const row of tb.accounts) {
+    const l = (
+      await api(
+        `/api/view/ledger?account=${encodeURIComponent(
+          row.account
+        )}&from=${from}&to=${to}`
+      )
+    ).body.ledger;
+    if (
+      l.openingBalance !== net(row.openingDebit, row.openingCredit) ||
+      l.closingBalance !== net(row.closingDebit, row.closingCredit) ||
+      l.totals.debit !== row.debit ||
+      l.totals.credit !== row.credit ||
+      (l.lines.length &&
+        l.lines[l.lines.length - 1].balance !== l.closingBalance)
+    )
+      off.push(row.account);
+  }
+  t.deepEqual(
+    off,
+    [],
+    'opening, period totals, closing and the last running balance match'
+  );
+
+  const group = (
+    await api(`/api/view/ledger?account=1121&from=${from}&to=${to}`)
+  ).body.ledger;
+  const leaf = (
+    await api(`/api/view/ledger?account=1121-02&from=${from}&to=${to}`)
+  ).body.ledger;
+  t.ok(
+    group.isGroup && group.accounts.includes(names['1121-02']),
+    'a group by code takes its leaf accounts'
+  );
+  t.equal(
+    group.closingBalance,
+    leaf.closingBalance,
+    'and sums them (1121-02 is its only one with movements)'
+  );
+});
+
+test('the ledger: running balance, remarks, reverted rows left out', async (t) => {
+  const l = (
+    await api('/api/view/ledger?account=1121-02&from=2026-02-01&to=2026-02-28')
+  ).body.ledger;
+  t.equal(l.openingBalance, '50003117.00', 'opening: January');
+  t.deepEqual(
+    l.lines.map((x: Any) => [
+      x.date,
+      x.referenceName,
+      x.debit,
+      x.credit,
+      x.balance,
+      x.remark,
+    ]),
+    [
+      [
+        '2026-02-10',
+        jeFee,
+        '0.00',
+        '1234567.00',
+        '48768550.00',
+        'remark FEE-1',
+      ],
+    ],
+    'one line: the cancelled entry and its reversal are left out'
+  );
+  t.equal(l.closingBalance, '48768550.00', 'closing');
+  t.equal(l.foreignCurrency, null, 'a VND account: no foreign columns');
+  t.notOk('foreignBalance' in l.lines[0], 'no foreign fields');
+});
+
+test('the ledger of a foreign account gives its foreign amounts', async (t) => {
+  const l = (
+    await api('/api/view/ledger?account=1122-01&from=2026-01-01&to=2026-03-31')
+  ).body.ledger;
+  t.deepEqual(
+    [
+      l.foreignCurrency,
+      l.foreignOpeningBalance,
+      l.foreignClosingBalance,
+      l.closingBalance,
+    ],
+    ['USD', '0.00', '299.00', '7478887.00'],
+    'USD 300 in, 1 out at the book rate'
+  );
+  t.deepEqual(
+    l.lines.map((x: Any) => [
+      x.foreignDebit,
+      x.foreignCredit,
+      x.foreignBalance,
+      x.balance,
+    ]),
+    [
+      ['300.00', '0.00', '300.00', '7503900.00'],
+      ['0.00', '1.00', '299.00', '7478887.00'],
+    ],
+    'foreign and company-currency running balances'
+  );
+});
+
+test('the document view: fields, lines, ledger, approvals and batches', async (t) => {
+  const gain = (await api(`/api/view/document/JournalEntry/${jeGain}`)).body;
+  t.equal(gain.document.status, 'Submitted', 'status');
+  t.ok(
+    gain.document.accounts.some(
+      (a: Any) => a.isExchangeDifference && a.credit === '374.00'
+    ),
+    'the generated exchange gain line'
+  );
+  t.equal(gain.document.ledgerEntries.length, 3, 'its ledger entries');
+  t.deepEqual(
+    gain.batches.map((b: Any) => [
+      b.status,
+      b.postedFromBatch,
+      b.decision.approverKind,
+    ]),
+    [['approved', true, 'human']],
+    'the batch it was posted from'
+  );
+  const cancelled = (
+    await api(`/api/view/document/JournalEntry/${jeCancelled}`)
+  ).body;
+  t.equal(cancelled.document.status, 'Cancelled', 'a cancelled entry');
+  t.ok(
+    cancelled.document.ledgerEntries.length === 4 &&
+      cancelled.document.ledgerEntries.every((e: Any) => e.reverted),
+    'its rows and their reversal, all reverted'
+  );
+  t.deepEqual(
+    cancelled.approvals.map((a: Any) => [a.action, a.status, !!a.posted]),
+    [['cancel', 'approved', true]],
+    'the cancel approval it went through'
+  );
+  t.deepEqual(
+    cancelled.batches.map((b: Any) => b.id),
+    [feeBatch],
+    'and the batch it was posted in'
+  );
+  const bad = await api('/api/view/document/Item/X');
+  t.deepEqual(
+    [bad.status, bad.body.details.field],
+    [400, 'schemaName'],
+    'only posting documents'
+  );
+  const purchases = await run('get_vat_invoice_list', {
+    kind: 'purchase',
+    fromDate: '2026-07-01',
+    toDate: '2026-09-30',
+  });
+  const invoice = purchases.rows[0].invoice as string;
+  const pi = (await api(`/api/view/document/PurchaseInvoice/${invoice}`)).body;
+  t.deepEqual(
+    [
+      pi.document.schemaName,
+      pi.document.name,
+      pi.document.status !== 'Draft',
+      pi.document.ledgerEntries.length > 0,
+      pi.batches.length,
+    ],
+    ['PurchaseInvoice', invoice, true, true, 1],
+    'an invoice: posted, its ledger entries and its batch'
+  );
+});
+
+test('views that are the agent tools: the same answers', async (t) => {
+  const q = { fromDate: '2026-07-01', toDate: '2026-09-30' };
+  for (const kind of ['sales', 'purchase']) {
+    t.deepEqual(
+      (
+        await api(
+          `/api/view/vat-invoices?kind=${kind}&from=${q.fromDate}&to=${q.toDate}`
+        )
+      ).body.vatInvoices,
+      await run('get_vat_invoice_list', { kind, ...q }),
+      `vat-invoices ${kind} = get_vat_invoice_list`
+    );
+  }
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/trial-balance?from=${q.fromDate}&to=${q.toDate}&format=tt133`
+      )
+    ).body.trialBalance,
+    await run('get_trial_balance_tt133', q),
+    'tt133 = get_trial_balance_tt133'
+  );
+  t.deepEqual(
+    (await api(`/api/view/trial-balance?from=${q.fromDate}&to=${q.toDate}`))
+      .body.trialBalance,
+    await run('get_trial_balance', q),
+    'plain = get_trial_balance'
+  );
+});
+
+test('the bank view and its lines', async (t) => {
+  const bank = (await api('/api/view/bank')).body.accounts;
+  const vnd = bank.find((a: Any) => a.account === names['1121-02']);
+  t.deepEqual(
+    [
+      vnd.currency,
+      vnd.ledgerBalance,
+      vnd.latestStatement.date,
+      vnd.unreconciledLines,
+    ],
+    ['VND', '48768550.00', '2026-02-20', 1],
+    'VND account: ledger balance, latest statement, one line unreconciled'
+  );
+  const usd = bank.find((a: Any) => a.account === names['1122-01']);
+  t.deepEqual(
+    [
+      usd.currency,
+      usd.foreign,
+      usd.ledgerBalance,
+      usd.baseLedgerBalance,
+      usd.latestStatement,
+    ],
+    ['USD', true, '299.00', '7478887.00', null],
+    'USD account: foreign and VND balances, no statement'
+  );
+
+  const all = (await api('/api/view/bank/lines?account=1121-02')).body;
+  t.deepEqual(
+    all.lines.map((l: Any) => [
+      l.date,
+      l.status,
+      l.match?.schemaName ?? null,
+      l.match?.name ?? null,
+    ]),
+    [
+      ['2026-02-10', 'Reconciled', 'JournalEntry', jeFee],
+      ['2026-02-20', 'Unreconciled', null, null],
+    ],
+    'all lines, each with its match'
+  );
+  const rec = (await api('/api/view/bank/lines?status=reconciled')).body;
+  const unrec = (
+    await api(
+      '/api/view/bank/lines?status=unreconciled&from=2026-02-11&to=2026-02-28'
+    )
+  ).body;
+  t.deepEqual(
+    [rec.count, unrec.count, unrec.lines[0].amount],
+    [1, 1, '9871.00'],
+    'filtered by status and date'
+  );
+  const notBank = await api('/api/view/bank/lines?account=64227');
+  t.deepEqual(
+    [notBank.status, notBank.body.details.bankCode],
+    [400, 'BANK_ACCOUNT_INVALID'],
+    'not a bank account'
+  );
+});
+
+test('agent actions are paged, newest first, ties neither skipped nor repeated', async (t) => {
+  const fyo = getFyo();
+  // Three calls in one millisecond, as a fast import can make them.
+  const rows = (await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['name', 'created'],
+    orderBy: 'created',
+    order: 'desc',
+  })) as { name: string; created: string }[];
+  for (const r of rows.slice(3, 6)) {
+    await fyo.db.update('AgentToolCall', {
+      name: r.name,
+      created: rows[3].created,
+    });
+  }
+  // And four more in that millisecond whose keys sort differently by
+  // locale (a < B < b < Z) and by code unit, as SQLite compares them
+  // (B < Z < a < b): an agent's keys may mix case.
+  const [model] = (await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['*'],
+    filters: { name: rows[3].name },
+  })) as Record<string, unknown>[];
+  for (const name of ['Zt1', 'at1', 'Bt2', 'bt2']) {
+    await fyo.db.insert('AgentToolCall', { ...model, name });
+  }
+  const full = (await api('/api/view/agent-actions?limit=1000')).body;
+  t.equal(full.nextBefore, null, 'one page: no cursor');
+  const exact = (
+    await api(`/api/view/agent-actions?limit=${full.count as number}`)
+  ).body;
+  t.deepEqual(
+    [exact.count, exact.nextBefore],
+    [full.count, null],
+    'a page holding exactly the rest has no cursor'
+  );
+  t.ok(
+    ['Zt1', 'at1', 'Bt2', 'bt2'].every((n) =>
+      full.actions.some((a: Any) => a.idempotencyKey === n)
+    ),
+    'the mixed-case ties are listed'
+  );
+  for (const size of [1, 2, 3]) {
+    const paged: string[] = [];
+    let before: string | null = null;
+    let pages = 0;
+    let empty = 0;
+    do {
+      const page: Any = (
+        await api(
+          `/api/view/agent-actions?limit=${size}${
+            before ? `&before=${encodeURIComponent(before)}` : ''
+          }`
+        )
+      ).body;
+      paged.push(...page.actions.map((a: Any) => a.idempotencyKey));
+      if (!page.actions.length) empty++;
+      before = page.nextBefore;
+      pages++;
+    } while (before && pages < 200);
+    t.deepEqual(
+      paged,
+      full.actions.map((a: Any) => a.idempotencyKey),
+      `pages of ${size} = one page of all, in order`
+    );
+    t.equal(
+      new Set(paged).size,
+      paged.length,
+      `pages of ${size}: no call twice`
+    );
+    t.deepEqual(
+      [pages, empty],
+      [Math.ceil(paged.length / size), 0],
+      `pages of ${size}: no empty last page`
+    );
+  }
+  t.notOk('request' in full.actions[0], 'payloads are not included');
+  const bad = await api('/api/view/agent-actions?before=nonsense');
+  t.deepEqual(
+    [bad.status, bad.body.details.field],
+    [400, 'before'],
+    'a bad cursor: 400'
+  );
+});
+
+test("a group's ledger includes rows posted on the group itself", async (t) => {
+  // Older books can have rows on an account that later became a group
+  // (createSubAccount refuses that now, so it is made by hand here).
+  const fyo = getFyo();
+  const mid = await createSubAccount(fyo, {
+    parent: '711',
+    code: '711-01',
+    name: 'Thu nhập khác A',
+  });
+  await postAll([
+    {
+      schemaName: 'JournalEntry',
+      name: await je('2026-03-05', 'GRP-1', [
+        { account: '811', debit: '1000' },
+        { account: '711-01', credit: '1000' },
+      ]),
+    },
+  ]);
+  await fyo.db.update('Account', { name: mid.name, isGroup: true });
+  const leaf = await createSubAccount(fyo, {
+    parent: '711-01',
+    code: '711-01-01',
+    name: 'Thu nhập khác A1',
+  });
+  await postAll([
+    {
+      schemaName: 'JournalEntry',
+      name: await je('2026-03-06', 'GRP-2', [
+        { account: '811', debit: '2000' },
+        { account: '711-01-01', credit: '2000' },
+      ]),
+    },
+  ]);
+
+  const q = 'from=2026-03-01&to=2026-03-31';
+  for (const code of ['711-01', '711']) {
+    const l = (await api(`/api/view/ledger?account=${code}&${q}`)).body.ledger;
+    t.deepEqual(
+      [l.isGroup, l.accounts, l.count, l.closingBalance],
+      [true, [leaf.name], 2, '-3000.00'],
+      `${code}: its leaf, and the row on ${mid.name} itself`
+    );
+    t.deepEqual(
+      l.lines.map((x: Any) => [x.account, x.credit, x.balance]),
+      [
+        [mid.name, '1000.00', '-1000.00'],
+        [leaf.name, '2000.00', '-3000.00'],
+      ],
+      `${code}: both lines, with the running balance`
+    );
+  }
+  const tb = (await api(`/api/view/trial-balance?${q}`)).body.trialBalance;
+  const credit = tb.accounts
+    .filter((r: Any) => [mid.name, leaf.name].includes(r.account))
+    .reduce((s: number, r: Any) => s + Number(r.credit), 0);
+  t.equal(credit, 3000, 'the trial balance counts both rows');
+});
+
+test('wrong input is refused with the field', async (t) => {
+  for (const [route, field] of [
+    ['/api/view/trial-balance?from=2026-03-01', 'to'],
+    ['/api/view/trial-balance?from=2026-03-01&to=2026-02-01', 'to'],
+    [
+      '/api/view/trial-balance?from=2026-01-01&to=2026-02-01&format=xml',
+      'format',
+    ],
+    ['/api/view/ledger?from=2026-01-01&to=2026-02-01', 'account'],
+    ['/api/view/vat-invoices?kind=both&from=2026-01-01&to=2026-02-01', 'kind'],
+    ['/api/view/bank/lines?status=open', 'status'],
+    ['/api/view/bank/lines?limit=0', 'limit'],
+    ['/api/view/company?x=1', 'x'],
+  ]) {
+    const r = await api(route);
+    t.deepEqual(
+      [r.status, r.body.code, r.body.details?.field],
+      [400, 'VALIDATION_ERROR', field],
+      route
+    );
+  }
+  const unknown = await api(
+    '/api/view/ledger?account=9999-99&from=2026-01-01&to=2026-02-01'
+  );
+  t.deepEqual(
+    [unknown.status, unknown.body.code],
+    [404, 'NOT_FOUND'],
+    'an unknown account: 404'
+  );
+});
+
+test('no route writes anything', async (t) => {
+  const before = await dbHash();
+  const calls = [
+    ...ROUTES,
+    `/api/view/document/JournalEntry/${jeGain}`,
+    `/api/view/document/JournalEntry/${jeCancelled}`,
+    '/api/view/ledger?account=1121&from=2026-01-01&to=2026-12-31',
+    '/api/view/bank/lines?status=reconciled',
+    '/api/view/agent-actions?limit=2',
+    '/api/view/trial-balance?from=2026-03-01&to=2026-02-01',
+  ];
+  for (const route of calls) {
+    await api(route);
+    await api(route, AGENT_TOKEN);
+    await api(route, null);
+    await api(route, APPROVER_TOKEN, 'POST');
+  }
+  t.equal(await dbHash(), before, 'every table is as it was');
+});
+
+test('teardown: view server', async (t) => {
+  await server.close();
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.pass('closed');
+});

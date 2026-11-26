@@ -234,26 +234,34 @@ const agentActionsInput = s.object({
     s.boolean('Include the stored request and response bodies (default false).')
   ),
   limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 100.' })),
+  before: s.optional(
+    s.string({
+      max: 500,
+      description: 'The next page: nextBefore from the previous result.',
+    })
+  ),
 });
 
 export const listAgentActions: ReadTool = {
   name: 'list_agent_actions',
   kind: 'read',
   description:
-    'Audit trail of agent writes: who (agentId), why (reason), which tool, which document, status and attempts; newest first. Filter by agent, tool, document name, key or status.',
+    'Audit trail of agent writes: who (agentId), why (reason), which tool, which document, status and attempts; newest first. Filter by agent, tool, document name, key or status. Paged: nextBefore (null on the last page) is passed as before for the next page.',
   input: agentActionsInput,
   async run(ctx, input: InferShape<typeof agentActionsInput.shape>) {
-    const records = await ctx.store.list({
+    const { records, nextBefore } = await ctx.store.page({
       agentId: input.agentId,
       tool: input.tool,
       referenceName: input.referenceName,
       idempotencyKey: input.idempotencyKey,
       status: input.status,
       limit: input.limit ?? 100,
+      before: input.before,
     });
 
     return {
       count: records.length,
+      nextBefore,
       actions: records.map((r) => {
         const { request, response, requestHash, bootId, ...rest } = r;
         void requestHash;
