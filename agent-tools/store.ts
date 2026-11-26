@@ -357,14 +357,17 @@ export class AgentCallStore {
       rows.push(...tie);
     }
 
+    // Descending in code-unit order, as SQLite's BINARY collation compares
+    // `name < cursor` above (not localeCompare, where a < B < b), so a page
+    // boundary inside a millisecond neither skips nor repeats a call.
+    const desc = (x: unknown, y: unknown) => {
+      const [p, q] = [String(x), String(y)];
+      return p < q ? 1 : p > q ? -1 : 0;
+    };
     const seen = new Set<string>();
     const sorted = rows
       .filter((r) => !seen.has(r.name as string) && seen.add(r.name as string))
-      .sort((a, b) =>
-        a.created === b.created
-          ? String(b.name).localeCompare(String(a.name))
-          : String(b.created).localeCompare(String(a.created))
-      );
+      .sort((a, b) => desc(a.created, b.created) || desc(a.name, b.name));
     const records = sorted.slice(0, filters.limit);
     const more = sorted.length > filters.limit;
     const end = records[records.length - 1];

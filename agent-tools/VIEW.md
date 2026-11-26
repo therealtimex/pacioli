@@ -16,12 +16,12 @@
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
 | `GET /api/view/bank` | `{ count, accounts }`. See below. |
 | `GET /api/view/bank/lines?account&status&from&to&limit` | `{ count, total, truncated, lines }`. See below. |
-| `GET /api/view/agent-actions?limit&before` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first, without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. |
+| `GET /api/view/agent-actions?limit&before` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. |
 
 ## The ledger
 
 `account` is an account name or code (`1121-02`, `64227`, or a name starting with its code). `from` and `to` are required.
-- **A group account** (`1121`, `642`) gives the lines of all its leaf accounts together, so a TT133 trial balance row can open its ledger. `accounts` lists the leaves, and each line names its `account`.
+- **A group account** (`1121`, `642`) gives the lines of all its leaf accounts together, so a TT133 trial balance row can open its ledger. `accounts` lists the leaves, and each line names its `account`. Rows posted on the group itself or on a subgroup are included too, as the trial balance counts them. Older books can have them, from an account that became a group after it was posted to.
 - **Only posted, live rows:** `reverted = false`, as the trial balance sums them. A cancelled document and its reversal are both left out. Each row is dated by the calendar day of its ledger date, the way the trial balance buckets it.
 
 ```json

@@ -366,11 +366,16 @@ async function viewAccount(
   return accounts.get(found[0].name)!;
 }
 
-function leavesOf(
+/**
+ * An account's tree: its leaf accounts, and every account whose rows its
+ * ledger sums (the leaves, plus the group itself and its subgroups, since
+ * the trial balance counts rows posted on a group too).
+ */
+function treeOf(
   root: AccountRow,
   accounts: Map<string, AccountRow>
-): string[] {
-  if (!root.isGroup) return [root.name];
+): { leaves: string[]; posting: string[] } {
+  if (!root.isGroup) return { leaves: [root.name], posting: [root.name] };
   const children = new Map<string, string[]>();
   for (const a of accounts.values()) {
     if (a.parentAccount)
@@ -379,15 +384,17 @@ function leavesOf(
         a.name,
       ]);
   }
-  const out: string[] = [];
+  const leaves: string[] = [];
+  const posting: string[] = [];
   const stack = [root.name];
   while (stack.length) {
     const name = stack.pop()!;
+    posting.push(name);
     const kids = children.get(name);
     if (kids) stack.push(...kids);
-    else if (!accounts.get(name)?.isGroup) out.push(name);
+    else if (!accounts.get(name)?.isGroup) leaves.push(name);
   }
-  return out.sort((a, b) => a.localeCompare(b));
+  return { leaves: leaves.sort((a, b) => a.localeCompare(b)), posting };
 }
 
 /**
@@ -406,7 +413,7 @@ async function accountLedger(
 ) {
   const accounts = await accountRows(fyo);
   const root = await viewAccount(fyo, value, accounts);
-  const leaves = leavesOf(root, accounts);
+  const { leaves, posting } = treeOf(root, accounts);
   const base = companyCurrency(fyo);
   const currencies = new Set(
     leaves.map((l) => accounts.get(l)?.currency || base)
@@ -414,7 +421,7 @@ async function accountLedger(
   const foreignCurrency = currencies.size === 1 ? [...currencies][0] : null;
   const foreign = !!foreignCurrency && foreignCurrency !== base;
 
-  const rows = leaves.length
+  const rows = posting.length
     ? ((await fyo.db.getAllRaw('AccountingLedgerEntry', {
         fields: [
           'name',
@@ -428,7 +435,7 @@ async function accountLedger(
           'referenceType',
           'referenceName',
         ],
-        filters: { account: ['in', leaves], reverted: false } as never,
+        filters: { account: ['in', posting], reverted: false } as never,
       })) as Record<string, unknown>[])
     : [];
 

@@ -632,6 +632,16 @@ test('agent actions are paged, newest first, ties neither skipped nor repeated',
       created: rows[3].created,
     });
   }
+  // And four more in that millisecond whose keys sort differently by
+  // locale (a < B < b < Z) and by code unit, as SQLite compares them
+  // (B < Z < a < b): an agent's keys may mix case.
+  const [model] = (await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['*'],
+    filters: { name: rows[3].name },
+  })) as Record<string, unknown>[];
+  for (const name of ['Zt1', 'at1', 'Bt2', 'bt2']) {
+    await fyo.db.insert('AgentToolCall', { ...model, name });
+  }
   const full = (await api('/api/view/agent-actions?limit=1000')).body;
   t.equal(full.nextBefore, null, 'one page: no cursor');
   const exact = (
@@ -642,7 +652,13 @@ test('agent actions are paged, newest first, ties neither skipped nor repeated',
     [full.count, null],
     'a page holding exactly the rest has no cursor'
   );
-  for (const size of [1, 2]) {
+  t.ok(
+    ['Zt1', 'at1', 'Bt2', 'bt2'].every((n) =>
+      full.actions.some((a: Any) => a.idempotencyKey === n)
+    ),
+    'the mixed-case ties are listed'
+  );
+  for (const size of [1, 2, 3]) {
     const paged: string[] = [];
     let before: string | null = null;
     let pages = 0;
@@ -683,6 +699,64 @@ test('agent actions are paged, newest first, ties neither skipped nor repeated',
     [400, 'before'],
     'a bad cursor: 400'
   );
+});
+
+test("a group's ledger includes rows posted on the group itself", async (t) => {
+  // Older books can have rows on an account that later became a group
+  // (createSubAccount refuses that now, so it is made by hand here).
+  const fyo = getFyo();
+  const mid = await createSubAccount(fyo, {
+    parent: '711',
+    code: '711-01',
+    name: 'Thu nhập khác A',
+  });
+  await postAll([
+    {
+      schemaName: 'JournalEntry',
+      name: await je('2026-03-05', 'GRP-1', [
+        { account: '811', debit: '1000' },
+        { account: '711-01', credit: '1000' },
+      ]),
+    },
+  ]);
+  await fyo.db.update('Account', { name: mid.name, isGroup: true });
+  const leaf = await createSubAccount(fyo, {
+    parent: '711-01',
+    code: '711-01-01',
+    name: 'Thu nhập khác A1',
+  });
+  await postAll([
+    {
+      schemaName: 'JournalEntry',
+      name: await je('2026-03-06', 'GRP-2', [
+        { account: '811', debit: '2000' },
+        { account: '711-01-01', credit: '2000' },
+      ]),
+    },
+  ]);
+
+  const q = 'from=2026-03-01&to=2026-03-31';
+  for (const code of ['711-01', '711']) {
+    const l = (await api(`/api/view/ledger?account=${code}&${q}`)).body.ledger;
+    t.deepEqual(
+      [l.isGroup, l.accounts, l.count, l.closingBalance],
+      [true, [leaf.name], 2, '-3000.00'],
+      `${code}: its leaf, and the row on ${mid.name} itself`
+    );
+    t.deepEqual(
+      l.lines.map((x: Any) => [x.account, x.credit, x.balance]),
+      [
+        [mid.name, '1000.00', '-1000.00'],
+        [leaf.name, '2000.00', '-3000.00'],
+      ],
+      `${code}: both lines, with the running balance`
+    );
+  }
+  const tb = (await api(`/api/view/trial-balance?${q}`)).body.trialBalance;
+  const credit = tb.accounts
+    .filter((r: Any) => [mid.name, leaf.name].includes(r.account))
+    .reduce((s: number, r: Any) => s + Number(r.credit), 0);
+  t.equal(credit, 3000, 'the trial balance counts both rows');
 });
 
 test('wrong input is refused with the field', async (t) => {
