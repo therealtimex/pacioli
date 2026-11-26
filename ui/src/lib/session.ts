@@ -50,6 +50,12 @@ export const session = reactive({
   notice: '' as string,
   lang: readLang(),
   company: null as null | { name: string; currency: string },
+  /** The decide panel's last "Deciding as" choice (memory only, this page). */
+  decider: {
+    kind: 'human' as 'human' | 'delegate',
+    delegateId: '',
+    authority: '',
+  },
 });
 
 export function signIn(token: string, name: string) {

@@ -1,12 +1,13 @@
 /**
  * Pacioli approval UI: the only HTTP client. It calls the approver surface
  * (`/api/approvals`, Bearer approver token) and `/api/health`. It never calls
- * `/api/agent-tools` and never posts anything but a decision.
+ * `/api/agent-tools` and never posts anything but a decision, as `human`
+ * (the default) or `delegate`.
  *
  * Paths are relative ("api/…") so the page also works when the Local App
  * host serves it under a sub-path.
  */
-import type { Approval, Batch } from './view';
+import type { Approval, ApproverKind, Batch } from './view';
 
 export class ApiError extends Error {
   status: number;
@@ -131,6 +132,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       input: {
         decision: 'approve' | 'reject';
         approverId: string;
+        /** Default human. A Delegate decides with the same approver token. */
+        approverKind?: ApproverKind;
         reason: string;
       }
     ) =>
@@ -138,7 +141,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'POST',
         `api/approvals/${encodeURIComponent(id)}/decide`,
-        { ...input, approverKind: 'human' }
+        {
+          decision: input.decision,
+          approverId: input.approverId,
+          approverKind:
+            input.approverKind === 'delegate' ? 'delegate' : 'human',
+          reason: input.reason,
+        }
       ),
   };
 }

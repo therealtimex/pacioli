@@ -7,6 +7,8 @@
  *   node ui/scripts/browser-check.mjs --base-url http://127.0.0.1:7460 \
  *        --token-file <data dir>/approver.token --out <dir> \
  *        [--approve APB-0001] [--reject APB-0002] [--name "Demo Approver"]
+ *        [--delegate pacioli-lead --authority "<on whose authority>"]
+ *                              (decide as a Delegate instead of the Human)
  *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
  *                               browser build is not installed)
  *
@@ -35,6 +37,11 @@ const out = path.resolve(arg('out', 'ui-screenshots'));
 const name = arg('name', 'Demo Approver');
 const toApprove = arg('approve');
 const toReject = arg('reject');
+const delegate = arg('delegate');
+const authority = arg(
+  'authority',
+  "the Human's standing delegation (browser check)"
+);
 fs.mkdirSync(out, { recursive: true });
 
 const report = { base, shots: [], checks: {}, consoleErrors: [] };
@@ -152,6 +159,11 @@ async function decide(id, decision) {
   const page = await signedInPage(1280, 900);
   await page.goto(`${base}/#/a/${id}`);
   await page.waitForSelector('[data-test=decide]');
+  if (delegate) {
+    await page.check('[data-test=as-delegate]');
+    await page.fill('[data-test=delegate-id]', delegate);
+    await page.fill('[data-test=authority]', authority);
+  }
   await page.fill(
     '[data-test=reason]',
     `${

@@ -1,24 +1,30 @@
 <script setup lang="ts">
-import type { Decision } from '../lib/view';
+import { computed } from 'vue';
+import { decisionLabel, type Decision } from '../lib/view';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import Alert from './Alert.vue';
+import DeciderLabel from './DeciderLabel.vue';
 
-defineProps<{
+const props = defineProps<{
   decision: Decision;
   posted?: { at: string; by: string } | null;
 }>();
+const label = computed(() => decisionLabel(props.decision));
 </script>
 
 <template>
   <section class="card p-4 space-y-2" data-test="decision">
-    <h2 class="font-semibold text-lg">{{ t('decision.title') }}</h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="font-semibold text-lg">{{ t('decision.title') }}</h2>
+      <DeciderLabel :decision="decision" />
+    </div>
     <p>
       <strong>{{
         t('decision.by', {
           decision: t(`decision.${decision.decision}`),
-          who: decision.approverId,
-          kind: decision.approverKind,
+          who: label.id,
+          kind: t(label.key),
           at: when(decision.decidedAt),
         })
       }}</strong>

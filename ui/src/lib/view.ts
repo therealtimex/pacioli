@@ -242,6 +242,48 @@ export function approvalApproveBlockers(a: Approval): string[] {
   return out;
 }
 
+export type ApproverKind = 'human' | 'delegate';
+
+/** How a recorded decision is labelled: "Human: Demo Approver", "Delegate: pacioli-lead". */
+export function decisionLabel(d: { approverKind: string; approverId: string }) {
+  const kind: ApproverKind =
+    d.approverKind === 'delegate' ? 'delegate' : 'human';
+  return { kind, key: `approverKind.${kind}`, id: d.approverId };
+}
+
+/**
+ * The reason a Delegate's decision is stored with: it starts by saying on
+ * whose authority. Always in English, whatever the UI language, so the
+ * record reads the same for everyone.
+ */
+export function delegateReason(authority: string, reason: string): string {
+  return `On the authority of ${authority.trim()}: ${reason.trim()}`;
+}
+
+/** What is sent as the decision, from the panel's fields; null when incomplete. */
+export function decisionInput(f: {
+  kind: ApproverKind;
+  humanName: string;
+  delegateId: string;
+  authority: string;
+  reason: string;
+}): { approverKind: ApproverKind; approverId: string; reason: string } | null {
+  const reason = f.reason.trim();
+  if (!reason) return null;
+  if (f.kind === 'human') {
+    const name = f.humanName.trim();
+    return name ? { approverKind: 'human', approverId: name, reason } : null;
+  }
+  const id = f.delegateId.trim();
+  const authority = f.authority.trim();
+  if (!id || !authority) return null;
+  return {
+    approverKind: 'delegate',
+    approverId: id,
+    reason: delegateReason(authority, reason),
+  };
+}
+
 /** Only a pending request can be decided; anything else shows why not. */
 export function isDecidable(x: { status: string }) {
   return x.status === 'pending';

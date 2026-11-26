@@ -29,6 +29,8 @@ import {
   approvalApproveBlockers,
   batchApproveBlockers,
   batchRow,
+  decisionInput,
+  decisionLabel,
   documentView,
   isDecidable,
   listRows,
@@ -470,6 +472,163 @@ test('ui decide: reject one batch, approve another, the status shows it; submit_
   t.equal(posted.posted, 2);
 });
 
+test('ui WP3: a Delegate decides, recorded and shown as a Delegate', async (t) => {
+  const batch = await requestBatch([
+    await draftJE('2026-01-12', '7.00', 'fee e'),
+    await draftJE('2026-01-13', '8.00', 'fee f'),
+  ]);
+  const input = decisionInput({
+    kind: 'delegate',
+    humanName: 'Demo Approver',
+    delegateId: 'pacioli-lead',
+    authority: "the Human's standing delegation of 2026-11-26",
+    reason: 'checked against the bank statement',
+  });
+  t.deepEqual(input, {
+    approverKind: 'delegate',
+    approverId: 'pacioli-lead',
+    reason:
+      "On the authority of the Human's standing delegation of 2026-11-26: checked against the bank statement",
+  });
+  const out = await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    ...input!,
+  });
+  t.equal(out.replayed, false);
+
+  const detail = (await api.getBatch(APPROVER_TOKEN, batch.id)).batch;
+  t.equal(
+    detail.decision?.approverKind,
+    'delegate',
+    'stored as approverKind delegate'
+  );
+  t.equal(detail.decision?.approverId, 'pacioli-lead', 'with the delegate id');
+  t.ok(
+    detail.decision?.reason.startsWith('On the authority of '),
+    'the reason says on whose authority'
+  );
+  t.equal(
+    detail.decision?.signatureValid,
+    true,
+    'signed like any decision (same approver token)'
+  );
+  const label = decisionLabel(detail.decision!);
+  t.equal(
+    translate('en', 'decision.label', {
+      kind: translate('en', label.key),
+      id: label.id,
+    }),
+    'Delegate: pacioli-lead',
+    'shown as "Delegate: pacioli-lead"'
+  );
+
+  const b = await api.listBatches(APPROVER_TOKEN, 'approved');
+  const row = listRows(b.batches, []).find((r) => r.id === batch.id)!;
+  t.equal(
+    decisionLabel(row.decision!).key,
+    'approverKind.delegate',
+    'the list row carries the same label'
+  );
+
+  // A single approval, too; and Human stays the default.
+  const name = await draftJE('2026-01-14', '9.00', 'single delegate');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('one-d'),
+    schemaName: 'JournalEntry',
+    name,
+  });
+  await api.decide(APPROVER_TOKEN, req.approval?.id ?? req.id, {
+    decision: 'reject',
+    ...input!,
+  });
+  const a = (await api.getApproval(APPROVER_TOKEN, req.approval?.id ?? req.id))
+    .approval;
+  t.equal(a.decision?.approverKind, 'delegate', 'single approval: delegate');
+  t.equal(a.decision?.approverId, 'pacioli-lead');
+  t.equal(
+    decisionLabel({ approverKind: 'human', approverId: 'Demo Approver' }).key,
+    'approverKind.human'
+  );
+
+  // The agent token still cannot decide, whatever kind it claims.
+  try {
+    await api.decide(AGENT_TOKEN, batch.id, { decision: 'approve', ...input! });
+    t.fail('agent token decided as a delegate');
+  } catch (err) {
+    t.equal((err as ApiError).status, 403, 'agent token as "delegate" → 403');
+  }
+});
+
+test('ui WP3: the panel needs an id and an authority for a Delegate; the client sends only human or delegate', async (t) => {
+  const base = {
+    humanName: 'Demo Approver',
+    delegateId: '',
+    authority: '',
+    reason: 'ok',
+  };
+  t.deepEqual(decisionInput({ ...base, kind: 'human' }), {
+    approverKind: 'human',
+    approverId: 'Demo Approver',
+    reason: 'ok',
+  });
+  t.equal(
+    decisionInput({ ...base, kind: 'delegate' }),
+    null,
+    'no delegate id → nothing to send'
+  );
+  t.equal(
+    decisionInput({ ...base, kind: 'delegate', delegateId: 'pacioli-lead' }),
+    null,
+    'no authority → nothing to send'
+  );
+  t.equal(
+    decisionInput({ ...base, kind: 'human', reason: '  ' }),
+    null,
+    'no reason → nothing to send'
+  );
+  t.equal(
+    decisionInput({ ...base, kind: 'human', humanName: '' }),
+    null,
+    'no name → nothing to send'
+  );
+
+  const bodies: Record<string, unknown>[] = [];
+  const fake = (async (_url: string, init: { body: string }) => {
+    bodies.push(JSON.parse(init.body) as Record<string, unknown>);
+    return new Response(JSON.stringify({ success: true, replayed: false }), {
+      status: 200,
+    });
+  }) as unknown as typeof fetch;
+  const client = createApi('', fake);
+  await client.decide('tk', 'APB-0001', {
+    decision: 'approve',
+    approverId: 'x',
+    reason: 'r',
+  });
+  await client.decide('tk', 'APB-0001', {
+    decision: 'approve',
+    approverId: 'x',
+    reason: 'r',
+    approverKind: 'agent' as unknown as 'human',
+  });
+  await client.decide('tk', 'APB-0001', {
+    decision: 'approve',
+    approverId: 'x',
+    reason: 'r',
+    approverKind: 'delegate',
+  });
+  t.deepEqual(
+    bodies.map((b) => b.approverKind),
+    ['human', 'human', 'delegate'],
+    'default human; anything but delegate is sent as human'
+  );
+  t.deepEqual(
+    Object.keys(bodies[0]).sort(),
+    ['approverId', 'approverKind', 'decision', 'reason'],
+    'only the four fields'
+  );
+});
+
 /* ------------------------------------------------------------------ */
 /* Without a server                                                    */
 /* ------------------------------------------------------------------ */
@@ -788,7 +947,7 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
     const text = fs.readFileSync(f, 'utf8');
     for (const m of text.matchAll(/\bt\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
     for (const m of text.matchAll(
-      /'((?:block|flag|line|partial)\.[a-zA-Z]+)'/g
+      /'((?:block|flag|line|partial|approverKind)\.[a-zA-Z]+)'/g
     ))
       used.add(m[1]);
   }

@@ -6,6 +6,7 @@ import { t } from '../lib/session';
 import { dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/Alert.vue';
+import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
 const FILTERS = ['all', 'pending', 'approved', 'rejected', 'superseded'] as const;
@@ -130,6 +131,9 @@ watch(filter, load);
                 :status="r.status"
                 :effective-status="r.effectiveStatus"
               />
+              <span v-if="r.decision" class="block mt-1">
+                <DeciderLabel :decision="r.decision" />
+              </span>
               <span
                 v-for="f in r.flags"
                 :key="f"
@@ -173,6 +177,7 @@ watch(filter, load);
               :effective-status="r.effectiveStatus"
             />
           </div>
+          <p v-if="r.decision"><DeciderLabel :decision="r.decision" /></p>
           <p
             v-for="f in r.flags"
             :key="f"
