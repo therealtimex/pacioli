@@ -58,7 +58,7 @@ function fieldValue(key: string, value: string) {
           class="min-w-0 break-words"
           :class="
             key.includes('Total') || key === 'field.amount'
-              ? 'num text-left'
+              ? 'tnum'
               : ''
           "
         >

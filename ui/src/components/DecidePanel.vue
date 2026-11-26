@@ -136,7 +136,7 @@ async function send() {
             t('decide.confirmTitle', { decision: t(`decide.${choice}`), id })
           }}
         </p>
-        <p v-if="confirm.kind === 'batch'" class="num text-left">
+        <p v-if="confirm.kind === 'batch'" class="tnum">
           {{
             t('decide.confirmBatch', {
               documents: confirm.documents,

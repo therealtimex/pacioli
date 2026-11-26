@@ -17,6 +17,11 @@ body {
   white-space: nowrap;
 }
 
+/* Figures in running text: aligned digits, normal alignment. */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   word-break: break-all;
