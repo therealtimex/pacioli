@@ -58,6 +58,12 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     );
   }
   t.ok(
+    /^\[16\] .* PASS  .*get_trial_balance_tt133 \d+ rows equal to the ledger/m.test(
+      out
+    ),
+    'invariant 16: get_trial_balance_tt133 agrees with the ledger (Spike 05)'
+  );
+  t.ok(
     /refused vouchers 1, debit 27182818: equal to the difference/.test(out),
     'the refused voucher explains the journal–trial balance gap'
   );
@@ -66,7 +72,7 @@ test('rta:check on synthetic data: invariants 15–18 pass', (t) => {
     'opening roundings are listed'
   );
   t.ok(
-    /^\[17\] .* PASS  3 sales \(to 51131\), 5 purchase invoices \(to 64227\), 2 converted on the list, 0 refused$/m.test(
+    /^\[17\] .* PASS  3 sales \(to 51131\), 5 purchase invoices \(to 64227\), 2 converted on the list, 0 refused, get_vat_invoice_list and get_trial_balance_tt133 agree$/m.test(
       out
     ),
     'invariant 17: sales to the leaf given, the USD and EUR rows converted on the list, nothing refused'
