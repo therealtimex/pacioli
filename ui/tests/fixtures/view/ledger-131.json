@@ -1,0 +1,39 @@
+{
+  "account": "131 - Phải thu của khách hàng",
+  "currency": "VND",
+  "accountCurrency": null,
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "opening": {
+    "balance": "0.00"
+  },
+  "lines": [
+    {
+      "party": "Khách hàng Mẫu A",
+      "remark": "Doanh thu dịch vụ tư vấn (mẫu)",
+      "date": "2026-10-12",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1003",
+      "debit": "27500000.00",
+      "credit": "0.00",
+      "balance": "27500000.00"
+    },
+    {
+      "party": "Khách hàng Mẫu A",
+      "remark": "Khách hàng trả bằng USD (mẫu)",
+      "date": "2026-10-20",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1004",
+      "debit": "0.00",
+      "credit": "30492000.00",
+      "balance": "-2992000.00"
+    }
+  ],
+  "totals": {
+    "debit": "27500000.00",
+    "credit": "30492000.00"
+  },
+  "closing": {
+    "balance": "-2992000.00"
+  }
+}

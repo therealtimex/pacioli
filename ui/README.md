@@ -8,16 +8,18 @@ The web page the Pacioli server serves at `/`. In it, the Human signs in with th
 | `yarn ui:dev` | Vite dev server on `127.0.0.1:7461` (`VITE_PORT`). It proxies `/api` to `PACIOLI_URL`, else `http://127.0.0.1:$PACIOLI_PORT` (7430). |
 | `yarn ui:typecheck` | `vue-tsc` over `ui/src`. |
 | `yarn test` | Includes `ui/tests/`. These tests build the UI and check the gate, the served files, the stored snapshots, the balance flags and deciding. |
-| `node ui/scripts/browser-check.mjs …` | Screenshots against a running server on a **synthetic** company. Usage is in the file. |
+| `node ui/scripts/browser-check.mjs …` | Screenshots against a running server on a **synthetic** company. Usage is in the file; `--views` adds the read-only views, `--delegate` decides as a Delegate. |
+| `node ui/scripts/view-stub.mjs …` | **Until the WP4 routes merge:** serves `/api/view/…` from the synthetic fixtures in `ui/tests/fixtures/view/`, with the approver-token rules, and proxies everything else to a real server. The shapes are in `team/ui-dev/wp5-view-contract.md`. Remove it once the routes are on master. |
 
 Layout:
 - `src/lib/`: no Vue or DOM, except `session.ts` and `useApi.ts`.
   - `api.ts`: the only HTTP client. It calls `/api/approvals` and `/api/health`.
-  - `view.ts`: what pages show, from the API payloads only.
+  - `view.ts`: what the approval pages show, from the API payloads only.
+  - `views.ts`: the read-only views' shapes and what their pages derive from them.
   - `money.ts`: exact decimals and display.
   - `i18n.ts`: the one label table, English and Vietnamese.
   - `session.ts`: the token, kept in `sessionStorage` only.
-- `src/pages/`: sign-in, the list, and the batch and single details. `src/components/`: the decide panel, a document's stored content, badges and alerts.
+- `src/pages/`: sign-in, home, the approvals list, the batch and single details, and the read-only views (trial balance, ledger, document, bank, VAT, activity). `src/components/`: the decide panel, a document's stored content, badges and alerts.
 - Routes are hash routes (`#/a/APB-0001`), so the server serves only `/` and `/assets/*`.
 
 The UI uses nothing from the legacy Electron renderer (`src/`), which depends on IPC and `fyo`. It has its own Tailwind config (`tailwind.config.cjs`, purged), and its Vite config is `vite.config.mjs`.

@@ -85,6 +85,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   return {
     health: () => call<Health>(null, 'GET', 'api/health'),
 
+    /**
+     * A read-only view (`/api/view/<route>`, approver token). The payload is
+     * `result`, or the one named key next to `success` (either envelope).
+     */
+    view: async <T>(
+      token: string,
+      route: string,
+      params: Record<string, string | null | undefined> = {}
+    ): Promise<T> => {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(params)) {
+        if (v !== null && v !== undefined && v !== '') qs.set(k, v);
+      }
+      const q = qs.toString();
+      const json = await call<Record<string, unknown>>(
+        token,
+        'GET',
+        `api/view/${route}${q ? `?${q}` : ''}`
+      );
+      return unwrapView<T>(json);
+    },
+
     /** A harmless read that proves the token. */
     check: (token: string) =>
       call<{ count: number }>(
@@ -153,5 +175,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+export function unwrapView<T>(json: Record<string, unknown>): T {
+  if ('result' in json) return json.result as T;
+  const keys = Object.keys(json).filter((k) => k !== 'success');
+  return (keys.length === 1 ? json[keys[0]] : json) as T;
+}
 
 export const isBatchId = (id: string) => /^APB-\d+$/.test(id);

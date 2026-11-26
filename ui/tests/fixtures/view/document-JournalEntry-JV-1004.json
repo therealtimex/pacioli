@@ -1,0 +1,66 @@
+{
+  "schemaName": "JournalEntry",
+  "name": "JV-1004",
+  "status": "Submitted",
+  "content": {
+    "schemaName": "JournalEntry",
+    "name": "JV-1004",
+    "entryType": "Journal Entry",
+    "date": "2026-10-20",
+    "referenceNumber": null,
+    "referenceDate": null,
+    "userRemark": "Khách hàng trả bằng USD (mẫu)",
+    "accounts": [
+      {
+        "account": "1122-01 - Ngân hàng Mẫu (USD)",
+        "debit": "30492000.00",
+        "credit": "0.00",
+        "currency": "USD",
+        "foreignDebit": "1200",
+        "foreignCredit": "0",
+        "exchangeRate": "25410",
+        "fxAdjustment": false,
+        "isExchangeDifference": false
+      },
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "debit": "0.00",
+        "credit": "30492000.00",
+        "party": "Khách hàng Mẫu A"
+      }
+    ]
+  },
+  "ledgerEntries": [
+    {
+      "date": "2026-10-20",
+      "account": "1122-01 - Ngân hàng Mẫu (USD)",
+      "party": null,
+      "debit": "30492000.00",
+      "credit": "0.00",
+      "reverted": false
+    },
+    {
+      "date": "2026-10-20",
+      "account": "131 - Phải thu của khách hàng",
+      "party": "Khách hàng Mẫu A",
+      "debit": "0.00",
+      "credit": "30492000.00",
+      "reverted": false
+    }
+  ],
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0001",
+      "position": 4,
+      "status": "approved",
+      "effectiveStatus": "posted",
+      "decision": {
+        "decision": "approve",
+        "approverKind": "delegate",
+        "approverId": "pacioli-lead",
+        "decidedAt": "2026-11-26T09:56:30.000Z"
+      }
+    }
+  ]
+}

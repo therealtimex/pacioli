@@ -947,7 +947,7 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
     const text = fs.readFileSync(f, 'utf8');
     for (const m of text.matchAll(/\bt\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
     for (const m of text.matchAll(
-      /'((?:block|flag|line|partial|approverKind)\.[a-zA-Z]+)'/g
+      /'((?:block|flag|line|partial|approverKind|ledger)\.[a-zA-Z]+)'/g
     ))
       used.add(m[1]);
   }

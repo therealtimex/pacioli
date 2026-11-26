@@ -1,0 +1,150 @@
+{
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "currency": "VND",
+  "source": "reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums",
+  "accounts": [
+    {
+      "account": "1111 - Tiền Việt Nam",
+      "rootType": "Asset",
+      "parentAccount": "111 - Tiền mặt",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "5000000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "5000000.00"
+    },
+    {
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
+      "rootType": "Asset",
+      "parentAccount": "1121 - Tiền Việt Nam",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "33000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "33000.00"
+    },
+    {
+      "account": "1122-01 - Ngân hàng Mẫu (USD)",
+      "rootType": "Asset",
+      "parentAccount": "1122 - Ngoại tệ",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "30492000.00",
+      "credit": "0.00",
+      "closingDebit": "30492000.00",
+      "closingCredit": "0.00"
+    },
+    {
+      "account": "131 - Phải thu của khách hàng",
+      "rootType": "Asset",
+      "parentAccount": "Tài sản",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "27500000.00",
+      "credit": "30492000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "2992000.00"
+    },
+    {
+      "account": "141 - Tạm ứng",
+      "rootType": "Asset",
+      "parentAccount": "Tài sản",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "5000000.00",
+      "credit": "0.00",
+      "closingDebit": "5000000.00",
+      "closingCredit": "0.00"
+    },
+    {
+      "account": "33311 - Thuế GTGT đầu ra",
+      "rootType": "Liability",
+      "parentAccount": "3331 - Thuế giá trị gia tăng phải nộp",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "2500000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "2500000.00"
+    },
+    {
+      "account": "3341 - Phải trả công nhân viên",
+      "rootType": "Liability",
+      "parentAccount": "334 - Phải trả người lao động",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "45000000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "45000000.00"
+    },
+    {
+      "account": "5113 - Doanh thu cung cấp dịch vụ",
+      "rootType": "Income",
+      "parentAccount": "511 - Doanh thu bán hàng và cung cấp dịch vụ",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "25000000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "25000000.00"
+    },
+    {
+      "account": "6422 - Chi phí quản lý doanh nghiệp",
+      "rootType": "Expense",
+      "parentAccount": "642 - Chi phí quản lý kinh doanh",
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "45033000.00",
+      "credit": "0.00",
+      "closingDebit": "45033000.00",
+      "closingCredit": "0.00"
+    }
+  ],
+  "rootTypeTotals": {
+    "Asset": {
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "62992000.00",
+      "credit": "35525000.00",
+      "closingDebit": "35492000.00",
+      "closingCredit": "8025000.00"
+    },
+    "Liability": {
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "47500000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "47500000.00"
+    },
+    "Income": {
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "0.00",
+      "credit": "25000000.00",
+      "closingDebit": "0.00",
+      "closingCredit": "25000000.00"
+    },
+    "Expense": {
+      "openingDebit": "0.00",
+      "openingCredit": "0.00",
+      "debit": "45033000.00",
+      "credit": "0.00",
+      "closingDebit": "45033000.00",
+      "closingCredit": "0.00"
+    }
+  },
+  "totals": {
+    "openingDebit": "0.00",
+    "openingCredit": "0.00",
+    "debit": "108025000.00",
+    "credit": "108025000.00",
+    "closingDebit": "80525000.00",
+    "closingCredit": "80525000.00"
+  },
+  "balanced": true
+}

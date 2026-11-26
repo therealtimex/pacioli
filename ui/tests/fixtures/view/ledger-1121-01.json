@@ -1,0 +1,29 @@
+{
+  "account": "1121-01 - Ngân hàng Mẫu (VND)",
+  "currency": "VND",
+  "accountCurrency": null,
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "opening": {
+    "balance": "0.00"
+  },
+  "lines": [
+    {
+      "party": null,
+      "remark": "Phí ngân hàng tháng 10 (mẫu)",
+      "date": "2026-10-05",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1002",
+      "debit": "0.00",
+      "credit": "33000.00",
+      "balance": "-33000.00"
+    }
+  ],
+  "totals": {
+    "debit": "0.00",
+    "credit": "33000.00"
+  },
+  "closing": {
+    "balance": "-33000.00"
+  }
+}

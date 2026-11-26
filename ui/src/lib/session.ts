@@ -50,6 +50,8 @@ export const session = reactive({
   notice: '' as string,
   lang: readLang(),
   company: null as null | { name: string; currency: string },
+  /** /api/view/company once loaded (decimals, fiscal year, accounts). */
+  companyView: null as null | import('./views').CompanyView,
   /** The decide panel's last "Deciding as" choice (memory only, this page). */
   decider: {
     kind: 'human' as 'human' | 'delegate',
@@ -71,6 +73,8 @@ export function signIn(token: string, name: string) {
 
 export function signOut(notice = '') {
   session.token = null;
+  session.company = null;
+  session.companyView = null;
   session.notice = notice;
   try {
     window.sessionStorage.removeItem(SESSION_KEY);

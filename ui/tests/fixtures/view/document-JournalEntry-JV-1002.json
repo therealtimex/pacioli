@@ -1,0 +1,59 @@
+{
+  "schemaName": "JournalEntry",
+  "name": "JV-1002",
+  "status": "Submitted",
+  "content": {
+    "schemaName": "JournalEntry",
+    "name": "JV-1002",
+    "entryType": "Journal Entry",
+    "date": "2026-10-05",
+    "referenceNumber": null,
+    "referenceDate": null,
+    "userRemark": "Phí ngân hàng tháng 10 (mẫu)",
+    "accounts": [
+      {
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "debit": "33000.00",
+        "credit": "0.00"
+      },
+      {
+        "account": "1121-01 - Ngân hàng Mẫu (VND)",
+        "debit": "0.00",
+        "credit": "33000.00"
+      }
+    ]
+  },
+  "ledgerEntries": [
+    {
+      "date": "2026-10-05",
+      "account": "6422 - Chi phí quản lý doanh nghiệp",
+      "party": null,
+      "debit": "33000.00",
+      "credit": "0.00",
+      "reverted": false
+    },
+    {
+      "date": "2026-10-05",
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
+      "party": null,
+      "debit": "0.00",
+      "credit": "33000.00",
+      "reverted": false
+    }
+  ],
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0001",
+      "position": 2,
+      "status": "approved",
+      "effectiveStatus": "posted",
+      "decision": {
+        "decision": "approve",
+        "approverKind": "delegate",
+        "approverId": "pacioli-lead",
+        "decidedAt": "2026-11-26T09:56:30.000Z"
+      }
+    }
+  ]
+}

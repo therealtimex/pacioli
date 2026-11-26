@@ -1,0 +1,16 @@
+{
+  "kind": "purchase",
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "currency": "VND",
+  "vatAccounts": [
+    "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ"
+  ],
+  "rows": [],
+  "byRate": [],
+  "total": {
+    "invoices": 0,
+    "net": "0",
+    "vat": "0"
+  }
+}

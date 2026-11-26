@@ -1,0 +1,145 @@
+<script setup lang="ts">
+/** Bank accounts, and for one account its statement lines (matched / unmatched), each match linking to its document. */
+import { computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { lineMatch, type BankLinesView, type BankView } from '../lib/views';
+import { t } from '../lib/session';
+import { amt } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import Alert from '../components/Alert.vue';
+import BankAccounts from '../components/BankAccounts.vue';
+
+const STATUSES = ['all', 'unreconciled', 'reconciled'] as const;
+const route = useRoute();
+const router = useRouter();
+const account = computed(() => (typeof route.query.account === 'string' ? route.query.account : ''));
+const status = computed(() =>
+  STATUSES.includes(route.query.status as typeof STATUSES[number]) ? (route.query.status as string) : 'all'
+);
+
+const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
+const lines = useLoad(() =>
+  api.view<BankLinesView>(token(), 'bank/lines', { account: account.value, status: status.value })
+);
+const selected = computed(() => bank.data.value?.accounts.find((a) => a.account === account.value) ?? null);
+
+function pick(a: string) {
+  void router.replace({ query: { account: a, status: status.value } });
+}
+function setStatus(s: string) {
+  void router.replace({ query: { ...route.query, status: s } });
+}
+
+onMounted(() => {
+  void bank.load();
+  if (account.value) void lines.load();
+});
+watch([account, status], () => account.value && void lines.load());
+</script>
+
+<template>
+  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="bank">
+    <h1 class="text-2xl font-semibold">{{ t('bank.title') }}</h1>
+    <Alert v-if="bank.error.value" tone="error">{{ bank.error.value }}</Alert>
+
+    <BankAccounts
+      v-if="bank.data.value"
+      :accounts="bank.data.value.accounts"
+      :selected="account"
+      @pick="pick"
+    />
+
+    <section v-if="account" class="space-y-2" data-test="bank-lines">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold text-lg break-words">
+          {{ t('bank.lines', { account }) }}
+        </h2>
+        <div class="flex gap-1" role="group">
+          <button
+            v-for="s in STATUSES"
+            :key="s"
+            class="btn py-1"
+            :class="status === s ? 'btn-primary' : 'btn-plain'"
+            :aria-pressed="status === s"
+            :data-status-filter="s"
+            @click="setStatus(s)"
+          >
+            {{ t(`bank.status.${s}`) }}
+          </button>
+        </div>
+      </div>
+      <Alert v-if="lines.error.value" tone="error">{{
+        lines.error.value
+      }}</Alert>
+      <div v-if="lines.data.value" class="card overflow-x-auto">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>{{ t('ledger.col.date') }}</th>
+              <th>{{ t('bank.col.description') }}</th>
+              <th class="num">{{ t('bank.col.in') }}</th>
+              <th class="num">{{ t('bank.col.out') }}</th>
+              <th>{{ t('bank.col.match') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!lines.data.value.lines.length">
+              <td colspan="5" class="text-gray-600">{{ t('list.empty') }}</td>
+            </tr>
+            <tr
+              v-for="l in lines.data.value.lines"
+              :key="l.name"
+              :data-line="l.name"
+            >
+              <td class="whitespace-nowrap">{{ l.date }}</td>
+              <td class="break-words">
+                {{ l.description ?? '' }}
+                <span v-if="l.reference" class="block text-xs text-gray-600">{{
+                  l.reference
+                }}</span>
+              </td>
+              <td class="num">
+                {{
+                  l.direction === 'in'
+                    ? amt(
+                        l.foreignAmount ?? l.amount,
+                        selected?.accountCurrency ?? null
+                      )
+                    : ''
+                }}
+              </td>
+              <td class="num">
+                {{
+                  l.direction === 'out'
+                    ? amt(
+                        String(l.foreignAmount ?? l.amount).replace(/^-/, ''),
+                        selected?.accountCurrency ?? null
+                      )
+                    : ''
+                }}
+              </td>
+              <td>
+                <router-link
+                  v-if="lineMatch(l)"
+                  :to="{ name: 'document', params: lineMatch(l)! }"
+                  class="underline"
+                  data-test="line-match"
+                  >✓ {{ lineMatch(l)!.schemaName }}
+                  {{ lineMatch(l)!.name }}</router-link
+                >
+                <span v-else class="font-semibold text-yellow-800">{{
+                  t('bank.unmatched')
+                }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="lines.data.value?.truncated" class="text-sm text-gray-700">
+        {{ t('bank.truncated') }}
+      </p>
+    </section>
+    <Alert v-else-if="bank.data.value" tone="info">{{ t('bank.pick') }}</Alert>
+  </main>
+</template>

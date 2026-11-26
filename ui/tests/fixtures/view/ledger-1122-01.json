@@ -1,0 +1,35 @@
+{
+  "account": "1122-01 - Ngân hàng Mẫu (USD)",
+  "currency": "VND",
+  "accountCurrency": "USD",
+  "fromDate": "2026-01-01",
+  "toDate": "2026-12-31",
+  "opening": {
+    "balance": "0.00",
+    "foreignBalance": "0.00"
+  },
+  "lines": [
+    {
+      "party": null,
+      "remark": "Khách hàng trả bằng USD (mẫu)",
+      "date": "2026-10-20",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1004",
+      "debit": "30492000.00",
+      "credit": "0.00",
+      "balance": "30492000.00",
+      "foreignDebit": "1200.00",
+      "foreignCredit": "0.00",
+      "foreignBalance": "1200.00",
+      "exchangeRate": "25410"
+    }
+  ],
+  "totals": {
+    "debit": "30492000.00",
+    "credit": "0.00"
+  },
+  "closing": {
+    "balance": "30492000.00",
+    "foreignBalance": "1200.00"
+  }
+}

@@ -1,0 +1,150 @@
+<script setup lang="ts">
+/**
+ * Home: the company, what waits for approval, the bank accounts (ledger
+ * next to statement, a difference as a warning) and the agent's last
+ * actions. Each part loads on its own, so one failing does not hide the rest.
+ */
+import { onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import {
+  referenceLink,
+  type AgentActionsView,
+  type BankView,
+  type CompanyView,
+} from '../lib/views';
+import { session, t } from '../lib/session';
+import { when } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import Alert from '../components/Alert.vue';
+import BankAccounts from '../components/BankAccounts.vue';
+
+const router = useRouter();
+const company = useLoad(async () => {
+  const c = await api.view<CompanyView>(token(), 'company');
+  session.companyView = c;
+  return c;
+});
+const waiting = useLoad(async () => {
+  const [b, a] = await Promise.all([
+    api.listBatches(token(), 'pending'),
+    api.listApprovals(token(), 'pending'),
+  ]);
+  return { batches: b.batches.length, singles: a.approvals.length };
+});
+const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
+const actions = useLoad(() =>
+  api.view<AgentActionsView>(token(), 'agent-actions', { limit: '5' })
+);
+
+onMounted(() => {
+  void company.load();
+  void waiting.load();
+  void bank.load();
+  void actions.load();
+});
+</script>
+
+<template>
+  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="home">
+    <section class="card p-4 space-y-1" data-test="home-company">
+      <Alert v-if="company.error.value" tone="error">{{
+        company.error.value
+      }}</Alert>
+      <template v-if="company.data.value">
+        <h1 class="text-2xl font-semibold">
+          {{ company.data.value.companyName }}
+        </h1>
+        <p class="text-gray-700">
+          {{ company.data.value.country }} · {{ company.data.value.currency }}
+          <template v-if="company.data.value.fiscalYearStart">
+            · {{ t('home.fiscalYear') }}
+            {{ company.data.value.fiscalYearStart }} –
+            {{ company.data.value.fiscalYearEnd }}
+          </template>
+        </p>
+      </template>
+      <p v-else-if="company.loading.value" class="text-gray-600">
+        {{ t('app.loading') }}
+      </p>
+    </section>
+
+    <section class="card p-4 space-y-2" data-test="home-waiting">
+      <h2 class="font-semibold text-lg">{{ t('home.waiting') }}</h2>
+      <Alert v-if="waiting.error.value" tone="error">{{
+        waiting.error.value
+      }}</Alert>
+      <template v-else-if="waiting.data.value">
+        <router-link
+          v-if="waiting.data.value.batches + waiting.data.value.singles > 0"
+          :to="{ path: '/approvals', query: { status: 'pending' } }"
+          class="
+            inline-block
+            rounded-md
+            border-2 border-yellow-400
+            bg-yellow-50
+            px-3
+            py-2
+            font-semibold
+          "
+          data-test="waiting-link"
+        >
+          {{
+            t('home.waitingCount', {
+              batches: waiting.data.value.batches,
+              singles: waiting.data.value.singles,
+            })
+          }}
+          →
+        </router-link>
+        <p v-else class="text-gray-700">{{ t('list.emptyPending') }}</p>
+      </template>
+    </section>
+
+    <section class="card p-4 space-y-2" data-test="home-bank">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-semibold text-lg">{{ t('home.bank') }}</h2>
+        <router-link to="/bank" class="text-sm underline">{{
+          t('home.allBank')
+        }}</router-link>
+      </div>
+      <Alert v-if="bank.error.value" tone="error">{{ bank.error.value }}</Alert>
+      <BankAccounts
+        v-if="bank.data.value"
+        :accounts="bank.data.value.accounts"
+        @pick="(a) => router.push({ path: '/bank', query: { account: a } })"
+      />
+    </section>
+
+    <section class="card p-4 space-y-2" data-test="home-activity">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-semibold text-lg">{{ t('home.activity') }}</h2>
+        <router-link to="/activity" class="text-sm underline">{{
+          t('home.allActivity')
+        }}</router-link>
+      </div>
+      <Alert v-if="actions.error.value" tone="error">{{
+        actions.error.value
+      }}</Alert>
+      <ul v-if="actions.data.value" class="divide-y divide-gray-100">
+        <li
+          v-for="a in actions.data.value.actions"
+          :key="a.idempotencyKey"
+          class="py-2"
+        >
+          <span class="text-sm text-gray-600">{{ when(a.created) }}</span>
+          <span class="ml-2 font-medium">{{ a.tool }}</span>
+          <router-link
+            v-if="referenceLink(a.referenceType, a.referenceName)"
+            :to="referenceLink(a.referenceType, a.referenceName)!"
+            class="ml-2 underline"
+            >{{ a.referenceName }}</router-link
+          >
+          <span class="block text-sm text-gray-700 break-words">{{
+            a.reason
+          }}</span>
+        </li>
+      </ul>
+    </section>
+  </main>
+</template>

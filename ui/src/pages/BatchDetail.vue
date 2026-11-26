@@ -75,7 +75,7 @@ onMounted(load);
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
-    <router-link to="/" class="underline text-gray-700"
+    <router-link to="/approvals" class="underline text-gray-700"
       >← {{ t('app.back') }}</router-link
     >
     <Alert v-if="error" tone="error">{{ error }}</Alert>

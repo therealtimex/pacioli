@@ -5,6 +5,8 @@ import { LANGS } from './lib/i18n';
 import type { Lang } from './lib/money';
 import { session, setLang, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
+import type { CompanyView } from './lib/views';
+import NavBar from './components/NavBar.vue';
 
 const router = useRouter();
 
@@ -23,6 +25,12 @@ watch(
         };
     } catch {
       /* amounts fall back to 2 decimals */
+    }
+    // The company's own decimals and fiscal year (WP4 view route); optional.
+    try {
+      session.companyView = await api.view<CompanyView>(token, 'company');
+    } catch {
+      /* Intl decimals and the calendar year are used instead */
     }
   },
   { immediate: true }
@@ -58,7 +66,6 @@ function out() {
         "
       >
         <span class="font-bold text-lg">{{ t('app.title') }}</span>
-        <span class="text-gray-300">{{ t('app.subtitle') }}</span>
         <span
           v-if="session.token && session.company"
           class="text-gray-300 truncate"
@@ -103,6 +110,7 @@ function out() {
         </span>
       </div>
     </header>
+    <NavBar v-if="session.token" />
     <router-view />
   </div>
 </template>

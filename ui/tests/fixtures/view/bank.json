@@ -1,0 +1,43 @@
+{
+  "currency": "VND",
+  "accounts": [
+    {
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
+      "accountCurrency": null,
+      "ledgerBalance": "-33000.00",
+      "baseLedgerBalance": "-33000.00",
+      "statement": {
+        "name": "BST-42f7362ebb43",
+        "date": "2026-11-15",
+        "closingBalance": "9967000.00"
+      },
+      "difference": "0.00",
+      "reconciled": true,
+      "unreconciledLines": 1
+    },
+    {
+      "account": "1122-01 - Ngân hàng Mẫu (USD)",
+      "accountCurrency": "USD",
+      "ledgerBalance": "1200.00",
+      "baseLedgerBalance": "30492000.00",
+      "statement": {
+        "name": "BST-0f00000000aa",
+        "date": "2026-10-31",
+        "closingBalance": "1150.00"
+      },
+      "difference": "50.00",
+      "reconciled": false,
+      "unreconciledLines": 0
+    },
+    {
+      "account": "1121-02 - Ngân hàng Mẫu B (VND)",
+      "accountCurrency": null,
+      "ledgerBalance": "0.00",
+      "baseLedgerBalance": "0.00",
+      "statement": null,
+      "difference": null,
+      "reconciled": null,
+      "unreconciledLines": 0
+    }
+  ]
+}

@@ -9,6 +9,8 @@
  *        [--approve APB-0001] [--reject APB-0002] [--name "Demo Approver"]
  *        [--delegate pacioli-lead --authority "<on whose authority>"]
  *                              (decide as a Delegate instead of the Human)
+ *        [--views]            (also the read-only views; needs /api/view/…,
+ *                              e.g. through ui/scripts/view-stub.mjs)
  *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
  *                               browser build is not installed)
  *
@@ -69,6 +71,8 @@ async function signedInPage(width, height) {
   await page.fill('[data-test=token]', token);
   await page.fill('[data-test=name]', name);
   await page.click('button[type=submit]');
+  await page.waitForSelector('[data-test=nav]');
+  await page.goto(`${base}/#/approvals`);
   await page.waitForSelector('[data-test=filters]');
   return page;
 }
@@ -186,7 +190,7 @@ async function decide(id, decision) {
   report.checks[`already-${id}`] =
     (await page.locator('[data-test=already]').count()) === 1;
   await shot(page, `31-${id}-decided.png`);
-  await page.goto(`${base}/#/`);
+  await page.goto(`${base}/#/approvals`);
   await page.waitForSelector(`[data-id="${id}"]`);
   report.checks[`list-status-${id}`] = await page.getAttribute(
     `[data-id="${id}"] [data-status]`,
@@ -222,7 +226,92 @@ if (toApprove) await decide(toApprove, 'approve');
   await page.waitForSelector('[data-test=signin]');
   report.checks.afterSignOutNoList =
     (await page.locator('[data-test=list]').count()) === 0;
+  await page.goto(`${base}/#/tb`);
+  await page.waitForSelector('[data-test=signin]');
+  report.checks.afterSignOutNoViews =
+    (await page.locator('[data-test=nav], [data-test=tb-table]').count()) === 0;
   await page.context().close();
+}
+
+// 5. Read-only views (WP5), with --views: home, trial balance (both
+// layouts), ledgers, documents, bank, VAT, agent activity; desktop and phone.
+if (process.argv.includes('--views')) {
+  const pages = [
+    ['50-home', '/', '[data-test=home-activity] ul'],
+    ['51-tb-plain', '/tb', '[data-test=tb-table]'],
+    ['52-tb-tt133', '/tb?format=tt133', '[data-test=tb-table]'],
+    [
+      '53-ledger-usd',
+      `/ledger?account=${encodeURIComponent('1122-01 - Ngân hàng Mẫu (USD)')}`,
+      '[data-test=ledger-closing]',
+    ],
+    [
+      '54-ledger-131',
+      `/ledger?account=${encodeURIComponent('131 - Phải thu của khách hàng')}`,
+      '[data-test=ledger-closing]',
+    ],
+    [
+      '55-doc-JV-1004',
+      '/doc/JournalEntry/JV-1004',
+      '[data-test=doc-approvals]',
+    ],
+    [
+      '56-doc-JV-1009-cancelled',
+      '/doc/JournalEntry/JV-1009',
+      '[data-test=doc-approvals]',
+    ],
+    [
+      '57-bank-1121-01',
+      `/bank?account=${encodeURIComponent(
+        '1121-01 - Ngân hàng Mẫu (VND)'
+      )}&status=all`,
+      '[data-test=bank-lines] table',
+    ],
+    [
+      '58-bank-unmatched',
+      `/bank?account=${encodeURIComponent(
+        '1121-01 - Ngân hàng Mẫu (VND)'
+      )}&status=unreconciled`,
+      '[data-test=bank-lines] table',
+    ],
+    ['59-vat-sales', '/vat?kind=sales', '[data-test=vat-rows]'],
+    ['60-activity', '/activity', '[data-test=activity-table]'],
+  ];
+  for (const [label, w, h] of [
+    ['desktop', 1280, 900],
+    ['phone', 390, 844],
+  ]) {
+    const page = await signedInPage(w, h);
+    for (const [file, route, ready] of pages) {
+      if (
+        label === 'phone' &&
+        !/home|ledger-usd|bank-1121|doc-JV-1004/.test(file)
+      )
+        continue;
+      await page.goto(`${base}/#${route}`);
+      await page.waitForSelector(ready);
+      await page.waitForLoadState('networkidle');
+      await shot(page, `${file}-${label}.png`);
+    }
+    if (label === 'desktop') {
+      // Follow links: trial balance → ledger → document.
+      await page.goto(`${base}/#/tb`);
+      await page.click('[data-test=tb-account] >> text=131');
+      await page.waitForSelector('[data-test=ledger-closing]');
+      report.checks.tbToLedger = page.url();
+      await page.click('[data-test=ledger-doc] >> nth=0');
+      await page.waitForSelector('[data-test=doc-status]');
+      report.checks.ledgerToDocument = page.url();
+      report.checks.homeBankDiffers = await page
+        .goto(`${base}/#/`)
+        .then(() =>
+          page
+            .waitForSelector('[data-test=bank-differs]')
+            .then((e) => e.textContent())
+        );
+    }
+    await page.context().close();
+  }
 }
 
 await browser.close();

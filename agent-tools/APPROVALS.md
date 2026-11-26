@@ -193,3 +193,19 @@ What the UI does not change:
 - What the page shows is the stored summary and snapshots, never a recomputation from live drafts. The one check the page runs itself, a journal entry whose stored lines do not add up, is computed from the stored snapshot. It only adds a warning.
 
 `ui/scripts/browser-check.mjs` drives the UI against a running server on a synthetic company and saves screenshots.
+
+### Read-only views (Spike 06 WP5)
+
+Signed in, the UI also shows the books, read-only, from the `/api/view/…` routes (WP4). Those routes take the same approver token and refuse the agent token. Nothing on these pages posts, edits or decides.
+
+| Page | Route in the UI | API |
+|---|---|---|
+| Home: the company, what waits for approval, bank accounts (ledger next to statement; a difference is a warning), the agent's last actions | `#/` | `company`, `/api/approvals`, `bank`, `agent-actions` |
+| Trial balance: a period, plain or TT133, each leaf account linking to its ledger | `#/tb` | `trial-balance` |
+| Account ledger: opening, lines with the running balance, closing, and foreign amounts and rates on a foreign account. Each line opens its document. | `#/ledger?account=` | `ledger` |
+| Document: status, content (the same renderer as an approval), ledger entries (reversed rows struck through), and the approvals and batches it went through | `#/doc/<schema>/<name>` | `document` |
+| Bank: per account, statement lines filtered by matched or not matched, each match linking to its document | `#/bank` | `bank`, `bank/lines` |
+| VAT lists: sales or purchases for a period, totals by rate | `#/vat` | `vat-invoices` |
+| Agent activity: newest first, paged, each action linking to what it touched | `#/activity` | `agent-actions` |
+
+Balances, totals and differences are shown as the API returns them. The only arithmetic in the browser is a consistency check of a ledger against itself: the opening, plus every line, must give each running balance and the closing. If it doesn't, the page shows a warning. The approvals list moved from `#/` to `#/approvals`.
