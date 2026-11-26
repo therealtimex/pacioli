@@ -82,7 +82,7 @@ async function cashAndPartyAccounts(fyo: Fyo, payment: Doc) {
     : { cashAccount: paymentAccount, partyAccount: account };
 }
 
-async function serializePaymentDoc(fyo: Fyo, payment: Doc) {
+export async function serializePaymentDoc(fyo: Fyo, payment: Doc) {
   const forRow = ((payment.for as Doc[]) ?? [])[0];
   return {
     schemaName: PAYMENT,
