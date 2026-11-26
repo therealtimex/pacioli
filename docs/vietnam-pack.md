@@ -149,7 +149,7 @@ Upstream had the two sides the wrong way round. A receipt debited 131 and credit
 - It first copies the file to `backups/<file>_before-writeoff-repair_<time>.books.db`.
 - It then turns the two wrong rows of each payment through `runLedgerMigration`, writing an `AuditRecord` for each row (before and after) and one for the run, each naming the backup. Cancelled payments get their reversal rows turned too.
 - It repairs only rows that are exactly the upstream posting. Any other shape is logged and left alone. So is a payment whose invoices add up to more than its amount: upstream allowed the write-off on top of the amount, and no change of rows makes such a payment agree with its invoices, so it needs a person.
-- It refuses to copy a company that has a non-empty `-wal` file, because a plain copy would miss it.
+- The backup is a plain copy of the file, so it assumes SQLite's rollback journal (`journal_mode = delete`): SQLite's default, which Pacioli never changes. It refuses to copy a company that has a non-empty `-wal` file, because a plain copy would miss it.
 - If the books would not balance afterwards, nothing is written and the file is not opened.
 - A second open changes nothing.
 
@@ -170,7 +170,7 @@ With no party account given, `createDraftFromBankLine` uses the party's own acco
 Both reports read only live ledger rows. A cancelled document and its reversal are both left out. Dates are calendar dates, `YYYY-MM-DD`.
 
 - **Bảng cân đối số phát sinh.** `getTrialBalanceTT133(fyo, { fromDate, toDate, includeZero? })` (`reports/vn/trialBalanceTT133.ts`).
-  - It gives one row per numbered account, in code order, each parent before its children. Each row has its level, its opening, period and closing debit and credit, and whether it is a group.
+  - It gives one row per numbered account, in code order across the whole chart (111 … 911), each parent before its children. The chart's unnumbered root groups (Tài sản, Nợ phải trả, …) are not rows and don't affect the order. Each row has its level, its opening, period and closing debit and credit, and whether it is a group.
   - Opening and closing balances are net, on the side they fall. Period columns are gross.
   - Parents are rolled up from their children.
   - The totals are the level-1 rows: debits equal credits, and the period totals equal the ledger's debits and credits.
