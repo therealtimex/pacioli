@@ -505,6 +505,11 @@ export class Payment extends Transactional {
 
   async beforeSync(): Promise<void> {
     await super.beforeSync();
+    // Pacioli (Spike 05 / WP1.3): the partial-payment rule is for a new
+    // payment, not for cancelling a posted one.
+    if (this.submitted) {
+      return;
+    }
 
     for (const row of this.for ?? []) {
       if (!this.fyo.singles.AccountingSettings?.enablePartialPayment) {
@@ -760,6 +765,15 @@ export class Payment extends Transactional {
       }
 
       if (((this.for ?? []) as Doc[]).length === 0) {
+        return;
+      }
+
+      // Pacioli (Spike 05 / WP1.3, Spike 03 risk 2): the bound below is for
+      // a new payment. A posted one is already counted in the invoice's
+      // current outstanding, so on cancel it would be refused whenever it
+      // is larger than what is left (e.g. every full payment). Its amount
+      // cannot change once submitted.
+      if (this.submitted) {
         return;
       }
 
