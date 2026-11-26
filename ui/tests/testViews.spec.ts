@@ -158,8 +158,13 @@ test('views: bank accounts, the latest statement, the difference as stated', (t)
   t.equal(bank.count, bank.accounts.length);
   t.deepEqual(
     bank.accounts.map((a) => bankState(a)),
-    ['matches', 'noStatement', 'noStatement'],
-    'reconciles (after its reconciling items) / no statement / no statement'
+    ['matches', 'differs', 'noStatement'],
+    'reconciles (after its reconciling items) / differs / no statement'
+  );
+  t.equal(
+    bank.accounts[1].latestStatement!.difference,
+    '-50.00',
+    'the USD statement: the difference as stated, in USD'
   );
   const [vnd] = bank.accounts;
   t.equal(vnd.unreconciledLines, 1, 'one statement line not matched yet');

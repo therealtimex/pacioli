@@ -14,6 +14,9 @@ const emit = defineEmits<{ (e: 'pick', account: string): void }>();
 
 /** The account's own currency when it is not the company's. */
 const fx = (a: BankAccountView) => (a.foreign ? a.currency : null);
+/** The stated difference, in the account's currency (named when foreign). */
+const difference = (a: BankAccountView) =>
+  [amt(a.latestStatement?.difference, fx(a)), fx(a)].filter(Boolean).join(' ');
 </script>
 
 <template>
@@ -75,11 +78,7 @@ const fx = (a: BankAccountView) => (a.foreign ? a.currency : null);
                 data-test="bank-differs"
               >
                 ⚠
-                {{
-                  t('bank.differs', {
-                    difference: amt(a.latestStatement?.difference, fx(a)),
-                  })
-                }}
+                {{ t('bank.differs', { difference: difference(a) }) }}
               </span>
               <span
                 v-else-if="bankState(a) === 'matches'"
@@ -127,11 +126,7 @@ const fx = (a: BankAccountView) => (a.foreign ? a.currency : null);
           data-test="bank-differs-card"
         >
           ⚠
-          {{
-            t('bank.differs', {
-              difference: amt(a.latestStatement?.difference, fx(a)),
-            })
-          }}
+          {{ t('bank.differs', { difference: difference(a) }) }}
         </p>
         <p v-else-if="bankState(a) === 'matches'" class="text-green-800">
           ✓ {{ t('bank.matches') }}

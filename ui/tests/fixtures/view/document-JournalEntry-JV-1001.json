@@ -1,0 +1,66 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "JournalEntry",
+    "name": "JV-1001",
+    "status": "Submitted",
+    "submitted": true,
+    "cancelled": false,
+    "entryType": "Journal Entry",
+    "date": "2026-10-31",
+    "referenceNumber": null,
+    "referenceDate": null,
+    "userRemark": "Lương tháng 10/2026 (mẫu)",
+    "accounts": [
+      {
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "debit": "45000000.00",
+        "credit": "0.00"
+      },
+      {
+        "account": "3341 - Phải trả công nhân viên",
+        "debit": "0.00",
+        "credit": "45000000.00"
+      }
+    ],
+    "contentHash": "96e2cc92cfa51397a1070c8579be50a641dde022986d749699dc19edc56ec8dc",
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "date": "2026-10-31",
+        "debit": "45000000.00",
+        "credit": "0.00",
+        "party": null,
+        "reverted": false
+      },
+      {
+        "account": "3341 - Phải trả công nhân viên",
+        "date": "2026-10-31",
+        "debit": "0.00",
+        "credit": "45000000.00",
+        "party": null,
+        "reverted": false
+      }
+    ]
+  },
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0001",
+      "item": "APB-0001-00001",
+      "position": 1,
+      "status": "approved",
+      "itemCount": 4,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T09:56:01.547Z",
+      "decision": {
+        "approverId": "pacioli-lead",
+        "approverKind": "delegate",
+        "reason": "On the authority of the Human's standing delegation of 2026-11-26: Checked against the source documents (browser check)",
+        "decidedAt": "2026-11-26T09:56:15.209Z"
+      },
+      "postedFromBatch": true
+    }
+  ]
+}

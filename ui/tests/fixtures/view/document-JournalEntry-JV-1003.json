@@ -1,0 +1,79 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "JournalEntry",
+    "name": "JV-1003",
+    "status": "Submitted",
+    "submitted": true,
+    "cancelled": false,
+    "entryType": "Journal Entry",
+    "date": "2026-10-12",
+    "referenceNumber": null,
+    "referenceDate": null,
+    "userRemark": "Doanh thu dịch vụ tư vấn (mẫu)",
+    "accounts": [
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "debit": "27500000.00",
+        "credit": "0.00"
+      },
+      {
+        "account": "5113 - Doanh thu cung cấp dịch vụ",
+        "debit": "0.00",
+        "credit": "25000000.00"
+      },
+      {
+        "account": "33311 - Thuế GTGT đầu ra",
+        "debit": "0.00",
+        "credit": "2500000.00"
+      }
+    ],
+    "contentHash": "76467c01c7dc0806efa59111b5608a2770bc3537d90664ba1e4f04ff3ed3b515",
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "date": "2026-10-12",
+        "debit": "27500000.00",
+        "credit": "0.00",
+        "party": "Khách hàng Mẫu A",
+        "reverted": false
+      },
+      {
+        "account": "5113 - Doanh thu cung cấp dịch vụ",
+        "date": "2026-10-12",
+        "debit": "0.00",
+        "credit": "25000000.00",
+        "party": null,
+        "reverted": false
+      },
+      {
+        "account": "33311 - Thuế GTGT đầu ra",
+        "date": "2026-10-12",
+        "debit": "0.00",
+        "credit": "2500000.00",
+        "party": null,
+        "reverted": false
+      }
+    ]
+  },
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0001",
+      "item": "APB-0001-00003",
+      "position": 3,
+      "status": "approved",
+      "itemCount": 4,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T09:56:01.547Z",
+      "decision": {
+        "approverId": "pacioli-lead",
+        "approverKind": "delegate",
+        "reason": "On the authority of the Human's standing delegation of 2026-11-26: Checked against the source documents (browser check)",
+        "decidedAt": "2026-11-26T09:56:15.209Z"
+      },
+      "postedFromBatch": true
+    }
+  ]
+}

@@ -20,6 +20,8 @@ const view = computed(() => documentView(props.snapshot, session.company?.curren
 const lineCurrency = computed(() => view.value.linesCurrency);
 const hasForeign = computed(() => view.value.lines.some((l) => l.currency));
 const hasParty = computed(() => view.value.lines.some((l) => l.party));
+// Stated VAT is on an approval snapshot only (the document page has none).
+const hasStated = computed(() => view.value.taxes.some((r) => r.statedAmount !== undefined));
 // Invoice items and totals are in the invoice currency; everything else
 // (journal lines, payment amounts) in the company currency.
 const docCurrency = computed(() => {
@@ -179,7 +181,7 @@ function fieldValue(key: string, value: string) {
               <th>{{ t('doc.col.account') }}</th>
               <th class="num">{{ t('doc.col.taxRate') }}</th>
               <th class="num">{{ t('doc.col.amount') }}</th>
-              <th class="num">{{ t('doc.col.stated') }}</th>
+              <th v-if="hasStated" class="num">{{ t('doc.col.stated') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -187,7 +189,7 @@ function fieldValue(key: string, value: string) {
               <td>{{ r.account }}</td>
               <td class="num">{{ num(r.rate) }}</td>
               <td class="num">{{ amt(r.amount, docCurrency) }}</td>
-              <td class="num">
+              <td v-if="hasStated" class="num">
                 {{
                   r.statedAmount !== undefined
                     ? amt(r.statedAmount, docCurrency)

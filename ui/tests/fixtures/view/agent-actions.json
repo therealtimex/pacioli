@@ -1,7 +1,20 @@
 {
   "success": true,
-  "count": 28,
+  "count": 29,
   "actions": [
+    {
+      "idempotencyKey": "w4-usd-stmt-1",
+      "tool": "import_bank_statement",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic USD statement, closing off by 50",
+      "error": null,
+      "referenceType": "BankStatement",
+      "referenceName": "BST-8ace92e8c4b1",
+      "attempts": 1,
+      "created": "2026-11-26T11:43:26.158Z",
+      "completedAt": "2026-11-26T11:43:26.183Z"
+    },
     {
       "idempotencyKey": "w4g-submit-1",
       "tool": "submit_batch",

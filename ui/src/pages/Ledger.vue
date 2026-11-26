@@ -131,7 +131,14 @@ watch([account, period], () => account.value && void ledger.load());
                 >{{ l.referenceType }} {{ l.referenceName }}</router-link
               >
             </td>
-            <td v-if="group" class="whitespace-nowrap">{{ l.account }}</td>
+            <td
+              v-if="group"
+              class="whitespace-nowrap"
+              :title="l.account"
+              data-test="ledger-line-account"
+            >
+              {{ l.account.split(' - ')[0] }}
+            </td>
             <td>{{ l.party ?? '' }}</td>
             <td class="max-w-xs break-words">{{ l.remark ?? '' }}</td>
             <td class="num">{{ amt(l.debit, null, true) }}</td>
