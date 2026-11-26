@@ -124,6 +124,15 @@ test('get_trial_balance_tt133: equals the ledger, parents are the sum of their c
   const tt = await run('get_trial_balance_tt133', AUG_SEP);
   const tb = await run('get_trial_balance', AUG_SEP);
   t.equal(tt.balanced, true, 'balanced');
+  // In code order, as the CĐSPS: the level-1 codes ascend, and every row
+  // after its parent's.
+  const top = tt.rows
+    .filter((r: { level: number }) => r.level === 1)
+    .map((r: { accountNumber: string }) => r.accountNumber);
+  t.deepEqual(top, [...top].sort(), `level-1 codes ascend: ${top.join(' ')}`);
+  t.ok(top.length >= 6 && top[0] === '112', 'from 112');
+  const codes = tt.rows.map((r: { accountNumber: string }) => r.accountNumber);
+  t.deepEqual(codes, [...codes].sort(), 'every row in code order');
   t.deepEqual(
     [tt.totals.periodDebit, tt.totals.periodCredit].map(n),
     [tb.totals.debit, tb.totals.credit].map(n),

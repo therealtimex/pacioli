@@ -17,6 +17,7 @@
 import { ValidationError } from 'fyo/utils/errors';
 import {
   TrialBalanceAmounts,
+  TrialBalanceRow,
   getTrialBalanceTT133,
 } from 'reports/vn/trialBalanceTT133';
 import { VatListRow, getVatInvoiceList } from 'reports/vn/vatInvoiceList';
@@ -76,6 +77,24 @@ async function core<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
+/**
+ * The rows in code order. The core lists each top-level account's block (it
+ * and its descendants, already in code order) under the chart's root groups,
+ * which it orders by name (Chi phí, Nợ phải trả, Tài sản, …): here the
+ * blocks are put in code order, 111 … 911, as the CĐSPS lists them.
+ */
+function inCodeOrder(rows: TrialBalanceRow[]): TrialBalanceRow[] {
+  const blocks: TrialBalanceRow[][] = [];
+  for (const r of rows) {
+    if (r.level === 1 || !blocks.length) blocks.push([r]);
+    else blocks[blocks.length - 1].push(r);
+  }
+  const code = (b: TrialBalanceRow[]) => b[0].accountNumber ?? b[0].account;
+  return blocks
+    .sort((a, b) => (code(a) < code(b) ? -1 : code(a) > code(b) ? 1 : 0))
+    .flat();
+}
+
 const TB_AMOUNTS: (keyof TrialBalanceAmounts)[] = [
   'openingDebit',
   'openingCredit',
@@ -93,13 +112,14 @@ export const getTrialBalanceTT133Tool: ReadTool = {
   input: tbInput,
   async run(ctx, args: InferShape<typeof tbInput.shape>) {
     checkDates(args.fromDate, args.toDate);
-    const tb = await core(() =>
+    const report = await core(() =>
       getTrialBalanceTT133(ctx.fyo, {
         fromDate: args.fromDate,
         toDate: args.toDate,
         includeZero: Boolean(args.includeZero),
       })
     );
+    const tb = { ...report, rows: inCodeOrder(report.rows) };
     const t = tb.totals;
     const balanced =
       t.openingDebit === t.openingCredit &&
