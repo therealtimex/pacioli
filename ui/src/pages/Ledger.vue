@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * One account's ledger for a period (a group: all its leaf accounts): opening,
+ * One account's ledger for a period (a group: its whole tree): opening,
  * posted lines with the running balance, closing. Balances as the API states
  * them, checked only against themselves.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ledgerProblems, type LedgerView } from '../lib/views';
+import { groupOwnAccounts, ledgerProblems, type LedgerView } from '../lib/views';
 import { t } from '../lib/session';
 import { amt, drcr, nonZero } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -31,6 +31,7 @@ const ledger = useLoad(async () =>
 const problems = computed(() => (ledger.data.value ? ledgerProblems(ledger.data.value) : []));
 const fx = computed(() => ledger.data.value?.foreignCurrency ?? null);
 const group = computed(() => Boolean(ledger.data.value?.isGroup));
+const own = computed(() => (ledger.data.value ? groupOwnAccounts(ledger.data.value) : []));
 // Columns before the debit column, and in all.
 const lead = computed(() => (group.value ? 5 : 4));
 const width = computed(() => lead.value + 3 + (fx.value ? 2 : 0));
@@ -59,11 +60,11 @@ watch([account, period], () => account.value && void ledger.load());
       data-test="ledger-group"
     >
       {{
-        t('ledger.group', {
-          count: ledger.data.value.accounts.length,
-          accounts: ledger.data.value.accounts.join(', '),
-        })
+        t('ledger.group', { accounts: ledger.data.value.accounts.join(', ') })
       }}
+      <span v-if="own.length" class="block" data-test="ledger-group-own">{{
+        t('ledger.groupOwn', { accounts: own.join(', ') })
+      }}</span>
     </p>
     <Alert v-if="!account" tone="info">{{ t('ledger.pick') }}</Alert>
     <Alert v-if="ledger.error.value" tone="error">{{

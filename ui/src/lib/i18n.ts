@@ -297,7 +297,9 @@ const en: Table = {
   'ledger.problemClosingForeign':
     'The foreign-currency closing balance is not the opening plus the lines.',
   'ledger.group':
-    'A group account: the lines of its {count} accounts ({accounts}).',
+    'A group account: the lines of its leaf accounts ({accounts}).',
+  'ledger.groupOwn':
+    'Also lines posted on the group itself or on a subgroup: {accounts}.',
   'docStatus.Draft': 'Draft',
   'docStatus.Submitted': 'Posted',
   'docStatus.Cancelled': 'Cancelled',
@@ -648,7 +650,9 @@ const vi: Table = {
   'ledger.problemClosingForeign':
     'Số dư ngoại tệ cuối kỳ không bằng đầu kỳ cộng các dòng.',
   'ledger.group':
-    'Tài khoản tổng hợp: các dòng của {count} tài khoản chi tiết ({accounts}).',
+    'Tài khoản tổng hợp: các dòng của các tài khoản chi tiết ({accounts}).',
+  'ledger.groupOwn':
+    'Kèm các dòng ghi thẳng vào tài khoản tổng hợp này hoặc một tài khoản tổng hợp cấp dưới: {accounts}.',
   'docStatus.Draft': 'Nháp',
   'docStatus.Submitted': 'Đã ghi sổ',
   'docStatus.Cancelled': 'Đã hủy',

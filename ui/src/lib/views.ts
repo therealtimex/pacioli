@@ -210,6 +210,19 @@ function running(
 }
 
 /**
+ * The accounts a group's lines are posted on that are not among its leaves:
+ * the group itself or a subgroup (older books can have such rows; the trial
+ * balance counts them, and so does the ledger). In the order they appear.
+ */
+export function groupOwnAccounts(l: LedgerView): string[] {
+  if (!l.isGroup) return [];
+  const leaves = new Set(l.accounts);
+  return [...new Set(l.lines.map((x) => x.account))].filter(
+    (a) => !leaves.has(a)
+  );
+}
+
+/**
  * Where the ledger the API returned does not add up with itself: the
  * running balance from the opening through every line, the totals, and the
  * closing, in the company currency and (for a foreign account) in its own.

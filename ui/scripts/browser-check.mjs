@@ -320,6 +320,25 @@ if (process.argv.includes('--views')) {
       await page.click('[data-test=tb-group] >> nth=0');
       await page.waitForSelector('[data-test=ledger-group]');
       report.checks.tt133GroupToLedger = page.url();
+      // Rows posted on a group itself (older books), if the company has the
+      // synthetic 711-01 case: shown as lines and named in the group note.
+      await page.goto(`${base}/#/ledger?account=711-01`);
+      await page.waitForSelector(
+        '[data-test=ledger-closing], [data-test=ledger] [role=alert]'
+      );
+      const own = page.locator('[data-test=ledger-group-own]');
+      report.checks.groupOwnRows = (await own.count())
+        ? {
+            note: (await own.textContent()).trim(),
+            lines: (
+              await page
+                .locator('[data-test=ledger-line-account]')
+                .allTextContents()
+            ).map((x) => x.trim()),
+          }
+        : null;
+      if (report.checks.groupOwnRows)
+        await shot(page, `56e-ledger-711-01-group-own-${label}.png`);
       // A bank difference, if the company has one, is on the home page.
       await page.goto(`${base}/#/`);
       await page.waitForSelector('[data-test=bank-accounts]');

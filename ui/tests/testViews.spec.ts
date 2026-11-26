@@ -23,6 +23,7 @@ import {
   bankState,
   defaultPeriod,
   documentState,
+  groupOwnAccounts,
   ledgerProblems,
   lineMatch,
   periodFrom,
@@ -100,7 +101,40 @@ test('views: each ledger closes at its trial-balance closing (a group: its leave
   t.equal(group.isGroup, true, '642 is a group');
   t.ok(
     group.lines.every((x) => group.accounts.includes(x.account)),
-    'each line names its leaf account'
+    '642: each line names its leaf account'
+  );
+  t.deepEqual(groupOwnAccounts(group), [], '642: no rows on the group itself');
+  t.end();
+});
+
+test('views: a group ledger keeps the rows posted on the group itself', (t) => {
+  // Real capture: 711-01 was posted to (JV-1008), then became a group with
+  // the leaf 711-01-01 (JV-1009), as older books can have it. The trial
+  // balance closes 711-01 at 3000000 Cr.
+  const l = ledgerOf('ledger-711-01');
+  t.deepEqual(
+    [l.isGroup, l.accounts, l.count, l.closingBalance],
+    [true, ['711-01-01 - Thu nhập khác A1'], 2, '-3000000.00'],
+    'the leaf listed, both rows counted'
+  );
+  t.deepEqual(
+    l.lines.map((x) => [x.account, x.credit, x.balance]),
+    [
+      ['711-01 - Thu nhập khác A', '1000000.00', '-1000000.00'],
+      ['711-01-01 - Thu nhập khác A1', '2000000.00', '-3000000.00'],
+    ],
+    'the row on the group is a line like any other'
+  );
+  t.deepEqual(
+    groupOwnAccounts(l),
+    ['711-01 - Thu nhập khác A'],
+    'and is named in the group note'
+  );
+  t.deepEqual(ledgerProblems(l), [], 'it adds up with the row included');
+  t.deepEqual(
+    groupOwnAccounts({ ...l, isGroup: false }),
+    [],
+    'not a group: nothing to name'
   );
   t.end();
 });
