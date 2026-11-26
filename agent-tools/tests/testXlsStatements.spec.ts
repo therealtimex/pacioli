@@ -93,7 +93,20 @@ test('xlsx:csv: other files are refused with a reason', (t) => {
   const notXls = path.join(tmp, 'statement.xls');
   fs.writeFileSync(notXls, '<html><body>not a workbook</body></html>');
   const r2 = spawnSync('node', [CONVERTER, notXls], { encoding: 'utf8' });
-  t.ok(r2.status !== 0, 'an HTML file named .xls: refused');
+  t.ok(
+    r2.status !== 0 && /not an \.xlsx or \.xls workbook/.test(r2.stderr),
+    'an HTML file named .xls: refused, saying what it is not'
+  );
+  const cut = path.join(tmp, 'cut.xls');
+  const long = fs.readFileSync(
+    path.join(VCB, 'vcb-digibiz-long-synthetic.xls')
+  );
+  fs.writeFileSync(cut, long.subarray(0, 20000));
+  const r3 = spawnSync('node', [CONVERTER, cut], { encoding: 'utf8' });
+  t.ok(
+    r3.status !== 0 && /truncated or damaged/.test(r3.stderr),
+    'a truncated .xls: refused as truncated or damaged'
+  );
   fs.rmSync(tmp, { recursive: true, force: true });
   t.end();
 });

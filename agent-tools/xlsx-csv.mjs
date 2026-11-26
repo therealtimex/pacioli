@@ -140,7 +140,26 @@ function colIndex(ref) {
 
 export function openWorkbook(path) {
   const buffer = fs.readFileSync(path);
-  if (isCompoundFile(buffer)) return openXlsWorkbook(buffer);
+  if (isCompoundFile(buffer)) {
+    // A truncated or damaged file reads past its end: say so.
+    const damaged = (f) => {
+      try {
+        return f();
+      } catch (e) {
+        if (e instanceof RangeError)
+          throw new Error(
+            'not a readable .xls (the file is truncated or damaged)'
+          );
+        throw e;
+      }
+    };
+    const wb = damaged(() => openXlsWorkbook(buffer));
+    return { sheets: wb.sheets, read: (w) => damaged(() => wb.read(w)) };
+  }
+  if (buffer.subarray(0, 2).toString('latin1') !== 'PK')
+    throw new Error(
+      'not an .xlsx or .xls workbook (an .xlsx is a ZIP file, an .xls a compound file; this is neither, e.g. a web page or CSV saved under that name)'
+    );
   const zip = readZip(buffer);
   const workbook = zip.read('xl/workbook.xml') ?? '';
   const rels = zip.read('xl/_rels/workbook.xml.rels') ?? '';
