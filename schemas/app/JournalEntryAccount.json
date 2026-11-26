@@ -51,6 +51,11 @@
       "fieldtype": "Float"
     },
     {
+      "fieldname": "transactionAmount",
+      "label": "Transaction Amount (Company Currency)",
+      "fieldtype": "Currency"
+    },
+    {
       "fieldname": "fxAdjustment",
       "label": "Company-Currency Adjustment Only",
       "fieldtype": "Check",

@@ -157,8 +157,194 @@ interface Line extends Doc {
   foreignDebit?: number | null;
   foreignCredit?: number | null;
   exchangeRate?: number | null;
+  transactionAmount?: Money | null;
   fxAdjustment?: boolean;
   isExchangeDifference?: boolean;
+}
+
+/** A foreign line without a rate: its company amount is given, not computed. */
+function isRateless(line: Line): boolean {
+  return (
+    Boolean(line.currency) &&
+    !line.fxAdjustment &&
+    !line.isExchangeDifference &&
+    !(num(line.exchangeRate) > 0)
+  );
+}
+
+function given(fyo: Fyo, line: Line): Money {
+  const movement = foreignSide(line);
+  const value = movement?.side === 'credit' ? line.credit : line.debit;
+  return value ?? fyo.pesa(0);
+}
+
+function hasAmount(m: Money | null | undefined): m is Money {
+  return isPesa(m) && !m.isZero();
+}
+
+/**
+ * Spike 05 r3: a rate-less line's company amount (`transactionAmount`).
+ *
+ * `applyForeignCurrency` writes the posted amount into the line's debit or
+ * credit, so from the second run on the given amount is only in
+ * `transactionAmount`. It is kept on the first run (a line not yet stored, or
+ * one the caller has just set the debit or credit of).
+ *
+ * A draft saved before Spike 05 r3 has none: its lines already hold the posted
+ * amounts. If exactly one of its rate-less lines lacks one and the stored
+ * entry balances, that line's transaction amount is the one that balances the
+ * entry at the transaction rates (the stored entry balances exactly when they
+ * do, as the generated line is their difference). Otherwise nothing is
+ * changed, and validateForeignCurrency refuses the entry
+ * (`FOREIGN_TRANSACTION_AMOUNT_LOST`).
+ *
+ * Returns false when a stored line's amount can't be recovered.
+ */
+async function settleTransactionAmounts(
+  entry: ForeignCurrencyEntry,
+  lines: Line[],
+  generated: Line[]
+): Promise<boolean> {
+  const fyo = entry.fyo;
+  const missing = lines.filter(
+    (l) => isRateless(l) && !hasAmount(l.transactionAmount)
+  );
+  if (!missing.length) {
+    return true;
+  }
+
+  const stored = await storedLineNames(entry);
+  const lost = missing.filter((l) => l.name && stored.has(l.name));
+  for (const line of missing) {
+    if (!lost.includes(line)) {
+      line.transactionAmount = given(fyo, line);
+    }
+  }
+
+  if (!lost.length) {
+    return true;
+  }
+
+  if (lost.length > 1 || !balances(fyo, [...lines, ...generated])) {
+    return false;
+  }
+
+  // Signed (debit positive) transaction-rate amounts of the other lines.
+  const decimalsOf = (l: Line) => currencyDecimals(l.currency as string);
+  const round = (m: Money) =>
+    roundHalfAwayFromZero(m, currencyDecimals(companyCurrency(fyo)));
+  let others = fyo.pesa(0);
+  for (const l of lines) {
+    if (l === lost[0]) {
+      continue;
+    }
+
+    const movement = foreignSide(l);
+    let amount: Money;
+    if (!l.currency || l.fxAdjustment || !movement) {
+      amount = ((l.debit as Money) ?? fyo.pesa(0)).sub(
+        (l.credit as Money) ?? fyo.pesa(0)
+      );
+    } else {
+      const unsigned =
+        num(l.exchangeRate) > 0
+          ? round(
+              roundHalfAwayFromZero(
+                fyo.pesa(String(movement.amount)),
+                decimalsOf(l)
+              ).mul(String(num(l.exchangeRate)))
+            )
+          : (l.transactionAmount as Money);
+      amount = movement.side === 'debit' ? unsigned : unsigned.neg();
+    }
+
+    others = others.add(amount);
+  }
+
+  const line = lost[0];
+  const side = foreignSide(line)?.side;
+  const recovered = side === 'debit' ? others.neg() : others;
+  if (!side || !recovered.isPositive()) {
+    return false;
+  }
+
+  line.transactionAmount = recovered;
+  return true;
+}
+
+function balances(fyo: Fyo, rows: Line[]): boolean {
+  let net = fyo.pesa(0);
+  for (const r of rows) {
+    net = net
+      .add((r.debit as Money) ?? fyo.pesa(0))
+      .sub((r.credit as Money) ?? fyo.pesa(0));
+  }
+
+  return net.isZero();
+}
+
+async function storedLineNames(entry: ForeignCurrencyEntry) {
+  if (!entry.name) {
+    return new Set<string>();
+  }
+
+  const rows = (await entry.fyo.db.getAllRaw(
+    ModelNameEnum.JournalEntryAccount,
+    { fields: ['name'], filters: { parent: entry.name } }
+  )) as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+/**
+ * Spike 05 r3: refuses a draft saved before Spike 05 r3 whose rate-less line
+ * lost its company amount and can't be recovered exactly. Its rows are left
+ * as stored; it is never posted.
+ */
+export async function assertTransactionAmountsKept(
+  entry: ForeignCurrencyEntry
+) {
+  const lost = await lostTransactionAmounts(entry);
+  if (!lost.length) {
+    return;
+  }
+
+  throw new ForeignCurrencyError(
+    'FOREIGN_TRANSACTION_AMOUNT_LOST',
+    `${entry.name ?? 'Journal entry'} ${lost.join(', ')}: this draft was ` +
+      `saved before Pacioli kept the ${companyCurrency(
+        entry.fyo
+      )} amount of a foreign-currency line without exchangeRate, and the ` +
+      `amount can't be recovered exactly. Nothing was changed or posted. ` +
+      `Draft the entry again with exchangeRate on the line.`
+  );
+}
+
+/**
+ * The rate-less lines of a stored draft whose company amount was lost (saved
+ * before Spike 05 r3 and not recoverable), as "row N (account)" labels.
+ */
+export async function lostTransactionAmounts(
+  entry: ForeignCurrencyEntry
+): Promise<string[]> {
+  const lines = ((entry.accounts ?? []) as Line[]).filter(
+    (l) => !l.isExchangeDifference
+  );
+  const missing = lines.filter(
+    (l) => isRateless(l) && !hasAmount(l.transactionAmount) && l.name
+  );
+  if (!missing.length) {
+    return [];
+  }
+
+  const stored = await storedLineNames(entry);
+  return missing
+    .filter((l) => stored.has(l.name!))
+    .map(
+      (l) =>
+        `row ${typeof l.idx === 'number' ? l.idx + 1 : '?'} (${String(
+          l.account
+        )})`
+    );
 }
 
 function num(value: unknown): number {
@@ -235,6 +421,12 @@ export async function applyForeignCurrency(
     return zero;
   }
 
+  // Spike 05 r3: a rate-less line's company amount survives the first run.
+  // A stored draft whose amount was lost is left exactly as it is.
+  if (!(await settleTransactionAmounts(entry, lines, generated))) {
+    return zero;
+  }
+
   const date = toCalendarDate(entry.date as Date | string) ?? '';
   const baseDecimals = currencyDecimals(companyCurrency(fyo));
   const round = (m: Money) => roundHalfAwayFromZero(m, baseDecimals);
@@ -263,9 +455,15 @@ export async function applyForeignCurrency(
       decimals
     );
     const rate = num(line.exchangeRate);
-    const given =
-      (movement.side === 'debit' ? line.debit : line.credit) ?? zero;
-    const atRate = rate > 0 ? round(amount.mul(String(rate))) : round(given);
+    // A rate-less line's transaction amount is kept apart from its debit or
+    // credit, which hold the posted amount after the first run.
+    const atRate =
+      rate > 0
+        ? round(amount.mul(String(rate)))
+        : round((line.transactionAmount as Money) ?? zero);
+    if (rate > 0 && hasAmount(line.transactionAmount)) {
+      line.transactionAmount = null; // the rate decides
+    }
 
     const balance =
       running.get(account) ??
