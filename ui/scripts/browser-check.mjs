@@ -256,9 +256,22 @@ if (process.argv.includes('--views')) {
       '[data-test=doc-approvals]',
     ],
     [
-      '56-doc-JV-1009-cancelled',
-      '/doc/JournalEntry/JV-1009',
+      '56-doc-JV-1007-cancelled',
+      '/doc/JournalEntry/JV-1007',
       '[data-test=doc-approvals]',
+    ],
+    [
+      '56b-doc-SINV-1001',
+      '/doc/SalesInvoice/SINV-1001',
+      '[data-test=doc-approvals]',
+    ],
+    ['56c-doc-PAY-1001', '/doc/Payment/PAY-1001', '[data-test=doc-approvals]'],
+    [
+      '56d-ledger-642-group',
+      `/ledger?account=${encodeURIComponent(
+        '642 - Chi phí quản lý kinh doanh'
+      )}`,
+      '[data-test=ledger-closing]',
     ],
     [
       '57-bank-1121-01',
@@ -302,13 +315,18 @@ if (process.argv.includes('--views')) {
       await page.click('[data-test=ledger-doc] >> nth=0');
       await page.waitForSelector('[data-test=doc-status]');
       report.checks.ledgerToDocument = page.url();
-      report.checks.homeBankDiffers = await page
-        .goto(`${base}/#/`)
-        .then(() =>
-          page
-            .waitForSelector('[data-test=bank-differs]')
-            .then((e) => e.textContent())
-        );
+      // A TT133 group row opens its ledger (all its leaf accounts).
+      await page.goto(`${base}/#/tb?format=tt133`);
+      await page.click('[data-test=tb-group] >> nth=0');
+      await page.waitForSelector('[data-test=ledger-group]');
+      report.checks.tt133GroupToLedger = page.url();
+      // A bank difference, if the company has one, is on the home page.
+      await page.goto(`${base}/#/`);
+      await page.waitForSelector('[data-test=bank-accounts]');
+      const differs = page.locator('[data-test=bank-differs]');
+      report.checks.homeBankDiffers = (await differs.count())
+        ? await differs.first().textContent()
+        : null;
     }
     await page.context().close();
   }
