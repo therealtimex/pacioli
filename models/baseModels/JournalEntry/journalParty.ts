@@ -147,7 +147,8 @@ export async function journalOutstanding(
 
 /**
  * The part of a party's live payments not allocated to an invoice
- * (amount + writeoff − Σ `for` amounts), on the side of the party's account
+ * (amount − Σ `for` amounts; the write-off is part of `amount`, Spike 05
+ * WP1.2), on the side of the party's account
  * (`account` is credited, `paymentAccount` debited, whatever the
  * paymentType): an advance, or the settlement of a journal-entry balance. Upstream left it out of the party's outstanding,
  * which then disagreed with the ledger.
@@ -157,14 +158,13 @@ export async function unallocatedPayments(
   party: string
 ): Promise<{ receivable: Money; payable: Money }> {
   const payments = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-    fields: ['name', 'account', 'paymentAccount', 'amount', 'writeoff'],
+    fields: ['name', 'account', 'paymentAccount', 'amount'],
     filters: { party, submitted: true, cancelled: false },
   })) as {
     name: string;
     account: string;
     paymentAccount: string;
     amount?: string;
-    writeoff?: string;
   }[];
 
   let receivable = fyo.pesa(0);
@@ -185,10 +185,7 @@ export async function unallocatedPayments(
   }
 
   for (const p of payments) {
-    const left = fyo
-      .pesa(p.amount ?? 0)
-      .add(p.writeoff ?? 0)
-      .sub(allocated.get(p.name) ?? 0);
+    const left = fyo.pesa(p.amount ?? 0).sub(allocated.get(p.name) ?? 0);
     if (!left.isPositive()) {
       continue;
     }

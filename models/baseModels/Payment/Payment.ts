@@ -30,6 +30,7 @@ import { PaymentType, PaymentTypeEnum } from './types';
 import { PartyRoleEnum } from '../Party/types';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { PaymentMethod } from '../PaymentMethod/PaymentMethod';
+import { writeOffCashSide } from './writeOff';
 
 type AccountTypeMap = Record<AccountTypeEnum, string[] | undefined>;
 
@@ -173,11 +174,12 @@ export class Payment extends Transactional {
       .map(({ amount }) => amount as Money)
       .reduce((a, b) => a.add(b), this.fyo.pesa(0));
 
-    if (
-      (this.amount as Money)
-        .add((this.writeoff as Money) ?? 0)
-        .gte(referenceAmountTotal)
-    ) {
+    // Pacioli (Spike 05 / WP1.2): the write-off is part of `amount` (the
+    // money is amountPaid = amount − writeoff; see ./writeOff.ts), and the
+    // party's account moves by `amount`. References beyond `amount` would
+    // take more off the invoices than off the party's account, so they are
+    // refused whatever the write-off. Upstream allowed amount + writeoff.
+    if ((this.amount as Money).gte(referenceAmountTotal)) {
       return;
     }
 
@@ -187,8 +189,8 @@ export class Payment extends Transactional {
 
     if ((this.writeoff as Money).gt(0)) {
       throw new ValidationError(
-        this.fyo.t`Amount: ${payment} and writeoff: ${writeoff} 
-          is less than the total amount allocated to 
+        this.fyo.t`Amount: ${payment} (write-off ${writeoff} included)
+          is less than the total amount allocated to
           references: ${refAmount}.`
       );
     }
@@ -202,6 +204,20 @@ export class Payment extends Transactional {
   async validateWriteOffAccount() {
     if ((this.writeoff as Money).isZero()) {
       return;
+    }
+
+    // Pacioli (Spike 05 / WP1.2): the write-off is part of the amount.
+    const writeoff = this.writeoff as Money;
+    if (writeoff.isNegative() || writeoff.gt(this.amount as Money)) {
+      throw new ValidationError(
+        this.fyo.t`Write Off: ${this.fyo.format(
+          writeoff,
+          'Currency'
+        )} must be between 0 and the payment amount: ${this.fyo.format(
+          this.amount!,
+          'Currency'
+        )}.`
+      );
     }
 
     const writeOffAccount = this.fyo.singles.AccountingSettings!
@@ -379,7 +395,14 @@ export class Payment extends Transactional {
     const writeOffAccount = this.fyo.singles.AccountingSettings!
       .writeOffAccount as string;
 
-    if (this.paymentType === 'Pay') {
+    // Pacioli (Spike 05 / WP1.2): the write-off comes off the cash side
+    // (./writeOff.ts); the party's account keeps the full amount.
+    const cash = await writeOffCashSide(this.fyo, {
+      account,
+      paymentAccount,
+      paymentType: this.paymentType,
+    });
+    if (cash === 'paymentAccount') {
       await posting.credit(paymentAccount, writeoff);
       await posting.debit(writeOffAccount, writeoff);
     } else {
