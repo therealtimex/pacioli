@@ -206,7 +206,8 @@ async function decide(id, decision) {
     await page.click('button[type=submit]');
     await page.waitForSelector('[data-test=nav]');
     await page.goto(`${base}/#/approvals`);
-    await page.waitForSelector('[data-test=filters]');
+    await page.waitForSelector('[data-id]');
+    await page.waitForLoadState('networkidle');
     const pending = page.locator('[data-status=pending]').first();
     const row = (await pending.count())
       ? await page
@@ -214,6 +215,7 @@ async function decide(id, decision) {
           .first()
           .getAttribute('data-id')
       : null;
+    report.checks[`deciderAfterSignOut-${id}`] = { item: null };
     if (row) {
       await page.goto(`${base}/#/a/${row}`);
       await page.waitForSelector('[data-test=decide]');
