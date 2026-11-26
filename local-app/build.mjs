@@ -8,7 +8,8 @@
  *                            [--node ~/.nvm/versions/node/v22.16.0/bin/node]
  *
  * Result: <out>/<short-sha>/ (git archive of the commit + node_modules
- * cloned from this checkout, better-sqlite3 rebuilt for --node) and the
+ * cloned from this checkout, better-sqlite3 rebuilt for --node, the approval
+ * UI built into ui/dist, which the server serves at /) and the
  * symlink <out>/current → <short-sha>. Point the Local App's source folder
  * at <out>/current; a later build only moves the symlink.
  *
@@ -85,9 +86,16 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
   );
   log(`better-sqlite3 loads on ${nodeVersion}: sqlite ${check}`);
 
+  log('building the approval UI (ui/build.mjs → ui/dist)');
+  execFileSync(node, ['ui/build.mjs', '--quiet'], { cwd: dest, env, stdio: ['ignore', 'inherit', 'inherit'] });
+  if (!fs.existsSync(path.join(dest, 'ui', 'dist', 'index.html'))) {
+    console.error('the UI build produced no ui/dist/index.html');
+    process.exit(1);
+  }
+
   fs.writeFileSync(
     marker,
-    JSON.stringify({ sha, ref, node: nodeVersion, abi: nodeAbi, builtAt: new Date().toISOString() }, null, 2) + '\n'
+    JSON.stringify({ sha, ref, node: nodeVersion, abi: nodeAbi, ui: 'ui/dist', builtAt: new Date().toISOString() }, null, 2) + '\n'
   );
 }
 

@@ -3,6 +3,6 @@
   "args": ["local-app/start.js"],
   "env": {},
   "working_dir": "{artifact_dir}",
-  "home_url": "http://localhost:{port}/api",
+  "home_url": "http://localhost:{port}/",
   "_comment": "Pacioli Local App contract (same shape as Signals). Not published anywhere; for local use the folder is built by local-app/build.mjs and registered as a source app (npm run start)."
 }

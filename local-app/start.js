@@ -6,7 +6,7 @@
  * Contract (same shape as Signals, docs/local-app.md):
  *   port      --port, else RTX_PORT, else PORT, else PACIOLI_PORT, else 7430
  *   health    GET /api/health → { status: "ok", app: "pacioli", rtx, runtime, ... }
- *   home      GET /api (JSON index; no UI)
+ *   home      GET / (the approval UI, built into ui/dist); GET /api is a JSON index
  *   data dir  PACIOLI_DATA_DIR, else ~/.pacioli  (company file pacioli.books.db,
  *             approver token approver.token). PACIOLI_DB overrides the file.
  *   runtime   Node 22.16 / module ABI 127 (the host's managed Node). Another
