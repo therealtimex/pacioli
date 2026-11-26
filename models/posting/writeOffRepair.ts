@@ -18,7 +18,9 @@
  * Only that exact shape is repaired. A payment whose rows are already the
  * fixed posting is left as it is (a second run changes nothing). Any other
  * shape (tax rows, a write-off account equal to the cash or party account,
- * edited rows) is reported in `notRepaired` and not touched.
+ * edited rows), and a payment whose references exceed its amount (upstream
+ * allowed up to amount + write-off), is reported in `notRepaired` and not
+ * touched.
  *
  * The repair runs only with a backup taken first (`backupPath`, named in
  * every record), through `runLedgerMigration` (one `LedgerEntryChanged`
@@ -144,6 +146,25 @@ async function planPayment(
   const name = p.name as string;
   const amount = fyo.pesa((p.amount ?? 0) as string);
   const wo = fyo.pesa((p.writeoff ?? 0) as string);
+
+  // Upstream allowed references up to amount + write-off (the write-off on
+  // top of the money). The fixed posting moves the party's account by
+  // `amount`, so such a payment cannot be made to agree with its invoices
+  // by turning rows (core-verify s05 r1 R1): it is reported, not touched.
+  const references = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+      fields: ['amount'],
+      filters: { parent: name },
+    })) as { amount?: string }[]
+  ).reduce((a, r) => a.add(r.amount ?? 0), fyo.pesa(0));
+  if (references.gt(amount)) {
+    return (
+      `its references (${references.round(2)}) exceed its amount ` +
+      `(${amount.round(2)}): upstream counted the write-off ` +
+      `(${wo.round(2)}) on top of the amount, and no change of rows makes ` +
+      `the invoices and the party's account agree; check it by hand`
+    );
+  }
   const cashField = await writeOffCashSide(fyo, {
     account: p.account as string,
     paymentAccount: p.paymentAccount as string,

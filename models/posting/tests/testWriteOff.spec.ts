@@ -31,6 +31,22 @@ let bank = '';
 let writeOff = '';
 type Row = Record<string, unknown>;
 
+/**
+ * Upstream's validateTotalReferenceAmount, in short: references up to
+ * amount + write-off (core-verify s05 r1 R1).
+ */
+function upstreamValidateTotalReferenceAmount(this: Payment) {
+  const references = ((this.for ?? []) as { amount?: Money }[]).reduce(
+    (a, r) => a.add(r.amount ?? 0),
+    fyo.pesa(0)
+  );
+  if (
+    !(this.amount as Money).add((this.writeoff as Money) ?? 0).gte(references)
+  ) {
+    throw new Error('upstream: references beyond amount + write-off');
+  }
+}
+
 /** Upstream Frappe Books' applyWriteOffPosting, unchanged (the old way). */
 async function upstreamApplyWriteOffPosting(
   this: Payment,
@@ -298,11 +314,15 @@ test('a write-off beyond the amount, or references beyond it, is refused', async
 });
 
 const legacy: Record<string, string> = {};
+let grossRows: string[] = [];
 
 test('fixture: payments posted the upstream way', async (t) => {
   const fixed = Payment.prototype.applyWriteOffPosting;
+  const fixedTotal = Payment.prototype.validateTotalReferenceAmount;
   Payment.prototype.applyWriteOffPosting =
     upstreamApplyWriteOffPosting as never;
+  Payment.prototype.validateTotalReferenceAmount =
+    upstreamValidateTotalReferenceAmount as never;
   try {
     const a = await invoice(
       ModelNameEnum.SalesInvoice,
@@ -334,9 +354,53 @@ test('fixture: payments posted the upstream way', async (t) => {
       '2026-04-05'
     );
     legacy.edited = (await settle(d, 70, '2026-04-06')).name!;
+
+    // Upstream allowed this: money 950 and a write-off 50 settling 1,000,
+    // with amount 950 (the write-off on top of it).
+    const e = await invoice(
+      ModelNameEnum.SalesInvoice,
+      CUSTOMER,
+      1000,
+      '2026-04-07'
+    );
+    const gross = (await e.getPayment()) as Payment;
+    await gross.set('date', parseCalendarDate('2026-04-08'));
+    await gross.set('paymentMethod', 'Cash');
+    await gross.set('paymentAccount', bank);
+    await gross.set('amount', fyo.pesa(950));
+    await gross.set('writeoff', fyo.pesa(50));
+    (gross.for as { amount: Money }[])[0].amount = fyo.pesa(1000);
+    await gross.sync();
+    await gross.submit();
+    legacy.gross = gross.name!;
   } finally {
     Payment.prototype.applyWriteOffPosting = fixed;
+    Payment.prototype.validateTotalReferenceAmount = fixedTotal;
   }
+
+  t.deepEqual(
+    [
+      (
+        (await fyo.getValue(
+          ModelNameEnum.Payment,
+          legacy.gross,
+          'amount'
+        )) as Money
+      ).round(0),
+      await rows(legacy.gross),
+    ],
+    [
+      '950',
+      [
+        `${bank} Dr 950`,
+        `Debtors Cr 950`,
+        `Debtors Dr 50`,
+        `${writeOff} Cr 50`,
+      ].sort(),
+    ],
+    'upstream: amount 950, references 1,000, write-off on top'
+  );
+  grossRows = await rows(legacy.gross);
 
   t.deepEqual(
     await rows(legacy.receipt),
@@ -352,8 +416,8 @@ test('fixture: payments posted the upstream way', async (t) => {
   // cancelled payment's invoice).
   t.deepEqual(
     [await balance('Debtors', CUSTOMER), await partyOutstanding(CUSTOMER)],
-    ['970', '800'],
-    'Debtors 970 against an outstanding 800: the two write-offs (100, 70) sit on it (Spike 04 risk 5)'
+    ['1070', '800'],
+    'Debtors 1,070 against an outstanding 800: the write-offs (100, 70) and the 950/1,000 payment (100) sit on it (Spike 04 risk 5)'
   );
 
   // A payment whose rows were edited by hand is not the upstream shape.
@@ -393,7 +457,7 @@ test('the repair: needs a backup; refused if the books would not balance', async
         [legacy.cancelled, true],
       ].sort(),
       8,
-      [legacy.edited],
+      [legacy.edited, legacy.gross],
     ],
     'plan: three payments (8 rows; the cancelled one with its reversals); the edited one left'
   );
@@ -497,8 +561,13 @@ test('the repair: rows turned, audited, idempotent', async (t) => {
   );
   t.deepEqual(
     [await balance('Debtors', CUSTOMER), await partyOutstanding(CUSTOMER)],
-    ['871', '800'],
-    'Debtors 871 against 800: only the edited payment (71, left as it was) still differs'
+    ['971', '800'],
+    'Debtors 971 against 800: only the edited payment (71) and the 950/1,000 one (100), both left as they were, still differ'
+  );
+  t.deepEqual(
+    await rows(legacy.gross),
+    grossRows,
+    'the payment whose references exceed its amount: rows untouched'
   );
   t.equal(
     await balance('Creditors', SUPPLIER),
@@ -533,7 +602,7 @@ test('the repair: rows turned, audited, idempotent', async (t) => {
   });
   t.deepEqual(
     [again.run, again.repaired.length, again.notRepaired.map((r) => r.name)],
-    [null, 0, [legacy.edited]],
+    [null, 0, [legacy.edited, legacy.gross]],
     'a second run finds nothing (no backup needed) and writes nothing'
   );
   t.equal(await ledgerSnapshot(), snapshot, 'the ledger is unchanged');

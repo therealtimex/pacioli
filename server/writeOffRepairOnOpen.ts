@@ -14,7 +14,8 @@
  *   repair, the server does not open the file, and the file is unchanged.
  *
  * The copy is a plain file copy: the server holds the only connection, uses
- * SQLite's rollback journal, and has no transaction open at this point.
+ * SQLite's rollback journal, and has no transaction open at this point. A
+ * non-empty `-wal` file next to the company refuses the backup.
  */
 import fs from 'fs';
 import path from 'path';
@@ -58,10 +59,20 @@ export async function repairWriteOffsOnOpen(
   return result;
 }
 
-function backupBeforeRepair(dbPath: string): string {
+export function backupBeforeRepair(dbPath: string): string {
   if (!dbPath || dbPath === ':memory:') {
     throw new Error(
       'the file has payments to repair, but an in-memory company cannot be backed up'
+    );
+  }
+
+  // The copy assumes SQLite's rollback journal. A write-ahead log would hold
+  // changes the copy misses (core-verify s05 r1 note).
+  const wal = `${dbPath}-wal`;
+  if (fs.existsSync(wal) && fs.statSync(wal).size > 0) {
+    throw new Error(
+      `${wal} exists: the file is in WAL mode, and a plain copy would miss ` +
+        `changes; checkpoint it before opening`
     );
   }
 

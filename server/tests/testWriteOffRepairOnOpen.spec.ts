@@ -15,6 +15,7 @@ import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { closeCore, getFyo, initCore } from 'server/core';
+import { backupBeforeRepair } from 'server/writeOffRepairOnOpen';
 import setupInstance from 'src/setup/setupInstance';
 import test from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
@@ -165,6 +166,20 @@ test('a second open changes nothing', async (t) => {
   );
   await closeCore();
   t.ok(before > 0, 'file kept');
+});
+
+test('a company in WAL mode is not copied', (t) => {
+  const walPath = path.join(tmpDir, 'wal.books.db');
+  fs.writeFileSync(walPath, 'synthetic');
+  fs.writeFileSync(`${walPath}-wal`, 'synthetic');
+  t.throws(
+    () => backupBeforeRepair(walPath),
+    /WAL mode/,
+    'a non-empty -wal file refuses the backup'
+  );
+  fs.writeFileSync(`${walPath}-wal`, '');
+  t.ok(fs.existsSync(backupBeforeRepair(walPath)), 'an empty one does not');
+  t.end();
 });
 
 test('cleanup', (t) => {
