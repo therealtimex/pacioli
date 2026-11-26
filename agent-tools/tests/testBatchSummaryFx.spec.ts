@@ -189,36 +189,52 @@ test('a foreign line with no exchangeRate is refused at request, batch and singl
       { account: '1122-01', foreignCredit: '1', credit: '25387' },
     ],
   });
+  // Until core's fix (core-task r3) the request is refused; after it the
+  // entry balances with its 515 row. Either holds; an unbalanced batch never.
   const before = await batchCount();
-  const batch = await refused('request_batch_approval', {
-    documents: [{ schemaName: 'JournalEntry', name: draft.name }],
-  });
-  t.equal(batch.code, 'VALIDATION_ERROR', 'batch: VALIDATION_ERROR');
-  t.equal(batch.details?.field, 'documents', 'on documents');
-  const issue = (
-    batch.details?.issues as { field: string; message: string }[]
-  )[0];
-  t.equal(issue.field, 'documents[0].name', 'naming the document');
-  t.ok(
-    issue.message.includes(draft.name) &&
-      issue.message.includes(
-        'does not balance as it would post (debit 25387.00, credit 25013.00)'
-      ) &&
-      /no exchangeRate/.test(issue.message),
-    `with the totals and the cause: ${issue.message}`
-  );
-  t.equal(await batchCount(), before, 'no batch created');
-
-  const single = await refused('request_approval', {
-    schemaName: 'JournalEntry',
-    name: draft.name,
-  });
-  t.deepEqual(
-    [single.code, single.details?.field, single.details?.debit],
-    ['VALIDATION_ERROR', 'name', '25387.00'],
-    'single approval: refused on name'
-  );
-  t.ok(/no exchangeRate/.test(single.message), 'with the cause');
+  let batch: AgentToolError | null = null;
+  let req: Any = null;
+  try {
+    req = await run('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: draft.name }],
+    });
+  } catch (e) {
+    if (!(e instanceof AgentToolError)) throw e;
+    batch = e;
+  }
+  if (batch) {
+    t.equal(batch.code, 'VALIDATION_ERROR', 'batch: VALIDATION_ERROR');
+    t.equal(batch.details?.field, 'documents', 'on documents');
+    const issue = (
+      batch.details?.issues as { field: string; message: string }[]
+    )[0];
+    t.equal(issue.field, 'documents[0].name', 'naming the document');
+    t.ok(
+      issue.message.includes(draft.name) &&
+        issue.message.includes(
+          'does not balance as it would post (debit 25387.00, credit 25013.00)'
+        ) &&
+        /no exchangeRate/.test(issue.message),
+      `with the totals and the cause: ${issue.message}`
+    );
+    t.equal(await batchCount(), before, 'no batch created');
+    const single = await refused('request_approval', {
+      schemaName: 'JournalEntry',
+      name: draft.name,
+    });
+    t.deepEqual(
+      [single.code, single.details?.field, single.details?.debit],
+      ['VALIDATION_ERROR', 'name', '25387.00'],
+      'single approval: refused on name'
+    );
+    t.ok(/no exchangeRate/.test(single.message), 'with the cause');
+  } else {
+    const sm = req.batch.summary;
+    t.ok(
+      sm.balanced && byCode(sm.accounts)['515']?.[1] === '374.00',
+      'after core fix: requested, balanced, with the 515 row'
+    );
+  }
 
   // The same entry with the rate goes through and balances.
   const fixed = await run('create_draft_journal_entry', {
