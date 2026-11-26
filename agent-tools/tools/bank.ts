@@ -370,7 +370,13 @@ export const importBankStatement: WriteTool = {
 /* ------------------------------------------------------------------ */
 
 const listInput = s.object({
-  account: s.optional(s.string({ max: 200, description: 'Bank or Cash account.' })),
+  account: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Bank or Cash account: its name or its TT133 code, e.g. "1121-01". An account that does not exist or is not Bank or Cash is refused (bankCode BANK_ACCOUNT_NOT_FOUND / BANK_ACCOUNT_INVALID), never an empty list.',
+    })
+  ),
   statement: s.optional(s.string({ max: 200, description: 'Statement name from import_bank_statement, e.g. "BST-…".' })),
   limit: s.optional(s.int({ min: 1, max: 5000, description: 'Default 500.' })),
 });
@@ -383,8 +389,21 @@ export const listUnreconciledBankLinesTool: ReadTool = {
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const filters: { account?: string; statement?: string } = {};
-    if (input.account) filters.account = input.account;
-    if (input.statement) filters.statement = input.statement;
+    // Resolved and checked: a code or a typo gives a refusal, never an
+    // empty list that looks like "all reconciled".
+    if (input.account) {
+      filters.account = (await bankAccountOf(ctx.fyo, input.account)).name;
+    }
+    if (input.statement) {
+      if (!(await loadRaw(ctx.fyo, BANK_STATEMENT, input.statement))) {
+        throw new AgentToolError(
+          'NOT_FOUND',
+          `statement: ${BANK_STATEMENT} "${input.statement}" does not exist`,
+          { field: 'statement' }
+        );
+      }
+      filters.statement = input.statement;
+    }
     const lines = await listUnreconciledBankLines(ctx.fyo, filters);
     const limit = input.limit ?? 500;
     const total = lines.reduce((sum, l) => sum.add(l.amount), ctx.fyo.pesa(0));
@@ -584,13 +603,18 @@ const draftInput = s.object({
     })
   ),
   partyAccount: s.optional(
-    s.string({ max: 200, description: "type Payment: the Receivable/Payable account. Default: the party's default." })
+    s.string({
+      max: 200,
+      description:
+        "type Payment: the Receivable/Payable account, by name or TT133 code (e.g. \"131\"). Default: the party's default.",
+    })
   ),
   paymentMethod: s.optional(s.string({ max: 200, description: 'type Payment: e.g. "Bank", "Transfer".' })),
   account: s.optional(
     s.string({
       max: 200,
-      description: 'type JournalEntry: the other side of the bank movement (an expense, income, or another bank account). Required for JournalEntry.',
+      description:
+        'type JournalEntry: the other side of the bank movement (an expense, income, or another bank account), by name or TT133 code (e.g. "64227"). Required for JournalEntry. An account that does not exist or is a group is refused (bankCode BANK_ACCOUNT_NOT_FOUND / BANK_ACCOUNT_INVALID).',
     })
   ),
   entryType: s.optional(s.string({ max: 100, description: 'type JournalEntry: default "Bank Entry".' })),
@@ -604,7 +628,14 @@ const draftInput = s.object({
 
 type DraftArgs = InferShape<typeof draftInput.shape>;
 
-async function checkDraftArgs(fyo: Fyo, args: DraftArgs) {
+/**
+ * Checks the draft's arguments and returns the ledger account (`account` or
+ * `partyAccount`) resolved from a name or TT133 code.
+ */
+async function checkDraftArgs(
+  fyo: Fyo,
+  args: DraftArgs
+): Promise<string | undefined> {
   const issues: FieldIssue[] = [];
   const onlyFor = (field: keyof DraftArgs, type: string) => {
     if (args[field] !== undefined && args.type !== type) {
@@ -640,13 +671,31 @@ async function checkDraftArgs(fyo: Fyo, args: DraftArgs) {
   if (args.type === JOURNAL_ENTRY && !args.account) {
     issues.push({ field: 'account', message: 'required for type JournalEntry' });
   }
+  let resolved: string | undefined;
+  let bankCode: string | undefined;
   if (ledgerAccount) {
-    const account = await loadRaw(fyo, 'Account', ledgerAccount);
-    if (!account) issues.push({ field: ledgerField, message: `Account "${ledgerAccount}" does not exist` });
-    else if (account.isGroup) issues.push({ field: ledgerField, message: `Account "${ledgerAccount}" is a group account` });
+    const res = await resolveAccountRef(fyo, ledgerAccount);
+    if (res.ok) {
+      resolved = res.name;
+    } else {
+      issues.push({ field: ledgerField, message: res.message });
+      bankCode = /is a group/.test(res.message)
+        ? 'BANK_ACCOUNT_INVALID'
+        : 'BANK_ACCOUNT_NOT_FOUND';
+    }
   }
 
-  if (issues.length) throw validationError(issues);
+  if (issues.length) {
+    const error = validationError(issues);
+    if (bankCode) {
+      throw new AgentToolError('VALIDATION_ERROR', error.message, {
+        ...error.details,
+        bankCode,
+      });
+    }
+    throw error;
+  }
+  return resolved;
 }
 
 async function describeDraft(fyo: Fyo, schemaName: string, name: string) {
@@ -675,7 +724,7 @@ export const createDraftFromBankLineTool: WriteTool = {
       };
     }
 
-    await checkDraftArgs(fyo, args);
+    const ledgerAccount = await checkDraftArgs(fyo, args);
     const existing = await bankCall(() => getBankLine(fyo, args.line));
     if (existing.status === 'Drafted') {
       const schemaName = existing.payment ? PAYMENT : JOURNAL_ENTRY;
@@ -702,10 +751,10 @@ export const createDraftFromBankLineTool: WriteTool = {
         fyo,
         args.line,
         args.type === PAYMENT
-          ? { type: 'Payment', party: args.party!, account: args.partyAccount, paymentMethod: args.paymentMethod }
+          ? { type: 'Payment', party: args.party!, account: ledgerAccount, paymentMethod: args.paymentMethod }
           : {
               type: 'JournalEntry',
-              account: args.account!,
+              account: ledgerAccount!,
               entryType: args.entryType,
               party: args.party,
               exchangeRate: args.exchangeRate,
