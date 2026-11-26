@@ -35,10 +35,10 @@ export interface BatchSummary {
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };
-  /** Agent r5: whether the totals balance. Absent before r5. */
-  balanced?: boolean;
-  /** Agent r5: documents whose content does not balance. Absent before r5. */
-  unbalanced?: ({ schemaName: string; name: string } & Imbalance)[];
+  /** Whether the totals balance (agent r5, on master since 64b969bb). */
+  balanced: boolean;
+  /** Journal entries whose content, as it would post, does not balance. */
+  unbalanced: ({ schemaName: string; name: string } & Imbalance)[];
   partial: { schemaName: string; name: string; note: string }[];
 }
 
@@ -91,8 +91,8 @@ export interface Approval {
   decision: Decision | null;
   posted: { at: string; by: string } | null;
   snapshot: Snapshot;
-  /** Agent r5: set when the content does not balance. */
-  imbalance?: Imbalance | null;
+  /** Set when the content, as it would post, does not balance (agent r5). */
+  imbalance: Imbalance | null;
 }
 
 /* ------------------------------------------------------------------ */

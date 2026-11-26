@@ -18,15 +18,22 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { startServer, RunningServer } from 'server/app';
+import { ApprovalRecord, describeApproval } from 'agent-tools/approvals';
+import {
+  BatchItem as ServerBatchItem,
+  summarizeBatch,
+} from 'agent-tools/batches';
 import { getFyo } from 'server/core';
 import test from 'tape';
 import { ApiError, createApi } from '../src/lib/api';
 import { TABLES, translate } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import {
+  Approval,
   Batch,
   BatchSummary,
   approvalApproveBlockers,
+  approvalImbalance,
   batchApproveBlockers,
   batchRow,
   decisionInput,
@@ -390,6 +397,8 @@ test('ui detail: the stored snapshot, even after the live draft changes', async 
   );
   t.equal(a.current, false, 'and says the document changed');
   t.ok(approvalApproveBlockers(a).includes('block.stale'), 'Approve withheld');
+  t.equal(a.imbalance, null, 'the real imbalance field: null when it balances');
+  t.equal(approvalImbalance(a), null, 'so the UI warns of nothing');
 });
 
 test('ui decide: reject one batch, approve another, the status shows it; submit_batch posts', async (t) => {
@@ -639,6 +648,8 @@ const summary = (over: Partial<BatchSummary>): BatchSummary => ({
   dateRange: { from: '2026-01-01', to: '2026-01-01' },
   accounts: [],
   totals: { debit: '100.00', credit: '100.00' },
+  balanced: true,
+  unbalanced: [],
   partial: [],
   ...over,
 });
@@ -806,6 +817,115 @@ test('ui view: an unbalanced document is flagged and Approve withheld', (t) => {
     ).includes('block.integrity')
   );
   t.end();
+});
+
+test('ui view: the warning reads the real r5 fields (summarizeBatch, describeApproval)', async (t) => {
+  // A journal entry requested before the r5 check, stored without its 515
+  // line: the server's own functions report it, the UI turns that into the
+  // warning and withholds Approve. Made-up figures (shared rule 9).
+  const snapshot = {
+    schemaName: 'JournalEntry',
+    name: 'JV-OLD',
+    date: '2026-01-12',
+    accounts: [
+      { account: '6422 - Chi phí', debit: '25387.00', credit: '0.00' },
+      {
+        account: '1122-01 - Ngân hàng (USD)',
+        debit: '0.00',
+        credit: '25013.00',
+        currency: 'USD',
+        foreignDebit: '0',
+        foreignCredit: '1',
+        exchangeRate: '0',
+        fxAdjustment: false,
+        isExchangeDifference: false,
+      },
+    ],
+  };
+  const balancedJE = {
+    schemaName: 'JournalEntry',
+    name: 'JV-OK',
+    date: '2026-01-12',
+    accounts: [
+      { account: '6422 - Chi phí', debit: '10.00', credit: '0.00' },
+      { account: '1111 - Tiền mặt', debit: '0.00', credit: '10.00' },
+    ],
+  };
+  const items = [
+    {
+      position: 1,
+      schemaName: 'JournalEntry',
+      name: 'JV-OK',
+      snapshot: balancedJE,
+    },
+    { position: 2, schemaName: 'JournalEntry', name: 'JV-OLD', snapshot },
+  ];
+  const real = summarizeBatch(items as unknown as ServerBatchItem[]);
+  t.equal(real.balanced, false, 'server summary: balanced false');
+  t.equal(real.unbalanced.length, 1, 'server summary: one unbalanced entry');
+
+  // Only the summary, as the list returns it: no items, no snapshots.
+  const listed = batchOf({ summary: real as unknown as BatchSummary });
+  t.deepEqual(
+    summaryBalanceIssue(listed.summary),
+    { debit: '25397.00', credit: '25023.00', difference: '374.00' },
+    'the totals issue, from the real summary'
+  );
+  const w = [...unbalancedDocuments(listed).values()];
+  t.deepEqual(
+    w.map((x) => [
+      x.name,
+      x.debit,
+      x.credit,
+      /no exchangeRate/.test(x.cause ?? ''),
+    ]),
+    [['JV-OLD', '25387.00', '25013.00', true]],
+    'the entry named from summary.unbalanced, with its totals and cause'
+  );
+  t.ok(
+    batchRow(listed).flags.includes('flag.unbalancedDocs'),
+    'flagged in the list'
+  );
+  t.ok(
+    batchApproveBlockers(listed).includes('block.unbalancedDocs'),
+    'Approve withheld'
+  );
+
+  const clean = summarizeBatch(
+    items.slice(0, 1) as unknown as ServerBatchItem[]
+  );
+  t.equal(clean.balanced, true, 'a balanced batch: balanced true');
+  t.deepEqual(
+    batchApproveBlockers(
+      batchOf({ summary: clean as unknown as BatchSummary })
+    ),
+    [],
+    'and the UI withholds nothing'
+  );
+
+  const shown = (await describeApproval(getFyo(), {
+    id: 'APR-OLD',
+    schemaName: 'JournalEntry',
+    name: 'JV-OLD',
+    action: 'submit',
+    status: 'pending',
+    contentHash: 'x',
+    snapshot,
+  } as unknown as ApprovalRecord)) as unknown as Approval;
+  t.deepEqual(
+    approvalImbalance(shown),
+    {
+      debit: '25387.00',
+      credit: '25013.00',
+      cause: shown.imbalance?.cause ?? null,
+    },
+    'a single approval: the real imbalance field is used as given'
+  );
+  t.ok(/no exchangeRate/.test(shown.imbalance?.cause ?? ''), 'with its cause');
+  t.ok(
+    approvalApproveBlockers(shown).includes('block.unbalancedDoc'),
+    'Approve withheld'
+  );
 });
 
 test('ui view: invoices and payments show what they post', (t) => {
