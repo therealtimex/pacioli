@@ -1,0 +1,36 @@
+/**
+ * Read-only view API for the Human (see agent-tools/viewHttp.ts): GET only,
+ * the approver token as Bearer, agent credentials refused.
+ */
+import { handleViewRequest, ViewRoute } from '../../agent-tools/viewHttp';
+import { getFyo, isCoreReady } from '../core';
+import { RouteContext, Router, sendJson } from '../http';
+
+const options = { getFyo: () => (isCoreReady() ? getFyo() : null) };
+
+function respond(route: ViewRoute) {
+  return async (ctx: RouteContext) => {
+    const out = await handleViewRequest(
+      {
+        method: ctx.method,
+        route,
+        params: ctx.params,
+        query: Object.fromEntries(ctx.query.entries()),
+        headers: ctx.req.headers,
+      },
+      options
+    );
+    sendJson(ctx.res, out.status, out.payload);
+  };
+}
+
+export function register(router: Router) {
+  router.get('/api/view/company', respond('company'));
+  router.get('/api/view/trial-balance', respond('trial-balance'));
+  router.get('/api/view/ledger', respond('ledger'));
+  router.get('/api/view/document/:schemaName/:name', respond('document'));
+  router.get('/api/view/vat-invoices', respond('vat-invoices'));
+  router.get('/api/view/bank', respond('bank'));
+  router.get('/api/view/bank/lines', respond('bank-lines'));
+  router.get('/api/view/agent-actions', respond('agent-actions'));
+}

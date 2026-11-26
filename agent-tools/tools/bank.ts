@@ -120,7 +120,7 @@ async function bankCall<T>(run: () => Promise<T>, target?: 'payment' | 'journalE
  * on a company-currency line); `foreignAmount` is set on a foreign line only,
  * whose `amount` is 0.
  */
-function serializeLine(fyo: Fyo, line: BankLine) {
+export function serializeLine(fyo: Fyo, line: BankLine) {
   const signed = line.currency
     ? line.foreignAmount ?? fyo.pesa(0)
     : line.amount;
@@ -805,7 +805,7 @@ function accountRefCode(
  * (`1121-01`), and its currency. Checked here, so dryRun refuses an account
  * that does not exist or cannot hold a statement, as the import does.
  */
-async function bankAccountOf(
+export async function bankAccountOf(
   fyo: Fyo,
   value: string
 ): Promise<{ name: string; currency: string }> {

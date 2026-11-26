@@ -64,7 +64,7 @@ const listSpec = s.object({
   limit: s.optional(s.int({ min: 1, max: 1000 })),
 });
 
-function authorizeApprover(headers: IncomingMessage['headers']): string {
+export function authorizeApprover(headers: IncomingMessage['headers']): string {
   const token = requireApproverToken();
   const bearer = bearerOf(headers);
   if (!bearer) {

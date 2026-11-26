@@ -121,6 +121,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 |---|---|---|
 | Agent tools | `/api/agent-tools/*` | Loopback `Host` (`127.0.0.1`, `localhost`), or `Authorization: Bearer $PACIOLI_AGENT_TOOL_TOKEN`. **The approver token is refused (403).** There is no decide tool. |
 | Approver | `/api/approvals`, `/api/approvals/:id`, `/api/approvals/:id/decide` | `Authorization: Bearer $PACIOLI_APPROVER_TOKEN` always (no loopback exemption). **The agent token is refused (403).** No token: 401. |
+| View (read-only) | `/api/view/*`, GET only ([VIEW.md](VIEW.md)) | The same as the approver surface: `Authorization: Bearer $PACIOLI_APPROVER_TOKEN` always, **the agent token refused (403)**, no token or another token 401. Nothing there decides or writes. |
 
 - `PACIOLI_APPROVER_TOKEN` must be at least 24 characters and must differ from `PACIOLI_AGENT_TOOL_TOKEN`. Otherwise the approver surface answers `APPROVER_SURFACE_DISABLED`, and nothing can be posted, because approvals cannot be verified.
 - Tokens are compared in constant time.
