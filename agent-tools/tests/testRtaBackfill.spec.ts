@@ -414,7 +414,7 @@ test('rta:check --db invariant 23: a source the tool refuses whole is a failure,
   fs.cpSync(DIR, dir, { recursive: true });
   fs.appendFileSync(
     path.join(dir, 'source/2026/sales-lists/bang-ke-ban-ra-q1-2026.csv'),
-    '2,1C26TQQ,12,2026-03-12,9900000301,Công ty Khách hàng Mẫu Q,Dịch vụ mẫu,100000,0.1,10000,VND\n'
+    '2,1C26TQQ,12,2026-03-12,9900000301,Công ty Khách hàng Mẫu Q,Dịch vụ mẫu,100030,0.1,10003,VND\n'
   );
   const { status, out } = check(
     dir,

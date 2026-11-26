@@ -164,8 +164,8 @@ test('setup: USD and EUR accounts, a customer, the exchange accounts', async (t)
     referenceNumber: 'OPEN-USD',
     userRemark: 'USD opening (synthetic)',
     lines: [
-      { account: '1122-07', foreignDebit: '1000', exchangeRate: '25000' },
-      { account: '3388-05', credit: '25000000' },
+      { account: '1122-07', foreignDebit: '1000', exchangeRate: '25013' },
+      { account: '3388-05', credit: '25013000' },
     ],
   });
   await post([{ schemaName: 'JournalEntry', name: opening.name }]);
