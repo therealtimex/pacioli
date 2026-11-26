@@ -4,8 +4,9 @@
  * and builds its companies in memory. The output contains RTA figures:
  * keep it out of the repository, commits and notes (shared rule 9).
  *
- *   yarn rta:check [--dir <rta dir>] [--db <company file>] [--only 15,16,17,18]
+ *   yarn rta:check [--dir <rta dir>] [--db <company file>] [--only 15,16,17,18,23]
  *                  [--sales-account <code>] [--purchase-account <code>]
+ *                  [--through 2026-MM] [--bank <currency>=<code> …]
  *
  * 15 Opening. A company with the Vietnam pack gets its chart and its
  *    1/1/2026 opening balances from CĐSPS 2025's closing columns through
@@ -53,6 +54,27 @@
  *    nothing, and the counts of accounts, parties, documents, ledger rows
  *    and import records are unchanged.
  *
+ * 23 Backfill (Spike 05; runs with `--db`, on a copy of the company file
+ *    taken with SQLite's online backup). For each month from January to
+ *    `--through` (default 2026-09):
+ *    - each bank account's balance at the statement's last day ("Đến/ To")
+ *      equals the VCB statement's closing balance, in the account's
+ *      currency (the VND balance for a VND account, the foreign balance
+ *      for USD and EUR). The statements are `source/2026/vcb/*` (.xls,
+ *      .xlsx or CSV, read by the vcb layout); each currency's account is
+ *      the one Bank account in it, or `--bank VND=1121-01`;
+ *    - each quarter's VAT (get_vat_invoice_list) equals `expected.json`
+ *      `q<n>_2026`: sales, output VAT, purchases, input VAT, and VAT
+ *      carried forward as the return computes it: max(0, the previous
+ *      return's carried forward + input − output);
+ *    - the trial balance balances, and get_trial_balance_tt133 agrees;
+ *    - re-importing every source creates nothing and finds no conflict:
+ *      the VND statements, the sales e-invoice XML, the sales lists
+ *      (`sales-lists/`) and purchase lists (`purchases/`) of the quarters
+ *      checked. Refused rows are listed, not failures. USD and EUR
+ *      statements are not re-imported until import_bank_statement takes
+ *      them (WP2 item 3).
+ *
  * Exit code 1 if an invariant fails. A skipped invariant is printed with
  * what is missing.
  */
@@ -79,6 +101,11 @@ import {
 } from 'agent-tools/imports/trialBalance';
 import { invokeAgentTool } from 'agent-tools/invoke';
 import { parseCsv } from 'models/bank/csv';
+import Database from 'better-sqlite3';
+import { normalizeStatement } from 'agent-tools/imports/bankLayouts';
+import { parseSourceDate } from 'agent-tools/imports/nkc';
+import { fold } from 'agent-tools/imports/vatInvoices';
+import { getCurrencyMinorUnit } from 'utils/currency';
 
 /* ---------------- arguments and files ---------------- */
 
@@ -90,7 +117,19 @@ const flag = (name: string) => {
 const DIR = flag('dir') ?? path.join(os.homedir(), '.pacioli', 'rta');
 const DB = flag('db');
 const ONLY = new Set(
-  (flag('only') ?? '15,16,17,18').split(',').map((s) => s.trim())
+  (flag('only') ?? (DB ? '15,16,17,18,23' : '15,16,17,18'))
+    .split(',')
+    .map((s) => s.trim())
+);
+/** The last month invariant 23 checks, `YYYY-MM` (default 2026-09). */
+const THROUGH = flag('through') ?? '2026-09';
+/** `--bank VND=1121-01` (repeatable): the account a currency's statements are for. */
+const BANK_FLAGS = new Map(
+  args.flatMap((a, i) =>
+    a === '--bank' && args[i + 1]?.includes('=')
+      ? [args[i + 1].split('=') as [string, string]]
+      : []
+  )
 );
 const XLSX_CSV = path.join(
   __dirname,
@@ -270,7 +309,13 @@ async function openCopy(file: string): Promise<Fyo> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-check-'));
   fs.chmodSync(dir, 0o700);
   const copy = path.join(dir, path.basename(file));
-  fs.copyFileSync(file, copy);
+  // SQLite's online backup: a consistent copy even if the app is running.
+  const source = new Database(file, { readonly: true, fileMustExist: true });
+  try {
+    await source.backup(copy);
+  } finally {
+    source.close();
+  }
   fs.chmodSync(copy, 0o600);
   const fyo = createServerFyo();
   copies.push({ fyo, dir });
@@ -1022,6 +1067,354 @@ async function invariant18() {
   );
 }
 
+/* ---------------- 23: the backfilled company (--db) ---------------- */
+
+interface Statement {
+  file: string;
+  currency: string;
+  /** The statement's last day ("Đến/ To"), `YYYY-MM-DD`. */
+  toDate: string;
+  closing: Units;
+  csv: string;
+}
+
+const lastDay = (ym: string) => {
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+const monthsThrough = (through: string) =>
+  Array.from(
+    { length: Number(through.slice(5, 7)) },
+    (_, i) => `${through.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`
+  );
+const decimalsOf = (c: string | null) =>
+  c ? getCurrencyMinorUnit(c)?.decimals ?? 2 : 0;
+
+/** The VCB statements under source/2026/vcb, read as the vcb layout reads them. */
+function vcbStatements(): { statements: Statement[]; unreadable: string[] } {
+  const statements: Statement[] = [];
+  const unreadable: string[] = [];
+  for (const file of findFiles(
+    path.join(DIR, 'source', '2026', 'vcb'),
+    /\.(xlsx?|csv)$/i
+  )) {
+    const csv = csvOf(file);
+    const grid = parseCsv(csv);
+    const out = normalizeStatement('vcb', grid, decimalsOf);
+    let toDate: string | null = null;
+    for (const row of grid) {
+      const at = row.findIndex((c) => /^den\s*\/\s*to\b/.test(fold(c ?? '')));
+      if (at < 0) continue;
+      const cell = row.slice(at + 1).find((c) => (c ?? '').trim());
+      toDate = cell ? parseSourceDate(cell.trim()) : null;
+      break;
+    }
+    if (
+      'error' in out ||
+      !out.currency ||
+      out.closingBalance === null ||
+      !toDate
+    ) {
+      unreadable.push(path.basename(file));
+      continue;
+    }
+    statements.push({
+      file: path.basename(file),
+      currency: out.currency,
+      toDate,
+      closing: parseUnits(out.closingBalance)!,
+      csv,
+    });
+  }
+  return { statements, unreadable };
+}
+
+/** The account a currency's statements are for: --bank, else the one Bank account in it. */
+async function bankAccount(
+  fyo: Fyo,
+  currency: string
+): Promise<{ name: string; code: string } | { problem: string }> {
+  const given = BANK_FLAGS.get(currency);
+  if (given) {
+    const a = await getAccountByCode(fyo, given);
+    return a
+      ? { name: a.name, code: given }
+      : { problem: `--bank ${currency}=${given}: no such account` };
+  }
+  const company = fyo.singles.SystemSettings?.currency as string;
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'currency'],
+    filters: { accountType: 'Bank', isGroup: false },
+  })) as {
+    name: string;
+    accountNumber: string | null;
+    currency: string | null;
+  }[];
+  const fit = rows.filter((r) => (r.currency || company) === currency);
+  if (fit.length === 1)
+    return { name: fit[0].name, code: fit[0].accountNumber ?? fit[0].name };
+  return {
+    problem: `${fit.length} ${currency} bank accounts (${fit
+      .map((r) => r.accountNumber ?? r.name)
+      .sort()
+      .join(', ')}): say which with --bank ${currency}=<code>`,
+  };
+}
+
+async function invariant23() {
+  if (!DB)
+    return report(
+      '23',
+      `Backfill to ${THROUGH}`,
+      'SKIP',
+      'no --db <company file>'
+    );
+  if (!/^2026-(0[1-9]|1[0-2])$/.test(THROUGH))
+    return report(
+      '23',
+      `Backfill to ${THROUGH}`,
+      'FAIL',
+      '--through must be 2026-MM'
+    );
+  const fyo = await openCopy(DB);
+  const company = fyo.singles.SystemSettings?.currency as string;
+  const end = lastDay(THROUGH);
+  const months = monthsThrough(THROUGH);
+  const details: string[] = [];
+  const problems: string[] = [];
+
+  // Month-end balances against the statements, in the account's currency.
+  const { statements, unreadable } = vcbStatements();
+  for (const f of unreadable)
+    problems.push(`statement ${f}: not read by the vcb layout`);
+  const currencies = [...new Set(statements.map((s) => s.currency))].sort();
+  const accounts = new Map<string, { name: string; code: string }>();
+  let equal = 0;
+  let compared = 0;
+  for (const currency of currencies) {
+    const account = await bankAccount(fyo, currency);
+    if ('problem' in account) {
+      problems.push(account.problem);
+      continue;
+    }
+    accounts.set(currency, account);
+    for (const month of months) {
+      const s = statements
+        .filter(
+          (x) => x.currency === currency && x.toDate.slice(0, 7) === month
+        )
+        .sort((a, b) => (a.toDate < b.toDate ? 1 : -1))[0];
+      if (!s) {
+        problems.push(`${currency} ${month}: no statement`);
+        continue;
+      }
+      const b = await getForeignBalance(fyo, account.name, s.toDate);
+      const got = parseUnits(
+        (currency === company ? b.base : b.foreign).round(12)
+      )!;
+      compared++;
+      if (got === s.closing) {
+        equal++;
+        continue;
+      }
+      problems.push(
+        `${currency} ${s.toDate} (${account.code}): Pacioli ${show(
+          got
+        )}, statement ${show(s.closing)}, difference ${show(
+          got - s.closing
+        )} (${s.file})`
+      );
+    }
+  }
+
+  // VAT per quarter against the filed returns.
+  const expected = JSON.parse(
+    fs.readFileSync(path.join(DIR, 'expected.json'), 'utf8')
+  ) as Record<string, Record<string, number | string> | undefined>;
+  const quarters = [1, 2, 3, 4].filter(
+    (q) => q * 3 <= Number(THROUGH.slice(5))
+  );
+  let carried = ZERO;
+  const vatResults: string[] = [];
+  for (const q of quarters) {
+    const range = {
+      fromDate: `2026-${String(q * 3 - 2).padStart(2, '0')}-01`,
+      toDate: lastDay(`2026-${String(q * 3).padStart(2, '0')}`),
+    };
+    const list = async (kind: 'sales' | 'purchase') =>
+      (await read(fyo, 'get_vat_invoice_list', { kind, ...range })).total as {
+        net: string;
+        vat: string;
+      };
+    const s = await list('sales');
+    const p = await list('purchase');
+    const got: Record<string, Units> = {
+      sales: parseUnits(s.net)!,
+      outputVat: parseUnits(s.vat)!,
+      purchases: parseUnits(p.net)!,
+      inputVat: parseUnits(p.vat)!,
+    };
+    // 01/GTGT: what is left after the output VAT is carried forward.
+    const left = carried + got.inputVat - got.outputVat;
+    got.vatCarriedForward = left > ZERO ? left : ZERO;
+    const want = expected[`q${q}_2026`];
+    if (!want) {
+      vatResults.push(`Q${q} not in expected.json`);
+      problems.push(`expected.json has no q${q}_2026`);
+      continue;
+    }
+    let same = true;
+    for (const [k, v] of Object.entries(got)) {
+      const w = want[k] === undefined ? null : parseUnits(String(want[k]));
+      if (w === v) continue;
+      same = false;
+      problems.push(
+        `Q${q} ${k}: Pacioli ${fmt(v)}, the return ${
+          w === null ? '(missing)' : fmt(w)
+        }`
+      );
+    }
+    // The return's own carried-forward figure goes on to the next quarter.
+    carried =
+      want.vatCarriedForward === undefined
+        ? got.vatCarriedForward
+        : parseUnits(String(want.vatCarriedForward))!;
+    vatResults.push(`Q${q} ${same ? 'equal' : 'DIFFERS'}`);
+  }
+
+  // The trial balance balances, and the TT133 agrees with it.
+  const tb = await read(fyo, 'get_trial_balance', {
+    fromDate: '2026-01-01',
+    toDate: end,
+  });
+  if (!tb.balanced) problems.push(`get_trial_balance to ${end}: not balanced`);
+  const tt = await tt133Problems(fyo, '2026-01-01', end);
+  problems.push(...tt.problems);
+
+  // Re-importing every source creates nothing (on the copy).
+  const created: string[] = [];
+  const conflicts: string[] = [];
+  const refused: string[] = [];
+  const notYet: string[] = [];
+  const upTo = { toDate: end };
+  // A tool's refusal (e.g. CONFLICT: the same lines with other balances)
+  // is a finding of the re-import, not an error of the check.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const refusedAs = async (label: string, f: () => Promise<any>) => {
+    try {
+      return await f();
+    } catch (error) {
+      const e = error as { code?: string; message?: string };
+      if (!e.code) throw error;
+      conflicts.push(`${label}: ${e.code}: ${e.message}`);
+      return undefined;
+    }
+  };
+  for (const [currency, account] of accounts) {
+    for (const s of statements.filter(
+      (x) => x.currency === currency && x.toDate <= end
+    )) {
+      if (currency !== company) {
+        // Foreign statements are imported once WP2 item 3 lands.
+        notYet.push(s.file);
+        continue;
+      }
+      const out = await refusedAs(s.file, () =>
+        tool(fyo, 'import_bank_statement', {
+          account: account.name,
+          layout: 'vcb',
+          content: s.csv,
+          source: s.file,
+        })
+      );
+      if (out?.created) created.push(`${s.file}: ${out.created} bank lines`);
+    }
+  }
+  const salesAccount = flag('sales-account') ?? '5113';
+  const purchaseAccount = flag('purchase-account') ?? '64227';
+  const vatImport = async (
+    label: string,
+    name: string,
+    input: Record<string, unknown>
+  ) => {
+    const out = await refusedAs(label, () =>
+      tool(fyo, name, { ...input, ...upTo })
+    );
+    if (!out) return;
+    if (out.created || out.partiesCreated?.length)
+      created.push(
+        `${label}: ${out.created} invoices, ${
+          out.partiesCreated?.length ?? 0
+        } parties`
+      );
+    for (const c of out.conflicts ?? [])
+      conflicts.push(
+        `${label} ${c.series}-${c.number}: ${c.differences.join('; ')}`
+      );
+    for (const r of out.refused ?? [])
+      refused.push(
+        `${label} ${r.series}-${r.number} ${r.reason}: ${r.message}`
+      );
+  };
+  const xml = findFiles(path.join(DIR, 'source', '2026'), /\.xml$/i);
+  if (xml.length)
+    await vatImport('sales e-invoices', 'import_sales_invoices', {
+      layout: 'einvoice-xml',
+      account: salesAccount,
+      files: xml.map((f) => ({
+        name: path.basename(f),
+        content: fs.readFileSync(f, 'utf8'),
+      })),
+    });
+  const lists = (folder: string) =>
+    findFiles(
+      path.join(DIR, 'source', '2026', folder),
+      /\.(csv|xlsx?)$/i
+    ).filter((f) => {
+      const q = /(^|[^a-z0-9])q0?([1-4])([^0-9]|$)/i.exec(path.basename(f));
+      return !q || quarters.includes(Number(q[2]));
+    });
+  for (const f of lists('sales-lists'))
+    await vatImport(path.basename(f), 'import_sales_invoices', {
+      layout: 'vat-list',
+      account: salesAccount,
+      content: csvOf(f),
+    });
+  for (const f of lists('purchases'))
+    await vatImport(path.basename(f), 'import_purchase_invoices', {
+      layout: 'vat-list',
+      account: purchaseAccount,
+      content: csvOf(f),
+    });
+  problems.push(
+    ...created.map((c) => `re-import created ${c}`),
+    ...conflicts.map((c) => `re-import conflict: ${c}`)
+  );
+  details.push(
+    ...problems,
+    ...refused.map((r) => `re-import refused (listed, not a failure): ${r}`),
+    ...notYet.map(
+      (f) => `not re-imported (foreign statements: WP2 item 3): ${f}`
+    )
+  );
+
+  report(
+    '23',
+    `Backfill to ${THROUGH}`,
+    problems.length ? 'FAIL' : 'PASS',
+    `month-end balances ${equal}/${compared} equal to the statements (${[
+      ...accounts.keys(),
+    ].join(', ')}), VAT ${
+      vatResults.join(', ') || 'no quarter'
+    }, trial balance ${tb.balanced ? 'balanced' : 'NOT balanced'}, re-import: ${
+      created.length
+    } sources created something, ${conflicts.length} conflicts, ${
+      refused.length
+    } refused, ${notYet.length} foreign statements not yet`,
+    details
+  );
+}
+
 /* ---------------- main ---------------- */
 
 (async () => {
@@ -1030,7 +1423,8 @@ async function invariant18() {
     'The output below contains RTA figures: keep it out of the repository, commits and notes.'
   );
   const tb = cdsps();
-  if (!tb) {
+  // 15–17 start from CĐSPS 2025; 18 re-runs them; 23 does not need it.
+  if (!tb && ['15', '16', '17', '18'].some((id) => ONLY.has(id))) {
     console.log(
       `no CĐSPS 2025 (derived/cdsps-2025.csv or source/**/…CDSPS…2025….xlsx) under ${DIR}`
     );
@@ -1039,12 +1433,15 @@ async function invariant18() {
   let fyo2026: Fyo | undefined;
   if (ONLY.has('15'))
     fyo2026 =
-      (await guarded('15', 'Opening 1/1/2026', () => invariant15(tb))) ??
+      (await guarded('15', 'Opening 1/1/2026', () => invariant15(tb!))) ??
       undefined;
-  if (ONLY.has('16')) await guarded('16', '2025 replay', () => invariant16(tb));
+  if (ONLY.has('16'))
+    await guarded('16', '2025 replay', () => invariant16(tb!));
   if (ONLY.has('17'))
     await guarded('17', 'Q3 2026 VAT', () => invariant17(fyo2026));
   if (ONLY.has('18')) await guarded('18', 'Re-import', () => invariant18());
+  if (ONLY.has('23'))
+    await guarded('23', `Backfill to ${THROUGH}`, () => invariant23());
   const failed = verdicts.filter(([, v]) => v === 'FAIL').map(([id]) => id);
   console.log(
     `\nrta:check: ${verdicts.map(([id, v]) => `${id} ${v}`).join(', ')}`
