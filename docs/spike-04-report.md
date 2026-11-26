@@ -1,6 +1,6 @@
 # Spike 04 report: a Vietnam pack, foreign-currency accounts, and a real company's books in parallel
 
-Status: written at master `54dec197`, before milestone-verify. The milestone verdict is recorded in the lead's decision log.
+Status: written at master `54dec197` and revised after milestone-verify r1 (REVISE, docs only). The milestone verdict is recorded in the lead's decision log.
 Brief: the Spike 04 brief in `team/briefs/` (workspace, not in this repository). Builds on Spike 03 (master `b415039d`).
 
 The real company's figures are not in this report or anywhere in the repository (shared rule 9). Results on its data are described without them.
@@ -17,13 +17,13 @@ Keep a real Vietnamese company's books in Pacioli in parallel with its official 
 ## What worked
 
 - **Vietnam pack** (core, `docs/vietnam-pack.md`):
-  - The TT133 chart, levels 1 and 2, Vietnamese names, root and account types. Sub-accounts under any account (`1121-01`, `642280`), never added to the pack.
+  - The TT133 chart, levels 1 and 2, Vietnamese names, root and account types. Sub-accounts under any account (`1121-01`, `6422-01`), never added to the pack.
   - VAT templates for 10%, 8%, 5%, 0%, KCT and KKKNT, output to 33311 and input to 1331.
   - Calendar fiscal year, VND with 0 decimals. A new company's first session already uses its own country's schema (it used India's), and a 500 no longer returns raw SQL.
   - VAT as printed: an invoice posts one tax row per rate. A tax row may carry the VAT printed on the e-invoice (`statedAmount`), accepted within 1 đồng per invoice line at that rate, in the approval hash, never recomputed when fyo re-syncs a submitted invoice. A VAT computed in a foreign currency and converted can declare that basis (`foreignNet`, `foreignCurrency`, `foreignExchangeRate`) and is bounded accordingly.
   - Line discounts net into the income account (TT133 has no 521). An invoice-level discount before tax is refused for Vietnam (`VN_INVOICE_DISCOUNT_BEFORE_TAX`), because upstream doesn't reduce the VAT base with it.
   - `party` on journal lines on receivable and payable accounts, in the ledger, the hash and the outstanding amount. Unallocated payments (advances) now reduce the outstanding amount.
-  - Reports: Bảng cân đối số phát sinh (`getTrialBalanceTT133`: opening, period and closing, rolled up) and Bảng kê hóa đơn bán ra / mua vào (`getVatInvoiceList`), both equal to the ledger.
+  - Reports: Bảng cân đối số phát sinh (`getTrialBalanceTT133`: opening, period and closing, rolled up) and Bảng kê hóa đơn bán ra / mua vào (`getVatInvoiceList`), both equal to the ledger. Core functions only for now: no agent tool or route exposes them (risk 11).
 - **Foreign-currency accounts** (core): the account carries a currency; the ledger stays in VND. Journal lines carry the foreign amount and rate. Money out posts at the book rate (moving average), and differences go to 515/635 on the draft, so the approval covers them. Year-end revaluation goes through 4131. A revaluation draft is re-checked at submit (`REVALUATION_STALE`) and its basis is locked once written (`REVALUATION_BASIS_LOCKED`). Backdated foreign lines are refused (`FOREIGN_LINE_BACKDATED`). Only journal entries post to a foreign account.
 - **Safety** (core):
   - Backups taken on open have unique names and never overwrite one another.
@@ -36,13 +36,13 @@ Keep a real Vietnamese company's books in Pacioli in parallel with its official 
   - `create_draft_revaluation` (the caller gives the rates; Pacioli never picks one) and `update_accounting_settings` for the exchange accounts.
   - `JOURNAL_RECIPES.md`: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding, USD receipts, conversion, foreign fees and year-end revaluation, with no company facts.
   - `yarn rta:check`: invariants 15–18 on a real company's files, run locally; it prints to the terminal only.
-- **Invariants 15–19** (verifier), on synthetic data in the repository, in one command.
+- **Invariants 15–19** (verifier): 15–18 on synthetic data in the repository from one command (`yarn rta:check --dir agent-tools/tests/fixtures/rta-synthetic`); 19 (no company data in the repository) is a scan run locally against the company's files, since those cannot be in the repository.
 - **The real company**, checked with `yarn rta:check` on its own files (local only):
   - 15 Opening: the opening trial balance equals the accountant's closing balances on every account, apart from 7 whole-đồng roundings, each under 1 đồng and listed. The foreign balances of the USD and EUR accounts equal the bank statements', and their đồng amounts agree with the trial balance.
-  - 16 Prior-year replay: from the prior year's opening balances and journal, the year-end trial balance equals the accountant's closing balances with no unexplained difference. The 5 vouchers refused for an invalid account account exactly for the difference between the journal and the trial balance.
+  - 16 Prior-year replay: from the prior year's opening balances and journal, the year-end trial balance equals the accountant's closing balances with no unexplained difference. The 5 vouchers refused for an invalid account explain exactly the difference between the journal and the trial balance.
   - 17 Quarterly VAT: sales, output VAT, purchases, input VAT and VAT carried forward equal the filed VAT return exactly, with no invoice refused. Four foreign-currency rows on the purchase list were booked at the list's đồng amounts.
   - 18 Re-import: importing every source again creates nothing.
-- **The company's own Local App** runs a build of `54dec197` on its own port and data directory, separate from the test company. Its chart, exchange accounts and opening entry are in, and the opening batch waits for the Human's approval.
+- **The company's own Local App** runs a build of `54dec197` on its own port and data directory, separate from the test company. Its chart and exchange accounts are in. The Human approved the opening batch (`kind: human`), and the opening entry is posted: its trial balance equals the accountant's closing balances apart from the listed roundings, and the foreign balances equal the bank statements'.
 
 ## Evidence (reproduced by the verifier)
 
@@ -68,8 +68,9 @@ Keep a real Vietnamese company's books in Pacioli in parallel with its official 
 8. **Bank-line drafts:** `createDraftFromBankLine` checks the party's role against the party account it infers when no `partyAccount` is given.
 9. **Behaviour change:** unallocated payments (advances) now reduce a party's outstanding amount, where upstream left them out.
 10. **Foreign cash without a foreign amount** can only be booked in đồng, and is then not revalued. It depends on the company's records, not on Pacioli.
-11. **Still open from Spike 03:** cancelling a payment larger than the invoice's outstanding (Risk 2), the credit-note scope (Risk 3), and the upstream tax findings (Risk 4).
+11. **The Vietnamese reports are not exposed.** `getTrialBalanceTT133` and `getVatInvoiceList` have no agent tool, route or UI. Comparisons use `get_trial_balance` (leaf accounts, no roll-up), and the per-invoice VAT lists cannot be produced over the API. Candidate for Spike 05.
+12. **Still open from Spike 03:** cancelling a payment larger than the invoice's outstanding (Risk 2), the credit-note scope (Risk 3), and the upstream tax findings (Risk 4).
 
 ## Next
 
-After the milestone verify and the Human's approval of the opening batch: dogfood. An agent books the year's documents for the company, first the months already closed as backfill, then the remaining months as the parallel run, one approved batch per month (`docs/runbook-parallel-books.md`). Each difference from the accountant's figures is a Pacioli bug, an agent booking error, or an accounting question for the company. Candidates for Spike 05: risks 1–5 above and payment cancellation.
+After the milestone verify: dogfood. An agent books the year's documents for the company, first the months already closed as backfill, then the remaining months as the parallel run, one approved batch per month (`docs/runbook-parallel-books.md`). Each difference from the accountant's figures is a Pacioli bug, an agent booking error, or an accounting question for the company. Candidates for Spike 05: risks 1–5 and 11 above, and payment cancellation.

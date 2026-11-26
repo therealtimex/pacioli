@@ -38,7 +38,7 @@ Register `$BOOKS/app/current` as a Local App (see `local-app/README.md`) with th
 | `PACIOLI_FISCAL_YEAR_START` / `_END` | the first fiscal year you will book, e.g. `2026-01-01` / `2026-12-31` |
 | `PACIOLI_BANK_NAME` | the main bank |
 
-Start it and check `GET http://127.0.0.1:<port>/api/health`: `status: ok`, the country and the currency. If the app exits at once, read its log. A port already in use exits before any file is created, so fix the port and start again.
+Start it and check `GET http://127.0.0.1:<port>/api/health`: `status: ok`, the country and the currency. If the app exits at once, read its log. With a port already in use, the app exits before it creates the company file (it may already have created `approver.token`), so fix the port and start again.
 
 The first start creates the company file with the Vietnam pack and `approver.token` (mode 0600). **The approver token belongs to the Human who approves.** The agent uses the agent tools only and never reads the token.
 
@@ -99,8 +99,10 @@ Before approving, look at the summary: the number of documents, the date range, 
 
 Compare Pacioli with the accountant's figures, not with what the agent expected:
 
-- **Trial balance.** `get_trial_balance`, or `getTrialBalanceTT133` for opening, period and closing per account, against the accountant's Bảng cân đối số phát sinh for the same period. Allowed differences: the opening roundings, each listed when it was imported.
-- **VAT.** `getVatInvoiceList` (`sales` and `purchase`) for the quarter against the filed VAT return (01/GTGT): sales, output VAT, purchases, input VAT, VAT carried forward. Keep the return's figures in `$BOOKS/expected.json`.
+The Vietnamese reports (`getTrialBalanceTT133`, `getVatInvoiceList`, `docs/vietnam-pack.md`) are core functions only: no agent tool, route or UI exposes them yet. Until one does, compare with `get_trial_balance`:
+
+- **Trial balance.** `get_trial_balance` for the period gives, per leaf account, the net opening balance, the period debits and credits, and the net closing balance. Compare it with the accountant's Bảng cân đối số phát sinh for the same period, account by account at leaf level. Parents are not rolled up. Allowed differences: the opening roundings, each listed when it was imported.
+- **VAT.** `get_trial_balance` for the quarter gives the period movements on 33311 (output VAT) and 1331 (input VAT), and on the revenue and expense accounts the invoices post to. Compare them with the filed VAT return (01/GTGT): sales, output VAT, purchases, input VAT, VAT carried forward. Keep the return's figures in `$BOOKS/expected.json`. The per-invoice VAT lists (Bảng kê) cannot be produced over the API yet.
 - **Foreign balances.** Each USD or EUR account's foreign balance against the bank statement's closing balance on the same date.
 - **Bank.** `get_bank_reconciliation` for every VND account.
 
@@ -122,4 +124,5 @@ Each difference is one of:
 - Issuing e-invoices, and any write to the official accounting software or a government portal.
 - Reconciling USD and EUR statements: drafted from the statement as journal entries for now.
 - Reading `.xls` statements directly.
+- The Bảng cân đối số phát sinh (TT133, rolled up to parents) and the VAT invoice lists as agent tools: they exist in the core only.
 - Write-offs on receipts (known upstream issue, `docs/vietnam-pack.md`).
