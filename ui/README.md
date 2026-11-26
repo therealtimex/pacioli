@@ -9,11 +9,11 @@ The web page the Pacioli server serves at `/`. In it, the Human signs in with th
 | `yarn ui:typecheck` | `vue-tsc` over `ui/src`. |
 | `yarn test` | Includes `ui/tests/`. These tests build the UI and check the gate, the served files, the stored snapshots, the balance flags and deciding. |
 | `node ui/scripts/browser-check.mjs …` | Screenshots against a running server on a **synthetic** company. Usage is in the file; `--views` adds the read-only views, `--delegate` decides as a Delegate. |
-| `node ui/scripts/view-stub.mjs …` | **Until the WP4 routes merge:** serves `/api/view/…` from the synthetic fixtures in `ui/tests/fixtures/view/`, with the approver-token rules, and proxies everything else to a real server. The shapes are in `team/ui-dev/wp5-view-contract.md`. Remove it once the routes are on master. |
+| `node ui/scripts/view-stub.mjs …` | **Until the view routes are on master:** serves `/api/view/…` from the synthetic fixtures in `ui/tests/fixtures/view/` (bodies captured from the real routes, [`agent-tools/VIEW.md`](../agent-tools/VIEW.md)), with the approver-token rules and the routes' query checks, and proxies everything else to a real server. Development only, never in the build. |
 
 Layout:
 - `src/lib/`: no Vue or DOM, except `session.ts` and `useApi.ts`.
-  - `api.ts`: the only HTTP client. It calls `/api/approvals` and `/api/health`.
+  - `api.ts`: the only HTTP client. It calls `/api/approvals`, `/api/view/…` (GET) and `/api/health`.
   - `view.ts`: what the approval pages show, from the API payloads only.
   - `views.ts`: the read-only views' shapes and what their pages derive from them.
   - `money.ts`: exact decimals and display.
