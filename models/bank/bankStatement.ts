@@ -1027,7 +1027,11 @@ export type DraftInput =
   | {
       type: 'Payment';
       party: string;
-      /** Party side (Receivable/Payable); default: the party's default. */
+      /**
+       * Party side (Receivable/Payable). Default: the party's default
+       * account, else the first receivable or payable account for its role
+       * and the direction. Checked against the party's role either way.
+       */
       account?: string;
       paymentMethod?: string;
     }
@@ -1124,6 +1128,7 @@ async function draftPayment(
   input: Extract<DraftInput, { type: 'Payment' }>
 ): Promise<Doc> {
   const receive = line.amount.isPositive();
+  const partyAccount = await partyAccountFor(fyo, input, receive);
   const doc = fyo.doc.getNewDoc(ModelNameEnum.Payment);
   await doc.set('paymentType', receive ? 'Receive' : 'Pay');
   await doc.set('party', input.party);
@@ -1132,16 +1137,17 @@ async function draftPayment(
     await doc.set('paymentMethod', input.paymentMethod);
   }
 
+  // Both sides are set: upstream's paymentType formula follows the party's
+  // role, and its account defaults then put the bank on both sides of a
+  // movement against the role (money out to a customer, in from a
+  // supplier). The posting follows the accounts (Dr paymentAccount, Cr
+  // account), not paymentType.
   if (receive) {
     await doc.set('paymentAccount', line.account);
-    if (input.account) {
-      await doc.set('account', input.account);
-    }
+    await doc.set('account', partyAccount);
   } else {
     await doc.set('account', line.account);
-    if (input.account) {
-      await doc.set('paymentAccount', input.account);
-    }
+    await doc.set('paymentAccount', partyAccount);
   }
 
   await doc.set('amount', line.amount.abs());
@@ -1150,6 +1156,85 @@ async function draftPayment(
   await doc.set('clearanceDate', line.date);
   await doc.sync();
   return doc;
+}
+
+const PARTY_ROLES: Record<string, string[]> = {
+  Receivable: ['Customer', 'Both'],
+  Payable: ['Supplier', 'Both'],
+};
+
+/**
+ * Pacioli (Spike 05 / WP1.4, Spike 04 risk 8): the party's account a draft
+ * payment uses, and the party's role checked against it. The account given,
+ * else the party's default account, else the first receivable (Customer, or
+ * Both with money in) or payable (Supplier, or Both with money out) ledger
+ * account. Refused with PARTY_ROLE_MISMATCH when the role does not fit.
+ */
+async function partyAccountFor(
+  fyo: Fyo,
+  input: Extract<DraftInput, { type: 'Payment' }>,
+  receive: boolean
+): Promise<string> {
+  const [party] = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['role', 'defaultAccount'],
+    filters: { name: input.party },
+  })) as { role?: string; defaultAccount?: string }[];
+  if (!party) {
+    throw new BankError(
+      'PARTY_NOT_FOUND',
+      `Party ${input.party} does not exist. Nothing was created.`
+    );
+  }
+
+  const role = party.role ?? '';
+  let account = input.account || party.defaultAccount || '';
+  if (!account) {
+    const type =
+      role === 'Supplier' || (role === 'Both' && !receive)
+        ? 'Payable'
+        : 'Receivable';
+    const [first] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountType: type, isGroup: false },
+      orderBy: 'name',
+      order: 'asc',
+      limit: 1,
+    })) as { name: string }[];
+    if (!first) {
+      throw new BankError(
+        'BANK_PARTY_ACCOUNT_NOT_FOUND',
+        `No ${type} account for ${input.party} (${role || 'no role'}); ` +
+          `give the party's account. Nothing was created.`
+      );
+    }
+
+    account = first.name;
+  }
+
+  const type = (await fyo.getValue(
+    ModelNameEnum.Account,
+    account,
+    'accountType'
+  )) as string | undefined;
+  const allowed = PARTY_ROLES[type ?? ''];
+  if (!allowed) {
+    throw new BankError(
+      'BANK_PARTY_ACCOUNT_INVALID',
+      `${account} is not a Receivable or Payable account; a payment's ` +
+        `party account must be one. Nothing was created.`
+    );
+  }
+
+  if (!allowed.includes(role)) {
+    throw new BankError(
+      'PARTY_ROLE_MISMATCH',
+      `${input.party} is a ${role || 'party without a role'}; ${account} ` +
+        `(${String(type)}) takes a ${allowed.join(' or ')} party. Give the ` +
+        `party's account, or set its role to Both. Nothing was created.`
+    );
+  }
+
+  return account;
 }
 
 async function draftJournalEntry(

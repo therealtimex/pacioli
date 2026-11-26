@@ -86,6 +86,11 @@ async function stale(t: Test, doc: Doc, msg: string) {
         160
       )})`
     );
+    t.doesNotMatch(
+      String((error as Error).message),
+      /revalueForeignCurrencyAccounts|\w+\(\)/,
+      `${msg}: the message names no internal function (Spike 05 WP1.4)`
+    );
   }
 
   const stored = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, doc.name!, {
