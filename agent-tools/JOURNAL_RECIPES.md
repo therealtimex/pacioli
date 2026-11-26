@@ -157,6 +157,20 @@ Needed: one closing rate per currency held, given by lead or the Human (for exam
 
 After posting, 4131 is 0. Each `1122-xx` is valued at foreign balance × closing rate, and its foreign balance is unchanged.
 
+### 8e. Reconciling a USD or EUR bank statement
+
+The statement is imported in the account's currency: each line keeps its USD or EUR amount (`foreignAmount`; its `amount` is 0, because the VND value is fixed when the line is booked, at the rate on the advice), and the statement's balances are in that currency.
+
+1. Convert the export if it is `.xls` or `.xlsx` (`yarn xlsx:csv <file>`), then `import_bank_statement { account: "1122-xx", layout: "vcb", content }`. The statement's currency must be the account's (`BANK_CURRENCY_MISMATCH`). Importing it again creates nothing.
+2. For each line, `suggest_matches { line }`. It compares the line's foreign amount with what each journal entry posted to the account in its currency (`foreignDebit − foreignCredit`), with the same sign. An entry already booked for the movement (for example from the statement read with `dryRun` before foreign statements could be imported) is suggested, reference first. `reconcile_bank_line { line, journalEntry }`. That creates nothing.
+3. A line nothing matches: `create_draft_from_bank_line { line, type: "JournalEntry", account, exchangeRate, party? }`.
+   - `exchangeRate` is the rate on the bank advice. Pacioli never picks one; without it the draft is refused (`BANK_EXCHANGE_RATE_REQUIRED`).
+   - `account` is the VND side: a fee (`64227`), a customer receipt (`131` with `party`, as in 8a), a conversion (`1121-xx`, as in 8b). It must be a VND account (`BANK_COUNTER_ACCOUNT_FOREIGN`): for a transfer between two foreign accounts, book the entry with `create_draft_journal_entry` and reconcile the line to it.
+   - A payment can't be drafted from a foreign line (`BANK_FOREIGN_LINE_NEEDS_JOURNAL`): only a journal entry records the foreign amount.
+   - The bank side is posted as in 8a–8c: money out takes from the balance at the book rate, with the exchange difference on 515 or 635.
+4. Approve, post and reconcile each draft **in date order, one at a time** for lines that take from the balance (money out). Their posting depends on the book rate, so an approval given before an earlier entry on the account posted is stale (`APPROVAL_STALE`): request it again.
+5. `get_bank_reconciliation { statement }`. On a foreign account `ledgerBalance`, `statementBalance` and `difference` are in the account's currency (`foreign: true`, `currency`), and `baseLedgerBalance` is the same account in VND, as the trial balance has it. `reconciled: true` when the foreign balance equals the statement's closing balance and every line is reconciled.
+
 ### Imports with no foreign amounts
 
 A general journal or trial balance kept elsewhere (an NKC, a CĐSPS) has VND only. `import_opening_balances` takes the foreign balances as `foreignBalances [{ code, currency, foreign }]` and refuses a foreign account left without one. `import_journal` refuses vouchers on foreign accounts. Both accept `foreignAccountLines: "fxAdjustment"` to post such lines in VND only (`fxAdjustment`). That **leaves the foreign balance untouched**, so use it only where the foreign balances don't matter, such as replaying a past year to check its closing. The result counts these lines (`fxAdjustmentLines`).
@@ -166,4 +180,4 @@ A general journal or trial balance kept elsewhere (an NKC, a CĐSPS) has VND onl
 - 3341, 3382–3385 and 3335 are back to what the notices and returns say is still owed.
 - Each `242-xx` and each `214x` equals the register.
 - `get_trial_balance` balances, and the bank accounts equal the statements (`get_bank_reconciliation`).
-- Each `1122-xx` holds the foreign balance on the bank statement. Its statement is read with `import_bank_statement { dryRun: true }`: foreign-currency statements aren't imported or reconciled yet.
+- Each `1122-xx` holds the foreign balance on the bank statement: import the statement and reconcile it (8e); `get_bank_reconciliation` shows `reconciled: true`.
