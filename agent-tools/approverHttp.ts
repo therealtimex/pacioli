@@ -124,7 +124,14 @@ export async function handleApprovalsRequest(
           status: status as BatchStatus | undefined,
           limit: Number(request.query?.limit) || 100,
         })) {
-          out.push(await describeBatch(fyo, b));
+          // A pending batch says whether its drafts are still what was
+          // requested (`notCurrent`, `effectiveStatus: 'stale'`), as the
+          // detail does, with the cheap check.
+          out.push(
+            await describeBatch(fyo, b, {
+              checkCurrent: b.status === 'pending' ? 'quick' : false,
+            })
+          );
         }
         return out;
       });

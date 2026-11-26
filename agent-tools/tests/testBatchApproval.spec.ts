@@ -355,6 +355,135 @@ test('batch: an edited draft makes approval stale; submit_batch stops at it', as
   );
 });
 
+test('batch list: a pending batch says whether its drafts are current, as the detail does', async (t) => {
+  const get = async (query: Record<string, string>, id?: string) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (
+      await handleApprovalsRequest(
+        {
+          method: 'GET',
+          ...(id ? { id } : {}),
+          query,
+          body: null,
+          headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+        },
+        { getFyo: () => fyo }
+      )
+    ).payload as any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const listed = async (id: string): Promise<any> =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (await get({ kind: 'batch' })).batches.find((b: any) => b.id === id);
+  const both = async (id: string) => {
+    const l = await listed(id);
+    const d = (await get({}, id)).batch;
+    return {
+      list: [l.effectiveStatus, l.notCurrent],
+      detail: [d.effectiveStatus, d.notCurrent],
+    };
+  };
+  const edit = async (name: string, remark: string) => {
+    const doc = await fyo.doc.getDoc('JournalEntry', name, {
+      skipDocumentCache: true,
+    });
+    await doc.set('userRemark', remark);
+    await doc.sync();
+  };
+
+  const a = await draftJE('2026-04-01', '11.00', 'list a');
+  const b = await draftJE('2026-04-02', '22.00', 'list b');
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([a, b]),
+  });
+  const id = req.batch.id as string;
+  t.ok(
+    (await getBatchItems(fyo, id)).every((i) =>
+      /^[0-9a-f]{64}$/.test(i.sourceHash ?? '')
+    ),
+    'each item stores the hash of its draft rows'
+  );
+  const current = ['pending', []];
+  t.deepEqual(
+    await both(id),
+    { list: current, detail: current },
+    'just requested: current'
+  );
+
+  await edit(b, 'list b edited');
+  const changed = [
+    'stale',
+    [{ schemaName: 'JournalEntry', name: b, status: 'changed' }],
+  ];
+  t.deepEqual(
+    await both(id),
+    { list: changed, detail: changed },
+    'a draft edited: stale in the list too'
+  );
+
+  await edit(b, 'list b');
+  t.deepEqual(
+    await both(id),
+    { list: current, detail: current },
+    'the edit undone: current again'
+  );
+
+  const same = await fyo.doc.getDoc('JournalEntry', a, {
+    skipDocumentCache: true,
+  });
+  await same.sync();
+  t.deepEqual(
+    await both(id),
+    { list: current, detail: current },
+    'a save that changes nothing: current'
+  );
+
+  // An item from before the row hash: the list checks it in full.
+  const [first] = await getBatchItems(fyo, id);
+  await fyo.db.update('AgentApprovalBatchItem', {
+    name: first.id,
+    sourceHash: null,
+  });
+  await edit(a, 'list a edited');
+  const older = [
+    'stale',
+    [{ schemaName: 'JournalEntry', name: a, status: 'changed' }],
+  ];
+  t.deepEqual(
+    await both(id),
+    { list: older, detail: older },
+    'an older item, edited: stale'
+  );
+  await edit(a, 'list a');
+
+  await fyo.db.delete('JournalEntry', b);
+  const gone = [
+    'stale',
+    [{ schemaName: 'JournalEntry', name: b, status: 'missing' }],
+  ];
+  t.deepEqual(
+    await both(id),
+    { list: gone, detail: gone },
+    'a draft deleted: stale, missing'
+  );
+
+  // Decided batches carry no check, in the list as in the detail.
+  const c = await draftJE('2026-04-03', '33.00', 'list c');
+  const decided = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: refs([c]),
+  });
+  await decide(decided.batch.id, 'reject');
+  const r = await listed(decided.batch.id);
+  t.deepEqual(
+    [r.effectiveStatus, 'notCurrent' in r],
+    ['rejected', false],
+    'a rejected batch: no check'
+  );
+});
+
 test('batch: rows written outside the approver surface do not verify', async (t) => {
   const a = await draftJE('2026-03-01', '5.00', 'forge a');
   const req = await run('request_batch_approval', {
@@ -486,6 +615,7 @@ test('batch: summary from snapshots (pure)', (t) => {
       name: `S${i}`,
       contentHash: '',
       snapshot,
+      sourceHash: null,
       consumedAt: null,
       consumedBy: null,
       consumedByKey: null,

@@ -87,6 +87,10 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - It is computed from the item snapshots alone (`summarizeBatch`), so anyone holding the snapshots gets the same figures.
   - Journal entries are exact. Invoices and payments are exact unless they carry discounts, write-offs, payment taxes or a foreign currency; those documents are listed under `partial`, with what is not itemised.
   - Before a decision, the approver surface also checks that every draft still has the requested content (`notCurrent`).
+    - **The detail** (`GET /api/approvals/APB-…`) re-applies each pending draft's formulas and compares content hashes.
+    - **The list** (`GET /api/approvals?kind=batch`) gives each pending batch the same `notCurrent` and `effectiveStatus: "stale"`, more cheaply. Each item stores a hash of its draft's saved rows at request (`sourceHash`). A draft whose rows still hash the same is taken as current; only the others are re-applied, as in the detail. So a flag in the list is the detail's flag.
+    - The list can miss one case: a draft left untouched while master data it uses changed (a Tax template edited). The detail, the decision and posting still refuse it.
+    - Batches requested before `sourceHash` existed are checked in full.
   - `--items` lists every document and its hash, so the approver can open any one of them.
 - **The batch hash** is sha256 over the ordered list of `{ schemaName, name, contentHash }`. Each item's snapshot must hash to its `contentHash`.
 - **Deciding.**
