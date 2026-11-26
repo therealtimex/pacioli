@@ -9,8 +9,7 @@
  *        [--approve APB-0001] [--reject APB-0002] [--name "Demo Approver"]
  *        [--delegate pacioli-lead --authority "<on whose authority>"]
  *                              (decide as a Delegate instead of the Human)
- *        [--views]            (also the read-only views; needs /api/view/…,
- *                              e.g. through ui/scripts/view-stub.mjs)
+ *        [--views]            (also the read-only views, /api/view/…)
  *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
  *                               browser build is not installed)
  *

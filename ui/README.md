@@ -2,16 +2,16 @@
 
 The web page the Pacioli server serves at `/`. In it, the Human signs in with the approver token, reads what the agent asked to post, and approves or rejects it. What it shows and what it guarantees: [`agent-tools/APPROVALS.md`](../agent-tools/APPROVALS.md), "Approval UI".
 
-| Command | What it does |
-|---|---|
-| `yarn ui:build` | Builds into `ui/dist/` (Vite, Vue 3, Tailwind). The server serves it; `PACIOLI_UI_DIR` overrides the directory. |
-| `yarn ui:dev` | Vite dev server on `127.0.0.1:7461` (`VITE_PORT`). It proxies `/api` to `PACIOLI_URL`, else `http://127.0.0.1:$PACIOLI_PORT` (7430). |
-| `yarn ui:typecheck` | `vue-tsc` over `ui/src`. |
-| `yarn test` | Includes `ui/tests/`. These tests build the UI and check the gate, the served files, the stored snapshots, the balance flags and deciding. |
+| Command                               | What it does                                                                                                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `yarn ui:build`                       | Builds into `ui/dist/` (Vite, Vue 3, Tailwind). The server serves it; `PACIOLI_UI_DIR` overrides the directory.                                                |
+| `yarn ui:dev`                         | Vite dev server on `127.0.0.1:7461` (`VITE_PORT`). It proxies `/api` to `PACIOLI_URL`, else `http://127.0.0.1:$PACIOLI_PORT` (7430).                           |
+| `yarn ui:typecheck`                   | `vue-tsc` over `ui/src`.                                                                                                                                       |
+| `yarn test`                           | Includes `ui/tests/`. These tests build the UI and check the gate, the served files, the stored snapshots, the balance flags and deciding.                     |
 | `node ui/scripts/browser-check.mjs …` | Screenshots against a running server on a **synthetic** company. Usage is in the file; `--views` adds the read-only views, `--delegate` decides as a Delegate. |
-| `node ui/scripts/view-stub.mjs …` | **Until the view routes are on master:** serves `/api/view/…` from the synthetic fixtures in `ui/tests/fixtures/view/` (bodies captured from the real routes, [`agent-tools/VIEW.md`](../agent-tools/VIEW.md)), with the approver-token rules and the routes' query checks, and proxies everything else to a real server. Development only, never in the build. |
 
 Layout:
+
 - `src/lib/`: no Vue or DOM, except `session.ts` and `useApi.ts`.
   - `api.ts`: the only HTTP client. It calls `/api/approvals`, `/api/view/…` (GET) and `/api/health`.
   - `view.ts`: what the approval pages show, from the API payloads only.

@@ -11,6 +11,8 @@
  * - an unbalanced summary or document is flagged and Approve is withheld;
  * - decide, then the list and detail show the decision; submit_batch posts
  *   the approved batch;
+ * - the read-only views (WP5) through the same client on the real
+ *   /api/view routes: approver token only, the payloads the pages read;
  * - money is shown exactly, in the currency's decimals.
  */
 import { execFileSync } from 'child_process';
@@ -28,6 +30,16 @@ import test from 'tape';
 import { ApiError, createApi } from '../src/lib/api';
 import { TABLES, translate } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import {
+  CompanyView,
+  DocumentViewPayload,
+  LedgerView,
+  PlainTrialBalance,
+  defaultPeriod,
+  documentState,
+  ledgerProblems,
+  trialBalanceRows,
+} from '../src/lib/views';
 import {
   Approval,
   Batch,
@@ -1113,6 +1125,72 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
     'the UI client never calls /api/agent-tools'
   );
   t.end();
+});
+
+test('ui WP5: the read-only views through the UI client, on the real /api/view routes', async (t) => {
+  const { company } = await api.view<{ company: CompanyView }>(
+    APPROVER_TOKEN,
+    'company'
+  );
+  t.deepEqual(
+    [company.companyName, company.currency],
+    ['UI Test Co', 'USD'],
+    'company: the { company } payload'
+  );
+  const period = defaultPeriod(company, '2026-06-01');
+
+  for (const [tk, status] of [
+    [AGENT_TOKEN, 403],
+    ['wrong-token-wrong-token-wrong-token', 401],
+  ] as const) {
+    try {
+      await api.view(tk, 'company');
+      t.fail('a view without the approver token');
+    } catch (err) {
+      t.equal((err as ApiError).status, status, `view refused (${status})`);
+    }
+  }
+  t.equal((await get('/api/view/company')).status, 401, 'no token → 401');
+  const extra = await get('/api/view/company?x=1', {
+    authorization: `Bearer ${APPROVER_TOKEN}`,
+  });
+  t.deepEqual(
+    [extra.status, ((await extra.json()) as { code: string }).code],
+    [400, 'VALIDATION_ERROR'],
+    'an unknown param → 400 (the client never sends one)'
+  );
+
+  const { trialBalance } = await api.view<{
+    trialBalance: PlainTrialBalance;
+  }>(APPROVER_TOKEN, 'trial-balance', period);
+  const tb = trialBalanceRows(trialBalance);
+  t.ok(tb.balanced, 'trial balance: balanced');
+  const row = tb.rows.find((r) => r.account === expense);
+  t.ok(row, `trial balance: ${expense} listed`);
+
+  const { ledger } = await api.view<{ ledger: LedgerView }>(
+    APPROVER_TOKEN,
+    'ledger',
+    { account: expense, ...period, ignored: '' }
+  );
+  t.deepEqual(ledgerProblems(ledger), [], 'ledger: it adds up');
+  t.equal(
+    toUnits(ledger.closingBalance),
+    (toUnits(row?.closingDebit) ?? 0n) - (toUnits(row?.closingCredit) ?? 0n),
+    'ledger: closes at the trial-balance closing'
+  );
+  t.ok(ledger.lines.length >= 2, `ledger: ${ledger.lines.length} lines`);
+
+  const line = ledger.lines.find((l) => l.referenceType === 'JournalEntry');
+  const doc = await api.view<DocumentViewPayload>(
+    APPROVER_TOKEN,
+    `document/JournalEntry/${encodeURIComponent(line?.referenceName ?? '')}`
+  );
+  t.equal(documentState(doc.document.status), 'posted', 'document: posted');
+  t.ok(
+    doc.batches.some((b) => b.decision),
+    'document: the batch that approved it, with its decision'
+  );
 });
 
 test('cleanup: approval UI server', async (t) => {

@@ -132,7 +132,7 @@ export interface LedgerLine {
   date: string;
   referenceType: string;
   referenceName: string;
-  /** The leaf account (a group's ledger mixes its leaves). */
+  /** The account the row is posted on: a leaf, or in a group's ledger also the group itself or a subgroup. */
   account: string;
   party: string | null;
   /** A journal entry's remark or a payment's reference; null for an invoice. */

@@ -5,8 +5,8 @@
  * (agent-tools/VIEW.md) on a synthetic VND company: made-up names, tax ids
  * 99…, made-up amounts.
  *
- * testApprovalUi.spec.ts calls the routes for real; these stay as the view
- * model's unit tests.
+ * testApprovalUi.spec.ts calls the real routes through the UI's client;
+ * these are the view model's unit tests.
  */
 import fs from 'fs';
 import path from 'path';
