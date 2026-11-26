@@ -20,11 +20,13 @@ import {
   LedgerView,
   PlainTrialBalance,
   Tt133TrialBalance,
+  bankAccountInUse,
   bankState,
   defaultPeriod,
   documentState,
   groupOwnAccounts,
   ledgerProblems,
+  lineCell,
   lineMatch,
   lineState,
   periodFrom,
@@ -279,6 +281,82 @@ test('views: bank accounts, the latest statement, the difference as stated', (t)
     [lineState(drafted), Boolean(lineMatch(drafted))],
     ['drafted', true],
     'Drafted: the link and "Drafted", not "Not matched"'
+  );
+
+  // WP7.8 (verifier s06 r3 note 1): the link follows the state too. An
+  // Unreconciled line that still carries a document never links.
+  t.deepEqual(lineCell(reconciled), {
+    state: 'reconciled',
+    match: { schemaName: 'JournalEntry', name: 'JV-1002' },
+  });
+  t.deepEqual(lineCell(drafted), {
+    state: 'drafted',
+    match: { schemaName: 'Payment', name: 'PAY-1009' },
+  });
+  t.deepEqual(
+    lineCell({ ...open, match: { schemaName: 'Payment', name: 'PAY-1010' } }),
+    { state: 'unmatched', match: null },
+    'Unreconciled with a document attached: "Not matched", no link'
+  );
+  t.deepEqual(
+    lineCell({ ...reconciled, match: null, payment: null, journalEntry: null }),
+    { state: 'reconciled', match: null },
+    'Reconciled with no document named: no link (the page says Reconciled)'
+  );
+
+  // WP7.6: the description comes whole from the API; the page wraps it.
+  t.ok(
+    lines.lines.every(
+      (l) => l.description === null || l.description.length > 0
+    ),
+    'descriptions as captured'
+  );
+
+  // WP7.4: Home lists an account in use: a statement, lines or a balance.
+  t.deepEqual(
+    bank.accounts.map((a) => bankAccountInUse(a)),
+    [true, true, false],
+    'the capture: the two banks listed; 1123 (monetary gold, typed Bank by the chart, zero, no statement) left to the Bank page'
+  );
+  const idle = {
+    ...bank.accounts[2],
+    latestStatement: null,
+    unreconciledLines: 0,
+    ledgerBalance: '0.00',
+    baseLedgerBalance: '0.00',
+  };
+  t.equal(
+    bankAccountInUse(idle),
+    false,
+    'zero, no statement, no lines: hidden'
+  );
+  t.equal(
+    bankAccountInUse({ ...idle, unreconciledLines: 1 }),
+    true,
+    'lines waiting: listed'
+  );
+  t.equal(
+    bankAccountInUse({ ...idle, ledgerBalance: '0.01' }),
+    true,
+    'a balance: listed'
+  );
+  t.equal(
+    bankAccountInUse({ ...idle, ledgerBalance: '0', baseLedgerBalance: '-3' }),
+    true,
+    'a base-currency balance alone: listed'
+  );
+  t.equal(
+    bankAccountInUse({
+      ...idle,
+      latestStatement: bank.accounts[0].latestStatement,
+    }),
+    true,
+    'a statement: listed'
+  );
+  t.equal(
+    bankAccountInUse({ ...idle, ledgerBalance: 'n/a' }),
+    true,
+    'a balance that is not a number: listed, never hidden'
   );
   t.end();
 });

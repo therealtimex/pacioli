@@ -28,7 +28,7 @@ import {
 import { getFyo } from 'server/core';
 import test from 'tape';
 import { ApiError, createApi } from '../src/lib/api';
-import { TABLES, translate } from '../src/lib/i18n';
+import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import {
   CompanyView,
@@ -50,9 +50,12 @@ import {
   batchRow,
   decisionInput,
   decisionLabel,
+  documentSummary,
   documentView,
   isDecidable,
   listRows,
+  looksLikeAgentId,
+  postingNotice,
   summaryBalanceIssue,
   unbalancedDocuments,
 } from '../src/lib/view';
@@ -449,6 +452,31 @@ test('ui decide: reject one batch, approve another, the status shows it; submit_
   t.equal(detail.decision?.signatureValid, true, 'signature valid');
   t.equal(isDecidable(detail), false, 'cannot be decided again from the UI');
 
+  // WP7.1: one line per document, from the stored snapshot.
+  t.deepEqual(
+    (detail.items ?? []).map((i) => {
+      const l = documentSummary(i.snapshot, 'USD');
+      return [l.date, l.what, l.total, l.currency, l.tag];
+    }),
+    [
+      ['2026-01-10', 'fee c', '12.34', null, null],
+      ['2026-01-11', 'fee d', '0.66', null, null],
+    ],
+    'WP7.1: date, remark and total of each journal entry, from the snapshot'
+  );
+  // WP7.5: approved, nothing posted yet: the agent's step comes next.
+  t.deepEqual(
+    postingNotice(detail),
+    { key: 'posting.next', posted: 0, documents: 2 },
+    'WP7.5: "Approved. The agent posts it next"'
+  );
+  const light = (await api.getBatchItems(APPROVER_TOKEN, otherBatch.id)).batch;
+  t.equal(light.items?.length, 2, 'the light read lists the items');
+  t.notOk(
+    light.items?.some((i) => i.snapshot),
+    'without their snapshots (what the page polls)'
+  );
+
   const [b, a] = await Promise.all([
     api.listBatches(APPROVER_TOKEN),
     api.listApprovals(APPROVER_TOKEN),
@@ -491,6 +519,14 @@ test('ui decide: reject one batch, approve another, the status shows it; submit_
     'after submit_batch the batch shows as posted'
   );
   t.equal(posted.posted, 2);
+  t.equal(postingNotice(posted), null, 'WP7.5: all posted, no notice');
+  const lightPosted = (await api.getBatchItems(APPROVER_TOKEN, otherBatch.id))
+    .batch;
+  t.equal(lightPosted.posted, 2, 'the light read sees the postings');
+  t.ok(
+    lightPosted.items?.every((i) => i.posted?.at),
+    'and each item posted'
+  );
 });
 
 test('ui WP3: a Delegate decides, recorded and shown as a Delegate', async (t) => {
@@ -1018,6 +1054,210 @@ test('ui view: invoices and payments show what they post', (t) => {
   t.end();
 });
 
+test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => {
+  // 1. One line per document, from the stored snapshot.
+  const sinv = documentSummary(
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1',
+      date: '2026-02-03',
+      party: 'Demo Customer',
+      currency: 'EUR',
+      exchangeRate: '1.1',
+      grandTotal: '100.00',
+      baseGrandTotal: '110.00',
+    },
+    'USD'
+  );
+  t.deepEqual(
+    [sinv.date, sinv.what, sinv.total, sinv.currency, sinv.tag],
+    ['2026-02-03', 'Demo Customer', '100.00', 'EUR', null],
+    'an invoice: date, party, grand total in its own currency'
+  );
+  const ret = documentSummary(
+    {
+      schemaName: 'PurchaseInvoice',
+      name: 'PINV-2',
+      date: '2026-02-04',
+      party: 'Demo Supplier',
+      currency: 'USD',
+      exchangeRate: '1',
+      grandTotal: '-20.00',
+      isReturn: true,
+    },
+    'USD'
+  );
+  t.deepEqual(
+    [ret.total, ret.currency, ret.tag],
+    ['-20.00', null, 'summary.return'],
+    'a return says so; the company currency is not named'
+  );
+  const pay = documentSummary(
+    {
+      schemaName: 'Payment',
+      name: 'PAY-1',
+      date: '2026-02-05',
+      party: 'Demo Customer',
+      paymentType: 'Receive',
+      amount: '50.00',
+    },
+    'USD'
+  );
+  t.deepEqual(
+    [pay.what, pay.total, pay.tag],
+    ['Demo Customer', '50.00', 'summary.receive'],
+    'a payment: party, amount, direction'
+  );
+  const je = documentSummary(
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-1',
+      date: '2026-02-06',
+      accounts: [
+        { account: '6427 Bank fees', debit: '3.00', credit: '0' },
+        { account: '1121 Bank', debit: '0', credit: '3.00' },
+      ],
+    },
+    'USD'
+  );
+  t.deepEqual(
+    [je.what, je.total],
+    ['6427 Bank fees', '3.00'],
+    'a journal entry without a remark: its first account and total debit'
+  );
+  t.equal(
+    documentSummary(
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-2',
+        accounts: [
+          { account: '131', party: 'Demo Customer', debit: '5', credit: '0' },
+          { account: '511', debit: '0', credit: '5' },
+        ],
+      },
+      'USD'
+    ).what,
+    'Demo Customer',
+    'a journal entry with a party and no remark: the party'
+  );
+  const cancel = documentSummary(
+    {
+      action: 'cancel',
+      document: { schemaName: 'Payment', name: 'PAY-2', amount: '1.00' },
+    },
+    'USD'
+  );
+  t.deepEqual(
+    [cancel.cancel, cancel.tag, cancel.total],
+    [true, 'summary.cancel', '1.00'],
+    'a cancellation says so'
+  );
+  t.deepEqual(
+    documentSummary(undefined, 'USD'),
+    {
+      date: null,
+      what: null,
+      total: null,
+      currency: null,
+      tag: null,
+      cancel: false,
+    },
+    'no snapshot: an empty line, nothing invented'
+  );
+
+  // 2. The banner names the kind, as the Decision section does.
+  t.equal(
+    translate('en', 'decide.recorded', {
+      decision: 'Approved',
+      who: 'pacioli-lead',
+      kind: translate(
+        'en',
+        decisionLabel({ approverKind: 'delegate', approverId: 'x' }).key
+      ),
+    }),
+    'Recorded: Approved by pacioli-lead (Delegate).'
+  );
+
+  // 3. Plurals through the table, in both languages.
+  const counts = (lang: 'en' | 'vi', k: string) =>
+    [0, 1, 2].map((n) => translateCount(lang, k, n));
+  t.deepEqual(counts('en', 'count.batch'), [
+    '0 batches',
+    '1 batch',
+    '2 batches',
+  ]);
+  t.deepEqual(counts('en', 'count.single'), [
+    '0 single approvals',
+    '1 single approval',
+    '2 single approvals',
+  ]);
+  t.deepEqual(counts('en', 'count.document'), [
+    '0 documents',
+    '1 document',
+    '2 documents',
+  ]);
+  t.deepEqual(counts('vi', 'count.batch'), ['0 lô', '1 lô', '2 lô']);
+  t.deepEqual(counts('vi', 'count.document'), [
+    '0 chứng từ',
+    '1 chứng từ',
+    '2 chứng từ',
+  ]);
+  t.equal(
+    translate('en', 'home.waitingCount', {
+      what: [
+        translateCount('en', 'count.batch', 1),
+        translateCount('en', 'count.single', 1),
+      ].join(translate('en', 'list.and')),
+    }),
+    '1 batch and 1 single approval waiting'
+  );
+
+  // 5. After approval: the agent's step, then the count as it advances.
+  const approve = { decision: 'approve' };
+  t.deepEqual(postingNotice({ decision: approve, posted: 0, documents: 14 }), {
+    key: 'posting.next',
+    posted: 0,
+    documents: 14,
+  });
+  t.deepEqual(postingNotice({ decision: approve, posted: 5, documents: 14 }), {
+    key: 'posting.advancing',
+    posted: 5,
+    documents: 14,
+  });
+  t.equal(
+    postingNotice({ decision: approve, posted: 14, documents: 14 }),
+    null
+  );
+  t.equal(
+    postingNotice({
+      decision: { decision: 'reject' },
+      posted: 0,
+      documents: 3,
+    }),
+    null,
+    'a rejection posts nothing and says nothing about posting'
+  );
+  t.equal(postingNotice({ decision: null, posted: 0, documents: 3 }), null);
+  t.equal(
+    translate('en', 'posting.next', { tool: 'submit_batch' }),
+    'Approved. The agent posts it next (submit_batch).'
+  );
+
+  // 7. "Human", with the name apart; an id-like name is pointed out.
+  t.equal(translate('en', 'decide.asHuman', { name: 'x' }), 'Human');
+  for (const name of ['pacioli-lead', 'agent-dev', ' ops-bot '])
+    t.ok(looksLikeAgentId(name), `"${name}" looks like an id`);
+  for (const name of [
+    'Demo Approver',
+    'Nguyễn Văn A',
+    'Anne-Marie Dupont',
+    'Demo',
+    '',
+  ])
+    t.notOk(looksLikeAgentId(name), `"${name}" is a person's name`);
+  t.end();
+});
+
 test('ui money: exact, grouped, in the currency decimals', (t) => {
   t.equal(currencyDecimals('VND'), 0, 'VND: 0 decimals');
   t.equal(currencyDecimals('USD'), 2);
@@ -1078,6 +1318,9 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
   for (const f of files) {
     const text = fs.readFileSync(f, 'utf8');
     for (const m of text.matchAll(/\bt\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
+    // Plurals: tn('count.batch', n) reads count.batch.<form>; .other must exist.
+    for (const m of text.matchAll(/\btn\('([a-zA-Z0-9.-]+)'/g))
+      used.add(`${m[1]}.other`);
     for (const m of text.matchAll(
       /'((?:block|flag|line|partial|approverKind|ledger)\.[a-zA-Z]+)'/g
     ))
@@ -1089,11 +1332,21 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
     [],
     `${used.size} literal keys used, all in the English table`
   );
-  const viMissing = Object.keys(TABLES.en).filter((k) => !(k in TABLES.vi));
+  // Vietnamese has one plural form: an English `.one` needs no Vietnamese twin
+  // when the `.other` is there.
+  const viMissing = Object.keys(TABLES.en).filter(
+    (k) =>
+      !(k in TABLES.vi) &&
+      !(k.endsWith('.one') && `${k.slice(0, -4)}.other` in TABLES.vi)
+  );
   t.deepEqual(viMissing, [], 'every English key has a Vietnamese label');
   t.equal(
-    translate('en', 'decide.recorded', { decision: 'Approved', who: 'A' }),
-    'Recorded: Approved by A.'
+    translate('en', 'decide.recorded', {
+      decision: 'Approved',
+      who: 'A',
+      kind: 'Human',
+    }),
+    'Recorded: Approved by A (Human).'
   );
   t.equal(
     translate('vi', 'no.such.key'),

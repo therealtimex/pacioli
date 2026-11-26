@@ -4,21 +4,25 @@
  * in posting order with their stored snapshots, and the decision.
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import {
   batchApproveBlockers,
+  decisionLabel,
+  documentSummary,
+  postingNotice,
   itemWarning,
   summaryBalanceIssue,
   unbalancedDocuments,
   type Batch,
 } from '../lib/view';
-import { t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/Alert.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import DocumentLine from '../components/DocumentLine.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
 const props = defineProps<{ id: string }>();
@@ -28,6 +32,7 @@ const error = ref('');
 const loading = ref(false);
 const notice = ref('');
 const open = ref<Set<number>>(new Set());
+const checking = ref(false);
 
 async function load() {
   loading.value = true;
@@ -60,17 +65,88 @@ function setAll(show: boolean) {
   open.value = new Set(show ? (batch.value?.items ?? []).map((i) => i.position) : []);
 }
 
+const posting = computed(() => (batch.value ? postingNotice(batch.value) : null));
+const companyCurrency = computed(
+  () => session.companyView?.currency ?? session.company?.currency ?? null
+);
+const lines = computed(
+  () =>
+    new Map(
+      (batch.value?.items ?? []).map((i) => [
+        i.position,
+        documentSummary(i.snapshot, companyCurrency.value),
+      ])
+    )
+);
+
 async function decided(replayed: boolean) {
   await load();
   const d = batch.value?.decision;
   notice.value = replayed
     ? t('decide.replayed')
     : d
-    ? t('decide.recorded', { decision: t(`decision.${d.decision}`), who: d.approverId })
+    ? t('decide.recorded', {
+        decision: t(`decision.${d.decision}`),
+        who: d.approverId,
+        kind: t(decisionLabel(d).key),
+      })
     : '';
+  watchPosting();
 }
 
-onMounted(load);
+/**
+ * Approved but not all posted: the agent posts it (submit_batch). Re-read
+ * the batch's state (not its snapshots) every few seconds, so "Posted n of
+ * N" advances on its own, for up to ten minutes; "Check again" any time.
+ */
+const POLL_MS = 5000;
+const POLL_FOR_MS = 10 * 60 * 1000;
+let timer: ReturnType<typeof setInterval> | null = null;
+let pollUntil = 0;
+async function checkPosting() {
+  if (!batch.value || checking.value) return;
+  checking.value = true;
+  try {
+    const fresh = (await api.getBatchItems(token(), props.id)).batch;
+    const posted = new Map((fresh.items ?? []).map((i) => [i.position, i.posted]));
+    batch.value = {
+      ...batch.value,
+      status: fresh.status,
+      effectiveStatus: fresh.effectiveStatus,
+      posted: fresh.posted,
+      decision: fresh.decision,
+      items: batch.value.items?.map((i) => ({
+        ...i,
+        posted: posted.get(i.position) ?? i.posted,
+      })),
+    };
+  } catch (err) {
+    error.value = handleError(err);
+    stopPolling();
+  } finally {
+    checking.value = false;
+  }
+  if (!posting.value) stopPolling();
+}
+function stopPolling() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+function watchPosting() {
+  stopPolling();
+  if (!posting.value) return;
+  pollUntil = Date.now() + POLL_FOR_MS;
+  timer = setInterval(() => {
+    if (Date.now() > pollUntil) return stopPolling();
+    if (!document.hidden) void checkPosting();
+  }, POLL_MS);
+}
+
+onMounted(async () => {
+  await load();
+  watchPosting();
+});
+onUnmounted(stopPolling);
 </script>
 
 <template>
@@ -108,6 +184,25 @@ onMounted(load);
       </header>
 
       <Alert v-if="notice" tone="ok" data-test="notice">{{ notice }}</Alert>
+      <Alert v-if="posting" tone="info" data-test="posting">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{
+            t(posting.key, {
+              posted: posting.posted,
+              documents: posting.documents,
+              tool: 'submit_batch',
+            })
+          }}</span>
+          <button
+            class="btn btn-plain py-1"
+            :disabled="checking"
+            data-test="posting-check"
+            @click="checkPosting"
+          >
+            {{ t('posting.check') }}
+          </button>
+        </div>
+      </Alert>
 
       <!-- Warnings first: they must be impossible to miss. -->
       <Alert v-if="issue" tone="error" data-test="unbalanced">
@@ -177,7 +272,7 @@ onMounted(load);
           <div class="flex gap-2">
             <dt class="text-gray-600">{{ t('batch.documents') }}:</dt>
             <dd>
-              {{ batch.documents }} ({{ kinds }}) ·
+              {{ tn('count.document', batch.documents) }} ({{ kinds }}) ·
               {{
                 t('batch.posted', {
                   posted: batch.posted,
@@ -323,6 +418,10 @@ onMounted(load);
               <span class="font-medium"
                 >{{ item.schemaName }} {{ item.name }}</span
               >
+              <DocumentLine
+                v-if="lines.get(item.position)"
+                :line="lines.get(item.position)!"
+              />
               <span
                 v-if="itemWarning(warnings, item)"
                 class="
@@ -337,15 +436,25 @@ onMounted(load);
                 data-test="item-unbalanced"
                 >⚠ {{ t('doc.unbalancedShort') }}</span
               >
-              <span class="mono text-xs text-gray-600"
-                >{{ item.contentHash.slice(0, 16) }}…</span
-              >
-              <span v-if="item.posted" class="text-xs text-green-800"
-                >{{ t('batch.col.posted') }} {{ when(item.posted.at) }}</span
-              >
-              <span class="ml-auto text-sm underline">{{
+              <span class="ml-3 text-sm underline">{{
                 open.has(item.position) ? t('batch.close') : t('batch.open')
               }}</span>
+              <span
+                class="
+                  w-full
+                  flex flex-wrap
+                  gap-x-3
+                  pl-11
+                  text-xs text-gray-600
+                "
+              >
+                <span class="mono" data-test="item-hash"
+                  >{{ item.contentHash.slice(0, 16) }}…</span
+                >
+                <span v-if="item.posted" class="text-green-800"
+                  >{{ t('batch.col.posted') }} {{ when(item.posted.at) }}</span
+                >
+              </span>
             </button>
             <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">
               <DocumentContent
