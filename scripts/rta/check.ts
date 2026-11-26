@@ -33,6 +33,8 @@
  *    their lines on foreign-currency accounts post as fxAdjustment lines
  *    (VND only), counted in the report: acceptable for this replay
  *    company only, since it leaves the foreign balances untouched.
+ *    get_trial_balance_tt133 for 2025 must balance, equal get_trial_balance
+ *    on every leaf, and give each parent as the sum of its children.
  * 17 Q3 2026 VAT. Sales e-invoice XML and the purchase list for Q3 2026
  *    (`source/2026/`), imported and posted; sales, output VAT, purchases,
  *    input VAT and VAT carried forward must equal `expected.json`
@@ -41,7 +43,12 @@
  *    `--sales-account` (default 5113; give the leaf when 5113 has
  *    sub-accounts), purchase lines to `--purchase-account` (default 64227).
  *    A USD or EUR invoice on the VND purchase list is booked at the list's
- *    VND amounts and printed as converted. Skipped until those files exist.
+ *    VND amounts and printed as converted. The purchase list is the one
+ *    whose name says q3 when source/2026 has several. On the posted ledger,
+ *    get_vat_invoice_list must give the same four figures, its VAT must be
+ *    the Q3 movement on 33311 and 1331 in get_trial_balance_tt133, and that
+ *    must agree with get_trial_balance as in 16. Skipped until those files
+ *    exist.
  * 18 Re-import. Every import above, run again with new keys, creates
  *    nothing, and the counts of accounts, parties, documents, ledger rows
  *    and import records are unchanged.
@@ -115,13 +122,26 @@ function findFiles(dir: string, test: RegExp): string[] {
       : [];
   });
 }
+/**
+ * The list for a quarter: the one file, or among several the one whose name
+ * says the quarter ("…-q3-2026.csv", "Q03"); null if that is not one file.
+ */
+function quarterFile(files: string[], quarter: number): string | null {
+  if (files.length === 1) return files[0];
+  const named = files.filter((f) =>
+    new RegExp(`(^|[^a-z0-9])q0?${quarter}([^0-9]|$)`, 'i').test(
+      path.basename(f)
+    )
+  );
+  return named.length === 1 ? named[0] : null;
+}
 const sheetCsv = (file: string, sheet?: string) =>
   execFileSync('node', [XLSX_CSV, file, ...(sheet ? ['--sheet', sheet] : [])], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
 const csvOf = (file: string) =>
-  /\.xlsx$/i.test(file) ? sheetCsv(file) : fs.readFileSync(file, 'utf8');
+  /\.xlsx?$/i.test(file) ? sheetCsv(file) : fs.readFileSync(file, 'utf8');
 
 /* ---------------- output ---------------- */
 
@@ -293,6 +313,76 @@ async function approveAndPost(
   return posted;
 }
 
+/**
+ * get_trial_balance_tt133 (Spike 05) against get_trial_balance: it balances,
+ * every leaf equals the ledger's row for that account, and every parent is
+ * the sum of its children (net opening and closing, gross period). Returns
+ * the row count and the problems found (none when they agree).
+ */
+async function tt133Problems(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+): Promise<{ rows: number; problems: string[] }> {
+  const tt = await read(fyo, 'get_trial_balance_tt133', { fromDate, toDate });
+  const tb = await read(fyo, 'get_trial_balance', { fromDate, toDate });
+  type Row = Record<string, string> & {
+    account: string;
+    accountNumber: string | null;
+    parentAccount: string | null;
+    isGroup: boolean;
+  };
+  const rows = tt.rows as Row[];
+  const u = (x: string) => parseUnits(x) ?? ZERO;
+  const problems: string[] = [];
+  if (!tt.balanced) problems.push('get_trial_balance_tt133: not balanced');
+  const ledger = new Map(
+    (tb.accounts as Record<string, string>[]).map((a) => [a.account, a])
+  );
+  const pairs: [string, string][] = [
+    ['openingDebit', 'openingDebit'],
+    ['openingCredit', 'openingCredit'],
+    ['periodDebit', 'debit'],
+    ['periodCredit', 'credit'],
+    ['closingDebit', 'closingDebit'],
+    ['closingCredit', 'closingCredit'],
+  ];
+  let leaves = 0;
+  for (const r of rows.filter((x) => !x.isGroup)) {
+    leaves++;
+    const a = ledger.get(r.account);
+    if (!a || pairs.some(([x, y]) => u(r[x]) !== u(a[y])))
+      problems.push(
+        `get_trial_balance_tt133: ${
+          r.accountNumber ?? r.account
+        } differs from get_trial_balance`
+      );
+  }
+  if (leaves !== ledger.size)
+    problems.push(
+      `get_trial_balance_tt133: ${leaves} leaves, get_trial_balance ${ledger.size} accounts`
+    );
+  const net = (r: Row, side: string) =>
+    u(r[`${side}Debit`]) - u(r[`${side}Credit`]);
+  for (const p of rows.filter((x) => x.isGroup)) {
+    const kids = rows.filter((x) => x.parentAccount === p.account);
+    if (!kids.length) continue;
+    const sum = (f: (r: Row) => Units) => kids.reduce((a, r) => a + f(r), ZERO);
+    if (
+      sum((r) => net(r, 'opening')) !== net(p, 'opening') ||
+      sum((r) => u(r.periodDebit)) !== u(p.periodDebit) ||
+      sum((r) => u(r.periodCredit)) !== u(p.periodCredit) ||
+      sum((r) => net(r, 'closing')) !== net(p, 'closing')
+    )
+      problems.push(
+        `get_trial_balance_tt133: ${
+          p.accountNumber ?? p.account
+        } is not the sum of its children`
+      );
+  }
+  return { rows: rows.length, problems };
+}
+
 /** Net balance (Dr − Cr) per account code from get_trial_balance. */
 async function balancesByCode(
   fyo: Fyo,
@@ -342,7 +432,10 @@ async function counts(fyo: Fyo) {
 const cdspsFile =
   findFile(path.join(DIR, 'derived'), /^cdsps-2025\.csv$/) ??
   findFile(path.join(DIR, 'source'), /CDSPS.*2025.*\.xlsx$/i);
-const nkcFile = findFile(path.join(DIR, 'source'), /NKC.*2025.*\.(xlsx|csv)$/i);
+const nkcFile = findFile(
+  path.join(DIR, 'source'),
+  /NKC.*2025.*\.(xlsx?|csv)$/i
+);
 
 /* ---------------- foreign-currency accounts ---------------- */
 
@@ -656,6 +749,7 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
   );
   const gap = nkcPeriod - cdspsPeriod;
   const gapOk = abs(gap - refusedTotal) <= parseUnits('0.001')!;
+  const tt = await tt133Problems(fyo, '2025-01-01', '2025-12-31');
   const details = [
     `NKC period debit ${show(nkcPeriod)}, CĐSPS period debit ${show(
       cdspsPeriod
@@ -668,14 +762,17 @@ async function invariant16(tb: NonNullable<ReturnType<typeof cdsps>>) {
         `refused ${r.voucherDate} ${r.voucherNo} ${r.reason} ${show(r.amount)}`
     ),
     ...diffs,
+    ...tt.problems,
   ];
   report(
     '16',
     '2025 replay',
-    diffs.length || !gapOk ? 'FAIL' : 'PASS',
+    diffs.length || !gapOk || tt.problems.length ? 'FAIL' : 'PASS',
     `${journal.created} vouchers + opening posted (${posted}), ${
       diffs.length
-    } unexplained differences, ${
+    } unexplained differences, get_trial_balance_tt133 ${tt.rows} rows ${
+      tt.problems.length ? 'DISAGREE with' : 'equal to'
+    } the ledger, ${
       fxOpeningLines + fxJournalLines
     } lines on foreign-currency accounts as fxAdjustment (opening ${fxOpeningLines}, NKC ${fxJournalLines}; VND only, foreign balances untouched), ${exchange}`,
     details
@@ -733,14 +830,18 @@ interface VatImport {
 async function invariant17(fyo2026: Fyo | undefined) {
   const expectedFile = path.join(DIR, 'expected.json');
   const sales = findFiles(path.join(DIR, 'source', '2026'), /\.xml$/i);
-  const purchases = findFile(
-    path.join(DIR, 'source', '2026'),
-    /(mua.?vao|purchase|MV).*\.(csv|xlsx)$/i
+  const purchases = quarterFile(
+    findFiles(
+      path.join(DIR, 'source', '2026'),
+      /(mua.?vao|purchase|MV).*\.(csv|xlsx?)$/i
+    ),
+    3
   );
   const missing = [
     !fs.existsSync(expectedFile) && 'expected.json',
     !sales.length && 'source/2026/**/*.xml (sales e-invoices)',
-    !purchases && 'source/2026 purchase list (…mua vao… / …purchase…)',
+    !purchases &&
+      'source/2026 purchase list for Q3 (…mua vao…q3… / …purchase…; the one whose name says q3 when there are several)',
     !fyo2026 && 'the 2026 company of invariant 15',
   ].filter(Boolean);
   if (missing.length)
@@ -797,6 +898,48 @@ async function invariant17(fyo2026: Fyo | undefined) {
       }${same ? '' : '  ← differs'}`
     );
   }
+  // The reports (Spike 05) on the ledger: the VAT lists give the same
+  // figures, and their VAT is the period's movement on 33311 and 1331.
+  const list = async (kind: 'sales' | 'purchase') =>
+    (await read(fyo, 'get_vat_invoice_list', { kind, ...q3 })).total as {
+      net: string;
+      vat: string;
+    };
+  const ls = await list('sales');
+  const lp = await list('purchase');
+  const fromList: Record<string, Units> = {
+    sales: parseUnits(ls.net)!,
+    outputVat: parseUnits(ls.vat)!,
+    purchases: parseUnits(lp.net)!,
+    inputVat: parseUnits(lp.vat)!,
+  };
+  const tt = await tt133Problems(fyo, q3.fromDate, q3.toDate);
+  const tq = await read(fyo, 'get_trial_balance_tt133', q3);
+  const move = (code: string, sign: 1n | -1n) => {
+    const r = (tq.rows as Record<string, string>[]).find(
+      (x) => x.accountNumber === code
+    );
+    return r
+      ? sign * (parseUnits(r.periodDebit)! - parseUnits(r.periodCredit)!)
+      : ZERO;
+  };
+  const reportProblems = [
+    ...Object.entries(fromList)
+      .filter(([key, v]) => got[key] !== v)
+      .map(
+        ([key, v]) =>
+          `get_vat_invoice_list ${key}: ${fmt(v)}, the imports ${fmt(got[key])}`
+      ),
+    ...(move('33311', -1n) !== fromList.outputVat
+      ? [`33311's movement differs from the sales list's VAT`]
+      : []),
+    ...(move('1331', 1n) !== fromList.inputVat
+      ? [`1331's movement differs from the purchase list's VAT`]
+      : []),
+    ...tt.problems,
+  ];
+  ok &&= !reportProblems.length;
+  details.push(...reportProblems);
   for (const r of [...s.refused, ...p.refused])
     details.push(`refused ${r.series}-${r.number} ${r.reason}: ${r.message}`);
   for (const c of [...s.convertedOnList, ...p.convertedOnList])
@@ -816,7 +959,11 @@ async function invariant17(fyo2026: Fyo | undefined) {
       p.created + p.existing
     } purchase invoices (to ${purchaseAccount}), ${
       s.convertedOnList.length + p.convertedOnList.length
-    } converted on the list, ${s.refused.length + p.refused.length} refused`,
+    } converted on the list, ${
+      s.refused.length + p.refused.length
+    } refused, get_vat_invoice_list and get_trial_balance_tt133 ${
+      reportProblems.length ? 'DISAGREE' : 'agree'
+    }`,
     details
   );
   replays.push({

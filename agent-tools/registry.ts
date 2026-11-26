@@ -45,6 +45,10 @@ import {
   listOutstandingPurchaseInvoices,
 } from './tools/read';
 import { getTrialBalance } from './tools/trialBalance';
+import {
+  getTrialBalanceTT133Tool,
+  getVatInvoiceListTool,
+} from './tools/vnReports';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -71,6 +75,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
     getTrialBalance,
+    getTrialBalanceTT133Tool,
+    getVatInvoiceListTool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

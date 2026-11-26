@@ -703,4 +703,147 @@ test('input errors', async (t) => {
   }
 });
 
+const LINES_DIR = path.join(FIX, 'einvoice-lines');
+const LINE_FILES = fs
+  .readdirSync(LINES_DIR)
+  .sort()
+  .map((name) => ({
+    name,
+    content: fs.readFileSync(path.join(LINES_DIR, name), 'utf8'),
+  }));
+
+test('import_sales_invoices: e-invoice XML is booked one line per printed line (Spike 05)', async (t) => {
+  // Invoice 7: five lines at 10%, VAT rounded per line (15365), where
+  // round(net × 10%) of the total is 15363. Invoice 8 has a commercial
+  // discount line, which cannot be a line of its own.
+  const x7 = parseEInvoiceXml(LINE_FILES[0].content, LINE_FILES[0].name);
+  t.deepEqual(
+    [x7.items?.length, x7.items?.map((i) => i.rateText), x7.itemsNote],
+    [5, ['10%', '10%', '10%', '10%', '10%'], undefined],
+    'five printed lines; the note line (TChat 4) is not one'
+  );
+  const x8 = parseEInvoiceXml(LINE_FILES[1].content, LINE_FILES[1].name);
+  t.deepEqual(
+    [x8.items, x8.itemsNote],
+    [undefined, 'a commercial discount line (TChat 3)'],
+    'a discount line: no items'
+  );
+
+  const input = () =>
+    sales({ files: LINE_FILES, series: ['1C26TYY'], idempotencyKey: k('si') });
+  const dry = await run('import_sales_invoices', {
+    ...input(),
+    dryRun: true,
+  });
+  t.deepEqual(
+    [
+      dry.refusedCount,
+      dry.created,
+      dry.documents.map((d: { lines: number }) => d.lines),
+    ],
+    [0, 0, [5, 1]],
+    'dry run: invoice 7 has five lines, invoice 8 one'
+  );
+
+  const out = await run('import_sales_invoices', input());
+  t.deepEqual([out.created, out.refusedCount], [2, 0], 'both created');
+  t.deepEqual(
+    out.linesPerRate.map((l: { number: string; reason: string }) => [
+      l.number,
+      l.reason,
+    ]),
+    [['8', 'a commercial discount line (TChat 3)']],
+    'invoice 8 is listed in linesPerRate with the reason'
+  );
+  const name7 = out.documents.find((d: { number: string }) => d.number === '7')
+    .name as string;
+  const doc7 = await fyo.doc.getDoc('SalesInvoice', name7);
+  t.deepEqual(
+    (doc7.items as Doc[]).map((i) => [
+      i.description,
+      (i.amount as { float: number }).float,
+      i.tax,
+    ]),
+    [
+      ['Tư vấn giai đoạn 1', 10005, 'VAT-10-OUT'],
+      ['Tư vấn giai đoạn 2', 20015, 'VAT-10-OUT'],
+      ['Tư vấn giai đoạn 3', 30025, 'VAT-10-OUT'],
+      ['Triển khai', 41235, 'VAT-10-OUT'],
+      ['Đào tạo', 52345, 'VAT-10-OUT'],
+    ],
+    'each printed line is a line: its name, amount and rate'
+  );
+  t.equal(
+    (doc7.grandTotal as { float: number }).float,
+    153625 + 15365,
+    'the printed VAT, rounded per line, is posted as stated'
+  );
+
+  // The same totals on one line per rate are out of the core's bound.
+  const collapsed = await run('import_sales_invoices', {
+    idempotencyKey: k('si'),
+    ...who,
+    layout: 'vat-list',
+    content:
+      'Ký hiệu HĐ,Số HĐ,Ngày,Mã số thuế người mua,Tên người mua,Giá trị chưa có thuế,Thuế suất,Thuế GTGT\n' +
+      '1C26TZZ,9,2026-08-12,9900000203,Công ty Khách hàng Mẫu C,153625,10%,15365\n',
+    account: '5113-05',
+  });
+  t.deepEqual(
+    collapsed.refused.map((r: { reason: string; coreCode: string }) => [
+      r.reason,
+      r.coreCode,
+    ]),
+    [['stated-vat', 'STATED_VAT_OUT_OF_BOUNDS']],
+    'one line per rate: refused by the core (the bound is ±1)'
+  );
+
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: out.drafts,
+  });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const posted = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req.batch.id,
+  });
+  t.equal(posted.posted, 2, 'both posted');
+  const vat = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['credit', 'debit'],
+    filters: {
+      referenceName: name7,
+      account: (await getAccountByCode(fyo, '33311'))!.name,
+      reverted: false,
+    },
+  })) as { credit: string; debit: string }[];
+  t.equal(
+    vat.reduce((a, r) => a + Number(r.credit) - Number(r.debit), 0),
+    15365,
+    'invoice 7: 15365 on 33311'
+  );
+
+  const again = await run('import_sales_invoices', input());
+  t.deepEqual(
+    [
+      again.created,
+      again.existing,
+      again.documents.map((d: { lines: number }) => d.lines),
+    ],
+    [0, 2, [5, 1]],
+    're-import creates nothing'
+  );
+});
+
 closeTestFyo(fyo, __filename);

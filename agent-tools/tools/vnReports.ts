@@ -1,0 +1,294 @@
+/**
+ * The Vietnamese reports as read tools (Spike 05 / WP2.1):
+ *
+ * - `get_trial_balance_tt133` over the core's `getTrialBalanceTT133`
+ *   (Bảng cân đối số phát sinh, CĐSPS);
+ * - `get_vat_invoice_list` over the core's `getVatInvoiceList` (Bảng kê
+ *   hóa đơn bán ra / mua vào).
+ *
+ * The figures are the core's, from the live ledger, unchanged. With
+ * `format: "csv"` the rows also come as CSV in the layout of the files the
+ * accountant keeps, so the two can be compared line by line: the CĐSPS
+ * columns (code, name, opening Dr/Cr, period Dr/Cr, closing Dr/Cr, as
+ * `import_chart_from_trial_balance` reads them) and the Bảng kê columns (as
+ * `import_purchase_invoices` / `import_sales_invoices` with `layout:
+ * "vat-list"` read them).
+ */
+import { ValidationError } from 'fyo/utils/errors';
+import {
+  TrialBalanceAmounts,
+  TrialBalanceRow,
+  getTrialBalanceTT133,
+} from 'reports/vn/trialBalanceTT133';
+import { VatListRow, getVatInvoiceList } from 'reports/vn/vatInvoiceList';
+import { fieldError } from '../errors';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+
+const format = s.optional(
+  s.enum(
+    ['json', 'csv'] as const,
+    '"json" (default): rows as objects. "csv": the rows as CSV text in `csv`, in the layout of the accountant\'s file, instead of `rows`; the totals are given either way.'
+  )
+);
+
+const tbInput = s.object({
+  fromDate: s.date('First day of the period (inclusive).'),
+  toDate: s.date('Last day of the period (inclusive).'),
+  includeZero: s.optional(
+    s.boolean('Also list accounts with nothing in any column (default false).')
+  ),
+  format,
+});
+
+const listInput = s.object({
+  kind: s.enum(
+    ['sales', 'purchase'] as const,
+    '"sales": Bảng kê hóa đơn bán ra (output VAT, 33311). "purchase": Bảng kê hóa đơn mua vào (input VAT, 1331).'
+  ),
+  fromDate: s.date('First day of the period (inclusive), by posting date.'),
+  toDate: s.date('Last day of the period (inclusive), by posting date.'),
+  format,
+});
+
+/** One CSV line: quoted where needed. */
+function csvLine(cells: (string | number | null | undefined)[]): string {
+  return cells
+    .map((c) => {
+      const t = c === null || c === undefined ? '' : String(c);
+      return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    })
+    .join(',');
+}
+
+function checkDates(from: string, to: string) {
+  if (to < from) {
+    throw fieldError('toDate', `must be on or after fromDate (${from})`);
+  }
+}
+
+/** The core's ValidationError (bad input) as a field error. */
+async function core<T>(f: () => Promise<T>): Promise<T> {
+  try {
+    return await f();
+  } catch (e) {
+    if (e instanceof ValidationError) throw fieldError('fromDate', e.message);
+    throw e;
+  }
+}
+
+/**
+ * The rows in code order. The core lists each top-level account's block (it
+ * and its descendants, already in code order) under the chart's root groups,
+ * which it orders by name (Chi phí, Nợ phải trả, Tài sản, …): here the
+ * blocks are put in code order, 111 … 911, as the CĐSPS lists them.
+ */
+function inCodeOrder(rows: TrialBalanceRow[]): TrialBalanceRow[] {
+  const blocks: TrialBalanceRow[][] = [];
+  for (const r of rows) {
+    if (r.level === 1 || !blocks.length) blocks.push([r]);
+    else blocks[blocks.length - 1].push(r);
+  }
+  const code = (b: TrialBalanceRow[]) => b[0].accountNumber ?? b[0].account;
+  return blocks
+    .sort((a, b) => (code(a) < code(b) ? -1 : code(a) > code(b) ? 1 : 0))
+    .flat();
+}
+
+const TB_AMOUNTS: (keyof TrialBalanceAmounts)[] = [
+  'openingDebit',
+  'openingCredit',
+  'periodDebit',
+  'periodCredit',
+  'closingDebit',
+  'closingCredit',
+];
+
+export const getTrialBalanceTT133Tool: ReadTool = {
+  name: 'get_trial_balance_tt133',
+  kind: 'read',
+  description:
+    'Bảng cân đối số phát sinh (TT133 trial balance) for fromDate..toDate (both inclusive), from the live ledger: one row per numbered account in code order, each parent right before its children and rolled up from them, with `level` (1 for 111, 112, …) and `isGroup`. Opening and closing are net on the side they fall (for parents too); period debit and credit are gross. `totals` are the level-1 rows: opening and closing debit equal credit, and the period totals equal the ledger\'s debits and credits in the period exactly (`balanced`). Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the CĐSPS columns (code, name, opening Dr, opening Cr, period Dr, period Cr, closing Dr, closing Cr), as import_chart_from_trial_balance reads them, to compare with the accountant\'s file line by line.',
+  input: tbInput,
+  async run(ctx, args: InferShape<typeof tbInput.shape>) {
+    checkDates(args.fromDate, args.toDate);
+    const report = await core(() =>
+      getTrialBalanceTT133(ctx.fyo, {
+        fromDate: args.fromDate,
+        toDate: args.toDate,
+        includeZero: Boolean(args.includeZero),
+      })
+    );
+    const tb = { ...report, rows: inCodeOrder(report.rows) };
+    const t = tb.totals;
+    const balanced =
+      t.openingDebit === t.openingCredit &&
+      t.periodDebit === t.periodCredit &&
+      t.closingDebit === t.closingCredit;
+    if (args.format !== 'csv') {
+      return { ...tb, balanced };
+    }
+    const lines = [
+      csvLine(['BẢNG CÂN ĐỐI SỐ PHÁT SINH']),
+      csvLine([`Từ ngày ${args.fromDate} đến ngày ${args.toDate}`]),
+      csvLine([`Đơn vị tiền: ${tb.currency}`]),
+      csvLine([
+        'Số hiệu tài khoản',
+        'Tên tài khoản',
+        'Số dư đầu kỳ - Nợ',
+        'Số dư đầu kỳ - Có',
+        'Số phát sinh trong kỳ - Nợ',
+        'Số phát sinh trong kỳ - Có',
+        'Số dư cuối kỳ - Nợ',
+        'Số dư cuối kỳ - Có',
+      ]),
+      ...tb.rows.map((r) =>
+        csvLine([
+          r.accountNumber ?? r.account,
+          r.name,
+          ...TB_AMOUNTS.map((k) => r[k]),
+        ])
+      ),
+      csvLine(['Tổng cộng', '', ...TB_AMOUNTS.map((k) => t[k])]),
+    ];
+    const { rows, ...rest } = tb;
+    return {
+      ...rest,
+      rowCount: rows.length,
+      balanced,
+      csv: `${lines.join('\n')}\n`,
+    };
+  },
+};
+
+/** A category as the Bảng kê writes the rate: 10 → 0.1, KCT → KCT, none → "". */
+function rateCell(rate: string): string {
+  if (rate === 'none') return '';
+  const n = Number(rate);
+  return Number.isFinite(n) ? String(n / 100) : rate;
+}
+
+/** 1234.5 → "1.234,5": as a Vietnamese list writes a stated amount. */
+function vnNumber(text: string): string {
+  const [int, frac] = text.replace(/^-/, '').split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const trimmed = (frac ?? '').replace(/0+$/, '');
+  return `${text.startsWith('-') ? '-' : ''}${grouped}${
+    trimmed ? `,${trimmed}` : ''
+  }`;
+}
+
+const RATE_TITLE: Record<string, string> = {
+  KCT: 'Hàng hóa, dịch vụ không chịu thuế GTGT (KCT)',
+  KKKNT: 'Hàng hóa, dịch vụ không kê khai, tính nộp thuế GTGT (KKKNT)',
+  none: 'Không có thuế suất',
+};
+
+export const getVatInvoiceListTool: ReadTool = {
+  name: 'get_vat_invoice_list',
+  kind: 'read',
+  description:
+    'Bảng kê hóa đơn bán ra (kind "sales") or mua vào ("purchase") for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled invoice and VAT category on it (10, 8, 5, 0, KCT, KKKNT; none for lines with no VAT template), with series, number, invoice date, party and tax code; credit and debit notes count negative (isReturn). `vat` is the invoice\'s movement on the side\'s VAT account (33311 for sales, 1331 for purchases) and `net` its movement on the party account less `vat`, so the totals equal the ledger exactly; an invoice with several rates has its posted VAT split by category from its lines. A rate whose stated VAT has a foreign basis gives it as `foreignBasis` { currency, foreignNet, exchangeRate }. `byRate` and `total` give invoices, net and VAT. format "csv" gives the rows grouped by rate in the Bảng kê columns (STT, series, number, date, tax code, name, description, net, rate as a fraction, VAT, currency, note), as the vat-list import reads them; a foreign basis is written in the description as "1,25 EUR * Tỷ giá 27.000 VND/EUR".',
+  input: listInput,
+  async run(ctx, args: InferShape<typeof listInput.shape>) {
+    checkDates(args.fromDate, args.toDate);
+    const list = await core(() =>
+      getVatInvoiceList(ctx.fyo, {
+        kind: args.kind,
+        fromDate: args.fromDate,
+        toDate: args.toDate,
+      })
+    );
+    if (args.format !== 'csv') {
+      return list;
+    }
+    const sales = args.kind === 'sales';
+    const who = sales ? 'người mua' : 'người bán';
+    const lines = [
+      csvLine([
+        `BẢNG KÊ HOÁ ĐƠN, CHỨNG TỪ HÀNG HOÁ, DỊCH VỤ ${
+          sales ? 'BÁN RA' : 'MUA VÀO'
+        }`,
+      ]),
+      csvLine([`Kỳ: từ ngày ${args.fromDate} đến ngày ${args.toDate}`]),
+      csvLine([
+        `Đơn vị tiền: ${list.currency === 'VND' ? 'Đồng Việt Nam ' : ''}(${
+          list.currency
+        })`,
+      ]),
+      csvLine([
+        'STT',
+        'Ký hiệu hóa đơn',
+        'Số hóa đơn',
+        'Ngày, tháng, năm lập hóa đơn',
+        `Mã số thuế ${who}`,
+        `Tên ${who}`,
+        'Mặt hàng',
+        `Giá trị HHDV ${sales ? 'bán ra' : 'mua vào'} chưa có thuế`,
+        'Thuế suất',
+        'Thuế GTGT',
+        'Đơn vị tiền tệ',
+        'Ghi chú',
+      ]),
+    ];
+    let n = 0;
+    const byRate = new Map<string, VatListRow[]>();
+    for (const r of list.rows) {
+      byRate.set(r.rate, [...(byRate.get(r.rate) ?? []), r]);
+    }
+    for (const total of list.byRate) {
+      const rows = byRate.get(total.rate) ?? [];
+      lines.push(
+        csvLine([
+          '',
+          RATE_TITLE[total.rate] ??
+            `Hàng hóa, dịch vụ chịu thuế suất thuế GTGT ${total.rate}%`,
+        ])
+      );
+      for (const r of rows) {
+        const b = r.foreignBasis;
+        lines.push(
+          csvLine([
+            ++n,
+            r.invoiceSeries,
+            r.invoiceNumber,
+            r.invoiceDate ?? r.date,
+            r.taxId,
+            r.party,
+            b
+              ? `${vnNumber(b.foreignNet)} ${b.currency} * Tỷ giá ${vnNumber(
+                  b.exchangeRate
+                )} ${list.currency}/${b.currency}`
+              : '',
+            r.net,
+            rateCell(r.rate),
+            r.vat,
+            b ? b.currency : list.currency,
+            r.isReturn
+              ? `Hàng ${sales ? 'bán' : 'mua'} trả lại (${r.invoice})`
+              : r.invoice,
+          ])
+        );
+      }
+      lines.push(
+        csvLine(['', 'Tổng', '', '', '', '', '', total.net, '', total.vat])
+      );
+    }
+    lines.push(
+      csvLine([
+        '',
+        'Tổng cộng',
+        '',
+        '',
+        '',
+        '',
+        '',
+        list.total.net,
+        '',
+        list.total.vat,
+      ])
+    );
+    const { rows, ...rest } = list;
+    return { ...rest, rowCount: rows.length, csv: `${lines.join('\n')}\n` };
+  },
+};
