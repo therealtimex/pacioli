@@ -130,7 +130,11 @@ export async function paymentSubmitResult(fyo: Fyo, payment: Doc, outstandingBef
       schemaName: invoice.schemaName,
       name: invoice.name as string,
       grandTotal: moneyToString(invoice.grandTotal),
-      outstandingBefore: moneyToString(outstandingBefore ?? outstandingAfter.add(amount)),
+      // Without the value read before: a submit lowered the outstanding by
+      // the amount, a cancel raised it.
+      outstandingBefore: moneyToString(
+        outstandingBefore ?? (payment.cancelled ? outstandingAfter.sub(amount) : outstandingAfter.add(amount))
+      ),
       outstandingAfter: moneyToString(outstandingAfter),
       status: docStatus(invoice),
     },
