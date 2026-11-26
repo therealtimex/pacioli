@@ -158,12 +158,29 @@ export async function getTrialBalanceTT133(
     );
   }
 
+  // An unnumbered account with no ledger rows of its own (the TT133 chart's
+  // root groups: Tài sản, Nợ phải trả, …) is not a row. Its children stand in
+  // its place, so they are ordered by code together with their cousins:
+  // 111 … 331 … 642 … 911, not grouped under the roots' names.
+  const isRow = (a: AccountRecord) =>
+    Boolean(a.accountNumber) || sums.has(a.name);
   const key = (a: AccountRecord) => a.accountNumber || a.name;
-  const sorted = (list: AccountRecord[] = []) =>
-    [...list].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+  const sorted = (parent: string | null): AccountRecord[] => {
+    const list: AccountRecord[] = [];
+    for (const child of children.get(parent) ?? []) {
+      if (isRow(child)) {
+        list.push(child);
+      } else {
+        list.push(...sorted(child.name));
+      }
+    }
 
-  // Roll up, depth first. Unnumbered accounts (the five TT133 root groups)
-  // are not rows; their numbered descendants are.
+    return list.sort((a, b) =>
+      key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0
+    );
+  };
+
+  // Roll up, depth first. Each row's children are the rows under it.
   const result: TrialBalanceRow[] = [];
   const total: Sums = {
     opening: zero(),
@@ -182,17 +199,12 @@ export async function getTrialBalanceTT133(
       periodDebit: own?.periodDebit ?? zero(),
       periodCredit: own?.periodCredit ?? zero(),
     };
-    const numbered = Boolean(account.accountNumber) || Boolean(own);
     const at = result.length;
-    for (const child of sorted(children.get(account.name))) {
-      const c = visit(child, numbered ? level + 1 : level);
+    for (const child of sorted(account.name)) {
+      const c = visit(child, level + 1);
       acc.opening = acc.opening.add(c.opening);
       acc.periodDebit = acc.periodDebit.add(c.periodDebit);
       acc.periodCredit = acc.periodCredit.add(c.periodCredit);
-    }
-
-    if (!numbered) {
-      return acc;
     }
 
     const closing = acc.opening.add(acc.periodDebit).sub(acc.periodCredit);
@@ -234,7 +246,7 @@ export async function getTrialBalanceTT133(
     return acc;
   };
 
-  for (const root of sorted(children.get(null))) {
+  for (const root of sorted(null)) {
     visit(root, 1);
   }
 

@@ -321,6 +321,37 @@ test('CĐSPS: rolled up to the parents, net on one side', async (t) => {
   );
 });
 
+test('CĐSPS: rows in code order across the chart, each parent before its children', async (t) => {
+  for (const includeZero of [false, true]) {
+    const { rows } = await getTrialBalanceTT133(fyo, { ...FEB, includeZero });
+    const label = includeZero ? 'whole chart' : 'accounts with activity';
+    const codes = rows.map((r) => r.accountNumber ?? r.account);
+    const top = rows.filter((r) => r.level === 1).map((r) => r.accountNumber);
+    // Under the roots Tài sản, Nợ phải trả, Vốn chủ sở hữu, Chi phí: by
+    // name, 642 came before 331 before 112.
+    const at = ['112', '331', '421', '642'].map((c) => codes.indexOf(c));
+    t.ok(
+      at[0] >= 0 && at.every((x, i) => i === 0 || at[i - 1] < x),
+      `${label}: 112, 331, 421, 642 in that order (${at.join(', ')})`
+    );
+    t.deepEqual(top, [...top].sort(), `${label}: level-1 rows in code order`);
+    t.deepEqual(codes, [...codes].sort(), `${label}: every row in code order`);
+    const parentOk = rows.every((r, i) => {
+      if (r.level === 1) {
+        return true;
+      }
+
+      // The nearest row above at the level above is the parent.
+      const above = rows
+        .slice(0, i)
+        .reverse()
+        .find((p) => p.level === r.level - 1);
+      return above?.account === r.parentAccount;
+    });
+    t.ok(parentOk, `${label}: each row sits under its parent`);
+  }
+});
+
 test('CĐSPS: a cancelled invoice is left out, with its reversal', async (t) => {
   const { rows } = await getTrialBalanceTT133(fyo, FEB);
   const ap = by(rows, '331');
