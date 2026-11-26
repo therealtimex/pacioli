@@ -301,8 +301,18 @@ if (process.argv.includes('--views')) {
       )
         continue;
       await page.goto(`${base}/#${route}`);
-      await page.waitForSelector(ready);
+      // Ready, or the page's error (a company without that document or
+      // account): then the page must show the error and nothing else.
+      const failed = 'main [role=alert][data-tone=error]';
+      await page.waitForSelector(`${ready}, ${failed}`);
       await page.waitForLoadState('networkidle');
+      if (await page.locator(failed).count()) {
+        report.checks.errorAlerts ??= {};
+        report.checks.errorAlerts[`${file}-${label}`] = {
+          error: (await page.locator(failed).first().textContent()).trim(),
+          contentShownToo: (await page.locator(ready).count()) > 0,
+        };
+      }
       await shot(page, `${file}-${label}.png`);
     }
     if (label === 'desktop') {
