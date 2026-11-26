@@ -11,6 +11,8 @@ testXls.spec.ts, and their .xlsx twins. All data is made up (shared rule 9).
 - vcb-digibiz-long-synthetic.xls / .xlsx: a longer statement, so that the
   shared strings run over CONTINUE records, with row numbers as NUMBER, RK
   and MULRK cells and one date-formatted number.
+- vcb-digibiz-eur-synthetic.xls: vcb-digibiz-eur-synthetic.csv, a EUR
+  account's statement (Spike 05 / WP2.3, testBankForeign.spec.ts).
 
 Standard library only for the .xls (a small compound-file and BIFF8
 writer); the .xlsx needs openpyxl. If xlrd is installed, each .xls is read
@@ -310,6 +312,12 @@ def main():
     data = compound(biff8(rows, dates, rk_rows=range(first, first + 60), mulrk_row=first + 60))
     open(path, 'wb').write(data)
     print(path, len(data), 'bytes;', check_with_xlrd(path, rows, dates))
+    with open(os.path.join(HERE, 'vcb-digibiz-eur-synthetic.csv'), encoding='utf-8') as f:
+        eur = as_cells(list(csv.reader(f)))
+    path = os.path.join(HERE, 'vcb-digibiz-eur-synthetic.xls')
+    data = compound(biff8(eur))
+    open(path, 'wb').write(data)
+    print(path, len(data), 'bytes;', check_with_xlrd(path, eur, {}))
     write_xlsx(rows, os.path.join(HERE, 'vcb-digibiz-long-synthetic.xlsx'), dates)
     write_xlsx(short, os.path.join(HERE, 'vcb-digibiz-synthetic.xlsx'), {})
 

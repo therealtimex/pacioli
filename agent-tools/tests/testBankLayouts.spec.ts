@@ -224,7 +224,7 @@ test('import_bank_statement layout vcb: VND imports, re-import is duplicates', a
   );
 });
 
-test('import_bank_statement layout vcb: USD and EUR are read, not imported yet', async (t) => {
+test('import_bank_statement layout vcb: USD and EUR are read in their currency, and imported', async (t) => {
   const usd = await run({
     account: accounts.usd,
     content: USD,
@@ -255,25 +255,70 @@ test('import_bank_statement layout vcb: USD and EUR are read, not imported yet',
     ['-7.89', '1234.56']
   );
 
-  const blocked = await refusal({
+  // Spike 05: a USD statement is imported in USD (core WP1.1).
+  const imported = await run({
     account: accounts.usd,
     content: USD,
     layout: 'vcb',
   });
   t.deepEqual(
-    [blocked.code, blocked.details?.bankCode, blocked.details?.currency],
-    ['BUSINESS_RULE_VIOLATION', 'BANK_FOREIGN_CURRENCY_STATEMENT', 'USD'],
-    'a USD statement is not stored in VND, with a clear code'
+    [imported.currency, imported.created, imported.duplicates],
+    ['USD', 2, 0],
+    'a USD statement is imported, in USD'
   );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const listed: any = (
+    await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', {
+      statement: imported.statement,
+    })
+  ).result;
+  t.deepEqual(
+    listed.lines.map((l: Record<string, string>) => [
+      l.currency,
+      l.amount,
+      l.foreignAmount,
+      l.direction,
+    ]),
+    [
+      ['USD', '0.00', '2345.67', 'in'],
+      ['USD', '0.00', '-12.50', 'out'],
+    ],
+    'its lines keep the USD amount; amount is 0'
+  );
+  t.deepEqual(listed.netByCurrency, { USD: '2333.17' }, 'net per currency');
+  const again = await run({
+    account: accounts.usd,
+    content: USD,
+    layout: 'vcb',
+  });
+  t.deepEqual(
+    [again.created, again.duplicates, again.statement],
+    [0, 2, null],
+    're-import creates nothing'
+  );
+
   const wrong = await refusal({
     account: accountName('1121-02'),
     content: USD,
     layout: 'vcb',
     dryRun: true,
   });
-  t.ok(
-    /statement is in USD/.test(wrong.message),
+  t.deepEqual(
+    [wrong.code, wrong.details?.bankCode, wrong.details?.field],
+    ['VALIDATION_ERROR', 'BANK_CURRENCY_MISMATCH', 'account'],
     'currency checked against the account'
+  );
+  t.ok(/statement is in USD/.test(wrong.message), wrong.message);
+  const stated = await refusal({
+    account: accounts.usd,
+    content: USD,
+    layout: 'vcb',
+    currency: 'EUR',
+  });
+  t.deepEqual(
+    [stated.details?.bankCode, stated.details?.field],
+    ['BANK_CURRENCY_MISMATCH', 'currency'],
+    "a stated currency must be the statement's"
   );
 });
 
