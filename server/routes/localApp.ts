@@ -1,7 +1,8 @@
 /**
  * RealTimeX Local App contract (see local-app/README.md and Signals'
- * docs/local-app.md): GET /api/health for the host's health check and
- * GET /api as the home URL (a JSON index; there is no UI).
+ * docs/local-app.md): GET /api/health for the host's health check, GET /
+ * as the home URL (the approval UI, server/routes/ui.ts) and GET /api as a
+ * JSON index of the endpoints.
  */
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
@@ -39,9 +40,10 @@ function health(ctx: RouteContext) {
 function index(ctx: RouteContext) {
   sendJson(ctx.res, 200, {
     app: 'pacioli',
-    description: 'Pacioli: agent-first accounting (headless). The agent drafts; an approver approves; only approved drafts post.',
+    description: 'Pacioli: agent-first accounting. The agent drafts; an approver approves; only approved drafts post.',
     ready: isCoreReady(),
     endpoints: {
+      ui: 'GET / (the approval UI: sign in with the approver token)',
       health: 'GET /api/health',
       agentTools: 'GET /api/agent-tools (manifest), POST /api/agent-tools/<tool>',
       approvals: 'GET /api/approvals[?kind=batch], GET /api/approvals/<APR-id|APB-id>, POST /api/approvals/<APR-id|APB-id>/decide (approver token only)',

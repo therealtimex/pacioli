@@ -1,0 +1,416 @@
+{
+  "success": true,
+  "count": 29,
+  "actions": [
+    {
+      "idempotencyKey": "w4-usd-stmt-1",
+      "tool": "import_bank_statement",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic USD statement, closing off by 50",
+      "error": null,
+      "referenceType": "BankStatement",
+      "referenceName": "BST-8ace92e8c4b1",
+      "attempts": 1,
+      "created": "2026-11-26T11:43:26.158Z",
+      "completedAt": "2026-11-26T11:43:26.183Z"
+    },
+    {
+      "idempotencyKey": "w4g-submit-1",
+      "tool": "submit_batch",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "approved",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0004",
+      "attempts": 1,
+      "created": "2026-11-26T11:35:51.663Z",
+      "completedAt": "2026-11-26T11:35:51.678Z"
+    },
+    {
+      "idempotencyKey": "w4g-batch-1",
+      "tool": "request_batch_approval",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "Thu tiền khách hàng (mẫu)",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0004",
+      "attempts": 1,
+      "created": "2026-11-26T11:35:51.595Z",
+      "completedAt": "2026-11-26T11:35:51.603Z"
+    },
+    {
+      "idempotencyKey": "w4g-payment-1",
+      "tool": "create_draft_payment",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "Payment",
+      "referenceName": "PAY-1001",
+      "attempts": 1,
+      "created": "2026-11-26T11:35:51.510Z",
+      "completedAt": "2026-11-26T11:35:51.544Z"
+    },
+    {
+      "idempotencyKey": "w4f-payment-1",
+      "tool": "create_draft_payment",
+      "status": "failed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": {
+        "code": "VALIDATION_ERROR",
+        "error": "clearanceDate: is required for payment method Bank (type Bank); cashAccount: Account \"1121-01\" does not exist",
+        "details": {
+          "field": "clearanceDate",
+          "issues": [
+            {
+              "field": "clearanceDate",
+              "message": "is required for payment method Bank (type Bank)"
+            },
+            {
+              "field": "cashAccount",
+              "message": "Account \"1121-01\" does not exist"
+            }
+          ]
+        }
+      },
+      "referenceType": null,
+      "referenceName": null,
+      "attempts": 1,
+      "created": "2026-11-26T11:35:42.250Z",
+      "completedAt": null
+    },
+    {
+      "idempotencyKey": "w4e-create_draft_payment-xx",
+      "tool": "create_draft_payment",
+      "status": "failed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": {
+        "code": "VALIDATION_ERROR",
+        "error": "clearanceDate: is required for payment method Bank (type Bank); cashAccount: Account \"1121-01\" does not exist",
+        "details": {
+          "field": "clearanceDate",
+          "issues": [
+            {
+              "field": "clearanceDate",
+              "message": "is required for payment method Bank (type Bank)"
+            },
+            {
+              "field": "cashAccount",
+              "message": "Account \"1121-01\" does not exist"
+            }
+          ]
+        }
+      },
+      "referenceType": null,
+      "referenceName": null,
+      "attempts": 1,
+      "created": "2026-11-26T11:35:38.941Z",
+      "completedAt": null
+    },
+    {
+      "idempotencyKey": "w4b-submit_batch-4",
+      "tool": "submit_batch",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0003",
+      "attempts": 1,
+      "created": "2026-11-26T11:35:19.122Z",
+      "completedAt": "2026-11-26T11:35:19.336Z"
+    },
+    {
+      "idempotencyKey": "w4b-request_batch_approval-3",
+      "tool": "request_batch_approval",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "Hóa đơn và thanh toán (mẫu)",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0003",
+      "attempts": 1,
+      "created": "2026-11-26T11:35:19.045Z",
+      "completedAt": "2026-11-26T11:35:19.081Z"
+    },
+    {
+      "idempotencyKey": "w4b-import_sales_invoices-2",
+      "tool": "import_sales_invoices",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": null,
+      "referenceName": null,
+      "attempts": 1,
+      "created": "2026-11-26T11:35:18.939Z",
+      "completedAt": "2026-11-26T11:35:19.040Z"
+    },
+    {
+      "idempotencyKey": "w4b-import_purchase_invoices-1",
+      "tool": "import_purchase_invoices",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": null,
+      "referenceName": null,
+      "attempts": 1,
+      "created": "2026-11-26T11:35:18.789Z",
+      "completedAt": "2026-11-26T11:35:18.929Z"
+    },
+    {
+      "idempotencyKey": "w4-cancel-3",
+      "tool": "cancel_document",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "approved cancel APR-0002",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1007",
+      "attempts": 1,
+      "created": "2026-11-26T11:34:40.043Z",
+      "completedAt": "2026-11-26T11:34:40.063Z"
+    },
+    {
+      "idempotencyKey": "w4-cancel-1",
+      "tool": "request_approval",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "Hủy bút toán trùng (mẫu)",
+      "error": null,
+      "referenceType": "AgentApproval",
+      "referenceName": "APR-0002",
+      "attempts": 1,
+      "created": "2026-11-26T11:34:34.583Z",
+      "completedAt": "2026-11-26T11:34:34.593Z"
+    },
+    {
+      "idempotencyKey": "s3-rec-1xx",
+      "tool": "reconcile_bank_line",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "fee matches JV-1002",
+      "error": null,
+      "referenceType": "BankStatementLine",
+      "referenceName": "BSL-6d0ad2046d58c85a194c",
+      "attempts": 1,
+      "created": "2026-11-26T09:59:31.569Z",
+      "completedAt": "2026-11-26T09:59:31.591Z"
+    },
+    {
+      "idempotencyKey": "s3-bank-imp-1",
+      "tool": "import_bank_statement",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic statement",
+      "error": null,
+      "referenceType": "BankStatement",
+      "referenceName": "BST-42f7362ebb43",
+      "attempts": 1,
+      "created": "2026-11-26T09:59:27.996Z",
+      "completedAt": "2026-11-26T09:59:28.005Z"
+    },
+    {
+      "idempotencyKey": "s3-submit-d1",
+      "tool": "submit_document",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "post",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1007",
+      "attempts": 1,
+      "created": "2026-11-26T09:59:11.710Z",
+      "completedAt": "2026-11-26T09:59:11.723Z"
+    },
+    {
+      "idempotencyKey": "s3-submit-b1",
+      "tool": "submit_batch",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "post",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0001",
+      "attempts": 1,
+      "created": "2026-11-26T09:59:11.650Z",
+      "completedAt": "2026-11-26T09:59:11.699Z"
+    },
+    {
+      "idempotencyKey": "s3-request_approval-13",
+      "tool": "request_approval",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "AgentApproval",
+      "referenceName": "APR-0001",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.594Z",
+      "completedAt": "2026-11-26T09:56:01.600Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-12",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1007",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.581Z",
+      "completedAt": "2026-11-26T09:56:01.587Z"
+    },
+    {
+      "idempotencyKey": "s3-request_batch_approval-11",
+      "tool": "request_batch_approval",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "Chi phí đầu tháng 11/2026 (mẫu)",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0002",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.573Z",
+      "completedAt": "2026-11-26T09:56:01.579Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-10",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1006",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.565Z",
+      "completedAt": "2026-11-26T09:56:01.571Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-9",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1005",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.556Z",
+      "completedAt": "2026-11-26T09:56:01.562Z"
+    },
+    {
+      "idempotencyKey": "s3-request_batch_approval-8",
+      "tool": "request_batch_approval",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "Bút toán tháng 10/2026 (mẫu): lương, phí, doanh thu, thu USD",
+      "error": null,
+      "referenceType": "AgentApprovalBatch",
+      "referenceName": "APB-0001",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.543Z",
+      "completedAt": "2026-11-26T09:56:01.553Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-7",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1004",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.532Z",
+      "completedAt": "2026-11-26T09:56:01.540Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-6",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1003",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.522Z",
+      "completedAt": "2026-11-26T09:56:01.529Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-5",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1002",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.510Z",
+      "completedAt": "2026-11-26T09:56:01.517Z"
+    },
+    {
+      "idempotencyKey": "s3-create_draft_journal_entry-4",
+      "tool": "create_draft_journal_entry",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1001",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.496Z",
+      "completedAt": "2026-11-26T09:56:01.507Z"
+    },
+    {
+      "idempotencyKey": "s3-create_party-3",
+      "tool": "create_party",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "Party",
+      "referenceName": "Nhà cung cấp Mẫu B",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.489Z",
+      "completedAt": "2026-11-26T09:56:01.493Z"
+    },
+    {
+      "idempotencyKey": "s3-create_party-2",
+      "tool": "create_party",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": "Party",
+      "referenceName": "Khách hàng Mẫu A",
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.482Z",
+      "completedAt": "2026-11-26T09:56:01.486Z"
+    },
+    {
+      "idempotencyKey": "s3-import_chart_from_trial_balance-1",
+      "tool": "import_chart_from_trial_balance",
+      "status": "completed",
+      "agentId": "demo-agent",
+      "reason": "synthetic UI demo",
+      "error": null,
+      "referenceType": null,
+      "referenceName": null,
+      "attempts": 1,
+      "created": "2026-11-26T09:56:01.467Z",
+      "completedAt": "2026-11-26T09:56:01.474Z"
+    }
+  ],
+  "nextBefore": null
+}

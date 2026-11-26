@@ -9,6 +9,7 @@ import * as agentTools from './agentTools';
 import * as approvals from './approvals';
 import * as health from './health';
 import * as localApp from './localApp';
+import * as ui from './ui';
 import * as view from './view';
 
 export function registerRoutes(router: Router) {
@@ -17,4 +18,5 @@ export function registerRoutes(router: Router) {
   agentTools.register(router);
   approvals.register(router);
   view.register(router);
+  ui.register(router);
 }

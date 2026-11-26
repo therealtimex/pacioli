@@ -23,6 +23,7 @@ import {
   assertForeignLinesInDateOrder,
   assertRevaluationBasisUnchanged,
   assertRevaluationCurrent,
+  assertTransactionAmountsKept,
   validateForeignCurrency,
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
@@ -101,6 +102,7 @@ export class JournalEntry extends Transactional {
     await validateForeignCurrency(this);
     await validateJournalParties(this);
     if (!(await this.isStoredAsSubmitted())) {
+      await assertTransactionAmountsKept(this);
       await assertForeignLinesInDateOrder(this);
       // Item 10: also when a revaluation is written as submitted without
       // submit() (beforeSubmit is the usual place).

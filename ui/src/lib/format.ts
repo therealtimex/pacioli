@@ -1,0 +1,66 @@
+/** Display helpers bound to the session's language and company currency. */
+import { currencyDecimals, formatAmount, formatNumber, toUnits } from './money';
+import { session, t } from './session';
+
+/** The company's own decimals (company view) for its currency; Intl's otherwise. */
+export function decimalsFor(code: string | null) {
+  const cv = session.companyView;
+  if (cv && code === cv.currency && typeof cv.currencyDecimals === 'number') {
+    return cv.currencyDecimals;
+  }
+  return currencyDecimals(code);
+}
+
+/** An amount in `currency` (default: the company's), grouped, exact. */
+export function amt(
+  value: unknown,
+  currency?: string | null,
+  blankZero = false
+) {
+  const code = currency ?? session.company?.currency ?? null;
+  return formatAmount(value, decimalsFor(code), session.lang, { blankZero });
+}
+
+/** A signed balance (debit positive) as "1,234 Dr" / "1,234 Cr"; zero as "0". */
+export function drcr(balance: unknown, currency?: string | null) {
+  const u = toUnits(balance);
+  if (u === null) return String(balance ?? '');
+  if (u === 0n) return amt('0', currency);
+  const text = String(balance).trim();
+  const abs = text.startsWith('-') ? text.slice(1) : text;
+  return `${amt(abs, currency)} ${u > 0n ? t('side.dr') : t('side.cr')}`;
+}
+
+/** True for a decimal that is not zero (exact; '' and null are zero). */
+export function nonZero(value: unknown) {
+  const u = toUnits(value);
+  return u !== null && u !== 0n;
+}
+
+export function num(value: unknown) {
+  if (value === null || value === undefined || value === '') return '';
+  return formatNumber(value, session.lang);
+}
+
+/** An ISO timestamp in the viewer's time zone: YYYY-MM-DD HH:mm. */
+export function when(iso: string | null | undefined) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
+    d.getHours()
+  )}:${p(d.getMinutes())}`;
+}
+
+export function dateRange(from: string | null, to: string | null) {
+  if (!from && !to) return '';
+  return from === to ? String(from) : `${from ?? ''} – ${to ?? ''}`;
+}
+
+/** Today in the viewer's time zone, YYYY-MM-DD. */
+export function today() {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}

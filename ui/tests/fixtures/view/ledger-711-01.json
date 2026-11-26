@@ -1,0 +1,44 @@
+{
+  "success": true,
+  "ledger": {
+    "account": "711-01 - Thu nhập khác A",
+    "isGroup": true,
+    "accounts": ["711-01-01 - Thu nhập khác A1"],
+    "rootType": "Income",
+    "currency": "VND",
+    "foreignCurrency": null,
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "openingBalance": "0.00",
+    "totals": {
+      "debit": "0.00",
+      "credit": "3000000.00"
+    },
+    "closingBalance": "-3000000.00",
+    "count": 2,
+    "lines": [
+      {
+        "date": "2026-03-05",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1008",
+        "account": "711-01 - Thu nhập khác A",
+        "party": null,
+        "remark": "Thu nhập khác (mẫu) GRP1",
+        "debit": "0.00",
+        "credit": "1000000.00",
+        "balance": "-1000000.00"
+      },
+      {
+        "date": "2026-03-06",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1009",
+        "account": "711-01-01 - Thu nhập khác A1",
+        "party": null,
+        "remark": "Thu nhập khác (mẫu) GRP2",
+        "debit": "0.00",
+        "credit": "2000000.00",
+        "balance": "-3000000.00"
+      }
+    ]
+  }
+}

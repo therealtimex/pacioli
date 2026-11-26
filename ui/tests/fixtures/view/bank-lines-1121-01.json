@@ -1,0 +1,43 @@
+{
+  "success": true,
+  "count": 2,
+  "total": 2,
+  "truncated": false,
+  "lines": [
+    {
+      "name": "BSL-6d0ad2046d58c85a194c",
+      "statement": "BST-42f7362ebb43",
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
+      "date": "2026-10-05",
+      "currency": "VND",
+      "amount": "-33000.00",
+      "foreignAmount": null,
+      "direction": "out",
+      "description": "Phi quan ly tai khoan (mau)",
+      "reference": "FT001",
+      "status": "Reconciled",
+      "payment": null,
+      "journalEntry": "JV-1002",
+      "match": {
+        "schemaName": "JournalEntry",
+        "name": "JV-1002"
+      }
+    },
+    {
+      "name": "BSL-ba34bcc947255948bc89",
+      "statement": "BST-42f7362ebb43",
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
+      "date": "2026-11-15",
+      "currency": "VND",
+      "amount": "10000000.00",
+      "foreignAmount": null,
+      "direction": "in",
+      "description": "Khach hang A chuyen khoan (mau)",
+      "reference": "FT002",
+      "status": "Unreconciled",
+      "payment": null,
+      "journalEntry": null,
+      "match": null
+    }
+  ]
+}

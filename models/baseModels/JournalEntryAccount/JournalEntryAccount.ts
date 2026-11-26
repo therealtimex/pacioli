@@ -45,6 +45,30 @@ export class JournalEntryAccount extends Doc {
       },
       dependsOn: ['account'],
     },
+    // Spike 05 r3: setting the debit or credit of a foreign line without a
+    // rate sets its company amount (the entry then posts it; see
+    // foreignCurrency.ts). Never on a full re-run of the formulas, which
+    // would read back the posted amount.
+    transactionAmount: {
+      formula: (changed?: string) => {
+        if (changed !== 'debit' && changed !== 'credit') {
+          return;
+        }
+
+        if (
+          !this.currency ||
+          this.fxAdjustment ||
+          this.isExchangeDifference ||
+          Number(this.exchangeRate ?? 0) > 0
+        ) {
+          return;
+        }
+
+        const value = this.get(changed) as Money;
+        return value && !value.isZero() ? value : undefined;
+      },
+      dependsOn: ['debit', 'credit'],
+    },
     debit: {
       formula: () => this.getAutoDebitCredit('debit'),
     },

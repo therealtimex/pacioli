@@ -52,7 +52,7 @@ yarn
 yarn test
 ```
 
-Start the headless server (Node 20 or later; tested on Node 22.16 and 24):
+Start the server (Node 20 or later; tested on Node 22.16 and 24):
 
 ```bash
 PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server
@@ -61,7 +61,12 @@ curl -s http://127.0.0.1:7430/health
 
 If `PACIOLI_DB` does not exist, a new company is created there; otherwise it is opened. The server only listens on `127.0.0.1`. See [`server/README.md`](server/README.md) for all settings.
 
-Agent tools are served under `/api/agent-tools/<tool>` (see [`agent-tools/README.md`](agent-tools/README.md)). Postings need an approval. Approve from the command line with `yarn approvals list|show|approve|reject`, using the approver token described in [`agent-tools/APPROVALS.md`](agent-tools/APPROVALS.md). `yarn agent:scenario --month 2026-10` runs a sample month of bookkeeping over HTTP, and `node tests/invariants/run-month.mjs` checks that the books stay right.
+Agent tools are served under `/api/agent-tools/<tool>` (see [`agent-tools/README.md`](agent-tools/README.md)). Postings need an approval, which the Human gives in one of two ways, both with the approver token described in [`agent-tools/APPROVALS.md`](agent-tools/APPROVALS.md):
+
+- **In the browser:** build the approval UI once with `yarn ui:build`, then open `http://127.0.0.1:7430/`. Sign in with the approver token, read what each batch or document will post, and approve or reject it with a reason.
+- **On the command line:** `yarn approvals list|show|approve|reject`.
+
+ `yarn agent:scenario --month 2026-10` runs a sample month of bookkeeping over HTTP, and `node tests/invariants/run-month.mjs` checks that the books stay right.
 
 To run Pacioli as a RealTimeX Local App, see [`local-app/README.md`](local-app/README.md).
 

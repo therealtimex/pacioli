@@ -1,0 +1,49 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "JournalEntry",
+    "name": "JV-1005",
+    "status": "Draft",
+    "submitted": false,
+    "cancelled": false,
+    "entryType": "Journal Entry",
+    "date": "2026-11-01",
+    "referenceNumber": null,
+    "referenceDate": null,
+    "userRemark": "Tiền thuê văn phòng tháng 11 (mẫu)",
+    "accounts": [
+      {
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "debit": "12000000.00",
+        "credit": "0.00"
+      },
+      {
+        "account": "331 - Phải trả cho người bán",
+        "debit": "0.00",
+        "credit": "12000000.00"
+      }
+    ],
+    "contentHash": "a1ec4048a56f402b2d899d234cbe9fcf3078c0fba6506737a09b8e8c08f7453a",
+    "postedToLedger": false,
+    "ledgerEntries": []
+  },
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0002",
+      "item": "APB-0002-00001",
+      "position": 1,
+      "status": "rejected",
+      "itemCount": 2,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T09:56:01.575Z",
+      "decision": {
+        "approverId": "pacioli-lead",
+        "approverKind": "delegate",
+        "reason": "On the authority of the Human's standing delegation of 2026-11-26: Wrong period; re-draft (browser check)",
+        "decidedAt": "2026-11-26T09:56:14.662Z"
+      },
+      "postedFromBatch": false
+    }
+  ]
+}

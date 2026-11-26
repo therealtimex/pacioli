@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "ledger": {
+    "account": "1111 - Tiền Việt Nam",
+    "isGroup": false,
+    "accounts": ["1111 - Tiền Việt Nam"],
+    "rootType": "Asset",
+    "currency": "VND",
+    "foreignCurrency": null,
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "openingBalance": "0.00",
+    "totals": {
+      "debit": "0.00",
+      "credit": "0.00"
+    },
+    "closingBalance": "0.00",
+    "count": 0,
+    "lines": []
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "JournalEntry",
+    "name": "JV-1007",
+    "status": "Cancelled",
+    "submitted": true,
+    "cancelled": true,
+    "entryType": "Journal Entry",
+    "date": "2026-11-04",
+    "referenceNumber": null,
+    "referenceDate": null,
+    "userRemark": "Tạm ứng nhân viên (mẫu)",
+    "accounts": [
+      {
+        "account": "141 - Tạm ứng",
+        "debit": "5000000.00",
+        "credit": "0.00"
+      },
+      {
+        "account": "1111 - Tiền Việt Nam",
+        "debit": "0.00",
+        "credit": "5000000.00"
+      }
+    ],
+    "contentHash": "de7be43d8dcbd9ee7354fa8775bd828fcd618af5cc951dd993ed3de33bad1b2d",
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "141 - Tạm ứng",
+        "date": "2026-11-04",
+        "debit": "5000000.00",
+        "credit": "0.00",
+        "party": null,
+        "reverted": true
+      },
+      {
+        "account": "1111 - Tiền Việt Nam",
+        "date": "2026-11-04",
+        "debit": "0.00",
+        "credit": "5000000.00",
+        "party": null,
+        "reverted": true
+      },
+      {
+        "account": "1111 - Tiền Việt Nam",
+        "date": "2026-11-26",
+        "debit": "5000000.00",
+        "credit": "0.00",
+        "party": null,
+        "reverted": true
+      },
+      {
+        "account": "141 - Tạm ứng",
+        "date": "2026-11-26",
+        "debit": "0.00",
+        "credit": "5000000.00",
+        "party": null,
+        "reverted": true
+      }
+    ]
+  },
+  "approvals": [
+    {
+      "id": "APR-0002",
+      "action": "cancel",
+      "status": "approved",
+      "effectiveStatus": "posted",
+      "current": true,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T11:34:34.588Z",
+      "requestReason": "Hủy bút toán trùng (mẫu)",
+      "decision": {
+        "decision": "approve",
+        "approverId": "pacioli-lead",
+        "approverKind": "delegate",
+        "reason": "On the authority of the Human (synthetic test): duplicate entry",
+        "decidedAt": "2026-11-26T11:34:34.644Z",
+        "keyId": "41f4ad014d88d272",
+        "signatureValid": true
+      },
+      "posted": {
+        "at": "2026-11-26T11:34:40.060Z",
+        "by": "demo-agent",
+        "idempotencyKey": "w4-cancel-3"
+      }
+    },
+    {
+      "id": "APR-0001",
+      "action": "submit",
+      "status": "approved",
+      "effectiveStatus": "posted",
+      "current": true,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T09:56:01.597Z",
+      "requestReason": "synthetic UI demo",
+      "decision": {
+        "decision": "approve",
+        "approverId": "Demo Approver",
+        "approverKind": "human",
+        "reason": "Checked against the source documents (browser check)",
+        "decidedAt": "2026-11-26T09:56:19.608Z",
+        "keyId": "41f4ad014d88d272",
+        "signatureValid": true
+      },
+      "posted": {
+        "at": "2026-11-26T09:59:11.720Z",
+        "by": "demo-agent",
+        "idempotencyKey": "s3-submit-d1"
+      }
+    }
+  ],
+  "batches": []
+}
