@@ -531,12 +531,13 @@ test('an ambiguous account code is BANK_ACCOUNT_AMBIGUOUS; account and statement
     'import: the same'
   );
 
-  const [line] = ( // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Lines = { lines: { name: string; statement: string }[] };
+  const [line] = (
     (
       await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', {
         account: '1121-02',
       })
-    ).result as any
+    ).result as Lines
   ).lines;
   const drafted = await refusal('create_draft_from_bank_line', {
     idempotencyKey: k('draft'),
@@ -572,14 +573,14 @@ test('an ambiguous account code is BANK_ACCOUNT_AMBIGUOUS; account and statement
       mismatch.message.includes(accountName('1121-02')),
     'naming both accounts'
   );
-  const same = ( // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const same = (
     await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', {
       account: '1121-02',
       statement: mine!.name,
     })
-  ).result as any;
+  ).result as Lines;
   t.ok(
-    same.lines.every((l: { statement: string }) => l.statement === mine!.name),
+    same.lines.every((l) => l.statement === mine!.name),
     'both for the same account: that statement'
   );
 });
