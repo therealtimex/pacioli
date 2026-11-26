@@ -33,13 +33,13 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * Scripts and styles from this server only (no inline script, no eval), API
+ * Scripts and styles from this server only (nothing inline, no eval), API
  * calls to this server only. Framing is left to the RealTimeX Local App panel.
  */
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
+  "style-src 'self'",
   "img-src 'self' data:",
   "connect-src 'self'",
   "base-uri 'none'",

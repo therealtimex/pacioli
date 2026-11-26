@@ -137,12 +137,16 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
   t.equal(page.headers.get('cache-control'), 'no-store');
   const csp = page.headers.get('content-security-policy') ?? '';
   t.ok(
-    csp.includes("script-src 'self'") && !csp.includes('unsafe-eval'),
+    csp.includes("script-src 'self'") && !csp.includes('unsafe'),
     `CSP: ${csp}`
   );
   t.equal(page.headers.get('x-content-type-options'), 'nosniff');
   const html = await page.text();
   t.ok(html.includes('<div id="app">'), 'the SPA shell');
+  t.notOk(
+    /<script(?![^>]*\bsrc=)[^>]*>|<style|\sstyle=/.test(html),
+    'no inline script or style (the CSP allows none)'
+  );
 
   const index = (await (await get('/api')).json()) as {
     app: string;

@@ -37,7 +37,16 @@ const toApprove = arg('approve');
 const toReject = arg('reject');
 fs.mkdirSync(out, { recursive: true });
 
-const report = { base, shots: [], checks: {} };
+const report = { base, shots: [], checks: {}, consoleErrors: [] };
+// Console errors (a CSP violation shows up here) on every page opened.
+const watch = (page) => {
+  page.on(
+    'console',
+    (m) => m.type() === 'error' && report.consoleErrors.push(m.text())
+  );
+  page.on('pageerror', (e) => report.consoleErrors.push(String(e)));
+  return page;
+};
 const executablePath = arg('chromium', process.env.PACIOLI_CHROMIUM);
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
 const shot = async (page, file) => {
@@ -48,7 +57,7 @@ const shot = async (page, file) => {
 
 async function signedInPage(width, height) {
   const context = await browser.newContext({ viewport: { width, height } });
-  const page = await context.newPage();
+  const page = watch(await context.newPage());
   await page.goto(`${base}/`);
   await page.fill('[data-test=token]', token);
   await page.fill('[data-test=name]', name);
@@ -62,7 +71,7 @@ async function signedInPage(width, height) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
   });
-  const page = await context.newPage();
+  const page = watch(await context.newPage());
   await page.goto(`${base}/#/a/APB-0001`);
   await page.waitForSelector('[data-test=signin]');
   report.checks.redirectedToSignIn = page.url().includes('#/signin');
