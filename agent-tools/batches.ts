@@ -7,7 +7,9 @@
  * - The batch hash binds the items: sha256 over the ordered list of
  *   { schemaName, name, contentHash }. The approver is shown a summary
  *   computed from the item snapshots (document counts, debit and credit per
- *   account, date range) and the batch hash, and decides the whole batch.
+ *   account, date range, whether it balances and which journal entries do
+ *   not) and the batch hash, and decides the whole batch. A journal entry
+ *   that would not post balanced is refused at request.
  * - Only the approver surface decides (approverHttp.ts, approver token). The
  *   decision is signed like a single approval's, over the batch id, its hash
  *   and item count, and the decision fields.
@@ -31,6 +33,7 @@ import {
   approverToken,
   markConsumed,
   contentHashOf,
+  journalImbalance,
   keyIdFor,
   loadProjected,
   requireApproverToken,
@@ -262,6 +265,19 @@ export interface BatchSummary {
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };
+  /** Whether the totals' debit equals their credit. */
+  balanced: boolean;
+  /**
+   * Journal entries whose content, as it would post, does not balance; the
+   * core refuses to post them (see journalImbalance in approvals.ts).
+   */
+  unbalanced: {
+    schemaName: string;
+    name: string;
+    debit: string;
+    credit: string;
+    cause: string | null;
+  }[];
   /** Documents whose ledger effect the summary shows only in part (see note). */
   partial: { schemaName: string; name: string; note: string }[];
 }
@@ -332,6 +348,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
   const bySchema: Record<string, number> = {};
   const perAccount = new Map<string, { debit: Units; credit: Units }>();
   const partial: BatchSummary['partial'] = [];
+  const unbalanced: BatchSummary['unbalanced'] = [];
   let from: string | null = null;
   let to: string | null = null;
 
@@ -342,6 +359,9 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
       if (!from || date < from) from = date;
       if (!to || date > to) to = date;
     }
+    const off = journalImbalance(item.snapshot);
+    if (off)
+      unbalanced.push({ schemaName: item.schemaName, name: item.name, ...off });
     const effect = ledgerEffectOf(item.snapshot);
     if (effect.partial)
       partial.push({
@@ -377,6 +397,8 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     dateRange: { from, to },
     accounts,
     totals: { debit: formatUnits(debit), credit: formatUnits(credit) },
+    balanced: debit === credit,
+    unbalanced,
     partial,
   };
 }
@@ -460,6 +482,7 @@ export async function requestBatchApproval(
     snapshot: Record<string, unknown>;
   }[] = [];
   const notDrafts: { field: string; message: string }[] = [];
+  const unbalancedDrafts: { field: string; message: string }[] = [];
   for (const [i, d] of documents.entries()) {
     if (!(await fyo.db.exists(d.schemaName, d.name))) {
       notDrafts.push({
@@ -484,6 +507,18 @@ export async function requestBatchApproval(
       continue;
     }
     const content = approvalContent(doc, 'submit');
+    const off = journalImbalance(content);
+    if (off) {
+      unbalancedDrafts.push({
+        field: `documents[${i}].name`,
+        message: `${d.schemaName} ${
+          d.name
+        } does not balance as it would post (debit ${off.debit}, credit ${
+          off.credit
+        })${off.cause ? `: ${off.cause}` : ''}`,
+      });
+      continue;
+    }
     planned.push({
       schemaName: d.schemaName,
       name: d.name,
@@ -504,6 +539,18 @@ export async function requestBatchApproval(
         notDrafts.length > 5 ? '; …' : ''
       }. Nothing was requested.`,
       { field: 'documents', issues: notDrafts }
+    );
+  }
+  if (unbalancedDrafts.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: ${unbalancedDrafts.length} of ${
+        documents.length
+      } cannot be posted, so none is requested: ${unbalancedDrafts
+        .slice(0, 5)
+        .map((n) => n.message)
+        .join('; ')}${unbalancedDrafts.length > 5 ? '; …' : ''}.`,
+      { field: 'documents', issues: unbalancedDrafts }
     );
   }
 

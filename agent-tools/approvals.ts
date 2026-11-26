@@ -25,6 +25,7 @@ import {
   contentHashOf as coreContentHashOf,
   postingContent as corePostingContent,
 } from 'models/posting/postingContent';
+import { ZERO, formatUnits, parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
 
@@ -436,6 +437,12 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
       ? { at: a.consumedAt, by: a.consumedBy, idempotencyKey: a.consumedByKey }
       : null,
     snapshot: a.snapshot,
+    // What the approver would approve does not balance: warn, never hide it.
+    imbalance: journalImbalance(
+      (a.action === 'cancel'
+        ? (a.snapshot as { document?: Record<string, unknown> }).document
+        : a.snapshot) ?? {}
+    ),
   };
 }
 
@@ -470,6 +477,73 @@ export function livePaymentsError(schemaName: string, name: string, payments: st
     'CONFLICT',
     `${schemaName} ${name} has posted payments (${payments.join(', ')}). Cancel each payment first, each with its own cancel approval (request_approval { schemaName: "Payment", name, action: "cancel" }, then cancel_document); the invoice can be cancelled after that. Nothing was cancelled.`,
     { field: 'name', payments }
+  );
+}
+
+/**
+ * Where a journal entry's approval content, as it would post, does not
+ * balance: its debit and credit totals, and why when a cause is known. The
+ * core refuses to submit such an entry (debit must equal credit), so no
+ * approval is asked for it, and an approver shown one is warned. Null when
+ * it balances, or for other documents.
+ *
+ * Known cause (core, JournalEntry/foreignCurrency.ts): a line on a
+ * foreign-currency account given a company-currency amount but no
+ * exchangeRate. Saving the draft posts the line at the book rate and adds the
+ * exchange-difference line; re-applying the formulas (as submit does) reads
+ * the posted amount as the given one, finds no difference and drops that
+ * line. A line with exchangeRate keeps it.
+ */
+export function journalImbalance(
+  content: Record<string, unknown>
+): { debit: string; credit: string; cause: string | null } | null {
+  if (content.schemaName !== 'JournalEntry' || !Array.isArray(content.accounts))
+    return null;
+  const rows = content.accounts as Record<string, unknown>[];
+  const u = (v: unknown) => parseUnits(v ?? '0') ?? ZERO;
+  let debit = ZERO;
+  let credit = ZERO;
+  for (const r of rows) {
+    debit += u(r.debit);
+    credit += u(r.credit);
+  }
+  if (debit === credit) return null;
+  const rateless = rows.some(
+    (r) =>
+      r.currency &&
+      !r.fxAdjustment &&
+      !r.isExchangeDifference &&
+      u(r.exchangeRate) === ZERO
+  );
+  return {
+    debit: formatUnits(debit),
+    credit: formatUnits(credit),
+    cause: rateless
+      ? 'a foreign-currency line has no exchangeRate, so the exchange-difference line is dropped when the entry is re-applied before posting; draft that line with exchangeRate (company-currency amount ÷ foreign amount)'
+      : null,
+  };
+}
+
+/** Throws unless the content would post balanced (see journalImbalance). */
+export function assertPostsBalanced(
+  content: Record<string, unknown>,
+  field: string
+) {
+  const off = journalImbalance(content);
+  if (!off) return;
+  const label = `${String(content.schemaName)} ${String(content.name)}`;
+  const cause = off.cause ? `: ${off.cause}` : '';
+  throw new AgentToolError(
+    'VALIDATION_ERROR',
+    `${field}: ${label} does not balance as it would post ` +
+      `(debit ${off.debit}, credit ${off.credit}), so it cannot be posted` +
+      `${cause}. Nothing was requested.`,
+    {
+      field,
+      document: { schemaName: content.schemaName, name: content.name },
+      debit: off.debit,
+      credit: off.credit,
+    }
   );
 }
 
@@ -509,6 +583,7 @@ export async function requestApproval(
   }
 
   const content = approvalContent(doc, action);
+  if (action === 'submit') assertPostsBalanced(content, 'name');
   const contentHash = contentHashOf(content);
   const existing = await listApprovalRecords(fyo, {
     schemaName: args.schemaName,
