@@ -322,9 +322,10 @@ if (process.argv.includes('--views')) {
       report.checks.tt133GroupToLedger = page.url();
       // Rows posted on a group itself (older books), if the company has the
       // synthetic 711-01 case: shown as lines and named in the group note.
+      // (Wait for 711-01's own lines or an error, not the previous ledger.)
       await page.goto(`${base}/#/ledger?account=711-01`);
       await page.waitForSelector(
-        '[data-test=ledger-closing], [data-test=ledger] [role=alert]'
+        '[data-test=ledger-line-account][title^="711-01"], [data-test=ledger] [role=alert]'
       );
       const own = page.locator('[data-test=ledger-group-own]');
       report.checks.groupOwnRows = (await own.count())
