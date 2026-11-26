@@ -1199,6 +1199,58 @@ test('create_draft_from_bank_line: the report names the bank as cashAccount what
   t.deepEqual([inn.cashAccount, inn.partyAccount, inRaw.account], [bank, receivable, receivable], 'cashAccount is the bank, partyAccount the party account given');
 });
 
+test('cancel_document: a payment larger than the outstanding (Spike 05 WP2.5, core WP1.3)', async (t) => {
+  const inv = await run('create_draft_sales_invoice', draftInput(k('draft'), { date: '2026-10-26' }));
+  await post('SalesInvoice', inv.name);
+  const pay = async (amount: string) => {
+    const d = await run('create_draft_payment', {
+      idempotencyKey: k('pay'),
+      ...who,
+      invoiceType: 'SalesInvoice',
+      invoice: inv.name,
+      amount,
+      date: '2026-10-27',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post('Payment', d.payment.name);
+    return d.payment.name as string;
+  };
+  const first = await pay('700.00');
+  await pay('419.99');
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '0.00', 'paid in two payments');
+
+  // The first payment (700.00) is larger than the outstanding (0.00).
+  const before = await counts();
+  const creq = await run('request_approval', { idempotencyKey: k('creq'), ...who, schemaName: 'Payment', name: first, action: 'cancel' });
+  await approve(creq.approval.id);
+  const done = await run('cancel_document', { idempotencyKey: k('cancel'), ...who, schemaName: 'Payment', name: first });
+  t.equal(done.payment.status, 'Cancelled', 'cancelled through cancel_document');
+  t.equal(done.approval.id, creq.approval.id, 'on its cancel approval');
+  t.deepEqual(
+    [done.invoice.outstandingBefore, done.invoice.outstandingAfter, done.invoice.status],
+    ['0.00', '700.00', 'PartlyPaid'],
+    "the result: the invoice's outstanding from 0.00 back to 700.00"
+  );
+  t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '700.00', "the invoice's outstanding comes back");
+  const rows = await ledgerOf([first]);
+  t.ok(rows.length > 2 && rows.every((r) => r.reverted), 'the payment and its reversal are marked reverted');
+  t.ok(Object.values(netByAccount(rows)).every((v) => Number(v) === 0), 'the cancel reverses exactly what was posted');
+  t.equal((await counts()).ledger, before.ledger + 2, 'two reversing rows, nothing else');
+
+  const over = await fails('create_draft_payment', {
+    idempotencyKey: k('pay'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name,
+    amount: '700.01',
+    date: '2026-10-28',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  t.equal(over.details!.field, 'amount', 'a new payment over the outstanding is still refused');
+});
+
 test('teardown: approver token for this file', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();

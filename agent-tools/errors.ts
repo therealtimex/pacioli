@@ -157,6 +157,39 @@ export const BANK_CODES: Record<
   BANK_STATEMENT_CONFLICT: { code: 'CONFLICT', field: 'closingBalance' },
   // cancel of a Payment / JournalEntry that a reconciled line clears.
   BANK_DOCUMENT_RECONCILED: { code: 'CONFLICT', field: 'name' },
+  // Spike 05 core WP1.1: foreign-currency statements and drafts.
+  BANK_CURRENCY_MISMATCH: { code: 'VALIDATION_ERROR', field: 'currency' },
+  BANK_EXCHANGE_RATE_REQUIRED: {
+    code: 'VALIDATION_ERROR',
+    field: 'exchangeRate',
+  },
+  BANK_EXCHANGE_RATE_INVALID: {
+    code: 'VALIDATION_ERROR',
+    field: 'exchangeRate',
+  },
+  BANK_EXCHANGE_RATE_NOT_ALLOWED: {
+    code: 'VALIDATION_ERROR',
+    field: 'exchangeRate',
+  },
+  BANK_FOREIGN_LINE_NEEDS_JOURNAL: {
+    code: 'BUSINESS_RULE_VIOLATION',
+    field: 'type',
+  },
+  BANK_COUNTER_ACCOUNT_FOREIGN: {
+    code: 'BUSINESS_RULE_VIOLATION',
+    field: 'account',
+  },
+  // Spike 05 core WP1.4: the party account of a draft payment.
+  BANK_PARTY_ACCOUNT_INVALID: {
+    code: 'VALIDATION_ERROR',
+    field: 'partyAccount',
+  },
+  BANK_PARTY_ACCOUNT_NOT_FOUND: {
+    code: 'VALIDATION_ERROR',
+    field: 'partyAccount',
+  },
+  PARTY_ROLE_MISMATCH: { code: 'BUSINESS_RULE_VIOLATION', field: 'party' },
+  PARTY_NOT_FOUND: { code: 'VALIDATION_ERROR', field: 'party' },
 };
 
 export function bankToolError(error: BankError, fieldOverride?: string) {

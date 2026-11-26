@@ -20,6 +20,13 @@
  *   request_approval and submit_document, like any draft; then
  *   reconcile_bank_line ties the line to it.
  *
+ * Foreign-currency accounts (Spike 05 / WP2.3, core WP1.1): a USD or EUR
+ * statement is imported in the account's currency. Its lines carry
+ * `currency` and `foreignAmount` (amount 0: the VND value is fixed when the
+ * line is booked), matching compares the foreign amount, a draft from a
+ * foreign line is a journal entry at the rate the caller gives, and the
+ * reconciliation is in the account's currency with the VND ledger beside it.
+ *
  * Every write takes agentId and reason; reconcile_bank_line stores them on the
  * line (reconciledBy, reconcileReason) as the core requires.
  */
@@ -39,6 +46,7 @@ import {
   MATCH_WINDOW_DAYS,
 } from 'models/bank/bankStatement';
 import { BankCsvMapping, parseBankCsv, parseCsv } from 'models/bank/csv';
+import { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { resolveAccountRef } from '../imports/accounts';
 import {
@@ -107,14 +115,24 @@ async function bankCall<T>(run: () => Promise<T>, target?: 'payment' | 'journalE
 /* Serialization                                                       */
 /* ------------------------------------------------------------------ */
 
-function serializeLine(line: BankLine) {
+/**
+ * A line as the tools return it. `currency` is the account's (the company's
+ * on a company-currency line); `foreignAmount` is set on a foreign line only,
+ * whose `amount` is 0.
+ */
+function serializeLine(fyo: Fyo, line: BankLine) {
+  const signed = line.currency
+    ? line.foreignAmount ?? fyo.pesa(0)
+    : line.amount;
   return {
     name: line.name,
     statement: line.statement,
     account: line.account,
     date: line.date,
+    currency: line.currency ?? companyCurrency(fyo),
     amount: moneyToString(line.amount),
-    direction: line.amount.isNegative() ? 'out' : 'in',
+    foreignAmount: line.currency ? moneyToString(signed) : null,
+    direction: signed.isNegative() ? 'out' : 'in',
     description: line.description,
     reference: line.reference || null,
     status: line.status,
@@ -168,14 +186,27 @@ const importInput = s.object({
       '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx or .xls (the DigiBiz export, Excel 97–2003: read as is, the same lines as when saved as .xlsx). The header, balances and currency are found in the file; give no mapping.'
     )
   ),
+  currency: s.optional(
+    s.string({
+      max: 3,
+      description:
+        "The statement's currency (ISO code, e.g. \"USD\"), if known; refused unless it is the account's (bankCode BANK_CURRENCY_MISMATCH). A vcb statement states its own currency. Amounts and balances are always read in the account's currency.",
+    })
+  ),
   dryRun: s.optional(s.boolean('Read and check the statement, import nothing; returns the lines read (default false).')),
   source: s.optional(s.string({ max: 200, description: 'Where the file came from, e.g. the file name. Stored on the statement.' })),
-  openingBalance: s.optional(s.money({ signed: true, description: 'Statement opening balance, decimal string, may be negative.' })),
+  openingBalance: s.optional(
+    s.money({
+      signed: true,
+      description:
+        "Statement opening balance in the account's currency, decimal string, may be negative.",
+    })
+  ),
   closingBalance: s.optional(
     s.money({
       signed: true,
       description:
-        'Statement closing balance, decimal string, may be negative. Stored on the statement for the reconciliation check.',
+        "Statement closing balance in the account's currency, decimal string, may be negative. Stored on the statement for the reconciliation check.",
     })
   ),
 });
@@ -223,7 +254,7 @@ export const importBankStatement: WriteTool = {
   name: 'import_bank_statement',
   kind: 'write',
   description:
-    'Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.',
+    "Import a bank statement from CSV text into a Bank or Cash account, with a column mapping (date; a signed amount column or moneyIn/moneyOut; optional description and reference). Every row is checked first; if any row is invalid nothing is imported and the error lists the bad rows. Each line is identified by its account, date, amount, description, reference and how many identical lines precede it in the file, so importing the same lines again creates nothing: they are returned as duplicates (a new statement is created only for new lines). The same lines with other balances are refused (CONFLICT, bankCode BANK_STATEMENT_CONFLICT). A statement for a foreign-currency account (e.g. a USD 1122-xx) is read in that currency: its lines keep `currency` and `foreignAmount` (their `amount` is 0; the VND value is fixed when each line is booked, at the rate on the bank advice) and its balances are in that currency. Posts nothing to the ledger. Then: list_unreconciled_bank_lines, suggest_matches, reconcile_bank_line.",
   input: importInput,
   async run(ctx, args: ImportArgs) {
     const { fyo } = ctx;
@@ -247,10 +278,16 @@ export const importBankStatement: WriteTool = {
       );
       if ('error' in normalized) throw fieldError('content', normalized.error);
       layout = normalized;
-      if (normalized.currency && normalized.currency !== accountCurrency) {
+      if (
+        args.currency &&
+        normalized.currency &&
+        args.currency.toUpperCase() !== normalized.currency
+      ) {
         throw fieldError(
-          'account',
-          `the statement is in ${normalized.currency}; account ${account} is in ${accountCurrency}`
+          'currency',
+          `the statement says it is in ${normalized.currency}, not ${args.currency}`,
+          'VALIDATION_ERROR',
+          { bankCode: 'BANK_CURRENCY_MISMATCH' }
         );
       }
       content = normalized.content;
@@ -259,6 +296,17 @@ export const importBankStatement: WriteTool = {
       closingBalance ??= normalized.closingBalance ?? undefined;
     } else {
       mapping = mappingOf(args);
+    }
+    // Checked here too, so dryRun refuses what the import would.
+    const statementCurrency =
+      args.currency?.toUpperCase() ?? layout?.currency ?? undefined;
+    if (statementCurrency && statementCurrency !== accountCurrency) {
+      throw fieldError(
+        args.currency ? 'currency' : 'account',
+        `the statement is in ${statementCurrency}; account ${account} is in ${accountCurrency}`,
+        'VALIDATION_ERROR',
+        { bankCode: 'BANK_CURRENCY_MISMATCH', currency: statementCurrency }
+      );
     }
     const layoutInfo = layout && {
       layout: args.layout,
@@ -287,29 +335,13 @@ export const importBankStatement: WriteTool = {
         reference: null,
       };
     }
-    // Core's bank statements are in the company currency (amounts rounded
-    // to its minor unit), so a USD or EUR statement cannot be stored
-    // faithfully yet.
-    if (accountCurrency !== companyCurrency(fyo)) {
-      throw fieldError(
-        'account',
-        `account ${account} is in ${accountCurrency}; bank lines are kept in ${companyCurrency(
-          fyo
-        )} only (models/bank/bankStatement.ts), so a ${accountCurrency} statement is not imported and the account is not reconciled here yet. Read its lines with dryRun and book each one with create_draft_journal_entry (the ${accountCurrency} amount and the rate printed on the bank advice).`,
-        'BUSINESS_RULE_VIOLATION',
-        {
-          bankCode: 'BANK_FOREIGN_CURRENCY_STATEMENT',
-          currency: accountCurrency,
-        }
-      );
-    }
-
     const result = await bankCall(() =>
       importBankStatementCsv(fyo, {
         account,
         content,
         mapping,
         source: args.source,
+        currency: statementCurrency,
         openingBalance,
         closingBalance,
       })
@@ -319,6 +351,7 @@ export const importBankStatement: WriteTool = {
       result: {
         statement: result.statement,
         account,
+        currency: accountCurrency,
         linesInFile: result.lines,
         created: result.created.length,
         duplicates: result.duplicates.length,
@@ -346,7 +379,7 @@ export const listUnreconciledBankLinesTool: ReadTool = {
   name: 'list_unreconciled_bank_lines',
   kind: 'read',
   description:
-    'Bank statement lines not reconciled yet, oldest first: status Unreconciled (nothing tied to it) or Drafted (a draft Payment/JournalEntry was made from it with create_draft_from_bank_line; post that draft, then reconcile the line to it). Amounts are signed: + money in, - money out.',
+    "Bank statement lines not reconciled yet, oldest first: status Unreconciled (nothing tied to it) or Drafted (a draft Payment/JournalEntry was made from it with create_draft_from_bank_line; post that draft, then reconcile the line to it). Amounts are signed: + money in, - money out. Each line gives its `currency`; a line on a foreign-currency account gives its amount in `foreignAmount` (`amount` is 0). `netAmount` sums the company-currency lines; `netByCurrency` sums every currency's lines in that currency.",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const filters: { account?: string; statement?: string } = {};
@@ -355,11 +388,22 @@ export const listUnreconciledBankLinesTool: ReadTool = {
     const lines = await listUnreconciledBankLines(ctx.fyo, filters);
     const limit = input.limit ?? 500;
     const total = lines.reduce((sum, l) => sum.add(l.amount), ctx.fyo.pesa(0));
+    const byCurrency = new Map<string, Money>();
+    for (const l of lines) {
+      const cur = l.currency ?? companyCurrency(ctx.fyo);
+      const value = l.currency ? l.foreignAmount ?? ctx.fyo.pesa(0) : l.amount;
+      byCurrency.set(cur, (byCurrency.get(cur) ?? ctx.fyo.pesa(0)).add(value));
+    }
     return {
       count: lines.length,
       truncated: lines.length > limit,
       netAmount: moneyToString(total),
-      lines: lines.slice(0, limit).map(serializeLine),
+      netByCurrency: Object.fromEntries(
+        [...byCurrency.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([cur, sum]) => [cur, moneyToString(sum)])
+      ),
+      lines: lines.slice(0, limit).map((l) => serializeLine(ctx.fyo, l)),
     };
   },
 };
@@ -374,20 +418,21 @@ const suggestInput = s.object({
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
-  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount, dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line. Best first: reference matches, then nearest date. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
+  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line. Best first: reference matches, then nearest date. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
   input: suggestInput,
   async run(ctx, input: InferShape<typeof suggestInput.shape>) {
     const line = await bankCall(() => getBankLine(ctx.fyo, input.line));
     const windowDays = input.windowDays ?? MATCH_WINDOW_DAYS;
     const candidates = await bankCall(() => suggestMatches(ctx.fyo, line.name, windowDays));
     return {
-      line: serializeLine(line),
+      line: serializeLine(ctx.fyo, line),
       windowDays,
       candidates: candidates.map((c) => ({
         schemaName: c.schemaName,
         name: c.name,
         date: c.date,
         amount: moneyToString(c.amount),
+        foreignAmount: c.foreignAmount ? moneyToString(c.foreignAmount) : null,
         party: c.party,
         reference: c.reference,
         dayDistance: c.dayDistance,
@@ -406,7 +451,7 @@ export const getBankReconciliationTool: ReadTool = {
   name: 'get_bank_reconciliation',
   kind: 'read',
   description:
-    "The bank account's ledger balance at the statement's last date against the statement's closing balance, with the reconciling items: statement lines not reconciled yet (on the statement, not in the books) and posted bank movements no line clears (in the books, not on the statement) from the first imported line on. difference = ledgerBalance - (statementBalance - unreconciled lines + uncleared documents); 0 when the books and the bank agree. reconciled is true only when difference is 0. openingDifference explains a difference from before the account's first imported line (e.g. a cheque written before the first statement and not yet reconciled; candidates lists the likely documents); it is not added into difference. statementBalance, difference and reconciled are null when the statement was imported without balances.",
+    "The bank account's ledger balance at the statement's last date against the statement's closing balance, with the reconciling items: statement lines not reconciled yet (on the statement, not in the books) and posted bank movements no line clears (in the books, not on the statement) from the first imported line on. difference = ledgerBalance - (statementBalance - unreconciled lines + uncleared documents); 0 when the books and the bank agree. reconciled is true only when difference is 0. On a foreign-currency account (foreign: true) every amount is in the account's `currency` (ledgerBalance is the foreign balance, foreignDebit - foreignCredit) and baseLedgerBalance is the same rows in the company currency, as the trial balance has them; on a company-currency account the two are equal. openingDifference explains a difference from before the account's first imported line (e.g. a cheque written before the first statement and not yet reconciled; candidates lists the likely documents); it is not added into difference. statementBalance, difference and reconciled are null when the statement was imported without balances.",
   input: reconciliationInput,
   async run(ctx, input: InferShape<typeof reconciliationInput.shape>) {
     const { fyo } = ctx;
@@ -420,7 +465,10 @@ export const getBankReconciliationTool: ReadTool = {
       statement: input.statement,
       account: r.account,
       date: r.date,
+      currency: r.currency,
+      foreign: r.foreign,
       ledgerBalance: moneyToString(r.ledgerBalance),
+      baseLedgerBalance: moneyToString(r.baseLedgerBalance),
       statementBalance: r.statementBalance ? moneyToString(r.statementBalance) : null,
       difference: r.difference ? moneyToString(r.difference) : null,
       reconciled: r.difference ? r.difference.isZero() : null,
@@ -454,7 +502,7 @@ const reconcileInput = s.object({
 export const reconcileBankLineTool: WriteTool = {
   name: 'reconcile_bank_line',
   kind: 'write',
-  description: `Reconcile a bank line to one posted Payment or JournalEntry (see suggest_matches): same bank account, same signed amount, dated any time before the line or up to ${MATCH_WINDOW_DAYS} days after it, and not cleared by another line. Posts nothing and writes nothing to the document: the line is the record (clearedOn = the line date, the day the bank cleared it; who = agentId; why = reason). Reconciling the line to the same document again changes nothing (changed: false); to another document is refused (CONFLICT). To undo it, unreconcile_bank_line.`,
+  description: `Reconcile a bank line to one posted Payment or JournalEntry (see suggest_matches): same bank account, same signed amount (in the account's currency on a foreign-currency account), dated any time before the line or up to ${MATCH_WINDOW_DAYS} days after it, and not cleared by another line. Posts nothing and writes nothing to the document: the line is the record (clearedOn = the line date, the day the bank cleared it; who = agentId; why = reason). Reconciling the line to the same document again changes nothing (changed: false); to another document is refused (CONFLICT). To undo it, unreconcile_bank_line.`,
   input: reconcileInput,
   async run(ctx, input: InferShape<typeof reconcileInput.shape>) {
     const { fyo } = ctx;
@@ -476,7 +524,7 @@ export const reconcileBankLineTool: WriteTool = {
 
     return {
       result: {
-        line: serializeLine(line),
+        line: serializeLine(fyo, line),
         reconciledTo: { schemaName: result.schemaName, name: result.name },
         clearedOn: result.clearedOn,
         changed: result.changed,
@@ -506,7 +554,7 @@ export const unreconcileBankLineTool: WriteTool = {
     const line = await getBankLine(fyo, result.line);
     return {
       result: {
-        line: serializeLine(line),
+        line: serializeLine(fyo, line),
         unreconciledFrom: result.schemaName ? { schemaName: result.schemaName, name: result.name } : null,
         changed: result.changed,
         auditRecord: result.auditRecord,
@@ -526,9 +574,15 @@ const draftInput = s.object({
   line: s.string({ max: 200, description: 'An Unreconciled bank line name, e.g. "BSL-…".' }),
   type: s.enum(
     [PAYMENT, JOURNAL_ENTRY] as const,
-    'Payment: money from a customer / to a supplier, on account (not against an invoice; to pay an invoice use create_draft_payment instead). JournalEntry: any other movement (bank charges, interest, transfers), against `account`.'
+    'Payment: money from a customer / to a supplier, on account (not against an invoice; to pay an invoice use create_draft_payment instead); company-currency lines only. JournalEntry: any other movement (bank charges, interest, transfers), against `account`; the only type for a line on a foreign-currency account.'
   ),
-  party: s.optional(s.string({ max: 200, description: 'type Payment: the customer (money in) or supplier (money out). Required for Payment.' })),
+  party: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'type Payment: the customer (money in) or supplier (money out); required. type JournalEntry: the party on the `account` line, when `account` is receivable or payable (131, 331): it then counts in the party\'s outstanding.',
+    })
+  ),
   partyAccount: s.optional(
     s.string({ max: 200, description: "type Payment: the Receivable/Payable account. Default: the party's default." })
   ),
@@ -540,6 +594,12 @@ const draftInput = s.object({
     })
   ),
   entryType: s.optional(s.string({ max: 100, description: 'type JournalEntry: default "Bank Entry".' })),
+  exchangeRate: s.optional(
+    s.money({
+      description:
+        'type JournalEntry on a foreign-currency line only, and required there: company currency per unit of the line\'s currency, as printed on the bank advice (e.g. "25432"). Pacioli never picks a rate. The bank side posts the foreign amount at this rate (at the book rate when it takes from the balance, with the exchange difference); `account` gets foreign amount x rate, rounded.',
+    })
+  ),
 });
 
 type DraftArgs = InferShape<typeof draftInput.shape>;
@@ -551,11 +611,11 @@ async function checkDraftArgs(fyo: Fyo, args: DraftArgs) {
       issues.push({ field, message: `applies only to type ${type}` });
     }
   };
-  onlyFor('party', PAYMENT);
   onlyFor('partyAccount', PAYMENT);
   onlyFor('paymentMethod', PAYMENT);
   onlyFor('account', JOURNAL_ENTRY);
   onlyFor('entryType', JOURNAL_ENTRY);
+  onlyFor('exchangeRate', JOURNAL_ENTRY);
 
   if (args.type === PAYMENT) {
     if (!args.party) {
@@ -568,6 +628,11 @@ async function checkDraftArgs(fyo: Fyo, args: DraftArgs) {
     if (args.paymentMethod && !(await loadRaw(fyo, 'PaymentMethod', args.paymentMethod))) {
       issues.push({ field: 'paymentMethod', message: `PaymentMethod "${args.paymentMethod}" does not exist` });
     }
+  } else if (args.party && !(await loadRaw(fyo, 'Party', args.party))) {
+    issues.push({
+      field: 'party',
+      message: `Party "${args.party}" does not exist`,
+    });
   }
 
   const ledgerAccount = args.type === PAYMENT ? args.partyAccount : args.account;
@@ -593,7 +658,7 @@ export const createDraftFromBankLineTool: WriteTool = {
   name: 'create_draft_from_bank_line',
   kind: 'write',
   description:
-    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`) for the line\'s date and amount. Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT).',
+    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account) for the line\'s date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT).',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -602,7 +667,7 @@ export const createDraftFromBankLineTool: WriteTool = {
       const line = await getBankLine(fyo, args.line);
       return {
         result: {
-          line: serializeLine(line),
+          line: serializeLine(fyo, line),
           created: false,
           draft: await describeDraft(fyo, call.reference.schemaName, call.reference.name),
         },
@@ -638,7 +703,13 @@ export const createDraftFromBankLineTool: WriteTool = {
         args.line,
         args.type === PAYMENT
           ? { type: 'Payment', party: args.party!, account: args.partyAccount, paymentMethod: args.paymentMethod }
-          : { type: 'JournalEntry', account: args.account!, entryType: args.entryType }
+          : {
+              type: 'JournalEntry',
+              account: args.account!,
+              entryType: args.entryType,
+              party: args.party,
+              exchangeRate: args.exchangeRate,
+            }
       )
     );
     await call.attach(result.schemaName, result.name);
@@ -646,7 +717,7 @@ export const createDraftFromBankLineTool: WriteTool = {
 
     return {
       result: {
-        line: serializeLine(line),
+        line: serializeLine(fyo, line),
         created: result.created,
         draft: await describeDraft(fyo, result.schemaName, result.name),
       },

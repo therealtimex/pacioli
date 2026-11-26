@@ -21,7 +21,8 @@
  * An invoice is identified by party tax code, series and number. Importing
  * it again creates nothing; one already in the books with the same series,
  * number and party counts as existing too. If the source now says something
- * different, the invoice is listed under `conflicts` and nothing changes.
+ * different (date, net or VAT per rate, or the VAT's foreign basis), the
+ * invoice is listed under `conflicts` and nothing changes.
  */
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
@@ -422,7 +423,13 @@ async function differences(
   name: string,
   inv: VatInvoice,
   lines: { category: VatCategory; net: Units; vat: Units }[],
-  side: Side
+  side: Side,
+  /**
+   * The source's basis: null for a company-currency invoice (none), and
+   * undefined when the source cannot say (a foreign invoice on a list with
+   * no declared unit): its basis is then not compared.
+   */
+  basis: ForeignBasis | { reason: string; message: string } | null | undefined
 ): Promise<string[]> {
   const doc = await fyo.doc.getDoc(schemaName, name, {
     skipDocumentCache: true,
@@ -459,6 +466,53 @@ async function differences(
     problems.push(
       `the invoice has a ${tax || 'no-tax'} line the source does not`
     );
+
+  // The VAT per rate (as posted: the stated VAT), and its foreign basis.
+  const taxRows = new Map<number, Doc>();
+  for (const row of (doc.taxes as Doc[]) ?? []) {
+    taxRows.set(Number(row.rate), row);
+  }
+  const show = (u: Units) => formatUnits(u, 0);
+  for (const l of lines) {
+    const rate = Number(l.category);
+    if (!(rate > 0) || l.vat === ZERO) continue;
+    const row = taxRows.get(rate);
+    taxRows.delete(rate);
+    const got = row ? parseUnits(moneyToString(row.amount)) ?? ZERO : ZERO;
+    if (got !== l.vat) {
+      problems.push(
+        `VAT at ${rate}% is ${show(got)}, source says ${show(l.vat)}`
+      );
+    }
+    if (!row || basis === undefined) continue;
+    const had = row.foreignCurrency
+      ? `${String(row.foreignNet)} ${String(row.foreignCurrency)} at ${String(
+          row.foreignExchangeRate
+        )}`
+      : null;
+    const now =
+      basis && 'foreignNet' in basis
+        ? `${basis.foreignNet} ${basis.foreignCurrency} at ${basis.foreignExchangeRate}`
+        : null;
+    if (basis && 'reason' in basis && had) {
+      problems.push(
+        `VAT at ${rate}% has the basis ${had}; the source's cannot be read (${basis.message})`
+      );
+    } else if (had !== now && !(basis && 'reason' in basis)) {
+      problems.push(
+        `the basis of the VAT at ${rate}% is ${had ?? 'none'}, source says ${
+          now ?? 'none'
+        }`
+      );
+    }
+  }
+  for (const [rate, row] of taxRows) {
+    const amount = parseUnits(moneyToString(row.amount)) ?? ZERO;
+    if (amount !== ZERO)
+      problems.push(
+        `the invoice has VAT at ${rate}% (${show(amount)}) the source does not`
+      );
+  }
   return problems;
 }
 
@@ -688,7 +742,12 @@ async function importVatInvoices(
         found,
         inv,
         cat.lines,
-        side
+        side,
+        converted
+          ? foreignBasis(converted, cat.lines)
+          : cur === currency
+          ? null
+          : undefined
       );
       if (diff.length) {
         conflicts.push({
@@ -1067,7 +1126,7 @@ function addTotals(
 }
 
 const COMMON_DESCRIPTION =
-  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently is listed under conflicts. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
 
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',

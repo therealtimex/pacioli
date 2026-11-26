@@ -482,6 +482,14 @@ export async function postOrRefuse(doc: Doc, post: () => Promise<unknown>) {
   }
 }
 
+/** A payment's invoice outstanding as it stands, before a submit or cancel. */
+async function paymentInvoiceOutstanding(fyo: Fyo, doc: Doc): Promise<Money | null> {
+  if (doc.schemaName !== PAYMENT) return null;
+  const ref = ((doc.for as Doc[]) ?? [])[0];
+  const invoice = ref ? await loadRaw(fyo, ref.referenceType as string, ref.referenceName as string) : null;
+  return (invoice?.outstandingAmount as Money) ?? null;
+}
+
 async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingBefore: Money | null) {
   const approvalOut = await approvalUsed(fyo, approvalId);
   if (doc.schemaName === PAYMENT) {
@@ -526,12 +534,7 @@ export const submitDocument: WriteTool = {
       );
     }
 
-    let outstandingBefore: Money | null = null;
-    if (doc.schemaName === PAYMENT) {
-      const ref = ((doc.for as Doc[]) ?? [])[0];
-      const invoice = ref ? await loadRaw(fyo, ref.referenceType as string, ref.referenceName as string) : null;
-      outstandingBefore = (invoice?.outstandingAmount as Money) ?? null;
-    }
+    const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
 
     // The approval check is the posting gate (agent-tools/postingGate.ts):
     // the core asks it inside submit(), with the content it is about to
@@ -567,7 +570,7 @@ export const cancelDocument: WriteTool = {
   name: 'cancel_document',
   kind: 'write',
   description:
-    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment or JournalEntry: the core writes reversing ledger entries. Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval.',
+    'Cancel a posted SalesInvoice, PurchaseInvoice, Payment or JournalEntry: the core writes reversing ledger entries. A payment is cancelled whatever its invoice\'s outstanding now is (e.g. a first payment after a later one settled the invoice): the cancel reverses exactly what it posted and its amount comes back to the invoice\'s outstanding (invoice.outstandingBefore / outstandingAfter in the result). Like posting, this needs its own approval: request_approval { schemaName, name, action: "cancel" }, then an approver approves it. Without a current approved cancel approval it is refused (APPROVAL_REQUIRED, APPROVAL_PENDING, APPROVAL_REJECTED, APPROVAL_STALE, APPROVAL_INVALID) and nothing changes. An invoice with posted payments is refused (CONFLICT): cancel each payment first, on its own approval.',
   input: cancelInput,
   async run(ctx, input: InferShape<typeof cancelInput.shape>, call) {
     const { fyo } = ctx;
@@ -597,6 +600,7 @@ export const cancelDocument: WriteTool = {
 
     // The approval check is the posting gate, asked by the core inside
     // cancel() before the cancellation is written.
+    const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);
     await call.attach(input.schemaName, input.name);
     await postOrRefuse(doc, () => doc.cancel());
 
@@ -612,7 +616,7 @@ export const cancelDocument: WriteTool = {
     await markConsumed(fyo, approvalId, { agentId: input.agentId, key: call.key });
 
     return {
-      result: await submitResult(fyo, cancelled, approvalId, null),
+      result: await submitResult(fyo, cancelled, approvalId, outstandingBefore),
       reference: { schemaName: input.schemaName, name: input.name },
     };
   },
