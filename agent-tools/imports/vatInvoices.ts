@@ -12,8 +12,9 @@
  * - **E-invoice XML** (`layout: "einvoice-xml"`): one invoice per file in
  *   the tax authority's standard format (meInvoice and other providers),
  *   read from `TTChung` (form, series, number, date, currency), `NBan` and
- *   `NMua` (seller and buyer), the item names, and `LTSuat` (net and VAT per
- *   rate). A replacement or an adjustment is read from `TTHDLQuan`.
+ *   `NMua` (seller and buyer), the lines (`HHDVu`: name, rate, amount), and
+ *   `LTSuat` (net and VAT per rate). A replacement or an adjustment is read
+ *   from `TTHDLQuan`.
  *
  * Both give `VatInvoice`s; booking is in tools/vatInvoiceImports.ts.
  */
@@ -35,6 +36,15 @@ export interface VatLine {
   rateText: string;
   net: Units;
   vat: Units;
+}
+
+/** One line of an e-invoice (XML `HHDVu`), as printed. */
+export interface VatItem {
+  name: string;
+  /** The line's rate as printed (`TSuat`); the invoice's one rate if it has none. */
+  rateText: string;
+  /** The line's amount before VAT (`ThTien`). */
+  net: Units;
 }
 
 export interface VatInvoice {
@@ -63,7 +73,16 @@ export interface VatInvoice {
   kind: InvoiceKind;
   /** For a replacement or adjustment from XML: the invoice it relates to. */
   relatedTo?: string;
+  /** Net and VAT per rate, as printed (the list's rows, or XML `LTSuat`). */
   lines: VatLine[];
+  /**
+   * From XML: the invoice's lines, booked one line each, so the core bounds
+   * the stated VAT by one minor unit per printed line. Absent when the lines
+   * cannot be booked one by one (see `itemsNote`); then one line per rate.
+   */
+  items?: VatItem[];
+  /** Why an XML invoice is booked one line per rate instead of per item. */
+  itemsNote?: string;
   problems: string[];
 }
 
@@ -358,10 +377,11 @@ export function parseEInvoiceXml(xml: string, file: string): VatInvoice {
 
   const seller = block(content, 'NBan');
   const buyer = block(content, 'NMua');
-  const names = blocks(block(content, 'DSHHDVu'), 'HHDVu')
-    .filter((item) => !['4'].includes(text(item, 'TChat')))
-    .map((item) => text(item, 'THHDVu'))
-    .filter(Boolean);
+  // TChat 4 is a note line (ghi chú), not an amount.
+  const itemBlocks = blocks(block(content, 'DSHHDVu'), 'HHDVu').filter(
+    (item) => text(item, 'TChat') !== '4'
+  );
+  const names = itemBlocks.map((item) => text(item, 'THHDVu')).filter(Boolean);
 
   const lines: VatLine[] = [];
   const summary = blocks(block(content, 'THTTLTSuat'), 'LTSuat');
@@ -377,6 +397,7 @@ export function parseEInvoiceXml(xml: string, file: string): VatInvoice {
     }
     lines.push({ category: vatCategory(rateText), rateText, net, vat });
   }
+  const { items, note: itemsNote } = invoiceItems(itemBlocks, lines);
 
   const related = block(general, 'TTHDLQuan');
   let kind: InvoiceKind = 'original';
@@ -407,6 +428,73 @@ export function parseEInvoiceXml(xml: string, file: string): VatInvoice {
     kind,
     relatedTo,
     lines,
+    ...(items ? { items } : {}),
+    ...(itemsNote ? { itemsNote } : {}),
     problems,
   };
+}
+
+/** The key a rate is compared by: `10%`, `10` and `0.1` are the same rate. */
+export function rateKey(rateText: string): string {
+  const c = vatCategory(rateText);
+  return c === null || c === 'invalid' ? `?${fold(rateText)}` : c;
+}
+
+/**
+ * The invoice's lines, to be booked one line each. They must add up, rate by
+ * rate, to the summary (`LTSuat`) exactly; a discount line (TChat 3) cannot
+ * be a line of its own (a line's amount is never negative). Otherwise there
+ * are no items and the note says why: the invoice is booked one line per
+ * rate, as the summary gives it.
+ */
+function invoiceItems(
+  itemBlocks: string[],
+  lines: VatLine[]
+): { items?: VatItem[]; note?: string } {
+  if (!itemBlocks.length || !lines.length) {
+    return { note: 'no item lines (DSHHDVu/HHDVu)' };
+  }
+  if (itemBlocks.some((item) => text(item, 'TChat') === '3')) {
+    return { note: 'a commercial discount line (TChat 3)' };
+  }
+  const onlyRate = lines.length === 1 ? lines[0].rateText : null;
+  const items: VatItem[] = [];
+  for (const item of itemBlocks) {
+    const rateText = text(item, 'TSuat') || onlyRate;
+    if (rateText === null) {
+      return {
+        note: 'an item line with no rate (TSuat) on an invoice with several rates',
+      };
+    }
+    const net = parseUnits(text(item, 'ThTien') || '0');
+    if (net === null || net < ZERO) {
+      return {
+        note: 'an item line whose amount (ThTien) is not a number, or negative',
+      };
+    }
+    items.push({
+      name: text(item, 'THHDVu').replace(/\s+/g, ' '),
+      rateText,
+      net,
+    });
+  }
+  const sums = new Map<string, Units>();
+  for (const i of items) {
+    const k = rateKey(i.rateText);
+    sums.set(k, (sums.get(k) ?? ZERO) + i.net);
+  }
+  const summary = new Map<string, Units>();
+  for (const l of lines) {
+    const k = rateKey(l.rateText);
+    summary.set(k, (summary.get(k) ?? ZERO) + l.net);
+  }
+  const agree =
+    sums.size === summary.size &&
+    [...summary].every(([k, net]) => sums.get(k) === net);
+  if (!agree) {
+    return {
+      note: "the item lines' amounts do not add up to the VAT summary by rate (LTSuat)",
+    };
+  }
+  return { items };
 }
