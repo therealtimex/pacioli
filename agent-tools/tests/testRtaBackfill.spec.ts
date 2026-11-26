@@ -1,8 +1,8 @@
 /**
  * `yarn rta:check --db` invariant 23 (Spike 05 / WP2.6) on a synthetic
  * backfilled company: a company file on disk with January–March 2026
- * booked through the agent tools (VND bank movements with their DigiBiz
- * statements imported, USD receipts as journal entries, and the Q1 sales
+ * booked through the agent tools (VND bank movements and USD receipts as
+ * journal entries, their DigiBiz statements imported, and the Q1 sales
  * and purchase lists), its statements and Q1 return in a private directory
  * shaped like ~/.pacioli/rta. All data is made up (shared rule 9).
  */
@@ -115,6 +115,8 @@ function check(dir: string, ...extra: string[]) {
     path.join(ROOT, 'scripts', 'runner.sh'),
     [
       path.join(ROOT, 'scripts', 'rta', 'check.ts'),
+      // First: check.ts takes a flag's first occurrence.
+      ...extra,
       '--dir',
       dir,
       '--db',
@@ -127,7 +129,6 @@ function check(dir: string, ...extra: string[]) {
       '5113',
       '--purchase-account',
       '6422',
-      ...extra,
     ],
     {
       cwd: ROOT,
@@ -249,6 +250,17 @@ test('setup: a synthetic company booked January–March 2026, on disk', async (t
       `source/2026/vcb/lich-su-giao-dich-tai-khoan-USD-${month}.2026.csv`,
       u.csv
     );
+    const usdImported = await run('import_bank_statement', {
+      account: '1122-01',
+      layout: 'vcb',
+      content: u.csv,
+      source: `USD-${month}`,
+    });
+    t.deepEqual(
+      [usdImported.currency, usdImported.created],
+      ['USD', USD[month].length],
+      `USD ${month}: statement imported in USD`
+    );
     for (const [day, amount, rate] of USD[month]) {
       await je(`2026-${month}-${day}`, [
         {
@@ -299,7 +311,7 @@ test('rta:check --db invariant 23: the backfilled company passes', (t) => {
   const { status, out } = check(DIR, '--bank', 'VND=1121-01');
   t.equal(status, 0, 'exit 0');
   t.ok(
-    /^\[23\] .* PASS  month-end balances 6\/6 equal to the statements \(USD, VND\), VAT Q1 equal, trial balance balanced, re-import: 0 sources created something, 0 conflicts, 0 refused, 3 foreign statements not yet$/m.test(
+    /^\[23\] .* PASS  month-end balances 6\/6 equal to the statements \(USD, VND\), VAT Q1 equal, trial balance balanced, re-import: 0 sources created something, 0 conflicts, 0 sources failed, 0 refused$/m.test(
       out
     ),
     out.split('\n').find((l) => l.startsWith('[23]')) ?? out.slice(-2000)
@@ -351,6 +363,76 @@ test('rta:check --db invariant 23: a difference fails, and says where', (t) => {
       out
     ),
     'the re-imported statement with other balances: a conflict'
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});
+
+test('rta:check --db invariant 23: a USD statement that differs, in USD', (t) => {
+  // March's USD statement closes 0.01 USD higher.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-backfill-usd-'));
+  fs.cpSync(DIR, dir, { recursive: true });
+  const mar = path.join(
+    dir,
+    'source/2026/vcb/lich-su-giao-dich-tai-khoan-USD-03.2026.csv'
+  );
+  const text = fs.readFileSync(mar, 'utf8');
+  t.ok(text.includes('Closing balance:,,"3,781.50 USD"'), 'the fixture');
+  fs.writeFileSync(
+    mar,
+    text.replace(
+      'Closing balance:,,"3,781.50 USD"',
+      'Closing balance:,,"3,781.51 USD"'
+    )
+  );
+  const { status, out } = check(dir, '--bank', 'VND=1121-01');
+  t.equal(status, 1, 'exit 1');
+  t.ok(
+    /^\[23\] .* FAIL  month-end balances 5\/6 equal/m.test(out),
+    'one month-end differs'
+  );
+  t.ok(
+    /USD 2026-03-31 \(1122-01\): Pacioli 3781\.50?, statement 3781\.51, difference -0\.01/.test(
+      out
+    ),
+    'the foreign balance against the statement, in USD'
+  );
+  t.ok(
+    /re-import conflict: lich-su-giao-dich-tai-khoan-USD-03\.2026\.csv: CONFLICT: /.test(
+      out
+    ),
+    'the USD statement re-imported with other balances: a conflict'
+  );
+  fs.rmSync(dir, { recursive: true, force: true });
+  t.end();
+});
+
+test('rta:check --db invariant 23: a source the tool refuses whole is a failure, not a conflict', (t) => {
+  // A new sales row, and a group --sales-account: the import refuses the
+  // whole list (VALIDATION_ERROR), which is no conflict.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-backfill-grp-'));
+  fs.cpSync(DIR, dir, { recursive: true });
+  fs.appendFileSync(
+    path.join(dir, 'source/2026/sales-lists/bang-ke-ban-ra-q1-2026.csv'),
+    '2,1C26TQQ,12,2026-03-12,9900000301,Công ty Khách hàng Mẫu Q,Dịch vụ mẫu,100000,0.1,10000,VND\n'
+  );
+  const { status, out } = check(
+    dir,
+    '--bank',
+    'VND=1121-01',
+    '--sales-account',
+    '1121'
+  );
+  t.equal(status, 1, 'exit 1');
+  t.ok(
+    /0 conflicts, 1 sources failed/.test(out),
+    out.split('\n').find((l) => l.startsWith('[23]')) ?? out.slice(-2000)
+  );
+  t.ok(
+    /re-import failed: bang-ke-ban-ra-q1-2026\.csv: VALIDATION_ERROR: /.test(
+      out
+    ),
+    'which source, and why'
   );
   fs.rmSync(dir, { recursive: true, force: true });
   t.end();

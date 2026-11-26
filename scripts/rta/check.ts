@@ -69,11 +69,10 @@
  *      return's carried forward + input − output);
  *    - the trial balance balances, and get_trial_balance_tt133 agrees;
  *    - re-importing every source creates nothing and finds no conflict:
- *      the VND statements, the sales e-invoice XML, the sales lists
- *      (`sales-lists/`) and purchase lists (`purchases/`) of the quarters
- *      checked. Refused rows are listed, not failures. USD and EUR
- *      statements are not re-imported until import_bank_statement takes
- *      them (WP2 item 3).
+ *      the VND, USD and EUR statements (each in its account's currency),
+ *      the sales e-invoice XML, the sales lists (`sales-lists/`) and
+ *      purchase lists (`purchases/`) of the quarters checked. Refused rows
+ *      are listed, not failures.
  *
  * Exit code 1 if an invariant fails. A skipped invariant is printed with
  * what is missing.
@@ -1295,10 +1294,12 @@ async function invariant23() {
   const created: string[] = [];
   const conflicts: string[] = [];
   const refused: string[] = [];
-  const notYet: string[] = [];
+  const failed: string[] = [];
   const upTo = { toDate: end };
-  // A tool's refusal (e.g. CONFLICT: the same lines with other balances)
-  // is a finding of the re-import, not an error of the check.
+  // A tool's refusal is a finding of the re-import, not an error of the
+  // check: CONFLICT (e.g. the same lines with other balances) is a
+  // conflict; anything else refused the whole source (e.g. a group
+  // --sales-account).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const refusedAs = async (label: string, f: () => Promise<any>) => {
     try {
@@ -1306,7 +1307,9 @@ async function invariant23() {
     } catch (error) {
       const e = error as { code?: string; message?: string };
       if (!e.code) throw error;
-      conflicts.push(`${label}: ${e.code}: ${e.message}`);
+      (e.code === 'CONFLICT' ? conflicts : failed).push(
+        `${label}: ${e.code}: ${e.message}`
+      );
       return undefined;
     }
   };
@@ -1314,11 +1317,6 @@ async function invariant23() {
     for (const s of statements.filter(
       (x) => x.currency === currency && x.toDate <= end
     )) {
-      if (currency !== company) {
-        // Foreign statements are imported once WP2 item 3 lands.
-        notYet.push(s.file);
-        continue;
-      }
       const out = await refusedAs(s.file, () =>
         tool(fyo, 'import_bank_statement', {
           account: account.name,
@@ -1388,14 +1386,12 @@ async function invariant23() {
     });
   problems.push(
     ...created.map((c) => `re-import created ${c}`),
-    ...conflicts.map((c) => `re-import conflict: ${c}`)
+    ...conflicts.map((c) => `re-import conflict: ${c}`),
+    ...failed.map((c) => `re-import failed: ${c}`)
   );
   details.push(
     ...problems,
-    ...refused.map((r) => `re-import refused (listed, not a failure): ${r}`),
-    ...notYet.map(
-      (f) => `not re-imported (foreign statements: WP2 item 3): ${f}`
-    )
+    ...refused.map((r) => `re-import refused (listed, not a failure): ${r}`)
   );
 
   report(
@@ -1409,8 +1405,8 @@ async function invariant23() {
     }, trial balance ${tb.balanced ? 'balanced' : 'NOT balanced'}, re-import: ${
       created.length
     } sources created something, ${conflicts.length} conflicts, ${
-      refused.length
-    } refused, ${notYet.length} foreign statements not yet`,
+      failed.length
+    } sources failed, ${refused.length} refused`,
     details
   );
 }
