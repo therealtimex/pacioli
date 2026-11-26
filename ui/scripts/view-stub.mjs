@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 /**
  * A stand-in for the WP4 read-only view routes (/api/view/…) until they
- * merge: serves the SYNTHETIC fixtures in ui/tests/fixtures/view/ with the
- * same auth rules (approver Bearer only; the agent token 403; anything else
- * 401), and proxies every other path (/, /assets, /api/approvals,
- * /api/health) to a real Pacioli server. Development only; not shipped.
+ * merge to master: serves the SYNTHETIC fixtures in ui/tests/fixtures/view/
+ * (response bodies captured from the real routes, agent-tools/VIEW.md) with
+ * the same auth rules (approver Bearer only; the agent token 403; anything
+ * else 401) and the same query checks (unknown or missing params 400), and
+ * proxies every other path (/, /assets, /api/approvals, /api/health) to a
+ * real Pacioli server. Development only; never part of the build. A fixture
+ * is served as captured, whatever the period asked for.
  *
  *   node ui/scripts/view-stub.mjs --port 7466 --upstream http://127.0.0.1:7460 \
  *        --token-file <data dir>/approver.token [--agent-token <t>]
- *
- * Shapes: team/ui-dev/wp5-view-contract.md. Delete this file when the real
- * routes are on master.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -51,86 +51,131 @@ function send(res, status, body) {
 const fail = (res, status, code, error) =>
   send(res, status, { success: false, error, code, details: null });
 
-/** The fixture for a ledger: matched by account name or leading code; empty otherwise. */
-function ledger(q) {
-  const account = q.get('account') ?? '';
-  const code = account.split(' - ')[0];
-  const f = fixture(`ledger-${code}`);
-  const from = q.get('from');
-  const to = q.get('to');
-  if (f) return { ...f, fromDate: from ?? f.fromDate, toDate: to ?? f.toDate };
-  return {
-    account,
-    currency: 'VND',
-    accountCurrency: null,
-    fromDate: from,
-    toDate: to,
-    opening: { balance: '0.00' },
-    lines: [],
-    totals: { debit: '0.00', credit: '0.00' },
-    closing: { balance: '0.00' },
-  };
-}
+const PERIOD = ['from', 'to'];
+/** Allowed and required query params per route, as VIEW.md has them. */
+const QUERY = {
+  company: [[], []],
+  'trial-balance': [[...PERIOD, 'format'], PERIOD],
+  ledger: [
+    ['account', ...PERIOD],
+    ['account', ...PERIOD],
+  ],
+  document: [[], []],
+  'vat-invoices': [
+    ['kind', ...PERIOD],
+    ['kind', ...PERIOD],
+  ],
+  bank: [[], []],
+  'bank/lines': [['account', 'status', ...PERIOD, 'limit'], []],
+  'agent-actions': [['limit', 'before'], []],
+};
+const DOCUMENTS = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+];
+const code = (account) => (account ?? '').split(/\s/)[0];
 
+/** [status, body] for a view route, from the fixtures. */
 function view(sub, q) {
   const parts = sub.split('/').filter(Boolean).map(decodeURIComponent);
-  const period = (x) => ({
-    ...x,
-    fromDate: q.get('from') ?? x.fromDate,
-    toDate: q.get('to') ?? x.toDate,
-  });
-  switch (parts[0]) {
-    case 'company':
-      return fixture('company');
+  const route =
+    parts[0] === 'bank' && parts[1] === 'lines' ? 'bank/lines' : parts[0];
+  const rule = QUERY[route];
+  if (!rule) return [404, { code: 'NOT_FOUND', error: `No view ${sub}` }];
+  const issues = [];
+  for (const k of q.keys()) {
+    if (!rule[0].includes(k))
+      issues.push({
+        field: k,
+        message: `unknown field; allowed fields are ${rule[0].join(', ')}`,
+      });
+  }
+  for (const k of rule[1])
+    if (!q.get(k)) issues.push({ field: k, message: 'is required' });
+  if (issues.length) {
+    return [
+      400,
+      {
+        code: 'VALIDATION_ERROR',
+        error: issues.map((i) => `${i.field}: ${i.message}`).join('; '),
+        details: { field: issues[0].field, issues },
+      },
+    ];
+  }
+  const found = (name) => {
+    const f = fixture(name);
+    return f
+      ? [200, f]
+      : [
+          404,
+          { code: 'NOT_FOUND', error: `${name} is not among the fixtures` },
+        ];
+  };
+  switch (route) {
     case 'trial-balance':
-      return period(
-        fixture(
-          q.get('format') === 'tt133'
-            ? 'trial-balance-tt133'
-            : 'trial-balance-plain'
-        )
+      return found(
+        q.get('format') === 'tt133'
+          ? 'trial-balance-tt133'
+          : 'trial-balance-plain'
       );
     case 'ledger':
-      return ledger(q);
+      return found(`ledger-${code(q.get('account'))}`);
     case 'document':
-      return (
-        fixture(`document-${parts[1]}-${parts[2]}`) ?? {
-          notFound: `${parts[1]} ${parts[2]}`,
-        }
-      );
-    case 'vat-invoices':
-      return period(
-        fixture(q.get('kind') === 'purchase' ? 'vat-purchase' : 'vat-sales')
-      );
-    case 'bank':
-      if (parts[1] === 'lines') {
-        const code = (q.get('account') ?? '').split(' - ')[0];
-        const f = fixture(`bank-lines-${code}`) ?? {
-          account: q.get('account'),
-          currency: 'VND',
-          lines: [],
-        };
-        const status = q.get('status') ?? 'all';
-        const lines = f.lines.filter(
-          (l) => status === 'all' || l.status.toLowerCase() === status
-        );
-        return { ...f, status, count: lines.length, truncated: false, lines };
+      if (!DOCUMENTS.includes(parts[1])) {
+        return [
+          400,
+          {
+            code: 'VALIDATION_ERROR',
+            error: `schemaName: must be one of ${DOCUMENTS.join(', ')}`,
+            details: { field: 'schemaName' },
+          },
+        ];
       }
-      return fixture('bank');
+      return found(`document-${parts[1]}-${parts[2]}`);
+    case 'vat-invoices':
+      return found(q.get('kind') === 'purchase' ? 'vat-purchase' : 'vat-sales');
+    case 'bank/lines': {
+      const [status, f] = found(
+        q.get('account')
+          ? `bank-lines-${code(q.get('account'))}`
+          : 'bank-lines-1121-01'
+      );
+      if (status !== 200) return [status, f];
+      const want = q.get('status') ?? 'all';
+      const lines = f.lines.filter(
+        (l) =>
+          want === 'all' ||
+          (want === 'reconciled'
+            ? l.status === 'Reconciled'
+            : l.status !== 'Reconciled')
+      );
+      return [
+        200,
+        {
+          ...f,
+          count: lines.length,
+          total: lines.length,
+          truncated: false,
+          lines,
+        },
+      ];
+    }
     case 'agent-actions': {
+      // The stub pages by position; the real route's cursor is opaque too.
       const all = fixture('agent-actions').actions;
-      const before = q.get('before');
+      const start = Number(q.get('before') ?? 0);
       const limit = Number(q.get('limit') ?? 50);
-      const rest = before ? all.filter((a) => a.created < before) : all;
-      const page = rest.slice(0, limit);
-      return {
-        count: page.length,
-        actions: page,
-        nextBefore: rest.length > limit ? page[page.length - 1].created : null,
-      };
+      const page = all.slice(start, start + limit);
+      const next = start + limit < all.length ? String(start + limit) : null;
+      return [
+        200,
+        { success: true, count: page.length, actions: page, nextBefore: next },
+      ];
     }
     default:
-      return undefined;
+      return found(route);
   }
 }
 
@@ -158,15 +203,13 @@ http
         );
       if (bearer !== token)
         return fail(res, 401, 'UNAUTHORIZED', 'Invalid approver token.');
-      const result = view(
+      const [status, body] = view(
         url.pathname.slice('/api/view/'.length),
         url.searchParams
       );
-      if (result === undefined)
-        return fail(res, 404, 'NOT_FOUND', `No view ${url.pathname}`);
-      if (result?.notFound)
-        return fail(res, 404, 'NOT_FOUND', `${result.notFound} does not exist`);
-      return send(res, 200, { success: true, result });
+      if (status !== 200)
+        return send(res, status, { success: false, details: null, ...body });
+      return send(res, 200, body);
     }
     const up = http.request(
       {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Bank accounts, and for one account its statement lines (matched / unmatched), each match linking to its document. */
+/** Bank accounts, and for one account its statement lines (matched / unmatched), each match linking to its document (a draft says so). */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { lineMatch, type BankLinesView, type BankView } from '../lib/views';
@@ -23,6 +23,8 @@ const lines = useLoad(() =>
   api.view<BankLinesView>(token(), 'bank/lines', { account: account.value, status: status.value })
 );
 const selected = computed(() => bank.data.value?.accounts.find((a) => a.account === account.value) ?? null);
+// Line amounts are in the account's currency.
+const lineCurrency = computed(() => (selected.value?.foreign ? selected.value.currency : null));
 
 function pick(a: string) {
   void router.replace({ query: { account: a, status: status.value } });
@@ -102,10 +104,7 @@ watch([account, status], () => account.value && void lines.load());
               <td class="num">
                 {{
                   l.direction === 'in'
-                    ? amt(
-                        l.foreignAmount ?? l.amount,
-                        selected?.accountCurrency ?? null
-                      )
+                    ? amt(l.foreignAmount ?? l.amount, lineCurrency)
                     : ''
                 }}
               </td>
@@ -114,7 +113,7 @@ watch([account, status], () => account.value && void lines.load());
                   l.direction === 'out'
                     ? amt(
                         String(l.foreignAmount ?? l.amount).replace(/^-/, ''),
-                        selected?.accountCurrency ?? null
+                        lineCurrency
                       )
                     : ''
                 }}
@@ -128,6 +127,12 @@ watch([account, status], () => account.value && void lines.load());
                   >✓ {{ lineMatch(l)!.schemaName }}
                   {{ lineMatch(l)!.name }}</router-link
                 >
+                <span
+                  v-if="lineMatch(l) && l.status === 'Drafted'"
+                  class="block text-xs font-semibold text-yellow-800"
+                  data-test="line-drafted"
+                  >{{ t('bank.drafted') }}</span
+                >
                 <span v-else class="font-semibold text-yellow-800">{{
                   t('bank.unmatched')
                 }}</span>
@@ -137,7 +142,12 @@ watch([account, status], () => account.value && void lines.load());
         </table>
       </div>
       <p v-if="lines.data.value?.truncated" class="text-sm text-gray-700">
-        {{ t('bank.truncated') }}
+        {{
+          t('bank.truncated', {
+            shown: lines.data.value.lines.length,
+            total: lines.data.value.total,
+          })
+        }}
       </p>
     </section>
     <Alert v-else-if="bank.data.value" tone="info">{{ t('bank.pick') }}</Alert>

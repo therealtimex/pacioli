@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Trial balance for a period, plain or TT133; every leaf account opens its ledger. */
+/** Trial balance for a period, plain or TT133; every account (a TT133 group too) opens its ledger. */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { trialBalanceRows, type PlainTrialBalance, type Tt133TrialBalance } from '../lib/views';
@@ -18,12 +18,14 @@ const INDENT = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16'];
 const period = usePeriod();
 const format = computed(() => (route.query.format === 'tt133' ? 'tt133' : 'plain'));
 
-const tb = useLoad(() =>
-  api.view<PlainTrialBalance | Tt133TrialBalance>(token(), 'trial-balance', {
-    from: period.value.from,
-    to: period.value.to,
-    format: format.value,
-  })
+const tb = useLoad(async () =>
+  (
+    await api.view<{ trialBalance: PlainTrialBalance | Tt133TrialBalance }>(
+      token(),
+      'trial-balance',
+      { from: period.value.from, to: period.value.to, format: format.value }
+    )
+  ).trialBalance
 );
 const view = computed(() => (tb.data.value ? trialBalanceRows(tb.data.value) : null));
 
@@ -100,14 +102,12 @@ watch([period, format], () => void tb.load());
                 :class="INDENT[Math.min(r.level, INDENT.length - 1)]"
               >
                 <router-link
-                  v-if="!r.isGroup"
                   :to="ledgerLink(r.account)"
                   class="underline"
-                  data-test="tb-account"
+                  :data-test="r.isGroup ? 'tb-group' : 'tb-account'"
                 >
                   {{ r.label }}
                 </router-link>
-                <span v-else>{{ r.label }}</span>
               </span>
             </td>
             <td class="num">{{ amt(r.openingDebit, null, true) }}</td>

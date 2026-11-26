@@ -21,7 +21,10 @@ import BankAccounts from '../components/BankAccounts.vue';
 
 const router = useRouter();
 const company = useLoad(async () => {
-  const c = await api.view<CompanyView>(token(), 'company');
+  const { company: c } = await api.view<{ company: CompanyView }>(
+    token(),
+    'company'
+  );
   session.companyView = c;
   return c;
 });

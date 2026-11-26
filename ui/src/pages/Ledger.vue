@@ -1,10 +1,14 @@
 <script setup lang="ts">
-/** One account's ledger for a period: opening, lines with running balance, closing. */
+/**
+ * One account's ledger for a period (a group: all its leaf accounts): opening,
+ * posted lines with the running balance, closing. Balances as the API states
+ * them, checked only against themselves.
+ */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ledgerProblems, type LedgerView } from '../lib/views';
 import { t } from '../lib/session';
-import { amt, drcr, nonZero, num } from '../lib/format';
+import { amt, drcr, nonZero } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
@@ -15,15 +19,21 @@ const route = useRoute();
 const period = usePeriod();
 const account = computed(() => (typeof route.query.account === 'string' ? route.query.account : ''));
 
-const ledger = useLoad(() =>
-  api.view<LedgerView>(token(), 'ledger', {
-    account: account.value,
-    from: period.value.from,
-    to: period.value.to,
-  })
+const ledger = useLoad(async () =>
+  (
+    await api.view<{ ledger: LedgerView }>(token(), 'ledger', {
+      account: account.value,
+      from: period.value.from,
+      to: period.value.to,
+    })
+  ).ledger
 );
 const problems = computed(() => (ledger.data.value ? ledgerProblems(ledger.data.value) : []));
-const fx = computed(() => ledger.data.value?.accountCurrency ?? null);
+const fx = computed(() => ledger.data.value?.foreignCurrency ?? null);
+const group = computed(() => Boolean(ledger.data.value?.isGroup));
+// Columns before the debit column, and in all.
+const lead = computed(() => (group.value ? 5 : 4));
+const width = computed(() => lead.value + 3 + (fx.value ? 2 : 0));
 
 onMounted(() => account.value && void ledger.load());
 watch([account, period], () => account.value && void ledger.load());
@@ -43,6 +53,18 @@ watch([account, period], () => account.value && void ledger.load());
       >
     </h1>
     <PeriodPicker :from="period.from" :to="period.to" />
+    <p
+      v-if="ledger.data.value?.isGroup"
+      class="text-sm text-gray-700"
+      data-test="ledger-group"
+    >
+      {{
+        t('ledger.group', {
+          count: ledger.data.value.accounts.length,
+          accounts: ledger.data.value.accounts.join(', '),
+        })
+      }}
+    </p>
     <Alert v-if="!account" tone="info">{{ t('ledger.pick') }}</Alert>
     <Alert v-if="ledger.error.value" tone="error">{{
       ledger.error.value
@@ -60,6 +82,7 @@ watch([account, period], () => account.value && void ledger.load());
           <tr>
             <th>{{ t('ledger.col.date') }}</th>
             <th>{{ t('ledger.col.document') }}</th>
+            <th v-if="group">{{ t('doc.col.account') }}</th>
             <th>{{ t('ledger.col.party') }}</th>
             <th>{{ t('ledger.col.remark') }}</th>
             <th class="num">{{ t('batch.col.debit') }}</th>
@@ -69,7 +92,6 @@ watch([account, period], () => account.value && void ledger.load());
               <th class="num">
                 {{ t('ledger.col.foreign', { currency: fx }) }}
               </th>
-              <th class="num">{{ t('doc.col.rate') }}</th>
               <th class="num">
                 {{ t('ledger.col.foreignBalance', { currency: fx }) }}
               </th>
@@ -78,18 +100,18 @@ watch([account, period], () => account.value && void ledger.load());
         </thead>
         <tbody>
           <tr class="bg-gray-50 font-semibold" data-test="ledger-opening">
-            <td class="whitespace-nowrap">{{ ledger.data.value.fromDate }}</td>
-            <td colspan="5">{{ t('ledger.opening') }}</td>
-            <td class="num">{{ drcr(ledger.data.value.opening.balance) }}</td>
+            <td class="whitespace-nowrap">{{ ledger.data.value.from }}</td>
+            <td :colspan="lead + 1">{{ t('ledger.opening') }}</td>
+            <td class="num">{{ drcr(ledger.data.value.openingBalance) }}</td>
             <template v-if="fx">
-              <td colspan="2"></td>
+              <td></td>
               <td class="num">
-                {{ drcr(ledger.data.value.opening.foreignBalance, fx) }}
+                {{ drcr(ledger.data.value.foreignOpeningBalance, fx) }}
               </td>
             </template>
           </tr>
           <tr v-if="!ledger.data.value.lines.length">
-            <td :colspan="fx ? 10 : 7" class="text-gray-600">
+            <td :colspan="width" class="text-gray-600">
               {{ t('ledger.empty') }}
             </td>
           </tr>
@@ -109,6 +131,7 @@ watch([account, period], () => account.value && void ledger.load());
                 >{{ l.referenceType }} {{ l.referenceName }}</router-link
               >
             </td>
+            <td v-if="group" class="whitespace-nowrap">{{ l.account }}</td>
             <td>{{ l.party ?? '' }}</td>
             <td class="max-w-xs break-words">{{ l.remark ?? '' }}</td>
             <td class="num">{{ amt(l.debit, null, true) }}</td>
@@ -121,27 +144,26 @@ watch([account, period], () => account.value && void ledger.load());
                   nonZero(l.foreignCredit) ? '−' + amt(l.foreignCredit, fx) : ''
                 }}
               </td>
-              <td class="num">{{ num(l.exchangeRate) }}</td>
               <td class="num">{{ drcr(l.foreignBalance, fx) }}</td>
             </template>
           </tr>
         </tbody>
         <tfoot>
           <tr class="font-semibold">
-            <td colspan="4">{{ t('ledger.totals') }}</td>
+            <td :colspan="lead">{{ t('ledger.totals') }}</td>
             <td class="num">{{ amt(ledger.data.value.totals.debit) }}</td>
             <td class="num">{{ amt(ledger.data.value.totals.credit) }}</td>
             <td></td>
-            <td v-if="fx" colspan="3"></td>
+            <td v-if="fx" colspan="2"></td>
           </tr>
           <tr class="font-bold bg-gray-50" data-test="ledger-closing">
-            <td class="whitespace-nowrap">{{ ledger.data.value.toDate }}</td>
-            <td colspan="5">{{ t('ledger.closing') }}</td>
-            <td class="num">{{ drcr(ledger.data.value.closing.balance) }}</td>
+            <td class="whitespace-nowrap">{{ ledger.data.value.to }}</td>
+            <td :colspan="lead + 1">{{ t('ledger.closing') }}</td>
+            <td class="num">{{ drcr(ledger.data.value.closingBalance) }}</td>
             <template v-if="fx">
-              <td colspan="2"></td>
+              <td></td>
               <td class="num">
-                {{ drcr(ledger.data.value.closing.foreignBalance, fx) }}
+                {{ drcr(ledger.data.value.foreignClosingBalance, fx) }}
               </td>
             </template>
           </tr>

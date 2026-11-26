@@ -1,12 +1,12 @@
 /**
  * The read-only views (Spike 06 WP5), without a server: the view model over
- * the synthetic fixtures in ui/tests/fixtures/view/. Those fixtures follow
- * team/ui-dev/wp5-view-contract.md. Company, trial balances, the purchase
- * VAT list and the agent actions were captured from the tools on a synthetic
- * VND company; the rest were written to match the same postings.
+ * the synthetic fixtures in ui/tests/fixtures/view/. Each fixture is a
+ * response body captured from the real /api/view/… routes
+ * (agent-tools/VIEW.md) on a synthetic VND company: made-up names, tax ids
+ * 99…, made-up amounts.
  *
- * When the WP4 routes are on master, testApprovalUi.spec.ts calls them for
- * real; these stay as the view model's unit tests.
+ * testApprovalUi.spec.ts calls the routes for real; these stay as the view
+ * model's unit tests.
  */
 import fs from 'fs';
 import path from 'path';
@@ -14,6 +14,7 @@ import test from 'tape';
 import { createApi, unwrapView } from '../src/lib/api';
 import { documentView } from '../src/lib/view';
 import {
+  BankLinesView,
   BankView,
   DocumentViewPayload,
   LedgerView,
@@ -21,13 +22,13 @@ import {
   Tt133TrialBalance,
   bankState,
   defaultPeriod,
+  documentState,
   ledgerProblems,
   lineMatch,
   periodFrom,
   referenceLink,
   sided,
   trialBalanceRows,
-  BankLinesView,
 } from '../src/lib/views';
 import { toUnits, unitsToString } from '../src/lib/money';
 
@@ -35,9 +36,13 @@ const dir = path.join(__dirname, 'fixtures', 'view');
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const fx = <T = any>(name: string): T =>
   JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), 'utf8')) as T;
+const ledgerOf = (name: string) => fx<{ ledger: LedgerView }>(name).ledger;
+const docOf = (name: string) => fx<DocumentViewPayload>(name);
 
 test('views: trial balance, plain and TT133, in one table shape', (t) => {
-  const plain = trialBalanceRows(fx<PlainTrialBalance>('trial-balance-plain'));
+  const plain = trialBalanceRows(
+    fx<{ trialBalance: PlainTrialBalance }>('trial-balance-plain').trialBalance
+  );
   t.ok(plain.rows.length > 5, `${plain.rows.length} accounts`);
   t.ok(
     plain.rows.every((r) => !r.isGroup && r.level === 0),
@@ -46,31 +51,44 @@ test('views: trial balance, plain and TT133, in one table shape', (t) => {
   t.equal(plain.balanced, true);
   t.equal(plain.totals.debit, plain.totals.credit, 'period debit = credit');
 
-  const tt = trialBalanceRows(fx<Tt133TrialBalance>('trial-balance-tt133'));
+  const tt = trialBalanceRows(
+    fx<{ trialBalance: Tt133TrialBalance }>('trial-balance-tt133').trialBalance
+  );
   t.ok(
     tt.rows.some((r) => r.isGroup),
     'TT133: group rows'
   );
-  const leaf = tt.rows.find((r) => r.account.startsWith('1111 '))!;
-  const group = tt.rows.find((r) => r.account.startsWith('111 '))!;
+  const leaf = tt.rows.find((r) => r.account.startsWith('1121 '))!;
+  const group = tt.rows.find((r) => r.account.startsWith('112 '))!;
   t.equal(group.isGroup, true);
   t.ok(leaf.level > group.level, 'a sub-account is indented under its group');
   t.equal(tt.totals.debit, tt.totals.credit, 'TT133 totals balance');
   t.end();
 });
 
-test('views: each ledger fixture closes at its trial-balance closing (the brief’s WP4 check)', (t) => {
-  const tb = fx<PlainTrialBalance>('trial-balance-plain');
-  for (const name of ['ledger-1121-01', 'ledger-1122-01', 'ledger-131']) {
-    const l = fx<LedgerView>(name);
-    const row = tb.accounts.find((a) => a.account === l.account)!;
-    t.ok(row, `${l.account} is in the trial balance`);
-    const closing =
-      (toUnits(row.closingDebit) ?? 0n) - (toUnits(row.closingCredit) ?? 0n);
+test('views: each ledger closes at its trial-balance closing (a group: its leaves together)', (t) => {
+  const tb = fx<{ trialBalance: PlainTrialBalance }>(
+    'trial-balance-plain'
+  ).trialBalance;
+  const closingOf = (account: string) => {
+    const row = tb.accounts.find((a) => a.account === account);
+    return row
+      ? (toUnits(row.closingDebit) ?? 0n) - (toUnits(row.closingCredit) ?? 0n)
+      : 0n;
+  };
+  for (const name of [
+    'ledger-131',
+    'ledger-1121-01',
+    'ledger-1122-01',
+    'ledger-1111',
+    'ledger-642',
+  ]) {
+    const l = ledgerOf(name);
+    const closing = l.accounts.reduce((sum, a) => sum + closingOf(a), 0n);
     t.equal(
-      l.closing.balance,
+      l.closingBalance,
       unitsToString(closing),
-      `${name}: closing ${l.closing.balance}`
+      `${name}: closing ${l.closingBalance}`
     );
     t.deepEqual(
       ledgerProblems(l),
@@ -78,21 +96,26 @@ test('views: each ledger fixture closes at its trial-balance closing (the brief�
       `${name}: running balance, totals and closing add up`
     );
   }
+  const group = ledgerOf('ledger-642');
+  t.equal(group.isGroup, true, '642 is a group');
+  t.ok(
+    group.lines.every((x) => group.accounts.includes(x.account)),
+    'each line names its leaf account'
+  );
   t.end();
 });
 
 test('views: a ledger that does not add up is flagged, never smoothed over', (t) => {
-  const l = fx<LedgerView>('ledger-131');
+  const l = ledgerOf('ledger-131');
+  t.ok(l.lines.length > 2);
   const badLine = {
     ...l,
-    lines: l.lines.map((x, i) =>
-      i === 1 ? { ...x, balance: '-2991000.00' } : x
-    ),
+    lines: l.lines.map((x, i) => (i === 1 ? { ...x, balance: '1.00' } : x)),
   };
   t.deepEqual(
     ledgerProblems(badLine).map((p) => p.key),
-    ['ledger.problemRunning', 'ledger.problemClosing'],
-    'a wrong running balance, and so the closing'
+    ['ledger.problemRunning'],
+    'a wrong running balance (the next lines still follow from what it states)'
   );
   t.deepEqual(
     ledgerProblems({
@@ -102,62 +125,147 @@ test('views: a ledger that does not add up is flagged, never smoothed over', (t)
     ['ledger.problemTotals']
   );
   t.deepEqual(
-    ledgerProblems({ ...l, closing: { balance: '0.00' } }).map((p) => p.key),
+    ledgerProblems({ ...l, closingBalance: '0.00' }).map((p) => p.key),
     ['ledger.problemClosing']
   );
-  t.deepEqual(sided('-2992000.00'), { amount: '2992000.00', side: 'credit' });
+  const usd = ledgerOf('ledger-1122-01');
+  t.equal(usd.foreignCurrency, 'USD', 'foreign account');
+  t.equal(usd.lines[0].foreignDebit, '1200.00', 'with its foreign amount');
+  t.equal(usd.foreignClosingBalance, '1200.00');
+  t.deepEqual(
+    ledgerProblems({ ...usd, foreignClosingBalance: '1000.00' }).map(
+      (p) => p.key
+    ),
+    ['ledger.problemClosingForeign'],
+    'the foreign balance is checked too'
+  );
+  t.deepEqual(
+    ledgerProblems({
+      ...usd,
+      lines: usd.lines.map((x) => ({ ...x, foreignBalance: '1.00' })),
+    }).map((p) => p.key),
+    ['ledger.problemRunningForeign'],
+    'a wrong foreign running balance'
+  );
+  t.deepEqual(sided('-2479999.00'), { amount: '2479999.00', side: 'credit' });
   t.deepEqual(sided('30492000.00'), { amount: '30492000.00', side: 'debit' });
   t.deepEqual(sided('0.00'), { amount: '0', side: null });
-  const usd = fx<LedgerView>('ledger-1122-01');
-  t.equal(usd.accountCurrency, 'USD', 'foreign account');
-  t.equal(usd.lines[0].foreignDebit, '1200.00', 'with its foreign amount');
-  t.equal(usd.lines[0].exchangeRate, '25410', 'and rate');
   t.end();
 });
 
-test('views: bank accounts, ledger next to statement, the difference as stated', (t) => {
+test('views: bank accounts, the latest statement, the difference as stated', (t) => {
   const bank = fx<BankView>('bank');
+  t.equal(bank.count, bank.accounts.length);
   t.deepEqual(
     bank.accounts.map((a) => bankState(a)),
-    ['matches', 'differs', 'noStatement'],
-    'reconciles / differs by 50.00 / no statement'
+    ['matches', 'noStatement', 'noStatement'],
+    'reconciles (after its reconciling items) / no statement / no statement'
+  );
+  const [vnd] = bank.accounts;
+  t.equal(vnd.unreconciledLines, 1, 'one statement line not matched yet');
+  const st = vnd.latestStatement!;
+  t.equal(
+    bankState({
+      ...vnd,
+      latestStatement: { ...st, difference: '50.00', reconciled: false },
+    }),
+    'differs'
   );
   t.equal(
-    bankState({ ...bank.accounts[0], reconciled: false }),
+    bankState({ ...vnd, latestStatement: { ...st, reconciled: false } }),
     'differs',
     'reconciled:false is a difference too'
   );
+  t.equal(
+    bankState({
+      ...vnd,
+      latestStatement: {
+        ...st,
+        closingBalance: null,
+        difference: null,
+        reconciled: null,
+      },
+    }),
+    'noBalances',
+    'a statement imported without balances'
+  );
+  const usd = bank.accounts[1];
+  t.equal(usd.foreign, true);
+  t.equal(usd.ledgerBalance, '1200.00', 'in its own currency');
+  t.equal(usd.baseLedgerBalance, '30492000.00', 'and in the company currency');
+
   const lines = fx<BankLinesView>('bank-lines-1121-01');
+  t.equal(lines.total, 2);
   t.deepEqual(
     lineMatch(lines.lines[0]),
     { schemaName: 'JournalEntry', name: 'JV-1002' },
     'a matched line links to its document'
   );
   t.equal(lineMatch(lines.lines[1]), null, 'an unmatched line links nowhere');
-  t.deepEqual(lineMatch({ ...lines.lines[1], payment: 'PAY-1001' }), {
-    schemaName: 'Payment',
-    name: 'PAY-1001',
-  });
+  t.deepEqual(
+    lineMatch({
+      ...lines.lines[1],
+      status: 'Drafted',
+      match: { schemaName: 'Payment', name: 'PAY-1009' },
+    }),
+    { schemaName: 'Payment', name: 'PAY-1009' },
+    'a drafted match links too'
+  );
   t.end();
 });
 
 test('views: a document renders with the approval renderer; reversed rows are marked', (t) => {
-  const d = fx<DocumentViewPayload>('document-JournalEntry-JV-1004');
-  const v = documentView(d.content, 'VND');
+  const d = docOf('document-JournalEntry-JV-1004');
+  const v = documentView(d.document, 'VND');
   t.equal(v.balanced, true);
   t.equal(v.lines[0].currency, 'USD', 'foreign line: currency');
   t.equal(v.lines[0].rate, '25410', 'foreign line: rate');
   t.equal(d.batches[0].id, 'APB-0001', 'the batch it was approved in');
-  const c = fx<DocumentViewPayload>('document-JournalEntry-JV-1009');
-  t.equal(c.status, 'Cancelled');
+  t.equal(d.batches[0].postedFromBatch, true);
+  t.equal(documentState(d.document.status), 'posted');
+
+  const c = docOf('document-JournalEntry-JV-1007');
+  t.equal(documentState(c.document.status), 'cancelled');
   t.ok(
-    c.ledgerEntries.every((e) => e.reverted),
+    c.document.ledgerEntries!.every((e) => e.reverted),
     'a cancelled document: every row reverted'
   );
-  t.deepEqual(
-    c.approvals.map((a) => a.action),
-    ['submit', 'cancel']
+  t.deepEqual(c.approvals.map((a) => a.action).sort(), ['cancel', 'submit']);
+  t.equal(
+    c.approvals.find((a) => a.action === 'cancel')!.decision!.approverKind,
+    'delegate',
+    'the cancel was decided by a delegate'
   );
+
+  const draft = docOf('document-JournalEntry-JV-1005');
+  t.equal(documentState(draft.document.status), 'draft');
+  t.deepEqual(draft.document.ledgerEntries ?? [], [], 'a draft posts nothing');
+
+  const inv = docOf('document-SalesInvoice-SINV-1001');
+  t.equal(inv.document.status, 'Paid', 'an invoice states its payment status');
+  t.equal(documentState(inv.document.status), 'posted');
+  const iv = documentView(inv.document, 'VND');
+  t.ok(
+    iv.fields.some(
+      ([k, val]) => k === 'field.outstandingAmount' && val === '0.00'
+    ),
+    'outstanding shown as stated'
+  );
+  t.ok(iv.items.length > 0, 'its items');
+
+  const pay = docOf('document-Payment-PAY-1001');
+  const pv = documentView(pay.document, 'VND');
+  t.deepEqual(
+    pv.fields.filter(
+      ([k]) => k === 'field.cashAccount' || k === 'field.partyAccount'
+    ),
+    [
+      ['field.cashAccount', '1121-01 - Ngân hàng Mẫu (VND)'],
+      ['field.partyAccount', '131 - Phải thu của khách hàng'],
+    ],
+    'a payment names its cash and party accounts'
+  );
+  t.equal(pay.document.ledgerEntries!.length, 2, 'and what it posted');
   t.end();
 });
 
@@ -186,7 +294,7 @@ test('views: links from activity, periods, envelopes, and the client sends the a
     'agent actions page with nextBefore'
   );
 
-  const company = fx('company');
+  const company = fx('company').company;
   t.deepEqual(
     defaultPeriod(company, '2027-03-01'),
     { from: '2026-01-01', to: '2026-12-31' },
@@ -208,14 +316,9 @@ test('views: links from activity, periods, envelopes, and the client sends the a
   );
 
   t.deepEqual(
-    unwrapView({ success: true, result: { a: 1 } }),
-    { a: 1 },
-    'result envelope'
-  );
-  t.deepEqual(
-    unwrapView({ success: true, ledger: { a: 1 } }),
-    { a: 1 },
-    'named envelope'
+    unwrapView({ success: true, format: 'plain', trialBalance: { a: 1 } }),
+    { format: 'plain', trialBalance: { a: 1 } },
+    'the route payload, without success'
   );
 
   const seen: {
@@ -229,7 +332,7 @@ test('views: links from activity, periods, envelopes, and the client sends the a
   ) => {
     seen.push({ url, auth: init.headers.authorization, method: init.method });
     return new Response(
-      JSON.stringify({ success: true, result: { ok: true } }),
+      JSON.stringify({ success: true, ledger: { ok: true } }),
       { status: 200 }
     );
   }) as unknown as typeof fetch;
@@ -241,7 +344,7 @@ test('views: links from activity, periods, envelopes, and the client sends the a
       to: '',
       x: undefined,
     }),
-    { ok: true }
+    { ledger: { ok: true } }
   );
   t.equal(
     seen[0].url,

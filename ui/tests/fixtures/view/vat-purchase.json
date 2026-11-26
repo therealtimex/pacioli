@@ -1,16 +1,120 @@
 {
-  "kind": "purchase",
-  "fromDate": "2026-01-01",
-  "toDate": "2026-12-31",
-  "currency": "VND",
-  "vatAccounts": [
-    "1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ"
-  ],
-  "rows": [],
-  "byRate": [],
-  "total": {
-    "invoices": 0,
-    "net": "0",
-    "vat": "0"
+  "success": true,
+  "vatInvoices": {
+    "kind": "purchase",
+    "fromDate": "2026-01-01",
+    "toDate": "2026-12-31",
+    "currency": "VND",
+    "vatAccounts": ["1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ"],
+    "rows": [
+      {
+        "invoice": "PINV-1001",
+        "date": "2026-07-03",
+        "invoiceSeries": "1C26AAA",
+        "invoiceNumber": "1234",
+        "invoiceDate": "2026-07-03",
+        "party": "Công ty Mẫu Viễn thông",
+        "taxId": "9900000101",
+        "isReturn": false,
+        "rate": "10",
+        "net": "31417",
+        "vat": "3142"
+      },
+      {
+        "invoice": "PINV-1002",
+        "date": "2026-07-05",
+        "invoiceSeries": "1C26BBB",
+        "invoiceNumber": "77",
+        "invoiceDate": "2026-07-05",
+        "party": "Công ty Mẫu Phần mềm",
+        "taxId": "9900000102",
+        "isReturn": false,
+        "rate": "8",
+        "net": "1234500",
+        "vat": "98760"
+      },
+      {
+        "invoice": "PINV-1002",
+        "date": "2026-07-05",
+        "invoiceSeries": "1C26BBB",
+        "invoiceNumber": "77",
+        "invoiceDate": "2026-07-05",
+        "party": "Công ty Mẫu Phần mềm",
+        "taxId": "9900000102",
+        "isReturn": false,
+        "rate": "10",
+        "net": "45670",
+        "vat": "4567"
+      },
+      {
+        "invoice": "PINV-1003",
+        "date": "2026-07-11",
+        "invoiceSeries": "1C26EEE",
+        "invoiceNumber": "100",
+        "invoiceDate": "2026-07-11",
+        "party": "Công ty Mẫu Quốc tế",
+        "taxId": "9900000105",
+        "isReturn": false,
+        "rate": "10",
+        "net": "14242",
+        "vat": "1526",
+        "foreignBasis": {
+          "currency": "USD",
+          "foreignNet": "0.56",
+          "exchangeRate": "25432"
+        }
+      },
+      {
+        "invoice": "PINV-1004",
+        "date": "2026-07-16",
+        "invoiceSeries": "1C26GGG",
+        "invoiceNumber": "103",
+        "invoiceDate": "2026-07-16",
+        "party": "Công ty Mẫu Thay thế",
+        "taxId": "9900000107",
+        "isReturn": false,
+        "rate": "5",
+        "net": "173205",
+        "vat": "8660"
+      },
+      {
+        "invoice": "PINV-1005",
+        "date": "2026-08-01",
+        "invoiceSeries": "1C26AAA",
+        "invoiceNumber": "1235",
+        "invoiceDate": "2026-08-01",
+        "party": "Công ty Mẫu Viễn thông",
+        "taxId": "9900000101",
+        "isReturn": false,
+        "rate": "10",
+        "net": "22360",
+        "vat": "2236"
+      }
+    ],
+    "byRate": [
+      {
+        "rate": "10",
+        "invoices": 4,
+        "net": "113689",
+        "vat": "11471"
+      },
+      {
+        "rate": "8",
+        "invoices": 1,
+        "net": "1234500",
+        "vat": "98760"
+      },
+      {
+        "rate": "5",
+        "invoices": 1,
+        "net": "173205",
+        "vat": "8660"
+      }
+    ],
+    "total": {
+      "invoices": 5,
+      "net": "1521394",
+      "vat": "118891"
+    }
   }
 }

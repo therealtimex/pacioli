@@ -1,10 +1,11 @@
 {
-  "schemaName": "JournalEntry",
-  "name": "JV-1004",
-  "status": "Submitted",
-  "content": {
+  "success": true,
+  "document": {
     "schemaName": "JournalEntry",
     "name": "JV-1004",
+    "status": "Submitted",
+    "submitted": true,
+    "cancelled": false,
     "entryType": "Journal Entry",
     "date": "2026-10-20",
     "referenceNumber": null,
@@ -16,51 +17,56 @@
         "debit": "30492000.00",
         "credit": "0.00",
         "currency": "USD",
-        "foreignDebit": "1200",
-        "foreignCredit": "0",
-        "exchangeRate": "25410",
+        "foreignDebit": 1200,
+        "foreignCredit": 0,
+        "exchangeRate": 25410,
         "fxAdjustment": false,
         "isExchangeDifference": false
       },
       {
         "account": "131 - Phải thu của khách hàng",
         "debit": "0.00",
+        "credit": "30492000.00"
+      }
+    ],
+    "contentHash": "b9aacf533514756c68b52dce0e456bac9707d1333f6988af91a7733484f25ee2",
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "1122-01 - Ngân hàng Mẫu (USD)",
+        "date": "2026-10-20",
+        "debit": "30492000.00",
+        "credit": "0.00",
+        "party": null,
+        "reverted": false
+      },
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "date": "2026-10-20",
+        "debit": "0.00",
         "credit": "30492000.00",
-        "party": "Khách hàng Mẫu A"
+        "party": "Khách hàng Mẫu A",
+        "reverted": false
       }
     ]
   },
-  "ledgerEntries": [
-    {
-      "date": "2026-10-20",
-      "account": "1122-01 - Ngân hàng Mẫu (USD)",
-      "party": null,
-      "debit": "30492000.00",
-      "credit": "0.00",
-      "reverted": false
-    },
-    {
-      "date": "2026-10-20",
-      "account": "131 - Phải thu của khách hàng",
-      "party": "Khách hàng Mẫu A",
-      "debit": "0.00",
-      "credit": "30492000.00",
-      "reverted": false
-    }
-  ],
   "approvals": [],
   "batches": [
     {
       "id": "APB-0001",
+      "item": "APB-0001-00004",
       "position": 4,
       "status": "approved",
-      "effectiveStatus": "posted",
+      "itemCount": 4,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T09:56:01.547Z",
       "decision": {
-        "decision": "approve",
-        "approverKind": "delegate",
         "approverId": "pacioli-lead",
-        "decidedAt": "2026-11-26T09:56:30.000Z"
-      }
+        "approverKind": "delegate",
+        "reason": "On the authority of the Human's standing delegation of 2026-11-26: Checked against the source documents (browser check)",
+        "decidedAt": "2026-11-26T09:56:15.209Z"
+      },
+      "postedFromBatch": true
     }
   ]
 }

@@ -1,13 +1,13 @@
 {
-  "account": "1121-01 - Ngân hàng Mẫu (VND)",
-  "currency": "VND",
-  "status": "all",
+  "success": true,
   "count": 2,
+  "total": 2,
   "truncated": false,
   "lines": [
     {
       "name": "BSL-6d0ad2046d58c85a194c",
       "statement": "BST-42f7362ebb43",
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
       "date": "2026-10-05",
       "currency": "VND",
       "amount": "-33000.00",
@@ -18,12 +18,15 @@
       "status": "Reconciled",
       "payment": null,
       "journalEntry": "JV-1002",
-      "clearedOn": "2026-10-05",
-      "reconciledBy": "demo-agent"
+      "match": {
+        "schemaName": "JournalEntry",
+        "name": "JV-1002"
+      }
     },
     {
       "name": "BSL-ba34bcc947255948bc89",
       "statement": "BST-42f7362ebb43",
+      "account": "1121-01 - Ngân hàng Mẫu (VND)",
       "date": "2026-11-15",
       "currency": "VND",
       "amount": "10000000.00",
@@ -33,7 +36,8 @@
       "reference": "FT002",
       "status": "Unreconciled",
       "payment": null,
-      "journalEntry": null
+      "journalEntry": null,
+      "match": null
     }
   ]
 }

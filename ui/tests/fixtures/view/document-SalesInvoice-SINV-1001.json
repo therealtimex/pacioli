@@ -1,0 +1,92 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "SalesInvoice",
+    "name": "SINV-1001",
+    "status": "Paid",
+    "submitted": true,
+    "cancelled": false,
+    "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+    "date": "2026-07-02",
+    "account": "131 - Phải thu của khách hàng",
+    "receivableAccount": "131 - Phải thu của khách hàng",
+    "currency": "VND",
+    "items": [
+      {
+        "item": "Hàng hóa, dịch vụ bán ra",
+        "description": "Dịch vụ phân tích dữ liệu",
+        "quantity": 1,
+        "rate": "2718281.00",
+        "amount": "2718281.00",
+        "tax": "VAT-10-OUT",
+        "account": "5113 - Doanh thu cung cấp dịch vụ"
+      },
+      {
+        "item": "Hàng hóa, dịch vụ bán ra",
+        "description": "Phí triển khai",
+        "quantity": 1,
+        "rate": "423312.00",
+        "amount": "423312.00",
+        "tax": "VAT-10-OUT",
+        "account": "5113 - Doanh thu cung cấp dịch vụ"
+      }
+    ],
+    "netTotal": "3141593.00",
+    "taxes": [
+      {
+        "account": "33311 - Thuế GTGT đầu ra",
+        "rate": 10,
+        "amount": "314159.00"
+      }
+    ],
+    "grandTotal": "3455752.00",
+    "outstandingAmount": "0.00",
+    "contentHash": "4f6cb3d1d3cbebe2d1a3d4f7fc302ceb331810c7503de793b7bbb1d32ef290b9",
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "date": "2026-07-02",
+        "debit": "3455752.00",
+        "credit": "0.00",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "reverted": false
+      },
+      {
+        "account": "5113 - Doanh thu cung cấp dịch vụ",
+        "date": "2026-07-02",
+        "debit": "0.00",
+        "credit": "3141593.00",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "reverted": false
+      },
+      {
+        "account": "33311 - Thuế GTGT đầu ra",
+        "date": "2026-07-02",
+        "debit": "0.00",
+        "credit": "314159.00",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "reverted": false
+      }
+    ]
+  },
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0003",
+      "item": "APB-0003-00006",
+      "position": 6,
+      "status": "approved",
+      "itemCount": 8,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T11:35:19.070Z",
+      "decision": {
+        "approverId": "Demo Approver",
+        "approverKind": "human",
+        "reason": "Checked (synthetic)",
+        "decidedAt": "2026-11-26T11:35:19.109Z"
+      },
+      "postedFromBatch": true
+    }
+  ]
+}

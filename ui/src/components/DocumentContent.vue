@@ -1,12 +1,20 @@
 <script setup lang="ts">
-/** One document's STORED content (the approval snapshot), never the live draft. */
+/**
+ * A document's content. On an approval: the STORED snapshot, never the live
+ * draft. On the document page: the document as the view API serialises it,
+ * with `lines` off for invoices and payments, whose ledger rows the page
+ * shows as posted instead of derived here.
+ */
 import { computed } from 'vue';
 import { documentView, type Imbalance, type Snapshot } from '../lib/view';
 import { session, t } from '../lib/session';
 import { amt, num } from '../lib/format';
 import Alert from './Alert.vue';
 
-const props = defineProps<{ snapshot: Snapshot; warning?: Imbalance | null }>();
+const props = withDefaults(
+  defineProps<{ snapshot: Snapshot; warning?: Imbalance | null; lines?: boolean }>(),
+  { warning: null, lines: true }
+);
 
 const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
 const lineCurrency = computed(() => view.value.linesCurrency);
@@ -24,6 +32,7 @@ const moneyFields = new Set([
   'field.writeoff',
   'field.netTotal',
   'field.grandTotal',
+  'field.outstandingAmount',
 ]);
 function fieldValue(key: string, value: string) {
   if (key === 'field.baseGrandTotal') return amt(value);
@@ -63,7 +72,7 @@ function fieldValue(key: string, value: string) {
       </div>
     </dl>
 
-    <div v-if="view.lines.length">
+    <div v-if="lines && view.lines.length">
       <h4 class="font-semibold mb-1">
         {{
           lineCurrency

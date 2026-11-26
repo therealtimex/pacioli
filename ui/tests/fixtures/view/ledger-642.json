@@ -1,0 +1,102 @@
+{
+  "success": true,
+  "ledger": {
+    "account": "642 - Chi phí quản lý kinh doanh",
+    "isGroup": true,
+    "accounts": [
+      "6421 - Chi phí bán hàng",
+      "6422 - Chi phí quản lý doanh nghiệp"
+    ],
+    "rootType": "Expense",
+    "currency": "VND",
+    "foreignCurrency": null,
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "openingBalance": "0.00",
+    "totals": {
+      "debit": "46554394.00",
+      "credit": "0.00"
+    },
+    "closingBalance": "46554394.00",
+    "count": 7,
+    "lines": [
+      {
+        "date": "2026-07-03",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1001",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": "Công ty Mẫu Viễn thông",
+        "remark": null,
+        "debit": "31417.00",
+        "credit": "0.00",
+        "balance": "31417.00"
+      },
+      {
+        "date": "2026-07-05",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1002",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": "Công ty Mẫu Phần mềm",
+        "remark": null,
+        "debit": "1280170.00",
+        "credit": "0.00",
+        "balance": "1311587.00"
+      },
+      {
+        "date": "2026-07-11",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1003",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": "Công ty Mẫu Quốc tế",
+        "remark": null,
+        "debit": "14242.00",
+        "credit": "0.00",
+        "balance": "1325829.00"
+      },
+      {
+        "date": "2026-07-16",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1004",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": "Công ty Mẫu Thay thế",
+        "remark": null,
+        "debit": "173205.00",
+        "credit": "0.00",
+        "balance": "1499034.00"
+      },
+      {
+        "date": "2026-08-01",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1005",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": "Công ty Mẫu Viễn thông",
+        "remark": null,
+        "debit": "22360.00",
+        "credit": "0.00",
+        "balance": "1521394.00"
+      },
+      {
+        "date": "2026-10-05",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1002",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": null,
+        "remark": "Phí ngân hàng tháng 10 (mẫu)",
+        "debit": "33000.00",
+        "credit": "0.00",
+        "balance": "1554394.00"
+      },
+      {
+        "date": "2026-10-31",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1001",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": null,
+        "remark": "Lương tháng 10/2026 (mẫu)",
+        "debit": "45000000.00",
+        "credit": "0.00",
+        "balance": "46554394.00"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** One document, read-only: status, content, ledger entries, and the approvals it went through. */
-import { onMounted, watch } from 'vue';
-import type { DocumentViewPayload } from '../lib/views';
+import { computed, onMounted, watch } from 'vue';
+import { documentState, type DocumentViewPayload } from '../lib/views';
 import { t } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -27,10 +27,13 @@ watch(
   () => void doc.load()
 );
 
-const statusTone: Record<string, string> = {
-  Draft: 'bg-yellow-100 text-yellow-900 border-yellow-300',
-  Submitted: 'bg-green-100 text-green-900 border-green-300',
-  Cancelled: 'bg-gray-200 text-gray-800 border-gray-400',
+const d = computed(() => doc.data.value?.document ?? null);
+const state = computed(() => (d.value ? documentState(d.value.status) : null));
+const entries = computed(() => d.value?.ledgerEntries ?? []);
+const tone = {
+  draft: 'bg-yellow-100 text-yellow-900 border-yellow-300',
+  posted: 'bg-green-100 text-green-900 border-green-300',
+  cancelled: 'bg-gray-200 text-gray-800 border-gray-400',
 };
 </script>
 
@@ -44,32 +47,33 @@ const statusTone: Record<string, string> = {
       {{ t('app.loading') }}
     </p>
 
-    <template v-if="doc.data.value">
+    <template v-if="doc.data.value && d && state">
       <header class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-semibold">
-          {{ doc.data.value.schemaName }} {{ doc.data.value.name }}
-        </h1>
+        <h1 class="text-2xl font-semibold">{{ d.schemaName }} {{ d.name }}</h1>
         <span
           class="rounded border px-2 py-0.5 text-sm font-semibold"
-          :class="statusTone[doc.data.value.status] ?? statusTone.Draft"
+          :class="tone[state]"
           data-test="doc-status"
-          >{{ t(`docStatus.${doc.data.value.status}`) }}</span
+          >{{ t(`docStatus.${d.status}`) }}</span
         >
       </header>
-      <Alert v-if="doc.data.value.status === 'Draft'" tone="info">{{
+      <Alert v-if="state === 'draft'" tone="info">{{
         t('docPage.draft')
       }}</Alert>
-      <Alert v-if="doc.data.value.status === 'Cancelled'" tone="warn">{{
+      <Alert v-if="state === 'cancelled'" tone="warn">{{
         t('docPage.cancelled')
       }}</Alert>
 
       <section class="card p-4">
-        <DocumentContent :snapshot="doc.data.value.content" />
+        <DocumentContent
+          :snapshot="d"
+          :lines="d.schemaName === 'JournalEntry'"
+        />
       </section>
 
       <section class="card p-4 space-y-2">
         <h2 class="font-semibold text-lg">{{ t('docPage.ledger') }}</h2>
-        <p v-if="!doc.data.value.ledgerEntries.length" class="text-gray-600">
+        <p v-if="!entries.length" class="text-gray-600">
           {{ t('docPage.noLedger') }}
         </p>
         <div v-else class="overflow-x-auto">
@@ -85,7 +89,7 @@ const statusTone: Record<string, string> = {
             </thead>
             <tbody>
               <tr
-                v-for="(e, i) in doc.data.value.ledgerEntries"
+                v-for="(e, i) in entries"
                 :key="i"
                 :class="e.reverted ? 'line-through text-gray-500' : ''"
                 :data-reverted="e.reverted"
@@ -105,7 +109,7 @@ const statusTone: Record<string, string> = {
             </tbody>
           </table>
           <p
-            v-if="doc.data.value.ledgerEntries.some((e) => e.reverted)"
+            v-if="entries.some((e) => e.reverted)"
             class="text-sm text-gray-700 mt-1"
           >
             {{ t('docPage.reverted') }}
@@ -135,12 +139,12 @@ const statusTone: Record<string, string> = {
               >{{ b.id }}</router-link
             >
             <span class="text-sm text-gray-700">{{
-              t('docPage.inBatch', { position: b.position })
+              t('docPage.inBatch', {
+                position: b.position,
+                count: b.itemCount ?? '?',
+              })
             }}</span>
-            <StatusBadge
-              :status="b.status"
-              :effective-status="b.effectiveStatus"
-            />
+            <StatusBadge :status="b.status" />
             <DeciderLabel v-if="b.decision" :decision="b.decision" />
             <span v-if="b.decision" class="text-sm text-gray-600">{{
               when(b.decision.decidedAt)

@@ -18,12 +18,15 @@ const kind = computed(() =>
   route.query.kind === 'purchase' ? 'purchase' : 'sales'
 );
 
-const vat = useLoad(() =>
-  api.view<VatListView>(token(), 'vat-invoices', {
-    kind: kind.value,
-    from: period.value.from,
-    to: period.value.to,
-  })
+const vat = useLoad(
+  async () =>
+    (
+      await api.view<{ vatInvoices: VatListView }>(token(), 'vat-invoices', {
+        kind: kind.value,
+        from: period.value.from,
+        to: period.value.to,
+      })
+    ).vatInvoices
 );
 function setKind(k: 'sales' | 'purchase') {
   void router.replace({ query: { ...route.query, kind: k } });

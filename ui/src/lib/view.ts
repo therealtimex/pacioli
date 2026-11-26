@@ -490,6 +490,9 @@ export function documentView(
     field('field.party', c.party);
     field('field.paymentMethod', c.paymentMethod);
     field('field.amount', c.amount);
+    // The view API's serialisation names the accounts by role instead.
+    field('field.cashAccount', c.cashAccount);
+    field('field.partyAccount', c.partyAccount);
     field('field.currency', c.currency);
     field('field.exchangeRate', c.exchangeRate);
     field('field.referenceId', c.referenceId);
@@ -527,6 +530,7 @@ export function documentView(
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
     field('field.netTotal', c.netTotal);
     field('field.grandTotal', c.grandTotal);
+    field('field.outstandingAmount', c.outstandingAmount);
     if (
       c.baseGrandTotal !== undefined &&
       !sameNumber(c.baseGrandTotal, c.grandTotal)

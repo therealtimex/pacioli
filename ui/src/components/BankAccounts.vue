@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * Bank accounts with ledger and statement balance side by side and the
- * difference as the API states it. A table from md up; cards below, so the
+ * Bank accounts: the ledger balance, the latest statement's closing balance
+ * next to the books on that date, and the difference as the API states it
+ * (after the reconciling items). A table from md up; cards below, so the
  * warning is never scrolled out of view on a phone.
  */
 import { bankState, type BankAccountView } from '../lib/views';
@@ -10,6 +11,9 @@ import { amt, drcr } from '../lib/format';
 
 defineProps<{ accounts: BankAccountView[]; selected?: string }>();
 const emit = defineEmits<{ (e: 'pick', account: string): void }>();
+
+/** The account's own currency when it is not the company's. */
+const fx = (a: BankAccountView) => (a.foreign ? a.currency : null);
 </script>
 
 <template>
@@ -38,25 +42,28 @@ const emit = defineEmits<{ (e: 'pick', account: string): void }>();
               >
                 {{ a.account }}
               </button>
-              <span
-                v-if="a.accountCurrency"
-                class="ml-1 text-xs text-gray-600"
-                >{{ a.accountCurrency }}</span
-              >
+              <span v-if="fx(a)" class="ml-1 text-xs text-gray-600">{{
+                a.currency
+              }}</span>
             </td>
             <td class="num">
-              {{ drcr(a.ledgerBalance, a.accountCurrency) }}
-              <span
-                v-if="a.accountCurrency"
-                class="block text-xs text-gray-600"
-                >{{ drcr(a.baseLedgerBalance) }}</span
-              >
+              {{ drcr(a.ledgerBalance, fx(a)) }}
+              <span v-if="fx(a)" class="block text-xs text-gray-600">{{
+                drcr(a.baseLedgerBalance)
+              }}</span>
             </td>
             <td class="num">
-              <template v-if="a.statement">
-                {{ amt(a.statement.closingBalance, a.accountCurrency) }}
+              <template v-if="a.latestStatement">
+                {{
+                  a.latestStatement.closingBalance === null
+                    ? '—'
+                    : amt(a.latestStatement.closingBalance, fx(a))
+                }}
                 <span class="block text-xs text-gray-600">{{
-                  a.statement.date
+                  t('bank.ledgerAt', {
+                    date: a.latestStatement.date,
+                    balance: drcr(a.latestStatement.ledgerBalance, fx(a)),
+                  })
                 }}</span>
               </template>
               <span v-else class="text-gray-500">—</span>
@@ -70,7 +77,7 @@ const emit = defineEmits<{ (e: 'pick', account: string): void }>();
                 ⚠
                 {{
                   t('bank.differs', {
-                    difference: amt(a.difference, a.accountCurrency),
+                    difference: amt(a.latestStatement?.difference, fx(a)),
                   })
                 }}
               </span>
@@ -78,6 +85,11 @@ const emit = defineEmits<{ (e: 'pick', account: string): void }>();
                 v-else-if="bankState(a) === 'matches'"
                 class="text-green-800"
                 >✓ {{ t('bank.matches') }}</span
+              >
+              <span
+                v-else-if="bankState(a) === 'noBalances'"
+                class="text-yellow-800"
+                >{{ t('bank.noBalances') }}</span
               >
               <span v-else class="text-gray-600">{{
                 t('bank.noStatement')
@@ -117,23 +129,30 @@ const emit = defineEmits<{ (e: 'pick', account: string): void }>();
           ⚠
           {{
             t('bank.differs', {
-              difference: amt(a.difference, a.accountCurrency),
+              difference: amt(a.latestStatement?.difference, fx(a)),
             })
           }}
         </p>
         <p v-else-if="bankState(a) === 'matches'" class="text-green-800">
           ✓ {{ t('bank.matches') }}
         </p>
+        <p v-else-if="bankState(a) === 'noBalances'" class="text-yellow-800">
+          {{ t('bank.noBalances') }}
+        </p>
         <p v-else class="text-gray-600">{{ t('bank.noStatement') }}</p>
         <dl class="grid grid-cols-2 gap-x-2 text-sm">
           <dt class="text-gray-600">{{ t('bank.col.ledger') }}</dt>
-          <dd class="num">{{ drcr(a.ledgerBalance, a.accountCurrency) }}</dd>
-          <template v-if="a.statement">
+          <dd class="num">{{ drcr(a.ledgerBalance, fx(a)) }}</dd>
+          <template v-if="a.latestStatement">
             <dt class="text-gray-600">
-              {{ t('bank.col.statement') }} ({{ a.statement.date }})
+              {{ t('bank.col.statement') }} ({{ a.latestStatement.date }})
             </dt>
             <dd class="num">
-              {{ amt(a.statement.closingBalance, a.accountCurrency) }}
+              {{
+                a.latestStatement.closingBalance === null
+                  ? '—'
+                  : amt(a.latestStatement.closingBalance, fx(a))
+              }}
             </dd>
           </template>
         </dl>

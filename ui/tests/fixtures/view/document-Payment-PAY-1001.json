@@ -1,0 +1,67 @@
+{
+  "success": true,
+  "document": {
+    "schemaName": "Payment",
+    "name": "PAY-1001",
+    "status": "Submitted",
+    "submitted": true,
+    "paymentType": "Receive",
+    "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+    "date": "2026-11-20",
+    "amount": "3455752.00",
+    "paymentMethod": "Bank",
+    "cashAccount": "1121-01 - Ngân hàng Mẫu (VND)",
+    "partyAccount": "131 - Phải thu của khách hàng",
+    "referenceId": "FT003",
+    "clearanceDate": "2026-11-20",
+    "invoiceType": "SalesInvoice",
+    "invoice": "SINV-1001",
+    "contentHash": "d88aa35379e8dc14f12d9bc370a9535ec1c91770e6f8756c8399b20ac224baa3",
+    "cancelled": false,
+    "for": [
+      {
+        "referenceType": "SalesInvoice",
+        "referenceName": "SINV-1001",
+        "amount": "3455752.00"
+      }
+    ],
+    "postedToLedger": true,
+    "ledgerEntries": [
+      {
+        "account": "1121-01 - Ngân hàng Mẫu (VND)",
+        "date": "2026-11-20",
+        "debit": "3455752.00",
+        "credit": "0.00",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "reverted": false
+      },
+      {
+        "account": "131 - Phải thu của khách hàng",
+        "date": "2026-11-20",
+        "debit": "0.00",
+        "credit": "3455752.00",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "reverted": false
+      }
+    ]
+  },
+  "approvals": [],
+  "batches": [
+    {
+      "id": "APB-0004",
+      "item": "APB-0004-00001",
+      "position": 1,
+      "status": "approved",
+      "itemCount": 1,
+      "requestedBy": "demo-agent",
+      "requestedAt": "2026-11-26T11:35:51.598Z",
+      "decision": {
+        "approverId": "pacioli-lead",
+        "approverKind": "delegate",
+        "reason": "On the authority of the Human (synthetic): receipt matches the invoice",
+        "decidedAt": "2026-11-26T11:35:51.652Z"
+      },
+      "postedFromBatch": true
+    }
+  ]
+}

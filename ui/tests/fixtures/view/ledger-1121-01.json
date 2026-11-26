@@ -1,29 +1,44 @@
 {
-  "account": "1121-01 - Ngân hàng Mẫu (VND)",
-  "currency": "VND",
-  "accountCurrency": null,
-  "fromDate": "2026-01-01",
-  "toDate": "2026-12-31",
-  "opening": {
-    "balance": "0.00"
-  },
-  "lines": [
-    {
-      "party": null,
-      "remark": "Phí ngân hàng tháng 10 (mẫu)",
-      "date": "2026-10-05",
-      "referenceType": "JournalEntry",
-      "referenceName": "JV-1002",
-      "debit": "0.00",
-      "credit": "33000.00",
-      "balance": "-33000.00"
-    }
-  ],
-  "totals": {
-    "debit": "0.00",
-    "credit": "33000.00"
-  },
-  "closing": {
-    "balance": "-33000.00"
+  "success": true,
+  "ledger": {
+    "account": "1121-01 - Ngân hàng Mẫu (VND)",
+    "isGroup": false,
+    "accounts": ["1121-01 - Ngân hàng Mẫu (VND)"],
+    "rootType": "Asset",
+    "currency": "VND",
+    "foreignCurrency": null,
+    "from": "2026-01-01",
+    "to": "2026-12-31",
+    "openingBalance": "0.00",
+    "totals": {
+      "debit": "3455752.00",
+      "credit": "33000.00"
+    },
+    "closingBalance": "3422752.00",
+    "count": 2,
+    "lines": [
+      {
+        "date": "2026-10-05",
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1002",
+        "account": "1121-01 - Ngân hàng Mẫu (VND)",
+        "party": null,
+        "remark": "Phí ngân hàng tháng 10 (mẫu)",
+        "debit": "0.00",
+        "credit": "33000.00",
+        "balance": "-33000.00"
+      },
+      {
+        "date": "2026-11-20",
+        "referenceType": "Payment",
+        "referenceName": "PAY-1001",
+        "account": "1121-01 - Ngân hàng Mẫu (VND)",
+        "party": "Công ty Khách hàng Mẫu A & Cộng sự",
+        "remark": "FT003",
+        "debit": "3455752.00",
+        "credit": "0.00",
+        "balance": "3422752.00"
+      }
+    ]
   }
 }

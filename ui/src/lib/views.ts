@@ -1,6 +1,6 @@
 /**
  * Pacioli UI, read-only views (Spike 06 WP5): the shapes of /api/view/…
- * (team/ui-dev/wp5-view-contract.md) and what the pages derive from them.
+ * (agent-tools/VIEW.md) and what the pages derive from them.
  * Free of Vue and the DOM so `yarn test` checks it under Node.
  *
  * Nothing here recomputes the books: balances, totals and differences come
@@ -132,7 +132,10 @@ export interface LedgerLine {
   date: string;
   referenceType: string;
   referenceName: string;
+  /** The leaf account (a group's ledger mixes its leaves). */
+  account: string;
   party: string | null;
+  /** A journal entry's remark or a payment's reference; null for an invoice. */
   remark: string | null;
   debit: string;
   credit: string;
@@ -140,19 +143,25 @@ export interface LedgerLine {
   foreignDebit?: string;
   foreignCredit?: string;
   foreignBalance?: string;
-  exchangeRate?: string;
 }
 
+/** GET /api/view/ledger → { ledger } (agent-tools/VIEW.md, "The ledger"). */
 export interface LedgerView {
   account: string;
+  isGroup: boolean;
+  accounts: string[];
+  rootType: string;
   currency: string;
-  accountCurrency: string | null;
-  fromDate: string;
-  toDate: string;
-  opening: { balance: string; foreignBalance?: string };
-  lines: LedgerLine[];
+  foreignCurrency: string | null;
+  from: string;
+  to: string;
+  openingBalance: string;
   totals: { debit: string; credit: string };
-  closing: { balance: string; foreignBalance?: string };
+  closingBalance: string;
+  foreignOpeningBalance?: string;
+  foreignClosingBalance?: string;
+  count: number;
+  lines: LedgerLine[];
 }
 
 /** A signed balance (debit positive) as an amount and a side. */
@@ -168,111 +177,188 @@ export function sided(balance: string | null | undefined): {
     : { amount: unitsToString(-u), side: 'credit' };
 }
 
+type Problem = { key: string; params: Record<string, string> };
+
+/** One currency's running balance through the lines, against what each line and the closing state. */
+function running(
+  opening: string | undefined,
+  closing: string | undefined,
+  lines: LedgerLine[],
+  pick: (l: LedgerLine) => [unknown, unknown, unknown]
+) {
+  const lineProblems: LedgerLine[] = [];
+  let balance = toUnits(opening) ?? 0n;
+  let debit = 0n;
+  let credit = 0n;
+  for (const line of lines) {
+    const [dv, cv, bv] = pick(line);
+    const d = toUnits(dv) ?? 0n;
+    const c = toUnits(cv) ?? 0n;
+    debit += d;
+    credit += c;
+    balance += d - c;
+    // Each stated balance against opening + every line so far, so one
+    // wrong line is flagged alone.
+    if (toUnits(bv) !== balance) lineProblems.push(line);
+  }
+  return {
+    lineProblems,
+    debit,
+    credit,
+    closingOk: toUnits(closing) === balance,
+  };
+}
+
 /**
  * Where the ledger the API returned does not add up with itself: the
  * running balance from the opening through every line, the totals, and the
- * closing. Empty when consistent. Keys are i18n keys with params.
+ * closing, in the company currency and (for a foreign account) in its own.
+ * Empty when consistent. Keys are i18n keys with params.
  */
-export function ledgerProblems(
-  l: LedgerView
-): { key: string; params: Record<string, string> }[] {
-  const out: { key: string; params: Record<string, string> }[] = [];
-  let running = toUnits(l.opening?.balance) ?? 0n;
-  let debit = 0n;
-  let credit = 0n;
-  for (const line of l.lines) {
-    const d = toUnits(line.debit) ?? 0n;
-    const c = toUnits(line.credit) ?? 0n;
-    debit += d;
-    credit += c;
-    running += d - c;
-    if (toUnits(line.balance) !== running) {
-      out.push({
-        key: 'ledger.problemRunning',
-        params: {
-          doc: `${line.referenceType} ${line.referenceName}`,
-          date: line.date,
-        },
-      });
-      running = toUnits(line.balance) ?? running;
-    }
-  }
+export function ledgerProblems(l: LedgerView): Problem[] {
+  const out: Problem[] = [];
+  const lineProblem = (suffix: string) => (line: LedgerLine) => ({
+    key: `ledger.problemRunning${suffix}`,
+    params: {
+      doc: `${line.referenceType} ${line.referenceName}`,
+      date: line.date,
+    },
+  });
+  const base = running(l.openingBalance, l.closingBalance, l.lines, (x) => [
+    x.debit,
+    x.credit,
+    x.balance,
+  ]);
+  out.push(...base.lineProblems.map(lineProblem('')));
   if (
-    toUnits(l.totals?.debit) !== debit ||
-    toUnits(l.totals?.credit) !== credit
+    toUnits(l.totals?.debit) !== base.debit ||
+    toUnits(l.totals?.credit) !== base.credit
   ) {
     out.push({ key: 'ledger.problemTotals', params: {} });
   }
-  if (toUnits(l.closing?.balance) !== running) {
-    out.push({ key: 'ledger.problemClosing', params: {} });
+  if (!base.closingOk) out.push({ key: 'ledger.problemClosing', params: {} });
+  if (l.foreignCurrency) {
+    const fx = running(
+      l.foreignOpeningBalance,
+      l.foreignClosingBalance,
+      l.lines,
+      (x) => [x.foreignDebit, x.foreignCredit, x.foreignBalance]
+    );
+    out.push(...fx.lineProblems.map(lineProblem('Foreign')));
+    if (!fx.closingOk) {
+      out.push({ key: 'ledger.problemClosingForeign', params: {} });
+    }
   }
   return out;
 }
 
 export interface DocumentDecision {
-  decision: string;
+  decision?: string;
   approverKind: string;
   approverId: string;
+  reason?: string;
   decidedAt: string;
 }
 
+export interface DocumentLedgerEntry {
+  date: string;
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+  reverted: boolean;
+}
+
+/** The posting types the document route serves. */
+export const DOCUMENT_SCHEMAS = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+] as const;
+
+/** GET /api/view/document/:schemaName/:name (agent-tools/VIEW.md, "One document"). */
 export interface DocumentViewPayload {
-  schemaName: string;
-  name: string;
-  status: 'Draft' | 'Submitted' | 'Cancelled' | string;
-  content: Record<string, unknown>;
-  ledgerEntries: {
-    date: string;
-    account: string;
-    party: string | null;
-    debit: string;
-    credit: string;
-    reverted: boolean;
-  }[];
+  /** The document as the agent tools serialise it. */
+  document: Record<string, unknown> & {
+    schemaName: string;
+    name: string;
+    /** Draft, Submitted, Cancelled, or an invoice's Paid / Unpaid / PartlyPaid / Applied / RefundDue. */
+    status: string;
+    ledgerEntries?: DocumentLedgerEntry[];
+  };
   approvals: {
     id: string;
-    action: string;
+    action: 'submit' | 'cancel' | string;
     status: string;
     effectiveStatus: string;
+    requestedAt?: string;
     decision: DocumentDecision | null;
   }[];
   batches: {
     id: string;
+    item: string;
     position: number;
+    itemCount?: number;
     status: string;
-    effectiveStatus: string;
     decision: DocumentDecision | null;
+    postedFromBatch: boolean;
   }[];
 }
 
-export interface BankAccountView {
-  account: string;
-  accountCurrency: string | null;
+/** How the page shows a document's status: posted unless draft or cancelled. */
+export function documentState(
+  status: string
+): 'draft' | 'posted' | 'cancelled' {
+  if (status === 'Draft') return 'draft';
+  if (status === 'Cancelled') return 'cancelled';
+  return 'posted';
+}
+
+export interface BankStatementView {
+  name: string;
+  date: string;
+  /** null for a statement imported without balances (so are difference and reconciled). */
+  closingBalance: string | null;
   ledgerBalance: string;
-  baseLedgerBalance: string;
-  statement: { name: string; date: string; closingBalance: string } | null;
   difference: string | null;
   reconciled: boolean | null;
+}
+
+/** One entry of GET /api/view/bank (agent-tools/VIEW.md, "The bank"). */
+export interface BankAccountView {
+  account: string;
+  currency: string;
+  foreign: boolean;
+  /** In the account's own currency. */
+  ledgerBalance: string;
+  /** The same rows in the company currency. */
+  baseLedgerBalance: string;
+  latestStatement: BankStatementView | null;
   unreconciledLines: number;
 }
 
 export interface BankView {
-  currency: string;
+  count: number;
   accounts: BankAccountView[];
 }
 
-/** How a bank account's ledger and statement compare, as the API states it. */
+/** How a bank account's ledger and latest statement compare, as the API states it. */
 export function bankState(
   a: BankAccountView
-): 'noStatement' | 'matches' | 'differs' {
-  if (!a.statement) return 'noStatement';
-  const d = toUnits(a.difference);
-  return d === 0n && a.reconciled !== false ? 'matches' : 'differs';
+): 'noStatement' | 'noBalances' | 'matches' | 'differs' {
+  const st = a.latestStatement;
+  if (!st) return 'noStatement';
+  if (st.closingBalance === null || st.difference === null) return 'noBalances';
+  return toUnits(st.difference) === 0n && st.reconciled !== false
+    ? 'matches'
+    : 'differs';
 }
 
 export interface BankLine {
   name: string;
   statement: string;
+  account: string;
   date: string;
   currency: string;
   amount: string;
@@ -280,26 +366,25 @@ export interface BankLine {
   direction: 'in' | 'out' | string;
   description: string | null;
   reference: string | null;
+  /** Unreconciled, Drafted (matched to a draft) or Reconciled. */
   status: string;
   payment: string | null;
   journalEntry: string | null;
-  clearedOn?: string | null;
-  reconciledBy?: string | null;
+  match?: { schemaName: string; name: string } | null;
 }
 
 export interface BankLinesView {
-  account: string;
-  currency: string;
-  status: string;
   count: number;
+  total: number;
   truncated: boolean;
   lines: BankLine[];
 }
 
-/** The document a bank line is matched to, if any. */
+/** The document a bank line is reconciled or drafted to, if any. */
 export function lineMatch(
   l: BankLine
 ): { schemaName: string; name: string } | null {
+  if (l.match) return { schemaName: l.match.schemaName, name: l.match.name };
   if (l.payment) return { schemaName: 'Payment', name: l.payment };
   if (l.journalEntry)
     return { schemaName: 'JournalEntry', name: l.journalEntry };
@@ -354,14 +439,7 @@ export interface AgentActionsView {
   nextBefore?: string | null;
 }
 
-const DOCUMENT_SCHEMAS = new Set([
-  'SalesInvoice',
-  'PurchaseInvoice',
-  'Payment',
-  'JournalEntry',
-  'Shipment',
-  'PurchaseReceipt',
-]);
+const DOCUMENT_LINKS = new Set<string>(DOCUMENT_SCHEMAS);
 
 /** Where a reference opens in the UI: a document, an approval, or nowhere. */
 export function referenceLink(
@@ -372,7 +450,7 @@ export function referenceLink(
   | { name: 'detail'; params: { id: string } }
   | null {
   if (!referenceType || !referenceName) return null;
-  if (DOCUMENT_SCHEMAS.has(referenceType)) {
+  if (DOCUMENT_LINKS.has(referenceType)) {
     return {
       name: 'document',
       params: { schemaName: referenceType, name: referenceName },

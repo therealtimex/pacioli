@@ -86,8 +86,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     health: () => call<Health>(null, 'GET', 'api/health'),
 
     /**
-     * A read-only view (`/api/view/<route>`, approver token). The payload is
-     * `result`, or the one named key next to `success` (either envelope).
+     * A read-only view (`/api/view/<route>`, approver token; agent-tools/VIEW.md).
+     * Empty params are not sent: the routes refuse unknown or empty ones.
      */
     view: async <T>(
       token: string,
@@ -176,10 +176,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 
 export type Api = ReturnType<typeof createApi>;
 
+/** A view route's payload: its own keys ({ ledger }, { format, trialBalance }, …) without `success`. */
 export function unwrapView<T>(json: Record<string, unknown>): T {
-  if ('result' in json) return json.result as T;
-  const keys = Object.keys(json).filter((k) => k !== 'success');
-  return (keys.length === 1 ? json[keys[0]] : json) as T;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { success, ...payload } = json;
+  return payload as unknown as T;
 }
 
 export const isBatchId = (id: string) => /^APB-\d+$/.test(id);

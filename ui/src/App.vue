@@ -28,7 +28,9 @@ watch(
     }
     // The company's own decimals and fiscal year (WP4 view route); optional.
     try {
-      session.companyView = await api.view<CompanyView>(token, 'company');
+      session.companyView = (
+        await api.view<{ company: CompanyView }>(token, 'company')
+      ).company;
     } catch {
       /* Intl decimals and the calendar year are used instead */
     }
