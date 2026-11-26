@@ -38,10 +38,22 @@
     },
     {
       "fieldname": "amount",
-      "label": "Amount (+ in, - out)",
+      "label": "Amount (+ in, - out; company currency)",
       "fieldtype": "Currency",
       "readOnly": true,
       "required": true
+    },
+    {
+      "fieldname": "currency",
+      "label": "Currency (foreign account)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "foreignAmount",
+      "label": "Amount (+ in, - out; account currency)",
+      "fieldtype": "Float",
+      "readOnly": true
     },
     {
       "fieldname": "description",

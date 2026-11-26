@@ -4,8 +4,21 @@
  * Records: `BankStatement` (one import) and `BankStatementLine` (one bank
  * movement; amount signed: + money in, − money out, in company currency).
  *
+ * Foreign-currency accounts (Spike 05 / WP1.1): a statement for an account
+ * with a currency other than the company's is read in that currency. Its
+ * lines keep `currency` and `foreignAmount` (signed, rounded to the
+ * currency's minor unit) and have `amount` 0: their company-currency value
+ * is known only when they are booked. The statement keeps
+ * `foreignOpeningBalance` / `foreignClosingBalance`. Matching compares the
+ * line's foreign amount with the foreign amount the document posted to the
+ * account (same sign, same date window); the reconciliation is in the
+ * account's currency, with the ledger's company-currency balance beside it.
+ * A draft from a foreign line is a journal entry at a rate the caller gives;
+ * Pacioli picks no rate. Company-currency statements are unchanged.
+ *
  * De-duplication: a line's `hash` is sha256 of the canonical JSON of
- * `{ account, date, amount, description, reference, occurrence }`, where
+ * `{ account, date, amount, description, reference, occurrence }` (a foreign
+ * line: `{ account, date, currency, foreignAmount, … }`), where
  * `amount` is rounded to the currency's minor unit, `description` has its
  * whitespace collapsed, and `occurrence` numbers identical lines within one
  * import (1, 2, …) so that two genuine identical movements on a day are both
@@ -40,7 +53,12 @@
  * only through the normal submit, i.e. through the posting gate (approval).
  */
 import { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
+import {
+  companyCurrency,
+  foreignCurrencyOf,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
 import { canonicalJSON } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
@@ -75,7 +93,12 @@ export interface BankLine {
   statement: string;
   account: string;
   date: string;
+  /** Company currency; 0 on a foreign line. */
   amount: Money;
+  /** The account's currency on a foreign line, else null. */
+  currency: string | null;
+  /** Signed, in `currency`, on a foreign line; else null. */
+  foreignAmount: Money | null;
   description: string;
   reference: string;
   status: BankLineStatus;
@@ -87,7 +110,10 @@ export interface MatchCandidate {
   schemaName: 'Payment' | 'JournalEntry';
   name: string;
   date: string;
+  /** What the document posted to the account, company currency. */
   amount: Money;
+  /** On a foreign account: what it posted in the account's currency. */
+  foreignAmount: Money | null;
   party: string | null;
   reference: string | null;
   /** Calendar days between the line and the document. */
@@ -106,6 +132,12 @@ export interface ImportInput {
   content: string;
   mapping: BankCsvMapping;
   source?: string;
+  /**
+   * The statement's currency, if the caller knows it. Must be the account's
+   * (BANK_CURRENCY_MISMATCH). Amounts and balances are always read in the
+   * account's currency.
+   */
+  currency?: string;
   openingBalance?: string | number;
   closingBalance?: string | number;
 }
@@ -132,33 +164,61 @@ export async function importBankLines(
   input: Omit<ImportInput, 'content' | 'mapping'> & { lines: ParsedBankLine[] }
 ): Promise<ImportResult> {
   await assertBankAccount(fyo, input.account);
+  const currency = await foreignCurrencyOf(fyo, input.account);
+  const accountCurrency = currency ?? companyCurrency(fyo);
+  if (input.currency && input.currency !== accountCurrency) {
+    throw new BankError(
+      'BANK_CURRENCY_MISMATCH',
+      `The statement is in ${input.currency}; account ${input.account} is ` +
+        `in ${accountCurrency}. Nothing was imported.`
+    );
+  }
+
   if (!input.lines.length) {
     throw new BankError('BANK_EMPTY_STATEMENT', 'The statement has no lines.');
   }
 
   const occurrences = new Map<string, number>();
   const prepared = input.lines.map((line) => {
-    const amount = roundToCurrency(fyo, fyo.pesa(line.amount));
+    const value = fyo.pesa(line.amount);
+    const amount = currency ? fyo.pesa(0) : roundToCurrency(fyo, value);
+    const foreignAmount = currency
+      ? roundHalfAwayFromZero(value, foreignDecimals(currency))
+      : null;
     const description = (line.description ?? '').trim().replace(/\s+/g, ' ');
     const reference = (line.reference ?? '').trim();
-    const key = canonicalJSON({
-      account: input.account,
-      date: line.date,
-      amount: amountString(fyo, amount),
-      description,
-      reference,
-    });
+    const key = canonicalJSON(
+      lineKey(fyo, {
+        account: input.account,
+        date: line.date,
+        amount,
+        currency,
+        foreignAmount,
+        description,
+        reference,
+      })
+    );
     const occurrence = (occurrences.get(key) ?? 0) + 1;
     occurrences.set(key, occurrence);
     const hash = lineHash(fyo, {
       account: input.account,
       date: line.date,
       amount,
+      currency,
+      foreignAmount,
       description,
       reference,
       occurrence,
     });
-    return { ...line, amount, description, reference, occurrence, hash };
+    return {
+      ...line,
+      amount,
+      foreignAmount,
+      description,
+      reference,
+      occurrence,
+      hash,
+    };
   });
 
   const created: string[] = [];
@@ -183,8 +243,9 @@ export async function importBankLines(
   const hasBalances =
     input.openingBalance !== undefined || input.closingBalance !== undefined;
   const balances = {
-    openingBalance: fyo.pesa(input.openingBalance ?? 0),
-    closingBalance: fyo.pesa(input.closingBalance ?? 0),
+    opening: statementAmount(fyo, currency, input.openingBalance),
+    closing: statementAmount(fyo, currency, input.closingBalance),
+    currency,
     hasBalances,
   };
 
@@ -210,7 +271,23 @@ export async function importBankLines(
       account: input.account,
       fromDate: dates[0],
       toDate: dates[dates.length - 1],
-      ...balances,
+      ...(currency
+        ? {
+            currency,
+            openingBalance: fyo.pesa(0),
+            closingBalance: fyo.pesa(0),
+            foreignOpeningBalance: Number(
+              balances.opening.round(foreignDecimals(currency))
+            ),
+            foreignClosingBalance: Number(
+              balances.closing.round(foreignDecimals(currency))
+            ),
+          }
+        : {
+            openingBalance: balances.opening,
+            closingBalance: balances.closing,
+          }),
+      hasBalances,
       source: input.source ?? null,
       lineCount: 0,
     });
@@ -224,6 +301,14 @@ export async function importBankLines(
       account: input.account,
       date: line.date,
       amount: line.amount,
+      ...(currency
+        ? {
+            currency,
+            foreignAmount: Number(
+              line.foreignAmount!.round(foreignDecimals(currency))
+            ),
+          }
+        : {}),
       description: line.description,
       reference: line.reference,
       occurrence: line.occurrence,
@@ -262,8 +347,9 @@ async function assertSameBalances(
   fyo: Fyo,
   statementName: string,
   balances: {
-    openingBalance: Money;
-    closingBalance: Money;
+    opening: Money;
+    closing: Money;
+    currency: string | null;
     hasBalances: boolean;
   }
 ) {
@@ -272,52 +358,84 @@ async function assertSameBalances(
   }
 
   const [stored] = (await fyo.db.getAllRaw(ModelNameEnum.BankStatement, {
-    fields: ['hasBalances', 'openingBalance', 'closingBalance'],
+    fields: [
+      'hasBalances',
+      'openingBalance',
+      'closingBalance',
+      'foreignOpeningBalance',
+      'foreignClosingBalance',
+    ],
     filters: { name: statementName },
   })) as Record<string, unknown>[];
+  const currency = balances.currency;
+  const opening = currency
+    ? floatMoney(fyo, stored.foreignOpeningBalance)
+    : fyo.pesa((stored.openingBalance ?? 0) as string);
+  const closing = currency
+    ? floatMoney(fyo, stored.foreignClosingBalance)
+    : fyo.pesa((stored.closingBalance ?? 0) as string);
   const same =
     !!stored.hasBalances &&
-    fyo.pesa(stored.openingBalance as string).eq(balances.openingBalance) &&
-    fyo.pesa(stored.closingBalance as string).eq(balances.closingBalance);
+    opening.eq(balances.opening) &&
+    closing.eq(balances.closing);
   if (!same) {
+    const show = (m: Money) =>
+      currency
+        ? `${m.round(foreignDecimals(currency))} ${currency}`
+        : amountString(fyo, m);
     throw new BankError(
       'BANK_STATEMENT_CONFLICT',
       `Statement ${statementName} (the same lines) was imported earlier ` +
-        `with other balances (opening ` +
-        `${amountString(
-          fyo,
-          fyo.pesa((stored.openingBalance ?? 0) as string)
-        )}, ` +
-        `closing ` +
-        `${amountString(
-          fyo,
-          fyo.pesa((stored.closingBalance ?? 0) as string)
-        )}` +
+        `with other balances (opening ${show(opening)}, closing ` +
+        `${show(closing)}` +
         `${stored.hasBalances ? '' : ', none recorded'}); nothing was imported.`
     );
   }
 }
 
-export function lineHash(
-  fyo: Fyo,
-  line: {
-    account: string;
-    date: string;
-    amount: Money;
-    description: string;
-    reference: string;
-    occurrence: number;
-  }
-): string {
-  return sha256(
-    canonicalJSON({
+interface LineIdentity {
+  account: string;
+  date: string;
+  amount: Money;
+  /** Set on a foreign line, with foreignAmount. */
+  currency?: string | null;
+  foreignAmount?: Money | null;
+  description: string;
+  reference: string;
+}
+
+/**
+ * What identifies a line. A company-currency line keeps the Spike 03 shape,
+ * so its hash is unchanged; a foreign line is identified by its currency and
+ * foreign amount instead of `amount`.
+ */
+function lineKey(fyo: Fyo, line: LineIdentity) {
+  if (line.currency) {
+    return {
       account: line.account,
       date: line.date,
-      amount: amountString(fyo, line.amount),
+      currency: line.currency,
+      foreignAmount: line.foreignAmount!.round(foreignDecimals(line.currency)),
       description: line.description,
       reference: line.reference,
-      occurrence: line.occurrence,
-    })
+    };
+  }
+
+  return {
+    account: line.account,
+    date: line.date,
+    amount: amountString(fyo, line.amount),
+    description: line.description,
+    reference: line.reference,
+  };
+}
+
+export function lineHash(
+  fyo: Fyo,
+  line: LineIdentity & { occurrence: number }
+): string {
+  return sha256(
+    canonicalJSON({ ...lineKey(fyo, line), occurrence: line.occurrence })
   );
 }
 
@@ -343,6 +461,40 @@ function roundToCurrency(fyo: Fyo, amount: Money): Money {
 
 function amountString(fyo: Fyo, amount: Money): string {
   return amount.round(currencyDecimals(fyo) ?? 2);
+}
+
+function foreignDecimals(currency: string): number {
+  return getCurrencyMinorUnit(currency)?.decimals ?? 2;
+}
+
+/** A Float field (foreign amounts) as Money; null and '' are 0. */
+function floatMoney(fyo: Fyo, value: unknown): Money {
+  if (value === null || value === undefined || value === '') {
+    return fyo.pesa(0);
+  }
+
+  return fyo.pesa(String(value));
+}
+
+/** A statement balance as given, rounded to a foreign currency's minor unit. */
+function statementAmount(
+  fyo: Fyo,
+  currency: string | null,
+  value: string | number | undefined
+): Money {
+  const amount = fyo.pesa(value ?? 0);
+  return currency
+    ? roundHalfAwayFromZero(amount, foreignDecimals(currency))
+    : amount;
+}
+
+/** A line or document amount in the account's currency, as text. */
+function showAmount(fyo: Fyo, line: BankLine, amount: Money | null): string {
+  return line.currency
+    ? `${(amount ?? fyo.pesa(0)).round(foreignDecimals(line.currency))} ${
+        line.currency
+      }`
+    : (amount ?? fyo.pesa(0)).round(2);
 }
 
 async function assertBankAccount(fyo: Fyo, account: string) {
@@ -375,6 +527,8 @@ const LINE_FIELDS = [
   'account',
   'date',
   'amount',
+  'currency',
+  'foreignAmount',
   'description',
   'reference',
   'status',
@@ -389,6 +543,8 @@ function toLine(fyo: Fyo, raw: Record<string, unknown>): BankLine {
     account: raw.account as string,
     date: calendarDay(raw.date),
     amount: fyo.pesa((raw.amount ?? 0) as string),
+    currency: (raw.currency as string) || null,
+    foreignAmount: raw.currency ? floatMoney(fyo, raw.foreignAmount) : null,
     description: (raw.description as string) ?? '',
     reference: (raw.reference as string) ?? '',
     status: (raw.status as BankLineStatus) ?? 'Unreconciled',
@@ -462,7 +618,12 @@ async function clearedTargets(fyo: Fyo) {
   return map;
 }
 
-/** Bank movements of submitted, uncancelled Payments and JournalEntries. */
+/**
+ * Bank movements of submitted, uncancelled Payments and JournalEntries. On a
+ * foreign account each also carries the foreign amount it posted
+ * (`foreignDebit − foreignCredit`); a company-currency-only line
+ * (`fxAdjustment`, e.g. a revaluation) adds nothing to it.
+ */
 async function bankDocuments(
   fyo: Fyo,
   account: string,
@@ -470,6 +631,7 @@ async function bankDocuments(
   toDate: string
 ): Promise<Omit<MatchCandidate, 'dayDistance' | 'referenceMatches'>[]> {
   const docs: Omit<MatchCandidate, 'dayDistance' | 'referenceMatches'>[] = [];
+  const foreign = !!(await foreignCurrencyOf(fyo, account));
 
   // A payment's bank movement is what it posted to the bank account (debit −
   // credit), not what its paymentType says: upstream's paymentType formula
@@ -514,20 +676,36 @@ async function bankDocuments(
       name,
       date,
       amount,
+      // Only journal entries post to a foreign account
+      // (FOREIGN_ACCOUNT_NEEDS_JOURNAL).
+      foreignAmount: foreign ? fyo.pesa(0) : null,
       party: (r.party as string) || null,
       reference: (r.referenceId as string) || null,
     });
   }
 
   const jeRows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-    fields: ['parent', 'debit', 'credit'],
+    fields: ['parent', 'debit', 'credit', 'foreignDebit', 'foreignCredit'],
     filters: { account },
-  })) as { parent: string; debit: string; credit: string }[];
+  })) as {
+    parent: string;
+    debit: string;
+    credit: string;
+    foreignDebit?: number | null;
+    foreignCredit?: number | null;
+  }[];
   const byJe = new Map<string, Money>();
+  const foreignByJe = new Map<string, Money>();
   for (const r of jeRows) {
     byJe.set(
       r.parent,
       (byJe.get(r.parent) ?? fyo.pesa(0)).add(r.debit ?? 0).sub(r.credit ?? 0)
+    );
+    foreignByJe.set(
+      r.parent,
+      (foreignByJe.get(r.parent) ?? fyo.pesa(0))
+        .add(floatMoney(fyo, r.foreignDebit))
+        .sub(floatMoney(fyo, r.foreignCredit))
     );
   }
   for (const [name, amount] of byJe) {
@@ -549,6 +727,7 @@ async function bankDocuments(
       name,
       date,
       amount,
+      foreignAmount: foreign ? foreignByJe.get(name) ?? fyo.pesa(0) : null,
       party: null,
       reference: (je.referenceNumber as string) || null,
     });
@@ -577,7 +756,7 @@ export async function suggestMatches(
   );
 
   return docs
-    .filter((d) => d.amount.eq(line.amount))
+    .filter((d) => sameAmount(line, d))
     .filter((d) => {
       const by = cleared.get(`${d.schemaName}:${d.name}`);
       return !by || by === line.name;
@@ -594,6 +773,27 @@ export async function suggestMatches(
         a.dayDistance - b.dayDistance ||
         a.name.localeCompare(b.name)
     );
+}
+
+/**
+ * A line and a document match on the amount in the account's currency: the
+ * signed company-currency amount, or on a foreign line the signed foreign
+ * amount. A zero amount matches nothing.
+ */
+function sameAmount(
+  line: BankLine,
+  doc: { amount: Money; foreignAmount: Money | null }
+): boolean {
+  if (line.currency) {
+    return (
+      !!line.foreignAmount &&
+      !!doc.foreignAmount &&
+      !line.foreignAmount.isZero() &&
+      doc.foreignAmount.eq(line.foreignAmount)
+    );
+  }
+
+  return doc.amount.eq(line.amount);
 }
 
 /* ------------------------------------------------------------------ */
@@ -686,7 +886,7 @@ export async function reconcileBankLine(
     (d) =>
       d.schemaName === schemaName &&
       d.name === target &&
-      d.amount.eq(line.amount) &&
+      sameAmount(line, d) &&
       (!cleared.get(`${d.schemaName}:${d.name}`) ||
         cleared.get(`${d.schemaName}:${d.name}`) === line.name)
   );
@@ -695,7 +895,9 @@ export async function reconcileBankLine(
       'BANK_NO_MATCH',
       `${schemaName} ${target} does not match bank line ${line.name}: it must ` +
         `be submitted and not cancelled, on account ${line.account}, for ` +
-        `${line.amount.round(2)}, dated no later than ${MATCH_WINDOW_DAYS} ` +
+        `${showAmount(fyo, line, line.foreignAmount ?? line.amount)}` +
+        `${line.currency ? ` (its ${line.currency} amount)` : ''}, ` +
+        `dated no later than ${MATCH_WINDOW_DAYS} ` +
         `days after ${line.date}, and not cleared by another line.`
     );
   }
@@ -834,6 +1036,17 @@ export type DraftInput =
       /** The other side of the bank movement (expense, income, …). */
       account: string;
       entryType?: string;
+      /**
+       * On the `account` line: the party, for a receivable or payable
+       * account (JournalEntryAccount.party rules apply).
+       */
+      party?: string;
+      /**
+       * Foreign line only, and required there: company currency per unit of
+       * the line's currency, as printed on the bank advice. Pacioli picks no
+       * rate.
+       */
+      exchangeRate?: string | number;
     };
 
 export interface DraftResult {
@@ -871,6 +1084,16 @@ export async function createDraftFromBankLine(
     if (draft && !draft.cancelled) {
       return { line: line.name, schemaName, name, created: false };
     }
+  }
+
+  if (line.currency && input.type === 'Payment') {
+    throw new BankError(
+      'BANK_FOREIGN_LINE_NEEDS_JOURNAL',
+      `Bank line ${line.name} is in ${line.currency}: only a journal entry, ` +
+        `which records the ${line.currency} amount, can post to ` +
+        `${line.account}. Draft type JournalEntry with the rate (and the ` +
+        `party on a receivable or payable account). Nothing was created.`
+    );
   }
 
   const draft =
@@ -934,40 +1157,137 @@ async function draftJournalEntry(
   line: BankLine,
   input: Extract<DraftInput, { type: 'JournalEntry' }>
 ): Promise<Doc> {
-  const amount = line.amount.abs();
   const zero = fyo.pesa(0);
-  const moneyIn = line.amount.isPositive();
-  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+  const party = input.party ? { party: input.party } : {};
+  const head = {
     entryType: input.entryType ?? 'Bank Entry',
     date: line.date,
     referenceNumber: line.reference || line.name,
     referenceDate: line.date,
     userRemark: line.description || `Bank line ${line.name}`,
+  };
+
+  if (!line.currency) {
+    if (input.exchangeRate !== undefined && input.exchangeRate !== null) {
+      throw new BankError(
+        'BANK_EXCHANGE_RATE_NOT_ALLOWED',
+        `Bank line ${line.name} is in the company currency; it takes no ` +
+          `exchangeRate. Nothing was created.`
+      );
+    }
+
+    const amount = line.amount.abs();
+    const moneyIn = line.amount.isPositive();
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      ...head,
+      accounts: [
+        {
+          account: line.account,
+          debit: moneyIn ? amount : zero,
+          credit: moneyIn ? zero : amount,
+        },
+        {
+          account: input.account,
+          ...party,
+          debit: moneyIn ? zero : amount,
+          credit: moneyIn ? amount : zero,
+        },
+      ],
+    } as DocValueMap);
+    await doc.sync();
+    return doc;
+  }
+
+  // A foreign line: the bank side carries the foreign amount at the given
+  // rate (applyForeignCurrency posts it, at the book rate when it takes from
+  // the balance, and adds the exchange difference); the other side is the
+  // foreign amount at that rate in the company currency.
+  const rate = exchangeRateOf(line, input.exchangeRate);
+  const counter = await foreignCurrencyOf(fyo, input.account);
+  if (counter) {
+    throw new BankError(
+      'BANK_COUNTER_ACCOUNT_FOREIGN',
+      `${input.account} is a ${counter} account. A draft from a bank line ` +
+        `takes a company-currency account on the other side; book a ` +
+        `transfer between foreign accounts with a journal entry and ` +
+        `reconcile the line to it. Nothing was created.`
+    );
+  }
+
+  const decimals = foreignDecimals(line.currency);
+  const foreign = line.foreignAmount!.abs();
+  const moneyIn = line.foreignAmount!.isPositive();
+  const base = roundHalfAwayFromZero(
+    foreign.mul(rate),
+    getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2
+  );
+  const foreignValue = Number(foreign.round(decimals));
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    ...head,
     accounts: [
       {
         account: line.account,
-        debit: moneyIn ? amount : zero,
-        credit: moneyIn ? zero : amount,
+        foreignDebit: moneyIn ? foreignValue : 0,
+        foreignCredit: moneyIn ? 0 : foreignValue,
+        exchangeRate: Number(rate),
       },
       {
         account: input.account,
-        debit: moneyIn ? zero : amount,
-        credit: moneyIn ? amount : zero,
+        ...party,
+        debit: moneyIn ? zero : base,
+        credit: moneyIn ? base : zero,
       },
     ],
-  });
+  } as DocValueMap);
   await doc.sync();
   return doc;
+}
+
+/** The caller's rate for a foreign line, as a decimal string; never picked. */
+function exchangeRateOf(
+  line: BankLine,
+  value: string | number | undefined | null
+): string {
+  if (value === undefined || value === null || value === '') {
+    throw new BankError(
+      'BANK_EXCHANGE_RATE_REQUIRED',
+      `Bank line ${line.name} is in ${String(line.currency)}: give ` +
+        `exchangeRate (company currency per ${String(line.currency)}, as on ` +
+        `the bank advice). Pacioli picks no rate. Nothing was created.`
+    );
+  }
+
+  const text = String(value).trim();
+  if (!/^\d+(\.\d+)?$/.test(text) || !(Number(text) > 0)) {
+    throw new BankError(
+      'BANK_EXCHANGE_RATE_INVALID',
+      `exchangeRate must be a positive decimal number; got ${JSON.stringify(
+        value
+      )}. Nothing was created.`
+    );
+  }
+
+  return text;
 }
 
 /* ------------------------------------------------------------------ */
 /* Reconciliation summary                                              */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Every amount is in `currency`, the account's currency: the company's for
+ * a company-currency account (unchanged from Spike 03), else the foreign
+ * currency (Spike 05). `baseLedgerBalance` is in the company currency.
+ */
 export interface BankReconciliation {
   account: string;
   date: string;
+  currency: string;
+  /** True when `currency` is not the company's. */
+  foreign: boolean;
   ledgerBalance: Money;
+  /** The ledger balance in the company currency (= ledgerBalance if not foreign). */
+  baseLedgerBalance: Money;
   statementBalance: Money | null;
   /** Bank lines up to `date` not reconciled: on the statement, not yet in the books. */
   unreconciledLines: { name: string; date: string; amount: Money }[];
@@ -1017,6 +1337,7 @@ export interface BankDocumentAmount {
   schemaName: string;
   name: string;
   date: string;
+  /** In the account's currency. */
   amount: Money;
 }
 
@@ -1039,6 +1360,8 @@ export async function getBankReconciliation(
   );
   const account = statement.account as string;
   const date = calendarDay(statement.toDate);
+  const foreignCurrency = await foreignCurrencyOf(fyo, account);
+  const currency = foreignCurrency ?? companyCurrency(fyo);
 
   // Live rows only, as the trial balance counts them. A cancel marks the
   // document's rows and their reversals reverted, and dates the reversals
@@ -1047,26 +1370,38 @@ export async function getBankReconciliation(
   const ledgerRows = (await fyo.db.getAllRaw(
     ModelNameEnum.AccountingLedgerEntry,
     {
-      fields: ['date', 'debit', 'credit', 'referenceType', 'referenceName'],
+      fields: [
+        'date',
+        'debit',
+        'credit',
+        'foreignDebit',
+        'foreignCredit',
+        'referenceType',
+        'referenceName',
+      ],
       filters: { account, reverted: false },
     }
   )) as Record<string, unknown>[];
 
   let ledgerBalance = fyo.pesa(0);
-  const byDocument = new Map<
-    string,
-    { schemaName: string; name: string; date: string; amount: Money }
-  >();
+  let baseLedgerBalance = fyo.pesa(0);
+  const byDocument = new Map<string, BankDocumentAmount>();
   for (const r of ledgerRows) {
     const rowDate = calendarDay(r.date);
     if (rowDate > date) {
       continue;
     }
 
-    const net = fyo
+    const base = fyo
       .pesa((r.debit ?? 0) as string)
       .sub((r.credit ?? 0) as string);
+    // On a foreign account the reconciliation is in its currency: a
+    // company-currency-only row (revaluation, fxAdjustment) moves nothing.
+    const net = foreignCurrency
+      ? floatMoney(fyo, r.foreignDebit).sub(floatMoney(fyo, r.foreignCredit))
+      : base;
     ledgerBalance = ledgerBalance.add(net);
+    baseLedgerBalance = baseLedgerBalance.add(base);
     const key = `${String(r.referenceType)}:${String(r.referenceName)}`;
     const entry = byDocument.get(key) ?? {
       schemaName: r.referenceType as string,
@@ -1107,7 +1442,11 @@ export async function getBankReconciliation(
 
   const unreconciledLines = lines
     .filter((l) => l.status !== 'Reconciled')
-    .map((l) => ({ name: l.name, date: l.date, amount: l.amount }))
+    .map((l) => ({
+      name: l.name,
+      date: l.date,
+      amount: foreignCurrency ? l.foreignAmount ?? fyo.pesa(0) : l.amount,
+    }))
     .sort(
       (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name)
     );
@@ -1129,12 +1468,15 @@ export async function getBankReconciliation(
     documents,
     clearedKeys,
     sum,
-    byDate
+    byDate,
+    !!foreignCurrency
   );
 
-  const statementBalance = statement.hasBalances
-    ? (statement.closingBalance as Money)
-    : null;
+  const statementBalance = !statement.hasBalances
+    ? null
+    : foreignCurrency
+    ? floatMoney(fyo, statement.foreignClosingBalance)
+    : (statement.closingBalance as Money);
   const difference = statementBalance
     ? ledgerBalance.sub(
         statementBalance
@@ -1146,7 +1488,10 @@ export async function getBankReconciliation(
   return {
     account,
     date,
+    currency,
+    foreign: !!foreignCurrency,
     ledgerBalance,
+    baseLedgerBalance,
     statementBalance,
     unreconciledLines,
     unclearedDocuments,
@@ -1161,7 +1506,8 @@ async function getOpeningDifference(
   documents: [string, BankDocumentAmount][],
   clearedKeys: Set<string>,
   sum: (items: { amount: Money }[]) => Money,
-  byDate: (a: BankDocumentAmount, b: BankDocumentAmount) => number
+  byDate: (a: BankDocumentAmount, b: BankDocumentAmount) => number,
+  foreign: boolean
 ): Promise<BankReconciliation['openingDifference']> {
   if (!firstLine) {
     return null;
@@ -1181,7 +1527,9 @@ async function getOpeningDifference(
   const clearedSince = sum(
     before.filter(([key]) => clearedKeys.has(key)).map(([, d]) => d)
   );
-  const statementOpening = first.openingBalance as Money;
+  const statementOpening = foreign
+    ? floatMoney(fyo, first.foreignOpeningBalance)
+    : (first.openingBalance as Money);
   const lookback = shiftDays(boundary, -OPENING_LOOKBACK_DAYS);
   const candidates = before
     .filter(
