@@ -474,4 +474,115 @@ test('list_unreconciled_bank_lines and create_draft_from_bank_line take TT133 co
   );
 });
 
+// Spike 05 r4 (verifier r4 notes 2 and 3).
+test('an ambiguous account code is BANK_ACCOUNT_AMBIGUOUS; account and statement must agree', async (t) => {
+  const parent = (await fyo.getValue(
+    'Account',
+    accountName('1121-02'),
+    'parentAccount'
+  )) as string;
+  // Two accounts whose names carry the same code, neither with a number.
+  for (const name of [
+    '1121-07 Ngân hàng E (mẫu)',
+    '1121-07 - Ngân hàng F (mẫu)',
+  ]) {
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount: parent,
+        rootType: 'Asset',
+        accountType: 'Bank',
+        isGroup: false,
+      })
+      .sync();
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const refusal = async (
+    tool: string,
+    args: Record<string, unknown>
+  ): Promise<any> => {
+    try {
+      await invokeAgentTool(fyo, tool, args);
+    } catch (e) {
+      if (e instanceof AgentToolError) return e;
+      throw e;
+    }
+    throw new Error(`${tool}: expected a refusal`);
+  };
+  const listed = await refusal('list_unreconciled_bank_lines', {
+    account: '1121-07',
+  });
+  t.deepEqual(
+    [listed.code, listed.details?.bankCode],
+    ['VALIDATION_ERROR', 'BANK_ACCOUNT_AMBIGUOUS'],
+    'list: an ambiguous code'
+  );
+  t.ok(/matches/.test(listed.message), listed.message);
+  const imported = await refusal('import_bank_statement', {
+    idempotencyKey: k('imp'),
+    ...who,
+    account: '1121-07',
+    content: 'Date,Amount\n2026-08-05,1000\n',
+    mapping: { date: 'Date', amount: 'Amount' },
+  });
+  t.equal(
+    imported.details?.bankCode,
+    'BANK_ACCOUNT_AMBIGUOUS',
+    'import: the same'
+  );
+
+  type Lines = { lines: { name: string; statement: string }[] };
+  const [line] = (
+    (
+      await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', {
+        account: '1121-02',
+      })
+    ).result as Lines
+  ).lines;
+  const drafted = await refusal('create_draft_from_bank_line', {
+    idempotencyKey: k('draft'),
+    ...who,
+    line: line.name,
+    type: 'JournalEntry',
+    account: '1121-07',
+  });
+  t.deepEqual(
+    [drafted.details?.field, drafted.details?.bankCode],
+    ['account', 'BANK_ACCOUNT_AMBIGUOUS'],
+    'draft: an ambiguous counter account'
+  );
+
+  // A statement on another account than the one asked for.
+  const statements = (await fyo.db.getAllRaw('BankStatement', {
+    fields: ['name', 'account'],
+  })) as { name: string; account: string }[];
+  const other = statements.find((x) => x.account !== accountName('1121-02'));
+  const mine = statements.find((x) => x.account === accountName('1121-02'));
+  t.ok(other && mine, 'statements on two accounts');
+  const mismatch = await refusal('list_unreconciled_bank_lines', {
+    account: '1121-02',
+    statement: other!.name,
+  });
+  t.deepEqual(
+    [mismatch.code, mismatch.details?.field],
+    ['VALIDATION_ERROR', 'statement'],
+    'account and statement disagree: refused on statement'
+  );
+  t.ok(
+    mismatch.message.includes(other!.account) &&
+      mismatch.message.includes(accountName('1121-02')),
+    'naming both accounts'
+  );
+  const same = (
+    await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', {
+      account: '1121-02',
+      statement: mine!.name,
+    })
+  ).result as Lines;
+  t.ok(
+    same.lines.every((l) => l.statement === mine!.name),
+    'both for the same account: that statement'
+  );
+});
+
 closeTestFyo(fyo, __filename);

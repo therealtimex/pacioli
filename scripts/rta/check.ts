@@ -82,7 +82,9 @@
  * Copies of the company file go in a private temporary directory
  * (`rta-check-XXXXXX`, mode 700) that is removed at exit. A run that was
  * killed leaves its copy: each run first removes its own stale copies,
- * those directories older than an hour that hold only SQLite files.
+ * those directories older than an hour that hold only plain SQLite files
+ * (no subdirectory, no symlink). One of ours that holds anything else is
+ * left alone and named in a line of its own.
  *
  * Exit code 1 if an invariant fails. A skipped invariant is printed with
  * what is missing.
@@ -342,13 +344,17 @@ const STALE_MS = 60 * 60 * 1000;
 /**
  * Removes copies a killed run left behind: only this script's own
  * directories (`rta-check-` + mkdtemp's six characters, owned by this user,
- * mode 700, older than an hour, holding only SQLite files). Returns how
- * many were removed.
+ * mode 700, older than an hour), and only when every entry is a plain
+ * SQLite file (`lstat().isFile()`, not a directory or a symlink). Files are
+ * unlinked one by one and the directory removed empty, never recursively.
+ * A directory of ours that holds anything else is left alone and returned
+ * in `leftAlone`.
  */
-function sweepStaleCopies(): number {
+function sweepStaleCopies(): { removed: number; leftAlone: string[] } {
   const root = os.tmpdir();
   const uid = process.getuid?.();
   let removed = 0;
+  const leftAlone: string[] = [];
   for (const name of fs.readdirSync(root)) {
     if (!COPY_DIR.test(name)) continue;
     const dir = path.join(root, name);
@@ -357,21 +363,25 @@ function sweepStaleCopies(): number {
       if (!st.isDirectory() || st.isSymbolicLink()) continue;
       if (uid !== undefined && st.uid !== uid) continue;
       if ((st.mode & 0o777) !== 0o700) continue;
-      const entries = fs.readdirSync(dir);
-      if (!entries.every((e) => COPY_FILE.test(e))) continue;
+      const entries = fs
+        .readdirSync(dir)
+        .map((e) => ({ file: path.join(dir, e), name: e }))
+        .map((e) => ({ ...e, st: fs.lstatSync(e.file) }));
+      if (!entries.every((e) => e.st.isFile() && COPY_FILE.test(e.name))) {
+        leftAlone.push(dir);
+        continue;
+      }
       // A long run still writing its copy is not stale: the newest time.
-      const newest = Math.max(
-        st.mtimeMs,
-        ...entries.map((e) => fs.statSync(path.join(dir, e)).mtimeMs)
-      );
+      const newest = Math.max(st.mtimeMs, ...entries.map((e) => e.st.mtimeMs));
       if (Date.now() - newest < STALE_MS) continue;
-      fs.rmSync(dir, { recursive: true, force: true });
+      for (const e of entries) fs.unlinkSync(e.file);
+      fs.rmdirSync(dir);
       removed++;
     } catch {
-      // Gone already, or not ours to read: leave it.
+      // Gone already, not ours to read, or not empty now: leave it.
     }
   }
-  return removed;
+  return { removed, leftAlone };
 }
 
 async function removeCopies() {
@@ -1476,8 +1486,18 @@ async function invariant23() {
     process.exit(1);
   }
   const swept = sweepStaleCopies();
-  if (swept)
-    console.log(`removed ${swept} stale temporary copies of a company file`);
+  if (swept.removed)
+    console.log(
+      `removed ${swept.removed} stale temporary copies of a company file`
+    );
+  if (swept.leftAlone.length)
+    console.log(
+      `left alone ${
+        swept.leftAlone.length
+      } temporary directories that hold something other than copies: ${swept.leftAlone.join(
+        ', '
+      )}`
+    );
   console.log(
     'The output below contains RTA figures: keep it out of the repository, commits and notes.'
   );

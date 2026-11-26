@@ -377,7 +377,13 @@ const listInput = s.object({
         'Bank or Cash account: its name or its TT133 code, e.g. "1121-01". An account that does not exist or is not Bank or Cash is refused (bankCode BANK_ACCOUNT_NOT_FOUND / BANK_ACCOUNT_INVALID), never an empty list.',
     })
   ),
-  statement: s.optional(s.string({ max: 200, description: 'Statement name from import_bank_statement, e.g. "BST-…".' })),
+  statement: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Statement name from import_bank_statement, e.g. "BST-…". An unknown statement is NOT_FOUND; with `account`, it must be that account\'s (else VALIDATION_ERROR on statement).',
+    })
+  ),
   limit: s.optional(s.int({ min: 1, max: 5000, description: 'Default 500.' })),
 });
 
@@ -395,11 +401,23 @@ export const listUnreconciledBankLinesTool: ReadTool = {
       filters.account = (await bankAccountOf(ctx.fyo, input.account)).name;
     }
     if (input.statement) {
-      if (!(await loadRaw(ctx.fyo, BANK_STATEMENT, input.statement))) {
+      const statement = await loadRaw(ctx.fyo, BANK_STATEMENT, input.statement);
+      if (!statement) {
         throw new AgentToolError(
           'NOT_FOUND',
           `statement: ${BANK_STATEMENT} "${input.statement}" does not exist`,
           { field: 'statement' }
+        );
+      }
+      // Both given and they disagree: refused, not an empty list.
+      if (filters.account && statement.account !== filters.account) {
+        throw fieldError(
+          'statement',
+          `statement ${input.statement} is for account "${String(
+            statement.account
+          )}", not "${filters.account}"; give one of them, or both for the same account`,
+          'VALIDATION_ERROR',
+          { account: filters.account, statementAccount: statement.account }
         );
       }
       filters.statement = input.statement;
@@ -679,9 +697,7 @@ async function checkDraftArgs(
       resolved = res.name;
     } else {
       issues.push({ field: ledgerField, message: res.message });
-      bankCode = /is a group/.test(res.message)
-        ? 'BANK_ACCOUNT_INVALID'
-        : 'BANK_ACCOUNT_NOT_FOUND';
+      bankCode = accountRefCode(res.reason);
     }
   }
 
@@ -775,6 +791,15 @@ export const createDraftFromBankLineTool: WriteTool = {
   },
 };
 
+/** The bankCode for an account name or code that resolves to no leaf. */
+function accountRefCode(
+  reason: 'invalid' | 'missing' | 'ambiguous' | 'group'
+): string {
+  if (reason === 'ambiguous') return 'BANK_ACCOUNT_AMBIGUOUS';
+  if (reason === 'group') return 'BANK_ACCOUNT_INVALID';
+  return 'BANK_ACCOUNT_NOT_FOUND';
+}
+
 /**
  * The Bank or Cash account a statement is for, given by name or TT133 code
  * (`1121-01`), and its currency. Checked here, so dryRun refuses an account
@@ -786,10 +811,9 @@ async function bankAccountOf(
 ): Promise<{ name: string; currency: string }> {
   const res = await resolveAccountRef(fyo, value);
   if (!res.ok) {
-    const bankCode = /is a group/.test(res.message)
-      ? 'BANK_ACCOUNT_INVALID'
-      : 'BANK_ACCOUNT_NOT_FOUND';
-    throw fieldError('account', res.message, 'VALIDATION_ERROR', { bankCode });
+    throw fieldError('account', res.message, 'VALIDATION_ERROR', {
+      bankCode: accountRefCode(res.reason),
+    });
   }
   const row = (await fyo.db.get('Account', res.name, [
     'accountType',

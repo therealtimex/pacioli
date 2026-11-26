@@ -380,6 +380,23 @@ test('rta:check --db: stale copies of its own are removed at start, nothing else
     make('rta-check-Gg7Hh8', 0o700, 'notes.txt', true), // not a copy
     make('rta-check-test-Ii9Jj0', 0o700, 'c.books.db', true), // not its name
   ];
+  // Stale and private, but holding a directory or a symlink named like a
+  // copy: left alone, with what they point to, and reported.
+  const outside = path.join(root, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'keep.txt'), 'x');
+  const subdir = path.join(root, 'rta-check-Kk1Ll2');
+  fs.mkdirSync(path.join(subdir, 'x.db'), { recursive: true });
+  fs.writeFileSync(path.join(subdir, 'x.db', 'keep.txt'), 'x');
+  const linked = path.join(root, 'rta-check-Mm3Nn4');
+  fs.mkdirSync(linked);
+  fs.symlinkSync(path.join(outside, 'keep.txt'), path.join(linked, 'y.db'));
+  for (const d of [subdir, linked]) {
+    fs.chmodSync(d, 0o700);
+    fs.utimesSync(d, old, old);
+  }
+  fs.utimesSync(path.join(subdir, 'x.db'), old, old);
+  kept.push(subdir, linked);
   const { out } = checkWith(
     { TMPDIR: root },
     DIR,
@@ -396,6 +413,24 @@ test('rta:check --db: stale copies of its own are removed at start, nothing else
   t.ok(
     kept.every((d) => fs.existsSync(d)),
     'fresh, non-private, non-copy and other-named directories are kept'
+  );
+  t.ok(
+    fs.existsSync(path.join(subdir, 'x.db', 'keep.txt')),
+    'a directory named x.db is left with what is inside it'
+  );
+  t.ok(
+    fs.lstatSync(path.join(linked, 'y.db')).isSymbolicLink() &&
+      fs.existsSync(path.join(outside, 'keep.txt')),
+    'a symlink named y.db is left, and so is its target'
+  );
+  const report = out.split('\n').find((l) => l.startsWith('left alone '));
+  t.ok(
+    report &&
+      /^left alone 3 temporary directories that hold something other than copies: /.test(
+        report
+      ) &&
+      [subdir, linked, kept[2]].every((d) => report.includes(d)),
+    `the directory, the symlink and the non-copy are reported: ${report}`
   );
   t.deepEqual(
     fs
