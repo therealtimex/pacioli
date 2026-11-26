@@ -115,6 +115,19 @@ function findFiles(dir: string, test: RegExp): string[] {
       : [];
   });
 }
+/**
+ * The list for a quarter: the one file, or among several the one whose name
+ * says the quarter ("…-q3-2026.csv", "Q03"); null if that is not one file.
+ */
+function quarterFile(files: string[], quarter: number): string | null {
+  if (files.length === 1) return files[0];
+  const named = files.filter((f) =>
+    new RegExp(`(^|[^a-z0-9])q0?${quarter}([^0-9]|$)`, 'i').test(
+      path.basename(f)
+    )
+  );
+  return named.length === 1 ? named[0] : null;
+}
 const sheetCsv = (file: string, sheet?: string) =>
   execFileSync('node', [XLSX_CSV, file, ...(sheet ? ['--sheet', sheet] : [])], {
     encoding: 'utf8',
@@ -733,14 +746,18 @@ interface VatImport {
 async function invariant17(fyo2026: Fyo | undefined) {
   const expectedFile = path.join(DIR, 'expected.json');
   const sales = findFiles(path.join(DIR, 'source', '2026'), /\.xml$/i);
-  const purchases = findFile(
-    path.join(DIR, 'source', '2026'),
-    /(mua.?vao|purchase|MV).*\.(csv|xlsx)$/i
+  const purchases = quarterFile(
+    findFiles(
+      path.join(DIR, 'source', '2026'),
+      /(mua.?vao|purchase|MV).*\.(csv|xlsx)$/i
+    ),
+    3
   );
   const missing = [
     !fs.existsSync(expectedFile) && 'expected.json',
     !sales.length && 'source/2026/**/*.xml (sales e-invoices)',
-    !purchases && 'source/2026 purchase list (…mua vao… / …purchase…)',
+    !purchases &&
+      'source/2026 purchase list for Q3 (…mua vao…q3… / …purchase…; the one whose name says q3 when there are several)',
     !fyo2026 && 'the 2026 company of invariant 15',
   ].filter(Boolean);
   if (missing.length)
