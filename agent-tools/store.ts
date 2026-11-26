@@ -336,11 +336,12 @@ export class AgentCallStore {
         ...(limit ? { limit } : {}),
       }) as Promise<Record<string, unknown>[]>;
 
-    // The rest of the cursor's own millisecond, then older calls; and the
-    // whole millisecond the page ends in, so a tie is never cut in two.
+    // The rest of the cursor's own millisecond, then older calls (one more
+    // than a page, to tell whether there is a next page); and the whole
+    // millisecond the fetch ends in, so a tie is never cut in two.
     const older = await get(
       after ? { created: ['<', after.created] } : {},
-      filters.limit
+      filters.limit + 1
     );
     const rows = [
       ...(after
@@ -349,7 +350,7 @@ export class AgentCallStore {
       ...older,
     ];
     const last = older[older.length - 1];
-    if (last && older.length === filters.limit) {
+    if (last && older.length > filters.limit) {
       const tie = await get({
         created: last.created,
       });
@@ -365,8 +366,7 @@ export class AgentCallStore {
           : String(b.created).localeCompare(String(a.created))
       );
     const records = sorted.slice(0, filters.limit);
-    const more =
-      sorted.length > filters.limit || older.length === filters.limit;
+    const more = sorted.length > filters.limit;
     const end = records[records.length - 1];
     return {
       records: records.map(rowToRecord),

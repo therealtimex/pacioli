@@ -634,27 +634,48 @@ test('agent actions are paged, newest first, ties neither skipped nor repeated',
   }
   const full = (await api('/api/view/agent-actions?limit=1000')).body;
   t.equal(full.nextBefore, null, 'one page: no cursor');
-  const paged: string[] = [];
-  let before: string | null = null;
-  let pages = 0;
-  do {
-    const page: Any = (
-      await api(
-        `/api/view/agent-actions?limit=2${
-          before ? `&before=${encodeURIComponent(before)}` : ''
-        }`
-      )
-    ).body;
-    paged.push(...page.actions.map((a: Any) => a.idempotencyKey));
-    before = page.nextBefore;
-    pages++;
-  } while (before && pages < 200);
+  const exact = (
+    await api(`/api/view/agent-actions?limit=${full.count as number}`)
+  ).body;
   t.deepEqual(
-    paged,
-    full.actions.map((a: Any) => a.idempotencyKey),
-    'pages of 2 = one page of all, in order'
+    [exact.count, exact.nextBefore],
+    [full.count, null],
+    'a page holding exactly the rest has no cursor'
   );
-  t.equal(new Set(paged).size, paged.length, 'no call twice');
+  for (const size of [1, 2]) {
+    const paged: string[] = [];
+    let before: string | null = null;
+    let pages = 0;
+    let empty = 0;
+    do {
+      const page: Any = (
+        await api(
+          `/api/view/agent-actions?limit=${size}${
+            before ? `&before=${encodeURIComponent(before)}` : ''
+          }`
+        )
+      ).body;
+      paged.push(...page.actions.map((a: Any) => a.idempotencyKey));
+      if (!page.actions.length) empty++;
+      before = page.nextBefore;
+      pages++;
+    } while (before && pages < 200);
+    t.deepEqual(
+      paged,
+      full.actions.map((a: Any) => a.idempotencyKey),
+      `pages of ${size} = one page of all, in order`
+    );
+    t.equal(
+      new Set(paged).size,
+      paged.length,
+      `pages of ${size}: no call twice`
+    );
+    t.deepEqual(
+      [pages, empty],
+      [Math.ceil(paged.length / size), 0],
+      `pages of ${size}: no empty last page`
+    );
+  }
   t.notOk('request' in full.actions[0], 'payloads are not included');
   const bad = await api('/api/view/agent-actions?before=nonsense');
   t.deepEqual(
