@@ -111,6 +111,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - Stops at the first refusal (`stoppedAt`); everything before it stays posted.
   - `limit` posts a large batch in parts.
   - A draft edited after approval is refused on its own; the rest of the batch is unaffected.
+- **The summary balances, or says so.** It sums every line each document posts, the core's generated exchange-difference lines (515 / 635) included, and gives `balanced` (total debit = total credit) and `unbalanced`: each journal entry whose content does not balance, with its debit, credit and the cause when known. `yarn approvals show` prints a warning for both. A journal entry that would not post balanced is refused at request (`request_batch_approval`, `request_approval`), so a new batch never holds one. A batch or approval stored before that check is shown with the warning (`imbalance` on a single approval); it cannot be posted, so reject it and request again.
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
 

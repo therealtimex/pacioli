@@ -361,6 +361,13 @@ test('rta:check --db invariant 23: without --blank-rate the KCT row is refused, 
 
 test('rta:check --db: stale copies of its own are removed at start, nothing else', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-sweep-'));
+  // Removed even when an assertion fails or the test throws.
+  t.teardown(() => {
+    for (const n of fs.readdirSync(root))
+      if (fs.lstatSync(path.join(root, n)).isDirectory())
+        fs.chmodSync(path.join(root, n), 0o700);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
   const old = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
   const make = (name: string, mode: number, file: string, stale: boolean) => {
     const dir = path.join(root, name);
@@ -440,8 +447,6 @@ test('rta:check --db: stale copies of its own are removed at start, nothing else
     kept.map((d) => path.basename(d)).sort(),
     "this run's own copy is removed at exit"
   );
-  for (const d of kept) fs.chmodSync(d, 0o700);
-  fs.rmSync(root, { recursive: true, force: true });
   t.end();
 });
 

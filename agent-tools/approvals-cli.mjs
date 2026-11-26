@@ -168,7 +168,14 @@ function show(a) {
     out.push(`${s.entryType}  date ${s.date}  reference ${s.referenceNumber ?? '-'}${s.referenceDate ? ` (${s.referenceDate})` : ''}`);
     if (s.userRemark) out.push(`remark: ${s.userRemark}`);
     for (const r of s.accounts ?? []) {
-      out.push(`  ${String(r.account).padEnd(32)} debit ${String(r.debit).padStart(14)}  credit ${String(r.credit).padStart(14)}`);
+      out.push(
+        `  ${String(r.account).padEnd(32)} debit ${String(r.debit).padStart(14)}  credit ${String(r.credit).padStart(14)}${r.isExchangeDifference ? '  (exchange difference, generated)' : ''}`
+      );
+    }
+    if (a.imbalance) {
+      out.push(
+        `WARNING: debit ${a.imbalance.debit} and credit ${a.imbalance.credit} differ; this entry cannot be posted. Do not approve.${a.imbalance.cause ? ` Cause: ${a.imbalance.cause}.` : ''}`
+      );
     }
   } else {
     out.push(`party ${s.party}  date ${s.date}  account ${s.account}  currency ${s.currency ?? ''}`);
@@ -220,6 +227,13 @@ function showBatch(b) {
   out.push(`${'account'.padEnd(40)} ${'debit'.padStart(20)} ${'credit'.padStart(20)}`);
   for (const a of sm.accounts) out.push(`${String(a.account).padEnd(40)} ${a.debit.padStart(20)} ${a.credit.padStart(20)}`);
   out.push(`${'total'.padEnd(40)} ${sm.totals.debit.padStart(20)} ${sm.totals.credit.padStart(20)}`);
+  if (sm.balanced === false) out.push('WARNING: total debit and total credit differ.');
+  if (sm.unbalanced?.length) {
+    out.push(`WARNING: ${sm.unbalanced.length} journal entries do not balance and cannot be posted. Do not approve; reject and have them drafted again:`);
+    for (const u of sm.unbalanced.slice(0, 10)) {
+      out.push(`  ${u.schemaName} ${u.name}: debit ${u.debit}, credit ${u.credit}${u.cause ? ` (${u.cause})` : ''}`);
+    }
+  }
   if (sm.partial.length) {
     out.push(`note: ${sm.partial.length} documents are summarised in part:`);
     for (const p of sm.partial.slice(0, 10)) out.push(`  ${p.schemaName} ${p.name}: ${p.note}`);

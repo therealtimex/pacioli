@@ -112,7 +112,7 @@ A `1122-xx` account carries its currency. Each line on it records the foreign am
 
 **A line on a `1122-xx` account** gives `foreignDebit` or `foreignCredit` (one of them) and either:
 - `exchangeRate`, the rate on the voucher. The VND amount is then round(foreign × rate), and you may leave it out; or
-- the VND amount on the same side (`debit` with `foreignDebit`), with no rate.
+- the VND amount on the same side (`debit` with `foreignDebit`), with no rate. **Only on a line that adds to the foreign balance.** A line that takes from it needs `exchangeRate`: give VND ÷ foreign, at most 6 decimals. Without a rate, the core loses the exchange-difference line when it re-applies the entry before posting, so the entry would post unbalanced. `request_approval` and `request_batch_approval` therefore refuse it (`VALIDATION_ERROR`, naming the entry), until the core fixes it.
 
 The entry must balance in VND at those amounts. A line that **takes from** the foreign balance is then posted at the account's book rate (its VND balance ÷ its foreign balance), and the core adds one line for the difference, on 515 (gain) or 635 (loss). The draft shows that line (`isExchangeDifference`) and `exchangeDifference` before you request approval. Post each such entry before you draft the next one on the same account: the book rate is read from the posted ledger.
 
