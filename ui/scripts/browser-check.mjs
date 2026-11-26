@@ -306,9 +306,15 @@ if (process.argv.includes('--views')) {
       await shot(page, `${file}-${label}.png`);
     }
     if (label === 'desktop') {
-      // Follow links: trial balance → ledger → document.
+      // Follow links: trial balance → ledger → document (131 when the
+      // company has it, else the first account with a row).
       await page.goto(`${base}/#/tb`);
-      await page.click('[data-test=tb-account] >> text=131');
+      await page.waitForSelector('[data-test=tb-account]');
+      const r131 = page.locator('[data-test=tb-account] >> text=131');
+      await ((await r131.count())
+        ? r131.first()
+        : page.locator('[data-test=tb-account]').first()
+      ).click();
       await page.waitForSelector('[data-test=ledger-closing]');
       report.checks.tbToLedger = page.url();
       await page.click('[data-test=ledger-doc] >> nth=0');
