@@ -1,0 +1,220 @@
+<script setup lang="ts">
+/** One document's STORED content (the approval snapshot), never the live draft. */
+import { computed } from 'vue';
+import { documentView, type Imbalance, type Snapshot } from '../lib/view';
+import { session, t } from '../lib/session';
+import { amt, num } from '../lib/format';
+import Alert from './Alert.vue';
+
+const props = defineProps<{ snapshot: Snapshot; warning?: Imbalance | null }>();
+
+const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
+const lineCurrency = computed(() => view.value.linesCurrency);
+const hasForeign = computed(() => view.value.lines.some((l) => l.currency));
+const hasParty = computed(() => view.value.lines.some((l) => l.party));
+// Invoice items and totals are in the invoice currency; everything else
+// (journal lines, payment amounts) in the company currency.
+const docCurrency = computed(() => {
+  if (!['SalesInvoice', 'PurchaseInvoice'].includes(view.value.schemaName)) return null;
+  const c = view.value.fields.find(([k]) => k === 'field.currency');
+  return c ? c[1] : null;
+});
+const moneyFields = new Set([
+  'field.amount',
+  'field.writeoff',
+  'field.netTotal',
+  'field.grandTotal',
+]);
+function fieldValue(key: string, value: string) {
+  if (key === 'field.baseGrandTotal') return amt(value);
+  if (moneyFields.has(key)) return amt(value, docCurrency.value);
+  if (key === 'field.exchangeRate') return num(value);
+  return value;
+}
+</script>
+
+<template>
+  <div class="space-y-3" data-test="document">
+    <Alert v-if="view.cancel" tone="error">{{ t('doc.cancel') }}</Alert>
+
+    <Alert v-if="warning" tone="error" data-test="doc-unbalanced">
+      <strong>{{
+        t('doc.unbalanced', {
+          debit: amt(warning.debit),
+          credit: amt(warning.credit),
+        })
+      }}</strong>
+      <span v-if="warning.cause" class="block mt-1">{{ warning.cause }}</span>
+    </Alert>
+
+    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+      <div
+        v-for="[key, value] in view.fields"
+        :key="key"
+        class="flex gap-2 min-w-0"
+      >
+        <dt class="text-gray-600 shrink-0">{{ t(key) }}:</dt>
+        <dd
+          class="min-w-0 break-words"
+          :class="
+            key.includes('Total') || key === 'field.amount'
+              ? 'num text-left'
+              : ''
+          "
+        >
+          {{ fieldValue(key, value) }}
+        </dd>
+      </div>
+    </dl>
+
+    <div v-if="view.lines.length">
+      <h4 class="font-semibold mb-1">
+        {{
+          lineCurrency
+            ? t('doc.linesIn', { currency: lineCurrency })
+            : t('doc.lines')
+        }}
+      </h4>
+      <div class="overflow-x-auto">
+        <table class="tbl" data-test="lines">
+          <thead>
+            <tr>
+              <th>{{ t('doc.col.account') }}</th>
+              <th v-if="hasParty">{{ t('doc.col.party') }}</th>
+              <th class="num">{{ t('doc.col.debit') }}</th>
+              <th class="num">{{ t('doc.col.credit') }}</th>
+              <th v-if="hasForeign">{{ t('doc.col.currency') }}</th>
+              <th v-if="hasForeign" class="num">{{ t('doc.col.foreign') }}</th>
+              <th v-if="hasForeign" class="num">{{ t('doc.col.rate') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(l, i) in view.lines" :key="i">
+              <td>
+                {{ l.account }}
+                <span v-if="l.note" class="block text-xs text-gray-600">{{
+                  t(l.note)
+                }}</span>
+              </td>
+              <td v-if="hasParty">{{ l.party ?? '' }}</td>
+              <td class="num">{{ amt(l.debit, lineCurrency, true) }}</td>
+              <td class="num">{{ amt(l.credit, lineCurrency, true) }}</td>
+              <td v-if="hasForeign">{{ l.currency ?? '' }}</td>
+              <td v-if="hasForeign" class="num">
+                {{
+                  l.foreignAmount !== null
+                    ? amt(l.foreignAmount, l.currency)
+                    : ''
+                }}
+              </td>
+              <td v-if="hasForeign" class="num">{{ num(l.rate) }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr
+              :class="
+                view.balanced
+                  ? 'font-semibold'
+                  : 'font-semibold text-red-800 bg-red-50'
+              "
+            >
+              <td>
+                {{ t('doc.total') }}
+                <span v-if="!view.balanced" class="ml-2 text-red-800"
+                  >⚠ {{ t('doc.unbalancedShort') }}</span
+                >
+              </td>
+              <td v-if="hasParty"></td>
+              <td class="num">{{ amt(view.totals.debit, lineCurrency) }}</td>
+              <td class="num">{{ amt(view.totals.credit, lineCurrency) }}</td>
+              <td v-if="hasForeign" colspan="3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p v-if="view.partial" class="text-sm text-gray-700 mt-1">
+        {{ t(view.partial) }}
+      </p>
+    </div>
+
+    <div v-if="view.items.length">
+      <h4 class="font-semibold mb-1">{{ t('doc.items') }}</h4>
+      <div class="overflow-x-auto">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>{{ t('doc.col.item') }}</th>
+              <th>{{ t('doc.col.account') }}</th>
+              <th class="num">{{ t('doc.col.quantity') }}</th>
+              <th class="num">{{ t('doc.col.rate2') }}</th>
+              <th class="num">{{ t('doc.col.amount') }}</th>
+              <th>{{ t('doc.col.tax') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in view.items" :key="i">
+              <td>{{ r.item }}</td>
+              <td>{{ r.account ?? r.location ?? '' }}</td>
+              <td class="num">{{ num(r.quantity) }}</td>
+              <td class="num">{{ amt(r.rate, docCurrency) }}</td>
+              <td class="num">{{ amt(r.amount, docCurrency) }}</td>
+              <td>{{ r.tax ?? '' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div v-if="view.taxes.length">
+      <h4 class="font-semibold mb-1">{{ t('doc.taxes') }}</h4>
+      <div class="overflow-x-auto">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>{{ t('doc.col.account') }}</th>
+              <th class="num">{{ t('doc.col.taxRate') }}</th>
+              <th class="num">{{ t('doc.col.amount') }}</th>
+              <th class="num">{{ t('doc.col.stated') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in view.taxes" :key="i">
+              <td>{{ r.account }}</td>
+              <td class="num">{{ num(r.rate) }}</td>
+              <td class="num">{{ amt(r.amount, docCurrency) }}</td>
+              <td class="num">
+                {{
+                  r.statedAmount !== undefined
+                    ? amt(r.statedAmount, docCurrency)
+                    : ''
+                }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div v-if="view.references.length">
+      <h4 class="font-semibold mb-1">{{ t('doc.references') }}</h4>
+      <div class="overflow-x-auto">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>{{ t('doc.col.type') }}</th>
+              <th>{{ t('doc.col.name') }}</th>
+              <th class="num">{{ t('doc.col.amount') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(r, i) in view.references" :key="i">
+              <td>{{ r.referenceType }}</td>
+              <td>{{ r.referenceName }}</td>
+              <td class="num">{{ amt(r.amount, docCurrency) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>

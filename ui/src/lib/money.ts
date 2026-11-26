@@ -1,0 +1,127 @@
+/**
+ * Pacioli approval UI: exact decimal handling for display.
+ *
+ * Amounts arrive from the approver API as decimal strings ("1500000.00",
+ * "-12.5"). They are compared and summed as scaled BigInts, never as
+ * floating point, and formatted without rounding away non-zero digits: an
+ * approver must see exactly what was hashed.
+ */
+
+export type Lang = 'en' | 'vi';
+
+const SCALE = 12;
+const TEN_SCALE = 10n ** BigInt(SCALE);
+
+/** Exact units (value × 10^12) of a decimal string or number; null if not a plain decimal. */
+export function toUnits(value: unknown): bigint | null {
+  if (value === null || value === undefined || value === '') {
+    return 0n;
+  }
+
+  const text = typeof value === 'number' ? String(value) : value;
+  if (typeof text !== 'string') {
+    return null;
+  }
+
+  const m = /^\s*(-?)(\d*)(?:\.(\d*))?\s*$/.exec(text);
+  if (!m || (m[2] === '' && (m[3] ?? '') === '')) {
+    return null;
+  }
+
+  const frac = (m[3] ?? '').padEnd(SCALE, '0');
+  if (frac.length > SCALE && /[1-9]/.test(frac.slice(SCALE))) {
+    return null; // more precision than we can hold exactly
+  }
+
+  const units = BigInt(m[2] || '0') * TEN_SCALE + BigInt(frac.slice(0, SCALE));
+  return m[1] === '-' ? -units : units;
+}
+
+/** Units back to a plain decimal string with at least `minDecimals` places. */
+export function unitsToString(units: bigint, minDecimals = 2): string {
+  const negative = units < 0n;
+  const abs = (negative ? -units : units).toString().padStart(SCALE + 1, '0');
+  let frac = abs.slice(-SCALE).replace(/0+$/, '');
+  if (frac.length < minDecimals) {
+    frac = frac.padEnd(minDecimals, '0');
+  }
+
+  const int = abs.slice(0, -SCALE);
+  const out = frac ? `${int}.${frac}` : int;
+  return negative && units !== 0n ? `-${out}` : out;
+}
+
+export function sumUnits(values: unknown[]): bigint {
+  let total = 0n;
+  for (const v of values) {
+    total += toUnits(v) ?? 0n;
+  }
+
+  return total;
+}
+
+export function sameAmount(a: unknown, b: unknown): boolean {
+  const x = toUnits(a);
+  const y = toUnits(b);
+  return x !== null && y !== null && x === y;
+}
+
+/** Display decimals of an ISO currency (VND 0, JPY 0, USD 2); 2 if unknown. */
+export function currencyDecimals(code: string | null | undefined): number {
+  if (!code) {
+    return 2;
+  }
+
+  try {
+    const digits = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: code,
+    }).resolvedOptions().maximumFractionDigits;
+    return typeof digits === 'number' ? digits : 2;
+  } catch {
+    return 2;
+  }
+}
+
+const SEPARATORS: Record<Lang, { group: string; decimal: string }> = {
+  en: { group: ',', decimal: '.' },
+  vi: { group: '.', decimal: ',' },
+};
+
+/**
+ * Format an exact decimal for display: grouped thousands, at least
+ * `decimals` places, and any further non-zero digits kept (never rounded
+ * away). Returns '' for zero when `blankZero` is set, and the raw text when
+ * the value is not a plain decimal.
+ */
+export function formatAmount(
+  value: unknown,
+  decimals: number,
+  lang: Lang = 'en',
+  options: { blankZero?: boolean } = {}
+): string {
+  if (value === null || value === undefined || value === '') {
+    return options.blankZero ? '' : formatAmount('0', decimals, lang);
+  }
+
+  const units = toUnits(value);
+  if (units === null) {
+    return String(value);
+  }
+
+  if (units === 0n && options.blankZero) {
+    return '';
+  }
+
+  const plain = unitsToString(units, decimals);
+  const negative = plain.startsWith('-');
+  const [int, frac] = (negative ? plain.slice(1) : plain).split('.');
+  const { group, decimal } = SEPARATORS[lang];
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  return `${negative ? '-' : ''}${grouped}${frac ? `${decimal}${frac}` : ''}`;
+}
+
+/** A rate or quantity: exact, grouped, no forced decimals. */
+export function formatNumber(value: unknown, lang: Lang = 'en'): string {
+  return formatAmount(value, 0, lang);
+}
