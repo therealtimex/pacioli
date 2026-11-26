@@ -1,0 +1,842 @@
+/**
+ * The approval UI (Spike 06 WP1), against a real server on a synthetic
+ * company:
+ *
+ * - serving: `/` is the built UI, `/api/…` unchanged, assets only from
+ *   ui/dist/assets, no token in any served file;
+ * - the gate, through the UI's own API client (ui/src/lib/api.ts): no token,
+ *   a wrong token and the agent token are refused, and the UI adds no route
+ *   that decides;
+ * - the detail shows the stored snapshot even after the live draft changes;
+ * - an unbalanced summary or document is flagged and Approve is withheld;
+ * - decide, then the list and detail show the decision; submit_batch posts
+ *   the approved batch;
+ * - money is shown exactly, in the currency's decimals.
+ */
+import { execFileSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { startServer, RunningServer } from 'server/app';
+import { getFyo } from 'server/core';
+import test from 'tape';
+import { ApiError, createApi } from '../src/lib/api';
+import { TABLES, translate } from '../src/lib/i18n';
+import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import {
+  Batch,
+  BatchSummary,
+  approvalApproveBlockers,
+  batchApproveBlockers,
+  batchRow,
+  documentView,
+  isDecidable,
+  listRows,
+  summaryBalanceIssue,
+  unbalancedDocuments,
+} from '../src/lib/view';
+
+const APPROVER_TOKEN = 'ui-test-approver-token-0123456789abcdef';
+const AGENT_TOKEN = 'ui-test-agent-token-0123456789abcdef01';
+
+const root = path.resolve(__dirname, '..', '..');
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-'));
+const uiDist = path.join(tmpDir, 'dist');
+const dbPath = path.join(tmpDir, 'ui.books.db');
+const newCompany = { companyName: 'UI Test Co', country: 'United States' };
+
+let server: RunningServer | undefined;
+let api = createApi();
+let expense = '';
+
+async function agentTool(name: string, input: Record<string, unknown>) {
+  const res = await fetch(`${server!.url}/api/agent-tools/${name}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${AGENT_TOKEN}`,
+    },
+    body: JSON.stringify({
+      agentId: 'ui-test-agent',
+      reason: 'ui test',
+      ...input,
+    }),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const json = (await res.json()) as any;
+  if (!json.success) throw new Error(`${name}: ${json.code} ${json.error}`);
+  return json.result;
+}
+
+let seq = 0;
+const key = (label: string) => `ui-test-${label}-${++seq}`;
+
+async function draftJE(date: string, amount: string, remark: string) {
+  const fyo = getFyo();
+  if (!expense) {
+    const leaf = (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[];
+    expense = leaf[0].name;
+  }
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date,
+    userRemark: remark,
+    accounts: [
+      { account: expense, debit: fyo.pesa(amount), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(amount) },
+    ],
+  });
+  await je.sync();
+  return je.name as string;
+}
+
+async function requestBatch(names: string[]) {
+  const out = await agentTool('request_batch_approval', {
+    idempotencyKey: key('batch'),
+    documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+  });
+  return out.batch as Batch;
+}
+
+const get = (p: string, headers: Record<string, string> = {}) =>
+  fetch(`${server!.url}${p}`, { headers });
+
+/* ------------------------------------------------------------------ */
+
+test('ui: build the UI and start a server that serves it', async (t) => {
+  // Set here, not at import: tape loads all spec files before running any.
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  process.env.PACIOLI_UI_DIR = uiDist;
+  execFileSync(
+    process.execPath,
+    [path.join(root, 'ui', 'build.mjs'), '--out', uiDist, '--quiet'],
+    {
+      cwd: root,
+      stdio: ['ignore', 'ignore', 'inherit'],
+    }
+  );
+  t.ok(
+    fs.existsSync(path.join(uiDist, 'index.html')),
+    'ui/build.mjs wrote index.html'
+  );
+
+  server = await startServer({ port: 0, dbPath, newCompany });
+  api = createApi(`${server.url}/`);
+  t.pass(`server on ${server.url}`);
+});
+
+test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) => {
+  const page = await get('/');
+  t.equal(page.status, 200);
+  t.ok(page.headers.get('content-type')?.startsWith('text/html'), 'HTML at /');
+  t.equal(page.headers.get('cache-control'), 'no-store');
+  const csp = page.headers.get('content-security-policy') ?? '';
+  t.ok(
+    csp.includes("script-src 'self'") && !csp.includes('unsafe-eval'),
+    `CSP: ${csp}`
+  );
+  t.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  const html = await page.text();
+  t.ok(html.includes('<div id="app">'), 'the SPA shell');
+
+  const index = (await (await get('/api')).json()) as {
+    app: string;
+    endpoints: Record<string, string>;
+  };
+  t.equal(index.app, 'pacioli', '/api is still the JSON index');
+  t.ok(index.endpoints.ui.startsWith('GET /'), '/api names the UI');
+
+  const health = await get('/api/health');
+  t.equal(health.status, 200);
+  const h = (await health.json()) as {
+    status: string;
+    app: string;
+    company: { currency: string };
+  };
+  t.equal(h.status, 'ok', 'Local App health check unchanged');
+  t.equal(h.app, 'pacioli');
+  t.equal((await get('/health')).status, 200, '/health unchanged');
+});
+
+test('ui: no token in any served file; assets only from ui/dist/assets', async (t) => {
+  const html = await (await get('/')).text();
+  const refs = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(
+    (m) => m[1]
+  );
+  t.ok(refs.length >= 2, `index.html references ${refs.join(', ')}`);
+
+  const served: string[] = [html];
+  for (const ref of refs) {
+    const res = await get(`/${ref}`);
+    t.equal(res.status, 200, `${ref} served`);
+    served.push(await res.text());
+  }
+  served.push(await (await get('/api/health')).text());
+  served.push(await (await get('/api')).text());
+  for (const body of served) {
+    if (body.includes(APPROVER_TOKEN) || body.includes(AGENT_TOKEN)) {
+      t.fail('a token appears in a served file');
+    }
+  }
+  t.pass(`${served.length} responses checked: neither token appears`);
+
+  // Every file the build wrote, too.
+  const files = [uiDist, path.join(uiDist, 'assets')].flatMap((d) =>
+    fs
+      .readdirSync(d)
+      .map((f) => path.join(d, f))
+      .filter((f) => fs.statSync(f).isFile())
+  );
+  t.ok(
+    files.every((f) => !fs.readFileSync(f, 'utf8').includes(APPROVER_TOKEN)),
+    `${files.length} built files hold no token`
+  );
+
+  for (const bad of [
+    '/assets/..%2Findex.html',
+    '/assets/..%2F..%2F..%2Fpackage.json',
+    '/assets/%2E%2E%2Fpackage.json',
+    '/assets/.hidden',
+    '/assets/nope.js',
+    '/index.html',
+  ]) {
+    t.equal((await get(bad)).status, 404, `${bad} → 404`);
+  }
+  // A literal dot segment is resolved by the URL parser before routing.
+  t.equal(
+    await (await get('/assets/%2E%2E')).text(),
+    html,
+    '/assets/%2E%2E is just /'
+  );
+});
+
+test('ui: the UI adds only static GET routes; none of them decides', async (t) => {
+  const ui = server!.router.routes.filter(
+    (r) => r.pattern === '/' || r.pattern.startsWith('/assets')
+  );
+  t.deepEqual(
+    ui.map((r) => `${r.method} ${r.pattern}`).sort(),
+    ['GET /', 'GET /assets/:file'],
+    'two GET routes'
+  );
+  const decide = server!.router.routes.filter(
+    (r) => r.method === 'POST' && r.pattern.startsWith('/api/approvals')
+  );
+  t.deepEqual(
+    decide.map((r) => r.pattern),
+    ['/api/approvals/:id/decide'],
+    'the only decide route is the approver surface'
+  );
+  const post = await fetch(`${server!.url}/`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${AGENT_TOKEN}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ decision: 'approve' }),
+  });
+  t.equal(post.status, 405, 'POST / is not a route');
+});
+
+let pendingBatch: Batch;
+let changedDraft = '';
+let otherBatch: Batch;
+
+test('ui gate: no token, a wrong token and the agent token are refused', async (t) => {
+  const names = [
+    await draftJE('2026-01-03', '100.50', 'fee a'),
+    await draftJE('2026-01-05', '200.25', 'fee b'),
+  ];
+  pendingBatch = await requestBatch(names);
+  changedDraft = names[0];
+
+  const noToken = await get('/api/approvals');
+  t.equal(noToken.status, 401, 'no token → 401');
+
+  try {
+    await api.check('wrong-token-wrong-token-wrong-token');
+    t.fail('a wrong token was accepted');
+  } catch (err) {
+    t.ok(err instanceof ApiError);
+    t.equal((err as ApiError).status, 401, 'wrong token → 401');
+    t.equal(
+      (err as ApiError).message,
+      'Invalid approver token.',
+      'the refusal says so'
+    );
+  }
+
+  try {
+    await api.check(AGENT_TOKEN);
+    t.fail('the agent token was accepted');
+  } catch (err) {
+    t.equal((err as ApiError).status, 403, 'agent token → 403');
+    t.equal((err as ApiError).code, 'FORBIDDEN');
+  }
+
+  for (const tk of [AGENT_TOKEN, 'wrong-token-wrong-token-wrong-token']) {
+    try {
+      await api.decide(tk, pendingBatch.id, {
+        decision: 'approve',
+        approverId: 'x',
+        reason: 'x',
+      });
+      t.fail('decided without the approver token');
+    } catch (err) {
+      t.ok(
+        [401, 403].includes((err as ApiError).status),
+        `decide refused (${(err as ApiError).status})`
+      );
+    }
+  }
+  const raw = await fetch(
+    `${server!.url}/api/approvals/${pendingBatch.id}/decide`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        decision: 'approve',
+        approverId: 'x',
+        approverKind: 'human',
+        reason: 'x',
+      }),
+    }
+  );
+  t.equal(raw.status, 401, 'decide with no token → 401');
+
+  const still = (await api.getBatch(APPROVER_TOKEN, pendingBatch.id)).batch;
+  t.equal(still.status, 'pending', 'nothing was decided');
+  const ok = await api.check(APPROVER_TOKEN);
+  t.equal(
+    typeof ok.count,
+    'number',
+    'the approver token signs in (the harmless read succeeds)'
+  );
+});
+
+test('ui detail: the stored snapshot, even after the live draft changes', async (t) => {
+  const before = (await api.getBatch(APPROVER_TOKEN, pendingBatch.id)).batch;
+  t.equal(before.items?.length, 2, 'items returned');
+  t.ok(
+    before.items?.every((i) => i.snapshot),
+    'with their stored snapshots'
+  );
+
+  // The agent edits a draft after asking for approval.
+  const fyo = getFyo();
+  const doc = await fyo.doc.getDoc('JournalEntry', changedDraft);
+  const rows = doc.accounts as unknown as {
+    set: (f: string, v: unknown) => Promise<void>;
+  }[];
+  await rows[0].set('debit', fyo.pesa('999.00'));
+  await rows[1].set('credit', fyo.pesa('999.00'));
+  await doc.sync();
+
+  const after = (await api.getBatch(APPROVER_TOKEN, pendingBatch.id)).batch;
+  const item = after.items!.find((i) => i.name === changedDraft)!;
+  const view = documentView(item.snapshot, 'USD');
+  t.deepEqual(
+    view.lines.map((l) => [l.debit, l.credit]),
+    [
+      ['100.50', '0.00'],
+      ['0.00', '100.50'],
+    ],
+    'the lines shown are the stored ones (100.50), not the live draft (999.00)'
+  );
+  t.deepEqual(
+    after.summary.totals,
+    { debit: '300.75', credit: '300.75' },
+    'the summary is the stored one'
+  );
+  t.equal(after.batchHash, before.batchHash, 'same batch hash');
+  t.deepEqual(
+    after.notCurrent?.map((n) => n.name),
+    [changedDraft],
+    'the changed draft is listed as not current'
+  );
+  t.ok(
+    batchApproveBlockers(after).includes('block.notCurrent'),
+    'so Approve is withheld'
+  );
+  t.equal(after.effectiveStatus, 'stale');
+
+  // A single approval, the same way.
+  const name = await draftJE('2026-01-07', '42.00', 'single');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('one'),
+    schemaName: 'JournalEntry',
+    name,
+  });
+  const one = await fyo.doc.getDoc('JournalEntry', name);
+  await one.set('userRemark', 'edited after the request');
+  await one.sync();
+  const a = (await api.getApproval(APPROVER_TOKEN, req.approval?.id ?? req.id))
+    .approval;
+  t.equal(
+    a.snapshot.userRemark,
+    'single',
+    'the single approval shows the stored remark'
+  );
+  t.equal(a.current, false, 'and says the document changed');
+  t.ok(approvalApproveBlockers(a).includes('block.stale'), 'Approve withheld');
+});
+
+test('ui decide: reject one batch, approve another, the status shows it; submit_batch posts', async (t) => {
+  const rejected = pendingBatch;
+  const out = await api.decide(APPROVER_TOKEN, rejected.id, {
+    decision: 'reject',
+    approverId: 'Demo Approver',
+    reason: 'a draft changed after the request',
+  });
+  t.equal(out.replayed, false);
+  t.equal(out.batch?.status, 'rejected');
+
+  otherBatch = await requestBatch([
+    await draftJE('2026-01-10', '12.34', 'fee c'),
+    await draftJE('2026-01-11', '0.66', 'fee d'),
+  ]);
+  t.deepEqual(
+    batchApproveBlockers(
+      (await api.getBatch(APPROVER_TOKEN, otherBatch.id)).batch
+    ),
+    [],
+    'nothing withholds Approve'
+  );
+  await api.decide(APPROVER_TOKEN, otherBatch.id, {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'checked against the receipts',
+  });
+
+  const detail = (await api.getBatch(APPROVER_TOKEN, otherBatch.id)).batch;
+  t.equal(detail.status, 'approved');
+  t.equal(detail.decision?.approverId, 'Demo Approver', 'who');
+  t.equal(detail.decision?.approverKind, 'human', 'as a human');
+  t.equal(detail.decision?.reason, 'checked against the receipts', 'why');
+  t.ok(detail.decision?.decidedAt, 'when');
+  t.equal(detail.decision?.signatureValid, true, 'signature valid');
+  t.equal(isDecidable(detail), false, 'cannot be decided again from the UI');
+
+  const [b, a] = await Promise.all([
+    api.listBatches(APPROVER_TOKEN),
+    api.listApprovals(APPROVER_TOKEN),
+  ]);
+  const rows = listRows(b.batches, a.approvals);
+  t.equal(rows[0].status, 'pending', 'pending first');
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  t.equal(byId.get(rejected.id)?.status, 'rejected', 'list: rejected');
+  t.equal(byId.get(otherBatch.id)?.status, 'approved', 'list: approved');
+  const onlyRejected = await api.listBatches(APPROVER_TOKEN, 'rejected');
+  t.deepEqual(
+    onlyRejected.batches.map((x) => x.id),
+    [rejected.id],
+    'filter by status'
+  );
+
+  // Deciding a decided batch the other way is refused by the server too.
+  try {
+    await api.decide(APPROVER_TOKEN, rejected.id, {
+      decision: 'approve',
+      approverId: 'x',
+      reason: 'x',
+    });
+    t.fail('re-decided a rejected batch');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError,
+      `re-deciding refused: ${(err as ApiError).code}`
+    );
+  }
+
+  await agentTool('submit_batch', {
+    idempotencyKey: key('submit'),
+    batchId: otherBatch.id,
+  });
+  const posted = (await api.getBatch(APPROVER_TOKEN, otherBatch.id)).batch;
+  t.equal(
+    posted.effectiveStatus,
+    'posted',
+    'after submit_batch the batch shows as posted'
+  );
+  t.equal(posted.posted, 2);
+});
+
+/* ------------------------------------------------------------------ */
+/* Without a server                                                    */
+/* ------------------------------------------------------------------ */
+
+const summary = (over: Partial<BatchSummary>): BatchSummary => ({
+  documents: 1,
+  bySchema: { JournalEntry: 1 },
+  dateRange: { from: '2026-01-01', to: '2026-01-01' },
+  accounts: [],
+  totals: { debit: '100.00', credit: '100.00' },
+  partial: [],
+  ...over,
+});
+
+const batchOf = (over: Partial<Batch>): Batch => ({
+  id: 'APB-0099',
+  kind: 'batch',
+  action: 'submit',
+  status: 'pending',
+  effectiveStatus: 'pending',
+  batchHash: 'h',
+  integrity: { ok: true },
+  documents: 1,
+  posted: 0,
+  summary: summary({}),
+  requestedBy: 'agent',
+  requestReason: 'r',
+  requestedAt: '2026-01-01T00:00:00.000Z',
+  decision: null,
+  ...over,
+});
+
+test('ui view: an unbalanced summary is flagged, never quietly', (t) => {
+  t.equal(summaryBalanceIssue(summary({})), null, 'balanced totals: no issue');
+  t.deepEqual(
+    summaryBalanceIssue(
+      summary({ totals: { debit: '100.00', credit: '99.99' } })
+    ),
+    { debit: '100.00', credit: '99.99', difference: '0.01' },
+    'totals that differ → issue with the difference'
+  );
+  t.ok(
+    summaryBalanceIssue(summary({ balanced: false })),
+    'the API saying unbalanced is enough (agent r5 flag)'
+  );
+  t.ok(
+    summaryBalanceIssue(summary({ totals: { debit: 'x', credit: '1' } })),
+    'unreadable totals → issue'
+  );
+  const row = batchRow(
+    batchOf({ summary: summary({ totals: { debit: '1.00', credit: '2.00' } }) })
+  );
+  t.ok(row.flags.includes('flag.unbalanced'), 'flagged in the list as well');
+  t.end();
+});
+
+test('ui view: an unbalanced document is flagged and Approve withheld', (t) => {
+  const unbalancedJE = {
+    schemaName: 'JournalEntry',
+    name: 'JV-0002',
+    date: '2026-01-02',
+    accounts: [
+      {
+        account: '1122-01 - Ngân hàng (USD)',
+        debit: '0.00',
+        credit: '2541000.00',
+        currency: 'USD',
+        foreignDebit: '0',
+        foreignCredit: '100',
+        exchangeRate: '0',
+        fxAdjustment: false,
+        isExchangeDifference: false,
+      },
+      { account: '6422 - Chi phí', debit: '2600000.00', credit: '0.00' },
+    ],
+  };
+  const fromSnapshot = batchOf({
+    items: [
+      {
+        position: 1,
+        schemaName: 'JournalEntry',
+        name: 'JV-0002',
+        contentHash: 'c',
+        posted: null,
+        snapshot: unbalancedJE,
+      },
+    ],
+  });
+  const w = unbalancedDocuments(fromSnapshot);
+  t.equal(w.size, 1, 'found from the stored snapshot (before agent r5)');
+  t.deepEqual([...w.values()][0], {
+    schemaName: 'JournalEntry',
+    name: 'JV-0002',
+    debit: '2600000.00',
+    credit: '2541000.00',
+    cause: null,
+  });
+  t.ok(
+    batchApproveBlockers(fromSnapshot).includes('block.unbalancedDocs'),
+    'Approve withheld'
+  );
+
+  const v = documentView(unbalancedJE, 'VND');
+  t.equal(v.balanced, false, 'the document view marks it');
+  t.deepEqual(v.totals, { debit: '2600000.00', credit: '2541000.00' });
+  t.equal(v.lines[0].currency, 'USD', 'foreign line: currency');
+  t.equal(
+    v.lines[0].foreignAmount,
+    '-100.00',
+    'foreign line: amount (credit negative)'
+  );
+  t.equal(v.lines[0].rate, '0', 'foreign line: the rate as stored');
+
+  const fromApi = batchOf({
+    summary: summary({
+      balanced: true,
+      unbalanced: [
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-0003',
+          debit: '5.00',
+          credit: '4.00',
+          cause: 'a foreign-currency line has no exchangeRate',
+        },
+      ],
+    }),
+    items: [
+      {
+        position: 1,
+        schemaName: 'JournalEntry',
+        name: 'JV-0003',
+        contentHash: 'c',
+        posted: null,
+      },
+    ],
+  });
+  const w2 = unbalancedDocuments(fromApi);
+  t.equal(w2.size, 1, 'found from summary.unbalanced (agent r5)');
+  t.equal(
+    [...w2.values()][0].cause,
+    'a foreign-currency line has no exchangeRate',
+    'with its cause'
+  );
+  t.ok(
+    batchRow(fromApi).flags.includes('flag.unbalancedDocs'),
+    'flagged in the list'
+  );
+
+  const flagged = batchOf({
+    items: [
+      {
+        position: 1,
+        schemaName: 'Payment',
+        name: 'PAY-1',
+        contentHash: 'c',
+        posted: null,
+        balanced: false,
+      },
+    ],
+  });
+  t.equal(
+    unbalancedDocuments(flagged).size,
+    1,
+    'a per-item balanced:false flag counts too'
+  );
+
+  t.deepEqual(
+    batchApproveBlockers(batchOf({})),
+    [],
+    'a clean batch: nothing withheld'
+  );
+  t.ok(
+    batchApproveBlockers(
+      batchOf({ integrity: { ok: false, problem: 'x' } })
+    ).includes('block.integrity')
+  );
+  t.end();
+});
+
+test('ui view: invoices and payments show what they post', (t) => {
+  const sale = documentView(
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1',
+      party: 'Khách hàng A',
+      date: '2026-01-02',
+      account: 'Debtors',
+      currency: 'USD',
+      exchangeRate: '1',
+      items: [
+        {
+          item: 'Consulting',
+          account: 'Sales',
+          quantity: '2',
+          rate: '50.00',
+          amount: '100.00',
+        },
+      ],
+      taxes: [{ account: 'VAT', rate: '10', amount: '10.00' }],
+      netTotal: '100.00',
+      grandTotal: '110.00',
+      baseGrandTotal: '110.00',
+    },
+    'USD'
+  );
+  t.deepEqual(
+    sale.lines.map((l) => [l.account, l.party, l.debit, l.credit]),
+    [
+      ['Debtors', 'Khách hàng A', '110.00', '0.00'],
+      ['Sales', null, '0.00', '100.00'],
+      ['VAT', null, '0.00', '10.00'],
+    ]
+  );
+  t.equal(sale.balanced, true);
+
+  const pay = documentView(
+    {
+      schemaName: 'Payment',
+      name: 'PAY-1',
+      party: 'Supplier B',
+      paymentType: 'Pay',
+      date: '2026-01-03',
+      account: 'Bank',
+      paymentAccount: 'Creditors',
+      amount: '75.50',
+      for: [
+        {
+          referenceType: 'PurchaseInvoice',
+          referenceName: 'PINV-1',
+          amount: '75.50',
+        },
+      ],
+      taxes: [],
+    },
+    'USD'
+  );
+  t.deepEqual(
+    pay.lines.map((l) => [l.account, l.party, l.debit, l.credit]),
+    [
+      ['Creditors', 'Supplier B', '75.50', '0.00'],
+      ['Bank', null, '0.00', '75.50'],
+    ],
+    'Pay: Dr paymentAccount (party), Cr account (bank)'
+  );
+  t.equal(pay.references.length, 1);
+
+  const cancel = documentView(
+    {
+      action: 'cancel',
+      document: { schemaName: 'JournalEntry', name: 'JV-9', accounts: [] },
+    },
+    'USD'
+  );
+  t.equal(cancel.cancel, true, 'a cancel approval is marked');
+  t.end();
+});
+
+test('ui money: exact, grouped, in the currency decimals', (t) => {
+  t.equal(currencyDecimals('VND'), 0, 'VND: 0 decimals');
+  t.equal(currencyDecimals('USD'), 2);
+  t.equal(currencyDecimals('JPY'), 0);
+  t.equal(currencyDecimals(null), 2);
+  t.equal(
+    formatAmount('1500000.00', 0),
+    '1,500,000',
+    'VND grouped, no decimals'
+  );
+  t.equal(
+    formatAmount('1500000.00', 0, 'vi'),
+    '1.500.000',
+    'Vietnamese separators'
+  );
+  t.equal(formatAmount('1234.5', 2), '1,234.50');
+  t.equal(formatAmount('1234.5', 2, 'vi'), '1.234,50');
+  t.equal(
+    formatAmount('0.5', 0),
+    '0.5',
+    'a non-zero fraction is never rounded away'
+  );
+  t.equal(formatAmount('-30492000.00', 0), '-30,492,000');
+  t.equal(
+    formatAmount('0.00', 0, 'en', { blankZero: true }),
+    '',
+    'blank zero in debit/credit columns'
+  );
+  t.equal(
+    formatAmount('123456789012345.67', 2),
+    '123,456,789,012,345.67',
+    'large amounts exact'
+  );
+  t.equal(
+    formatAmount('1e-7', 2),
+    '1e-7',
+    'not a plain decimal: shown as stored'
+  );
+  t.equal(
+    toUnits('0.1')! + toUnits('0.2')!,
+    toUnits('0.3'),
+    'no floating point'
+  );
+  t.end();
+});
+
+test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
+  const src = path.join(root, 'ui', 'src');
+  const files: string[] = [];
+  const walk = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(path.join(d, e.name));
+      else if (/\.(vue|ts)$/.test(e.name)) files.push(path.join(d, e.name));
+    }
+  };
+  walk(src);
+  const used = new Set<string>();
+  for (const f of files) {
+    const text = fs.readFileSync(f, 'utf8');
+    for (const m of text.matchAll(/\bt\('([a-zA-Z0-9.-]+)'/g)) used.add(m[1]);
+    for (const m of text.matchAll(
+      /'((?:block|flag|line|partial)\.[a-zA-Z]+)'/g
+    ))
+      used.add(m[1]);
+  }
+  const missing = [...used].filter((k) => !(k in TABLES.en));
+  t.deepEqual(
+    missing,
+    [],
+    `${used.size} literal keys used, all in the English table`
+  );
+  const viMissing = Object.keys(TABLES.en).filter((k) => !(k in TABLES.vi));
+  t.deepEqual(viMissing, [], 'every English key has a Vietnamese label');
+  t.equal(
+    translate('en', 'decide.recorded', { decision: 'Approved', who: 'A' }),
+    'Recorded: Approved by A.'
+  );
+  t.equal(
+    translate('vi', 'no.such.key'),
+    'no.such.key',
+    'an unknown key shows itself'
+  );
+
+  // The token is kept for the session only: never localStorage, never a cookie.
+  const all = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  t.notOk(/document\.cookie/.test(all), 'no cookies');
+  const localWrites = [...all.matchAll(/localStorage\.setItem\(([^,]+),/g)].map(
+    (m) => m[1].trim()
+  );
+  t.deepEqual(
+    localWrites,
+    ['LANG_KEY'],
+    'localStorage holds only the language'
+  );
+  t.ok(
+    /sessionStorage\.setItem\(SESSION_KEY/.test(all),
+    'the token goes to sessionStorage'
+  );
+  t.notOk(
+    /agent-tools/.test(
+      fs
+        .readFileSync(path.join(src, 'lib', 'api.ts'), 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+    ),
+    'the UI client never calls /api/agent-tools'
+  );
+  t.end();
+});
+
+test('cleanup: approval UI server', async (t) => {
+  await server?.close();
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  delete process.env.PACIOLI_UI_DIR;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.end();
+});
