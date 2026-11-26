@@ -56,11 +56,7 @@ function fieldValue(key: string, value: string) {
         <dt class="text-gray-600 shrink-0">{{ t(key) }}:</dt>
         <dd
           class="min-w-0 break-words"
-          :class="
-            key.includes('Total') || key === 'field.amount'
-              ? 'tnum'
-              : ''
-          "
+          :class="key.includes('Total') || key === 'field.amount' ? 'tnum' : ''"
         >
           {{ fieldValue(key, value) }}
         </dd>
