@@ -45,6 +45,7 @@ New here? Start with [`docs/getting-started.md`](docs/getting-started.md).
 ### Approval UI
 - A web page at `/`, signed in with the approver token. It shows what each document or batch will post, line by line, for an approve or reject with a reason.
 - It records Human and Delegate decisions honestly, and warns when a Human's name looks like an agent id.
+- Each document in a batch has a one-line summary from its approved content. The agent's reason may sit beside it, marked as the agent's words, never instead of it. A settling entry lists the invoices it settles.
 - It shows read-only pages for the trial balance, ledgers, documents, VAT lists, bank accounts and agent activity.
 - After approval it shows posting progress. When a new build is served it offers a reload.
 - English and Vietnamese.
