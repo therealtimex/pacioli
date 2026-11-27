@@ -225,6 +225,12 @@ export const listOutstandingPurchaseInvoices = outstandingTool(PURCHASE_INVOICE)
 const agentActionsInput = s.object({
   agentId: s.optional(s.string({ max: 200 })),
   tool: s.optional(s.string({ max: 100 })),
+  referenceType: s.optional(
+    s.string({
+      max: 100,
+      description: 'Document type, e.g. "SalesInvoice" or "JournalEntry".',
+    })
+  ),
   referenceName: s.optional(
     s.string({ max: 200, description: 'Document name, e.g. "SINV-1001" or "PAY-1003".' })
   ),
@@ -246,12 +252,13 @@ export const listAgentActions: ReadTool = {
   name: 'list_agent_actions',
   kind: 'read',
   description:
-    'Audit trail of agent writes: who (agentId), why (reason), which tool, which document, status and attempts; newest first. Filter by agent, tool, document name, key or status. Paged: nextBefore (null on the last page) is passed as before for the next page.',
+    'Audit trail of agent writes: who (agentId), why (reason), which tool, which document, status and attempts; newest first. Filter by agent, tool, document (type and/or name), key or status. Paged: nextBefore (null on the last page) is passed as before for the next page.',
   input: agentActionsInput,
   async run(ctx, input: InferShape<typeof agentActionsInput.shape>) {
     const { records, nextBefore } = await ctx.store.page({
       agentId: input.agentId,
       tool: input.tool,
+      referenceType: input.referenceType,
       referenceName: input.referenceName,
       idempotencyKey: input.idempotencyKey,
       status: input.status,

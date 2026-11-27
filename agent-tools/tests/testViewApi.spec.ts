@@ -118,6 +118,7 @@ const ROUTES = [
   '/api/view/bank',
   '/api/view/bank/lines',
   '/api/view/agent-actions',
+  '/api/view/agent-actions?referenceType=JournalEntry&referenceName=JV-9999',
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {
@@ -699,6 +700,106 @@ test('agent actions are paged, newest first, ties neither skipped nor repeated',
     [400, 'before'],
     'a bad cursor: 400'
   );
+});
+
+test('agent actions filtered by document: only its calls, paged', async (t) => {
+  const full: Any[] = (await api('/api/view/agent-actions?limit=1000')).body
+    .actions;
+  const keyOf = (a: Any) =>
+    `${String(a.referenceType)}:${String(a.referenceName)}`;
+  const counts = new Map<string, number>();
+  for (const a of full) {
+    if (a.referenceName) counts.set(keyOf(a), (counts.get(keyOf(a)) ?? 0) + 1);
+  }
+  // A journal entry, as the approval UI asks for one (drafted, then posted).
+  const [ref] = [...counts.entries()]
+    .filter(([key, n]) => key.startsWith('JournalEntry:') && n >= 2)
+    .map(([key]) => key);
+  t.ok(ref, `a journal entry with two or more calls (${ref})`);
+  const [type, name] = ref.split(':');
+  const mine = full.filter((a) => keyOf(a) === ref);
+  const q = `referenceType=${type}&referenceName=${encodeURIComponent(name)}`;
+
+  const one = (await api(`/api/view/agent-actions?${q}`)).body;
+  t.deepEqual(
+    [one.count, one.nextBefore],
+    [mine.length, null],
+    "the filter: all of the document's calls, on one page"
+  );
+  t.deepEqual(
+    one.actions.map((a: Any) => a.idempotencyKey),
+    mine.map((a) => a.idempotencyKey),
+    'the same calls as the unfiltered list, in its order'
+  );
+  t.ok(
+    one.actions.every(
+      (a: Any) => a.referenceType === type && a.referenceName === name
+    ),
+    "every call is the document's"
+  );
+  t.notOk('request' in one.actions[0], 'payloads are not included');
+
+  const byName = (
+    await api(
+      `/api/view/agent-actions?referenceName=${encodeURIComponent(name)}`
+    )
+  ).body;
+  t.deepEqual(
+    byName.actions.map((a: Any) => a.idempotencyKey),
+    full.filter((a) => a.referenceName === name).map((a) => a.idempotencyKey),
+    'referenceName alone: every call naming it'
+  );
+
+  const paged: string[] = [];
+  let before: string | null = null;
+  let pages = 0;
+  do {
+    const page: Any = (
+      await api(
+        `/api/view/agent-actions?${q}&limit=1${
+          before ? `&before=${encodeURIComponent(before)}` : ''
+        }`
+      )
+    ).body;
+    t.ok(
+      page.actions.every((a: Any) => keyOf(a) === ref),
+      `page ${pages + 1}: only the document's calls`
+    );
+    paged.push(...page.actions.map((a: Any) => a.idempotencyKey));
+    before = page.nextBefore;
+    pages++;
+  } while (before && pages < 50);
+  t.deepEqual(
+    [paged, pages],
+    [mine.map((a) => a.idempotencyKey), mine.length],
+    'pages of 1 under the filter: every call once, in order, no empty last page'
+  );
+
+  for (const query of [
+    'referenceType=JournalEntry&referenceName=JV-NO-SUCH',
+    'referenceName=NO-SUCH-DOC',
+    `referenceType=${
+      type === 'Payment' ? 'JournalEntry' : 'Payment'
+    }&referenceName=${encodeURIComponent(name)}`,
+  ]) {
+    const none = await api(`/api/view/agent-actions?${query}`);
+    t.deepEqual(
+      [none.status, none.body.count, none.body.actions, none.body.nextBefore],
+      [200, 0, [], null],
+      `${query}: an empty list, not an error`
+    );
+  }
+
+  for (const [token, status] of [
+    [null, 401],
+    [AGENT_TOKEN, 403],
+  ] as const) {
+    t.equal(
+      (await api(`/api/view/agent-actions?${q}`, token)).status,
+      status,
+      `filtered, with ${token ? 'the agent token' : 'no token'}: ${status}`
+    );
+  }
 });
 
 test("a group's ledger includes rows posted on the group itself", async (t) => {

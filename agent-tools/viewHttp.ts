@@ -15,7 +15,8 @@
  *                                                statement, unreconciled lines
  *   GET /api/view/bank/lines?account&status&from&to&limit
  *                                                statement lines and their match
- *   GET /api/view/agent-actions?limit&before     list_agent_actions, paged
+ *   GET /api/view/agent-actions?limit&before&referenceType&referenceName
+ *                                                list_agent_actions, paged
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -181,6 +182,8 @@ const linesQuery = s.object({
 const actionsQuery = s.object({
   limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 50.' })),
   before: s.optional(s.string({ max: 500 })),
+  referenceType: s.optional(s.string({ max: 100 })),
+  referenceName: s.optional(s.string({ max: 200 })),
 });
 
 const ROUTES: Record<
@@ -296,6 +299,8 @@ const ROUTES: Record<
     const out = await read(fyo, 'list_agent_actions', {
       limit: q.limit ?? 50,
       ...(q.before ? { before: q.before } : {}),
+      ...(q.referenceType ? { referenceType: q.referenceType } : {}),
+      ...(q.referenceName ? { referenceName: q.referenceName } : {}),
     });
     return {
       count: out.count,
