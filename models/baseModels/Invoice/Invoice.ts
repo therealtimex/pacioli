@@ -72,6 +72,7 @@ import { CouponCode } from '../CouponCode/CouponCode';
 import { SalesInvoice } from '../SalesInvoice/SalesInvoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
+import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'src/utils/doc';
 
 export type TaxDetail = {
@@ -2538,6 +2539,9 @@ export abstract class Invoice extends Transactional {
     await super.beforeCancel();
     await this._validateStockTransferCancelled();
     await this._validateHasLinkedReturnInvoices();
+    // Pacioli (Spike 06 WP10): a journal entry that settles it is cancelled
+    // first (its other lines are not this invoice's to reverse).
+    await assertNotSettledByJournalEntry(this);
   }
 
   async beforeDelete(): Promise<void> {
@@ -2605,15 +2609,55 @@ export abstract class Invoice extends Transactional {
       cancelled: number;
     }[];
 
-    return joinMapLists(payments, paymentFors, 'name', 'parent')
-      .map((j) => ({
+    // Pacioli (Spike 06 WP10): and the journal entries whose lines settle
+    // it (models/baseModels/JournalEntry/journalReference.ts), one item per
+    // entry. Each item names its schemaName.
+    const journalLines = (await this.fyo.db.getAllRaw(
+      ModelNameEnum.JournalEntryAccount,
+      {
+        fields: ['parent', 'debit', 'credit'],
+        filters: { referenceName: this.name!, referenceType: this.schemaName },
+      }
+    )) as { parent: string; debit?: string; credit?: string }[];
+    const journalAmounts = new Map<string, Money>();
+    for (const line of journalLines) {
+      journalAmounts.set(
+        line.parent,
+        (journalAmounts.get(line.parent) ?? this.fyo.pesa(0)).add(
+          (this.isSales ? line.credit : line.debit) ?? 0
+        )
+      );
+    }
+    const journalEntries = journalAmounts.size
+      ? ((await this.fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+          fields: ['name', 'date', 'submitted', 'cancelled'],
+          filters: { name: ['in', [...journalAmounts.keys()]] },
+        })) as {
+          name: string;
+          date: string;
+          submitted: number;
+          cancelled: number;
+        }[])
+      : [];
+
+    return [
+      ...joinMapLists(payments, paymentFors, 'name', 'parent').map((j) => ({
+        schemaName: ModelNameEnum.Payment as string,
         name: j.name,
         date: new Date(j.date),
         submitted: !!j.submitted,
         cancelled: !!j.cancelled,
         amount: this.fyo.pesa(j.amount),
-      }))
-      .sort((a, b) => a.date.valueOf() - b.date.valueOf());
+      })),
+      ...journalEntries.map((e) => ({
+        schemaName: ModelNameEnum.JournalEntry as string,
+        name: e.name,
+        date: new Date(e.date),
+        submitted: !!e.submitted,
+        cancelled: !!e.cancelled,
+        amount: journalAmounts.get(e.name)!,
+      })),
+    ].sort((a, b) => a.date.valueOf() - b.date.valueOf());
   }
 
   async getLinkedStockTransfers() {

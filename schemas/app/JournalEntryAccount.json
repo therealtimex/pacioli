@@ -19,6 +19,27 @@
       "target": "Party"
     },
     {
+      "fieldname": "referenceType",
+      "label": "Against Type",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "SalesInvoice",
+          "label": "Sales"
+        },
+        {
+          "value": "PurchaseInvoice",
+          "label": "Purchase"
+        }
+      ]
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Against",
+      "fieldtype": "DynamicLink",
+      "references": "referenceType"
+    },
+    {
       "fieldname": "debit",
       "label": "Debit",
       "fieldtype": "Currency"

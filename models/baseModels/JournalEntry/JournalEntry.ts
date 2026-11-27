@@ -27,6 +27,10 @@ import {
   validateForeignCurrency,
 } from './foreignCurrency';
 import { updateJournalParties, validateJournalParties } from './journalParty';
+import {
+  updateReferencedInvoices,
+  validateJournalReferences,
+} from './journalReference';
 
 export class JournalEntry extends Transactional {
   accounts?: Doc[];
@@ -104,6 +108,9 @@ export class JournalEntry extends Transactional {
     if (!(await this.isStoredAsSubmitted())) {
       await assertTransactionAmountsKept(this);
       await assertForeignLinesInDateOrder(this);
+      // Spike 06 WP10: lines against an invoice, checked against its live
+      // outstanding at save and again in submit's sync.
+      await validateJournalReferences(this);
       // Item 10: also when a revaluation is written as submitted without
       // submit() (beforeSubmit is the usual place).
       if (this.submitted) {
@@ -121,11 +128,14 @@ export class JournalEntry extends Transactional {
 
   async afterSubmit() {
     await super.afterSubmit();
+    // Spike 06 WP10: before the parties, whose outstanding sums the invoices.
+    await updateReferencedInvoices(this, -1);
     await updateJournalParties(this);
   }
 
   async afterCancel() {
     await super.afterCancel();
+    await updateReferencedInvoices(this, 1);
     await updateJournalParties(this);
   }
 
