@@ -240,6 +240,15 @@ function showBatch(b) {
       out.push(`  ${u.schemaName} ${u.name}: debit ${u.debit}, credit ${u.credit}${u.cause ? ` (${u.cause})` : ''}`);
     }
   }
+  if (sm.settles?.length) {
+    out.push(`settles ${sm.settles.length} invoices from amounts on account:`);
+    for (const x of sm.settles.slice(0, 20)) {
+      const party = x.party ? ` (${x.party})` : '';
+      out.push(
+        `  ${x.name}: ${x.invoice.schemaName} ${x.invoice.name}${party} ${x.amount}`
+      );
+    }
+  }
   if (sm.partial.length) {
     out.push(`note: ${sm.partial.length} documents are summarised in part:`);
     for (const p of sm.partial.slice(0, 10)) out.push(`  ${p.schemaName} ${p.name}: ${p.note}`);

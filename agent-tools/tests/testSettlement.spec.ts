@@ -462,7 +462,33 @@ test('partial settlement only when partial payments are enabled', async (t) => {
     ['100.00', '18.00'],
     'partial payments on: settles part'
   );
-  await post('JournalEntry', on.name);
+  // Through a batch: its summary names what the settlement settles.
+  const batch = await run('request_batch_approval', {
+    idempotencyKey: k('rb'),
+    ...who,
+    documents: [{ schemaName: 'JournalEntry', name: on.name }],
+  });
+  t.deepEqual(
+    batch.batch.summary.settles,
+    [
+      {
+        schemaName: 'JournalEntry',
+        name: on.name,
+        invoice: { schemaName: 'SalesInvoice', name },
+        party: c,
+        amount: '100.00',
+      },
+    ],
+    'the batch summary lists the invoice it settles'
+  );
+  t.ok(batch.batch.summary.balanced, 'and balances');
+  await decide(batch.batch.id);
+  const sb = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: batch.batch.id,
+  });
+  t.equal(sb.posted, 1, 'posted from the batch');
   t.deepEqual(
     [
       await outstanding('SalesInvoice', name),

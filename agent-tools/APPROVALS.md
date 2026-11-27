@@ -93,6 +93,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
     - Batches requested before `sourceHash` existed are checked in full.
     - An edit to an invoice draft writes new child rows, so once it is edited its rows never hash as at the request again, even after the edit is undone. The list then re-checks that draft in full each time: still correct, just not cheap.
   - `--items` lists every document and its hash, so the approver can open any one of them.
+  - A batch holding settlements (journal lines `against` an invoice, JOURNAL_RECIPES.md §9) also gives `settles`: each entry, the invoice it settles, the party and the amount. `yarn approvals show` prints them.
 - **The batch hash** is sha256 over the ordered list of `{ schemaName, name, contentHash }`. Each item's snapshot must hash to its `contentHash`.
 - **Deciding.**
   - Only the approver surface decides, with the approver token, exactly as for single approvals. The agent token is refused (403), and the agent tools have no decide tool.

@@ -285,6 +285,17 @@ export interface BatchSummary {
   }[];
   /** Documents whose ledger effect the summary shows only in part (see note). */
   partial: { schemaName: string; name: string; note: string }[];
+  /**
+   * Journal lines that settle an invoice (Spike 06 WP10), only when there
+   * are any: the entry, the invoice, the party and the amount settled.
+   */
+  settles?: {
+    schemaName: string;
+    name: string;
+    invoice: { schemaName: string; name: string };
+    party: string | null;
+    amount: string;
+  }[];
 }
 
 type Effect = { lines: [string, Units][]; partial: string | null };
@@ -354,6 +365,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
   const perAccount = new Map<string, { debit: Units; credit: Units }>();
   const partial: BatchSummary['partial'] = [];
   const unbalanced: BatchSummary['unbalanced'] = [];
+  const settles: NonNullable<BatchSummary['settles']> = [];
   let from: string | null = null;
   let to: string | null = null;
 
@@ -380,6 +392,25 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
       else acc.credit -= amount;
       perAccount.set(account, acc);
     }
+    const lines = Array.isArray(item.snapshot.accounts)
+      ? (item.snapshot.accounts as Record<string, unknown>[])
+      : [];
+    for (const l of lines) {
+      if (!l.referenceName) continue;
+      const sales = l.referenceType === 'SalesInvoice';
+      settles.push({
+        schemaName: item.schemaName,
+        name: item.name,
+        invoice: {
+          schemaName: String(l.referenceType),
+          name: String(l.referenceName),
+        },
+        party: (l.party as string) || null,
+        amount: formatUnits(
+          parseUnits(String((sales ? l.credit : l.debit) ?? '0')) ?? ZERO
+        ),
+      });
+    }
   }
 
   let debit = ZERO;
@@ -405,6 +436,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     balanced: debit === credit,
     unbalanced,
     partial,
+    ...(settles.length ? { settles } : {}),
   };
 }
 
