@@ -119,7 +119,7 @@ For a check of the whole company, see `scripts/rta/check.ts`:
 
 ```sh
 yarn rta:check --dir $BOOKS --db <a copy of the company file> \
-  --sales-account <leaf revenue account> --bank VND=<main VND bank account> --blank-rate KCT 23
+  --sales-account <leaf revenue account> --bank VND=<main VND bank account> --blank-rate KCT --only 23
 ```
 
 - Run it on a `sqlite3 .backup` copy, never the live file, under Node 22.16.
@@ -131,7 +131,7 @@ yarn rta:check --dir $BOOKS --db <a copy of the company file> \
 - Give `--bank` when the chart has more than one VND bank or cash-equivalent account.
 - Give `--sales-account` when the revenue account has sub-accounts.
 - `--blank-rate` sets the category of purchase rows with no rate and no VAT.
-- Invariant 15 compares the opening against a fresh rebuild, so it has no meaning with `--db`.
+- Give `--only 23`: with `--db` the default set also runs 15–18, and 15 compares the opening against a fresh rebuild, so it fails on a copy (17 is then skipped). Without `--only`, the run exits 1 on books that pass.
 - Its output contains the company's figures, so print it to the terminal only.
 
 Each difference is one of:

@@ -61,7 +61,7 @@ Spike 06 (the approval UI) started before this spike closed. The last months of 
 
 Checked locally with `yarn rta:check --db` on a copy of its company file. The output is printed to the terminal only.
 - **January–September 2026 is booked** in the company's own Pacioli: sales from e-invoice XML, purchases from the tax lists, every VND, USD and EUR statement, payroll, insurance, PIT, prepaid allocation and depreciation.
-- **How the batches were decided.** The Human approved the first batches. From 2026-11-26, at the Human's instruction, lead approved as `delegate` after checking each batch against the sources. From Spike 06 onwards this was done in the approval UI. Every decision is recorded with its kind, and none as the Human's.
+- **How the batches were decided.** The Human approved the first batches. From 2026-11-26, at the Human's instruction, lead approved as `delegate` after checking each batch against the sources. From Spike 06 onwards this was done in the approval UI. Every decision is recorded with its kind, and none of lead's as the Human's.
   - One batch was rejected because two of its drafts didn't balance. The problem was found by review, fixed in core, and booked again in a new batch.
 - **Invariant 23 PASS:**
   - every bank account's balance at every month end, January–September, equals the statement's, in its currency and in VND;
