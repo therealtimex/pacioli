@@ -356,19 +356,21 @@ test('discard_draft: an invoice draft goes with its lines', async (t) => {
   );
 });
 
-test('discard_draft: a draft a bank line points to is refused, and the log says so', async (t) => {
+/** A bank line (one per call, 7.00 out) and the draft made from it. */
+let bankSeq = 0;
+async function bankLineDraft() {
   const [bank] = (await fyo.db.getAllRaw('Account', {
     fields: ['name'],
     filters: { accountType: 'Bank', isGroup: false },
     orderBy: 'name',
     order: 'asc',
   })) as { name: string }[];
+  const day = String(20 + ++bankSeq).padStart(2, '0');
   await run('import_bank_statement', {
     idempotencyKey: k('imp'),
     ...who,
     account: bank.name,
-    content:
-      'Date,Description,Reference,Amount\r\n2026-05-20,Bank charges,,-7.00',
+    content: `Date,Description,Reference,Amount\r\n2026-05-${day},Bank charges ${bankSeq},FEE-${bankSeq},-7.00`,
     mapping: {
       date: 'Date',
       description: 'Description',
@@ -389,21 +391,123 @@ test('discard_draft: a draft a bank line points to is refused, and the log says 
   });
   const name = (await fyo.db.get('BankStatementLine', line.name))
     .journalEntry as string;
-  t.ok(name, 'the line points to its draft');
+  return { line: line.name, name, bank: bank.name };
+}
+const lineState = async (line: string) => {
+  const row = await fyo.db.get('BankStatementLine', line);
+  return [row.status, row.journalEntry ?? null, row.payment ?? null];
+};
+
+test('discard_draft: a draft made from a bank line releases the line (core r3)', async (t) => {
+  const { line, name, bank } = await bankLineDraft();
+  t.deepEqual(
+    await lineState(line),
+    ['Drafted', name, null],
+    'the line points to its draft'
+  );
 
   const key = k('d');
-  const e = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  const out = await run('discard_draft', discard(name, 'JournalEntry', key));
   t.deepEqual(
-    [e.code, e.details?.draftCode, e.details?.bankLines],
-    ['CONFLICT', 'DRAFT_LINKED', [{ name: line.name, status: 'Drafted' }]],
-    'DRAFT_LINKED, naming the bank line'
+    out.releasedBankLine,
+    {
+      name: line,
+      previousStatus: 'Drafted',
+      previousLink: { schemaName: 'JournalEntry', name },
+    },
+    'the result names the line released and its previous link'
+  );
+  t.notOk(await exists(name), 'the draft is gone');
+  t.deepEqual(
+    await lineState(line),
+    ['Unreconciled', null, null],
+    'the line is Unreconciled, with no link'
+  );
+  t.deepEqual(
+    JSON.parse((await fyo.db.get('AgentToolCall', key)).response as string)
+      .releasedBankLine.name,
+    line,
+    'the action log keeps it (core writes no audit record)'
+  );
+
+  const open = (await run('list_unreconciled_bank_lines', {
+    account: bank,
+  })) as Any;
+  t.ok(
+    open.lines.some((l: Any) => l.name === line && l.status === 'Unreconciled'),
+    'it is listed as unreconciled again'
+  );
+  const matches = (await run('suggest_matches', { line })) as Any;
+  t.deepEqual(
+    [matches.line.name, matches.line.status, Array.isArray(matches.candidates)],
+    [line, 'Unreconciled', true],
+    'suggest_matches takes it again, as an unreconciled line'
+  );
+  await run('create_draft_from_bank_line', {
+    idempotencyKey: k('fl'),
+    ...who,
+    line,
+    type: 'JournalEntry',
+    account: expense,
+  });
+  const again = (await lineState(line)) as string[];
+  t.ok(
+    again[0] === 'Drafted' && again[1] && again[1] !== name,
+    'and can be drafted again, to a new entry'
+  );
+});
+
+test('discard_draft: a failed delete leaves the bank line Drafted', async (t) => {
+  const { line, name } = await bankLineDraft();
+  const key = k('d');
+  const original = fyo.db.delete.bind(fyo.db);
+  fyo.db.delete = async (schemaName: string, docName: string) => {
+    if (docName === name) throw new Error('simulated: the delete fails');
+    return original(schemaName, docName);
+  };
+  let e: Any;
+  try {
+    e = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  } finally {
+    fyo.db.delete = original;
+  }
+  t.deepEqual(
+    [e.code, e.details?.draftCode],
+    ['CONFLICT', 'DRAFT_LINKED'],
+    'refused'
   );
   t.ok(await exists(name), 'the draft stays');
+  t.deepEqual(
+    await lineState(line),
+    ['Drafted', name, null],
+    'the release was rolled back with the delete'
+  );
   const call = await fyo.db.get('AgentToolCall', key);
   t.deepEqual(
     [call.status, call.response ?? null],
     ['failed', null],
-    'the failed call keeps no "discarded" checkpoint'
+    'and the call keeps no checkpoint'
+  );
+});
+
+test('discard_draft: any other bank-line link still refuses (DRAFT_LINKED)', async (t) => {
+  const { line, name } = await bankLineDraft();
+  // A line that points to the draft but is not Drafted (as if reconciled).
+  await fyo.db.update('BankStatementLine', {
+    name: line,
+    status: 'Reconciled',
+  });
+  const e = await fails('discard_draft', discard(name));
+  t.deepEqual(
+    [e.code, e.details?.draftCode, e.details?.bankLines],
+    ['CONFLICT', 'DRAFT_LINKED', [{ name: line, status: 'Reconciled' }]],
+    'a Reconciled line: refused, naming it'
+  );
+  t.ok(await exists(name), 'the draft stays');
+  t.deepEqual(
+    await lineState(line),
+    ['Reconciled', name, null],
+    'the line is untouched'
   );
 });
 

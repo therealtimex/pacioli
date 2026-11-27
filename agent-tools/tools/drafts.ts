@@ -8,12 +8,22 @@
  *   the batch is posted or the draft is refused at posting).
  * A rejected or superseded approval or batch does not stop it.
  *
+ * A draft made from a bank line (create_draft_from_bank_line) is pointed to
+ * by that line. When the line is Drafted and links to exactly this draft,
+ * the core releases it (models/bank releaseDraftedBankLine: back to
+ * Unreconciled, no link) and the draft is deleted in one database
+ * transaction (withDbTransaction), so both happen or neither does. Any other
+ * link (a Reconciled line, a second line) is refused with DRAFT_LINKED.
+ *
  * Before the delete, the call saves the draft's content hash, its stored
  * rows hash and its content (the same projection an approval would show)
  * with `checkpoint`, so the agent action log keeps them even if the process
  * stops between the delete and the end of the call.
  */
 import { Fyo } from 'fyo';
+import { BankError } from 'models/bank/errors';
+import { releaseDraftedBankLine } from 'models/bank/bankStatement';
+import { withDbTransaction } from 'models/dbTransaction';
 import {
   POSTABLE_SCHEMAS,
   approvalContent,
@@ -40,6 +50,16 @@ interface Discarded {
   contentHash: string | null;
   sourceHash: string | null;
   snapshot: Record<string, unknown> | null;
+  /**
+   * The bank line released with the draft (it pointed to it while Drafted),
+   * with its previous status and link: the core writes no audit record of
+   * its own, so this result (kept in the action log) is the record.
+   */
+  releasedBankLine: {
+    name: string;
+    previousStatus: string;
+    previousLink: { schemaName: string; name: string };
+  } | null;
 }
 
 function refuse(
@@ -81,7 +101,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line drafted it, or another record points to it). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -130,8 +150,9 @@ export const discardDraft: WriteTool = {
       );
     }
 
-    // A bank line drafted to it points to it (core's bank model keeps the
-    // link). Releasing the line is the bank model's to do, not this tool's.
+    // A bank line drafted to it points to it. A Drafted line linked to
+    // exactly this draft is released with the delete; any other link stays
+    // and refuses (a Reconciled line, or more than one line).
     const field =
       schemaName === 'Payment'
         ? 'payment'
@@ -140,19 +161,29 @@ export const discardDraft: WriteTool = {
         : null;
     const lines = field
       ? ((await fyo.db.getAllRaw('BankStatementLine', {
-          fields: ['name', 'status'],
+          fields: ['name', 'status', 'payment', 'journalEntry'],
           filters: { [field]: name },
-        })) as { name: string; status: string }[])
+        })) as {
+          name: string;
+          status: string;
+          payment?: string | null;
+          journalEntry?: string | null;
+        }[])
       : [];
-    if (lines.length) {
+    const other = field === 'payment' ? 'journalEntry' : 'payment';
+    const releasable =
+      lines.length === 1 && lines[0].status === 'Drafted' && !lines[0][other]
+        ? lines[0]
+        : null;
+    if (lines.length && !releasable) {
       throw refuse(
         'DRAFT_LINKED',
-        `${schemaName} ${name} was drafted from bank line ${lines
+        `${schemaName} ${name} is linked from bank line ${lines
           .map((l) => `${l.name} (${l.status})`)
           .join(
             ', '
-          )}, which points to it. A draft a bank line points to cannot be discarded yet. Nothing was deleted.`,
-        { bankLines: lines }
+          )}; only a draft that one Drafted line points to can be discarded (the line is then released). Nothing was deleted.`,
+        { bankLines: lines.map((l) => ({ name: l.name, status: l.status })) }
       );
     }
 
@@ -174,23 +205,45 @@ export const discardDraft: WriteTool = {
       contentHash,
       sourceHash: await sourceHashOf(fyo, schemaName, name),
       snapshot,
+      releasedBankLine: releasable
+        ? {
+            name: releasable.name,
+            previousStatus: releasable.status,
+            previousLink: { schemaName, name },
+          }
+        : null,
     };
 
     await call.attach(schemaName, name);
     await call.checkpoint(out);
-    const doc = await fyo.doc.getDoc(schemaName, name, {
-      skipDocumentCache: true,
-    });
+    // Release and delete commit together, or neither does (a rollback
+    // empties fyo's doc cache, so nothing held from before is reused).
     try {
-      await doc.delete();
+      await withDbTransaction(fyo, async () => {
+        if (releasable) {
+          await releaseDraftedBankLine(fyo, releasable.name, {
+            expectedDocument: {
+              schemaName: schemaName as 'Payment' | 'JournalEntry',
+              name,
+            },
+          });
+        }
+        const doc = await fyo.doc.getDoc(schemaName, name, {
+          skipDocumentCache: true,
+        });
+        await doc.delete();
+      });
     } catch (err) {
       // Not deleted: the call must not keep a checkpoint saying it was.
       await call.clearCheckpoint();
+      // The line changed between the check and the release: the bank
+      // model's own refusal (BANK_LINE_*) says how.
+      if (err instanceof BankError) throw err;
       if (await fyo.db.exists(schemaName, name)) {
         const why = err instanceof Error ? err.message : String(err);
         throw refuse(
           'DRAFT_LINKED',
-          `${schemaName} ${name} could not be deleted: another record still points to it (${why}). Nothing was deleted.`
+          `${schemaName} ${name} could not be deleted: another record still points to it (${why}). Nothing was deleted, and no bank line was released.`
         );
       }
       throw err;
