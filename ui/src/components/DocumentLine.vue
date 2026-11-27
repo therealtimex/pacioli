@@ -2,12 +2,15 @@
 /**
  * One document's line in a batch: date, party (a journal entry's remark or
  * first account), what kind, and its total, from the stored snapshot.
- * A journal entry with no remark shows `reason` (the agent's, from the call
- * that created it) when given, marked as the agent's words: it is not part
- * of the snapshot that was hashed.
+ *
+ * RULE: a line the Human scans always carries facts from the hashed content;
+ * the agent's words are added beside them, never in their place (lineParts
+ * in lib/view.ts). A journal entry with no remark shows its party or first
+ * account, then "· Agent: <reason>" (the creating call's reason, not hashed),
+ * in italics and titled as the agent's.
  */
 import { computed } from 'vue';
-import type { DocumentSummaryLine } from '../lib/view';
+import { lineParts, type DocumentSummaryLine } from '../lib/view';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
 
@@ -15,9 +18,7 @@ const props = defineProps<{
   line: DocumentSummaryLine;
   reason?: string | null;
 }>();
-const agentReason = computed(() =>
-  props.line.needsReason && props.reason ? props.reason : null
-);
+const parts = computed(() => lineParts(props.line, props.reason));
 const total = computed(() =>
   props.line.total === null
     ? ''
@@ -32,14 +33,17 @@ const total = computed(() =>
     line.date ?? ''
   }}</span>
   <span class="min-w-0 break-words" data-test="item-what">
-    <span
-      v-if="agentReason"
-      class="italic text-gray-700"
-      :title="t('summary.agentReasonHint')"
-      data-test="item-agent-reason"
-      >{{ t('summary.agentReason', { reason: agentReason }) }}</span
-    >
-    <template v-else>{{ line.what ?? '' }}</template>
+    <!-- Facts first, always; the agent's words only beside them. -->
+    <span data-test="item-facts">{{ parts.facts ?? '' }}</span>
+    <template v-if="parts.agent">
+      <span v-if="parts.facts" aria-hidden="true"> · </span>
+      <span
+        class="italic text-gray-700"
+        :title="t('summary.agentReasonHint')"
+        data-test="item-agent-reason"
+        >{{ t('summary.agentReason', { reason: parts.agent }) }}</span
+      >
+    </template>
     <span v-if="line.tag" class="text-xs text-gray-600"
       >({{ t(line.tag) }})</span
     >

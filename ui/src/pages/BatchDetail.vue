@@ -84,8 +84,9 @@ const lines = computed(
 );
 
 /**
- * A journal entry with no remark shows the agent's reason from the call that
- * created it, marked as the agent's words (it is not in the hashed snapshot).
+ * A journal entry with no remark shows, beside its party or first account
+ * (never in their place: see lineParts), the agent's reason from the call
+ * that created it, marked as the agent's words (it is not hashed).
  * Fetched once per document for this page, a few at a time, after the batch
  * is shown; never by the posting poll. A failure or no reason leaves the
  * snapshot's own line (party, else first account).

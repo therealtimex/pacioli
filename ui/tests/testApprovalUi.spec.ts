@@ -63,6 +63,7 @@ import {
   missingFields,
   postingNotice,
   journalSettles,
+  lineParts,
   settlesOf,
   summaryBalanceIssue,
   unbalancedDocuments,
@@ -1856,6 +1857,72 @@ test('ui r5: a journal entry without a remark shows the reason of the call that 
     'no creating call: none'
   );
   t.equal(creatingReason([]), null, 'no calls: none');
+  t.equal(
+    creatingReason([
+      call('submit_document', '2026-03-05T10:00:00.000Z', 'post it'),
+      call('submit_batch', '2026-03-06T10:00:00.000Z', 'post the batch'),
+      call(
+        'update_draft_journal_entry',
+        '2026-03-04T10:00:00.000Z',
+        'fix date'
+      ),
+    ]),
+    null,
+    'only non-creating calls, each with a reason: none (r6, the verifier’s note 2)'
+  );
+
+  // r6 RULE: the facts from the hashed snapshot always stay on the line; the
+  // agent's words are only ever added beside them.
+  const noRemark = documentSummary(
+    {
+      schemaName: 'JournalEntry',
+      name: 'JV-P',
+      accounts: [
+        { account: '6422', debit: '9', credit: '0' },
+        { account: '331', party: 'Supplier B', debit: '0', credit: '9' },
+      ],
+    },
+    'USD'
+  );
+  t.deepEqual(
+    lineParts(noRemark, 'Utilities accrual'),
+    { facts: 'Supplier B', agent: 'Utilities accrual' },
+    'a JE without a remark: its party, and the reason beside it'
+  );
+  t.deepEqual(
+    lineParts(jeLine(), 'Bank fee'),
+    { facts: '6427', agent: 'Bank fee' },
+    'no party: the first account, and the reason beside it'
+  );
+  t.deepEqual(
+    lineParts(jeLine('Fees'), 'Bank fee'),
+    { facts: 'Fees', agent: null },
+    'a remark: the remark only'
+  );
+  t.deepEqual(
+    [lineParts(noRemark, null), lineParts(noRemark, '')],
+    [
+      { facts: 'Supplier B', agent: null },
+      { facts: 'Supplier B', agent: null },
+    ],
+    'no reason: the facts only'
+  );
+  t.deepEqual(
+    lineParts(
+      documentSummary(
+        {
+          schemaName: 'SalesInvoice',
+          name: 'SINV-P',
+          party: 'Customer A',
+          grandTotal: '1',
+        },
+        'USD'
+      ),
+      'stray'
+    ),
+    { facts: 'Customer A', agent: null },
+    'an invoice never takes a reason'
+  );
 
   // Paging: newest first, so the creating call is on the last page.
   const seen: Record<string, string>[] = [];
