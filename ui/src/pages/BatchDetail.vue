@@ -20,6 +20,7 @@ import { session, t, tn } from '../lib/session';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { checkBuild } from '../lib/build';
+import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/Alert.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
@@ -81,6 +82,48 @@ const lines = computed(
       ])
     )
 );
+
+/**
+ * A journal entry with no remark shows the agent's reason from the call that
+ * created it, marked as the agent's words (it is not in the hashed snapshot).
+ * Fetched once per document for this page, a few at a time, after the batch
+ * is shown; never by the posting poll. A failure or no reason leaves the
+ * snapshot's own line (party, else first account).
+ */
+const reasons = ref<Map<string, string>>(new Map());
+const asked = new Set<string>();
+const REASON_REQUESTS = 4;
+async function loadReasons() {
+  const b = batch.value;
+  if (!b) return;
+  const wanted = (b.items ?? []).filter(
+    (i) =>
+      i.schemaName === 'JournalEntry' &&
+      lines.value.get(i.position)?.needsReason &&
+      !asked.has(i.name)
+  );
+  for (const i of wanted) asked.add(i.name);
+  const queue = [...wanted];
+  const worker = async () => {
+    for (let i = queue.shift(); i; i = queue.shift()) {
+      const name = i.name;
+      try {
+        const reason = await fetchCreatingReason(
+          (params) =>
+            api.view<AgentActionsView>(token(), 'agent-actions', params),
+          'JournalEntry',
+          name
+        );
+        if (reason) reasons.value = new Map(reasons.value).set(name, reason);
+      } catch {
+        // Keep the snapshot's own line.
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(REASON_REQUESTS, queue.length) }, worker)
+  );
+}
 
 async function decided(replayed: boolean) {
   await load();
@@ -151,6 +194,7 @@ function watchPosting() {
 
 onMounted(async () => {
   await load();
+  void loadReasons();
   watchPosting();
 });
 onUnmounted(stopPolling);
@@ -428,6 +472,7 @@ onUnmounted(stopPolling);
               <DocumentLine
                 v-if="lines.get(item.position)"
                 :line="lines.get(item.position)!"
+                :reason="reasons.get(item.name) ?? null"
               />
               <span
                 v-if="itemWarning(warnings, item)"

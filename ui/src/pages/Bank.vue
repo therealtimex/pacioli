@@ -79,40 +79,55 @@ watch([account, status], () => account.value && void lines.load());
         lines.error.value
       }}</Alert>
       <div v-if="lines.data.value" class="card overflow-x-auto">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>{{ t('ledger.col.date') }}</th>
-              <th>{{ t('bank.col.description') }}</th>
-              <th class="num">{{ t('bank.col.in') }}</th>
-              <th class="num">{{ t('bank.col.out') }}</th>
-              <th>{{ t('bank.col.match') }}</th>
+        <!-- Below 480 px each line is a card (tbl-cards in styles.css); the
+             roles keep it a table for screen readers. -->
+        <table class="tbl tbl-cards" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('ledger.col.date') }}</th>
+              <th role="columnheader">{{ t('bank.col.description') }}</th>
+              <th role="columnheader" class="num">{{ t('bank.col.in') }}</th>
+              <th role="columnheader" class="num">{{ t('bank.col.out') }}</th>
+              <th role="columnheader">{{ t('bank.col.match') }}</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-if="!lines.data.value.lines.length">
-              <td colspan="5" class="text-gray-600">{{ t('list.empty') }}</td>
+          <tbody role="rowgroup">
+            <tr v-if="!lines.data.value.lines.length" role="row">
+              <td colspan="5" class="text-gray-600" role="cell">
+                {{ t('list.empty') }}
+              </td>
             </tr>
             <tr
               v-for="l in lines.data.value.lines"
               :key="l.name"
               :data-line="l.name"
+              role="row"
             >
-              <td class="whitespace-nowrap">{{ l.date }}</td>
-              <td class="cell-text" data-test="line-description">
+              <td class="whitespace-nowrap" role="cell">{{ l.date }}</td>
+              <td class="cell-text" role="cell" data-test="line-description">
                 {{ l.description ?? '' }}
                 <span v-if="l.reference" class="block text-xs text-gray-600">{{
                   l.reference
                 }}</span>
               </td>
-              <td class="num whitespace-nowrap">
+              <td
+                class="num whitespace-nowrap"
+                :class="{ 'cell-none': l.direction !== 'in' }"
+                role="cell"
+                :data-label="t('bank.col.in')"
+              >
                 {{
                   l.direction === 'in'
                     ? amt(l.foreignAmount ?? l.amount, lineCurrency)
                     : ''
                 }}
               </td>
-              <td class="num whitespace-nowrap">
+              <td
+                class="num whitespace-nowrap"
+                :class="{ 'cell-none': l.direction !== 'out' }"
+                role="cell"
+                :data-label="t('bank.col.out')"
+              >
                 {{
                   l.direction === 'out'
                     ? amt(
@@ -122,7 +137,12 @@ watch([account, status], () => account.value && void lines.load());
                     : ''
                 }}
               </td>
-              <td class="cell-wrap" data-test="line-match-cell">
+              <td
+                class="cell-wrap"
+                role="cell"
+                :data-label="t('bank.col.match')"
+                data-test="line-match-cell"
+              >
                 <!-- Link and label both from lineCell: they cannot disagree. -->
                 <router-link
                   v-if="lineCell(l).match"
@@ -130,7 +150,13 @@ watch([account, status], () => account.value && void lines.load());
                   class="underline"
                   data-test="line-match"
                   >✓&nbsp;{{ lineCell(l).match!.schemaName }}
-                  {{ lineCell(l).match!.name }}</router-link
+                  <span
+                    class="whitespace-nowrap"
+                    data-test="line-match-name"
+                    >{{
+                    lineCell(l).match!.name
+                    }}</span
+                  ></router-link
                 >
                 <span
                   v-else-if="lineCell(l).state === 'reconciled'"

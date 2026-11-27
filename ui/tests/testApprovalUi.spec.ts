@@ -36,8 +36,12 @@ import {
   DocumentViewPayload,
   LedgerView,
   PlainTrialBalance,
+  AgentAction,
+  AgentActionsView,
+  creatingReason,
   defaultPeriod,
   documentState,
+  fetchCreatingReason,
   ledgerProblems,
   trialBalanceRows,
 } from '../src/lib/views';
@@ -1192,6 +1196,7 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
       currency: null,
       tag: null,
       cancel: false,
+      needsReason: false,
     },
     'no snapshot: an empty line, nothing invented'
   );
@@ -1751,6 +1756,196 @@ test('ui WP5: the read-only views through the UI client, on the real /api/view r
     doc.batches.some((b) => b.decision),
     'document: the batch that approved it, with its decision'
   );
+});
+
+test('ui r5: a journal entry without a remark shows the reason of the call that created it', async (t) => {
+  // The summary line says when it may: a JE with no remark, nothing else.
+  const jeLine = (userRemark?: string) =>
+    documentSummary(
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-R',
+        ...(userRemark === undefined ? {} : { userRemark }),
+        accounts: [
+          { account: '6427', debit: '3', credit: '0' },
+          { account: '1121', debit: '0', credit: '3' },
+        ],
+      },
+      'USD'
+    );
+  t.deepEqual(
+    [jeLine().needsReason, jeLine('').needsReason, jeLine('Fees').needsReason],
+    [true, true, false],
+    'needsReason: a JE without a remark (or an empty one); a remark wins'
+  );
+  t.equal(
+    documentSummary(
+      { schemaName: 'SalesInvoice', name: 'SINV-R', grandTotal: '1' },
+      'USD'
+    ).needsReason,
+    false,
+    'never for an invoice'
+  );
+
+  const call = (
+    tool: string,
+    created: string,
+    reason: string,
+    status = 'completed'
+  ): AgentAction => ({
+    idempotencyKey: `${tool}-${created}`,
+    tool,
+    status,
+    agentId: 'a',
+    reason,
+    error: null,
+    referenceType: 'JournalEntry',
+    referenceName: 'JV-R',
+    attempts: 1,
+    created,
+    completedAt: created,
+  });
+  // Newest first, as the view returns them.
+  const calls = [
+    call('submit_document', '2026-03-05T10:00:00.000Z', 'post it'),
+    call('update_draft_journal_entry', '2026-03-04T10:00:00.000Z', 'fix date'),
+    call(
+      'create_draft_journal_entry',
+      '2026-03-03T10:00:00.000Z',
+      ' Bank fee for March, from the advice '
+    ),
+    call(
+      'create_draft_journal_entry',
+      '2026-03-02T10:00:00.000Z',
+      'a failed try',
+      'failed'
+    ),
+  ];
+  t.equal(
+    creatingReason(calls),
+    'Bank fee for March, from the advice',
+    'the earliest completed creating call, trimmed; updates, submits and failures are not it'
+  );
+  t.equal(
+    creatingReason([...calls].reverse()),
+    'Bank fee for March, from the advice',
+    'whatever the order'
+  );
+  for (const tool of [
+    'create_draft_from_bank_line',
+    'create_draft_settlement',
+    'import_journal',
+  ]) {
+    t.equal(
+      creatingReason([call(tool, '2026-03-01T00:00:00.000Z', `by ${tool}`)]),
+      `by ${tool}`,
+      `${tool} creates`
+    );
+  }
+  t.equal(
+    creatingReason([
+      call('create_draft_journal_entry', '2026-03-01T00:00:00.000Z', '  '),
+      call('create_draft_journal_entry', '2026-03-02T00:00:00.000Z', 'later'),
+    ]),
+    null,
+    'a blank reason on the creating call: none (a later call is not the creating one)'
+  );
+  t.equal(
+    creatingReason([call('request_approval', '2026-03-01T00:00:00.000Z', 'x')]),
+    null,
+    'no creating call: none'
+  );
+  t.equal(creatingReason([]), null, 'no calls: none');
+
+  // Paging: newest first, so the creating call is on the last page.
+  const seen: Record<string, string>[] = [];
+  const pages: AgentActionsView[] = [
+    { count: 1, actions: [calls[0]], nextBefore: 'p2' },
+    { count: 3, actions: calls.slice(1), nextBefore: null },
+  ];
+  const reason = await fetchCreatingReason(
+    async (params) => {
+      seen.push(params);
+      return pages[seen.length - 1];
+    },
+    'JournalEntry',
+    'JV-R'
+  );
+  t.equal(
+    reason,
+    'Bank fee for March, from the advice',
+    'found on the second page'
+  );
+  t.deepEqual(
+    seen,
+    [
+      { referenceType: 'JournalEntry', referenceName: 'JV-R', limit: '1000' },
+      {
+        referenceType: 'JournalEntry',
+        referenceName: 'JV-R',
+        limit: '1000',
+        before: 'p2',
+      },
+    ],
+    'filtered by the document; the next page by nextBefore'
+  );
+  let asked = 0;
+  await fetchCreatingReason(
+    async () => {
+      asked++;
+      return { count: 0, actions: [], nextBefore: 'more' };
+    },
+    'JournalEntry',
+    'JV-R'
+  );
+  t.equal(asked, 3, 'at most three pages');
+
+  // The real route: the create call's reason, not request_approval's.
+  const fyo = getFyo();
+  const leaf = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, rootType: 'Expense' },
+    limit: 1,
+  })) as { name: string }[];
+  const created = await agentTool('create_draft_journal_entry', {
+    idempotencyKey: key('je-reason'),
+    reason: 'Courier fee paid in cash, receipt 17',
+    date: '2026-03-10',
+    lines: [
+      { account: leaf[0].name, debit: '12.00' },
+      { account: 'Cash', credit: '12.00' },
+    ],
+  });
+  const jeName = (created.journalEntry?.name ?? created.name) as string;
+  t.ok(jeName, `the agent created ${jeName}`);
+  await agentTool('request_batch_approval', {
+    idempotencyKey: key('je-reason-batch'),
+    reason: 'please approve',
+    documents: [{ schemaName: 'JournalEntry', name: jeName }],
+  });
+  const viewGet = (params: Record<string, string>) =>
+    api.view<AgentActionsView>(APPROVER_TOKEN, 'agent-actions', params);
+  t.equal(
+    await fetchCreatingReason(viewGet, 'JournalEntry', jeName),
+    'Courier fee paid in cash, receipt 17',
+    'through the UI client on /api/view/agent-actions: the creating call'
+  );
+  t.equal(
+    await fetchCreatingReason(viewGet, 'JournalEntry', 'JV-NO-SUCH'),
+    null,
+    'a name with no calls: none (the page keeps the first account)'
+  );
+  try {
+    await fetchCreatingReason(
+      (params) =>
+        api.view<AgentActionsView>(AGENT_TOKEN, 'agent-actions', params),
+      'JournalEntry',
+      jeName
+    );
+    t.fail('the agent token reads the reasons');
+  } catch (err) {
+    t.equal((err as ApiError).status, 403, 'the agent token is refused (403)');
+  }
 });
 
 test('cleanup: approval UI server', async (t) => {

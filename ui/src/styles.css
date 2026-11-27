@@ -81,3 +81,38 @@ body {
   overflow-wrap: break-word;
   min-width: 5rem;
 }
+
+/* Phone width: a table of lines becomes one card per line (the bank
+   statement), so nothing scrolls sideways. Column headers are kept for
+   screen readers; a labelled cell names its column; an empty amount
+   column is left out. The 560 px panel keeps the table. */
+@media (max-width: 479px) {
+  .tbl-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .tbl-cards,
+  .tbl-cards tbody,
+  .tbl-cards tr,
+  .tbl-cards td {
+    display: block;
+  }
+  .tbl-cards tr {
+    @apply border-b border-gray-200 py-2;
+  }
+  .tbl-cards td {
+    @apply border-0 py-0.5 text-left;
+    min-width: 0;
+  }
+  .tbl-cards td.cell-none {
+    display: none;
+  }
+  .tbl-cards td[data-label]::before {
+    content: attr(data-label) ': ';
+    @apply text-xs font-semibold uppercase tracking-wide text-gray-600;
+  }
+}

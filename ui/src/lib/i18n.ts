@@ -287,6 +287,9 @@ const en: Table = {
   'summary.receive': 'received',
   'summary.pay': 'paid',
   'summary.cancel': 'cancellation',
+  'summary.agentReason': 'Agent: {reason}',
+  'summary.agentReasonHint':
+    'The agent’s reason when it created this entry. It is not part of the content you approve.',
   'home.bank': 'Bank accounts',
   'home.allBank': 'All bank lines',
   'home.activity': 'The agent’s latest actions',
@@ -671,6 +674,9 @@ const vi: Table = {
   'summary.receive': 'thu',
   'summary.pay': 'chi',
   'summary.cancel': 'hủy',
+  'summary.agentReason': 'Agent: {reason}',
+  'summary.agentReasonHint':
+    'Lý do agent đưa ra khi lập bút toán này. Lý do không thuộc nội dung bạn phê duyệt.',
   'home.bank': 'Tài khoản ngân hàng',
   'home.allBank': 'Tất cả dòng sao kê',
   'home.activity': 'Hoạt động gần nhất của agent',
