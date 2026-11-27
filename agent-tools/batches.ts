@@ -24,6 +24,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
+import { isPesa } from 'fyo/utils';
+import { Money } from 'pesa';
 import {
   ApproverKind,
   Decision,
@@ -76,6 +78,8 @@ export interface BatchItem {
   name: string;
   contentHash: string;
   snapshot: Record<string, unknown>;
+  /** Hash of the draft's stored rows at request (null on older items). */
+  sourceHash: string | null;
   consumedAt: string | null;
   consumedBy: string | null;
   consumedByKey: string | null;
@@ -176,6 +180,7 @@ function rowToItem(row: Record<string, unknown>): BatchItem {
     name: row.referenceName as string,
     contentHash: row.contentHash as string,
     snapshot,
+    sourceHash: (row.sourceHash as string) || null,
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -190,6 +195,7 @@ const ITEM_FIELDS = [
   'referenceName',
   'contentHash',
   'snapshot',
+  'sourceHash',
   'consumedAt',
   'consumedBy',
   'consumedByKey',
@@ -475,12 +481,7 @@ export async function requestBatchApproval(
   }
 
   // What each draft would post now (formulas re-applied, as for one approval).
-  const planned: {
-    schemaName: string;
-    name: string;
-    contentHash: string;
-    snapshot: Record<string, unknown>;
-  }[] = [];
+  const planned: PlannedItem[] = [];
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
   for (const [i, d] of documents.entries()) {
@@ -524,6 +525,7 @@ export async function requestBatchApproval(
       name: d.name,
       contentHash: contentHashOf(content),
       snapshot: content,
+      sourceHash: await sourceHashOf(fyo, d.schemaName, d.name),
     });
   }
   if (notDrafts.length) {
@@ -608,15 +610,55 @@ export async function requestBatchApproval(
   };
 }
 
+type PlannedItem = {
+  schemaName: string;
+  name: string;
+  contentHash: string;
+  snapshot: Record<string, unknown>;
+  sourceHash: string | null;
+};
+
+/** A stored value as plain JSON: money exactly, dates as ISO strings. */
+function plainValue(value: unknown): unknown {
+  if (isPesa(value)) return (value as Money).store;
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(plainValue);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      // Save times change on a save that changes nothing else.
+      if (['created', 'createdBy', 'modified', 'modifiedBy'].includes(k))
+        continue;
+      out[k] = plainValue(v);
+    }
+    return out;
+  }
+  return value ?? null;
+}
+
+/**
+ * A hash of a document's stored rows (its fields and child rows, as saved,
+ * without formulas). Cheap to recompute: if it is unchanged since the
+ * request, the draft was not edited. It is not the content hash: that one
+ * re-applies formulas and master data, and stays the authority at decision
+ * and posting. Null when the document does not exist.
+ */
+export async function sourceHashOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string | null> {
+  if (!(await fyo.db.exists(schemaName, name))) return null;
+  const rows = await fyo.db.get(schemaName, name);
+  return createHash('sha256')
+    .update(canonical({ schemaName, rows: plainValue(rows) }))
+    .digest('hex');
+}
+
 async function writeMissingItems(
   fyo: Fyo,
   batch: string,
-  planned: {
-    schemaName: string;
-    name: string;
-    contentHash: string;
-    snapshot: Record<string, unknown>;
-  }[]
+  planned: PlannedItem[]
 ) {
   const existing = new Set((await getBatchItems(fyo, batch)).map((i) => i.id));
   for (const [i, p] of planned.entries()) {
@@ -633,6 +675,7 @@ async function writeMissingItems(
           referenceName: p.name,
           contentHash: p.contentHash,
           snapshot: JSON.stringify(p.snapshot),
+          ...(p.sourceHash ? { sourceHash: p.sourceHash } : {}),
         },
         false
       )
@@ -671,7 +714,18 @@ export function batchIntegrityProblem(
 export async function describeBatch(
   fyo: Fyo,
   batch: BatchRecord,
-  options: { items?: boolean; snapshots?: boolean; checkCurrent?: boolean } = {}
+  options: {
+    items?: boolean;
+    snapshots?: boolean;
+    /**
+     * `true`: re-project every draft (the detail). `'quick'`: skip a draft
+     * whose stored rows hash as at the request, and re-project only the
+     * others (the list). The quick check misses a change of master data
+     * alone (a Tax template edited, rows untouched); the detail, the
+     * decision and posting still catch it.
+     */
+    checkCurrent?: boolean | 'quick';
+  } = {}
 ) {
   const items = await getBatchItems(fyo, batch.id);
   const integrity = batchIntegrityProblem(batch, items);
@@ -686,6 +740,12 @@ export async function describeBatch(
     stale = [];
     for (const i of items) {
       if (i.consumedAt) continue;
+      if (
+        options.checkCurrent === 'quick' &&
+        i.sourceHash &&
+        (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
+      )
+        continue;
       const state = await itemState(fyo, i);
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });

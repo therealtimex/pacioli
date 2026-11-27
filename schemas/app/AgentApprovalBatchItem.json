@@ -54,6 +54,12 @@
       "required": true
     },
     {
+      "fieldname": "sourceHash",
+      "label": "Draft Rows Hash",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "consumedAt",
       "label": "Posted At",
       "fieldtype": "Datetime",
