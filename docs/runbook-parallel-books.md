@@ -25,7 +25,7 @@ Give the company its own app instance, data directory and port. Never use the te
 node local-app/build.mjs --ref <milestone sha> --out $BOOKS/app
 ```
 
-The app gets a `node_modules` of its own, and the build refuses otherwise. A symlinked `node_modules` is cloned from the directory it points to. Before Spike 06, the build copied the link and rebuilt the linked checkout's `better-sqlite3`. Check with `ls -ld $BOOKS/app/current/node_modules` (a directory, not `->`).
+Before building, `node local-app/check-build.mjs --ref <sha>` builds the same ref in a temporary directory and fails if the build would touch the checkout's own `better-sqlite3`. The app gets a `node_modules` of its own, and the build refuses otherwise. A symlinked `node_modules` is cloned from the directory it points to. Before Spike 06, the build copied the link and rebuilt the linked checkout's `better-sqlite3`. Check with `ls -ld $BOOKS/app/current/node_modules` (a directory, not `->`).
 
 Register `$BOOKS/app/current` as a Local App (see `local-app/README.md`) with this environment. The host replaces the whole environment on every update, so always give every variable:
 
@@ -67,23 +67,32 @@ Work through the month in date order. Foreign-currency lines dated before the ac
    - payroll and the insurance (BHXH/BHYT/BHTN) statements;
    - anything else the accountant books: allocations, depreciation, owner funding.
 2. **Convert** what the tools can't read:
-   - a bank statement exported as `.xls` (Excel 97–2003) must be saved as `.xlsx` or CSV first;
-   - convert `.xlsx` to CSV with `yarn xlsx:csv`.
+   - Vietcombank's `.xls` (Excel 97–2003), `.xlsx` and CSV statements are read as exported (`layout: "vcb"`);
+   - convert other `.xlsx` files (payroll, purchase lists) to CSV with `yarn xlsx:csv`.
 3. **Import sales.** `import_sales_invoices` with `layout: "einvoice-xml"`. Pass the revenue account, the leaf account when the revenue account has sub-accounts. The VAT printed on each invoice is kept per rate. A refused invoice is listed with the reason: fix the cause, never the figures.
 4. **Import purchases.** `import_purchase_invoices` with `layout: "vat-list"` and an expense account per supplier (`accounts: [{ taxId, account }]`). A USD or EUR row on a list that states its amounts in VND is booked at the list's VND amounts and reported in `convertedOnList`. Check those rows against the invoices.
 5. **Bank.**
    - VND accounts: `import_bank_statement` with `layout: "vcb"` (Vietcombank) or a `mapping`, then `suggest_matches` and `reconcile_bank_line`. Unmatched lines become draft payments or journal entries with `create_draft_from_bank_line`.
-   - USD and EUR accounts: the statement is refused for import (`BANK_FOREIGN_CURRENCY_STATEMENT`), because bank lines are kept in VND. Read it with `dryRun: true` and draft a journal entry per movement, with the foreign amount and the rate printed on the bank advice (`agent-tools/JOURNAL_RECIPES.md`). Exchange differences go to 515/635 automatically.
+   - USD and EUR accounts: the same tools. Lines are kept in the account's currency and matched on the foreign amount. `create_draft_from_bank_line` needs the rate printed on the bank advice (`exchangeRate`); Pacioli never picks one. Exchange differences go to 515/635 automatically (`agent-tools/JOURNAL_RECIPES.md`). A journal entry booked earlier is matched to its line, not booked again. Always give `exchangeRate` on a foreign outflow.
+   - Two lines with the same date and amount (two monthly fees, say) are told apart by their full description: read it from `GET /api/view/bank/lines`.
+   - Every line should end the month reconciled, and the foreign balance should equal the statement's closing balance.
 6. **Journal entries** for payroll, insurance, PIT, prepaid allocation (242), depreciation (214), owner funding and fees, following `agent-tools/JOURNAL_RECIPES.md` and the accountant's own patterns. A line on 131 or 331 names its `party`.
-7. **One batch per month** (or per kind of document if that is easier to review): `request_batch_approval` with every draft. Put the month and what it holds in the reason.
-8. **The Human approves** (section 3), then **`submit_batch`**.
-9. **Compare** (section 4) and write down every difference.
+7. **Settlements and clean-up.**
+   - An invoice paid by an amount already on the party's account (an advance, or several receipts) is settled with `create_draft_settlement`. It moves no money and nets to zero on 131 or 331. It is refused when the amount on account doesn't cover the invoices (`INSUFFICIENT_ON_ACCOUNT`), and checked again when it posts.
+   - A draft that should never post is removed with `discard_draft`, which also releases a bank line drafted to it. A rejected batch's drafts don't go away by themselves.
+8. **One batch per month** (or per kind of document if that is easier to review): `request_batch_approval` with every draft. Put the month and what it holds in the reason.
+9. **The Human approves** (section 3), then **`submit_batch`**.
+10. **Compare** (section 4) and write down every difference.
 
 **Year end:** `create_draft_revaluation` with the closing rates the company uses (Pacioli never picks a rate), approve it, submit. If anything moved on the account after the draft was made, the submit is refused with `REVALUATION_STALE`: draft it again.
 
 ## 3. Approvals
 
-The Human approves on the approver surface, never the agent. With the approver token file:
+The Human approves on the approver surface, never the agent. The usual place is the approval UI, served by the app at `http://127.0.0.1:<port>/`: sign in with the approver token, open the batch, read its summary and documents, then Approve or Reject with a reason. The decision is signed and shown with the batch.
+
+A Delegate deciding for the Human chooses "Delegate" and gives its id and on whose authority it decides. It is recorded as `kind: delegate`, never as the Human. The approved batch is then posted by the agent with `submit_batch`.
+
+The same decisions from a terminal, with the approver token file:
 
 ```sh
 cd $BOOKS/app/current
@@ -101,14 +110,29 @@ Before approving, look at the summary: the number of documents, the date range, 
 
 Compare Pacioli with the accountant's figures, not with what the agent expected:
 
-The Vietnamese reports (`getTrialBalanceTT133`, `getVatInvoiceList`, `docs/vietnam-pack.md`) are core functions only: no agent tool, route or UI exposes them yet. Until one does, compare with `get_trial_balance`:
-
-- **Trial balance.** `get_trial_balance` for the period gives, per leaf account, the net opening balance, the period debits and credits, and the net closing balance. Compare it with the accountant's Bảng cân đối số phát sinh for the same period, account by account at leaf level. Parents are not rolled up. Allowed differences: the opening roundings, each listed when it was imported.
-- **VAT.** `get_trial_balance` for the quarter gives the period movements on 33311 (output VAT) and 1331 (input VAT), and on the revenue and expense accounts the invoices post to. Compare them with the filed VAT return (01/GTGT): sales, output VAT, purchases, input VAT, VAT carried forward. Keep the return's figures in `$BOOKS/expected.json`. The per-invoice VAT lists (Bảng kê) cannot be produced over the API yet.
+- **Trial balance.** `get_trial_balance_tt133` for the period gives the Bảng cân đối số phát sinh: opening, period and closing, Dr and Cr, rolled up to parents. With `format: "csv"` it uses the accountant's column layout, so it compares line by line. Allowed differences: the opening roundings, each listed when it was imported. The approval UI shows the same trial balance read-only.
+- **VAT.** `get_vat_invoice_list` (sales or purchases, per period, `format: "csv"` for the Bảng kê layout) lists every invoice with its category and VAT. Compare its totals with the filed VAT return (01/GTGT): sales, output VAT, purchases, input VAT, VAT carried forward. Keep the return's figures in `$BOOKS/expected.json`.
 - **Foreign balances.** Each USD or EUR account's foreign balance against the bank statement's closing balance on the same date.
 - **Bank.** `get_bank_reconciliation` for every VND account.
 
-For a check that rebuilds the company from the source files in memory, see `scripts/rta/check.ts` (`yarn rta:check --dir $BOOKS`). Its output contains the company's figures, so print it to the terminal only.
+For a check of the whole company, see `scripts/rta/check.ts`:
+
+```sh
+yarn rta:check --dir $BOOKS --db <a copy of the company file> \
+  --sales-account <leaf revenue account> --bank VND=<main VND bank account> --blank-rate KCT 23
+```
+
+- Run it on a `sqlite3 .backup` copy, never the live file, under Node 22.16.
+- Invariant 23 checks:
+  - every bank account's balance at each month end against its statement;
+  - each quarter's VAT against `expected.json`;
+  - that the trial balance balances;
+  - that re-importing every source creates nothing.
+- Give `--bank` when the chart has more than one VND bank or cash-equivalent account.
+- Give `--sales-account` when the revenue account has sub-accounts.
+- `--blank-rate` sets the category of purchase rows with no rate and no VAT.
+- Invariant 15 compares the opening against a fresh rebuild, so it has no meaning with `--db`.
+- Its output contains the company's figures, so print it to the terminal only.
 
 Each difference is one of:
 - a booking error by the agent: correct it with a new draft and a new batch;
@@ -119,12 +143,17 @@ Each difference is one of:
 
 - Opening the company file takes a backup with a unique name in `$BOOKS/company/backups/`, and never overwrites one. Back up the whole `$BOOKS/company/` directory (company file and approver token) as well.
 - No restart is needed after the company is created: its first session already uses the Vietnam schema.
-- To move to a new Pacioli version, build it into `$BOOKS/app` with `--ref <new sha>` (only the `current` symlink moves), then restart the app.
+- To move to a new Pacioli version:
+  - run `check-build.mjs` on the new ref;
+  - back up the company file (`sqlite3 <file> ".backup <backup>"`, then `pragma integrity_check`);
+  - build it into `$BOOKS/app` with `--ref <new sha>` (only the `current` symlink moves);
+  - restart the app.
+  Then confirm that `current/node_modules` is a directory and that the running process loads `better_sqlite3.node` from it (`lsof -p <pid>`).
+- An approval UI tab opened before a rebuild offers to reload when it notices the new build. Reload before judging new screens.
 
 ## 6. Not covered
 
 - Issuing e-invoices, and any write to the official accounting software or a government portal.
-- Reconciling USD and EUR statements: drafted from the statement as journal entries for now.
-- Reading `.xls` statements directly.
-- The Bảng cân đối số phát sinh (TT133, rolled up to parents) and the VAT invoice lists as agent tools: they exist in the core only.
-- Write-offs on receipts (known upstream issue, `docs/vietnam-pack.md`).
+- Multi-currency invoices: foreign purchases on a VND list are booked at the list's VND amounts.
+- Allocating one bank line to several documents: book it as one journal entry on the party, then settle the invoices with `create_draft_settlement` when the amount on account covers them.
+- Payroll, fixed-asset and e-filing modules: payroll, insurance, PIT and depreciation are journal entries (`agent-tools/JOURNAL_RECIPES.md`).
