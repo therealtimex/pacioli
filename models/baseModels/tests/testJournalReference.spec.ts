@@ -374,13 +374,23 @@ test('partial payments on: a later payment and a return re-sync the invoice', as
   t.equal(await statusOf(SI, c.name!), 'PartlyPaid', 'Partly Paid');
   await partyAgrees(t, P, '1200000');
 
-  await pay(P, 1200000, await fyo.doc.getDoc(SI, c.name!));
+  const first = await pay(P, 1200000, await fyo.doc.getDoc(SI, c.name!));
   t.equal(
     await outstandingOf(SI, c.name!),
     '0',
     'a later payment of the rest: 0, the settlement kept'
   );
   await partyAgrees(t, P, '0');
+
+  await first.cancel();
+  t.equal(
+    await outstandingOf(SI, c.name!),
+    '1200000',
+    'cancelling that payment gives back only its 1,200,000'
+  );
+  await partyAgrees(t, P, '1200000');
+  await pay(P, 1200000, await fyo.doc.getDoc(SI, c.name!));
+  t.equal(await outstandingOf(SI, c.name!), '0', 'paid again');
 
   const d = await invoice(SI, P, 3000000, '2026-03-06');
   const je = await post('2026-03-07', [
@@ -407,6 +417,33 @@ test('partial payments on: a later payment and a return re-sync the invoice', as
     'cancelling the settlement after the return gives its 1,000,000 back'
   );
   await partyAgrees(t, P, '0');
+
+  // A return cancelled on a settled invoice gives back only what it applied.
+  const d2 = await invoice(SI, P, 1000000, '2026-03-07');
+  await post('2026-03-07', [
+    { account: CASH, debit: fyo.pesa(400000) },
+    { account: AR, party: P, credit: fyo.pesa(400000), ...against(SI, d2) },
+  ]);
+  const ret2 = (await (
+    (await fyo.doc.getDoc(SI, d2.name!, {
+      skipDocumentCache: true,
+    })) as Invoice
+  ).getReturnDoc()) as Invoice;
+  await ret2.runFormulas();
+  await ret2.sync();
+  await ret2.submit();
+  t.deepEqual(
+    [await outstandingOf(SI, d2.name!), await outstandingOf(SI, ret2.name!)],
+    ['0', '-400000'],
+    'the return applies the 600,000 left; 400,000 owed back'
+  );
+  await ret2.cancel();
+  t.equal(
+    await outstandingOf(SI, d2.name!),
+    '600000',
+    'the return cancelled: 600,000, the settlement kept'
+  );
+  await partyAgrees(t, P, '600000');
 
   const e = await invoice(SI, P, 500000, '2026-03-08');
   await refused(
