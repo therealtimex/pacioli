@@ -175,6 +175,38 @@ The statement is imported in the account's currency: each line keeps its USD or 
 
 A general journal or trial balance kept elsewhere (an NKC, a CĐSPS) has VND only. `import_opening_balances` takes the foreign balances as `foreignBalances [{ code, currency, foreign }]` and refuses a foreign account left without one. `import_journal` refuses vouchers on foreign accounts. Both accept `foreignAccountLines: "fxAdjustment"` to post such lines in VND only (`fxAdjustment`). That **leaves the foreign balance untouched**, so use it only where the foreign balances don't matter, such as replaying a past year to check its closing. The result counts these lines (`fxAdjustmentLines`).
 
+## 9. Settling invoices from an amount on account
+
+When one bank line is one document, money that came in or went out often lands on the party's account (131 or 331, with the party) rather than on the invoice it pays. The party's balance is then right, but its invoices still say Unpaid. Two common cases:
+- **A customer's advance and the final receipt** together equal two invoices.
+- **A bank fee** booked on the bank's supplier account (331), with the bank's fee invoice still open.
+
+**At booking time**, a receipt or payment that pays a known invoice can settle it at once: give its 131/331 line `against: { schemaName, name }` in `create_draft_journal_entry`.
+
+```json
+{ "account": "1121-01", "debit": "11800000" },
+{ "account": "131", "credit": "11800000", "party": "Công ty A", "against": { "schemaName": "SalesInvoice", "name": "SINV-1001" } }
+```
+
+**Afterwards**, for amounts already booked on account, use `create_draft_settlement { party, date, invoices: [{ schemaName, name, amount? }] }`. It drafts a journal entry that moves no money:
+
+| Account / party | Debit | Credit | Against |
+|---|---|---|---|
+| 131 / Công ty A | 17,700,000 | | (on account) |
+| 131 / Công ty A | | 11,800,000 | SINV-1001 |
+| 131 / Công ty A | | 5,900,000 | SINV-1002 |
+
+For purchase invoices the sides are reversed: the amount on account is credited, and each invoice line debited.
+- **The amount on account** is what the party's ledger on that account holds beyond its posted invoices' outstanding, less other unposted settlement drafts. Asking for more is refused with `INSUFFICIENT_ON_ACCOUNT`, with the figures.
+- **Posting it** lowers each invoice's outstanding. The party's balance and the ledger stay as they were.
+- **Cancelling it** (cancel approval) reopens the invoices. A settled invoice can't be cancelled until its settlement is.
+
+**Limits of the first step:**
+- company-currency invoices only;
+- no returns;
+- with partial payments off, each invoice is settled in full.
+- **An advance that came as a Payment** (not a journal entry) stays "unallocated" on the payment's side after a settlement uses it. The party's balance is still right, but the payment itself is not marked as used. Referencing a payment from a settlement line is planned, not yet built.
+
 ## Checks after each month
 
 - 3341, 3382–3385 and 3335 are back to what the notices and returns say is still owed.

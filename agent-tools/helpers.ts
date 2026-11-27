@@ -164,6 +164,16 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
             isExchangeDifference: Boolean(row.isExchangeDifference),
           }
         : {}),
+      // A line that settles an invoice (core: JournalEntry/journalReference.ts).
+      ...(row.referenceName
+        ? {
+            party: (row.party as string) || null,
+            against: {
+              schemaName: row.referenceType as string,
+              name: row.referenceName as string,
+            },
+          }
+        : {}),
     })),
     ...(doc.exchangeDifference !== undefined &&
     !(doc.exchangeDifference as { isZero?: () => boolean })?.isZero?.()

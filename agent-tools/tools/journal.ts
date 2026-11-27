@@ -105,6 +105,18 @@ const input = s.object({
             "Receivable or payable line only (131, 331 and their sub-accounts): the party, by name or tax code (MST). It must exist, as a Customer (or Both) on a receivable, a Supplier (or Both) on a payable; it then counts in the party's outstanding.",
         })
       ),
+      against: s.optional(
+        s.object({
+          schemaName: s.enum(
+            ['SalesInvoice', 'PurchaseInvoice'] as const,
+            'The invoice type.'
+          ),
+          name: s.string({
+            max: 200,
+            description: 'The invoice, e.g. "SINV-1001".',
+          }),
+        })
+      ),
     }),
     { min: 2, max: 200, description: 'The lines. Debits must equal credits.' }
   ),
@@ -113,16 +125,22 @@ const input = s.object({
 type Input = InferShape<typeof input.shape>;
 
 /** A party by its name or, failing that, its one tax code (MST). */
-async function resolveParty(
+export async function resolveParty(
   fyo: Fyo,
   value: string
 ): Promise<{ ok: true; name: string } | { ok: false; message: string }> {
   const v = value.trim();
   if (await fyo.db.exists('Party', v)) return { ok: true, name: v };
-  const rows = (await fyo.db.getAllRaw('Party', {
-    fields: ['name'],
-    filters: { taxId: v },
-  })) as { name: string }[];
+  // Only a regional schema that has the tax code (e.g. Vietnam's taxId).
+  const hasTaxId = !!fyo.schemaMap.Party?.fields.some(
+    (f) => f.fieldname === 'taxId'
+  );
+  const rows = hasTaxId
+    ? ((await fyo.db.getAllRaw('Party', {
+        fields: ['name'],
+        filters: { taxId: v },
+      })) as { name: string }[])
+    : [];
   if (rows.length === 1) return { ok: true, name: rows[0].name };
   return {
     ok: false,
@@ -307,6 +325,14 @@ export const createDraftJournalEntryTool: WriteTool = {
         account: account.name,
         ...out,
         ...(party ? { party } : {}),
+        ...(line.against
+          ? {
+              against: {
+                schemaName: line.against.schemaName,
+                name: line.against.name,
+              },
+            }
+          : {}),
       });
     }
     if (!issues.length && debit !== credit) {

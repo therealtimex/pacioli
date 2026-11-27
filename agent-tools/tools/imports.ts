@@ -57,6 +57,8 @@ export interface DraftLine {
   fxAdjustment?: boolean;
   /** Party name, on a receivable or payable line only (core checks it). */
   party?: string;
+  /** The invoice this line settles (core: JournalEntry/journalReference.ts). */
+  against?: { schemaName: string; name: string };
 }
 
 export async function createDraftJournalEntry(
@@ -95,6 +97,12 @@ export async function createDraftJournalEntry(
         ...(l.exchangeRate ? { exchangeRate: Number(l.exchangeRate) } : {}),
         ...(l.fxAdjustment ? { fxAdjustment: true } : {}),
         ...(l.party ? { party: l.party } : {}),
+        ...(l.against
+          ? {
+              referenceType: l.against.schemaName,
+              referenceName: l.against.name,
+            }
+          : {}),
       };
     }),
   });

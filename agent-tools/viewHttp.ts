@@ -56,6 +56,7 @@ import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
+import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 
 export const VIEW_ROUTES = [
   'company',
@@ -583,7 +584,11 @@ async function documentView(
       ledgerEntries,
     };
   } else {
-    document = await serializeInvoice(fyo, doc);
+    document = {
+      ...(await serializeInvoice(fyo, doc)),
+      // Posted journal entries that settle it (WP10), names sorted.
+      settledBy: await settlingJournalEntries(fyo, schemaName, name),
+    };
   }
 
   const approvals = [];
