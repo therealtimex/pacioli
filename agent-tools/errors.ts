@@ -18,6 +18,7 @@ import {
 } from 'fyo/utils/errors';
 import { ForeignCurrencyError } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
+import { JournalReferenceError } from 'models/baseModels/JournalEntry/journalReference';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 
@@ -271,6 +272,18 @@ export function toAgentToolError(err: unknown): AgentToolError {
     );
   }
 
+  if (err instanceof JournalReferenceError) {
+    return new AgentToolError(
+      JOURNAL_REFERENCE_CODES[err.code] ?? 'BUSINESS_RULE_VIOLATION',
+      message,
+      {
+        ...core,
+        field:
+          err.code === 'INVOICE_SETTLED_BY_JOURNAL_ENTRY' ? 'name' : 'lines',
+      }
+    );
+  }
+
   if (err instanceof NotFoundError) {
     return new AgentToolError('NOT_FOUND', message, core);
   }
@@ -325,6 +338,28 @@ export const JOURNAL_PARTY_CODES: Record<string, AgentToolErrorCode> = {
   JOURNAL_PARTY_NOT_ALLOWED: 'VALIDATION_ERROR',
   PARTY_NOT_FOUND: 'VALIDATION_ERROR',
   PARTY_ROLE_MISMATCH: 'BUSINESS_RULE_VIOLATION',
+};
+
+/**
+ * Core's refusals of a journal line that settles an invoice
+ * (JournalEntry/journalReference.ts, Spike 06 WP10). A reference the caller
+ * got wrong is VALIDATION_ERROR; what the invoice's state or the books'
+ * rules forbid is BUSINESS_RULE_VIOLATION; cancelling an invoice a live
+ * entry settles is CONFLICT. The core code is in details.coreCode.
+ */
+export const JOURNAL_REFERENCE_CODES: Record<string, AgentToolErrorCode> = {
+  JOURNAL_REFERENCE_INCOMPLETE: 'VALIDATION_ERROR',
+  JOURNAL_REFERENCE_TYPE: 'VALIDATION_ERROR',
+  JOURNAL_REFERENCE_NOT_FOUND: 'VALIDATION_ERROR',
+  JOURNAL_REFERENCE_ACCOUNT: 'VALIDATION_ERROR',
+  JOURNAL_REFERENCE_PARTY: 'VALIDATION_ERROR',
+  JOURNAL_REFERENCE_SIDE: 'VALIDATION_ERROR',
+  JOURNAL_REFERENCE_FOREIGN_CURRENCY: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_REFERENCE_NOT_POSTED: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_REFERENCE_RETURN: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING: 'BUSINESS_RULE_VIOLATION',
+  JOURNAL_REFERENCE_PARTIAL: 'BUSINESS_RULE_VIOLATION',
+  INVOICE_SETTLED_BY_JOURNAL_ENTRY: 'CONFLICT',
 };
 
 function foreignCurrencyToolError(

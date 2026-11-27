@@ -37,6 +37,8 @@ import {
 import { createItem, createParty, updateAccountingSettings } from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
+import { discardDraft } from './tools/drafts';
+import { createDraftSettlementTool } from './tools/settlement';
 import {
   describeSchema,
   getCompanyContext,
@@ -63,6 +65,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updateDraftInvoice,
     createDraftCreditNote,
     createDraftPayment,
+    discardDraft,
     requestApproval,
     getApprovalTool,
     listApprovals,
@@ -87,6 +90,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBankReconciliationTool,
     createDraftJournalEntryTool,
     createDraftRevaluationTool,
+    createDraftSettlementTool,
     importJournalTool,
     importChartFromTrialBalanceTool,
     importOpeningBalancesTool,

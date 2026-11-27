@@ -164,6 +164,17 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
             isExchangeDifference: Boolean(row.isExchangeDifference),
           }
         : {}),
+      // A receivable or payable line's party (verifier r12 note 3), and the
+      // invoice a line settles (core: JournalEntry/journalReference.ts).
+      ...(row.party ? { party: row.party as string } : {}),
+      ...(row.referenceName
+        ? {
+            against: {
+              schemaName: row.referenceType as string,
+              name: row.referenceName as string,
+            },
+          }
+        : {}),
     })),
     ...(doc.exchangeDifference !== undefined &&
     !(doc.exchangeDifference as { isZero?: () => boolean })?.isZero?.()

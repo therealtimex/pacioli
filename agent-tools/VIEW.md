@@ -52,6 +52,7 @@
 
 - **`document`** is the document as the agent tools serialise it. It has its status (`Draft`, `Submitted`, `Cancelled`, or an invoice's payment status), its fields and lines, a journal entry's generated exchange-difference line (`isExchangeDifference`), and `ledgerEntries` for a posted document (with `reverted` on a cancelled one). A payment also gives its `for` rows.
 - **`approvals`**: the single approvals for it, with the action (`submit` or `cancel`), status and `effectiveStatus`, request, decision and `posted`. Snapshots are not included; read them at `/api/approvals/:id`.
+- **`settledBy`** (invoices only): the posted journal entries that settle it from an amount on account (`against` lines, see JOURNAL_RECIPES.md §9), by name.
 - **`batches`**: the batches it is an item of, with the batch status, its decision, the item id and position, and `postedFromBatch`.
 
 ## The bank

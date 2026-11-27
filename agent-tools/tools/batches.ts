@@ -33,6 +33,7 @@ import { approvalRefFor } from '../postingGate';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { postOrRefuse } from './invoices';
+import { assertSettlementCovered } from './settlement';
 
 const documentRef = s.object({
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft.'),
@@ -256,6 +257,8 @@ export const submitBatchTool: WriteTool = {
       }
 
       try {
+        // A settlement must still be covered by the amount on account.
+        await assertSettlementCovered(fyo, doc);
         await postOrRefuse(doc, () => doc.submit());
       } catch (error) {
         stoppedAt = stop(item, error);

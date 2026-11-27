@@ -91,7 +91,9 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
     - **The list** (`GET /api/approvals?kind=batch`) gives each pending batch the same `notCurrent` and `effectiveStatus: "stale"`, more cheaply. Each item stores a hash of its draft's saved rows at request (`sourceHash`). A draft whose rows still hash the same is taken as current; only the others are re-applied, as in the detail. So a flag in the list is the detail's flag.
     - The list can miss one case: a draft left untouched while master data it uses changed (a Tax template edited). The detail, the decision and posting still refuse it.
     - Batches requested before `sourceHash` existed are checked in full.
+    - An edit to an invoice draft writes new child rows, so once it is edited its rows never hash as at the request again, even after the edit is undone. The list then re-checks that draft in full each time: still correct, just not cheap.
   - `--items` lists every document and its hash, so the approver can open any one of them.
+  - A batch holding settlements (journal lines `against` an invoice, JOURNAL_RECIPES.md §9) also gives `settles`: each entry, the invoice it settles, the party and the amount. `yarn approvals show` prints them.
 - **The batch hash** is sha256 over the ordered list of `{ schemaName, name, contentHash }`. Each item's snapshot must hash to its `contentHash`.
 - **Deciding.**
   - Only the approver surface decides, with the approver token, exactly as for single approvals. The agent token is refused (403), and the agent tools have no decide tool.
@@ -118,6 +120,21 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - **The summary balances, or says so.** It sums every line each document posts, the core's generated exchange-difference lines (515 / 635) included, and gives `balanced` (total debit = total credit) and `unbalanced`: each journal entry whose content does not balance, with its debit, credit and the cause when known. `yarn approvals show` prints a warning for both. A journal entry that would not post balanced is refused at request (`request_batch_approval`, `request_approval`), so a new batch never holds one. A batch or approval stored before that check is shown with the warning (`imbalance` on a single approval); it cannot be posted, so reject it and request again.
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
+
+## Discarding a draft (Spike 06 WP8.2)
+
+`discard_draft` deletes a draft that must never post: a duplicate, or one drafted wrong that a rejected batch still names.
+
+- **Only a free draft.**
+  - It must never have been submitted: posted or cancelled documents are refused with `DRAFT_SUBMITTED` / `DRAFT_CANCELLED`.
+  - No open approval may cover it: a pending single approval, or an approved one not yet used; a pending batch, or an approved batch that has not posted it yet. Those are refused with `DRAFT_IN_APPROVAL`, naming them.
+  - An approved batch was a decision to post the draft, so it stays until the batch posts it, or posting refuses it.
+  - A rejected or superseded approval or batch does not stop it.
+  - **A draft a bank line points to** (made with `create_draft_from_bank_line`) is refused with `DRAFT_LINKED`, naming the line. The line keeps its link, and releasing it belongs to the bank model. A delete that fails for any other link also answers `DRAFT_LINKED`, not an error, and the call keeps no checkpoint.
+- **What is kept.** The call's result, which the agent action log keeps, holds the draft's `contentHash` (as an approval would hash it), `sourceHash` (its saved rows) and `snapshot` (its content).
+  - They are saved on the call before the delete, so an interrupted call that is retried with the same key answers with them.
+  - A rejected batch that named the draft still verifies and shows its stored summary and snapshots. Only the draft itself is gone: its document view answers 404.
+- The document's number is not reused, so its number series has a gap.
 
 ## Credentials
 

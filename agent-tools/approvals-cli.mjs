@@ -171,6 +171,12 @@ function show(a) {
       out.push(
         `  ${String(r.account).padEnd(32)} debit ${String(r.debit).padStart(14)}  credit ${String(r.credit).padStart(14)}${r.isExchangeDifference ? '  (exchange difference, generated)' : ''}`
       );
+      // A line's party, and the invoice it settles (Spike 06 WP10).
+      const last = out.length - 1;
+      if (r.party) out[last] += `  party ${r.party}`;
+      if (r.referenceName) {
+        out[last] += `  settles ${r.referenceType} ${r.referenceName}`;
+      }
     }
     if (a.imbalance) {
       out.push(
@@ -232,6 +238,15 @@ function showBatch(b) {
     out.push(`WARNING: ${sm.unbalanced.length} journal entries do not balance and cannot be posted. Do not approve; reject and have them drafted again:`);
     for (const u of sm.unbalanced.slice(0, 10)) {
       out.push(`  ${u.schemaName} ${u.name}: debit ${u.debit}, credit ${u.credit}${u.cause ? ` (${u.cause})` : ''}`);
+    }
+  }
+  if (sm.settles?.length) {
+    out.push(`settles ${sm.settles.length} invoices from amounts on account:`);
+    for (const x of sm.settles.slice(0, 20)) {
+      const party = x.party ? ` (${x.party})` : '';
+      out.push(
+        `  ${x.name}: ${x.invoice.schemaName} ${x.invoice.name}${party} ${x.amount}`
+      );
     }
   }
   if (sm.partial.length) {
