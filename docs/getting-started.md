@@ -21,7 +21,7 @@ nvm use 22.16.0
 npm install -g yarn      # yarn classic (1.x)
 ```
 
-You also need `git` and `curl`. `python3` is used below only to pretty-print JSON; you can leave it out.
+You also need `git` and `curl`.
 
 ## 2. Clone and install
 
@@ -147,7 +147,7 @@ Now approve it, as the Human, in either of two ways:
   yarn approvals approve APB-0001 --reason "Checked against the timesheets"
   ```
 
-The decision is signed with the token and records who decided and why. A Delegate deciding for you is recorded as a Delegate (`--kind delegate`), never as the Human.
+The decision is signed with the token and records who decided and why. On the command line, the approver's name is `--approver "<name>"`, else `PACIOLI_APPROVER_ID`, else your OS user name. A Delegate deciding for you is recorded as a Delegate (`--kind delegate`), never as the Human.
 
 ## 8. The agent posts the batch
 
@@ -155,10 +155,10 @@ The decision is signed with the token and records who decided and why. A Delegat
 tool submit_batch '{"idempotencyKey":"demo-post-1","agentId":"demo-agent","reason":"APB-0001 approved",
   "batchId":"APB-0001"}'
 tool list_outstanding_invoices '{}'
-tool get_trial_balance '{"fromDate":"2026-01-01","toDate":"2026-12-31"}' | python3 -m json.tool | head -40
+tool get_trial_balance '{"fromDate":"2026-01-01","toDate":"2026-12-31"}' | grep -o '"balanced":[a-z]*'
 ```
 
-Both invoices are posted. Receivables are 1680.00, and the trial balance has `"balanced": true`. The UI shows the batch as posted, and its pages show the trial balance, the documents and the agent's actions. A repeated `submit_batch` with the same key returns the same result and posts nothing more.
+Both invoices are posted: receivables are 1680.00 (`totalOutstanding`), and the trial balance prints `"balanced":true`. The UI shows the batch as posted, and its pages show the trial balance, the documents and the agent's actions. A repeated `submit_batch` with the same key returns the same result and posts nothing more.
 
 To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
 
