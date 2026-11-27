@@ -1,0 +1,220 @@
+/**
+ * Pacioli (release v0.1): Pacioli's own version and the internal version.
+ *
+ * `package.json` `version` stays at Frappe Books' 0.37.0: the patch runner
+ * compares it with the version stored in each company file (a patch runs
+ * only if it never ran and `stored version <= patch version`). Pacioli's
+ * release version is `pacioliVersion`. See docs/versioning.md.
+ *
+ * 1. The versions: internal 0.37.0, Pacioli 0.1.0, the Local App manifest
+ *    matches, and every Pacioli patch is versioned at or above the internal
+ *    version (so no file at 0.37.0 can skip it).
+ * 2. A company file made by this code (the same code path and version as
+ *    master) is closed and opened again: no patch runs, the stored version
+ *    stays 0.37.0, PatchRun is unchanged, and both health routes report
+ *    Pacioli 0.1.0.
+ * 3. A file at 0.37.0 that lacks a patch versioned 0.37.0 runs it on open,
+ *    once.
+ *
+ * Patch runs are counted by wrapping each patch's `execute`: PatchRun alone
+ * can't show a re-run, because runPatch ignores a failed (duplicate) insert.
+ */
+import BetterSQLite3 from 'better-sqlite3';
+import patches from 'backend/patches';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { startServer, RunningServer } from 'server/app';
+import test from 'tape';
+import { Version } from 'utils/version';
+import packageJson from '../../package.json';
+import manifest from '../../rtx-manifest.json';
+
+const INTERNAL_VERSION = '0.37.0';
+const PACIOLI_VERSION = '0.1.0';
+
+/** Patches that came with Frappe Books; they keep their own versions. */
+const FRAPPE_PATCHES = new Set([
+  'testPatch',
+  'updateSchemas',
+  'addUOMs',
+  'fixRoundOffAccount',
+  'createInventoryNumberSeries',
+  'setPaymentReferenceType',
+  'fixLedgerDateTime',
+  'fixItemHSNField',
+  'createPaymentMethods',
+]);
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-version-'));
+const dbPath = path.join(tmpDir, 'version.books.db');
+const newCompany = { companyName: 'Example Co', country: 'United States' };
+
+let running: RunningServer | undefined;
+const runs: string[] = [];
+
+for (const p of patches) {
+  const execute = p.patch.execute.bind(p.patch);
+  p.patch.execute = async (dm) => {
+    runs.push(p.name);
+    return await execute(dm);
+  };
+}
+
+interface PatchRunRow {
+  name: string;
+  version: string;
+  failed: number;
+  modified: string;
+}
+
+function readFile() {
+  const raw = new BetterSQLite3(dbPath, { readonly: true });
+  const patchRun = raw
+    .prepare(
+      'select name, version, failed, modified from PatchRun order by name'
+    )
+    .all() as PatchRunRow[];
+  const stored = raw
+    .prepare(
+      `select value from SingleValue
+       where parent = 'SystemSettings' and fieldname = 'version'`
+    )
+    .get() as { value: string } | undefined;
+  raw.close();
+  return { patchRun, stored: stored?.value };
+}
+
+async function getJson(url: string) {
+  const res = await fetch(url);
+  return {
+    status: res.status,
+    body: (await res.json()) as Record<string, unknown>,
+  };
+}
+
+test('version: internal 0.37.0, Pacioli 0.1.0', (t) => {
+  t.equal(
+    packageJson.version,
+    INTERNAL_VERSION,
+    'package.json version stays 0.37.0: it decides which patches run (docs/versioning.md)'
+  );
+  t.equal(packageJson.pacioliVersion, PACIOLI_VERSION, 'pacioliVersion 0.1.0');
+  t.equal(
+    manifest.version,
+    packageJson.pacioliVersion,
+    'rtx-manifest.json shows the Pacioli version'
+  );
+
+  const own = patches.filter((p) => !FRAPPE_PATCHES.has(p.name));
+  t.ok(
+    own.length >= 1,
+    `Pacioli patches: ${own.map((p) => p.name).join(', ')}`
+  );
+  for (const p of own) {
+    t.ok(
+      Version.gte(p.version, packageJson.version),
+      `${p.name} (${p.version}) is at or above ${packageJson.version}, so a file stored at ${packageJson.version} runs it`
+    );
+  }
+
+  // Why option (a), package version 0.1.0, is unsafe: a file stored at
+  // 0.37.0 (every Frappe Books 0.37.0 and Pacioli file today) would skip a
+  // new patch versioned below 0.37.0, e.g. 0.2.0.
+  t.notOk(
+    Version.lte('0.37.0', '0.2.0'),
+    'a 0.2.0 patch would be skipped by a 0.37.0 file'
+  );
+  t.end();
+});
+
+test('version: a new company file, then reopened: no patch runs', async (t) => {
+  running = await startServer({ port: 0, dbPath, newCompany });
+  t.equal(running.core.created, true, 'company created');
+  t.equal(
+    running.core.pacioliVersion,
+    PACIOLI_VERSION,
+    'core reports Pacioli 0.1.0'
+  );
+  t.equal(
+    running.core.appVersion,
+    INTERNAL_VERSION,
+    'core reports internal 0.37.0'
+  );
+  const createdRuns = [...runs];
+  t.equal(
+    createdRuns.length,
+    patches.length,
+    `a new file runs every patch once (${createdRuns.length})`
+  );
+  await running.close();
+  running = undefined;
+
+  const before = readFile();
+  t.equal(before.stored, INTERNAL_VERSION, 'stored version 0.37.0');
+  t.equal(before.patchRun.length, patches.length, 'PatchRun has every patch');
+
+  runs.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.equal(running.core.created, false, 'opened, not re-created');
+  t.deepEqual(runs, [], 'no patch ran on reopen');
+  t.equal(running.core.dbVersion, INTERNAL_VERSION, 'dbVersion still 0.37.0');
+
+  const local = await getJson(`${running.url}/api/health`);
+  t.equal(local.status, 200, '/api/health 200');
+  t.equal(
+    local.body.version,
+    PACIOLI_VERSION,
+    '/api/health version is Pacioli 0.1.0'
+  );
+  const health = await getJson(`${running.url}/health`);
+  t.equal(
+    health.body.pacioliVersion,
+    PACIOLI_VERSION,
+    '/health pacioliVersion 0.1.0'
+  );
+  t.equal(
+    health.body.appVersion,
+    INTERNAL_VERSION,
+    '/health appVersion 0.37.0'
+  );
+  t.equal(health.body.dbVersion, INTERNAL_VERSION, '/health dbVersion 0.37.0');
+
+  await running.close();
+  running = undefined;
+  const after = readFile();
+  t.deepEqual(
+    after.patchRun,
+    before.patchRun,
+    'PatchRun unchanged (names, versions, timestamps)'
+  );
+  t.equal(after.stored, INTERNAL_VERSION, 'stored version still 0.37.0');
+});
+
+test('version: a 0.37.0 file without a 0.37.0 patch runs it once', async (t) => {
+  const raw = new BetterSQLite3(dbPath);
+  raw.prepare(`delete from PatchRun where name = 'repairReturnPostings'`).run();
+  raw.close();
+
+  runs.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(runs, ['repairReturnPostings'], 'only the missing patch ran');
+  await running.close();
+  running = undefined;
+
+  const after = readFile();
+  const row = after.patchRun.find((r) => r.name === 'repairReturnPostings');
+  t.equal(row?.version, INTERNAL_VERSION, 'recorded against 0.37.0');
+  t.equal(row?.failed, 0, 'not failed');
+
+  runs.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(runs, [], 'and not again on the next open');
+});
+
+test('version: cleanup', async (t) => {
+  await running?.close();
+  running = undefined;
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.end();
+});

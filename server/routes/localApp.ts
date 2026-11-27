@@ -29,7 +29,7 @@ function health(ctx: RouteContext) {
   sendJson(ctx.res, 200, {
     status: 'ok',
     app: 'pacioli',
-    version: info.appVersion,
+    version: info.pacioliVersion,
     company: { name: info.companyName, country: info.countryCode, currency: info.currency },
     approvals: { approverConfigured: Boolean(process.env.PACIOLI_APPROVER_TOKEN?.trim()) },
     rtx: rtx(),

@@ -6,7 +6,7 @@ Pacioli runs as a RealTimeX Local App with the same startup contract as Signals 
 |---|---|
 | Runtime | The host's Node 22.16.0 (module ABI 127). If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
-| Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`. While the company file opens it returns 503 `{ status: "starting" }`. |
+| Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`). While the company file opens it returns 503 `{ status: "starting" }`. |
 | Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
 | Port | `--port`, else `RTX_PORT`, else `PORT`, else `PACIOLI_PORT`, else `7430`. The server binds `127.0.0.1` only. |
 | Data directory | `PACIOLI_DATA_DIR`, else `~/.pacioli/`. It holds the company file `pacioli.books.db` (override with `PACIOLI_DB`), `backups/`, and `approver.token`. |
