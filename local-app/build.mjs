@@ -67,11 +67,26 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
   run('tar', ['-xf', tar, '-C', dest]);
   fs.renameSync(tar, path.join(os.tmpdir(), `pacioli-${sha}-${process.pid}.used.tar`));
 
-  log('cloning node_modules from this checkout (copy-on-write where supported)');
+  // The real directory: a checkout's node_modules may be a symlink to
+  // another checkout's, and `cp -R <link>` copies the link, so the rebuild
+  // below would rebuild that checkout's better-sqlite3 in place (Spike 06).
+  const sourceModules = fs.realpathSync(path.join(root, 'node_modules'));
+  const destModules = path.join(dest, 'node_modules');
+  log(`cloning node_modules from ${sourceModules} (copy-on-write where supported)`);
   try {
-    run('cp', ['-cR', path.join(root, 'node_modules'), path.join(dest, 'node_modules')]);
+    run('cp', ['-cR', sourceModules, destModules]);
   } catch {
-    run('cp', ['-R', path.join(root, 'node_modules'), path.join(dest, 'node_modules')]);
+    run('cp', ['-R', sourceModules, destModules]);
+  }
+  const copied = fs.lstatSync(destModules);
+  const sqlite = path.join(destModules, 'better-sqlite3');
+  if (!copied.isDirectory() || copied.isSymbolicLink()) {
+    console.error(`${destModules} is not a directory of its own; refusing to rebuild modules through it`);
+    process.exit(1);
+  }
+  if (!fs.realpathSync(sqlite).startsWith(fs.realpathSync(dest) + path.sep)) {
+    console.error(`${sqlite} resolves outside ${dest} (${fs.realpathSync(sqlite)}); refusing to rebuild it`);
+    process.exit(1);
   }
 
   log(`rebuilding better-sqlite3 for Node ${nodeVersion} (ABI ${nodeAbi})`);

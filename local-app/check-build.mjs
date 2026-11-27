@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+/**
+ * Scripted check for local-app/build.mjs (Spike 06): a build from a checkout
+ * whose node_modules is a symlink leaves the linked modules untouched.
+ *
+ *   node local-app/check-build.mjs [--ref HEAD]
+ *        [--node ~/.nvm/versions/node/v22.16.0/bin/node]
+ *
+ * Run it with a Node whose module ABI differs from --node's (e.g. Node 24
+ * when building for 22.16), so a rebuild in the wrong place would show.
+ *
+ * 1. A detached worktree of --ref in a temporary directory, its node_modules
+ *    a symlink to a copy-on-write clone of this checkout's modules, with
+ *    better-sqlite3 in the clone rebuilt for the Node running this check.
+ * 2. local-app/build.mjs from that worktree, for --node, into a temporary
+ *    --out.
+ * 3. Passes if the clone's better_sqlite3.node is byte-identical and still
+ *    loads on this Node, and the built app has a node_modules directory of
+ *    its own whose better-sqlite3 loads on --node.
+ *
+ * Takes a few minutes (npm rebuild twice, the UI build). Local only. The
+ * temporary directory is left for inspection (it is printed); the worktree
+ * is removed with `git worktree remove`.
+ */
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+};
+const ref = arg('ref', 'HEAD');
+const target = path.resolve(
+  arg('node', process.env.PACIOLI_HOST_NODE || path.join(os.homedir(), '.nvm/versions/node/v22.16.0/bin/node'))
+);
+const log = (m) => console.error(`[check-build] ${m}`);
+const run = (cmd, args, opts = {}) =>
+  execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...opts }).trim();
+const fail = (m) => {
+  console.error(`[check-build] FAIL: ${m}`);
+  process.exit(1);
+};
+
+const targetAbi = run(target, ['-p', 'process.versions.modules']);
+if (targetAbi === process.versions.modules) {
+  fail(`this Node (${process.version}) and --node have the same ABI ${targetAbi}; run this check with another Node`);
+}
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-check-build-'));
+const checkout = path.join(tmp, 'checkout');
+const modules = path.join(tmp, 'linked-node_modules');
+const outDir = path.join(tmp, 'out');
+const nodeFile = (dir) => path.join(dir, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
+const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const loads = (node, cwd) =>
+  run(node, ['-e', "const D=require('better-sqlite3');new D(':memory:').close();console.log('ok')"], { cwd });
+
+log(`temporary directory: ${tmp}`);
+run('git', ['worktree', 'add', '--detach', checkout, ref], { cwd: root });
+try {
+  log('cloning this checkout\'s node_modules (copy-on-write) and linking the worktree to it');
+  run('cp', ['-cR', fs.realpathSync(path.join(root, 'node_modules')), modules]);
+  fs.symlinkSync(modules, path.join(checkout, 'node_modules'));
+
+  log(`rebuilding the linked better-sqlite3 for this Node (${process.version}, ABI ${process.versions.modules})`);
+  const npm = path.join(path.dirname(process.execPath), 'npm');
+  const env = { ...process.env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` };
+  execFileSync(npm, ['rebuild', 'better-sqlite3'], { cwd: checkout, env, stdio: ['ignore', 'ignore', 'inherit'] });
+  const before = sha256(nodeFile(modules));
+
+  log(`building the app for ${target} (ABI ${targetAbi}) from the worktree`);
+  const result = JSON.parse(
+    run(process.execPath, [path.join(checkout, 'local-app', 'build.mjs'), '--ref', 'HEAD', '--out', outDir, '--node', target], {
+      cwd: checkout,
+    })
+  );
+
+  const after = sha256(nodeFile(modules));
+  if (after !== before) fail('the linked better_sqlite3.node changed: the build rebuilt modules it does not own');
+  if (loads(process.execPath, checkout) !== 'ok') fail('the linked better-sqlite3 no longer loads on this Node');
+  const built = path.join(result.dir, 'node_modules');
+  const stat = fs.lstatSync(built);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) fail(`${built} is not a directory of its own`);
+  if (sha256(nodeFile(built)) === before) fail('the app\'s better_sqlite3.node is the linked one');
+  if (loads(target, result.dir) !== 'ok') fail('the app\'s better-sqlite3 does not load on --node');
+
+  log(`PASS: linked module unchanged (sha256 ${before.slice(0, 12)}…, loads on ${process.version}); app ${result.dir} has its own node_modules, loading on ABI ${targetAbi}`);
+} finally {
+  run('git', ['worktree', 'remove', '--force', checkout], { cwd: root });
+}

@@ -21,9 +21,11 @@ It assumes a Vietnam company (TT133 pack, VND). The steps are the same for other
 Give the company its own app instance, data directory and port. Never use the test company's.
 
 ```sh
-# from a checkout whose node_modules is a real directory, built for any Node
+# from any checkout; node_modules may be built for any Node
 node local-app/build.mjs --ref <milestone sha> --out $BOOKS/app
 ```
+
+The app gets a `node_modules` of its own, and the build refuses otherwise. A symlinked `node_modules` is cloned from the directory it points to. Before Spike 06, the build copied the link and rebuilt the linked checkout's `better-sqlite3`. Check with `ls -ld $BOOKS/app/current/node_modules` (a directory, not `->`).
 
 Register `$BOOKS/app/current` as a Local App (see `local-app/README.md`) with this environment. The host replaces the whole environment on every update, so always give every variable:
 
