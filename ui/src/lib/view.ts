@@ -674,10 +674,28 @@ export interface DocumentSummaryLine {
   cancel: boolean;
   /**
    * A journal entry with no remark: the page may show the agent's reason
-   * (from the call that created the draft) in place of `what`. It is not
-   * part of the hashed snapshot, so it is marked as the agent's words.
+   * (from the call that created the draft) beside `what`, never in place
+   * of it. See `lineParts`.
    */
   needsReason: boolean;
+}
+
+/**
+ * RULE (approval surface): a line the Human scans always carries facts from
+ * the hashed content. The agent's words may be added beside them, marked as
+ * the agent's, but never stand in for them. So `facts` is always the
+ * snapshot's own `what` (a journal entry's remark, else party, else first
+ * account), and `agent` is only ever extra: the creating call's reason, for
+ * a journal entry with no remark.
+ */
+export function lineParts(
+  line: DocumentSummaryLine,
+  reason: string | null | undefined
+): { facts: string | null; agent: string | null } {
+  return {
+    facts: line.what,
+    agent: line.needsReason && reason ? reason : null,
+  };
 }
 
 /**

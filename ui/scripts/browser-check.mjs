@@ -202,6 +202,8 @@ for (const [label, w, h] of widths) {
               name: li.getAttribute('data-name'),
               date: text('[data-test=item-date]'),
               what: text('[data-test=item-what]'),
+              // r6: the snapshot's facts, always shown (the reason beside).
+              facts: text('[data-test=item-facts]'),
               // r5: a JE without a remark: the creating call's reason.
               agentReason: text('[data-test=item-agent-reason]'),
               agentReasonTitle:
@@ -220,6 +222,18 @@ for (const [label, w, h] of widths) {
             };
           })
         );
+    }
+    if (id.startsWith('APB-')) {
+      // r6: a long party and a long reason wrap; nothing overflows the line.
+      await page.waitForLoadState('networkidle');
+      report.checks[`itemOverflow-${id}-${label}`] = await page.evaluate(
+        () => ({
+          lines: [...document.querySelectorAll('[data-test=items] > li')]
+            .map((li) => li.querySelector('[data-test=item-what]'))
+            .filter((w) => w && w.scrollWidth > w.clientWidth + 1).length,
+          pageFits: document.documentElement.scrollWidth <= window.innerWidth,
+        })
+      );
     }
     await shot(page, `20-${id}-${label}.png`);
   }
