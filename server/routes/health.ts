@@ -16,6 +16,7 @@ export function register(router: Router) {
         companyName: info.companyName,
         countryCode: info.countryCode,
         currency: info.currency,
+        pacioliVersion: info.pacioliVersion,
         appVersion: info.appVersion,
         dbVersion: info.dbVersion,
         created: info.created,

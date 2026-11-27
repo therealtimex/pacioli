@@ -1,0 +1,105 @@
+# Changelog
+
+Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
+
+## v0.1.0 (preview), unreleased
+
+The first public preview. **Not ready for real books**: keep your official books elsewhere and use Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md).
+
+Pacioli is built on [Frappe Books](https://github.com/frappe/books) v0.37.0 by Frappe Technologies Pvt. Ltd. and its contributors (AGPL-3.0). The double-entry core, schemas, models, reports and regional packs are their work. Everything below is what Pacioli adds or changes. See [`NOTICE`](NOTICE).
+
+New here? Start with [`docs/getting-started.md`](docs/getting-started.md).
+
+### Headless core
+- The Frappe Books core runs as a plain Node server on `127.0.0.1`, with no Electron (`yarn server`).
+- One SQLite `.books.db` file per company. A missing file becomes a new company with a chart of accounts.
+- The port is bound before the company file opens, so a busy port never leaves a half-made file.
+- A backup is taken before every migration. Each backup has its own name and never overwrites another.
+- Sales and purchase invoices round to the currency's minor unit (ISO 4217).
+- Reports sum signed amounts, and dates don't shift with the machine's time zone.
+- Credit notes post on the correct side. Opening an older file repairs return entries, after a backup and with an audit record.
+- Ledger rows can't be written directly, only through a gated posting or a named, audited repair.
+- Audit records are insert-only.
+
+### Agent tools and API
+- A JSON-over-HTTP tool API at `/api/agent-tools`, with a manifest giving each tool's input schema.
+- Every write takes an idempotency key, the agent's id and a reason, recorded before anything changes. Repeating a call with the same key changes nothing.
+- Money is a decimal string, never a float. Dates are explicit. No default moves money silently.
+- Draft sales and purchase invoices, credit and debit notes, payments and journal entries. Drafts post nothing.
+- `discard_draft` deletes a draft that must never post. It also frees the bank line the draft was made from.
+- Imports: a chart and opening balances from a trial balance, a general journal, e-invoice XML, purchase invoice lists and bank statements. Each import is idempotent.
+- Reads: outstanding receivables and payables, the trial balance, and the agent's own action log (paged).
+- Read-only views for the Human at `/api/view/…`: company, trial balance, account ledger, document, VAT lists, bank and agent activity.
+- `yarn agent:scenario` runs a sample month of bookkeeping over HTTP.
+
+### Approvals
+- Nothing posts or is cancelled without an approval the agent can't grant itself. The check sits in the core, just before a posting document is written, so it covers every code path. With no approval gate registered, posting is refused.
+- An approval is bound to the exact content and action (submit or cancel). Any change to the draft makes it stale.
+- Decisions are signed with the approver token (HMAC). A tampered status or reason no longer verifies.
+- Batch approval: one decision for up to 5000 drafts, posted in order by `submit_batch`. A batch says whether it balances.
+- Unbalanced drafts are refused when approval is requested.
+- A pending batch whose drafts changed is flagged as stale, in the list as well as the detail.
+- Each decision records who decided: a Human, or a Delegate acting on a named authority. A Delegate's decision is never recorded as the Human's.
+- `yarn approvals list|show|approve|reject` on the command line.
+
+### Approval UI
+- A web page at `/`, signed in with the approver token. It shows what each document or batch will post, line by line, for an approve or reject with a reason.
+- It records Human and Delegate decisions honestly, and warns when a Human's name looks like an agent id.
+- It shows read-only pages for the trial balance, ledgers, documents, VAT lists, bank accounts and agent activity.
+- After approval it shows posting progress. When a new build is served it offers a reload.
+- English and Vietnamese.
+
+### Vietnam
+- A TT133 chart of accounts with sub-accounts, in account-code order.
+- VAT at every Vietnamese rate, posted as printed on the e-invoice.
+- The Bảng cân đối số phát sinh (trial balance) and the Bảng kê (VAT invoice lists, sales and purchases), as tools with CSV output in the accountant's layouts. Both equal the ledger.
+- E-invoice XML import, one line per item.
+- Purchase lists from the tax portal.
+- Vietcombank statements as CSV, `.xlsx` and `.xls` (Excel 97–2003, read without a dependency).
+- Bank tools take accounts by TT133 code.
+
+### Bank import and reconciliation
+- Import a statement into a bank or cash account. Importing a line again creates nothing, and a re-import that conflicts is refused.
+- Match suggestions, reconcile and unreconcile. Drafts can be made from a line nothing matches. Reconciliation reports the statement against the ledger.
+- Foreign-currency accounts (e.g. USD, EUR): statement lines stay in the account's currency and are matched on the foreign amount. Balances are given in both currencies.
+- Journal lines carry the foreign amount and rate. Exchange differences post automatically. Year-end revaluation is a draft that is re-checked at posting.
+- A draft made from a foreign line needs a rate from the caller. Pacioli never picks one.
+
+### Settlements and payments
+- `create_draft_settlement` settles a party's posted invoices from an amount already on its account, such as an advance. It moves no money and goes through approval.
+- A journal-entry line can settle a posted invoice, and cancelling it restores the outstanding.
+- Payments and settlements are re-checked against the invoice's live outstanding at posting, so an approved batch can't overpay an invoice paid in the meantime.
+- Unallocated payments (advances) count in a party's outstanding, so it equals the ledger balance.
+- A payment larger than its invoice's current outstanding can be cancelled.
+- A write-off on a receipt posts on the right side. Older files are repaired.
+
+### Local App
+- Pacioli runs as a [RealTimeX](https://realtimex.ai) Local App (`npm run start`), with a health check at `/api/health` and the approval UI as its home page.
+- `local-app/build.mjs` builds a separate app folder for the host's Node 22.16. The folder gets its own `node_modules`, never a link to another checkout's. `local-app/check-build.mjs` checks this.
+
+### Checks
+- Accounting invariant checks (`tests/invariants/`) that work on any company file, read-only, with exact decimal sums. They cover:
+  - balanced vouchers;
+  - receivables and payables equal outstanding;
+  - income equals what was invoiced;
+  - idempotency on replay;
+  - drafts post nothing;
+  - rounding;
+  - every posting approved and signed;
+  - credit notes;
+  - the gate on every code path;
+  - the same results in any time zone.
+- `yarn test` runs on Node 22.16 and 24.
+
+### Known limits
+- **Preview.** Not for official books yet. File formats and tool inputs may still change.
+- **Multi-currency invoices** are not supported. Invoices are in the company currency, and foreign amounts are handled on bank accounts and journal lines only.
+- **No e-filing or e-invoice issuing.** Pacioli reads e-invoices and tax lists, but it doesn't issue invoices or write to any government portal or other accounting software.
+- **No payroll or fixed-asset module.** Payroll, insurance and depreciation are booked as journal entries (`agent-tools/JOURNAL_RECIPES.md`).
+- **One bank line reconciles to one document.** There is no split of one line across documents. Book one journal entry on the party, then settle the invoices from it.
+- **Credit notes:** amount discounts and discounts after tax aren't accepted on notes. A note can't lower the price of goods the customer keeps. Over-return is checked for invoices only.
+- **Upstream tax behaviour:** an invoice discount before tax doesn't reduce the tax base, and a partial credit note rounds its own tax.
+- **Foreign outflows need an exchange rate** on every journal line that takes from a foreign balance.
+- **Balance-dependent drafts** (revaluation, settlements, payments) are re-checked at posting. Keep the time between approval and posting short.
+- **Approval cards in RealTimeX** aren't wired. Approvals use the approver token, in the approval UI or on the command line.
+- **The legacy Electron desktop app** is still in the tree but not maintained. It can't post, because it registers no approval gate.

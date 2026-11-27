@@ -5,7 +5,7 @@
 **Open-source accounting that an AI agent can run**
 
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
-![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
+![Status: preview](https://img.shields.io/badge/status-preview%20v0.1.0-orange)
 
 </div>
 
@@ -18,7 +18,7 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 
 ## Status
 
-Early development; not ready for real books. There are no releases yet. What works today:
+**Preview, v0.1.0.** Not ready for official books yet: run it beside them (`docs/runbook-parallel-books.md`). [`CHANGELOG.md`](CHANGELOG.md) lists what is in this release and its known limits. To try it, follow [`docs/getting-started.md`](docs/getting-started.md) (about ten minutes). What works today:
 
 - The Frappe Books accounting core runs headless, as a local Node server with no Electron.
 - Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, credit notes, payments, cancellations, outstanding lists, the trial balance, and bank statement import and reconciliation.
@@ -31,8 +31,11 @@ Early development; not ready for real books. There are no releases yet. What wor
 - Ledger rows can no longer be written directly, outside a gated posting or a named, audited migration. Audit records are insert-only, and backups never overwrite one another.
 - Agents import a chart and opening balances from a trial balance, a general journal, e-invoice XML, a purchase invoice list and Vietcombank statements. Every import is idempotent, and one approval can cover a whole batch.
 - Pacioli can keep a real company's books in parallel with its official books (`docs/runbook-parallel-books.md`).
+- An approval UI at `/`: the Human signs in with the approver token, reads what each document or batch will post, and approves or rejects it, as the Human or as a Delegate. Read-only pages show the trial balance, ledgers, documents, VAT lists, bank accounts and agent activity.
+- Foreign-currency statements are imported and reconciled in the account's currency, and Vietcombank `.xls` files are read as exported.
+- Invoices can be settled from an amount already on the party's account (an advance), and payments and settlements are re-checked against the live outstanding when they post.
 
-Known limits are listed under "Risks" in `docs/spike-04-report.md` (foreign-currency statements are not reconciled, `.xls` is not read, write-offs on receipts) and `docs/spike-03-report.md` (payment reversals, discounts on credit notes, price-only credits).
+Known limits (multi-currency invoices, e-filing, payroll, one bank line per document, credit-note scope) are listed in [`CHANGELOG.md`](CHANGELOG.md#known-limits).
 
 ## Under the hood
 
@@ -42,6 +45,8 @@ Known limits are listed under "Risks" in `docs/spike-04-report.md` (foreign-curr
 - The original **Electron/Vue** desktop shell (`main.ts`, `main/`, `src/`) is still in the tree and is being replaced by a local Node server.
 
 ## Development setup
+
+New to Pacioli? [`docs/getting-started.md`](docs/getting-started.md) walks from a clone to a running server, the approval UI and an agent posting an approved batch.
 
 You need Node.js and [yarn](https://classic.yarnpkg.com/lang/en/docs/install/) (classic).
 

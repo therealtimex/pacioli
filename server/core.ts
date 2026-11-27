@@ -53,7 +53,18 @@ export interface CoreInfo {
   companyName: string;
   countryCode: string;
   currency: string;
+  /**
+   * Pacioli's release version (`package.json` `pacioliVersion`). This is the
+   * version users see: `/api/health`, the README and the changelog.
+   */
+  pacioliVersion: string;
+  /**
+   * The internal version (`package.json` `version`, Frappe Books' 0.37.0).
+   * It decides which patches a company file runs (docs/versioning.md), so
+   * it stays at 0.37.0 while `pacioliVersion` moves.
+   */
   appVersion: string;
+  /** The version stored in the open file's SystemSettings. */
   dbVersion: string;
 }
 
@@ -366,6 +377,7 @@ async function readCoreInfo(
     companyName,
     countryCode,
     currency,
+    pacioliVersion: packageJson.pacioliVersion,
     appVersion: fyo.store.appVersion,
     dbVersion,
   };
