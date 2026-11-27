@@ -287,6 +287,19 @@ export class DatabaseHandler extends DatabaseBase {
    * The query logic for these is in backend/database/bespoke.ts
    */
 
+  /** Pacioli (Spike 06 core-task r3): see models/dbTransaction.ts. */
+  async savepoint(name: string): Promise<void> {
+    await this.#demux.callBespoke('savepoint', name);
+  }
+
+  async releaseSavepoint(name: string): Promise<void> {
+    await this.#demux.callBespoke('releaseSavepoint', name);
+  }
+
+  async rollbackToSavepoint(name: string): Promise<void> {
+    await this.#demux.callBespoke('rollbackToSavepoint', name);
+  }
+
   async getLastInserted(schemaName: string): Promise<number> {
     if (this.schemaMap[schemaName]?.naming !== 'autoincrement') {
       throw new ValueError(
