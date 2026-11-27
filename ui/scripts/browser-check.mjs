@@ -16,6 +16,14 @@
  *                               record whether "Posted" advances by itself)
  *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
  *                               browser build is not installed)
+ *        [--doc SalesInvoice/SINV-1001,...]
+ *                              (also open these documents: settlements)
+ *        [--swap-build <the server's PACIOLI_UI_DIR>]
+ *                              (a new build appears on the server while a
+ *                               tab is open: the tab must offer a reload.
+ *                               It copies the entry script under a new hashed
+ *                               name and points index.html at it; nothing is
+ *                               deleted. Use a scratch copy of ui/dist.)
  *
  * Steps: sign-in screen; a wrong token refused; sign in; the list; every
  * batch and approval in the list opened (documents expanded); then, when
@@ -44,6 +52,8 @@ const toApprove = arg('approve');
 const toReject = arg('reject');
 const delegate = arg('delegate');
 const submitWith = arg('submit-with');
+const docs = String(arg('doc', '')).split(',').filter(Boolean);
+const swapBuild = arg('swap-build');
 const authority = arg(
   'authority',
   "the Human's standing delegation (browser check)"
@@ -129,6 +139,27 @@ for (const [label, w, h] of widths) {
     ),
   ]);
   report.checks[`ids-${label}`] = ids;
+  // r4 (WP7 item 9): a pending batch whose drafts changed is flagged in the
+  // list, in the detail's words (table on desktop, cards when narrow).
+  report.checks[`listNotCurrent-${label}`] = await page
+    .locator('[data-test=row-not-current], [data-test=card-not-current]')
+    .evaluateAll((els) =>
+      els
+        .filter((e) => e.offsetParent !== null)
+        .map((e) => ({
+          id:
+            e.closest('[data-id]')?.getAttribute('data-id') ??
+            decodeURIComponent(
+              (e.closest('a')?.getAttribute('href') ?? '').split('#/a/')[1] ??
+                ''
+            ),
+          text: e.textContent.replace(/\s+/g, ' ').trim(),
+          status: (
+            e.closest('[data-id], a')?.querySelector('[data-status]')
+              ?.textContent ?? ''
+          ).trim(),
+        }))
+    );
   report.checks.tokenInSessionOnly = await page.evaluate(
     (t) => ({
       session: Object.keys(sessionStorage).some((k) =>
@@ -171,6 +202,13 @@ for (const [label, w, h] of widths) {
               what: text('[data-test=item-what]'),
               total: text('[data-test=item-total]'),
               hash: text('[data-test=item-hash]'),
+              // r4: what a settlement entry settles, from the stored summary.
+              settles: [...li.querySelectorAll('[data-test=settles-line]')].map(
+                (x) => x.textContent.replace(/\s+/g, ' ').trim()
+              ),
+              settlesLinks: [
+                ...li.querySelectorAll('[data-test=settles-invoice]'),
+              ].map((a) => a.getAttribute('href')),
             };
           })
         );
@@ -197,6 +235,36 @@ async function decide(id, decision) {
   if (delegate) {
     await page.check('[data-test=as-delegate]');
     await page.fill('[data-test=delegate-id]', delegate);
+    await page.fill('[data-test=authority]', authority);
+    // r4 item 6: a reload keeps Delegate with its id and authority.
+    await page.reload();
+    await page.waitForSelector('[data-test=decide]');
+    report.checks[`deciderAfterReload-${id}`] = {
+      delegate: await page.isChecked('[data-test=as-delegate]'),
+      delegateId: await page
+        .inputValue('[data-test=delegate-id]')
+        .catch(() => null),
+      authority: await page
+        .inputValue('[data-test=authority]')
+        .catch(() => null),
+    };
+    // ... and Approve with a required field empty says so, at the field.
+    await page.fill('[data-test=authority]', '');
+    await page.fill('[data-test=reason]', '');
+    await page.click(`[data-test=${decision}]`);
+    await page.waitForSelector('[data-test=field-error]');
+    report.checks[`fieldErrors-${id}`] = {
+      confirmShown: (await page.locator('[data-test=confirm]').count()) > 0,
+      errors: await page
+        .locator('[data-test=field-error]')
+        .evaluateAll((els) =>
+          els.map((e) => [e.getAttribute('data-field'), e.textContent.trim()])
+        ),
+      focused: await page.evaluate(() =>
+        document.activeElement?.getAttribute('data-test')
+      ),
+    };
+    await shot(page, `29-${id}-field-errors.png`);
     await page.fill('[data-test=authority]', authority);
   }
   await page.fill(
@@ -567,9 +635,130 @@ if (process.argv.includes('--views')) {
         }
         await narrow.context().close();
       }
+      // r4 item 3: at panel and phone widths the match cell wraps; it is
+      // never cut off (the table may still scroll sideways on a phone).
+      report.checks.bankFit = {};
+      for (const [label, w] of [
+        ['panel', 560],
+        ['phone', 390],
+      ]) {
+        const narrow = await signedInPage(w, 900);
+        for (const a of Object.keys(report.checks.bankLineCells)) {
+          await narrow.goto(
+            `${base}/#/bank?account=${encodeURIComponent(a)}&status=all`
+          );
+          await narrow.waitForSelector(
+            '[data-test=bank-lines] table, [data-test=bank-lines] [role=alert]'
+          );
+          await narrow.waitForLoadState('networkidle');
+          report.checks.bankFit[`${label} ${a}`] = await narrow.evaluate(() => {
+            const table = document.querySelector(
+              '[data-test=bank-lines] table'
+            );
+            if (!table) return null;
+            const box = table.parentElement;
+            return {
+              table: table.scrollWidth,
+              box: box.clientWidth,
+              fits: table.scrollWidth <= box.clientWidth + 1,
+              matchCut: [
+                ...document.querySelectorAll('[data-test=line-match-cell]'),
+              ].filter((c) => c.scrollWidth > c.clientWidth + 1).length,
+              matchTexts: [
+                ...document.querySelectorAll('[data-test=line-match]'),
+              ].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
+            };
+          });
+          if (a === Object.keys(report.checks.bankLineCells)[0])
+            await shot(narrow, `57c-bank-${label}-match.png`);
+        }
+        await narrow.context().close();
+      }
     }
     await page.context().close();
   }
+}
+
+// 6. Documents named with --doc: what settles an invoice, what an entry settles.
+for (const d of docs) {
+  for (const [label, w, h] of [
+    ['desktop', 1280, 900],
+    ['phone', 390, 844],
+  ]) {
+    const page = await signedInPage(w, h);
+    await page.goto(`${base}/#/doc/${d}`);
+    await page.waitForSelector('[data-test=doc-approvals]');
+    await page.waitForLoadState('networkidle');
+    if (label === 'desktop')
+      report.checks[`doc-${d}`] = {
+        status: (await page.textContent('[data-test=doc-status]')).trim(),
+        settlements: (await page.locator('[data-test=doc-settlements]').count())
+          ? (await page.textContent('[data-test=doc-settlements]'))
+              .replace(/\s+/g, ' ')
+              .trim()
+          : null,
+        settledBy: await page
+          .locator('[data-test=settled-by] a')
+          .evaluateAll((as) => as.map((a) => a.getAttribute('href'))),
+        settlesLinks: await page
+          .locator('[data-test=settles-invoice]')
+          .evaluateAll((as) => as.map((a) => a.getAttribute('href'))),
+      };
+    await shot(page, `60-doc-${d.replace(/\//g, '-')}-${label}.png`);
+    await page.context().close();
+  }
+}
+
+// 7. --swap-build: a new UI build lands on the server while a tab is open.
+if (swapBuild) {
+  const page = await signedInPage(560, 900);
+  await page.waitForSelector('[data-test=nav]');
+  const loaded = await page.evaluate(() =>
+    document.querySelector('script[type=module][src]')?.getAttribute('src')
+  );
+  const bannerBefore = await page.locator('[data-test=new-build]').count();
+  // The "new build": the entry script under a new hashed name.
+  const indexFile = path.join(swapBuild, 'index.html');
+  const html = fs.readFileSync(indexFile, 'utf8');
+  const m = /\.\/assets\/(index-[\w-]+)\.js/.exec(html);
+  const fresh = `${m[1]}r4swap${Date.now().toString(36)}`;
+  fs.copyFileSync(
+    path.join(swapBuild, 'assets', `${m[1]}.js`),
+    path.join(swapBuild, 'assets', `${fresh}.js`)
+  );
+  fs.writeFileSync(indexFile, html.replace(`${m[1]}.js`, `${fresh}.js`));
+  const swappedAt = Date.now();
+  // The next check: the next navigation 15 s on, or the minute timer.
+  await page.waitForTimeout(16000);
+  await page.click('[data-test=nav] a[href="#/approvals"]');
+  await page
+    .waitForSelector('[data-test=new-build]', { timeout: 70000 })
+    .catch(() => null);
+  const shownAfterMs = Date.now() - swappedAt;
+  const banner = (await page.locator('[data-test=new-build]').count())
+    ? (await page.textContent('[data-test=new-build]'))
+        .replace(/\s+/g, ' ')
+        .trim()
+    : null;
+  await shot(page, '70-new-build-panel.png');
+  if (banner) {
+    await page.click('[data-test=new-build-reload]');
+    await page.waitForSelector('[data-test=nav]');
+  }
+  report.checks.newBuild = {
+    loaded,
+    bannerBefore,
+    banner,
+    shownAfterMs,
+    afterReload: {
+      script: await page.evaluate(() =>
+        document.querySelector('script[type=module][src]')?.getAttribute('src')
+      ),
+      banner: await page.locator('[data-test=new-build]').count(),
+      stillSignedIn: (await page.locator('[data-test=nav]').count()) === 1,
+    },
+  };
+  await page.context().close();
 }
 
 await browser.close();

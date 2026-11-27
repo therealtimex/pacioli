@@ -2,6 +2,7 @@
 /** One document, read-only: status, content, ledger entries, and the approvals it went through. */
 import { computed, onMounted, watch } from 'vue';
 import { documentState, type DocumentViewPayload } from '../lib/views';
+import { journalSettles } from '../lib/view';
 import { t } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -9,6 +10,7 @@ import { useLoad } from '../lib/useLoad';
 import Alert from '../components/Alert.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
 const props = defineProps<{ schemaName: string; name: string }>();
@@ -30,6 +32,14 @@ watch(
 const d = computed(() => doc.data.value?.document ?? null);
 const state = computed(() => (d.value ? documentState(d.value.status) : null));
 const entries = computed(() => d.value?.ledgerEntries ?? []);
+/** An invoice: the posted journal entries that settle it (WP8.3), by name. */
+const settledBy = computed(() =>
+  Array.isArray(d.value?.settledBy)
+    ? (d.value!.settledBy as unknown[]).map(String)
+    : null
+);
+/** A journal entry: the invoices its own lines settle. */
+const settles = computed(() => journalSettles(d.value));
 const tone = {
   draft: 'bg-yellow-100 text-yellow-900 border-yellow-300',
   posted: 'bg-green-100 text-green-900 border-green-300',
@@ -69,6 +79,33 @@ const tone = {
           :snapshot="d"
           :lines="d.schemaName === 'JournalEntry'"
         />
+      </section>
+
+      <section
+        v-if="settledBy !== null || settles.length"
+        class="card p-4 space-y-2"
+        data-test="doc-settlements"
+      >
+        <h2 class="font-semibold text-lg">{{ t('docPage.settlements') }}</h2>
+        <SettlesList v-if="settles.length" :settles="settles" />
+        <template v-if="settledBy !== null">
+          <p v-if="!settledBy.length" class="text-gray-600">
+            {{ t('docPage.notSettledByJe') }}
+          </p>
+          <ul v-else class="flex flex-wrap gap-x-3 gap-y-1">
+            <li class="text-gray-600">{{ t('docPage.settledBy') }}</li>
+            <li v-for="je in settledBy" :key="je" data-test="settled-by">
+              <router-link
+                :to="{
+                  name: 'document',
+                  params: { schemaName: 'JournalEntry', name: je },
+                }"
+                class="underline font-medium"
+                >{{ je }}</router-link
+              >
+            </li>
+          </ul>
+        </template>
       </section>
 
       <section class="card p-4 space-y-2">

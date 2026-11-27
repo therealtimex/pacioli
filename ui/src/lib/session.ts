@@ -6,11 +6,13 @@
  * never sent anywhere but the Authorization header of /api/approvals.
  * The language choice is a harmless preference and may use localStorage.
  */
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import type { Lang } from './money';
 import { translate, translateCount } from './i18n';
 
 const SESSION_KEY = 'pacioli.approver.session';
+/** "Deciding as" and the Delegate's id and authority: this tab, this session. */
+const DECIDER_KEY = 'pacioli.approver.decider';
 const LANG_KEY = 'pacioli.ui.lang';
 
 interface Stored {
@@ -28,6 +30,38 @@ function readSession(): Stored | null {
       : null;
   } catch {
     return null;
+  }
+}
+
+interface Decider {
+  kind: 'human' | 'delegate';
+  delegateId: string;
+  authority: string;
+}
+
+const HUMAN: Decider = { kind: 'human', delegateId: '', authority: '' };
+
+/** The stored "Deciding as", only alongside a stored sign-in. */
+export function readDecider(raw: string | null): Decider {
+  try {
+    if (!raw) return { ...HUMAN };
+    const v = JSON.parse(raw) as Partial<Decider>;
+    const str = (x: unknown) => (typeof x === 'string' ? x : '');
+    return {
+      kind: v.kind === 'delegate' ? 'delegate' : 'human',
+      delegateId: str(v.delegateId),
+      authority: str(v.authority),
+    };
+  } catch {
+    return { ...HUMAN };
+  }
+}
+
+function storedDecider(): Decider {
+  try {
+    return readDecider(window.sessionStorage.getItem(DECIDER_KEY));
+  } catch {
+    return { ...HUMAN };
   }
 }
 
@@ -53,16 +87,25 @@ export const session = reactive({
   /** /api/view/company once loaded (decimals, fiscal year, accounts). */
   companyView: null as null | import('./views').CompanyView,
   /**
-   * The decide panel's last "Deciding as" choice (memory only, this page,
-   * this session): sign-out resets it to Human, so the next person to sign in
-   * never starts on someone else's Delegate id and authority.
+   * The decide panel's last "Deciding as" choice, with the Delegate's id and
+   * authority, kept for this tab's session (sessionStorage, as the token is),
+   * so a reload keeps all three together. Sign-out resets it to Human, so the
+   * next person to sign in never starts on someone else's Delegate.
    */
-  decider: {
-    kind: 'human' as 'human' | 'delegate',
-    delegateId: '',
-    authority: '',
-  },
+  decider: stored ? storedDecider() : { ...HUMAN },
 });
+
+watch(
+  () => ({ ...session.decider }),
+  (d) => {
+    if (!session.token) return;
+    try {
+      window.sessionStorage.setItem(DECIDER_KEY, JSON.stringify(d));
+    } catch {
+      /* memory only */
+    }
+  }
+);
 
 export function signIn(token: string, name: string) {
   session.token = token;
@@ -79,14 +122,11 @@ export function signOut(notice = '') {
   session.token = null;
   session.company = null;
   session.companyView = null;
-  Object.assign(session.decider, {
-    kind: 'human',
-    delegateId: '',
-    authority: '',
-  });
+  Object.assign(session.decider, HUMAN);
   session.notice = notice;
   try {
     window.sessionStorage.removeItem(SESSION_KEY);
+    window.sessionStorage.removeItem(DECIDER_KEY);
   } catch {
     /* nothing stored */
   }

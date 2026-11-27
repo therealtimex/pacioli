@@ -122,14 +122,14 @@ watch([account, status], () => account.value && void lines.load());
                     : ''
                 }}
               </td>
-              <td>
+              <td class="cell-wrap" data-test="line-match-cell">
                 <!-- Link and label both from lineCell: they cannot disagree. -->
                 <router-link
                   v-if="lineCell(l).match"
                   :to="{ name: 'document', params: lineCell(l).match! }"
                   class="underline"
                   data-test="line-match"
-                  >✓ {{ lineCell(l).match!.schemaName }}
+                  >✓&nbsp;{{ lineCell(l).match!.schemaName }}
                   {{ lineCell(l).match!.name }}</router-link
                 >
                 <span

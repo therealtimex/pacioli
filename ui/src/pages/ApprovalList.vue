@@ -141,6 +141,12 @@ watch(filter, load);
                 data-test="row-flag"
                 >⚠ {{ t(f) }}</span
               >
+              <span
+                v-if="r.notCurrent"
+                class="block mt-1 text-xs font-semibold text-red-800 max-w-xs"
+                data-test="row-not-current"
+                >⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}</span
+              >
             </td>
             <td>
               <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
@@ -184,6 +190,13 @@ watch(filter, load);
             class="text-sm font-semibold text-red-800"
           >
             ⚠ {{ t(f) }}
+          </p>
+          <p
+            v-if="r.notCurrent"
+            class="text-sm font-semibold text-red-800"
+            data-test="card-not-current"
+          >
+            ⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}
           </p>
           <p>
             <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
