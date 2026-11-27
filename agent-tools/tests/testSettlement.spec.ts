@@ -253,7 +253,7 @@ test('an advance and a final receipt settle two invoices; cancelling reopens the
       l.against?.name ?? null,
     ]),
     [
-      ['Debtors', '826.00', '0.00', undefined, null],
+      ['Debtors', '826.00', '0.00', c, null],
       ['Debtors', '0.00', '590.00', c, a.name],
       ['Debtors', '0.00', '236.00', c, b.name],
     ],
@@ -625,6 +625,170 @@ test('`against` on create_draft_journal_entry settles at once', async (t) => {
     [tooMuch.code, tooMuch.details.coreCode],
     ['BUSINESS_RULE_VIOLATION', 'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING'],
     'more than the outstanding: a rule of the books'
+  );
+});
+
+test('at posting, the amount on account is checked again (verifier r12 R1)', async (t) => {
+  const c = 'Gone Customer';
+  for (const name of [c, 'Gone Customer 2']) {
+    await run('create_party', {
+      idempotencyKey: k('p'),
+      ...who,
+      name,
+      role: 'Customer',
+    });
+  }
+  const settleable = async (c: string, date: string) => {
+    const inv = await sale(c, date, 1, '100'); // 118.00
+    const adv = await je(
+      date,
+      [
+        { account: 'Cash', debit: '118' },
+        { account: 'Debtors', credit: '118', party: c },
+      ],
+      'advance, later cancelled'
+    );
+    await post('JournalEntry', adv.name);
+    const st = await run('create_draft_settlement', {
+      idempotencyKey: k('st'),
+      ...who,
+      party: c,
+      date,
+      invoices: [{ schemaName: 'SalesInvoice', name: inv.name }],
+    });
+    return { inv: inv.name, adv: adv.name as string, st: st.name as string };
+  };
+
+  // Single approval: approved, then the advance is cancelled, then submit.
+  const one = await settleable(c, '2026-11-02');
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: one.st,
+  });
+  await decide(req.approval.id);
+  await cancel('JournalEntry', one.adv);
+  const refused = await fails('submit_document', {
+    idempotencyKey: k('s'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: one.st,
+  });
+  t.deepEqual(
+    [
+      refused.code,
+      refused.details.settlementCode,
+      refused.details.available,
+      refused.details.requested,
+    ],
+    ['BUSINESS_RULE_VIOLATION', 'INSUFFICIENT_ON_ACCOUNT', '0.00', '118.00'],
+    'submit_document: refused, the advance is gone'
+  );
+  t.deepEqual(
+    [
+      await status('SalesInvoice', one.inv),
+      (await fyo.db.get('JournalEntry', one.st)).submitted,
+    ],
+    ['Unpaid', false],
+    'the invoice stays Unpaid, the settlement a draft'
+  );
+  const used = await run('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    [used.status, used.effectiveStatus],
+    ['approved', 'approved'],
+    'and its approval unused'
+  );
+
+  // Through a batch (another party: the first draft still holds its own).
+  const two = await settleable('Gone Customer 2', '2026-11-03');
+  const rb = await run('request_batch_approval', {
+    idempotencyKey: k('rb'),
+    ...who,
+    documents: [{ schemaName: 'JournalEntry', name: two.st }],
+  });
+  await decide(rb.batch.id);
+  await cancel('JournalEntry', two.adv);
+  const sb = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: rb.batch.id,
+  });
+  t.deepEqual(
+    [sb.posted, sb.stoppedAt?.name, sb.stoppedAt?.code],
+    [0, two.st, 'BUSINESS_RULE_VIOLATION'],
+    'submit_batch: stops at it, nothing posted'
+  );
+  t.equal(await status('SalesInvoice', two.inv), 'Unpaid');
+});
+
+test('a settlement and a payment for one invoice: the second to post is refused (lead r2 note)', async (t) => {
+  const c = 'Race Customer';
+  await run('create_party', {
+    idempotencyKey: k('p'),
+    ...who,
+    name: c,
+    role: 'Customer',
+  });
+  const inv = await sale(c, '2026-11-10', 1, '100'); // 118.00
+  const adv = await je(
+    '2026-11-10',
+    [
+      { account: 'Cash', debit: '118' },
+      { account: 'Debtors', credit: '118', party: c },
+    ],
+    'advance'
+  );
+  await post('JournalEntry', adv.name);
+  const st = await run('create_draft_settlement', {
+    idempotencyKey: k('st'),
+    ...who,
+    party: c,
+    date: '2026-11-11',
+    invoices: [{ schemaName: 'SalesInvoice', name: inv.name }],
+  });
+  const pay = await run('create_draft_payment', {
+    idempotencyKey: k('pay'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name,
+    amount: '118.00',
+    date: '2026-11-11',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  // Both drafted while the invoice was open; the payment posts first.
+  await post('Payment', pay.payment.name);
+  t.equal(
+    await status('SalesInvoice', inv.name),
+    'Paid',
+    'the payment pays it'
+  );
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: st.name,
+  });
+  await decide(req.approval.id);
+  const late = await fails('submit_document', {
+    idempotencyKey: k('s'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: st.name,
+  });
+  t.deepEqual(
+    [late.code, late.details.coreCode],
+    ['BUSINESS_RULE_VIOLATION', 'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING'],
+    'the settlement is then refused by the core: the invoice is paid'
+  );
+  t.deepEqual(
+    [
+      await outstanding('SalesInvoice', inv.name),
+      (await fyo.db.get('JournalEntry', st.name)).submitted,
+    ],
+    [0, false],
+    'paid once, the settlement stays a draft'
   );
 });
 

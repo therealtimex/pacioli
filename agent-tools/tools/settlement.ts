@@ -18,10 +18,12 @@
  * party's live ledger rows show beyond the outstanding of its posted
  * invoices on that account, less what other unposted settlement drafts of
  * the party already take from it. The tool refuses to take more
- * (INSUFFICIENT_ON_ACCOUNT), so it never invents a credit. First step (core):
+ * (INSUFFICIENT_ON_ACCOUNT), so it never invents a credit. The same check runs again at submit_document / submit_batch, in case the amount on account went in between. First step (core):
  * company-currency invoices, no returns.
  */
 import { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { moneyToString } from '../money';
 import { Units, ZERO, formatUnits, parseUnits } from '../decimal';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import {
@@ -89,7 +91,9 @@ async function onAccount(
   fyo: Fyo,
   party: string,
   account: string,
-  schemaName: string
+  schemaName: string,
+  /** An entry whose own lines are not counted as another draft. */
+  exclude?: string
 ): Promise<{
   ledger: Units;
   invoices: Units;
@@ -145,7 +149,8 @@ async function onAccount(
       )
     : new Set<string>();
   for (const l of lines) {
-    if (!l.referenceName || !open.has(l.parent)) continue;
+    if (!l.referenceName || !open.has(l.parent) || l.parent === exclude)
+      continue;
     drafts += sales ? units(l.credit) : units(l.debit);
   }
 
@@ -379,3 +384,89 @@ export const createDraftSettlementTool: WriteTool = {
     };
   },
 };
+
+/**
+ * At posting (submit_document, submit_batch): a settlement must still be
+ * covered by the amount on account, which may have gone since it was drafted
+ * (an advance cancelled; verifier r12). A settlement-shaped entry is one with
+ * a line `against` an invoice and an un-referenced line of the same party and
+ * account on the side that takes from the amount on account (a debit on a
+ * receivable, a credit on a payable). An entry that brings its own money (a
+ * receipt `against` an invoice, its other line on the bank) has no such line
+ * and is not checked here. Refuses with INSUFFICIENT_ON_ACCOUNT; nothing is
+ * posted, and the approval stays unused.
+ */
+export async function assertSettlementCovered(fyo: Fyo, doc: Doc) {
+  if (doc.schemaName !== JOURNAL_ENTRY) return;
+  const lines = (doc.accounts as Doc[] | undefined) ?? [];
+  const amount = (v: unknown) => units(moneyToString(v));
+  const pairs = new Map<
+    string,
+    { party: string; account: string; schemaName: string }
+  >();
+  for (const l of lines) {
+    if (!l.referenceName || !l.party) continue;
+    const key = `${String(l.party)}\u0000${String(l.account)}\u0000${String(
+      l.referenceType
+    )}`;
+    pairs.set(key, {
+      party: l.party as string,
+      account: l.account as string,
+      schemaName: l.referenceType as string,
+    });
+  }
+  for (const pair of pairs.values()) {
+    const sales = pair.schemaName === 'SalesInvoice';
+    let used = ZERO;
+    for (const l of lines) {
+      if (
+        l.referenceName ||
+        l.party !== pair.party ||
+        l.account !== pair.account
+      )
+        continue;
+      used += sales
+        ? amount(l.debit) - amount(l.credit)
+        : amount(l.credit) - amount(l.debit);
+    }
+    if (used <= ZERO) continue;
+    const on = await onAccount(
+      fyo,
+      pair.party,
+      pair.account,
+      pair.schemaName,
+      doc.name as string
+    );
+    if (used > on.available) {
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${String(doc.name)} settles from ${formatUnits(used)} on ${
+          pair.party
+        }'s account ${pair.account}, but only ${formatUnits(
+          on.available > ZERO ? on.available : ZERO
+        )} is there now: its ledger there ${
+          sales ? 'owes' : 'is owed'
+        } ${formatUnits(on.ledger)} against ${formatUnits(
+          on.invoices
+        )} outstanding on its invoices${
+          on.drafts
+            ? `, and other unposted settlement drafts take ${formatUnits(
+                on.drafts
+              )}`
+            : ''
+        }. The amount on account changed since it was drafted (e.g. an advance was cancelled). Nothing was posted; the approval is unused.`,
+        {
+          field: 'name',
+          settlementCode: 'INSUFFICIENT_ON_ACCOUNT',
+          account: pair.account,
+          party: pair.party,
+          available: formatUnits(on.available > ZERO ? on.available : ZERO),
+          requested: formatUnits(used),
+          ledgerBalance: formatUnits(on.ledger),
+          invoicesOutstanding: formatUnits(on.invoices),
+          draftSettlements: formatUnits(on.drafts),
+        }
+      );
+    }
+  }
+}

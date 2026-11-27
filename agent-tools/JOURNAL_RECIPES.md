@@ -197,7 +197,7 @@ When one bank line is one document, money that came in or went out often lands o
 | 131 / Công ty A | | 5,900,000 | SINV-1002 |
 
 For purchase invoices the sides are reversed: the amount on account is credited, and each invoice line debited.
-- **The amount on account** is what the party's ledger on that account holds beyond its posted invoices' outstanding, less other unposted settlement drafts. Asking for more is refused with `INSUFFICIENT_ON_ACCOUNT`, with the figures.
+- **The amount on account** is what the party's ledger on that account holds beyond its posted invoices' outstanding, less other unposted settlement drafts. Asking for more is refused with `INSUFFICIENT_ON_ACCOUNT`, with the figures. The check runs again when the settlement posts, so a settlement whose advance was cancelled in between is refused then. Its approval stays unused.
 - **Posting it** lowers each invoice's outstanding. The party's balance and the ledger stay as they were.
 - **Cancelling it** (cancel approval) reopens the invoices. A settled invoice can't be cancelled until its settlement is.
 

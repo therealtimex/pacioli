@@ -49,6 +49,7 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
+import { assertSettlementCovered } from './settlement';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -539,6 +540,8 @@ export const submitDocument: WriteTool = {
     // The approval check is the posting gate (agent-tools/postingGate.ts):
     // the core asks it inside submit(), with the content it is about to
     // write, and writes nothing if it refuses.
+    // A settlement must still be covered by the amount on account.
+    await assertSettlementCovered(fyo, doc);
     await call.attach(input.schemaName, input.name);
     await postOrRefuse(doc, () => doc.submit());
 

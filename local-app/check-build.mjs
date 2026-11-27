@@ -36,19 +36,35 @@ const arg = (name, fallback) => {
 };
 const ref = arg('ref', 'HEAD');
 const target = path.resolve(
-  arg('node', process.env.PACIOLI_HOST_NODE || path.join(os.homedir(), '.nvm/versions/node/v22.16.0/bin/node'))
+  arg(
+    'node',
+    process.env.PACIOLI_HOST_NODE ||
+      path.join(os.homedir(), '.nvm/versions/node/v22.16.0/bin/node')
+  )
 );
 const log = (m) => console.error(`[check-build] ${m}`);
 const run = (cmd, args, opts = {}) =>
-  execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...opts }).trim();
-const fail = (m) => {
+  execFileSync(cmd, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    ...opts,
+  }).trim();
+const report = (m) => {
   console.error(`[check-build] FAIL: ${m}`);
-  process.exit(1);
+  process.exitCode = 1;
+};
+// Thrown inside the worktree's try, so its finally removes the worktree.
+class CheckFailed extends Error {}
+const fail = (m) => {
+  throw new CheckFailed(m);
 };
 
 const targetAbi = run(target, ['-p', 'process.versions.modules']);
 if (targetAbi === process.versions.modules) {
-  fail(`this Node (${process.version}) and --node have the same ABI ${targetAbi}; run this check with another Node`);
+  report(
+    `this Node (${process.version}) and --node have the same ABI ${targetAbi}; run this check with another Node`
+  );
+  process.exit(1);
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-check-build-'));
@@ -56,45 +72,91 @@ const checkout = path.join(tmp, 'checkout');
 // Named node_modules, so packages inside it find each other (bindings).
 const modules = path.join(tmp, 'linked', 'node_modules');
 const outDir = path.join(tmp, 'out');
-const nodeFile = (dir) => path.join(dir, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
-const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const nodeFile = (dir) =>
+  path.join(dir, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
+const sha256 = (file) =>
+  createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const loads = (node, cwd) =>
-  run(node, ['-e', "const D=require('better-sqlite3');new D(':memory:').close();console.log('ok')"], { cwd });
+  run(
+    node,
+    [
+      '-e',
+      "const D=require('better-sqlite3');new D(':memory:').close();console.log('ok')",
+    ],
+    { cwd }
+  );
 
 log(`temporary directory: ${tmp}`);
 run('git', ['worktree', 'add', '--detach', checkout, ref], { cwd: root });
 try {
-  log('cloning this checkout\'s node_modules (copy-on-write) and linking the worktree to it');
+  log(
+    "cloning this checkout's node_modules (copy-on-write) and linking the worktree to it"
+  );
   fs.mkdirSync(path.dirname(modules));
   run('cp', ['-cR', fs.realpathSync(path.join(root, 'node_modules')), modules]);
   fs.symlinkSync(modules, path.join(checkout, 'node_modules'));
 
-  log(`rebuilding the linked better-sqlite3 for this Node (${process.version}, ABI ${process.versions.modules})`);
+  log(
+    `rebuilding the linked better-sqlite3 for this Node (${process.version}, ABI ${process.versions.modules})`
+  );
   const npm = path.join(path.dirname(process.execPath), 'npm');
-  const env = { ...process.env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` };
-  execFileSync(npm, ['rebuild', 'better-sqlite3'], { cwd: checkout, env, stdio: ['ignore', 'ignore', 'inherit'] });
+  const env = {
+    ...process.env,
+    PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`,
+  };
+  execFileSync(npm, ['rebuild', 'better-sqlite3'], {
+    cwd: checkout,
+    env,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
   const before = sha256(nodeFile(modules));
 
   log(`building the app for ${target} (ABI ${targetAbi}) from the worktree`);
   // build.mjs prints its result as the last line (npm may print before it).
   const result = JSON.parse(
-    run(process.execPath, [path.join(checkout, 'local-app', 'build.mjs'), '--ref', 'HEAD', '--out', outDir, '--node', target], {
-      cwd: checkout,
-    })
+    run(
+      process.execPath,
+      [
+        path.join(checkout, 'local-app', 'build.mjs'),
+        '--ref',
+        'HEAD',
+        '--out',
+        outDir,
+        '--node',
+        target,
+      ],
+      {
+        cwd: checkout,
+      }
+    )
       .split('\n')
       .pop()
   );
 
   const after = sha256(nodeFile(modules));
-  if (after !== before) fail('the linked better_sqlite3.node changed: the build rebuilt modules it does not own');
-  if (loads(process.execPath, checkout) !== 'ok') fail('the linked better-sqlite3 no longer loads on this Node');
+  if (after !== before)
+    fail(
+      'the linked better_sqlite3.node changed: the build rebuilt modules it does not own'
+    );
+  if (loads(process.execPath, checkout) !== 'ok')
+    fail('the linked better-sqlite3 no longer loads on this Node');
   const built = path.join(result.dir, 'node_modules');
   const stat = fs.lstatSync(built);
-  if (!stat.isDirectory() || stat.isSymbolicLink()) fail(`${built} is not a directory of its own`);
-  if (sha256(nodeFile(built)) === before) fail('the app\'s better_sqlite3.node is the linked one');
-  if (loads(target, result.dir) !== 'ok') fail('the app\'s better-sqlite3 does not load on --node');
+  if (!stat.isDirectory() || stat.isSymbolicLink())
+    fail(`${built} is not a directory of its own`);
+  if (sha256(nodeFile(built)) === before)
+    fail("the app's better_sqlite3.node is the linked one");
+  if (loads(target, result.dir) !== 'ok')
+    fail("the app's better-sqlite3 does not load on --node");
 
-  log(`PASS: linked module unchanged (sha256 ${before.slice(0, 12)}…, loads on ${process.version}); app ${result.dir} has its own node_modules, loading on ABI ${targetAbi}`);
+  log(
+    `PASS: linked module unchanged (sha256 ${before.slice(0, 12)}…, loads on ${
+      process.version
+    }); app ${result.dir} has its own node_modules, loading on ABI ${targetAbi}`
+  );
+} catch (error) {
+  if (!(error instanceof CheckFailed)) throw error;
+  report(error.message);
 } finally {
   run('git', ['worktree', 'remove', '--force', checkout], { cwd: root });
 }
