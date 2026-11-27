@@ -129,6 +129,8 @@ test('version: internal 0.37.0, Pacioli 0.1.0', (t) => {
 });
 
 test('version: a new company file, then reopened: no patch runs', async (t) => {
+  // yarn test runs every spec in one process: count from here only.
+  runs.length = 0;
   running = await startServer({ port: 0, dbPath, newCompany });
   t.equal(running.core.created, true, 'company created');
   t.equal(
