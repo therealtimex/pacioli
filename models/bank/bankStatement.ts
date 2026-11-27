@@ -67,6 +67,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 import { BankCsvMapping, ParsedBankLine, parseBankCsv } from './csv';
 import { BankError } from './errors';
+import { inDbTransaction } from 'models/dbTransaction';
 
 export const MATCH_WINDOW_DAYS = 3;
 
@@ -1016,6 +1017,152 @@ export async function unreconcileBankLine(
     name: target,
     changed: true,
     auditRecord: record.name!,
+  };
+}
+
+export interface ReleaseDraftedInput {
+  /** The draft the line must name; the caller is about to delete it. */
+  expectedDocument: { schemaName: 'Payment' | 'JournalEntry'; name: string };
+}
+
+export interface ReleaseDraftedResult {
+  line: string;
+  schemaName: 'Payment' | 'JournalEntry';
+  name: string;
+  /** Always 'Unreconciled'. */
+  status: BankLineStatus;
+}
+
+/**
+ * Pacioli (Spike 06 core-task r3): releases a `Drafted` line from the draft
+ * that `createDraftFromBankLine` made for it, so the caller can delete that
+ * draft (the line's link would otherwise refuse the delete) and the line can
+ * be matched or drafted again.
+ *
+ * It acts only when:
+ * - the line is `Drafted` (`Reconciled` → BANK_LINE_RECONCILED: unreconcile
+ *   it instead; `Unreconciled` → BANK_LINE_NOT_DRAFTED);
+ * - its link names `expectedDocument` exactly, schema and name
+ *   (BANK_LINE_DRAFT_MISMATCH otherwise);
+ * - that document exists and was never submitted (BANK_DRAFT_NOT_FOUND,
+ *   BANK_DRAFT_SUBMITTED);
+ * - it runs inside `withDbTransaction` (models/dbTransaction.ts) together
+ *   with the caller's delete, so both commit or both roll back
+ *   (BANK_RELEASE_NEEDS_TRANSACTION otherwise).
+ *
+ * Then the line is `Unreconciled` with no `payment` or `journalEntry`, and
+ * nothing else is written: no ledger row, no statement total, no audit
+ * record (the line never cleared anything; the caller records its own
+ * action). Every refusal writes nothing.
+ *
+ *   await withDbTransaction(fyo, async () => {
+ *     await releaseDraftedBankLine(fyo, lineName, {
+ *       expectedDocument: { schemaName: 'Payment', name: draft.name },
+ *     });
+ *     await draft.delete();
+ *   });
+ */
+export async function releaseDraftedBankLine(
+  fyo: Fyo,
+  lineName: string,
+  input: ReleaseDraftedInput
+): Promise<ReleaseDraftedResult> {
+  const expected = input?.expectedDocument;
+  if (
+    !expected ||
+    (expected.schemaName !== 'Payment' &&
+      expected.schemaName !== 'JournalEntry') ||
+    !expected.name
+  ) {
+    throw new BankError(
+      'BANK_TARGET_REQUIRED',
+      'Give expectedDocument: { schemaName: "Payment" | "JournalEntry", name }.'
+    );
+  }
+
+  if (!inDbTransaction(fyo)) {
+    throw new BankError(
+      'BANK_RELEASE_NEEDS_TRANSACTION',
+      `Releasing bank line ${lineName} must run inside withDbTransaction, ` +
+        `with the delete of ${expected.name}, so both commit or neither ` +
+        `does. Nothing was changed.`
+    );
+  }
+
+  const line = await getBankLine(fyo, lineName);
+  const linked = line.payment
+    ? { schemaName: 'Payment', name: line.payment }
+    : line.journalEntry
+    ? { schemaName: 'JournalEntry', name: line.journalEntry }
+    : null;
+
+  if (line.status === 'Reconciled') {
+    throw new BankError(
+      'BANK_LINE_RECONCILED',
+      `Bank line ${line.name} is reconciled to ${linked?.name ?? '?'}, not ` +
+        `drafted. Unreconcile it (unreconcileBankLine) instead. Nothing was ` +
+        `changed.`
+    );
+  }
+
+  if (line.status !== 'Drafted') {
+    throw new BankError(
+      'BANK_LINE_NOT_DRAFTED',
+      `Bank line ${line.name} is ${line.status}: there is no draft to ` +
+        `release. Nothing was changed.`
+    );
+  }
+
+  if (
+    !linked ||
+    linked.schemaName !== expected.schemaName ||
+    linked.name !== expected.name
+  ) {
+    throw new BankError(
+      'BANK_LINE_DRAFT_MISMATCH',
+      `Bank line ${line.name} is drafted as ${
+        linked ? `${linked.schemaName} ${linked.name}` : 'nothing'
+      }, not ${expected.schemaName} ${expected.name}. Nothing was changed.`
+    );
+  }
+
+  const [doc] = (await fyo.db.getAllRaw(expected.schemaName, {
+    fields: ['name', 'submitted', 'cancelled'],
+    filters: { name: expected.name },
+  })) as { submitted?: unknown; cancelled?: unknown }[];
+  if (!doc) {
+    throw new BankError(
+      'BANK_DRAFT_NOT_FOUND',
+      `${expected.schemaName} ${expected.name} does not exist. Nothing was ` +
+        `changed.`
+    );
+  }
+
+  if (doc.submitted || doc.cancelled) {
+    throw new BankError(
+      'BANK_DRAFT_SUBMITTED',
+      `${expected.schemaName} ${expected.name} has been submitted; only a ` +
+        `draft that was never submitted releases its bank line. Nothing was ` +
+        `changed.`
+    );
+  }
+
+  const lineDoc = await fyo.doc.getDoc(
+    ModelNameEnum.BankStatementLine,
+    line.name,
+    { skipDocumentCache: true }
+  );
+  await lineDoc.setAndSync({
+    status: 'Unreconciled',
+    payment: null,
+    journalEntry: null,
+  });
+
+  return {
+    line: line.name,
+    schemaName: expected.schemaName,
+    name: expected.name,
+    status: 'Unreconciled',
   };
 }
 
