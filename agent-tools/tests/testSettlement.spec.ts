@@ -5,8 +5,11 @@
  */
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { approvalHash, loadProjected } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
+import { sourceHashOf } from '../batches';
 import { AgentToolError } from '../errors';
+import * as helpersModule from '../helpers';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
@@ -277,6 +280,46 @@ test('an advance and a final receipt settle two invoices; cancelling reopens the
     await status('SalesInvoice', a.name),
     'Unpaid',
     'a draft settles nothing'
+  );
+
+  // `party` on every line is output only (lead r9 item 2): with the shape
+  // before it (party only on `against` lines), the draft's approval hash and
+  // batch source hash are the same.
+  const hashes = async () => [
+    approvalHash(await loadProjected(fyo, 'JournalEntry', s.name), 'submit'),
+    await sourceHashOf(fyo, 'JournalEntry', s.name),
+  ];
+  const now = await hashes();
+  const serialize = helpersModule.serializeJournalEntry;
+  (helpersModule as Any).serializeJournalEntry = async (...args: Any[]) => {
+    const out: Any = await (serialize as Any)(...args);
+    out.accounts = out.accounts.map(({ party, ...l }: Any) =>
+      l.against ? { ...l, party } : l
+    );
+    return out;
+  };
+  try {
+    const old = await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'document',
+        params: { schemaName: 'JournalEntry', name: s.name },
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    );
+    t.deepEqual(
+      (old.payload as Any).document.accounts.map((l: Any) => l.party ?? null),
+      [null, c, c],
+      'the old shape: no party on the on-account line'
+    );
+    t.deepEqual(await hashes(), now, 'the same hashes as with the old shape');
+  } finally {
+    (helpersModule as Any).serializeJournalEntry = serialize;
+  }
+  t.ok(
+    now.every((h) => /^[0-9a-f]{64}$/.test(String(h))),
+    'both are sha256'
   );
 
   const posted = await post('JournalEntry', s.name);

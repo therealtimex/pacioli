@@ -297,6 +297,7 @@ export class AgentCallStore {
   async list(filters: {
     agentId?: string;
     tool?: string;
+    referenceType?: string;
     referenceName?: string;
     idempotencyKey?: string;
     status?: string;
@@ -305,6 +306,7 @@ export class AgentCallStore {
     const where: Record<string, string> = {};
     if (filters.agentId) where.agentId = filters.agentId;
     if (filters.tool) where.tool = filters.tool;
+    if (filters.referenceType) where.referenceType = filters.referenceType;
     if (filters.referenceName) where.referenceName = filters.referenceName;
     if (filters.idempotencyKey) where.name = filters.idempotencyKey;
     if (filters.status) where.status = filters.status;
@@ -329,6 +331,7 @@ export class AgentCallStore {
   async page(filters: {
     agentId?: string;
     tool?: string;
+    referenceType?: string;
     referenceName?: string;
     idempotencyKey?: string;
     status?: string;
@@ -338,6 +341,7 @@ export class AgentCallStore {
     const where: Record<string, unknown> = {};
     if (filters.agentId) where.agentId = filters.agentId;
     if (filters.tool) where.tool = filters.tool;
+    if (filters.referenceType) where.referenceType = filters.referenceType;
     if (filters.referenceName) where.referenceName = filters.referenceName;
     if (filters.idempotencyKey) where.name = filters.idempotencyKey;
     if (filters.status) where.status = filters.status;

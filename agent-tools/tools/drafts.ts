@@ -13,7 +13,10 @@
  * the core releases it (models/bank releaseDraftedBankLine: back to
  * Unreconciled, no link) and the draft is deleted in one database
  * transaction (withDbTransaction), so both happen or neither does. Any other
- * link (a Reconciled line, a second line) is refused with DRAFT_LINKED.
+ * link (a Reconciled line, a second line, or a record the database's foreign
+ * keys find at the delete) is refused with DRAFT_LINKED. A delete that fails
+ * for any other reason (lead r9 item 3) is DISCARD_FAILED, with the
+ * database's own message in `details.cause` (the SQL statement left out).
  *
  * Before the delete, the call saves the draft's content hash, its stored
  * rows hash and its content (the same projection an approval would show)
@@ -21,6 +24,7 @@
  * stops between the delete and the end of the call.
  */
 import { Fyo } from 'fyo';
+import { LinkValidationError } from 'fyo/utils/errors';
 import { BankError } from 'models/bank/errors';
 import { releaseDraftedBankLine } from 'models/bank/bankStatement';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -35,6 +39,7 @@ import { AGENT_APPROVAL_BATCH_ITEM, getBatch, sourceHashOf } from '../batches';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 
 const discardInput = s.object({
   ...writeFields,
@@ -74,6 +79,39 @@ function refuse(
   });
 }
 
+/**
+ * Why a delete failed, as a caller may see it: the error's code, and its
+ * message without the SQL statement knex puts in front of the driver's text
+ * ("delete from … - <message>"). Anything still SQL-like is masked, as
+ * utils/sqlError.ts does for every database error.
+ */
+function causeOf(err: unknown): { cause: string; causeCode?: string } {
+  const code = (err as { code?: unknown })?.code;
+  let text = (err instanceof Error ? err.message : String(err))
+    .replace(/^\s*(delete from|insert into|update|select)\b[\s\S]*? - /i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!text || isRawDatabaseError(new Error(text))) {
+    text = DATABASE_ERROR_MESSAGE;
+  }
+  return {
+    cause: text,
+    ...(typeof code === 'string' ? { causeCode: code } : {}),
+  };
+}
+
+/** A delete refused by a foreign key: another record points to the draft. */
+function isLinkFailure(err: unknown) {
+  const code = (err as { code?: unknown })?.code;
+  return (
+    err instanceof LinkValidationError ||
+    code === 'SQLITE_CONSTRAINT_FOREIGNKEY' ||
+    /FOREIGN KEY constraint failed/i.test(
+      err instanceof Error ? err.message : String(err)
+    )
+  );
+}
+
 /** The open approvals and batches that would post this draft. */
 async function openApprovals(fyo: Fyo, schemaName: string, name: string) {
   const approvals = (await listApprovalRecords(fyo, { schemaName, name }))
@@ -101,7 +139,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -239,14 +277,22 @@ export const discardDraft: WriteTool = {
       // The line changed between the check and the release: the bank
       // model's own refusal (BANK_LINE_*) says how.
       if (err instanceof BankError) throw err;
-      if (await fyo.db.exists(schemaName, name)) {
-        const why = err instanceof Error ? err.message : String(err);
+      if (!(await fyo.db.exists(schemaName, name))) throw err;
+      // eslint-disable-next-line no-console
+      console.error('[pacioli] discard_draft: the delete failed', err);
+      const cause = causeOf(err);
+      if (isLinkFailure(err)) {
         throw refuse(
           'DRAFT_LINKED',
-          `${schemaName} ${name} could not be deleted: another record still points to it (${why}). Nothing was deleted, and no bank line was released.`
+          `${schemaName} ${name} could not be deleted: another record still points to it. Nothing was deleted, and no bank line was released.`,
+          cause
         );
       }
-      throw err;
+      throw new AgentToolError(
+        'EXECUTION_ERROR',
+        `${schemaName} ${name} could not be deleted (${cause.cause}). Nothing was deleted, and no bank line was released. Retry with the same key once the cause is fixed.`,
+        { field: 'name', draftCode: 'DISCARD_FAILED', ...cause }
+      );
     }
 
     return { result: out, reference: { schemaName, name } };

@@ -2,6 +2,7 @@
  * discard_draft (Spike 06 WP8.2): a draft that no open approval covers can
  * be deleted, and the action log keeps what it was; nothing else can.
  */
+import { DatabaseManager } from 'backend/database/manager';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -472,9 +473,9 @@ test('discard_draft: a failed delete leaves the bank line Drafted', async (t) =>
     fyo.db.delete = original;
   }
   t.deepEqual(
-    [e.code, e.details?.draftCode],
-    ['CONFLICT', 'DRAFT_LINKED'],
-    'refused'
+    [e.code, e.details?.draftCode, e.details?.cause],
+    ['EXECUTION_ERROR', 'DISCARD_FAILED', 'simulated: the delete fails'],
+    'refused, with the cause'
   );
   t.ok(await exists(name), 'the draft stays');
   t.deepEqual(
@@ -563,6 +564,108 @@ test('discard_draft: the checkpoint is written before the delete, and cleared if
     'a retry with the same key then discards it'
   );
   t.notOk(await exists(name));
+});
+
+/** This file's database manager, to run SQL the models cannot (a trigger). */
+async function knexOf(): Promise<Any> {
+  const proto = DatabaseManager.prototype;
+  const call = proto.call;
+  let manager: Any;
+  proto.call = function (this: Any, ...args: Any[]) {
+    manager = this;
+    return (call as Any).apply(this, args);
+  };
+  try {
+    await fyo.db.exists('JournalEntry', 'none');
+  } finally {
+    proto.call = call;
+  }
+  return manager.db.knex;
+}
+
+test('discard_draft: the database refusing the delete for another reason is DISCARD_FAILED', async (t) => {
+  // The verifier's r14 probe: a trigger aborts the delete itself.
+  const knex = await knexOf();
+  const { line, name } = await bankLineDraft();
+  await knex.raw(
+    `CREATE TRIGGER zz_block_discard BEFORE DELETE ON JournalEntry
+     WHEN old.name = '${name}'
+     BEGIN SELECT RAISE(ABORT, 'discard blocked by a test trigger'); END`
+  );
+  const key = k('d');
+  let e: Any;
+  try {
+    e = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  } finally {
+    await knex.raw('DROP TRIGGER zz_block_discard');
+  }
+  t.deepEqual(
+    [e.code, e.details?.draftCode, e.details?.cause, e.details?.causeCode],
+    [
+      'EXECUTION_ERROR',
+      'DISCARD_FAILED',
+      'discard blocked by a test trigger',
+      'SQLITE_CONSTRAINT_TRIGGER',
+    ],
+    "not DRAFT_LINKED: nothing links to it; the database's message is given"
+  );
+  t.notOk(
+    /delete from|JournalEntry`/i.test(JSON.stringify([e.message, e.details])),
+    'without the SQL statement'
+  );
+  t.ok(await exists(name), 'the draft stays');
+  t.deepEqual(
+    await lineState(line),
+    ['Drafted', name, null],
+    'the bank line stays Drafted and linked'
+  );
+  const call = await fyo.db.get('AgentToolCall', key);
+  t.deepEqual(
+    [call.status, call.response ?? null],
+    ['failed', null],
+    'the call keeps no checkpoint'
+  );
+  const retried = await run(
+    'discard_draft',
+    discard(name, 'JournalEntry', key)
+  );
+  t.deepEqual(
+    [retried.discarded.name, retried.releasedBankLine?.name],
+    [name, line],
+    'with the trigger gone, a retry with the same key discards and releases'
+  );
+});
+
+test('discard_draft: a foreign key the database finds at the delete is DRAFT_LINKED', async (t) => {
+  const knex = await knexOf();
+  const name = await draftJE('2026-05-13', '4.00', 'a foreign key');
+  await knex.raw(
+    'CREATE TABLE zz_points_to_je (je TEXT REFERENCES JournalEntry(name))'
+  );
+  await knex.raw('INSERT INTO zz_points_to_je (je) VALUES (?)', [name]);
+  const key = k('d');
+  let e: Any;
+  try {
+    e = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  } finally {
+    await knex.raw('DROP TABLE zz_points_to_je');
+  }
+  t.deepEqual(
+    [e.code, e.details?.draftCode, e.details?.causeCode],
+    ['CONFLICT', 'DRAFT_LINKED', 'SQLITE_CONSTRAINT_FOREIGNKEY'],
+    'refused as linked'
+  );
+  t.notOk(
+    /delete from|JournalEntry`/i.test(JSON.stringify([e.message, e.details])),
+    'without the SQL statement'
+  );
+  t.ok(await exists(name), 'the draft stays');
+  const call = await fyo.db.get('AgentToolCall', key);
+  t.deepEqual(
+    [call.status, call.response ?? null],
+    ['failed', null],
+    'the call keeps no checkpoint'
+  );
 });
 
 test('discard_draft: input is checked', async (t) => {
