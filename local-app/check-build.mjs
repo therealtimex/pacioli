@@ -53,7 +53,8 @@ if (targetAbi === process.versions.modules) {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-check-build-'));
 const checkout = path.join(tmp, 'checkout');
-const modules = path.join(tmp, 'linked-node_modules');
+// Named node_modules, so packages inside it find each other (bindings).
+const modules = path.join(tmp, 'linked', 'node_modules');
 const outDir = path.join(tmp, 'out');
 const nodeFile = (dir) => path.join(dir, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node');
 const sha256 = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -64,6 +65,7 @@ log(`temporary directory: ${tmp}`);
 run('git', ['worktree', 'add', '--detach', checkout, ref], { cwd: root });
 try {
   log('cloning this checkout\'s node_modules (copy-on-write) and linking the worktree to it');
+  fs.mkdirSync(path.dirname(modules));
   run('cp', ['-cR', fs.realpathSync(path.join(root, 'node_modules')), modules]);
   fs.symlinkSync(modules, path.join(checkout, 'node_modules'));
 
@@ -74,10 +76,13 @@ try {
   const before = sha256(nodeFile(modules));
 
   log(`building the app for ${target} (ABI ${targetAbi}) from the worktree`);
+  // build.mjs prints its result as the last line (npm may print before it).
   const result = JSON.parse(
     run(process.execPath, [path.join(checkout, 'local-app', 'build.mjs'), '--ref', 'HEAD', '--out', outDir, '--node', target], {
       cwd: checkout,
     })
+      .split('\n')
+      .pop()
   );
 
   const after = sha256(nodeFile(modules));
