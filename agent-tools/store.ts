@@ -51,6 +51,13 @@ export interface CallHandle {
   /** Persist the document this call created/acted on, before further steps. */
   attach(schemaName: string, name: string): Promise<void>;
   detach(): Promise<void>;
+  /**
+   * What an earlier, interrupted attempt of this call saved with
+   * `checkpoint` (null if none): for a step that cannot be repeated.
+   */
+  readonly checkpointed: unknown;
+  /** Persist part of the result before a step that cannot be repeated. */
+  checkpoint(data: unknown): Promise<void>;
 }
 
 export type BeginResult =
@@ -232,9 +239,16 @@ export class AgentCallStore {
         existing.referenceType && existing.referenceName
           ? { schemaName: existing.referenceType, name: existing.referenceName }
           : null;
+      const saved = existing.response as { checkpoint?: unknown } | null;
       return {
         kind: 'run',
-        handle: this.handle(args.key, reference),
+        handle: this.handle(
+          args.key,
+          reference,
+          saved && typeof saved === 'object' && 'checkpoint' in saved
+            ? saved.checkpoint
+            : null
+        ),
         resumed: existing.status === 'pending',
       };
     }
@@ -389,16 +403,24 @@ export class AgentCallStore {
 
   private handle(
     key: string,
-    reference: { schemaName: string; name: string } | null
+    reference: { schemaName: string; name: string } | null,
+    checkpointed: unknown = null
   ): CallHandle {
     return {
       key,
       reference,
+      checkpointed,
       attach: async (schemaName: string, name: string) => {
         await this.update(key, { referenceType: schemaName, referenceName: name });
       },
       detach: async () => {
         await this.update(key, { referenceType: null, referenceName: null });
+      },
+      // Kept in `response` while the call is pending; `complete` replaces it.
+      checkpoint: async (data: unknown) => {
+        await this.update(key, {
+          response: JSON.stringify({ checkpoint: data }),
+        });
       },
     };
   }

@@ -119,6 +119,20 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
 
+## Discarding a draft (Spike 06 WP8.2)
+
+`discard_draft` deletes a draft that must never post: a duplicate, or one drafted wrong that a rejected batch still names.
+
+- **Only a free draft.**
+  - It must never have been submitted: posted or cancelled documents are refused with `DRAFT_SUBMITTED` / `DRAFT_CANCELLED`.
+  - No open approval may cover it: a pending single approval, or an approved one not yet used; a pending batch, or an approved batch that has not posted it yet. Those are refused with `DRAFT_IN_APPROVAL`, naming them.
+  - An approved batch was a decision to post the draft, so it stays until the batch posts it, or posting refuses it.
+  - A rejected or superseded approval or batch does not stop it.
+- **What is kept.** The call's result, which the agent action log keeps, holds the draft's `contentHash` (as an approval would hash it), `sourceHash` (its saved rows) and `snapshot` (its content).
+  - They are saved on the call before the delete, so an interrupted call that is retried with the same key answers with them.
+  - A rejected batch that named the draft still verifies and shows its stored snapshot. Its item now says `missing`.
+- The document's number is not reused, so its number series has a gap.
+
 ## Credentials
 
 | Surface | Path | Credential |
