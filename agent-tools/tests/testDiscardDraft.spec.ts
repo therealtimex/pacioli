@@ -356,6 +356,111 @@ test('discard_draft: an invoice draft goes with its lines', async (t) => {
   );
 });
 
+test('discard_draft: a draft a bank line points to is refused, and the log says so', async (t) => {
+  const [bank] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await run('import_bank_statement', {
+    idempotencyKey: k('imp'),
+    ...who,
+    account: bank.name,
+    content:
+      'Date,Description,Reference,Amount\r\n2026-05-20,Bank charges,,-7.00',
+    mapping: {
+      date: 'Date',
+      description: 'Description',
+      reference: 'Reference',
+      amount: 'Amount',
+    },
+  });
+  const [line] = (await fyo.db.getAllRaw('BankStatementLine', {
+    fields: ['name'],
+    filters: { status: 'Unreconciled' },
+  })) as { name: string }[];
+  await run('create_draft_from_bank_line', {
+    idempotencyKey: k('fl'),
+    ...who,
+    line: line.name,
+    type: 'JournalEntry',
+    account: expense,
+  });
+  const name = (await fyo.db.get('BankStatementLine', line.name))
+    .journalEntry as string;
+  t.ok(name, 'the line points to its draft');
+
+  const key = k('d');
+  const e = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  t.deepEqual(
+    [e.code, e.details?.draftCode, e.details?.bankLines],
+    ['CONFLICT', 'DRAFT_LINKED', [{ name: line.name, status: 'Drafted' }]],
+    'DRAFT_LINKED, naming the bank line'
+  );
+  t.ok(await exists(name), 'the draft stays');
+  const call = await fyo.db.get('AgentToolCall', key);
+  t.deepEqual(
+    [call.status, call.response ?? null],
+    ['failed', null],
+    'the failed call keeps no "discarded" checkpoint'
+  );
+});
+
+test('discard_draft: the checkpoint is written before the delete, and cleared if the delete fails', async (t) => {
+  const name = await draftJE('2026-05-12', '3.00', 'delete fails once');
+  const key = k('d');
+  const original = fyo.db.delete.bind(fyo.db);
+  let stored: Any = null;
+  fyo.db.delete = async (schemaName: string, docName: string) => {
+    if (docName === name) {
+      stored = JSON.parse(
+        (await fyo.db.get('AgentToolCall', key)).response as string
+      );
+      throw new Error('simulated: FOREIGN KEY constraint failed');
+    }
+    return original(schemaName, docName);
+  };
+  let e: Any;
+  try {
+    e = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  } finally {
+    fyo.db.delete = original;
+  }
+  t.deepEqual(
+    [
+      stored?.checkpoint?.discarded,
+      /^[0-9a-f]{64}$/.test(stored?.checkpoint?.contentHash ?? ''),
+      stored?.checkpoint?.snapshot?.userRemark,
+    ],
+    [{ schemaName: 'JournalEntry', name }, true, 'delete fails once'],
+    'at the delete, the call already holds the hash and the snapshot'
+  );
+  t.deepEqual(
+    [e.code, e.details?.draftCode],
+    ['CONFLICT', 'DRAFT_LINKED'],
+    'a failed delete: DRAFT_LINKED, not a 500'
+  );
+  t.ok(await exists(name), 'the draft stays');
+  const call = await fyo.db.get('AgentToolCall', key);
+  t.deepEqual(
+    [call.status, call.response ?? null],
+    ['failed', null],
+    'and the checkpoint is cleared'
+  );
+
+  const retried = await run(
+    'discard_draft',
+    discard(name, 'JournalEntry', key)
+  );
+  t.equal(
+    retried.discarded.name,
+    name,
+    'a retry with the same key then discards it'
+  );
+  t.notOk(await exists(name));
+});
+
 test('discard_draft: input is checked', async (t) => {
   const name = await draftJE('2026-05-11', '1.00', 'input');
   const noKey = await fails('discard_draft', {

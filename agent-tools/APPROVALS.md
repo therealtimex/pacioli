@@ -130,9 +130,10 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - No open approval may cover it: a pending single approval, or an approved one not yet used; a pending batch, or an approved batch that has not posted it yet. Those are refused with `DRAFT_IN_APPROVAL`, naming them.
   - An approved batch was a decision to post the draft, so it stays until the batch posts it, or posting refuses it.
   - A rejected or superseded approval or batch does not stop it.
+  - **A draft a bank line points to** (made with `create_draft_from_bank_line`) is refused with `DRAFT_LINKED`, naming the line. The line keeps its link, and releasing it belongs to the bank model. A delete that fails for any other link also answers `DRAFT_LINKED`, not an error, and the call keeps no checkpoint.
 - **What is kept.** The call's result, which the agent action log keeps, holds the draft's `contentHash` (as an approval would hash it), `sourceHash` (its saved rows) and `snapshot` (its content).
   - They are saved on the call before the delete, so an interrupted call that is retried with the same key answers with them.
-  - A rejected batch that named the draft still verifies and shows its stored snapshot. Its item now says `missing`.
+  - A rejected batch that named the draft still verifies and shows its stored summary and snapshots. Only the draft itself is gone: its document view answers 404.
 - The document's number is not reused, so its number series has a gap.
 
 ## Credentials

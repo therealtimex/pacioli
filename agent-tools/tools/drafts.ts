@@ -81,7 +81,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED or DRAFT_IN_APPROVAL (naming the approvals and batches). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line drafted it, or another record points to it). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -130,6 +130,32 @@ export const discardDraft: WriteTool = {
       );
     }
 
+    // A bank line drafted to it points to it (core's bank model keeps the
+    // link). Releasing the line is the bank model's to do, not this tool's.
+    const field =
+      schemaName === 'Payment'
+        ? 'payment'
+        : schemaName === 'JournalEntry'
+        ? 'journalEntry'
+        : null;
+    const lines = field
+      ? ((await fyo.db.getAllRaw('BankStatementLine', {
+          fields: ['name', 'status'],
+          filters: { [field]: name },
+        })) as { name: string; status: string }[])
+      : [];
+    if (lines.length) {
+      throw refuse(
+        'DRAFT_LINKED',
+        `${schemaName} ${name} was drafted from bank line ${lines
+          .map((l) => `${l.name} (${l.status})`)
+          .join(
+            ', '
+          )}, which points to it. A draft a bank line points to cannot be discarded yet. Nothing was deleted.`,
+        { bankLines: lines }
+      );
+    }
+
     // The draft as an approval would show it. A draft too broken to project
     // can still be discarded; its stored rows hash is kept.
     let snapshot: Record<string, unknown> | null = null;
@@ -155,7 +181,20 @@ export const discardDraft: WriteTool = {
     const doc = await fyo.doc.getDoc(schemaName, name, {
       skipDocumentCache: true,
     });
-    await doc.delete();
+    try {
+      await doc.delete();
+    } catch (err) {
+      // Not deleted: the call must not keep a checkpoint saying it was.
+      await call.clearCheckpoint();
+      if (await fyo.db.exists(schemaName, name)) {
+        const why = err instanceof Error ? err.message : String(err);
+        throw refuse(
+          'DRAFT_LINKED',
+          `${schemaName} ${name} could not be deleted: another record still points to it (${why}). Nothing was deleted.`
+        );
+      }
+      throw err;
+    }
 
     return { result: out, reference: { schemaName, name } };
   },

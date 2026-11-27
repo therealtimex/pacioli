@@ -58,6 +58,8 @@ export interface CallHandle {
   readonly checkpointed: unknown;
   /** Persist part of the result before a step that cannot be repeated. */
   checkpoint(data: unknown): Promise<void>;
+  /** Drop a checkpoint whose step did not happen after all. */
+  clearCheckpoint(): Promise<void>;
 }
 
 export type BeginResult =
@@ -421,6 +423,9 @@ export class AgentCallStore {
         await this.update(key, {
           response: JSON.stringify({ checkpoint: data }),
         });
+      },
+      clearCheckpoint: async () => {
+        await this.update(key, { response: null });
       },
     };
   }
