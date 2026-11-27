@@ -34,6 +34,7 @@
  * (lead decision 5, team/lead/handoffs/s03-gate-decisions.md).
  */
 import { partyLedgerOutstanding } from 'models/baseModels/JournalEntry/journalParty';
+import { journalSettlements } from 'models/baseModels/JournalEntry/journalReference';
 import type { DatabaseManager } from 'backend/database/manager';
 import { registerReturnRepairPlanner } from 'backend/patches/repairReturnPostings';
 import { Fyo } from 'fyo';
@@ -382,7 +383,10 @@ async function planOutstanding(
     );
 
     const zero = fyo.pesa(0);
-    const paid = await allocatedPayments(fyo, schemaName, name, false);
+    // Spike 06 WP10: journal entries settle an invoice too.
+    const paid = (await allocatedPayments(fyo, schemaName, name, false)).add(
+      await journalSettlements(fyo, schemaName, name)
+    );
     let outstanding = fyo.pesa(invoice.baseGrandTotal).sub(paid);
     let available = outstanding.isPositive() ? outstanding : zero;
 
