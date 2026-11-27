@@ -164,6 +164,16 @@ A line is refused with a code if:
 
 A line cannot reference a Payment yet.
 
+### A payment is checked again at submit (Spike 06)
+
+Upstream checked a payment's invoice rows only when it was saved. A draft can wait days between approval and `submit_batch`, and another payment or a journal entry may settle the invoice in that time. So at submit each invoice the payment names is checked again, against the outstanding amount stored at that moment. For a return, that is the amount owed back. The rows against one invoice are added up. A refused submit leaves the payment a draft and does not use its approval. In a batch, `submit_batch` stops at that payment. A posted payment is not checked again, so it can still be cancelled.
+
+| Code                                    | When                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMENT_REFERENCE_EXCEEDS_OUTSTANDING` | the rows add up to more than the invoice's outstanding                                                                              |
+| `PAYMENT_REFERENCE_PARTIAL`             | partial payments are off, the payment has no write-off, and the rows add up to less than the outstanding (the same rule as at save) |
+| `PAYMENT_REFERENCE_NOT_POSTED`          | the invoice has been cancelled since, or is not submitted                                                                           |
+
 ## Write-off on a payment (fixed in Spike 05)
 
 A payment settles `amount` with the party, and `writeoff` is the part of it that does not go through the bank, so the money is `amount − writeoff` (`models/baseModels/Payment/writeOff.ts`).
