@@ -1,0 +1,431 @@
+/**
+ * Pacioli (Spike 06 WP10): a journal-entry line can settle an invoice
+ * (ERPNext's "journal entry against invoice").
+ *
+ * A line names a submitted SalesInvoice or PurchaseInvoice in
+ * `referenceType` / `referenceName`. It posts exactly as without the
+ * reference: the reference changes no ledger row. On submit the line lowers
+ * the invoice's `outstandingAmount`, and cancelling the entry restores it,
+ * the same way a payment's `for` rows do (Payment.updateReferenceDocOutstanding
+ * and _revertReferenceOutstanding).
+ *
+ * The party's outstanding stays equal to its ledger balance: a referenced
+ * line is held by the invoice, so `journalOutstanding` leaves it out
+ * (`referencedJournalAmounts`).
+ *
+ * Refused, with a code (first step: company-currency invoices, no returns,
+ * no Payment references):
+ * - `JOURNAL_REFERENCE_INCOMPLETE`: only one of the two fields is set;
+ * - `JOURNAL_REFERENCE_TYPE`: not a SalesInvoice or PurchaseInvoice;
+ * - `JOURNAL_REFERENCE_FOREIGN_CURRENCY`: a foreign-currency invoice, or a
+ *   line on a foreign-currency account;
+ * - `JOURNAL_REFERENCE_NOT_FOUND`: no such invoice;
+ * - `JOURNAL_REFERENCE_NOT_POSTED`: a draft or cancelled invoice;
+ * - `JOURNAL_REFERENCE_RETURN`: a return (credit or debit note);
+ * - `JOURNAL_REFERENCE_ACCOUNT` / `JOURNAL_REFERENCE_PARTY`: the line is not
+ *   on the invoice's receivable or payable account with the invoice's party;
+ * - `JOURNAL_REFERENCE_SIDE`: the line does not lower the outstanding (a
+ *   sales invoice takes a credit, a purchase invoice a debit);
+ * - `JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING`: the entry's lines against one
+ *   invoice add up to more than its live outstanding;
+ * - `JOURNAL_REFERENCE_PARTIAL`: partial payments are off and they add up to
+ *   less than the outstanding (the same rule as a payment).
+ *
+ * The amounts are checked against the invoice's stored outstanding at save
+ * and again at submit (validate runs in submit's sync, before the posting
+ * gate), so an invoice paid in between refuses the settlement and the entry
+ * stays a draft. An entry stored as submitted is not re-checked (cancel).
+ *
+ * A submitted, not cancelled invoice that a live entry settles cannot be
+ * cancelled (`INVOICE_SETTLED_BY_JOURNAL_ENTRY`): cancel the entry first.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+
+export class JournalReferenceError extends ValidationError {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'JournalReferenceError';
+  }
+}
+
+export const JOURNAL_REFERENCE_SCHEMAS: readonly string[] = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+];
+
+/** The amount a referenced line settles: its credit (sales) or debit. */
+function settledAmount(fyo: Fyo, schemaName: string, line: Doc): Money {
+  const value =
+    schemaName === ModelNameEnum.SalesInvoice ? line.credit : line.debit;
+  return (value as Money | undefined) ?? fyo.pesa(0);
+}
+
+function lineLabel(entry: Doc, line: Doc) {
+  return `${entry.name ?? 'Journal entry'} row ${
+    typeof line.idx === 'number' ? line.idx + 1 : '?'
+  } (${String(line.account)})`;
+}
+
+/** Σ settled amount per invoice of the entry's referenced lines. */
+export function journalReferences(
+  entry: Doc
+): { schemaName: string; name: string; amount: Money }[] {
+  const totals = new Map<
+    string,
+    { schemaName: string; name: string; amount: Money }
+  >();
+  for (const line of (entry.accounts ?? []) as Doc[]) {
+    const schemaName = line.referenceType as string | undefined;
+    const name = line.referenceName as string | undefined;
+    if (!schemaName || !name) {
+      continue;
+    }
+
+    const key = `${schemaName}:${name}`;
+    const amount = settledAmount(entry.fyo, schemaName, line);
+    const prev = totals.get(key);
+    totals.set(key, {
+      schemaName,
+      name,
+      amount: prev ? prev.amount.add(amount) : amount,
+    });
+  }
+
+  return [...totals.values()];
+}
+
+type RawInvoice = {
+  name: string;
+  party?: string;
+  account?: string;
+  currency?: string;
+  returnAgainst?: string;
+  submitted?: unknown;
+  cancelled?: unknown;
+  outstandingAmount?: string | number;
+};
+
+async function loadInvoice(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<RawInvoice | undefined> {
+  const [row] = (await fyo.db.getAllRaw(schemaName, {
+    fields: [
+      'name',
+      'party',
+      'account',
+      'currency',
+      'returnAgainst',
+      'submitted',
+      'cancelled',
+      'outstandingAmount',
+    ],
+    filters: { name },
+  })) as RawInvoice[];
+  return row;
+}
+
+/**
+ * Validates the entry's references against the stored invoices. The caller
+ * runs it only for an entry not stored as submitted.
+ */
+export async function validateJournalReferences(entry: Doc) {
+  const fyo = entry.fyo;
+  const companyCurrency = fyo.singles.SystemSettings?.currency;
+  const invoices = new Map<string, RawInvoice>();
+
+  for (const line of (entry.accounts ?? []) as Doc[]) {
+    const schemaName = line.referenceType as string | undefined;
+    const name = line.referenceName as string | undefined;
+    if (!schemaName && !name) {
+      continue;
+    }
+
+    const label = lineLabel(entry, line);
+    if (!schemaName || !name) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_INCOMPLETE',
+        `${label}: a line against an invoice needs both the invoice type ` +
+          `and its name.`
+      );
+    }
+
+    if (!JOURNAL_REFERENCE_SCHEMAS.includes(schemaName)) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_TYPE',
+        `${label}: a line can settle a SalesInvoice or a PurchaseInvoice, ` +
+          `not a ${schemaName}.`
+      );
+    }
+
+    if (line.currency || line.isExchangeDifference) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_FOREIGN_CURRENCY',
+        `${label}: a line on a foreign-currency account cannot settle an ` +
+          `invoice yet.`
+      );
+    }
+
+    const key = `${schemaName}:${name}`;
+    let invoice = invoices.get(key);
+    if (!invoice) {
+      invoice = await loadInvoice(fyo, schemaName, name);
+      if (!invoice) {
+        throw new JournalReferenceError(
+          'JOURNAL_REFERENCE_NOT_FOUND',
+          `${label}: ${schemaName} ${name} does not exist.`
+        );
+      }
+      invoices.set(key, invoice);
+    }
+
+    if (!invoice.submitted || invoice.cancelled) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_NOT_POSTED',
+        `${label}: ${name} is ${
+          invoice.cancelled ? 'cancelled' : 'a draft'
+        }; only a submitted invoice can be settled.`
+      );
+    }
+
+    if (invoice.returnAgainst) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_RETURN',
+        `${label}: ${name} is a return of ${invoice.returnAgainst}; a ` +
+          `journal entry cannot settle a return yet.`
+      );
+    }
+
+    if (
+      invoice.currency &&
+      companyCurrency &&
+      invoice.currency !== companyCurrency
+    ) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_FOREIGN_CURRENCY',
+        `${label}: ${name} is in ${invoice.currency}; a journal entry can ` +
+          `settle only an invoice in ${companyCurrency} yet.`
+      );
+    }
+
+    if (line.account !== invoice.account) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_ACCOUNT',
+        `${label}: ${name} is on ${String(invoice.account)}; the line must ` +
+          `be on that account.`
+      );
+    }
+
+    if ((line.party ?? null) !== (invoice.party ?? null)) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_PARTY',
+        `${label}: ${name} is ${String(invoice.party)}'s; the line must ` +
+          `name that party.`
+      );
+    }
+
+    const sales = schemaName === ModelNameEnum.SalesInvoice;
+    const settles = settledAmount(fyo, schemaName, line);
+    const other =
+      ((sales ? line.debit : line.credit) as Money | undefined) ?? fyo.pesa(0);
+    if (!settles.isPositive() || !other.isZero()) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_SIDE',
+        `${label}: a line against ${sales ? 'a sales' : 'a purchase'} ` +
+          `invoice lowers what is ${sales ? 'owed by' : 'owed to'} the ` +
+          `party, so it takes a ${sales ? 'credit' : 'debit'} only.`
+      );
+    }
+  }
+
+  const partial = !!fyo.singles.AccountingSettings?.enablePartialPayment;
+  for (const ref of journalReferences(entry)) {
+    const invoice = invoices.get(`${ref.schemaName}:${ref.name}`)!;
+    const outstanding = fyo.pesa(invoice.outstandingAmount ?? 0);
+    const amount = fyo.format(ref.amount, 'Currency');
+    const left = fyo.format(outstanding, 'Currency');
+    if (!outstanding.isPositive() || ref.amount.gt(outstanding)) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
+        `${entry.name ?? 'Journal entry'}: its lines against ${ref.name} ` +
+          `settle ${amount}, more than its outstanding ${left}.`
+      );
+    }
+
+    if (!partial && ref.amount.lt(outstanding)) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_PARTIAL',
+        `${entry.name ?? 'Journal entry'}: its lines against ${ref.name} ` +
+          `settle ${amount}, less than its outstanding ${left}, and ` +
+          `partial payments are off. Settle the outstanding exactly, or ` +
+          `enable partial payments.`
+      );
+    }
+  }
+}
+
+/**
+ * After submit (`sign` −1) or cancel (`sign` +1): moves each referenced
+ * invoice's outstanding by the entry's settled amount. The invoice is loaded
+ * from the database (and replaces the cached instance), so a stale cached
+ * outstanding is never written back.
+ */
+export async function updateReferencedInvoices(entry: Doc, sign: 1 | -1) {
+  for (const ref of journalReferences(entry)) {
+    const invoice = await entry.fyo.doc.getDoc(ref.schemaName, ref.name, {
+      skipDocumentCache: true,
+    });
+    const outstanding = invoice.outstandingAmount as Money;
+    await invoice.setAndSync({
+      outstandingAmount:
+        sign < 0 ? outstanding.sub(ref.amount) : outstanding.add(ref.amount),
+    });
+  }
+}
+
+/**
+ * The live (submitted, not cancelled) journal lines of a party that settle an
+ * invoice, as debit − credit per account. `journalOutstanding` subtracts
+ * them from the party's journal ledger rows, because the invoice's
+ * outstanding holds them.
+ */
+export async function referencedJournalAmounts(
+  fyo: Fyo,
+  party: string
+): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account', 'debit', 'credit', 'referenceName'],
+    filters: { party },
+  })) as {
+    parent: string;
+    account: string;
+    debit?: string;
+    credit?: string;
+    referenceName?: string;
+  }[];
+  const referenced = lines.filter((l) => !!l.referenceName);
+  if (!referenced.length) {
+    return out;
+  }
+
+  const live = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name'],
+        filters: {
+          name: ['in', [...new Set(referenced.map((l) => l.parent))]],
+          submitted: true,
+          cancelled: false,
+        },
+      })) as { name: string }[]
+    ).map((e) => e.name)
+  );
+
+  for (const line of referenced) {
+    if (!live.has(line.parent)) {
+      continue;
+    }
+
+    const net = fyo.pesa(line.debit ?? 0).sub(line.credit ?? 0);
+    out.set(line.account, (out.get(line.account) ?? fyo.pesa(0)).add(net));
+  }
+
+  return out;
+}
+
+/**
+ * Σ settled amounts of live journal entries against an invoice, for code
+ * that rebuilds an invoice's outstanding from what settled it
+ * (models/posting/returnRepair.ts).
+ */
+export async function journalSettlements(
+  fyo: Fyo,
+  referenceType: string,
+  referenceName: string
+): Promise<Money> {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'debit', 'credit'],
+    filters: { referenceType, referenceName },
+  })) as { parent: string; debit?: string; credit?: string }[];
+
+  let total = fyo.pesa(0);
+  for (const line of lines) {
+    const [entry] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['submitted', 'cancelled'],
+      filters: { name: line.parent },
+    })) as { submitted?: unknown; cancelled?: unknown }[];
+    if (!entry?.submitted || entry.cancelled) {
+      continue;
+    }
+
+    total = total.add(
+      referenceType === ModelNameEnum.SalesInvoice
+        ? line.credit ?? 0
+        : line.debit ?? 0
+    );
+  }
+
+  return total;
+}
+
+/** Live journal entries that settle the invoice (names, sorted). */
+export async function settlingJournalEntries(
+  fyo: Fyo,
+  referenceType: string,
+  referenceName: string
+): Promise<string[]> {
+  const parents = [
+    ...new Set(
+      (
+        (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+          fields: ['parent'],
+          filters: { referenceType, referenceName },
+        })) as { parent: string }[]
+      ).map((l) => l.parent)
+    ),
+  ];
+  if (!parents.length) {
+    return [];
+  }
+
+  return (
+    (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['name'],
+      filters: { name: ['in', parents], submitted: true, cancelled: false },
+    })) as { name: string }[]
+  )
+    .map((e) => e.name)
+    .sort();
+}
+
+/** Refuses cancelling an invoice that a live journal entry settles. */
+export async function assertNotSettledByJournalEntry(invoice: Doc) {
+  if (!invoice.name) {
+    return;
+  }
+
+  const entries = await settlingJournalEntries(
+    invoice.fyo,
+    invoice.schemaName,
+    invoice.name
+  );
+  if (!entries.length) {
+    return;
+  }
+
+  throw new JournalReferenceError(
+    'INVOICE_SETTLED_BY_JOURNAL_ENTRY',
+    `Cannot cancel ${invoice.name}: it is settled by ${entries.join(
+      ', '
+    )}. Cancel ${entries.length === 1 ? 'that entry' : 'those entries'} ` +
+      `first.`
+  );
+}

@@ -880,6 +880,113 @@ test('repair: a repaired note that still posts to Round Off is recorded', async 
   await fyo.close();
 });
 
+// Spike 06 WP10: the repair rebuilds an invoice's outstanding from what
+// settled it. A journal entry line against the invoice is counted, like a
+// payment, so its settlement is not lost.
+test('repair: a journal entry that settles the returned invoice is kept', async (t) => {
+  const dbPath = copyFixture();
+  let dm: DatabaseManager | undefined;
+  const first = new Fyo({
+    DatabaseDemux: demuxWith({ backup: false, capture: (d) => (dm = d) }),
+    AuthDemux: DummyAuthDemux,
+    isTest: true,
+    isElectron: false,
+  });
+  try {
+    await initializeInstance(dbPath, false, '', first);
+  } catch {
+    // Refused (no backup) after migrate: the new columns exist, nothing
+    // is repaired yet.
+  }
+
+  // As if JV-9001 (Dr 131 Beta 200 on account, Cr 131 Beta 200 against
+  // SINV-1003) had been submitted: its ledger rows and SINV-1003 550 → 350.
+  const knex = dm!.db!.knex!;
+  const meta = {
+    createdBy: 'Admin',
+    modifiedBy: 'Admin',
+    created: '2026-11-26T00:00:00.000Z',
+    modified: '2026-11-26T00:00:00.000Z',
+  };
+  await knex('JournalEntry').insert({
+    name: 'JV-9001',
+    numberSeries: 'JV-',
+    entryType: 'Journal Entry',
+    date: '2026-06-20',
+    submitted: 1,
+    cancelled: 0,
+    ...meta,
+  });
+  const line = (idx: number, debit: number, credit: number, ref: boolean) => ({
+    name: `jv9001-${idx}`,
+    parent: 'JV-9001',
+    parentSchemaName: 'JournalEntry',
+    parentFieldname: 'accounts',
+    idx,
+    account: 'Debtors',
+    party: 'Beta',
+    debit,
+    credit,
+    referenceType: ref ? 'SalesInvoice' : null,
+    referenceName: ref ? 'SINV-1003' : null,
+  });
+  await knex('JournalEntryAccount').insert([
+    line(0, 200, 0, false),
+    line(1, 0, 200, true),
+  ]);
+  const [{ last }] = (await knex('AccountingLedgerEntry').max({
+    last: 'name',
+  })) as { last: string }[];
+  const next = (n: number) => String(Number(last) + n).padStart(9, '0');
+  const ledgerRow = (n: number, debit: number, credit: number) => ({
+    name: next(n),
+    date: '2026-06-20T00:00:00.000Z',
+    party: 'Beta',
+    account: 'Debtors',
+    debit,
+    credit,
+    referenceType: 'JournalEntry',
+    referenceName: 'JV-9001',
+    reverted: 0,
+    ...meta,
+  });
+  await knex('AccountingLedgerEntry').insert([
+    ledgerRow(1, 200, 0),
+    ledgerRow(2, 0, 200),
+  ]);
+  await knex('SalesInvoice')
+    .where({ name: 'SINV-1003' })
+    .update({ outstandingAmount: 350 });
+  await dm!.db!.close();
+
+  const fyo = await open(dbPath);
+  const result = await outstandings(fyo);
+  t.equal(
+    result['SalesInvoice SINV-1003'],
+    '240.00',
+    'SINV-1003: 550 − 200 settled by the entry − 110 returned'
+  );
+  t.equal(result['SalesInvoice SINV-1004'], '0.00', 'the return is applied');
+
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'debit', 'credit'],
+    filters: { party: 'Beta', reverted: false },
+  })) as Row[];
+  const net = rows.reduce(
+    (a, r) =>
+      r.account === 'Debtors' || r.account === 'Creditors'
+        ? a.add(r.debit as string).sub(r.credit as string)
+        : a,
+    fyo.pesa(0)
+  );
+  t.equal(
+    result['Party Beta'],
+    net.round(2),
+    `Beta: outstanding = ledger balance (${net.round(2)})`
+  );
+  await fyo.close();
+});
+
 test('cleanup', (t) => {
   fs.removeSync(tmp);
   t.end();

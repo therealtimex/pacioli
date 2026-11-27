@@ -4,15 +4,16 @@
  * next to statement, a difference as a warning) and the agent's last
  * actions. Each part loads on its own, so one failing does not hide the rest.
  */
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
+  bankAccountInUse,
   referenceLink,
   type AgentActionsView,
   type BankView,
   type CompanyView,
 } from '../lib/views';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -36,6 +37,23 @@ const waiting = useLoad(async () => {
   return { batches: b.batches.length, singles: a.approvals.length };
 });
 const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
+// Accounts never used (no statement, no lines, no balance) stay on the Bank page.
+const bankShown = computed(() =>
+  (bank.data.value?.accounts ?? []).filter(bankAccountInUse)
+);
+const bankHidden = computed(
+  () => (bank.data.value?.accounts.length ?? 0) - bankShown.value.length
+);
+/** "2 batches and 1 single approval", leaving out a part that is zero. */
+const waitingText = computed(() => {
+  const w = waiting.data.value;
+  if (!w) return '';
+  const parts = [
+    w.batches ? tn('count.batch', w.batches) : '',
+    w.singles ? tn('count.single', w.singles) : '',
+  ].filter(Boolean);
+  return t('home.waitingCount', { what: parts.join(t('list.and')) });
+});
 const actions = useLoad(() =>
   api.view<AgentActionsView>(token(), 'agent-actions', { limit: '5' })
 );
@@ -92,12 +110,7 @@ onMounted(() => {
           "
           data-test="waiting-link"
         >
-          {{
-            t('home.waitingCount', {
-              batches: waiting.data.value.batches,
-              singles: waiting.data.value.singles,
-            })
-          }}
+          {{ waitingText }}
           →
         </router-link>
         <p v-else class="text-gray-700">{{ t('list.emptyPending') }}</p>
@@ -113,10 +126,17 @@ onMounted(() => {
       </div>
       <Alert v-if="bank.error.value" tone="error">{{ bank.error.value }}</Alert>
       <BankAccounts
-        v-if="bank.data.value"
-        :accounts="bank.data.value.accounts"
+        v-if="bankShown.length"
+        :accounts="bankShown"
         @pick="(a) => router.push({ path: '/bank', query: { account: a } })"
       />
+      <p
+        v-if="bankHidden"
+        class="text-sm text-gray-600"
+        data-test="bank-hidden"
+      >
+        {{ tn('home.bankHidden', bankHidden) }}
+      </p>
     </section>
 
     <section class="card p-4 space-y-2" data-test="home-activity">

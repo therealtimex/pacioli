@@ -135,6 +135,45 @@ A payment can't reference a journal entry, so a balance from a journal entry (an
 - The party must exist (`PARTY_NOT_FOUND`). Its role must fit the account (`PARTY_ROLE_MISMATCH`): Customer or Both on a receivable, Supplier or Both on a payable.
 - Journal entries without a party are unchanged.
 
+### A journal line that settles an invoice (Spike 06)
+
+A line on a receivable or payable account can name a submitted invoice in `referenceType` (`SalesInvoice` or `PurchaseInvoice`) and `referenceName`. This works like ERPNext's "journal entry against invoice". The line posts exactly as it would without the reference, so no ledger row changes. When the entry is submitted, the line lowers that invoice's outstanding amount, so the invoice shows Paid or Partly Paid. Cancelling the entry restores the amount. This is how a payment's `for` rows behave.
+
+- **Use it** when money that arrived or left on the party's account has to be applied to invoices. For example: Dr 131 (on account) X, Cr 131 against SINV-1 x1, Cr 131 against SINV-2 x2. The entry nets to zero on 131. A bank line can also settle an invoice directly: Dr 1121, Cr 131 against SINV-1.
+- **The party's outstanding** leaves out a referenced line, because the invoice now holds that amount. So the outstanding still equals the party's ledger balance on 131 and 331.
+- **The approval content** includes `referenceType` and `referenceName` only on lines that have them, so no other entry's hash changes.
+- **The invoice lists the entry** among its payments (`getLinkedPayments`, `schemaName: "JournalEntry"`).
+- **Cancelling the invoice** is refused while a live entry settles it (`INVOICE_SETTLED_BY_JOURNAL_ENTRY`): cancel the entry first.
+- **The amounts are checked** against the invoice's stored outstanding at save, and again at submit. If the invoice was paid in between, submit is refused and the entry stays a draft.
+- **The return repair** (`repairReturnPostings`) counts these lines when it rebuilds an invoice's outstanding amount, just as it counts payments.
+
+A line is refused with a code if:
+
+| Code                                                   | When                                                                                                         |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `JOURNAL_REFERENCE_INCOMPLETE`                         | only one of `referenceType` and `referenceName` is set                                                       |
+| `JOURNAL_REFERENCE_TYPE`                               | the reference is not a sales or purchase invoice                                                             |
+| `JOURNAL_REFERENCE_NOT_FOUND`                          | the invoice does not exist                                                                                   |
+| `JOURNAL_REFERENCE_NOT_POSTED`                         | the invoice is a draft or cancelled                                                                          |
+| `JOURNAL_REFERENCE_RETURN`                             | the invoice is a return (not supported yet)                                                                  |
+| `JOURNAL_REFERENCE_FOREIGN_CURRENCY`                   | the invoice is not in the company currency, or the line is on a foreign-currency account (not supported yet) |
+| `JOURNAL_REFERENCE_ACCOUNT`, `JOURNAL_REFERENCE_PARTY` | the line is not on the invoice's own receivable or payable account, with the invoice's party                 |
+| `JOURNAL_REFERENCE_SIDE`                               | the line does not lower the outstanding amount (a sales invoice needs a credit, a purchase invoice a debit)  |
+| `JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING`                | the entry's lines against one invoice add up to more than its outstanding                                    |
+| `JOURNAL_REFERENCE_PARTIAL`                            | partial payments are off and the lines add up to less than the outstanding (the same rule as for a payment)  |
+
+A line cannot reference a Payment yet.
+
+### A payment is checked again at submit (Spike 06)
+
+Upstream checked a payment's invoice rows only when it was saved. A draft can wait days between approval and `submit_batch`, and another payment or a journal entry may settle the invoice in that time. So at submit each invoice the payment names is checked again, against the outstanding amount stored at that moment. For a return, that is the amount owed back. The rows against one invoice are added up. A refused submit leaves the payment a draft and does not use its approval. In a batch, `submit_batch` stops at that payment. A posted payment is not checked again, so it can still be cancelled.
+
+| Code                                    | When                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `PAYMENT_REFERENCE_EXCEEDS_OUTSTANDING` | the rows add up to more than the invoice's outstanding                                                                              |
+| `PAYMENT_REFERENCE_PARTIAL`             | partial payments are off, the payment has no write-off, and the rows add up to less than the outstanding (the same rule as at save) |
+| `PAYMENT_REFERENCE_NOT_POSTED`          | the invoice has been cancelled since, or is not submitted                                                                           |
+
 ## Write-off on a payment (fixed in Spike 05)
 
 A payment settles `amount` with the party, and `writeoff` is the part of it that does not go through the bank, so the money is `amount − writeoff` (`models/baseModels/Payment/writeOff.ts`).

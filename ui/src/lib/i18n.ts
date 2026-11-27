@@ -191,7 +191,10 @@ const en: Table = {
   'decide.reject': 'Reject',
   'decide.reason': 'Reason (required, stored with the decision)',
   'decide.asLabel': 'Deciding as',
-  'decide.asHuman': 'Human ({name})',
+  'decide.asHuman': 'Human',
+  'decide.signedInName': 'signed in as {name}',
+  'decide.nameLooksLikeId':
+    '“{name}” looks like an agent’s or a Delegate’s id, but this decision records a Human named “{name}”. To decide for someone else, choose Delegate.',
   'decide.asDelegate': 'Delegate',
   'decide.delegateId': 'Delegate id',
   'decide.delegateIdHelp':
@@ -209,14 +212,14 @@ const en: Table = {
   'decide.blocked': 'Approve is not offered:',
   'decide.confirmTitle': 'Confirm: {decision} {id}?',
   'decide.confirmBatch':
-    '{documents} documents. Total debit {debit}, total credit {credit}.',
+    '{documents}. Total debit {debit}, total credit {credit}.',
   'decide.confirmSingle': '{schemaName} {name}.',
   'decide.confirmReason': 'Reason: {reason}',
   'decide.confirmApprove': 'Yes, approve',
   'decide.confirmReject': 'Yes, reject',
   'decide.cancel': 'Go back',
   'decide.sending': 'Sending…',
-  'decide.recorded': 'Recorded: {decision} by {who}.',
+  'decide.recorded': 'Recorded: {decision} by {who} ({kind}).',
   'decide.replayed': 'This was already decided; nothing changed.',
   'decide.refused': 'The server refused the decision: {message}',
   'decide.already': 'Already decided; it cannot be decided again here.',
@@ -256,8 +259,27 @@ const en: Table = {
   'side.cr': 'Cr',
   'home.fiscalYear': 'fiscal year',
   'home.waiting': 'Waiting for approval',
-  'home.waitingCount':
-    '{batches} batches and {singles} single approvals are waiting',
+  'home.waitingCount': '{what} waiting',
+  'home.bankHidden.one':
+    '{count} bank account with no balance, no statement and no lines is not listed here.',
+  'home.bankHidden.other':
+    '{count} bank accounts with no balance, no statement and no lines are not listed here.',
+  'list.and': ' and ',
+  'count.batch.one': '{count} batch',
+  'count.batch.other': '{count} batches',
+  'count.single.one': '{count} single approval',
+  'count.single.other': '{count} single approvals',
+  'count.document.one': '{count} document',
+  'count.document.other': '{count} documents',
+  'posting.next': 'Approved. The agent posts it next ({tool}).',
+  'posting.nextCancel': 'Approved. The agent cancels it next ({tool}).',
+  'posting.advancing':
+    'Posted {posted} of {documents}. The agent posts the rest ({tool}).',
+  'posting.check': 'Check again',
+  'summary.return': 'return',
+  'summary.receive': 'received',
+  'summary.pay': 'paid',
+  'summary.cancel': 'cancellation',
   'home.bank': 'Bank accounts',
   'home.allBank': 'All bank lines',
   'home.activity': 'The agent’s latest actions',
@@ -338,6 +360,7 @@ const en: Table = {
   'bank.status.unreconciled': 'Not matched',
   'bank.status.reconciled': 'Matched',
   'bank.unmatched': 'Not matched',
+  'bank.reconciled': 'Reconciled',
   'bank.pick': 'Choose an account to see its statement lines.',
   'bank.truncated': 'The first {shown} of {total} lines are shown.',
   'vat.title': 'VAT invoice lists',
@@ -545,7 +568,10 @@ const vi: Table = {
   'decide.reject': 'Từ chối',
   'decide.reason': 'Lý do (bắt buộc, lưu cùng quyết định)',
   'decide.asLabel': 'Quyết định với tư cách',
-  'decide.asHuman': 'Người ({name})',
+  'decide.asHuman': 'Người',
+  'decide.signedInName': 'đăng nhập với tên {name}',
+  'decide.nameLooksLikeId':
+    '“{name}” trông giống mã của agent hoặc Delegate, nhưng quyết định này ghi nhận một Người tên “{name}”. Nếu quyết định thay người khác, hãy chọn Delegate.',
   'decide.asDelegate': 'Người được ủy quyền (Delegate)',
   'decide.delegateId': 'Mã người được ủy quyền',
   'decide.delegateIdHelp':
@@ -563,15 +589,14 @@ const vi: Table = {
   'decide.needReason': 'Hãy nêu lý do.',
   'decide.blocked': 'Không thể phê duyệt vì:',
   'decide.confirmTitle': 'Xác nhận: {decision} {id}?',
-  'decide.confirmBatch':
-    '{documents} chứng từ. Tổng Nợ {debit}, tổng Có {credit}.',
+  'decide.confirmBatch': '{documents}. Tổng Nợ {debit}, tổng Có {credit}.',
   'decide.confirmSingle': '{schemaName} {name}.',
   'decide.confirmReason': 'Lý do: {reason}',
   'decide.confirmApprove': 'Đồng ý, phê duyệt',
   'decide.confirmReject': 'Đồng ý, từ chối',
   'decide.cancel': 'Quay lại',
   'decide.sending': 'Đang gửi…',
-  'decide.recorded': 'Đã ghi nhận: {decision} bởi {who}.',
+  'decide.recorded': 'Đã ghi nhận: {decision} bởi {who} ({kind}).',
   'decide.replayed': 'Yêu cầu này đã được quyết định; không có gì thay đổi.',
   'decide.refused': 'Máy chủ từ chối quyết định: {message}',
   'decide.already': 'Đã quyết định; không thể quyết định lại ở đây.',
@@ -611,7 +636,23 @@ const vi: Table = {
   'side.cr': 'Có',
   'home.fiscalYear': 'năm tài chính',
   'home.waiting': 'Đang chờ phê duyệt',
-  'home.waitingCount': '{batches} lô và {singles} yêu cầu đơn lẻ đang chờ',
+  'home.waitingCount': '{what} đang chờ',
+  'home.bankHidden.other':
+    '{count} tài khoản ngân hàng không có số dư, sao kê hay dòng sao kê không được liệt kê ở đây.',
+  'list.and': ' và ',
+  'count.batch.other': '{count} lô',
+  'count.single.other': '{count} yêu cầu đơn lẻ',
+  'count.document.other': '{count} chứng từ',
+  'posting.next': 'Đã phê duyệt. Agent sẽ ghi sổ ở bước tiếp theo ({tool}).',
+  'posting.nextCancel':
+    'Đã phê duyệt. Agent sẽ hủy chứng từ ở bước tiếp theo ({tool}).',
+  'posting.advancing':
+    'Đã ghi sổ {posted}/{documents}. Agent ghi sổ phần còn lại ({tool}).',
+  'posting.check': 'Kiểm tra lại',
+  'summary.return': 'hàng trả lại',
+  'summary.receive': 'thu',
+  'summary.pay': 'chi',
+  'summary.cancel': 'hủy',
   'home.bank': 'Tài khoản ngân hàng',
   'home.allBank': 'Tất cả dòng sao kê',
   'home.activity': 'Hoạt động gần nhất của agent',
@@ -691,6 +732,7 @@ const vi: Table = {
   'bank.status.unreconciled': 'Chưa khớp',
   'bank.status.reconciled': 'Đã khớp',
   'bank.unmatched': 'Chưa khớp',
+  'bank.reconciled': 'Đã khớp',
   'bank.pick': 'Chọn một tài khoản để xem dòng sao kê.',
   'bank.truncated': 'Chỉ hiển thị {shown} dòng đầu trong {total} dòng.',
   'vat.title': 'Bảng kê hóa đơn VAT',
@@ -729,4 +771,22 @@ export function translate(
   return template.replace(/\{(\w+)\}/g, (m, name: string) =>
     name in params ? String(params[name]) : m
   );
+}
+
+/**
+ * A count with its noun, by the language's plural rules: `{key}.one`,
+ * `{key}.other` (and any other CLDR category a language needs). Vietnamese
+ * has one form, so it gives `.other` only.
+ */
+export function translateCount(
+  lang: Lang,
+  key: string,
+  count: number,
+  params: Record<string, string | number> = {}
+): string {
+  const table = TABLES[lang] ?? en;
+  const rules = TABLES[lang] ? lang : 'en';
+  const form = `${key}.${new Intl.PluralRules(rules).select(count)}`;
+  const k = form in table || !(`${key}.other` in table) ? form : `${key}.other`;
+  return translate(lang, k, { ...params, count });
 }

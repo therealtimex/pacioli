@@ -25,6 +25,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { AccountTypeEnum } from 'models/baseModels/Account/types';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { referencedJournalAmounts } from './journalReference';
 
 export class JournalPartyError extends ValidationError {
   code: string;
@@ -103,7 +104,8 @@ export function journalParties(entry: Doc): string[] {
 /**
  * A party's balance from its live journal-entry ledger rows: on receivable
  * accounts debit − credit (what it owes), on payable accounts credit − debit
- * (what is owed to it).
+ * (what is owed to it). Spike 06 WP10: less its lines that settle an invoice
+ * (journalReference.ts), which the invoice's outstanding holds.
  */
 export async function journalOutstanding(
   fyo: Fyo,
@@ -121,7 +123,16 @@ export async function journalOutstanding(
   let receivable = fyo.pesa(0);
   let payable = fyo.pesa(0);
   const types = new Map<string, string | undefined>();
-  for (const row of rows) {
+  const referenced = await referencedJournalAmounts(fyo, party);
+  const all = [
+    ...rows,
+    ...[...referenced].map(([account, net]) => ({
+      account,
+      debit: net.neg().store,
+      credit: '0',
+    })),
+  ];
+  for (const row of all) {
     if (!types.has(row.account)) {
       types.set(
         row.account,

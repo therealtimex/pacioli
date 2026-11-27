@@ -60,3 +60,11 @@ body {
 .tbl td {
   @apply px-2 py-2 border-b border-gray-100 align-top;
 }
+/* Free text in a table cell (a bank line's description): shown in full,
+   wrapped (also inside a long word or reference), its own line breaks kept,
+   and wide enough to read before the table scrolls sideways. */
+.cell-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  min-width: 14rem;
+}

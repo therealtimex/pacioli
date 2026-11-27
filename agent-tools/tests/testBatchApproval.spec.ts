@@ -630,4 +630,118 @@ test('batch: summary from snapshots (pure)', (t) => {
   t.end();
 });
 
+// Spike 06 core-task r2: the core re-checks a payment's references at
+// submit. A batch holding two payments drafted for one invoice posts the
+// first; the second is refused by the core (the invoice is paid), so
+// submit_batch stops at it as documented: what came before stays posted,
+// nothing after it posts, the refused draft stays a draft and its item is not
+// consumed, and calling again stops at the same draft.
+test('batch: a payment whose invoice was paid earlier in the batch stops it', async (t) => {
+  await fyo.doc
+    .getNewDoc('Party', { name: 'Batch Customer', role: 'Customer' })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Batch Service',
+      rate: fyo.pesa(500),
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: 'Sales',
+    })
+    .sync();
+  const inv = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Batch Customer',
+    account: 'Debtors',
+    date: '2026-03-02',
+    items: [{ item: 'Batch Service', rate: fyo.pesa(500), quantity: 1 }],
+  });
+  await inv.sync();
+  const draftPayment = async () => {
+    const p = fyo.doc.getNewDoc('Payment', {
+      party: 'Batch Customer',
+      paymentType: 'Receive',
+      date: '2026-03-03',
+      account: 'Debtors',
+      paymentAccount: 'Cash',
+      paymentMethod: 'Cash',
+      amount: fyo.pesa(500),
+      for: [
+        {
+          referenceType: 'SalesInvoice',
+          referenceName: inv.name,
+          amount: fyo.pesa(500),
+        },
+      ],
+    });
+    await p.sync();
+    return p.name as string;
+  };
+  const p1 = await draftPayment();
+  const p2 = await draftPayment();
+  const je = await draftJE('2026-03-04', '5.00', 'after the payments');
+
+  const req = await run('request_batch_approval', {
+    idempotencyKey: k('req'),
+    ...who,
+    documents: [
+      { schemaName: 'SalesInvoice', name: inv.name },
+      { schemaName: 'Payment', name: p1 },
+      { schemaName: 'Payment', name: p2 },
+      { schemaName: 'JournalEntry', name: je },
+    ],
+  });
+  t.equal((await decide(req.batch.id, 'approve')).status, 200, 'approved');
+
+  const out = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req.batch.id,
+  });
+  t.equal(out.posted, 2, 'the invoice and the first payment post');
+  t.equal(out.complete, false);
+  t.equal(out.stoppedAt.name, p2, 'stops at the second payment');
+  t.equal(
+    out.stoppedAt.details.coreCode,
+    'PAYMENT_REFERENCE_EXCEEDS_OUTSTANDING',
+    `refused by the core: ${String(out.stoppedAt.code)}`
+  );
+  const state = async (schemaName: string, name: string) =>
+    (await fyo.db.get(schemaName, name, ['submitted'])).submitted;
+  t.deepEqual(
+    [
+      await state('SalesInvoice', inv.name!),
+      await state('Payment', p1),
+      await state('Payment', p2),
+      await state('JournalEntry', je),
+    ],
+    [true, true, false, false],
+    'before it posted; it and what follows are drafts'
+  );
+  const [paid] = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['outstandingAmount'],
+    filters: { name: inv.name! },
+  })) as { outstandingAmount: string }[];
+  t.ok(
+    fyo.pesa(paid.outstandingAmount).isZero(),
+    'the invoice is paid once, not negative'
+  );
+  const items = await getBatchItems(fyo, req.batch.id);
+  t.deepEqual(
+    items.map((i) => !!i.consumedAt),
+    [true, true, false, false],
+    'the refused payment did not use its item'
+  );
+
+  const again = await run('submit_batch', {
+    idempotencyKey: k('sb'),
+    ...who,
+    batchId: req.batch.id,
+  });
+  t.deepEqual(
+    [again.posted, again.stoppedAt.name],
+    [0, p2],
+    'calling again stops at the same payment'
+  );
+});
+
 closeTestFyo(fyo, __filename);
