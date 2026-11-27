@@ -8,10 +8,16 @@
 import { computed, nextTick, ref } from 'vue';
 import { session, t, tn } from '../lib/session';
 import { amt } from '../lib/format';
-import { decisionInput, looksLikeAgentId } from '../lib/view';
+import {
+  decisionInput,
+  looksLikeAgentId,
+  missingFields,
+  type DecideField as Field,
+} from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError } from '../lib/api';
 import Alert from './Alert.vue';
+import FieldError from './FieldError.vue';
 
 const props = defineProps<{
   id: string;
@@ -25,14 +31,16 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
 
 const reason = ref('');
-// Remembered for this page, so deciding a run of batches keeps the choice.
+// Kept for this tab's session with the Delegate's id and authority, so
+// deciding a run of batches (or reloading) keeps the choice whole.
 const decider = session.decider;
-const fieldError = ref('');
 const choice = ref<'approve' | 'reject' | null>(null);
 const sending = ref(false);
 const error = ref('');
-const reasonError = ref(false);
+/** Required fields left empty at the last Approve or Reject. */
+const missing = ref<Set<Field>>(new Set());
 const confirmBox = ref<HTMLElement | null>(null);
+const fieldRefs: Partial<Record<Field, HTMLElement | null>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
 /** The sign-in name reads like an agent's id: say what a Human decision records. */
@@ -50,19 +58,42 @@ const input = computed(() =>
   })
 );
 
+const FIELD_ERROR: Record<Field, string> = {
+  delegateId: 'decide.needDelegateId',
+  authority: 'decide.needAuthority',
+  reason: 'decide.needReason',
+  name: 'decide.needName',
+};
+
 async function ask(decision: 'approve' | 'reject') {
   error.value = '';
-  fieldError.value = '';
-  reasonError.value = !reason.value.trim();
-  if (decider.kind === 'delegate' && !decider.delegateId.trim()) {
-    fieldError.value = t('decide.needDelegateId');
-  } else if (decider.kind === 'delegate' && !decider.authority.trim()) {
-    fieldError.value = t('decide.needAuthority');
+  missing.value = new Set(
+    missingFields({
+      kind: decider.kind,
+      humanName: session.name,
+      delegateId: decider.delegateId,
+      authority: decider.authority,
+      reason: reason.value,
+    })
+  );
+  if (missing.value.size || !input.value) {
+    // Never silent: say what is missing, and go to the first such field.
+    if (!missing.value.size) error.value = t('decide.incomplete');
+    await nextTick();
+    const first = [...missing.value][0];
+    fieldRefs[first]?.focus();
+    return;
   }
-  if (reasonError.value || fieldError.value || !input.value) return;
   choice.value = decision;
   await nextTick();
   confirmBox.value?.focus();
+}
+
+function edited(f: Field) {
+  if (!missing.value.has(f)) return;
+  const next = new Set(missing.value);
+  next.delete(f);
+  missing.value = next;
 }
 
 async function send() {
@@ -109,6 +140,7 @@ async function send() {
               v-model="decider.kind"
               type="radio"
               value="human"
+              autocomplete="off"
               data-test="as-human"
             />
             {{ t('decide.asHuman') }}
@@ -121,6 +153,7 @@ async function send() {
               v-model="decider.kind"
               type="radio"
               value="delegate"
+              autocomplete="off"
               data-test="as-delegate"
             />
             {{ t('decide.asDelegate') }}
@@ -142,13 +175,20 @@ async function send() {
               t('decide.delegateId')
             }}</span>
             <input
+              :ref="(el) => (fieldRefs.delegateId = el as HTMLElement | null)"
               v-model="decider.delegateId"
               class="field-input"
               type="text"
               maxlength="200"
+              autocomplete="off"
               placeholder="pacioli-lead"
+              :aria-invalid="missing.has('delegateId')"
               data-test="delegate-id"
+              @input="edited('delegateId')"
             />
+            <FieldError v-if="missing.has('delegateId')" field="delegateId">{{
+              t(FIELD_ERROR.delegateId)
+            }}</FieldError>
             <span class="block text-xs text-gray-600 mt-1">{{
               t('decide.delegateIdHelp')
             }}</span>
@@ -158,21 +198,28 @@ async function send() {
               t('decide.authority')
             }}</span>
             <input
+              :ref="(el) => (fieldRefs.authority = el as HTMLElement | null)"
               v-model="decider.authority"
               class="field-input"
               type="text"
               maxlength="300"
+              autocomplete="off"
+              :aria-invalid="missing.has('authority')"
               data-test="authority"
+              @input="edited('authority')"
             />
+            <FieldError v-if="missing.has('authority')" field="authority">{{
+              t(FIELD_ERROR.authority)
+            }}</FieldError>
             <span class="block text-xs text-gray-600 mt-1">{{
               t('decide.authorityHelp')
             }}</span>
           </label>
         </div>
       </fieldset>
-      <p v-if="fieldError" class="text-red-700" role="alert">
-        {{ fieldError }}
-      </p>
+      <FieldError v-if="missing.has('name')" field="name">{{
+        t(FIELD_ERROR.name)
+      }}</FieldError>
       <Alert v-if="!canApprove" tone="error" data-test="blockers">
         <p class="font-semibold">{{ t('decide.blocked') }}</p>
         <ul class="list-disc pl-5">
@@ -183,17 +230,21 @@ async function send() {
       <label class="block">
         <span class="block font-medium mb-1">{{ t('decide.reason') }}</span>
         <textarea
+          :ref="(el) => (fieldRefs.reason = el as HTMLElement | null)"
           v-model="reason"
           class="field-input"
           rows="3"
           maxlength="2000"
+          autocomplete="off"
+          :aria-invalid="missing.has('reason')"
           data-test="reason"
           :disabled="Boolean(choice) || sending"
+          @input="edited('reason')"
         />
       </label>
-      <p v-if="reasonError" class="text-red-700" role="alert">
-        {{ t('decide.needReason') }}
-      </p>
+      <FieldError v-if="missing.has('reason')" field="reason">{{
+        t(FIELD_ERROR.reason)
+      }}</FieldError>
 
       <div v-if="!choice" class="flex flex-wrap gap-2">
         <button

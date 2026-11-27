@@ -28,6 +28,7 @@ import {
 import { getFyo } from 'server/core';
 import test from 'tape';
 import { ApiError, createApi } from '../src/lib/api';
+import { buildAssets, isNewerBuild } from '../src/lib/build';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import {
@@ -55,7 +56,10 @@ import {
   isDecidable,
   listRows,
   looksLikeAgentId,
+  missingFields,
   postingNotice,
+  journalSettles,
+  settlesOf,
   summaryBalanceIssue,
   unbalancedDocuments,
 } from '../src/lib/view';
@@ -392,6 +396,33 @@ test('ui detail: the stored snapshot, even after the live draft changes', async 
     'so Approve is withheld'
   );
   t.equal(after.effectiveStatus, 'stale');
+
+  // r4 (WP7 item 9): the list says so too, from the list's own check.
+  const listed = (await api.listBatches(APPROVER_TOKEN, 'pending')).batches;
+  const stale = listed.find((b) => b.id === pendingBatch.id)!;
+  t.equal(stale.effectiveStatus, 'stale', 'list: effectiveStatus stale');
+  t.deepEqual(
+    stale.notCurrent?.map((n) => n.name),
+    [changedDraft],
+    'list: the same notCurrent as the detail'
+  );
+  const row = batchRow(stale);
+  t.deepEqual(
+    [row.effectiveStatus, row.notCurrent],
+    ['stale', 1],
+    'list row: flagged stale, with the count'
+  );
+  t.equal(
+    translate('en', 'batch.notCurrent', { count: row.notCurrent }),
+    'Documents changed since the request: 1. Approving will be refused; ask the agent to request again.',
+    'list row: the detail’s wording'
+  );
+  t.equal(
+    batchRow({ ...stale, status: 'approved', notCurrent: stale.notCurrent })
+      .notCurrent,
+    0,
+    'only a pending batch is flagged'
+  );
 
   // A single approval, the same way.
   const name = await draftJE('2026-01-07', '42.00', 'single');
@@ -1258,6 +1289,277 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   t.end();
 });
 
+test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', async (t) => {
+  // What a reload does: a new page reads the session back from sessionStorage.
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  g.window = { sessionStorage: storage, localStorage: storage };
+  try {
+    // Before the reload: signed in, Delegate chosen, both fields filled.
+    store.set(
+      'pacioli.approver.session',
+      JSON.stringify({ token: 'tk', name: 'pacioli-lead' })
+    );
+    store.set(
+      'pacioli.approver.decider',
+      JSON.stringify({
+        kind: 'delegate',
+        delegateId: 'pacioli-lead',
+        authority: 'the Human’s standing delegation',
+      })
+    );
+    const { session, signOut, readDecider } = await import(
+      '../src/lib/session'
+    );
+    const { nextTick } = await import('vue');
+    t.deepEqual(
+      { ...session.decider },
+      {
+        kind: 'delegate',
+        delegateId: 'pacioli-lead',
+        authority: 'the Human’s standing delegation',
+      },
+      'after the reload: Delegate, with its id and authority'
+    );
+    t.deepEqual(
+      missingFields({
+        ...session.decider,
+        humanName: session.name,
+        reason: 'ok',
+      }),
+      [],
+      'so Approve has everything it needs'
+    );
+    session.decider.authority = 'another authority';
+    await nextTick();
+    t.equal(
+      JSON.parse(store.get('pacioli.approver.decider') ?? '{}').authority,
+      'another authority',
+      'an edit is kept for the next reload'
+    );
+    signOut();
+    await nextTick();
+    t.deepEqual(
+      [
+        store.has('pacioli.approver.session'),
+        store.has('pacioli.approver.decider'),
+        session.decider.kind,
+        session.decider.delegateId,
+      ],
+      [false, false, 'human', ''],
+      'sign-out forgets the choice with the token'
+    );
+    t.deepEqual(
+      readDecider('{"kind":"agent","delegateId":7}'),
+      { kind: 'human', delegateId: '', authority: '' },
+      'anything odd stored reads as Human'
+    );
+    t.deepEqual(readDecider('not json').kind, 'human', 'unreadable: Human');
+  } finally {
+    if (hadWindow) g.window = undefined;
+    else delete g.window;
+  }
+
+  // The other half: every empty required field is named, in order.
+  const f = {
+    kind: 'delegate' as const,
+    humanName: 'pacioli-lead',
+    delegateId: '',
+    authority: ' ',
+    reason: '',
+  };
+  t.deepEqual(
+    missingFields(f),
+    ['delegateId', 'authority', 'reason'],
+    'Delegate with nothing filled: id, authority and reason'
+  );
+  t.deepEqual(
+    missingFields({ ...f, delegateId: 'pacioli-lead', reason: 'ok' }),
+    ['authority'],
+    'only the authority'
+  );
+  t.deepEqual(
+    missingFields({ ...f, kind: 'human', humanName: ' ', reason: 'ok' }),
+    ['name'],
+    'a Human with no sign-in name'
+  );
+  // Never silent: whenever decisionInput gives nothing, a field is named.
+  for (const kind of ['human', 'delegate'] as const)
+    for (const humanName of ['', 'A'])
+      for (const delegateId of ['', 'd'])
+        for (const authority of ['', 'a'])
+          for (const reason of ['', 'r']) {
+            const x = { kind, humanName, delegateId, authority, reason };
+            if (decisionInput(x) === null && !missingFields(x).length)
+              t.fail(`silent: ${JSON.stringify(x)}`);
+            if (decisionInput(x) !== null && missingFields(x).length)
+              t.fail(`refused although complete: ${JSON.stringify(x)}`);
+          }
+  t.pass('decisionInput is null exactly when a field is missing (32 cases)');
+  const panel = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'DecidePanel.vue'),
+    'utf8'
+  );
+  t.ok(
+    /autocomplete="off"[\s\S]*data-test="as-delegate"/.test(panel),
+    'the browser does not restore the radios behind the page’s back'
+  );
+  t.end();
+});
+
+test('ui r4: settlements, from the stored summary and the document', (t) => {
+  // A settlement entry as create_draft_settlement drafts it (made-up figures).
+  const snapshot = {
+    schemaName: 'JournalEntry',
+    name: 'JV-SET',
+    date: '2026-11-20',
+    userRemark: 'Settles SINV-1001, SINV-1002 from the amount on account',
+    accounts: [
+      {
+        account: '131',
+        party: 'Khách hàng Mẫu C',
+        debit: '5000000.00',
+        credit: '0.00',
+      },
+      {
+        account: '131',
+        party: 'Khách hàng Mẫu C',
+        debit: '0.00',
+        credit: '3000000.00',
+        referenceType: 'SalesInvoice',
+        referenceName: 'SINV-1001',
+      },
+      {
+        account: '131',
+        party: 'Khách hàng Mẫu C',
+        debit: '0.00',
+        credit: '2000000.00',
+        referenceType: 'SalesInvoice',
+        referenceName: 'SINV-1002',
+      },
+    ],
+  };
+  const other = {
+    schemaName: 'JournalEntry',
+    name: 'JV-FEE',
+    date: '2026-11-20',
+    accounts: [
+      { account: '6422', debit: '10.00', credit: '0.00' },
+      { account: '1111', debit: '0.00', credit: '10.00' },
+    ],
+  };
+  const real = summarizeBatch([
+    { position: 1, schemaName: 'JournalEntry', name: 'JV-SET', snapshot },
+    {
+      position: 2,
+      schemaName: 'JournalEntry',
+      name: 'JV-FEE',
+      snapshot: other,
+    },
+  ] as unknown as ServerBatchItem[]) as unknown as BatchSummary;
+  const mine = settlesOf(real, { schemaName: 'JournalEntry', name: 'JV-SET' });
+  t.deepEqual(
+    mine.map((x) => [x.invoice.name, x.party, x.amount]),
+    [
+      ['SINV-1001', 'Khách hàng Mẫu C', '3000000.00'],
+      ['SINV-1002', 'Khách hàng Mẫu C', '2000000.00'],
+    ],
+    'under the entry: each invoice, the party and the amount (server summary)'
+  );
+  t.deepEqual(
+    settlesOf(real, { schemaName: 'JournalEntry', name: 'JV-FEE' }),
+    [],
+    'nothing under an entry that settles nothing'
+  );
+  t.deepEqual(
+    settlesOf(summary({}), { schemaName: 'JournalEntry', name: 'JV-SET' }),
+    [],
+    'a summary stored before settles existed: nothing'
+  );
+  t.deepEqual(
+    journalSettles(snapshot),
+    mine,
+    'the document page reads the entry’s own lines the same way the server sums them'
+  );
+  // The document view serialises the same line as `against` (agent tools).
+  const viewed = {
+    ...snapshot,
+    accounts: snapshot.accounts.map((l) => {
+      const { referenceType, referenceName, ...rest } = l as Record<
+        string,
+        string
+      >;
+      return referenceName
+        ? {
+            ...rest,
+            against: { schemaName: referenceType, name: referenceName },
+          }
+        : rest;
+    }),
+  };
+  t.deepEqual(
+    journalSettles(viewed),
+    mine,
+    'the same from the document view’s `against` lines'
+  );
+  t.deepEqual(journalSettles(other), [], 'no against lines: none');
+  t.deepEqual(
+    journalSettles({ schemaName: 'SalesInvoice', name: 'SINV-1' }),
+    [],
+    'an invoice: none (it shows settledBy instead)'
+  );
+  t.end();
+});
+
+test('ui r4: a new UI build on the server is noticed', async (t) => {
+  const built = fs.readFileSync(path.join(uiDist, 'index.html'), 'utf8');
+  const assets = buildAssets(built);
+  t.equal(assets.length, 2, `the build names its assets: ${assets.join(', ')}`);
+  t.ok(
+    assets.some((a) => /^\.\/assets\/index-[\w-]+\.js$/.test(a)) &&
+      assets.some((a) => /^\.\/assets\/index-[\w-]+\.css$/.test(a)),
+    'a hashed entry script and stylesheet'
+  );
+  const served = await get('/');
+  t.equal(served.headers.get('cache-control'), 'no-store', '/ is never cached');
+  t.deepEqual(
+    buildAssets(await served.text()),
+    assets,
+    'what / serves is what the tab compares'
+  );
+  t.deepEqual(
+    buildAssets(fs.readFileSync(path.join(root, 'ui', 'index.html'), 'utf8')),
+    ['./src/main.ts'],
+    'the dev page names its entry the same way'
+  );
+  t.deepEqual(
+    buildAssets(
+      `<script src="./a.js"></script><link rel=stylesheet href='./b.css'><script data-type="module" src="x.js"></script><link rel="icon" href="i.svg">`
+    ),
+    ['./b.css'],
+    'only module scripts and stylesheets, any quoting'
+  );
+  t.equal(isNewerBuild(assets, assets), false, 'same build: nothing to say');
+  t.equal(
+    isNewerBuild(assets, [assets[0], './assets/index-NEW.js']),
+    true,
+    'a new hash: newer'
+  );
+  t.equal(isNewerBuild(assets, []), false, 'the "not built" page: not newer');
+  t.equal(
+    isNewerBuild([], assets),
+    false,
+    'nothing loaded to compare: not newer'
+  );
+  t.end();
+});
+
 test('ui money: exact, grouped, in the currency decimals', (t) => {
   t.equal(currencyDecimals('VND'), 0, 'VND: 0 decimals');
   t.equal(currencyDecimals('USD'), 2);
@@ -1322,7 +1624,7 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
     for (const m of text.matchAll(/\btn\('([a-zA-Z0-9.-]+)'/g))
       used.add(`${m[1]}.other`);
     for (const m of text.matchAll(
-      /'((?:block|flag|line|partial|approverKind|ledger)\.[a-zA-Z]+)'/g
+      /'((?:block|flag|line|partial|approverKind|ledger|decide)\.[a-zA-Z]+)'/g
     ))
       used.add(m[1]);
   }
@@ -1368,6 +1670,11 @@ test('ui i18n: one table, every key used exists, Vietnamese complete', (t) => {
   t.ok(
     /sessionStorage\.setItem\(SESSION_KEY/.test(all),
     'the token goes to sessionStorage'
+  );
+  t.ok(
+    /sessionStorage\.setItem\(DECIDER_KEY/.test(all) &&
+      /sessionStorage\.removeItem\(DECIDER_KEY\)/.test(all),
+    '"Deciding as" goes to sessionStorage too, and sign-out removes it'
   );
   t.notOk(
     /agent-tools/.test(

@@ -11,6 +11,9 @@ const en: Table = {
   'app.title': 'Pacioli',
   'app.subtitle': 'Approvals',
   'app.signOut': 'Sign out',
+  'app.newBuild':
+    'A new version of Pacioli is available. Reload to use it (anything typed but not sent on this page is lost).',
+  'app.reload': 'Reload',
   'app.language': 'Language',
   'app.loading': 'Loading…',
   'app.retry': 'Retry',
@@ -209,6 +212,10 @@ const en: Table = {
   'approverKind.delegate': 'Delegate',
   'decision.label': '{kind}: {id}',
   'decide.needReason': 'Give a reason.',
+  'decide.needName':
+    'Your sign-in has no name to record. Sign out and sign in again with your name, or choose Delegate.',
+  'decide.incomplete':
+    'This decision is missing something it needs. Check the fields above.',
   'decide.blocked': 'Approve is not offered:',
   'decide.confirmTitle': 'Confirm: {decision} {id}?',
   'decide.confirmBatch':
@@ -339,6 +346,10 @@ const en: Table = {
   'docPage.approvals': 'Approvals',
   'docPage.noApprovals': 'No approval names this document.',
   'docPage.inBatch': 'document {position} of {count} in the batch',
+  'docPage.settlements': 'Settlements',
+  'docPage.settledBy': 'Settled by journal entries:',
+  'docPage.notSettledByJe': 'No posted journal entry settles this invoice.',
+  'settles.label': 'Settles',
   'bank.title': 'Bank',
   'bank.col.account': 'Account',
   'bank.col.ledger': 'Ledger balance',
@@ -391,6 +402,9 @@ const vi: Table = {
   'app.title': 'Pacioli',
   'app.subtitle': 'Phê duyệt',
   'app.signOut': 'Đăng xuất',
+  'app.newBuild':
+    'Đã có phiên bản Pacioli mới. Hãy tải lại trang để dùng (nội dung đã nhập nhưng chưa gửi trên trang này sẽ mất).',
+  'app.reload': 'Tải lại',
   'app.language': 'Ngôn ngữ',
   'app.loading': 'Đang tải…',
   'app.retry': 'Thử lại',
@@ -587,6 +601,10 @@ const vi: Table = {
   'approverKind.delegate': 'Delegate',
   'decision.label': '{kind}: {id}',
   'decide.needReason': 'Hãy nêu lý do.',
+  'decide.needName':
+    'Phiên đăng nhập không có tên để ghi nhận. Hãy đăng xuất và đăng nhập lại với tên của bạn, hoặc chọn Người được ủy quyền (Delegate).',
+  'decide.incomplete':
+    'Quyết định này còn thiếu thông tin bắt buộc. Hãy kiểm tra các ô ở trên.',
   'decide.blocked': 'Không thể phê duyệt vì:',
   'decide.confirmTitle': 'Xác nhận: {decision} {id}?',
   'decide.confirmBatch': '{documents}. Tổng Nợ {debit}, tổng Có {credit}.',
@@ -711,6 +729,11 @@ const vi: Table = {
   'docPage.approvals': 'Phê duyệt',
   'docPage.noApprovals': 'Không có yêu cầu phê duyệt nào cho chứng từ này.',
   'docPage.inBatch': 'chứng từ thứ {position}/{count} trong lô',
+  'docPage.settlements': 'Cấn trừ công nợ',
+  'docPage.settledBy': 'Được cấn trừ bởi bút toán:',
+  'docPage.notSettledByJe':
+    'Chưa có bút toán đã ghi sổ nào cấn trừ hóa đơn này.',
+  'settles.label': 'Cấn trừ',
   'bank.title': 'Ngân hàng',
   'bank.col.account': 'Tài khoản',
   'bank.col.ledger': 'Số dư sổ',

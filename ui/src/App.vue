@@ -5,6 +5,7 @@ import { LANGS } from './lib/i18n';
 import type { Lang } from './lib/money';
 import { session, setLang, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
+import { build } from './lib/build';
 import type { CompanyView } from './lib/views';
 import NavBar from './components/NavBar.vue';
 
@@ -45,6 +46,10 @@ watch(
   },
   { immediate: true }
 );
+
+function reload() {
+  window.location.reload();
+}
 
 function out() {
   signOut();
@@ -112,6 +117,34 @@ function out() {
         </span>
       </div>
     </header>
+    <div
+      v-if="build.newer"
+      class="bg-blue-50 border-b border-blue-300 text-blue-900"
+      role="status"
+      data-test="new-build"
+    >
+      <div
+        class="
+          mx-auto
+          max-w-6xl
+          px-3
+          sm:px-6
+          py-2
+          flex flex-wrap
+          items-center
+          gap-x-3 gap-y-1
+        "
+      >
+        <span class="font-semibold">{{ t('app.newBuild') }}</span>
+        <button
+          class="btn btn-primary py-1"
+          data-test="new-build-reload"
+          @click="reload"
+        >
+          {{ t('app.reload') }}
+        </button>
+      </div>
+    </div>
     <NavBar v-if="session.token" />
     <router-view />
   </div>

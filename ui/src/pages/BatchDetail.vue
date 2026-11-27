@@ -11,6 +11,7 @@ import {
   documentSummary,
   postingNotice,
   itemWarning,
+  settlesOf,
   summaryBalanceIssue,
   unbalancedDocuments,
   type Batch,
@@ -18,11 +19,13 @@ import {
 import { session, t, tn } from '../lib/session';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { checkBuild } from '../lib/build';
 import Alert from '../components/Alert.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import DocumentLine from '../components/DocumentLine.vue';
+import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
 const props = defineProps<{ id: string }>();
@@ -138,7 +141,11 @@ function watchPosting() {
   pollUntil = Date.now() + POLL_FOR_MS;
   timer = setInterval(() => {
     if (Date.now() > pollUntil) return stopPolling();
-    if (!document.hidden) void checkPosting();
+    if (!document.hidden) {
+      void checkPosting();
+      // Posting can follow a rebuild: an old bundle must not go on reporting.
+      void checkBuild();
+    }
   }, POLL_MS);
 }
 
@@ -456,6 +463,12 @@ onUnmounted(stopPolling);
                 >
               </span>
             </button>
+            <!-- Outside the toggle: each invoice is a link of its own. -->
+            <SettlesList
+              v-if="settlesOf(batch.summary, item).length"
+              :settles="settlesOf(batch.summary, item)"
+              class="mt-1 pl-11"
+            />
             <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">
               <DocumentContent
                 v-if="item.snapshot"

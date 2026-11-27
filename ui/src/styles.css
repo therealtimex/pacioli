@@ -68,3 +68,16 @@ body {
   overflow-wrap: anywhere;
   min-width: 14rem;
 }
+/* Panel and phone widths: a narrower floor, so the table fits the panel. */
+@media (max-width: 639px) {
+  .cell-text {
+    min-width: 10rem;
+  }
+}
+/* A short cell that wraps between its words (a bank line's match:
+   "✓ JournalEntry" over "JV-1002"), so it does not force the table wider
+   than the panel; a word longer than the cell still breaks. */
+.cell-wrap {
+  overflow-wrap: break-word;
+  min-width: 5rem;
+}

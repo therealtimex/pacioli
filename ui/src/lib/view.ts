@@ -40,6 +40,30 @@ export interface BatchSummary {
   /** Journal entries whose content, as it would post, does not balance. */
   unbalanced: ({ schemaName: string; name: string } & Imbalance)[];
   partial: { schemaName: string; name: string; note: string }[];
+  /**
+   * Journal lines that settle an invoice (agent WP8.3), only when there are
+   * any: the entry, the invoice, the party and the amount settled.
+   */
+  settles?: Settlement[];
+}
+
+/** One journal line settling an invoice from an amount on account. */
+export interface Settlement {
+  schemaName: string;
+  name: string;
+  invoice: { schemaName: string; name: string };
+  party: string | null;
+  amount: string;
+}
+
+/** What one document of a batch settles, from the stored summary. */
+export function settlesOf(
+  summary: { settles?: Settlement[] } | null | undefined,
+  item: { schemaName: string; name: string }
+): Settlement[] {
+  return (summary?.settles ?? []).filter(
+    (s) => s.schemaName === item.schemaName && s.name === item.name
+  );
 }
 
 export interface BatchItem {
@@ -284,6 +308,30 @@ export function decisionInput(f: {
   };
 }
 
+export type DecideField = 'delegateId' | 'authority' | 'reason' | 'name';
+
+/**
+ * The required fields a decision is missing, in the order they appear:
+ * a Delegate's id and authority, the reason, and (deciding as the Human) a
+ * sign-in name. Empty means decisionInput() gives a decision.
+ */
+export function missingFields(f: {
+  kind: ApproverKind;
+  humanName: string;
+  delegateId: string;
+  authority: string;
+  reason: string;
+}): DecideField[] {
+  const out: DecideField[] = [];
+  if (f.kind === 'delegate') {
+    if (!f.delegateId.trim()) out.push('delegateId');
+    if (!f.authority.trim()) out.push('authority');
+  }
+  if (!f.reason.trim()) out.push('reason');
+  if (f.kind === 'human' && !f.humanName.trim()) out.push('name');
+  return out;
+}
+
 /** Only a pending request can be decided; anything else shows why not. */
 export function isDecidable(x: { status: string }) {
   return x.status === 'pending';
@@ -310,6 +358,11 @@ export interface ListRow {
   decision: Decision | null;
   /** Warnings worth seeing in the list already. */
   flags: string[];
+  /**
+   * A pending batch: how many of its drafts changed since the request (the
+   * list's cheap check, the same as the detail's), so approving would be refused.
+   */
+  notCurrent: number;
 }
 
 export function batchRow(b: Batch): ListRow {
@@ -334,6 +387,7 @@ export function batchRow(b: Batch): ListRow {
     effectiveStatus: b.effectiveStatus,
     decision: b.decision,
     flags,
+    notCurrent: b.status === 'pending' ? b.notCurrent?.length ?? 0 : 0,
   };
 }
 
@@ -357,6 +411,7 @@ export function approvalRow(a: Approval): ListRow {
     effectiveStatus: a.effectiveStatus,
     decision: a.decision,
     flags,
+    notCurrent: 0,
   };
 }
 
@@ -666,6 +721,41 @@ export function documentSummary(
       out.total = str(c.grandTotal);
   }
   if (out.cancel) out.tag = 'summary.cancel';
+  return out;
+}
+
+/**
+ * What a journal entry's own lines settle (lines `against` an invoice), from
+ * a stored snapshot or the document view: the same shape as the batch
+ * summary's `settles`, the amount being a sales
+ * invoice's credit or a purchase invoice's debit, as the server sums it.
+ */
+export function journalSettles(
+  content: Snapshot | null | undefined
+): Settlement[] {
+  const c = contentOf(content);
+  if (c.schemaName !== 'JournalEntry') return [];
+  const out: Settlement[] = [];
+  for (const r of rowsOf(c.accounts)) {
+    // The stored snapshot names it referenceType / referenceName; the
+    // document view (agent tools' serialiser) as against: { schemaName, name }.
+    const against =
+      r.against && typeof r.against === 'object'
+        ? (r.against as Record<string, unknown>)
+        : {};
+    const invoice = str(r.referenceName) ?? str(against.name);
+    const type = str(r.referenceType) ?? str(against.schemaName);
+    if (!invoice || !type) continue;
+    const side = type === 'SalesInvoice' ? r.credit : r.debit;
+    const units = toUnits(side ?? '0');
+    out.push({
+      schemaName: 'JournalEntry',
+      name: String(c.name ?? ''),
+      invoice: { schemaName: type, name: invoice },
+      party: str(r.party),
+      amount: units === null ? String(side) : unitsToString(units),
+    });
+  }
   return out;
 }
 
