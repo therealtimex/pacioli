@@ -25,7 +25,6 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { isPesa } from 'fyo/utils';
-import { Money } from 'pesa';
 import {
   ApproverKind,
   Decision,
@@ -620,7 +619,7 @@ type PlannedItem = {
 
 /** A stored value as plain JSON: money exactly, dates as ISO strings. */
 function plainValue(value: unknown): unknown {
-  if (isPesa(value)) return (value as Money).store;
+  if (isPesa(value)) return value.store;
   if (value instanceof Date) return value.toISOString();
   if (Array.isArray(value)) return value.map(plainValue);
   if (value && typeof value === 'object') {

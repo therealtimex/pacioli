@@ -91,6 +91,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
     - **The list** (`GET /api/approvals?kind=batch`) gives each pending batch the same `notCurrent` and `effectiveStatus: "stale"`, more cheaply. Each item stores a hash of its draft's saved rows at request (`sourceHash`). A draft whose rows still hash the same is taken as current; only the others are re-applied, as in the detail. So a flag in the list is the detail's flag.
     - The list can miss one case: a draft left untouched while master data it uses changed (a Tax template edited). The detail, the decision and posting still refuse it.
     - Batches requested before `sourceHash` existed are checked in full.
+    - An edit to an invoice draft writes new child rows, so once it is edited its rows never hash as at the request again, even after the edit is undone. The list then re-checks that draft in full each time: still correct, just not cheap.
   - `--items` lists every document and its hash, so the approver can open any one of them.
 - **The batch hash** is sha256 over the ordered list of `{ schemaName, name, contentHash }`. Each item's snapshot must hash to its `contentHash`.
 - **Deciding.**

@@ -7,6 +7,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { PostingRequest } from 'models/posting/gate';
 import { postingContent, contentHashOf } from '../approvals';
+import * as approvalsModule from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import {
   batchHashOf,
@@ -411,7 +412,38 @@ test('batch list: a pending batch says whether its drafts are current, as the de
     'just requested: current'
   );
 
+  // The list re-projects only a draft whose saved rows changed (verifier
+  // r10 note 2): count re-projections of this batch's drafts during a list.
+  const projected = async () => {
+    const original = approvalsModule.loadProjected;
+    let n = 0;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (approvalsModule as any).loadProjected = (
+      ...args: Parameters<typeof original>
+    ) => {
+      if (args[2] === a || args[2] === b) n++;
+      return original(...args);
+    };
+    try {
+      await listed(id);
+    } finally {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (approvalsModule as any).loadProjected = original;
+    }
+    return n;
+  };
+  t.equal(
+    await projected(),
+    0,
+    'unchanged: the list re-projects neither draft'
+  );
+
   await edit(b, 'list b edited');
+  t.equal(
+    await projected(),
+    1,
+    'one draft edited: the list re-projects it only'
+  );
   const changed = [
     'stale',
     [{ schemaName: 'JournalEntry', name: b, status: 'changed' }],
