@@ -1,6 +1,6 @@
 # Pacioli as a RealTimeX Local App
 
-Pacioli runs as a RealTimeX Local App with the same startup contract as Signals (`/Users/realtimex/github/signals/docs/local-app.md`). It runs **on this machine only**: nothing is published or submitted anywhere.
+Pacioli runs as a RealTimeX Local App, using its startup contract: a health endpoint, an `/api` index and a launcher on the port the host gives. It runs **on this machine only**: nothing is published or submitted anywhere.
 
 | Item | Value |
 |---|---|
