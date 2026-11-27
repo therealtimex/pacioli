@@ -11,8 +11,42 @@ import { BespokeFunction } from './types';
 import { DocItem, ReturnDocItem } from 'models/inventory/types';
 import { safeParseFloat } from 'utils/index';
 
+/** SQLite savepoint names: a plain identifier, never user input. */
+const SAVEPOINT = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+function savepointName(name: string): string {
+  if (!SAVEPOINT.test(name)) {
+    throw new Error(`invalid savepoint name ${JSON.stringify(name)}`);
+  }
+  return name;
+}
+
 export class BespokeQueries {
   [key: string]: BespokeFunction;
+
+  /**
+   * Pacioli (Spike 06 core-task r3): savepoints for models/dbTransaction.ts.
+   * knex's SQLite pool holds one connection, so every query fyo makes between
+   * `savepoint` and `releaseSavepoint` / `rollbackToSavepoint` runs inside
+   * it. Outside a transaction, SQLite's SAVEPOINT opens one; releasing the
+   * outermost savepoint commits it.
+   */
+  static async savepoint(db: DatabaseCore, name: string): Promise<void> {
+    await db.knex!.raw(`SAVEPOINT ${savepointName(name)}`);
+  }
+
+  static async releaseSavepoint(db: DatabaseCore, name: string): Promise<void> {
+    await db.knex!.raw(`RELEASE SAVEPOINT ${savepointName(name)}`);
+  }
+
+  /** Undoes everything since the savepoint, then ends it. */
+  static async rollbackToSavepoint(
+    db: DatabaseCore,
+    name: string
+  ): Promise<void> {
+    const n = savepointName(name);
+    await db.knex!.raw(`ROLLBACK TO SAVEPOINT ${n}`);
+    await db.knex!.raw(`RELEASE SAVEPOINT ${n}`);
+  }
 
   static async getLastInserted(
     db: DatabaseCore,
