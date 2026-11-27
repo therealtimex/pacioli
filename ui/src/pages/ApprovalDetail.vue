@@ -1,7 +1,13 @@
 <script setup lang="ts">
 /** One single-document approval: the stored snapshot, hash, state and decision. */
 import { computed, onMounted, ref } from 'vue';
-import { approvalApproveBlockers, approvalImbalance, type Approval } from '../lib/view';
+import {
+  approvalApproveBlockers,
+  approvalImbalance,
+  decisionLabel,
+  postingNotice,
+  type Approval,
+} from '../lib/view';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -39,9 +45,23 @@ async function decided(replayed: boolean) {
   notice.value = replayed
     ? t('decide.replayed')
     : d
-    ? t('decide.recorded', { decision: t(`decision.${d.decision}`), who: d.approverId })
+    ? t('decide.recorded', {
+        decision: t(`decision.${d.decision}`),
+        who: d.approverId,
+        kind: t(decisionLabel(d).key),
+      })
     : '';
 }
+
+/** Approved, not done yet: the agent's step (submit_document or cancel_document). */
+const posting = computed(() => {
+  const a = approval.value;
+  const n = a && postingNotice({ decision: a.decision, posted: a.posted ? 1 : 0, documents: 1 });
+  if (!a || !n) return null;
+  return a.action === 'cancel'
+    ? { key: 'posting.nextCancel', tool: 'cancel_document' }
+    : { key: 'posting.next', tool: 'submit_document' };
+});
 
 onMounted(load);
 </script>
@@ -94,6 +114,19 @@ onMounted(load);
       </header>
 
       <Alert v-if="notice" tone="ok" data-test="notice">{{ notice }}</Alert>
+      <Alert v-if="posting" tone="info" data-test="posting">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t(posting.key, { tool: posting.tool }) }}</span>
+          <button
+            class="btn btn-plain py-1"
+            :disabled="loading"
+            data-test="posting-check"
+            @click="load"
+          >
+            {{ t('posting.check') }}
+          </button>
+        </div>
+      </Alert>
       <Alert
         v-if="approval.snapshotValid === false"
         tone="error"

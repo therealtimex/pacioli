@@ -141,6 +141,14 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         `api/approvals/${encodeURIComponent(id)}?snapshots=1`
       ),
 
+    /** A batch's state and its items' posted marks, without the snapshots. */
+    getBatchItems: (token: string, id: string) =>
+      call<{ batch: Batch }>(
+        token,
+        'GET',
+        `api/approvals/${encodeURIComponent(id)}?items=1`
+      ),
+
     getApproval: (token: string, id: string) =>
       call<{ approval: Approval }>(
         token,

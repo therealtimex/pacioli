@@ -6,9 +6,9 @@
  * whose authority. Same token either way; the server checks everything again.
  */
 import { computed, nextTick, ref } from 'vue';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
 import { amt } from '../lib/format';
-import { decisionInput } from '../lib/view';
+import { decisionInput, looksLikeAgentId } from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError } from '../lib/api';
 import Alert from './Alert.vue';
@@ -35,6 +35,10 @@ const reasonError = ref(false);
 const confirmBox = ref<HTMLElement | null>(null);
 
 const canApprove = computed(() => props.blockers.length === 0);
+/** The sign-in name reads like an agent's id: say what a Human decision records. */
+const nameWarning = computed(
+  () => decider.kind === 'human' && looksLikeAgentId(session.name)
+);
 
 const input = computed(() =>
   decisionInput({
@@ -107,7 +111,10 @@ async function send() {
               value="human"
               data-test="as-human"
             />
-            {{ t('decide.asHuman', { name: session.name }) }}
+            {{ t('decide.asHuman') }}
+            <span class="text-sm text-gray-600" data-test="signed-in-name">{{
+              t('decide.signedInName', { name: session.name })
+            }}</span>
           </label>
           <label class="flex items-center gap-2">
             <input
@@ -119,6 +126,13 @@ async function send() {
             {{ t('decide.asDelegate') }}
           </label>
         </div>
+        <p
+          v-if="nameWarning"
+          class="text-sm font-semibold text-yellow-800 break-words"
+          data-test="name-looks-like-id"
+        >
+          ⚠ {{ t('decide.nameLooksLikeId', { name: session.name }) }}
+        </p>
         <div
           v-if="decider.kind === 'delegate'"
           class="grid gap-2 sm:grid-cols-2"
@@ -222,7 +236,7 @@ async function send() {
         <p v-if="confirm.kind === 'batch'" class="tnum">
           {{
             t('decide.confirmBatch', {
-              documents: confirm.documents,
+              documents: tn('count.document', confirm.documents),
               debit: amt(confirm.debit),
               credit: amt(confirm.credit),
             })

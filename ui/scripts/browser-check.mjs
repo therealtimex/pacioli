@@ -10,6 +10,10 @@
  *        [--delegate pacioli-lead --authority "<on whose authority>"]
  *                              (decide as a Delegate instead of the Human)
  *        [--views]            (also the read-only views, /api/view/…)
+ *        [--submit-with <agent token file> | open]
+ *                              (after approving, call submit_batch as the
+ *                               agent while the batch page stays open, and
+ *                               record whether "Posted" advances by itself)
  *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
  *                               browser build is not installed)
  *
@@ -39,6 +43,7 @@ const name = arg('name', 'Demo Approver');
 const toApprove = arg('approve');
 const toReject = arg('reject');
 const delegate = arg('delegate');
+const submitWith = arg('submit-with');
 const authority = arg(
   'authority',
   "the Human's standing delegation (browser check)"
@@ -152,6 +157,24 @@ for (const [label, w, h] of widths) {
           ))
       );
     }
+    if (id.startsWith('APB-') && label === 'desktop') {
+      // WP7.1: one summary line per document; the hash is secondary.
+      report.checks[`itemLines-${id}`] = await page
+        .locator('[data-test=items] > li')
+        .evaluateAll((lis) =>
+          lis.map((li) => {
+            const text = (sel) =>
+              (li.querySelector(sel)?.textContent ?? '').trim();
+            return {
+              name: li.getAttribute('data-name'),
+              date: text('[data-test=item-date]'),
+              what: text('[data-test=item-what]'),
+              total: text('[data-test=item-total]'),
+              hash: text('[data-test=item-hash]'),
+            };
+          })
+        );
+    }
     await shot(page, `20-${id}-${label}.png`);
   }
   await page.context().close();
@@ -162,6 +185,15 @@ async function decide(id, decision) {
   const page = await signedInPage(1280, 900);
   await page.goto(`${base}/#/a/${id}`);
   await page.waitForSelector('[data-test=decide]');
+  // WP7.7: "Human", the signed-in name apart, a warning for an id-like name.
+  report.checks[`humanLabel-${id}`] = {
+    label: (await page.locator('label:has([data-test=as-human])').textContent())
+      .replace(/\s+/g, ' ')
+      .trim(),
+    nameWarning: (await page.locator('[data-test=name-looks-like-id]').count())
+      ? (await page.textContent('[data-test=name-looks-like-id]')).trim()
+      : null,
+  };
   if (delegate) {
     await page.check('[data-test=as-delegate]');
     await page.fill('[data-test=delegate-id]', delegate);
@@ -188,7 +220,63 @@ async function decide(id, decision) {
   );
   report.checks[`already-${id}`] =
     (await page.locator('[data-test=already]').count()) === 1;
+  // WP7.2: the banner names the kind; WP7.5: what happens next.
+  report.checks[`notice-${id}`] = (
+    await page.textContent('[data-test=notice]')
+  ).trim();
+  report.checks[`posting-${id}`] = (await page
+    .locator('[data-test=posting]')
+    .count())
+    ? (await page.textContent('[data-test=posting]'))
+        .replace(/\s+/g, ' ')
+        .trim()
+    : null;
   await shot(page, `31-${id}-decided.png`);
+  if (decision === 'approve' && submitWith) {
+    // The agent posts while the page stays open: no reload, no click.
+    // "open": a server run without an agent token (local development).
+    const agentToken =
+      submitWith === 'open' ? '' : fs.readFileSync(submitWith, 'utf8').trim();
+    const res = await fetch(`${base}/api/agent-tools/submit_batch`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(agentToken ? { authorization: `Bearer ${agentToken}` } : {}),
+      },
+      body: JSON.stringify({
+        agentId: 'browser-check-agent',
+        reason: 'post the approved batch (browser check)',
+        idempotencyKey: `browser-check-submit-${id}-${Date.now()}`,
+        batchId: id,
+      }),
+    });
+    const json = await res.json();
+    const started = Date.now();
+    await page
+      .waitForSelector('[data-test=posting]', {
+        state: 'detached',
+        timeout: 20000,
+      })
+      .catch(() => null);
+    report.checks[`postingAdvanced-${id}`] = {
+      submitBatch: json.success ? 'ok' : `${json.code} ${json.error}`,
+      noticeGone: (await page.locator('[data-test=posting]').count()) === 0,
+      afterMs: Date.now() - started,
+      status: await page
+        .getAttribute('[data-status]', 'data-status')
+        .catch(() => null),
+      postedLine: (
+        await page.locator('text=/Posted \\d+ of \\d+/').first().textContent()
+      ).trim(),
+      itemsPosted: await page
+        .locator('[data-test=items] > li')
+        .evaluateAll(
+          (lis) =>
+            lis.filter((li) => /Posted/.test(li.textContent ?? '')).length
+        ),
+    };
+    await shot(page, `33-${id}-posted-by-agent.png`);
+  }
   await page.goto(`${base}/#/approvals`);
   await page.waitForSelector(`[data-id="${id}"]`);
   report.checks[`list-status-${id}`] = await page.getAttribute(
@@ -388,6 +476,19 @@ if (process.argv.includes('--views')) {
       // A bank difference, if the company has one, is on the home page.
       await page.goto(`${base}/#/`);
       await page.waitForSelector('[data-test=bank-accounts]');
+      await page.waitForLoadState('networkidle');
+      // WP7.3 and WP7.4: the waiting line, pluralised; the accounts listed.
+      report.checks.home = {
+        waiting: (await page.textContent('[data-test=home-waiting]'))
+          .replace(/\s+/g, ' ')
+          .trim(),
+        bankAccounts: await page
+          .locator('[data-test=bank-accounts] [data-account]')
+          .evaluateAll((els) => els.map((e) => e.getAttribute('data-account'))),
+        bankHidden: (await page.locator('[data-test=bank-hidden]').count())
+          ? (await page.textContent('[data-test=bank-hidden]')).trim()
+          : null,
+      };
       const differs = page.locator('[data-test=bank-differs]');
       report.checks.homeBankDiffers = (await differs.count())
         ? await differs.first().textContent()
@@ -415,14 +516,57 @@ if (process.argv.includes('--views')) {
                 drafted: r.querySelectorAll('[data-test=line-drafted]').length,
                 unmatched: r.querySelectorAll('[data-test=line-unmatched]')
                   .length,
+                reconciled: r.querySelectorAll('[data-test=line-reconciled]')
+                  .length,
+                // WP7.6: the description whole, wrapped, never cut off.
+                description: (
+                  r.querySelector('[data-test=line-description]')
+                    ?.textContent ?? ''
+                ).trim(),
+                descriptionOverflows: (() => {
+                  const d = r.querySelector('[data-test=line-description]');
+                  return d ? d.scrollWidth > d.clientWidth + 1 : null;
+                })(),
+                descriptionLines: (() => {
+                  const d = r.querySelector('[data-test=line-description]');
+                  if (!d) return null;
+                  const lh = parseFloat(getComputedStyle(d).lineHeight) || 20;
+                  return Math.round(
+                    (d.getBoundingClientRect().height -
+                      parseFloat(getComputedStyle(d).paddingTop) -
+                      parseFloat(getComputedStyle(d).paddingBottom)) /
+                      lh
+                  );
+                })(),
               }))
           );
       }
       report.checks.bankLineCellsConsistent = Object.values(
         report.checks.bankLineCells
       ).every((cells) =>
-        cells.every((c) => !(c.link && c.unmatched) && (c.link || c.unmatched))
+        cells.every(
+          (c) =>
+            !(c.link && c.unmatched) &&
+            !(c.reconciled && (c.link || c.unmatched)) &&
+            (c.link || c.unmatched || c.reconciled) &&
+            c.descriptionOverflows === false
+        )
       );
+      // WP7.6 at the Local App panel's width: the bank page with long
+      // descriptions, wrapped.
+      {
+        const narrow = await signedInPage(560, 900);
+        const first = Object.keys(report.checks.bankLineCells)[0];
+        if (first) {
+          await narrow.goto(
+            `${base}/#/bank?account=${encodeURIComponent(first)}&status=all`
+          );
+          await narrow.waitForSelector('[data-test=bank-lines] table');
+          await narrow.waitForLoadState('networkidle');
+          await shot(narrow, '57b-bank-panel.png');
+        }
+        await narrow.context().close();
+      }
     }
     await page.context().close();
   }

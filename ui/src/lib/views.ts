@@ -415,6 +415,36 @@ export function lineState(l: BankLine): 'reconciled' | 'drafted' | 'unmatched' {
   return 'unmatched';
 }
 
+/**
+ * The match cell, link and labels from one place: the link only for a line
+ * that is Reconciled or Drafted (an Unreconciled line never links, whatever
+ * else it carries), so the link and the label can never disagree.
+ */
+export function lineCell(l: BankLine): {
+  state: 'reconciled' | 'drafted' | 'unmatched';
+  match: { schemaName: string; name: string } | null;
+} {
+  const state = lineState(l);
+  return { state, match: state === 'unmatched' ? null : lineMatch(l) };
+}
+
+/**
+ * Whether Home lists a bank account: one with a statement, unmatched lines
+ * or a balance. The view API lists every leaf account of type Bank, which in
+ * some charts includes cash equivalents (e.g. monetary gold) that are never
+ * used; those are left to the Bank page.
+ */
+export function bankAccountInUse(a: BankAccountView): boolean {
+  return (
+    a.latestStatement !== null ||
+    a.unreconciledLines > 0 ||
+    nonZero(a.ledgerBalance) ||
+    nonZero(a.baseLedgerBalance)
+  );
+}
+/** Not zero, or not a number (shown rather than hidden). */
+const nonZero = (v: unknown) => toUnits(v) !== 0n;
+
 export interface VatListView {
   kind: 'sales' | 'purchase';
   fromDate: string;

@@ -8,7 +8,7 @@
  */
 import { reactive } from 'vue';
 import type { Lang } from './money';
-import { translate } from './i18n';
+import { translate, translateCount } from './i18n';
 
 const SESSION_KEY = 'pacioli.approver.session';
 const LANG_KEY = 'pacioli.ui.lang';
@@ -103,4 +103,13 @@ export function setLang(lang: Lang) {
 
 export function t(key: string, params: Record<string, string | number> = {}) {
   return translate(session.lang, key, params);
+}
+
+/** A count with its noun, pluralised for the language: tn('count.batch', 2). */
+export function tn(
+  key: string,
+  count: number,
+  params: Record<string, string | number> = {}
+) {
+  return translateCount(session.lang, key, count, params);
 }

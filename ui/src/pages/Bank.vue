@@ -1,8 +1,12 @@
 <script setup lang="ts">
-/** Bank accounts, and for one account its statement lines (matched / unmatched), each match linking to its document (a draft says so). */
+/**
+ * Bank accounts, and for one account its statement lines (matched / unmatched),
+ * each match linking to its document (a draft says so). The description is
+ * shown in full and wraps: it is often all that tells two equal lines apart.
+ */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { lineMatch, lineState, type BankLinesView, type BankView } from '../lib/views';
+import { lineCell, type BankLinesView, type BankView } from '../lib/views';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -95,20 +99,20 @@ watch([account, status], () => account.value && void lines.load());
               :data-line="l.name"
             >
               <td class="whitespace-nowrap">{{ l.date }}</td>
-              <td class="break-words">
+              <td class="cell-text" data-test="line-description">
                 {{ l.description ?? '' }}
                 <span v-if="l.reference" class="block text-xs text-gray-600">{{
                   l.reference
                 }}</span>
               </td>
-              <td class="num">
+              <td class="num whitespace-nowrap">
                 {{
                   l.direction === 'in'
                     ? amt(l.foreignAmount ?? l.amount, lineCurrency)
                     : ''
                 }}
               </td>
-              <td class="num">
+              <td class="num whitespace-nowrap">
                 {{
                   l.direction === 'out'
                     ? amt(
@@ -119,22 +123,29 @@ watch([account, status], () => account.value && void lines.load());
                 }}
               </td>
               <td>
+                <!-- Link and label both from lineCell: they cannot disagree. -->
                 <router-link
-                  v-if="lineMatch(l)"
-                  :to="{ name: 'document', params: lineMatch(l)! }"
+                  v-if="lineCell(l).match"
+                  :to="{ name: 'document', params: lineCell(l).match! }"
                   class="underline"
                   data-test="line-match"
-                  >✓ {{ lineMatch(l)!.schemaName }}
-                  {{ lineMatch(l)!.name }}</router-link
+                  >✓ {{ lineCell(l).match!.schemaName }}
+                  {{ lineCell(l).match!.name }}</router-link
                 >
                 <span
-                  v-if="lineState(l) === 'drafted'"
+                  v-else-if="lineCell(l).state === 'reconciled'"
+                  class="text-green-800"
+                  data-test="line-reconciled"
+                  >✓ {{ t('bank.reconciled') }}</span
+                >
+                <span
+                  v-if="lineCell(l).state === 'drafted'"
                   class="block text-xs font-semibold text-yellow-800"
                   data-test="line-drafted"
                   >{{ t('bank.drafted') }}</span
                 >
                 <span
-                  v-else-if="lineState(l) === 'unmatched'"
+                  v-else-if="lineCell(l).state === 'unmatched'"
                   class="font-semibold text-yellow-800"
                   data-test="line-unmatched"
                   >{{ t('bank.unmatched') }}</span

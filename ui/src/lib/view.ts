@@ -601,3 +601,98 @@ function sameNumber(a: unknown, b: unknown) {
   const y = toUnits(b);
   return x !== null && x === y;
 }
+
+/* ------------------------------------------------------------------ */
+/* One line per document in a batch                                    */
+/* ------------------------------------------------------------------ */
+
+export interface DocumentSummaryLine {
+  date: string | null;
+  /** The party, or for a journal entry its remark or first account. */
+  what: string | null;
+  /** Grand total (invoice), amount (payment), total debit (journal entry). */
+  total: string | null;
+  /** Set when the total is in a currency other than the company's. */
+  currency: string | null;
+  /** i18n key of a qualifier: a return, a payment's direction. */
+  tag: string | null;
+  cancel: boolean;
+}
+
+/**
+ * What a document's row in the batch list says, from its stored snapshot
+ * (the content that was hashed), never from the live draft.
+ */
+export function documentSummary(
+  snapshot: Snapshot | undefined,
+  companyCurrency: string | null
+): DocumentSummaryLine {
+  const c = contentOf(snapshot);
+  const out: DocumentSummaryLine = {
+    date: str(c.date),
+    what: str(c.party),
+    total: null,
+    currency: null,
+    tag: null,
+    cancel: isCancelSnapshot(snapshot),
+  };
+  const ownCurrency = (cur: unknown, rate: unknown) => {
+    const s = str(cur);
+    return s && s !== companyCurrency && foreign(rate) ? s : null;
+  };
+  switch (c.schemaName) {
+    case 'SalesInvoice':
+    case 'PurchaseInvoice':
+      out.total = str(c.grandTotal);
+      out.currency = ownCurrency(c.currency, c.exchangeRate);
+      if (c.isReturn) out.tag = 'summary.return';
+      break;
+    case 'Payment':
+      out.total = str(c.amount);
+      out.currency = ownCurrency(c.currency, c.exchangeRate);
+      if (c.paymentType === 'Receive') out.tag = 'summary.receive';
+      else if (c.paymentType === 'Pay') out.tag = 'summary.pay';
+      break;
+    case 'JournalEntry': {
+      const rows = rowsOf(c.accounts);
+      out.what =
+        str(c.userRemark) ??
+        str(rows.find((r) => str(r.party))?.party) ??
+        str(rows[0]?.account);
+      out.total = unitsToString(sumUnits(rows.map((r) => r.debit)));
+      break;
+    }
+    default:
+      out.total = str(c.grandTotal);
+  }
+  if (out.cancel) out.tag = 'summary.cancel';
+  return out;
+}
+
+/**
+ * A sign-in name that looks like an agent's or a Delegate's id (one word with
+ * a hyphen, e.g. "pacioli-lead") rather than a person's name.
+ */
+export function looksLikeAgentId(name: string): boolean {
+  const n = name.trim();
+  return n.length > 0 && !/\s/.test(n) && n.includes('-');
+}
+
+/**
+ * After an approval: what happens next. Posting is the agent's step
+ * (submit_batch for a batch; submit_document or cancel_document for one
+ * document), so the page says so until everything is posted.
+ */
+export function postingNotice(r: {
+  decision: { decision: string } | null;
+  posted: number;
+  documents: number;
+}): { key: string; posted: number; documents: number } | null {
+  if (r.decision?.decision !== 'approve') return null;
+  if (r.posted >= r.documents) return null;
+  return {
+    key: r.posted === 0 ? 'posting.next' : 'posting.advancing',
+    posted: r.posted,
+    documents: r.documents,
+  };
+}
