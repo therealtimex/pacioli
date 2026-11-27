@@ -2,7 +2,7 @@
 
 Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
 
-## v0.1.0 (preview), unreleased
+## v0.1.0 (preview), 2026-11-27
 
 The first public preview. **Not ready for real books**: keep your official books elsewhere and use Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md).
 
