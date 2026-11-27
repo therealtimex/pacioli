@@ -189,6 +189,8 @@ for (const [label, w, h] of widths) {
       );
     }
     if (id.startsWith('APB-') && label === 'desktop') {
+      // r5: the agent's reasons for JEs without a remark load after the page.
+      await page.waitForLoadState('networkidle');
       // WP7.1: one summary line per document; the hash is secondary.
       report.checks[`itemLines-${id}`] = await page
         .locator('[data-test=items] > li')
@@ -200,6 +202,12 @@ for (const [label, w, h] of widths) {
               name: li.getAttribute('data-name'),
               date: text('[data-test=item-date]'),
               what: text('[data-test=item-what]'),
+              // r5: a JE without a remark: the creating call's reason.
+              agentReason: text('[data-test=item-agent-reason]'),
+              agentReasonTitle:
+                li
+                  .querySelector('[data-test=item-agent-reason]')
+                  ?.getAttribute('title') ?? null,
               total: text('[data-test=item-total]'),
               hash: text('[data-test=item-hash]'),
               // r4: what a settlement entry settles, from the stored summary.
@@ -639,6 +647,7 @@ if (process.argv.includes('--views')) {
       // never cut off (the table may still scroll sideways on a phone).
       report.checks.bankFit = {};
       for (const [label, w] of [
+        ['desktop', 1280],
         ['panel', 560],
         ['phone', 390],
       ]) {
@@ -667,6 +676,14 @@ if (process.argv.includes('--views')) {
               matchTexts: [
                 ...document.querySelectorAll('[data-test=line-match]'),
               ].map((x) => x.textContent.replace(/\s+/g, ' ').trim()),
+              // r5: a document name is never split across lines.
+              namesSplit: [
+                ...document.querySelectorAll('[data-test=line-match-name]'),
+              ].filter((x) => x.getClientRects().length !== 1).length,
+              // r5: below 480 px one card per line; the page never scrolls.
+              cards: getComputedStyle(table).display === 'block',
+              pageFits:
+                document.documentElement.scrollWidth <= window.innerWidth,
             };
           });
           if (a === Object.keys(report.checks.bankLineCells)[0])

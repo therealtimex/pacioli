@@ -672,6 +672,12 @@ export interface DocumentSummaryLine {
   /** i18n key of a qualifier: a return, a payment's direction. */
   tag: string | null;
   cancel: boolean;
+  /**
+   * A journal entry with no remark: the page may show the agent's reason
+   * (from the call that created the draft) in place of `what`. It is not
+   * part of the hashed snapshot, so it is marked as the agent's words.
+   */
+  needsReason: boolean;
 }
 
 /**
@@ -690,6 +696,7 @@ export function documentSummary(
     currency: null,
     tag: null,
     cancel: isCancelSnapshot(snapshot),
+    needsReason: false,
   };
   const ownCurrency = (cur: unknown, rate: unknown) => {
     const s = str(cur);
@@ -710,6 +717,7 @@ export function documentSummary(
       break;
     case 'JournalEntry': {
       const rows = rowsOf(c.accounts);
+      out.needsReason = str(c.userRemark) === null;
       out.what =
         str(c.userRemark) ??
         str(rows.find((r) => str(r.party))?.party) ??

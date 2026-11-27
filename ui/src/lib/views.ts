@@ -493,6 +493,57 @@ export interface AgentActionsView {
   nextBefore?: string | null;
 }
 
+/**
+ * The calls that create a draft and name it: create_draft_* (including
+ * create_draft_from_bank_line) and import_*. request_batch_approval is
+ * logged under the batch, and a refused attempt names no document.
+ */
+const CREATING_TOOL = /^(create_draft_|import_)/;
+
+/**
+ * The reason the agent gave when it created a document: that of the
+ * earliest completed creating call among the document's own calls (any
+ * order; `created` is ISO time). Null when there is none or it is blank.
+ */
+export function creatingReason(actions: AgentAction[]): string | null {
+  let first: AgentAction | null = null;
+  for (const a of actions) {
+    if (!CREATING_TOOL.test(a.tool) || a.status !== 'completed') continue;
+    if (!first || a.created < first.created) first = a;
+  }
+  const reason = first?.reason?.trim();
+  return reason ? reason : null;
+}
+
+/** At most this many pages of a document's calls (1000 each). */
+const REASON_PAGES = 3;
+
+/**
+ * Fetch one document's calls (`/api/view/agent-actions?referenceType&
+ * referenceName`, newest first, so the creating call is on the last page)
+ * and give its creating reason. `get` is the view request.
+ */
+export async function fetchCreatingReason(
+  get: (params: Record<string, string>) => Promise<AgentActionsView>,
+  referenceType: string,
+  referenceName: string
+): Promise<string | null> {
+  const all: AgentAction[] = [];
+  let before: string | null | undefined;
+  for (let page = 0; page < REASON_PAGES; page++) {
+    const out = await get({
+      referenceType,
+      referenceName,
+      limit: '1000',
+      ...(before ? { before } : {}),
+    });
+    all.push(...out.actions);
+    before = out.nextBefore;
+    if (!before) break;
+  }
+  return creatingReason(all);
+}
+
 const DOCUMENT_LINKS = new Set<string>(DOCUMENT_SCHEMAS);
 
 /** Where a reference opens in the UI: a document, an approval, or nowhere. */
