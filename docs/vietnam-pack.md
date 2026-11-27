@@ -202,6 +202,30 @@ A posted payment can be cancelled even when it is larger than its invoice's curr
 
 With no party account given, `createDraftFromBankLine` uses the party's own account: its default account, otherwise the first receivable account (a Customer, or a Both party receiving money) or payable account (a Supplier, or a Both party paying). It checks the party's role against that account (`PARTY_ROLE_MISMATCH`). This also works when money moves against the party's role, such as a refund to a customer.
 
+### Discarding a draft made from a bank line (Spike 06)
+
+A line that has a draft is `Drafted` and points at that draft, so the draft can't be deleted as it stands. `releaseDraftedBankLine(fyo, line, { expectedDocument: { schemaName, name } })` sets the line back to `Unreconciled` and clears the link. It writes nothing else: no ledger row, statement total or audit record. After that the line can be matched or drafted again. It must run inside `withDbTransaction` (`models/dbTransaction.ts`), together with the delete, so the two commit or roll back together:
+
+```ts
+await withDbTransaction(fyo, async () => {
+  await releaseDraftedBankLine(fyo, line, {
+    expectedDocument: { schemaName: 'Payment', name: draft.name },
+  });
+  await draft.delete();
+});
+```
+
+| Code                                           | When                                                   |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| `BANK_RELEASE_NEEDS_TRANSACTION`               | called outside `withDbTransaction`                     |
+| `BANK_LINE_RECONCILED`                         | the line is reconciled; use `unreconcileBankLine`      |
+| `BANK_LINE_NOT_DRAFTED`                        | the line is `Unreconciled`                             |
+| `BANK_LINE_DRAFT_MISMATCH`                     | the line points at another document, or another schema |
+| `BANK_DRAFT_NOT_FOUND`, `BANK_DRAFT_SUBMITTED` | the document is missing, or has been submitted         |
+| `BANK_TARGET_REQUIRED`                         | no valid `expectedDocument`                            |
+
+If anything inside the transaction throws, every write since it started is undone and fyo's document cache is emptied. Use `withDbTransaction` only from code the server runs in its write queue.
+
 ## Audit records
 
 `AuditRecord` rows are insert-only. Updating or deleting one is refused with `AUDIT_RECORD_IMMUTABLE`, including from inside the app. The ledger's migration permit works only inside `runLedgerMigration`.
