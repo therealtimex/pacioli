@@ -31,6 +31,10 @@ import { PartyRoleEnum } from '../Party/types';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { PaymentMethod } from '../PaymentMethod/PaymentMethod';
 import { writeOffCashSide } from './writeOff';
+import {
+  assertReferencesWithinOutstanding,
+  isStoredAsSubmitted,
+} from './paymentReferences';
 
 type AccountTypeMap = Record<AccountTypeEnum, string[] | undefined>;
 
@@ -111,6 +115,12 @@ export class Payment extends Transactional {
   async validate() {
     await super.validate();
     if (this.submitted) {
+      // Pacioli (Spike 06 core-task r2): at submit, while still stored as a
+      // draft, each invoice's live outstanding is checked again
+      // (./paymentReferences.ts).
+      if (!(await isStoredAsSubmitted(this))) {
+        await assertReferencesWithinOutstanding(this);
+      }
       return;
     }
 
@@ -551,10 +561,7 @@ export class Payment extends Transactional {
       // Pacioli (Spike 03 / WP1.1): cancelling a refund moves a return's
       // outstanding amount back away from 0 (see updateReferenceDocOutstanding).
       const outstandingAmount = isReturnInvoice
-        ? (refDoc.outstandingAmount as Money)
-            .abs()
-            .add(ref.amount!.abs())
-            .neg()
+        ? (refDoc.outstandingAmount as Money).abs().add(ref.amount!.abs()).neg()
         : (refDoc.outstandingAmount as Money).add(ref.amount!);
       await refDoc.setAndSync({ outstandingAmount });
     }
