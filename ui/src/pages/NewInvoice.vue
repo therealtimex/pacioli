@@ -1,0 +1,371 @@
+<script setup lang="ts">
+/**
+ * #11: a person drafts a sales or purchase invoice in the UI, then may
+ * approve and post it themselves (recorded as self-approved), or ask
+ * someone else to approve it.
+ *
+ * - Save draft: POST /api/ui/drafts/sales-invoice or purchase-invoice
+ *   (approver token only; the agent's tool and checks). The page checks what
+ *   it can (lib/draftForm.ts); the core judges the party, the items and the
+ *   tax, and its field errors are shown at the fields. Once saved, the form
+ *   is locked.
+ * - Taxes and totals are the core's: the form shows quantity × rate before
+ *   tax, and the confirmation shows the request's stored content.
+ * - Then components/OwnDraftActions.vue.
+ */
+import { computed, nextTick, ref, watch } from 'vue';
+import {
+  emptyInvoiceLine,
+  invoiceBody,
+  invoiceIssues,
+  invoiceSubtotal,
+  newInvoiceForm,
+  saveKey,
+  sentItems,
+  serverIssues,
+  type FormIssue,
+  type InvoiceSide,
+} from '../lib/draftForm';
+import { ApiError } from '../lib/api';
+import { session, t } from '../lib/session';
+import { amt, today as localToday } from '../lib/format';
+import { api, handleError, token } from '../lib/useApi';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import Card from '../components/ui/Card.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import Textarea from '../components/ui/Textarea.vue';
+import OwnDraftActions from '../components/OwnDraftActions.vue';
+
+const props = defineProps<{ side: InvoiceSide }>();
+
+const SCHEMA = { sales: 'SalesInvoice', purchase: 'PurchaseInvoice' } as const;
+const KIND = { sales: 'sales-invoice', purchase: 'purchase-invoice' } as const;
+
+const today = localToday();
+const form = ref(newInvoiceForm(today));
+const issues = ref<FormIssue[]>([]);
+const saving = ref(false);
+const refused = ref('');
+const saved = ref<{ name: string } | null>(null);
+const posted = ref(false);
+
+// The route keeps this page for both sides: start again on a switch.
+watch(
+  () => props.side,
+  () => startAnother()
+);
+
+const currency = computed(
+  () => session.companyView?.currency ?? session.company?.currency ?? null
+);
+const taxes = computed(
+  () => session.companyView?.taxTemplates?.map((x) => x.name) ?? []
+);
+const subtotal = computed(() => invoiceSubtotal(form.value));
+const p = (key: string) => `draft.${props.side}.${key}`;
+
+const issueAt = (field: string) => issues.value.find((i) => i.field === field);
+const issueText = (i: FormIssue | undefined) =>
+  i ? (i.key ? t(i.key, i.params) : i.message ?? '') : '';
+const formIssues = computed(() =>
+  issues.value.filter((i) => !/^(party|date|items\[)/.test(i.field))
+);
+
+function addLine() {
+  form.value.items.push(emptyInvoiceLine());
+}
+function removeLine(i: number) {
+  if (form.value.items.length > 1) form.value.items.splice(i, 1);
+}
+
+async function focusFirstIssue() {
+  await nextTick();
+  const first = issues.value[0];
+  if (!first) return;
+  const el = document.querySelector<HTMLElement>(
+    `[data-field="${CSS.escape(first.field)}"] input, [data-field="${CSS.escape(
+      first.field
+    )}"] select, [data-field="${CSS.escape(first.field)}"]`
+  );
+  el?.focus();
+}
+
+async function save() {
+  refused.value = '';
+  issues.value = invoiceIssues(form.value);
+  if (issues.value.length) return focusFirstIssue();
+  saving.value = true;
+  try {
+    const out = await api.createDraft(
+      token(),
+      KIND[props.side],
+      invoiceBody(form.value, session.name, saveKey(Date.now(), Math.random, 'inv'))
+    );
+    const d = out.draft as { name?: string; invoice?: { name?: string } };
+    saved.value = { name: String(d.invoice?.name ?? d.name ?? '') };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 400) {
+      issues.value = serverIssues(err.details, sentItems(form.value), 'items');
+      if (!issues.value.length)
+        refused.value = t('draft.refused', { message: err.message });
+      return focusFirstIssue();
+    }
+    refused.value = handleError(err);
+  } finally {
+    saving.value = false;
+  }
+}
+
+function startAnother() {
+  form.value = newInvoiceForm(today);
+  issues.value = [];
+  refused.value = '';
+  saved.value = null;
+  posted.value = false;
+}
+</script>
+
+<template>
+  <main
+    class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4"
+    :data-test="`new-${side}`"
+  >
+    <router-link to="/approvals" class="link"
+      >← {{ t('app.back') }}</router-link
+    >
+    <header class="space-y-1">
+      <h1 class="text-2xl font-semibold">{{ t(p('title')) }}</h1>
+      <p class="text-text-muted">{{ t('draft.intro') }}</p>
+    </header>
+
+    <Alert v-if="saved && !posted" tone="info" data-test="draft-saved">
+      {{ t('draft.saved', { name: saved.name }) }}
+      <router-link
+        :to="{
+          name: 'document',
+          params: { schemaName: SCHEMA[side], name: saved.name },
+        }"
+        class="link ml-1"
+        >{{ t('draft.openDraft') }}</router-link
+      >
+    </Alert>
+    <Alert v-if="refused" tone="error" data-test="draft-refused">{{
+      refused
+    }}</Alert>
+    <Alert v-if="formIssues.length" tone="error" data-test="draft-issues">
+      <p class="font-semibold">{{ t('draft.fix') }}</p>
+      <ul class="list-disc pl-5">
+        <li v-for="(i, n) in formIssues" :key="n">{{ issueText(i) }}</li>
+      </ul>
+    </Alert>
+
+    <Card
+      as="form"
+      class="p-4 sm:p-6 space-y-4"
+      novalidate
+      @submit.prevent="save"
+    >
+      <fieldset :disabled="Boolean(saved) || saving" class="space-y-4">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="space-y-2" data-field="party">
+            <Label for="inv-party">{{ t(p('party')) }}</Label>
+            <Input
+              id="inv-party"
+              v-model="form.party"
+              maxlength="200"
+              autocomplete="off"
+              aria-describedby="inv-party-help"
+              :aria-invalid="Boolean(issueAt('party'))"
+              data-test="inv-party"
+            />
+            <FieldError v-if="issueAt('party')" field="party">{{
+              issueText(issueAt('party'))
+            }}</FieldError>
+            <HelpText id="inv-party-help">{{ t(p('partyHelp')) }}</HelpText>
+          </div>
+          <div class="space-y-2" data-field="date">
+            <Label for="inv-date">{{ t('draft.date') }}</Label>
+            <Input
+              id="inv-date"
+              v-model="form.date"
+              type="date"
+              class="tnum"
+              :aria-invalid="Boolean(issueAt('date'))"
+              data-test="inv-date"
+            />
+            <FieldError v-if="issueAt('date')" field="date">{{
+              issueText(issueAt('date'))
+            }}</FieldError>
+          </div>
+        </div>
+
+        <section class="space-y-3" :aria-label="t('draft.items')">
+          <h2 class="font-semibold text-lg">{{ t('draft.items') }}</h2>
+          <fieldset
+            v-for="(l, i) in form.items"
+            :key="i"
+            class="draft-line draft-line-invoice"
+            :data-line="i"
+            data-test="inv-line"
+          >
+            <legend class="draft-line-legend">
+              {{ t('draft.line', { n: i + 1 }) }}
+            </legend>
+            <div class="space-y-1" :data-field="`items[${i}].item`">
+              <Label :for="`inv-item-${i}`">{{ t('draft.col.item') }}</Label>
+              <Input
+                :id="`inv-item-${i}`"
+                v-model="l.item"
+                maxlength="200"
+                autocomplete="off"
+                :aria-invalid="Boolean(issueAt(`items[${i}].item`))"
+                data-test="inv-item"
+              />
+              <FieldError
+                v-if="issueAt(`items[${i}].item`)"
+                :field="`items[${i}].item`"
+                >{{ issueText(issueAt(`items[${i}].item`)) }}</FieldError
+              >
+            </div>
+            <div class="space-y-1" :data-field="`items[${i}].quantity`">
+              <Label :for="`inv-qty-${i}`">{{ t('draft.col.quantity') }}</Label>
+              <Input
+                :id="`inv-qty-${i}`"
+                v-model="l.quantity"
+                inputmode="decimal"
+                class="tnum text-right"
+                :aria-invalid="Boolean(issueAt(`items[${i}].quantity`))"
+                data-test="inv-qty"
+              />
+              <FieldError
+                v-if="issueAt(`items[${i}].quantity`)"
+                :field="`items[${i}].quantity`"
+                >{{ issueText(issueAt(`items[${i}].quantity`)) }}</FieldError
+              >
+            </div>
+            <div class="space-y-1" :data-field="`items[${i}].rate`">
+              <Label :for="`inv-rate-${i}`">{{ t(p('rate')) }}</Label>
+              <Input
+                :id="`inv-rate-${i}`"
+                v-model="l.rate"
+                inputmode="decimal"
+                class="tnum text-right"
+                :aria-invalid="Boolean(issueAt(`items[${i}].rate`))"
+                data-test="inv-rate"
+              />
+              <FieldError
+                v-if="issueAt(`items[${i}].rate`)"
+                :field="`items[${i}].rate`"
+                >{{ issueText(issueAt(`items[${i}].rate`)) }}</FieldError
+              >
+            </div>
+            <div class="space-y-1" :data-field="`items[${i}].tax`">
+              <Label :for="`inv-tax-${i}`">{{ t('draft.col.tax') }}</Label>
+              <Select
+                :id="`inv-tax-${i}`"
+                v-model="l.tax"
+                class="w-full"
+                :aria-invalid="Boolean(issueAt(`items[${i}].tax`))"
+                data-test="inv-tax"
+              >
+                <option value="">{{ t('draft.noTax') }}</option>
+                <option v-for="x in taxes" :key="x" :value="x">{{ x }}</option>
+              </Select>
+              <FieldError
+                v-if="issueAt(`items[${i}].tax`)"
+                :field="`items[${i}].tax`"
+                >{{ issueText(issueAt(`items[${i}].tax`)) }}</FieldError
+              >
+            </div>
+            <div class="draft-line-remove">
+              <Button
+                v-if="form.items.length > 1"
+                variant="ghost"
+                size="sm"
+                :aria-label="t('draft.removeLine', { n: i + 1 })"
+                data-test="inv-remove"
+                @click="removeLine(i)"
+                >×</Button
+              >
+            </div>
+            <div
+              class="space-y-1 draft-line-wide"
+              :data-field="`items[${i}].description`"
+            >
+              <Label :for="`inv-desc-${i}`">{{
+                t('draft.col.description')
+              }}</Label>
+              <Input
+                :id="`inv-desc-${i}`"
+                v-model="l.description"
+                maxlength="2000"
+                data-test="inv-desc"
+              />
+            </div>
+          </fieldset>
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="inv-add"
+            @click="addLine"
+          >
+            {{ t('draft.addLine') }}
+          </Button>
+          <p class="tnum font-medium" role="status" data-test="inv-subtotal">
+            {{ t('draft.subtotal', { amount: amt(subtotal, currency) }) }}
+          </p>
+          <HelpText>{{ t('draft.taxByCore') }}</HelpText>
+        </section>
+
+        <div class="space-y-2">
+          <Label for="inv-terms">{{ t('draft.terms') }}</Label>
+          <Textarea
+            id="inv-terms"
+            v-model="form.terms"
+            rows="2"
+            maxlength="5000"
+            data-test="inv-terms"
+          />
+        </div>
+      </fieldset>
+
+      <div v-if="!saved" class="flex flex-wrap gap-2">
+        <Button type="submit" :loading="saving" data-test="inv-save">
+          {{ saving ? t('draft.saving') : t('draft.save') }}
+        </Button>
+      </div>
+    </Card>
+
+    <template v-if="saved">
+      <OwnDraftActions
+        :schema-name="SCHEMA[side]"
+        :name="saved.name"
+        :summary="form.party"
+        @posted="posted = true"
+      />
+      <Button variant="outline" data-test="inv-another" @click="startAnother">
+        {{ t(p('another')) }}
+      </Button>
+    </template>
+  </main>
+</template>
+
+<style>
+/* An invoice line: item, quantity, rate, tax and remove in a row from
+   640 px, the description under them; stacked below 640 px. */
+@media (min-width: 640px) {
+  .draft-line-invoice {
+    grid-template-columns:
+      minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 2fr)
+      auto;
+  }
+  .draft-line-invoice .draft-line-wide {
+    grid-column: 1 / -1;
+  }
+}
+</style>

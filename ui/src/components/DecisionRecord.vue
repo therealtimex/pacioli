@@ -11,8 +11,15 @@ import Badge from './ui/Badge.vue';
 const props = defineProps<{
   decision: Decision;
   posted?: { at: string; by: string } | null;
+  /** #11: who drafted it in the approval UI (the record's, signed). */
+  draftedBy?: string | null;
 }>();
 const label = computed(() => decisionLabel(props.decision));
+/**
+ * #11: a self-approval is always said as one ("Drafted and approved by …
+ * (self-approved)"), never as an approval by someone else.
+ */
+const self = computed(() => props.decision.selfApproved === true);
 </script>
 
 <template>
@@ -20,22 +27,25 @@ const label = computed(() => decisionLabel(props.decision));
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="font-semibold text-lg">{{ t('decision.title') }}</h2>
       <DeciderLabel :decision="decision" />
-      <Badge
-        v-if="decision.selfApproved"
-        variant="outline"
-        data-test="decision-self-approved"
-        >{{ t('decision.selfBadge') }}</Badge
-      >
+      <Badge v-if="self" variant="outline" data-test="decision-self-approved">{{
+        t('decision.selfBadge')
+      }}</Badge>
     </div>
-    <!-- #11: the drafter approved it themselves; always said so. -->
-    <p
-      v-if="decision.selfApproved"
-      class="font-semibold"
-      data-test="decision-self-text"
-    >
-      {{ t('decision.selfApproved', { name: decision.approverId }) }}
+    <!-- #11: the drafter approved it themselves: said so, in the place of
+         "Approved by …", in the same style. -->
+    <p v-if="self" data-test="decision-self-text">
+      <strong>{{
+        t('decision.selfApproved', {
+          name: draftedBy || decision.approverId,
+          kind: t(label.key),
+          at: when(decision.decidedAt),
+        })
+      }}</strong>
     </p>
-    <p>
+    <p v-else-if="draftedBy" data-test="decision-drafted-by">
+      {{ t('own.draftedBy', { name: draftedBy }) }}
+    </p>
+    <p v-if="!self">
       <strong>{{
         t('decision.by', {
           decision: t(`decision.${decision.decision}`),

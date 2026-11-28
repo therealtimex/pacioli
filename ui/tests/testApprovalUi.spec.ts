@@ -28,7 +28,25 @@ import {
 } from 'agent-tools/batches';
 import { getFyo } from 'server/core';
 import test from 'tape';
-import { ApiError, createApi } from '../src/lib/api';
+import { ApiError, createApi, isTokenRefusal } from '../src/lib/api';
+import {
+  emptyInvoiceLine,
+  invoiceBody,
+  invoiceIssues,
+  invoiceSubtotal,
+  journalBody,
+  newInvoiceForm,
+  quantityIssue,
+  sentItems,
+  serverIssues,
+} from '../src/lib/draftForm';
+import {
+  REFUSALS,
+  ownDraftNote,
+  refusalKey,
+  requestReason,
+  samePrincipal,
+} from '../src/lib/ownDraft';
 import { buildAssets, isNewerBuild } from '../src/lib/build';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
@@ -647,7 +665,7 @@ test('ui #11: drafts from the UI, approver session only; the agent gets 403', as
   })) as { name: string }[];
   const expenseAccount = leaf[0].name;
   const je = (key: string, extra: Record<string, unknown> = {}) => ({
-    createdBy: '  Demo Approver ',
+    draftedBy: '  Demo Approver ',
     idempotencyKey: key,
     date: '2026-03-12',
     userRemark: 'Office supplies paid in cash (UI draft)',
@@ -695,7 +713,7 @@ test('ui #11: drafts from the UI, approver session only; the agent gets 403', as
   const name = (made.json.draft?.journalEntry?.name ??
     made.json.draft?.name) as string;
   t.ok(/^JV-/.test(name ?? ''), `draft ${name}`);
-  t.equal(made.json.createdBy, 'Demo Approver', 'createdBy, trimmed');
+  t.equal(made.json.draftedBy, 'Demo Approver', 'draftedBy, trimmed');
   t.equal(made.json.replayed, false);
   if (!name) t.comment(JSON.stringify(made.json).slice(0, 400));
   const fyo = getFyo();
@@ -768,7 +786,7 @@ test('ui #11: drafts from the UI, approver session only; the agent gets 403', as
   for (const bad of [
     je('je-ui-0003', { agentId: 'ui-test-agent' }),
     je('je-ui-0004', { reason: 'mine' }),
-    je('je-ui-0005', { createdBy: '   ' }),
+    je('je-ui-0005', { draftedBy: '   ' }),
     je('short'),
   ]) {
     const r = await read(await post('journal-entry', bad, APPROVER_TOKEN));
@@ -2926,6 +2944,564 @@ test('ui r5: a journal entry without a remark shows the reason of the call that 
   } catch (err) {
     t.equal((err as ApiError).status, 403, 'the agent token is refused (403)');
   }
+});
+
+test('ui #11: draft, ask, approve yourself and post, on the final core (self-approved, logged, filtered)', async (t) => {
+  const me = 'Demo Approver';
+  const fails = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return 'ok';
+    } catch (err) {
+      return err instanceof ApiError
+        ? `${err.status} ${err.code}`
+        : String(err);
+    }
+  };
+  const raw = async (
+    method: string,
+    p: string,
+    body?: unknown,
+    tk?: string
+  ) => {
+    const res = await fetch(`${server!.url}${p}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        ...(tk ? { authorization: `Bearer ${tk}` } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, json: (await res.json()) as any };
+  };
+  const leaf = async (rootType: string) =>
+    (
+      (await getFyo().db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  const expenseAccount = await leaf('Expense');
+  const jeBody = (k: string, amount: string) =>
+    journalBody(
+      {
+        date: '2026-03-14',
+        userRemark: `Stationery ${amount} (UI draft)`,
+        referenceNumber: '',
+        lines: [
+          { account: expenseAccount, party: '', debit: amount, credit: '' },
+          { account: 'Cash', party: '', debit: '', credit: amount },
+        ],
+      },
+      me,
+      k
+    );
+  const draft = async (k: string, amount: string) => {
+    const out = await api.createDraft(
+      APPROVER_TOKEN,
+      'journal-entry',
+      jeBody(k, amount)
+    );
+    return String((out.draft as { name: string }).name);
+  };
+  const ask = (name: string, schemaName = 'JournalEntry') =>
+    api.requestApproval(APPROVER_TOKEN, {
+      draftedBy: me,
+      reason: requestReason(me, 'test'),
+      schemaName,
+      name,
+    });
+  const approve = (
+    id: string,
+    who = me,
+    kind: 'human' | 'delegate' = 'human'
+  ) =>
+    api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: who,
+      approverKind: kind,
+      reason: 'checked against the receipt',
+    });
+  const setSecond = (on: boolean) =>
+    api.setApprovalSettings(APPROVER_TOKEN, {
+      requireSecondApprover: on,
+      approverId: me,
+      approverKind: 'human',
+      reason: on ? 'two people from now on' : 'one person again',
+    });
+  const submitted = async (schemaName: string, name: string) =>
+    (
+      (await getFyo().db.getAllRaw(schemaName, {
+        fields: ['submitted'],
+        filters: { name },
+      })) as { submitted: number }[]
+    )[0]?.submitted
+      ? 1
+      : 0;
+
+  // The gate: every new approver route refuses the agent token (403) and no
+  // token (401); the agent token never signs the person out of the UI.
+  for (const [method, p] of [
+    ['POST', '/api/approvals/request'],
+    ['POST', '/api/approvals/APR-0001/post'],
+    ['GET', '/api/approvals/settings'],
+    ['POST', '/api/approvals/settings'],
+    ['GET', '/api/approvals/actions'],
+    ['GET', '/api/approvals?selfApproved=1'],
+  ]) {
+    const body = method === 'POST' ? {} : undefined;
+    const agent = await raw(method, p, body, AGENT_TOKEN);
+    const none = await raw(method, p, body);
+    t.deepEqual(
+      [agent.status, agent.json.code, none.status],
+      [403, 'FORBIDDEN', 401],
+      `${method} ${p}: the agent token 403, no token 401`
+    );
+    t.ok(
+      isTokenRefusal(
+        new ApiError(agent.status, agent.json.code, '', agent.json.details)
+      ),
+      `${method} ${p}: the UI reads the agent token's 403 as a refused token`
+    );
+  }
+  t.equal(
+    await fails(api.listApprovals(APPROVER_TOKEN, undefined, 'x' as never)),
+    'ok',
+    'the client sends only 1 or 0 for the filter'
+  );
+  t.equal(
+    (
+      await raw(
+        'GET',
+        '/api/approvals?selfApproved=maybe',
+        undefined,
+        APPROVER_TOKEN
+      )
+    ).status,
+    400,
+    'the core refuses any other filter value'
+  );
+
+  // Off by default.
+  t.equal(
+    (await api.approvalSettings(APPROVER_TOKEN)).settings.requireSecondApprover,
+    false,
+    'Require a second approver: off by default'
+  );
+
+  // 1. Draft, ask: the request records who drafted it; nothing posts.
+  const je1 = await draft('ui11-je-0001', '40.00');
+  const r1 = await ask(je1);
+  t.deepEqual(
+    [
+      r1.created,
+      r1.approval.draftedBy,
+      r1.approval.selfApproved,
+      r1.approval.status,
+    ],
+    [true, me, false, 'pending'],
+    'asked: an APR with draftedBy, pending, not self-approved'
+  );
+  t.ok(
+    r1.approval.requestReason.startsWith(`Drafted in the approval UI by ${me}`),
+    'the request says it was drafted in the UI'
+  );
+  t.equal(
+    (await ask(je1)).approval.id,
+    r1.approval.id,
+    'asking again: the same APR'
+  );
+  t.equal(
+    await fails(api.postApproval(APPROVER_TOKEN, r1.approval.id, me)),
+    '409 APPROVAL_PENDING',
+    'posting before a decision: APPROVAL_PENDING'
+  );
+  const pendingErr = new ApiError(409, 'APPROVAL_PENDING', 'x');
+  t.ok(
+    !isTokenRefusal(pendingErr) &&
+      refusalKey(pendingErr.code) === 'own.refused.pending',
+    'the confirm step explains it, and the person stays signed in'
+  );
+
+  // 2. A Delegate under the drafter's own name is refused.
+  t.equal(
+    await fails(approve(r1.approval.id, '  demo   APPROVER ', 'delegate')),
+    '403 SELF_APPROVAL_REFUSED',
+    'a Delegate never self-approves (names compared like the core)'
+  );
+  t.ok(
+    samePrincipal('  demo   APPROVER ', me) && !samePrincipal('Lan', me),
+    'the page compares names as the core does'
+  );
+
+  // 3. Require a second approver: on, logged; self-approval refused.
+  const on = await setSecond(true);
+  t.deepEqual(
+    [
+      on.settings.requireSecondApprover,
+      on.changed,
+      /^APA-\d+$/.test(on.actionId ?? ''),
+    ],
+    [true, true, true],
+    'turned on, recorded as an approver action'
+  );
+  t.equal(
+    await fails(approve(r1.approval.id)),
+    '403 SECOND_APPROVER_REQUIRED',
+    'with the setting on, the drafter cannot approve'
+  );
+  const err403 = new ApiError(403, 'SECOND_APPROVER_REQUIRED', 'x', {
+    field: 'approverId',
+  });
+  t.ok(
+    !isTokenRefusal(err403) &&
+      refusalKey('SECOND_APPROVER_REQUIRED') === 'own.refused.secondApprover',
+    'a policy 403 is explained, never taken for a refused token'
+  );
+  // Someone else approves it; its drafter posts it from the UI.
+  const other = await approve(r1.approval.id, 'Lan Nguyen');
+  t.deepEqual(
+    [other.approval?.selfApproved, other.approval?.decision?.selfApproved],
+    [false, false],
+    'approved by someone else: not self-approved'
+  );
+  const p1 = await api.postApproval(APPROVER_TOKEN, r1.approval.id, me);
+  t.deepEqual(
+    [p1.replayed, p1.approval.posted?.by, await submitted('JournalEntry', je1)],
+    [false, me, 1],
+    'posted from the UI by the drafter, after a second approver'
+  );
+  t.equal(
+    (await api.postApproval(APPROVER_TOKEN, r1.approval.id, me)).replayed,
+    true,
+    'posting again replays'
+  );
+
+  // 4. A self-approval given while off does not post once it is turned on.
+  t.equal((await setSecond(false)).settings.requireSecondApprover, false);
+  const je2 = await draft('ui11-je-0002', '41.00');
+  const r2 = await ask(je2);
+  const d2 = await approve(r2.approval.id);
+  t.deepEqual(
+    [
+      d2.approval?.selfApproved,
+      d2.approval?.decision?.selfApproved,
+      d2.approval?.decision?.signatureValid,
+    ],
+    [true, true, true],
+    'the drafter approves: self-approved, signed'
+  );
+  await setSecond(true);
+  t.equal(
+    await fails(api.postApproval(APPROVER_TOKEN, r2.approval.id, me)),
+    '403 SECOND_APPROVER_REQUIRED',
+    'turned on afterwards: the self-approval does not post'
+  );
+  t.equal(await submitted('JournalEntry', je2), 0, 'nothing posted');
+  await setSecond(false);
+  const p2 = await api.postApproval(APPROVER_TOKEN, r2.approval.id, me);
+  t.deepEqual(
+    [
+      p2.approval.selfApproved,
+      p2.approval.posted?.by,
+      await submitted('JournalEntry', je2),
+    ],
+    [true, me, 1],
+    'off again: it posts, with the self-approved record'
+  );
+
+  // 5. An invoice, drafted, self-approved and posted the same way.
+  await agentTool('create_party', {
+    idempotencyKey: key('party'),
+    name: 'UI Eleven Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('item'),
+    name: 'UI Eleven Service',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount,
+    tax: null,
+  });
+  const inv = await api.createDraft(
+    APPROVER_TOKEN,
+    'sales-invoice',
+    invoiceBody(
+      {
+        party: 'UI Eleven Customer',
+        date: '2026-03-15',
+        terms: '',
+        items: [
+          {
+            item: 'UI Eleven Service',
+            quantity: '2',
+            rate: '75.50',
+            tax: '',
+            description: 'Two hours',
+          },
+          emptyInvoiceLine(),
+        ],
+      },
+      me,
+      'ui11-inv-0001'
+    )
+  );
+  const sinv = String((inv.draft as { name: string }).name);
+  t.ok(/^SINV-/.test(sinv), `a sales invoice drafted in the UI: ${sinv}`);
+  const r3 = await ask(sinv, 'SalesInvoice');
+  t.ok(
+    JSON.stringify(r3.approval.snapshot).includes('151'),
+    "the request's stored content is what the confirm step shows (151.00)"
+  );
+  await approve(r3.approval.id);
+  const p3 = await api.postApproval(APPROVER_TOKEN, r3.approval.id, me);
+  t.deepEqual(
+    [p3.approval.selfApproved, await submitted('SalesInvoice', sinv)],
+    [true, 1],
+    'the invoice: self-approved and posted'
+  );
+
+  // 6. The filter lists self-approvals, any status; 0 the others.
+  const self = (
+    await api.listApprovals(APPROVER_TOKEN, undefined, true)
+  ).approvals.map((a) => a.id);
+  const notSelf = (
+    await api.listApprovals(APPROVER_TOKEN, undefined, false)
+  ).approvals.map((a) => a.id);
+  t.deepEqual(
+    [r2.approval.id, r3.approval.id].every((id) => self.includes(id)) &&
+      !self.includes(r1.approval.id) &&
+      notSelf.includes(r1.approval.id) &&
+      !notSelf.includes(r2.approval.id),
+    true,
+    'selfApproved=1 lists the self-approvals, 0 the rest'
+  );
+  t.deepEqual(
+    (await api.listBatches(APPROVER_TOKEN, undefined, true)).batches,
+    [],
+    'batches take the filter too'
+  );
+  const rows = listRows(
+    [],
+    (await api.listApprovals(APPROVER_TOKEN)).approvals
+  );
+  const row = (id: string) => rows.find((r) => r.id === id)!;
+  t.deepEqual(
+    [
+      row(r2.approval.id).selfApproved,
+      row(r2.approval.id).draftedBy,
+      row(r1.approval.id).selfApproved,
+    ],
+    [true, me, false],
+    "the list's rows carry the record's own flag and drafter"
+  );
+
+  // 7. The UI never posts an agent's request.
+  const agentJe = await draftJE('2026-03-16', '9.00', 'agent draft (#11 test)');
+  const agentReq = await agentTool('request_approval', {
+    idempotencyKey: key('req'),
+    schemaName: 'JournalEntry',
+    name: agentJe,
+  });
+  await approve(agentReq.approval.id);
+  const forbidden = await raw(
+    'POST',
+    `/api/approvals/${agentReq.approval.id}/post`,
+    { postedBy: me },
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    [forbidden.status, forbidden.json.code],
+    [403, 'FORBIDDEN'],
+    "posting an agent's request from the UI: FORBIDDEN"
+  );
+  t.ok(
+    !isTokenRefusal(
+      new ApiError(403, 'FORBIDDEN', '', forbidden.json.details)
+    ) && refusalKey('FORBIDDEN') === 'own.refused.agentsRequest',
+    'it names a field: explained, the person stays signed in'
+  );
+  t.equal(
+    (await api.getApproval(APPROVER_TOKEN, agentReq.approval.id)).approval
+      .selfApproved,
+    false,
+    'an agent request approved by the same name is never self-approved (no draftedBy)'
+  );
+
+  // 8. The action log: every change, newest first.
+  const log = (await api.approverActions(APPROVER_TOKEN)).actions;
+  t.deepEqual(
+    log
+      .slice(0, 4)
+      .map((a) => [a.action, a.approverId, a.detail.from, a.detail.to]),
+    [
+      ['set_require_second_approver', me, true, false],
+      ['set_require_second_approver', me, false, true],
+      ['set_require_second_approver', me, true, false],
+      ['set_require_second_approver', me, false, true],
+    ],
+    'four changes, recorded with who and from → to'
+  );
+  t.equal(
+    (await api.approvalSettings(APPROVER_TOKEN)).settings.requireSecondApprover,
+    false,
+    'left off'
+  );
+  t.end();
+});
+
+test('ui #11: the forms check what they can; the pages say self-approval as such', (t) => {
+  // Invoice form checks.
+  const form = newInvoiceForm('2026-03-01');
+  t.deepEqual(
+    invoiceIssues(form).map((i) => i.key),
+    ['draft.issue.party', 'draft.issue.oneItem'],
+    'an empty invoice: the party and an item'
+  );
+  form.party = 'Acme';
+  form.items = [
+    { item: '', quantity: '0', rate: '1.2345678', tax: '', description: 'x' },
+    {
+      item: 'Widget',
+      quantity: '1.5',
+      rate: '10',
+      tax: 'GST 10%',
+      description: '',
+    },
+    emptyInvoiceLine(),
+  ];
+  t.deepEqual(
+    invoiceIssues(form).map((i) => `${i.field} ${i.key}`),
+    [
+      'items[0].item draft.issue.item',
+      'items[0].quantity draft.issue.quantity',
+      'items[0].rate draft.issue.amountDecimals',
+    ],
+    'a line: item, quantity above zero, a rate of at most 6 places'
+  );
+  t.deepEqual(sentItems(form), [0, 1], 'the blank line is not sent');
+  form.items[0] = {
+    item: 'Bolt',
+    quantity: '3',
+    rate: '0.10',
+    tax: '',
+    description: '',
+  };
+  t.equal(
+    invoiceSubtotal(form),
+    '15.30',
+    'quantity × rate, exact (3 × 0.10 + 1.5 × 10)'
+  );
+  const body = invoiceBody(form, 'Lan', 'inv-key-0001') as {
+    items: { tax: string | null }[];
+  };
+  t.deepEqual(
+    [body.items.length, body.items[0].tax, body.items[1].tax],
+    [2, null, 'GST 10%'],
+    'no tax is null; blank lines are left out'
+  );
+  t.deepEqual(
+    serverIssues(
+      { issues: [{ field: 'items[1].tax', message: 'no such tax' }] },
+      [0, 2],
+      'items'
+    ),
+    [{ field: 'items[2].tax', message: 'no such tax' }],
+    "the core's field error lands on the page's own line"
+  );
+  t.deepEqual(
+    [quantityIssue('1.0000001'), quantityIssue('0.000'), quantityIssue('2')],
+    ['draft.issue.quantity', 'draft.issue.quantity', null],
+    "the core's quantity rule"
+  );
+
+  // The decide step's note, before deciding.
+  const note = (kind: 'human' | 'delegate', id: string, second = false) =>
+    ownDraftNote({
+      draftedBy: 'Lan Nguyen',
+      approverKind: kind,
+      approverId: id,
+      requireSecondApprover: second,
+    });
+  t.deepEqual(
+    [
+      note('human', 'lan  nguyen'),
+      note('human', 'Lan Nguyen', true),
+      note('delegate', 'Lan Nguyen'),
+      note('human', 'Minh'),
+      ownDraftNote({
+        draftedBy: null,
+        approverKind: 'human',
+        approverId: 'Lan',
+        requireSecondApprover: false,
+      }),
+    ],
+    ['own.note.self', 'own.note.second', 'own.note.delegate', null, null],
+    'self, refused while a second approver is required, a Delegate, someone else, an agent request'
+  );
+  t.deepEqual(
+    Object.keys(REFUSALS).sort(),
+    [
+      'APPROVAL_INVALID',
+      'APPROVAL_PENDING',
+      'APPROVAL_REJECTED',
+      'APPROVAL_STALE',
+      'FORBIDDEN',
+      'SECOND_APPROVER_REQUIRED',
+      'SELF_APPROVAL_REFUSED',
+    ],
+    'every refusal the confirm step meets is explained'
+  );
+  for (const lang of ['en', 'vi'] as const)
+    for (const k of Object.values(REFUSALS))
+      t.ok(TABLES[lang][k], `${lang}: ${k}`);
+  t.equal(
+    requestReason(' Lan ', '  Office\n rent  '),
+    'Drafted in the approval UI by Lan: Office rent',
+    "the request's reason"
+  );
+
+  // The decision record: a self-approval in its own words, in the place of
+  // "Approved by", never as an approval by someone else.
+  const src = (f: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
+  const record = src('components/DecisionRecord.vue');
+  t.ok(
+    /v-if="self"[\s\S]*decision\.selfApproved[\s\S]*v-if="!self"[\s\S]*decision\.by/.test(
+      record
+    ),
+    'self-approved: "Drafted and approved by … (self-approved)" replaces "Approved by …"'
+  );
+  t.ok(
+    /selfApproved === true/.test(record) && !/approverId === /.test(record),
+    "the record's own signed flag decides, never a name comparison"
+  );
+  t.equal(
+    translate('en', 'decision.selfApproved', {
+      name: 'Lan',
+      kind: 'Human',
+      at: 'x',
+    }),
+    'Drafted and approved by Lan (Human, self-approved) at x'
+  );
+  // The confirmation shows the stored request, never the form.
+  const own = src('components/OwnDraftActions.vue');
+  const code = own
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /:snapshot="approval\.snapshot"/.test(code) && !/\bform\b/.test(code),
+    'the confirm step shows the request snapshot, not the form'
+  );
+  t.ok(
+    /approverKind: 'human'/.test(code) && !/delegate/.test(code),
+    'approving your own draft is always as the Human'
+  );
+  t.end();
 });
 
 test('cleanup: approval UI server', async (t) => {

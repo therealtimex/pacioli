@@ -7,10 +7,9 @@
  *   same tool and checks as the agent's). The page checks what it can first
  *   (lib/draftForm.ts) and shows the core's own field errors at the fields.
  *   Once saved, the form is locked: what is approved is what was saved.
- * - Approve and post: a confirmation (explicit dismissal) that says this
- *   approves your own draft and repeats what posts and the totals, with a
- *   required reason. Then the approval core's routes (agent-dev, #11):
- *   request with createdBy, decide as the Human, post.
+ * - Then components/OwnDraftActions.vue: Approve and post (request, a
+ *   confirmation showing the request's stored content, decide as the Human,
+ *   post), or Ask for approval for someone else to approve.
  */
 import { computed, nextTick, ref } from 'vue';
 import {
@@ -20,24 +19,25 @@ import {
   journalTotals,
   newJournalForm,
   saveKey,
+  sentLines,
   serverIssues,
   type FormIssue,
 } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
 import { session, t } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, today as localToday } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { currencyDecimals } from '../lib/money';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import Dialog from '../components/ui/Dialog.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
+import OwnDraftActions from '../components/OwnDraftActions.vue';
 
-const today = new Date().toISOString().slice(0, 10);
+const today = localToday();
 const form = ref(newJournalForm(today));
 const issues = ref<FormIssue[]>([]);
 const saving = ref(false);
@@ -97,7 +97,7 @@ async function save() {
     saved.value = { name: String(d.journalEntry?.name ?? d.name ?? '') };
   } catch (err) {
     if (err instanceof ApiError && err.status === 400) {
-      issues.value = serverIssues(err.details, form.value);
+      issues.value = serverIssues(err.details, sentLines(form.value));
       if (!issues.value.length) refused.value = t('draft.refused', { message: err.message });
       return focusFirstIssue();
     }
@@ -107,49 +107,13 @@ async function save() {
   }
 }
 
-/* Approve and post (the approval core's routes, #11). */
-const confirming = ref(false);
-const reason = ref('');
-const sending = ref(false);
-const failed = ref('');
 const posted = ref(false);
-
-async function approveAndPost() {
-  if (!saved.value || !reason.value.trim()) return;
-  sending.value = true;
-  failed.value = '';
-  try {
-    const tk = token();
-    const req = await api.requestOwnDraft(tk, 'JournalEntry', saved.value.name, {
-      createdBy: session.name,
-      reason: reason.value.trim(),
-    });
-    await api.decide(tk, req.approval.id, {
-      decision: 'approve',
-      approverKind: 'human',
-      approverId: session.name,
-      reason: reason.value.trim(),
-    });
-    await api.postApproved(tk, req.approval.id);
-    posted.value = true;
-    confirming.value = false;
-  } catch (err) {
-    failed.value = t('draft.failed', {
-      message: err instanceof ApiError ? `${err.code}: ${err.message}` : handleError(err),
-    });
-    await nextTick();
-    document.querySelector<HTMLElement>('[data-test=draft-confirm-error]')?.focus();
-  } finally {
-    sending.value = false;
-  }
-}
 
 function startAnother() {
   form.value = newJournalForm(today);
   issues.value = [];
   saved.value = null;
   posted.value = false;
-  reason.value = '';
 }
 </script>
 
@@ -165,10 +129,7 @@ function startAnother() {
       <p class="text-text-muted">{{ t('draft.intro') }}</p>
     </header>
 
-    <Alert v-if="posted" tone="ok" tabindex="-1" data-test="draft-posted">
-      {{ t('draft.posted', { name: saved?.name ?? '' }) }}
-    </Alert>
-    <Alert v-else-if="saved" tone="info" data-test="draft-saved">
+    <Alert v-if="saved && !posted" tone="info" data-test="draft-saved">
       {{ t('draft.saved', { name: saved.name }) }}
       <router-link
         :to="{
@@ -349,115 +310,24 @@ function startAnother() {
         </section>
       </fieldset>
 
-      <div class="flex flex-wrap gap-2">
-        <Button
-          v-if="!saved"
-          type="submit"
-          :loading="saving"
-          data-test="je-save"
-        >
+      <div v-if="!saved" class="flex flex-wrap gap-2">
+        <Button type="submit" :loading="saving" data-test="je-save">
           {{ saving ? t('draft.saving') : t('draft.save') }}
-        </Button>
-        <Button
-          v-if="saved && !posted"
-          data-test="je-approve-post"
-          @click="confirming = true"
-        >
-          {{ t('draft.approvePost') }}
-        </Button>
-        <Button
-          v-if="saved"
-          variant="outline"
-          data-test="je-another"
-          @click="startAnother"
-        >
-          {{ t('new.journalEntry') }}
         </Button>
       </div>
     </Card>
 
-    <!-- Approving your own draft: explicit dismissal, as the decide
-         confirmation. It says so, and repeats what posts and the totals. -->
-    <Dialog
-      id="je-confirm"
-      :open="confirming"
-      dismissal="explicit"
-      role="alertdialog"
-      data-test="draft-confirm"
-    >
-      <template #title>
-        {{ t('draft.confirm.title', { name: saved?.name ?? '' }) }}
-      </template>
-      <template #description>
-        <p class="font-semibold" data-test="draft-confirm-own">
-          {{ t('draft.confirm.own') }}
-        </p>
-      </template>
-      <div class="space-y-3">
-        <p class="font-semibold">{{ t('draft.confirm.posts') }}</p>
-        <ul class="space-y-1 text-sm" data-test="draft-confirm-lines">
-          <li
-            v-for="(l, i) in form.lines.filter((x) => x.account.trim())"
-            :key="i"
-            class="break-words"
-          >
-            {{ l.account
-            }}<template v-if="l.party.trim()"> · {{ l.party }}</template>
-            ·
-            <span class="tnum">{{
-              l.debit.trim()
-                ? `${t('draft.col.debit')} ${amt(l.debit, currency)}`
-                : `${t('draft.col.credit')} ${amt(l.credit, currency)}`
-            }}</span>
-          </li>
-        </ul>
-        <p class="tnum font-semibold" data-test="draft-confirm-totals">
-          {{
-            t('draft.totals', {
-              debit: amt(totals.debit, currency),
-              credit: amt(totals.credit, currency),
-            })
-          }}
-        </p>
-        <div class="space-y-2">
-          <Label for="je-confirm-reason">{{ t('draft.confirm.reason') }}</Label>
-          <Textarea
-            id="je-confirm-reason"
-            v-model="reason"
-            rows="2"
-            maxlength="2000"
-            autofocus
-            :disabled="sending"
-            data-test="draft-confirm-reason"
-          />
-        </div>
-        <Alert
-          v-if="failed"
-          tone="error"
-          tabindex="-1"
-          data-test="draft-confirm-error"
-          >{{ failed }}</Alert
-        >
-      </div>
-      <template #footer>
-        <Button
-          variant="outline"
-          :disabled="sending"
-          data-test="draft-confirm-cancel"
-          @click="confirming = false"
-        >
-          {{ t('draft.confirm.cancel') }}
-        </Button>
-        <Button
-          :loading="sending"
-          :disabled="!reason.trim()"
-          data-test="draft-confirm-send"
-          @click="approveAndPost"
-        >
-          {{ sending ? t('draft.confirm.sending') : t('draft.confirm.send') }}
-        </Button>
-      </template>
-    </Dialog>
+    <template v-if="saved">
+      <OwnDraftActions
+        schema-name="JournalEntry"
+        :name="saved.name"
+        :summary="form.userRemark"
+        @posted="posted = true"
+      />
+      <Button variant="outline" data-test="je-another" @click="startAnother">
+        {{ t('new.journalEntry') }}
+      </Button>
+    </template>
   </main>
 </template>
 

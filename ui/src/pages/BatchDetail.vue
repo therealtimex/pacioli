@@ -20,6 +20,8 @@ import {
 import { session, t, tn } from '../lib/session';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { ApiError, isTokenRefusal } from '../lib/api';
+import { refusalText } from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
@@ -74,7 +76,38 @@ function setAll(show: boolean) {
   open.value = new Set(show ? (batch.value?.items ?? []).map((i) => i.position) : []);
 }
 
-const posting = computed(() => (batch.value ? postingNotice(batch.value) : null));
+// The agent's step (submit_batch); a batch asked for in the UI (#11) is
+// posted from here instead (ownPost).
+const posting = computed(() =>
+  batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
+);
+const ownPost = computed(() => {
+  const b = batch.value;
+  return Boolean(b?.draftedBy && postingNotice(b));
+});
+const postingOwn = ref(false);
+const postError = ref('');
+
+async function postOwn() {
+  const b = batch.value;
+  if (!b) return;
+  postingOwn.value = true;
+  postError.value = '';
+  try {
+    await api.postBatch(token(), b.id, session.name);
+    await load();
+    notice.value = t('own.postedHere', { name: b.id });
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
+  } catch (err) {
+    postError.value =
+      err instanceof ApiError && !isTokenRefusal(err)
+        ? refusalText(err, 'own.failed', t)
+        : handleError(err);
+  } finally {
+    postingOwn.value = false;
+  }
+}
 const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? null
 );
@@ -241,6 +274,9 @@ onUnmounted(stopPolling);
             })
           }}
         </p>
+        <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
+          {{ t('own.draftedBy', { name: batch.draftedBy }) }}
+        </p>
         <p class="break-words">
           <span class="text-text-muted">{{ t('batch.reason') }}:</span>
           {{ batch.requestReason }}
@@ -249,6 +285,22 @@ onUnmounted(stopPolling);
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice
+      }}</Alert>
+      <Alert v-if="ownPost" tone="info" data-test="own-post">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t('own.readyToPost') }}</span>
+          <Button
+            size="sm"
+            :loading="postingOwn"
+            data-test="own-post-send"
+            @click="postOwn"
+          >
+            {{ t('own.postNow') }}
+          </Button>
+        </div>
+      </Alert>
+      <Alert v-if="postError" tone="error" data-test="own-post-error">{{
+        postError
       }}</Alert>
       <Alert v-if="posting" tone="info" data-test="posting">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -441,13 +493,18 @@ onUnmounted(stopPolling);
         </div>
       </Card>
 
-      <DecisionRecord v-if="batch.decision" :decision="batch.decision" />
+      <DecisionRecord
+        v-if="batch.decision"
+        :decision="batch.decision"
+        :drafted-by="batch.draftedBy"
+      />
 
       <DecidePanel
         v-if="batch.status === 'pending' || !batch.decision"
         :id="batch.id"
         :status="batch.status"
         :blockers="blockers"
+        :drafted-by="batch.draftedBy"
         :confirm="{
           kind: 'batch',
           documents: batch.documents,

@@ -8,22 +8,22 @@
  *   POST /api/ui/drafts/sales-invoice     create_draft_sales_invoice
  *   POST /api/ui/drafts/purchase-invoice  create_draft_purchase_invoice
  *
- * Body: the tool's own input, plus `createdBy` (the signed-in name) and
+ * Body: the tool's own input, plus `draftedBy` (the signed-in name) and
  * `idempotencyKey` (one per Save; a retry replays instead of drafting twice).
- * The route sets the tool's `agentId` to "human:<createdBy>" and its reason,
+ * The route sets the tool's `agentId` to "human:<draftedBy>" and its reason,
  * so the action log says a person drafted it in the UI; a body's own
  * `agentId` or `reason` is not accepted.
  *
  * Auth: authorizeApprover, the approver surface's own check. No token: 401;
  * the agent token: 403 (FORBIDDEN); any other token: 401. No route here
- * approves or posts anything: a draft only. Approving your own draft and
- * posting it are the approval core's (agent-dev, #11), on the approver
- * surface.
+ * approves or posts anything: a draft only.
  *
- * Note: "human:<name>" in the action log is a label, not proof. The
- * self-approval check must use the createdBy the approval core stores from
- * the approver surface, never an action log's agentId (an agent can write
- * any agentId it likes on its own calls).
+ * Asking for approval is the approval core's one route, POST
+ * /api/approvals/request { draftedBy, reason, schemaName, name } (agent-tools/
+ * approverPost.ts), which stores `draftedBy` and signs it (v3); then
+ * /decide and /post. "human:<name>" in the action log is a label, not
+ * proof: self-approval is judged on the draftedBy the core stores, never on
+ * an action log's agentId (an agent can write any agentId on its own calls).
  */
 import { authorizeApprover } from '../../agent-tools/approverHttp';
 import {
@@ -48,7 +48,7 @@ const KEY = /^[A-Za-z0-9][A-Za-z0-9._:\-/]*$/;
 /** The tool input for a UI draft: the form's fields, who drafted, the key. */
 export function uiDraftInput(body: unknown): {
   input: Record<string, unknown>;
-  createdBy: string;
+  draftedBy: string;
 } {
   const b =
     body && typeof body === 'object' && !Array.isArray(body)
@@ -59,10 +59,10 @@ export function uiDraftInput(body: unknown): {
       { field: 'body', message: 'must be a JSON object' },
     ]);
   const issues: { field: string; message: string }[] = [];
-  const createdBy = typeof b.createdBy === 'string' ? b.createdBy.trim() : '';
-  if (!createdBy || createdBy.length > 200)
+  const draftedBy = typeof b.draftedBy === 'string' ? b.draftedBy.trim() : '';
+  if (!draftedBy || draftedBy.length > 200)
     issues.push({
-      field: 'createdBy',
+      field: 'draftedBy',
       message: 'the signed-in name, 1 to 200 characters',
     });
   const key =
@@ -77,16 +77,16 @@ export function uiDraftInput(body: unknown): {
     if (own in b)
       issues.push({ field: own, message: 'set by the server for a UI draft' });
   if (issues.length) throw validationError(issues);
-  delete b.createdBy;
+  delete b.draftedBy;
   delete b.idempotencyKey;
   return {
-    createdBy,
+    draftedBy,
     input: {
       ...b,
       // Apart from the agent's keys, so the two can never replay each other.
       idempotencyKey: `ui:${key}`,
-      agentId: `human:${createdBy}`,
-      reason: `Drafted in the approval UI by ${createdBy}`,
+      agentId: `human:${draftedBy}`,
+      reason: `Drafted in the approval UI by ${draftedBy}`,
     },
   };
 }
@@ -100,12 +100,12 @@ function draftRoute(kind: UiDraftKind) {
           'SERVICE_UNAVAILABLE',
           'No company database is open yet'
         );
-      const { input, createdBy } = uiDraftInput(ctx.body);
+      const { input, draftedBy } = uiDraftInput(ctx.body);
       const out = await invokeAgentTool(getFyo(), UI_DRAFT_TOOLS[kind], input);
       sendJson(ctx.res, 200, {
         success: true,
         kind,
-        createdBy,
+        draftedBy,
         draft: out.result,
         replayed: Boolean(out.idempotency?.replayed),
       });

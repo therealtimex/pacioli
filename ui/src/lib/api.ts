@@ -42,6 +42,20 @@ export interface Health {
 
 type Fetch = typeof fetch;
 
+/**
+ * The token itself was refused (sign in again): 401, or the approver
+ * surface's 403 for agent credentials (FORBIDDEN with no field). A 403 that
+ * names a field or another code is a refusal of the action (#11:
+ * SELF_APPROVAL_REFUSED, SECOND_APPROVER_REQUIRED, FORBIDDEN for an agent's
+ * request, APPROVAL_INVALID): the person stays signed in and is told why.
+ */
+export function isTokenRefusal(err: ApiError): boolean {
+  if (err.status === 401) return true;
+  if (err.status !== 403 || err.code !== 'FORBIDDEN') return false;
+  const d = err.details as { field?: unknown } | null;
+  return !(d && typeof d === 'object' && d.field);
+}
+
 export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   async function call<T>(
     token: string | null,
@@ -131,22 +145,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'api/approvals?status=pending&limit=1'
       ),
 
-    listBatches: (token: string, status?: string) =>
+    /** `selfApproved: true` lists self-approvals only (#11). */
+    listBatches: (token: string, status?: string, selfApproved?: boolean) =>
       call<{ batches: Batch[] }>(
         token,
         'GET',
-        `api/approvals?kind=batch&limit=500${
-          status ? `&status=${encodeURIComponent(status)}` : ''
-        }`
+        `api/approvals?kind=batch&limit=500${listQuery(status, selfApproved)}`
       ),
 
-    listApprovals: (token: string, status?: string) =>
+    listApprovals: (token: string, status?: string, selfApproved?: boolean) =>
       call<{ approvals: Approval[] }>(
         token,
         'GET',
-        `api/approvals?limit=500${
-          status ? `&status=${encodeURIComponent(status)}` : ''
-        }`
+        `api/approvals?limit=500${listQuery(status, selfApproved)}`
       ),
 
     /** A batch with its items and their stored snapshots. */
@@ -207,40 +218,107 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     ) =>
       call<{
         kind: DraftKind;
-        createdBy: string;
+        draftedBy: string;
         draft: Record<string, unknown>;
         replayed: boolean;
       }>(token, 'POST', `api/ui/drafts/${kind}`, body),
 
     /**
-     * #11, the approval core (agent-dev; to the agreed contract in
-     * team/ui-dev/s08-issue11-ui-contract.md, not merged yet): request
-     * approval of your own UI draft with `createdBy` recorded.
+     * #11, the approval core (agent-tools/approverHttp.ts): ask for approval
+     * of your own UI draft. `draftedBy` is the signed-in name; the core
+     * stores it and signs it (v3). The same person asking again for the same
+     * content gets the same APR back (200 instead of 201).
      */
-    requestOwnDraft: (
+    requestApproval: (
       token: string,
-      schemaName: string,
-      name: string,
-      body: { createdBy: string; reason: string }
+      body: {
+        draftedBy: string;
+        reason: string;
+        schemaName: string;
+        name: string;
+      }
     ) =>
-      call<{ approval: Approval }>(
+      call<{ kind: 'approval'; created: boolean; approval: Approval }>(
         token,
         'POST',
-        `api/ui/drafts/${encodeURIComponent(schemaName)}/${encodeURIComponent(
-          name
-        )}/request`,
+        'api/approvals/request',
         body
       ),
 
-    /** #11, the approval core: post an approved, self-drafted request. */
-    postApproved: (token: string, id: string) =>
-      call<{ posted: unknown }>(
+    /**
+     * #11: post an approved request that was drafted in the UI. The core's
+     * posting gate decides (an agent's request is refused here: FORBIDDEN).
+     */
+    postApproval: (token: string, id: string, postedBy: string) =>
+      call<{ replayed: boolean; usedApproval?: string; approval: Approval }>(
         token,
         'POST',
         `api/approvals/${encodeURIComponent(id)}/post`,
-        {}
+        { postedBy }
+      ),
+
+    /** #11: post an approved batch that was requested from the UI. */
+    postBatch: (token: string, id: string, postedBy: string) =>
+      call<{ result: { posted: unknown[]; complete: boolean }; batch: Batch }>(
+        token,
+        'POST',
+        `api/approvals/${encodeURIComponent(id)}/post`,
+        { postedBy }
+      ),
+
+    /** #11: the company's approval settings ("Require a second approver"). */
+    approvalSettings: (token: string) =>
+      call<{ settings: ApprovalSettings }>(
+        token,
+        'GET',
+        'api/approvals/settings'
+      ),
+
+    /** #11: change a setting; the core records it as an approver action. */
+    setApprovalSettings: (
+      token: string,
+      body: {
+        requireSecondApprover: boolean;
+        approverId: string;
+        approverKind: ApproverKind;
+        reason: string;
+      }
+    ) =>
+      call<{
+        settings: ApprovalSettings;
+        changed: boolean;
+        actionId: string | null;
+      }>(token, 'POST', 'api/approvals/settings', body),
+
+    /** #11: the approver actions (the settings' audit log), newest first. */
+    approverActions: (token: string) =>
+      call<{ actions: ApproverAction[] }>(
+        token,
+        'GET',
+        'api/approvals/actions?limit=200'
       ),
   };
+}
+
+function listQuery(status?: string, selfApproved?: boolean): string {
+  return `${status ? `&status=${encodeURIComponent(status)}` : ''}${
+    selfApproved === undefined ? '' : `&selfApproved=${selfApproved ? 1 : 0}`
+  }`;
+}
+
+export interface ApprovalSettings {
+  requireSecondApprover: boolean;
+}
+
+/** One approver action (#11): a recorded change of an approval setting. */
+export interface ApproverAction {
+  id: string;
+  action: string;
+  approverId: string;
+  approverKind: ApproverKind;
+  reason: string;
+  detail: Record<string, unknown>;
+  at: string | null;
 }
 
 export type DraftKind = 'journal-entry' | 'sales-invoice' | 'purchase-invoice';

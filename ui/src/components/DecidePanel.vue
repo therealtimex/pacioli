@@ -5,7 +5,7 @@
  * (default), or a Delegate with its own id, whose reason starts by saying on
  * whose authority. Same token either way; the server checks everything again.
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { session, t, tn } from '../lib/session';
 import { amt } from '../lib/format';
 import {
@@ -15,7 +15,8 @@ import {
   type DecideField as Field,
 } from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
-import { ApiError } from '../lib/api';
+import { ApiError, isTokenRefusal } from '../lib/api';
+import { ownDraftNote, refusalText } from '../lib/ownDraft';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -33,6 +34,8 @@ const props = defineProps<{
   confirm:
     | { kind: 'batch'; documents: number; debit: string; credit: string }
     | { kind: 'single'; schemaName: string; name: string };
+  /** #11: who drafted it in the approval UI; null for an agent's request. */
+  draftedBy?: string | null;
 }>();
 
 const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
@@ -50,6 +53,32 @@ type Focusable = { focus(): void } | null;
 const fieldRefs: Partial<Record<Field, Focusable>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
+
+/**
+ * #11: deciding on a draft you made in the UI. Said before you decide (the
+ * core decides: a Human's approval is recorded as self-approved; a Delegate,
+ * or anyone while a second approver is required, is refused).
+ */
+const secondRequired = ref(false);
+onMounted(async () => {
+  if (!props.draftedBy) return;
+  try {
+    secondRequired.value = (
+      await api.approvalSettings(token())
+    ).settings.requireSecondApprover;
+  } catch {
+    /* the note then leaves the setting out; the core still decides */
+  }
+});
+const ownNote = computed(() =>
+  ownDraftNote({
+    draftedBy: props.draftedBy,
+    approverKind: decider.kind,
+    approverId:
+      decider.kind === 'delegate' ? decider.delegateId : session.name,
+    requireSecondApprover: secondRequired.value,
+  })
+);
 /** The sign-in name reads like an agent's id: say what a Human decision records. */
 const nameWarning = computed(
   () => decider.kind === 'human' && looksLikeAgentId(session.name)
@@ -117,8 +146,8 @@ async function send() {
     emit('decided', out.replayed);
   } catch (err) {
     error.value =
-      err instanceof ApiError && err.status !== 401 && err.status !== 403
-        ? t('decide.refused', { message: `${err.code}: ${err.message}` })
+      err instanceof ApiError && !isTokenRefusal(err)
+        ? refusalText(err, 'decide.refused', t)
         : handleError(err);
   } finally {
     sending.value = false;
@@ -234,6 +263,12 @@ async function send() {
       <FieldError v-if="missing.has('name')" field="name">{{
         t(FIELD_ERROR.name)
       }}</FieldError>
+      <Alert
+        v-if="ownNote"
+        :tone="ownNote === 'own.note.self' ? 'warn' : 'error'"
+        data-test="own-note"
+        >{{ t(ownNote, { name: draftedBy ?? '' }) }}</Alert
+      >
       <Alert v-if="!canApprove" tone="error" data-test="blockers">
         <p class="font-semibold">{{ t('decide.blocked') }}</p>
         <ul class="list-disc pl-5">
@@ -330,6 +365,13 @@ async function send() {
                 }),
               })
             }}
+          </p>
+          <p
+            v-if="ownNote && choice === 'approve'"
+            class="font-semibold"
+            data-test="confirm-own"
+          >
+            {{ t(ownNote, { name: draftedBy ?? '' }) }}
           </p>
           <p class="whitespace-pre-wrap break-words">
             {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}

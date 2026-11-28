@@ -7,7 +7,9 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { session } from './lib/session';
 import Activity from './pages/Activity.vue';
 import ApprovalList from './pages/ApprovalList.vue';
+import NewInvoice from './pages/NewInvoice.vue';
 import NewJournalEntry from './pages/NewJournalEntry.vue';
+import Settings from './pages/Settings.vue';
 import Bank from './pages/Bank.vue';
 import Detail from './pages/Detail.vue';
 import DocumentPage from './pages/DocumentPage.vue';
@@ -23,12 +25,27 @@ export const router = createRouter({
     { path: '/signin', name: 'signin', component: SignIn },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
-    // #11: a person drafts a journal entry, and may approve it themselves.
+    // #11: a person drafts a journal entry or an invoice, and may approve
+    // it themselves (recorded as self-approved).
     {
       path: '/new/journal-entry',
       name: 'new-journal-entry',
       component: NewJournalEntry,
     },
+    {
+      path: '/new/sales-invoice',
+      name: 'new-sales-invoice',
+      component: NewInvoice,
+      props: { side: 'sales' },
+    },
+    {
+      path: '/new/purchase-invoice',
+      name: 'new-purchase-invoice',
+      component: NewInvoice,
+      props: { side: 'purchase' },
+    },
+    // #11: "Require a second approver" and its action log.
+    { path: '/settings', name: 'settings', component: Settings },
     { path: '/a/:id', name: 'detail', component: Detail, props: true },
     // Read-only views (WP5).
     { path: '/tb', name: 'trial-balance', component: TrialBalance },

@@ -34,17 +34,19 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const self = filter.value === 'self-approved';
+    // #11: the core lists self-approvals (?selfApproved=1), any status.
+    const self = filter.value === 'self-approved' ? true : undefined;
     const status =
-      filter.value === 'all' ? undefined : self ? 'approved' : filter.value;
+      filter.value === 'all' || self ? undefined : filter.value;
     const tk = token();
     // Batches have no "superseded" status.
     const [b, a] = await Promise.all([
-      status === 'superseded' ? Promise.resolve({ batches: [] }) : api.listBatches(tk, status),
-      api.listApprovals(tk, status),
+      status === 'superseded'
+        ? Promise.resolve({ batches: [] })
+        : api.listBatches(tk, status, self),
+      api.listApprovals(tk, status, self),
     ]);
-    const all = listRows(b.batches, a.approvals);
-    rows.value = self ? all.filter((r) => r.decision?.selfApproved) : all;
+    rows.value = listRows(b.batches, a.approvals);
   } catch (err) {
     error.value = handleError(err);
   } finally {
@@ -68,9 +70,23 @@ watch(filter, load);
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
     <div class="flex flex-wrap items-center gap-3 justify-between">
       <h1 class="text-2xl font-semibold">{{ t('list.title') }}</h1>
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap gap-2" data-test="new-links">
         <Button :to="{ name: 'new-journal-entry' }" data-test="new-je-link">
           {{ t('new.journalEntry') }}
+        </Button>
+        <Button
+          variant="outline"
+          :to="{ name: 'new-sales-invoice' }"
+          data-test="new-sales-link"
+        >
+          {{ t('new.salesInvoice') }}
+        </Button>
+        <Button
+          variant="outline"
+          :to="{ name: 'new-purchase-invoice' }"
+          data-test="new-purchase-link"
+        >
+          {{ t('new.purchaseInvoice') }}
         </Button>
         <Button variant="outline" :disabled="loading" @click="load">
           {{ t('list.refresh') }}
@@ -157,7 +173,7 @@ watch(filter, load);
                 <span v-if="r.decision" class="block mt-1">
                   <DeciderLabel :decision="r.decision" />
                   <Badge
-                    v-if="r.decision.selfApproved"
+                    v-if="r.selfApproved"
                     variant="outline"
                     class="mt-1"
                     data-test="row-self-approved"
@@ -200,7 +216,15 @@ watch(filter, load);
               <td class="whitespace-nowrap">
                 {{ dateRange(r.dateFrom, r.dateTo) }}
               </td>
-              <td>{{ r.requestedBy }}</td>
+              <td>
+                {{ r.requestedBy }}
+                <span
+                  v-if="r.draftedBy"
+                  class="block text-xs text-text-muted"
+                  data-test="row-drafted-in-ui"
+                  >{{ t('own.draftedInUi') }}</span
+                >
+              </td>
               <td class="whitespace-nowrap">{{ when(r.requestedAt) }}</td>
               <td class="max-w-xs break-words">{{ r.reason }}</td>
             </tr>
@@ -226,7 +250,7 @@ watch(filter, load);
             <p v-if="r.decision" class="flex flex-wrap gap-1">
               <DeciderLabel :decision="r.decision" />
               <Badge
-                v-if="r.decision.selfApproved"
+                v-if="r.selfApproved"
                 variant="outline"
                 data-test="card-self-approved"
                 >{{ t('decision.selfBadge') }}</Badge
@@ -258,7 +282,11 @@ watch(filter, load);
               · {{ what(r) }}
             </p>
             <p class="text-sm text-text-muted">
-              {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy }} ·
+              {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy
+              }}<template v-if="r.draftedBy">
+                ({{ t('own.draftedInUi') }})</template
+              >
+              ·
               {{ when(r.requestedAt) }}
             </p>
             <p class="text-sm text-text-muted break-words">{{ r.reason }}</p>

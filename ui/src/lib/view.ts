@@ -97,6 +97,13 @@ export interface Batch {
   requestedBy: string;
   requestReason: string;
   requestedAt: string;
+  /**
+   * #11: the person who drafted it in the approval UI (stored and signed by
+   * the core); null or absent for an agent's request.
+   */
+  draftedBy?: string | null;
+  /** #11: approved by the person who drafted it (signed, v3). */
+  selfApproved?: boolean;
   decision: Decision | null;
   notCurrent?: { schemaName: string; name: string; status: string }[];
   items?: BatchItem[];
@@ -117,6 +124,13 @@ export interface Approval {
   requestedBy: string;
   requestReason: string;
   requestedAt: string;
+  /**
+   * #11: the person who drafted it in the approval UI (stored and signed by
+   * the core); null or absent for an agent's request.
+   */
+  draftedBy?: string | null;
+  /** #11: approved by the person who drafted it (signed, v3). */
+  selfApproved?: boolean;
   decision: Decision | null;
   posted: { at: string; by: string } | null;
   snapshot: Snapshot;
@@ -356,6 +370,10 @@ export interface ListRow {
   dateFrom: string | null;
   dateTo: string | null;
   requestedBy: string;
+  /** #11: the person who drafted it in the UI; null for an agent's request. */
+  draftedBy: string | null;
+  /** #11: approved by its drafter (the record's own signed flag). */
+  selfApproved: boolean;
   requestedAt: string;
   reason: string;
   status: string;
@@ -386,6 +404,8 @@ export function batchRow(b: Batch): ListRow {
     dateFrom: b.summary?.dateRange?.from ?? null,
     dateTo: b.summary?.dateRange?.to ?? null,
     requestedBy: b.requestedBy,
+    draftedBy: b.draftedBy ?? null,
+    selfApproved: b.selfApproved === true,
     requestedAt: b.requestedAt,
     reason: b.requestReason,
     status: b.status,
@@ -410,6 +430,8 @@ export function approvalRow(a: Approval): ListRow {
     dateFrom: date,
     dateTo: date,
     requestedBy: a.requestedBy,
+    draftedBy: a.draftedBy ?? null,
+    selfApproved: a.selfApproved === true,
     requestedAt: a.requestedAt,
     reason: a.requestReason,
     status: a.status,

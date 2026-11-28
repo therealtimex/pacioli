@@ -1,7 +1,7 @@
 /**
- * A journal entry drafted by a person in the UI (#11): the form's state, the
- * checks the page makes before sending, and the body it sends to
- * POST /api/ui/drafts/journal-entry. No Vue, no DOM.
+ * Drafts a person makes in the UI (#11), a journal entry or an invoice: the
+ * form's state, the checks the page makes before sending, and the body it
+ * sends to POST /api/ui/drafts/<kind>. No Vue, no DOM.
  *
  * The page's checks mirror the core's so the Human hears about a problem at
  * the field before saving: two lines at least, one account per line, one
@@ -9,6 +9,11 @@
  * debits equal to credits. Accounts and parties are the core's to judge
  * (it knows the chart and the party roles): its field errors come back
  * from the route and are shown at the same fields (serverIssues).
+ *
+ * Invoices: the party, the items and their tax are the core's to judge as
+ * well; the page checks that each line has an item, a quantity above zero
+ * and a rate. Taxes and totals are the core's: the confirm step shows the
+ * request's stored content, never a sum made here.
  */
 import { toUnits, unitsToString } from './money';
 
@@ -145,7 +150,7 @@ export function journalIssues(
 /** The body for POST /api/ui/drafts/journal-entry (blank lines left out). */
 export function journalBody(
   form: JournalForm,
-  createdBy: string,
+  draftedBy: string,
   idempotencyKey: string
 ): Record<string, unknown> {
   const lines = form.lines
@@ -159,7 +164,7 @@ export function journalBody(
       };
     });
   return {
-    createdBy,
+    draftedBy,
     idempotencyKey,
     date: form.date,
     ...(form.userRemark.trim() ? { userRemark: form.userRemark.trim() } : {}),
@@ -170,40 +175,160 @@ export function journalBody(
   };
 }
 
+/** The page's line index of each line sent (blank lines are not sent). */
+export function sentLines(form: JournalForm): number[] {
+  return form.lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => l.account.trim() || l.debit.trim() || l.credit.trim())
+    .map(({ i }) => i);
+}
+
 /**
  * The route's field issues, mapped onto the form's fields: the core says
- * which line and which field ("lines[1].party"), in its own words. Lines
- * left blank on the page are not sent, so the route's line index is mapped
- * back to the page's.
+ * which line and which field ("lines[1].party", "items[0].tax"), in its own
+ * words. Lines left blank on the page are not sent, so the route's line
+ * index is mapped back to the page's (`sent`: the page index of each line
+ * sent, in order).
  */
-export function serverIssues(details: unknown, form: JournalForm): FormIssue[] {
+export function serverIssues(
+  details: unknown,
+  sent: number[],
+  list: 'lines' | 'items' = 'lines'
+): FormIssue[] {
   const issues =
     details &&
     typeof details === 'object' &&
     Array.isArray((details as { issues?: unknown }).issues)
       ? (details as { issues: { field?: unknown; message?: unknown }[] }).issues
       : [];
-  const sent = form.lines
-    .map((l, i) => ({ l, i }))
-    .filter(({ l }) => l.account.trim() || l.debit.trim() || l.credit.trim())
-    .map(({ i }) => i);
+  const at = new RegExp(`^${list}\\[(\\d+)\\](.*)$`);
   return issues.map((x) => {
     const field = String(x.field ?? '');
-    const m = /^lines\[(\d+)\](.*)$/.exec(field);
+    const m = at.exec(field);
     const mapped =
       m && sent[Number(m[1])] !== undefined
-        ? `lines[${sent[Number(m[1])]}]${m[2]}`
+        ? `${list}[${sent[Number(m[1])]}]${m[2]}`
         : field;
     return { field: mapped || 'form', message: String(x.message ?? '') };
   });
 }
 
+/* ------------------------------------------------------------------ */
+/* Invoices                                                            */
+/* ------------------------------------------------------------------ */
+
+export type InvoiceSide = 'sales' | 'purchase';
+
+export interface InvoiceLineForm {
+  item: string;
+  quantity: string;
+  rate: string;
+  /** A tax template's name, or '' for no tax. */
+  tax: string;
+  description: string;
+}
+
+export interface InvoiceForm {
+  party: string;
+  date: string;
+  terms: string;
+  items: InvoiceLineForm[];
+}
+
+export function emptyInvoiceLine(): InvoiceLineForm {
+  return { item: '', quantity: '1', rate: '', tax: '', description: '' };
+}
+
+export function newInvoiceForm(today: string): InvoiceForm {
+  return { party: '', date: today, terms: '', items: [emptyInvoiceLine()] };
+}
+
+const used = (l: InvoiceLineForm) =>
+  Boolean(l.item.trim() || l.rate.trim() || l.description.trim());
+
+/** The core's quantity: above zero, at most 6 decimals. */
+export function quantityIssue(value: string): string | null {
+  const v = value.trim();
+  if (!/^\d+(\.\d{1,6})?$/.test(v)) return 'draft.issue.quantity';
+  return /^0+(\.0+)?$/.test(v) ? 'draft.issue.quantity' : null;
+}
+
+/** Problems the page can see before saving; empty when it may be sent. */
+export function invoiceIssues(form: InvoiceForm): FormIssue[] {
+  const out: FormIssue[] = [];
+  if (!form.party.trim())
+    out.push({ field: 'party', key: 'draft.issue.party' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date))
+    out.push({ field: 'date', key: 'draft.issue.date' });
+  if (!form.items.some(used))
+    out.push({ field: 'items', key: 'draft.issue.oneItem' });
+  form.items.forEach((l, i) => {
+    if (!used(l)) return;
+    const at = `items[${i}]`;
+    if (!l.item.trim())
+      out.push({ field: `${at}.item`, key: 'draft.issue.item' });
+    const q = quantityIssue(l.quantity);
+    if (q) out.push({ field: `${at}.quantity`, key: q });
+    // A unit price may have more places than the currency (up to 6).
+    const r = l.rate.trim() ? amountIssue(l.rate, 6) : 'draft.issue.rate';
+    if (r) out.push({ field: `${at}.rate`, key: r, params: { decimals: 6 } });
+  });
+  return out;
+}
+
+/** The page index of each invoice line sent. */
+export function sentItems(form: InvoiceForm): number[] {
+  return form.items
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => used(l))
+    .map(({ i }) => i);
+}
+
+/**
+ * Quantity × rate for each line sent, before tax, exact (units of 10^-12),
+ * so the form can show what you typed; the totals that post are the
+ * core's.
+ */
+export function invoiceSubtotal(form: InvoiceForm): string {
+  let sum = 0n;
+  for (const l of form.items.filter(used)) {
+    const q = toUnits(l.quantity.trim());
+    const r = toUnits(l.rate.trim());
+    if (q === null || r === null) continue;
+    sum += (q * r) / 10n ** 12n;
+  }
+  return unitsToString(sum);
+}
+
+/** The body for POST /api/ui/drafts/sales-invoice or purchase-invoice. */
+export function invoiceBody(
+  form: InvoiceForm,
+  draftedBy: string,
+  idempotencyKey: string
+): Record<string, unknown> {
+  return {
+    draftedBy,
+    idempotencyKey,
+    party: form.party.trim(),
+    date: form.date,
+    items: form.items.filter(used).map((l) => ({
+      item: l.item.trim(),
+      quantity: l.quantity.trim(),
+      rate: l.rate.trim(),
+      tax: l.tax.trim() || null,
+      ...(l.description.trim() ? { description: l.description.trim() } : {}),
+    })),
+    ...(form.terms.trim() ? { terms: form.terms.trim() } : {}),
+  };
+}
+
 /** One key per Save, so a retried request never drafts twice. */
 export function saveKey(
   now: number,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  prefix = 'je'
 ): string {
-  return `je-${now.toString(36)}-${Math.floor(random() * 36 ** 6)
+  return `${prefix}-${now.toString(36)}-${Math.floor(random() * 36 ** 6)
     .toString(36)
     .padStart(6, '0')}`;
 }
