@@ -99,7 +99,7 @@ export interface AccountListNode extends Account {
 }
 
 export type AccountNameValueMapMap = Map<string, ValueMap>;
-export type BasedOn = 'Fiscal Year' | 'Until Date';
+export type BasedOn = 'Fiscal Year' | 'Until Date' | 'Date Range';
 
 export interface TreeNode {
   name: string;

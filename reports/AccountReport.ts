@@ -23,8 +23,6 @@ import {
   ReportCell,
   ReportData,
   ReportRow,
-  Tree,
-  TreeNode,
   ValueMap,
 } from 'reports/types';
 import { Field } from 'schemas/types';
@@ -35,6 +33,9 @@ export const ACC_NAME_WIDTH = 2;
 export const ACC_BAL_WIDTH = 1.25;
 
 export abstract class AccountReport extends LedgerReport {
+  /** With basedOn 'Date Range': the first day of the first period. */
+  fromDate?: string;
+  /** The last day (inclusive). */
   toDate?: string;
   count = 3;
   fromYear?: number;
@@ -57,6 +58,14 @@ export abstract class AccountReport extends LedgerReport {
     if (this.basedOn === 'Fiscal Year' && !this.toYear) {
       this.fromYear = DateTime.now().year;
       this.toYear = this.fromYear + 1;
+    }
+
+    if (this.basedOn === 'Date Range') {
+      this.toDate ??= DateTime.now().toISODate();
+      this.fromDate ??= DateTime.fromISO(this.toDate)
+        .minus({ months: monthsMap[this.periodicity] * (this.count || 1) })
+        .plus({ days: 1 })
+        .toISODate();
     }
 
     await this._setDateRanges();
@@ -91,21 +100,19 @@ export abstract class AccountReport extends LedgerReport {
   }
 
   getTotalNode(rootNodes: AccountTreeNode[], name: string): AccountListNode {
-    const accountTree: Tree = {};
-    for (const rootNode of rootNodes) {
-      accountTree[rootNode.name] = rootNode;
-    }
-    const leafNodes = getListOfLeafNodes(accountTree) as AccountTreeNode[];
-
-    const totalMap = leafNodes.reduce((acc, node) => {
-      for (const key of this._dateRanges!) {
-        const bal = acc.get(key)?.balance ?? this.fyo.pesa(0);
-        const val = node.valueMap?.get(key)?.balance ?? this.fyo.pesa(0);
-        acc.set(key, { balance: bal.add(val) });
+    /**
+     * Pacioli (Spike 08): the roots' own rolled-up values. Upstream summed
+     * the tree's leaves, which left out rows posted on a group account and
+     * emptied each root's `children` as it walked them (`shift()`).
+     */
+    const totalMap: ValueMap = new Map();
+    for (const key of this._dateRanges!) {
+      let total = this.fyo.pesa(0);
+      for (const node of rootNodes) {
+        total = total.add(node.valueMap?.get(key)?.balance ?? 0);
       }
-
-      return acc;
-    }, new Map() as ValueMap);
+      totalMap.set(key, { balance: total });
+    }
 
     return { name, valueMap: totalMap, level: 0 } as AccountListNode;
   }
@@ -271,6 +278,10 @@ export abstract class AccountReport extends LedgerReport {
     }
 
     const months: number = monthsMap[this.periodicity];
+    if (this.basedOn === 'Date Range') {
+      return getForwardDateRanges(fromDate, toDate, months);
+    }
+
     const dateRanges: DateRange[] = [
       {
         toDate,
@@ -301,7 +312,10 @@ export abstract class AccountReport extends LedgerReport {
     let toDate: string;
     let fromDate: string;
 
-    if (this.basedOn === 'Until Date') {
+    if (this.basedOn === 'Date Range') {
+      toDate = DateTime.fromISO(this.toDate!).plus({ days: 1 }).toISODate();
+      fromDate = this.fromDate!;
+    } else if (this.basedOn === 'Until Date') {
       toDate = DateTime.fromISO(this.toDate!).plus({ days: 1 }).toISODate();
       const months = monthsMap[this.periodicity] * Math.max(this.count ?? 1, 1);
       fromDate = DateTime.fromISO(this.toDate!).minus({ months }).toISODate();
@@ -345,6 +359,7 @@ export abstract class AccountReport extends LedgerReport {
         options: [
           { label: t`Fiscal Year`, value: 'Fiscal Year' },
           { label: t`Until Date`, value: 'Until Date' },
+          { label: t`Date Range`, value: 'Date Range' },
         ],
         label: t`Based On`,
         fieldname: 'basedOn',
@@ -397,6 +412,25 @@ export abstract class AccountReport extends LedgerReport {
           minvalue: 1,
           placeholder: t`Number of ${periodNameMap[this.periodicity]}`,
           label: t`Number of ${periodNameMap[this.periodicity]}`,
+          required: true,
+        },
+      ] as Field[];
+    }
+
+    if (this.basedOn === 'Date Range') {
+      dateFilters = [
+        {
+          fieldtype: 'Date',
+          fieldname: 'fromDate',
+          placeholder: t`From Date`,
+          label: t`From Date`,
+          required: true,
+        },
+        {
+          fieldtype: 'Date',
+          fieldname: 'toDate',
+          placeholder: t`To Date`,
+          label: t`To Date`,
           required: true,
         },
       ] as Field[];
@@ -479,7 +513,34 @@ export async function getFiscalEndpoints(
   return { fromDate, toDate };
 }
 
-const monthsMap: Record<Periodicity, number> = {
+/**
+ * Pacioli (Spike 08): periods of `months` from `fromDate` forward, the last
+ * one cut at `toDate` (exclusive). Each period starts `months` after the
+ * range's start (Jan 31 + 1 month is Feb 28, + 2 months is Mar 31).
+ */
+export function getForwardDateRanges(
+  fromDate: DateTime,
+  toDate: DateTime,
+  months: number
+): DateRange[] {
+  const ranges: DateRange[] = [];
+  for (let i = 0; ; i++) {
+    const start = fromDate.plus({ months: months * i });
+    if (start.toMillis() >= toDate.toMillis()) {
+      break;
+    }
+
+    const next = fromDate.plus({ months: months * (i + 1) });
+    ranges.push({
+      fromDate: start,
+      toDate: next.toMillis() > toDate.toMillis() ? toDate : next,
+    });
+  }
+
+  return ranges;
+}
+
+export const monthsMap: Record<Periodicity, number> = {
   Monthly: 1,
   Quarterly: 3,
   'Half Yearly': 6,
@@ -502,7 +563,16 @@ function setValueMapOnAccountTreeNodes(
     }
 
     const valueMap = rangeGroupedMap.get(name)!;
-    accountTree[name].valueMap = valueMap;
+    /**
+     * Pacioli (Spike 08): add the account's own rows to what its children
+     * may already have rolled up into it. Upstream assigned them, so rows
+     * posted on a group account replaced its children's totals whenever the
+     * group came after a child in the ledger.
+     */
+    accountTree[name].valueMap = addValueMaps(
+      accountTree[name].valueMap,
+      valueMap
+    );
     accountTree[name].prune = false;
 
     /**
@@ -519,6 +589,23 @@ function setValueMapOnAccountTreeNodes(
       );
     }
   }
+}
+
+function addValueMaps(target: ValueMap | undefined, values: ValueMap) {
+  const out: ValueMap = new Map();
+  for (const [key, value] of target ?? []) {
+    out.set(key, { ...value });
+  }
+
+  for (const [key, value] of values) {
+    const sum: Record<string, Money> = { ...(out.get(key) ?? {}) };
+    for (const [field, amount] of Object.entries(value)) {
+      sum[field] = sum[field] ? sum[field].add(amount) : amount.copy();
+    }
+    out.set(key, sum);
+  }
+
+  return out;
 }
 
 function updateParentAccountWithChildValues(
@@ -633,27 +720,4 @@ function pushToAccountList(
   for (const childNode of children) {
     pushToAccountList(childNode, accountList, childLevel);
   }
-}
-
-function getListOfLeafNodes(tree: Tree): TreeNode[] {
-  const nonGroupChildren: TreeNode[] = [];
-  for (const node of Object.values(tree)) {
-    if (!node) {
-      continue;
-    }
-
-    const groupChildren = node.children ?? [];
-
-    while (groupChildren.length) {
-      const child = groupChildren.shift()!;
-      if (!child?.children?.length) {
-        nonGroupChildren.push(child);
-        continue;
-      }
-
-      groupChildren.unshift(...(child.children ?? []));
-    }
-  }
-
-  return nonGroupChildren;
 }
