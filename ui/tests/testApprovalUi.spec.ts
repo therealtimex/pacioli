@@ -430,6 +430,7 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
   const saved = {
     file: process.env.PACIOLI_APPROVER_TOKEN_FILE,
     mode: process.env.PACIOLI_INSTALL_MODE,
+    claim: process.env.PACIOLI_SETUP_CLAIM_FILE,
   };
   const help = async (headers: Record<string, string> = {}) => {
     const res = await get('/api/sign-in-help', headers);
@@ -441,6 +442,7 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
     // server): no file to name.
     delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
     delete process.env.PACIOLI_INSTALL_MODE;
+    delete process.env.PACIOLI_SETUP_CLAIM_FILE;
     let h = await help();
     t.equal(h.res.status, 200, 'GET /api/sign-in-help, no token needed');
     t.deepEqual(
@@ -492,6 +494,22 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
       'plugin: the setup page, never a path'
     );
 
+    // s07 r7: the plugin's launcher sets PACIOLI_SETUP_CLAIM_FILE (its /setup
+    // is on exactly then), with or without the mode flag: plugin mode.
+    delete process.env.PACIOLI_INSTALL_MODE;
+    process.env.PACIOLI_SETUP_CLAIM_FILE =
+      '/home/demo/.pacioli/approver.claimed';
+    h = await help();
+    t.deepEqual(
+      [h.json.mode, h.json.tokenFile, h.json.setup],
+      ['plugin', null, 'setup'],
+      'the setup claim file alone: plugin mode, no path'
+    );
+    process.env.PACIOLI_SETUP_CLAIM_FILE = '  ';
+    h = await help();
+    t.equal(h.json.mode, 'source', 'a blank claim file is not plugin mode');
+    delete process.env.PACIOLI_SETUP_CLAIM_FILE;
+
     // Read-only: GET only.
     const post = await fetch(`${server!.url}/api/sign-in-help`, {
       method: 'POST',
@@ -504,6 +522,8 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
     else process.env.PACIOLI_APPROVER_TOKEN_FILE = saved.file;
     if (saved.mode === undefined) delete process.env.PACIOLI_INSTALL_MODE;
     else process.env.PACIOLI_INSTALL_MODE = saved.mode;
+    if (saved.claim === undefined) delete process.env.PACIOLI_SETUP_CLAIM_FILE;
+    else process.env.PACIOLI_SETUP_CLAIM_FILE = saved.claim;
   }
 
   // The client reads it with no token.
@@ -513,7 +533,7 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
 });
 
 test('ui s07 r6: "Copy the command" shows a command that names the file, never the token', (t) => {
-  const file = '/Users/demo/.pacioli/approver.token';
+  const file = '/home/demo/.pacioli/approver.token';
   t.equal(clipboardCommand('macos', file), `pbcopy < '${file}'`, 'macOS');
   t.equal(
     clipboardCommand('linux', file),
@@ -522,7 +542,7 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
   );
   t.equal(
     clipboardCommand('windows', 'C:\\Users\\demo\\.pacioli\\approver.token'),
-    "Get-Content 'C:\\Users\\demo\\.pacioli\\approver.token' | Set-Clipboard",
+    "Get-Content -LiteralPath 'C:\\Users\\demo\\.pacioli\\approver.token' | Set-Clipboard",
     'Windows (PowerShell)'
   );
   // Paths with spaces and quotes stay one argument.
@@ -531,6 +551,17 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
     powershellQuote("C:\\a b\\it's"),
     "'C:\\a b\\it''s'",
     'PowerShell quoting'
+  );
+  // s07 r7: PowerShell takes curly quotes as quotes too; doubled, each one.
+  t.equal(
+    powershellQuote('C:\\a\\it\u2019s \u2018x\u2019 \u201Ay\u201B'),
+    "'C:\\a\\it\u2019\u2019s \u2018\u2018x\u2019\u2019 \u201A\u201Ay\u201B\u201B'",
+    'PowerShell quoting: curly quotes doubled'
+  );
+  t.equal(
+    clipboardCommand('windows', 'C:\\data [2026]\\approver.token'),
+    "Get-Content -LiteralPath 'C:\\data [2026]\\approver.token' | Set-Clipboard",
+    'PowerShell: -LiteralPath, so [ and ] are not wildcards'
   );
   t.deepEqual(
     [

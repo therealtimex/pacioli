@@ -24,9 +24,12 @@ export function shellQuote(path: string): string {
   return `'${path.replace(/'/g, `'\\''`)}'`;
 }
 
-/** A path quoted for PowerShell: single quotes, ' written as ''. */
+/**
+ * A path quoted for PowerShell: single quotes. PowerShell takes the curly
+ * quotes ‘ ’ ‚ ‛ as single quotes too, so each of them, like ', is doubled.
+ */
 export function powershellQuote(path: string): string {
-  return `'${path.replace(/'/g, "''")}'`;
+  return `'${path.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q)}'`;
 }
 
 /**
@@ -40,7 +43,10 @@ export function clipboardCommand(os: ClipboardOs, path: string): string {
     case 'linux':
       return `xclip -selection clipboard < ${shellQuote(path)}`;
     case 'windows':
-      return `Get-Content ${powershellQuote(path)} | Set-Clipboard`;
+      // -LiteralPath: [ and ] in a path are not wildcards.
+      return `Get-Content -LiteralPath ${powershellQuote(
+        path
+      )} | Set-Clipboard`;
   }
 }
 
