@@ -654,6 +654,83 @@ test('change_account_type: refused with entries, allowed on an unused account', 
   t.deepEqual([back.account.isGroup, back.account.accountType], [false, null]);
 });
 
+test("accountType null is refused under a typed parent (the core would fill the parent's)", async (t) => {
+  const typed = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'accountType', 'parentAccount'],
+      filters: { isGroup: true },
+    })) as {
+      name: string;
+      accountType: string | null;
+      parentAccount: string | null;
+    }[]
+  ).find((a) => a.accountType && a.parentAccount)!;
+  t.ok(typed, `typed group ${typed.name} (${String(typed.accountType)})`);
+  const nul = await fails('create_account', {
+    idempotencyKey: k('nulltype'),
+    ...who,
+    name: 'Chart Test Typed Null',
+    parentAccount: typed.name,
+    isGroup: false,
+    accountType: null,
+  });
+  t.equal(nul.code, 'VALIDATION_ERROR');
+  t.equal(nul.details?.field, 'accountType');
+  t.notOk(
+    await fyo.db.exists('Account', 'Chart Test Typed Null'),
+    'nothing created'
+  );
+  const inherit = await run('create_account', {
+    idempotencyKey: k('typedinherit'),
+    ...who,
+    name: 'Chart Test Typed Child',
+    parentAccount: typed.name,
+    isGroup: false,
+  });
+  t.equal(
+    inherit.account.accountType,
+    typed.accountType,
+    "omitted: the parent's type"
+  );
+  const clear = await fails('change_account_type', {
+    idempotencyKey: k('typedclear'),
+    ...who,
+    account: 'Chart Test Typed Child',
+    accountType: null,
+  });
+  t.equal(clear.details?.field, 'accountType');
+  t.equal(
+    await fyo.getValue('Account', 'Chart Test Typed Child', 'accountType'),
+    typed.accountType,
+    'unchanged'
+  );
+});
+
+test('rename_account: the old name is not served from the cache', async (t) => {
+  await run('create_account', {
+    idempotencyKey: k('cache'),
+    ...who,
+    name: 'Chart Test Cached',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  const cached = await fyo.doc.getDoc('Account', 'Chart Test Cached');
+  t.equal(cached.name, 'Chart Test Cached', 'loaded into the cache');
+  await run('rename_account', {
+    idempotencyKey: k('cacherename'),
+    ...who,
+    account: 'Chart Test Cached',
+    newName: 'Chart Test Cache Renamed',
+  });
+  t.notOk(await fyo.db.exists('Account', 'Chart Test Cached'));
+  try {
+    await fyo.doc.getDoc('Account', 'Chart Test Cached');
+    t.fail('the old name was served');
+  } catch (err) {
+    t.pass(`old name: ${(err as Error).message}`);
+  }
+});
+
 test('delete_account: only an account nothing uses', async (t) => {
   const posted = await fails('delete_account', {
     idempotencyKey: k('delposted'),

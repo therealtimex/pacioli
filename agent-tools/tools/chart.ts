@@ -558,6 +558,20 @@ async function resumed(fyo: Fyo, key: string, name: string) {
   });
 }
 
+/**
+ * The core gives an account saved without a type its parent's type
+ * (Account.beforeSync), so `accountType: null` under a typed parent would
+ * not stick; refused rather than reported as done.
+ */
+function noTypeUnder(parent: ChartAccount) {
+  return fieldError(
+    'accountType',
+    `null is not possible under "${parent.name}" (type ${String(
+      parent.accountType
+    )}): the core gives an account without a type its parent's type. Give a type, or omit accountType to keep the parent's`
+  );
+}
+
 const accountRef = (description: string) => s.string({ max: 200, description });
 
 /* ------------------------------------------------------------------ */
@@ -580,7 +594,7 @@ const createInput = s.object({
   accountType: s.optional(
     s.nullable(
       s.enum(ACCOUNT_TYPES),
-      "Account type (Bank, Cash, Receivable, Payable, Tax, …). Omitted: the parent's, as the core does. null: none."
+      "Account type (Bank, Cash, Receivable, Payable, Tax, …). Omitted: the parent's, as the core does. null: none, only under a parent without a type (the core gives an untyped account its parent's type)."
     )
   ),
   accountNumber: s.optional(
@@ -667,6 +681,9 @@ export const createAccountTool: WriteTool = {
     }
     const accountType =
       input.accountType === undefined ? parent.accountType : input.accountType;
+    if (accountType === null && parent.accountType) {
+      throw noTypeUnder(parent);
+    }
 
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc = fyo.doc.getNewDoc(ACCOUNT, {
@@ -778,6 +795,8 @@ export const renameAccountTool: WriteTool = {
         skipDocumentCache: true,
       });
       await doc.rename(newName);
+      // Nothing names the old account any more; no cached copy may serve it.
+      fyo.doc.removeFromCache(ACCOUNT, account.name);
       for (const child of usage.children) {
         const c = await fyo.doc.getDoc(ACCOUNT, child.name, {
           skipDocumentCache: true,
@@ -937,7 +956,10 @@ const typeInput = s.object({
   ...writeFields,
   account: accountRef('The account, by name or code.'),
   accountType: s.optional(
-    s.nullable(s.enum(ACCOUNT_TYPES), 'The new account type, or null for none.')
+    s.nullable(
+      s.enum(ACCOUNT_TYPES),
+      "The new account type, or null for none (refused under a parent that has a type: the core would give it the parent's)."
+    )
   ),
   isGroup: s.optional(
     s.boolean(
@@ -979,6 +1001,10 @@ export const changeAccountTypeTool: WriteTool = {
           : input.accountType,
       isGroup: input.isGroup === undefined ? account.isGroup : input.isGroup,
     };
+    if (after.accountType === null && account.parentAccount) {
+      const parent = await getAccount(fyo, account.parentAccount);
+      if (parent.accountType) throw noTypeUnder(parent);
+    }
     if (
       before.accountType === after.accountType &&
       before.isGroup === after.isGroup
