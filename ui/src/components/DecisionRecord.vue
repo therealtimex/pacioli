@@ -6,6 +6,7 @@ import { when } from '../lib/format';
 import Alert from './ui/Alert.vue';
 import DeciderLabel from './DeciderLabel.vue';
 import Card from './ui/Card.vue';
+import Badge from './ui/Badge.vue';
 
 const props = defineProps<{
   decision: Decision;
@@ -19,7 +20,21 @@ const label = computed(() => decisionLabel(props.decision));
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="font-semibold text-lg">{{ t('decision.title') }}</h2>
       <DeciderLabel :decision="decision" />
+      <Badge
+        v-if="decision.selfApproved"
+        variant="outline"
+        data-test="decision-self-approved"
+        >{{ t('decision.selfBadge') }}</Badge
+      >
     </div>
+    <!-- #11: the drafter approved it themselves; always said so. -->
+    <p
+      v-if="decision.selfApproved"
+      class="font-semibold"
+      data-test="decision-self-text"
+    >
+      {{ t('decision.selfApproved', { name: decision.approverId }) }}
+    </p>
     <p>
       <strong>{{
         t('decision.by', {

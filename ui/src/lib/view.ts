@@ -21,6 +21,11 @@ export interface Decision {
   decidedAt: string;
   keyId?: string | null;
   signatureValid: boolean | null;
+  /**
+   * #11: the approver drafted it themselves in the UI and approved it
+   * (stored by the approval core and covered by its signature).
+   */
+  selfApproved?: boolean;
 }
 
 export interface Imbalance {

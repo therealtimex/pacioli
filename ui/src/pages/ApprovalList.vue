@@ -15,7 +15,8 @@ import Button from '../components/ui/Button.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
-const FILTERS = ['all', 'pending', 'approved', 'rejected', 'superseded'] as const;
+// #11: "self-approved" lists every posting its drafter approved, for review.
+const FILTERS = ['all', 'pending', 'approved', 'rejected', 'superseded', 'self-approved'] as const;
 type Filter = typeof FILTERS[number];
 
 const route = useRoute();
@@ -33,14 +34,17 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
-    const status = filter.value === 'all' ? undefined : filter.value;
+    const self = filter.value === 'self-approved';
+    const status =
+      filter.value === 'all' ? undefined : self ? 'approved' : filter.value;
     const tk = token();
     // Batches have no "superseded" status.
     const [b, a] = await Promise.all([
       status === 'superseded' ? Promise.resolve({ batches: [] }) : api.listBatches(tk, status),
       api.listApprovals(tk, status),
     ]);
-    rows.value = listRows(b.batches, a.approvals);
+    const all = listRows(b.batches, a.approvals);
+    rows.value = self ? all.filter((r) => r.decision?.selfApproved) : all;
   } catch (err) {
     error.value = handleError(err);
   } finally {
@@ -64,9 +68,14 @@ watch(filter, load);
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
     <div class="flex flex-wrap items-center gap-3 justify-between">
       <h1 class="text-2xl font-semibold">{{ t('list.title') }}</h1>
-      <Button variant="outline" :disabled="loading" @click="load">
-        {{ t('list.refresh') }}
-      </Button>
+      <div class="flex flex-wrap gap-2">
+        <Button :to="{ name: 'new-journal-entry' }" data-test="new-je-link">
+          {{ t('new.journalEntry') }}
+        </Button>
+        <Button variant="outline" :disabled="loading" @click="load">
+          {{ t('list.refresh') }}
+        </Button>
+      </div>
     </div>
 
     <Tabs
@@ -74,7 +83,9 @@ watch(filter, load);
       :items="
         FILTERS.map((f) => ({
           value: f,
-          label: t(`filter.${f}`),
+          label: t(
+            f === 'self-approved' ? 'filter.selfApproved' : `filter.${f}`
+          ),
           attrs: { 'data-filter': f },
         }))
       "
@@ -145,6 +156,13 @@ watch(filter, load);
                 />
                 <span v-if="r.decision" class="block mt-1">
                   <DeciderLabel :decision="r.decision" />
+                  <Badge
+                    v-if="r.decision.selfApproved"
+                    variant="outline"
+                    class="mt-1"
+                    data-test="row-self-approved"
+                    >{{ t('decision.selfBadge') }}</Badge
+                  >
                 </span>
                 <span
                   v-for="f in r.flags"
@@ -205,7 +223,15 @@ watch(filter, load);
                 :effective-status="r.effectiveStatus"
               />
             </div>
-            <p v-if="r.decision"><DeciderLabel :decision="r.decision" /></p>
+            <p v-if="r.decision" class="flex flex-wrap gap-1">
+              <DeciderLabel :decision="r.decision" />
+              <Badge
+                v-if="r.decision.selfApproved"
+                variant="outline"
+                data-test="card-self-approved"
+                >{{ t('decision.selfBadge') }}</Badge
+              >
+            </p>
             <p
               v-for="f in r.flags"
               :key="f"

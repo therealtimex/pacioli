@@ -10,6 +10,7 @@ import * as approvals from './approvals';
 import * as health from './health';
 import * as localApp from './localApp';
 import * as ui from './ui';
+import * as uiDrafts from './uiDrafts';
 import * as view from './view';
 
 export function registerRoutes(router: Router) {
@@ -19,4 +20,5 @@ export function registerRoutes(router: Router) {
   approvals.register(router);
   view.register(router);
   ui.register(router);
+  uiDrafts.register(router);
 }

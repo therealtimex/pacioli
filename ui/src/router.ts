@@ -7,6 +7,7 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { session } from './lib/session';
 import Activity from './pages/Activity.vue';
 import ApprovalList from './pages/ApprovalList.vue';
+import NewJournalEntry from './pages/NewJournalEntry.vue';
 import Bank from './pages/Bank.vue';
 import Detail from './pages/Detail.vue';
 import DocumentPage from './pages/DocumentPage.vue';
@@ -22,6 +23,12 @@ export const router = createRouter({
     { path: '/signin', name: 'signin', component: SignIn },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
+    // #11: a person drafts a journal entry, and may approve it themselves.
+    {
+      path: '/new/journal-entry',
+      name: 'new-journal-entry',
+      component: NewJournalEntry,
+    },
     { path: '/a/:id', name: 'detail', component: Detail, props: true },
     // Read-only views (WP5).
     { path: '/tb', name: 'trial-balance', component: TrialBalance },

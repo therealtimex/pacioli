@@ -621,6 +621,163 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
   t.end();
 });
 
+test('ui #11: drafts from the UI, approver session only; the agent gets 403', async (t) => {
+  const post = (kind: string, body: unknown, token?: string) =>
+    fetch(`${server!.url}/api/ui/drafts/${kind}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  const read = async (res: Response) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ({ status: res.status, json: (await res.json()) as any });
+  const leaf = (await getFyo().db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: false, rootType: 'Expense' },
+    limit: 1,
+  })) as { name: string }[];
+  const expenseAccount = leaf[0].name;
+  const je = (key: string, extra: Record<string, unknown> = {}) => ({
+    createdBy: '  Demo Approver ',
+    idempotencyKey: key,
+    date: '2026-03-12',
+    userRemark: 'Office supplies paid in cash (UI draft)',
+    lines: [
+      { account: expenseAccount, debit: '25.00' },
+      { account: 'Cash', credit: '25.00' },
+    ],
+    ...extra,
+  });
+
+  // The gate: every UI draft route.
+  for (const kind of ['journal-entry', 'sales-invoice', 'purchase-invoice']) {
+    t.equal(
+      (await read(await post(kind, je('k-none-0001')))).status,
+      401,
+      `${kind}: no token, 401`
+    );
+    const agent = await read(await post(kind, je('k-agent-0001'), AGENT_TOKEN));
+    t.deepEqual(
+      [agent.status, agent.json.code],
+      [403, 'FORBIDDEN'],
+      `${kind}: the agent token, 403`
+    );
+    t.equal(
+      (
+        await read(
+          await post(kind, je('k-wrong-0001'), 'not-the-approver-token-000000')
+        )
+      ).status,
+      401,
+      `${kind}: another token, 401`
+    );
+  }
+  const get = await fetch(`${server!.url}/api/ui/drafts/journal-entry`, {
+    headers: { authorization: `Bearer ${AGENT_TOKEN}` },
+  });
+  t.equal(get.status, 405, 'GET is not a route (POST only)');
+  await get.arrayBuffer();
+
+  // A person drafts a journal entry.
+  const made = await read(
+    await post('journal-entry', je('je-ui-0001'), APPROVER_TOKEN)
+  );
+  t.equal(made.status, 200, 'the approver drafts a journal entry');
+  const name = (made.json.draft?.journalEntry?.name ??
+    made.json.draft?.name) as string;
+  t.ok(/^JV-/.test(name ?? ''), `draft ${name}`);
+  t.equal(made.json.createdBy, 'Demo Approver', 'createdBy, trimmed');
+  t.equal(made.json.replayed, false);
+  if (!name) t.comment(JSON.stringify(made.json).slice(0, 400));
+  const fyo = getFyo();
+  const doc = (await fyo.db.getAllRaw('JournalEntry', {
+    fields: ['name', 'submitted', 'userRemark'],
+    filters: { name },
+  })) as { submitted: number; userRemark: string }[];
+  t.deepEqual(
+    [doc[0]?.submitted ? 1 : 0, doc[0]?.userRemark],
+    [0, 'Office supplies paid in cash (UI draft)'],
+    'a DRAFT: nothing is posted by a UI draft route'
+  );
+  const actions = await api.view<AgentActionsView>(
+    APPROVER_TOKEN,
+    'agent-actions',
+    {
+      referenceType: 'JournalEntry',
+      referenceName: name,
+    }
+  );
+  t.deepEqual(
+    actions.actions.map((a) => [a.tool, a.agentId, a.reason]),
+    [
+      [
+        'create_draft_journal_entry',
+        'human:Demo Approver',
+        'Drafted in the approval UI by Demo Approver',
+      ],
+    ],
+    'the action log names the person and the UI'
+  );
+
+  // A retry of the same Save replays; it never drafts twice.
+  const again = await read(
+    await post('journal-entry', je('je-ui-0001'), APPROVER_TOKEN)
+  );
+  t.deepEqual(
+    [
+      again.status,
+      again.json.replayed,
+      again.json.draft?.journalEntry?.name ?? again.json.draft?.name,
+    ],
+    [200, true, name],
+    'the same key: replayed, the same draft'
+  );
+
+  // The core's own validation, word for word.
+  const unbalanced = await read(
+    await post(
+      'journal-entry',
+      je('je-ui-0002', {
+        lines: [
+          { account: expenseAccount, debit: '25.00' },
+          { account: 'Cash', credit: '20.00' },
+        ],
+      }),
+      APPROVER_TOKEN
+    )
+  );
+  t.equal(unbalanced.status, 400, 'unbalanced: refused');
+  t.ok(
+    JSON.stringify(unbalanced.json.details).includes('differ by 5.00'),
+    `the tool's own message: ${JSON.stringify(unbalanced.json.details).slice(
+      0,
+      160
+    )}`
+  );
+
+  // Who drafted is the server's to set.
+  for (const bad of [
+    je('je-ui-0003', { agentId: 'ui-test-agent' }),
+    je('je-ui-0004', { reason: 'mine' }),
+    je('je-ui-0005', { createdBy: '   ' }),
+    je('short'),
+  ]) {
+    const r = await read(await post('journal-entry', bad, APPROVER_TOKEN));
+    t.equal(
+      r.status,
+      400,
+      `refused: ${JSON.stringify(
+        r.json.details?.issues?.map((i: { field: string }) => i.field) ??
+          r.json.code
+      )}`
+    );
+  }
+  t.end();
+});
+
 let pendingBatch: Batch;
 let changedDraft = '';
 let otherBatch: Batch;

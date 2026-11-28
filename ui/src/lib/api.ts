@@ -1,9 +1,12 @@
 /**
  * Pacioli approval UI: the only HTTP client. It calls the approver surface
  * (`/api/approvals`, Bearer approver token), `/api/health` and
- * `/api/sign-in-help` (no token). It never calls
- * `/api/agent-tools` and never posts anything but a decision, as `human`
- * (the default) or `delegate`.
+ * `/api/sign-in-help` (no token), and (#11) `/api/ui/drafts/…` for drafts a
+ * person starts in the UI. It never calls `/api/agent-tools`. It sends a
+ * decision (as `human`, the default, or `delegate`), a draft a person typed
+ * (#11), and, through the approval core's own route, the posting of a
+ * person's own approved draft: the core's posting gate decides, never this
+ * client.
  *
  * Paths are relative ("api/…") so the page also works when the Local App
  * host serves it under a sub-path.
@@ -14,12 +17,20 @@ import type { SignInHelp } from './signin';
 export class ApiError extends Error {
   status: number;
   code: string;
+  /** The server's `details` (field issues on a refused draft, #11). */
+  details: unknown;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: unknown
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details ?? null;
   }
 }
 
@@ -78,7 +89,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         (typeof nested === 'string' ? nested : nested?.message) ??
         res.statusText ??
         'error';
-      throw new ApiError(res.status, code, message);
+      throw new ApiError(res.status, code, message, json.details);
     }
 
     return json as T;
@@ -184,8 +195,55 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           reason: input.reason,
         }
       ),
+
+    /**
+     * #11: a person drafts in the UI (POST /api/ui/drafts/<kind>, approver
+     * token only). Creates a DRAFT; never approves or posts.
+     */
+    createDraft: (
+      token: string,
+      kind: DraftKind,
+      body: Record<string, unknown>
+    ) =>
+      call<{
+        kind: DraftKind;
+        createdBy: string;
+        draft: Record<string, unknown>;
+        replayed: boolean;
+      }>(token, 'POST', `api/ui/drafts/${kind}`, body),
+
+    /**
+     * #11, the approval core (agent-dev; to the agreed contract in
+     * team/ui-dev/s08-issue11-ui-contract.md, not merged yet): request
+     * approval of your own UI draft with `createdBy` recorded.
+     */
+    requestOwnDraft: (
+      token: string,
+      schemaName: string,
+      name: string,
+      body: { createdBy: string; reason: string }
+    ) =>
+      call<{ approval: Approval }>(
+        token,
+        'POST',
+        `api/ui/drafts/${encodeURIComponent(schemaName)}/${encodeURIComponent(
+          name
+        )}/request`,
+        body
+      ),
+
+    /** #11, the approval core: post an approved, self-drafted request. */
+    postApproved: (token: string, id: string) =>
+      call<{ posted: unknown }>(
+        token,
+        'POST',
+        `api/approvals/${encodeURIComponent(id)}/post`,
+        {}
+      ),
   };
 }
+
+export type DraftKind = 'journal-entry' | 'sales-invoice' | 'purchase-invoice';
 
 export type Api = ReturnType<typeof createApi>;
 
