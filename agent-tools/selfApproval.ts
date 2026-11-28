@@ -1,0 +1,248 @@
+/**
+ * #11 (v0.2): drafts a person makes in the approval UI, and self-approval.
+ *
+ * A request for approval made from the approver surface records who drafted
+ * it (`draftedBy`, the signed-in person). Agent tools never set it: their
+ * inputs refuse unknown fields and their code never passes it, so an agent's
+ * request always has `draftedBy` null.
+ *
+ * The two paths stay apart:
+ * - **Origin.** Every posting runs under an origin: `agent` (the default,
+ *   submit_document / submit_batch) or `approver` (the approver surface's
+ *   post route, `runAsApprover`). The posting gate only lets an approval or
+ *   batch of the same origin post: an agent cannot post what a person
+ *   drafted in the UI, and the UI cannot post what an agent requested.
+ * - **Self-approval.** A Human who approves their own UI draft is recorded
+ *   as `selfApproved: true` (signed, v3). A Delegate never can, and with
+ *   AccountingSettings.requireSecondApprover on nobody can: someone else
+ *   must approve. The gate refuses a self-approved posting while the setting
+ *   is on, also one approved before it was turned on.
+ *
+ * Names are compared as the same principal after trimming, collapsing
+ * spaces, NFC and letter case ("Lan  Nguyen" = "lan nguyen"). The names are
+ * asserted by whoever holds the approver token (APPROVALS.md): these rules
+ * record and enforce a policy between people who share it; they are not a
+ * security boundary against the token holder.
+ */
+import { AsyncLocalStorage } from 'async_hooks';
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { ModelNameEnum } from 'models/types';
+import { AgentToolError } from './errors';
+
+export type PostingOrigin = 'agent' | 'approver';
+
+const origin = new AsyncLocalStorage<PostingOrigin>();
+
+/** The origin of the posting being made now; `agent` unless runAsApprover. */
+export function currentOrigin(): PostingOrigin {
+  return origin.getStore() ?? 'agent';
+}
+
+/** Run `fn` as the approver surface's post route. */
+export function runAsApprover<T>(fn: () => Promise<T>): Promise<T> {
+  return origin.run('approver', fn);
+}
+
+/** Which path may post an approval or batch: the one that requested it. */
+export function originOf(record: { draftedBy: string | null }): PostingOrigin {
+  return record.draftedBy ? 'approver' : 'agent';
+}
+
+export function principalKey(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function samePrincipal(a: string | null, b: string | null): boolean {
+  return !!a && !!b && principalKey(a) === principalKey(b);
+}
+
+/* ------------------------------------------------------------------ */
+/* The setting                                                         */
+/* ------------------------------------------------------------------ */
+
+export async function requiresSecondApprover(fyo: Fyo): Promise<boolean> {
+  const values = await fyo.db.getSingleValues({
+    fieldname: 'requireSecondApprover',
+    parent: ModelNameEnum.AccountingSettings,
+  });
+  const value = values[0]?.value;
+  return value === true || value === 1 || value === '1';
+}
+
+/**
+ * What a self-approval decision would be, or the refusal. `approve` of a UI
+ * draft by the person who drafted it.
+ */
+export async function selfApprovalOf(
+  fyo: Fyo,
+  record: { id: string; draftedBy: string | null },
+  input: {
+    decision: 'approve' | 'reject';
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+  }
+): Promise<boolean> {
+  if (
+    input.decision !== 'approve' ||
+    !samePrincipal(record.draftedBy, input.approverId)
+  ) {
+    return false;
+  }
+
+  if (input.approverKind === 'delegate') {
+    throw new AgentToolError(
+      'SELF_APPROVAL_REFUSED',
+      `${record.id} was drafted in the approval UI by ${
+        record.draftedBy ?? '?'
+      }; a Delegate cannot approve a draft the same principal made. A Human, or another approver, must decide it. Nothing was decided.`,
+      { field: 'approverKind', draftedBy: record.draftedBy }
+    );
+  }
+
+  if (await requiresSecondApprover(fyo)) {
+    throw new AgentToolError(
+      'SECOND_APPROVER_REQUIRED',
+      `${record.id} was drafted by ${
+        record.draftedBy ?? '?'
+      }, and this company requires a second approver (Require a Second Approver is on): someone other than the drafter must approve it. Nothing was decided.`,
+      { field: 'approverId', draftedBy: record.draftedBy }
+    );
+  }
+
+  return true;
+}
+
+/** The gate's check: a self-approved posting while the setting is on. */
+export async function assertSelfApprovalAllowed(
+  fyo: Fyo,
+  record: { id: string; selfApproved: boolean; draftedBy: string | null },
+  details: Record<string, unknown>
+) {
+  if (record.selfApproved && (await requiresSecondApprover(fyo))) {
+    throw new AgentToolError(
+      'SECOND_APPROVER_REQUIRED',
+      `${record.id} was self-approved by ${
+        record.draftedBy ?? '?'
+      }, and this company now requires a second approver: someone other than the drafter must approve it. Request approval again. Nothing was posted.`,
+      { ...details, approvalId: record.id, draftedBy: record.draftedBy }
+    );
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Approver actions (audit log)                                        */
+/* ------------------------------------------------------------------ */
+
+export const APPROVER_ACTION = 'ApproverAction';
+
+export interface ApproverActionRecord {
+  id: string;
+  action: string;
+  approverId: string;
+  approverKind: 'human' | 'delegate';
+  reason: string;
+  detail: Record<string, unknown>;
+  at: string | null;
+}
+
+async function nextActionId(fyo: Fyo): Promise<string> {
+  const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: ['name'],
+  })) as { name: string }[];
+  const max = rows.reduce(
+    (m, r) => Math.max(m, Number(/^APA-(\d+)$/.exec(r.name)?.[1] ?? 0)),
+    0
+  );
+  return `APA-${String(max + 1).padStart(4, '0')}`;
+}
+
+export async function recordApproverAction(
+  fyo: Fyo,
+  args: Omit<ApproverActionRecord, 'id' | 'at'>
+): Promise<string> {
+  const id = await nextActionId(fyo);
+  await fyo.doc
+    .getNewDoc(
+      APPROVER_ACTION,
+      {
+        name: id,
+        action: args.action,
+        approverId: args.approverId,
+        approverKind: args.approverKind,
+        reason: args.reason,
+        detail: JSON.stringify(args.detail),
+      } as DocValueMap,
+      false
+    )
+    .sync();
+  return id;
+}
+
+export async function listApproverActions(
+  fyo: Fyo,
+  limit = 100
+): Promise<ApproverActionRecord[]> {
+  const rows = (await fyo.db.getAllRaw(APPROVER_ACTION, {
+    fields: [
+      'name',
+      'action',
+      'approverId',
+      'approverKind',
+      'reason',
+      'detail',
+      'created',
+    ],
+    orderBy: 'name',
+    order: 'desc',
+    limit,
+  })) as Record<string, unknown>[];
+  return rows.map((r) => {
+    let detail: Record<string, unknown> = {};
+    try {
+      detail = JSON.parse(r.detail as string) as Record<string, unknown>;
+    } catch {
+      detail = {};
+    }
+    const created = r.created ? new Date(r.created as string) : null;
+    return {
+      id: r.name as string,
+      action: r.action as string,
+      approverId: r.approverId as string,
+      approverKind: r.approverKind as 'human' | 'delegate',
+      reason: r.reason as string,
+      detail,
+      at: created && !Number.isNaN(+created) ? created.toISOString() : null,
+    };
+  });
+}
+
+/**
+ * Turn "Require a second approver" on or off: an approver action, recorded.
+ * Returns the action id, or null when the value was already that.
+ */
+export async function setRequireSecondApprover(
+  fyo: Fyo,
+  input: {
+    value: boolean;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{ value: boolean; changed: boolean; actionId: string | null }> {
+  const before = await requiresSecondApprover(fyo);
+  if (before === input.value) {
+    return { value: before, changed: false, actionId: null };
+  }
+
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  await settings.setAndSync('requireSecondApprover', input.value);
+  const actionId = await recordApproverAction(fyo, {
+    action: 'set_require_second_approver',
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    reason: input.reason,
+    detail: { from: before, to: input.value },
+  });
+  return { value: input.value, changed: true, actionId };
+}
