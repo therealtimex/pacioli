@@ -245,6 +245,31 @@ test('design: every text pair is WCAG AA (4.5:1) in light and dark, hovered too'
   t.end();
 });
 
+/** Chart marks (#26): non-text contrast, 3:1 against what they are drawn on. */
+test('design: chart marks are 3:1 or more in light and dark', (t) => {
+  const css = fs.readFileSync(THEME, 'utf8');
+  for (const [mode, sel] of [
+    ['light', ":root[data-theme='light']"],
+    ['dark', ":root[data-theme='dark']"],
+  ] as const) {
+    const tokens = block(css, sel);
+    const get = (n: string) => {
+      const v = tokens.get(`--color-${n}`);
+      if (!v) throw new Error(`${mode}: no --color-${n}`);
+      return rgba(v);
+    };
+    const below: string[] = [];
+    for (const mark of ['chart-1', 'chart-2', 'chart-3'])
+      for (const bg of ['surface', 'surface-subtle']) {
+        const back = over(get(bg), get('bg'));
+        const r = ratio(over(get(mark), back), back);
+        if (r < 3) below.push(`${mark} on ${bg}: ${r.toFixed(2)}`);
+      }
+    t.deepEqual(below, [], `${mode}: 3 chart colours at 3:1 or more`);
+  }
+  t.end();
+});
+
 /*
  * What a screen reader reads: two pieces of inline text in the same flow
  * (a label and a link, a date and a tool) must have a real space between

@@ -33,6 +33,15 @@ import { buildAssets, isNewerBuild } from '../src/lib/build';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
+import {
+  balanceAt,
+  cashMonths,
+  compactNumber,
+  fiscalYearToDate,
+  niceTicks,
+  profitMonths,
+  shortMonth,
+} from '../src/lib/charts';
 import type {
   BalanceSheet,
   GeneralLedger,
@@ -927,6 +936,203 @@ test('ui #2 #3 #4: the statement views through the UI client, approver only', as
     t.equal(agent.status, 403, `${route}: the agent token, 403`);
     await agent.arrayBuffer();
   }
+  t.end();
+});
+
+test('ui #26: the charts take the views’ own figures', (t) => {
+  // The range: the fiscal year so far.
+  t.deepEqual(
+    fiscalYearToDate('2026-01-01', '2026-12-31', '2026-11-28'),
+    { from: '2026-01-01', to: '2026-11-28' },
+    'so far: to today'
+  );
+  t.deepEqual(
+    fiscalYearToDate('2025-04-01', '2026-03-31', '2026-11-28'),
+    { from: '2025-04-01', to: '2026-03-31' },
+    'a year that is over: to its end'
+  );
+  t.equal(
+    fiscalYearToDate('2027-01-01', '2027-12-31', '2026-11-28'),
+    null,
+    'not started: nothing'
+  );
+  t.deepEqual(
+    fiscalYearToDate(null, undefined, '2026-11-28'),
+    { from: '2026-01-01', to: '2026-11-28' },
+    'no fiscal year: the calendar year'
+  );
+
+  // Income, expenses and net profit: the view's own amounts, month by month.
+  const pl = (
+    JSON.parse(
+      fs.readFileSync(
+        path.join(
+          root,
+          'ui',
+          'tests',
+          'fixtures',
+          'view',
+          'statement-pl-compare.json'
+        ),
+        'utf8'
+      )
+    ) as { profitAndLoss: ProfitAndLoss }
+  ).profitAndLoss;
+  const pm = profitMonths(pl);
+  t.deepEqual(
+    pm.months.map((m) => m.label),
+    pl.periods.map((p) => p.label),
+    'one entry per period, in order'
+  );
+  t.deepEqual(
+    [pm.income, pm.expense, pm.net],
+    [pl.income.total.amounts, pl.expense.total.amounts, pl.netProfit.amounts],
+    'the totals as the view gives them, never recomputed'
+  );
+
+  // Cash: the running balance on the last line by each month end.
+  const ledger = (
+    account: string,
+    opening: string,
+    lines: [string, string][]
+  ) =>
+    ({
+      account,
+      openingBalance: opening,
+      lines: lines.map(([date, balance]) => ({ date, balance })),
+    } as unknown as LedgerView);
+  const a = ledger('A', '100.00', [
+    ['2026-01-05', '150.00'],
+    ['2026-01-31', '120.00'],
+    ['2026-02-01', '90.00'],
+    ['2026-03-15', '0.10'],
+  ]);
+  t.deepEqual(
+    ['2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31'].map((d) =>
+      balanceAt(a, d)
+    ),
+    ['100.00', '120.00', '90.00', '0.10'],
+    'opening before any line; the last line on or before the day'
+  );
+  const months = ['2026-01-31', '2026-02-28', '2026-03-31'].map((toDate) => ({
+    label: toDate.slice(0, 7),
+    fromDate: `${toDate.slice(0, 7)}-01`,
+    toDate,
+  }));
+  const cash = cashMonths(months, [
+    a,
+    ledger('B', '-0.01', [['2026-03-31', '0.20']]),
+  ]);
+  t.deepEqual(
+    cash.byAccount,
+    [
+      ['120.00', '-0.01'],
+      ['90.00', '-0.01'],
+      ['0.10', '0.20'],
+    ],
+    'each account at each month end'
+  );
+  t.deepEqual(
+    cash.total,
+    ['119.99', '89.99', '0.30'],
+    'the total added exactly: 0.10 + 0.20 is 0.30, as no float sum gives it'
+  );
+
+  // Axis helpers.
+  const ticks = niceTicks([-76900000, -20033000, 0]);
+  t.ok(
+    ticks.includes(0) && ticks[0] <= -76900000 && ticks[ticks.length - 1] >= 0,
+    `ticks cover the values and zero: ${ticks.join(' ')}`
+  );
+  const empty = niceTicks([]);
+  t.ok(
+    empty[0] === 0 && empty[empty.length - 1] === 1,
+    `no values: a 0..1 axis (${empty.join(' ')})`
+  );
+  t.equal(
+    shortMonth(
+      { label: '2026-10', fromDate: '2026-10-01', toDate: '2026-10-31' },
+      'en'
+    ),
+    'Oct',
+    'a month by name'
+  );
+  t.equal(
+    shortMonth(
+      {
+        label: '2026-10-15..2026-11-14',
+        fromDate: '2026-10-15',
+        toDate: '2026-11-14',
+      },
+      'en'
+    ),
+    '15/10',
+    'a period from mid-month by its first day'
+  );
+  t.equal(compactNumber(25000000, 'en'), '25M', 'compact tick labels');
+
+  // The page: Home starts the charts only after the approvals and bank
+  // sections answered; each chart has a table of its figures, labelled in
+  // cards; the expense bars are hatched as well as coloured; the picture is
+  // an image named by its caption.
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  const home = src('pages/Home.vue');
+  t.ok(
+    /const first = \[company\.load\(\), waiting\.load\(\), bank\.load\(\)\];[\s\S]*Promise\.allSettled\(first\)\.then\(\(\) => \(chartsReady\.value = true\)\)/.test(
+      home
+    ),
+    'Home: the charts wait for the company, approvals and bank'
+  );
+  const order = [
+    'data-test="home-waiting"',
+    'data-test="home-bank"',
+    '<HomeCharts',
+    'data-test="home-activity"',
+  ].map((m) => home.indexOf(m));
+  t.ok(
+    order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])),
+    'approvals first, then the bank, then the charts'
+  );
+  const charts = src('components/HomeCharts.vue');
+  for (const name of ['income', 'net', 'cash']) {
+    const fig =
+      new RegExp(`data-test="chart-${name}"[\\s\\S]*?</figure>`).exec(
+        charts
+      )?.[0] ?? '';
+    t.ok(
+      new RegExp(`<figcaption id="chart-${name}-caption"`).test(fig) &&
+        new RegExp(`labelledby="chart-${name}-caption"`).test(fig),
+      `${name}: the chart is named by its caption`
+    );
+    t.ok(
+      /<details[\s\S]*<summary[\s\S]*<table[^>]*class="tbl tbl-cards"[^>]*role="table"/.test(
+        fig
+      ),
+      `${name}: its figures in a table, behind a summary the keyboard opens`
+    );
+    const row = /<tbody[\s\S]*?<\/tbody>/.exec(fig)?.[0] ?? '';
+    const cells = [...row.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.deepEqual(
+      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
+      [],
+      `${name}: every figure labelled in the cards`
+    );
+  }
+  t.ok(
+    /key: 'expense',[\s\S]*?hatch: true/.test(charts),
+    'expenses hatched, not told apart by colour alone'
+  );
+  const svg = src('components/ChartSvg.vue');
+  t.ok(
+    /role="img"/.test(svg) && /:aria-labelledby="labelledby"/.test(svg),
+    'the SVG is an image named by the figure'
+  );
+  t.ok(
+    /<title>\{\{ r\.title \}\}<\/title>/.test(svg) &&
+      /<title>\{\{ p\.title \}\}<\/title>/.test(svg),
+    'every mark has its figure as a tooltip'
+  );
   t.end();
 });
 
@@ -3072,6 +3278,114 @@ test('ui r5: a journal entry without a remark shows the reason of the call that 
   } catch (err) {
     t.equal((err as ApiError).status, 403, 'the agent token is refused (403)');
   }
+});
+
+test('ui #26: the chart figures equal the views on a real server', async (t) => {
+  // Two months of bank movements (Bank against Cash), approved and posted
+  // the usual way, so the month-end balances have lines to come from.
+  const fyo = getFyo();
+  const names: string[] = [];
+  for (const [date, debit, credit] of [
+    ['2026-03-10', '500.00', '0.00'],
+    ['2026-05-20', '0.00', '120.25'],
+  ] as const) {
+    const je = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date,
+      userRemark: `chart bank ${date}`,
+      accounts: [
+        { account: 'Bank', debit: fyo.pesa(debit), credit: fyo.pesa(credit) },
+        { account: 'Cash', debit: fyo.pesa(credit), credit: fyo.pesa(debit) },
+      ],
+    });
+    await je.sync();
+    names.push(je.name as string);
+  }
+  const batch = await requestBatch(names);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'chart test',
+  });
+  await agentTool('submit_batch', {
+    idempotencyKey: key('submit'),
+    batchId: batch.id,
+  });
+
+  const { company } = await api.view<{ company: CompanyView }>(
+    APPROVER_TOKEN,
+    'company'
+  );
+  const range = fiscalYearToDate(
+    company.fiscalYearStart,
+    company.fiscalYearEnd,
+    '2026-12-31'
+  )!;
+  t.ok(range, `the range ${range.from}..${range.to}`);
+  const { profitAndLoss: pl } = await api.view<{
+    profitAndLoss: ProfitAndLoss;
+  }>(APPROVER_TOKEN, 'profit-and-loss', { ...range, periodicity: 'monthly' });
+  const pm = profitMonths(pl);
+  t.equal(pm.months.length, pl.periods.length, `${pm.months.length} months`);
+  const { accounts } = await api.view<{ accounts: { account: string }[] }>(
+    APPROVER_TOKEN,
+    'bank'
+  );
+  const ledgers = await Promise.all(
+    accounts.map(
+      async (a) =>
+        (
+          await api.view<{ ledger: LedgerView }>(APPROVER_TOKEN, 'ledger', {
+            account: a.account,
+            ...range,
+          })
+        ).ledger
+    )
+  );
+  const cash = cashMonths(pm.months, ledgers);
+  let checked = 0;
+  for (const [i, m] of pm.months.entries())
+    for (const [j, a] of accounts.entries()) {
+      const at = (
+        await api.view<{ ledger: LedgerView }>(APPROVER_TOKEN, 'ledger', {
+          account: a.account,
+          from: range.from,
+          to: m.toDate,
+        })
+      ).ledger;
+      if (cash.byAccount[i][j] !== at.closingBalance)
+        t.fail(
+          `${a.account} at ${m.toDate}: ${cash.byAccount[i][j]} ≠ ${at.closingBalance}`
+        );
+      checked++;
+    }
+  t.pass(
+    `${checked} month-end balances equal the ledger view asked for that day`
+  );
+  t.ok(
+    ledgers.some((l) => l.lines.length >= 2),
+    'with a bank account that has lines'
+  );
+  const bankAt = cash.accounts.indexOf('Bank');
+  t.deepEqual(
+    ['2026-02', '2026-03', '2026-04', '2026-05', '2026-06'].map(
+      (label) =>
+        cash.byAccount[pm.months.findIndex((m) => m.label === label)][bankAt]
+    ),
+    ['0.00', '500.00', '500.00', '379.75', '379.75'],
+    'Bank: nothing, then 500 from March, 379.75 from May'
+  );
+  for (const route of ['profit-and-loss', 'ledger']) {
+    const res = await fetch(
+      `${server!.url}/api/view/${route}?${new URLSearchParams(
+        route === 'ledger' ? { account: accounts[0].account, ...range } : range
+      )}`,
+      { headers: { authorization: `Bearer ${AGENT_TOKEN}` } }
+    );
+    t.equal(res.status, 403, `${route}: the agent token, 403`);
+    await res.arrayBuffer();
+  }
+  t.end();
 });
 
 test('cleanup: approval UI server', async (t) => {
