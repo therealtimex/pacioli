@@ -17,9 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 22.16: the RealTimeX host's Node (the Local App runs on it).
-        # 24: the current Node.
-        node: ['22.16.0', '24']
+        # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on it).
+        # 22.16: still tested (Pacioli RTA runs on it until it moves).
+        node: ['24.22.2', '22.16.0']
         tz: ['UTC', 'Asia/Ho_Chi_Minh']
     steps:
       - name: Checkout
@@ -47,7 +47,7 @@ jobs:
       - name: Setup node
         uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
+          node-version: '24.22.2'
 
       - name: Install dependencies
         run: yarn install --frozen-lockfile
