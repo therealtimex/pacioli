@@ -79,50 +79,84 @@ watch([account, period], () => account.value && void ledger.load());
     </Alert>
 
     <Card v-if="ledger.data.value" as="div" class="overflow-x-auto">
-      <table class="tbl" data-test="ledger-table">
-        <thead>
-          <tr>
-            <th>{{ t('ledger.col.date') }}</th>
-            <th>{{ t('ledger.col.document') }}</th>
-            <th v-if="group">{{ t('doc.col.account') }}</th>
-            <th>{{ t('ledger.col.party') }}</th>
-            <th>{{ t('ledger.col.remark') }}</th>
-            <th class="num">{{ t('batch.col.debit') }}</th>
-            <th class="num">{{ t('batch.col.credit') }}</th>
-            <th class="num">{{ t('ledger.col.balance') }}</th>
+      <!-- Up to 639 px (the 560 px panel and a phone) one card per row: the
+           date, then every fact labelled, only empty cells left out; the
+           opening, totals and closing rows are cards too. From 640 px up,
+           the table. -->
+      <table
+        class="tbl tbl-cards tbl-cards-wide"
+        role="table"
+        data-test="ledger-table"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('ledger.col.date') }}</th>
+            <th role="columnheader">{{ t('ledger.col.document') }}</th>
+            <th v-if="group" role="columnheader">
+              {{ t('doc.col.account') }}
+            </th>
+            <th role="columnheader">{{ t('ledger.col.party') }}</th>
+            <th role="columnheader">{{ t('ledger.col.remark') }}</th>
+            <th class="num" role="columnheader">
+              {{ t('batch.col.debit') }}
+            </th>
+            <th class="num" role="columnheader">
+              {{ t('batch.col.credit') }}
+            </th>
+            <th class="num" role="columnheader">
+              {{ t('ledger.col.balance') }}
+            </th>
             <template v-if="fx">
-              <th class="num">
+              <th class="num" role="columnheader">
                 {{ t('ledger.col.foreign', { currency: fx }) }}
               </th>
-              <th class="num">
+              <th class="num" role="columnheader">
                 {{ t('ledger.col.foreignBalance', { currency: fx }) }}
               </th>
             </template>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           <tr
             class="bg-surface-subtle font-semibold"
+            role="row"
             data-test="ledger-opening"
           >
-            <td class="whitespace-nowrap">{{ ledger.data.value.from }}</td>
-            <td :colspan="lead + 1">{{ t('ledger.opening') }}</td>
-            <td class="num">{{ drcr(ledger.data.value.openingBalance) }}</td>
+            <td class="whitespace-nowrap" role="cell">
+              {{ ledger.data.value.from }}
+            </td>
+            <td :colspan="lead + 1" role="cell">{{ t('ledger.opening') }}</td>
+            <td class="num" role="cell" :data-label="t('ledger.col.balance')">
+              {{ drcr(ledger.data.value.openingBalance) }}
+            </td>
             <template v-if="fx">
-              <td></td>
-              <td class="num">
+              <td class="cell-none" role="cell"></td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('ledger.col.foreignBalance', { currency: fx })"
+              >
                 {{ drcr(ledger.data.value.foreignOpeningBalance, fx) }}
               </td>
             </template>
           </tr>
-          <tr v-if="!ledger.data.value.lines.length">
-            <td :colspan="width" class="text-text-muted">
+          <tr v-if="!ledger.data.value.lines.length" role="row">
+            <td :colspan="width" class="text-text-muted" role="cell">
               {{ t('ledger.empty') }}
             </td>
           </tr>
-          <tr v-for="(l, i) in ledger.data.value.lines" :key="i">
-            <td class="whitespace-nowrap">{{ l.date }}</td>
-            <td class="whitespace-nowrap">
+          <tr
+            v-for="(l, i) in ledger.data.value.lines"
+            :key="i"
+            role="row"
+            data-test="ledger-line"
+          >
+            <td class="whitespace-nowrap" role="cell">{{ l.date }}</td>
+            <td
+              class="whitespace-nowrap"
+              role="cell"
+              :data-label="t('ledger.col.document')"
+            >
               <router-link
                 :to="{
                   name: 'document',
@@ -133,48 +167,111 @@ watch([account, period], () => account.value && void ledger.load());
                 }"
                 class="link"
                 data-test="ledger-doc"
-                >{{ l.referenceType }} {{ l.referenceName }}</router-link
+                >{{ l.referenceType }}
+                <span class="id">{{ l.referenceName }}</span></router-link
               >
             </td>
             <td
               v-if="group"
               class="whitespace-nowrap"
               :title="l.account"
+              role="cell"
+              :data-label="t('doc.col.account')"
               data-test="ledger-line-account"
             >
               {{ l.account.split(' - ')[0] }}
             </td>
-            <td>{{ l.party ?? '' }}</td>
-            <td class="max-w-xs break-words">{{ l.remark ?? '' }}</td>
-            <td class="num">{{ amt(l.debit, null, true) }}</td>
-            <td class="num">{{ amt(l.credit, null, true) }}</td>
-            <td class="num">{{ drcr(l.balance) }}</td>
+            <td
+              class="break-words"
+              :class="{ 'cell-none': !l.party }"
+              role="cell"
+              :data-label="t('ledger.col.party')"
+            >
+              {{ l.party ?? '' }}
+            </td>
+            <td
+              class="max-w-xs cell-remark"
+              :class="{ 'cell-none': !l.remark }"
+              role="cell"
+              :data-label="t('ledger.col.remark')"
+            >
+              {{ l.remark ?? '' }}
+            </td>
+            <td
+              class="num"
+              :class="{ 'cell-none': !amt(l.debit, null, true) }"
+              role="cell"
+              :data-label="t('batch.col.debit')"
+            >
+              {{ amt(l.debit, null, true) }}
+            </td>
+            <td
+              class="num"
+              :class="{ 'cell-none': !amt(l.credit, null, true) }"
+              role="cell"
+              :data-label="t('batch.col.credit')"
+            >
+              {{ amt(l.credit, null, true) }}
+            </td>
+            <td class="num" role="cell" :data-label="t('ledger.col.balance')">
+              {{ drcr(l.balance) }}
+            </td>
             <template v-if="fx">
-              <td class="num">
+              <td
+                class="num"
+                :class="{
+                  'cell-none':
+                    !nonZero(l.foreignDebit) && !nonZero(l.foreignCredit),
+                }"
+                role="cell"
+                :data-label="t('ledger.col.foreign', { currency: fx })"
+              >
                 {{ nonZero(l.foreignDebit) ? amt(l.foreignDebit, fx) : '' }}
                 {{
                   nonZero(l.foreignCredit) ? '−' + amt(l.foreignCredit, fx) : ''
                 }}
               </td>
-              <td class="num">{{ drcr(l.foreignBalance, fx) }}</td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('ledger.col.foreignBalance', { currency: fx })"
+              >
+                {{ drcr(l.foreignBalance, fx) }}
+              </td>
             </template>
           </tr>
         </tbody>
-        <tfoot>
-          <tr class="font-semibold">
-            <td :colspan="lead">{{ t('ledger.totals') }}</td>
-            <td class="num">{{ amt(ledger.data.value.totals.debit) }}</td>
-            <td class="num">{{ amt(ledger.data.value.totals.credit) }}</td>
-            <td></td>
-            <td v-if="fx" colspan="2"></td>
+        <tfoot role="rowgroup">
+          <tr class="font-semibold" role="row">
+            <td :colspan="lead" role="cell">{{ t('ledger.totals') }}</td>
+            <td class="num" role="cell" :data-label="t('batch.col.debit')">
+              {{ amt(ledger.data.value.totals.debit) }}
+            </td>
+            <td class="num" role="cell" :data-label="t('batch.col.credit')">
+              {{ amt(ledger.data.value.totals.credit) }}
+            </td>
+            <td class="cell-none" role="cell"></td>
+            <td v-if="fx" colspan="2" class="cell-none" role="cell"></td>
           </tr>
-          <tr class="font-bold bg-surface-subtle" data-test="ledger-closing">
-            <td class="whitespace-nowrap">{{ ledger.data.value.to }}</td>
-            <td :colspan="lead + 1">{{ t('ledger.closing') }}</td>
-            <td class="num">{{ drcr(ledger.data.value.closingBalance) }}</td>
+          <tr
+            class="font-bold bg-surface-subtle"
+            role="row"
+            data-test="ledger-closing"
+          >
+            <td class="whitespace-nowrap" role="cell">
+              {{ ledger.data.value.to }}
+            </td>
+            <td :colspan="lead + 1" role="cell">{{ t('ledger.closing') }}</td>
+            <td class="num" role="cell" :data-label="t('ledger.col.balance')">
+              {{ drcr(ledger.data.value.closingBalance) }}
+            </td>
             <template v-if="fx">
-              <td></td>
-              <td class="num">
+              <td class="cell-none" role="cell"></td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('ledger.col.foreignBalance', { currency: fx })"
+              >
                 {{ drcr(ledger.data.value.foreignClosingBalance, fx) }}
               </td>
             </template>

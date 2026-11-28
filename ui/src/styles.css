@@ -82,6 +82,21 @@ a {
     min-width: 8.75rem;
   }
 }
+/* A ledger row's remark (often a bank or e-invoice text): whole, wrapped,
+   its line breaks kept. */
+.cell-remark {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+/* An invoice line's own text under its item: whole, wrapped (also inside a
+   long word or code), its line breaks kept, as a bank description. */
+.item-description {
+  display: block;
+  margin-top: 0.125rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+}
 /* A short cell that wraps between its words (a bank line's match:
    "✓ JournalEntry" over "JV-1002"), so it does not force the table wider
    than the panel; a word longer than the cell still breaks. */
@@ -118,6 +133,7 @@ a {
   .tbl-cards td {
     @apply border-0 py-0.5 text-left;
     min-width: 0;
+    max-width: none;
   }
   .tbl-cards td.cell-none {
     display: none;
@@ -154,6 +170,7 @@ a {
   .tbl-cards-wide td {
     @apply border-0 py-0.5 text-left;
     min-width: 0;
+    max-width: none;
   }
   .tbl-cards-wide td.cell-none {
     display: none;
