@@ -66,7 +66,12 @@ function assertNoOverrides(env = process.env) {
   }
 }
 
-/** The path with every existing part resolved (symbolic links followed). */
+/**
+ * The path with every existing part resolved: symbolic links followed, and
+ * (realpathSync.native) the letter case as it is on disk. On a
+ * case-insensitive volume (macOS, Windows) ~/.PACIOLI names ~/.pacioli;
+ * plain realpathSync keeps the case it was given.
+ */
 function realish(p) {
   let head = path.resolve(p);
   const tail = [];
@@ -76,11 +81,18 @@ function realish(p) {
     tail.unshift(path.basename(head));
     head = parent;
   }
-  return path.join(fs.realpathSync(head), ...tail);
+  return path.join(fs.realpathSync.native(head), ...tail);
 }
 
+/**
+ * Whether child is parent or below it, comparing without letter case (and in
+ * one Unicode form). The parts that do not exist yet have no on-disk case,
+ * and a volume may be case-insensitive; on a case-sensitive one this only
+ * refuses more (~/.PACIOLI as well), never less.
+ */
 function inside(child, parent) {
-  const rel = path.relative(parent, child);
+  const fold = (p) => p.normalize('NFC').toLowerCase();
+  const rel = path.relative(fold(parent), fold(child));
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 

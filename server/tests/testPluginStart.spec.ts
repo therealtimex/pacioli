@@ -145,6 +145,13 @@ test('plugin start: refuses a host folder inside ~/.pacioli', async (t) => {
     'says why'
   );
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+
+  // r16 R1: the same folder in other letter case (case-insensitive volumes).
+  answer = path.join(home, '.PACIOLI', 'rta', 'company');
+  const cased = launch(env({ RTX_PORT: String(await freePort()) }));
+  t.equal(await cased.exit, 1, '~/.PACIOLI/rta/company: exit 1');
+  t.match(cased.output(), /developer install/, 'says why');
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta still untouched');
   answer = hostDir;
 });
 

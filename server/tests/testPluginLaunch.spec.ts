@@ -120,6 +120,17 @@ test('skill: frontmatter, and every tool it names exists', (t) => {
     skill.includes('/api/setup'),
     'tells agents to stay off the first-run setup'
   );
+  // r16 note 1: other Pacioli apps may run on the same computer.
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
+  );
+  const appId = deriveLocalAppId(manifest.id, manifest.local_apps[0].key);
+  t.ok(
+    skill.includes(appId),
+    'names the plugin app by the id the host derives'
+  );
+  t.ok(skill.includes('rtx.appId'), 'and checks it in /api/health');
+  t.notOk(/the app named/i.test(skill), 'never picks an app by name');
   t.end();
 });
 
@@ -193,6 +204,64 @@ test('a data folder in ~/.pacioli or in the app folder is refused', (t) => {
     /relative/,
     'a relative path'
   );
+
+  // r16 R1: letter case. APFS and NTFS are case-insensitive by default, so
+  // ~/.PACIOLI/rta is ~/.pacioli/rta there.
+  for (const variant of [
+    path.join(home, '.PACIOLI', 'rta'),
+    path.join(home, '.Pacioli', 'RTA'),
+    path.join(home, '.PACIOLI', 'rta', 'company'),
+    path.join(home, '.pacioli', 'RTA'),
+  ]) {
+    t.throws(
+      () => plugin.assertDataDir(variant, opts),
+      /developer install/,
+      `${path.relative(home, variant)} (letter case)`
+    );
+  }
+  const caseInsensitive = fs.existsSync(path.join(home, '.PACIOLI', 'RTA'));
+  t.comment(`scratch volume is case-${caseInsensitive ? 'in' : ''}sensitive`);
+
+  // ~/.pacioli not created yet: the host naming ~/.PACIOLI/x is refused too.
+  const bare = path.join(scratch, 'bare-home');
+  fs.mkdirSync(bare);
+  t.throws(
+    () =>
+      plugin.assertDataDir(path.join(bare, '.PACIOLI', 'x'), {
+        appRoot,
+        home: bare,
+      }),
+    /developer install/,
+    'a case variant of a ~/.pacioli that does not exist yet'
+  );
+
+  // ~/.pacioli as a symbolic link; the host names its target in other case.
+  const linked = path.join(scratch, 'linked-home');
+  const target = path.join(scratch, 'realp');
+  fs.mkdirSync(path.join(target, 'rta'), { recursive: true });
+  fs.mkdirSync(linked);
+  fs.symlinkSync(target, path.join(linked, '.pacioli'));
+  const lopts = { appRoot, home: linked };
+  t.throws(
+    () => plugin.assertDataDir(path.join(target, 'rta'), lopts),
+    /developer install/,
+    'the link target'
+  );
+  t.throws(
+    () => plugin.assertDataDir(path.join(scratch, 'REALP', 'rta'), lopts),
+    /developer install/,
+    'the link target in other case'
+  );
+  if (caseInsensitive) {
+    // realpathSync.native gives the on-disk case: the answer is the real folder.
+    const ok2 = path.join(scratch, 'Resources2');
+    fs.mkdirSync(ok2);
+    t.equal(
+      plugin.assertDataDir(path.join(scratch, 'RESOURCES2'), opts),
+      ok2,
+      'an accepted folder is returned with its on-disk case'
+    );
+  }
 
   const ok = path.join(scratch, 'Resources', 'local-apps', 'app-1');
   t.equal(plugin.assertDataDir(ok, opts), ok, 'the host folder is accepted');
