@@ -4,10 +4,10 @@ This is the underlying framework that runs **Books**, at some point it may be
 removed into a separate repo, but as of now it's in gestation.
 
 The reason for maintaining a framework is to allow for varied backends.
-Currently Books runs on the electron renderer process and all db stuff happens
-on the electron main process which has access to nodelibs. As the development
-of `Fyo` progresses it will allow for a browser frontend and a node server
-backend.
+Pacioli runs it in one Node process (`server/core.ts`), with
+`backend/database/manager.ts` as its `DatabaseDemux`. Frappe Books ran it in
+the Electron renderer process, with the database in the main process over IPC;
+Pacioli removed the Electron app in Spike 07.
 
 This platform variablity will be handled by code in the `fyo/demux` subdirectory.
 

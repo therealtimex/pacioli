@@ -7,7 +7,7 @@ loopback.
 ## Start
 
 ```sh
-yarn install          # Node >= 20 (tested on 24.22.2); no electron-rebuild
+yarn install          # Node >= 20 (tested on 22.16 and 24)
 yarn server           # = node server/start.js
 ```
 
@@ -44,7 +44,7 @@ file is opening, `/health` answers 503 and other routes answer 503
 
 Opening an existing file whose setup was never completed is refused (the
 server will not overwrite it). A failed creation moves the partial file to
-`<db>.failed-<timestamp>`. As in the desktop app, a `backups/` folder next to
+`<db>.failed-<timestamp>`. As in Frappe Books, a `backups/` folder next to
 the DB gets a copy before patches run.
 
 ## HTTP
@@ -99,8 +99,9 @@ yarn server:typecheck      # tsc over the server import graph
                            # (1 pre-existing error: reports/ProfitAndLoss/ProfitAndLoss.ts:84, same on master)
 ```
 
-## Electron
+## Native module
 
-The desktop app still builds from the same tree, but the native module must
-match the runtime ABI: `yarn rebuild:electron` before `yarn dev`/`yarn build`,
-`yarn rebuild:node` to return to the server/tests.
+`better-sqlite3` is built for the Node that installed it. After switching Node
+versions, run `yarn rebuild:node`. Pacioli has no Electron build: the desktop
+app was removed in Spike 07, and `server:trace` / `server:trace:static` keep
+checking that no `electron` package is reached.

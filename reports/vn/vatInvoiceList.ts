@@ -33,7 +33,7 @@ import {
   OUTPUT_VAT_ACCOUNT,
   parseVatTemplateName,
   VAT_CATEGORIES,
-} from 'src/regional/vn/vn';
+} from 'regional/vn';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { isCalendarDateString } from 'utils/dates';
 

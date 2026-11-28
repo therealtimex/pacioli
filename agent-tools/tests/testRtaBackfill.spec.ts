@@ -13,7 +13,7 @@ import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import os from 'os';
 import path from 'path';
 import { createServerFyo } from 'server/core';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { VN_CHART } from 'tests/vietnam';
 import { decideBatch } from '../batches';

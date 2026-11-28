@@ -7,7 +7,7 @@ import { Payment } from 'models/baseModels/Payment/Payment';
 import { PurchaseInvoice } from 'models/baseModels/PurchaseInvoice/PurchaseInvoice';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
 import { ModelNameEnum } from 'models/types';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import { getMapFromList, safeParseInt } from 'utils';
 import { getFiscalYear } from 'utils/misc';
 import {

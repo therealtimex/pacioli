@@ -1,7 +1,6 @@
 import { t } from 'fyo';
 import { RawValueMap } from 'fyo/core/types';
 import { Action } from 'fyo/model/types';
-import getCommonExportActions from 'reports/commonExporter';
 import { ColumnField, ReportData } from 'reports/types';
 import { Field } from 'schemas/types';
 import { getStockBalanceEntries } from './helpers';
@@ -204,6 +203,7 @@ export class StockBalance extends StockLedger {
   }
 
   getActions(): Action[] {
-    return getCommonExportActions(this);
+    // The desktop app's export actions (Spike 07).
+    return [];
   }
 }

@@ -11,7 +11,7 @@ import {
 import { validateEmail } from 'fyo/model/validationFunction';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { ModelNameEnum } from 'models/types';
-import { createDiscountAccount } from 'src/setup/setupInstance';
+import { createDiscountAccount } from 'setup/setupInstance';
 import { getCountryInfo } from 'utils/misc';
 
 export class AccountingSettings extends Doc {

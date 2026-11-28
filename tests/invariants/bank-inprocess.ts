@@ -30,7 +30,7 @@
 import { ModelNameEnum } from 'models/types';
 import { Payment } from 'models/baseModels/Payment/Payment';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import {

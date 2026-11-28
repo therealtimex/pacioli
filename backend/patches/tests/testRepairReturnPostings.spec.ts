@@ -19,8 +19,8 @@ import { registerPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import os from 'os';
 import path from 'path';
-import setupInstance from 'src/setup/setupInstance';
-import { initializeInstance } from 'src/utils/initialization';
+import setupInstance from 'setup/setupInstance';
+import { initializeInstance } from 'setup/initialization';
 import test from 'tape';
 import {
   buildLegacyReturns,

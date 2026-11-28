@@ -13,7 +13,7 @@ import { Payment } from 'models/baseModels/Payment/Payment';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';

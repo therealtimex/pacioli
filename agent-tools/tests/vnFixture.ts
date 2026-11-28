@@ -7,7 +7,7 @@
 import { Fyo } from 'fyo';
 import { createSubAccount, getAccountByCode } from 'models/baseModels/Account/accountCode';
 import path from 'path';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestSetupWizardOptions } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';

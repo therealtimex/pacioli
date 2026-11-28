@@ -1,0 +1,143 @@
+import { Fyo } from 'fyo';
+import {
+  AccountRootType,
+  COAChildAccount,
+  COARootAccount,
+  COATree,
+} from 'models/baseModels/Account/types';
+import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
+import { getStandardCOA } from './standardCOA';
+
+const accountFields = ['accountType', 'accountNumber', 'rootType', 'isGroup'];
+
+/**
+ * A chart of accounts pack (`fixtures/verified/<code>.json`).
+ *
+ * Pacioli (Spike 04 / WP1.1):
+ * - `accountNameFormat: 'number-first'` names accounts `<number> - <name>`
+ *   (Vietnam: `1121 - Tiền Việt Nam`); the default is upstream's
+ *   `<name> - <number>`.
+ * - `createBankAccount: false` skips the bank account setup otherwise adds
+ *   under the first bank group (Vietnam: 1121 is itself the bank account;
+ *   banks are sub-accounts such as 1121-01).
+ * - Every account keeps its number in `Account.accountNumber`.
+ */
+export interface COAPack {
+  tree: COATree;
+  accountNameFormat?: 'number-first' | 'name-first';
+  createBankAccount?: boolean;
+}
+
+export class CreateCOA {
+  fyo: Fyo;
+  chartOfAccounts: string;
+  numberFirst = false;
+
+  constructor(chartOfAccounts: string, fyo: Fyo) {
+    this.chartOfAccounts = chartOfAccounts;
+    this.fyo = fyo;
+  }
+
+  async run() {
+    const pack = await getCOAPack(this.chartOfAccounts);
+    this.numberFirst = pack.accountNameFormat === 'number-first';
+    await this.createCOAAccounts(pack.tree, null, '', true);
+    return pack;
+  }
+
+  async createCOAAccounts(
+    children: COATree | COARootAccount | COAChildAccount,
+    parentAccount: string | null,
+    rootType: AccountRootType | '',
+    rootAccount: boolean
+  ) {
+    for (const rootName in children) {
+      if (accountFields.includes(rootName)) {
+        continue;
+      }
+
+      const child = children[rootName];
+
+      if (rootAccount) {
+        rootType = (child as COARootAccount).rootType;
+      }
+
+      const accountType = (child as COAChildAccount).accountType ?? '';
+      const accountNumber = (child as COAChildAccount).accountNumber;
+      const accountName = getAccountName(
+        rootName,
+        accountNumber,
+        this.numberFirst
+      );
+
+      const isGroup = identifyIsGroup(
+        child as COAChildAccount | COARootAccount
+      );
+
+      const doc = this.fyo.doc.getNewDoc('Account', {
+        name: accountName,
+        parentAccount,
+        isGroup,
+        rootType,
+        accountType,
+        accountNumber: accountNumber ?? null,
+      });
+
+      await doc.sync();
+      await this.createCOAAccounts(
+        child as COAChildAccount,
+        accountName,
+        rootType,
+        false
+      );
+    }
+  }
+}
+
+function identifyIsGroup(child: COARootAccount | COAChildAccount): boolean {
+  if (child.isGroup !== undefined) {
+    return child.isGroup as boolean;
+  }
+
+  const keys = Object.keys(child);
+  const children = keys.filter((key) => !accountFields.includes(key));
+
+  if (children.length) {
+    return true;
+  }
+
+  return false;
+}
+
+export async function getCOAPack(chartOfAccounts: string): Promise<COAPack> {
+  const coaList = getCOAList();
+  const coa = coaList.find(({ name }) => name === chartOfAccounts);
+
+  const conCode = coa?.countryCode;
+  if (!conCode) {
+    return { tree: getStandardCOA() };
+  }
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+    const countryCoa = (await import(`../fixtures/verified/${conCode}.json`))
+      .default as COAPack;
+    return countryCoa;
+  } catch (e) {
+    return { tree: getStandardCOA() };
+  }
+}
+
+export function getAccountName(
+  accountName: string,
+  accountNumber?: string,
+  numberFirst = false
+) {
+  if (!accountNumber) {
+    return accountName;
+  }
+
+  return numberFirst
+    ? `${accountNumber} - ${accountName}`
+    : `${accountName} - ${accountNumber}`;
+}

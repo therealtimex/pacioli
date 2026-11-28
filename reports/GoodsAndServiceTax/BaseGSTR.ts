@@ -9,7 +9,6 @@ import { Report } from 'reports/Report';
 import { ColumnField, ReportData, ReportRow } from 'reports/types';
 import { Field, OptionField } from 'schemas/types';
 import { isNumeric } from 'utils/index';
-import getGSTRExportActions from './gstExporter';
 import { GSTRRow, GSTRType, TransferType, TransferTypeEnum } from './types';
 
 export abstract class BaseGSTR extends Report {
@@ -346,6 +345,7 @@ export abstract class BaseGSTR extends Report {
   }
 
   getActions(): Action[] {
-    return getGSTRExportActions(this);
+    // The desktop app's export actions (Spike 07).
+    return [];
   }
 }

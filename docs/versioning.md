@@ -24,7 +24,7 @@ So the release number lives in `pacioliVersion`, and the internal version stays 
 
 Give a new patch in `backend/patches/index.ts` the current internal version (`0.37.0`), as `repairReturnPostings` does. Every file stored at `0.37.0` then runs it once. `server/tests/testReleaseVersion.spec.ts` checks this for every patch that didn't come with Frappe Books.
 
-Telemetry and error reporting, which send `version`, are off in the server (`server/core.ts`, `ServerAuthDemux`). The legacy Electron app still reports `0.37.0`.
+Telemetry and error reporting, which send `version`, are off in the server (`server/core.ts`, `ServerAuthDemux`).
 
 ## Making a release
 

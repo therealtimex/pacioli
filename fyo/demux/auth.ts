@@ -1,18 +1,18 @@
 import { AuthDemuxBase } from 'utils/auth/types';
 import { Creds } from 'utils/types';
 
+/**
+ * Default auth demux: no telemetry or error-log credentials. The desktop app
+ * read them from the main process over IPC.
+ */
 export class AuthDemux extends AuthDemuxBase {
-  #isElectron = false;
-  constructor(isElectron: boolean) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  constructor(isElectron?: boolean) {
     super();
-    this.#isElectron = isElectron;
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await
   async getCreds(): Promise<Creds> {
-    if (this.#isElectron) {
-      return await ipc.getCreds();
-    } else {
-      return { errorLogUrl: '', tokenString: '', telemetryUrl: '' };
-    }
+    return { errorLogUrl: '', tokenString: '', telemetryUrl: '' };
   }
 }

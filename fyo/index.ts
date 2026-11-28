@@ -49,7 +49,9 @@ export class Fyo {
 
   constructor(conf: FyoConfig = {}) {
     this.isTest = conf.isTest ?? false;
-    this.isElectron = conf.isElectron ?? true;
+    // Pacioli: the desktop (Electron) app is gone; always false unless a
+    // caller says otherwise.
+    this.isElectron = conf.isElectron ?? false;
 
     this.auth = new AuthHandler(this, conf.AuthDemux);
     this.db = new DatabaseHandler(this, conf.DatabaseDemux);
@@ -63,7 +65,7 @@ export class Fyo {
     });
 
     this.telemetry = new TelemetryManager(this);
-    this.config = new Config(this.isElectron && !this.isTest);
+    this.config = new Config();
   }
 
   get initialized() {
@@ -92,14 +94,6 @@ export class Fyo {
 
   format(value: unknown, field: FieldType | Field, doc?: Doc) {
     return format(value, field, doc ?? null, this);
-  }
-
-  setIsElectron() {
-    try {
-      this.isElectron = !!window?.ipc;
-    } catch {
-      this.isElectron = false;
-    }
   }
 
   async initializeAndRegister(

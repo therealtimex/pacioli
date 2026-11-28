@@ -73,7 +73,7 @@ import { SalesInvoice } from '../SalesInvoice/SalesInvoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
-import { getLinkedEntries } from 'src/utils/doc';
+import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 
 export type TaxDetail = {
   account: string;
@@ -284,22 +284,9 @@ export abstract class Invoice extends Transactional {
     if (this.isQuote) {
       return;
     }
-    if (!this.submitted && this.loyaltyProgram) {
-      const isExpiredOrMaxed = await isLoyaltyProgramExpiredAndMaxed(
-        this.fyo,
-        this.loyaltyProgram
-      );
-
-      if (isExpiredOrMaxed) {
-        const { showToast } = await import('src/utils/interactive');
-
-        showToast({
-          type: 'warning',
-          message: t`Loyalty program has expired or reached maximum usage`,
-          duration: 'short',
-        });
-      }
-    }
+    // The desktop app warned here (a toast) when the loyalty program had
+    // expired or was used up; it never blocked the save. Removed with the
+    // desktop app (Spike 07).
 
     await this.validateVietnamTaxes();
 

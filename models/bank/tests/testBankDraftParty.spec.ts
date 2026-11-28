@@ -7,7 +7,7 @@
  */
 import { Payment } from 'models/baseModels/Payment/Payment';
 import { ModelNameEnum } from 'models/types';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import {

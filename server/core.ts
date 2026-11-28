@@ -10,6 +10,10 @@
  * follow the Electron app's sequence (src/App.vue -> setupInstance /
  * initializeInstance).
  *
+ * The src/ and main/ paths named in this file are Frappe Books v0.37.0's
+ * desktop app (upstream). Pacioli removed it in Spike 07; setupInstance and
+ * initializeInstance now live in setup/.
+ *
  * Stable API for other server modules:
  *   - initCore(options)  start once at boot
  *   - getFyo()           the initialised Fyo instance (throws if not ready)
@@ -27,9 +31,9 @@ import { cloneDeep } from 'lodash';
 import path from 'path';
 import SetupWizardSchema from 'schemas/app/SetupWizard.json';
 import { Schema } from 'schemas/types';
-import setupInstance from 'src/setup/setupInstance';
-import { SetupWizardOptions } from 'src/setup/types';
-import { initializeInstance } from 'src/utils/initialization';
+import setupInstance from 'setup/setupInstance';
+import { SetupWizardOptions } from 'setup/types';
+import { initializeInstance } from 'setup/initialization';
 import { AuthDemuxBase } from 'utils/auth/types';
 import { CUSTOM_EVENTS } from 'utils/messages';
 import { Creds } from 'utils/types';

@@ -1,8 +1,8 @@
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { SetupWizardOptions } from 'src/setup/types';
+import { SetupWizardOptions } from 'setup/types';
 import { DateTime } from 'luxon';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import { getTestDbPath } from 'tests/helpers';
 import { getFiscalYear } from 'utils/misc';
 import { format } from 'fyo/utils/format';

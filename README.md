@@ -22,7 +22,7 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 
 - The Frappe Books accounting core runs headless, as a local Node server with no Electron.
 - Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, credit notes, payments, cancellations, outstanding lists, the trial balance, and bank statement import and reconciliation.
-- No invoice, payment, journal entry or stock transfer is submitted or cancelled without an approval that the agent cannot grant itself. The check sits in the core, immediately before a posting document is written, so it also covers direct `doc.submit()` calls. If no approval gate is registered, posting is refused. The legacy desktop UI registers none, so it cannot post. Two exceptions, both outside the UI and the agent tools: the one-time repair of return entries when an old company file is opened (after a backup, with an audit record), and ledger rows written directly as `AccountingLedgerEntry` documents by in-process code (see the risks in `docs/spike-03-report.md`).
+- No invoice, payment, journal entry or stock transfer is submitted or cancelled without an approval that the agent cannot grant itself. The check sits in the core, immediately before a posting document is written, so it also covers direct `doc.submit()` calls. If no approval gate is registered, posting is refused. Two exceptions, both outside the UI and the agent tools: the one-time repair of return entries when an old company file is opened (after a backup, with an audit record), and ledger rows written directly as `AccountingLedgerEntry` documents by in-process code (see the risks in `docs/spike-03-report.md`).
 - Credit notes post in the correct direction. Opening a company file made before this fix repairs its return entries, after a backup and with an audit record.
 - Sales and purchase invoices in the company currency are rounded to the currency's minor unit (ISO 4217).
 - Pacioli runs as a RealTimeX Local App.
@@ -39,10 +39,15 @@ Known limits (multi-currency invoices, e-filing, payroll, one bank line per docu
 
 ## Under the hood
 
-- **Accounting core** (from Frappe Books): `schemas/` (record types), `fyo/` (the framework), `models/` (business rules and ledger posting), `reports/` (general ledger, trial balance, P&L, balance sheet) and `regional/` (country packs).
+- **Accounting core** (from Frappe Books): `schemas/` (record types), `fyo/` (the framework), `models/` (business rules and ledger posting), `backend/` (the database layer and patches), `reports/` (general ledger, trial balance, P&L, balance sheet), `regional/` (country packs) and `setup/` (creating and opening a company file).
+- **Server** (`server/`): the local Node HTTP server that owns the open company file.
+- **Agent tools** (`agent-tools/`): the tool API agents call, the approvals and the imports.
+- **Approval UI** (`ui/`): Vue 3, built with Vite into static files the server serves at `/`.
+- **Local App** (`local-app/`): the RealTimeX Local App launcher and build.
 - **SQLite** via `better-sqlite3` and `knex`: one `.books.db` file per company.
 - **Money** handled with [`pesa`](https://github.com/frappe/pesa) (no floating-point arithmetic).
-- The original **Electron/Vue** desktop shell (`main.ts`, `main/`, `src/`) is still in the tree and is being replaced by a local Node server.
+
+Pacioli is a RealTimeX Local App and nothing else. Frappe Books' Electron desktop app (`main.ts`, `main/`, `src/`) has been removed. Company files made with Frappe Books v0.37.0 still open: the schemas and models are unchanged.
 
 ## Development setup
 
@@ -74,8 +79,6 @@ Agent tools are served under `/api/agent-tools/<tool>` (see [`agent-tools/README
  `yarn agent:scenario --month 2026-10` runs a sample month of bookkeeping over HTTP, and `node tests/invariants/run-month.mjs` checks that the books stay right.
 
 To run Pacioli as a RealTimeX Local App, see [`local-app/README.md`](local-app/README.md).
-
-The legacy Electron app can still be started with `yarn dev`. Pacioli does not maintain it, and it may break as the server replaces it.
 
 ## Contributing
 

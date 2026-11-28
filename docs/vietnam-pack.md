@@ -7,10 +7,10 @@ Pacioli's regional pack for Vietnamese small and medium enterprises. It covers t
 | Part                                                     | Where                                                                                                       |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | Chart of accounts                                        | `fixtures/verified/vn.json`                                                                                 |
-| VAT templates and default accounts                       | `src/regional/vn/vn.ts` (run by `createRegionalRecords` at setup)                                           |
+| VAT templates and default accounts                       | `regional/vn.ts` (run by `createRegionalRecords` at setup)                                                  |
 | Invoice fields: series, number and date of the e-invoice | `schemas/regional/vn/Invoice.json`                                                                          |
 | Fiscal year (calendar), currency (VND, 0 decimals)       | `fixtures/countryInfo.json` (read by `getFiscalYear` in `utils/misc.ts`), `fixtures/iso4217MinorUnits.json` |
-| Date format `dd/MM/yyyy`                                 | set by `src/regional/vn/vn.ts` at setup                                                                     |
+| Date format `dd/MM/yyyy`                                 | set by `regional/vn.ts` at setup                                                                            |
 
 ### Chart of accounts
 
