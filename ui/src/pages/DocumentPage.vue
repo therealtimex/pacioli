@@ -125,34 +125,61 @@ const tone = {
           {{ t('docPage.noLedger') }}
         </p>
         <div v-else class="overflow-x-auto">
-          <table class="tbl" data-test="doc-ledger">
-            <thead>
-              <tr>
-                <th>{{ t('ledger.col.date') }}</th>
-                <th>{{ t('doc.col.account') }}</th>
-                <th>{{ t('doc.col.party') }}</th>
-                <th class="num">{{ t('doc.col.debit') }}</th>
-                <th class="num">{{ t('doc.col.credit') }}</th>
+          <!-- Below 480 px one card per ledger row, as in DocumentContent. -->
+          <table class="tbl tbl-cards" role="table" data-test="doc-ledger">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('ledger.col.date') }}</th>
+                <th role="columnheader">{{ t('doc.col.account') }}</th>
+                <th role="columnheader">{{ t('doc.col.party') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('doc.col.debit') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('doc.col.credit') }}
+                </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               <tr
                 v-for="(e, i) in entries"
                 :key="i"
+                role="row"
                 :class="e.reverted ? 'line-through text-text-muted' : ''"
                 :data-reverted="e.reverted"
               >
-                <td class="whitespace-nowrap">{{ e.date }}</td>
-                <td>
+                <td class="whitespace-nowrap" role="cell">{{ e.date }}</td>
+                <td role="cell" :data-label="t('doc.col.account')">
                   <router-link
                     :to="{ path: '/ledger', query: { account: e.account } }"
                     class="link"
                     >{{ e.account }}</router-link
                   >
                 </td>
-                <td>{{ e.party ?? '' }}</td>
-                <td class="num">{{ amt(e.debit, null, true) }}</td>
-                <td class="num">{{ amt(e.credit, null, true) }}</td>
+                <td
+                  class="cell-text"
+                  :class="{ 'cell-none': !e.party }"
+                  role="cell"
+                  :data-label="t('doc.col.party')"
+                >
+                  {{ e.party ?? '' }}
+                </td>
+                <td
+                  class="num"
+                  :class="{ 'cell-none': !amt(e.debit, null, true) }"
+                  role="cell"
+                  :data-label="t('doc.col.debit')"
+                >
+                  {{ amt(e.debit, null, true) }}
+                </td>
+                <td
+                  class="num"
+                  :class="{ 'cell-none': !amt(e.credit, null, true) }"
+                  role="cell"
+                  :data-label="t('doc.col.credit')"
+                >
+                  {{ amt(e.credit, null, true) }}
+                </td>
               </tr>
             </tbody>
           </table>

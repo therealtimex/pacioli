@@ -443,6 +443,25 @@ export interface LedgerLine {
   rate: string | null;
   /** i18n key: exchange difference / FX adjustment line. */
   note: string | null;
+  /** A journal line against an invoice: the invoice it settles. */
+  reference: { schemaName: string; name: string } | null;
+}
+
+/**
+ * The invoice a journal line is against. The stored snapshot names it
+ * referenceType / referenceName; the document view (agent tools'
+ * serialiser) as against: { schemaName, name }.
+ */
+export function lineReference(
+  r: Record<string, unknown>
+): { schemaName: string; name: string } | null {
+  const against =
+    r.against && typeof r.against === 'object'
+      ? (r.against as Record<string, unknown>)
+      : {};
+  const name = str(r.referenceName) ?? str(against.name);
+  const schemaName = str(r.referenceType) ?? str(against.schemaName);
+  return name && schemaName ? { schemaName, name } : null;
 }
 
 export interface DocumentView {
@@ -538,6 +557,7 @@ export function documentView(
           : r.fxAdjustment
           ? 'line.fxAdjustment'
           : null,
+        reference: lineReference(r),
       });
     }
   } else if (schemaName === 'Payment') {
@@ -570,6 +590,7 @@ export function documentView(
         foreignAmount: null,
         rate: isForeign ? str(c.exchangeRate) : null,
         note: null,
+        reference: null,
       });
     }
     references = rowsOf(c.for);
@@ -609,6 +630,7 @@ export function documentView(
         foreignAmount: null,
         rate: null,
         note: null,
+        reference: null,
       });
     push(c.account, sign * (toUnits(total) ?? 0n), c.party);
     for (const r of items)
@@ -763,15 +785,9 @@ export function journalSettles(
   if (c.schemaName !== 'JournalEntry') return [];
   const out: Settlement[] = [];
   for (const r of rowsOf(c.accounts)) {
-    // The stored snapshot names it referenceType / referenceName; the
-    // document view (agent tools' serialiser) as against: { schemaName, name }.
-    const against =
-      r.against && typeof r.against === 'object'
-        ? (r.against as Record<string, unknown>)
-        : {};
-    const invoice = str(r.referenceName) ?? str(against.name);
-    const type = str(r.referenceType) ?? str(against.schemaName);
-    if (!invoice || !type) continue;
+    const ref = lineReference(r);
+    if (!ref) continue;
+    const { name: invoice, schemaName: type } = ref;
     const side = type === 'SalesInvoice' ? r.credit : r.debit;
     const units = toUnits(side ?? '0');
     out.push({

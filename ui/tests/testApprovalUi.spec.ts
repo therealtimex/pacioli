@@ -17,6 +17,7 @@
  */
 import { execFileSync } from 'child_process';
 import fs from 'fs';
+import net from 'net';
 import os from 'os';
 import path from 'path';
 import { startServer, RunningServer } from 'server/app';
@@ -285,14 +286,22 @@ test('ui: no token in any served file; assets only from ui/dist/assets', async (
   );
 });
 
-test('ui: the UI adds only static GET routes; none of them decides', async (t) => {
+test('ui: the UI adds only static GET and HEAD routes; none of them decides', async (t) => {
   const ui = server!.router.routes.filter(
     (r) => r.pattern === '/' || r.pattern.startsWith('/assets')
   );
   t.deepEqual(
     ui.map((r) => `${r.method} ${r.pattern}`).sort(),
-    ['GET /', 'GET /assets/:file'],
-    'two GET routes'
+    ['GET /', 'GET /assets/:file', 'HEAD /', 'HEAD /assets/:file'],
+    'GET and HEAD on / and /assets/:file only'
+  );
+  t.deepEqual(
+    server!.router.routes
+      .filter((r) => r.method === 'HEAD')
+      .map((r) => r.pattern)
+      .filter((p) => p.startsWith('/api')),
+    [],
+    'no /api route takes HEAD'
   );
   const decide = server!.router.routes.filter(
     (r) => r.method === 'POST' && r.pattern.startsWith('/api/approvals')
@@ -311,6 +320,103 @@ test('ui: the UI adds only static GET routes; none of them decides', async (t) =
     body: JSON.stringify({ decision: 'approve' }),
   });
   t.equal(post.status, 405, 'POST / is not a route');
+});
+
+/** One raw HTTP request; the exact bytes back (fetch would hide a body). */
+function rawRequest(
+  method: string,
+  pathname: string,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
+  const url = new URL(server!.url);
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(Number(url.port), url.hostname);
+    const chunks: Buffer[] = [];
+    socket.on('data', (c: Buffer) => chunks.push(c));
+    socket.on('error', reject);
+    socket.on('end', () => {
+      const all = Buffer.concat(chunks);
+      const split = all.indexOf('\r\n\r\n');
+      const [statusLine, ...lines] = all
+        .subarray(0, split)
+        .toString()
+        .split('\r\n');
+      resolve({
+        status: Number(statusLine.split(' ')[1]),
+        headers: Object.fromEntries(
+          lines.map((l) => {
+            const i = l.indexOf(':');
+            return [l.slice(0, i).toLowerCase(), l.slice(i + 1).trim()];
+          })
+        ),
+        body: all.subarray(split + 4),
+      });
+    });
+    socket.write(
+      [
+        `${method} ${pathname} HTTP/1.1`,
+        `Host: ${url.host}`,
+        'Connection: close',
+        ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`),
+        '',
+        '',
+      ].join('\r\n')
+    );
+  });
+}
+
+test('ui: HEAD on / and on an asset answers like GET, with no body and nothing private', async (t) => {
+  const html = await (await get('/')).text();
+  const asset = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(
+    (m) => `/${m[1]}`
+  );
+  const font = fs
+    .readdirSync(path.join(uiDist, 'assets'))
+    .find((a) => a.endsWith('.ttf'));
+  const paths = ['/', ...asset, `/assets/${font}`, '/assets/nope.js'];
+  for (const p of paths) {
+    // The approver token on the request must not come back in any form.
+    const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
+    const g = await rawRequest('GET', p, auth);
+    const h = await rawRequest('HEAD', p, auth);
+    t.equal(h.status, g.status, `HEAD ${p}: ${h.status}, as GET`);
+    t.equal(
+      h.body.length,
+      0,
+      `HEAD ${p}: no body (GET has ${g.body.length} bytes)`
+    );
+    for (const k of [
+      'content-type',
+      'content-length',
+      'cache-control',
+      'content-security-policy',
+      'x-content-type-options',
+    ])
+      t.equal(h.headers[k], g.headers[k], `HEAD ${p}: ${k} as GET`);
+    t.notOk(h.headers['set-cookie'], `HEAD ${p}: no cookie`);
+    const head = JSON.stringify(h.headers);
+    t.ok(
+      !head.includes(APPROVER_TOKEN) && !head.includes(AGENT_TOKEN),
+      `HEAD ${p}: no token in the headers`
+    );
+  }
+  const ttf = await rawRequest('HEAD', `/assets/${font}`);
+  t.equal(
+    ttf.headers['content-type'],
+    'font/ttf',
+    'HEAD on the font: font/ttf'
+  );
+
+  // /api keeps its methods: HEAD is not routed there.
+  for (const p of [
+    '/api/health',
+    '/api/approvals',
+    '/api/approvals/APB-0001/decide',
+  ]) {
+    const r = await rawRequest('HEAD', p);
+    t.equal(r.status, 405, `HEAD ${p}: 405, unchanged`);
+  }
+  t.end();
 });
 
 let pendingBatch: Batch;
@@ -1691,6 +1797,129 @@ test("ui s07 r2: a settles row names its party only when it is not the entry's",
   t.ok(
     /v-if="s\.party && s\.showParty"/.test(list),
     'SettlesList shows a row’s party only when settlesRows says so'
+  );
+  t.end();
+});
+
+test('ui s07 r3: ledger lines name what they settle, and become cards under 480 px', (t) => {
+  const party =
+    'Ngân hàng Thương mại Cổ phần Mẫu Thử Nghiệm Chi nhánh Số Một Dài (mẫu)';
+  const snap = {
+    schemaName: 'JournalEntry',
+    name: 'JV-12',
+    date: '2026-11-25',
+    accounts: [
+      ...Array.from({ length: 12 }, (_, i) => ({
+        account: '331',
+        party,
+        debit: '1000.00',
+        credit: '0.00',
+        referenceType: 'PurchaseInvoice',
+        referenceName: `PINV-${1001 + i}`,
+      })),
+      { account: '1121', debit: '0.00', credit: '12000.00' },
+    ],
+  };
+  const v = documentView(snap as unknown as Snapshot, 'VND');
+  t.equal(v.lines.length, 13, 'a 12-invoice settling entry: 13 lines');
+  t.deepEqual(
+    v.lines[0].reference,
+    { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+    'a line against an invoice names it (snapshot: referenceType/Name)'
+  );
+  t.equal(v.lines[12].reference, null, 'the bank line settles nothing');
+  const viewed = {
+    ...snap,
+    accounts: snap.accounts.map((l) => {
+      const { referenceType, referenceName, ...rest } = l as Record<
+        string,
+        string
+      >;
+      return referenceName
+        ? {
+            ...rest,
+            against: { schemaName: referenceType, name: referenceName },
+          }
+        : rest;
+    }),
+  };
+  t.deepEqual(
+    documentView(viewed as unknown as Snapshot, 'VND').lines.map(
+      (l) => l.reference
+    ),
+    v.lines.map((l) => l.reference),
+    'the same from the document view’s `against`'
+  );
+  t.deepEqual(
+    journalSettles(snap).map((s) => s.invoice),
+    v.lines.slice(0, 12).map((l) => l.reference),
+    'the lines and the settles list agree'
+  );
+
+  // The layout, pinned: both ledger tables are tbl-cards; every cell but the
+  // first (account / date) is labelled, so each card names each fact; the
+  // phone rule lays out header, body and footer as blocks and leaves out only
+  // empty cells.
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  for (const [file, test] of [
+    ['components/DocumentContent.vue', 'lines'],
+    ['pages/DocumentPage.vue', 'doc-ledger'],
+  ]) {
+    const text = src(file);
+    const table = new RegExp(
+      `<table[^>]*class="tbl tbl-cards"[^>]*data-test="${test}"[\\s\\S]*?</table>`
+    ).exec(text)?.[0];
+    t.ok(table, `${file}: the ${test} table is tbl-cards`);
+    const body = /<tbody[\s\S]*?<\/tbody>/.exec(table ?? '')?.[0] ?? '';
+    const cells = [...body.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.ok(cells.length >= 5, `${file}: ${cells.length} body cells`);
+    t.deepEqual(
+      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
+      [],
+      `${file}: every body cell after the first is labelled`
+    );
+    t.ok(
+      cells.every(
+        (c) => !/cell-none/.test(c) || /:class="\{ 'cell-none': /.test(c)
+      ),
+      `${file}: a body cell is left out only when it is empty (a bound condition)`
+    );
+    t.ok(
+      /role="table"/.test(table ?? ''),
+      `${file}: still a table for screen readers`
+    );
+    if (test === 'lines') {
+      const first = /<td\b[^>]*>([\s\S]*?)<\/td>/.exec(body)?.[1] ?? '';
+      t.ok(
+        /data-test="line-reference"/.test(first) &&
+          /class="mr-1 text-text-muted">\{\{\s*t\('settles\.label'\)/.test(
+            first
+          ),
+        'the invoice a line settles is in its account cell, its label spaced from the link'
+      );
+    }
+  }
+  const css = src('styles.css');
+  const phone =
+    /@media \(max-width: 479px\) \{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
+  t.ok(
+    /\.tbl-cards tfoot,/.test(phone),
+    'under 480 px the footer is a card too'
+  );
+  t.ok(
+    /\.tbl-cards td\.cell-none \{\s*display: none;/.test(phone),
+    'empty cells left out'
+  );
+  t.ok(
+    /content: attr\(data-label\)/.test(phone),
+    'each value named by its column'
+  );
+  t.notOk(
+    /overflow:\s*hidden|text-overflow|line-clamp/.test(
+      phone.replace(/\.tbl-cards thead \{[\s\S]*?\}/, '')
+    ),
+    'nothing is clipped in the cards'
   );
   t.end();
 });

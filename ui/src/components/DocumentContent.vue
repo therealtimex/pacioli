@@ -82,59 +82,151 @@ function fieldValue(key: string, value: string) {
             : t('doc.lines')
         }}
       </h4>
+      <!-- Below 480 px each line is a card (tbl-cards in styles.css): the
+           account (and the invoice it settles), then every other fact
+           labelled, the empty side left out.
+           Nothing is cut or hidden; the roles keep it a table for screen
+           readers. From 480 px up, the table. -->
       <div class="overflow-x-auto">
-        <table class="tbl" data-test="lines">
-          <thead>
-            <tr>
-              <th>{{ t('doc.col.account') }}</th>
-              <th v-if="hasParty">{{ t('doc.col.party') }}</th>
-              <th class="num">{{ t('doc.col.debit') }}</th>
-              <th class="num">{{ t('doc.col.credit') }}</th>
-              <th v-if="hasForeign">{{ t('doc.col.currency') }}</th>
-              <th v-if="hasForeign" class="num">{{ t('doc.col.foreign') }}</th>
-              <th v-if="hasForeign" class="num">{{ t('doc.col.rate') }}</th>
+        <table class="tbl tbl-cards" role="table" data-test="lines">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.account') }}</th>
+              <th v-if="hasParty" role="columnheader">
+                {{ t('doc.col.party') }}
+              </th>
+              <th class="num" role="columnheader">{{ t('doc.col.debit') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.credit') }}
+              </th>
+              <th v-if="hasForeign" role="columnheader">
+                {{ t('doc.col.currency') }}
+              </th>
+              <th v-if="hasForeign" class="num" role="columnheader">
+                {{ t('doc.col.foreign') }}
+              </th>
+              <th v-if="hasForeign" class="num" role="columnheader">
+                {{ t('doc.col.rate') }}
+              </th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="(l, i) in view.lines" :key="i">
-              <td>
+          <tbody role="rowgroup">
+            <tr
+              v-for="(l, i) in view.lines"
+              :key="i"
+              role="row"
+              data-test="line"
+            >
+              <td role="cell">
                 {{ l.account }}
                 <span v-if="l.note" class="block text-xs text-text-muted">{{
                   t(l.note)
                 }}</span>
+                <!-- What the line settles: under its account, so the table
+                     keeps its columns and a card still shows it. -->
+                <span
+                  v-if="l.reference"
+                  class="block text-xs"
+                  data-test="line-reference"
+                  ><span class="mr-1 text-text-muted">{{
+                    t('settles.label')
+                  }}</span>
+                  <router-link
+                    :to="{ name: 'document', params: l.reference }"
+                    class="link"
+                    >{{ l.reference.schemaName }}
+                    <span class="id whitespace-nowrap">{{
+                      l.reference.name
+                    }}</span></router-link
+                  ></span
+                >
               </td>
-              <td v-if="hasParty">{{ l.party ?? '' }}</td>
-              <td class="num">{{ amt(l.debit, lineCurrency, true) }}</td>
-              <td class="num">{{ amt(l.credit, lineCurrency, true) }}</td>
-              <td v-if="hasForeign">{{ l.currency ?? '' }}</td>
-              <td v-if="hasForeign" class="num">
+              <td
+                v-if="hasParty"
+                class="break-words"
+                :class="{ 'cell-none': !l.party }"
+                role="cell"
+                :data-label="t('doc.col.party')"
+                data-test="line-party"
+              >
+                {{ l.party ?? '' }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !amt(l.debit, lineCurrency, true) }"
+                role="cell"
+                :data-label="t('doc.col.debit')"
+              >
+                {{ amt(l.debit, lineCurrency, true) }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !amt(l.credit, lineCurrency, true) }"
+                role="cell"
+                :data-label="t('doc.col.credit')"
+              >
+                {{ amt(l.credit, lineCurrency, true) }}
+              </td>
+              <td
+                v-if="hasForeign"
+                :class="{ 'cell-none': !l.currency }"
+                role="cell"
+                :data-label="t('doc.col.currency')"
+              >
+                {{ l.currency ?? '' }}
+              </td>
+              <td
+                v-if="hasForeign"
+                class="num"
+                :class="{ 'cell-none': l.foreignAmount === null }"
+                role="cell"
+                :data-label="t('doc.col.foreign')"
+              >
                 {{
                   l.foreignAmount !== null
                     ? amt(l.foreignAmount, l.currency)
                     : ''
                 }}
               </td>
-              <td v-if="hasForeign" class="num">{{ num(l.rate) }}</td>
+              <td
+                v-if="hasForeign"
+                class="num"
+                :class="{ 'cell-none': !l.rate }"
+                role="cell"
+                :data-label="t('doc.col.rate')"
+              >
+                {{ num(l.rate) }}
+              </td>
             </tr>
           </tbody>
-          <tfoot>
+          <tfoot role="rowgroup">
             <tr
+              role="row"
               :class="
                 view.balanced
                   ? 'font-semibold'
                   : 'font-semibold text-status-danger-fg bg-status-danger-surface'
               "
             >
-              <td>
+              <td role="cell">
                 {{ t('doc.total') }}
                 <span v-if="!view.balanced" class="ml-2 text-status-danger-fg"
                   >⚠ {{ t('doc.unbalancedShort') }}</span
                 >
               </td>
-              <td v-if="hasParty"></td>
-              <td class="num">{{ amt(view.totals.debit, lineCurrency) }}</td>
-              <td class="num">{{ amt(view.totals.credit, lineCurrency) }}</td>
-              <td v-if="hasForeign" colspan="3"></td>
+              <td v-if="hasParty" class="cell-none" role="cell"></td>
+              <td class="num" role="cell" :data-label="t('doc.col.debit')">
+                {{ amt(view.totals.debit, lineCurrency) }}
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.credit')">
+                {{ amt(view.totals.credit, lineCurrency) }}
+              </td>
+              <td
+                v-if="hasForeign"
+                colspan="3"
+                class="cell-none"
+                role="cell"
+              ></td>
             </tr>
           </tfoot>
         </table>
