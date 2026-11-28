@@ -345,6 +345,29 @@ test('setup: a dangling link as the marker counts as shown (r16 note 2)', async 
   );
 });
 
+test('setup: ~/… also when HOME holds a symbolic link (r17 note 4)', (t) => {
+  const realHome = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-home-'))
+  );
+  const linkHome = path.join(
+    path.dirname(realHome),
+    `${path.basename(realHome)}-link`
+  );
+  fs.symlinkSync(realHome, linkHome);
+  // The data folder is resolved (the real path); HOME is the link.
+  t.equal(
+    setup.tildeHome(path.join(realHome, '.realtimex.ai', 'x'), linkHome),
+    '~/.realtimex.ai/x',
+    'the resolved folder under a linked HOME'
+  );
+  t.equal(
+    setup.tildeHome(path.join(linkHome, 'y'), linkHome),
+    '~/y',
+    'and under HOME as given'
+  );
+  t.end();
+});
+
 test('setup: the data folder is given as ~/… (r16 note 3)', (t) => {
   const home = path.join(path.sep, 'Users', 'someone');
   t.equal(

@@ -93,7 +93,11 @@ function realish(p) {
 function inside(child, parent) {
   const fold = (p) => p.normalize('NFC').toLowerCase();
   const rel = path.relative(fold(parent), fold(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  // Outside is exactly ".." or "../…": a folder named "..rta" is inside.
+  return (
+    rel === '' ||
+    (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel))
+  );
 }
 
 /** Refuse a data directory under ~/.pacioli or under the app folder. */

@@ -86,7 +86,7 @@ The manifest's command is `node` with `local-app/start.js --plugin`, run in the 
 
 **Placeholders.** The host replaces `{artifact_dir}` in `command`, `args`, `working_dir` and `home_url`, but not in `env`. It replaces `{port}` only in `home_url`, when it opens the tab. The args are relative (`local-app/start.js`), because the host joins the command line through `/bin/sh` without quoting.
 
-**App id.** The id is derived from the plugin id and the app key: `582d5dd7-9152-517a-9cfe-8c8f2d50849a`. The manifest gives no `id`, so the id cannot collide with a developer install's.
+**App id.** The id is derived from the plugin id and the app key: `707b1aaa-16ed-5549-a5d6-740ccaff75aa`. The manifest gives no `id`, so the id cannot collide with a developer install's.
 
 ## Data folder
 
