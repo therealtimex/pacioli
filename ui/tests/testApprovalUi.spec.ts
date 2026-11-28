@@ -32,6 +32,12 @@ import { ApiError, createApi } from '../src/lib/api';
 import { buildAssets, isNewerBuild } from '../src/lib/build';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
+import type {
+  BalanceSheet,
+  GeneralLedger,
+  ProfitAndLoss,
+} from '../src/lib/statements';
 import {
   clipboardCommand,
   clipboardCommands,
@@ -618,6 +624,294 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
     ),
     'no fixed default path in the labels'
   );
+  t.end();
+});
+
+test('ui #2 #3 #4: the statements, as the views give them', (t) => {
+  const fixture = <T>(file: string, key: string) =>
+    (
+      JSON.parse(
+        fs.readFileSync(
+          path.join(root, 'ui', 'tests', 'fixtures', 'view', file),
+          'utf8'
+        )
+      ) as Record<string, T>
+    )[key];
+
+  // Profit and loss: periods, total, comparison periods, comparison total.
+  const pl = fixture<ProfitAndLoss>(
+    'statement-pl-compare.json',
+    'profitAndLoss'
+  );
+  const cols = plColumns(pl);
+  t.deepEqual(
+    cols.map((c) => (c.labelKey ? `[${c.label}]` : c.label)),
+    [
+      '2026-10',
+      '2026-11',
+      '2026-12',
+      '[pl.total]',
+      '2025-10',
+      '2025-11',
+      '2025-12',
+      '[pl.compareTotal]',
+    ],
+    'P&L columns: the periods, the total, the comparison periods and total'
+  );
+  const rows = plRows(pl);
+  t.deepEqual(
+    rows.map((r) => r.kind),
+    [
+      ...pl.income.accounts.map(() => 'account'),
+      'total',
+      ...pl.expense.accounts.map(() => 'account'),
+      'total',
+      'net',
+    ],
+    'income, its total, expense, its total, net profit'
+  );
+  t.ok(
+    rows.every((r) => r.values.length === cols.length),
+    'every row has one value per column'
+  );
+  const net = rows[rows.length - 1];
+  t.deepEqual(
+    net.values,
+    [
+      ...pl.netProfit.amounts,
+      pl.netProfit.total,
+      ...pl.netProfit.comparative!.amounts,
+      pl.netProfit.comparative!.total,
+    ],
+    'net profit as the view gives it, comparison included'
+  );
+  t.deepEqual(
+    rows.filter((r) => r.kind === 'account').map((r) => [r.level, r.isGroup]),
+    [...pl.income.accounts, ...pl.expense.accounts].map((a) => [
+      a.level,
+      a.isGroup,
+    ]),
+    'the account tree: level and group as given'
+  );
+
+  // An unpaired comparison (three periods against two): shown as given,
+  // never re-paired; a missing comparison figure is empty, not zero.
+  const unpaired: ProfitAndLoss = {
+    ...pl,
+    comparative: {
+      ...pl.comparative!,
+      periods: pl.comparative!.periods.slice(0, 2),
+    },
+    income: {
+      accounts: [],
+      total: {
+        amounts: ['1.00', '2.00', '3.00'],
+        total: '6.00',
+        comparative: { amounts: ['4.00'], total: '4.00' },
+      },
+    },
+    expense: {
+      accounts: [],
+      total: {
+        amounts: ['0.00', '0.00', '0.00'],
+        total: '0.00',
+        comparative: { amounts: ['0.00', '0.00'], total: '0.00' },
+      },
+    },
+    netProfit: {
+      amounts: ['1.00', '2.00', '3.00'],
+      total: '6.00',
+      comparative: { amounts: ['4.00', '0.00'], total: '4.00' },
+    },
+  };
+  t.equal(
+    plColumns(unpaired).length,
+    3 + 1 + 2 + 1,
+    'three periods, two comparison periods: 7 columns'
+  );
+  t.deepEqual(
+    plRows(unpaired)[0].values,
+    ['1.00', '2.00', '3.00', '6.00', '4.00', '', '4.00'],
+    'a comparison figure the view does not give: empty'
+  );
+
+  // Balance sheet: sections, the two profit rows, the totals, balanced.
+  const bs = fixture<BalanceSheet>('statement-bs-compare.json', 'balanceSheet');
+  const b = bsRows(bs);
+  const labels = b.filter((r) => r.labelKey).map((r) => r.label);
+  t.deepEqual(
+    labels,
+    [
+      'bs.asset',
+      'bs.totalAsset',
+      'bs.liability',
+      'bs.totalLiability',
+      'bs.equity',
+      'bs.profitBroughtForward',
+      'bs.profitForPeriod',
+      'bs.totalEquity',
+      'bs.totalLiabilityAndEquity',
+    ],
+    'assets, liabilities, equity with the profit brought forward and for the period'
+  );
+  const at = (k: string) => b.find((r) => r.label === k)!;
+  t.equal(
+    at('bs.profitForPeriod').balance,
+    bs.equity.profitForPeriod,
+    'profit for the period as given'
+  );
+  t.equal(
+    at('bs.totalLiabilityAndEquity').balance,
+    bs.totalLiabilityAndEquity,
+    'the grand total as given'
+  );
+  t.equal(
+    at('bs.totalAsset').comparative,
+    bs.comparative!.totalAsset,
+    'the comparison column as given'
+  );
+  t.equal(
+    b.filter((r) => r.kind === 'account').length,
+    bs.asset.accounts.length +
+      bs.liability.accounts.length +
+      bs.equity.accounts.length,
+    'every account'
+  );
+  t.ok(
+    bsRows({ ...bs, comparative: null }).every((r) => r.comparative === ''),
+    'no comparison: no comparison figures'
+  );
+
+  // General ledger: a page with brought and carried forward.
+  const gl = fixture<GeneralLedger>('statement-gl-page2.json', 'generalLedger');
+  t.deepEqual(
+    [
+      gl.offset,
+      gl.lines.length,
+      typeof gl.broughtForward,
+      typeof gl.carriedForward,
+    ],
+    [5, 5, 'string', 'string'],
+    'a GL page has its brought and carried forward'
+  );
+
+  t.equal(
+    csvFileName('profit-and-loss', '2026-10-01', '2026-12-31', 'monthly', null),
+    'profit-and-loss_2026-10-01_2026-12-31_monthly.csv',
+    'the CSV file name: kind and dates'
+  );
+  t.equal(
+    csvFileName('general-ledger', '2026-01-01', '', '131 - Phải thu'),
+    'general-ledger_2026-01-01_131-Ph-i-thu.csv',
+    'only plain characters'
+  );
+
+  // The pages: tables from 640 px, labelled cards below; every figure labelled.
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  for (const [file, test, row] of [
+    ['pages/ProfitAndLoss.vue', 'pl-table', 'pl-row'],
+    ['pages/BalanceSheet.vue', 'bs-table', 'bs-row'],
+    ['pages/GeneralLedger.vue', 'gl-table', 'gl-line'],
+  ]) {
+    const text = src(file);
+    t.ok(
+      new RegExp(
+        `class="tbl tbl-cards tbl-cards-wide[^"]*"[^>]*role="table"[^>]*data-test="${test}"`
+      ).test(text),
+      `${file}: cards up to 639 px, still a table`
+    );
+    const tr =
+      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(text)?.[0] ?? '';
+    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.ok(cells.length >= 2, `${file}: ${cells.length} cells in a row`);
+    t.deepEqual(
+      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
+      [],
+      `${file}: every figure is labelled`
+    );
+  }
+  t.ok(
+    /data-test="bs-balanced"/.test(src('pages/BalanceSheet.vue')) &&
+      /data-test="bs-unbalanced"/.test(src('pages/BalanceSheet.vue')),
+    'the balance sheet says whether it balances'
+  );
+  t.ok(
+    /data-test="gl-brought-forward"/.test(src('pages/GeneralLedger.vue')) &&
+      /data-test="gl-carried-forward"/.test(src('pages/GeneralLedger.vue')),
+    'the GL page: brought and carried forward rows'
+  );
+  t.end();
+});
+
+test('ui #2 #3 #4: the statement views through the UI client, approver only', async (t) => {
+  const pl = (
+    await api.view<{ profitAndLoss: ProfitAndLoss }>(
+      APPROVER_TOKEN,
+      'profit-and-loss',
+      {
+        from: '2026-01-01',
+        to: '2026-12-31',
+        periodicity: 'quarterly',
+        compare: 'previousYear',
+      }
+    )
+  ).profitAndLoss;
+  t.deepEqual(
+    [pl.periods.length, pl.comparative?.periods.length],
+    [4, 4],
+    'P&L by quarter, compared with the previous year'
+  );
+  t.ok(
+    plRows(pl).every((r) => r.values.length === plColumns(pl).length),
+    'rows and columns line up on the real payload'
+  );
+  const bs = (
+    await api.view<{ balanceSheet: BalanceSheet }>(
+      APPROVER_TOKEN,
+      'balance-sheet',
+      { date: '2026-12-31' }
+    )
+  ).balanceSheet;
+  t.equal(
+    typeof bs.balanced,
+    'boolean',
+    'the balance sheet says whether it balances'
+  );
+  t.ok(bsRows(bs).length >= 9, 'its rows');
+  const gl = (
+    await api.view<{ generalLedger: GeneralLedger }>(
+      APPROVER_TOKEN,
+      'general-ledger',
+      { from: '2026-01-01', to: '2026-12-31', limit: '2' }
+    )
+  ).generalLedger;
+  t.ok(gl.lines.length <= 2 && 'nextOffset' in gl, 'the GL is paged');
+  for (const [route, key] of [
+    ['profit-and-loss', 'profitAndLoss'],
+    ['balance-sheet', 'balanceSheet'],
+    ['general-ledger', 'generalLedger'],
+  ] as const) {
+    const params: Record<string, string> =
+      route === 'balance-sheet'
+        ? { date: '2026-12-31', format: 'csv' }
+        : { from: '2026-01-01', to: '2026-12-31', format: 'csv' };
+    const out = await api.view<Record<string, { csv?: string }>>(
+      APPROVER_TOKEN,
+      route,
+      params
+    );
+    t.ok(
+      typeof out[key]?.csv === 'string' && out[key].csv!.includes(','),
+      `${route}: format=csv gives the CSV text`
+    );
+    const agent = await fetch(
+      `${server!.url}/api/view/${route}?${new URLSearchParams(params)}`,
+      { headers: { authorization: `Bearer ${AGENT_TOKEN}` } }
+    );
+    t.equal(agent.status, 403, `${route}: the agent token, 403`);
+    await agent.arrayBuffer();
+  }
   t.end();
 });
 
