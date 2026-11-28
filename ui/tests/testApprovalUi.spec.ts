@@ -33,6 +33,13 @@ import { buildAssets, isNewerBuild } from '../src/lib/build';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import {
+  clipboardCommand,
+  clipboardCommands,
+  powershellQuote,
+  serverOs,
+  shellQuote,
+} from '../src/lib/signin';
+import {
   CompanyView,
   DocumentViewPayload,
   LedgerView,
@@ -416,6 +423,170 @@ test('ui: HEAD on / and on an asset answers like GET, with no body and nothing p
     const r = await rawRequest('HEAD', p);
     t.equal(r.status, 405, `HEAD ${p}: 405, unchanged`);
   }
+  t.end();
+});
+
+test('ui s07 r6: the sign-in page names the token file this server read, never the token', async (t) => {
+  const saved = {
+    file: process.env.PACIOLI_APPROVER_TOKEN_FILE,
+    mode: process.env.PACIOLI_INSTALL_MODE,
+  };
+  const help = async (headers: Record<string, string> = {}) => {
+    const res = await get('/api/sign-in-help', headers);
+    const text = await res.text();
+    return { res, text, json: JSON.parse(text) as Record<string, unknown> };
+  };
+  try {
+    // A source install whose token came from the environment (this test's
+    // server): no file to name.
+    delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
+    delete process.env.PACIOLI_INSTALL_MODE;
+    let h = await help();
+    t.equal(h.res.status, 200, 'GET /api/sign-in-help, no token needed');
+    t.deepEqual(
+      { ...h.json, platform: undefined },
+      {
+        mode: 'source',
+        tokenFile: null,
+        fromEnv: true,
+        setup: null,
+        platform: undefined,
+      },
+      'from the environment: no path, fromEnv'
+    );
+    t.equal(h.json.platform, process.platform, "the server's platform");
+
+    // A source install that read a file (local-app/start.js sets this).
+    const file = "/home/demo user/.pacioli data/approver's.token";
+    process.env.PACIOLI_APPROVER_TOKEN_FILE = file;
+    h = await help({ origin: 'https://another.example' });
+    t.equal(h.json.tokenFile, file, 'names the file this server read');
+    t.equal(h.json.fromEnv, false);
+    t.equal(h.res.headers.get('cache-control'), 'no-store', 'never cached');
+    t.deepEqual(
+      [...h.res.headers.keys()].filter((k) => k.startsWith('access-control')),
+      [],
+      'no CORS header, even asked from another origin: another site cannot read it'
+    );
+    t.ok(
+      !h.text.includes(APPROVER_TOKEN) && !h.text.includes(AGENT_TOKEN),
+      'the response holds neither token'
+    );
+
+    // A path that holds the token itself is never sent.
+    process.env.PACIOLI_APPROVER_TOKEN_FILE = `/tmp/${APPROVER_TOKEN}`;
+    h = await help();
+    t.equal(h.json.tokenFile, null, 'a path holding the token: not sent');
+    t.notOk(
+      h.text.includes(APPROVER_TOKEN),
+      'and the token is not in the body'
+    );
+
+    // A plugin install: the setup page, no path.
+    process.env.PACIOLI_APPROVER_TOKEN_FILE = file;
+    process.env.PACIOLI_INSTALL_MODE = 'plugin';
+    h = await help();
+    t.deepEqual(
+      [h.json.mode, h.json.tokenFile, h.json.fromEnv, h.json.setup],
+      ['plugin', null, false, 'setup'],
+      'plugin: the setup page, never a path'
+    );
+
+    // Read-only: GET only.
+    const post = await fetch(`${server!.url}/api/sign-in-help`, {
+      method: 'POST',
+    });
+    t.equal(post.status, 405, 'POST is not a route');
+    await post.arrayBuffer();
+  } finally {
+    if (saved.file === undefined)
+      delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
+    else process.env.PACIOLI_APPROVER_TOKEN_FILE = saved.file;
+    if (saved.mode === undefined) delete process.env.PACIOLI_INSTALL_MODE;
+    else process.env.PACIOLI_INSTALL_MODE = saved.mode;
+  }
+
+  // The client reads it with no token.
+  const client = await api.signInHelp();
+  t.equal(client.mode, 'source', 'api.signInHelp() reads it, no token sent');
+  t.end();
+});
+
+test('ui s07 r6: "Copy the command" shows a command that names the file, never the token', (t) => {
+  const file = '/Users/demo/.pacioli/approver.token';
+  t.equal(clipboardCommand('macos', file), `pbcopy < '${file}'`, 'macOS');
+  t.equal(
+    clipboardCommand('linux', file),
+    `xclip -selection clipboard < '${file}'`,
+    'Linux'
+  );
+  t.equal(
+    clipboardCommand('windows', 'C:\\Users\\demo\\.pacioli\\approver.token'),
+    "Get-Content 'C:\\Users\\demo\\.pacioli\\approver.token' | Set-Clipboard",
+    'Windows (PowerShell)'
+  );
+  // Paths with spaces and quotes stay one argument.
+  t.equal(shellQuote("/a b/it's"), "'/a b/it'\\''s'", 'POSIX quoting');
+  t.equal(
+    powershellQuote("C:\\a b\\it's"),
+    "'C:\\a b\\it''s'",
+    'PowerShell quoting'
+  );
+  t.deepEqual(
+    [
+      serverOs('darwin'),
+      serverOs('linux'),
+      serverOs('win32'),
+      serverOs('freebsd'),
+    ],
+    ['macos', 'linux', 'windows', null],
+    'the OS from the server platform'
+  );
+  t.deepEqual(
+    clipboardCommands({ tokenFile: file, platform: 'darwin' }).map((c) => c.os),
+    ['macos'],
+    "the server's OS only"
+  );
+  t.deepEqual(
+    clipboardCommands({ tokenFile: file, platform: 'freebsd' }).map(
+      (c) => c.os
+    ),
+    ['macos', 'linux', 'windows'],
+    'unknown: all three'
+  );
+  t.deepEqual(
+    clipboardCommands({ tokenFile: null, platform: 'darwin' }),
+    [],
+    'no file: no command'
+  );
+
+  // The page: the button copies the command; nothing here can reach the token.
+  const vue = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'TokenWhere.vue'),
+    'utf8'
+  );
+  t.ok(
+    /navigator\.clipboard\.writeText\(command\)/.test(vue),
+    'the button copies the command'
+  );
+  t.ok(/@click="copy\(c\.command\)"/.test(vue), '…the one shown');
+  t.notOk(
+    /session\.|sessionStorage|localStorage|token\(\)|APPROVER_TOKEN/.test(
+      vue.replace(/\/\*\*[\s\S]*?\*\//, '')
+    ),
+    'no token, session or storage in the component'
+  );
+  const signin = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'pages', 'SignIn.vue'),
+    'utf8'
+  );
+  t.ok(/<TokenWhere \/>/.test(signin), 'the sign-in page shows it');
+  t.notOk(
+    /~\/\.pacioli\/approver\.token/.test(
+      fs.readFileSync(path.join(root, 'ui', 'src', 'lib', 'i18n.ts'), 'utf8')
+    ),
+    'no fixed default path in the labels'
+  );
   t.end();
 });
 

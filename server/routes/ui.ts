@@ -4,7 +4,10 @@
  *   GET /               ui/dist/index.html
  *   GET /assets/<file>  ui/dist/assets/<file> (hashed names; one level only)
  *
- * HEAD answers both exactly like GET (status and headers), with no body.
+ *   GET /api/sign-in-help  where the approver token is (its path, never the
+ *                          token), for the sign-in page; see signInHelp
+ *
+ * HEAD answers / and /assets exactly like GET (status and headers), no body.
  * Only these two UI routes take HEAD; no /api route changes.
  *
  * Static files only. Nothing is generated per request: no token, no company
@@ -111,7 +114,46 @@ function asset(ctx: RouteContext) {
   send(ctx, file, 'public, max-age=31536000, immutable');
 }
 
+/**
+ * GET /api/sign-in-help: where the Human finds the approver token, for the
+ * sign-in page. Read-only and unauthenticated (it is read before sign-in),
+ * never cached, and same-origin only: no CORS header, so another site's page
+ * cannot read it. It names the token FILE this server read, never the token:
+ *
+ * - a source install (local-app/start.js): `tokenFile`, the file start.js
+ *   read (it sets PACIOLI_APPROVER_TOKEN_FILE to it), or null when the token
+ *   came from PACIOLI_APPROVER_TOKEN (`fromEnv`);
+ * - a plugin install (PACIOLI_INSTALL_MODE=plugin, set by the plugin): no
+ *   path; `setup`, the relative URL of the setup page with its reset steps.
+ *
+ * `platform` (the server's) picks the clipboard command the page shows.
+ */
+function signInHelp(ctx: RouteContext) {
+  const token = process.env.PACIOLI_APPROVER_TOKEN?.trim() ?? '';
+  const plugin = process.env.PACIOLI_INSTALL_MODE?.trim() === 'plugin';
+  const file = process.env.PACIOLI_APPROVER_TOKEN_FILE?.trim() || null;
+  // A path that is (or holds) the token itself is never sent.
+  const safeFile =
+    !plugin && file && !(token && file.includes(token)) ? file : null;
+  const body = JSON.stringify({
+    mode: plugin ? 'plugin' : 'source',
+    tokenFile: safeFile,
+    fromEnv: !plugin && !safeFile && Boolean(token),
+    setup: plugin ? 'setup' : null,
+    platform: process.platform,
+  });
+  ctx.res.writeHead(200, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  });
+  ctx.res.end(body);
+}
+
 export function register(router: Router) {
+  router.get('/api/sign-in-help', signInHelp, { concurrent: true });
   router.get('/', index, { concurrent: true });
   router.get('/assets/:file', asset, { concurrent: true });
   router.route('HEAD', '/', index, { concurrent: true });
