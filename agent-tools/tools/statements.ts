@@ -233,6 +233,8 @@ export async function profitAndLoss(
     toDate: string;
     periodicity?: Periodicity;
     compare?: PlCompare;
+    /** Count posted year-end closing entries (default: leave them out). */
+    includeClosingEntries?: boolean;
   }
 ) {
   const { fromDate, toDate, compare } = options;
@@ -267,6 +269,7 @@ export async function profitAndLoss(
   report.fromDate = cmp ? cmp.fromDate : fromDate;
   report.toDate = toDate;
   report._dateRanges = [...comp, ...main];
+  report.excludeClosingEntries = !options.includeClosingEntries;
   await report._setRawData();
   const statement = await report.getStatement();
 
@@ -305,6 +308,11 @@ const plInput = s.object({
       'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate.'
     )
   ),
+  includeClosingEntries: s.optional(
+    s.boolean(
+      'Count posted year-end closing entries (default false: a closed year shows its activity, not the entries that moved its result to retained earnings).'
+    )
+  ),
   compare: s.optional(
     s.enum(
       PL_COMPARE,
@@ -330,6 +338,7 @@ export const getProfitAndLossTool: ReadTool = {
         toDate: args.toDate,
         periodicity: PERIODICITY[periodicity],
         compare: args.compare,
+        includeClosingEntries: args.includeClosingEntries,
       })
     );
 
@@ -337,6 +346,7 @@ export const getProfitAndLossTool: ReadTool = {
       fromDate: args.fromDate,
       toDate: args.toDate,
       periodicity,
+      closingEntries: args.includeClosingEntries ? 'included' : 'excluded',
       currency: companyCurrency(fyo),
       source:
         'reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums',
@@ -462,6 +472,8 @@ export async function balanceSheetAt(
         fromDate: c.periodStart,
         toDate: c.date,
         periodicity: 'Yearly',
+        // The profit not yet closed: a posted closing entry has moved it.
+        includeClosingEntries: true,
       })
     ).netProfit.total;
     const totalAsset = at(statement.asset.total);

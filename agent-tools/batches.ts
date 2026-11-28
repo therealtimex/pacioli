@@ -31,6 +31,7 @@ import {
   POSTABLE_SCHEMAS,
   approvalContent,
   approverToken,
+  assertPeriodOpenFor,
   markConsumed,
   contentHashOf,
   contentMatches,
@@ -545,6 +546,7 @@ export async function requestBatchApproval(
       continue;
     }
     const content = approvalContent(doc, 'submit');
+    await assertPeriodOpenFor(fyo, content, `documents[${i}].name`);
     const off = journalImbalance(content);
     if (off) {
       unbalancedDrafts.push({
@@ -758,9 +760,10 @@ export async function describeBatch(
     /**
      * `true`: re-project every draft (the detail). `'quick'`: skip a draft
      * whose stored rows hash as at the request, and re-project only the
-     * others (the list). The quick check misses a change of master data
-     * alone (a Tax template edited, rows untouched); the detail, the
-     * decision and posting still catch it.
+     * others (the list). A draft with foreign-account lines is always
+     * re-applied (its content depends on the ledger). The quick check misses
+     * a change of master data alone (a Tax template edited, rows
+     * untouched); the detail, the decision and posting still catch it.
      */
     checkCurrent?: boolean | 'quick';
   } = {}
@@ -779,9 +782,13 @@ export async function describeBatch(
     const pending: PendingForeignRow[] = [];
     for (const i of items) {
       if (i.consumedAt) continue;
+      // Spike 08 r3: a draft with foreign-account lines can go stale with
+      // its rows untouched (another entry moved the account's book rate),
+      // so the quick shortcut never applies to it: it is always re-applied.
       if (
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
+        !pendingForeignRowsOf(fyo, i.snapshot).length &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
@@ -931,6 +938,8 @@ export async function decideBatch(
   }
 
   if (target === 'approved') {
+    // Spike 08 r3 (#35): nothing dated in a closed period can be approved.
+    for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     const notCurrent: { schemaName: string; name: string; status: string }[] =
       [];
     const pending: PendingForeignRow[] = [];

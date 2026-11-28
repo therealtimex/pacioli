@@ -21,6 +21,8 @@ import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
 import { JournalReferenceError } from 'models/baseModels/JournalEntry/journalReference';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
+import { PeriodLockError } from 'models/closing/periodLock';
+import { ClosingError } from 'models/closing/yearEnd';
 
 export type AgentToolErrorCode =
   | 'BAD_REQUEST'
@@ -43,6 +45,7 @@ export type AgentToolErrorCode =
   | 'APPROVAL_INVALID'
   | 'APPROVER_SURFACE_DISABLED'
   | 'POSTING_REFUSED'
+  | 'PERIOD_LOCKED'
   | 'SERVICE_UNAVAILABLE'
   | 'EXECUTION_ERROR';
 
@@ -120,6 +123,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_REJECTED':
     case 'APPROVAL_STALE':
     case 'POSTING_REFUSED':
+    case 'PERIOD_LOCKED':
       return 409;
     case 'APPROVAL_REQUIRED':
       return 428;
@@ -252,12 +256,37 @@ export function toAgentToolError(err: unknown): AgentToolError {
     };
     const code = (APPROVAL_CODES as readonly string[]).includes(err.code)
       ? (err.code as AgentToolErrorCode)
+      : err.code === 'PERIOD_LOCKED'
+      ? 'PERIOD_LOCKED'
       : 'POSTING_REFUSED';
     return new AgentToolError(code, message, details);
   }
 
   if (err instanceof BankError) {
     return bankToolError(err);
+  }
+
+  // Spike 08 r3 (#35): the period lock and year-end closing.
+  if (err instanceof PeriodLockError) {
+    const code: AgentToolErrorCode =
+      err.code === 'PERIOD_LOCKED' ? 'PERIOD_LOCKED' : 'VALIDATION_ERROR';
+    return new AgentToolError(code, message, { ...core, periodCode: err.code });
+  }
+
+  if (err instanceof ClosingError) {
+    const more = (err.more ?? {}) as Record<string, unknown>;
+    const code: AgentToolErrorCode =
+      err.code === 'CLOSING_DRAFT_EXISTS' ||
+      err.code === 'CLOSING_NOTHING_TO_CLOSE'
+        ? 'CONFLICT'
+        : err.code === 'CLOSING_ACCOUNT_NOT_MAPPED'
+        ? 'BUSINESS_RULE_VIOLATION'
+        : 'VALIDATION_ERROR';
+    return new AgentToolError(code, message, {
+      ...core,
+      ...more,
+      closingCode: err.code,
+    });
   }
 
   if (err instanceof ForeignCurrencyError) {

@@ -12,6 +12,13 @@
  *                                       (?items=1 lists the documents, ?snapshots=1 their content)
  *   POST /api/approvals/APB-0001/decide approve or reject the whole batch
  *
+ * The period lock (Spike 08 r3, #35), the approver's alone:
+ *   GET  /api/approvals/period-lock     the lock in force and its history
+ *   POST /api/approvals/period-lock     { lockDate: YYYY-MM-DD | null, reopen?,
+ *                                         approverId, approverKind, reason }
+ *                                       move it forward (close), or back with
+ *                                       reopen: true and a reason (reopen)
+ *
  * Every request needs `Authorization: Bearer <PACIOLI_APPROVER_TOKEN>`.
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
@@ -38,6 +45,11 @@ import {
 } from './errors';
 import { BATCH_ID, BatchStatus, decideBatch, describeBatch, getBatch, listBatches } from './batches';
 import { bearerOf } from './http';
+import {
+  getPeriodLock,
+  periodLockHistory,
+  setPeriodLock,
+} from 'models/closing/periodLock';
 import { serialized } from './invoke';
 import { InferShape, s } from './spec';
 
@@ -56,6 +68,51 @@ const decideSpec = s.object({
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; stored with the decision.' }),
 });
+
+export const PERIOD_LOCK_ID = 'period-lock';
+
+const periodLockSpec = s.object({
+  lockDate: s.nullable(
+    s.date('The last closed day: nothing dated on or before it posts. null removes the lock (a reopening).')
+  ),
+  reopen: s.optional(
+    s.boolean('Required (true) to move the lock back or remove it: that reopens a closed period.')
+  ),
+  approverId: s.string({ max: 200, description: 'Who closes or reopens (a person, or a Delegate id).' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+  reason: s.string({ max: 2000, description: 'Why; recorded in the audit log. At least 10 characters to reopen.' }),
+});
+
+async function handlePeriodLock(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.method === 'GET') {
+    const out = await serialized(async () => ({
+      ...(await getPeriodLock(fyo)),
+      history: await periodLockHistory(fyo),
+    }));
+    return { status: 200, payload: { success: true, periodLock: out } };
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to read the period lock, POST to change it');
+  }
+  const input = parse<InferShape<typeof periodLockSpec.shape>>(periodLockSpec, request.body);
+  const out = await serialized(async () => {
+    const result = await setPeriodLock(fyo, {
+      lockDate: input.lockDate,
+      reopen: input.reopen,
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+    });
+    return { result, lock: await getPeriodLock(fyo) };
+  });
+  return {
+    status: 200,
+    payload: { success: true, ...out.result, periodLock: out.lock },
+  };
+}
 
 const listSpec = s.object({
   status: s.optional(s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)),
@@ -111,6 +168,10 @@ export async function handleApprovalsRequest(
 
     if (request.id && BATCH_ID.test(request.id)) {
       return await handleBatch(fyo, request, token);
+    }
+
+    if (request.id === PERIOD_LOCK_ID) {
+      return await handlePeriodLock(fyo, request);
     }
 
     if (request.method === 'GET' && !request.id && request.query?.kind === 'batch') {

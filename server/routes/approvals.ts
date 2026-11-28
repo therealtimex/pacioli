@@ -27,5 +27,9 @@ async function respond(ctx: RouteContext, id?: string, action?: 'decide') {
 export function register(router: Router) {
   router.get('/api/approvals', (ctx) => respond(ctx));
   router.get('/api/approvals/:id', (ctx) => respond(ctx, ctx.params.id));
+  // Spike 08 r3 (#35): GET is /api/approvals/:id with id "period-lock".
+  router.post('/api/approvals/period-lock', (ctx) =>
+    respond(ctx, 'period-lock')
+  );
   router.post('/api/approvals/:id/decide', (ctx) => respond(ctx, ctx.params.id, 'decide'));
 }

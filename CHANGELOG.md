@@ -7,6 +7,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Added
 - **Financial statements for agents and the approval UI** ([#2](https://github.com/therealtimex/pacioli/issues/2), [#3](https://github.com/therealtimex/pacioli/issues/3), [#4](https://github.com/therealtimex/pacioli/issues/4)). `get_profit_and_loss` (a date range in monthly, quarterly or yearly periods), `get_balance_sheet` (as at a date, with the profit not yet closed carried into equity) and `get_general_ledger` (across accounts, filtered by account or group, party and document, paged, with opening and closing balances). Each has a read-only view: `/api/view/profit-and-loss`, `/api/view/balance-sheet` and `/api/view/general-ledger`. JSON or CSV. The P&L and the balance sheet take a comparative column: the previous period or the same period a year earlier, and the previous period's end, the same date a year earlier or a given date.
 
+- **Period close and year end** ([#35](https://github.com/therealtimex/pacioli/issues/35)).
+  - **The period lock:** nothing dated on or before the lock date posts, is cancelled or is approved. Only an approver sets the lock; reopening is its own action, with a reason; every change is in the audit log.
+  - **`get_period_close_check`** (and `/api/view/period-close`): what is still open in a period.
+  - **`create_draft_closing_entries`:** the year-end closing entries from the regional pack (TT133: to 911, then 4212; other charts: to retained earnings), for approval. The P&L leaves posted closing entries out.
+- **Invoice line descriptions** are in the approved content, so an approver sees what each line of an e-invoice is. Approvals recorded before still post.
+- **A batch of foreign-currency entries** on one account is computed in posting order, so a month's statement is approved once and posts once.
+
 ### Fixed
 - **Frappe Books' Profit and Loss, Balance Sheet and General Ledger reports.**
   - Profit and Loss showed nothing for a period with income and no expense.

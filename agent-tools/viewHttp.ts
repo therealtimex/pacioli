@@ -16,6 +16,7 @@
  *                                                get_balance_sheet
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
+ *   GET /api/view/period-close?from&to           get_period_close_check
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
@@ -78,6 +79,7 @@ export const VIEW_ROUTES = [
   'profit-and-loss',
   'balance-sheet',
   'general-ledger',
+  'period-close',
   'document',
   'vat-invoices',
   'bank',
@@ -192,6 +194,7 @@ const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
+  includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
   format: viewFormat,
 });
 const bsQuery = s.object({
@@ -211,6 +214,7 @@ const glQuery = s.object({
   offset: s.optional(s.int({ min: 0, max: 10_000_000 })),
   format: viewFormat,
 });
+const closeQuery = s.object({ ...periodQuery });
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -272,7 +276,13 @@ const ROUTES: Record<
       profitAndLoss: await read(fyo, 'get_profit_and_loss', {
         fromDate: from,
         toDate: to,
-        ...defined(rest),
+        ...defined({
+          ...rest,
+          includeClosingEntries:
+            rest.includeClosingEntries === undefined
+              ? undefined
+              : rest.includeClosingEntries === 'true',
+        }),
       }),
     };
   },
@@ -304,6 +314,17 @@ const ROUTES: Record<
         fromDate: from,
         toDate: to,
         ...defined(rest),
+      }),
+    };
+  },
+
+  async 'period-close'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      periodClose: await read(fyo, 'get_period_close_check', {
+        fromDate: q.from,
+        toDate: q.to,
       }),
     };
   },
