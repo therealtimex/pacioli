@@ -231,8 +231,20 @@ export interface InvoiceLineForm {
 export interface InvoiceForm {
   party: string;
   date: string;
+  /**
+   * The receivable (sales) or payable (purchase) account; '' for the
+   * party's default. A party with no default needs one.
+   */
+  account: string;
   terms: string;
   items: InvoiceLineForm[];
+}
+
+/** The tool's own name for the invoice's account field. */
+export function accountField(
+  side: InvoiceSide
+): 'receivableAccount' | 'payableAccount' {
+  return side === 'sales' ? 'receivableAccount' : 'payableAccount';
 }
 
 export function emptyInvoiceLine(): InvoiceLineForm {
@@ -240,7 +252,13 @@ export function emptyInvoiceLine(): InvoiceLineForm {
 }
 
 export function newInvoiceForm(today: string): InvoiceForm {
-  return { party: '', date: today, terms: '', items: [emptyInvoiceLine()] };
+  return {
+    party: '',
+    date: today,
+    account: '',
+    terms: '',
+    items: [emptyInvoiceLine()],
+  };
 }
 
 const used = (l: InvoiceLineForm) =>
@@ -303,6 +321,7 @@ export function invoiceSubtotal(form: InvoiceForm): string {
 /** The body for POST /api/ui/drafts/sales-invoice or purchase-invoice. */
 export function invoiceBody(
   form: InvoiceForm,
+  side: InvoiceSide,
   draftedBy: string,
   idempotencyKey: string
 ): Record<string, unknown> {
@@ -318,6 +337,9 @@ export function invoiceBody(
       tax: l.tax.trim() || null,
       ...(l.description.trim() ? { description: l.description.trim() } : {}),
     })),
+    ...(form.account.trim()
+      ? { [accountField(side)]: form.account.trim() }
+      : {}),
     ...(form.terms.trim() ? { terms: form.terms.trim() } : {}),
   };
 }

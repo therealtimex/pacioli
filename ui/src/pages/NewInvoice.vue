@@ -15,6 +15,7 @@
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import {
+  accountField,
   emptyInvoiceLine,
   invoiceBody,
   invoiceIssues,
@@ -67,13 +68,25 @@ const taxes = computed(
   () => session.companyView?.taxTemplates?.map((x) => x.name) ?? []
 );
 const subtotal = computed(() => invoiceSubtotal(form.value));
+/** Receivable (sales) or payable (purchase) leaf accounts, to suggest. */
+const accountChoices = computed(() => {
+  const type = props.side === 'sales' ? 'Receivable' : 'Payable';
+  const all = session.companyView?.accounts ?? [];
+  const parents = new Set(all.map((a) => a.parentAccount).filter(Boolean));
+  return all
+    .filter((a) => a.accountType === type && !parents.has(a.name))
+    .map((a) => a.name);
+});
+const acctField = computed(() => accountField(props.side));
 const p = (key: string) => `draft.${props.side}.${key}`;
 
 const issueAt = (field: string) => issues.value.find((i) => i.field === field);
 const issueText = (i: FormIssue | undefined) =>
   i ? (i.key ? t(i.key, i.params) : i.message ?? '') : '';
 const formIssues = computed(() =>
-  issues.value.filter((i) => !/^(party|date|items\[)/.test(i.field))
+  issues.value.filter(
+    (i) => !/^(party|date|receivableAccount|payableAccount|items\[)/.test(i.field)
+  )
 );
 
 function addLine() {
@@ -104,7 +117,12 @@ async function save() {
     const out = await api.createDraft(
       token(),
       KIND[props.side],
-      invoiceBody(form.value, session.name, saveKey(Date.now(), Math.random, 'inv'))
+      invoiceBody(
+        form.value,
+        props.side,
+        session.name,
+        saveKey(Date.now(), Math.random, 'inv')
+      )
     );
     const d = out.draft as { name?: string; invoice?: { name?: string } };
     saved.value = { name: String(d.invoice?.name ?? d.name ?? '') };
@@ -202,6 +220,27 @@ function startAnother() {
               issueText(issueAt('date'))
             }}</FieldError>
           </div>
+        </div>
+
+        <div class="space-y-2" :data-field="acctField">
+          <Label for="inv-account">{{ t(p('account')) }}</Label>
+          <Input
+            id="inv-account"
+            v-model="form.account"
+            list="inv-accounts"
+            maxlength="200"
+            autocomplete="off"
+            aria-describedby="inv-account-help"
+            :aria-invalid="Boolean(issueAt(acctField))"
+            data-test="inv-account"
+          />
+          <datalist id="inv-accounts">
+            <option v-for="a in accountChoices" :key="a" :value="a" />
+          </datalist>
+          <FieldError v-if="issueAt(acctField)" :field="acctField">{{
+            issueText(issueAt(acctField))
+          }}</FieldError>
+          <HelpText id="inv-account-help">{{ t(p('accountHelp')) }}</HelpText>
         </div>
 
         <section class="space-y-3" :aria-label="t('draft.items')">

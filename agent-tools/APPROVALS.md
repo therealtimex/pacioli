@@ -196,6 +196,13 @@ Everything else is as for any approval: the content hash, stale refusals, `APPRO
 
 The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as the agent tools, then `POST /api/approvals/request`. No agent tool accepts `draftedBy`, `createdBy` or `selfApproved`: the inputs refuse unknown fields.
 
+**In the approval UI** (`ui/README.md`, "Drafting in the UI and self-approval"):
+
+- `POST /api/ui/drafts/journal-entry`, `…/sales-invoice` and `…/purchase-invoice` take the draft tool's own input plus `draftedBy` and `idempotencyKey`, approver token only (the agent token gets 403). They draft only: nothing is requested, approved or posted. The action log records `agentId: "human:<draftedBy>"`, a label; self-approval is judged on the `draftedBy` the core stores.
+- **Approve and post** is request → decide (as the Human) → post. Its confirmation shows the request's stored snapshot and content hash, never the form. **Ask for approval** stops after the request; once someone else approves it, its approval page offers **Post it**.
+- The list's **Self-approved** tab, its badge, and the decision record's "Drafted and approved by <name> (Human, self-approved)" all read the record's signed `selfApproved`.
+- **Settings** turns Require a second approver on or off with a reason, as the signed-in Human, and lists the approver actions.
+
 ## Credentials
 
 | Surface | Path | Credential |

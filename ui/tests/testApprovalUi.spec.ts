@@ -3234,6 +3234,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
       {
         party: 'UI Eleven Customer',
         date: '2026-03-15',
+        account: '',
         terms: '',
         items: [
           {
@@ -3246,6 +3247,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
           emptyInvoiceLine(),
         ],
       },
+      'sales',
       me,
       'ui11-inv-0001'
     )
@@ -3396,13 +3398,38 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     '15.30',
     'quantity × rate, exact (3 × 0.10 + 1.5 × 10)'
   );
-  const body = invoiceBody(form, 'Lan', 'inv-key-0001') as {
+  const body = invoiceBody(form, 'sales', 'Lan', 'inv-key-0001') as {
     items: { tax: string | null }[];
+    receivableAccount?: string;
   };
   t.deepEqual(
-    [body.items.length, body.items[0].tax, body.items[1].tax],
-    [2, null, 'GST 10%'],
-    'no tax is null; blank lines are left out'
+    [
+      body.items.length,
+      body.items[0].tax,
+      body.items[1].tax,
+      'receivableAccount' in body,
+    ],
+    [2, null, 'GST 10%', false],
+    "no tax is null; blank lines are left out; no account: the party's default"
+  );
+  form.account = ' Debtors ';
+  t.deepEqual(
+    [
+      (
+        invoiceBody(form, 'sales', 'Lan', 'k-00000001') as Record<
+          string,
+          unknown
+        >
+      ).receivableAccount,
+      (
+        invoiceBody(form, 'purchase', 'Lan', 'k-00000001') as Record<
+          string,
+          unknown
+        >
+      ).payableAccount,
+    ],
+    ['Debtors', 'Debtors'],
+    "the account goes in the tool's own field for each side"
   );
   t.deepEqual(
     serverIssues(

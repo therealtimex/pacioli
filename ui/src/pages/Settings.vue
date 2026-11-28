@@ -176,10 +176,12 @@ function change(a: ApproverAction): string {
       <p v-if="!loading && !actions.length" class="text-text-muted">
         {{ t('settings.log.empty') }}
       </p>
-      <!-- Below 640 px each action is a card, every fact labelled. -->
+      <!-- Up to 639 px (the 560 px panel, a phone) each action is a card,
+           every fact labelled; the log has one setting so far, so a
+           change reads "Off → On". -->
       <table
         v-else-if="actions.length"
-        class="tbl tbl-cards"
+        class="tbl tbl-cards tbl-cards-wide"
         role="table"
         data-test="actions-table"
       >
@@ -188,7 +190,9 @@ function change(a: ApproverAction): string {
             <th role="columnheader">{{ t('settings.log.id') }}</th>
             <th role="columnheader">{{ t('settings.log.at') }}</th>
             <th role="columnheader">{{ t('settings.log.who') }}</th>
-            <th role="columnheader">{{ t('settings.log.change') }}</th>
+            <th role="columnheader">
+              {{ t('settings.second.title') }}
+            </th>
             <th role="columnheader">{{ t('settings.log.reason') }}</th>
           </tr>
         </thead>
@@ -210,10 +214,10 @@ function change(a: ApproverAction): string {
                 })
               }}
             </td>
-            <td role="cell" :data-label="t('settings.log.change')">
+            <td role="cell" :data-label="t('settings.second.title')">
               {{
                 a.action === 'set_require_second_approver'
-                  ? `${t('settings.second.title')}: ${change(a)}`
+                  ? change(a)
                   : a.action
               }}
             </td>

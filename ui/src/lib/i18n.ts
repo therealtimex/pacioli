@@ -138,11 +138,17 @@ const en: Table = {
   'draft.sales.party': 'Customer',
   'draft.sales.partyHelp': 'The customer’s name as it is in the books.',
   'draft.sales.rate': 'Unit price',
+  'draft.sales.account': 'Receivable account (optional)',
+  'draft.sales.accountHelp':
+    'Leave it empty for the customer’s default. A customer with no default receivable account needs one here.',
   'draft.sales.another': 'New sales invoice',
   'draft.purchase.title': 'New purchase invoice',
   'draft.purchase.party': 'Supplier',
   'draft.purchase.partyHelp': 'The supplier’s name as it is in the books.',
   'draft.purchase.rate': 'Unit cost',
+  'draft.purchase.account': 'Payable account (optional)',
+  'draft.purchase.accountHelp':
+    'Leave it empty for the supplier’s default. A supplier with no default payable account needs one here.',
   'draft.purchase.another': 'New purchase invoice',
   'draft.items': 'Items',
   'draft.col.item': 'Item',
@@ -175,6 +181,7 @@ const en: Table = {
     'Approved and drafted in the approval UI: post it from here.',
   'own.draftedInUi': 'drafted in the UI',
   'own.draftedBy': 'Drafted in the approval UI by {name}',
+  'own.reasonLabel': 'Reason given',
   'own.requestFailed': 'Not asked for approval: {message}',
   'own.failed': 'Not approved or posted: {message}',
   'own.note.self':
@@ -222,7 +229,6 @@ const en: Table = {
   'settings.log.id': 'Id',
   'settings.log.at': 'When',
   'settings.log.who': 'Who',
-  'settings.log.change': 'Change',
   'settings.log.reason': 'Reason',
 
   'kind.batch': 'Batch',
@@ -694,11 +700,17 @@ const vi: Table = {
   'draft.sales.party': 'Khách hàng',
   'draft.sales.partyHelp': 'Tên khách hàng như trong sổ sách.',
   'draft.sales.rate': 'Đơn giá bán',
+  'draft.sales.account': 'Tài khoản phải thu (không bắt buộc)',
+  'draft.sales.accountHelp':
+    'Để trống để dùng tài khoản mặc định của khách hàng. Khách hàng chưa có tài khoản phải thu mặc định thì cần chọn ở đây.',
   'draft.sales.another': 'Hóa đơn bán hàng mới',
   'draft.purchase.title': 'Hóa đơn mua hàng mới',
   'draft.purchase.party': 'Nhà cung cấp',
   'draft.purchase.partyHelp': 'Tên nhà cung cấp như trong sổ sách.',
   'draft.purchase.rate': 'Đơn giá mua',
+  'draft.purchase.account': 'Tài khoản phải trả (không bắt buộc)',
+  'draft.purchase.accountHelp':
+    'Để trống để dùng tài khoản mặc định của nhà cung cấp. Nhà cung cấp chưa có tài khoản phải trả mặc định thì cần chọn ở đây.',
   'draft.purchase.another': 'Hóa đơn mua hàng mới',
   'draft.items': 'Hàng hóa, dịch vụ',
   'draft.col.item': 'Mặt hàng',
@@ -729,6 +741,7 @@ const vi: Table = {
   'own.readyToPost': 'Đã duyệt, lập trên giao diện duyệt: ghi sổ từ đây.',
   'own.draftedInUi': 'lập trên giao diện',
   'own.draftedBy': 'Do {name} lập trên giao diện duyệt',
+  'own.reasonLabel': 'Lý do',
   'own.requestFailed': 'Chưa gửi xin duyệt: {message}',
   'own.failed': 'Chưa duyệt hoặc chưa ghi sổ: {message}',
   'own.note.self':
@@ -776,7 +789,6 @@ const vi: Table = {
   'settings.log.id': 'Mã',
   'settings.log.at': 'Thời điểm',
   'settings.log.who': 'Người thực hiện',
-  'settings.log.change': 'Thay đổi',
   'settings.log.reason': 'Lý do',
 
   'kind.batch': 'Lô',

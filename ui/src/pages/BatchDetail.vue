@@ -278,7 +278,11 @@ onUnmounted(stopPolling);
           {{ t('own.draftedBy', { name: batch.draftedBy }) }}
         </p>
         <p class="break-words">
-          <span class="text-text-muted">{{ t('batch.reason') }}:</span>
+          <span class="text-text-muted"
+            >{{
+              t(batch.draftedBy ? 'own.reasonLabel' : 'batch.reason')
+            }}:</span
+          >
           {{ batch.requestReason }}
         </p>
       </header>

@@ -157,7 +157,11 @@ onMounted(load);
           {{ t('own.draftedBy', { name: approval.draftedBy }) }}
         </p>
         <p class="break-words">
-          <span class="text-text-muted">{{ t('batch.reason') }}:</span>
+          <span class="text-text-muted"
+            >{{
+              t(approval.draftedBy ? 'own.reasonLabel' : 'batch.reason')
+            }}:</span
+          >
           {{ approval.requestReason }}
         </p>
       </header>
