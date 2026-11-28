@@ -17,10 +17,14 @@
  * 1. local-app/build.mjs builds the app folder for --node (git archive of the
  *    ref, node_modules cloned, better-sqlite3 rebuilt for --node, the UI
  *    built). Nothing is forked: this script calls it.
- * 2. That folder is staged without symbolic links (the host refuses an
- *    artifact holding any; only node_modules/.bin has them, and nothing
- *    runs from there) and packed as
- *    pacioli-<version>-<platform>-<arch>.tar.gz, with its SHA-256.
+ * 2. That folder is staged with only the packages the server runs with
+ *    (runtimePackages below) and without symbolic links (the host refuses
+ *    an artifact holding any; only node_modules/.bin has them, and nothing
+ *    runs from there). The staged app must load the server's module graph
+ *    on --node. Then it is packed as
+ *    pacioli-<version>-<platform>-<arch>.tar.gz, with its SHA-256. The host
+ *    takes at most 500 MB extracted and 100,000 files; the build stops
+ *    above 90% of either.
  * 3. The plugin folder: realtimex.plugin.json from plugin/manifest.json
  *    (whose version must be package.json pacioliVersion; the artifact map
  *    filled in),
@@ -118,21 +122,106 @@ const built = JSON.parse(
     .pop()
 );
 
-/* 2. Stage without symbolic links, then pack. */
+/*
+ * 2. Stage the packages the server needs at run time: the ref's
+ * dependencies, the dev dependencies the server loads (server/start.js runs
+ * TypeScript through ts-node; backend/database uses fs-extra), and what they
+ * depend on, resolved as Node resolves them. The checkout's node_modules
+ * holds more: dev tools, and packages left over from older lockfiles (the
+ * Electron build's app-builder-bin alone is 130 MB). They stay out.
+ */
+const RUNTIME_DEV = [
+  'fs-extra',
+  'ts-node',
+  'tsconfig-paths',
+  'typescript',
+  'tslib',
+];
+
+function resolvePackage(name, from, appDir) {
+  for (let d = from; ; d = path.dirname(d)) {
+    const candidate = path.join(d, 'node_modules', name);
+    if (fs.existsSync(path.join(candidate, 'package.json'))) return candidate;
+    if (d === appDir || d === path.dirname(d)) return null;
+  }
+}
+
+function runtimePackages(appDir, roots) {
+  const keep = new Set();
+  const missing = [];
+  const queue = roots.map((name) => ({ name, from: appDir, required: true }));
+  while (queue.length) {
+    const { name, from, required } = queue.shift();
+    const dir = resolvePackage(name, from, appDir);
+    if (!dir) {
+      if (required)
+        missing.push(
+          `${name} (for ${path.relative(appDir, from) || 'the app'})`
+        );
+      continue;
+    }
+    if (keep.has(dir)) continue;
+    keep.add(dir);
+    const pj = JSON.parse(
+      fs.readFileSync(path.join(dir, 'package.json'), 'utf8')
+    );
+    for (const dep of Object.keys(pj.dependencies ?? {})) {
+      queue.push({
+        name: dep,
+        from: dir,
+        required: !(dep in (pj.optionalDependencies ?? {})),
+      });
+    }
+    for (const dep of Object.keys({
+      ...pj.optionalDependencies,
+      ...pj.peerDependencies,
+    })) {
+      queue.push({ name: dep, from: dir, required: false });
+    }
+  }
+  return { keep, missing };
+}
+
+const roots = [...Object.keys(pkg.dependencies ?? {}), ...RUNTIME_DEV];
+const { keep, missing } = runtimePackages(built.dir, roots);
+if (missing.length) {
+  throw new Error(
+    `packages the server needs are not in node_modules: ${missing.join(', ')}`
+  );
+}
+const scopes = new Set(
+  [...keep]
+    .map((d) => path.dirname(d))
+    .filter((d) => path.basename(d).startsWith('@'))
+);
+log(`${keep.size} packages needed at run time (from ${roots.join(', ')})`);
+
 const stage = path.join(out, 'stage', `pacioli-${version}-${sha}-${target}`);
 if (fs.existsSync(stage)) fs.renameSync(stage, `${stage}.old-${Date.now()}`);
 fs.mkdirSync(stage, { recursive: true });
-let dropped = 0;
+const skipped = new Set();
 function copyTree(from, to) {
+  const inModules = path.basename(from) === 'node_modules';
+  const inScope =
+    path.basename(from).startsWith('@') &&
+    path.basename(path.dirname(from)) === 'node_modules';
   for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
     const src = path.join(from, entry.name);
     const dest = path.join(to, entry.name);
+    if (inModules || inScope) {
+      // A package position: node_modules/<name>, node_modules/@scope/<name>.
+      const wanted =
+        entry.name.startsWith('@') && inModules
+          ? scopes.has(src)
+          : keep.has(src);
+      if (!wanted) {
+        skipped.add(path.relative(built.dir, src));
+        continue;
+      }
+    }
     const stat = fs.lstatSync(src);
     if (stat.isSymbolicLink()) {
-      if (!src.split(path.sep).includes('.bin')) {
-        throw new Error(`a symbolic link outside node_modules/.bin: ${src}`);
-      }
-      dropped++;
+      throw new Error(`a symbolic link in a package the app needs: ${src}`);
     } else if (stat.isDirectory()) {
       fs.mkdirSync(dest, { mode: stat.mode });
       copyTree(src, dest);
@@ -142,9 +231,23 @@ function copyTree(from, to) {
     }
   }
 }
-log(`staging ${built.dir} → ${stage} (no symbolic links)`);
+log(`staging ${built.dir} → ${stage}`);
 copyTree(built.dir, stage);
-log(`dropped ${dropped} links under node_modules/.bin`);
+log(
+  `left out ${skipped.size} entries of node_modules (dev tools, leftovers, .bin links)`
+);
+
+// The staged app loads the whole server module graph on the host Node.
+log(`checking that the staged app loads server/app.ts on ${node}`);
+run(
+  node,
+  [
+    '-e',
+    "process.argv[2] = 'server/app.ts'; require('./server/start.js'); console.log('loaded');",
+  ],
+  { cwd: stage, env: { PATH: process.env.PATH, HOME: os.tmpdir() } }
+);
+
 fs.writeFileSync(
   path.join(stage, '.pacioli-plugin.json'),
   JSON.stringify(
@@ -165,7 +268,18 @@ run('tar', ['-czf', archive, '--uid', '0', '--gid', '0', '-C', stage, '.'], {
 const sha256 = createHash('sha256')
   .update(fs.readFileSync(archive))
   .digest('hex');
-const counts = run('tar', ['-tzf', archive]).split('\n').length;
+let archiveFiles = 0;
+let extractedBytes = 0;
+for (const line of run('tar', ['-tvzf', archive]).split('\n')) {
+  archiveFiles++;
+  extractedBytes += Number(line.trim().split(/\s+/)[4]) || 0;
+}
+// The host's limits (localAppsStorage.js): 500 MB extracted, 100,000 files.
+if (extractedBytes > 0.9 * 500 * 1024 * 1024 || archiveFiles > 90000) {
+  throw new Error(
+    `the artifact is near the host's limits: ${extractedBytes} bytes extracted, ${archiveFiles} entries`
+  );
+}
 
 /* 3. The plugin folder. */
 const pluginDir = path.join(out, `pacioli-plugin-${version}`);
@@ -255,7 +369,8 @@ console.log(
     zip,
     archive,
     archiveSha256: sha256,
-    archiveFiles: counts,
+    archiveFiles,
+    extractedBytes,
     archiveBytes: fs.statSync(archive).size,
     bundled: !baseUrl,
     validated,
