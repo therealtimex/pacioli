@@ -1,0 +1,25 @@
+<script setup lang="ts">
+/**
+ * The kit's Card: a bordered surface with the large radius. Padding is the
+ * caller's (p-4 on a phone, more from sm). `as` renders another element or
+ * component (a router-link for a card that opens something).
+ */
+import type { Component } from 'vue';
+withDefaults(defineProps<{ as?: string | Component }>(), { as: 'section' });
+</script>
+
+<template>
+  <component :is="as" class="ui-card"><slot /></component>
+</template>
+
+<style>
+.ui-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+a.ui-card:hover {
+  background: var(--color-hover);
+}
+</style>

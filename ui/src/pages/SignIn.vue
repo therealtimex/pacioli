@@ -9,7 +9,12 @@ import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { session, signIn, t } from '../lib/session';
 import { api } from '../lib/useApi';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import Card from '../components/ui/Card.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -62,53 +67,54 @@ async function submit() {
 
 <template>
   <main class="mx-auto max-w-lg p-4 sm:p-6">
-    <form
-      class="card p-5 space-y-4"
+    <Card
+      as="form"
+      class="p-5 sm:p-6 space-y-4"
       data-test="signin"
       autocomplete="off"
       @submit.prevent="submit"
     >
       <h1 class="text-2xl font-semibold">{{ t('signin.title') }}</h1>
-      <p class="text-gray-700">{{ t('signin.intro') }}</p>
-      <p class="text-gray-700">{{ t('signin.where') }}</p>
+      <p class="text-text-muted">{{ t('signin.intro') }}</p>
+      <p class="text-text-muted">{{ t('signin.where') }}</p>
 
       <Alert v-if="session.notice" tone="warn">{{ session.notice }}</Alert>
 
-      <label class="block">
-        <span class="block font-medium mb-1">{{ t('signin.token') }}</span>
-        <input
+      <div class="space-y-2">
+        <Label for="signin-token">{{ t('signin.token') }}</Label>
+        <Input
+          id="signin-token"
           v-model="tokenInput"
-          class="field-input mono"
+          class="id"
           type="password"
           name="approver-token"
           autocomplete="off"
           spellcheck="false"
           data-test="token"
         />
-      </label>
-      <label class="block">
-        <span class="block font-medium mb-1">{{ t('signin.name') }}</span>
-        <input
+      </div>
+      <div class="space-y-2">
+        <Label for="signin-name">{{ t('signin.name') }}</Label>
+        <Input
+          id="signin-name"
           v-model="name"
-          class="field-input"
           type="text"
           name="approver-name"
           maxlength="200"
+          aria-describedby="signin-name-help"
           data-test="name"
         />
-        <span class="block text-sm text-gray-600 mt-1">{{
-          t('signin.nameHelp')
-        }}</span>
-      </label>
+        <HelpText id="signin-name-help">{{ t('signin.nameHelp') }}</HelpText>
+      </div>
 
       <Alert v-if="error" tone="error" data-test="signin-error">{{
         error
       }}</Alert>
 
-      <button class="btn btn-primary w-full" type="submit" :disabled="checking">
+      <Button type="submit" class="w-full" :loading="checking">
         {{ checking ? t('signin.checking') : t('signin.submit') }}
-      </button>
-      <p class="text-sm text-gray-600">{{ t('signin.session') }}</p>
-    </form>
+      </Button>
+      <p class="text-sm text-text-muted">{{ t('signin.session') }}</p>
+    </Card>
   </main>
 </template>

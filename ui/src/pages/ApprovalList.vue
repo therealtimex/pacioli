@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter, RouterLink } from 'vue-router';
 import { listRows, type ListRow } from '../lib/view';
 import { t } from '../lib/session';
 import { dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Tabs from '../components/ui/Tabs.vue';
+import Card from '../components/ui/Card.vue';
+import Button from '../components/ui/Button.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -58,165 +64,182 @@ watch(filter, load);
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
     <div class="flex flex-wrap items-center gap-3 justify-between">
       <h1 class="text-2xl font-semibold">{{ t('list.title') }}</h1>
-      <button class="btn btn-plain" :disabled="loading" @click="load">
+      <Button variant="outline" :disabled="loading" @click="load">
         {{ t('list.refresh') }}
-      </button>
+      </Button>
     </div>
 
-    <nav
-      class="flex flex-wrap gap-2"
-      :aria-label="t('list.filter')"
+    <Tabs
+      :model-value="filter"
+      :items="
+        FILTERS.map((f) => ({
+          value: f,
+          label: t(`filter.${f}`),
+          attrs: { 'data-filter': f },
+        }))
+      "
+      :label="t('list.filter')"
+      id-base="filter"
+      controls="approvals-panel"
       data-test="filters"
+      @update:model-value="(f) => setFilter(f as Filter)"
+    />
+
+    <div
+      id="approvals-panel"
+      role="tabpanel"
+      :aria-labelledby="`filter-${filter}`"
+      class="space-y-4"
     >
-      <button
-        v-for="f in FILTERS"
-        :key="f"
-        class="btn"
-        :class="filter === f ? 'btn-primary' : 'btn-plain'"
-        :aria-pressed="filter === f"
-        :data-filter="f"
-        @click="setFilter(f)"
+      <Alert v-if="error" tone="error">{{ error }}</Alert>
+      <Skeleton
+        v-if="loading && !rows.length"
+        :label="t('app.loading')"
+        :lines="3"
+      />
+      <EmptyState
+        v-else-if="!loading && !error && !rows.length"
+        :icon="filter === 'pending' ? 'check-circle' : 'folder-open'"
+        data-test="empty"
       >
-        {{ t(`filter.${f}`) }}
-      </button>
-    </nav>
+        {{ filter === 'pending' ? t('list.emptyPending') : t('list.empty') }}
+      </EmptyState>
 
-    <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <p v-if="loading && !rows.length" class="text-gray-600">
-      {{ t('app.loading') }}
-    </p>
-    <p
-      v-else-if="!loading && !error && !rows.length"
-      class="text-gray-700"
-      data-test="empty"
-    >
-      {{ filter === 'pending' ? t('list.emptyPending') : t('list.empty') }}
-    </p>
+      <!-- Wide: a table. Narrow (panel, phone): cards. -->
+      <Card v-if="rows.length" as="div" class="hidden md:block overflow-x-auto">
+        <table class="tbl" data-test="list">
+          <thead>
+            <tr>
+              <th>{{ t('list.col.id') }}</th>
+              <th>{{ t('list.col.status') }}</th>
+              <th>{{ t('list.col.kind') }}</th>
+              <th class="num">{{ t('list.col.documents') }}</th>
+              <th>{{ t('list.col.dates') }}</th>
+              <th>{{ t('list.col.requestedBy') }}</th>
+              <th>{{ t('list.col.requestedAt') }}</th>
+              <th>{{ t('list.col.reason') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in rows"
+              :key="r.id"
+              class="cursor-pointer hover:bg-hover"
+              :class="r.status === 'pending' ? 'bg-status-warn-surface' : ''"
+              :data-id="r.id"
+              @click="router.push({ name: 'detail', params: { id: r.id } })"
+            >
+              <td class="whitespace-nowrap">
+                <router-link
+                  :to="{ name: 'detail', params: { id: r.id } }"
+                  class="font-semibold link id"
+                  @click.stop
+                >
+                  {{ r.id }}
+                </router-link>
+              </td>
+              <td>
+                <StatusBadge
+                  :status="r.status"
+                  :effective-status="r.effectiveStatus"
+                />
+                <span v-if="r.decision" class="block mt-1">
+                  <DeciderLabel :decision="r.decision" />
+                </span>
+                <span
+                  v-for="f in r.flags"
+                  :key="f"
+                  class="block mt-1 text-xs font-semibold text-status-danger-fg"
+                  data-test="row-flag"
+                  >⚠ {{ t(f) }}</span
+                >
+                <span
+                  v-if="r.notCurrent"
+                  class="
+                    block
+                    mt-1
+                    text-xs
+                    font-semibold
+                    text-status-danger-fg
+                    max-w-xs
+                  "
+                  data-test="row-not-current"
+                  >⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}</span
+                >
+              </td>
+              <td>
+                <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
+                <Badge
+                  v-if="r.action === 'cancel'"
+                  variant="danger"
+                  class="ml-1"
+                  >{{ t('action.cancel') }}</Badge
+                >
+                <span class="block text-xs text-text-muted">{{ what(r) }}</span>
+              </td>
+              <td class="num">{{ r.documents }}</td>
+              <td class="whitespace-nowrap">
+                {{ dateRange(r.dateFrom, r.dateTo) }}
+              </td>
+              <td>{{ r.requestedBy }}</td>
+              <td class="whitespace-nowrap">{{ when(r.requestedAt) }}</td>
+              <td class="max-w-xs break-words">{{ r.reason }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
 
-    <!-- Wide: a table. Narrow (panel, phone): cards. -->
-    <div v-if="rows.length" class="hidden md:block card overflow-x-auto">
-      <table class="tbl" data-test="list">
-        <thead>
-          <tr>
-            <th>{{ t('list.col.id') }}</th>
-            <th>{{ t('list.col.status') }}</th>
-            <th>{{ t('list.col.kind') }}</th>
-            <th class="num">{{ t('list.col.documents') }}</th>
-            <th>{{ t('list.col.dates') }}</th>
-            <th>{{ t('list.col.requestedBy') }}</th>
-            <th>{{ t('list.col.requestedAt') }}</th>
-            <th>{{ t('list.col.reason') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="r in rows"
-            :key="r.id"
-            class="cursor-pointer hover:bg-gray-50"
-            :class="r.status === 'pending' ? 'bg-yellow-50' : ''"
-            :data-id="r.id"
-            @click="router.push({ name: 'detail', params: { id: r.id } })"
+      <ul v-if="rows.length" class="md:hidden space-y-2" data-test="list-cards">
+        <li v-for="r in rows" :key="r.id">
+          <Card
+            :as="RouterLink"
+            :to="{ name: 'detail', params: { id: r.id } }"
+            class="block p-3 space-y-1"
+            :class="r.status === 'pending' ? 'border-status-warn-border' : ''"
           >
-            <td class="whitespace-nowrap">
-              <router-link
-                :to="{ name: 'detail', params: { id: r.id } }"
-                class="font-semibold underline"
-                @click.stop
-              >
-                {{ r.id }}
-              </router-link>
-            </td>
-            <td>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold id">{{ r.id }}</span>
               <StatusBadge
                 :status="r.status"
                 :effective-status="r.effectiveStatus"
               />
-              <span v-if="r.decision" class="block mt-1">
-                <DeciderLabel :decision="r.decision" />
-              </span>
-              <span
-                v-for="f in r.flags"
-                :key="f"
-                class="block mt-1 text-xs font-semibold text-red-800"
-                data-test="row-flag"
-                >⚠ {{ t(f) }}</span
-              >
-              <span
-                v-if="r.notCurrent"
-                class="block mt-1 text-xs font-semibold text-red-800 max-w-xs"
-                data-test="row-not-current"
-                >⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}</span
-              >
-            </td>
-            <td>
-              <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
-              <span
-                v-if="r.action === 'cancel'"
-                class="ml-1 font-bold text-red-800"
-                >{{ t('action.cancel') }}</span
-              >
-              <span class="block text-xs text-gray-600">{{ what(r) }}</span>
-            </td>
-            <td class="num">{{ r.documents }}</td>
-            <td class="whitespace-nowrap">
-              {{ dateRange(r.dateFrom, r.dateTo) }}
-            </td>
-            <td>{{ r.requestedBy }}</td>
-            <td class="whitespace-nowrap">{{ when(r.requestedAt) }}</td>
-            <td class="max-w-xs break-words">{{ r.reason }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <ul v-if="rows.length" class="md:hidden space-y-2" data-test="list-cards">
-      <li v-for="r in rows" :key="r.id">
-        <router-link
-          :to="{ name: 'detail', params: { id: r.id } }"
-          class="card block p-3 space-y-1"
-          :class="r.status === 'pending' ? 'border-yellow-400' : ''"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-semibold">{{ r.id }}</span>
-            <StatusBadge
-              :status="r.status"
-              :effective-status="r.effectiveStatus"
-            />
-          </div>
-          <p v-if="r.decision"><DeciderLabel :decision="r.decision" /></p>
-          <p
-            v-for="f in r.flags"
-            :key="f"
-            class="text-sm font-semibold text-red-800"
-          >
-            ⚠ {{ t(f) }}
-          </p>
-          <p
-            v-if="r.notCurrent"
-            class="text-sm font-semibold text-red-800"
-            data-test="card-not-current"
-          >
-            ⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}
-          </p>
-          <p>
-            <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
-            <span
-              v-if="r.action === 'cancel'"
-              class="ml-1 font-bold text-red-800"
-              >{{ t('action.cancel') }}</span
+            </div>
+            <p v-if="r.decision"><DeciderLabel :decision="r.decision" /></p>
+            <p
+              v-for="f in r.flags"
+              :key="f"
+              class="text-sm font-semibold text-status-danger-fg"
             >
-            · {{ what(r) }}
-          </p>
-          <p class="text-sm text-gray-700">
-            {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy }} ·
-            {{ when(r.requestedAt) }}
-          </p>
-          <p class="text-sm text-gray-700 break-words">{{ r.reason }}</p>
-        </router-link>
-      </li>
-    </ul>
-    <p v-if="rows.length" class="text-sm text-gray-600">
-      {{ t('list.count', { count: rows.length }) }}
-    </p>
+              ⚠ {{ t(f) }}
+            </p>
+            <p
+              v-if="r.notCurrent"
+              class="text-sm font-semibold text-status-danger-fg"
+              data-test="card-not-current"
+            >
+              ⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}
+            </p>
+            <p>
+              <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
+              <Badge
+                v-if="r.action === 'cancel'"
+                variant="danger"
+                class="ml-1"
+                >{{ t('action.cancel') }}</Badge
+              >
+              · {{ what(r) }}
+            </p>
+            <p class="text-sm text-text-muted">
+              {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy }} ·
+              {{ when(r.requestedAt) }}
+            </p>
+            <p class="text-sm text-text-muted break-words">{{ r.reason }}</p>
+          </Card>
+        </li>
+      </ul>
+      <p v-if="rows.length" class="text-sm text-text-muted">
+        {{ t('list.count', { count: rows.length }) }}
+      </p>
+    </div>
   </main>
 </template>

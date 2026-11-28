@@ -8,6 +8,9 @@ import { api } from './lib/useApi';
 import { build } from './lib/build';
 import type { CompanyView } from './lib/views';
 import NavBar from './components/NavBar.vue';
+import ThemeSwitch from './components/ThemeSwitch.vue';
+import Button from './components/ui/Button.vue';
+import Select from './components/ui/Select.vue';
 
 const router = useRouter();
 
@@ -58,8 +61,8 @@ function out() {
 </script>
 
 <template>
-  <div class="min-h-screen">
-    <header class="bg-gray-900 text-white">
+  <div class="min-h-screen bg-bg text-text">
+    <header class="bg-chrome border-b border-border">
       <div
         class="
           mx-auto
@@ -69,57 +72,55 @@ function out() {
           py-2
           flex flex-wrap
           items-center
-          gap-x-4 gap-y-1
+          gap-x-4 gap-y-2
         "
       >
         <span class="font-bold text-lg">{{ t('app.title') }}</span>
         <span
           v-if="session.token && session.company"
-          class="text-gray-300 truncate"
+          class="text-text-muted truncate"
           data-test="company"
         >
           · {{ session.company.name }} ({{ session.company.currency }})
         </span>
-        <span class="ml-auto flex items-center gap-3">
-          <label class="flex items-center gap-1 text-sm">
+        <span class="ml-auto flex flex-wrap items-center gap-2">
+          <label class="flex items-center">
             <span class="sr-only">{{ t('app.language') }}</span>
-            <select
-              class="
-                rounded
-                bg-gray-800
-                text-white
-                border border-gray-600
-                px-1
-                py-0.5
-              "
-              :value="session.lang"
+            <Select
+              :model-value="session.lang"
               data-test="lang"
-              @change="setLang(($event.target as HTMLSelectElement).value as Lang)"
+              @update:model-value="(v) => setLang(v as Lang)"
             >
               <option v-for="l in LANGS" :key="l" :value="l">
                 {{ l === 'en' ? 'English' : 'Tiếng Việt' }}
               </option>
-            </select>
+            </Select>
           </label>
+          <ThemeSwitch />
           <span
             v-if="session.token"
-            class="text-sm text-gray-300 hidden sm:inline"
+            class="text-sm text-text-muted hidden sm:inline"
             >{{ t('app.signedInAs', { name: session.name }) }}</span
           >
-          <button
+          <Button
             v-if="session.token"
-            class="text-sm underline"
+            variant="ghost"
+            size="sm"
             data-test="signout"
             @click="out"
           >
             {{ t('app.signOut') }}
-          </button>
+          </Button>
         </span>
       </div>
     </header>
     <div
       v-if="build.newer"
-      class="bg-blue-50 border-b border-blue-300 text-blue-900"
+      class="
+        bg-status-info-surface
+        border-b border-status-info-border
+        text-status-info-fg
+      "
       role="status"
       data-test="new-build"
     >
@@ -136,13 +137,9 @@ function out() {
         "
       >
         <span class="font-semibold">{{ t('app.newBuild') }}</span>
-        <button
-          class="btn btn-primary py-1"
-          data-test="new-build-reload"
-          @click="reload"
-        >
+        <Button size="sm" data-test="new-build-reload" @click="reload">
           {{ t('app.reload') }}
-        </button>
+        </Button>
       </div>
     </div>
     <NavBar v-if="session.token" />

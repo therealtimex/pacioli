@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** One single-document approval: the stored snapshot, hash, state and decision. */
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   approvalApproveBlockers,
   approvalImbalance,
@@ -11,7 +11,11 @@ import {
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Card from '../components/ui/Card.vue';
+import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -51,6 +55,8 @@ async function decided(replayed: boolean) {
         kind: t(decisionLabel(d).key),
       })
     : '';
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
 }
 
 /** Approved, not done yet: the agent's step (submit_document or cancel_document). */
@@ -68,13 +74,15 @@ onMounted(load);
 
 <template>
   <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4">
-    <router-link to="/approvals" class="underline text-gray-700"
+    <router-link to="/approvals" class="link"
       >← {{ t('app.back') }}</router-link
     >
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <p v-if="loading && !approval" class="text-gray-600">
-      {{ t('app.loading') }}
-    </p>
+    <Skeleton
+      v-if="loading && !approval"
+      :label="t('app.loading')"
+      :lines="4"
+    />
 
     <template v-if="approval">
       <header class="space-y-2">
@@ -86,20 +94,18 @@ onMounted(load);
             :status="approval.status"
             :effective-status="approval.effectiveStatus"
           />
-          <span
-            v-if="approval.action === 'cancel'"
-            class="rounded bg-red-700 px-2 py-0.5 text-sm font-bold text-white"
-          >
+          <Badge v-if="approval.action === 'cancel'" variant="danger">
             {{ t('action.cancel') }}
-          </span>
+          </Badge>
         </div>
         <p class="text-lg font-medium">
-          {{ approval.schemaName }} {{ approval.name }}
+          {{ approval.schemaName }}
+          <span class="id">{{ approval.name }}</span>
         </p>
         <p class="font-medium">
           {{ approval.action === 'cancel' ? t('doc.cancel') : t('doc.post') }}
         </p>
-        <p class="text-gray-700">
+        <p class="text-text-muted">
           {{
             t('batch.requested', {
               who: approval.requestedBy,
@@ -108,23 +114,26 @@ onMounted(load);
           }}
         </p>
         <p class="break-words">
-          <span class="text-gray-600">{{ t('batch.reason') }}:</span>
+          <span class="text-text-muted">{{ t('batch.reason') }}:</span>
           {{ approval.requestReason }}
         </p>
       </header>
 
-      <Alert v-if="notice" tone="ok" data-test="notice">{{ notice }}</Alert>
+      <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
+        notice
+      }}</Alert>
       <Alert v-if="posting" tone="info" data-test="posting">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span>{{ t(posting.key, { tool: posting.tool }) }}</span>
-          <button
-            class="btn btn-plain py-1"
+          <Button
+            variant="outline"
+            size="sm"
             :disabled="loading"
             data-test="posting-check"
             @click="load"
           >
             {{ t('posting.check') }}
-          </button>
+          </Button>
         </div>
       </Alert>
       <Alert
@@ -135,15 +144,18 @@ onMounted(load);
         <strong>{{ t('single.integrityBad') }}</strong>
       </Alert>
 
-      <section class="card p-4 space-y-2">
+      <Card class="p-4 sm:p-6 space-y-2">
         <dl class="space-y-1">
           <div class="flex gap-2 min-w-0">
-            <dt class="text-gray-600 shrink-0">{{ t('single.hash') }}:</dt>
+            <dt class="text-text-muted shrink-0">{{ t('single.hash') }}:</dt>
             <dd class="mono text-sm min-w-0" data-test="content-hash">
               {{ approval.contentHash }}
             </dd>
           </div>
-          <div v-if="approval.snapshotValid !== false" class="text-green-800">
+          <div
+            v-if="approval.snapshotValid !== false"
+            class="text-status-success-fg"
+          >
             ✓ {{ t('single.integrityOk') }}
           </div>
           <div
@@ -152,17 +164,17 @@ onMounted(load);
             "
             class="flex gap-2"
           >
-            <dt class="text-gray-600 shrink-0">{{ t('single.current') }}:</dt>
+            <dt class="text-text-muted shrink-0">{{ t('single.current') }}:</dt>
             <dd
               v-if="approval.documentStatus === null"
-              class="text-red-800 font-semibold"
+              class="text-status-danger-fg font-semibold"
             >
               {{ t('single.currentMissing') }}
             </dd>
             <dd v-else-if="approval.current">
               {{ t('single.currentSame', { status: approval.documentStatus }) }}
             </dd>
-            <dd v-else class="text-red-800 font-semibold">
+            <dd v-else class="text-status-danger-fg font-semibold">
               {{
                 t('single.currentChanged', { status: approval.documentStatus })
               }}
@@ -170,7 +182,7 @@ onMounted(load);
           </div>
         </dl>
         <DocumentContent :snapshot="approval.snapshot" :warning="imbalance" />
-      </section>
+      </Card>
 
       <DecisionRecord
         v-if="approval.decision"

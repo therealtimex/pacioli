@@ -1,14 +1,35 @@
+@import './theme.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* The kit's root scale (1rem = 16px): controls, radius and spacing match
+   RealTimeX in pixels. Running text is at the control size (14px), as on
+   RealTimeX's settings pages. */
+html {
+  font-size: 16px;
+}
 html,
 body {
-  background: #f9fafb;
-  color: #111827;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, 'Noto Sans', sans-serif;
-  font-size: 14px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+}
+body {
+  font-size: var(--type-control);
+  line-height: 1.25rem;
+}
+
+/* One focus ring everywhere a control has no ring of its own: the kit's
+   2px ring in the text colour, 2px off the surface. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+a {
+  color: inherit;
 }
 
 .num {
@@ -22,43 +43,30 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Machine data: hashes break anywhere, ids stay whole. */
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   word-break: break-all;
 }
+.id {
+  font-family: var(--font-mono);
+}
 
-.btn {
-  @apply inline-flex items-center justify-center rounded-md px-3 py-2 font-medium border;
+/* A link in running text: the accent text colour, underlined. */
+.link {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-.btn:disabled {
-  @apply opacity-50 cursor-not-allowed;
-}
-.btn-primary {
-  @apply bg-gray-900 text-white border-gray-900;
-}
-.btn-approve {
-  @apply bg-green-700 text-white border-green-700;
-}
-.btn-reject {
-  @apply bg-red-700 text-white border-red-700;
-}
-.btn-plain {
-  @apply bg-white text-gray-800 border-gray-300;
-}
-.card {
-  @apply bg-white border border-gray-200 rounded-lg;
-}
-.field-input {
-  @apply w-full rounded-md border border-gray-300 px-3 py-2 bg-white;
-}
+
 .tbl {
   @apply w-full text-left border-collapse;
 }
 .tbl th {
-  @apply text-xs font-semibold uppercase tracking-wide text-gray-600 px-2 py-2 border-b border-gray-200;
+  @apply text-xs font-semibold uppercase tracking-wide text-text-muted px-2 py-2 border-b border-border;
 }
 .tbl td {
-  @apply px-2 py-2 border-b border-gray-100 align-top;
+  @apply px-2 py-2 border-b border-border-subtle align-top;
 }
 /* Free text in a table cell (a bank line's description): shown in full,
    wrapped (also inside a long word or reference), its own line breaks kept,
@@ -66,12 +74,12 @@ body {
 .cell-text {
   white-space: pre-line;
   overflow-wrap: anywhere;
-  min-width: 14rem;
+  min-width: 12rem;
 }
 /* Panel and phone widths: a narrower floor, so the table fits the panel. */
 @media (max-width: 639px) {
   .cell-text {
-    min-width: 10rem;
+    min-width: 8.75rem;
   }
 }
 /* A short cell that wraps between its words (a bank line's match:
@@ -79,7 +87,7 @@ body {
    than the panel; a word longer than the cell still breaks. */
 .cell-wrap {
   overflow-wrap: break-word;
-  min-width: 5rem;
+  min-width: 4.5rem;
 }
 
 /* Phone width: a table of lines becomes one card per line (the bank
@@ -102,7 +110,7 @@ body {
     display: block;
   }
   .tbl-cards tr {
-    @apply border-b border-gray-200 py-2;
+    @apply border-b border-border-subtle py-2;
   }
   .tbl-cards td {
     @apply border-0 py-0.5 text-left;
@@ -113,6 +121,15 @@ body {
   }
   .tbl-cards td[data-label]::before {
     content: attr(data-label) ': ';
-    @apply text-xs font-semibold uppercase tracking-wide text-gray-600;
+    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

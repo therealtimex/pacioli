@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Card from './ui/Card.vue';
 /**
  * Bank accounts: the ledger balance, the latest statement's closing balance
  * next to the books on that date, and the difference as the API states it
@@ -21,7 +22,7 @@ const difference = (a: BankAccountView) =>
 
 <template>
   <div>
-    <div class="hidden md:block card overflow-x-auto">
+    <Card as="div" class="hidden md:block overflow-x-auto">
       <table class="tbl" data-test="bank-accounts">
         <thead>
           <tr>
@@ -35,23 +36,20 @@ const difference = (a: BankAccountView) =>
           <tr
             v-for="a in accounts"
             :key="a.account"
-            :class="a.account === selected ? 'bg-blue-50' : ''"
+            :class="a.account === selected ? 'bg-accent-subtle' : ''"
             :data-account="a.account"
           >
             <td>
-              <button
-                class="underline text-left"
-                @click="emit('pick', a.account)"
-              >
+              <button class="link text-left" @click="emit('pick', a.account)">
                 {{ a.account }}
               </button>
-              <span v-if="fx(a)" class="ml-1 text-xs text-gray-600">{{
+              <span v-if="fx(a)" class="ml-1 text-xs text-text-muted">{{
                 a.currency
               }}</span>
             </td>
             <td class="num">
               {{ drcr(a.ledgerBalance, fx(a)) }}
-              <span v-if="fx(a)" class="block text-xs text-gray-600">{{
+              <span v-if="fx(a)" class="block text-xs text-text-muted">{{
                 drcr(a.baseLedgerBalance)
               }}</span>
             </td>
@@ -62,19 +60,19 @@ const difference = (a: BankAccountView) =>
                     ? '—'
                     : amt(a.latestStatement.closingBalance, fx(a))
                 }}
-                <span class="block text-xs text-gray-600">{{
+                <span class="block text-xs text-text-muted">{{
                   t('bank.ledgerAt', {
                     date: a.latestStatement.date,
                     balance: drcr(a.latestStatement.ledgerBalance, fx(a)),
                   })
                 }}</span>
               </template>
-              <span v-else class="text-gray-500">—</span>
+              <span v-else class="text-text-muted">—</span>
             </td>
             <td>
               <span
                 v-if="bankState(a) === 'differs'"
-                class="font-semibold text-red-800"
+                class="font-semibold text-status-danger-fg"
                 data-test="bank-differs"
               >
                 ⚠
@@ -82,20 +80,20 @@ const difference = (a: BankAccountView) =>
               </span>
               <span
                 v-else-if="bankState(a) === 'matches'"
-                class="text-green-800"
+                class="text-status-success-fg"
                 >✓ {{ t('bank.matches') }}</span
               >
               <span
                 v-else-if="bankState(a) === 'noBalances'"
-                class="text-yellow-800"
+                class="text-status-warn-fg"
                 >{{ t('bank.noBalances') }}</span
               >
-              <span v-else class="text-gray-600">{{
+              <span v-else class="text-text-muted">{{
                 t('bank.noStatement')
               }}</span>
               <span
                 v-if="a.unreconciledLines"
-                class="block text-xs text-gray-700"
+                class="block text-xs text-text-muted"
               >
                 {{
                   t('bank.unreconciledCount', { count: a.unreconciledLines })
@@ -105,41 +103,48 @@ const difference = (a: BankAccountView) =>
           </tr>
         </tbody>
       </table>
-    </div>
+    </Card>
 
     <ul class="md:hidden space-y-2" data-test="bank-cards">
-      <li
+      <Card
         v-for="a in accounts"
         :key="a.account"
-        class="card p-3 space-y-1"
-        :class="a.account === selected ? 'border-blue-400' : ''"
+        as="li"
+        class="p-3 space-y-1"
+        :class="a.account === selected ? 'border-accent' : ''"
       >
         <button
-          class="underline text-left font-medium"
+          class="link text-left font-medium"
           @click="emit('pick', a.account)"
         >
           {{ a.account }}
         </button>
         <p
           v-if="bankState(a) === 'differs'"
-          class="font-semibold text-red-800"
+          class="font-semibold text-status-danger-fg"
           data-test="bank-differs-card"
         >
           ⚠
           {{ t('bank.differs', { difference: difference(a) }) }}
         </p>
-        <p v-else-if="bankState(a) === 'matches'" class="text-green-800">
+        <p
+          v-else-if="bankState(a) === 'matches'"
+          class="text-status-success-fg"
+        >
           ✓ {{ t('bank.matches') }}
         </p>
-        <p v-else-if="bankState(a) === 'noBalances'" class="text-yellow-800">
+        <p
+          v-else-if="bankState(a) === 'noBalances'"
+          class="text-status-warn-fg"
+        >
           {{ t('bank.noBalances') }}
         </p>
-        <p v-else class="text-gray-600">{{ t('bank.noStatement') }}</p>
+        <p v-else class="text-text-muted">{{ t('bank.noStatement') }}</p>
         <dl class="grid grid-cols-2 gap-x-2 text-sm">
-          <dt class="text-gray-600">{{ t('bank.col.ledger') }}</dt>
+          <dt class="text-text-muted">{{ t('bank.col.ledger') }}</dt>
           <dd class="num">{{ drcr(a.ledgerBalance, fx(a)) }}</dd>
           <template v-if="a.latestStatement">
-            <dt class="text-gray-600">
+            <dt class="text-text-muted">
               {{ t('bank.col.statement') }} ({{ a.latestStatement.date }})
             </dt>
             <dd class="num">
@@ -151,10 +156,10 @@ const difference = (a: BankAccountView) =>
             </dd>
           </template>
         </dl>
-        <p v-if="a.unreconciledLines" class="text-xs text-gray-700">
+        <p v-if="a.unreconciledLines" class="text-xs text-text-muted">
           {{ t('bank.unreconciledCount', { count: a.unreconciledLines }) }}
         </p>
-      </li>
+      </Card>
     </ul>
   </div>
 </template>

@@ -16,8 +16,15 @@ import {
 } from '../lib/view';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError } from '../lib/api';
-import Alert from './Alert.vue';
-import FieldError from './FieldError.vue';
+import Alert from './ui/Alert.vue';
+import Button from './ui/Button.vue';
+import Card from './ui/Card.vue';
+import Dialog from './ui/Dialog.vue';
+import FieldError from './ui/FieldError.vue';
+import HelpText from './ui/HelpText.vue';
+import Input from './ui/Input.vue';
+import Label from './ui/Label.vue';
+import Textarea from './ui/Textarea.vue';
 
 const props = defineProps<{
   id: string;
@@ -39,8 +46,8 @@ const sending = ref(false);
 const error = ref('');
 /** Required fields left empty at the last Approve or Reject. */
 const missing = ref<Set<Field>>(new Set());
-const confirmBox = ref<HTMLElement | null>(null);
-const fieldRefs: Partial<Record<Field, HTMLElement | null>> = {};
+type Focusable = { focus(): void } | null;
+const fieldRefs: Partial<Record<Field, Focusable>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
 /** The sign-in name reads like an agent's id: say what a Human decision records. */
@@ -84,9 +91,9 @@ async function ask(decision: 'approve' | 'reject') {
     fieldRefs[first]?.focus();
     return;
   }
+  // The confirmation is a modal dialog (ui/Dialog.vue): focus moves into
+  // it, and only its own buttons close it.
   choice.value = decision;
-  await nextTick();
-  confirmBox.value?.focus();
 }
 
 function edited(f: Field) {
@@ -120,7 +127,7 @@ async function send() {
 </script>
 
 <template>
-  <section class="card p-4 space-y-3" data-test="decide">
+  <Card class="p-4 sm:p-6 sm:p-6 space-y-4" data-test="decide">
     <h2 class="font-semibold text-lg">{{ t('decide.title') }}</h2>
 
     <Alert v-if="status !== 'pending'" tone="info">
@@ -129,13 +136,15 @@ async function send() {
 
     <template v-else>
       <fieldset
-        class="space-y-2"
+        class="space-y-3"
         data-test="decider"
         :disabled="Boolean(choice) || sending"
       >
-        <legend class="font-medium mb-1">{{ t('decide.asLabel') }}</legend>
-        <div class="flex flex-wrap gap-x-6 gap-y-1">
-          <label class="flex items-center gap-2">
+        <legend class="text-sm font-medium mb-2">
+          {{ t('decide.asLabel') }}
+        </legend>
+        <div class="flex flex-wrap gap-x-6 gap-y-2">
+          <label class="radio">
             <input
               v-model="decider.kind"
               type="radio"
@@ -144,11 +153,11 @@ async function send() {
               data-test="as-human"
             />
             {{ t('decide.asHuman') }}
-            <span class="text-sm text-gray-600" data-test="signed-in-name">{{
+            <span class="text-sm text-text-muted" data-test="signed-in-name">{{
               t('decide.signedInName', { name: session.name })
             }}</span>
           </label>
-          <label class="flex items-center gap-2">
+          <label class="radio">
             <input
               v-model="decider.kind"
               type="radio"
@@ -161,27 +170,27 @@ async function send() {
         </div>
         <p
           v-if="nameWarning"
-          class="text-sm font-semibold text-yellow-800 break-words"
+          class="text-sm font-semibold text-status-warn-fg break-words"
           data-test="name-looks-like-id"
         >
           ⚠ {{ t('decide.nameLooksLikeId', { name: session.name }) }}
         </p>
         <div
           v-if="decider.kind === 'delegate'"
-          class="grid gap-2 sm:grid-cols-2"
+          class="grid gap-3 sm:grid-cols-2"
         >
-          <label class="block">
-            <span class="block text-sm font-medium">{{
-              t('decide.delegateId')
-            }}</span>
-            <input
-              :ref="(el) => (fieldRefs.delegateId = el as HTMLElement | null)"
+          <div class="space-y-2">
+            <Label for="decide-delegate-id">{{ t('decide.delegateId') }}</Label>
+            <Input
+              id="decide-delegate-id"
+              :ref="(el) => (fieldRefs.delegateId = el as Focusable)"
               v-model="decider.delegateId"
-              class="field-input"
+              class="id"
               type="text"
               maxlength="200"
               autocomplete="off"
               placeholder="pacioli-lead"
+              aria-describedby="decide-delegate-id-help"
               :aria-invalid="missing.has('delegateId')"
               data-test="delegate-id"
               @input="edited('delegateId')"
@@ -189,21 +198,20 @@ async function send() {
             <FieldError v-if="missing.has('delegateId')" field="delegateId">{{
               t(FIELD_ERROR.delegateId)
             }}</FieldError>
-            <span class="block text-xs text-gray-600 mt-1">{{
+            <HelpText id="decide-delegate-id-help">{{
               t('decide.delegateIdHelp')
-            }}</span>
-          </label>
-          <label class="block">
-            <span class="block text-sm font-medium">{{
-              t('decide.authority')
-            }}</span>
-            <input
-              :ref="(el) => (fieldRefs.authority = el as HTMLElement | null)"
+            }}</HelpText>
+          </div>
+          <div class="space-y-2">
+            <Label for="decide-authority">{{ t('decide.authority') }}</Label>
+            <Input
+              id="decide-authority"
+              :ref="(el) => (fieldRefs.authority = el as Focusable)"
               v-model="decider.authority"
-              class="field-input"
               type="text"
               maxlength="300"
               autocomplete="off"
+              aria-describedby="decide-authority-help"
               :aria-invalid="missing.has('authority')"
               data-test="authority"
               @input="edited('authority')"
@@ -211,10 +219,10 @@ async function send() {
             <FieldError v-if="missing.has('authority')" field="authority">{{
               t(FIELD_ERROR.authority)
             }}</FieldError>
-            <span class="block text-xs text-gray-600 mt-1">{{
+            <HelpText id="decide-authority-help">{{
               t('decide.authorityHelp')
-            }}</span>
-          </label>
+            }}</HelpText>
+          </div>
         </div>
       </fieldset>
       <FieldError v-if="missing.has('name')" field="name">{{
@@ -227,12 +235,12 @@ async function send() {
         </ul>
       </Alert>
 
-      <label class="block">
-        <span class="block font-medium mb-1">{{ t('decide.reason') }}</span>
-        <textarea
-          :ref="(el) => (fieldRefs.reason = el as HTMLElement | null)"
+      <div class="space-y-2">
+        <Label for="decide-reason">{{ t('decide.reason') }}</Label>
+        <Textarea
+          id="decide-reason"
+          :ref="(el) => (fieldRefs.reason = el as Focusable)"
           v-model="reason"
-          class="field-input"
           rows="3"
           maxlength="2000"
           autocomplete="off"
@@ -241,108 +249,126 @@ async function send() {
           :disabled="Boolean(choice) || sending"
           @input="edited('reason')"
         />
-      </label>
-      <FieldError v-if="missing.has('reason')" field="reason">{{
-        t(FIELD_ERROR.reason)
-      }}</FieldError>
+        <FieldError v-if="missing.has('reason')" field="reason">{{
+          t(FIELD_ERROR.reason)
+        }}</FieldError>
+      </div>
 
-      <div v-if="!choice" class="flex flex-wrap gap-2">
-        <button
-          class="btn btn-approve"
+      <div class="flex flex-wrap gap-2">
+        <Button
           data-test="approve"
-          :disabled="!canApprove || sending"
+          :disabled="!canApprove || sending || Boolean(choice)"
           @click="ask('approve')"
         >
           {{ t('decide.approve') }}
-        </button>
-        <button
-          class="btn btn-reject"
+        </Button>
+        <Button
+          variant="destructive"
           data-test="reject"
-          :disabled="sending"
+          :disabled="sending || Boolean(choice)"
           @click="ask('reject')"
         >
           {{ t('decide.reject') }}
-        </button>
+        </Button>
       </div>
 
-      <div
-        v-else
-        ref="confirmBox"
-        tabindex="-1"
-        class="rounded-md border-2 p-3 space-y-2 outline-none"
-        :class="
-          choice === 'approve'
-            ? 'border-green-700 bg-green-50'
-            : 'border-red-700 bg-red-50'
-        "
+      <Alert v-if="error && !choice" tone="error">{{ error }}</Alert>
+
+      <!-- The confirmation: explicit dismissal, so only Cancel or Confirm
+           close it. It repeats the kind, the id, the totals, who decides
+           and the reason. -->
+      <Dialog
+        id="decide-confirm"
+        :open="Boolean(choice)"
+        dismissal="explicit"
         role="alertdialog"
-        aria-modal="false"
+        :data-decision="choice ?? undefined"
         data-test="confirm"
       >
-        <p class="font-semibold text-lg">
+        <template #title>
           {{
-            t('decide.confirmTitle', { decision: t(`decide.${choice}`), id })
-          }}
-        </p>
-        <p v-if="confirm.kind === 'batch'" class="tnum">
-          {{
-            t('decide.confirmBatch', {
-              documents: tn('count.document', confirm.documents),
-              debit: amt(confirm.debit),
-              credit: amt(confirm.credit),
+            t('decide.confirmTitle', {
+              decision: t(`decide.${choice ?? 'approve'}`),
+              id,
             })
           }}
-        </p>
-        <p v-else>
-          {{
-            t('decide.confirmSingle', {
-              schemaName: confirm.schemaName,
-              name: confirm.name,
-            })
-          }}
-        </p>
-        <p class="font-semibold" data-test="confirm-as">
-          {{
-            t('decide.confirmAs', {
-              label: t('decision.label', {
-                kind: t(`approverKind.${input?.approverKind ?? 'human'}`),
-                id: input?.approverId ?? '',
-              }),
-            })
-          }}
-        </p>
-        <p class="whitespace-pre-wrap break-words">
-          {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <button
-            class="btn"
-            :class="choice === 'approve' ? 'btn-approve' : 'btn-reject'"
-            data-test="confirm-send"
+        </template>
+        <template #description>
+          <p v-if="confirm.kind === 'batch'" class="tnum">
+            {{
+              t('decide.confirmBatch', {
+                documents: tn('count.document', confirm.documents),
+                debit: amt(confirm.debit),
+                credit: amt(confirm.credit),
+              })
+            }}
+          </p>
+          <p v-else>
+            {{
+              t('decide.confirmSingle', {
+                schemaName: confirm.schemaName,
+                name: confirm.name,
+              })
+            }}
+          </p>
+        </template>
+        <div class="space-y-2">
+          <p class="font-semibold" data-test="confirm-as">
+            {{
+              t('decide.confirmAs', {
+                label: t('decision.label', {
+                  kind: t(`approverKind.${input?.approverKind ?? 'human'}`),
+                  id: input?.approverId ?? '',
+                }),
+              })
+            }}
+          </p>
+          <p class="whitespace-pre-wrap break-words">
+            {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
+          </p>
+          <Alert v-if="error" tone="error">{{ error }}</Alert>
+        </div>
+        <template #footer>
+          <Button
+            variant="outline"
             :disabled="sending"
+            data-test="confirm-cancel"
+            @click="choice = null"
+          >
+            {{ t('decide.cancel') }}
+          </Button>
+          <Button
+            :variant="choice === 'reject' ? 'destructive' : 'primary'"
+            data-test="confirm-send"
+            :loading="sending"
             @click="send"
           >
             {{
               sending
                 ? t('decide.sending')
                 : t(
-                    choice === 'approve'
-                      ? 'decide.confirmApprove'
-                      : 'decide.confirmReject'
+                    choice === 'reject'
+                      ? 'decide.confirmReject'
+                      : 'decide.confirmApprove'
                   )
             }}
-          </button>
-          <button
-            class="btn btn-plain"
-            :disabled="sending"
-            @click="choice = null"
-          >
-            {{ t('decide.cancel') }}
-          </button>
-        </div>
-      </div>
-
-      <Alert v-if="error" tone="error">{{ error }}</Alert>
+          </Button>
+        </template>
+      </Dialog>
     </template>
-  </section>
+  </Card>
 </template>
+
+<style>
+.radio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.radio input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-accent);
+}
+</style>

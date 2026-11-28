@@ -1,0 +1,212 @@
+/*
+ * Pacioli's design tokens: the only file in ui/src that holds colour values.
+ * Everything else uses these variables, through the Tailwind names in
+ * ui/tailwind.config.cjs (bg-surface, text-muted, border-status-danger-border
+ * …) or var(--color-…) in component CSS. docs/design.md says what each means.
+ *
+ * Values from RealTimeX's prototype kit 1.0.1 (Default dark and Default
+ * light), so Pacioli inside the RealTimeX panel looks like the app around
+ * it. The "role" colours are Pacioli's own, built from the kit's violet and
+ * accent (the kit has no role colours yet; see docs/design.md, "Gaps").
+ *
+ * Modes: light by default; dark when the device prefers it, unless the
+ * Human picked a mode (data-theme on <html>, lib/theme.ts). The dark block
+ * appears twice, for the device and for the explicit choice; a UI test
+ * checks the two stay identical.
+ */
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  /* Bundled (SIL OFL 1.1, fonts/OFL.txt); nothing loads from the network. */
+  src: url('./assets/fonts/PlusJakartaSans.ttf') format('truetype');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  /* Surfaces */
+  --color-bg: #f8fafc;
+  --color-surface: #f8fafc;
+  --color-surface-subtle: #edf2fa;
+  --color-chrome: #edf2fa;
+  --color-chrome-hover: #dce6f3;
+  --color-chrome-selected: #d4e5f2;
+  --color-hover: rgba(0, 0, 0, 0.1);
+  --color-overlay: rgba(17, 24, 39, 0.8);
+  --color-skeleton: #e5e7eb;
+  /* Text */
+  --color-text: #0e0f0f;
+  --color-text-muted: #5c5f60;
+  --color-placeholder: #5f6368;
+  /* Lines */
+  --color-border: #b9c2cc;
+  --color-border-subtle: #d3d4d4;
+  /* Controls */
+  --color-input: #f9f9f9;
+  --color-accent: #36bffa;
+  --color-accent-hover: #0ba5ec;
+  --color-accent-fg: #0e0f0f;
+  --color-accent-text: #0b79a8;
+  --color-accent-subtle: rgba(54, 191, 250, 0.08);
+  --color-secondary: #ffffff;
+  --color-destructive: #fee4e2;
+  --color-destructive-fg: #b42318;
+  --color-focus: #0e0f0f;
+  --color-tabs-bg: #f3f4f6;
+  --color-tabs-fg: #4b5563;
+  --color-tabs-active-bg: #ffffff;
+  --color-tabs-active-fg: #111827;
+  /* Status: the kit's four, unchanged */
+  --color-status-info-fg: #076e9e;
+  --color-status-info-surface: #d9f0fb;
+  --color-status-info-border: #3b8eb5;
+  --color-status-success-fg: #027a44;
+  --color-status-success-surface: #d8faed;
+  --color-status-success-border: #379a6e;
+  --color-status-warn-fg: #854708;
+  --color-status-warn-surface: #f7eadd;
+  --color-status-warn-border: #a97b4c;
+  --color-status-danger-fg: #b42318;
+  --color-status-danger-surface: #f5dfdf;
+  --color-status-danger-border: #c95f58;
+  /* Roles (Pacioli's): who speaks or decides, apart from what state it is */
+  --color-role-human-fg: #0b79a8;
+  --color-role-human-surface: rgba(54, 191, 250, 0.08);
+  --color-role-human-border: #0b79a8;
+  --color-role-agent-fg: #7c3aed;
+  --color-role-agent-surface: #f3edfd;
+  --color-role-agent-border: #b089f4;
+  /* Type */
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    'Liberation Mono', monospace;
+}
+
+/* Dark: the device prefers it and the Human has not picked a mode. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --color-bg: #1b1b1e;
+    --color-surface: #1b1b1e;
+    --color-surface-subtle: #0e0f0f;
+    --color-chrome: #0e0f0f;
+    --color-chrome-hover: #3f3f42;
+    --color-chrome-selected: rgba(255, 255, 255, 0.3);
+    --color-hover: rgba(255, 255, 255, 0.1);
+    --color-overlay: rgba(9, 9, 11, 0.8);
+    --color-skeleton: #3f3f46;
+    --color-text: #ffffff;
+    --color-text-muted: rgba(255, 255, 255, 0.6);
+    --color-placeholder: rgba(255, 255, 255, 0.65);
+    --color-border: #3f3f42;
+    --color-border-subtle: rgba(255, 255, 255, 0.1);
+    --color-input: #1e2225;
+    --color-accent: #36bffa;
+    --color-accent-hover: #0ba5ec;
+    --color-accent-fg: #0e0f0f;
+    --color-accent-text: #36bffa;
+    --color-accent-subtle: rgba(54, 191, 250, 0.1);
+    --color-secondary: #27282a;
+    --color-destructive: #37282b;
+    --color-destructive-fg: #f97066;
+    --color-focus: #ffffff;
+    --color-tabs-bg: #27282a;
+    --color-tabs-fg: #ffffff;
+    --color-tabs-active-bg: #52525b;
+    --color-tabs-active-fg: #ffffff;
+    --color-status-info-fg: #7cd4fd;
+    --color-status-info-surface: #1b2d35;
+    --color-status-info-border: #4a7d95;
+    --color-status-success-fg: #a6f4c5;
+    --color-status-success-surface: #1b3525;
+    --color-status-success-border: #558568;
+    --color-status-warn-fg: #fec84b;
+    --color-status-warn-surface: #352d1b;
+    --color-status-warn-border: #937632;
+    --color-status-danger-fg: #f97066;
+    --color-status-danger-surface: #351d1b;
+    --color-status-danger-border: #b2524b;
+    --color-role-human-fg: #36bffa;
+    --color-role-human-surface: rgba(54, 191, 250, 0.1);
+    --color-role-human-border: #36bffa;
+    --color-role-agent-fg: #be9cf6;
+    --color-role-agent-surface: #2c2143;
+    --color-role-agent-border: #7c5cc4;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system,
+      BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+}
+
+/* Dark: picked by the Human. Identical to the block above. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #1b1b1e;
+  --color-surface: #1b1b1e;
+  --color-surface-subtle: #0e0f0f;
+  --color-chrome: #0e0f0f;
+  --color-chrome-hover: #3f3f42;
+  --color-chrome-selected: rgba(255, 255, 255, 0.3);
+  --color-hover: rgba(255, 255, 255, 0.1);
+  --color-overlay: rgba(9, 9, 11, 0.8);
+  --color-skeleton: #3f3f46;
+  --color-text: #ffffff;
+  --color-text-muted: rgba(255, 255, 255, 0.6);
+  --color-placeholder: rgba(255, 255, 255, 0.65);
+  --color-border: #3f3f42;
+  --color-border-subtle: rgba(255, 255, 255, 0.1);
+  --color-input: #1e2225;
+  --color-accent: #36bffa;
+  --color-accent-hover: #0ba5ec;
+  --color-accent-fg: #0e0f0f;
+  --color-accent-text: #36bffa;
+  --color-accent-subtle: rgba(54, 191, 250, 0.1);
+  --color-secondary: #27282a;
+  --color-destructive: #37282b;
+  --color-destructive-fg: #f97066;
+  --color-focus: #ffffff;
+  --color-tabs-bg: #27282a;
+  --color-tabs-fg: #ffffff;
+  --color-tabs-active-bg: #52525b;
+  --color-tabs-active-fg: #ffffff;
+  --color-status-info-fg: #7cd4fd;
+  --color-status-info-surface: #1b2d35;
+  --color-status-info-border: #4a7d95;
+  --color-status-success-fg: #a6f4c5;
+  --color-status-success-surface: #1b3525;
+  --color-status-success-border: #558568;
+  --color-status-warn-fg: #fec84b;
+  --color-status-warn-surface: #352d1b;
+  --color-status-warn-border: #937632;
+  --color-status-danger-fg: #f97066;
+  --color-status-danger-surface: #351d1b;
+  --color-status-danger-border: #b2524b;
+  --color-role-human-fg: #36bffa;
+  --color-role-human-surface: rgba(54, 191, 250, 0.1);
+  --color-role-human-border: #36bffa;
+  --color-role-agent-fg: #be9cf6;
+  --color-role-agent-surface: #2c2143;
+  --color-role-agent-border: #7c5cc4;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
+}
+
+/* Radius and type scale: the same in both modes. */
+:root {
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.08);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --radius-sm: 0.125rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --type-status-caption: 0.6875rem;
+  --type-caption: 0.75rem;
+  --type-control: 0.875rem;
+  --type-body: 1rem;
+  --type-section: 1.125rem;
+  --type-title: 1.5rem;
+}

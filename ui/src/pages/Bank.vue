@@ -11,7 +11,9 @@ import { t } from '../lib/session';
 import { amt } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Tabs from '../components/ui/Tabs.vue';
+import Card from '../components/ui/Card.vue';
 import BankAccounts from '../components/BankAccounts.vue';
 
 const STATUSES = ['all', 'unreconciled', 'reconciled'] as const;
@@ -61,24 +63,32 @@ watch([account, status], () => account.value && void lines.load());
         <h2 class="font-semibold text-lg break-words">
           {{ t('bank.lines', { account }) }}
         </h2>
-        <div class="flex gap-1" role="group">
-          <button
-            v-for="s in STATUSES"
-            :key="s"
-            class="btn py-1"
-            :class="status === s ? 'btn-primary' : 'btn-plain'"
-            :aria-pressed="status === s"
-            :data-status-filter="s"
-            @click="setStatus(s)"
-          >
-            {{ t(`bank.status.${s}`) }}
-          </button>
-        </div>
+        <Tabs
+          :model-value="status"
+          :items="
+            STATUSES.map((s) => ({
+              value: s,
+              label: t(`bank.status.${s}`),
+              attrs: { 'data-status-filter': s },
+            }))
+          "
+          :label="t('list.filter')"
+          id-base="bank-status"
+          controls="bank-lines-panel"
+          @update:model-value="setStatus"
+        />
       </div>
       <Alert v-if="lines.error.value" tone="error">{{
         lines.error.value
       }}</Alert>
-      <div v-if="lines.data.value" class="card overflow-x-auto">
+      <Card
+        v-if="lines.data.value"
+        id="bank-lines-panel"
+        as="div"
+        class="overflow-x-auto"
+        role="tabpanel"
+        :aria-labelledby="`bank-status-${status}`"
+      >
         <!-- Below 480 px each line is a card (tbl-cards in styles.css); the
              roles keep it a table for screen readers. -->
         <table class="tbl tbl-cards" role="table">
@@ -93,7 +103,7 @@ watch([account, status], () => account.value && void lines.load());
           </thead>
           <tbody role="rowgroup">
             <tr v-if="!lines.data.value.lines.length" role="row">
-              <td colspan="5" class="text-gray-600" role="cell">
+              <td colspan="5" class="text-text-muted" role="cell">
                 {{ t('list.empty') }}
               </td>
             </tr>
@@ -106,9 +116,11 @@ watch([account, status], () => account.value && void lines.load());
               <td class="whitespace-nowrap" role="cell">{{ l.date }}</td>
               <td class="cell-text" role="cell" data-test="line-description">
                 {{ l.description ?? '' }}
-                <span v-if="l.reference" class="block text-xs text-gray-600">{{
-                  l.reference
-                }}</span>
+                <span
+                  v-if="l.reference"
+                  class="block text-xs text-text-muted"
+                  >{{ l.reference }}</span
+                >
               </td>
               <td
                 class="num whitespace-nowrap"
@@ -147,7 +159,7 @@ watch([account, status], () => account.value && void lines.load());
                 <router-link
                   v-if="lineCell(l).match"
                   :to="{ name: 'document', params: lineCell(l).match! }"
-                  class="underline"
+                  class="link"
                   data-test="line-match"
                   >✓&nbsp;{{ lineCell(l).match!.schemaName }}
                   <span
@@ -160,19 +172,19 @@ watch([account, status], () => account.value && void lines.load());
                 >
                 <span
                   v-else-if="lineCell(l).state === 'reconciled'"
-                  class="text-green-800"
+                  class="text-status-success-fg"
                   data-test="line-reconciled"
                   >✓ {{ t('bank.reconciled') }}</span
                 >
                 <span
                   v-if="lineCell(l).state === 'drafted'"
-                  class="block text-xs font-semibold text-yellow-800"
+                  class="block text-xs font-semibold text-status-warn-fg"
                   data-test="line-drafted"
                   >{{ t('bank.drafted') }}</span
                 >
                 <span
                   v-else-if="lineCell(l).state === 'unmatched'"
-                  class="font-semibold text-yellow-800"
+                  class="font-semibold text-status-warn-fg"
                   data-test="line-unmatched"
                   >{{ t('bank.unmatched') }}</span
                 >
@@ -180,8 +192,8 @@ watch([account, status], () => account.value && void lines.load());
             </tr>
           </tbody>
         </table>
-      </div>
-      <p v-if="lines.data.value?.truncated" class="text-sm text-gray-700">
+      </Card>
+      <p v-if="lines.data.value?.truncated" class="text-sm text-text-muted">
         {{
           t('bank.truncated', {
             shown: lines.data.value.lines.length,

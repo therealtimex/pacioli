@@ -3,8 +3,9 @@ import { computed } from 'vue';
 import { decisionLabel, type Decision } from '../lib/view';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
-import Alert from './Alert.vue';
+import Alert from './ui/Alert.vue';
 import DeciderLabel from './DeciderLabel.vue';
+import Card from './ui/Card.vue';
 
 const props = defineProps<{
   decision: Decision;
@@ -14,7 +15,7 @@ const label = computed(() => decisionLabel(props.decision));
 </script>
 
 <template>
-  <section class="card p-4 space-y-2" data-test="decision">
+  <Card class="p-4 sm:p-6 sm:p-6 space-y-2" data-test="decision">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="font-semibold text-lg">{{ t('decision.title') }}</h2>
       <DeciderLabel :decision="decision" />
@@ -38,9 +39,9 @@ const label = computed(() => decisionLabel(props.decision));
     <Alert v-else-if="decision.signatureValid === false" tone="error">{{
       t('decision.signatureInvalid')
     }}</Alert>
-    <p v-else class="text-gray-600">{{ t('decision.signatureUnknown') }}</p>
-    <p v-if="posted" class="text-gray-700">
+    <p v-else class="text-text-muted">{{ t('decision.signatureUnknown') }}</p>
+    <p v-if="posted" class="text-text-muted">
       {{ t('decision.posted', { at: when(posted.at), by: posted.by }) }}
     </p>
-  </section>
+  </Card>
 </template>

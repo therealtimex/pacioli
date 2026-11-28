@@ -17,7 +17,8 @@ import { session, t, tn } from '../lib/session';
 import { when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Card from '../components/ui/Card.vue';
 import BankAccounts from '../components/BankAccounts.vue';
 
 const router = useRouter();
@@ -68,7 +69,7 @@ onMounted(() => {
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="home">
-    <section class="card p-4 space-y-1" data-test="home-company">
+    <Card class="p-4 sm:p-6 space-y-1" data-test="home-company">
       <Alert v-if="company.error.value" tone="error">{{
         company.error.value
       }}</Alert>
@@ -76,7 +77,7 @@ onMounted(() => {
         <h1 class="text-2xl font-semibold">
           {{ company.data.value.companyName }}
         </h1>
-        <p class="text-gray-700">
+        <p class="text-text-muted">
           {{ company.data.value.country }} · {{ company.data.value.currency }}
           <template v-if="company.data.value.fiscalYearStart">
             · {{ t('home.fiscalYear') }}
@@ -85,12 +86,12 @@ onMounted(() => {
           </template>
         </p>
       </template>
-      <p v-else-if="company.loading.value" class="text-gray-600">
+      <p v-else-if="company.loading.value" class="text-text-muted">
         {{ t('app.loading') }}
       </p>
-    </section>
+    </Card>
 
-    <section class="card p-4 space-y-2" data-test="home-waiting">
+    <Card class="p-4 sm:p-6 space-y-2" data-test="home-waiting">
       <h2 class="font-semibold text-lg">{{ t('home.waiting') }}</h2>
       <Alert v-if="waiting.error.value" tone="error">{{
         waiting.error.value
@@ -102,8 +103,9 @@ onMounted(() => {
           class="
             inline-block
             rounded-md
-            border-2 border-yellow-400
-            bg-yellow-50
+            border-2 border-status-warn-border
+            bg-status-warn-surface
+            text-status-warn-fg
             px-3
             py-2
             font-semibold
@@ -113,14 +115,14 @@ onMounted(() => {
           {{ waitingText }}
           →
         </router-link>
-        <p v-else class="text-gray-700">{{ t('list.emptyPending') }}</p>
+        <p v-else class="text-text-muted">{{ t('list.emptyPending') }}</p>
       </template>
-    </section>
+    </Card>
 
-    <section class="card p-4 space-y-2" data-test="home-bank">
+    <Card class="p-4 sm:p-6 space-y-2" data-test="home-bank">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-semibold text-lg">{{ t('home.bank') }}</h2>
-        <router-link to="/bank" class="text-sm underline">{{
+        <router-link to="/bank" class="text-sm link">{{
           t('home.allBank')
         }}</router-link>
       </div>
@@ -132,42 +134,42 @@ onMounted(() => {
       />
       <p
         v-if="bankHidden"
-        class="text-sm text-gray-600"
+        class="text-sm text-text-muted"
         data-test="bank-hidden"
       >
         {{ tn('home.bankHidden', bankHidden) }}
       </p>
-    </section>
+    </Card>
 
-    <section class="card p-4 space-y-2" data-test="home-activity">
+    <Card class="p-4 sm:p-6 space-y-2" data-test="home-activity">
       <div class="flex items-center justify-between gap-2">
         <h2 class="font-semibold text-lg">{{ t('home.activity') }}</h2>
-        <router-link to="/activity" class="text-sm underline">{{
+        <router-link to="/activity" class="text-sm link">{{
           t('home.allActivity')
         }}</router-link>
       </div>
       <Alert v-if="actions.error.value" tone="error">{{
         actions.error.value
       }}</Alert>
-      <ul v-if="actions.data.value" class="divide-y divide-gray-100">
+      <ul v-if="actions.data.value" class="divide-y divide-border-subtle">
         <li
           v-for="a in actions.data.value.actions"
           :key="a.idempotencyKey"
           class="py-2"
         >
-          <span class="text-sm text-gray-600">{{ when(a.created) }}</span>
+          <span class="text-sm text-text-muted">{{ when(a.created) }}</span>
           <span class="ml-2 font-medium">{{ a.tool }}</span>
           <router-link
             v-if="referenceLink(a.referenceType, a.referenceName)"
             :to="referenceLink(a.referenceType, a.referenceName)!"
-            class="ml-2 underline"
+            class="ml-2 link"
             >{{ a.referenceName }}</router-link
           >
-          <span class="block text-sm text-gray-700 break-words">{{
+          <span class="block text-sm text-text-muted break-words">{{
             a.reason
           }}</span>
         </li>
       </ul>
-    </section>
+    </Card>
   </main>
 </template>

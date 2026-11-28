@@ -3,6 +3,9 @@
 import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { t } from '../lib/session';
+import Button from './ui/Button.vue';
+import Input from './ui/Input.vue';
+import Label from './ui/Label.vue';
 
 const props = defineProps<{ from: string; to: string }>();
 const route = useRoute();
@@ -30,21 +33,30 @@ function apply() {
     data-test="period"
     @submit.prevent="apply"
   >
-    <label class="block">
-      <span class="block text-sm text-gray-700">{{ t('period.from') }}</span>
-      <input
+    <div class="space-y-1">
+      <Label for="period-from">{{ t('period.from') }}</Label>
+      <Input
+        id="period-from"
         v-model="from"
         type="date"
-        class="field-input py-1"
+        size="sm"
+        class="tnum"
         data-test="from"
       />
-    </label>
-    <label class="block">
-      <span class="block text-sm text-gray-700">{{ t('period.to') }}</span>
-      <input v-model="to" type="date" class="field-input py-1" data-test="to" />
-    </label>
-    <button class="btn btn-plain py-1" type="submit">
+    </div>
+    <div class="space-y-1">
+      <Label for="period-to">{{ t('period.to') }}</Label>
+      <Input
+        id="period-to"
+        v-model="to"
+        type="date"
+        size="sm"
+        class="tnum"
+        data-test="to"
+      />
+    </div>
+    <Button variant="outline" size="sm" type="submit">
       {{ t('period.apply') }}
-    </button>
+    </Button>
   </form>
 </template>

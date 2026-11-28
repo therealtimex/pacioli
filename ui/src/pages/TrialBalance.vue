@@ -8,7 +8,9 @@ import { amt } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Tabs from '../components/ui/Tabs.vue';
+import Card from '../components/ui/Card.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 
 const route = useRoute();
@@ -48,30 +50,38 @@ watch([period, format], () => void tb.load());
     <h1 class="text-2xl font-semibold">{{ t('tb.title') }}</h1>
     <div class="flex flex-wrap items-end gap-4">
       <PeriodPicker :from="period.from" :to="period.to" />
-      <div class="flex gap-1" role="group" :aria-label="t('tb.format')">
-        <button
-          v-for="f in ['plain', 'tt133'] as const"
-          :key="f"
-          class="btn py-1"
-          :class="format === f ? 'btn-primary' : 'btn-plain'"
-          :aria-pressed="format === f"
-          :data-format="f"
-          @click="setFormat(f)"
-        >
-          {{ t(`tb.format.${f}`) }}
-        </button>
-      </div>
+      <Tabs
+        :model-value="format"
+        :items="
+          (['plain', 'tt133'] as const).map((f) => ({
+            value: f,
+            label: t(`tb.format.${f}`),
+            attrs: { 'data-format': f },
+          }))
+        "
+        :label="t('tb.format')"
+        id-base="tb-format"
+        controls="tb-panel"
+        @update:model-value="(f) => setFormat(f as 'plain' | 'tt133')"
+      />
     </div>
 
     <Alert v-if="tb.error.value" tone="error">{{ tb.error.value }}</Alert>
-    <p v-if="tb.loading.value && !view" class="text-gray-600">
+    <p v-if="tb.loading.value && !view" class="text-text-muted">
       {{ t('app.loading') }}
     </p>
     <Alert v-if="view && !view.balanced" tone="error" data-test="tb-unbalanced">
       <strong>⚠ {{ t('tb.unbalanced') }}</strong>
     </Alert>
 
-    <div v-if="view" class="card overflow-x-auto">
+    <Card
+      v-if="view"
+      id="tb-panel"
+      as="div"
+      class="overflow-x-auto"
+      role="tabpanel"
+      :aria-labelledby="`tb-format-${format}`"
+    >
       <table class="tbl" data-test="tb-table">
         <thead>
           <tr>
@@ -89,12 +99,12 @@ watch([period, format], () => void tb.load());
         </thead>
         <tbody>
           <tr v-if="!view.rows.length">
-            <td colspan="7" class="text-gray-600">{{ t('tb.empty') }}</td>
+            <td colspan="7" class="text-text-muted">{{ t('tb.empty') }}</td>
           </tr>
           <tr
             v-for="r in view.rows"
             :key="r.account"
-            :class="r.isGroup ? 'bg-gray-50 font-semibold' : ''"
+            :class="r.isGroup ? 'bg-surface-subtle font-semibold' : ''"
           >
             <td class="whitespace-nowrap">
               <span
@@ -103,7 +113,7 @@ watch([period, format], () => void tb.load());
               >
                 <router-link
                   :to="ledgerLink(r.account)"
-                  class="underline"
+                  class="link"
                   :data-test="r.isGroup ? 'tb-group' : 'tb-account'"
                 >
                   {{ r.label }}
@@ -123,7 +133,7 @@ watch([period, format], () => void tb.load());
             :class="
               view.balanced
                 ? 'font-semibold'
-                : 'font-bold bg-red-100 text-red-900'
+                : 'font-bold bg-status-danger-surface text-status-danger-fg'
             "
             data-test="tb-total"
           >
@@ -137,6 +147,6 @@ watch([period, format], () => void tb.load());
           </tr>
         </tfoot>
       </table>
-    </div>
+    </Card>
   </main>
 </template>

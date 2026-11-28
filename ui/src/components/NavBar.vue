@@ -12,13 +12,14 @@ const LINKS = [
 </script>
 
 <template>
-  <nav class="bg-gray-800 text-gray-100" data-test="nav">
+  <nav class="bg-chrome border-b border-border" data-test="nav">
     <div
       class="
         mx-auto
         max-w-6xl
         px-3
         sm:px-6
+        py-1
         flex
         gap-1
         overflow-x-auto
@@ -29,11 +30,34 @@ const LINKS = [
         v-for="l in LINKS"
         :key="l.to"
         :to="l.to"
-        class="px-3 py-2 text-sm hover:bg-gray-700"
-        :exact-active-class="l.exact ? 'bg-gray-900 font-semibold' : ''"
-        :active-class="l.exact ? '' : 'bg-gray-900 font-semibold'"
+        class="nav-link"
+        :exact-active-class="l.exact ? 'nav-link-active' : ''"
+        :active-class="l.exact ? '' : 'nav-link-active'"
         >{{ t(l.key) }}</router-link
       >
     </div>
   </nav>
 </template>
+
+<style>
+.nav-link {
+  border-radius: var(--radius-md);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.nav-link:hover {
+  background: var(--color-chrome-hover);
+  color: var(--color-text);
+}
+.nav-link-active {
+  background: var(--color-chrome-selected);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.nav-link:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--color-focus);
+}
+</style>

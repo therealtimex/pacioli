@@ -16,6 +16,11 @@
  *                               record whether "Posted" advances by itself)
  *        [--chromium <path>]   (or PACIOLI_CHROMIUM; when Playwright's own
  *                               browser build is not installed)
+ *        [--theme light|dark]  (the device's colour scheme; default: the
+ *                               browser's, light)
+ *        [--keyboard APB-0002] (decide this batch with the keyboard only:
+ *                               Tab to the reason, Approve, Esc must not
+ *                               close the confirmation, Tab to Confirm)
  *        [--doc SalesInvoice/SINV-1001,...]
  *                              (also open these documents: settlements)
  *        [--swap-build <the server's PACIOLI_UI_DIR>]
@@ -54,6 +59,8 @@ const delegate = arg('delegate');
 const submitWith = arg('submit-with');
 const docs = String(arg('doc', '')).split(',').filter(Boolean);
 const swapBuild = arg('swap-build');
+const theme = arg('theme');
+const keyboard = arg('keyboard');
 const authority = arg(
   'authority',
   "the Human's standing delegation (browser check)"
@@ -72,6 +79,8 @@ const watch = (page) => {
 };
 const executablePath = arg('chromium', process.env.PACIOLI_CHROMIUM);
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
+// Spike 07: the device's light or dark preference, which the page follows.
+const scheme = theme ? { colorScheme: theme } : {};
 const shot = async (page, file) => {
   const p = path.join(out, file);
   await page.screenshot({ path: p, fullPage: true });
@@ -79,7 +88,10 @@ const shot = async (page, file) => {
 };
 
 async function signedInPage(width, height) {
-  const context = await browser.newContext({ viewport: { width, height } });
+  const context = await browser.newContext({
+    viewport: { width, height },
+    ...scheme,
+  });
   const page = watch(await context.newPage());
   await page.goto(`${base}/`);
   await page.fill('[data-test=token]', token);
@@ -95,6 +107,7 @@ async function signedInPage(width, height) {
 {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
+    ...scheme,
   });
   const page = watch(await context.newPage());
   await page.goto(`${base}/#/a/APB-0001`);
@@ -172,6 +185,19 @@ for (const [label, w, h] of widths) {
     }),
     token
   );
+  // Spike 07: which theme the page shows, and in which font.
+  report.checks[`theme-${label}`] = await page.evaluate(() => {
+    const cs = getComputedStyle(document.body);
+    return {
+      dataTheme: document.documentElement.getAttribute('data-theme'),
+      bg: cs.backgroundColor,
+      text: cs.color,
+      font: cs.fontFamily.split(',')[0],
+      fontLoaded: [...document.fonts].some(
+        (f) => f.family.includes('Plus Jakarta') && f.status === 'loaded'
+      ),
+    };
+  });
   if (label !== 'desktop') {
     // At narrow widths, the first batch is enough.
     const first = ids.find((i) => i.startsWith('APB-')) ?? ids[0];
@@ -181,6 +207,26 @@ for (const [label, w, h] of widths) {
     await page.goto(`${base}/#/a/${id}`);
     await page.waitForSelector('[data-test=decide], [data-test=already]');
     if (id.startsWith('APB-')) {
+      // Spike 07: before anything is opened, the agent's words are cut to
+      // two lines; the facts never are.
+      await page.waitForLoadState('networkidle');
+      report.checks[`itemClamp-${id}-${label}`] = await page
+        .locator('[data-test=item-agent-reason]')
+        .evaluateAll((els) =>
+          els.map((a) => {
+            const lh = parseFloat(getComputedStyle(a).lineHeight);
+            return {
+              name: a.closest('li')?.getAttribute('data-name'),
+              clamped: a.hasAttribute('data-clamped'),
+              lines: Math.round(a.getBoundingClientRect().height / lh),
+              fullLines: Math.round(a.scrollHeight / lh),
+              factsCut:
+                a.parentElement.querySelector('[data-test=item-facts]')
+                  .scrollWidth >
+                a.parentElement.clientWidth + 1,
+            };
+          })
+        );
       await page.click(
         'text=' +
           (await page.evaluate(() =>
@@ -210,6 +256,17 @@ for (const [label, w, h] of widths) {
                 li
                   .querySelector('[data-test=item-agent-reason]')
                   ?.getAttribute('title') ?? null,
+              // Spike 07: the agent's words cut to two lines until opened.
+              agentReasonLines: (() => {
+                const a = li.querySelector('[data-test=item-agent-reason]');
+                if (!a) return null;
+                const lh = parseFloat(getComputedStyle(a).lineHeight);
+                return Math.round(a.getBoundingClientRect().height / lh);
+              })(),
+              agentReasonClamped:
+                li
+                  .querySelector('[data-test=item-agent-reason]')
+                  ?.hasAttribute('data-clamped') ?? null,
               total: text('[data-test=item-total]'),
               hash: text('[data-test=item-hash]'),
               // r4: what a settlement entry settles, from the stored summary.
@@ -406,6 +463,83 @@ async function decide(id, decision) {
   }
   await page.context().close();
 }
+// 3b. Spike 07: decide a batch with the keyboard only.
+async function keyboardDecide(id) {
+  const page = await signedInPage(1280, 900);
+  await page.goto(`${base}/#/a/${id}`);
+  await page.waitForSelector('[data-test=decide]');
+  await page.waitForLoadState('networkidle');
+  const focused = () =>
+    page.evaluate(() => document.activeElement?.getAttribute('data-test'));
+  const tabTo = async (target, max = 120) => {
+    for (let i = 0; i < max; i++) {
+      if ((await focused()) === target) return i;
+      await page.keyboard.press('Tab');
+    }
+    return -1;
+  };
+  const out = {};
+  await page.evaluate(() => document.activeElement?.blur());
+  out.tabsToReason = await tabTo('reason');
+  await page.keyboard.type('Checked with the keyboard only (browser check)');
+  out.tabsToApprove = await tabTo('approve', 10);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-test=confirm]');
+  out.focusInDialog = await page.evaluate(() =>
+    Boolean(document.activeElement?.closest('[role=alertdialog]'))
+  );
+  out.pageInert = await page.evaluate(() =>
+    document.getElementById('app').hasAttribute('inert')
+  );
+  await shot(page, `34-${id}-keyboard-confirm.png`);
+  await page.keyboard.press('Escape');
+  out.escKeepsConfirm =
+    (await page.locator('[data-test=confirm]').count()) === 1;
+  // Tab cycles inside the dialog: Cancel, Confirm, back to Cancel.
+  const seen = [];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Tab');
+    seen.push(await focused());
+  }
+  out.tabCycle = seen;
+  out.tabsToConfirm = await tabTo('confirm-send', 4);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-test=decision]');
+  out.focusAfter = await focused();
+  out.decision = (await page.textContent('[data-test=decision]'))
+    .replace(/\s+/g, ' ')
+    .trim();
+  out.inertCleared = await page.evaluate(
+    () => !document.getElementById('app').hasAttribute('inert')
+  );
+  await shot(page, `35-${id}-keyboard-decided.png`);
+  report.checks[`keyboard-${id}`] = out;
+  // The theme switch: a preference in localStorage, kept across a reload.
+  await page.selectOption(
+    '[data-test=theme]',
+    theme === 'dark' ? 'light' : 'dark'
+  );
+  await page.reload();
+  await page.waitForSelector('[data-test=nav]');
+  report.checks.themeSwitch = await page.evaluate(
+    (t) => ({
+      dataTheme: document.documentElement.getAttribute('data-theme'),
+      localStorage: Object.fromEntries(
+        Object.keys(localStorage).map((k) => [
+          k,
+          (localStorage.getItem(k) ?? '').includes(t)
+            ? '(TOKEN!)'
+            : localStorage.getItem(k),
+        ])
+      ),
+    }),
+    token
+  );
+  await page.selectOption('[data-test=theme]', 'system');
+  await page.context().close();
+}
+
+if (keyboard) await keyboardDecide(keyboard);
 if (toReject) await decide(toReject, 'reject');
 if (toApprove) await decide(toApprove, 'approve');
 
