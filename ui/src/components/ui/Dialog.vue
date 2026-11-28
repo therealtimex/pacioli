@@ -59,8 +59,11 @@ watch(
       (first ?? box.value)?.focus();
     } else {
       setInert(false);
-      if (opener?.isConnected) opener.focus();
+      const back = opener;
       opener = null;
+      // After the page re-renders: the opener may be disabled until then.
+      await nextTick();
+      if (back?.isConnected) back.focus();
     }
   },
   { immediate: true }

@@ -254,10 +254,12 @@ async function send() {
         }}</FieldError>
       </div>
 
+      <!-- Left enabled while the confirmation is open: the page behind is
+           inert then, and focus returns here when it closes. -->
       <div class="flex flex-wrap gap-2">
         <Button
           data-test="approve"
-          :disabled="!canApprove || sending || Boolean(choice)"
+          :disabled="!canApprove || sending"
           @click="ask('approve')"
         >
           {{ t('decide.approve') }}
@@ -265,7 +267,7 @@ async function send() {
         <Button
           variant="destructive"
           data-test="reject"
-          :disabled="sending || Boolean(choice)"
+          :disabled="sending"
           @click="ask('reject')"
         >
           {{ t('decide.reject') }}

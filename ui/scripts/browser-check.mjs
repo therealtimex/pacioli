@@ -495,6 +495,11 @@ async function keyboardDecide(id) {
   await page.keyboard.press('Escape');
   out.escKeepsConfirm =
     (await page.locator('[data-test=confirm]').count()) === 1;
+  // A click outside (on the overlay) leaves it open too.
+  await page.mouse.click(5, 5);
+  out.clickOutsideKeepsConfirm =
+    (await page.locator('[data-test=confirm]').count()) === 1;
+  await page.focus('[data-test=confirm]');
   // Tab cycles inside the dialog: Cancel, Confirm, back to Cancel.
   const seen = [];
   for (let i = 0; i < 4; i++) {
@@ -502,6 +507,13 @@ async function keyboardDecide(id) {
     seen.push(await focused());
   }
   out.tabCycle = seen;
+  // Go back closes it and returns focus to Approve; then open it again.
+  await tabTo('confirm-cancel', 4);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-test=confirm]', { state: 'detached' });
+  out.focusAfterGoBack = await focused();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-test=confirm]');
   out.tabsToConfirm = await tabTo('confirm-send', 4);
   await page.keyboard.press('Enter');
   await page.waitForSelector('[data-test=decision]');
