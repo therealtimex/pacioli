@@ -177,7 +177,7 @@ export function assemble({
   if (fs.existsSync(zip)) fs.renameSync(zip, `${zip}.old-${Date.now()}`);
   execFileSync('zip', ['-X', '-q', '-r', zip, '.'], {
     cwd: pluginDir,
-    stdio: ['ignore', 'inherit', 'inherit'],
+    stdio: ['ignore', 2, 2],
   });
 
   const validator =
@@ -196,7 +196,8 @@ export function assemble({
   if (validator) {
     log(`validating with ${validator}`);
     execFileSync(process.execPath, [validator, pluginDir], {
-      stdio: ['ignore', 'inherit', 'inherit'],
+      // Its report to stderr: stdout carries only the JSON result.
+      stdio: ['ignore', 2, 2],
     });
     validated = true;
   } else {
