@@ -28,6 +28,9 @@ export function register(router: Router) {
   router.get('/api/view/company', respond('company'));
   router.get('/api/view/trial-balance', respond('trial-balance'));
   router.get('/api/view/ledger', respond('ledger'));
+  router.get('/api/view/profit-and-loss', respond('profit-and-loss'));
+  router.get('/api/view/balance-sheet', respond('balance-sheet'));
+  router.get('/api/view/general-ledger', respond('general-ledger'));
   router.get('/api/view/document/:schemaName/:name', respond('document'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));
