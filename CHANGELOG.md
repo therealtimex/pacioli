@@ -4,6 +4,16 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Added
+- **Financial statements for agents and the approval UI** ([#2](https://github.com/therealtimex/pacioli/issues/2), [#3](https://github.com/therealtimex/pacioli/issues/3), [#4](https://github.com/therealtimex/pacioli/issues/4)). `get_profit_and_loss` (a date range in monthly, quarterly or yearly periods), `get_balance_sheet` (as at a date, with the profit not yet closed carried into equity) and `get_general_ledger` (across accounts, filtered by account or group, party and document, paged, with opening and closing balances). Each has a read-only view: `/api/view/profit-and-loss`, `/api/view/balance-sheet` and `/api/view/general-ledger`. JSON or CSV.
+
+### Fixed
+- **Frappe Books' Profit and Loss, Balance Sheet and General Ledger reports.**
+  - Profit and Loss showed nothing for a period with income and no expense.
+  - The Balance Sheet summed only each column's last months instead of the balance to date, and left the profit out of equity, so it did not balance.
+  - The General Ledger left out the rows of its last day, and showed nothing under a group account.
+  - Rows posted on a group account could drop out of its totals.
+
 ### Removed
 - **The Electron desktop app.** Pacioli is a RealTimeX Local App and nothing else: the Node server, the approval UI, the agent tools and the Local App build. The renderer (`src/`), the main process (`main/`, `main.ts`), electron-builder, the desktop scheduler (`jobs/`), the desktop's translations and print templates, and their dependencies are gone. Company files open as before: the schemas and models are unchanged.
 - **ERPNext sync.** It ran only in the desktop app. Submitting a document no longer adds it to the ERPNext sync queue, which nothing in Pacioli read. The ERPNext settings and any stored values stay in the file.
