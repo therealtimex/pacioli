@@ -158,11 +158,13 @@ onMounted(() => {
           class="py-2"
         >
           <span class="text-sm text-text-muted">{{ when(a.created) }}</span>
-          <span class="ml-2 font-medium">{{ a.tool }}</span>
+          {{ ' ' }}
+          <span class="ml-1 font-medium">{{ a.tool }}</span>
+          {{ ' ' }}
           <router-link
             v-if="referenceLink(a.referenceType, a.referenceName)"
             :to="referenceLink(a.referenceType, a.referenceName)!"
-            class="ml-2 link"
+            class="ml-1 link"
             >{{ a.referenceName }}</router-link
           >
           <span class="block text-sm text-text-muted break-words">{{

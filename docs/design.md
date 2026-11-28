@@ -105,8 +105,11 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 Check every page at these three widths:
 
 - **1280 px:** desktop. Tables in full.
-- **560 px:** the RealTimeX Local App panel. The approvals list and bank accounts become cards; the bank statement keeps its table and fits the panel.
-- **390 px:** phone. The bank statement becomes one card per line, and the page never scrolls sideways.
+- **560 px:** the RealTimeX Local App panel.
+  - The approvals list and bank accounts become cards.
+  - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
+  - **A ledger with foreign columns** (currency, foreign amount, rate) is too wide for the panel as a table, so it is cards up to 639 px (`tbl-cards-wide`).
+- **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
 
 ## Review checklist
 
@@ -125,7 +128,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - Enter records the decision, and focus lands on the notice.
 4. **Facts first:** on a remark-less journal entry, the party or first account is on the line, whole. The agent's words come under it, violet, cut to two lines until opened.
 5. **Roles:** a Human decision and a Delegate decision differ at a glance (colour, border, icon).
-6. **No raw colours, and AA contrast:** `ui/tests/testDesign.spec.ts` passes.
+6. **No raw colours, AA contrast, and real spaces:** `ui/tests/testDesign.spec.ts` passes. Two pieces of inline text (a label and a link) need a real space between them, not just a margin, or a screen reader reads them as one word. Vue's default whitespace mode drops the line break between two elements written on separate lines, so write `{{ ' ' }}`.
 7. **The gate:**
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;

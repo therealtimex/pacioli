@@ -91,11 +91,11 @@ a {
 }
 
 /* Phone width: a table of lines becomes one card per line (the bank
-   statement, a document's ledger lines), so nothing scrolls sideways and
-   a long party name wraps across the card, not one word per line. Column
-   headers are kept for screen readers; a labelled cell names its column;
-   an empty cell (the other side's amount, no party) is left out. The 560
-   px panel keeps the table. */
+   statement, a document's ledger lines, an invoice's items, taxes and
+   references), so nothing scrolls sideways and a long name wraps across the
+   card, not one word per line. Column headers are kept for screen readers;
+   a labelled cell names its column; an empty cell (the other side's amount,
+   no party) is left out. The 560 px panel keeps the table. */
 @media (max-width: 479px) {
   .tbl-cards thead {
     position: absolute;
@@ -123,6 +123,42 @@ a {
     display: none;
   }
   .tbl-cards td[data-label]::before {
+    content: attr(data-label) ': ';
+    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
+  }
+}
+
+/* The same cards up to 639 px (the 560 px Local App panel included) for a
+   table too wide for the panel as a table: a ledger with the foreign
+   currency, amount and rate columns. The rules are those above, word for
+   word (a UI test checks); only the width and the class differ. */
+@media (max-width: 639px) {
+  .tbl-cards-wide thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .tbl-cards-wide,
+  .tbl-cards-wide tbody,
+  .tbl-cards-wide tfoot,
+  .tbl-cards-wide tr,
+  .tbl-cards-wide td {
+    display: block;
+  }
+  .tbl-cards-wide tr {
+    @apply border-b border-border-subtle py-2;
+  }
+  .tbl-cards-wide td {
+    @apply border-0 py-0.5 text-left;
+    min-width: 0;
+  }
+  .tbl-cards-wide td.cell-none {
+    display: none;
+  }
+  .tbl-cards-wide td[data-label]::before {
     content: attr(data-label) ': ';
     @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
   }

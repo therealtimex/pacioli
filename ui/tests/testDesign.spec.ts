@@ -13,6 +13,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { parse as parseTemplate } from '@vue/compiler-dom';
 import test from 'tape';
 import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
 
@@ -241,6 +242,163 @@ test('design: every text pair is WCAG AA (4.5:1) in light and dark, hovered too'
   // The check catches the r1 light accent (4.12:1 on a pending row).
   const r1 = ratio(rgba('#0b79a8'), over(rgba('#f7eadd'), rgba('#f8fafc')));
   t.ok(r1 < 4.5, `the old light accent on a pending row: ${r1.toFixed(2)}`);
+  t.end();
+});
+
+/*
+ * What a screen reader reads: two pieces of inline text in the same flow
+ * (a label and a link, a date and a tool) must have a real space between
+ * them. A margin only looks like one; and Vue's default whitespace mode
+ * ("condense", which ui/ uses) drops the line break between two elements
+ * on separate template lines, so "Settles" and "PurchaseInvoice" were
+ * read as one word. Block, flex and grid children are separate to a
+ * screen reader already, so only inline neighbours count.
+ */
+type TplNode = {
+  type: number;
+  tag?: string;
+  content?: unknown;
+  children?: TplNode[];
+  props?: { type: number; name: string; value?: { content: string } }[];
+  loc: { start: { line: number }; source: string };
+};
+const INLINE = new Set([
+  'span',
+  'a',
+  'router-link',
+  'RouterLink',
+  'strong',
+  'em',
+  'b',
+  'i',
+  'code',
+  'small',
+  'abbr',
+  'Badge',
+  'StatusBadge',
+  'DeciderLabel',
+]);
+/** Components whose root is inline-flex: their slot content is flex items. */
+const FLEX_ROOT = new Set(['Badge', 'Button', 'StatusBadge', 'DeciderLabel']);
+/** Renders no text (an icon, a control). */
+const NO_TEXT = new Set([
+  'Icon',
+  'svg',
+  'input',
+  'textarea',
+  'select',
+  'br',
+  'Input',
+  'Textarea',
+  'Skeleton',
+]);
+const classOf = (n: TplNode) =>
+  n.props?.find((p) => p.type === 6 && p.name === 'class')?.value?.content ??
+  '';
+const inline = (n: TplNode) =>
+  n.type !== 1 ||
+  (INLINE.has(n.tag ?? '') &&
+    !/(^|\s)(block|flex|inline-flex|grid|w-full)(\s|$)/.test(classOf(n)));
+const flexBox = (n: TplNode) =>
+  n.type === 1 &&
+  (FLEX_ROOT.has(n.tag ?? '') ||
+    /(^|\s)(flex|inline-flex|grid)(\s|$)/.test(classOf(n)));
+function edge(n: TplNode, side: 'start' | 'end'): 'text' | 'space' | 'none' {
+  if (n.type === 2) {
+    const text = String(n.content ?? '');
+    if (!text) return 'none';
+    return /\s/.test(side === 'start' ? text[0] : text[text.length - 1])
+      ? 'space'
+      : 'text';
+  }
+  if (n.type === 5) {
+    const expr = (n.content as { content?: string })?.content ?? '';
+    return /^\s*(['"`])\s+\1\s*$/.test(expr) ? 'space' : 'text';
+  }
+  if (n.type === 1) {
+    if (NO_TEXT.has(n.tag ?? '')) return 'none';
+    const kids = (n.children ?? []).filter((k) => k.type !== 3);
+    if (!kids.length) return 'none';
+    return edge(side === 'start' ? kids[0] : kids[kids.length - 1], side);
+  }
+  return 'none';
+}
+/** Inline neighbours whose text would be read as one word: "line: a | b". */
+function gluedText(template: string): string[] {
+  const out: string[] = [];
+  const visit = (n: TplNode) => {
+    const kids = (n.children ?? []).filter((k) => k.type !== 3);
+    for (let i = 0; i + 1 < kids.length; i++) {
+      const [a, b] = [kids[i], kids[i + 1]];
+      if (a.type !== 1 && b.type !== 1) continue;
+      if (b.props?.some((p) => p.type === 7 && /^else/.test(p.name))) continue;
+      if (flexBox(n) || !inline(a) || !inline(b)) continue;
+      if (edge(a, 'end') === 'text' && edge(b, 'start') === 'text')
+        out.push(
+          `${b.loc.start.line}: ${a.loc.source.slice(
+            -30
+          )} | ${b.loc.source.slice(0, 40)}`.replace(/\s+/g, ' ')
+        );
+    }
+    kids.forEach(visit);
+  };
+  visit(
+    parseTemplate(template, { whitespace: 'condense' }) as unknown as TplNode
+  );
+  return out;
+}
+const templateOf = (file: string) => {
+  const text = fs.readFileSync(file, 'utf8');
+  const start = text.indexOf('<template>');
+  const end = text.lastIndexOf('</template>');
+  return start < 0 ? '' : text.slice(start + '<template>'.length, end);
+};
+
+test('design: no two pieces of inline text run together for a screen reader', (t) => {
+  const found: string[] = [];
+  const vue = files(src).filter((f) => f.endsWith('.vue'));
+  for (const f of vue)
+    for (const g of gluedText(templateOf(f)))
+      found.push(`${path.relative(ui, f)}:${g}`);
+  t.deepEqual(
+    found,
+    [],
+    `${vue.length} templates: every label is spaced by a real space`
+  );
+
+  // The r3 settles label (a margin only) is caught; the r4 one reads right.
+  t.equal(
+    gluedText(
+      `<span class="block"><span class="mr-1">{{ t('settles.label') }}</span>
+         <router-link :to="x">{{ ref.schemaName }}</router-link></span>`
+    ).length,
+    1,
+    'a label spaced by a margin only, the next element on its own line: caught'
+  );
+  t.deepEqual(
+    gluedText(
+      `<span class="block"><span>{{ t('settles.label') }}</span
+         >{{ ' ' }}<router-link :to="x">{{ ref.schemaName }}</router-link></span>`
+    ),
+    [],
+    'with a real space: passes'
+  );
+  t.deepEqual(
+    gluedText(
+      `<li class="flex gap-2"><span>Settles</span>\n<a>PINV-1</a></li>`
+    ),
+    [],
+    'flex items are separate already'
+  );
+  const content = templateOf(
+    path.join(src, 'components', 'DocumentContent.vue')
+  );
+  t.ok(
+    /t\('settles\.label'\) \}\}<\/span\s*>\{\{\s*' '\s*\}\}<router-link/.test(
+      content
+    ),
+    'the line reference reads "Settles PurchaseInvoice PINV-…" (a real space before the link)'
+  );
   t.end();
 });
 

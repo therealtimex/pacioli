@@ -88,7 +88,12 @@ function fieldValue(key: string, value: string) {
            Nothing is cut or hidden; the roles keep it a table for screen
            readers. From 480 px up, the table. -->
       <div class="overflow-x-auto">
-        <table class="tbl tbl-cards" role="table" data-test="lines">
+        <table
+          class="tbl tbl-cards"
+          :class="{ 'tbl-cards-wide': hasForeign }"
+          role="table"
+          data-test="lines"
+        >
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader">{{ t('doc.col.account') }}</th>
@@ -128,10 +133,9 @@ function fieldValue(key: string, value: string) {
                   v-if="l.reference"
                   class="block text-xs"
                   data-test="line-reference"
-                  ><span class="mr-1 text-text-muted">{{
-                    t('settles.label')
-                  }}</span>
-                  <router-link
+                  ><span class="text-text-muted">{{ t('settles.label') }}</span
+                  >{{ ' '
+                  }}<router-link
                     :to="{ name: 'document', params: l.reference }"
                     class="link"
                     >{{ l.reference.schemaName }}
@@ -236,52 +240,120 @@ function fieldValue(key: string, value: string) {
       </p>
     </div>
 
+    <!-- Items, taxes and references: tables from 480 px up (long names wrap
+         in their cells, so they fit the 560 px panel), cards below, like the
+         ledger lines: the first column, then every other fact labelled, only
+         empty cells left out. -->
     <div v-if="view.items.length">
       <h4 class="font-semibold mb-1">{{ t('doc.items') }}</h4>
       <div class="overflow-x-auto">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>{{ t('doc.col.item') }}</th>
-              <th>{{ t('doc.col.account') }}</th>
-              <th class="num">{{ t('doc.col.quantity') }}</th>
-              <th class="num">{{ t('doc.col.rate2') }}</th>
-              <th class="num">{{ t('doc.col.amount') }}</th>
-              <th>{{ t('doc.col.tax') }}</th>
+        <table class="tbl tbl-cards" role="table" data-test="items">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.item') }}</th>
+              <th role="columnheader">{{ t('doc.col.account') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.quantity') }}
+              </th>
+              <th class="num" role="columnheader">{{ t('doc.col.rate2') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.amount') }}
+              </th>
+              <th role="columnheader">{{ t('doc.col.tax') }}</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="(r, i) in view.items" :key="i">
-              <td>{{ r.item }}</td>
-              <td>{{ r.account ?? r.location ?? '' }}</td>
-              <td class="num">{{ num(r.quantity) }}</td>
-              <td class="num">{{ amt(r.rate, docCurrency) }}</td>
-              <td class="num">{{ amt(r.amount, docCurrency) }}</td>
-              <td>{{ r.tax ?? '' }}</td>
+          <tbody role="rowgroup">
+            <tr v-for="(r, i) in view.items" :key="i" role="row">
+              <td class="break-words" role="cell">{{ r.item }}</td>
+              <td
+                class="break-words"
+                :class="{ 'cell-none': !(r.account ?? r.location) }"
+                role="cell"
+                :data-label="t('doc.col.account')"
+              >
+                {{ r.account ?? r.location ?? '' }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !num(r.quantity) }"
+                role="cell"
+                :data-label="t('doc.col.quantity')"
+              >
+                {{ num(r.quantity) }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !amt(r.rate, docCurrency) }"
+                role="cell"
+                :data-label="t('doc.col.rate2')"
+              >
+                {{ amt(r.rate, docCurrency) }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !amt(r.amount, docCurrency) }"
+                role="cell"
+                :data-label="t('doc.col.amount')"
+              >
+                {{ amt(r.amount, docCurrency) }}
+              </td>
+              <td
+                class="whitespace-nowrap"
+                :class="{ 'cell-none': !r.tax }"
+                role="cell"
+                :data-label="t('doc.col.tax')"
+              >
+                {{ r.tax ?? '' }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
-
     <div v-if="view.taxes.length">
       <h4 class="font-semibold mb-1">{{ t('doc.taxes') }}</h4>
       <div class="overflow-x-auto">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>{{ t('doc.col.account') }}</th>
-              <th class="num">{{ t('doc.col.taxRate') }}</th>
-              <th class="num">{{ t('doc.col.amount') }}</th>
-              <th v-if="hasStated" class="num">{{ t('doc.col.stated') }}</th>
+        <table class="tbl tbl-cards" role="table" data-test="taxes">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.account') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.taxRate') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.amount') }}
+              </th>
+              <th v-if="hasStated" class="num" role="columnheader">
+                {{ t('doc.col.stated') }}
+              </th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="(r, i) in view.taxes" :key="i">
-              <td>{{ r.account }}</td>
-              <td class="num">{{ num(r.rate) }}</td>
-              <td class="num">{{ amt(r.amount, docCurrency) }}</td>
-              <td v-if="hasStated" class="num">
+          <tbody role="rowgroup">
+            <tr v-for="(r, i) in view.taxes" :key="i" role="row">
+              <td class="break-words" role="cell">{{ r.account }}</td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !num(r.rate) }"
+                role="cell"
+                :data-label="t('doc.col.taxRate')"
+              >
+                {{ num(r.rate) }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !amt(r.amount, docCurrency) }"
+                role="cell"
+                :data-label="t('doc.col.amount')"
+              >
+                {{ amt(r.amount, docCurrency) }}
+              </td>
+              <td
+                v-if="hasStated"
+                class="num"
+                :class="{ 'cell-none': r.statedAmount === undefined }"
+                role="cell"
+                :data-label="t('doc.col.stated')"
+              >
                 {{
                   r.statedAmount !== undefined
                     ? amt(r.statedAmount, docCurrency)
@@ -293,23 +365,38 @@ function fieldValue(key: string, value: string) {
         </table>
       </div>
     </div>
-
     <div v-if="view.references.length">
       <h4 class="font-semibold mb-1">{{ t('doc.references') }}</h4>
       <div class="overflow-x-auto">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th>{{ t('doc.col.type') }}</th>
-              <th>{{ t('doc.col.name') }}</th>
-              <th class="num">{{ t('doc.col.amount') }}</th>
+        <table class="tbl tbl-cards" role="table" data-test="references">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.type') }}</th>
+              <th role="columnheader">{{ t('doc.col.name') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.amount') }}
+              </th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="(r, i) in view.references" :key="i">
-              <td>{{ r.referenceType }}</td>
-              <td>{{ r.referenceName }}</td>
-              <td class="num">{{ amt(r.amount, docCurrency) }}</td>
+          <tbody role="rowgroup">
+            <tr v-for="(r, i) in view.references" :key="i" role="row">
+              <td role="cell">{{ r.referenceType }}</td>
+              <td
+                class="break-words"
+                :class="{ 'cell-none': !r.referenceName }"
+                role="cell"
+                :data-label="t('doc.col.name')"
+              >
+                {{ r.referenceName }}
+              </td>
+              <td
+                class="num"
+                :class="{ 'cell-none': !amt(r.amount, docCurrency) }"
+                role="cell"
+                :data-label="t('doc.col.amount')"
+              >
+                {{ amt(r.amount, docCurrency) }}
+              </td>
             </tr>
           </tbody>
         </table>

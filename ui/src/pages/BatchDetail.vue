@@ -414,8 +414,8 @@ onUnmounted(stopPolling);
                 data-test="summary-total"
               >
                 <td>
-                  {{ t('batch.total')
-                  }}<span v-if="issue" class="ml-2"
+                  {{ t('batch.total') }}
+                  <span v-if="issue" class="ml-1"
                     >⚠ {{ t('flag.unbalanced') }}</span
                   >
                 </td>
