@@ -416,6 +416,36 @@ function describeUsage(u: AccountUsage): string {
   return parts.join('; ');
 }
 
+/**
+ * Refuses a code another account already has, as its number or as the code
+ * in its name (`except`: the account being renamed).
+ */
+async function assertCodeFree(
+  fyo: Fyo,
+  code: string,
+  field: string,
+  except: string | null
+) {
+  const others = ((await loadAccountIndex(fyo)).byCode.get(code) ?? []).filter(
+    (a) => a.name !== except
+  );
+  const [byNumber] = (await fyo.db.getAllRaw(ACCOUNT, {
+    fields: ['name'],
+    filters: { accountNumber: code },
+  })) as { name: string }[];
+  const clash =
+    others[0]?.name ??
+    (byNumber && byNumber.name !== except ? byNumber.name : null);
+  if (clash) {
+    throw refused(
+      'ACCOUNT_EXISTS',
+      field,
+      `code ${code} is already "${clash}"'s; two accounts with one code would make every lookup of ${code} ambiguous`,
+      { existing: await getAccount(fyo, clash) }
+    );
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* get_chart_of_accounts                                               */
 /* ------------------------------------------------------------------ */
@@ -659,22 +689,24 @@ export const createAccountTool: WriteTool = {
       );
     }
     const accountNumber = input.accountNumber?.trim() || null;
-    if (accountNumber) {
-      const [other] = (await fyo.db.getAllRaw(ACCOUNT, {
-        fields: ['name'],
-        filters: { accountNumber },
-      })) as { name: string }[];
-      if (other) {
-        throw refused(
-          'ACCOUNT_EXISTS',
-          'accountNumber',
-          `account number ${accountNumber} is already used by "${other.name}"`,
-          {
-            existing: await getAccount(fyo, other.name),
-          }
-        );
-      }
+    const nameCode = codeOfAccountName(name);
+    if (accountNumber && nameCode && nameCode !== accountNumber) {
+      throw fieldError(
+        'accountNumber',
+        `${accountNumber} differs from the code ${nameCode} the name starts or ends with; give the same code, or a name without one`
+      );
     }
+    // The code lookups go by accountNumber, else by the code in the name:
+    // a second account with the same code would make every lookup of it
+    // ambiguous, the existing account's included.
+    const code = accountNumber ?? nameCode;
+    if (code)
+      await assertCodeFree(
+        fyo,
+        code,
+        accountNumber ? 'accountNumber' : 'name',
+        null
+      );
     const currency = input.currency?.trim() || parent.currency || null;
     if (currency && !(await fyo.db.exists(ModelNameEnum.Currency, currency))) {
       throw fieldError('currency', `currency ${currency} does not exist`);
@@ -770,6 +802,18 @@ export const renameAccountTool: WriteTool = {
           existing: await getAccount(fyo, newName),
         }
       );
+    }
+    const newCode = codeOfAccountName(newName);
+    if (account.accountNumber) {
+      if (newCode && newCode !== account.accountNumber) {
+        throw fieldError(
+          'newName',
+          `"${newName}" carries the code ${newCode}, but the account's number is ${account.accountNumber}; keep its code in the name or leave the code out`
+        );
+      }
+    } else if (newCode) {
+      // Without a number, the account's code is read from its name.
+      await assertCodeFree(fyo, newCode, 'newName', account.name);
     }
     const usage = await accountUsage(fyo, account.name);
     if (
