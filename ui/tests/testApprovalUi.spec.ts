@@ -1872,7 +1872,7 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
   ]) {
     const text = src(file);
     const table = new RegExp(
-      `<table[^>]*class="tbl tbl-cards"[^>]*data-test="${test}"[\\s\\S]*?</table>`
+      `<table[^>]*class="tbl tbl-cards[^"]*"[^>]*data-test="${test}"[\\s\\S]*?</table>`
     ).exec(text)?.[0];
     t.ok(table, `${file}: the ${test} table is tbl-cards`);
     const body = /<tbody[\s\S]*?<\/tbody>/.exec(table ?? '')?.[0] ?? '';
@@ -1959,6 +1959,115 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
       lines.includes(`:data-label="t('${key}')"`),
       `a foreign line's ${key} is labelled`
     );
+  t.end();
+});
+
+test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in the panel", (t) => {
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  const content = src('components/DocumentContent.vue');
+  const css = src('styles.css');
+
+  // 1. Items: wide cards (up to 639 px), the line's description under the
+  // item, whole: wrapped and its line breaks kept.
+  t.ok(
+    /<table[^>]*class="tbl tbl-cards tbl-cards-wide"[^>]*data-test="items"/.test(
+      content
+    ),
+    'the items table is cards up to 639 px'
+  );
+  const items = /data-test="items"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
+  t.ok(
+    /<td[^>]*>\s*<span data-test="item-name">\{\{ r\.item \}\}<\/span>[\s\S]*?v-if="r\.description"[\s\S]*?class="item-description"[\s\S]*?\{\{ r\.description \}\}/.test(
+      items
+    ),
+    'the description is under the item name, in the item cell'
+  );
+  const rule = /\.item-description \{[^}]*\}/.exec(css)?.[0] ?? '';
+  t.ok(
+    /white-space: pre-line/.test(rule) &&
+      /overflow-wrap: anywhere/.test(rule) &&
+      !/overflow: hidden|line-clamp|text-overflow/.test(rule),
+    'shown whole: wrapped, line breaks kept, never clipped'
+  );
+  const desc =
+    'Dịch vụ tư vấn kế toán tháng 11/2026 theo hợp đồng số 01/2026/HĐDV (mẫu).\nBao gồm: lập báo cáo thuế GTGT, đối chiếu công nợ, rà soát chứng từ ngân hàng và hỗ trợ quyết toán thuế thu nhập doanh nghiệp năm tài chính 2025 (mẫu thử).';
+  const viewed = documentView(
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-9',
+      party: 'P',
+      items: [
+        {
+          item: 'X',
+          description: desc,
+          quantity: 1,
+          rate: '1.00',
+          amount: '1.00',
+        },
+      ],
+    } as unknown as Snapshot,
+    'VND'
+  );
+  t.equal(
+    viewed.items[0].description,
+    desc,
+    'the document view keeps the line text whole'
+  );
+  const snap = documentView(
+    {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-9',
+      party: 'P',
+      items: [{ item: 'X', quantity: '1', rate: '1.00', amount: '1.00' }],
+    } as unknown as Snapshot,
+    'VND'
+  );
+  t.equal(
+    snap.items[0].description,
+    undefined,
+    'an approval snapshot has none (not hashed), so none is shown'
+  );
+
+  // 2. The ledger report: wide cards, every fact of a line labelled, only
+  // empty cells left out, opening/totals/closing cards too.
+  const ledger = src('pages/Ledger.vue');
+  const table = /<table[\s\S]*?<\/table>/.exec(ledger)?.[0] ?? '';
+  t.ok(
+    /class="tbl tbl-cards tbl-cards-wide"/.test(table) &&
+      /role="table"/.test(table),
+    'the ledger report is cards up to 639 px, still a table for screen readers'
+  );
+  const line = /data-test="ledger-line"[\s\S]*?<\/tr>/.exec(table)?.[0] ?? '';
+  const cells = [...line.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+  t.ok(cells.length >= 8, `a ledger line has ${cells.length} cells`);
+  t.deepEqual(
+    cells.slice(1).filter((c) => !/:data-label=/.test(c)),
+    [],
+    'every cell of a line after the date is labelled'
+  );
+  t.ok(
+    cells.every(
+      (c) => !/cell-none/.test(c) || /:class="\{\s*'cell-none':/.test(c)
+    ),
+    'a line cell is left out only when it is empty'
+  );
+  for (const row of ['ledger-opening', 'ledger-closing']) {
+    const tr =
+      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(table)?.[0] ?? '';
+    t.ok(
+      /:data-label="t\('ledger\.col\.balance'\)"/.test(tr),
+      `${row}: its balance is labelled`
+    );
+  }
+  // Static cell-none only on cells with no content.
+  const empties = [
+    ...table.matchAll(/<td[^>]*class="cell-none"[^>]*>([\s\S]*?)<\/td>/g),
+  ].map((m) => m[1].trim());
+  t.ok(
+    empties.length > 0 && empties.every((x) => x === ''),
+    'cells always left out hold nothing'
+  );
   t.end();
 });
 

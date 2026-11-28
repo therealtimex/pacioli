@@ -247,7 +247,14 @@ function fieldValue(key: string, value: string) {
     <div v-if="view.items.length">
       <h4 class="font-semibold mb-1">{{ t('doc.items') }}</h4>
       <div class="overflow-x-auto">
-        <table class="tbl tbl-cards" role="table" data-test="items">
+        <!-- Cards up to 639 px (the 560 px panel too): an invoice line's text
+             (an e-invoice's description runs to some 240 characters) needs
+             the panel's whole width. -->
+        <table
+          class="tbl tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="items"
+        >
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader">{{ t('doc.col.item') }}</th>
@@ -264,7 +271,19 @@ function fieldValue(key: string, value: string) {
           </thead>
           <tbody role="rowgroup">
             <tr v-for="(r, i) in view.items" :key="i" role="row">
-              <td class="break-words" role="cell">{{ r.item }}</td>
+              <td class="break-words" role="cell">
+                <span data-test="item-name">{{ r.item }}</span>
+                {{ ' ' }}
+                <!-- The line's own text (an e-invoice's description), whole:
+                     wrapped, its line breaks kept. Only the document page has
+                     it; an approval's stored snapshot does not. -->
+                <span
+                  v-if="r.description"
+                  class="item-description"
+                  data-test="item-description"
+                  >{{ r.description }}</span
+                >
+              </td>
               <td
                 class="break-words"
                 :class="{ 'cell-none': !(r.account ?? r.location) }"
