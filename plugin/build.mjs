@@ -20,7 +20,8 @@
  * 2. That folder is staged with only the packages the server runs with
  *    (runtimePackages below) and without symbolic links (the host refuses
  *    an artifact holding any; only node_modules/.bin has them, and nothing
- *    runs from there). The staged app must load the server's module graph
+ *    runs from there), and without the app's tests folders (specs and
+ *    fixture company files). The staged app must load the server's module graph
  *    on --node. Then it is packed as
  *    pacioli-<version>-<platform>-<arch>.tar.gz, with its SHA-256. The host
  *    takes at most 500 MB extracted and 100,000 files; the build stops
@@ -200,6 +201,7 @@ const stage = path.join(out, 'stage', `pacioli-${version}-${sha}-${target}`);
 if (fs.existsSync(stage)) fs.renameSync(stage, `${stage}.old-${Date.now()}`);
 fs.mkdirSync(stage, { recursive: true });
 const skipped = new Set();
+let testDirs = 0;
 function copyTree(from, to) {
   const inModules = path.basename(from) === 'node_modules';
   const inScope =
@@ -220,6 +222,15 @@ function copyTree(from, to) {
       }
     }
     const stat = fs.lstatSync(src);
+    // The app's own tests (specs and their fixture company files) are not shipped.
+    const ownCode = !path
+      .relative(built.dir, src)
+      .split(path.sep)
+      .includes('node_modules');
+    if (ownCode && stat.isDirectory() && entry.name === 'tests') {
+      testDirs++;
+      continue;
+    }
     if (stat.isSymbolicLink()) {
       throw new Error(`a symbolic link in a package the app needs: ${src}`);
     } else if (stat.isDirectory()) {
@@ -234,7 +245,7 @@ function copyTree(from, to) {
 log(`staging ${built.dir} → ${stage}`);
 copyTree(built.dir, stage);
 log(
-  `left out ${skipped.size} entries of node_modules (dev tools, leftovers, .bin links)`
+  `left out ${skipped.size} entries of node_modules (dev tools, leftovers, .bin links) and ${testDirs} tests folders`
 );
 
 // The staged app loads the whole server module graph on the host Node.
