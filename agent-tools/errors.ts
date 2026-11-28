@@ -42,6 +42,8 @@ export type AgentToolErrorCode =
   | 'APPROVAL_STALE'
   | 'APPROVAL_INVALID'
   | 'APPROVER_SURFACE_DISABLED'
+  | 'SELF_APPROVAL_REFUSED'
+  | 'SECOND_APPROVER_REQUIRED'
   | 'POSTING_REFUSED'
   | 'SERVICE_UNAVAILABLE'
   | 'EXECUTION_ERROR';
@@ -94,6 +96,7 @@ const APPROVAL_CODES = [
   'APPROVAL_STALE',
   'APPROVAL_INVALID',
   'APPROVER_SURFACE_DISABLED',
+  'SECOND_APPROVER_REQUIRED',
   'CONFLICT',
   'POSTING_REFUSED',
 ] as const;
@@ -124,6 +127,8 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_REQUIRED':
       return 428;
     case 'APPROVAL_INVALID':
+    case 'SELF_APPROVAL_REFUSED':
+    case 'SECOND_APPROVER_REQUIRED':
       return 403;
     case 'PAYLOAD_TOO_LARGE':
       return 413;

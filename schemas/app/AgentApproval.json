@@ -103,6 +103,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "draftedBy",
+      "label": "Drafted By (approval UI)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "approverId",
       "label": "Approver",
       "fieldtype": "Data",
@@ -146,6 +152,13 @@
       "fieldname": "keyId",
       "label": "Approver Key Id",
       "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "selfApproved",
+      "label": "Self-Approved",
+      "fieldtype": "Check",
+      "default": false,
       "readOnly": true
     },
     {

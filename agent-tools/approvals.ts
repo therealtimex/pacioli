@@ -26,6 +26,13 @@ import {
   postingContent as corePostingContent,
 } from 'models/posting/postingContent';
 import { ZERO, formatUnits, parseUnits } from './decimal';
+import {
+  assertSelfApprovalAllowed,
+  currentOrigin,
+  originOf,
+  samePrincipal,
+  selfApprovalOf,
+} from './selfApproval';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
 
@@ -219,12 +226,16 @@ export interface ApprovalRecord {
   requestReason: string;
   requestKey: string | null;
   requestedAt: string | null;
+  /** #11: the person who drafted it in the approval UI; null for an agent's request. */
+  draftedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
   keyId: string | null;
+  /** #11: approved by the person who drafted it (signed, v3). */
+  selfApproved: boolean;
   consumedAt: string | null;
   consumedBy: string | null;
   consumedByKey: string | null;
@@ -234,6 +245,11 @@ function toISO(value: unknown): string | null {
   if (!value) return null;
   const d = value instanceof Date ? value : new Date(value as string);
   return Number.isNaN(+d) ? null : d.toISOString();
+}
+
+/** A Check column: old rows (before #11) have none, and read as false. */
+export function checked(value: unknown): boolean {
+  return value === true || value === 1 || value === '1';
 }
 
 function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
@@ -256,18 +272,26 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     requestReason: row.requestReason as string,
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
+    draftedBy: (row.draftedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
     keyId: (row.keyId as string) || null,
+    // Only a UI request can be self-approved: a v2 row's flag is not signed.
+    selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
   };
 }
 
+/**
+ * v2 for every agent request, exactly as before #11. v3 for a request drafted
+ * in the approval UI: the v2 fields plus `draftedBy` and `selfApproved`, so
+ * neither can be changed in the file without the signature failing.
+ */
 function signaturePayload(a: {
   id: string;
   schemaName: string;
@@ -278,7 +302,26 @@ function signaturePayload(a: {
   approverKind: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
+  draftedBy?: string | null;
+  selfApproved?: boolean;
 }) {
+  if (a.draftedBy) {
+    return canonical({
+      v: 3,
+      decisionReason: a.decisionReason,
+      id: a.id,
+      schemaName: a.schemaName,
+      name: a.name,
+      contentHash: a.contentHash,
+      status: a.status,
+      approverId: a.approverId,
+      approverKind: a.approverKind,
+      decidedAt: a.decidedAt,
+      draftedBy: a.draftedBy,
+      selfApproved: a.selfApproved === true,
+    });
+  }
+
   return canonical({
     v: 2,
     decisionReason: a.decisionReason,
@@ -330,10 +373,15 @@ export async function listApprovalRecords(
     name?: string;
     status?: ApprovalStatus;
     action?: ApprovalAction;
+    /** #11: true lists self-approvals only, false everything else. */
+    selfApproved?: boolean;
     limit?: number;
   } = {}
 ): Promise<ApprovalRecord[]> {
   const where: Record<string, unknown> = {};
+  if (filters.selfApproved === true) where.selfApproved = true;
+  // `false` takes every row the column does not mark: filtered below.
+  const jsFilter = filters.selfApproved === false;
   if (filters.schemaName) where.referenceType = filters.schemaName;
   if (filters.name) where.referenceName = filters.name;
   if (filters.status) where.status = filters.status;
@@ -346,13 +394,23 @@ export async function listApprovalRecords(
     filters: where as never,
     orderBy: 'created',
     order: 'desc',
-    limit: filters.limit,
+    limit: jsFilter ? undefined : filters.limit,
   })) as { name: string }[];
 
   const out: ApprovalRecord[] = [];
   for (const { name } of names) {
     const record = await getApproval(fyo, name);
-    if (record && (!filters.action || record.action === filters.action)) out.push(record);
+    if (!record || (filters.action && record.action !== filters.action))
+      continue;
+    // The column is a hint; the record says whether it counts (a v2 row's
+    // flag is ignored, rowToApproval).
+    if (
+      filters.selfApproved !== undefined &&
+      record.selfApproved !== filters.selfApproved
+    )
+      continue;
+    out.push(record);
+    if (jsFilter && filters.limit && out.length >= filters.limit) break;
   }
 
   // created has millisecond resolution; break ties by sequence number.
@@ -422,11 +480,14 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     requestReason: a.requestReason,
     requestKey: a.requestKey,
     requestedAt: a.requestedAt,
+    draftedBy: a.draftedBy,
+    selfApproved: a.selfApproved,
     decision: a.decidedAt
       ? {
           decision: a.status === 'rejected' ? 'reject' : 'approve',
           approverId: a.approverId,
           approverKind: a.approverKind,
+          selfApproved: a.selfApproved,
           reason: a.decisionReason,
           decidedAt: a.decidedAt,
           keyId: a.keyId,
@@ -560,9 +621,15 @@ export async function requestApproval(
     agentId: string;
     reason: string;
     key: string;
+    /**
+     * #11: set only by the approver surface (a person's UI draft). Agent
+     * tools never pass it.
+     */
+    draftedBy?: string | null;
   }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
   const action: ApprovalAction = args.action ?? 'submit';
+  const draftedBy = args.draftedBy?.trim() || null;
   const doc = await loadProjected(fyo, args.schemaName, args.name);
   const mismatch = actionMismatch(doc, action);
   if (mismatch) {
@@ -585,11 +652,18 @@ export async function requestApproval(
   const content = approvalContent(doc, action);
   if (action === 'submit') assertPostsBalanced(content, 'name');
   const contentHash = contentHashOf(content);
-  const existing = await listApprovalRecords(fyo, {
-    schemaName: args.schemaName,
-    name: args.name,
-    action,
-  });
+  // #11: an agent's request and a person's UI request never stand in for
+  // each other (each is posted by its own path), so each path reuses and
+  // supersedes only its own; a UI request only the same person's.
+  const existing = (
+    await listApprovalRecords(fyo, {
+      schemaName: args.schemaName,
+      name: args.name,
+      action,
+    })
+  ).filter((a) =>
+    draftedBy ? samePrincipal(a.draftedBy, draftedBy) : !a.draftedBy
+  );
 
   const sameContent = existing.filter((a) => a.contentHash === contentHash);
   const open = sameContent.find((a) => a.status === 'pending' || a.status === 'approved');
@@ -629,6 +703,7 @@ export async function requestApproval(
         requestedBy: args.agentId,
         requestReason: args.reason,
         requestKey: args.key,
+        ...(draftedBy ? { draftedBy } : {}),
       },
       false
     )
@@ -712,6 +787,10 @@ export async function decideApproval(
     );
   }
 
+  // #11: the drafter approving their own UI draft (refused for a Delegate,
+  // or while a second approver is required).
+  const selfApproved = await selfApprovalOf(fyo, approval, input);
+
   const decidedAt = new Date().toISOString();
   const signed = {
     ...approval,
@@ -720,6 +799,7 @@ export async function decideApproval(
     approverKind: input.approverKind,
     decisionReason: input.reason,
     decidedAt,
+    selfApproved,
   };
 
   await update(fyo, id, {
@@ -730,6 +810,7 @@ export async function decideApproval(
     decidedAt,
     signature: sign(token, signed),
     keyId: keyIdFor(token),
+    ...(selfApproved ? { selfApproved: true } : {}),
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };
@@ -751,9 +832,37 @@ export async function findCurrentApproval(
   args: { schemaName: string; name: string; action: ApprovalAction; currentHash: string }
 ): Promise<ApprovalRecord> {
   const { schemaName, name, action, currentHash } = args;
-  const approvals = await listApprovalRecords(fyo, { schemaName, name, action });
-  const base = { field: 'name', schemaName, documentName: name, action, currentContentHash: currentHash };
+  // #11: only approvals of this posting's origin: an agent posts what an
+  // agent requested, the approver surface what a person drafted in the UI.
+  const origin = currentOrigin();
+  const all = await listApprovalRecords(fyo, { schemaName, name, action });
+  const approvals = all.filter((a) => originOf(a) === origin);
+  const base = {
+    field: 'name',
+    schemaName,
+    documentName: name,
+    action,
+    currentContentHash: currentHash,
+  };
   const verb = action === 'cancel' ? 'cancel' : 'post';
+
+  if (!approvals.length && all.length) {
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      origin === 'agent'
+        ? `${schemaName} ${name}: its approvals (${all
+            .map((a) => a.id)
+            .join(
+              ', '
+            )}) were requested from the approval UI, for a draft a person made there; that person posts it from the UI. An agent cannot post it. Nothing was posted.`
+        : `${schemaName} ${name}: its approvals (${all
+            .map((a) => a.id)
+            .join(
+              ', '
+            )}) were requested by an agent; the agent posts them (submit_document). The approval UI posts only drafts made in the UI. Nothing was posted.`,
+      { ...base, approvalIds: all.map((a) => a.id), origin }
+    );
+  }
 
   if (!approvals.length) {
     throw new AgentToolError(
@@ -774,6 +883,7 @@ export async function findCurrentApproval(
         { ...base, approvalId: approved.id }
       );
     }
+    await assertSelfApprovalAllowed(fyo, approved, base);
     return approved;
   }
 

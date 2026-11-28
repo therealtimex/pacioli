@@ -163,14 +163,24 @@ export const approvalsPostingGate: PostingGate = {
       return { allow: true, ref: approval.id };
     } catch (error) {
       if (!(error instanceof AgentToolError)) throw error;
-      if (action !== 'submit') return deny(request, error);
+      if (action !== 'submit' || error.code === 'SECOND_APPROVER_REQUIRED') {
+        return deny(request, error);
+      }
 
       // No single approval allows it: an approved batch may (Spike 04).
-      const batch = await findBatchItemFor(fyo, {
-        schemaName: request.schemaName,
-        name: request.name,
-        currentHash,
-      });
+      let batch: Awaited<ReturnType<typeof findBatchItemFor>>;
+      try {
+        batch = await findBatchItemFor(fyo, {
+          schemaName: request.schemaName,
+          name: request.name,
+          currentHash,
+        });
+      } catch (batchError) {
+        // #11: a self-approved batch while a second approver is required.
+        if (batchError instanceof AgentToolError)
+          return deny(request, batchError);
+        throw batchError;
+      }
       if (batch.item) return { allow: true, ref: batch.item.id };
       return deny(request, batchRefusal(error, batch, currentHash));
     }
