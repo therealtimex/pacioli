@@ -21,8 +21,8 @@ import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import {
   POSTABLE_SCHEMAS,
+  approvalContent,
   approvalForPosted,
-  approvalHash,
   describeApproval,
   documentHash,
   getApproval,
@@ -468,7 +468,7 @@ export async function postedWith(fyo: Fyo, doc: Doc, key: string): Promise<strin
   const item = await batchItemForPosted(fyo, {
     schemaName: doc.schemaName,
     name: doc.name as string,
-    hash: approvalHash(doc, 'submit'),
+    content: approvalContent(doc, 'submit'),
     key,
   });
   return item?.id ?? null;
