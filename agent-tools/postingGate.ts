@@ -149,16 +149,15 @@ export const approvalsPostingGate: PostingGate = {
       }
     }
 
+    const currentContent = approvalContentOf(request.content, action);
     const currentHash =
-      action === 'submit'
-        ? request.contentHash
-        : contentHashOf(approvalContentOf(request.content, action));
+      action === 'submit' ? request.contentHash : contentHashOf(currentContent);
     try {
       const approval = await findCurrentApproval(fyo, {
         schemaName: request.schemaName,
         name: request.name,
         action,
-        currentHash,
+        currentContent,
       });
       return { allow: true, ref: approval.id };
     } catch (error) {
@@ -169,7 +168,7 @@ export const approvalsPostingGate: PostingGate = {
       const batch = await findBatchItemFor(fyo, {
         schemaName: request.schemaName,
         name: request.name,
-        currentHash,
+        currentContent,
       });
       if (batch.item) return { allow: true, ref: batch.item.id };
       return deny(request, batchRefusal(error, batch, currentHash));
