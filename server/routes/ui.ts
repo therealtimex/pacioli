@@ -123,14 +123,19 @@ function asset(ctx: RouteContext) {
  * - a source install (local-app/start.js): `tokenFile`, the file start.js
  *   read (it sets PACIOLI_APPROVER_TOKEN_FILE to it), or null when the token
  *   came from PACIOLI_APPROVER_TOKEN (`fromEnv`);
- * - a plugin install (PACIOLI_INSTALL_MODE=plugin, set by the plugin): no
- *   path; `setup`, the relative URL of the setup page with its reset steps.
+ * - a plugin install (PACIOLI_INSTALL_MODE=plugin, or PACIOLI_SETUP_CLAIM_FILE
+ *   set, as the plugin's launcher does): no path; `setup`, the relative URL
+ *   of the setup page with its reset steps.
  *
  * `platform` (the server's) picks the clipboard command the page shows.
  */
 function signInHelp(ctx: RouteContext) {
   const token = process.env.PACIOLI_APPROVER_TOKEN?.trim() ?? '';
-  const plugin = process.env.PACIOLI_INSTALL_MODE?.trim() === 'plugin';
+  // A plugin install: the flag, or the setup claim file its launcher sets
+  // (whichever lands first; the plugin's /setup is on exactly when it is set).
+  const plugin =
+    process.env.PACIOLI_INSTALL_MODE?.trim() === 'plugin' ||
+    Boolean(process.env.PACIOLI_SETUP_CLAIM_FILE?.trim());
   const file = process.env.PACIOLI_APPROVER_TOKEN_FILE?.trim() || null;
   // A path that is (or holds) the token itself is never sent.
   const safeFile =
