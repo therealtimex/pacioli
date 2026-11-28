@@ -75,6 +75,10 @@
         {
           "value": "Exchange Rate Revaluation",
           "label": "Exchange Rate Revaluation"
+        },
+        {
+          "value": "Closing Entry",
+          "label": "Closing Entry"
         }
       ],
       "required": true,

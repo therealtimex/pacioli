@@ -9,7 +9,9 @@ import {
   ValidationMap,
 } from 'fyo/model/types';
 import { validateEmail } from 'fyo/model/validationFunction';
+import { periodLockWritePermitted } from 'models/closing/periodLock';
 import { InventorySettings } from 'models/inventory/InventorySettings';
+import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { createDiscountAccount } from 'setup/setupInstance';
 import { getCountryInfo } from 'utils/misc';
@@ -30,6 +32,7 @@ export class AccountingSettings extends Doc {
   enablePartialPayment?: boolean;
   enableitemGroup?: boolean;
   requirePostingApproval?: boolean;
+  lockDate?: Date | string | null;
 
   static filters: FiltersMap = {
     writeOffAccount: () => ({
@@ -56,6 +59,7 @@ export class AccountingSettings extends Doc {
    */
   async beforeSync() {
     await super.beforeSync();
+    await this.guardLockDate();
     if (this.requirePostingApproval) {
       return;
     }
@@ -75,6 +79,30 @@ export class AccountingSettings extends Doc {
 
     throw new ValidationError(
       this.fyo.t`Require Approval to Post cannot be turned off.`
+    );
+  }
+
+  /**
+   * Pacioli (Spike 08 r3, #35): the period lock is changed only through
+   * models/closing/periodLock.ts setPeriodLock, which records the change
+   * in the audit log (the approver surface).
+   */
+  async guardLockDate() {
+    const stored = await this.fyo.db.getSingleValues({
+      fieldname: 'lockDate',
+      parent: this.schemaName,
+    });
+    const before = stored[0]?.value
+      ? calendarDateString(stored[0].value)
+      : null;
+    const after = this.lockDate ? calendarDateString(this.lockDate) : null;
+    if (before === after || periodLockWritePermitted(this.fyo)) {
+      return;
+    }
+
+    throw new ValidationError(
+      this.fyo
+        .t`Books Closed Until is set by an approver, with a reason, and recorded in the audit log; it cannot be changed here.`
     );
   }
 

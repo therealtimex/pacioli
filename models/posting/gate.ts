@@ -25,6 +25,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import {
   contentHashOf,
@@ -252,6 +253,23 @@ export async function checkPostingGate(
         (error as Error)?.message ?? error
       )}), so it was not posted.`,
       null,
+      null
+    );
+  }
+
+  // Pacioli (Spike 08 r3, #35): nothing dated in a closed period posts or
+  // is cancelled, whatever approvals exist, with or without a gate.
+  const { lockDate } = await getPeriodLock(fyo);
+  const date = typeof content.date === 'string' ? content.date : null;
+  if (lockDate && date && date <= lockDate) {
+    refuse(
+      doc,
+      action,
+      'PERIOD_LOCKED',
+      `${label} is dated ${date}, and the books are closed up to ${lockDate}: it was not ${
+        action === 'submit' ? 'posted' : 'cancelled'
+      }. An approver can reopen the period, with a reason. Nothing was posted.`,
+      contentHash,
       null
     );
   }
