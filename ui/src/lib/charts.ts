@@ -15,6 +15,7 @@
 import type { LedgerView } from './views';
 import type { ProfitAndLoss } from './statements';
 import { sumUnits, unitsToString } from './money';
+import { pack } from '../locales';
 
 /**
  * The fiscal year so far: its start to today, or to its end when it is over.
@@ -94,13 +95,13 @@ export function cashMonths(
 
 /** A label for the axis: the month ("Oct", "thg 10"), or "15/10" when a
  *  period does not start on the 1st. */
-export function shortMonth(m: ChartMonth, lang: 'en' | 'vi'): string {
+export function shortMonth(m: ChartMonth, lang: string): string {
   const [y, mo, d] = m.fromDate.split('-').map(Number);
   if (d !== 1) return `${d}/${mo}`;
-  return new Date(Date.UTC(y, mo - 1, 1)).toLocaleString(
-    lang === 'vi' ? 'vi-VN' : 'en-GB',
-    { month: 'short', timeZone: 'UTC' }
-  );
+  return new Date(Date.UTC(y, mo - 1, 1)).toLocaleString(pack(lang).locale, {
+    month: 'short',
+    timeZone: 'UTC',
+  });
 }
 
 /** Axis ticks: about `count` round steps covering min..max and zero. */
@@ -122,8 +123,8 @@ export function niceTicks(values: number[], count = 4): number[] {
 }
 
 /** A short tick label: "20M", "1,5 Tr", "-500K". */
-export function compactNumber(value: number, lang: 'en' | 'vi'): string {
-  return new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US', {
+export function compactNumber(value: number, lang: string): string {
+  return new Intl.NumberFormat(pack(lang).locale, {
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(value);

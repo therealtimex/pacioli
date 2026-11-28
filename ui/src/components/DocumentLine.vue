@@ -15,7 +15,7 @@
 import { computed } from 'vue';
 import { lineParts, type DocumentSummaryLine } from '../lib/view';
 import { t } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, day } from '../lib/format';
 
 const props = defineProps<{
   line: DocumentSummaryLine;
@@ -39,7 +39,7 @@ const agentTitle = computed(() =>
 
 <template>
   <span class="whitespace-nowrap text-text-muted tnum" data-test="item-date">{{
-    line.date ?? ''
+    day(line.date)
   }}</span>
   {{ ' ' }}
   <span class="min-w-0 break-words" data-test="item-what">

@@ -10,7 +10,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { csvFileName, type GeneralLedger } from '../lib/statements';
 import { session, t } from '../lib/session';
-import { amt, drcr } from '../lib/format';
+import { amt, day, drcr } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
@@ -286,7 +286,7 @@ watch(() => route.query, () => void gl.load());
               role="row"
               data-test="gl-line"
             >
-              <td class="whitespace-nowrap" role="cell">{{ l.date }}</td>
+              <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
               <td
                 class="whitespace-nowrap"
                 role="cell"
