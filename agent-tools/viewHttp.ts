@@ -26,6 +26,7 @@
  *   GET /api/view/accounts?account&rootType&includeDisabled
  *                                                get_chart_of_accounts, and with
  *                                                `account` its change history
+ *   GET /api/view/number-series?schemaName       get_number_series
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -75,6 +76,7 @@ import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
+import { SERIES_TYPES } from './tools/numberSeries';
 
 export const VIEW_ROUTES = [
   'company',
@@ -89,6 +91,7 @@ export const VIEW_ROUTES = [
   'bank-lines',
   'agent-actions',
   'accounts',
+  'number-series',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -240,6 +243,9 @@ const accountsQuery = s.object({
   rootType: s.optional(s.enum(ROOT_TYPES)),
   includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
 });
+const seriesQuery = s.object({
+  schemaName: s.optional(s.enum(SERIES_TYPES)),
+});
 
 const ROUTES: Record<
   ViewRoute,
@@ -270,6 +276,11 @@ const ROUTES: Record<
         ? await serialized(() => configAuditsFor(fyo, 'Account', root))
         : [],
     };
+  },
+
+  async 'number-series'(fyo, query) {
+    const q = parse<InferShape<typeof seriesQuery.shape>>(seriesQuery, query);
+    return { numberSeries: await read(fyo, 'get_number_series', defined(q)) };
   },
 
   async company(fyo, query) {

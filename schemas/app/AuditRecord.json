@@ -85,6 +85,10 @@
         {
           "value": "AccountDeleted",
           "label": "Account Deleted"
+        },
+        {
+          "value": "NumberSeriesChanged",
+          "label": "Number Series Changed"
         }
       ]
     },

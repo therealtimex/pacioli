@@ -115,6 +115,8 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `set_account_disabled` | write | `disabled: true` stops an account taking new drafts; `false` enables it again. Disabling needs a zero balance (`ACCOUNT_HAS_BALANCE`), no open drafts, defaults or unreconciled bank lines naming it (`ACCOUNT_IN_USE`) and no enabled sub-account (`ACCOUNT_HAS_CHILDREN`). Enabling under a disabled group: `ACCOUNT_PARENT_DISABLED`. AuditRecord `AccountChanged` |
 | `change_account_type` | write | Change `accountType` and/or `isGroup`. An account with ledger entries, posted or cancelled, cannot change type (`ACCOUNT_HAS_ENTRIES`); drafts naming it refuse it too, a group with sub-accounts cannot become a leaf, a leaf that anything names cannot become a group. AuditRecord `AccountChanged` |
 | `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
+| `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
+| `set_number_series` | write | Create a series or move its next number (`nextNumber`, required for a new one; `padZeros` only when new), and/or make it the type's default (`setAsDefault`, required). Never renames a document; a `nextNumber` below `minimumNextNumber` is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`); another type's prefix `CONFLICT` (`SERIES_OTHER_TYPE`); a different `padZeros` on an existing series `SERIES_PAD_FIXED`. AuditRecord `NumberSeriesChanged` |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
@@ -192,6 +194,18 @@ Frappe Books posts no closing entries, so income and expense accounts keep their
 - **Disabling.** A disabled account keeps its entries and stays in every report, in `get_chart_of_accounts` (`disabled: true`) and in the view. It takes no new drafts: the draft tools, imports, `create_item`, `update_accounting_settings` and `import_bank_statement` refuse it on the field that names it, and `get_company_context` leaves it out. To keep that true, disabling is refused while the account has a balance (`ACCOUNT_HAS_BALANCE`: move it with a journal entry first), while open drafts, items, parties, tax templates, payment methods or settings name it or it has unreconciled bank lines (`ACCOUNT_IN_USE`), and while a sub-account is enabled (`ACCOUNT_HAS_CHILDREN`). Enabling it again is the same tool with `disabled: false`.
 
 The core's posting itself does not check `disabled` yet: a draft made before the account was disabled cannot exist (disabling refuses while one names it), and every tool that makes a draft refuses a disabled account. A check at posting is a core change, requested separately.
+
+## Number series (#9)
+
+`get_number_series` and `set_number_series` (`agent-tools/tools/numberSeries.ts`). A document gets its name when it is first saved as a draft, from the series its type defaults to (core: `fyo/model/naming.ts`): `prefix` + the next number zero-padded to `padZeros` digits (`SINV-1001`). Names never change after that, so setting a series renames nothing, and an approval, which covers the document's name, is never made stale by it.
+
+**Never a number twice.** The lowest `nextNumber` accepted (`minimumNextNumber`) is one above both:
+- the last number the series issued (`lastIssued`), even if that document was discarded since: `discard_draft` never frees a number;
+- the highest number among the type's existing documents whose name the series could produce (prefix + the number padded to `padZeros`). That covers names another prefix made: `JV-2` with 4 digits makes `JV-20001`, which `JV-` reaches at 20001, so `JV-` cannot be set below 20002 once `JV-20001` exists, and the other way round.
+
+A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`, with `minimumNextNumber`). Two series whose names can overlap can still meet later, when both run on; the core then skips a name that exists.
+
+**A recorded configuration change**, as for the chart: `AgentToolCall` and an `AuditRecord` (`NumberSeriesChanged`) with the default prefix and the series' `start`, `current` and `padZeros` before and after. The same values again change nothing (`changed: false`, no record).
 
 ## Scenario driver (scenario v3)
 
