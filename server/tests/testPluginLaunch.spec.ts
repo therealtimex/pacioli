@@ -402,6 +402,7 @@ test('backup: a new build backs the file up, mode 0600, checked; the same build 
   fs.mkdirSync(dataDir);
   const dbPath = path.join(dataDir, 'pacioli.books.db');
   makeCompany(dbPath, 500);
+  fs.mkdirSync(path.join(dataDir, 'backups'), { mode: 0o755 }); // as the core makes it
   const a = path.join(scratch, 'builds', 'aaaa1111');
   const b = path.join(scratch, 'builds', 'bbbb2222');
   writeBuild(a, 'aaaa1111');

@@ -86,6 +86,8 @@ async function backupBeforeOpen({
 
   const backups = path.join(dataDir, 'backups');
   fs.mkdirSync(backups, { recursive: true, mode: 0o700 });
+  // The core's own open-time backups create it 0755 when they come first.
+  fs.chmodSync(backups, 0o700);
   const stamp = now
     .toISOString()
     .replace(/[-:]/g, '')
