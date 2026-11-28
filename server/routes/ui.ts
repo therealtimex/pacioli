@@ -4,6 +4,9 @@
  *   GET /               ui/dist/index.html
  *   GET /assets/<file>  ui/dist/assets/<file> (hashed names; one level only)
  *
+ * HEAD answers both exactly like GET (status and headers), with no body.
+ * Only these two UI routes take HEAD; no /api route changes.
+ *
  * Static files only. Nothing is generated per request: no token, no company
  * data. The UI reads everything through /api/approvals with the approver
  * token the Human enters, and /api/health. PACIOLI_UI_DIR overrides the
@@ -74,7 +77,7 @@ function notBuilt(ctx: RouteContext) {
     'content-security-policy': CSP,
     'x-content-type-options': 'nosniff',
   });
-  ctx.res.end(body);
+  ctx.res.end(ctx.method === 'HEAD' ? undefined : body);
 }
 
 function index(ctx: RouteContext) {
@@ -111,4 +114,6 @@ function asset(ctx: RouteContext) {
 export function register(router: Router) {
   router.get('/', index, { concurrent: true });
   router.get('/assets/:file', asset, { concurrent: true });
+  router.route('HEAD', '/', index, { concurrent: true });
+  router.route('HEAD', '/assets/:file', asset, { concurrent: true });
 }
