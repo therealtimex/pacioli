@@ -22,4 +22,4 @@ Layout:
 - `src/pages/`: sign-in, home, the approvals list, the batch and single details, and the read-only views (trial balance, ledger, document, bank, VAT, activity). `src/components/`: the decide panel, a document's stored content, badges and alerts.
 - Routes are hash routes (`#/a/APB-0001`), so the server serves only `/` and `/assets/*`.
 
-The UI uses nothing from the legacy Electron renderer (`src/`), which depends on IPC and `fyo`. It has its own Tailwind config (`tailwind.config.cjs`, purged), and its Vite config is `vite.config.mjs`.
+The UI shares no code with Frappe Books' Electron renderer, which Pacioli removed in Spike 07. It has its own Tailwind config (`tailwind.config.cjs`, purged), and its Vite config is `vite.config.mjs`.

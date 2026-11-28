@@ -2,6 +2,17 @@
 
 Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
 
+## Unreleased
+
+### Removed
+- **The Electron desktop app.** Pacioli is a RealTimeX Local App and nothing else: the Node server, the approval UI, the agent tools and the Local App build. The renderer (`src/`), the main process (`main/`, `main.ts`), electron-builder, the desktop scheduler (`jobs/`), the desktop's translations and print templates, and their dependencies are gone. Company files open as before: the schemas and models are unchanged.
+- **ERPNext sync.** It ran only in the desktop app. Submitting a document no longer adds it to the ERPNext sync queue, which nothing in Pacioli read. The ERPNext settings and any stored values stay in the file.
+- **Report export actions** (CSV and JSON through the desktop's save dialog). This resolves the v0.1.0 notes that report exports and the legacy Electron app still reported the internal version 0.37.0.
+
+### Changed
+- The code that creates and opens a company file moved from `src/` to `setup/`, and the regional records to `regional/`.
+- CI runs `yarn test` on Node 22.16 and 24, under UTC and Asia/Ho_Chi_Minh, and builds the approval UI.
+
 ## v0.1.0 (preview), 2026-11-27
 
 The first public preview. **Not ready for real books**: keep your official books elsewhere and use Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md).

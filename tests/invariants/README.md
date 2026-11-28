@@ -27,7 +27,7 @@ approvals).
 `rounding-company.ts` builds a company file of seeded random invoices that
 stress rounding (fractional rates and quantities, .5 cases, one and two tax
 rows, item and invoice discounts, sales and purchase, credit notes), filled
-through the models as the desktop form fills them. Run it from the root of the
+through the models as Frappe Books' desktop form filled them. Run it from the root of the
 worktree under review (it needs that tree's `node_modules`; copy it inside the
 tree first, since `tslib` is resolved next to the file):
 
