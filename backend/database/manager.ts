@@ -13,6 +13,7 @@ import {
   placeBackup,
   tempBackupPath,
 } from './backup';
+import { pruneBackups } from './backupRetention';
 import patches from '../patches';
 import { BespokeQueries } from './bespoke';
 import DatabaseCore from './core';
@@ -228,6 +229,8 @@ export class DatabaseManager extends DatabaseDemuxBase {
     const tempPath = tempBackupPath(target.folder, target.base);
     await db.backup(tempPath).then(() => db.close());
     this.backupPath = placeBackup(tempPath, target.prefix);
+    // The retention rule runs only now, after this backup is in place.
+    pruneBackups(target.folder);
   }
 
   /**
