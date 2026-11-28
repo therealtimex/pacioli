@@ -29,7 +29,7 @@ Frappe Books, which Pacioli is built on, was an Electron app: the renderer ran f
 | `agent-tools` | The agent tool API, approvals, imports and their command-line tools                                   |
 | `ui`          | The approval UI (Vue 3, Vite, Tailwind)                                                               |
 | `local-app`   | The RealTimeX Local App launcher, build and build check                                               |
-| `scripts`     | Tasks run separately (the test runner, the RTA check, profiling)                                      |
+| `scripts`     | Tasks run separately (the test runner, the parallel-books check, profiling)                           |
 | `dummy`       | Dummy data for tests                                                                                  |
 | `tests`       | Test helpers, fixtures and the invariant checks (`tests/invariants`)                                  |
 
