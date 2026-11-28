@@ -48,7 +48,7 @@ import {
 import { BankCsvMapping, parseBankCsv, parseCsv } from 'models/bank/csv';
 import { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
-import { resolveAccountRef } from '../imports/accounts';
+import { AccountRefReason, resolveAccountRef } from '../imports/accounts';
 import {
   BANK_LAYOUTS,
   NormalizedStatement,
@@ -398,7 +398,9 @@ export const listUnreconciledBankLinesTool: ReadTool = {
     // Resolved and checked: a code or a typo gives a refusal, never an
     // empty list that looks like "all reconciled".
     if (input.account) {
-      filters.account = (await bankAccountOf(ctx.fyo, input.account)).name;
+      filters.account = (
+        await bankAccountOf(ctx.fyo, input.account, { allowDisabled: true })
+      ).name;
     }
     if (input.statement) {
       const statement = await loadRaw(ctx.fyo, BANK_STATEMENT, input.statement);
@@ -792,11 +794,9 @@ export const createDraftFromBankLineTool: WriteTool = {
 };
 
 /** The bankCode for an account name or code that resolves to no leaf. */
-function accountRefCode(
-  reason: 'invalid' | 'missing' | 'ambiguous' | 'group'
-): string {
+function accountRefCode(reason: AccountRefReason): string {
   if (reason === 'ambiguous') return 'BANK_ACCOUNT_AMBIGUOUS';
-  if (reason === 'group') return 'BANK_ACCOUNT_INVALID';
+  if (reason === 'group' || reason === 'disabled') return 'BANK_ACCOUNT_INVALID';
   return 'BANK_ACCOUNT_NOT_FOUND';
 }
 
@@ -807,9 +807,10 @@ function accountRefCode(
  */
 export async function bankAccountOf(
   fyo: Fyo,
-  value: string
+  value: string,
+  options: { allowDisabled?: boolean } = {}
 ): Promise<{ name: string; currency: string }> {
-  const res = await resolveAccountRef(fyo, value);
+  const res = await resolveAccountRef(fyo, value, undefined, options);
   if (!res.ok) {
     throw fieldError('account', res.message, 'VALIDATION_ERROR', {
       bankCode: accountRefCode(res.reason),

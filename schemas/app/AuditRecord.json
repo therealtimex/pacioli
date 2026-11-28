@@ -73,6 +73,18 @@
         {
           "value": "LedgerMigration",
           "label": "Ledger migration"
+        },
+        {
+          "value": "AccountAdded",
+          "label": "Account Added"
+        },
+        {
+          "value": "AccountChanged",
+          "label": "Account Changed"
+        },
+        {
+          "value": "AccountDeleted",
+          "label": "Account Deleted"
         }
       ]
     },

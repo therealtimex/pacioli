@@ -23,6 +23,9 @@
  *                                                statement lines and their match
  *   GET /api/view/agent-actions?limit&before&referenceType&referenceName
  *                                                list_agent_actions, paged
+ *   GET /api/view/accounts?account&rootType&includeDisabled
+ *                                                get_chart_of_accounts, and with
+ *                                                `account` its change history
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -70,6 +73,8 @@ import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
 import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
+import { configAuditsFor } from './auditLog';
+import { ROOT_TYPES } from './tools/chart';
 
 export const VIEW_ROUTES = [
   'company',
@@ -83,6 +88,7 @@ export const VIEW_ROUTES = [
   'bank',
   'bank-lines',
   'agent-actions',
+  'accounts',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -229,6 +235,12 @@ const actionsQuery = s.object({
   referenceName: s.optional(s.string({ max: 200 })),
 });
 
+const accountsQuery = s.object({
+  account: s.optional(s.string({ max: 200 })),
+  rootType: s.optional(s.enum(ROOT_TYPES)),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+
 const ROUTES: Record<
   ViewRoute,
   (
@@ -237,6 +249,29 @@ const ROUTES: Record<
     params: Record<string, string | undefined>
   ) => Promise<Payload>
 > = {
+  async accounts(fyo, query) {
+    const q = parse<InferShape<typeof accountsQuery.shape>>(
+      accountsQuery,
+      query
+    );
+    const chart = await read(fyo, 'get_chart_of_accounts', {
+      ...defined({ account: q.account, rootType: q.rootType }),
+      ...(q.includeDisabled
+        ? { includeDisabled: q.includeDisabled === 'true' }
+        : {}),
+    });
+    if (!q.account) return { chart, history: null };
+    const root = (chart.accounts as { name: string }[])[0]?.name;
+    return {
+      chart,
+      // The AuditRecords of the account's changes (create_account,
+      // rename_account, set_account_disabled, change_account_type).
+      history: root
+        ? await serialized(() => configAuditsFor(fyo, 'Account', root))
+        : [],
+    };
+  },
+
   async company(fyo, query) {
     parse(noQuery, query);
     return { company: await read(fyo, 'get_company_context', {}) };
@@ -675,7 +710,10 @@ async function bankLines(
   q: InferShape<typeof linesQuery.shape>
 ): Promise<Payload> {
   const filters: Record<string, unknown> = {};
-  if (q.account) filters.account = (await bankAccountOf(fyo, q.account)).name;
+  if (q.account)
+    filters.account = (
+      await bankAccountOf(fyo, q.account, { allowDisabled: true })
+    ).name;
   const status = q.status ?? 'all';
   if (status === 'unreconciled')
     filters.status = ['in', ['Unreconciled', 'Drafted']];
