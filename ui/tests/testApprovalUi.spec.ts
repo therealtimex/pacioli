@@ -313,10 +313,16 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
   const decide = server!.router.routes.filter(
     (r) => r.method === 'POST' && r.pattern.startsWith('/api/approvals')
   );
+  // #11 adds request, post and settings: approver token only, like decide.
   t.deepEqual(
-    decide.map((r) => r.pattern),
-    ['/api/approvals/:id/decide'],
-    'the only decide route is the approver surface'
+    decide.map((r) => r.pattern).sort(),
+    [
+      '/api/approvals/:id/decide',
+      '/api/approvals/:id/post',
+      '/api/approvals/request',
+      '/api/approvals/settings',
+    ],
+    'every POST under /api/approvals is the approver surface (the only decide route is there)'
   );
   const post = await fetch(`${server!.url}/`, {
     method: 'POST',
