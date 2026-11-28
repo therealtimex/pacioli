@@ -21,14 +21,17 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
 
 ## Finding the app
 
-Pacioli runs on a port the host chooses. Find it with the `realtimex-local-apps` skill:
+This plugin installs one Local App, with the app id **`582d5dd7-9152-517a-9cfe-8c8f2d50849a`**. Use that app and no other:
 
 ```sh
-realtimex-pp-cli list-local-apps --agent          # the app named "Pacioli"
-realtimex-pp-cli get-local-app-status <appId> --agent
+realtimex-pp-cli get-local-app-status 582d5dd7-9152-517a-9cfe-8c8f2d50849a --agent
 ```
 
-Use the URL the status gives (`http://localhost:<port>`). If the app is stopped, ask the Human whether to start it (`start-local-app`).
+Use the URL the status gives (port 7430 unless the Human changed it). Before any call, check that `GET <url>/api/health` answers `app: "pacioli"` **and** `rtx.appId: "582d5dd7-9152-517a-9cfe-8c8f2d50849a"`.
+
+- A computer may run other Pacioli apps, for example one a developer registered by hand for a company's real books. Their names may also contain "Pacioli". **Never pick an app by its name.** Use another app only when the Human names it to you for this task.
+- If that app id is not there, or its health names another app id, stop and ask the Human which Pacioli to use.
+- If the app is stopped, ask the Human whether to start it (`start-local-app`).
 
 - `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`. `503 { status: "starting" }` while the company file opens.
 - `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**; it is the authority on tool names and inputs.

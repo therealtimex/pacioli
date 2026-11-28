@@ -96,7 +96,7 @@ In plugin mode, the launcher (`local-app/plugin.js`) does the following at every
 
 1. Refuses `PACIOLI_DATA_DIR`, `PACIOLI_DB`, `PACIOLI_APPROVER_TOKEN`, `PACIOLI_APPROVER_TOKEN_FILE` and `PACIOLI_NODE`. These are for the developer install.
 2. Asks the host for the folder, on the loopback address only.
-3. Refuses a folder inside `~/.pacioli`, after following symbolic links, and a folder inside the app folder, which an update replaces.
+3. Refuses a folder inside `~/.pacioli`, and a folder inside the app folder, which an update replaces. The check follows symbolic links, takes the on-disk letter case (`realpathSync.native`), and compares without letter case. On macOS and Windows volumes `~/.PACIOLI/rta` is `~/.pacioli/rta` (agent-verify r16).
 4. Creates the folder with mode 0700.
 
 The company file, `approver.token`, `approver.claimed`, `last-opened.json` and `backups/` all live there. A plugin install cannot open `~/.pacioli` or `~/.pacioli/rta`. `testPluginLaunch` and `testPluginStart` test this, with a scratch `~/.pacioli/rta` that stays empty.
@@ -119,7 +119,7 @@ The approver token is what lets the Human approve. It is also the key that signs
 4. The server creates `approver.claimed` (O_EXCL, mode 0600, `{ shownAt }`) **before** it answers.
    - Of concurrent claims, exactly one gets the token.
    - If the answer is lost, the token is not shown again (see Reset).
-5. Every later claim answers 410 `already_shown` with the time. `/setup`, `/api/setup` and `/api/health` (`setup: { firstRun, shownAt }`) say when the token was shown.
+5. Every later claim answers 410 `already_shown` with the time. `/setup`, `/api/setup` and `/api/health` (`setup: { firstRun, shownAt }`) say when the token was shown. Anything at the marker's path, a dangling link included, counts as shown. `/api/setup` gives the data folder as `~/…`, without the OS user name.
    - A Human who finds it already shown knows someone else took it.
 6. The Human signs in to the approval UI with the token. The UI keeps it in the tab's `sessionStorage` only.
 
@@ -134,7 +134,7 @@ The approver token is what lets the Human approve. It is also the key that signs
 - An agent running as the same OS user can send the browser headers itself, or read `approver.token` from the data folder.
 - If it takes the token first, the Human sees "already shown".
 
-The skill tells agents never to open `/setup` or call `/api/setup/*`. The `/api` index marks `/setup` as not for agents.
+The skill tells agents never to open `/setup` or call `/api/setup/*`. It names the plugin's app by its id and has the agent check `rtx.appId` in `/api/health`, never pick an app by name: one computer may run other Pacioli apps. The `/api` index marks `/setup` as not for agents.
 
 The token is not in the server's start environment: the launcher reads it from the file after the process starts. So `ps eww` does not show it, unlike a token passed in by the host.
 

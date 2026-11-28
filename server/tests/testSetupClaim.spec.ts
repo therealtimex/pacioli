@@ -321,6 +321,46 @@ test('setup: an unreadable marker still counts as shown', async (t) => {
   t.notOk(r.body.includes(TOKEN));
 });
 
+test('setup: a dangling link as the marker counts as shown (r16 note 2)', async (t) => {
+  fs.renameSync(claimFile, `${claimFile}.moved-junk`);
+  fs.symlinkSync(path.join(scratch, 'nowhere'), claimFile);
+  t.deepEqual(
+    setup.setupState(),
+    { firstRun: 'shown', shownAt: null },
+    'state: shown'
+  );
+  t.equal(
+    (await request('GET', '/')).status,
+    200,
+    '/ does not offer the setup page'
+  );
+  const r = await request('POST', '/api/setup/claim', browser(), {
+    confirm: 'show-once',
+  });
+  t.equal(r.status, 410, 'and the claim agrees: 410');
+  t.notOk(r.body.includes(TOKEN));
+  t.notOk(
+    fs.existsSync(path.join(scratch, 'nowhere')),
+    'nothing written through the link'
+  );
+});
+
+test('setup: the data folder is given as ~/… (r16 note 3)', (t) => {
+  const home = path.join(path.sep, 'Users', 'someone');
+  t.equal(
+    setup.tildeHome(path.join(home, '.realtimex.ai', 'x'), home),
+    '~/.realtimex.ai/x'
+  );
+  t.equal(setup.tildeHome(home, home), '~');
+  t.equal(
+    setup.tildeHome(`${home}-other/x`, home),
+    `${home}-other/x`,
+    'a sibling is left as it is'
+  );
+  t.equal(setup.tildeHome('/tmp/x', home), '/tmp/x');
+  t.end();
+});
+
 test('setup: no approver token, nothing claimed', async (t) => {
   fs.renameSync(claimFile, `${claimFile}.moved2`);
   delete process.env.PACIOLI_APPROVER_TOKEN;

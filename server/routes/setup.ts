@@ -9,7 +9,7 @@
  *   GET  /                 → 302 /setup while the token has not been shown
  *   GET  /setup            the page (static: no token, no company data)
  *   GET  /setup/:file      its script and stylesheet
- *   GET  /api/setup        { firstRun: "pending" | "shown", shownAt, dataDir }
+ *   GET  /api/setup        { firstRun: "pending" | "shown", shownAt, dataDir (~/…) }
  *   POST /api/setup/claim  { token, shownAt }, exactly once
  *
  * The claim:
@@ -35,6 +35,7 @@
  * least leaves the token marked as shown, which the Human sees.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { approverToken } from 'agent-tools/approvals';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
@@ -74,7 +75,9 @@ export function setupState(
     return null;
   }
 
-  if (!fs.existsSync(file)) {
+  // lstat, not exists: a dangling link is something there, as the claim's
+  // O_EXCL create sees it (it refuses it), so the page must say shown too.
+  if (!lstatOrNull(file)) {
     return { firstRun: 'pending', shownAt: null };
   }
 
@@ -89,6 +92,21 @@ export function setupState(
   }
 
   return { firstRun: 'shown', shownAt };
+}
+
+function lstatOrNull(file: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/** The home folder as ~, so the answer does not carry the OS user name. */
+export function tildeHome(p: string, home: string = os.homedir()): string {
+  return p === home || p.startsWith(home + path.sep)
+    ? '~' + p.slice(home.length)
+    : p;
 }
 
 export function setupPending(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -142,7 +160,7 @@ function pageFile(ctx: RouteContext) {
 
 function state() {
   const file = requireSetup();
-  return { ...setupState()!, dataDir: path.dirname(file) };
+  return { ...setupState()!, dataDir: tildeHome(path.dirname(file)) };
 }
 
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
