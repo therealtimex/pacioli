@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Pacioli">
+  <!-- Proposal: an open ledger with a check mark, line glyphs in the kit's
+       style. The kit's accent (#36bffa) as the tile, its accent foreground
+       (#0e0f0f) for the lines, so it reads on light and dark panels alike. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#36bffa"/>
+  <g fill="none" stroke="#0e0f0f" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <!-- the open book -->
+    <path d="M128 78 C108 66 82 62 56 66 V178 C82 174 108 178 128 190 C148 178 174 174 200 178 V66 C174 62 148 66 128 78 Z"/>
+    <path d="M128 78 V190"/>
+    <!-- ledger lines on the left page -->
+    <path d="M76 96 H108"/>
+    <path d="M76 120 H108"/>
+    <path d="M76 144 H100"/>
+    <!-- the approval check on the right page -->
+    <path d="M146 124 L162 140 L184 108"/>
+  </g>
+</svg>

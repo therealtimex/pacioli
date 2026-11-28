@@ -17,8 +17,11 @@ In the repository:
 plugin/
   manifest.json          → realtimex.plugin.json (the build fills in the artifact map)
   skills/pacioli/SKILL.md  the skill; its references/ are copied in at build time
-  build.mjs              builds the plugin from a git ref
+  build.mjs              builds this platform's archive (and, locally, the plugin)
+  assemble.mjs           makes the plugin from every platform's archive
+  LISTING.md, listing/   the Marketplace listing draft and its screenshots
   README.md              this file
+.github/workflows/plugin.yml  CI: the four platforms, then the plugin (no release)
 local-app/start.js       the launcher; plugin mode is in local-app/plugin.js
 local-app/backup.js      the backup before a new build opens the company file
 server/routes/setup.ts   the first run: the approver token, shown once
@@ -30,7 +33,7 @@ The built plugin (`<out>/pacioli-plugin-<version>/`, zipped as `pacioli-plugin-<
 realtimex.plugin.json
 skills/pacioli/SKILL.md
 skills/pacioli/references/{README,APPROVALS,VIEW,JOURNAL_RECIPES}.md   (agent-tools/ at the same ref)
-artifacts/pacioli-<version>-<platform>-<arch>.tar.gz                   (only in a local build)
+artifacts/pacioli-<version>-<platform>-<arch>.tar.gz                   (only in a bundled build)
 LICENSE, NOTICE
 ```
 
@@ -41,28 +44,55 @@ The archive holds the app folder:
 - `node_modules` with only the packages the server runs with: the `dependencies`, plus `ts-node`, `typescript`, `tsconfig-paths`, `tslib` and `fs-extra`, and what those depend on;
 - `.pacioli-plugin.json`: `{ version, sha, target, node, abi }`.
 
-At 0.1.0 on darwin arm64 that is 3,950 entries, 108 MB extracted and a 23 MB archive. The host refuses more than 500 MB or 100,000 files, and the build stops above 90% of either. The archive holds no symbolic links, because the host refuses any.
+At 0.1.0 on darwin arm64 that is 3,993 entries, 109 MB extracted and a 23 MB archive. The host refuses more than 500 MB or 100,000 files, and the build stops above 90% of either. The archive holds no symbolic links, because the host refuses any.
 
 ## Build
 
 ```sh
-node plugin/build.mjs --ref <commit> [--out plugin/dist]
-     [--node ~/.nvm/versions/node/v24.22.2/bin/node]
-     [--artifact-base-url https://github.com/therealtimex/pacioli/releases/download/v<version>]
-     [--display-name "Pacioli (test)"]
+node plugin/build.mjs --ref <commit> [--out plugin/dist] [--node <path>]
+     [--archive-only]
+     [--release | --artifact-base-url https://…]
+     [--display-name "Pacioli (test)"] [--port 7436]
+node plugin/assemble.mjs --ref <commit> --artifacts <dir> [--out plugin/dist]
+     [--release | --artifact-base-url https://…]
 ```
 
-1. `local-app/build.mjs` builds the app folder for `--node`. Nothing is forked: the same script builds the developer install.
-2. The folder is staged, keeping only the runtime packages. The staged app must load `server/app.ts` on `--node`. Then it is packed.
-3. The manifest's `version` must equal `package.json` `pacioliVersion` at the ref. A test (`testPluginLaunch`) pins this too.
-4. The plugin is zipped and checked with the RealTimeX plugin validator (`validate-plugin.cjs`).
+1. `local-app/build.mjs` builds the app folder for `--node`, by default the host's Node 24.22.2. Nothing is forked: the same script builds the developer install. It runs on macOS, Linux and Windows.
+2. The folder is staged, keeping only the runtime packages. The staged app must load `server/app.ts` on `--node`. Then it is packed as `pacioli-<version>-<platform>-<arch>.tar.gz`, with `<archive>.json` beside it (target, file, SHA-256, size, Node, ABI, commit).
+3. Unless `--archive-only`, `assemble.mjs` makes the plugin from that one archive.
 
-The artifact can go into the plugin in two ways:
+`assemble.mjs` takes every archive in `--artifacts`, checks each one's SHA-256 and name, and does the following:
 
-- **Without `--artifact-base-url`:** the archive is bundled in the plugin, under `artifacts/`. This is for a test install on this machine.
-- **With it:** the manifest names `<base>/<archive>` and its SHA-256. The archive is left next to the plugin, for upload to that GitHub release. This is the Marketplace shape: a small ZIP, and one archive per platform.
+- merges them into one artifact map;
+- writes `realtimex.plugin.json`, whose `version` must equal `pacioliVersion` at the ref (`testPluginLaunch` pins this too);
+- copies the skill and its references;
+- zips the plugin;
+- runs the RealTimeX plugin validator when it finds it. The validator is not in this repository, so CI skips it.
 
-`--display-name` renames the Local App for a test install. The host wants unique display names, and a machine that has a developer install named "Pacioli" would refuse a second app with that name.
+The artifact map can point at the archives in three ways:
+
+- **`--release`:** each archive is named by the URL a GitHub release `v<version>` of `therealtimex/pacioli` would give it, `https://github.com/therealtimex/pacioli/releases/download/v<version>/<file>`, with its SHA-256. This is the Marketplace shape: a small ZIP, and the archives uploaded to that release. Nothing is uploaded here.
+- **`--artifact-base-url <https base>`:** the same, with another base.
+- **Neither:** the archives are bundled in the plugin, under `artifacts/`. This is for a test install.
+
+**Test builds only:**
+
+- `--display-name` renames the Local App. The host wants unique display names.
+- `--port` changes its port, for example to run next to another install.
+
+The released plugin is named "Pacioli" and uses port 7430.
+
+**CI** (`.github/workflows/plugin.yml`) runs on `workflow_dispatch` and on `v*` tags:
+
+1. One job per target builds that platform's archive with `build.mjs --archive-only` on Node 24.22.2:
+   - `darwin_arm64` on macos-14;
+   - `darwin_x64` on macos-13;
+   - `linux_x64` on ubuntu-22.04 (the oldest glibc);
+   - `win32_x64` on windows-latest.
+2. One job assembles the plugin with `--release` and fails if a target is missing. On a tag, it also checks that the tag is `v<pacioliVersion>`.
+3. Everything is uploaded as workflow artifacts.
+
+**The workflow never creates a release.** Making release `v<version>` with those archives is lead's step, with the Human's go. Until then, the URLs in the CI plugin point at nothing.
 
 ## Runtime
 
@@ -70,23 +100,25 @@ The manifest's command is `node` with `local-app/start.js --plugin`, run in the 
 
 **Which Node.** RealTimeX (1.2.284) replaces a bare `node` command with its managed runtime: `$NVM_DIR/versions/node/v24.22.2/bin/node`. That is **Node 24.22.2, module ABI 137**, not Node 22. Three variables can override it (`REALTIMEX_NODE_PATH`, `REALTIMEX_NODE_BINARY`, `NODE_BINARY`), and none is set by default.
 
-- Pacioli's suite runs on Node 22.16 and Node 24, so the artifact is built for Node 24.22.2.
+- Node 24.22.2 is Pacioli's target runtime. The suite runs on it and on Node 22.16.
 - `better-sqlite3` is native, so each artifact is for one platform and one ABI. `.pacioli-plugin.json` records the ABI, and the launcher refuses another one with a clear message rather than failing inside the server.
 - If a host update moves to another Node ABI, the plugin needs a rebuild.
 
-**Other platforms.** `better-sqlite3` is native, so each target is built on its own platform with that platform's host Node: `darwin_x64`, `linux_x64`, `linux_arm64` and `win32_x64`.
+**Platforms:** macOS arm64 and x64, Linux x64, and Windows x64, each built on its own platform (CI, above). `npm rebuild better-sqlite3` takes the prebuilt binary for the target when one exists, else it compiles. Only darwin arm64 has been built and installed here; CI builds the others.
 
-- That is a CI matrix: one job per target running `plugin/build.mjs --artifact-base-url …`.
-- The jobs' artifact maps are merged into one manifest.
-- `npm rebuild better-sqlite3` takes the prebuilt binary for the target when one exists, else it compiles.
-- Only darwin arm64 has been built and tried, on this machine.
-- `win32` needs a check of its own: the host starts apps through a shell.
+**Windows.** The host starts a Local App through a shell (`cmd.exe` on Windows) and joins the command and arguments without quoting.
+
+- The command `node` becomes the managed Node, `%NVM_HOME%\v24.22.2\node.exe` (by default `C:\nvm\…`).
+- The arguments are `local-app/start.js --plugin`: no spaces or shell characters. Node takes the forward slash.
+- `{artifact_dir}` is a junction the host makes; the build makes its own `current` link a junction too.
+- **Limit:** an `NVM_HOME` with a space in it (for example under `C:\Program Files`) breaks the host's unquoted command line, for any app.
+- File modes (0600, 0700) are POSIX only. On Windows the data folder is protected by the user profile's permissions.
 
 **Port.** The host does not choose ports. Without one in the config, it gives `RTX_PORT=8080`. The manifest therefore sets `"port": 7430`, Pacioli's default. If 7430 is taken, the app does not start, and its log says so.
 
-**Placeholders.** The host replaces `{artifact_dir}` in `command`, `args`, `working_dir` and `home_url`, but not in `env`. It replaces `{port}` only in `home_url`, when it opens the tab. The args are relative (`local-app/start.js`), because the host joins the command line through `/bin/sh` without quoting.
+**Placeholders.** The host replaces `{artifact_dir}` in `command`, `args`, `working_dir` and `home_url`, but not in `env`. It replaces `{port}` only in `home_url`, when it opens the tab. The args are relative (`local-app/start.js`), because the host joins the command line through a shell without quoting.
 
-**App id.** The id is derived from the plugin id and the app key: `707b1aaa-16ed-5549-a5d6-740ccaff75aa`. The manifest gives no `id`, so the id cannot collide with a developer install's.
+**App id.** The host derives the id from the plugin id `com.realtimex.pacioli` and the app key `pacioli`: `707b1aaa-16ed-5549-a5d6-740ccaff75aa`. The manifest gives no `id`, so the id cannot collide with a developer install's. The skill names this id. The skill's own name stays `pacioli`.
 
 ## Data folder
 
@@ -103,7 +135,14 @@ The company file, `approver.token`, `approver.claimed`, `last-opened.json` and `
 
 The host keeps that folder through updates, uninstalling the plugin and deleting the app. The app's own folder, `<storage>/local-apps/<app id>/v<version>`, goes away when the app is deleted.
 
-The folder is under the home folder, not under one RealTimeX profile. Two profiles on one machine that both install the plugin would use the same company file. They would also both want port 7430.
+**Backups** live in `backups/` there: the launcher's copy before a new build opens the file, and the core's copy on every open. The app keeps its own backups by a rule:
+
+- only the app's own backups are pruned, never anything named `manual-*` and never another file;
+- for each kind, the 10 newest are kept, plus everything younger than 30 days;
+- pruning happens right after a new backup is written;
+- `PACIOLI_BACKUP_KEEP` raises the count, and `0` turns pruning off.
+
+The details are in `local-app/README.md`, "How long backups are kept".
 
 ## First run: the approver token
 
@@ -153,6 +192,14 @@ Before the new version's server opens the company file, the launcher backs the f
 
 The host has no migration hook. Pacioli's patches run when the server opens the file, as they always have.
 
+## Limits
+
+- **RealTimeX profiles share the data folder.** The folder is under the home folder, not under one RealTimeX profile. Two profiles on one machine that both install the plugin use the same company file, and both want port 7430. This is accepted for now (the Human's decision, 2026-11-28).
+- **A fixed port.** If 7430 is taken, the app does not start, and its log says so.
+- **Windows:** an `NVM_HOME` with a space in it (above).
+- **Uninstall leaves the app** (below).
+- **Backups:** older ones are pruned by the rule above. Copies you want to keep for ever go in `backups/` under a `manual-…` name, or elsewhere.
+
 ## Uninstall
 
 Uninstalling the plugin (RealTimeX: Plugins → Pacioli → Uninstall) removes the plugin's folder and its skill. On 1.2.284 it does nothing to the Local App: the app row, a running process, the version folders and the data folder all stay.
@@ -163,11 +210,16 @@ Uninstalling the plugin (RealTimeX: Plugins → Pacioli → Uninstall) removes t
 
 ## Marketplace
 
-What a submission needs from the Human (none of it is done here):
+**Decided by the Human (2026-11-28):**
 
-1. **A release to host the archives.** For example, a GitHub release `v<version>` of `therealtimex/pacioli`, with one `pacioli-<version>-<platform>-<arch>.tar.gz` per platform. The host accepts GitHub release hosts, HTTPS with a SHA-256, up to 500 MB.
-2. **Builds for each platform** (CI, above), and the merged artifact map in `realtimex.plugin.json`.
-3. **The plugin id.** It is `pacioli` now. The Marketplace may want a reverse-domain id (`com.realtimex.pacioli`). Changing the id changes the derived app id, so choose it before the first release.
-4. **The display name.** "Pacioli" collides with a developer install of the same name on the same machine.
-5. **The submission itself, and its listing:** description, icon, screenshots, AGPL-3.0 licence and source link.
-6. **A decision on profiles**, because the data folder is shared across RealTimeX profiles.
+- the plugin id `com.realtimex.pacioli`;
+- the display name "Pacioli";
+- the four platforms above;
+- the downloads in a GitHub release of `therealtimex/pacioli`;
+- profiles share the data folder for now.
+
+**Still the Human's or lead's:**
+
+1. **Creating release `v<version>`.** Upload the archives that CI built, as they are: the manifest names them by URL and SHA-256.
+2. **The listing.** `plugin/LISTING.md` is the draft, with screenshots in `plugin/listing/`. Lead shows it to the Human before any submission.
+3. **The submission itself.**
