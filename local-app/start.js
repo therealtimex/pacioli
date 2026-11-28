@@ -100,6 +100,12 @@ if (!process.env.PACIOLI_APPROVER_TOKEN?.trim()) {
   }
   process.env.PACIOLI_APPROVER_TOKEN = fs.readFileSync(tokenFile, 'utf8').trim();
   tokenSource = tokenFile;
+  // The file in use, so the sign-in page can name it (GET /api/sign-in-help;
+  // the path only, never the token).
+  process.env.PACIOLI_APPROVER_TOKEN_FILE = tokenFile;
+} else {
+  // From the environment: no file to name.
+  delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
 }
 
 process.env.PACIOLI_PORT = String(port);

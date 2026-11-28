@@ -1,6 +1,7 @@
 /**
  * Pacioli approval UI: the only HTTP client. It calls the approver surface
- * (`/api/approvals`, Bearer approver token) and `/api/health`. It never calls
+ * (`/api/approvals`, Bearer approver token), `/api/health` and
+ * `/api/sign-in-help` (no token). It never calls
  * `/api/agent-tools` and never posts anything but a decision, as `human`
  * (the default) or `delegate`.
  *
@@ -8,6 +9,7 @@
  * host serves it under a sub-path.
  */
 import type { Approval, ApproverKind, Batch } from './view';
+import type { SignInHelp } from './signin';
 
 export class ApiError extends Error {
   status: number;
@@ -84,6 +86,9 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 
   return {
     health: () => call<Health>(null, 'GET', 'api/health'),
+
+    /** Where the approver token is (its file path, never the token). */
+    signInHelp: () => call<SignInHelp>(null, 'GET', 'api/sign-in-help'),
 
     /**
      * A read-only view (`/api/view/<route>`, approver token; agent-tools/VIEW.md).

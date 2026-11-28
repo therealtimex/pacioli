@@ -1,0 +1,67 @@
+/**
+ * Where the approver token is, for the sign-in page (GET /api/sign-in-help).
+ * The server names the token FILE it read, never the token. The page shows
+ * a one-line command that puts the file's contents on the clipboard, so the
+ * Human pastes the token without ever seeing it on screen.
+ */
+export interface SignInHelp {
+  /** "source": a developer or source install; "plugin": a plugin install. */
+  mode: 'source' | 'plugin';
+  /** The token file this server read; null when the token is not in a file. */
+  tokenFile: string | null;
+  /** The token came from PACIOLI_APPROVER_TOKEN, not a file. */
+  fromEnv: boolean;
+  /** A plugin install: the setup page (a relative URL) with its reset steps. */
+  setup: string | null;
+  /** The server's platform (Node's process.platform). */
+  platform: string;
+}
+
+export type ClipboardOs = 'macos' | 'linux' | 'windows';
+
+/** A path quoted for a POSIX shell: single quotes, ' written as '\''. */
+export function shellQuote(path: string): string {
+  return `'${path.replace(/'/g, `'\\''`)}'`;
+}
+
+/** A path quoted for PowerShell: single quotes, ' written as ''. */
+export function powershellQuote(path: string): string {
+  return `'${path.replace(/'/g, "''")}'`;
+}
+
+/**
+ * The command that copies the token file to the clipboard without printing
+ * it. It names the file only; the token never appears in it.
+ */
+export function clipboardCommand(os: ClipboardOs, path: string): string {
+  switch (os) {
+    case 'macos':
+      return `pbcopy < ${shellQuote(path)}`;
+    case 'linux':
+      return `xclip -selection clipboard < ${shellQuote(path)}`;
+    case 'windows':
+      return `Get-Content ${powershellQuote(path)} | Set-Clipboard`;
+  }
+}
+
+/** The OS the token file is on (the server's), when Node names a known one. */
+export function serverOs(platform: string): ClipboardOs | null {
+  if (platform === 'darwin') return 'macos';
+  if (platform === 'win32') return 'windows';
+  if (platform === 'linux') return 'linux';
+  return null;
+}
+
+/** The commands to show: the server's OS first, or all three if unknown. */
+export function clipboardCommands(
+  help: Pick<SignInHelp, 'tokenFile' | 'platform'>
+): { os: ClipboardOs; command: string }[] {
+  if (!help.tokenFile) return [];
+  const all: ClipboardOs[] = ['macos', 'linux', 'windows'];
+  const mine = serverOs(help.platform);
+  const order = mine ? [mine] : all;
+  return order.map((os) => ({
+    os,
+    command: clipboardCommand(os, help.tokenFile as string),
+  }));
+}

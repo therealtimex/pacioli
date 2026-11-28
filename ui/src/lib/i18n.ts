@@ -31,8 +31,24 @@ const en: Table = {
   'signin.title': 'Sign in as approver',
   'signin.intro':
     'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver token. The agent never has this token.',
-  'signin.where':
-    'The token is in the company’s data directory, in the file approver.token (by default ~/.pacioli/approver.token). Open it on this computer and paste its contents here.',
+  'signin.where.file':
+    'The approver token is in this file, on the computer running Pacioli:',
+  'signin.where.copy':
+    'To put it on your clipboard without showing it, run this command in a terminal on that computer, then paste here:',
+  'signin.where.copyButton': 'Copy the command',
+  'signin.where.copied':
+    'Command copied. Run it in a terminal, then paste the token here.',
+  'signin.where.copyFailed': 'Could not copy. Select the command and copy it.',
+  'signin.where.env':
+    'This server takes its approver token from the PACIOLI_APPROVER_TOKEN setting it was started with, not from a file. Ask whoever started it.',
+  'signin.where.plugin':
+    'This Pacioli was installed as a RealTimeX plugin. Its approver token was shown once, at setup. If you don’t have it, reset it on the setup page.',
+  'signin.where.setupLink': 'Open the setup page',
+  'signin.where.unknown':
+    'The token is in the file approver.token in Pacioli’s data directory, on the computer running Pacioli.',
+  'signin.os.macos': 'macOS',
+  'signin.os.linux': 'Linux',
+  'signin.os.windows': 'Windows (PowerShell)',
   'signin.token': 'Approver token',
   'signin.name': 'Your name',
   'signin.nameHelp': 'Recorded with every decision you make.',
@@ -432,8 +448,24 @@ const vi: Table = {
   'signin.title': 'Đăng nhập người phê duyệt',
   'signin.intro':
     'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người phê duyệt. Agent không bao giờ có mã này.',
-  'signin.where':
-    'Mã nằm trong thư mục dữ liệu của công ty, tệp approver.token (mặc định ~/.pacioli/approver.token). Mở tệp trên máy này và dán nội dung vào đây.',
+  'signin.where.file':
+    'Mã người phê duyệt nằm trong tệp này, trên máy chạy Pacioli:',
+  'signin.where.copy':
+    'Để chép mã vào bộ nhớ tạm mà không hiển thị, hãy chạy lệnh này trong cửa sổ dòng lệnh trên máy đó, rồi dán vào đây:',
+  'signin.where.copyButton': 'Chép lệnh',
+  'signin.where.copied':
+    'Đã chép lệnh. Hãy chạy lệnh trong cửa sổ dòng lệnh, rồi dán mã vào đây.',
+  'signin.where.copyFailed': 'Không chép được. Hãy chọn lệnh và tự chép.',
+  'signin.where.env':
+    'Máy chủ này lấy mã người phê duyệt từ biến PACIOLI_APPROVER_TOKEN khi khởi động, không phải từ tệp. Hãy hỏi người đã khởi động máy chủ.',
+  'signin.where.plugin':
+    'Pacioli này được cài như một plugin của RealTimeX. Mã người phê duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, hãy đặt lại mã trên trang thiết lập.',
+  'signin.where.setupLink': 'Mở trang thiết lập',
+  'signin.where.unknown':
+    'Mã nằm trong tệp approver.token trong thư mục dữ liệu của Pacioli, trên máy chạy Pacioli.',
+  'signin.os.macos': 'macOS',
+  'signin.os.linux': 'Linux',
+  'signin.os.windows': 'Windows (PowerShell)',
   'signin.token': 'Mã người phê duyệt',
   'signin.name': 'Tên của bạn',
   'signin.nameHelp': 'Được ghi kèm mỗi quyết định của bạn.',

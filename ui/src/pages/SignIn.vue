@@ -15,6 +15,7 @@ import Card from '../components/ui/Card.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import TokenWhere from '../components/TokenWhere.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -76,7 +77,7 @@ async function submit() {
     >
       <h1 class="text-2xl font-semibold">{{ t('signin.title') }}</h1>
       <p class="text-text-muted">{{ t('signin.intro') }}</p>
-      <p class="text-text-muted">{{ t('signin.where') }}</p>
+      <TokenWhere />
 
       <Alert v-if="session.notice" tone="warn">{{ session.notice }}</Alert>
 

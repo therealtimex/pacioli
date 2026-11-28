@@ -45,6 +45,7 @@ function index(ctx: RouteContext) {
     endpoints: {
       ui: 'GET / (the approval UI: sign in with the approver token)',
       health: 'GET /api/health',
+      signInHelp: 'GET /api/sign-in-help (where the approver token is: its file path, never the token)',
       agentTools: 'GET /api/agent-tools (manifest), POST /api/agent-tools/<tool>',
       approvals: 'GET /api/approvals[?kind=batch], GET /api/approvals/<APR-id|APB-id>, POST /api/approvals/<APR-id|APB-id>/decide (approver token only)',
     },
