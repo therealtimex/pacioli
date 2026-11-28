@@ -14,6 +14,7 @@
 import fs from 'fs';
 import path from 'path';
 import { RouteContext, Router, sendJson } from '../http';
+import { redirectToSetup } from './setup';
 
 const DEFAULT_UI_DIR = path.resolve(__dirname, '..', '..', 'ui', 'dist');
 
@@ -77,6 +78,11 @@ function notBuilt(ctx: RouteContext) {
 }
 
 function index(ctx: RouteContext) {
+  // A plugin install's first run: show the approver token first (setup.ts).
+  if (redirectToSetup(ctx)) {
+    return;
+  }
+
   const file = path.join(uiDir(), 'index.html');
   if (!fs.existsSync(file)) {
     notBuilt(ctx);
