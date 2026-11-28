@@ -139,6 +139,63 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - A rejected batch that named the draft still verifies and shows its stored summary and snapshots. Only the draft itself is gone: its document view answers 404.
 - The document's number is not reused, so its number series has a gap.
 
+## Drafts made in the approval UI, and self-approval (#11, v0.2)
+
+A one-person company must be able to keep its books without an agent. So a person can draft in the approval UI and approve their own draft. The approval is recorded as a self-approval, and it is never a back door for agents (`agent-tools/selfApproval.ts`, `approverPost.ts`).
+
+**Fields.** `AgentApproval` and `AgentApprovalBatch` gain two fields:
+
+- **`draftedBy`:** the signed-in person who asked for approval from the UI. An agent's request has `null`.
+  - The field is not called `createdBy`, because every record already has a `createdBy` meta field.
+- **`selfApproved`:** `true` when the person who drafted it approved it as a Human.
+  - Rows written before #11 read as `draftedBy: null`, `selfApproved: false`. Opening an old file adds the column with its default, 0.
+  - Only a request with `draftedBy` can read as self-approved; the flag on an agent's row is ignored.
+- Both fields are in `get_approval`, `get_batch_approval`, the approver surface and the decision record (`decision.selfApproved`).
+
+**Signature.**
+
+- **v2 is unchanged** for every agent request, old and new, byte for byte. A test (`testSelfApproval`) pins it with approval and batch rows decided on master `4aabfdfe`. Opening a file made on master gives the same signatures, and the agent posts its approvals as before.
+- **A request with `draftedBy` signs v3:** the v2 fields plus `draftedBy` and `selfApproved`. Batches use `batch-2`, the `batch-1` fields plus the same two.
+- Editing either field in the file, or adding `draftedBy` to an agent's row, breaks the signature (`APPROVAL_INVALID`).
+
+**Decide rules,** in `decideApproval` and `decideBatch`. A request without `draftedBy` (an agent's) is decided exactly as before. For a UI request, approving it with `approverId` naming the drafter works like this:
+
+- **A Human:** approved, with `selfApproved: true`.
+- **A Delegate:** `SELF_APPROVAL_REFUSED` (403), and nothing is decided.
+- **Anyone, while Require a second approver is on:** `SECOND_APPROVER_REQUIRED` (403). Someone else must approve.
+- **Another person or Delegate:** approved, with `selfApproved: false`.
+
+- Names are compared after trimming, collapsing spaces, NFC and letter case: `LAN NGUYEN` is `lan nguyen`, and extra spaces do not count.
+- The drafter may reject their own draft.
+- Names are asserted by whoever holds the approver token. These rules record and enforce a policy between people who share the token; they are no defence against the token holder (below, "What it does not protect against", 2).
+
+**The setting.** `AccountingSettings.requireSecondApprover` is off by default.
+
+- It changes only through the approver surface (`POST /api/approvals/settings`), and each change is recorded as an approver action: `ApproverAction`, `APA-0001`…, with who, kind, reason, from and to.
+- `update_accounting_settings` refuses it, as it refuses every field it does not list.
+- While it is on, the posting gate also refuses a self-approval given before it was turned on (`SECOND_APPROVER_REQUIRED`).
+
+**Two paths, kept apart.** Each posting runs under an origin, and the posting gate lets only approvals and batches of the same origin post:
+
+- **The agent's** (the default): `submit_document` and `submit_batch`. They cannot post a UI request.
+  - `submit_document` answers `APPROVAL_REQUIRED`, saying the approval belongs to the approval UI.
+  - `submit_batch` answers `FORBIDDEN`.
+- **The approver surface's:** `POST /api/approvals/:id/post`. It posts only an approved UI request, and refuses an agent's (`FORBIDDEN`).
+- Requests from the two paths never reuse or supersede each other. An agent asking for approval of a UI draft gets a request of its own.
+
+Everything else is as for any approval: the content hash, stale refusals, `APPROVAL_PENDING` and `APPROVAL_REJECTED`, the batch hash and the integrity checks.
+
+**Routes** (approver token only; the agent token gets 403 and no token gets 401):
+
+- **`POST /api/approvals/request` `{ draftedBy, reason, schemaName, name }`:** ask for approval of one UI draft, giving an APR with `draftedBy`. The same person asking again for the same content gets the same request.
+- **`POST /api/approvals/request` `{ draftedBy, reason, documents: [{ schemaName, name }] }`:** a batch of UI drafts, giving an APB with `draftedBy`.
+- **`POST /api/approvals/:id/post` `{ postedBy }`** (and `limit` for a batch): post an approved UI request through the posting gate. `posted.by` is the person, and posting again is a replay.
+- **`GET /api/approvals?selfApproved=1`** (or `0`), also with `kind=batch`: self-approvals only, or none.
+- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover, approverId, approverKind, reason }`:** read or change the setting. A change is recorded.
+- **`GET /api/approvals/actions`:** the approver actions, newest first.
+
+The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as the agent tools, then `POST /api/approvals/request`. No agent tool accepts `draftedBy`, `createdBy` or `selfApproved`: the inputs refuse unknown fields.
+
 ## Credentials
 
 | Surface | Path | Credential |
