@@ -224,8 +224,8 @@ function cancel() {
       </template>
       <div v-if="approval" class="space-y-3">
         <p class="text-sm">
-          <span class="text-text-muted">{{ t('own.request') }}:</span>
-          <span class="id">{{ approval.id }}</span>
+          <span class="text-text-muted">{{ t('own.request') }}:</span>{{ ' '
+          }}<span class="id">{{ approval.id }}</span>
         </p>
         <p class="text-sm flex gap-2 min-w-0">
           <span class="text-text-muted shrink-0">{{ t('single.hash') }}:</span>
