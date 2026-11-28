@@ -1,6 +1,6 @@
 name: 'General Question'
 description: Create a new ticket for a general question
-title: '🐛 [General Question] - <title>'
+title: '❓ [General Question] - <title>'
 labels: ['question']
 
 body:
@@ -9,6 +9,6 @@ body:
     attributes:
       label: 'Summary'
       description: General Question(s) (for Bugs and Feature Requests, please use the appropriate template)
-      placeholder: '...'
+      placeholder: "... (synthetic data only, never a real company's books)"
     validations:
       required: true

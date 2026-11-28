@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Getting started
+    url: https://github.com/therealtimex/pacioli/blob/master/docs/getting-started.md
+    about: Run Pacioli on a sample company in about ten minutes.

@@ -1,132 +1,75 @@
-# Contributing to Frappe Books
+# Contributing to Pacioli
 
-If you are a Frappe Books user and want to contribute to improving it _without
-writing code_, there are several things you can do:
+Thank you for helping. Pacioli is open-source, agent-first accounting: an AI agent drafts the bookkeeping, a person approves it, and only approved drafts post to the ledger. It is a fork of [Frappe Books](https://github.com/frappe/books) v0.37.0 and runs as a local Node server and a [RealTimeX](https://realtimex.ai) Local App.
 
-- **Inform us of issues** you face while using Frappe Books by [raising issues](https://github.com/frappe/books/issues/new).
-- **Add a language** you would like to use Frappe Books in by [contributing translation](https://github.com/frappe/books/wiki/Contributing-Translations).
-- **Share your thoughts** on Frappe Books by joining our [Telegram group](https://t.me/frappebooks).
-- **Use Frappe Books** for your accounting requirements and tell people about it.
+Please raise issues and pull requests on [therealtimex/pacioli](https://github.com/therealtimex/pacioli). Don't take them to the Frappe Books tracker: that repository is archived, and Frappe is not responsible for this fork.
+
+- [The one rule: synthetic data only](#the-one-rule-synthetic-data-only)
+- [Running Pacioli](#running-pacioli)
+- [Reporting a bug](#reporting-a-bug)
+- [Proposing a change](#proposing-a-change)
+- [Code](#code)
+- [Tests](#tests)
+- [Licence](#licence)
+
+## The one rule: synthetic data only
+
+**Never put a real company's books in an issue, a pull request, a test or a commit.** That covers company and party names, tax codes, invoice numbers, amounts, balances, bank statements, payroll, and `.books.db` files. Reproduce the problem on a sample company with made-up names and numbers, as `docs/getting-started.md` does. If something only happens with real data, describe its shape (for example "an invoice with three tax rates and a line discount"), not its contents.
+
+Never post an approver token, an agent token or a file from your data directory (`~/.pacioli` by default).
+
+## Running Pacioli
+
+Follow [`docs/getting-started.md`](../docs/getting-started.md). It goes from a clone to a running server, the approval UI and an agent posting an approved batch, in about ten minutes.
+
+- **Node 22.16** for the server. It is the Node the RealTimeX host runs Local Apps on. `better-sqlite3` is a native module built for one Node version: after switching Node, run `yarn rebuild:node`.
+- **yarn** classic (1.x): `yarn install --frozen-lockfile`.
+- **The tests:** `yarn test`. CI runs them on Node 22.16 and 24, each under `TZ=UTC` and `TZ=Asia/Ho_Chi_Minh`, and builds the approval UI (`yarn ui:build`).
+
+[`META.md`](../META.md) explains how the code is laid out.
+
+## Reporting a bug
+
+Use the bug report template. A good report has:
+
+- **The version:** `version` from `/api/health`, e.g. `curl -s http://127.0.0.1:7430/api/health`. The same response gives the Node version (`runtime.node`). Also say how you run Pacioli: as a RealTimeX Local App, with `yarn start` or with `yarn server`.
+- **The company's country** (it decides the chart of accounts, the taxes and the reports).
+- **Steps to reproduce** on a sample company. For an agent tool, give the tool name, the input you sent and the response: the error `code` and `message`, with synthetic values.
+- **What you expected and what happened.** For a wrong figure, give the document and the expected and actual ledger rows, still with synthetic numbers.
+
+## Proposing a change
+
+- **Open an issue first** for anything larger than a small fix, so we can agree on the approach.
+- **Keep pull requests small**, and describe what changes and why. Add screenshots when the approval UI changes.
+- **Commit messages** are conventional (`feat:`, `fix:`, `test:`, `docs:`, `chore:`), and each commit builds.
+- **Accounting correctness comes first.** Never change ledger posting, rounding or stock valuation to make a test pass. If a core rule looks wrong, open an issue that shows it on a sample company.
+- **Nothing posts without an approval.** Changes must keep the posting gate in front of every ledger write (`agent-tools/APPROVALS.md`). Agent tools draft; only an approved draft posts.
+- **Keep Frappe's history and credit:** the copyright notices, `NOTICE` and `LICENSE`.
+
+## Code
+
+These rules of thumb come from the Frappe Books contributing guide:
+
+- **Readability over succinctness.** Write short functions whose names say what they do. Use early exits. Don't nest conditionals and loops; move the inner block into a function.
+- **Succinctness over readability only when it is significantly faster.** Then add a comment that explains it.
+- **Comment why, not what.** Write a comment when the code can't explain itself from its context.
+- **Use TypeScript**, including in `.vue` files.
+- **Format with Prettier** (`yarn format`) before you push.
+
+## Tests
+
+If a change touches business logic, add tests. Tests live in `tests/` folders next to the code they test, are named `*.spec.ts` and run with `tape`. Tests use synthetic companies only (`tests/helpers.ts` sets one up).
+
+- Test the values that should change, and the ones that shouldn't.
+- Don't change existing tests unless the behaviour they pin is meant to change, and say so in the pull request.
+- Write tests for the edge cases you find, then make the code handle them.
+
+## Licence
+
+Pacioli is licensed under the [GNU Affero General Public License v3.0](../LICENSE) (`AGPL-3.0-only`), like Frappe Books. By contributing, you agree that your contribution is licensed under the same licence. Only contribute code you have the right to license this way.
+
+The AGPL also covers network use: anyone who runs a modified Pacioli as a service for others must offer those users its source code.
 
 ---
 
-If you want to contribute code to Frappe Books, please go through the following sections for tips and guidelines:
-
-- [Code Quality](#code-quality)
-- [Contributing Features](#contributing-features)
-  - [Invisible until required](#invisible-until-required)
-  - [Simple UI](#simple-ui)
-  - [Documentation and Tests](#documentation-and-tests)
-  - [PR Description](#pr-description)
-- [Writing Tests](#writing-tests)
-
-## Code Quality
-
-A few rules of thumb to ensure that you're contributing maintainable code to Frappe Books:
-
-- **Readability over succinctness**: If your succinct code takes longer to parse (as
-  in read and understand) then it is bad code because we aren’t playing code
-  golf.
-  - **Write short functions** such that the name of the function accurately describes
-    what the function does.
-  - **Use early exits** ([reference](https://softwareengineering.stackexchange.com/questions/18454/should-i-return-from-a-function-early-or-use-an-if-statement)).
-  - **Don’t nest conditionals and loops**. If you find the need for
-    nested loops or conditionals, wrap the inner loop or conditional in a function
-    and call it in the outer code block.
-  - In general, understand why chunking and naming information is helpful when it
-    comes to comprehension.
-- **Succinctness over readability only if it is significantly more performant**:
-  For example, if your code goes from `O(n)` to `O(log(n))` then it’s okay to
-  sacrifice readability. In such a case, add comments that mention what is going
-  on.
-- **Don't Write comments**: Variable names, function names and easy to read code
-  should do what a comment would.
-- **Write comments only if the code can't be explained by its context** such as
-  if the code is esoteric for the sake of performance.
-- **Rebase don't merge**: Merge commits are ugly and should be used only to
-  merge a large PR.
-- **Format your code**: Frappe Books uses `prettier` and `eslint` rules for code
-  styling and linting, please make sure you have run them and fixed your code
-  accordingly before pushing.
-- **Use TypeScript**: Even the `*.vue` files should use TypeScript ([reference](https://vuejs.org/guide/typescript/overview.html#usage-in-single-file-components)).
-
-## Contributing Features
-
-When contributing features, these points should be ensured:
-
-### Invisible until Required
-
-We strive to make Frappe Books as easy and simple to use as possible, and
-Progressive Disclosure is one of the design patterns that enables us to do this.
-
-- **Big Features**: ensure that the feature should be hidden using feature
-  flags unless needed by majority users. Example: inventory features are
-  hidden until _Enable Inventory_ is checked in the Settings.
-
-- **Small Features**: ensure that they stay hidden until needed until the
-  context is relevant. Example: extra fields in the Invoice Items table aren't
-  shown unless the User clicks on the Edit Row button.
-
-Added feature should not silently alter existing functionality until the user is
-aware of it.
-
-### Simple UI
-
-A few rules of thumb to follow if your contributions alters the UI.
-
-- Do not crowd the UI.
-- Ensure even spacing, most spacing and sizes are an even multiple of `1rem`.
-- Ensure vertical and horizontal alignment. For text ensure vertical baseline
-  alignment.
-- Simple Labels, ideally just a single word. Avoid overflow and word-breaks.
-- Child tables should have at most 5 columns. Extra columns should should be
-  jadded to the row edit form.
-
-This website:
-[anthonyhobday.com/sideprojects/saferules](https://anthonyhobday.com/sideprojects/saferules/)
-contains several safe rules to follow. If you're unsure of your design go
-through the list. Do not break them without judgement.
-
-### Documentation and Tests
-
-We know documentation and tests are boring, but they're important and we need
-you to add them for large changes.
-
-- **Documentation**: If the feature being added requires an explanation then
-  [documentation](https://docs.frappe.io/books/) should be updated in the
-  [frappe/books_docs](https://github.com/frappe/books_docs) repository.
-  _Add a link to the documentation PR in your feature PR._
-- **Tests**: If your features alters business logic then tests should be added.
-
-### PR Description
-
-All pull requests should have a meaningful and detailed description. The following things should be in mentioned in the description:
-
-- **What the change is** should be described in sufficient detail, _not_ a
-  single line such as _"This PR adds `[some_feature]`"_.
-- **Screenshots** should be added if the change affects the UI.
-
-## Writing Tests
-
-You should write tests. If your features alter business logic and there are no
-tests then it is imperative to write tests.
-
-Here are a few rules of thumb to ensure that the tests you're writing are meaningful:
-
-- **Test values that should have changed against expected change.** If values
-  after an operation are not as expected, the tests should fail.
-- **Test values that shouldn’t have changed.** If values which shouldn’t have
-  changed also change, the test should fail.
-- **Don’t alter previously written tests,** unless they’re failing due to changes
-  in implementation.
-- **Don’t write tests for code that has already been tested,** unless you have
-  reason to believe that they could have changed.
-- **Manually test your changes using the UI atleast once**.
-- Don’t write tests for the sake of writing tests.
-- Don’t write tests just cause you aren’t sure how something executes.
-- Write tests cause you want to ensure that something continues to execute in
-  the way you intend for it to be executed.
-- Write tests cause manually clicking through the UI to check your changes is
-  time-consuming and not feasibly repeatable.
-- Write tests to catch unaccounted-for edge cases, then write code to account
-  for those edge cases.
+This guide is adapted from [Frappe Books' contributing guide](https://github.com/frappe/books/blob/master/.github/CONTRIBUTING.md), © Frappe Technologies Pvt. Ltd. and contributors.
