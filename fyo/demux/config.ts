@@ -1,13 +1,13 @@
 import { ConfigMap } from 'fyo/core/types';
-import type { IPC } from 'main/preload';
 
+/**
+ * In-memory config. The desktop app kept these values in electron-store
+ * (over IPC); the headless core keeps them for the life of the process.
+ */
 export class Config {
-  config: Map<string, unknown> | IPC['store'];
-  constructor(isElectron: boolean) {
+  config: Map<string, unknown>;
+  constructor() {
     this.config = new Map();
-    if (isElectron) {
-      this.config = ipc.store;
-    }
   }
 
   get<K extends keyof ConfigMap>(

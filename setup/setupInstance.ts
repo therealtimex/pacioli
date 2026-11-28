@@ -16,11 +16,8 @@ import { numberSeriesDefaultsMap } from 'models/baseModels/Defaults/Defaults';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { ValuationMethod } from 'models/inventory/types';
 import { ModelNameEnum } from 'models/types';
-import { createRegionalRecords } from 'src/regional';
-import {
-  initializeInstance,
-  setCurrencySymbols,
-} from 'src/utils/initialization';
+import { createRegionalRecords } from 'regional';
+import { initializeInstance, setCurrencySymbols } from 'setup/initialization';
 import { getRandomString } from 'utils';
 import { getDefaultLocations, getDefaultUOMs } from 'utils/defaults';
 import { getCountryCodeFromCountry, getCountryInfo } from 'utils/misc';
@@ -48,11 +45,6 @@ export default async function setupInstance(
   await createDefaultEntries(fyo);
   await createDefaultNumberSeries(fyo);
   await updateInventorySettings(fyo);
-
-  if (fyo.isElectron) {
-    const { updatePrintTemplates } = await import('src/utils/printTemplates');
-    await updatePrintTemplates(fyo);
-  }
 
   await completeSetup(companyName, fyo);
   if (!Object.keys(fyo.currencySymbols).length) {

@@ -12,7 +12,7 @@ import { Party } from 'models/baseModels/Party/Party';
 import { Payment } from 'models/baseModels/Payment/Payment';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';

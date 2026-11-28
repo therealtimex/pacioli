@@ -3,7 +3,7 @@
  * tests. Rule 9: no real company data; names and figures here are made up.
  */
 import type { Fyo } from 'fyo';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import { getTestSetupWizardOptions } from './helpers';
 
 export const VN_CHART = 'Vietnam - Hệ thống tài khoản TT133';

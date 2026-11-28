@@ -40,7 +40,11 @@ import { safeParseFloat } from 'utils/index';
 import { PriceList } from './baseModels/PriceList/PriceList';
 import { InvoiceItem } from './baseModels/InvoiceItem/InvoiceItem';
 import { SalesInvoiceItem } from './baseModels/SalesInvoiceItem/SalesInvoiceItem';
-import { ItemQtyMap, ItemVisibility, POSItem } from 'src/components/POS/types';
+import {
+  ItemQtyMap,
+  ItemVisibility,
+  POSItem,
+} from 'models/inventory/Point of Sale/types';
 import { ValuationMethod } from './inventory/types';
 import {
   getRawStockLedgerEntries,
@@ -161,15 +165,13 @@ export function getMakeStockTransferAction(
     label,
     group: fyo.t`Create`,
     condition: (doc: Doc) => doc.isSubmitted && !!doc.stockNotTransferred,
-    action: async (doc: Doc) => {
+    action: async (doc: Doc, router) => {
       const transfer = await (doc as Invoice).getStockTransfer();
       if (!transfer || !transfer.name) {
         return;
       }
 
-      const { routeTo } = await import('src/utils/ui');
-      const path = `/edit/${transfer.schemaName}/${transfer.name}`;
-      await routeTo(path);
+      await router.push(`/edit/${transfer.schemaName}/${transfer.name}`);
     },
   };
 }
@@ -196,15 +198,13 @@ export function getMakeInvoiceAction(
         return doc.isSubmitted && !doc.backReference;
       }
     },
-    action: async (doc: Doc) => {
+    action: async (doc: Doc, router) => {
       const invoice = await (doc as SalesQuote | StockTransfer).getInvoice();
       if (!invoice || !invoice.name) {
         return;
       }
 
-      const { routeTo } = await import('src/utils/ui');
-      const path = `/edit/${invoice.schemaName}/${invoice.name}`;
-      await routeTo(path);
+      await router.push(`/edit/${invoice.schemaName}/${invoice.name}`);
     },
   };
 }
@@ -261,24 +261,9 @@ export function getMakePaymentAction(fyo: Fyo): Action {
         await router.push(currentRoute);
       });
 
-      const hideFields = ['party', 'for'];
-
-      if (!fyo.singles.AccountingSettings?.enableInvoiceReturns) {
-        hideFields.push('paymentType');
-      }
-
-      if (doc.schemaName === ModelNameEnum.SalesInvoice) {
-        hideFields.push('account');
-      } else {
-        hideFields.push('paymentAccount');
-      }
-
+      // The desktop app opened the draft in its quick-edit panel here
+      // (removed with the desktop app, Spike 07).
       await payment.runFormulas();
-      const { openQuickEdit } = await import('src/utils/ui');
-      await openQuickEdit({
-        doc: payment,
-        hideFields,
-      });
     },
   };
 }
@@ -329,7 +314,7 @@ export function getMakeReturnDocAction(fyo: Fyo): Action {
         !!fyo.singles.InventorySettings?.enableStockReturns) &&
       doc.isSubmitted &&
       !doc.isReturn,
-    action: async (doc: Doc) => {
+    action: async (doc: Doc, router) => {
       let returnDoc: Invoice | StockTransfer | undefined;
 
       if (doc instanceof Invoice || doc instanceof StockTransfer) {
@@ -340,9 +325,7 @@ export function getMakeReturnDocAction(fyo: Fyo): Action {
         return;
       }
 
-      const { routeTo } = await import('src/utils/ui');
-      const path = `/edit/${doc.schemaName}/${returnDoc.name}`;
-      await routeTo(path);
+      await router.push(`/edit/${doc.schemaName}/${returnDoc.name}`);
     },
   };
 }

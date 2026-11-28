@@ -5,8 +5,8 @@ import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { DateTime } from 'luxon';
 import { PostingGate, registerPostingGate } from 'models/posting/gate';
 import path from 'path';
-import setupInstance from 'src/setup/setupInstance';
-import { SetupWizardOptions } from 'src/setup/types';
+import setupInstance from 'setup/setupInstance';
+import { SetupWizardOptions } from 'setup/types';
 import test from 'tape';
 import { getFiscalYear } from 'utils/misc';
 

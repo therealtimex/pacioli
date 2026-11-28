@@ -350,7 +350,7 @@
 import { fyo } from 'src/initFyo';
 import { defineComponent, PropType } from 'vue';
 import { Payment } from 'models/baseModels/Payment/Payment';
-import { ItemSerialNumbers } from 'src/components/POS/types';
+import { ItemSerialNumbers } from 'models/inventory/Point of Sale/types';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
 import { showToast } from 'src/utils/interactive';
 import { t } from 'fyo';

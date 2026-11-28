@@ -31,7 +31,7 @@ import { parseCsv } from 'models/bank/csv';
 import { InvoiceTaxError } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { getCurrencyMinorUnit } from 'utils/currency';
-import { VatCategory, vatTemplateName } from 'src/regional/vn/vn';
+import { VatCategory, vatTemplateName } from 'regional/vn';
 import { parseBankAmount } from '../imports/bankLayouts';
 import {
   Units,

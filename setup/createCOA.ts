@@ -120,7 +120,7 @@ export async function getCOAPack(chartOfAccounts: string): Promise<COAPack> {
 
   try {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    const countryCoa = (await import(`../../fixtures/verified/${conCode}.json`))
+    const countryCoa = (await import(`../fixtures/verified/${conCode}.json`))
       .default as COAPack;
     return countryCoa;
   } catch (e) {

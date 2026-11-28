@@ -18,7 +18,7 @@
  *
  * Both give `VatInvoice`s; booking is in tools/vatInvoiceImports.ts.
  */
-import { VAT_CATEGORIES, VatCategory } from 'src/regional/vn/vn';
+import { VAT_CATEGORIES, VatCategory } from 'regional/vn';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { Units, ZERO, parseUnits } from '../decimal';
 import { parseSourceDate } from './nkc';

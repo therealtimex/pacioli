@@ -16,7 +16,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { closeCore, getFyo, initCore } from 'server/core';
 import { backupBeforeRepair } from 'server/writeOffRepairOnOpen';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';

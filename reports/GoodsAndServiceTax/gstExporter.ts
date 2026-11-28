@@ -1,11 +1,7 @@
-import { Action } from 'fyo/model/types';
-import { Verb } from 'fyo/telemetry/types';
 import { DateTime } from 'luxon';
 import { ModelNameEnum } from 'models/types';
 import { codeStateMap } from 'regional/in';
-import { ExportExtention } from 'reports/types';
 import { invertMap } from 'utils';
-import { getCsvData, saveExportData } from '../commonExporter';
 import { BaseGSTR } from './BaseGSTR';
 import { TransferTypeEnum } from './types';
 
@@ -120,70 +116,11 @@ interface B2CSInvRecord {
   csamt: number;
 }
 
-export default function getGSTRExportActions(report: BaseGSTR): Action[] {
-  const exportExtention = ['csv', 'json'] as ExportExtention[];
-
-  return exportExtention.map((ext) => ({
-    group: `Export`,
-    label: ext.toUpperCase(),
-    type: 'primary',
-    action: async () => {
-      await exportReport(ext, report);
-    },
-  }));
-}
-
-async function exportReport(extention: ExportExtention, report: BaseGSTR) {
-  const canExport = await getCanExport(report);
-  if (!canExport) {
-    return;
-  }
-
-  // UI-only: loaded lazily so reports/ can run headless (no Vue/router).
-  const { getSavePath } = await import('src/utils/ui');
-  const { filePath, canceled } = await getSavePath(
-    report.reportName,
-    extention
-  );
-
-  if (canceled || !filePath) {
-    return;
-  }
-
-  let data = '';
-
-  if (extention === 'csv') {
-    data = getCsvData(report);
-  } else if (extention === 'json') {
-    data = await getGstrJsonData(report);
-  }
-
-  if (!data.length) {
-    return;
-  }
-
-  await saveExportData(data, filePath);
-  report.fyo.telemetry.log(Verb.Exported, report.reportName, { extention });
-}
-
-async function getCanExport(report: BaseGSTR) {
-  const gstin = await report.fyo.getValue(
-    ModelNameEnum.AccountingSettings,
-    'gstin'
-  );
-  if (gstin) {
-    return true;
-  }
-
-  const { showDialog } = await import('src/utils/interactive');
-  await showDialog({
-    title: report.fyo.t`Cannot Export`,
-    detail: report.fyo.t`Please set GSTIN in General Settings.`,
-    type: 'error',
-  });
-
-  return false;
-}
+/*
+ * The desktop app offered GSTR CSV and JSON export as report actions, saved
+ * through its save dialog (removed with the desktop app, Spike 07). The JSON
+ * builder below is kept.
+ */
 
 export async function getGstrJsonData(report: BaseGSTR): Promise<string> {
   const toDate = report.toDate!;

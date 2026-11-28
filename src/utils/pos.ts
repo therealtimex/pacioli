@@ -7,7 +7,7 @@ import { SalesInvoiceItem } from 'models/baseModels/SalesInvoiceItem/SalesInvoic
 import { POSOpeningShift } from 'models/inventory/Point of Sale/POSOpeningShift';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
-import { ItemQtyMap, ItemSerialNumbers } from 'src/components/POS/types';
+import { ItemQtyMap, ItemSerialNumbers } from 'models/inventory/Point of Sale/types';
 import { fyo } from 'src/initFyo';
 import { safeParseFloat } from 'utils/index';
 import { showToast } from './interactive';

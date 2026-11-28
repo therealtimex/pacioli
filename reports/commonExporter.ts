@@ -1,6 +1,4 @@
 import { t } from 'fyo';
-import { Action } from 'fyo/model/types';
-import { Verb } from 'fyo/telemetry/types';
 import { getIsNullOrUndef } from 'utils';
 import { generateCSV } from 'utils/csvParser';
 import { Report } from './Report';
@@ -16,48 +14,13 @@ interface JSONExport {
   softwareVersion: string;
 }
 
-export default function getCommonExportActions(report: Report): Action[] {
-  const exportExtention = ['csv', 'json'] as ExportExtention[];
+/*
+ * The desktop app offered CSV and JSON export as report actions and saved the
+ * file through its save dialog (removed with the desktop app, Spike 07). The
+ * data builders below are kept.
+ */
 
-  return exportExtention.map((ext) => ({
-    group: t`Export`,
-    label: ext.toUpperCase(),
-    type: 'primary',
-    action: async () => {
-      await exportReport(ext, report);
-    },
-  }));
-}
-
-async function exportReport(extention: ExportExtention, report: Report) {
-  // UI-only: loaded lazily so reports/ can run headless (no Vue/router).
-  const { getSavePath } = await import('src/utils/ui');
-  const { filePath, canceled } = await getSavePath(
-    report.reportName,
-    extention
-  );
-
-  if (canceled || !filePath) {
-    return;
-  }
-
-  let data = '';
-
-  if (extention === 'csv') {
-    data = getCsvData(report);
-  } else if (extention === 'json') {
-    data = getJsonData(report);
-  }
-
-  if (!data.length) {
-    return;
-  }
-
-  await saveExportData(data, filePath);
-  report.fyo.telemetry.log(Verb.Exported, report.reportName, { extention });
-}
-
-function getJsonData(report: Report): string {
+export function getJsonData(report: Report): string {
   const exportObject: JSONExport = {
     columns: [],
     rows: [],
@@ -191,15 +154,4 @@ function getValueFromCell(cell: ReportCell, displayPrecision: number) {
   }
 
   return rawValue;
-}
-
-export async function saveExportData(
-  data: string,
-  filePath: string,
-  message?: string
-) {
-  await ipc.saveData(data, filePath);
-  message ??= t`Export Successful`;
-  const { showExportInFolder } = await import('src/utils/ui');
-  showExportInFolder(message, filePath);
 }

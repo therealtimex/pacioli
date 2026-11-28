@@ -1,82 +1,41 @@
-import { DatabaseError, NotImplemented } from 'fyo/utils/errors';
+import { NotImplemented } from 'fyo/utils/errors';
 import { SchemaMap } from 'schemas/types';
 import { DatabaseDemuxBase, DatabaseMethod } from 'utils/db/types';
-import { BackendResponse } from 'utils/ipc/types';
 
+/**
+ * Default database demux. The desktop app reached the database in its main
+ * process over IPC; the headless core passes a DatabaseDemux of its own
+ * (`backend/database/manager`, see server/core.ts and tests/helpers.ts), so
+ * every method here throws.
+ */
 export class DatabaseDemux extends DatabaseDemuxBase {
-  #isElectron = false;
-  constructor(isElectron: boolean) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  constructor(isElectron?: boolean) {
     super();
-    this.#isElectron = isElectron;
   }
 
-  async #handleDBCall(func: () => Promise<BackendResponse>): Promise<unknown> {
-    const response = await func();
-
-    if (response.error?.name) {
-      const { name, message, stack } = response.error;
-      const dberror = new DatabaseError(`${name}\n${message}`);
-      dberror.stack = stack;
-
-      throw dberror;
-    }
-
-    return response.data;
-  }
-
+  // eslint-disable-next-line @typescript-eslint/require-await
   async getSchemaMap(): Promise<SchemaMap> {
-    if (!this.#isElectron) {
-      throw new NotImplemented();
-    }
-
-    return (await this.#handleDBCall(async () => {
-      return await ipc.db.getSchema();
-    })) as SchemaMap;
+    throw new NotImplemented();
   }
 
-  async createNewDatabase(
-    dbPath: string,
-    countryCode?: string
-  ): Promise<string> {
-    if (!this.#isElectron) {
-      throw new NotImplemented();
-    }
-
-    return (await this.#handleDBCall(async () => {
-      return ipc.db.create(dbPath, countryCode);
-    })) as string;
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async createNewDatabase(): Promise<string> {
+    throw new NotImplemented();
   }
 
-  async connectToDatabase(
-    dbPath: string,
-    countryCode?: string
-  ): Promise<string> {
-    if (!this.#isElectron) {
-      throw new NotImplemented();
-    }
-
-    return (await this.#handleDBCall(async () => {
-      return ipc.db.connect(dbPath, countryCode);
-    })) as string;
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async connectToDatabase(): Promise<string> {
+    throw new NotImplemented();
   }
 
-  async call(method: DatabaseMethod, ...args: unknown[]): Promise<unknown> {
-    if (!this.#isElectron) {
-      throw new NotImplemented();
-    }
-
-    return await this.#handleDBCall(async () => {
-      return await ipc.db.call(method, ...args);
-    });
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async call(method: DatabaseMethod): Promise<unknown> {
+    throw new NotImplemented(method);
   }
 
-  async callBespoke(method: string, ...args: unknown[]): Promise<unknown> {
-    if (!this.#isElectron) {
-      throw new NotImplemented();
-    }
-
-    return await this.#handleDBCall(async () => {
-      return await ipc.db.bespoke(method, ...args);
-    });
+  // eslint-disable-next-line @typescript-eslint/require-await
+  async callBespoke(method: string): Promise<unknown> {
+    throw new NotImplemented(method);
   }
 }

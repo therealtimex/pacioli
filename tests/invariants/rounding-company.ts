@@ -20,7 +20,7 @@ import { Fyo } from 'fyo';
 import { DatabaseManager } from 'backend/database/manager';
 import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { ModelNameEnum } from 'models/types';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import { getTestSetupWizardOptions } from 'tests/helpers';
 
 const argv = process.argv.slice(2);

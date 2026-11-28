@@ -6,7 +6,6 @@ import { DateTime } from 'luxon';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { ValuationMethod } from 'models/inventory/types';
 import { ModelNameEnum } from 'models/types';
-import getCommonExportActions from 'reports/commonExporter';
 import { Report } from 'reports/Report';
 import { ColumnField, ReportCell, ReportData, ReportRow } from 'reports/types';
 import { Field, RawValue } from 'schemas/types';
@@ -418,6 +417,7 @@ export class StockLedger extends Report {
   }
 
   getActions(): Action[] {
-    return getCommonExportActions(this);
+    // The desktop app's export actions (Spike 07).
+    return [];
   }
 }

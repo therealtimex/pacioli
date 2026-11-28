@@ -151,7 +151,7 @@ import { shortcutsKey } from 'src/utils/injectionKeys';
 import PageHeader from 'src/components/PageHeader.vue';
 import { computed, defineComponent, inject } from 'vue';
 import { Payment } from 'models/baseModels/Payment/Payment';
-import { ModalName, modalNames } from 'src/components/POS/types';
+import { ModalName, modalNames } from 'models/inventory/Point of Sale/types';
 import { POSProfile } from 'models/baseModels/POSProfile/PosProfile';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
@@ -174,12 +174,12 @@ import {
   getItemVisibility,
   isLoyaltyProgramExpiredAndMaxed,
 } from 'models/helpers';
-import { ItemVisibility } from 'src/components/POS/types';
+import { ItemVisibility } from 'models/inventory/Point of Sale/types';
 import {
   POSItem,
   ItemQtyMap,
   ItemSerialNumbers,
-} from 'src/components/POS/types';
+} from 'models/inventory/Point of Sale/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { getExistingActiveSerialNumbersForItem } from 'models/inventory/helpers';
 

@@ -5,7 +5,6 @@ import { Report } from 'reports/Report';
 import { GroupedMap, LedgerEntry, RawLedgerEntry } from 'reports/types';
 import { QueryFilter } from 'utils/db/types';
 import { safeParseInt } from 'utils/index';
-import getCommonExportActions from './commonExporter';
 
 type GroupByKey = 'account' | 'party' | 'referenceName';
 
@@ -122,6 +121,7 @@ export abstract class LedgerReport extends Report {
   abstract _getQueryFilters(): QueryFilter | Promise<QueryFilter>;
 
   getActions(): Action[] {
-    return getCommonExportActions(this);
+    // The desktop app's export actions (Spike 07).
+    return [];
   }
 }

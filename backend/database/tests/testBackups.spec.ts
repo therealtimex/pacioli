@@ -10,7 +10,7 @@ import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { registerPostingGate } from 'models/posting/gate';
 import os from 'os';
 import path from 'path';
-import { initializeInstance } from 'src/utils/initialization';
+import { initializeInstance } from 'setup/initialization';
 import test from 'tape';
 import { allowAllPostingGateForTests } from 'tests/helpers';
 import { setupVietnam } from 'tests/vietnam';

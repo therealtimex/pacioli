@@ -41,7 +41,7 @@ import { Doc } from 'fyo/model/doc';
 import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { registerPostingGate } from 'models/posting/gate';
 import { unreconcileBankLine } from 'models/bank/bankStatement';
-import { initializeInstance } from 'src/utils/initialization';
+import { initializeInstance } from 'setup/initialization';
 import { closeCore, getFyo, initCore } from 'server/core';
 
 const argv = process.argv.slice(2);

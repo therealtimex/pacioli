@@ -1,6 +1,6 @@
 import { Fyo } from 'fyo';
-import { createIndianRecords } from './in/in';
-import { createVietnamRecords } from './vn/vn';
+import { createIndianRecords } from './inRecords';
+import { createVietnamRecords } from './vn';
 
 export async function createRegionalRecords(country: string, fyo: Fyo) {
   if (country === 'India') {

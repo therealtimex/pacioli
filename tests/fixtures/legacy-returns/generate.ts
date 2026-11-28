@@ -31,7 +31,7 @@ import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { Payment } from 'models/baseModels/Payment/Payment';
 import { ModelNameEnum } from 'models/types';
-import setupInstance from 'src/setup/setupInstance';
+import setupInstance from 'setup/setupInstance';
 import { parseCalendarDate } from 'utils/dates';
 
 const DATE = parseCalendarDate('2026-06-15');
