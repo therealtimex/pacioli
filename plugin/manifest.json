@@ -1,0 +1,40 @@
+{
+  "id": "pacioli",
+  "name": "pacioli",
+  "displayName": "Pacioli",
+  "version": "0.1.0",
+  "description": "Agent-first accounting. Agents draft invoices, payments and journal entries; only the Human approves; only approved drafts post to the books.",
+  "author": {
+    "name": "Pacioli contributors",
+    "url": "https://github.com/therealtimex/pacioli"
+  },
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/therealtimex/pacioli",
+  "repository": "https://github.com/therealtimex/pacioli",
+  "capabilities": {
+    "skills": [
+      {
+        "name": "pacioli",
+        "displayName": "Pacioli",
+        "description": "Do a company's books in Pacioli: draft, ask the Human for approval, post what was approved.",
+        "directory": "skills/pacioli"
+      }
+    ],
+    "local_apps": ["pacioli"]
+  },
+  "local_apps": [
+    {
+      "key": "pacioli",
+      "display_name": "Pacioli",
+      "description": "Agent-first accounting: agents draft, the Human approves, only approved drafts post.",
+      "permissions": [],
+      "config": {
+        "command": "node",
+        "args": ["local-app/start.js", "--plugin"],
+        "working_dir": "{artifact_dir}",
+        "port": 7430,
+        "home_url": "http://localhost:{port}/"
+      }
+    }
+  ]
+}
