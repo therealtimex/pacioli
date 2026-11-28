@@ -40,6 +40,7 @@ import { ledgerDateToISO, moneyToString } from '../money';
 import { approvalsPostingGate } from '../postingGate';
 import {
   BALANCE_SHEET_CSV_COLUMNS,
+  comparisonRange,
   GENERAL_LEDGER_CSV_COLUMNS,
 } from '../tools/statements';
 import { VN_SUB_ACCOUNTS } from './vnFixture';
@@ -951,6 +952,259 @@ for (const company of COMPANIES) {
     );
   });
 
+  test(`${company.label}: comparative columns`, async (t) => {
+    const fyEnd =
+      company.fiscalYearStart === '2026-04-01' ? '2027-03-31' : '2026-12-31';
+    const pl = (input: Record<string, unknown>) =>
+      read('get_profit_and_loss', input);
+    const zeros = (f: Any) =>
+      [...f.comparative.amounts, f.comparative.total].every(
+        (v: string) => v === '0.00'
+      );
+
+    // A comparison period with no data: October 2025, and September 2026.
+    for (const [compare, from, to] of [
+      ['previousYear', '2025-10-01', '2025-10-31'],
+      ['previousPeriod', '2026-09-01', '2026-09-30'],
+    ]) {
+      const oct = await pl({
+        fromDate: '2026-10-01',
+        toDate: '2026-10-31',
+        compare,
+      });
+      const plain = await pl({ fromDate: '2026-10-01', toDate: '2026-10-31' });
+      t.deepEqual(
+        [
+          oct.comparative.fromDate,
+          oct.comparative.toDate,
+          oct.comparative.periods.map((p: Any) => p.label),
+        ],
+        [from, to, [from.slice(0, 7)]],
+        `P&L ${compare}: compares ${from}..${to}`
+      );
+      t.ok(
+        zeros(oct.netProfit) &&
+          [...oct.income.accounts, ...oct.expense.accounts].every(zeros) &&
+          zeros(oct.income.total) &&
+          zeros(oct.expense.total),
+        `P&L ${compare}: no data there, every comparative figure is 0`
+      );
+      const strip = (x: Any): Any =>
+        Array.isArray(x)
+          ? x.map(strip)
+          : x && typeof x === 'object'
+          ? Object.fromEntries(
+              Object.entries(x)
+                .filter(([key]) => key !== 'comparative')
+                .map(([key, v]) => [key, strip(v)])
+            )
+          : x;
+      t.deepEqual(
+        strip(oct),
+        strip(plain),
+        `P&L ${compare}: the current figures are unchanged`
+      );
+    }
+
+    // The previous period has data: November against October.
+    const nov = await pl({
+      fromDate: '2026-11-01',
+      toDate: '2026-11-30',
+      compare: 'previousPeriod',
+    });
+    const octOnly = await pl({ fromDate: '2026-10-01', toDate: '2026-10-31' });
+    const novOnly = await pl({ fromDate: '2026-11-01', toDate: '2026-11-30' });
+    t.deepEqual(
+      [nov.netProfit.total, nov.netProfit.comparative.total],
+      [novOnly.netProfit.total, octOnly.netProfit.total],
+      `November ${nov.netProfit.total} against October ${octOnly.netProfit.total}`
+    );
+    const rows = [...nov.income.accounts, ...nov.expense.accounts];
+    const totalOf = (r: Any, name: string) =>
+      [...r.income.accounts, ...r.expense.accounts].find(
+        (a: Any) => a.account === name
+      )?.total ?? '0.00';
+    t.ok(
+      rows.length >=
+        octOnly.income.accounts.length + octOnly.expense.accounts.length &&
+        rows.every(
+          (a: Any) =>
+            a.total === totalOf(novOnly, a.account) &&
+            a.comparative.total === totalOf(octOnly, a.account)
+        ),
+      `each of ${rows.length} accounts: November and October, in one tree`
+    );
+
+    // The previous fiscal year, by year: the prior-year sale.
+    const fy = await pl({
+      fromDate: company.fiscalYearStart,
+      toDate: fyEnd,
+      periodicity: 'yearly',
+      compare: 'previousYear',
+    });
+    const priorTb = await read('get_trial_balance', {
+      fromDate: fy.comparative.fromDate,
+      toDate: fy.comparative.toDate,
+    });
+    t.deepEqual(
+      [fy.netProfit.comparative.total, fy.netProfit.comparative.total],
+      ['300.00', s(tbNet(priorTb, ['Income', 'Expense']))],
+      `the previous fiscal year (${fy.comparative.fromDate}..${fy.comparative.toDate}): 300 = its TB`
+    );
+
+    // A part of a month: the same number of days just before.
+    const part = await pl({
+      fromDate: '2026-10-10',
+      toDate: '2026-10-20',
+      compare: 'previousPeriod',
+    });
+    t.deepEqual(
+      [part.comparative.fromDate, part.comparative.toDate],
+      ['2026-09-29', '2026-10-09'],
+      '11 days: the 11 days before'
+    );
+
+    // CSV with the comparative columns.
+    const csv = await pl({
+      fromDate: '2026-11-01',
+      toDate: '2026-11-30',
+      compare: 'previousPeriod',
+      format: 'csv',
+    });
+    const lines = (csv.csv as string).trimEnd().split('\n');
+    t.equal(
+      lines[0],
+      'section,account,parentAccount,level,isGroup,2026-11,total,2026-10,comparativeTotal',
+      'P&L CSV header with the comparison'
+    );
+    t.equal(
+      lines.at(-1),
+      `netProfit,Net Profit,,,,${novOnly.netProfit.total},${novOnly.netProfit.total},${octOnly.netProfit.total},${octOnly.netProfit.total}`,
+      'the net profit row, current then comparative'
+    );
+
+    // Balance sheet at the previous period's end (the prior fiscal year's).
+    const bs = await read('get_balance_sheet', {
+      date: '2026-10-31',
+      compare: 'previousPeriodEnd',
+    });
+    const priorEnd =
+      company.fiscalYearStart === '2026-04-01' ? '2026-03-31' : '2025-12-31';
+    const atPrior = await read('get_balance_sheet', { date: priorEnd });
+    const atDate = await read('get_balance_sheet', { date: '2026-10-31' });
+    t.deepEqual(
+      [bs.comparative.date, bs.comparative.periodStart],
+      [priorEnd, atPrior.periodStart],
+      `the comparison is at ${priorEnd}, its own period from ${atPrior.periodStart}`
+    );
+    t.deepEqual(
+      [
+        bs.comparative.totalAsset,
+        bs.comparative.totalLiability,
+        bs.comparative.totalEquity,
+        bs.comparative.totalLiabilityAndEquity,
+        bs.comparative.balanced,
+      ],
+      [
+        atPrior.totalAsset,
+        atPrior.totalLiability,
+        atPrior.totalEquity,
+        atPrior.totalLiabilityAndEquity,
+        true,
+      ],
+      `the comparative totals = the balance sheet at ${priorEnd} (${atPrior.totalAsset}), balanced`
+    );
+    t.deepEqual(
+      bs.equity.comparative,
+      {
+        accountsTotal: atPrior.equity.accountsTotal,
+        profitBroughtForward: atPrior.equity.profitBroughtForward,
+        profitForPeriod: atPrior.equity.profitForPeriod,
+        total: atPrior.equity.total,
+      },
+      'the comparative equity, profit split at its own period'
+    );
+    const balanceIn = (r: Any, name: string) =>
+      [...r.asset.accounts, ...r.liability.accounts, ...r.equity.accounts].find(
+        (a: Any) => a.account === name
+      )?.balance ?? '0.00';
+    const bsRows = [
+      ...bs.asset.accounts,
+      ...bs.liability.accounts,
+      ...bs.equity.accounts,
+    ];
+    t.ok(
+      bsRows.length > 3 &&
+        bsRows.every(
+          (a: Any) =>
+            a.balance === balanceIn(atDate, a.account) &&
+            a.comparativeBalance === balanceIn(atPrior, a.account)
+        ),
+      `each of ${bsRows.length} accounts: its balance at both dates`
+    );
+    t.deepEqual(
+      [bs.totalAsset, bs.totalLiabilityAndEquity, bs.balanced],
+      [atDate.totalAsset, atDate.totalLiabilityAndEquity, true],
+      'the current column is unchanged'
+    );
+
+    // No data at the comparison date: a year earlier.
+    const empty = await read('get_balance_sheet', {
+      date: '2026-10-31',
+      compare: 'sameDateLastYear',
+    });
+    t.deepEqual(
+      [
+        empty.comparative.date,
+        empty.comparative.totalAsset,
+        empty.comparative.totalLiabilityAndEquity,
+        empty.comparative.balanced,
+        empty.asset.total,
+      ],
+      ['2025-10-31', '0.00', '0.00', true, atDate.asset.total],
+      'a year earlier there is nothing: every comparative total 0, balanced'
+    );
+    t.ok(
+      [...empty.asset.accounts, ...empty.liability.accounts].every(
+        (a: Any) => a.comparativeBalance === '0.00'
+      ),
+      'every comparative balance 0'
+    );
+
+    const mid = await read('get_balance_sheet', {
+      date: '2026-10-31',
+      compareDate: '2026-10-16',
+    });
+    const atMid = await read('get_balance_sheet', { date: '2026-10-16' });
+    t.deepEqual(
+      [
+        mid.comparative.compare,
+        mid.comparative.totalAsset,
+        mid.comparative.balanced,
+      ],
+      ['date', atMid.totalAsset, true],
+      'a given comparison date, mid-period'
+    );
+
+    const bsCsv = await read('get_balance_sheet', {
+      date: '2026-10-31',
+      compare: 'previousPeriodEnd',
+      format: 'csv',
+    });
+    const bsLines = (bsCsv.csv as string).trimEnd().split('\n');
+    t.equal(
+      bsLines[0],
+      'section,account,parentAccount,level,isGroup,balance,comparativeBalance',
+      'balance sheet CSV header with the comparison'
+    );
+    t.equal(
+      bsLines.at(-1),
+      `total,Total Liability and Equity,,,,${atDate.totalLiabilityAndEquity},${atPrior.totalLiabilityAndEquity}`,
+      'its last row, current then comparative'
+    );
+    t.equal(bsLines.length, bsCsv.rowCount + 7, 'the same rows');
+  });
+
   test(`${company.label}: refusals`, async (t) => {
     const refused = async (tool: string, input: Record<string, unknown>) => {
       try {
@@ -1014,6 +1268,32 @@ for (const company of COMPANIES) {
       ['NOT_FOUND', 'referenceName'],
       'general ledger: an unknown document'
     );
+    t.deepEqual(
+      await refused('get_profit_and_loss', {
+        fromDate: '2025-01-01',
+        toDate: '2026-12-31',
+        compare: 'previousYear',
+      }),
+      ['VALIDATION_ERROR', 'compare'],
+      'P&L: previousYear over two years overlaps'
+    );
+    t.deepEqual(
+      await refused('get_balance_sheet', {
+        date: '2026-10-31',
+        compare: 'sameDateLastYear',
+        compareDate: '2026-01-31',
+      }),
+      ['VALIDATION_ERROR', 'compareDate'],
+      'balance sheet: compare and compareDate'
+    );
+    t.deepEqual(
+      await refused('get_balance_sheet', {
+        date: '2026-10-31',
+        compareDate: '2026-10-31',
+      }),
+      ['VALIDATION_ERROR', 'compareDate'],
+      'balance sheet: a comparison date not before date'
+    );
   });
 
   test(`cleanup: ${company.label}`, async () => {
@@ -1025,3 +1305,24 @@ function addDay(date: string, days: number) {
   const [y, mo, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, mo - 1, d + days)).toISOString().slice(0, 10);
 }
+
+test('comparison periods: dates', (t) => {
+  t.deepEqual(
+    [
+      comparisonRange('2026-10-01', '2026-10-31', 'previousYear'),
+      comparisonRange('2024-02-01', '2024-02-29', 'previousYear'),
+      comparisonRange('2026-01-01', '2026-03-31', 'previousPeriod'),
+      comparisonRange('2026-03-01', '2026-03-31', 'previousPeriod'),
+      comparisonRange('2026-03-15', '2026-03-28', 'previousPeriod'),
+    ],
+    [
+      { fromDate: '2025-10-01', toDate: '2025-10-31' },
+      { fromDate: '2023-02-01', toDate: '2023-02-28' },
+      { fromDate: '2025-10-01', toDate: '2025-12-31' },
+      { fromDate: '2026-02-01', toDate: '2026-02-28' },
+      { fromDate: '2026-03-01', toDate: '2026-03-14' },
+    ],
+    'a year earlier keeps month ends; a previous period of whole months is whole months'
+  );
+  t.end();
+});

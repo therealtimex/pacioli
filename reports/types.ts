@@ -83,6 +83,9 @@ export interface Account {
   rootType: AccountRootType;
   isGroup: boolean;
   parentAccount: string | null;
+  /** Pacioli (Spike 08): the account type (Bank, Receivable, …) and code. */
+  accountType?: string | null;
+  accountNumber?: string | null;
 }
 
 export type AccountTree = Record<string, AccountTreeNode>;

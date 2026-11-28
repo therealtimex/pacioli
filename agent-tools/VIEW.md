@@ -12,8 +12,8 @@
 | `GET /api/view/company` | `{ company }`, as `get_company_context` returns it. |
 | `GET /api/view/trial-balance?from&to&format=plain\|tt133` | `{ format, trialBalance }`, from `get_trial_balance` (`plain`, the default) or `get_trial_balance_tt133` for `from`..`to`, both inclusive. |
 | `GET /api/view/ledger?account&from&to` | `{ ledger }`. See below. |
-| `GET /api/view/profit-and-loss?from&to&periodicity&format` | `{ profitAndLoss }`, as `get_profit_and_loss` returns it for `from`..`to`. `periodicity` is `monthly` (the default), `quarterly` or `yearly`. See below. |
-| `GET /api/view/balance-sheet?date&periodStart&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional. See below. |
+| `GET /api/view/profit-and-loss?from&to&periodicity&compare&format` | `{ profitAndLoss }`, as `get_profit_and_loss` returns it for `from`..`to`. `periodicity` is `monthly` (the default), `quarterly` or `yearly`; `compare` is `previousPeriod` or `previousYear`. See below. |
+| `GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional; `compare` (`previousPeriodEnd`, `sameDateLastYear`) or `compareDate` adds a comparative column. See below. |
 | `GET /api/view/general-ledger?from&to&account&party&referenceType&referenceName&limit&offset&format` | `{ generalLedger }`, as `get_general_ledger` returns it: lines across accounts, paged. See below. |
 | `GET /api/view/document/:schemaName/:name` | `{ document, approvals, batches }`. See below. |
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
@@ -53,7 +53,7 @@
 
 The three routes return the agent tools' results as they are; `format=csv` (default `json`) gives the CSV layout described in [README.md](README.md#financial-statements). All three use live rows only and amounts in the company currency.
 
-**Profit and loss.** Each period has a `label` for its column (`2026-10` for a calendar month, otherwise `from..to`). A page shows `income.accounts`, then `income.total`, then `expense.accounts`, `expense.total`, and `netProfit`. Each account has `level` (0 for a root) for its indent, `isGroup` (a group includes the accounts under it), `amounts[i]` for `periods[i]` and `total`.
+**Profit and loss.** Each period has a `label` for its column (`2026-10` for a calendar month, otherwise `from..to`). A page shows `income.accounts`, then `income.total`, then `expense.accounts`, `expense.total`, and `netProfit`. Each account has `level` (0 for a root) for its indent, `isGroup` (a group includes the accounts under it), `amounts[i]` for `periods[i]` and `total`, and `rootType`, `accountType` and `accountNumber`. With `compare`, the top-level `comparative` gives `compare`, `fromDate`, `toDate` and `periods`, and every account, section total and `netProfit` has `comparative: { amounts, total }` for those periods (0 where the comparison period has nothing); without it, `comparative` is `null`.
 
 ```json
 {
@@ -69,7 +69,7 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 }
 ```
 
-**Balance sheet.** `asset`, `liability` and `equity` each have `accounts` (as above, with one `balance`) and `total`. `equity` also has `accountsTotal` (its accounts only), `profitBroughtForward` and `profitForPeriod`; its `total` includes both. Then `totalAsset`, `totalLiability`, `totalEquity`, `totalLiabilityAndEquity` and `balanced`. Some charts have no Equity root (India's capital is a liability): `equity.accounts` is then empty and the equity section holds only the profit.
+**Balance sheet.** `asset`, `liability` and `equity` each have `accounts` (as above, with one `balance`) and `total`. `equity` also has `accountsTotal` (its accounts only), `profitBroughtForward` and `profitForPeriod`; its `total` includes both. Then `totalAsset`, `totalLiability`, `totalEquity`, `totalLiabilityAndEquity` and `balanced`. With a comparison, each account also has `comparativeBalance`, each section `comparativeTotal`, `equity.comparative` the equity figures, and the top-level `comparative` gives `compare` (`date` for a given `compareDate`), `date`, `periodStart` (the start of the fiscal year containing it) and the comparative totals with `balanced`; without one, `comparative` is `null`. Some charts have no Equity root (India's capital is a liability): `equity.accounts` is then empty and the equity section holds only the profit.
 
 **General ledger.** The same lines as the ledger view (`date`, `account`, `party`, `referenceType`, `referenceName`, `remark`, `debit`, `credit`, `balance`), across accounts.
 - **Filters** are optional and combine. `account` is a name or code, and a group takes every account under it (`filters.accounts` lists its leaves). `referenceType` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment` or `PurchaseReceipt`.

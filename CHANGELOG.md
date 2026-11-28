@@ -5,7 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
-- **Financial statements for agents and the approval UI** ([#2](https://github.com/therealtimex/pacioli/issues/2), [#3](https://github.com/therealtimex/pacioli/issues/3), [#4](https://github.com/therealtimex/pacioli/issues/4)). `get_profit_and_loss` (a date range in monthly, quarterly or yearly periods), `get_balance_sheet` (as at a date, with the profit not yet closed carried into equity) and `get_general_ledger` (across accounts, filtered by account or group, party and document, paged, with opening and closing balances). Each has a read-only view: `/api/view/profit-and-loss`, `/api/view/balance-sheet` and `/api/view/general-ledger`. JSON or CSV.
+- **Financial statements for agents and the approval UI** ([#2](https://github.com/therealtimex/pacioli/issues/2), [#3](https://github.com/therealtimex/pacioli/issues/3), [#4](https://github.com/therealtimex/pacioli/issues/4)). `get_profit_and_loss` (a date range in monthly, quarterly or yearly periods), `get_balance_sheet` (as at a date, with the profit not yet closed carried into equity) and `get_general_ledger` (across accounts, filtered by account or group, party and document, paged, with opening and closing balances). Each has a read-only view: `/api/view/profit-and-loss`, `/api/view/balance-sheet` and `/api/view/general-ledger`. JSON or CSV. The P&L and the balance sheet take a comparative column: the previous period or the same period a year earlier, and the previous period's end, the same date a year earlier or a given date.
 
 ### Fixed
 - **Frappe Books' Profit and Loss, Balance Sheet and General Ledger reports.**

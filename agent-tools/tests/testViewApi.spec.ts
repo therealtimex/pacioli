@@ -632,6 +632,53 @@ test('views that are the agent tools: the same answers', async (t) => {
     'general-ledger by document, as csv'
   );
   t.equal(gl.body.generalLedger.count, 2, 'the fee entry: two lines');
+
+  // Comparative columns (#2, #3).
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/profit-and-loss?from=2026-03-01&to=2026-03-31&compare=previousPeriod&format=csv`
+      )
+    ).body.profitAndLoss,
+    await run('get_profit_and_loss', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      compare: 'previousPeriod',
+      format: 'csv',
+    }),
+    'profit-and-loss with compare'
+  );
+  const cmp = await api(
+    `/api/view/balance-sheet?date=2026-03-31&compare=previousPeriodEnd`
+  );
+  t.deepEqual(
+    cmp.body.balanceSheet,
+    await run('get_balance_sheet', {
+      date: '2026-03-31',
+      compare: 'previousPeriodEnd',
+    }),
+    'balance-sheet with compare'
+  );
+  t.deepEqual(
+    [
+      cmp.body.balanceSheet.comparative.date,
+      cmp.body.balanceSheet.comparative.totalAsset,
+    ],
+    ['2025-12-31', '0.00'],
+    'compared with the end of 2025: nothing then'
+  );
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/balance-sheet?date=2026-03-31&compareDate=2026-02-28`
+      )
+    ).body.balanceSheet,
+    await run('get_balance_sheet', {
+      date: '2026-03-31',
+      compareDate: '2026-02-28',
+    }),
+    'balance-sheet with compareDate'
+  );
 });
 
 test('the bank view and its lines', async (t) => {
@@ -954,6 +1001,22 @@ test('wrong input is refused with the field', async (t) => {
     ],
     ['/api/view/profit-and-loss?from=2000-01-01&to=2026-12-31', 'periodicity'],
     ['/api/view/balance-sheet', 'date'],
+    [
+      '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&compare=lastYear',
+      'compare',
+    ],
+    [
+      '/api/view/profit-and-loss?from=2025-01-01&to=2026-12-31&compare=previousYear',
+      'compare',
+    ],
+    [
+      '/api/view/balance-sheet?date=2026-03-31&compare=previousPeriodEnd&compareDate=2026-01-31',
+      'compareDate',
+    ],
+    [
+      '/api/view/balance-sheet?date=2026-03-31&compareDate=2026-04-01',
+      'compareDate',
+    ],
     ['/api/view/balance-sheet?date=2026-01-01&periodStart=2026-02-01', 'date'],
     ['/api/view/balance-sheet?date=2026-01-01&from=2026-01-01', 'from'],
     ['/api/view/general-ledger?from=2026-02-01&to=2026-01-01', 'to'],
@@ -999,6 +1062,8 @@ test('no route writes anything', async (t) => {
     '/api/view/trial-balance?from=2026-03-01&to=2026-02-01',
     '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&format=csv',
     '/api/view/balance-sheet?date=2026-06-30&format=csv',
+    '/api/view/balance-sheet?date=2026-06-30&compare=sameDateLastYear',
+    '/api/view/profit-and-loss?from=2026-01-01&to=2026-06-30&compare=previousYear',
     '/api/view/general-ledger?from=2026-01-01&to=2026-12-31&account=1121&format=csv',
   ];
   for (const route of calls) {

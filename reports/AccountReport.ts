@@ -222,13 +222,22 @@ export abstract class AccountReport extends LedgerReport {
 
     const accountList: Account[] = (
       await this.fyo.db.getAllRaw('Account', {
-        fields: ['name', 'rootType', 'isGroup', 'parentAccount'],
+        fields: [
+          'name',
+          'rootType',
+          'isGroup',
+          'parentAccount',
+          'accountType',
+          'accountNumber',
+        ],
       })
     ).map((rv) => ({
       name: rv.name as string,
       rootType: rv.rootType as AccountRootType,
       isGroup: Boolean(rv.isGroup),
       parentAccount: rv.parentAccount as string | null,
+      accountType: (rv.accountType as string) || null,
+      accountNumber: (rv.accountNumber as string) || null,
     }));
 
     this.accountMap = getMapFromList(accountList, 'name');
@@ -710,6 +719,8 @@ function pushToAccountList(
     rootType: accountTreeNode.rootType,
     isGroup: accountTreeNode.isGroup,
     parentAccount: accountTreeNode.parentAccount,
+    accountType: accountTreeNode.accountType ?? null,
+    accountNumber: accountTreeNode.accountNumber ?? null,
     valueMap: accountTreeNode.valueMap,
     level,
   });

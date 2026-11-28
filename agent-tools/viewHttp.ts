@@ -10,9 +10,9 @@
  *                                                lines with a running balance
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
  *                                                and the approvals and batches it is in
- *   GET /api/view/profit-and-loss?from&to&periodicity&format
+ *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
- *   GET /api/view/balance-sheet?date&periodStart&format
+ *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format
  *                                                get_balance_sheet
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
@@ -68,7 +68,7 @@ import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
-import { GL_REFERENCE_TYPES } from './tools/statements';
+import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 
 export const VIEW_ROUTES = [
@@ -119,6 +119,10 @@ function period(from: string, to: string) {
     ]);
   }
 }
+
+/** The query values that were given (the tool inputs share their names). */
+const defined = (values: object) =>
+  Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
 
 const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
   (await invokeAgentTool(fyo, tool, input)).result as Payload;
@@ -187,11 +191,14 @@ const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
 const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
 });
 const bsQuery = s.object({
   date: s.date('The balance sheet date (inclusive).'),
   periodStart: s.optional(s.date()),
+  compare: s.optional(s.enum(BS_COMPARE)),
+  compareDate: s.optional(s.date()),
   format: viewFormat,
 });
 const glQuery = s.object({
@@ -260,12 +267,12 @@ const ROUTES: Record<
   async 'profit-and-loss'(fyo, query) {
     const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
     period(q.from, q.to);
+    const { from, to, ...rest } = q;
     return {
       profitAndLoss: await read(fyo, 'get_profit_and_loss', {
-        fromDate: q.from,
-        toDate: q.to,
-        ...(q.periodicity ? { periodicity: q.periodicity } : {}),
-        ...(q.format ? { format: q.format } : {}),
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
       }),
     };
   },
@@ -281,11 +288,7 @@ const ROUTES: Record<
       ]);
     }
     return {
-      balanceSheet: await read(fyo, 'get_balance_sheet', {
-        date: q.date,
-        ...(q.periodStart ? { periodStart: q.periodStart } : {}),
-        ...(q.format ? { format: q.format } : {}),
-      }),
+      balanceSheet: await read(fyo, 'get_balance_sheet', defined(q)),
     };
   },
 
@@ -296,11 +299,13 @@ const ROUTES: Record<
     ]);
     period(q.from, q.to);
     const { from, to, ...rest } = q;
-    const input: Record<string, unknown> = { fromDate: from, toDate: to };
-    for (const [key, value] of Object.entries(rest)) {
-      if (value !== undefined) input[key] = value;
-    }
-    return { generalLedger: await read(fyo, 'get_general_ledger', input) };
+    return {
+      generalLedger: await read(fyo, 'get_general_ledger', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
   },
 
   async document(fyo, query, params) {
