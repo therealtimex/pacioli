@@ -841,6 +841,21 @@ test('ui #2 #3 #4: the statements, as the views give them', (t) => {
       /data-test="gl-carried-forward"/.test(src('pages/GeneralLedger.vue')),
     'the GL page: brought and carried forward rows'
   );
+  // Their balance is a figure too: labelled in the cards (r10).
+  for (const fwd of ['gl-brought-forward', 'gl-carried-forward']) {
+    const tr =
+      new RegExp(`data-test="${fwd}"[\\s\\S]*?</tr>`).exec(
+        src('pages/GeneralLedger.vue')
+      )?.[0] ?? '';
+    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.equal(cells.length, 2, `${fwd}: its title and its balance`);
+    t.ok(
+      cells.length === 2 &&
+        !/:data-label=/.test(cells[0]) &&
+        /:data-label="t\('ledger\.col\.balance'\)"/.test(cells[1]),
+      `${fwd}: the balance is labelled`
+    );
+  }
   t.end();
 });
 
@@ -2522,7 +2537,7 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
   t.equal(
     snap.items[0].description,
     undefined,
-    'an approval snapshot has none (not hashed), so none is shown'
+    'a snapshot recorded before descriptions were hashed has none, so none is shown'
   );
 
   // 2. The ledger report: wide cards, every fact of a line labelled, only
@@ -3065,5 +3080,127 @@ test('cleanup: approval UI server', async (t) => {
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   delete process.env.PACIOLI_UI_DIR;
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.end();
+});
+
+test('ui r10: line descriptions on approval pages, from the stored snapshot only', async (t) => {
+  // The core's file made at ddaa40e0 (approval-content-v1): its approvals
+  // and batches were recorded before invoice lines carried a description;
+  // its live invoices have one on every line.
+  const FIXTURE_TOKEN = 'fixture-approver-token-acv1-0123456789';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-acv1-'));
+  const copy = path.join(dir, 'acv1.books.db');
+  fs.copyFileSync(
+    path.join(
+      root,
+      'tests',
+      'fixtures',
+      'approval-content-v1',
+      'approval-content-v1.books.db'
+    ),
+    copy
+  );
+  process.env.PACIOLI_APPROVER_TOKEN = FIXTURE_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  // The file exists, so newCompany is not used.
+  const legacy = await startServer({ port: 0, dbPath: copy, newCompany });
+  try {
+    const a = createApi(`${legacy.url}/`);
+    const live = async (schemaName: string, name: string) =>
+      (
+        (
+          await a.view<DocumentViewPayload>(
+            FIXTURE_TOKEN,
+            `document/${schemaName}/${encodeURIComponent(name)}`
+          )
+        ).document.items as { description?: string | null }[]
+      ).map((i) => i.description);
+
+    // Old approvals: no description in the snapshot, so none shown, even
+    // though the live draft has them (never fetched from it).
+    const approvals = (await a.listApprovals(FIXTURE_TOKEN)).approvals;
+    const single = approvals; // single approvals (batches: kind=batch)
+    t.ok(single.length >= 3, `${single.length} single approvals from before`);
+    for (const s of single) {
+      const one = (await a.getApproval(FIXTURE_TOKEN, s.id)).approval;
+      const snap = one.snapshot as Snapshot & {
+        items: Record<string, unknown>[];
+      };
+      const shown = documentView(snap, 'VND').items.map((i) => i.description);
+      t.ok(
+        snap.items.every((i) => !('description' in i)),
+        `${snap.name}: the old snapshot has no description`
+      );
+      t.deepEqual(
+        shown,
+        snap.items.map(() => undefined),
+        `${snap.name}: so the approval page shows none`
+      );
+      t.ok(
+        (await live(String(snap.schemaName), String(snap.name))).every(
+          (d) => typeof d === 'string' && d
+        ),
+        `${snap.name}: although the live draft has one on every line`
+      );
+    }
+    const batches = (await a.listBatches(FIXTURE_TOKEN)).batches;
+    t.equal(batches.length, 2, 'two batches from before');
+    for (const b of batches) {
+      const full = (await a.getBatch(FIXTURE_TOKEN, b.id)).batch;
+      for (const item of full.items ?? []) {
+        const snap = item.snapshot as Snapshot & {
+          items: Record<string, unknown>[];
+        };
+        t.deepEqual(
+          documentView(snap, 'VND').items.map((i) => i.description),
+          snap.items.map(() => undefined),
+          `${b.id} ${snap.name}: none shown`
+        );
+      }
+    }
+
+    // A new approval of the same invoice: the snapshot carries each line's
+    // description, and that is what the page shows.
+    const res = await fetch(`${legacy.url}/api/agent-tools/request_approval`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify({
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        idempotencyKey: 'ui-r10-describe-1005',
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1005',
+      }),
+    });
+    const json = (await res.json()) as {
+      success: boolean;
+      result?: { approval?: { id: string }; id?: string };
+    };
+    const req = json.result ?? {};
+    t.ok(res.status === 200 && json.success, 'a new approval is requested');
+    const fresh = (
+      await a.getApproval(FIXTURE_TOKEN, req.approval?.id ?? req.id ?? '')
+    ).approval;
+    const freshShown = documentView(fresh.snapshot, 'VND').items.map(
+      (i) => i.description
+    );
+    t.deepEqual(
+      freshShown,
+      await live('SalesInvoice', 'SINV-1005'),
+      'a new approval shows each line description, as stored'
+    );
+    t.ok(
+      freshShown.every((d) => typeof d === 'string' && d),
+      'one on every line'
+    );
+  } finally {
+    await legacy.close();
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   t.end();
 });

@@ -134,7 +134,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
 7. **The gate:**
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
-   - what the page shows is the stored snapshot.
+   - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.
 
 `node ui/scripts/browser-check.mjs … --theme dark|light --keyboard APB-000n` runs most of this on a synthetic company and reports it.
 
