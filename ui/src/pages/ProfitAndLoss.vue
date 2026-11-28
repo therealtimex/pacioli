@@ -200,9 +200,14 @@ watch([period, periodicity, compare], () => void pl.load());
               :class="c.comparative ? 'text-text-muted' : ''"
               role="columnheader"
             >
-              <span class="th-wrap">{{
-                c.labelKey ? t(c.label) : periodLabel(c.label)
-              }}</span>
+              <span v-if="c.labelKey" class="th-wrap">{{ t(c.label) }}</span>
+              <!-- A range wraps at its dash, never inside a date. -->
+              <span v-else class="th-wrap"
+                ><template v-for="(d, k) in c.label.split('..')" :key="k"
+                  ><template v-if="k">{{ ' – ' }}</template
+                  ><span class="whitespace-nowrap">{{ d }}</span></template
+                ></span
+              >
             </th>
           </tr>
         </thead>

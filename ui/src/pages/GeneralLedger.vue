@@ -83,6 +83,9 @@ const gl = useLoad(
 async function csv() {
   return (await api.view<{ generalLedger: GeneralLedger }>(token(), 'general-ledger', params('csv', true))).generalLedger.csv;
 }
+/** A group account: its leaves are other accounts than the one asked for. */
+const isGroup = (f: GeneralLedger['filters']) =>
+  Boolean(f.accounts?.length) && !(f.accounts!.length === 1 && f.accounts![0] === f.account);
 const shown = computed(() => {
   const g = gl.data.value;
   if (!g || !g.count) return null;
@@ -227,13 +230,13 @@ watch(() => route.query, () => void gl.load());
         </div>
       </dl>
       <p
-        v-if="gl.data.value.filters.accounts?.length"
+        v-if="isGroup(gl.data.value.filters)"
         class="text-sm text-text-muted break-words"
         data-test="gl-leaves"
       >
         {{
           t('ledger.group', {
-            accounts: gl.data.value.filters.accounts.join(', '),
+            accounts: (gl.data.value.filters.accounts ?? []).join(', '),
           })
         }}
       </p>
