@@ -499,7 +499,12 @@ async function keyboardDecide(id) {
   await page.mouse.click(5, 5);
   out.clickOutsideKeepsConfirm =
     (await page.locator('[data-test=confirm]').count()) === 1;
-  await page.focus('[data-test=confirm]');
+  // r2: ... and the keyboard user's place stays inside it.
+  out.focusAfterClickOutside = await page.evaluate(() =>
+    document.activeElement?.closest('[role=alertdialog]')
+      ? document.activeElement.getAttribute('data-test') ?? 'dialog'
+      : document.activeElement?.tagName
+  );
   // Tab cycles inside the dialog: Cancel, Confirm, back to Cancel.
   const seen = [];
   for (let i = 0; i < 4; i++) {

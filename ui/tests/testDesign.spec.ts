@@ -137,6 +137,113 @@ test('design: every token is defined in light and dark, dark twice alike', (t) =
   t.end();
 });
 
+type Rgba = [number, number, number, number];
+function rgba(v: string): Rgba {
+  const hex = /^#([0-9a-f]{6})$/i.exec(v.trim());
+  if (hex) {
+    const h = hex[1];
+    return [0, 2, 4]
+      .map((i) => parseInt(h.slice(i, i + 2), 16))
+      .concat(1) as Rgba;
+  }
+  const fn = /^rgba?\(([^)]+)\)$/.exec(v.trim());
+  if (!fn) throw new Error(`not a colour: ${v}`);
+  const p = fn[1]
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map(Number);
+  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+}
+function over(fg: Rgba, bg: Rgba): Rgba {
+  const a = fg[3];
+  return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)).concat(1) as Rgba;
+}
+function luminance(c: Rgba) {
+  const [r, g, b] = c
+    .slice(0, 3)
+    .map((x) => x / 255)
+    .map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function ratio(a: Rgba, b: Rgba) {
+  const [lo, hi] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Text tokens and the surfaces each is drawn on (docs/design.md). */
+const ON_PAGE = [
+  'bg',
+  'surface',
+  'surface-subtle',
+  'chrome',
+  'input',
+  'secondary',
+  'accent-subtle',
+  'status-warn-surface',
+  'status-danger-surface',
+  'status-success-surface',
+  'status-info-surface',
+];
+const TEXT_PAIRS: [string, string[]][] = [
+  ['text', [...ON_PAGE, 'chrome-selected', 'chrome-hover', 'tabs-active-bg']],
+  ['text-muted', ON_PAGE],
+  ['accent-text', ON_PAGE],
+  ['status-info-fg', ['status-info-surface', 'bg']],
+  ['status-success-fg', ['status-success-surface', 'bg']],
+  ['status-warn-fg', ['status-warn-surface', 'bg']],
+  ['status-danger-fg', ['status-danger-surface', 'bg']],
+  ['role-human-fg', ['role-human-surface', 'bg']],
+  ['role-agent-fg', ['role-agent-surface', 'bg']],
+  ['tabs-fg', ['tabs-bg']],
+  ['tabs-active-fg', ['tabs-active-bg']],
+  ['accent-fg', ['accent', 'accent-hover']],
+  ['destructive-fg', ['destructive']],
+  ['placeholder', ['input']],
+];
+/** Rows that can be under the pointer: plain rows, a pending row, the
+ *  selected bank account. Their text must stay readable when hovered. */
+const HOVERABLE = new Set([
+  'bg',
+  'surface',
+  'status-warn-surface',
+  'accent-subtle',
+]);
+
+test('design: every text pair is WCAG AA (4.5:1) in light and dark, hovered too', (t) => {
+  const css = fs.readFileSync(THEME, 'utf8');
+  for (const [mode, sel] of [
+    ['light', ":root[data-theme='light']"],
+    ['dark', ":root[data-theme='dark']"],
+  ] as const) {
+    const tokens = block(css, sel);
+    const get = (n: string) => {
+      const v = tokens.get(`--color-${n}`);
+      if (!v) throw new Error(`${mode}: no --color-${n}`);
+      return rgba(v);
+    };
+    const page = get('bg');
+    const below: string[] = [];
+    let pairs = 0;
+    for (const [fg, bgs] of TEXT_PAIRS)
+      for (const bg of bgs)
+        for (const hovered of HOVERABLE.has(bg) ? [false, true] : [false]) {
+          let back = over(get(bg), page);
+          if (hovered) back = over(get('hover'), back);
+          const r = ratio(over(get(fg), back), back);
+          pairs++;
+          if (r < 4.5)
+            below.push(
+              `${fg} on ${bg}${hovered ? ' (hovered)' : ''}: ${r.toFixed(2)}`
+            );
+        }
+    t.deepEqual(below, [], `${mode}: ${pairs} text pairs at 4.5:1 or more`);
+  }
+  // The check catches the r1 light accent (4.12:1 on a pending row).
+  const r1 = ratio(rgba('#0b79a8'), over(rgba('#f7eadd'), rgba('#f8fafc')));
+  t.ok(r1 < 4.5, `the old light accent on a pending row: ${r1.toFixed(2)}`);
+  t.end();
+});
+
 test('design: the font is bundled, licensed, and nothing is fetched', (t) => {
   const fonts = path.join(src, 'assets', 'fonts');
   t.ok(fs.existsSync(path.join(fonts, 'PlusJakartaSans.ttf')), 'font file');

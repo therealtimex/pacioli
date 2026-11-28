@@ -200,6 +200,36 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
   t.equal((await get('/health')).status, 200, '/health unchanged');
 });
 
+test('ui: every built asset is served with its own type (the font as font/ttf)', async (t) => {
+  const assets = fs.readdirSync(path.join(uiDist, 'assets'));
+  const TYPE: Record<string, RegExp> = {
+    '.js': /^text\/javascript/,
+    '.css': /^text\/css/,
+    '.ttf': /^font\/ttf$/,
+  };
+  t.ok(
+    assets.some((a) => a.endsWith('.ttf')),
+    `the bundled font is an asset (${assets.join(', ')})`
+  );
+  for (const a of assets) {
+    const res = await get(`/assets/${a}`);
+    const type = res.headers.get('content-type') ?? '';
+    const want = TYPE[path.extname(a)];
+    t.ok(want?.test(type), `${a}: ${type}`);
+    t.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    await res.arrayBuffer();
+  }
+  // The stylesheet loads the font from this server only.
+  const css = assets.find((a) => a.endsWith('.css'));
+  const text = css ? await (await get(`/assets/${css}`)).text() : '';
+  const urls = [...text.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+  t.ok(
+    urls.length > 0 &&
+      urls.every((u) => /^["']?(\.\/|\/assets\/)?[\w.-]+\.ttf["']?$/.test(u)),
+    `the CSS loads only bundled files: ${urls.join(', ')}`
+  );
+});
+
 test('ui: no token in any served file; assets only from ui/dist/assets', async (t) => {
   const html = await (await get('/')).text();
   const refs = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map(

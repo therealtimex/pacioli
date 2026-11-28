@@ -15,7 +15,7 @@ const label = computed(() => decisionLabel(props.decision));
 </script>
 
 <template>
-  <Card class="p-4 sm:p-6 sm:p-6 space-y-2" data-test="decision">
+  <Card class="p-4 sm:p-6 space-y-2" data-test="decision">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="font-semibold text-lg">{{ t('decision.title') }}</h2>
       <DeciderLabel :decision="decision" />
