@@ -122,6 +122,10 @@ const ROUTES = [
   '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31',
   '/api/view/balance-sheet?date=2026-12-31',
   '/api/view/general-ledger?from=2026-01-01&to=2026-12-31',
+  '/api/view/accounts',
+  '/api/view/accounts?account=1121&includeDisabled=false',
+  '/api/view/number-series',
+  '/api/view/number-series?schemaName=JournalEntry',
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {

@@ -56,6 +56,15 @@ import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
+import {
+  changeAccountTypeTool,
+  createAccountTool,
+  deleteAccountTool,
+  getChartOfAccountsTool,
+  renameAccountTool,
+  setAccountDisabledTool,
+} from './tools/chart';
+import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -65,6 +74,14 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createParty,
     createItem,
     updateAccountingSettings,
+    getChartOfAccountsTool,
+    createAccountTool,
+    renameAccountTool,
+    setAccountDisabledTool,
+    changeAccountTypeTool,
+    deleteAccountTool,
+    getNumberSeriesTool,
+    setNumberSeriesTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,

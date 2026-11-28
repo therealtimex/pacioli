@@ -36,4 +36,6 @@ export function register(router: Router) {
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));
   router.get('/api/view/agent-actions', respond('agent-actions'));
+  router.get('/api/view/accounts', respond('accounts'));
+  router.get('/api/view/number-series', respond('number-series'));
 }
