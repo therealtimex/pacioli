@@ -1,19 +1,44 @@
 <script setup lang="ts">
 /**
- * What a journal entry settles: each invoice (linked to its page), the party
- * and the amount. On a batch these come from the stored summary.
+ * What a journal entry settles: each invoice (linked to its page), its
+ * party and the amount. On a batch these come from the stored summary.
+ *
+ * The entry's own party is not repeated on every row (settlesRows in
+ * lib/view.ts): a row names its party only when it differs from the
+ * entry's. When the entry's line does not show that party (it shows a
+ * remark), the list names it once, first.
  */
-import type { Settlement } from '../lib/view';
+import { computed } from 'vue';
+import { settlesRows, type Settlement } from '../lib/view';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
 
-defineProps<{ settles: Settlement[] }>();
+const props = withDefaults(
+  defineProps<{
+    settles: Settlement[];
+    /** The settling entry's own party (journalParty). */
+    entryParty?: string | null;
+    /** Whether the page already shows that party next to the entry. */
+    partyShown?: boolean;
+  }>(),
+  { entryParty: null, partyShown: true }
+);
+const view = computed(() =>
+  settlesRows(props.settles, props.entryParty, props.partyShown)
+);
 </script>
 
 <template>
   <ul class="space-y-0.5 text-sm" data-test="settles">
     <li
-      v-for="(s, i) in settles"
+      v-if="view.partyOnce"
+      class="text-text-muted break-words"
+      data-test="settles-party-once"
+    >
+      {{ t('settles.party', { party: view.partyOnce }) }}
+    </li>
+    <li
+      v-for="(s, i) in view.rows"
       :key="`${s.invoice.schemaName} ${s.invoice.name} ${i}`"
       class="flex flex-wrap gap-x-2 break-words"
       data-test="settles-line"
@@ -26,9 +51,12 @@ defineProps<{ settles: Settlement[] }>();
         }"
         class="link font-medium"
         data-test="settles-invoice"
-        >{{ s.invoice.schemaName }} {{ s.invoice.name }}</router-link
+        >{{ s.invoice.schemaName }}
+        <span class="id">{{ s.invoice.name }}</span></router-link
       >
-      <span v-if="s.party" data-test="settles-party">{{ s.party }}</span>
+      <span v-if="s.party && s.showParty" data-test="settles-party">{{
+        s.party
+      }}</span>
       <span class="num whitespace-nowrap font-medium" data-test="settles-amount"
         >· {{ amt(s.amount) }}</span
       >

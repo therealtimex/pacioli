@@ -100,13 +100,21 @@ function onKey(e: KeyboardEvent) {
 
 function onOverlay() {
   if (props.dismissal === 'quick') emit('close');
+  // Explicit: the dialog stays, and so does the keyboard user's place.
+  else if (!box.value?.contains(document.activeElement)) box.value?.focus();
 }
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="ui-dialog-root">
-      <div class="ui-dialog-overlay" aria-hidden="true" @click="onOverlay" />
+      <!-- mousedown.prevent: a click outside never takes focus away. -->
+      <div
+        class="ui-dialog-overlay"
+        aria-hidden="true"
+        @mousedown.prevent
+        @click="onOverlay"
+      />
       <div
         ref="box"
         v-bind="$attrs"

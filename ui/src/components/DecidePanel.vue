@@ -123,11 +123,17 @@ async function send() {
   } finally {
     sending.value = false;
   }
+  // Refused: the Confirm button was busy (disabled), so focus was lost.
+  // Anchor it on the error, inside the dialog, which also reads it out.
+  if (error.value && choice.value) {
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=confirm-error]')?.focus();
+  }
 }
 </script>
 
 <template>
-  <Card class="p-4 sm:p-6 sm:p-6 space-y-4" data-test="decide">
+  <Card class="p-4 sm:p-6 space-y-4" data-test="decide">
     <h2 class="font-semibold text-lg">{{ t('decide.title') }}</h2>
 
     <Alert v-if="status !== 'pending'" tone="info">
@@ -328,7 +334,13 @@ async function send() {
           <p class="whitespace-pre-wrap break-words">
             {{ t('decide.confirmReason', { reason: input?.reason ?? '' }) }}
           </p>
-          <Alert v-if="error" tone="error">{{ error }}</Alert>
+          <Alert
+            v-if="error"
+            tone="error"
+            tabindex="-1"
+            data-test="confirm-error"
+            >{{ error }}</Alert
+          >
         </div>
         <template #footer>
           <Button

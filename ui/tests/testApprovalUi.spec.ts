@@ -62,12 +62,15 @@ import {
   looksLikeAgentId,
   missingFields,
   postingNotice,
+  journalParty,
   journalSettles,
   lineParts,
   settlesOf,
+  settlesRows,
   summaryBalanceIssue,
   unbalancedDocuments,
 } from '../src/lib/view';
+import type { Snapshot } from '../src/lib/view';
 
 const APPROVER_TOKEN = 'ui-test-approver-token-0123456789abcdef';
 const AGENT_TOKEN = 'ui-test-agent-token-0123456789abcdef01';
@@ -198,6 +201,36 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
   t.equal(h.status, 'ok', 'Local App health check unchanged');
   t.equal(h.app, 'pacioli');
   t.equal((await get('/health')).status, 200, '/health unchanged');
+});
+
+test('ui: every built asset is served with its own type (the font as font/ttf)', async (t) => {
+  const assets = fs.readdirSync(path.join(uiDist, 'assets'));
+  const TYPE: Record<string, RegExp> = {
+    '.js': /^text\/javascript/,
+    '.css': /^text\/css/,
+    '.ttf': /^font\/ttf$/,
+  };
+  t.ok(
+    assets.some((a) => a.endsWith('.ttf')),
+    `the bundled font is an asset (${assets.join(', ')})`
+  );
+  for (const a of assets) {
+    const res = await get(`/assets/${a}`);
+    const type = res.headers.get('content-type') ?? '';
+    const want = TYPE[path.extname(a)];
+    t.ok(want?.test(type), `${a}: ${type}`);
+    t.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    await res.arrayBuffer();
+  }
+  // The stylesheet loads the font from this server only.
+  const css = assets.find((a) => a.endsWith('.css'));
+  const text = css ? await (await get(`/assets/${css}`)).text() : '';
+  const urls = [...text.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+  t.ok(
+    urls.length > 0 &&
+      urls.every((u) => /^["']?(\.\/|\/assets\/)?[\w.-]+\.ttf["']?$/.test(u)),
+    `the CSS loads only bundled files: ${urls.join(', ')}`
+  );
 });
 
 test('ui: no token in any served file; assets only from ui/dist/assets', async (t) => {
@@ -1519,6 +1552,145 @@ test('ui r4: settlements, from the stored summary and the document', (t) => {
     journalSettles({ schemaName: 'SalesInvoice', name: 'SINV-1' }),
     [],
     'an invoice: none (it shows settledBy instead)'
+  );
+  t.end();
+});
+
+test("ui s07 r2: a settles row names its party only when it is not the entry's", (t) => {
+  // One entry settling three invoices: two of its own supplier, one of
+  // another (made-up names and figures), summed by the real server code.
+  const own =
+    'Ngân hàng Thương mại Cổ phần Mẫu Thử Nghiệm Chi nhánh Số Một (mẫu)';
+  const otherParty = 'Nhà cung cấp Mẫu Khác (mẫu)';
+  const line = (party: string, debit: string, invoice?: string) => ({
+    account: '331',
+    party,
+    debit,
+    credit: '0.00',
+    ...(invoice
+      ? { referenceType: 'PurchaseInvoice', referenceName: invoice }
+      : {}),
+  });
+  const entry = (remark?: string) => ({
+    schemaName: 'JournalEntry',
+    name: 'JV-PAY',
+    date: '2026-11-25',
+    ...(remark ? { userRemark: remark } : {}),
+    accounts: [
+      line(own, '28452.00', 'PINV-1008'),
+      line(own, '1000.00', 'PINV-1009'),
+      line(otherParty, '500.00', 'PINV-2001'),
+      { account: '1121', debit: '0.00', credit: '29952.00' },
+    ],
+  });
+  const settlesFor = (snap: Record<string, unknown>) =>
+    settlesOf(
+      summarizeBatch([
+        {
+          position: 1,
+          schemaName: 'JournalEntry',
+          name: 'JV-PAY',
+          snapshot: snap,
+        },
+      ] as unknown as ServerBatchItem[]) as unknown as BatchSummary,
+      { schemaName: 'JournalEntry', name: 'JV-PAY' }
+    );
+
+  const plain = entry();
+  t.equal(
+    journalParty(plain),
+    own,
+    'the entry’s party: the first party on its lines'
+  );
+  t.equal(
+    documentSummary(plain as unknown as Snapshot, 'VND').what,
+    own,
+    'which its summary line names (no remark)'
+  );
+  const shown = settlesRows(settlesFor(plain), journalParty(plain), true);
+  t.deepEqual(
+    shown.rows.map((r) => [
+      r.invoice.name,
+      r.showParty ? r.party : null,
+      r.amount,
+    ]),
+    [
+      ['PINV-1008', null, '28452.00'],
+      ['PINV-1009', null, '1000.00'],
+      ['PINV-2001', otherParty, '500.00'],
+    ],
+    'same party: invoice and amount only; a different party stays on its row'
+  );
+  t.equal(shown.partyOnce, null, 'the line already names the party: not again');
+
+  // A remark wins on the line, so the party is not shown there: name it once.
+  const remarked = entry('Thanh toán hóa đơn tháng 11 (mẫu)');
+  const once = settlesRows(
+    settlesFor(remarked),
+    journalParty(remarked),
+    documentSummary(remarked as unknown as Snapshot, 'VND').what ===
+      journalParty(remarked)
+  );
+  t.equal(
+    once.partyOnce,
+    own,
+    'a remark on the line: the party is named once, first'
+  );
+  t.deepEqual(
+    once.rows.map((r) => r.showParty),
+    [false, false, true],
+    'and still kept on the row with another party'
+  );
+
+  // The document page (the view's `against` lines) follows the same rule.
+  const viewed = {
+    ...plain,
+    accounts: plain.accounts.map((l) => {
+      const { referenceType, referenceName, ...rest } = l as Record<
+        string,
+        string
+      >;
+      return referenceName
+        ? {
+            ...rest,
+            against: { schemaName: referenceType, name: referenceName },
+          }
+        : rest;
+    }),
+  };
+  t.deepEqual(
+    settlesRows(journalSettles(viewed), journalParty(viewed), true).rows.map(
+      (r) => r.showParty
+    ),
+    [false, false, true],
+    'the document page: the same rows'
+  );
+
+  t.deepEqual(
+    settlesRows(settlesFor(plain), null, true).rows.map((r) => r.showParty),
+    [true, true, true],
+    'no entry party known: every row keeps its party'
+  );
+  t.deepEqual(
+    settlesRows(settlesFor(plain), `  ${own} `, true).rows.map(
+      (r) => r.showParty
+    ),
+    [false, false, true],
+    'surrounding spaces do not make a different party'
+  );
+  t.equal(
+    journalParty({ schemaName: 'PurchaseInvoice', name: 'PINV-1', party: own }),
+    null,
+    'an invoice has no entry party'
+  );
+
+  const list = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'SettlesList.vue'),
+    'utf8'
+  );
+  t.ok(
+    /v-if="s\.party && s\.showParty"/.test(list),
+    'SettlesList shows a row’s party only when settlesRows says so'
   );
   t.end();
 });

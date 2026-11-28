@@ -27,6 +27,9 @@
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
+  /* Light differs from the kit in three values, for WCAG AA
+     (4.5:1) on every text pair: hover 5% (kit 10%), accent text and the
+     human role #075f86 (kit #0b79a8). ui/tests/testDesign.spec.ts checks. */
   /* Surfaces */
   --color-bg: #f8fafc;
   --color-surface: #f8fafc;
@@ -34,7 +37,7 @@
   --color-chrome: #edf2fa;
   --color-chrome-hover: #dce6f3;
   --color-chrome-selected: #d4e5f2;
-  --color-hover: rgba(0, 0, 0, 0.1);
+  --color-hover: rgba(0, 0, 0, 0.05);
   --color-overlay: rgba(17, 24, 39, 0.8);
   --color-skeleton: #e5e7eb;
   /* Text */
@@ -49,7 +52,7 @@
   --color-accent: #36bffa;
   --color-accent-hover: #0ba5ec;
   --color-accent-fg: #0e0f0f;
-  --color-accent-text: #0b79a8;
+  --color-accent-text: #075f86;
   --color-accent-subtle: rgba(54, 191, 250, 0.08);
   --color-secondary: #ffffff;
   --color-destructive: #fee4e2;
@@ -73,9 +76,9 @@
   --color-status-danger-surface: #f5dfdf;
   --color-status-danger-border: #c95f58;
   /* Roles (Pacioli's): who speaks or decides, apart from what state it is */
-  --color-role-human-fg: #0b79a8;
+  --color-role-human-fg: #075f86;
   --color-role-human-surface: rgba(54, 191, 250, 0.08);
-  --color-role-human-border: #0b79a8;
+  --color-role-human-border: #075f86;
   --color-role-agent-fg: #7c3aed;
   --color-role-agent-surface: #f3edfd;
   --color-role-agent-border: #b089f4;

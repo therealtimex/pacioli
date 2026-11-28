@@ -16,21 +16,21 @@ All colour values live in one file, `ui/src/theme.css`. A UI test (`ui/tests/tes
 
 Tailwind (`ui/tailwind.config.cjs`) has only these semantic colours, so `bg-surface`, `text-text-muted`, `border-status-danger-border` and so on. The palette is left out, so a raw palette class builds nothing.
 
-| Token                                                   | Means                                      | Dark                                 | Light                             |
-| ------------------------------------------------------- | ------------------------------------------ | ------------------------------------ | --------------------------------- |
-| `bg`                                                    | The page                                   | `#1b1b1e`                            | `#f8fafc`                         |
-| `surface`                                               | A card                                     | `#1b1b1e` (the border sets it apart) | `#f8fafc`                         |
-| `surface-subtle`                                        | Group rows, opening and closing rows       | `#0e0f0f`                            | `#edf2fa`                         |
-| `chrome`, `chrome-hover`, `chrome-selected`             | The header and nav, as RealTimeX's sidebar | `#0e0f0f` / `#3f3f42` / white 30%    | `#edf2fa` / `#dce6f3` / `#d4e5f2` |
-| `hover`                                                 | A row or tab under the pointer             | white 10%                            | black 10%                         |
-| `text`                                                  | Body text                                  | `#ffffff`                            | `#0e0f0f`                         |
-| `text-muted`                                            | Labels, secondary lines                    | white 60%                            | `#5c5f60`                         |
-| `border`                                                | Cards, inputs, outline buttons             | `#3f3f42`                            | `#b9c2cc`                         |
-| `border-subtle`                                         | Table rows                                 | white 10%                            | `#d3d4d4`                         |
-| `accent`, `accent-hover`, `accent-fg`                   | The primary button                         | `#36bffa`, `#0ba5ec`, text `#0e0f0f` | the same                          |
-| `accent-text`                                           | Links                                      | `#36bffa`                            | `#0b79a8`                         |
-| `status-{info,success,warn,danger}-{surface,fg,border}` | The four states (below)                    | the kit's values                     | the kit's values                  |
-| `role-{human,agent}-{surface,fg,border}`                | Who acts (below)                           | Pacioli's                            | Pacioli's                         |
+| Token                                                   | Means                                      | Dark                                 | Light                                        |
+| ------------------------------------------------------- | ------------------------------------------ | ------------------------------------ | -------------------------------------------- |
+| `bg`                                                    | The page                                   | `#1b1b1e`                            | `#f8fafc`                                    |
+| `surface`                                               | A card                                     | `#1b1b1e` (the border sets it apart) | `#f8fafc`                                    |
+| `surface-subtle`                                        | Group rows, opening and closing rows       | `#0e0f0f`                            | `#edf2fa`                                    |
+| `chrome`, `chrome-hover`, `chrome-selected`             | The header and nav, as RealTimeX's sidebar | `#0e0f0f` / `#3f3f42` / white 30%    | `#edf2fa` / `#dce6f3` / `#d4e5f2`            |
+| `hover`                                                 | A row or tab under the pointer             | white 10%                            | black 5% (kit 10%; see Contrast)             |
+| `text`                                                  | Body text                                  | `#ffffff`                            | `#0e0f0f`                                    |
+| `text-muted`                                            | Labels, secondary lines                    | white 60%                            | `#5c5f60`                                    |
+| `border`                                                | Cards, inputs, outline buttons             | `#3f3f42`                            | `#b9c2cc`                                    |
+| `border-subtle`                                         | Table rows                                 | white 10%                            | `#d3d4d4`                                    |
+| `accent`, `accent-hover`, `accent-fg`                   | The primary button                         | `#36bffa`, `#0ba5ec`, text `#0e0f0f` | the same                                     |
+| `accent-text`                                           | Links                                      | `#36bffa`                            | `#075f86` (kit ring `#0b79a8`; see Contrast) |
+| `status-{info,success,warn,danger}-{surface,fg,border}` | The four states (below)                    | the kit's values                     | the kit's values                             |
+| `role-{human,agent}-{surface,fg,border}`                | Who acts (below)                           | Pacioli's                            | Pacioli's                                    |
 
 Component CSS also reads `--color-input`, `--color-secondary`, `--color-destructive(-fg)`, `--color-focus`, `--color-overlay`, `--color-skeleton` and `--color-tabs-*`. Every one is in `theme.css` for both modes.
 
@@ -46,6 +46,17 @@ Component CSS also reads `--color-input`, `--color-secondary`, `--color-destruct
   - Monospace is the system monospace.
 - **Focus:** a 2 px ring in the text colour, 2 px off the surface, on every control.
 
+## Contrast
+
+Every text colour on every surface it is drawn on is at least WCAG AA, 4.5:1, in both modes. That includes rows that can be under the pointer: a plain row, a pending row, the selected bank account. `ui/tests/testDesign.spec.ts` computes all of these pairs from `theme.css`, with transparent colours laid over the page, and fails below 4.5:1.
+
+To get there, light mode differs from the kit in three values (Spike 07 r2):
+
+- **`accent-text` and the Human role:** `#075f86` rather than the kit's accent ring `#0b79a8`. The ring measured 4.12:1 as a link on a pending row and 4.39:1 in the 12 px Human badge.
+- **`hover`:** black 5% rather than the kit's 10%. At 10%, a link on a hovered pending row fell to 3.3:1, and muted text to 4.36:1.
+
+Every light text pair is now 4.65:1 or more. Dark mode is unchanged from the kit, and every dark pair already passed.
+
 ## Meanings
 
 | State                                          | Colour                  | Where                                                                                                              |
@@ -60,7 +71,7 @@ Component CSS also reads `--color-input`, `--color-secondary`, `--color-destruct
 
 The kit has no role colours. Pacioli adds two, built from the kit's values (see Gaps), and keeps them apart from the state colours. Role says who acts; state says what happened.
 
-- **Human:** the accent (`role-human-*`), drawn from the kit's accent ring and accent tint. The badge has a solid border and a person icon: "Human: Demo Approver".
+- **Human:** the accent (`role-human-*`), drawn from the kit's accent ring and accent tint (in light, the darker `#075f86`, as for links). The badge has a solid border and a person icon: "Human: Demo Approver".
 - **Machine (Delegate or agent):** violet (`role-agent-*`), drawn from the kit's purple (`#7c3aed` in light; in dark, mixed with white so it reads on the dark surface).
   - A **Delegate** decision is a violet badge with a **dashed** border and a shield icon. It differs from a Human decision by colour, border and icon, not by the word alone.
   - **The agent's words** (the reason it gave when it created a journal entry) are italic violet text under the facts, with a violet rule on the left, titled as the agent's. They are cut to two lines until the document is opened; opening it shows the reason in full, and a screen reader always reads all of it.
@@ -114,7 +125,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - Enter records the decision, and focus lands on the notice.
 4. **Facts first:** on a remark-less journal entry, the party or first account is on the line, whole. The agent's words come under it, violet, cut to two lines until opened.
 5. **Roles:** a Human decision and a Delegate decision differ at a glance (colour, border, icon).
-6. **No raw colours:** `ui/tests/testDesign.spec.ts` passes.
+6. **No raw colours, and AA contrast:** `ui/tests/testDesign.spec.ts` passes.
 7. **The gate:**
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
@@ -128,7 +139,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
 - **The host's theme.** RealTimeX does not pass its theme to a Local App. A query parameter on the Local App URL, or a message on change, would let the panel follow RealTimeX rather than the operating system.
 - **Input edge and focus.** The kit's Input has no border and no focus ring. In light mode its fill (`#f9f9f9`) barely differs from a card (`#f8fafc`). Pacioli adds a 1 px `border` and the kit's button focus ring to inputs and the textarea.
 - **FieldError colour.** The kit's FieldError uses `text-destructive`, which in dark mode is the destructive _surface_ colour, close to invisible as text. Pacioli uses `status-danger-fg`.
-- **Link colour.** The kit's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses the kit's accent ring `#0b79a8` for links in light.
+- **Link colour.** The kit's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses a darker accent, `#075f86`, for links and the Human role in light (see Contrast).
 - **Tabs.** The kit's Tabs keep production `gray-*` classes. Pacioli takes their resolved values (pill variant) as tokens, and makes the chosen tab bold as well as filled.
 - **Icons.** The kit uses Phosphor. Bundling it would add a dependency, so Pacioli draws a few simple glyphs of its own for now.
 - **Toast, Switch.** Not used yet.

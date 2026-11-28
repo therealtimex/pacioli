@@ -11,6 +11,7 @@ import {
   documentSummary,
   postingNotice,
   itemWarning,
+  journalParty,
   settlesOf,
   summaryBalanceIssue,
   unbalancedDocuments,
@@ -530,7 +531,11 @@ onUnmounted(stopPolling);
             <SettlesList
               v-if="settlesOf(batch.summary, item).length"
               :settles="settlesOf(batch.summary, item)"
-              class="mt-1 pl-11"
+              :entry-party="journalParty(item.snapshot)"
+              :party-shown="
+                lines.get(item.position)?.what === journalParty(item.snapshot)
+              "
+              class="mt-1 pl-0 sm:pl-11"
             />
             <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">
               <DocumentContent

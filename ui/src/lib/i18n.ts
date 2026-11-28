@@ -359,6 +359,7 @@ const en: Table = {
   'docPage.settledBy': 'Settled by journal entries:',
   'docPage.notSettledByJe': 'No posted journal entry settles this invoice.',
   'settles.label': 'Settles',
+  'settles.party': 'All for {party}',
   'bank.title': 'Bank',
   'bank.col.account': 'Account',
   'bank.col.ledger': 'Ledger balance',
@@ -751,6 +752,7 @@ const vi: Table = {
   'docPage.notSettledByJe':
     'Chưa có bút toán đã ghi sổ nào cấn trừ hóa đơn này.',
   'settles.label': 'Cấn trừ',
+  'settles.party': 'Tất cả cho {party}',
   'bank.title': 'Ngân hàng',
   'bank.col.account': 'Tài khoản',
   'bank.col.ledger': 'Số dư sổ',
