@@ -83,6 +83,9 @@ export interface Account {
   rootType: AccountRootType;
   isGroup: boolean;
   parentAccount: string | null;
+  /** Pacioli (Spike 08): the account type (Bank, Receivable, …) and code. */
+  accountType?: string | null;
+  accountNumber?: string | null;
 }
 
 export type AccountTree = Record<string, AccountTreeNode>;
@@ -99,7 +102,7 @@ export interface AccountListNode extends Account {
 }
 
 export type AccountNameValueMapMap = Map<string, ValueMap>;
-export type BasedOn = 'Fiscal Year' | 'Until Date';
+export type BasedOn = 'Fiscal Year' | 'Until Date' | 'Date Range';
 
 export interface TreeNode {
   name: string;
