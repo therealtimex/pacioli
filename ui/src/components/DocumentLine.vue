@@ -41,12 +41,17 @@ const agentTitle = computed(() =>
   <span class="whitespace-nowrap text-text-muted tnum" data-test="item-date">{{
     line.date ?? ''
   }}</span>
+  {{ ' ' }}
   <span class="min-w-0 break-words" data-test="item-what">
     <!-- Facts first, always; the agent's words only beside them. -->
     <span data-test="item-facts">{{ parts.facts ?? '' }}</span>
-    <span v-if="line.tag" class="ml-1 text-xs text-text-muted"
-      >({{ t(line.tag) }})</span
+    <template v-if="line.tag"
+      >{{ ' '
+      }}<span class="text-xs text-text-muted"
+        >({{ t(line.tag) }})</span
+      ></template
     >
+    {{ ' ' }}
     <span
       v-if="parts.agent"
       class="agent-words"
@@ -56,6 +61,7 @@ const agentTitle = computed(() =>
       >{{ t('summary.agentReason', { reason: parts.agent }) }}</span
     >
   </span>
+  {{ ' ' }}
   <!-- Totals line up on the right, before "Show content". -->
   <span
     class="ml-auto num whitespace-nowrap font-medium"

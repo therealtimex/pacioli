@@ -169,6 +169,7 @@ watch(filter, load);
               </td>
               <td>
                 <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
+                {{ ' ' }}
                 <Badge
                   v-if="r.action === 'cancel'"
                   variant="danger"
@@ -221,6 +222,7 @@ watch(filter, load);
             </p>
             <p>
               <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
+              {{ ' ' }}
               <Badge
                 v-if="r.action === 'cancel'"
                 variant="danger"

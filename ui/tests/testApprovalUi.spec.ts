@@ -1865,6 +1865,10 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
   for (const [file, test] of [
     ['components/DocumentContent.vue', 'lines'],
     ['pages/DocumentPage.vue', 'doc-ledger'],
+    // s07 r4: an invoice's items and taxes, a payment's references.
+    ['components/DocumentContent.vue', 'items'],
+    ['components/DocumentContent.vue', 'taxes'],
+    ['components/DocumentContent.vue', 'references'],
   ]) {
     const text = src(file);
     const table = new RegExp(
@@ -1873,7 +1877,7 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
     t.ok(table, `${file}: the ${test} table is tbl-cards`);
     const body = /<tbody[\s\S]*?<\/tbody>/.exec(table ?? '')?.[0] ?? '';
     const cells = [...body.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.ok(cells.length >= 5, `${file}: ${cells.length} body cells`);
+    t.ok(cells.length >= 3, `${file}: ${cells.length} body cells`);
     t.deepEqual(
       cells.slice(1).filter((c) => !/:data-label=/.test(c)),
       [],
@@ -1893,10 +1897,10 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
       const first = /<td\b[^>]*>([\s\S]*?)<\/td>/.exec(body)?.[1] ?? '';
       t.ok(
         /data-test="line-reference"/.test(first) &&
-          /class="mr-1 text-text-muted">\{\{\s*t\('settles\.label'\)/.test(
+          /t\('settles\.label'\) \}\}<\/span\s*>\{\{\s*' '\s*\}\}<router-link/.test(
             first
           ),
-        'the invoice a line settles is in its account cell, its label spaced from the link'
+        'the invoice a line settles is in its account cell, a real space after its label'
       );
     }
   }
@@ -1921,6 +1925,40 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
     ),
     'nothing is clipped in the cards'
   );
+  t.end();
+});
+
+test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px panel)', (t) => {
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  const content = src('components/DocumentContent.vue');
+  t.ok(
+    /<table[^>]*class="tbl tbl-cards"[^>]*:class="\{ 'tbl-cards-wide': hasForeign \}"[^>]*data-test="lines"/.test(
+      content
+    ),
+    'the lines table takes tbl-cards-wide exactly when the foreign columns show'
+  );
+  const css = src('styles.css');
+  const phone = [...css.matchAll(/@media \(max-width: 479px\) \{[\s\S]*?\n\}/g)]
+    .map((m) => m[0])
+    .find((b) => b.includes('.tbl-cards'));
+  const wide = [...css.matchAll(/@media \(max-width: 639px\) \{[\s\S]*?\n\}/g)]
+    .map((m) => m[0])
+    .find((b) => b.includes('.tbl-cards-wide'));
+  t.ok(phone && wide, 'a phone rule (479 px) and a wide rule (639 px)');
+  t.equal(
+    (wide ?? '').replace('639px', 'W').replace(/\.tbl-cards-wide/g, 'T'),
+    (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
+    'the wide rule is the phone rule word for word, only the width and class differ'
+  );
+
+  // A foreign line's facts are all labelled in its card.
+  const lines = /data-test="lines"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
+  for (const key of ['doc.col.currency', 'doc.col.foreign', 'doc.col.rate'])
+    t.ok(
+      lines.includes(`:data-label="t('${key}')"`),
+      `a foreign line's ${key} is labelled`
+    );
   t.end();
 });
 
