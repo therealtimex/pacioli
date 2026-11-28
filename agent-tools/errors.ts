@@ -274,7 +274,7 @@ export function toAgentToolError(err: unknown): AgentToolError {
   }
 
   if (err instanceof ClosingError) {
-    const more = (err.more ?? {}) as Record<string, unknown>;
+    const more: Record<string, unknown> = err.more ?? {};
     const code: AgentToolErrorCode =
       err.code === 'CLOSING_DRAFT_EXISTS' ||
       err.code === 'CLOSING_NOTHING_TO_CLOSE'

@@ -13,8 +13,10 @@
  * - every change also writes an insert-only `AuditRecord` (source
  *   `periodLock`, kind `SettingChanged`) with who, why and the dates before
  *   and after.
- * The lock in force is the later of the two, so a reopening written straight
- * into the setting, without its audit record, does not take effect.
+ * The audit log decides: the lock in force is the last audited change (the
+ * setting mirrors it), so a date written straight into the setting, without
+ * its audit record, does not take effect either way. Only a file with no
+ * audited change at all falls back to the setting (fail closed).
  *
  * Who may change it is the caller's business: the server exposes it on the
  * approver surface only (agent-tools/approverHttp.ts). Moving it forward is
@@ -39,7 +41,7 @@ export class PeriodLockError extends ValidationError {
 }
 
 export interface PeriodLock {
-  /** The lock in force: nothing dated on or before it posts. */
+  /** The lock in force (the last audited change): nothing dated on or before it posts. */
   lockDate: string | null;
   /** The setting as stored. */
   setting: string | null;
@@ -116,12 +118,10 @@ export async function getPeriodLock(fyo: Fyo): Promise<PeriodLock> {
   const history = await periodLockHistory(fyo);
   const lastChange = history.at(-1) ?? null;
   const audited = lastChange?.after ?? null;
-  const lockDate =
-    setting && audited
-      ? setting > audited
-        ? setting
-        : audited
-      : setting ?? audited;
+  // Spike 08 r3 (verifier R1): the audit log decides. A reopening to no
+  // lock is a change like any other; a setting written past the log, earlier
+  // or later, counts for nothing once the log has a change.
+  const lockDate = lastChange ? audited : setting;
   return { lockDate, setting, audited, lastChange };
 }
 
@@ -215,9 +215,9 @@ export async function setPeriodLock(
     if (input.reopen) {
       throw new PeriodLockError(
         'PERIOD_LOCK_INVALID',
-        `reopen applies only to moving the lock back; ${after} is after ${
-          before ?? 'no lock'
-        }.`
+        `reopen applies only to moving the lock back; ${String(
+          after
+        )} is after ${before ?? 'no lock'}.`
       );
     }
     if (!reason) {
@@ -241,6 +241,20 @@ export async function setPeriodLock(
         { skipDocumentCache: true }
       );
       await settings.setAndSync('lockDate', after);
+      // A single's null is not written by sync: clear the stored value, so
+      // the setting mirrors a reopening to no lock (verifier R1).
+      if (after === null) {
+        const rows = (await fyo.db.getAllRaw('SingleValue', {
+          fields: ['name'],
+          filters: {
+            parent: ModelNameEnum.AccountingSettings,
+            fieldname: 'lockDate',
+          },
+        })) as { name: string }[];
+        for (const row of rows) {
+          await fyo.db.update('SingleValue', { name: row.name, value: '' });
+        }
+      }
     } finally {
       permitted.delete(fyo);
     }

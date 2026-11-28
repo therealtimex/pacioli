@@ -251,6 +251,32 @@ test('a closed period refuses posting, cancelling, requests and decisions', asyn
     "the core's gate refuses an in-process submit too"
   );
 
+  // The lock date itself is closed (verifier r3: pin the boundary).
+  const onLock = await V.je('2026-06-30', 'ON-LOCK', [
+    { account: '1111', debit: '100000' },
+    { account: '4111', credit: '100000' },
+  ]);
+  t.equal(
+    await V.refused(() =>
+      V.write('request_approval', { schemaName: 'JournalEntry', name: onLock })
+    ),
+    'PERIOD_LOCKED',
+    'a draft dated on the lock date (30 June): refused'
+  );
+  const onLockDoc = await vn.doc.getDoc('JournalEntry', onLock);
+  let onLockCore = 'posted';
+  try {
+    await onLockDoc.submit();
+  } catch (e) {
+    onLockCore = String((e as { code?: string }).code);
+  }
+  t.equal(
+    onLockCore,
+    'PERIOD_LOCKED',
+    'and the core refuses it on the lock date'
+  );
+  await V.write('discard_draft', { schemaName: 'JournalEntry', name: onLock });
+
   const pendingJune = await V.je('2026-06-29', 'PEND-JUN', [
     { account: '64227', debit: '200000' },
     { account: '1111', credit: '200000' },
@@ -379,6 +405,63 @@ test('reopening: its own approver action, with a reason, in the audit log', asyn
     ),
     'NOT_FOUND',
     '(control)'
+  );
+});
+
+test('reopening to no lock reopens everything; the audit log decides', async (t) => {
+  const none = await lockRoute('POST', {
+    lockDate: null,
+    reopen: true,
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'Re-check the whole of H1',
+  });
+  t.deepEqual(
+    [none.status, (none.payload as Any).action, (none.payload as Any).after],
+    [200, 'reopen', null],
+    'reopened to no lock'
+  );
+  const lock = await getPeriodLock(vn);
+  t.deepEqual(
+    [lock.lockDate, lock.setting, lock.audited],
+    [null, null, null],
+    'no lock in force; the setting is cleared too'
+  );
+  t.equal(
+    (await V.read('get_company_context', {})).lockDate,
+    null,
+    'get_company_context: no lock'
+  );
+  const early = await V.je('2026-06-10', 'CAP-JUN', [
+    { account: '1111', debit: '100000' },
+    { account: '4111', credit: '100000' },
+  ]);
+  await V.post([early]);
+  t.pass('an entry dated before the old lock (10 June) posts');
+
+  // A date written past the audit log does not lock either.
+  const [row] = (await vn.db.getAllRaw('SingleValue', {
+    fields: ['name'],
+    filters: { parent: 'AccountingSettings', fieldname: 'lockDate' },
+  })) as { name: string }[];
+  await vn.db.update('SingleValue', { name: row.name, value: '2026-12-31' });
+  t.deepEqual(
+    [(await getPeriodLock(vn)).setting, (await getPeriodLock(vn)).lockDate],
+    ['2026-12-31', null],
+    'a setting written past the log does not count'
+  );
+  await vn.db.update('SingleValue', { name: row.name, value: '' });
+
+  const again = await setPeriodLock(vn, {
+    lockDate: '2026-06-30',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'H1 checked again, closed',
+  });
+  t.deepEqual(
+    [again.action, (await getPeriodLock(vn)).lockDate],
+    ['lock', '2026-06-30'],
+    'locked again'
   );
 });
 
