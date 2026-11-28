@@ -1,0 +1,134 @@
+# Pacioli's design system
+
+Pacioli runs as a RealTimeX Local App, in a panel inside RealTimeX. Its approval UI (`ui/`) should look and behave like the app around it. The reference is **RealTimeX's prototype kit 1.0.1**, which is built from the production RealTimeX desktop app. Pacioli takes the kit's values: colours, font, radius, spacing and type scale. Its own Vue components match the kit's look and behaviour. None of the kit's files are copied.
+
+## Principles
+
+1. **Facts first, the agent beside them.** A line the Human scans always carries facts from the hashed content. The agent's words may be added, marked as the agent's, but never stand in for them (`lineParts` in `ui/src/lib/view.ts`).
+2. **A consequential action stops at a human decision.** Approve and Reject open a confirmation that repeats the decision, the id, the totals, who decides and the reason. Only its own buttons close it.
+3. **State is a signal, not decoration.** Colour says what state something is in (the meanings below), or who acts (the roles). It is never used only to look nice. Every colour has words or a shape beside it, so nothing depends on colour alone.
+4. **Machine data in monospace.** Hashes, ids and document names use the monospace font. Amounts use tabular figures, aligned right.
+5. **The Human's screen, the Human's choice.** The page follows the device's dark or light setting. The Human can pick one in the header, and that choice is the only thing the theme stores.
+
+## Tokens
+
+All colour values live in one file, `ui/src/theme.css`. A UI test (`ui/tests/testDesign.spec.ts`) fails on a Tailwind palette class (`gray-*`, `red-*` …), a hex value, `rgb()` or `hsl()` anywhere else in `ui/src`.
+
+Tailwind (`ui/tailwind.config.cjs`) has only these semantic colours, so `bg-surface`, `text-text-muted`, `border-status-danger-border` and so on. The palette is left out, so a raw palette class builds nothing.
+
+| Token                                                   | Means                                      | Dark                                 | Light                             |
+| ------------------------------------------------------- | ------------------------------------------ | ------------------------------------ | --------------------------------- |
+| `bg`                                                    | The page                                   | `#1b1b1e`                            | `#f8fafc`                         |
+| `surface`                                               | A card                                     | `#1b1b1e` (the border sets it apart) | `#f8fafc`                         |
+| `surface-subtle`                                        | Group rows, opening and closing rows       | `#0e0f0f`                            | `#edf2fa`                         |
+| `chrome`, `chrome-hover`, `chrome-selected`             | The header and nav, as RealTimeX's sidebar | `#0e0f0f` / `#3f3f42` / white 30%    | `#edf2fa` / `#dce6f3` / `#d4e5f2` |
+| `hover`                                                 | A row or tab under the pointer             | white 10%                            | black 10%                         |
+| `text`                                                  | Body text                                  | `#ffffff`                            | `#0e0f0f`                         |
+| `text-muted`                                            | Labels, secondary lines                    | white 60%                            | `#5c5f60`                         |
+| `border`                                                | Cards, inputs, outline buttons             | `#3f3f42`                            | `#b9c2cc`                         |
+| `border-subtle`                                         | Table rows                                 | white 10%                            | `#d3d4d4`                         |
+| `accent`, `accent-hover`, `accent-fg`                   | The primary button                         | `#36bffa`, `#0ba5ec`, text `#0e0f0f` | the same                          |
+| `accent-text`                                           | Links                                      | `#36bffa`                            | `#0b79a8`                         |
+| `status-{info,success,warn,danger}-{surface,fg,border}` | The four states (below)                    | the kit's values                     | the kit's values                  |
+| `role-{human,agent}-{surface,fg,border}`                | Who acts (below)                           | Pacioli's                            | Pacioli's                         |
+
+Component CSS also reads `--color-input`, `--color-secondary`, `--color-destructive(-fg)`, `--color-focus`, `--color-overlay`, `--color-skeleton` and `--color-tabs-*`. Every one is in `theme.css` for both modes.
+
+- **Radius:** `sm` 2 px, `md` 6 px (buttons, the textarea), `lg` 8 px (cards, alerts, inputs, the dialog), `xl` 12 px, `full` (badges).
+- **Type:** `1rem` is 16 px, as in the kit, so controls match RealTimeX in pixels. Running text is 14 px. The scale is:
+  - caption 12 px (`text-xs`);
+  - control 14 px (`text-sm`);
+  - section 18 px (`text-lg`);
+  - title 24 px (`text-2xl`).
+- **Font:**
+  - Dark mode uses Plus Jakarta Sans and light mode the system sans, as the kit does.
+  - The font is bundled in `ui/src/assets/fonts/` with its SIL OFL 1.1 licence beside it. Nothing loads from the network.
+  - Monospace is the system monospace.
+- **Focus:** a 2 px ring in the text colour, 2 px off the surface, on every control.
+
+## Meanings
+
+| State                                          | Colour                  | Where                                                                                                              |
+| ---------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Waiting for a decision                         | warning                 | Pending badge, a pending row in the list, the "waiting" link on Home                                               |
+| Approved, posted                               | success                 | Approved, Posted and Partly posted badges; "Recorded" after deciding; integrity verified; bank balances that match |
+| Rejected, stale, invalid, unbalanced, an error | danger                  | Badges, the unbalanced alerts and totals, a cancel request, failed loads                                           |
+| Neutral information                            | info                    | "The agent posts it next", a draft document, a new UI version                                                      |
+| Superseded, cancelled                          | neutral (default badge) | Badges                                                                                                             |
+
+## Roles
+
+The kit has no role colours. Pacioli adds two, built from the kit's values (see Gaps), and keeps them apart from the state colours. Role says who acts; state says what happened.
+
+- **Human:** the accent (`role-human-*`), drawn from the kit's accent ring and accent tint. The badge has a solid border and a person icon: "Human: Demo Approver".
+- **Machine (Delegate or agent):** violet (`role-agent-*`), drawn from the kit's purple (`#7c3aed` in light; in dark, mixed with white so it reads on the dark surface).
+  - A **Delegate** decision is a violet badge with a **dashed** border and a shield icon. It differs from a Human decision by colour, border and icon, not by the word alone.
+  - **The agent's words** (the reason it gave when it created a journal entry) are italic violet text under the facts, with a violet rule on the left, titled as the agent's. They are cut to two lines until the document is opened; opening it shows the reason in full, and a screen reader always reads all of it.
+
+## Components
+
+All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
+
+| Component                                              | Use it for                                                                                                                 | Notes                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                                               | Every action                                                                                                               | Variants: `primary` (default), `destructive` (Reject), `outline` (secondary actions), `secondary`, `ghost` (sign-out), `link`. Sizes: `default` 40 px, `sm` 36, `lg` 44, `icon`. `loading` disables it and shows a spinner. `to` makes a router link that looks like a button.              |
+| `Badge`                                                | A state or a role in a line                                                                                                | Variants: `default`, `outline`, `info`, `success`, `warning`, `danger`, `human`, `agent`; `dashed`. `StatusBadge` and `DeciderLabel` build on it.                                                                                                                                           |
+| `Alert`                                                | A message about the page                                                                                                   | Tones: `error`, `warn` (announced, `role=alert`), `info`, `ok` (`role=status`), each with its icon.                                                                                                                                                                                         |
+| `Card`                                                 | A section of a page                                                                                                        | `as` renders a form, a div or a router link. Padding is the caller's (`p-4 sm:p-6`).                                                                                                                                                                                                        |
+| `Dialog`                                               | A modal question                                                                                                           | It moves focus inside (the `autofocus` control, else the box). Tab stays inside and the page behind is inert. Closing returns focus to the opener. `dismissal="quick"` closes on Esc or a click outside; `"explicit"` closes only through its buttons. The decide confirmation is explicit. |
+| `Input`, `Textarea`, `Label`, `HelpText`, `FieldError` | Form fields                                                                                                                | Tie each label with `for` and each hint with `aria-describedby`. `FieldError` is announced. `Input` and `Textarea` expose `focus()`.                                                                                                                                                        |
+| `Select`                                               | Small header choices (language, theme)                                                                                     | A native `<select>`.                                                                                                                                                                                                                                                                        |
+| `Tabs`                                                 | One choice of what a region shows: approvals by status, bank lines by status, trial balance format, VAT sales or purchases | A tablist: only the chosen tab is in the Tab order, and Left/Right, Home and End move and choose. The region is the `tabpanel`.                                                                                                                                                             |
+| `EmptyState`                                           | Nothing to show                                                                                                            | Compact by default.                                                                                                                                                                                                                                                                         |
+| `Skeleton`                                             | Loading                                                                                                                    | Grey blocks plus one "Loading…" status for screen readers. The pulse stops under `prefers-reduced-motion`.                                                                                                                                                                                  |
+| `Icon`                                                 | Beside a word, never alone                                                                                                 | Pacioli's own line glyphs, hidden from screen readers.                                                                                                                                                                                                                                      |
+
+## Dark and light
+
+- **Default:** follow the device (`prefers-color-scheme`). `theme.css` holds the light values on `:root` and the dark values under the media query.
+- **The Human's choice:** the header's theme switch (Like this device, Light, Dark) sets `data-theme` on `<html>`. It keeps the choice in `localStorage` under `pacioli.ui.theme`, with the value `light` or `dark` only (`ui/src/lib/theme.ts`). The approver token stays in `sessionStorage` only, as before.
+- **RealTimeX itself:** the host tells a Local App's page nothing about its theme (checked for Spike 07: no query parameter, message, header or injected script). Its Local App views also do not set the page's colour scheme. So the panel follows the operating system unless the Human picks here (see Gaps).
+
+## Widths
+
+Check every page at these three widths:
+
+- **1280 px:** desktop. Tables in full.
+- **560 px:** the RealTimeX Local App panel. The approvals list and bank accounts become cards; the bank statement keeps its table and fits the panel.
+- **390 px:** phone. The bank statement becomes one card per line, and the page never scrolls sideways.
+
+## Review checklist
+
+Run it the way the kit's guide does, for each page and each state that applies:
+
+1. **States:**
+   - default;
+   - loading (skeleton);
+   - empty (empty state);
+   - error (a danger alert that says what failed);
+   - long content: long party names, long agent reasons, long bank descriptions.
+2. **Dark and Light:** every state in both, at 1280, 560 and 390 px. Nothing overflows sideways.
+3. **Keyboard only:** decide a batch.
+   - Tab to the reason, type it, Tab to Approve, press Enter.
+   - Focus is in the confirmation. Esc does not close it, and Tab cycles between Go back and Confirm.
+   - Enter records the decision, and focus lands on the notice.
+4. **Facts first:** on a remark-less journal entry, the party or first account is on the line, whole. The agent's words come under it, violet, cut to two lines until opened.
+5. **Roles:** a Human decision and a Delegate decision differ at a glance (colour, border, icon).
+6. **No raw colours:** `ui/tests/testDesign.spec.ts` passes.
+7. **The gate:**
+   - the token is in `sessionStorage` only;
+   - the confirmation repeats the decision, the id, the totals, who decides and the reason;
+   - what the page shows is the stored snapshot.
+
+`node ui/scripts/browser-check.mjs … --theme dark|light --keyboard APB-000n` runs most of this on a synthetic company and reports it.
+
+## Gaps (where the kit has nothing for us yet)
+
+- **Role colours.** The kit has no colour for who acts. Pacioli's `role-human` and `role-agent` are built from the kit's accent and purple. Ask the kit owner for role tokens.
+- **The host's theme.** RealTimeX does not pass its theme to a Local App. A query parameter on the Local App URL, or a message on change, would let the panel follow RealTimeX rather than the operating system.
+- **Input edge and focus.** The kit's Input has no border and no focus ring. In light mode its fill (`#f9f9f9`) barely differs from a card (`#f8fafc`). Pacioli adds a 1 px `border` and the kit's button focus ring to inputs and the textarea.
+- **FieldError colour.** The kit's FieldError uses `text-destructive`, which in dark mode is the destructive _surface_ colour, close to invisible as text. Pacioli uses `status-danger-fg`.
+- **Link colour.** The kit's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses the kit's accent ring `#0b79a8` for links in light.
+- **Tabs.** The kit's Tabs keep production `gray-*` classes. Pacioli takes their resolved values (pill variant) as tokens, and makes the chosen tab bold as well as filled.
+- **Icons.** The kit uses Phosphor. Bundling it would add a dependency, so Pacioli draws a few simple glyphs of its own for now.
+- **Toast, Switch.** Not used yet.

@@ -18,13 +18,13 @@ defineProps<{ settles: Settlement[] }>();
       class="flex flex-wrap gap-x-2 break-words"
       data-test="settles-line"
     >
-      <span class="text-gray-600">{{ t('settles.label') }}</span>
+      <span class="text-text-muted">{{ t('settles.label') }}</span>
       <router-link
         :to="{
           name: 'document',
           params: { schemaName: s.invoice.schemaName, name: s.invoice.name },
         }"
-        class="underline font-medium"
+        class="link font-medium"
         data-test="settles-invoice"
         >{{ s.invoice.schemaName }} {{ s.invoice.name }}</router-link
       >

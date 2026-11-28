@@ -1,0 +1,146 @@
+<script setup lang="ts">
+/**
+ * The kit's Button: variants primary (the default), destructive, outline,
+ * secondary, ghost and link; sizes default (40 px), sm (36), lg (44) and
+ * icon. Disabled looks the same in every variant. `loading` disables the
+ * button and shows a spinner (the kit's data-loading). With `to` it is a
+ * router link that looks like a button.
+ */
+import type { RouteLocationRaw } from 'vue-router';
+import Icon from './Icon.vue';
+
+withDefaults(
+  defineProps<{
+    variant?:
+      | 'primary'
+      | 'destructive'
+      | 'outline'
+      | 'secondary'
+      | 'ghost'
+      | 'link';
+    size?: 'default' | 'sm' | 'lg' | 'icon';
+    type?: 'button' | 'submit';
+    disabled?: boolean;
+    loading?: boolean;
+    to?: RouteLocationRaw;
+  }>(),
+  {
+    variant: 'primary',
+    size: 'default',
+    type: 'button',
+    disabled: false,
+    loading: false,
+    to: undefined,
+  }
+);
+</script>
+
+<template>
+  <router-link
+    v-if="to !== undefined"
+    :to="to"
+    class="ui-btn"
+    :data-variant="variant"
+    :data-size="size"
+    ><slot
+  /></router-link>
+  <button
+    v-else
+    :type="type"
+    class="ui-btn"
+    :data-variant="variant"
+    :data-size="size"
+    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+    :data-loading="loading || undefined"
+  >
+    <Icon v-if="loading" name="spinner" />
+    <slot />
+  </button>
+</template>
+
+<style>
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  height: 2.5rem;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition-property: color, background-color, border-color;
+  transition-duration: 150ms;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+}
+.ui-btn:hover {
+  background: var(--color-accent-hover);
+}
+.ui-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
+}
+.ui-btn[data-size='sm'] {
+  height: 2.25rem;
+  padding: 0 0.75rem;
+}
+.ui-btn[data-size='lg'] {
+  height: 2.75rem;
+  padding: 0 2rem;
+}
+.ui-btn[data-size='icon'] {
+  width: 2.5rem;
+  padding: 0;
+}
+.ui-btn[data-variant='destructive'] {
+  background: var(--color-destructive);
+  color: var(--color-destructive-fg);
+}
+.ui-btn[data-variant='destructive']:hover {
+  background: color-mix(in srgb, var(--color-destructive) 90%, transparent);
+}
+.ui-btn[data-variant='outline'] {
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.ui-btn[data-variant='outline']:hover,
+.ui-btn[data-variant='ghost']:hover {
+  background: var(--color-chrome-hover);
+  color: var(--color-text);
+}
+.ui-btn[data-variant='secondary'] {
+  background: var(--color-secondary);
+  color: var(--color-text);
+}
+.ui-btn[data-variant='secondary']:hover {
+  background: color-mix(in srgb, var(--color-secondary) 80%, transparent);
+}
+.ui-btn[data-variant='ghost'] {
+  background: transparent;
+  color: var(--color-text-muted);
+}
+.ui-btn[data-variant='link'] {
+  background: transparent;
+  color: var(--color-accent-text);
+  text-underline-offset: 4px;
+}
+.ui-btn[data-variant='link']:hover {
+  background: transparent;
+  text-decoration: underline;
+}
+.ui-btn:disabled,
+.ui-btn:disabled:hover {
+  cursor: not-allowed;
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+</style>

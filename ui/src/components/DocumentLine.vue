@@ -6,8 +6,11 @@
  * RULE: a line the Human scans always carries facts from the hashed content;
  * the agent's words are added beside them, never in their place (lineParts
  * in lib/view.ts). A journal entry with no remark shows its party or first
- * account, then "· Agent: <reason>" (the creating call's reason, not hashed),
- * in italics and titled as the agent's.
+ * account, then, under it, "Agent: <reason>" (the creating call's reason, not
+ * hashed) in the agent's role style: italic, violet, with a rule on its left,
+ * and titled as the agent's. The facts are never cut; the agent's words are
+ * cut to two lines until the document is opened (`full`), and read in full
+ * then (a screen reader always reads them whole).
  */
 import { computed } from 'vue';
 import { lineParts, type DocumentSummaryLine } from '../lib/view';
@@ -17,6 +20,7 @@ import { amt } from '../lib/format';
 const props = defineProps<{
   line: DocumentSummaryLine;
   reason?: string | null;
+  full?: boolean;
 }>();
 const parts = computed(() => lineParts(props.line, props.reason));
 const total = computed(() =>
@@ -26,26 +30,30 @@ const total = computed(() =>
         .filter(Boolean)
         .join(' ')
 );
+const agentTitle = computed(() =>
+  props.full
+    ? t('summary.agentReasonHint')
+    : `${t('summary.agentReasonHint')} ${t('summary.agentReasonMore')}`
+);
 </script>
 
 <template>
-  <span class="whitespace-nowrap text-gray-700" data-test="item-date">{{
+  <span class="whitespace-nowrap text-text-muted tnum" data-test="item-date">{{
     line.date ?? ''
   }}</span>
   <span class="min-w-0 break-words" data-test="item-what">
     <!-- Facts first, always; the agent's words only beside them. -->
     <span data-test="item-facts">{{ parts.facts ?? '' }}</span>
-    <template v-if="parts.agent">
-      <span v-if="parts.facts" aria-hidden="true"> · </span>
-      <span
-        class="italic text-gray-700"
-        :title="t('summary.agentReasonHint')"
-        data-test="item-agent-reason"
-        >{{ t('summary.agentReason', { reason: parts.agent }) }}</span
-      >
-    </template>
-    <span v-if="line.tag" class="text-xs text-gray-600"
+    <span v-if="line.tag" class="ml-1 text-xs text-text-muted"
       >({{ t(line.tag) }})</span
+    >
+    <span
+      v-if="parts.agent"
+      class="agent-words"
+      :data-clamped="full ? undefined : ''"
+      :title="agentTitle"
+      data-test="item-agent-reason"
+      >{{ t('summary.agentReason', { reason: parts.agent }) }}</span
     >
   </span>
   <!-- Totals line up on the right, before "Show content". -->
@@ -55,3 +63,22 @@ const total = computed(() =>
     >{{ total }}</span
   >
 </template>
+
+<style>
+/* The agent's words: its role colour, apart from the hashed facts. */
+.agent-words {
+  display: block;
+  margin-top: 0.125rem;
+  border-left: 2px solid var(--color-role-agent-border);
+  padding-left: 0.5rem;
+  font-style: italic;
+  color: var(--color-role-agent-fg);
+  overflow-wrap: anywhere;
+}
+.agent-words[data-clamped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+</style>

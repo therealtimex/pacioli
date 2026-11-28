@@ -9,7 +9,7 @@ import { computed } from 'vue';
 import { documentView, type Imbalance, type Snapshot } from '../lib/view';
 import { session, t } from '../lib/session';
 import { amt, num } from '../lib/format';
-import Alert from './Alert.vue';
+import Alert from './ui/Alert.vue';
 
 const props = withDefaults(
   defineProps<{ snapshot: Snapshot; warning?: Imbalance | null; lines?: boolean }>(),
@@ -64,7 +64,7 @@ function fieldValue(key: string, value: string) {
         :key="key"
         class="flex gap-2 min-w-0"
       >
-        <dt class="text-gray-600 shrink-0">{{ t(key) }}:</dt>
+        <dt class="text-text-muted shrink-0">{{ t(key) }}:</dt>
         <dd
           class="min-w-0 break-words"
           :class="key.includes('Total') || key === 'field.amount' ? 'tnum' : ''"
@@ -99,7 +99,7 @@ function fieldValue(key: string, value: string) {
             <tr v-for="(l, i) in view.lines" :key="i">
               <td>
                 {{ l.account }}
-                <span v-if="l.note" class="block text-xs text-gray-600">{{
+                <span v-if="l.note" class="block text-xs text-text-muted">{{
                   t(l.note)
                 }}</span>
               </td>
@@ -122,12 +122,12 @@ function fieldValue(key: string, value: string) {
               :class="
                 view.balanced
                   ? 'font-semibold'
-                  : 'font-semibold text-red-800 bg-red-50'
+                  : 'font-semibold text-status-danger-fg bg-status-danger-surface'
               "
             >
               <td>
                 {{ t('doc.total') }}
-                <span v-if="!view.balanced" class="ml-2 text-red-800"
+                <span v-if="!view.balanced" class="ml-2 text-status-danger-fg"
                   >⚠ {{ t('doc.unbalancedShort') }}</span
                 >
               </td>
@@ -139,7 +139,7 @@ function fieldValue(key: string, value: string) {
           </tfoot>
         </table>
       </div>
-      <p v-if="view.partial" class="text-sm text-gray-700 mt-1">
+      <p v-if="view.partial" class="text-sm text-text-muted mt-1">
         {{ t(view.partial) }}
       </p>
     </div>

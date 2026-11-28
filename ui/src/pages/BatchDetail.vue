@@ -4,7 +4,7 @@
  * in posting order with their stored snapshots, and the decision.
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import {
   batchApproveBlockers,
   decisionLabel,
@@ -21,7 +21,11 @@ import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Card from '../components/ui/Card.vue';
+import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
@@ -126,6 +130,12 @@ async function loadReasons() {
   );
 }
 
+/** After deciding, keyboard focus goes to what was recorded. */
+async function focusNotice() {
+  await nextTick();
+  document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
+}
+
 async function decided(replayed: boolean) {
   await load();
   const d = batch.value?.decision;
@@ -138,6 +148,7 @@ async function decided(replayed: boolean) {
         kind: t(decisionLabel(d).key),
       })
     : '';
+  void focusNotice();
   watchPosting();
 }
 
@@ -203,11 +214,11 @@ onUnmounted(stopPolling);
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
-    <router-link to="/approvals" class="underline text-gray-700"
+    <router-link to="/approvals" class="link"
       >← {{ t('app.back') }}</router-link
     >
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <p v-if="loading && !batch" class="text-gray-600">{{ t('app.loading') }}</p>
+    <Skeleton v-if="loading && !batch" :label="t('app.loading')" :lines="4" />
 
     <template v-if="batch">
       <header class="space-y-2">
@@ -221,7 +232,7 @@ onUnmounted(stopPolling);
           />
         </div>
         <p class="font-medium">{{ t('batch.action') }}</p>
-        <p class="text-gray-700">
+        <p class="text-text-muted">
           {{
             t('batch.requested', {
               who: batch.requestedBy,
@@ -230,12 +241,14 @@ onUnmounted(stopPolling);
           }}
         </p>
         <p class="break-words">
-          <span class="text-gray-600">{{ t('batch.reason') }}:</span>
+          <span class="text-text-muted">{{ t('batch.reason') }}:</span>
           {{ batch.requestReason }}
         </p>
       </header>
 
-      <Alert v-if="notice" tone="ok" data-test="notice">{{ notice }}</Alert>
+      <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
+        notice
+      }}</Alert>
       <Alert v-if="posting" tone="info" data-test="posting">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span>{{
@@ -245,14 +258,15 @@ onUnmounted(stopPolling);
               tool: 'submit_batch',
             })
           }}</span>
-          <button
-            class="btn btn-plain py-1"
+          <Button
+            variant="outline"
+            size="sm"
             :disabled="checking"
             data-test="posting-check"
             @click="checkPosting"
           >
             {{ t('posting.check') }}
-          </button>
+          </Button>
         </div>
       </Alert>
 
@@ -319,10 +333,10 @@ onUnmounted(stopPolling);
         </ul>
       </Alert>
 
-      <section class="card p-4 space-y-3">
+      <Card class="p-4 sm:p-6 space-y-3">
         <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
           <div class="flex gap-2">
-            <dt class="text-gray-600">{{ t('batch.documents') }}:</dt>
+            <dt class="text-text-muted">{{ t('batch.documents') }}:</dt>
             <dd>
               {{ tn('count.document', batch.documents) }} ({{ kinds }}) ·
               {{
@@ -334,7 +348,7 @@ onUnmounted(stopPolling);
             </dd>
           </div>
           <div class="flex gap-2">
-            <dt class="text-gray-600">{{ t('batch.dates') }}:</dt>
+            <dt class="text-text-muted">{{ t('batch.dates') }}:</dt>
             <dd>
               {{
                 dateRange(
@@ -345,16 +359,20 @@ onUnmounted(stopPolling);
             </dd>
           </div>
           <div class="flex gap-2 sm:col-span-2 min-w-0">
-            <dt class="text-gray-600 shrink-0">{{ t('batch.hash') }}:</dt>
+            <dt class="text-text-muted shrink-0">{{ t('batch.hash') }}:</dt>
             <dd class="mono text-sm min-w-0" data-test="batch-hash">
               {{ batch.batchHash }}
             </dd>
           </div>
           <div class="flex gap-2 sm:col-span-2">
-            <dt class="text-gray-600 shrink-0">{{ t('batch.integrity') }}:</dt>
+            <dt class="text-text-muted shrink-0">
+              {{ t('batch.integrity') }}:
+            </dt>
             <dd
               :class="
-                batch.integrity.ok ? 'text-green-800' : 'text-red-800 font-bold'
+                batch.integrity.ok
+                  ? 'text-status-success-fg'
+                  : 'text-status-danger-fg font-bold'
               "
             >
               {{
@@ -388,7 +406,9 @@ onUnmounted(stopPolling);
             <tfoot>
               <tr
                 :class="
-                  issue ? 'bg-red-100 text-red-900 font-bold' : 'font-semibold'
+                  issue
+                    ? 'bg-status-danger-surface text-status-danger-fg font-bold'
+                    : 'font-semibold'
                 "
                 data-test="summary-total"
               >
@@ -404,7 +424,10 @@ onUnmounted(stopPolling);
             </tfoot>
           </table>
         </div>
-        <div v-if="batch.summary.partial.length" class="text-sm text-gray-700">
+        <div
+          v-if="batch.summary.partial.length"
+          class="text-sm text-text-muted"
+        >
           <p class="font-semibold">{{ t('batch.partial') }}:</p>
           <ul class="list-disc pl-5">
             <li
@@ -415,7 +438,7 @@ onUnmounted(stopPolling);
             </li>
           </ul>
         </div>
-      </section>
+      </Card>
 
       <DecisionRecord v-if="batch.decision" :decision="batch.decision" />
 
@@ -436,19 +459,19 @@ onUnmounted(stopPolling);
         t('decide.already')
       }}</Alert>
 
-      <section class="card p-4 space-y-2">
+      <Card class="p-4 sm:p-6 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="font-semibold text-lg">{{ t('batch.docList') }}</h2>
           <div class="flex gap-2">
-            <button class="btn btn-plain" @click="setAll(true)">
+            <Button variant="outline" size="sm" @click="setAll(true)">
               {{ t('batch.expandAll') }}
-            </button>
-            <button class="btn btn-plain" @click="setAll(false)">
+            </Button>
+            <Button variant="outline" size="sm" @click="setAll(false)">
               {{ t('batch.collapseAll') }}
-            </button>
+            </Button>
           </div>
         </div>
-        <ol class="divide-y divide-gray-200" data-test="items">
+        <ol class="divide-y divide-border-subtle" data-test="items">
           <li
             v-for="item in batch.items ?? []"
             :key="item.position"
@@ -466,30 +489,24 @@ onUnmounted(stopPolling);
               :aria-expanded="open.has(item.position)"
               @click="toggle(item.position)"
             >
-              <span class="num w-8 text-gray-600">{{ item.position }}</span>
+              <span class="num w-8 text-text-muted">{{ item.position }}</span>
               <span class="font-medium"
-                >{{ item.schemaName }} {{ item.name }}</span
+                >{{ item.schemaName }}
+                <span class="id">{{ item.name }}</span></span
               >
               <DocumentLine
                 v-if="lines.get(item.position)"
                 :line="lines.get(item.position)!"
                 :reason="reasons.get(item.name) ?? null"
+                :full="open.has(item.position)"
               />
-              <span
+              <Badge
                 v-if="itemWarning(warnings, item)"
-                class="
-                  rounded
-                  bg-red-700
-                  px-2
-                  py-0.5
-                  text-xs
-                  font-bold
-                  text-white
-                "
+                variant="danger"
                 data-test="item-unbalanced"
-                >⚠ {{ t('doc.unbalancedShort') }}</span
+                >⚠ {{ t('doc.unbalancedShort') }}</Badge
               >
-              <span class="ml-3 text-sm underline">{{
+              <span class="ml-3 text-sm link">{{
                 open.has(item.position) ? t('batch.close') : t('batch.open')
               }}</span>
               <span
@@ -498,13 +515,13 @@ onUnmounted(stopPolling);
                   flex flex-wrap
                   gap-x-3
                   pl-11
-                  text-xs text-gray-600
+                  text-xs text-text-muted
                 "
               >
                 <span class="mono" data-test="item-hash"
                   >{{ item.contentHash.slice(0, 16) }}…</span
                 >
-                <span v-if="item.posted" class="text-green-800"
+                <span v-if="item.posted" class="text-status-success-fg"
                   >{{ t('batch.col.posted') }} {{ when(item.posted.at) }}</span
                 >
               </span>
@@ -521,11 +538,11 @@ onUnmounted(stopPolling);
                 :snapshot="item.snapshot"
                 :warning="itemWarning(warnings, item)"
               />
-              <p v-else class="text-gray-600">{{ t('batch.noSnapshot') }}</p>
+              <p v-else class="text-text-muted">{{ t('batch.noSnapshot') }}</p>
             </div>
           </li>
         </ol>
-      </section>
+      </Card>
     </template>
   </main>
 </template>

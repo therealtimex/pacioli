@@ -1,0 +1,67 @@
+<script setup lang="ts">
+/**
+ * The kit's Input: 40 px (36 px with size sm), the large radius, the
+ * settings-input fill. Pacioli adds a 1 px border and a focus ring
+ * (docs/design.md, Gaps). Attributes (type, id, data-test …) go on the
+ * input; `focus()` is exposed for "go to the first missing field".
+ */
+import { ref } from 'vue';
+
+withDefaults(defineProps<{ modelValue: string; size?: 'default' | 'sm' }>(), {
+  size: 'default',
+});
+const emit = defineEmits<{ (e: 'update:modelValue', v: string): void }>();
+const el = ref<HTMLInputElement | null>(null);
+defineExpose({ focus: () => el.value?.focus() });
+</script>
+
+<template>
+  <input
+    ref="el"
+    class="ui-input"
+    :data-size="size"
+    :value="modelValue"
+    @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
+  />
+</template>
+
+<style>
+.ui-input,
+.ui-textarea {
+  display: flex;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  background: var(--color-input);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.ui-input {
+  height: 2.5rem;
+  border-radius: var(--radius-lg);
+  padding: 0 1rem;
+}
+.ui-input[data-size='sm'] {
+  height: 2.25rem;
+  padding: 0 0.75rem;
+}
+.ui-input::placeholder,
+.ui-textarea::placeholder {
+  color: var(--color-placeholder);
+}
+.ui-input:focus-visible,
+.ui-textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
+}
+.ui-input:disabled,
+.ui-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.ui-input[aria-invalid='true'],
+.ui-textarea[aria-invalid='true'] {
+  border-color: var(--color-status-danger-border);
+}
+</style>

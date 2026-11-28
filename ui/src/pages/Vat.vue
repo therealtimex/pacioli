@@ -8,7 +8,9 @@ import { amt, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Tabs from '../components/ui/Tabs.vue';
+import Card from '../components/ui/Card.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 
 const route = useRoute();
@@ -42,29 +44,36 @@ watch([kind, period], () => void vat.load());
     <h1 class="text-2xl font-semibold">{{ t('vat.title') }}</h1>
     <div class="flex flex-wrap items-end gap-4">
       <PeriodPicker :from="period.from" :to="period.to" />
-      <div class="flex gap-1" role="group">
-        <button
-          v-for="k in ['sales', 'purchase'] as const"
-          :key="k"
-          class="btn py-1"
-          :class="kind === k ? 'btn-primary' : 'btn-plain'"
-          :aria-pressed="kind === k"
-          :data-kind="k"
-          @click="setKind(k)"
-        >
-          {{ t(`vat.kind.${k}`) }}
-        </button>
-      </div>
+      <Tabs
+        :model-value="kind"
+        :items="
+          (['sales', 'purchase'] as const).map((k) => ({
+            value: k,
+            label: t(`vat.kind.${k}`),
+            attrs: { 'data-kind': k },
+          }))
+        "
+        :label="t('vat.title')"
+        id-base="vat-kind"
+        controls="vat-panel"
+        @update:model-value="(k) => setKind(k as 'sales' | 'purchase')"
+      />
     </div>
     <Alert v-if="vat.error.value" tone="error">{{ vat.error.value }}</Alert>
 
-    <template v-if="vat.data.value">
-      <p class="text-sm text-gray-700">
+    <div
+      v-if="vat.data.value"
+      id="vat-panel"
+      role="tabpanel"
+      :aria-labelledby="`vat-kind-${kind}`"
+      class="space-y-4"
+    >
+      <p class="text-sm text-text-muted">
         {{
           t('vat.accounts', { accounts: vat.data.value.vatAccounts.join(', ') })
         }}
       </p>
-      <div class="card overflow-x-auto">
+      <Card as="div" class="overflow-x-auto">
         <table class="tbl" data-test="vat-rates">
           <thead>
             <tr>
@@ -91,9 +100,9 @@ watch([kind, period], () => void vat.load());
             </tr>
           </tfoot>
         </table>
-      </div>
+      </Card>
 
-      <div class="card overflow-x-auto">
+      <Card as="div" class="overflow-x-auto">
         <table class="tbl" data-test="vat-rows">
           <thead>
             <tr>
@@ -109,12 +118,12 @@ watch([kind, period], () => void vat.load());
           </thead>
           <tbody>
             <tr v-if="!vat.data.value.rows.length">
-              <td colspan="8" class="text-gray-600">{{ t('list.empty') }}</td>
+              <td colspan="8" class="text-text-muted">{{ t('list.empty') }}</td>
             </tr>
             <tr
               v-for="(r, i) in vat.data.value.rows"
               :key="i"
-              :class="r.isReturn ? 'text-red-800' : ''"
+              :class="r.isReturn ? 'text-status-danger-fg' : ''"
             >
               <td class="whitespace-nowrap">
                 <router-link
@@ -126,7 +135,7 @@ watch([kind, period], () => void vat.load());
                       name: r.invoice,
                     },
                   }"
-                  class="underline"
+                  class="link"
                   >{{ r.invoice }}</router-link
                 >
                 <span v-if="r.isReturn" class="block text-xs font-semibold">{{
@@ -144,7 +153,9 @@ watch([kind, period], () => void vat.load());
               <td>{{ rate(r.rate) }}</td>
               <td class="num">
                 {{ amt(r.net) }}
-                <span v-if="r.foreignBasis" class="block text-xs text-gray-600"
+                <span
+                  v-if="r.foreignBasis"
+                  class="block text-xs text-text-muted"
                   >{{
                     amt(r.foreignBasis.foreignNet, r.foreignBasis.currency)
                   }}
@@ -156,7 +167,7 @@ watch([kind, period], () => void vat.load());
             </tr>
           </tbody>
         </table>
-      </div>
-    </template>
+      </Card>
+    </div>
   </main>
 </template>

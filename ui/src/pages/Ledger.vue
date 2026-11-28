@@ -12,7 +12,8 @@ import { amt, drcr, nonZero } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Card from '../components/ui/Card.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 
 const route = useRoute();
@@ -44,19 +45,19 @@ watch([account, period], () => account.value && void ledger.load());
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="ledger">
     <router-link
       :to="{ path: '/tb', query: { from: period.from, to: period.to } }"
-      class="underline text-gray-700"
+      class="link"
       >← {{ t('nav.trialBalance') }}</router-link
     >
     <h1 class="text-2xl font-semibold break-words">
       {{ t('ledger.title') }}: {{ ledger.data.value?.account ?? account }}
-      <span v-if="fx" class="text-base font-normal text-gray-700"
+      <span v-if="fx" class="text-base font-normal text-text-muted"
         >({{ fx }})</span
       >
     </h1>
     <PeriodPicker :from="period.from" :to="period.to" />
     <p
       v-if="ledger.data.value?.isGroup"
-      class="text-sm text-gray-700"
+      class="text-sm text-text-muted"
       data-test="ledger-group"
     >
       {{
@@ -77,7 +78,7 @@ watch([account, period], () => account.value && void ledger.load());
       </ul>
     </Alert>
 
-    <div v-if="ledger.data.value" class="card overflow-x-auto">
+    <Card v-if="ledger.data.value" as="div" class="overflow-x-auto">
       <table class="tbl" data-test="ledger-table">
         <thead>
           <tr>
@@ -100,7 +101,10 @@ watch([account, period], () => account.value && void ledger.load());
           </tr>
         </thead>
         <tbody>
-          <tr class="bg-gray-50 font-semibold" data-test="ledger-opening">
+          <tr
+            class="bg-surface-subtle font-semibold"
+            data-test="ledger-opening"
+          >
             <td class="whitespace-nowrap">{{ ledger.data.value.from }}</td>
             <td :colspan="lead + 1">{{ t('ledger.opening') }}</td>
             <td class="num">{{ drcr(ledger.data.value.openingBalance) }}</td>
@@ -112,7 +116,7 @@ watch([account, period], () => account.value && void ledger.load());
             </template>
           </tr>
           <tr v-if="!ledger.data.value.lines.length">
-            <td :colspan="width" class="text-gray-600">
+            <td :colspan="width" class="text-text-muted">
               {{ t('ledger.empty') }}
             </td>
           </tr>
@@ -127,7 +131,7 @@ watch([account, period], () => account.value && void ledger.load());
                     name: l.referenceName,
                   },
                 }"
-                class="underline"
+                class="link"
                 data-test="ledger-doc"
                 >{{ l.referenceType }} {{ l.referenceName }}</router-link
               >
@@ -164,7 +168,7 @@ watch([account, period], () => account.value && void ledger.load());
             <td></td>
             <td v-if="fx" colspan="2"></td>
           </tr>
-          <tr class="font-bold bg-gray-50" data-test="ledger-closing">
+          <tr class="font-bold bg-surface-subtle" data-test="ledger-closing">
             <td class="whitespace-nowrap">{{ ledger.data.value.to }}</td>
             <td :colspan="lead + 1">{{ t('ledger.closing') }}</td>
             <td class="num">{{ drcr(ledger.data.value.closingBalance) }}</td>
@@ -177,6 +181,6 @@ watch([account, period], () => account.value && void ledger.load());
           </tr>
         </tfoot>
       </table>
-    </div>
+    </Card>
   </main>
 </template>

@@ -7,7 +7,10 @@ import { t } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Card from '../components/ui/Card.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import SettlesList from '../components/SettlesList.vue';
@@ -40,11 +43,12 @@ const settledBy = computed(() =>
 );
 /** A journal entry: the invoices its own lines settle. */
 const settles = computed(() => journalSettles(d.value));
+/** A document's state, in the status colours: a draft waits, posted is done. */
 const tone = {
-  draft: 'bg-yellow-100 text-yellow-900 border-yellow-300',
-  posted: 'bg-green-100 text-green-900 border-green-300',
-  cancelled: 'bg-gray-200 text-gray-800 border-gray-400',
-};
+  draft: 'warning',
+  posted: 'success',
+  cancelled: 'default',
+} as const;
 </script>
 
 <template>
@@ -53,19 +57,20 @@ const tone = {
     data-test="document-page"
   >
     <Alert v-if="doc.error.value" tone="error">{{ doc.error.value }}</Alert>
-    <p v-if="doc.loading.value && !doc.data.value" class="text-gray-600">
-      {{ t('app.loading') }}
-    </p>
+    <Skeleton
+      v-if="doc.loading.value && !doc.data.value"
+      :label="t('app.loading')"
+      :lines="4"
+    />
 
     <template v-if="doc.data.value && d && state">
       <header class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-semibold">{{ d.schemaName }} {{ d.name }}</h1>
-        <span
-          class="rounded border px-2 py-0.5 text-sm font-semibold"
-          :class="tone[state]"
-          data-test="doc-status"
-          >{{ t(`docStatus.${d.status}`) }}</span
-        >
+        <h1 class="text-2xl font-semibold break-words">
+          {{ d.schemaName }} <span class="id">{{ d.name }}</span>
+        </h1>
+        <Badge :variant="tone[state]" data-test="doc-status">{{
+          t(`docStatus.${d.status}`)
+        }}</Badge>
       </header>
       <Alert v-if="state === 'draft'" tone="info">{{
         t('docPage.draft')
@@ -74,43 +79,43 @@ const tone = {
         t('docPage.cancelled')
       }}</Alert>
 
-      <section class="card p-4">
+      <Card class="p-4">
         <DocumentContent
           :snapshot="d"
           :lines="d.schemaName === 'JournalEntry'"
         />
-      </section>
+      </Card>
 
-      <section
+      <Card
         v-if="settledBy !== null || settles.length"
-        class="card p-4 space-y-2"
+        class="p-4 sm:p-6 space-y-2"
         data-test="doc-settlements"
       >
         <h2 class="font-semibold text-lg">{{ t('docPage.settlements') }}</h2>
         <SettlesList v-if="settles.length" :settles="settles" />
         <template v-if="settledBy !== null">
-          <p v-if="!settledBy.length" class="text-gray-600">
+          <p v-if="!settledBy.length" class="text-text-muted">
             {{ t('docPage.notSettledByJe') }}
           </p>
           <ul v-else class="flex flex-wrap gap-x-3 gap-y-1">
-            <li class="text-gray-600">{{ t('docPage.settledBy') }}</li>
+            <li class="text-text-muted">{{ t('docPage.settledBy') }}</li>
             <li v-for="je in settledBy" :key="je" data-test="settled-by">
               <router-link
                 :to="{
                   name: 'document',
                   params: { schemaName: 'JournalEntry', name: je },
                 }"
-                class="underline font-medium"
+                class="link font-medium"
                 >{{ je }}</router-link
               >
             </li>
           </ul>
         </template>
-      </section>
+      </Card>
 
-      <section class="card p-4 space-y-2">
+      <Card class="p-4 sm:p-6 space-y-2">
         <h2 class="font-semibold text-lg">{{ t('docPage.ledger') }}</h2>
-        <p v-if="!entries.length" class="text-gray-600">
+        <p v-if="!entries.length" class="text-text-muted">
           {{ t('docPage.noLedger') }}
         </p>
         <div v-else class="overflow-x-auto">
@@ -128,14 +133,14 @@ const tone = {
               <tr
                 v-for="(e, i) in entries"
                 :key="i"
-                :class="e.reverted ? 'line-through text-gray-500' : ''"
+                :class="e.reverted ? 'line-through text-text-muted' : ''"
                 :data-reverted="e.reverted"
               >
                 <td class="whitespace-nowrap">{{ e.date }}</td>
                 <td>
                   <router-link
                     :to="{ path: '/ledger', query: { account: e.account } }"
-                    class="underline"
+                    class="link"
                     >{{ e.account }}</router-link
                   >
                 </td>
@@ -147,24 +152,24 @@ const tone = {
           </table>
           <p
             v-if="entries.some((e) => e.reverted)"
-            class="text-sm text-gray-700 mt-1"
+            class="text-sm text-text-muted mt-1"
           >
             {{ t('docPage.reverted') }}
           </p>
         </div>
-      </section>
+      </Card>
 
-      <section class="card p-4 space-y-2" data-test="doc-approvals">
+      <Card class="p-4 sm:p-6 space-y-2" data-test="doc-approvals">
         <h2 class="font-semibold text-lg">{{ t('docPage.approvals') }}</h2>
         <p
           v-if="
             !doc.data.value.approvals.length && !doc.data.value.batches.length
           "
-          class="text-gray-600"
+          class="text-text-muted"
         >
           {{ t('docPage.noApprovals') }}
         </p>
-        <ul class="divide-y divide-gray-100">
+        <ul class="divide-y divide-border-subtle">
           <li
             v-for="b in doc.data.value.batches"
             :key="b.id"
@@ -172,10 +177,10 @@ const tone = {
           >
             <router-link
               :to="{ name: 'detail', params: { id: b.id } }"
-              class="font-semibold underline"
+              class="font-semibold link"
               >{{ b.id }}</router-link
             >
-            <span class="text-sm text-gray-700">{{
+            <span class="text-sm text-text-muted">{{
               t('docPage.inBatch', {
                 position: b.position,
                 count: b.itemCount ?? '?',
@@ -183,7 +188,7 @@ const tone = {
             }}</span>
             <StatusBadge :status="b.status" />
             <DeciderLabel v-if="b.decision" :decision="b.decision" />
-            <span v-if="b.decision" class="text-sm text-gray-600">{{
+            <span v-if="b.decision" class="text-sm text-text-muted">{{
               when(b.decision.decidedAt)
             }}</span>
           </li>
@@ -194,13 +199,13 @@ const tone = {
           >
             <router-link
               :to="{ name: 'detail', params: { id: a.id } }"
-              class="font-semibold underline"
+              class="font-semibold link"
               >{{ a.id }}</router-link
             >
-            <span v-if="a.action === 'cancel'" class="font-bold text-red-800">{{
+            <Badge v-if="a.action === 'cancel'" variant="danger">{{
               t('action.cancel')
-            }}</span>
-            <span v-else class="text-sm text-gray-700">{{
+            }}</Badge>
+            <span v-else class="text-sm text-text-muted">{{
               t('action.submit')
             }}</span>
             <StatusBadge
@@ -208,12 +213,12 @@ const tone = {
               :effective-status="a.effectiveStatus"
             />
             <DeciderLabel v-if="a.decision" :decision="a.decision" />
-            <span v-if="a.decision" class="text-sm text-gray-600">{{
+            <span v-if="a.decision" class="text-sm text-text-muted">{{
               when(a.decision.decidedAt)
             }}</span>
           </li>
         </ul>
-      </section>
+      </Card>
     </template>
   </main>
 </template>

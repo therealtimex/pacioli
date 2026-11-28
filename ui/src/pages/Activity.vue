@@ -5,7 +5,9 @@ import { referenceLink, type AgentAction, type AgentActionsView } from '../lib/v
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
-import Alert from '../components/Alert.vue';
+import Alert from '../components/ui/Alert.vue';
+import Card from '../components/ui/Card.vue';
+import Button from '../components/ui/Button.vue';
 
 const PAGE = 50;
 const actions = ref<AgentAction[]>([]);
@@ -32,9 +34,9 @@ async function load(before: string | null) {
 onMounted(() => void load(null));
 
 const tone: Record<string, string> = {
-  completed: 'text-green-800',
-  failed: 'text-red-800 font-semibold',
-  pending: 'text-yellow-800',
+  completed: 'text-status-success-fg',
+  failed: 'text-status-danger-fg font-semibold',
+  pending: 'text-status-warn-fg',
 };
 </script>
 
@@ -42,7 +44,7 @@ const tone: Record<string, string> = {
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="activity">
     <h1 class="text-2xl font-semibold">{{ t('activity.title') }}</h1>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
-    <div class="card overflow-x-auto">
+    <Card as="div" class="overflow-x-auto">
       <table class="tbl" data-test="activity-table">
         <thead>
           <tr>
@@ -56,7 +58,7 @@ const tone: Record<string, string> = {
         </thead>
         <tbody>
           <tr v-if="!loading && !actions.length">
-            <td colspan="6" class="text-gray-600">{{ t('list.empty') }}</td>
+            <td colspan="6" class="text-text-muted">{{ t('list.empty') }}</td>
           </tr>
           <tr v-for="a in actions" :key="a.idempotencyKey">
             <td class="whitespace-nowrap">{{ when(a.created) }}</td>
@@ -66,7 +68,7 @@ const tone: Record<string, string> = {
               <router-link
                 v-if="referenceLink(a.referenceType, a.referenceName)"
                 :to="referenceLink(a.referenceType, a.referenceName)!"
-                class="underline"
+                class="link"
                 data-test="activity-link"
                 >{{ a.referenceName }}</router-link
               >
@@ -74,9 +76,11 @@ const tone: Record<string, string> = {
             </td>
             <td class="max-w-md break-words">
               {{ a.reason }}
-              <span v-if="a.error" class="block text-sm text-red-800">{{
-                a.error
-              }}</span>
+              <span
+                v-if="a.error"
+                class="block text-sm text-status-danger-fg"
+                >{{ a.error }}</span
+              >
             </td>
             <td :class="tone[a.status] ?? ''">
               {{ t(`activity.status.${a.status}`) }}
@@ -84,15 +88,15 @@ const tone: Record<string, string> = {
           </tr>
         </tbody>
       </table>
-    </div>
-    <button
+    </Card>
+    <Button
       v-if="next"
-      class="btn btn-plain"
+      variant="outline"
       :disabled="loading"
       data-test="more"
       @click="load(next)"
     >
       {{ t('activity.more') }}
-    </button>
+    </Button>
   </main>
 </template>
