@@ -48,17 +48,5 @@ module.exports = {
       },
     },
   ],
-  ignorePatterns: [
-    '*.mjs',
-    'uitest',
-    '.eslintrc.js',
-    'tailwind.config.js',
-    'node_modules',
-    'dist_electron',
-    '*.spec.ts',
-    'vite.config.ts',
-    'postcss.config.js',
-    'src/components/**/*.vue', // Incrementally fix these
-    'electron-builder.ts',
-  ],
+  ignorePatterns: ['*.mjs', '.eslintrc.js', 'node_modules', '*.spec.ts'],
 };

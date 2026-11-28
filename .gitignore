@@ -26,9 +26,9 @@ yarn-error.log*
 *.sw?
 *.code-workspace
 
-#Electron-builder output
-/dist_electron
-log_creds.txt
 
 # Pacioli headless server default data dir
 /.pacioli/
+
+# Frappe Books release credentials (never commit)
+log_creds.txt

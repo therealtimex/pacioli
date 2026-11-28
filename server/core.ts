@@ -10,6 +10,10 @@
  * follow the Electron app's sequence (src/App.vue -> setupInstance /
  * initializeInstance).
  *
+ * The src/ and main/ paths named in this file are Frappe Books v0.37.0's
+ * desktop app (upstream). Pacioli removed it in Spike 07; setupInstance and
+ * initializeInstance now live in setup/.
+ *
  * Stable API for other server modules:
  *   - initCore(options)  start once at boot
  *   - getFyo()           the initialised Fyo instance (throws if not ready)
