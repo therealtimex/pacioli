@@ -113,6 +113,16 @@ Check every page at these three widths:
 - **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
 
+## Charts
+
+Home's charts (#26) for the fiscal year so far, drawn as SVG by `ui/src/components/ChartSvg.vue`, with no chart library:
+
+- **Income and expenses by month, and net profit by month**, from the profit and loss view (monthly). They show the view's own totals.
+- **Cash at each month end**, from each bank account's ledger view. Each figure is the view's running balance on the last line by that day; the total adds them exactly.
+- **Colours:** `--color-chart-1` to `--color-chart-3` in `theme.css`, each at 3:1 or more on `surface` and `surface-subtle` in both modes (`testDesign` checks). No colour carries meaning alone: expenses are hatched as well as orange, the legend names each series, and net profit is above or below the zero line.
+- **The numbers:** each chart's figures are in a table under it, behind "Show the figures" (a `<details>`, so the keyboard opens it), and labelled cards below 480 px. Each bar and point has its figure as a tooltip. The SVG is an image named by the figure's caption.
+- **Load order:** Home starts the charts only after the company, the approvals waiting and the bank have answered. Approvals stay first on the page.
+
 ## Review checklist
 
 Run it the way the kit's guide does, for each page and each state that applies:
