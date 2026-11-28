@@ -1,0 +1,618 @@
+/**
+ * Spike 07 WP3: the plugin install's launcher (local-app/plugin.js), the
+ * backup before a new build opens the company file (local-app/backup.js),
+ * and the plugin manifest and skill (plugin/).
+ *
+ * Every path is under a scratch HOME; nothing here reads or writes the real
+ * ~/.pacioli.
+ */
+/* eslint-disable @typescript-eslint/no-var-requires, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument */
+import BetterSQLite3 from 'better-sqlite3';
+import { AGENT_TOOLS } from 'agent-tools/registry';
+import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+import packageJson from '../../package.json';
+
+const root = path.resolve(__dirname, '..', '..');
+const plugin = require(path.join(root, 'local-app', 'plugin.js'));
+const backup = require(path.join(root, 'local-app', 'backup.js'));
+
+const scratch = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-plugin-'))
+);
+const home = path.join(scratch, 'home');
+fs.mkdirSync(path.join(home, '.pacioli', 'rta'), { recursive: true });
+const appRoot = path.join(scratch, 'app', 'v0.1.0');
+fs.mkdirSync(appRoot, { recursive: true });
+
+function deriveLocalAppId(pluginId: string, key: string) {
+  // The host's derivation (localAppProvisioner.js deriveLocalAppId).
+  const b = crypto
+    .createHash('sha256')
+    .update(`${pluginId}\0${key}`)
+    .digest()
+    .subarray(0, 16);
+  b[6] = (b[6] & 0x0f) | 0x50;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(
+    16,
+    20
+  )}-${h.slice(20)}`;
+}
+
+/* ---------------------------------------------------------------- */
+/* The manifest and the skill                                        */
+/* ---------------------------------------------------------------- */
+
+test('plugin manifest: version, the app, the port', (t) => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
+  );
+  t.equal(manifest.id, 'pacioli', 'plugin id pacioli');
+  t.equal(
+    manifest.version,
+    packageJson.pacioliVersion,
+    'version is pacioliVersion'
+  );
+  t.deepEqual(manifest.capabilities.local_apps, ['pacioli'], 'one local app');
+  t.deepEqual(
+    manifest.capabilities.skills.map((s: { directory: string }) => s.directory),
+    ['skills/pacioli'],
+    'one skill'
+  );
+  const app = manifest.local_apps[0];
+  t.equal(app.key, 'pacioli');
+  t.equal(
+    app.id,
+    undefined,
+    'no explicit app id: the host derives it from plugin id and key'
+  );
+  t.equal(
+    deriveLocalAppId(manifest.id, app.key),
+    '582d5dd7-9152-517a-9cfe-8c8f2d50849a',
+    'the derived id'
+  );
+  t.equal(app.config.command, 'node', "the host's managed Node");
+  t.deepEqual(
+    app.config.args,
+    ['local-app/start.js', '--plugin'],
+    'plugin mode, relative to the artifact'
+  );
+  t.equal(app.config.working_dir, '{artifact_dir}');
+  t.equal(app.config.port, 7430, 'an explicit port (the host would give 8080)');
+  t.notEqual(app.config.port, 8090);
+  t.equal(app.config.home_url, 'http://localhost:{port}/');
+  t.equal(
+    app.config.env,
+    undefined,
+    'no environment: the host data folder is asked for'
+  );
+  t.equal(
+    app.artifact,
+    undefined,
+    'the artifact map is filled in by plugin/build.mjs'
+  );
+  t.end();
+});
+
+test('skill: frontmatter, and every tool it names exists', (t) => {
+  const skill = fs.readFileSync(
+    path.join(root, 'plugin', 'skills', 'pacioli', 'SKILL.md'),
+    'utf8'
+  );
+  const front = /^---\nname: pacioli\ndescription: (.+)\n---\n/.exec(skill);
+  t.ok(front, 'name and description');
+  t.ok(front && front[1].length < 1024, 'description fits');
+  const tools = new Set(Object.keys(AGENT_TOOLS));
+  const named = new Set(
+    [...skill.matchAll(/`([a-z]+(?:_[a-z0-9]+)+)`/g)]
+      .map((m) => m[1])
+      .filter((n) => !['agent_id'].includes(n))
+  );
+  t.ok(named.size >= 25, `${named.size} tool names in the skill`);
+  const missing = [...named].filter((n) => !tools.has(n));
+  t.deepEqual(missing, [], 'all exist in the registry');
+  t.ok(
+    skill.includes('/api/setup'),
+    'tells agents to stay off the first-run setup'
+  );
+  // r16 note 1: other Pacioli apps may run on the same computer.
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
+  );
+  const appId = deriveLocalAppId(manifest.id, manifest.local_apps[0].key);
+  t.ok(
+    skill.includes(appId),
+    'names the plugin app by the id the host derives'
+  );
+  t.ok(skill.includes('rtx.appId'), 'and checks it in /api/health');
+  t.notOk(/the app named/i.test(skill), 'never picks an app by name');
+  t.end();
+});
+
+/* ---------------------------------------------------------------- */
+/* The data folder                                                   */
+/* ---------------------------------------------------------------- */
+
+test('plugin mode refuses the variables that point elsewhere', (t) => {
+  for (const name of plugin.FORBIDDEN_ENV) {
+    t.throws(
+      () => plugin.assertNoOverrides({ [name]: '/somewhere' }),
+      new RegExp(`unset ${name}`),
+      `${name} refused`
+    );
+  }
+  t.doesNotThrow(
+    () => plugin.assertNoOverrides({ RTX_APP_ID: 'x', PACIOLI_DATA_DIR: '' }),
+    'empty is unset'
+  );
+  t.end();
+});
+
+test('a data folder in ~/.pacioli or in the app folder is refused', (t) => {
+  const opts = { appRoot, home };
+  t.throws(
+    () => plugin.assertDataDir(path.join(home, '.pacioli'), opts),
+    /developer install/,
+    '~/.pacioli'
+  );
+  t.throws(
+    () => plugin.assertDataDir(path.join(home, '.pacioli', 'rta'), opts),
+    /developer install/,
+    '~/.pacioli/rta'
+  );
+  t.throws(
+    () =>
+      plugin.assertDataDir(
+        path.join(home, '.pacioli', 'not-yet', 'deeper'),
+        opts
+      ),
+    /developer install/,
+    'a folder not created yet inside it'
+  );
+  t.throws(
+    () =>
+      plugin.assertDataDir(path.join(home, 'x', '..', '.pacioli', 'rta'), opts),
+    /developer install/,
+    'with ..'
+  );
+
+  const link = path.join(scratch, 'resources-link');
+  fs.symlinkSync(path.join(home, '.pacioli', 'rta'), link);
+  t.throws(
+    () => plugin.assertDataDir(link, opts),
+    /developer install/,
+    'a symbolic link into ~/.pacioli/rta'
+  );
+  t.throws(
+    () => plugin.assertDataDir(path.join(link, 'sub'), opts),
+    /developer install/,
+    'a folder below such a link'
+  );
+
+  t.throws(
+    () => plugin.assertDataDir(path.join(appRoot, 'data'), opts),
+    /app folder/,
+    'inside the app folder'
+  );
+  t.throws(
+    () => plugin.assertDataDir('relative/dir', opts),
+    /relative/,
+    'a relative path'
+  );
+
+  // r16 R1: letter case. APFS and NTFS are case-insensitive by default, so
+  // ~/.PACIOLI/rta is ~/.pacioli/rta there.
+  for (const variant of [
+    path.join(home, '.PACIOLI', 'rta'),
+    path.join(home, '.Pacioli', 'RTA'),
+    path.join(home, '.PACIOLI', 'rta', 'company'),
+    path.join(home, '.pacioli', 'RTA'),
+  ]) {
+    t.throws(
+      () => plugin.assertDataDir(variant, opts),
+      /developer install/,
+      `${path.relative(home, variant)} (letter case)`
+    );
+  }
+  const caseInsensitive = fs.existsSync(path.join(home, '.PACIOLI', 'RTA'));
+  t.comment(`scratch volume is case-${caseInsensitive ? 'in' : ''}sensitive`);
+
+  // ~/.pacioli not created yet: the host naming ~/.PACIOLI/x is refused too.
+  const bare = path.join(scratch, 'bare-home');
+  fs.mkdirSync(bare);
+  t.throws(
+    () =>
+      plugin.assertDataDir(path.join(bare, '.PACIOLI', 'x'), {
+        appRoot,
+        home: bare,
+      }),
+    /developer install/,
+    'a case variant of a ~/.pacioli that does not exist yet'
+  );
+
+  // ~/.pacioli as a symbolic link; the host names its target in other case.
+  const linked = path.join(scratch, 'linked-home');
+  const target = path.join(scratch, 'realp');
+  fs.mkdirSync(path.join(target, 'rta'), { recursive: true });
+  fs.mkdirSync(linked);
+  fs.symlinkSync(target, path.join(linked, '.pacioli'));
+  const lopts = { appRoot, home: linked };
+  t.throws(
+    () => plugin.assertDataDir(path.join(target, 'rta'), lopts),
+    /developer install/,
+    'the link target'
+  );
+  t.throws(
+    () => plugin.assertDataDir(path.join(scratch, 'REALP', 'rta'), lopts),
+    /developer install/,
+    'the link target in other case'
+  );
+  if (caseInsensitive) {
+    // realpathSync.native gives the on-disk case: the answer is the real folder.
+    const ok2 = path.join(scratch, 'Resources2');
+    fs.mkdirSync(ok2);
+    t.equal(
+      plugin.assertDataDir(path.join(scratch, 'RESOURCES2'), opts),
+      ok2,
+      'an accepted folder is returned with its on-disk case'
+    );
+  }
+
+  const ok = path.join(scratch, 'Resources', 'local-apps', 'app-1');
+  t.equal(plugin.assertDataDir(ok, opts), ok, 'the host folder is accepted');
+  t.ok(
+    plugin.assertDataDir(path.join(home, '.pacioli-other'), opts),
+    'a sibling whose name only starts with .pacioli is accepted'
+  );
+  t.end();
+});
+
+function fakeFetch(
+  status: number,
+  body: unknown,
+  seen: { url?: string; headers?: Record<string, string> } = {}
+) {
+  return (url: string, init: { headers: Record<string, string> }) => {
+    seen.url = url;
+    seen.headers = init.headers;
+    return Promise.resolve({
+      ok: status >= 200 && status < 300,
+      status,
+      json: () => Promise.resolve(body),
+    });
+  };
+}
+
+test('the data folder comes from the host', async (t) => {
+  const given = path.join(scratch, 'Resources', 'local-apps', 'app-2');
+  const env = { RTX_APP_ID: 'app-2', SERVER_URL: 'http://localhost:3001' };
+  const seen: { url?: string; headers?: Record<string, string> } = {};
+  const dir = await plugin.pluginDataDir({
+    appRoot,
+    home,
+    env,
+    fetchImpl: fakeFetch(200, { success: true, dataDir: given }, seen),
+  });
+  t.equal(dir, given, 'the folder the host named');
+  t.equal(
+    seen.url,
+    'http://localhost:3001/sdk/local-apps/data-dir',
+    'asked the host SDK'
+  );
+  t.deepEqual(seen.headers, { 'x-app-id': 'app-2' }, 'as this app');
+  t.equal(fs.statSync(dir).mode & 0o777, 0o700, 'created with mode 0700');
+
+  const port = await plugin.pluginDataDir({
+    appRoot,
+    home,
+    env: { RTX_APP_ID: 'app-2', SERVER_PORT: '3001' },
+    fetchImpl: fakeFetch(200, { success: true, dataDir: given }, seen),
+  });
+  t.equal(port, given, 'SERVER_PORT alone');
+  t.equal(seen.url, 'http://127.0.0.1:3001/sdk/local-apps/data-dir');
+
+  const refused = async (args: object, re: RegExp, msg: string) => {
+    try {
+      await plugin.pluginDataDir({ appRoot, home, ...args });
+      t.fail(msg);
+    } catch (err) {
+      t.match((err as Error).message, re, msg);
+    }
+  };
+  const fetchOk = fakeFetch(200, { success: true, dataDir: given });
+  await refused(
+    { env: { SERVER_URL: 'http://localhost:3001' }, fetchImpl: fetchOk },
+    /RTX_APP_ID/,
+    'no app id'
+  );
+  await refused(
+    { env: { RTX_APP_ID: 'a' }, fetchImpl: fetchOk },
+    /SERVER_URL is not set/,
+    'no host address'
+  );
+  await refused(
+    {
+      env: { RTX_APP_ID: 'a', SERVER_URL: 'https://example.com' },
+      fetchImpl: fetchOk,
+    },
+    /loopback/,
+    'a host that is not this machine: the app id is not sent'
+  );
+  await refused(
+    {
+      env: {
+        RTX_APP_ID: 'a',
+        SERVER_URL: 'http://localhost:3001',
+        PACIOLI_DATA_DIR: given,
+      },
+      fetchImpl: fetchOk,
+    },
+    /unset PACIOLI_DATA_DIR/,
+    'PACIOLI_DATA_DIR'
+  );
+  await refused(
+    {
+      env,
+      fetchImpl: fakeFetch(404, { success: false, error: 'App not found: a' }),
+    },
+    /404: App not found/,
+    'the host does not know the app'
+  );
+  await refused(
+    {
+      env,
+      fetchImpl: fakeFetch(200, {
+        success: true,
+        dataDir: path.join(home, '.pacioli', 'rta'),
+      }),
+    },
+    /developer install/,
+    'the host naming ~/.pacioli/rta'
+  );
+  await refused(
+    { env, fetchImpl: () => Promise.reject(new Error('ECONNREFUSED')) },
+    /cannot reach RealTimeX/,
+    'the host is down'
+  );
+  t.notOk(
+    fs.existsSync(path.join(home, '.pacioli', 'rta', 'pacioli.books.db')),
+    'nothing was made in ~/.pacioli/rta'
+  );
+  t.deepEqual(
+    fs.readdirSync(path.join(home, '.pacioli', 'rta')),
+    [],
+    '~/.pacioli/rta is untouched'
+  );
+});
+
+test('an artifact built for another Node is refused', (t) => {
+  t.doesNotThrow(
+    () => plugin.assertAbi({ abi: '137', node: 'v24.22.2' }, '137', 'v24.22.2'),
+    'same ABI'
+  );
+  t.throws(
+    () => plugin.assertAbi({ abi: '137', node: 'v24.22.2' }, '127', 'v22.16.0'),
+    /for Node v24\.22\.2 \(module ABI 137\), but RealTimeX started it with Node v22\.16\.0 \(ABI 127\)/,
+    'another ABI'
+  );
+  t.doesNotThrow(
+    () => plugin.assertAbi(null),
+    'no record (a developer checkout)'
+  );
+  t.end();
+});
+
+/* ---------------------------------------------------------------- */
+/* The backup                                                        */
+/* ---------------------------------------------------------------- */
+
+function makeCompany(file: string, rows: number) {
+  const db = new BetterSQLite3(file);
+  db.exec('create table t (id integer primary key, v text)');
+  const insert = db.prepare('insert into t (v) values (?)');
+  for (let i = 0; i < rows; i++) {
+    insert.run(`row ${i}`);
+  }
+  db.close();
+}
+
+function writeBuild(dir: string, sha: string, version = '0.1.0') {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, '.pacioli-plugin.json'),
+    JSON.stringify({ version, sha, abi: '137' })
+  );
+}
+
+test('backup: a development checkout and a first start are not backed up', async (t) => {
+  const dataDir = path.join(scratch, 'b1');
+  fs.mkdirSync(dataDir);
+  const dbPath = path.join(dataDir, 'pacioli.books.db');
+  const devRoot = path.join(scratch, 'dev-checkout');
+  fs.mkdirSync(devRoot);
+  let r = await backup.backupBeforeOpen({
+    dataDir,
+    dbPath,
+    appRoot: devRoot,
+    Database: BetterSQLite3,
+  });
+  t.equal(r.backup, null);
+  t.match(r.reason, /development checkout/);
+
+  const build = path.join(scratch, 'builds', 'aaaa1111');
+  writeBuild(build, 'aaaa1111');
+  r = await backup.backupBeforeOpen({
+    dataDir,
+    dbPath,
+    appRoot: build,
+    Database: BetterSQLite3,
+  });
+  t.equal(r.backup, null);
+  t.match(r.reason, /no company file yet/);
+  t.equal(
+    backup.readLastOpened(dataDir).sha,
+    'aaaa1111',
+    'the build is recorded'
+  );
+  t.equal(
+    fs.statSync(path.join(dataDir, 'last-opened.json')).mode & 0o777,
+    0o600,
+    'record mode 0600'
+  );
+});
+
+test('backup: a new build backs the file up, mode 0600, checked; the same build does not', async (t) => {
+  const dataDir = path.join(scratch, 'b2');
+  fs.mkdirSync(dataDir);
+  const dbPath = path.join(dataDir, 'pacioli.books.db');
+  makeCompany(dbPath, 500);
+  fs.mkdirSync(path.join(dataDir, 'backups'), { mode: 0o755 }); // as the core makes it
+  const a = path.join(scratch, 'builds', 'aaaa1111');
+  const b = path.join(scratch, 'builds', 'bbbb2222');
+  writeBuild(a, 'aaaa1111');
+  writeBuild(b, 'bbbb2222', '0.2.0');
+  const now = new Date('2026-11-28T03:04:05.678Z');
+
+  // No record yet, but a company file: back it up (an install from before this code).
+  let r = await backup.backupBeforeOpen({
+    dataDir,
+    dbPath,
+    appRoot: a,
+    Database: BetterSQLite3,
+    now,
+  });
+  t.equal(
+    r.backup,
+    path.join(
+      dataDir,
+      'backups',
+      'pacioli.books-before-0.1.0-aaaa1111-20261128T030405Z.db'
+    ),
+    'named by version, build and time'
+  );
+  t.match(r.reason, /no build recorded/);
+
+  r = await backup.backupBeforeOpen({
+    dataDir,
+    dbPath,
+    appRoot: a,
+    Database: BetterSQLite3,
+    now,
+  });
+  t.equal(r.backup, null, 'the same build again: no backup');
+  t.match(r.reason, /opened last by this build/);
+
+  // The update: build b opens what build a opened.
+  const db = new BetterSQLite3(dbPath);
+  db.prepare('insert into t (v) values (?)').run('written by build a');
+  db.close();
+  const later = new Date('2026-11-29T00:00:00Z');
+  r = await backup.backupBeforeOpen({
+    dataDir,
+    dbPath,
+    appRoot: b,
+    Database: BetterSQLite3,
+    now: later,
+  });
+  t.equal(
+    r.backup,
+    path.join(
+      dataDir,
+      'backups',
+      'pacioli.books-before-0.2.0-bbbb2222-20261129T000000Z.db'
+    )
+  );
+  t.match(r.reason, /build bbbb2222 replaces aaaa1111 \(0\.1\.0\)/);
+  t.equal(fs.statSync(r.backup).mode & 0o777, 0o600, 'backup mode 0600');
+  t.equal(
+    fs.statSync(path.join(dataDir, 'backups')).mode & 0o777,
+    0o700,
+    'backups folder mode 0700'
+  );
+
+  const copy = new BetterSQLite3(r.backup, { readonly: true });
+  t.equal(
+    copy.pragma('integrity_check', { simple: true }),
+    'ok',
+    'the copy passes integrity_check'
+  );
+  t.equal(
+    (copy.prepare('select count(*) n from t').get() as { n: number }).n,
+    501,
+    'every row, the last one too'
+  );
+  copy.close();
+  t.equal(backup.readLastOpened(dataDir).sha, 'bbbb2222', 'build b recorded');
+});
+
+test('backup: a failed copy or check stops the start and records nothing', async (t) => {
+  const dataDir = path.join(scratch, 'b3');
+  fs.mkdirSync(dataDir);
+  const dbPath = path.join(dataDir, 'pacioli.books.db');
+  makeCompany(dbPath, 10);
+  const a = path.join(scratch, 'builds', 'cccc3333');
+  writeBuild(a, 'cccc3333');
+
+  class FailingBackup extends BetterSQLite3 {
+    backup(): Promise<never> {
+      return Promise.reject(new Error('disk full'));
+    }
+  }
+  try {
+    await backup.backupBeforeOpen({
+      dataDir,
+      dbPath,
+      appRoot: a,
+      Database: FailingBackup,
+    });
+    t.fail('should refuse');
+  } catch (err) {
+    t.ok(err instanceof backup.BackupError, 'BackupError');
+    t.match((err as Error).message, /backing up .* failed: disk full/);
+  }
+  t.equal(
+    backup.readLastOpened(dataDir),
+    null,
+    'not recorded: the next start tries again'
+  );
+
+  class CorruptCopy extends BetterSQLite3 {
+    pragma(source: string, options?: object) {
+      return source === 'integrity_check'
+        ? '*** in database main ***'
+        : super.pragma(source, options);
+    }
+  }
+  try {
+    await backup.backupBeforeOpen({
+      dataDir,
+      dbPath,
+      appRoot: a,
+      Database: CorruptCopy,
+      now: new Date('2026-11-28T00:00:01Z'),
+    });
+    t.fail('should refuse');
+  } catch (err) {
+    t.ok(err instanceof backup.BackupError, 'BackupError');
+    t.match((err as Error).message, /failed its integrity check/);
+  }
+  t.equal(backup.readLastOpened(dataDir), null, 'still not recorded');
+  t.deepEqual(
+    fs
+      .readdirSync(path.join(dataDir, 'backups'))
+      .filter((f) => f.endsWith('.db')),
+    [],
+    'no copy that failed is left looking like a backup'
+  );
+  t.ok(
+    fs
+      .readdirSync(path.join(dataDir, 'backups'))
+      .some((f) => f.endsWith('.db.failed')),
+    'it is kept as .failed, for a look'
+  );
+});

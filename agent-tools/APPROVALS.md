@@ -156,6 +156,22 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - Tokens are compared in constant time.
 - Generate a token with `openssl rand -hex 32`.
 
+### First run of a plugin install (Spike 07)
+
+A developer install's person reads `<data dir>/approver.token`. A plugin install (`plugin/README.md`) is for someone who never opens that folder, so the app shows the token to the Human **once**:
+
+- **Paths:** `GET /setup` (the page), `GET /api/setup` (the state) and `POST /api/setup/claim`. They exist only in plugin mode; a developer install answers 404.
+- **Credential:** none. The claim must be a same-origin request from the page in a browser: `Sec-Fetch-Site: same-origin`, and an `Origin` that is this server on the loopback address. **Any `Authorization` header is refused (403).**
+
+1. Until the token has been shown, `/` redirects to `/setup`. The page holds no token.
+2. The claim marks the token shown (`approver.claimed`, created O_EXCL, mode 0600) **before** it answers with the token.
+3. Every later claim answers 410 `already_shown` with the time. `/api/health` reports `setup: { firstRun: "pending" | "shown", shownAt }`.
+4. Reset needs the data folder:
+   - move `approver.claimed` away to show the same token again;
+   - or move both `approver.claimed` and `approver.token` away for a new token. Approvals given with the old token for drafts not yet posted then need giving again (below, "Token rotation").
+
+**Agents never open `/setup` or call `/api/setup/*`.** An agent that takes the token first leaves the token marked shown. The Human then sees "already shown" instead of the token, and has to reset it.
+
 ## What this protects against (one machine)
 
 1. **An agent limited to the tool API approving its own work.** This is the main case: an LLM agent, or a prompt-injected tool call, talking to `/api/agent-tools`.
@@ -219,7 +235,7 @@ The server serves a web page at `/`: the same approver surface, for a person. It
 
 What the UI does not change:
 - The UI is static files (`ui/dist`, served at `/` and `/assets/*`). No route it adds reads or writes data, and none decides.
-- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response.
+- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response. The one exception is a plugin install's first run: one answer from `POST /api/setup/claim`, given once ("First run of a plugin install", above).
 - The token is kept in memory and in `sessionStorage` (this tab, until sign-out or the tab closes). It is never in `localStorage` or a cookie.
 - What the page shows is the stored summary and snapshots, never a recomputation from live drafts. The one check the page runs itself, a journal entry whose stored lines do not add up, is computed from the stored snapshot. It only adds a warning.
 

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Pacioli: first run</title>
+    <link rel="stylesheet" href="/setup/setup.css" />
+    <script src="/setup/setup.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1>Pacioli</h1>
+      <p class="lead">
+        Agents draft in Pacioli. Only you approve, and nothing posts to the
+        books without your approval. You approve with your
+        <strong>approver token</strong>: a password that is yours alone.
+      </p>
+
+      <section id="loading">
+        <p>Checking…</p>
+      </section>
+
+      <section id="pending" hidden>
+        <h2>Your approver token</h2>
+        <p>
+          <strong>Pacioli shows it once.</strong> Save it in your password
+          manager before you leave this page.
+        </p>
+        <ul>
+          <li>You sign in to Pacioli's approval page with it.</li>
+          <li>
+            Never give it to an agent, paste it into a chat, or save it where an
+            agent can read it. An agent that has it can approve its own work.
+          </li>
+        </ul>
+        <button type="button" id="show">Show my approver token</button>
+      </section>
+
+      <section id="token" hidden>
+        <h2>Your approver token</h2>
+        <label for="value">Approver token</label>
+        <div class="row">
+          <input
+            id="value"
+            type="text"
+            readonly
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="button" id="copy">Copy</button>
+        </div>
+        <p id="copied" role="status"></p>
+        <p>
+          This page will not show it again. Reloading shows that it was shown,
+          not the token.
+        </p>
+        <label class="check"
+          ><input type="checkbox" id="saved" /> I saved it in my password
+          manager.</label
+        >
+        <p><a id="continue" href="/" hidden>Continue to sign in</a></p>
+      </section>
+
+      <section id="shown" hidden>
+        <h2>The approver token was already shown</h2>
+        <p>
+          Pacioli showed it <span id="shownAt"></span>. It shows it only once.
+        </p>
+        <p>
+          If that was you, <a href="/">sign in</a> with the token you saved.
+        </p>
+        <p>If it was not you, or you lost it, make a new one:</p>
+        <ol>
+          <li>Stop Pacioli in RealTimeX (Local Apps).</li>
+          <li>
+            In the folder <code id="dataDir"></code>, move
+            <code>approver.token</code> and
+            <code>approver.claimed</code> somewhere else.
+          </li>
+          <li>Start Pacioli and open it: this page shows the new token.</li>
+        </ol>
+        <p>
+          Approvals you gave with the old token for drafts that are not posted
+          yet must be given again. Posted documents are not affected.
+        </p>
+      </section>
+
+      <p id="error" role="alert" hidden></p>
+    </main>
+  </body>
+</html>

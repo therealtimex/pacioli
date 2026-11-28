@@ -6,6 +6,7 @@
  */
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
+import { setupState } from './setup';
 
 function rtx() {
   return {
@@ -17,6 +18,12 @@ function rtx() {
 
 function runtime() {
   return { node: process.version, abi: process.versions.modules, platform: process.platform, arch: process.arch };
+}
+
+/** A plugin install: whether the approver token was shown, and when. */
+function setupField() {
+  const state = setupState();
+  return state ? { setup: state } : {};
 }
 
 function health(ctx: RouteContext) {
@@ -32,6 +39,7 @@ function health(ctx: RouteContext) {
     version: info.pacioliVersion,
     company: { name: info.companyName, country: info.countryCode, currency: info.currency },
     approvals: { approverConfigured: Boolean(process.env.PACIOLI_APPROVER_TOKEN?.trim()) },
+    ...setupField(),
     rtx: rtx(),
     runtime: runtime(),
   });
@@ -47,6 +55,12 @@ function index(ctx: RouteContext) {
       health: 'GET /api/health',
       signInHelp: 'GET /api/sign-in-help (where the approver token is: its file path, never the token)',
       agentTools: 'GET /api/agent-tools (manifest), POST /api/agent-tools/<tool>',
+      ...(setupState()
+        ? {
+            setup:
+              "GET /setup: the Human's first run, showing the approver token once. Not for agents.",
+          }
+        : {}),
       approvals: 'GET /api/approvals[?kind=batch], GET /api/approvals/<APR-id|APB-id>, POST /api/approvals/<APR-id|APB-id>/decide (approver token only)',
     },
     docs: ['agent-tools/README.md', 'agent-tools/APPROVALS.md', 'local-app/README.md'],

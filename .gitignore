@@ -32,3 +32,4 @@ yarn-error.log*
 
 # Frappe Books release credentials (never commit)
 log_creds.txt
+/plugin/dist
