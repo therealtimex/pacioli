@@ -2,7 +2,7 @@
 /** One document, read-only: status, content, ledger entries, and the approvals it went through. */
 import { computed, onMounted, watch } from 'vue';
 import { documentState, type DocumentViewPayload } from '../lib/views';
-import { journalSettles } from '../lib/view';
+import { journalParty, journalSettles } from '../lib/view';
 import { t } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -43,6 +43,8 @@ const settledBy = computed(() =>
 );
 /** A journal entry: the invoices its own lines settle. */
 const settles = computed(() => journalSettles(d.value));
+/** Its own party, shown in its lines above: not repeated on each row. */
+const party = computed(() => journalParty(d.value));
 /** A document's state, in the status colours: a draft waits, posted is done. */
 const tone = {
   draft: 'warning',
@@ -92,7 +94,11 @@ const tone = {
         data-test="doc-settlements"
       >
         <h2 class="font-semibold text-lg">{{ t('docPage.settlements') }}</h2>
-        <SettlesList v-if="settles.length" :settles="settles" />
+        <SettlesList
+          v-if="settles.length"
+          :settles="settles"
+          :entry-party="party"
+        />
         <template v-if="settledBy !== null">
           <p v-if="!settledBy.length" class="text-text-muted">
             {{ t('docPage.notSettledByJe') }}

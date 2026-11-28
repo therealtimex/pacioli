@@ -786,6 +786,42 @@ export function journalSettles(
 }
 
 /**
+ * A journal entry's own party: the first party on its lines, the one its
+ * summary line names when it has no remark (documentSummary).
+ */
+export function journalParty(
+  content: Snapshot | null | undefined
+): string | null {
+  const c = contentOf(content);
+  if (c.schemaName !== 'JournalEntry') return null;
+  return str(rowsOf(c.accounts).find((r) => str(r.party))?.party);
+}
+
+/**
+ * The rows of a settles list. A settled invoice's party is left off its row
+ * when it is the entry's own party (one entry settling twelve invoices of a
+ * supplier names that supplier once, not twelve times). A different party
+ * always stays on its row: that is a fact the Human must see.
+ *
+ * `partyOnce`: the entry's party, when rows left it off and the entry's
+ * line does not show it (a remark wins there), so the list names it once.
+ */
+export function settlesRows(
+  settles: Settlement[],
+  entryParty: string | null,
+  partyShown: boolean
+): {
+  rows: (Settlement & { showParty: boolean })[];
+  partyOnce: string | null;
+} {
+  const same = (p: string | null) =>
+    p !== null && entryParty !== null && p.trim() === entryParty.trim();
+  const rows = settles.map((s) => ({ ...s, showParty: !same(s.party) }));
+  const left = rows.some((r) => !r.showParty);
+  return { rows, partyOnce: left && !partyShown ? entryParty : null };
+}
+
+/**
  * A sign-in name that looks like an agent's or a Delegate's id (one word with
  * a hyphen, e.g. "pacioli-lead") rather than a person's name.
  */
