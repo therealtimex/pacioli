@@ -188,6 +188,7 @@ watch(() => route.query, () => void gl.load());
               period.to,
               q('account'),
               q('party'),
+              q('referenceType'),
               q('referenceName')
             )
           "
