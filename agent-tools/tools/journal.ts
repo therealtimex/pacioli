@@ -31,6 +31,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getCurrencyMinorUnit } from 'utils/currency';
+import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 
 const ENTRY_TYPES = [
@@ -269,6 +270,22 @@ function lineAmounts(
   };
 }
 
+/** Issue #5: the currency of a foreign-currency invoice, else null. */
+async function foreignInvoiceCurrency(
+  fyo: Fyo,
+  against: { schemaName: string; name: string }
+): Promise<string | null> {
+  if (!(await fyo.db.exists(against.schemaName, against.name))) {
+    return null;
+  }
+  const currency = await fyo.getValue(
+    against.schemaName,
+    against.name,
+    'currency'
+  );
+  return isForeignCurrencyDoc(fyo, currency) ? String(currency) : null;
+}
+
 export const createDraftJournalEntryTool: WriteTool = {
   name: 'create_draft_journal_entry',
   kind: 'write',
@@ -307,7 +324,14 @@ export const createDraftJournalEntryTool: WriteTool = {
         issues.push({ field: `${path}.account`, message: account.message });
         continue;
       }
-      const currency = foreignAccounts.get(account.name) ?? null;
+      // Issue #5: a line against a foreign-currency invoice is in the
+      // invoice's currency (foreignDebit / foreignCredit and the payment's
+      // exchangeRate); the core posts it at the invoice's book value.
+      const currency =
+        foreignAccounts.get(account.name) ??
+        (line.against
+          ? await foreignInvoiceCurrency(fyo, line.against)
+          : null);
       const out = lineAmounts(line, currency, decimals, path, issues);
       if (!out) continue;
       if (out.amount > ZERO) debit += out.amount;

@@ -5,7 +5,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { FieldIssue, fieldError, validationError } from '../errors';
-import { assertCompanyCurrency, conflict, loadDoc, loadRaw } from '../helpers';
+import { conflict, loadDoc, loadRaw } from '../helpers';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
@@ -19,6 +19,14 @@ const partyInput = s.object({
   email: s.optional(s.string({ max: 200 })),
   phone: s.optional(s.string({ max: 100 })),
   taxId: s.optional(s.string({ max: 100 })),
+  currency: s.optional(
+    s.string({
+      min: 3,
+      max: 3,
+      description:
+        "The party's currency (ISO code, e.g. USD). Its invoices are in it; another than the company currency makes them foreign-currency invoices, which need exchangeRate. Default: the company currency.",
+    })
+  ),
 });
 
 function serializeParty(doc: Doc) {
@@ -61,7 +69,13 @@ export const createParty: WriteTool = {
     if (input.email) await doc.set('email', input.email);
     if (input.phone) await doc.set('phone', input.phone);
     if (input.taxId) await doc.set('taxId', input.taxId);
-    assertCompanyCurrency(fyo, doc.currency, 'name');
+    if (input.currency) {
+      const currency = input.currency.toUpperCase();
+      if (!(await fyo.db.exists('Currency', currency))) {
+        throw fieldError('currency', `currency ${currency} does not exist`);
+      }
+      await doc.set('currency', currency);
+    }
     await doc.sync();
     await call.attach('Party', doc.name as string);
 

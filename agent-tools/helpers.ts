@@ -1,4 +1,8 @@
 import { Fyo } from 'fyo';
+import {
+  foreignInvoicePosition,
+  isForeignCurrencyDoc,
+} from 'models/baseModels/Invoice/foreignInvoice';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { AgentToolError, fieldError } from './errors';
@@ -126,9 +130,29 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     taxes,
     grandTotal: moneyToString(doc.grandTotal),
     outstandingAmount: submitted ? moneyToString(doc.outstandingAmount) : null,
+    // Issue #5: a foreign-currency invoice's amounts above are in its
+    // currency except outstandingAmount (company currency); the company
+    // amounts and what is still owed in its currency.
+    ...(await foreignFields(fyo, doc, submitted)),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,
+  };
+}
+
+async function foreignFields(fyo: Fyo, doc: Doc, submitted: boolean) {
+  if (!isForeignCurrencyDoc(fyo, doc.currency)) {
+    return {};
+  }
+  const position =
+    submitted && !doc.cancelled && !doc.returnAgainst
+      ? await foreignInvoicePosition(fyo, doc.schemaName, doc.name as string)
+      : null;
+  return {
+    exchangeRate: String(doc.exchangeRate ?? ''),
+    companyCurrency: companyCurrency(fyo),
+    baseGrandTotal: moneyToString(doc.baseGrandTotal),
+    foreignOutstanding: position ? moneyToString(position.foreign) : null,
   };
 }
 

@@ -2,6 +2,10 @@
  * Read-only agent tools. They never write and need no idempotency key.
  */
 import { Doc } from 'fyo/model/doc';
+import {
+  foreignInvoicePosition,
+  isForeignCurrencyDoc,
+} from 'models/baseModels/Invoice/foreignInvoice';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
 import {
@@ -183,7 +187,7 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
       if (input.party) filters.party = input.party;
 
       const rows = (await fyo.db.getAll(schemaName, {
-        fields: ['name', 'party', 'date', 'grandTotal', 'baseGrandTotal', 'outstandingAmount', 'submitted', 'cancelled', 'returnAgainst'],
+        fields: ['name', 'party', 'date', 'currency', 'exchangeRate', 'grandTotal', 'baseGrandTotal', 'outstandingAmount', 'submitted', 'cancelled', 'returnAgainst'],
         filters: filters as never,
         orderBy: 'date',
         order: 'asc',
@@ -199,9 +203,29 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
         return d !== 0 ? d : String(a.name).localeCompare(String(b.name));
       });
 
+      // Issue #5: a foreign-currency invoice also gives what it still owes in
+      // its own currency; foreignOutstanding totals those per currency.
+      const foreign = new Map<string, Record<string, string>>();
+      const foreignTotals: Record<string, Money> = {};
+      for (const r of open) {
+        if (!isForeignCurrencyDoc(fyo, r.currency) || r.returnAgainst) continue;
+        const position = await foreignInvoicePosition(fyo, schemaName, r.name as string);
+        if (!position) continue;
+        foreign.set(r.name as string, {
+          currency: position.currency,
+          exchangeRate: String(r.exchangeRate),
+          grandTotal: moneyToString(r.grandTotal),
+          outstanding: moneyToString(position.foreign),
+        });
+        foreignTotals[position.currency] = (foreignTotals[position.currency] ?? fyo.pesa(0)).add(position.foreign);
+      }
+
       return {
         schemaName,
         currency: companyCurrency(fyo),
+        foreignOutstanding: Object.fromEntries(
+          Object.entries(foreignTotals).map(([c, v]) => [c, moneyToString(v)])
+        ),
         count: open.length,
         totalOutstanding: moneyToString(
           sumMoney(fyo, open.map((r) => r.outstandingAmount as Money))
@@ -214,6 +238,7 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
           outstandingAmount: moneyToString(r.outstandingAmount),
           status: docStatus(r as unknown as Doc),
           isReturn: Boolean(r.returnAgainst),
+          ...(foreign.has(r.name as string) ? { foreign: foreign.get(r.name as string) } : {}),
         })),
       };
     },

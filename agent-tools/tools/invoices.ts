@@ -37,7 +37,6 @@ import {
   PAYMENT,
   PURCHASE_INVOICE,
   SALES_INVOICE,
-  assertCompanyCurrency,
   conflict,
   loadDoc,
   loadRaw,
@@ -80,7 +79,7 @@ const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
       side === 'sales' ? 'Quantity sold, > 0.' : side === 'purchase' ? 'Quantity bought, > 0.' : 'Quantity, > 0.'
     ),
     rate: s.money({
-      description: `Unit ${side === 'sales' ? 'price' : side === 'purchase' ? 'cost' : 'price or cost'} before tax in company currency, e.g. "450.00". Required: the item master price is never applied silently.`,
+      description: `Unit ${side === 'sales' ? 'price' : side === 'purchase' ? 'cost' : 'price or cost'} before tax in the invoice's currency (the party's currency: the company currency unless the party has another), e.g. "450.00". Required: the item master price is never applied silently.`,
     }),
     tax: s.nullable(
       s.string({ max: 200 }),
@@ -100,6 +99,13 @@ const salesFields = {
         "Receivable account debited on submit. Defaults to the party's default receivable account (returned in the result).",
     })
   ),
+  exchangeRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required: the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
+    })
+  ),
   terms: s.optional(s.string({ max: 5000 })),
 };
 
@@ -112,6 +118,13 @@ const purchaseFields = {
       max: 200,
       description:
         "Payable account credited on submit. Defaults to the party's default payable account (returned in the result).",
+    })
+  ),
+  exchangeRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required: the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
@@ -131,6 +144,7 @@ interface InvoiceContent {
     description?: string;
   }[];
   account?: string;
+  exchangeRate?: string;
   terms?: string;
 }
 
@@ -141,6 +155,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     date: input.date as string,
     items: input.items as InvoiceContent['items'],
     account: (input[accountField] ?? input.account) as string | undefined,
+    exchangeRate: input.exchangeRate as string | undefined,
     terms: input.terms as string | undefined,
   };
 }
@@ -174,7 +189,22 @@ async function validateContent(
     if (!(side.partyRoles as readonly string[]).includes(party.role as string)) {
       issues.push({ field: 'party', message: `Party "${input.party}" has role ${String(party.role)}; a ${schemaName} needs ${side.partyNoun}` });
     }
-    assertCompanyCurrency(fyo, party.currency, 'party');
+    // Issue #5: a party in another currency makes a foreign-currency
+    // invoice, which needs the caller's rate; a company-currency one takes
+    // none.
+    const company = fyo.singles.SystemSettings?.currency as string;
+    const currency = (party.currency as string) || company;
+    if (currency !== company && !input.exchangeRate) {
+      issues.push({
+        field: 'exchangeRate',
+        message: `Party "${input.party}" is in ${currency}, so the invoice is in ${currency}: give exchangeRate, the ${company} amount of one ${currency} (Pacioli never picks a rate)`,
+      });
+    } else if (currency === company && input.exchangeRate) {
+      issues.push({
+        field: 'exchangeRate',
+        message: `Party "${input.party}" is in ${company}, the company currency; an invoice in it takes no exchangeRate`,
+      });
+    }
   }
 
   if (input.account) {
@@ -252,6 +282,9 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
   });
 
   if (dateToISO(doc.date) !== input.date) problems.push(`date is ${String(dateToISO(doc.date))}`);
+  if (input.exchangeRate && Number(doc.exchangeRate) !== Number(input.exchangeRate)) {
+    problems.push(`exchangeRate is ${String(doc.exchangeRate)}`);
+  }
   if (doc.party !== input.party) problems.push(`party is ${String(doc.party)}`);
   if (input.account && doc.account !== input.account) problems.push(`account is ${String(doc.account)}`);
   if (doc.makeAutoPayment) problems.push('makeAutoPayment is enabled');
@@ -268,6 +301,9 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
 
 async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   await doc.set('party', input.party);
+  if (input.exchangeRate) {
+    await doc.set('exchangeRate', Number(input.exchangeRate));
+  }
   await doc.set('date', dateFromISO(input.date));
   if (input.account) {
     await doc.set('account', input.account);
@@ -367,6 +403,13 @@ const updateInput = s.object({
   items: s.array(lineSpec('any'), { min: 1, max: 200 }),
   account: s.optional(
     s.string({ max: 200, description: 'Receivable (sales) or payable (purchase) account.' })
+  ),
+  exchangeRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "Only for a party whose currency is not the company's (a foreign-currency invoice), and then required: the company-currency amount of one unit of the invoice's currency, as the caller has it (e.g. the rate on the contract or the customs declaration). Pacioli never picks a rate. Each ledger row posts at round(amount × rate).",
+    })
   ),
   terms: s.optional(s.string({ max: 5000 })),
 });

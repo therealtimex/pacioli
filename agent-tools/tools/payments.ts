@@ -8,6 +8,18 @@
  * amount. Like every other posting it is posted by submit_document after an
  * approver approved it (Spike 02 replaced Spike 01's record_payment, which
  * created and submitted in one step).
+ *
+ * Issue #5: an invoice in a foreign currency is settled by a DRAFT journal
+ * entry instead (a Payment records no foreign amount; core refuses it,
+ * FOREIGN_INVOICE_PAYMENT). `amount` is then in the invoice's currency and
+ * `exchangeRate` (the payment's rate, required) converts it. The entry has
+ * the cash or bank line (at amount × rate; a bank account in the invoice's
+ * currency takes the foreign amount itself, at its book rate when money goes
+ * out) and a line on the invoice's receivable or payable account against the
+ * invoice, which the core posts at the invoice's book value; the difference
+ * is the exchange gain or loss, on a generated line. The result names the
+ * draft in `journalEntry` (`payment` is null); it posts through approval and
+ * submit_document like any journal entry.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -21,9 +33,11 @@ import {
   validationError,
 } from '../errors';
 import {
+  JOURNAL_ENTRY,
   PAYMENT,
   PURCHASE_INVOICE,
   SALES_INVOICE,
+  serializeJournalEntry,
   docStatus,
   ledgerEntriesFor,
   loadDoc,
@@ -33,6 +47,14 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { disabledAccountMessage } from '../imports/accounts';
+import {
+  foreignInvoicePosition,
+  isForeignCurrencyDoc,
+} from 'models/baseModels/Invoice/foreignInvoice';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
+import { CallHandle } from '../store';
+import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 
 const input = s.object({
   ...writeFields,
@@ -56,6 +78,13 @@ const input = s.object({
     description: 'Payment method name, e.g. "Cash", "Bank", "Transfer" (see get_company_context.paymentMethods). Bank-type methods need referenceId and clearanceDate.',
   }),
   referenceId: s.optional(s.string({ max: 200, description: 'Bank/transfer reference.' })),
+  exchangeRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "Only for an invoice in a foreign currency, and then required: the payment's rate, the company-currency amount of one unit of the invoice's currency (from the bank advice). amount is then in the invoice's currency. Pacioli never picks a rate.",
+    })
+  ),
   clearanceDate: s.optional(s.date('Date the bank cleared the payment.')),
 });
 
@@ -178,10 +207,22 @@ export const createDraftPayment: WriteTool = {
       return { result: await draftResult(fyo, doc), reference: call.reference };
     }
 
+    if (call.reference?.schemaName === JOURNAL_ENTRY && (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))) {
+      const doc = await loadDoc(fyo, JOURNAL_ENTRY, call.reference.name, 'idempotencyKey');
+      return { result: await foreignDraftResult(fyo, doc, args), reference: call.reference };
+    }
+
     const issues: FieldIssue[] = [];
     const invoice = await loadRaw(fyo, args.invoiceType, args.invoice);
     if (!invoice) {
       throw validationError([{ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" does not exist` }]);
+    }
+
+    if (isForeignCurrencyDoc(fyo, invoice.currency)) {
+      return foreignSettlement(fyo, args, invoice, call);
+    }
+    if (args.exchangeRate) {
+      throw validationError([{ field: 'exchangeRate', message: `${args.invoice} is in the company currency; a payment of it takes no exchangeRate` }]);
     }
 
     if (!invoice.submitted || invoice.cancelled) {
@@ -313,3 +354,143 @@ export const createDraftPayment: WriteTool = {
     return { result: await draftResult(fyo, saved), reference: { schemaName: PAYMENT, name } };
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Issue #5: settling a foreign-currency invoice                       */
+/* ------------------------------------------------------------------ */
+
+async function foreignDraftResult(fyo: Fyo, doc: Doc, args: Input) {
+  const [invoice] = (await fyo.db.getAllRaw(args.invoiceType, {
+    fields: ['name', 'currency', 'exchangeRate', 'grandTotal', 'baseGrandTotal', 'outstandingAmount'],
+    filters: { name: args.invoice },
+  })) as Record<string, unknown>[];
+  const position = await foreignInvoicePosition(fyo, args.invoiceType, args.invoice);
+  return {
+    payment: null,
+    journalEntry: await serializeJournalEntry(fyo, doc),
+    drafts: [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
+    invoice: {
+      schemaName: args.invoiceType,
+      name: args.invoice,
+      currency: String(invoice?.currency ?? ''),
+      exchangeRate: String(invoice?.exchangeRate ?? ''),
+      grandTotal: moneyToString(fyo.pesa(String(invoice?.grandTotal ?? 0))),
+      baseGrandTotal: moneyToString(fyo.pesa(String(invoice?.baseGrandTotal ?? 0))),
+      outstandingAmount: moneyToString(fyo.pesa(String(invoice?.outstandingAmount ?? 0))),
+      foreignOutstanding: position ? moneyToString(position.foreign) : null,
+    },
+    postedToLedger: false,
+  };
+}
+
+async function foreignSettlement(
+  fyo: Fyo,
+  args: Input,
+  invoice: Record<string, unknown>,
+  call: CallHandle
+) {
+  const issues: FieldIssue[] = [];
+  const currency = String(invoice.currency);
+  const company = companyCurrency(fyo);
+  const pay = args.invoiceType === PURCHASE_INVOICE;
+
+  if (!invoice.submitted || invoice.cancelled) {
+    issues.push({
+      field: 'invoice',
+      message: `${args.invoiceType} "${args.invoice}" is ${invoice.cancelled ? 'cancelled' : 'a draft'}; only submitted invoices can be paid`,
+    });
+  }
+  if (invoice.isReturn || invoice.returnAgainst) {
+    issues.push({ field: 'invoice', message: 'return invoices are not supported by create_draft_payment' });
+  }
+  if (!args.exchangeRate) {
+    issues.push({
+      field: 'exchangeRate',
+      message: `${args.invoice} is in ${currency}: give exchangeRate, the payment's rate (${company} per ${currency}); amount is in ${currency}. Pacioli never picks a rate`,
+    });
+  }
+
+  const amount = fyo.pesa(args.amount);
+  const minor = getCurrencyMinorUnit(currency)?.decimals ?? 2;
+  if (!roundHalfAwayFromZero(amount, minor).eq(amount)) {
+    issues.push({ field: 'amount', message: `has more than ${currency}'s ${minor} decimals` });
+  }
+  const position = await foreignInvoicePosition(fyo, args.invoiceType, args.invoice);
+  if (position && invoice.submitted && !invoice.cancelled) {
+    const owed = position.foreign;
+    if (!owed.isPositive()) {
+      issues.push({ field: 'invoice', message: `${args.invoiceType} "${args.invoice}" has nothing outstanding` });
+    } else if (amount.gt(owed)) {
+      issues.push({ field: 'amount', message: `${currency} ${args.amount} exceeds the outstanding ${currency} ${moneyToString(owed)} of ${args.invoice}` });
+    } else if (amount.lt(owed) && !fyo.singles.AccountingSettings?.enablePartialPayment) {
+      issues.push({
+        field: 'amount',
+        message: `${currency} ${args.amount} is less than the outstanding ${currency} ${moneyToString(owed)} (a partial payment) but partial payments are disabled; enable them with update_accounting_settings { enablePartialPayment: true } or pay the full outstanding`,
+      });
+    }
+  }
+
+  const method = await loadRaw(fyo, 'PaymentMethod', args.paymentMethod);
+  if (!method) {
+    issues.push({ field: 'paymentMethod', message: `PaymentMethod "${args.paymentMethod}" does not exist; see get_company_context.paymentMethods` });
+  } else if (method.type === 'Bank') {
+    if (!args.referenceId) issues.push({ field: 'referenceId', message: `is required for payment method ${args.paymentMethod} (type Bank)` });
+    if (!args.clearanceDate) issues.push({ field: 'clearanceDate', message: `is required for payment method ${args.paymentMethod} (type Bank)` });
+  }
+
+  const account = await loadRaw(fyo, 'Account', args.cashAccount);
+  if (!account) {
+    issues.push({ field: 'cashAccount', message: `Account "${args.cashAccount}" does not exist` });
+  } else if (account.isGroup || !['Cash', 'Bank'].includes(account.accountType as string)) {
+    issues.push({ field: 'cashAccount', message: `Account "${args.cashAccount}" must be a non-group Cash or Bank account` });
+  } else if (account.disabled) {
+    issues.push({ field: 'cashAccount', message: disabledAccountMessage(args.cashAccount) });
+  } else if (account.currency && account.currency !== company && account.currency !== currency) {
+    issues.push({
+      field: 'cashAccount',
+      message: `"${args.cashAccount}" is a ${String(account.currency)} account; ${args.invoice} is in ${currency}. Pay it from a ${company} account or a ${currency} one`,
+    });
+  }
+  if (issues.length) {
+    throw validationError(issues);
+  }
+
+  const decimals = companyDecimals(fyo);
+  const foreign = parseUnits(args.amount)!;
+  const rate = parseUnits(args.exchangeRate)!;
+  const atRate = roundUnits((foreign * rate) / parseUnits('1')!, decimals);
+  const cashIsForeign = account!.currency === currency;
+  // Receive: Dr cash, Cr receivable against the invoice. Pay: the reverse.
+  const cashLine: DraftLine = cashIsForeign
+    ? {
+        account: args.cashAccount,
+        amount: pay ? -atRate : atRate,
+        foreign,
+        foreignSide: pay ? 'credit' : 'debit',
+        exchangeRate: args.exchangeRate,
+      }
+    : { account: args.cashAccount, amount: pay ? -atRate : atRate };
+  const partyLine: DraftLine = {
+    account: invoice.account as string,
+    amount: pay ? atRate : -atRate,
+    foreign,
+    foreignSide: pay ? 'debit' : 'credit',
+    exchangeRate: args.exchangeRate,
+    party: invoice.party as string,
+    against: { schemaName: args.invoiceType, name: args.invoice },
+  };
+  const name = await createDraftJournalEntry(fyo, {
+    date: args.date,
+    entryType: account!.accountType === 'Cash' ? 'Cash Entry' : 'Bank Entry',
+    referenceNumber: args.referenceId ?? null,
+    referenceDate: args.clearanceDate ?? null,
+    userRemark: `${pay ? 'Payment of' : 'Receipt for'} ${args.invoice}: ${currency} ${args.amount} at ${String(args.exchangeRate)} (${args.paymentMethod})`,
+    lines: pay ? [partyLine, cashLine] : [cashLine, partyLine],
+  });
+  await call.attach(JOURNAL_ENTRY, name);
+  const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+  return {
+    result: await foreignDraftResult(fyo, doc, args),
+    reference: { schemaName: JOURNAL_ENTRY, name },
+  };
+}
