@@ -180,7 +180,7 @@ export const getCashFlowStatementTool: ReadTool = {
   name: 'get_cash_flow_statement',
   kind: 'read',
   description:
-    'Cash flow statement (indirect method) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default), with `compare` for comparative columns as get_profit_and_loss. `operating` starts from `netProfit` (= get_profit_and_loss for the same dates, closing entries left out), then `adjustments` for non-cash items (depreciation, provisions, unrealised exchange differences) and `workingCapital` changes (receivables, inventories, payables, taxes, …); `investing` and `financing` list their `lines`. Each line has its amount per period and `total`, and its `accounts` with theirs: an account\'s cash effect is its credit − debit movement. `unclassified` holds the movement of any balance-sheet account with no classification (normally empty; see basis.unclassified). `netCashFromActivities` = operating + investing + financing + unclassified; `exchangeEffect` is the unrealised exchange difference on foreign-currency cash (revaluation entries), taken out of operating; `netChange` = both; `openingCash` + `netChange` = `closingCash`, which equals the balance sheet\'s cash and bank accounts at each period end; `reconciles` says whether that holds for every period. `basis` shows how every balance-sheet account is classified (section, line, and the source: company setting, chart rule, account type or equity classification), the cash accounts, the accounts with no classification, and the closing and revaluation entries recognised. Change a classification with set_statement_classification. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, line, label, account, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.',
+    'Cash flow statement (indirect method) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default), with `compare` for comparative columns as get_profit_and_loss. `operating` starts from `netProfit` (= get_profit_and_loss for the same dates, closing entries left out), then `adjustments` for non-cash items (depreciation, provisions, unrealised exchange differences) and `workingCapital` changes (receivables, inventories, payables, taxes, …); `investing` and `financing` list their `lines`. Each line has its amount per period and `total`, and its `accounts` with theirs: an account\'s cash effect is its credit − debit movement. `unclassified` holds the movement of any balance-sheet account with no classification (normally empty; see basis.unclassified). `netCashFromActivities` = operating + investing + financing + unclassified; `exchangeEffect` is the unrealised exchange difference on foreign-currency cash (revaluation entries), taken out of operating; `netChange` = both; `openingCash` + `netChange` = `closingCash`, which equals the balance sheet\'s cash and bank accounts at each period end; `reconciles` says whether that holds for every period. `basis` shows how every balance-sheet account is classified (section, line, and the source: company setting, chart rule, account type or equity classification), the cash accounts, the accounts with no classification, and the closing and revaluation entries recognised in the periods (comparative ones included). Change a classification with set_statement_classification. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, line, label, account, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.',
   input: cfInput,
   async run(ctx, args: InferShape<typeof cfInput.shape>) {
     const { fyo } = ctx;
@@ -229,7 +229,9 @@ export const getCashFlowStatementTool: ReadTool = {
       settings: data.classification.settings.filter(
         (x) => x.statement === 'cashFlow'
       ),
-      closingEntries: data.closingEntries,
+      closingEntries: data.closingEntries.filter((e) =>
+        data.periods.some((p) => e.date >= p.fromDate && e.date <= p.toDate)
+      ),
       revaluationEntries: data.revaluationEntries,
     };
     if (args.format !== 'csv') {
@@ -505,7 +507,7 @@ export const getChangesInEquityTool: ReadTool = {
   name: 'get_changes_in_equity',
   kind: 'read',
   description:
-    "Statement of changes in equity for fromDate..toDate (both inclusive) from the live ledger. `columns`: one per equity component the chart has (capital, sharePremium = additional paid-in capital, otherEquity, retainedEarnings), then unclosedProfit (the profit not yet closed into an equity account, which the balance sheet carries into equity); every row has an amount per column and a `total`. `rows`: opening (balances at the day before fromDate, credit − debit), profit (income − expense for the period, closing entries left out: get_profit_and_loss for the same dates), contributions, distributions (draws and dividends) and other (the period's rows on each component's accounts, by the movement the account is classified with), profitClosed (closing entries in the period: the profit moved from unclosedProfit into retained earnings), and closing (balances at toDate). opening + the movements = closing; each closing (and opening) column equals the balance sheet's figure for its accounts at that date, unclosedProfit its profit brought forward + profit for the period, and the total its equity where the chart keeps equity under the Equity root. `accounts` gives each equity account's rows. Before a closing entry the year's profit is in unclosedProfit, after it in retainedEarnings: either way the closing balances are the balance sheet's. `closingEntries` lists the closing entries recognised in the period (entryType Closing Entry, or a journal entry only on income, expense and retained earnings accounts). `compare` adds `comparative`, the same for a comparison period. `basis` shows how every equity account is classified and why. Draws and dividends are recognised by account only: classify a draws account with set_statement_classification (component, movement \"distributions\"). Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns period (current or comparative), row, label, one column per component (headed by its key), total.",
+    "Statement of changes in equity for fromDate..toDate (both inclusive) from the live ledger. `columns`: one per equity component the chart has (capital, sharePremium = additional paid-in capital, otherEquity, retainedEarnings), then unclosedProfit (the profit not yet closed into an equity account, which the balance sheet carries into equity); every row has an amount per column and a `total`. `rows`: opening (balances at the day before fromDate, credit − debit), profit (income − expense for the period, closing entries left out: get_profit_and_loss for the same dates), contributions, distributions (draws and dividends) and other (the period's rows on each component's accounts, by the movement the account is classified with), profitClosed (closing entries in the period: the profit moved from unclosedProfit into retained earnings), and closing (balances at toDate). opening + the movements = closing; each closing (and opening) column equals the balance sheet's figure for its accounts at that date, unclosedProfit its profit brought forward + profit for the period, and the total its equity where the chart keeps equity under the Equity root. `accounts` gives each equity account's rows. Before a closing entry the year's profit is in unclosedProfit, after it in retainedEarnings: either way the closing balances are the balance sheet's. `closingEntries` lists the closing entries recognised in the period (entryType Closing Entry, or a journal entry only on income, expense and retained earnings accounts that leaves each income and expense account it posts to at zero for its fiscal year and moves nothing to a draws or dividends account; a correction to retained earnings is not one). `compare` adds `comparative`, the same for a comparison period. `basis` shows how every equity account is classified and why. Draws and dividends are recognised by account only: classify a draws account with set_statement_classification (component, movement \"distributions\"). Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns period (current or comparative), row, label, one column per component (headed by its key), total.",
   input: ceInput,
   async run(ctx, args: InferShape<typeof ceInput.shape>) {
     const { fyo } = ctx;
@@ -604,7 +606,7 @@ const setInput = s.object({
   account: s.string({
     max: 200,
     description:
-      'The account, by name or code. A group covers every account under it that has no setting of its own.',
+      'The account, by name or code. A group covers every account under it that has no classification of its own: a setting, a chart rule or an account type nearer the account wins (Debtors stays a receivable under a group setting).',
   }),
   section: s.optional(
     s.enum(
@@ -672,7 +674,7 @@ export const setStatementClassificationTool: WriteTool = {
   name: 'set_statement_classification',
   kind: 'write',
   description:
-    'Set how an account is classified for this company in the cash flow statement (statement "cashFlow": section and line) or the statement of changes in equity (statement "equity": component and movement), overriding the default from the chart and the account type; or `clear: true` to go back to the default. A setting on a group covers the accounts under it that have none of their own. A recorded configuration change, no approval: it posts nothing and changes no balance, only where a movement is shown. Income and expense accounts are not classified (they make up the profit): refused. A cash flow setting needs section, and line unless the section is cash; an equity setting needs component and movement. Draws and dividends are recognised only by account: mark a draws account { statement: "equity", component ("capital" for a sole proprietor, "retainedEarnings" for a company), movement: "distributions" }. The same values again: changed false. Leaves an AuditRecord (SettingChanged). Returns the setting and the account\'s effective classification (both statements).',
+    'Set how an account is classified for this company in the cash flow statement (statement "cashFlow": section and line) or the statement of changes in equity (statement "equity": component and movement), overriding the default from the chart and the account type; or `clear: true` to go back to the default. A setting on a group covers the accounts under it that have no classification of their own: a setting, a chart rule or an account type on the account or a group nearer it wins. A recorded configuration change, no approval: it posts nothing and changes no balance, only where a movement is shown. Income and expense accounts are not classified (they make up the profit): refused; so is an equity component on an asset account. A cash flow setting needs section, and line unless the section is cash; an equity setting needs component and movement. Draws and dividends are recognised only by account: mark a draws account { statement: "equity", component ("capital" for a sole proprietor, "retainedEarnings" for a company), movement: "distributions" }. The same values again: changed false. Leaves an AuditRecord (SettingChanged). Returns the setting and the account\'s effective classification (both statements).',
   input: setInput,
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
@@ -684,6 +686,18 @@ export const setStatementClassificationTool: WriteTool = {
         `"${
           account.name
         }" is an ${account.rootType.toLowerCase()} account; income and expense accounts make up the profit and are not classified`
+      );
+    }
+    // An asset is never equity: a component on cash or a receivable would
+    // take its balance out of the balance sheet's equity (verifier-2 r1).
+    if (
+      input.statement === 'equity' &&
+      !input.clear &&
+      account.rootType === 'Asset'
+    ) {
+      throw fieldError(
+        'account',
+        `"${account.name}" is an asset account; an equity component is for an Equity or Liability account (a draws account belongs under Equity)`
       );
     }
     const name = settingName(input.statement, account.name);
