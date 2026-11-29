@@ -430,7 +430,20 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Reading.** `get_customer_loyalty` gives the balance the core keeps (`Party.loyaltyPoints`) and every entry: invoice, date, points, tier, expiry, invoice total.
 - **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
 - **The core decides earning against today's date** (`createLoyaltyPointEntry`: a program past its last day earns nothing, and expiry counts from today), not the invoice's date. The invoice's date must also fall within the program.
-- **Not yet: redeeming points on a draft.** A redemption posts its value to the program's expense account, and the approval snapshot (the core's posting content) does not include it. By lead's decision, core-dev-2 adds the redemption to the posting content (the same new shape as #50 and #51), and redeeming on a draft follows when that merges. Until then the draft tools refuse a redemption. Core-dev's earlier note also stands: a used-up program (its use limit reached) still earns points, because `createLoyaltyPointEntry` does not check the limit. It has to be fixed in the core before #16 closes.
+- **Redeeming points on a draft** (the redemption side). `create_draft_sales_invoice` and `update_draft_invoice` take `redeemLoyaltyPoints`, a number of points.
+  - **The value:** points × the program's point value comes off the grand total. At posting, the program's expense account is debited that value and the receivable carries the lower total; the core writes a negative points entry. 500 points at 0.01 on a 200.00 invoice: grand total 195.00, Service 200.00 credit, the expense account 5.00 debit, Debtors 195.00 debit.
+  - **Reported:** the invoice shows `loyaltyRedemption: { program, points, value, expenseAccount }`.
+  - **Signed:** content shape 3 signs the program, whether points are redeemed, the points, the stored `loyaltyExpenseAccount` and `grandTotal`.
+  - **Refused, on `redeemLoyaltyPoints`:**
+    - a purchase invoice;
+    - a customer in no program;
+    - a disabled program;
+    - an invoice date outside the program's dates;
+    - more points than the customer has (`get_customer_loyalty`).
+
+    The core also refuses a value above the invoice total. Quotes don't redeem.
+  - **Stale at posting.** If the customer's balance has dropped below the points since the draft (another redemption posted), or the program is disabled or now debits another account, `submit_document`, `submit_batch` and the approval UI's post refuse it as `APPROVAL_STALE` with `details.pricingDrift`. `update_draft_invoice` without `redeemLoyaltyPoints` removes the redemption: a draft's existing redemption is cleared before its lines change, so this works even when the balance has dropped.
+  - **Cancelling** a redeeming invoice gives its points back and reverses the value (core-dev-2 r3). **Limit (core):** the cancel is refused while the customer's balance is below the points that invoice redeemed. The core re-validates the points as if redeeming again; reported to lead.
 
 ## Scenario driver (scenario v3)
 
