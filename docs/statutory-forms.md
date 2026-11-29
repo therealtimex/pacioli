@@ -59,7 +59,7 @@ A statement line in a position column reads its statement for the fiscal year up
 ### Line sources
 
 - **`accounts`:** the sum of its terms. A term chooses accounts by any of the following, with `exclude` code prefixes left out:
-  - `prefixes`: codes starting with them (`accountNumber`; `112` takes `1121`, `1122-07`, …);
+  - `prefixes`: codes starting with them (`accountNumber`; `112` takes `1121`, `1122-07`, …). An account with no `accountNumber` (e.g. a bank account created under 112 without a code) is matched by its **nearest numbered ancestor's** code, so it counts where its parent does; its trace shows `accountNumber: null` and `mappedAs: "112"`. Only an account with no numbered ancestor at all is unmapped;
   - `accounts`: exact names, for charts without codes;
   - `rootTypes`.
 

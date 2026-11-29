@@ -43,6 +43,7 @@ import {
   ChartAccount,
   Coverage,
   coverageOf,
+  formAccountNumbers,
   parseFormula,
   termTakes,
   validateDefinition,
@@ -261,6 +262,22 @@ export async function evaluateForm(
     return result;
   };
 
+  // The chart, and the code each account is matched by: its own, or its
+  // nearest numbered ancestor's (an unnumbered sub-account, e.g. a bank
+  // account under 112).
+  const chart = (await ctx.fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'parentAccount', 'rootType', 'isGroup'],
+  })) as Any[];
+  const formNumbers = formAccountNumbers(
+    chart.map((a) => ({
+      name: String(a.name),
+      accountNumber: (a.accountNumber as string) || null,
+      parentAccount: (a.parentAccount as string) || null,
+    }))
+  );
+  const formNumber = (name: string, own: string | null) =>
+    own || formNumbers.get(name) || null;
+
   const values = new Map<string, Map<FormColumn, Money>>();
   const traces = new Map<string, Any[]>();
   const byCode = new Map(def.lines.map((l) => [l.code, l]));
@@ -280,7 +297,7 @@ export async function evaluateForm(
           const taken = rows.filter((r) =>
             termTakes(term, {
               name: r.account,
-              accountNumber: r.accountNumber,
+              accountNumber: formNumber(r.account, r.accountNumber),
               rootType: r.rootType,
               isGroup: false,
             })
@@ -291,9 +308,11 @@ export async function evaluateForm(
             const v = rowValue(ctx, r, term);
             if (v.isZero()) continue;
             total = sign === 1 ? total.add(v) : total.sub(v);
+            const mappedAs = formNumber(r.account, r.accountNumber);
             parts.push({
               account: r.account,
               accountNumber: r.accountNumber,
+              ...(mappedAs !== r.accountNumber ? { mappedAs } : {}),
               ...(term.byParty ? { party: r.party ?? null } : {}),
               amount: moneyToString(v),
             });
@@ -336,12 +355,12 @@ export async function evaluateForm(
   for (const line of def.lines) await evaluate(line.code);
 
   // Coverage of the chart, and the accounts with figures that no line took.
-  const chart = (await ctx.fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber', 'rootType', 'isGroup'],
-  })) as Any[];
   const chartAccounts: ChartAccount[] = chart.map((a) => ({
     name: String(a.name),
-    accountNumber: (a.accountNumber as string) || null,
+    accountNumber: formNumber(
+      String(a.name),
+      (a.accountNumber as string) || null
+    ),
     rootType: String(a.rootType),
     isGroup: Boolean(a.isGroup),
   }));

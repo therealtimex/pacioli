@@ -324,6 +324,17 @@ test('a close made with journal entries through 911 leaves B02 unchanged', async
     ['20000000.00', '0.00', '3000000.00', '17000000.00'],
     'revenue 20M, no deduction (the transfer to 911 is not one), costs 3M, profit 17M'
   );
+  // Lead r6 item 2: with #49's one close rule, the P&L leaves out the same
+  // hand-made close, so it agrees with B02 (before #49 it read 0 here).
+  const pl = await read('get_profit_and_loss', {
+    fromDate: '2025-01-01',
+    toDate: '2025-12-31',
+  });
+  t.equal(
+    pl.netProfit.total,
+    amounts(after, '60').current,
+    "after a hand-made 911 close, B02's 60 = get_profit_and_loss's net profit (17M)"
+  );
   const tb = async (closingAccounts?: string[]) => {
     const out = await read('get_trial_balance', {
       fromDate: '2025-01-01',
