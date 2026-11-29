@@ -54,6 +54,9 @@ import { assertSettlementCovered } from './settlement';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
+  codesByRule,
+  droppedCouponMessage,
+  itemSharedWithAnotherRule,
   PricingRead,
   pricingDrift,
   readPricing,
@@ -659,26 +662,40 @@ export async function checkInvoice(
   const { read, issues } = await readPricing(
     fyo,
     doc,
-    input.items.map((l) => Boolean(l.conversion))
+    input.items.map((l) => Boolean(l.conversion)),
+    input.coupons ?? []
   );
   // The core keeps a coupon past its dates or use limit when it saves a
   // draft; checked here on the saved draft, as before posting.
   if (saved) {
-    for (const d of await pricingDrift(fyo, doc)) {
+    for (const d of await pricingDrift(fyo, doc, input.coupons ?? [])) {
       const j = (input.coupons ?? []).findIndex((c) =>
         d.startsWith(`coupon ${c} `)
       );
       issues.push({ field: j >= 0 ? `coupons[${j}]` : 'items', message: d });
     }
   }
-  (input.coupons ?? []).forEach((code, j) => {
-    if (!read.coupons.includes(code)) {
-      issues.push({
-        field: `coupons[${j}]`,
-        message: `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
-      });
-    }
-  });
+  const rules = await codesByRule(fyo, input.coupons ?? []);
+  for (const [j, code] of (input.coupons ?? []).entries()) {
+    if (read.coupons.includes(code)) continue;
+    // verifier-2 r40 note 1: a code dropped by the core's first-listed-rule
+    // defect says so, with the workaround; otherwise the usual reasons.
+    const rule = [...rules].find(([, c]) => c === code)?.[0];
+    const shared = rule
+      ? await itemSharedWithAnotherRule(
+          fyo,
+          rule,
+          input.items.map((l) => l.item)
+        )
+      : null;
+    issues.push({
+      field: `coupons[${j}]`,
+      message:
+        rule && shared
+          ? droppedCouponMessage(code, rule, shared)
+          : `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
+    });
+  }
   if (issues.length) throw validationError(issues);
   input.pricing = read;
   return checkInvoiceMatches(fyo, doc, input);

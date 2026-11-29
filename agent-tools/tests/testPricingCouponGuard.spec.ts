@@ -151,6 +151,42 @@ test('W1, no coupon: the core applies coupon-only B1; the tools refuse it on the
   );
 });
 
+test('W1 WITH its code GB1: the core drops the code; the tools say so, not "none of its codes"', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    ...line('W1'),
+    coupons: ['GB1'],
+  });
+  const byField = Object.fromEntries(
+    issues(err).map((i) => [i.field, i.message])
+  );
+  t.ok(
+    String(byField['coupons[0]']).startsWith(
+      `the core did not take coupon GB1: its rule ${rules.B1} shares W1 with another pricing rule`
+    ),
+    `coupons[0]: the dropped code, the defect and the workaround (${String(
+      byField['coupons[0]']
+    )})`
+  );
+  t.ok(
+    String(byField['items[0]']).startsWith(
+      'the core did not take coupon GB1 for W1'
+    ),
+    `items[0]: the rule applied without the code it was given (${String(
+      byField['items[0]']
+    )})`
+  );
+  t.notOk(
+    JSON.stringify(issues(err)).includes('none of its codes'),
+    'never "none of its codes is on this draft" when the code was sent'
+  );
+  t.ok(
+    issues(err).every((i) =>
+      i.message.includes('give the coupon rule an item of its own')
+    ),
+    'each gives the workaround'
+  );
+});
+
 test('controls: a coupon rule with its code, alone (W3) or created before the other rule (W2), applies', async (t) => {
   for (const [item, code, rule] of [
     ['W3', 'GB3', 'B3'],
