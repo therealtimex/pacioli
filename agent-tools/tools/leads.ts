@@ -223,6 +223,12 @@ export const convertLeadToCustomerTool: WriteTool = {
 
     // The core's own conversion (Lead.createCustomer).
     const party = lead.createCustomer();
+    // createCustomer spreads the lead's own values, its meta fields included:
+    // the customer gets its own `created` and `createdBy` (verifier-2 r24
+    // note 1). fyo sets both at sync when they are unset.
+    for (const meta of ['created', 'createdBy', 'modified', 'modifiedBy']) {
+      party[meta] = undefined;
+    }
     if (input.role) await party.set('role', input.role);
     assertCompanyCurrency(fyo, party.currency, 'lead');
     if (party.name !== input.lead || party.fromLead !== input.lead) {

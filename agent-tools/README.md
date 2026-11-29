@@ -94,7 +94,7 @@ any business document is touched. Query them with `list_agent_actions`.
 |---|---|
 | Same key, identical input, call completed | Original result, `idempotency.replayed: true`, nothing created |
 | Same key, different input | `409 IDEMPOTENCY_KEY_REUSED`, nothing created |
-| A key starting with `ui:` | `400 VALIDATION_ERROR` on `idempotencyKey`: that prefix is the approval UI's own key space (#11), refused on the agent surface |
+| A key starting with `ui:`, after trimming as keys are stored | `400 VALIDATION_ERROR` on `idempotencyKey`: that prefix is the approval UI's own key space (#11), refused on the agent surface |
 | Same key while the first call still runs | `409 IDEMPOTENCY_IN_PROGRESS` |
 | Same key after the call failed and created nothing | Re-executed (attempts recorded) |
 | Same key after a crash mid-call | Resumed from the document already recorded on the row (no duplicate) |
@@ -309,7 +309,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 
 - **Statuses** an agent may set: Open, Replied, Interested, Opportunity, Quotation, DonotContact. Converted is set only by converting.
 - **Email and mobile** follow the core's rules (`validateEmail`, `validatePhoneNumber`), checked before saving.
-- **Converting** uses the core's own `Lead.createCustomer`: a Party with the lead's name, role Customer (or `Both`), email, mobile as phone and address, and `fromLead` set. The core's `Party.afterSync` marks the lead Converted. The customer then works like any other: drafts, quotes, approvals.
+- **Converting** uses the core's own `Lead.createCustomer` (the customer gets its own `created` and `createdBy`, not the lead's): a Party with the lead's name, role Customer (or `Both`), email, mobile as phone and address, and `fromLead` set. The core's `Party.afterSync` marks the lead Converted. The customer then works like any other: drafts, quotes, approvals.
 - **The link** shows both ways: the party's `fromLead`, and `customer` in `get_lead` and `list_leads`.
 - **Refused:** a lead whose name a lead or a party already has (the customer takes the lead's name); converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
 - **Quotes for a lead** are not made: convert the lead, then quote the customer (#12).

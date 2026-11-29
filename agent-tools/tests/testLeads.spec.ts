@@ -163,6 +163,14 @@ test('convert_lead_to_customer keeps the link', async (t) => {
     'the core default receivable'
   );
   t.equal(out.lead.status, 'Converted', 'the core marked the lead Converted');
+  const meta = (await fyo.db.get('Party', 'Harbor Bakery', ['created'])) as Any;
+  const leadMeta = (await fyo.db.get('Lead', 'Harbor Bakery', [
+    'created',
+  ])) as Any;
+  t.ok(
+    new Date(meta.created).getTime() > new Date(leadMeta.created).getTime(),
+    "the customer has its own created time, not the lead's"
+  );
   t.equal(
     out.lead.customer,
     'Harbor Bakery',

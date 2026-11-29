@@ -198,7 +198,9 @@ export async function handleAgentToolsRequest(
  */
 export function assertAgentKey(input: unknown) {
   const key = (input as { idempotencyKey?: unknown } | null)?.idempotencyKey;
-  if (typeof key === 'string' && key.startsWith('ui:')) {
+  // The write spec trims the key before storing it (spec.ts StringSpec), so
+  // test it as it will be stored: " ui:…" is "ui:…" (verifier-2 r24).
+  if (typeof key === 'string' && key.trim().startsWith('ui:')) {
     const message =
       'must not start with "ui:": that prefix is the approval UI\'s own key space';
     throw new AgentToolError('VALIDATION_ERROR', `idempotencyKey: ${message}`, {

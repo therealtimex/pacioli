@@ -46,6 +46,14 @@ test('an agent key starting with "ui:" is refused, naming the field', async (t) 
     input: party('ui:abc12345', 'UI Key Party'),
   });
   t.equal(viaInvoke.payload.code, 'VALIDATION_ERROR', 'also through /invoke');
+
+  // The spec trims a key before storing it: a leading space or tab must
+  // not get a "ui:" key past the check (verifier-2 r24).
+  for (const key of [' ui:abc12345', '\tui:abc12345', '\nui:abc12345 ']) {
+    const out = await call('create_party', party(key, 'Spaced Key Party'));
+    t.equal(out.status, 400, `${JSON.stringify(key)}: refused`);
+  }
+  t.notOk(await fyo.db.exists('Party', 'Spaced Key Party'), 'nothing was made');
 });
 
 test('other keys are as before', async (t) => {
