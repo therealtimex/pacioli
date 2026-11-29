@@ -480,6 +480,47 @@ test('shipment, movements (receipt, transfer, issue, manufacture), an update', a
     ['items[0].account'],
     'a receivable control account on a movement line is refused'
   );
+  // verifier-2 r43: a second stock account, neither on a movement line nor
+  // as an adjustment setting.
+  await write('create_account', {
+    name: 'Stock In Transit (test)',
+    parentAccount: (await fyo.getValue(
+      'Account',
+      settings.stockInHand,
+      'parentAccount'
+    )) as string,
+    isGroup: false,
+    accountType: 'Stock',
+  });
+  const secondStock = await fails('create_draft_stock_movement', {
+    movementType: 'MaterialIssue',
+    date: '2026-03-09',
+    items: [
+      {
+        item: 'Valve',
+        quantity: 1,
+        fromLocation: 'Back Store',
+        account: 'Stock In Transit (test)',
+      },
+    ],
+  });
+  t.deepEqual(
+    fields(secondStock),
+    ['items[0].account'],
+    'another stock account on a movement line is refused'
+  );
+  const asSetting = await fails('update_inventory_settings', {
+    stockIssueAdjustment: 'Stock In Transit (test)',
+  });
+  t.deepEqual(
+    fields(asSetting),
+    ['stockIssueAdjustment'],
+    'and as an adjustment setting'
+  );
+  t.ok(
+    /not a stock account/.test(JSON.stringify(asSetting.details)),
+    'saying it is a stock account'
+  );
 });
 
 // verifier-2 r41 item 2: exactly 1 in another unit (a new row's

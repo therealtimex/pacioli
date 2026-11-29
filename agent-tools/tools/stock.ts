@@ -434,10 +434,19 @@ async function validateStock(fyo: Fyo, content: StockContent) {
               acc.accountType
             )} control account; a stock movement names no party, so give the account the stock comes from or goes to`,
           });
-        } else if (line.account === settings?.stockInHand) {
+        } else if (
+          line.account === settings?.stockInHand ||
+          acc.accountType === 'Stock'
+        ) {
+          // verifier-2 r43: any stock account, not only stock in hand: the
+          // value would move between stock accounts while the units leave,
+          // and the tie would break.
           issues.push({
             field: `${path}.account`,
-            message: `Account "${line.account}" is the stock in hand account itself; give the account the stock comes from or goes to`,
+            message:
+              line.account === settings?.stockInHand
+                ? `Account "${line.account}" is the stock in hand account itself; give the account the stock comes from or goes to`
+                : `Account "${line.account}" is a stock account; a receipt or issue moves stock against a non-stock account, so give the account the stock comes from or goes to`,
           });
         }
       }
