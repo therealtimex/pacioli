@@ -86,6 +86,17 @@ function harness(fyo: Fyo, prefix: string) {
   return { read, write, refused, post, je, rowsOf };
 }
 
+/** A cash flow line by key, anywhere in a section. */
+const cfLine = (o: Any, line: string): Any => {
+  if (!o || typeof o !== 'object') return null;
+  if (o.line === line) return o;
+  for (const v of Object.values(o)) {
+    const f = cfLine(v, line);
+    if (f) return f;
+  }
+  return null;
+};
+
 /** round(x) for whole units (VND), half away from zero, as the tools write it. */
 const vnd = (x: number) =>
   `${String(Math.sign(x) * Math.round(Math.abs(x)))}.00`;
@@ -250,6 +261,36 @@ const vnd = (x: number) =>
     );
   });
 
+  test('Vietnam: the disposal in the cash flow (IAS 7, B03 codes 05 and 22)', async (t) => {
+    const n = (v: string) => Number(v.replace('.00', ''));
+    const catchUp = vnd(n(cumTo(1 + 36 / 31)) - n(cumTo(1 + 16 / 31)));
+    const loss = vnd(120000000 - n(cumTo(1 + 36 / 31)) - 110000000);
+    const may = await read('get_cash_flow_statement', { fromDate: '2026-05-01', toDate: '2026-05-31', periodicity: 'yearly' });
+    t.deepEqual(
+      [
+        cfLine(may.operating, 'depreciation')?.total,
+        cfLine(may.operating, 'disposalGainLoss')?.total,
+        cfLine(may.investing, 'fixedAssetDisposals')?.total,
+        cfLine(may.investing, 'fixedAssets')?.total ?? null,
+        may.operating.total.total,
+        may.reconciles,
+      ],
+      [catchUp, loss, '110000000.00', null, '0.00', true],
+      `May: depreciation ${catchUp} (the charge only), the loss ${loss} added back, proceeds 110,000,000 in investing, no cost movement left in property, plant and equipment`
+    );
+    const all = await read('get_cash_flow_statement', { fromDate: '2026-03-01', toDate: '2026-05-31', periodicity: 'yearly' });
+    t.deepEqual(
+      [
+        cfLine(all.operating, 'depreciation')?.total,
+        cfLine(all.investing, 'fixedAssets')?.total,
+        cfLine(all.investing, 'fixedAssetDisposals')?.total,
+        all.reconciles,
+      ],
+      [cumTo(1 + 36 / 31), '-120000000.00', '110000000.00', true],
+      'March to May: all the depreciation charged, the purchase and the proceeds apart'
+    );
+  });
+
   test('cleanup: Vietnam', async () => {
     await fyo.close();
   });
@@ -343,6 +384,23 @@ const vnd = (x: number) =>
     );
     const reg = await read('get_fixed_asset_register', { asOf: '2026-05-31' });
     t.deepEqual([reg.assets[0].status, reg.ledger.ties], ['Disposed', true], 'disposed, and the ledger ties');
+  });
+
+  test('United States: the sale in the cash flow', async (t) => {
+    const may = await read('get_cash_flow_statement', { fromDate: '2026-05-01', toDate: '2026-05-31', periodicity: 'yearly' });
+    t.deepEqual(
+      [
+        may.operating.netProfit.total,
+        cfLine(may.operating, 'disposalGainLoss')?.total,
+        cfLine(may.operating, 'depreciation')?.total ?? null,
+        cfLine(may.investing, 'fixedAssetDisposals')?.total,
+        cfLine(may.investing, 'fixedAssetDisposals')?.accounts?.length,
+        may.operating.total.total,
+        may.reconciles,
+      ],
+      ['500.00', '-500.00', null, '11500.00', 3, '0.00', true],
+      'May: the gain of 500 taken out of operating, 11,500 received in investing (cost, accumulated depreciation and gain shown under it)'
+    );
   });
 
   test('United States: `fixedAsset` is signed (verifier-2 r14)', async (t) => {

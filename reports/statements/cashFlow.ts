@@ -22,6 +22,14 @@
  *   shown as the effect of exchange rate changes on cash, so
  *   opening cash + operating + investing + financing + that effect = closing
  *   cash, and closing cash is the balance sheet's cash and bank accounts.
+ * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
+ *   the disposal entry's movements are moved, not changed. Its cost off
+ *   the asset account and the accumulated depreciation it takes off leave
+ *   their lines, so the depreciation line is the charge alone; with the
+ *   gain or loss they make the proceeds, on their own line in investing;
+ *   and the gain or loss, which is in the profit, is taken out of
+ *   operating as an adjustment. Each period's lines still add up to the
+ *   change in cash.
  */
 import type { Fyo } from 'fyo';
 import {
@@ -35,6 +43,7 @@ import {
   ClosingEntry,
   closingEntriesOf,
 } from 'models/statements/closingEntries';
+import { postedDisposals } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { liveRowsUpTo, Span } from './ledger';
@@ -138,6 +147,39 @@ export async function cashFlowData(
     });
   }
 
+  // Disposals (see the header): moved between lines, the totals unchanged.
+  const proceeds = new Map<string, Money[]>();
+  const gainLoss = new Map<string, Money[]>();
+  const into = (
+    m: Map<string, Money[]>,
+    account: string,
+    i: number,
+    v: Money
+  ) => {
+    let a = m.get(account);
+    if (!a) m.set(account, (a = zero()));
+    a[i] = a[i].add(v);
+  };
+  for (const d of await postedDisposals(fyo, last)) {
+    if (closing.has(d.entry)) continue;
+    periods.forEach((p, i) => {
+      if (d.date < p.fromDate || d.date > p.toDate) return;
+      into(effects, d.accumulatedDepreciationAccount, i, d.accumulatedRemoved);
+      into(effects, d.assetAccount, i, d.cost.neg());
+      into(proceeds, d.assetAccount, i, d.cost);
+      into(
+        proceeds,
+        d.accumulatedDepreciationAccount,
+        i,
+        d.accumulatedRemoved.neg()
+      );
+      for (const g of d.gainAccounts) {
+        into(proceeds, g.account, i, g.amount);
+        into(gainLoss, g.account, i, g.amount.neg());
+      }
+    });
+  }
+
   // Lines from the accounts' classification.
   const lines = new Map<string, CashFlowLineData>();
   const lineFor = (key: string, section: ActivitySection) => {
@@ -176,6 +218,24 @@ export async function cashFlowData(
     const line = lineFor(cls.line ?? 'other', cls.section);
     line.accounts.push({ account, amounts });
     line.amounts = line.amounts.map((v, i) => v.add(amounts[i]));
+  }
+  for (const [key, section, m] of [
+    ['fixedAssetDisposals', 'investing', proceeds],
+    ['disposalGainLoss', 'operating', gainLoss],
+  ] as const) {
+    const accounts = [...m.keys()].sort((a, b) => a.localeCompare(b));
+    const total = zero();
+    for (const account of accounts) {
+      m.get(account)!.forEach((v, i) => (total[i] = total[i].add(v)));
+    }
+    if (total.every((v) => v.isZero())) continue;
+    const line = lineFor(key, section);
+    for (const account of accounts) {
+      const amounts = m.get(account)!;
+      if (amounts.every((a) => a.isZero())) continue;
+      line.accounts.push({ account, amounts });
+    }
+    line.amounts = line.amounts.map((v, i) => v.add(total[i]));
   }
   if (exchangeOnCash.some((v) => !v.isZero())) {
     const line = lineFor('unrealisedExchangeOnCash', 'operating');

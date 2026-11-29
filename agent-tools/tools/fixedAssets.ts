@@ -7,11 +7,13 @@
 import { Fyo } from 'fyo';
 import {
   FixedAssetError,
+  assertOpeningInLedger,
   defaultFirstMonthRule,
   draftDisposal,
   draftMonthlyDepreciation,
   fixedAssetRegister,
   fixedAssets,
+  isMonthEnd,
 } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, fieldError } from '../errors';
@@ -106,6 +108,25 @@ const createInput = s.object({
       'The first month: "Daily" (by the days in use from the in-service date; Vietnam\'s default) or "Next Month" (whole months from the month after, or from that month when it is the 1st; the default elsewhere).'
     )
   ),
+  openingDate: s.optional(
+    s.date(
+      'An asset brought in part-way, its depreciation so far already in the ledger: the month end its opening is as at, YYYY-MM-DD. Give it with openingAccumulatedDepreciation and remainingLifeMonths. Nothing is posted for it.'
+    )
+  ),
+  openingAccumulatedDepreciation: s.optional(
+    s.money({
+      description:
+        'Accumulated depreciation as at openingDate (already in the ledger), at most cost − residual value.',
+    })
+  ),
+  remainingLifeMonths: s.optional(
+    s.int({
+      min: 0,
+      max: 1200,
+      description:
+        'Months of useful life left after openingDate; the rest (cost − residual − opening) is spread over them. 0 only when fully depreciated.',
+    })
+  ),
 });
 
 async function assetOut(fyo: Fyo, name: string, asOf?: string) {
@@ -118,7 +139,7 @@ export const createFixedAssetTool: WriteTool = {
   name: 'create_fixed_asset',
   kind: 'write',
   description:
-    'Add an asset to the fixed asset register (#37): code, name, in-service date, cost, residual value, useful life in months, straight-line, and its asset, accumulated depreciation and depreciation expense accounts. Master data: posts nothing (its purchase is posted as usual, e.g. a purchase invoice whose line is on the asset account). Depreciation is drafted by create_draft_depreciation, disposal by create_draft_asset_disposal. The first month follows the region unless firstMonthRule is given. An existing code: CONFLICT.',
+    'Add an asset to the fixed asset register (#37): code, name, in-service date, cost, residual value, useful life in months, straight-line, and its asset, accumulated depreciation and depreciation expense accounts. Master data: posts nothing (its purchase is posted as usual, e.g. a purchase invoice whose line is on the asset account). Depreciation is drafted by create_draft_depreciation, disposal by create_draft_asset_disposal. The first month follows the region unless firstMonthRule is given. An asset whose depreciation so far is already in the ledger (booked before it was registered, e.g. by hand) is brought in part-way: openingDate (a month end), openingAccumulatedDepreciation and remainingLifeMonths; nothing is posted, the register ties from that date, and the next create_draft_depreciation continues from it. Refused (BUSINESS_RULE_VIOLATION, assetCode OPENING_NOT_IN_LEDGER) when the asset or accumulated depreciation account in the ledger does not already hold it as at openingDate. An existing code: CONFLICT.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
@@ -169,6 +190,58 @@ export const createFixedAssetTool: WriteTool = {
         'must differ from the asset account'
       );
     }
+    const openingGiven = [
+      input.openingDate,
+      input.openingAccumulatedDepreciation,
+      input.remainingLifeMonths,
+    ].filter((v) => v !== undefined).length;
+    if (openingGiven && openingGiven < 3) {
+      throw fieldError(
+        'openingDate',
+        'an opening takes openingDate, openingAccumulatedDepreciation and remainingLifeMonths together'
+      );
+    }
+    let opening = fyo.pesa(0);
+    if (openingGiven) {
+      const openingDate = input.openingDate!;
+      opening = fyo.pesa(input.openingAccumulatedDepreciation!);
+      const depreciable = cost.sub(residual);
+      if (!isMonthEnd(openingDate)) {
+        throw fieldError(
+          'openingDate',
+          "must be a month's last day (the depreciation booked to it is in the ledger)"
+        );
+      }
+      if (openingDate < input.inServiceDate) {
+        throw fieldError('openingDate', 'is before the in-service date');
+      }
+      if (opening.isNegative() || opening.gt(depreciable)) {
+        throw fieldError(
+          'openingAccumulatedDepreciation',
+          `must be between 0 and cost − residual value (${moneyToString(
+            depreciable
+          )})`
+        );
+      }
+      if (input.remainingLifeMonths === 0 && !opening.eq(depreciable)) {
+        throw fieldError(
+          'remainingLifeMonths',
+          'is 0 only when the asset is fully depreciated at the opening'
+        );
+      }
+      try {
+        await assertOpeningInLedger(fyo, {
+          code,
+          openingDate,
+          cost,
+          openingAccumulated: opening,
+          assetAccount,
+          accumulatedDepreciationAccount: accumulated,
+        });
+      } catch (e) {
+        toolError(e);
+      }
+    }
     await fyo.doc
       .getNewDoc(FIXED_ASSET, {
         name: code,
@@ -182,6 +255,13 @@ export const createFixedAssetTool: WriteTool = {
         assetAccount,
         accumulatedDepreciationAccount: accumulated,
         depreciationExpenseAccount: expense,
+        ...(openingGiven
+          ? {
+              openingDate: input.openingDate,
+              openingAccumulatedDepreciation: opening,
+              remainingLifeMonths: input.remainingLifeMonths,
+            }
+          : {}),
       })
       .sync();
     await call.attach(FIXED_ASSET, code);
@@ -210,6 +290,13 @@ function registerLine(
     netBookValue: moneyToString(l.netBookValue),
     scheduledToDate: moneyToString(l.scheduledToDate),
     disposal: l.disposal,
+    opening: l.opening
+      ? {
+          date: l.opening.date,
+          accumulatedDepreciation: moneyToString(l.opening.accumulated),
+          remainingLifeMonths: l.opening.remainingLifeMonths,
+        }
+      : null,
     accounts: l.accounts,
   };
 }

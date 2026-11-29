@@ -28,6 +28,13 @@
  *   scheduled amounts (allocationSchedules' `ledger.ties`).
  * - **The source** cannot be cancelled while allocations of its schedules
  *   are posted (ALLOCATIONS_POSTED): cancel the allocations first.
+ * - **Brought in part-way** (r6: a balance whose earlier months were booked
+ *   before the schedule was registered, e.g. by hand): `openingDate` (a
+ *   month's last day) with the remaining amount as `total` and the
+ *   remaining months as `months`, from the month after; the source is
+ *   optional. Nothing is posted for the opening: the balance is in the
+ *   ledger already (assertOpeningInLedger). Before its opening date the
+ *   schedule is not in the states, nor in the tie.
  */
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
@@ -59,6 +66,8 @@ export interface ScheduleRow {
   months: number;
   balanceAccount: string;
   targetAccount: string;
+  /** Brought in part-way: the month end its remaining is as at, else null. */
+  openingDate: string | null;
 }
 
 const money = (fyo: Fyo, v: unknown) =>
@@ -115,19 +124,23 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
       'months',
       'balanceAccount',
       'targetAccount',
+      'openingDate',
     ],
   })) as Record<string, unknown>[];
   return rows
     .map((r) => ({
       name: String(r.name),
       kind: r.kind as AllocationKind,
-      sourceType: String(r.sourceType),
-      sourceName: String(r.sourceName),
+      sourceType: r.sourceType ? String(r.sourceType) : '',
+      sourceName: r.sourceName ? String(r.sourceName) : '',
       total: money(fyo, r.total),
       startMonth: String(r.startMonth),
       months: Number(r.months ?? 0),
       balanceAccount: String(r.balanceAccount),
       targetAccount: String(r.targetAccount),
+      openingDate: r.openingDate
+        ? toCalendarDate(r.openingDate as string) ?? null
+        : null,
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
@@ -299,6 +312,10 @@ export async function allocationStates(
 }> {
   const states: ScheduleState[] = [];
   for (const s of await allocationSchedules(fyo)) {
+    if (s.openingDate && asOf < s.openingDate) {
+      // Brought in part-way: registered from its opening date.
+      continue;
+    }
     const b = await bookedFor(fyo, s, asOf);
     states.push({
       schedule: s,
@@ -336,6 +353,54 @@ export async function allocationStates(
     ledger,
     ties: ledger.every((l) => l.balance.eq(l.remaining)),
   };
+}
+
+/**
+ * A schedule brought in part-way must already be in the ledger as at its
+ * opening date (OPENING_NOT_IN_LEDGER): its remaining within the balance
+ * account's balance (debit for a prepaid account, credit for a deferred
+ * one), beyond what the schedules registered there as at that date
+ * still hold. Nothing is posted for it.
+ */
+export async function assertOpeningInLedger(
+  fyo: Fyo,
+  input: {
+    code: string;
+    kind: AllocationKind;
+    openingDate: string;
+    total: Money;
+    balanceAccount: string;
+  }
+): Promise<void> {
+  const states = await allocationStates(fyo, input.openingDate);
+  const registered = states.schedules
+    .filter((s) => s.schedule.balanceAccount === input.balanceAccount)
+    .reduce((a, s) => a.add(s.remaining), fyo.pesa(0))
+    .add(input.total);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit', 'date'],
+    filters: { account: input.balanceAccount, reverted: false },
+  })) as Record<string, unknown>[];
+  const net = rows
+    .filter(
+      (r) => (toCalendarDate(r.date as string) ?? '') <= input.openingDate
+    )
+    .reduce(
+      (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
+      fyo.pesa(0)
+    );
+  const balance = input.kind === 'Deferred Revenue' ? net.neg() : net;
+  if (registered.gt(balance)) {
+    throw new AllocationError(
+      'OPENING_NOT_IN_LEDGER',
+      `${input.code}: as at ${input.openingDate}, ${input.balanceAccount} ` +
+        `holds ${balance.round(decimals(fyo))}, less than the schedules ` +
+        `registered on it would hold with this one (${registered.round(
+          decimals(fyo)
+        )}). Bring in only what the ledger already has; nothing is posted ` +
+        'for an opening.'
+    );
+  }
 }
 
 /** A line naming a schedule is on its balance or target account. */

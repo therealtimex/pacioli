@@ -37,6 +37,18 @@
  * later one, drafts nothing new. One journal entry, type Depreciation
  * Entry, dated the month's end, two lines per asset.
  *
+ * **An asset brought in part-way** (r6: one whose history was booked
+ * before it was registered, e.g. by hand): `openingDate` (a month's last
+ * day), `openingAccumulatedDepreciation` as at that date, and
+ * `remainingLifeMonths` from then. Nothing is posted for the opening: the
+ * history is in the ledger already. From the opening date the schedule is
+ * opening + round((cost − residual − opening) × min(elapsed, remaining) /
+ * remaining), elapsed counted by the first-month rule from the day after
+ * the opening date (whole months, and under `Daily` the days of a last
+ * partial month); before it, the asset is not in the register and nothing
+ * is due. What is booked starts at the opening, and so does the
+ * accumulated depreciation, so the register ties from the opening date.
+ *
  * **Disposal** (draftDisposal) drafts one entry dated the disposal date:
  * the depreciation still due to that date, then the asset's removal: its
  * accumulated depreciation debited, its cost credited, the proceeds
@@ -76,6 +88,12 @@ export interface FixedAssetRow {
   assetAccount: string;
   accumulatedDepreciationAccount: string;
   depreciationExpenseAccount: string;
+  /** Brought in part-way: the month end its opening is as at, else null. */
+  openingDate: string | null;
+  /** Accumulated depreciation as at the opening date (0 when not opened). */
+  openingAccumulated: Money;
+  /** Remaining useful life from the opening date, in months. */
+  remainingLifeMonths: number;
 }
 
 /** The region's first-month rule: by day in Vietnam, else next month. */
@@ -131,7 +149,18 @@ export function elapsedMonths(
   return Math.max(0, lastCounted - startIdx + 1);
 }
 
-/** Depreciation from the in-service date through `date`, rounded once. */
+/** The day after a YYYY-MM-DD date. */
+function dayAfter(date: string): string {
+  const [y, m, d] = ymd(date);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return next.toISOString().slice(0, 10);
+}
+
+/**
+ * Depreciation from the in-service date through `date`, rounded once; for
+ * an asset brought in part-way, the opening plus the rest from the opening
+ * date (see the header).
+ */
 export function cumulativeDepreciation(
   fyo: Fyo,
   asset: Pick<
@@ -141,10 +170,40 @@ export function cumulativeDepreciation(
     | 'usefulLifeMonths'
     | 'firstMonthRule'
     | 'inServiceDate'
-  >,
+  > &
+    Partial<
+      Pick<
+        FixedAssetRow,
+        'openingDate' | 'openingAccumulated' | 'remainingLifeMonths'
+      >
+    >,
   date: string
 ): Money {
   const depreciable = asset.cost.sub(asset.residualValue);
+  if (asset.openingDate) {
+    const opening = asset.openingAccumulated ?? fyo.pesa(0);
+    const rest = depreciable.sub(opening);
+    const remaining = asset.remainingLifeMonths ?? 0;
+    if (date <= asset.openingDate || !rest.isPositive()) {
+      return opening;
+    }
+    const elapsed = Math.min(
+      elapsedMonths(asset.firstMonthRule, dayAfter(asset.openingDate), date),
+      remaining
+    );
+    if (remaining <= 0 || elapsed >= remaining) {
+      return depreciable;
+    }
+    if (elapsed <= 0) {
+      return opening;
+    }
+    return opening.add(
+      roundHalfAwayFromZero(
+        rest.mul(String(elapsed)).div(String(remaining)),
+        companyDecimals(fyo)
+      )
+    );
+  }
   const life = asset.usefulLifeMonths;
   const elapsed = Math.min(
     elapsedMonths(asset.firstMonthRule, asset.inServiceDate, date),
@@ -179,6 +238,9 @@ export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
       'assetAccount',
       'accumulatedDepreciationAccount',
       'depreciationExpenseAccount',
+      'openingDate',
+      'openingAccumulatedDepreciation',
+      'remainingLifeMonths',
     ],
   })) as Record<string, unknown>[];
   return rows
@@ -193,6 +255,11 @@ export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
       assetAccount: String(r.assetAccount),
       accumulatedDepreciationAccount: String(r.accumulatedDepreciationAccount),
       depreciationExpenseAccount: String(r.depreciationExpenseAccount),
+      openingDate: r.openingDate
+        ? toCalendarDate(r.openingDate as string) ?? null
+        : null,
+      openingAccumulated: money(fyo, r.openingAccumulatedDepreciation),
+      remainingLifeMonths: Number(r.remainingLifeMonths ?? 0),
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
@@ -245,12 +312,18 @@ async function linesOf(fyo: Fyo, asset: string): Promise<AssetLine[]> {
 }
 
 export interface AssetState {
-  /** Depreciation booked, posted and drafted (expense account, debit − credit). */
+  /**
+   * Depreciation booked, posted and drafted (expense account, debit −
+   * credit), with the opening of an asset brought in part-way.
+   */
   booked: Money;
   /** Of which in drafts. */
   drafted: Money;
   draftEntries: string[];
-  /** Accumulated depreciation posted to `asOf` (credit − debit). */
+  /**
+   * Accumulated depreciation posted to `asOf` (credit − debit), with the
+   * opening when `asOf` is on or after the opening date.
+   */
   accumulated: Money;
   /** The posted entry that disposed of it on or before `asOf`, if any. */
   disposal: { entry: string; date: string } | null;
@@ -265,9 +338,11 @@ export async function assetState(
   asOf = '9999-12-31'
 ): Promise<AssetState> {
   const zero = fyo.pesa(0);
-  let booked = zero;
+  const opened = Boolean(asset.openingDate);
+  let booked = opened ? asset.openingAccumulated : zero;
   let drafted = zero;
-  let accumulated = zero;
+  let accumulated =
+    opened && asset.openingDate! <= asOf ? asset.openingAccumulated : zero;
   const draftEntries = new Set<string>();
   let disposal: AssetState['disposal'] = null;
   let lastDepreciationDate: string | null = null;
@@ -337,7 +412,10 @@ export async function draftMonthlyDepreciation(
   const date = monthEnd(month);
   const lines: DepreciationLine[] = [];
   for (const asset of await fixedAssets(fyo)) {
-    if (asset.inServiceDate > date) {
+    if (
+      asset.inServiceDate > date ||
+      (asset.openingDate && asset.openingDate >= date)
+    ) {
       continue;
     }
     const state = await assetState(fyo, asset, date);
@@ -431,6 +509,12 @@ export async function draftDisposal(
     throw new FixedAssetError(
       'VALIDATION_ERROR',
       `${asset.name} was put in service on ${asset.inServiceDate}; it cannot be disposed of on ${date}`
+    );
+  }
+  if (asset.openingDate && date < asset.openingDate) {
+    throw new FixedAssetError(
+      'VALIDATION_ERROR',
+      `${asset.name} was brought in as at ${asset.openingDate}; a disposal before that is in the history, not the register`
     );
   }
   const state = await assetState(fyo, asset);
@@ -547,6 +631,12 @@ export interface RegisterLine {
   /** By the schedule, to `asOf` (what posted depreciation should reach). */
   scheduledToDate: Money;
   disposal: { entry: string; date: string } | null;
+  /** Brought in part-way: the opening it continues from. */
+  opening: {
+    date: string;
+    accumulated: Money;
+    remainingLifeMonths: number;
+  } | null;
   accounts: { asset: string; accumulated: string; expense: string };
 }
 
@@ -584,6 +674,10 @@ export async function fixedAssetRegister(
   const zero = fyo.pesa(0);
   const lines: RegisterLine[] = [];
   for (const a of await fixedAssets(fyo)) {
+    if (a.openingDate && asOf < a.openingDate) {
+      // Brought in part-way: in the register from its opening date.
+      continue;
+    }
     const state = await assetState(fyo, a, asOf);
     const disposed = Boolean(state.disposal);
     const cost = disposed ? zero : a.cost;
@@ -612,6 +706,13 @@ export async function fixedAssetRegister(
       netBookValue: cost.sub(accumulated),
       scheduledToDate,
       disposal: state.disposal,
+      opening: a.openingDate
+        ? {
+            date: a.openingDate,
+            accumulated: a.openingAccumulated,
+            remainingLifeMonths: a.remainingLifeMonths,
+          }
+        : null,
       accounts: {
         asset: a.assetAccount,
         accumulated: a.accumulatedDepreciationAccount,
@@ -706,4 +807,156 @@ export async function validateFixedAssetLines(entry: {
       );
     }
   }
+}
+
+/**
+ * An asset brought in part-way must already be in the ledger as at its
+ * opening date (OPENING_NOT_IN_LEDGER): its cost within the asset
+ * account's balance, and its opening accumulated depreciation within the
+ * accumulated account's credit balance, beyond what the assets already
+ * registered there as at that date hold. Nothing is posted for it.
+ */
+export async function assertOpeningInLedger(
+  fyo: Fyo,
+  input: {
+    code: string;
+    openingDate: string;
+    cost: Money;
+    openingAccumulated: Money;
+    assetAccount: string;
+    accumulatedDepreciationAccount: string;
+  }
+): Promise<void> {
+  const register = await fixedAssetRegister(fyo, input.openingDate);
+  const live = register.lines.filter((l) => l.status !== 'Disposed');
+  const checks: [string, Money, Money, string][] = [
+    [
+      input.assetAccount,
+      await balanceOf(fyo, input.assetAccount, input.openingDate),
+      live
+        .filter((l) => l.accounts.asset === input.assetAccount)
+        .reduce((a, l) => a.add(l.cost), fyo.pesa(0))
+        .add(input.cost),
+      'cost',
+    ],
+    [
+      input.accumulatedDepreciationAccount,
+      (
+        await balanceOf(
+          fyo,
+          input.accumulatedDepreciationAccount,
+          input.openingDate
+        )
+      ).neg(),
+      live
+        .filter(
+          (l) => l.accounts.accumulated === input.accumulatedDepreciationAccount
+        )
+        .reduce((a, l) => a.add(l.accumulated), fyo.pesa(0))
+        .add(input.openingAccumulated),
+      'opening accumulated depreciation',
+    ],
+  ];
+  for (const [account, ledger, registered, what] of checks) {
+    if (registered.gt(ledger)) {
+      throw new FixedAssetError(
+        'OPENING_NOT_IN_LEDGER',
+        `${input.code}: as at ${input.openingDate}, ${account} holds ` +
+          `${ledger.round(
+            companyDecimals(fyo)
+          )}, less than the register would hold ` +
+          `with this asset's ${what} (${registered.round(
+            companyDecimals(fyo)
+          )}). Bring in only what the ledger already has; ` +
+          'nothing is posted for an opening.'
+      );
+    }
+  }
+}
+
+export interface PostedDisposal {
+  entry: string;
+  date: string;
+  asset: string;
+  assetAccount: string;
+  accumulatedDepreciationAccount: string;
+  /** The cost taken off the asset account. */
+  cost: Money;
+  /** The accumulated depreciation taken off (its debit in the entry). */
+  accumulatedRemoved: Money;
+  /** Positive a gain, negative a loss: the entry's lines not naming the asset on income or expense accounts. */
+  gain: Money;
+  /** The gain or loss lines' accounts, with their credit − debit. */
+  gainAccounts: { account: string; amount: Money }[];
+}
+
+/**
+ * Every posted disposal (an entry crediting an asset's account on a line
+ * naming it) dated on or before `toDate`, for the cash flow (r6: proceeds
+ * in investing, the gain or loss out of operating).
+ */
+export async function postedDisposals(
+  fyo: Fyo,
+  toDate: string
+): Promise<PostedDisposal[]> {
+  const out: PostedDisposal[] = [];
+  const rootTypes = new Map<string, string>();
+  const rootType = async (account: string) => {
+    if (!rootTypes.has(account)) {
+      rootTypes.set(
+        account,
+        String(
+          (await fyo.getValue(ModelNameEnum.Account, account, 'rootType')) ?? ''
+        )
+      );
+    }
+    return rootTypes.get(account)!;
+  };
+  for (const asset of await fixedAssets(fyo)) {
+    const state = await assetState(fyo, asset, toDate);
+    if (!state.disposal) {
+      continue;
+    }
+    const { entry, date } = state.disposal;
+    const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+      fields: ['account', 'debit', 'credit', 'fixedAsset'],
+      filters: { parent: entry },
+    })) as Record<string, unknown>[];
+    const zero = fyo.pesa(0);
+    let cost = zero;
+    let accumulatedRemoved = zero;
+    let gain = zero;
+    const gainAccounts: PostedDisposal['gainAccounts'] = [];
+    for (const l of lines) {
+      const account = String(l.account);
+      const debit = money(fyo, l.debit);
+      const credit = money(fyo, l.credit);
+      if (String(l.fixedAsset ?? '') === asset.name) {
+        if (account === asset.assetAccount) {
+          cost = cost.add(credit).sub(debit);
+        } else if (account === asset.accumulatedDepreciationAccount) {
+          accumulatedRemoved = accumulatedRemoved.add(debit);
+        }
+        continue;
+      }
+      const rt = await rootType(account);
+      if (rt === 'Income' || rt === 'Expense') {
+        const amount = credit.sub(debit);
+        gain = gain.add(amount);
+        gainAccounts.push({ account, amount });
+      }
+    }
+    out.push({
+      entry,
+      date,
+      asset: asset.name,
+      assetAccount: asset.assetAccount,
+      accumulatedDepreciationAccount: asset.accumulatedDepreciationAccount,
+      cost,
+      accumulatedRemoved,
+      gain,
+      gainAccounts,
+    });
+  }
+  return out;
 }
