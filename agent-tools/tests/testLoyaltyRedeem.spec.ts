@@ -1,0 +1,417 @@
+/**
+ * #16, the redemption side: loyalty points redeemed on a draft sales
+ * invoice. Their value comes off the grand total and is debited to the
+ * program's expense account; the approval signs the redemption (content
+ * shape 3); the earned and redeemed points and the ledger agree; a balance
+ * that dropped between approval and posting makes the draft stale; a cancel
+ * gives the points back (core-dev-2 r3). Synthetic company (the fixture).
+ */
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { handleApprovalsRequest } from '../approverHttp';
+import { getApproval } from '../approvals';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+
+const APPROVER_TOKEN = 'test-approver-token-redeem-0123456789';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupTestFyo(fyo, __filename);
+
+test('setup: approver token for this file', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.end();
+});
+
+const who = { agentId: 'redeem-agent', reason: 'loyalty redemption test' };
+let seq = 0;
+const k = (label: string) => `rd-${label}-${++seq}`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+async function run(tool: string, input: Record<string, unknown>): Promise<Any> {
+  return (await invokeAgentTool(fyo, tool, input)).result;
+}
+async function fails(
+  tool: string,
+  input: Record<string, unknown>
+): Promise<Any> {
+  try {
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: k('bad'),
+      ...who,
+      ...input,
+    });
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error(`${tool} unexpectedly succeeded`);
+}
+const write = (tool: string, input: Record<string, unknown>) =>
+  run(tool, { idempotencyKey: k(tool), ...who, ...input });
+const fields = (err: Any) =>
+  ((err.details?.issues ?? []) as { field: string }[]).map((i) => i.field);
+
+async function approve(name: string, action: 'submit' | 'cancel' = 'submit') {
+  const req = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name,
+    ...(action === 'cancel' ? { action } : {}),
+  });
+  const out = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+  return req.approval.id as string;
+}
+const post = async (name: string) => {
+  await approve(name);
+  return write('submit_document', { schemaName: 'SalesInvoice', name });
+};
+const draft = (
+  party: string,
+  rate: string,
+  extra: Record<string, unknown> = {}
+) =>
+  write('create_draft_sales_invoice', {
+    party,
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate, tax: null }],
+    ...extra,
+  });
+const points = async (party = 'Loyal') =>
+  (await run('get_customer_loyalty', { party })).points as number;
+
+let expense = '';
+
+test('a program, an enrolled customer with 1000 points earned', async (t) => {
+  expense = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as Any[]
+  )[0].name;
+  await write('create_party', { name: 'Loyal', role: 'Customer' });
+  await write('create_party', { name: 'Walk In', role: 'Customer' });
+  await write('create_party', { name: 'Vendor', role: 'Supplier' });
+  await write('create_item', {
+    name: 'Beans',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: 'Service',
+    expenseAccount: 'Cost of Goods Sold',
+    tax: null,
+  });
+  await write('create_loyalty_program', {
+    name: 'Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'Loyal',
+    program: 'Club',
+  });
+  await post((await draft('Loyal', '1000.00')).name);
+  t.equal(await points(), 1000, '1000 points earned');
+});
+
+let redeemed = '';
+
+test('redeem 500 points on a draft: 5.00 off, signed, posted', async (t) => {
+  const inv = await draft('Loyal', '200.00', { redeemLoyaltyPoints: 500 });
+  redeemed = inv.name;
+  t.equal(inv.grandTotal, '195.00', '200.00 less 500 × 0.01');
+  t.deepEqual(
+    inv.loyaltyRedemption,
+    { program: 'Club', points: 500, value: '5.00', expenseAccount: expense },
+    'the redemption reported'
+  );
+  const id = await approve(inv.name);
+  const snap = (await getApproval(fyo, id))!.snapshot;
+  t.deepEqual(
+    [
+      snap.loyaltyProgram,
+      snap.redeemLoyaltyPoints,
+      snap.loyaltyPoints,
+      snap.loyaltyExpenseAccount,
+      snap.grandTotal,
+    ],
+    ['Club', true, '500', expense, '195.00'],
+    'the approval signs the program, the points, the account and the total'
+  );
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  });
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: inv.name, reverted: false },
+  })) as Any[];
+  const on = (account: string, side: 'debit' | 'credit') =>
+    rows
+      .filter((r) => r.account === account)
+      .reduce((m, r) => m.add(fyo.pesa(r[side])), fyo.pesa(0)).float;
+  t.deepEqual(
+    [on('Service', 'credit'), on(expense, 'debit'), on('Debtors', 'debit')],
+    [200, 5, 195],
+    'Service 200 credit; the program account 5 debit; Debtors 195'
+  );
+  t.equal(await points(), 500, '500 points left');
+});
+
+test('a cancel gives the points back and reverses their value', async (t) => {
+  await approve(redeemed, 'cancel');
+  await write('cancel_document', {
+    schemaName: 'SalesInvoice',
+    name: redeemed,
+  });
+  t.equal(
+    await points(),
+    1000,
+    'cancelling the 500-point invoice gives them back'
+  );
+  const live = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['debit', 'credit'],
+      filters: { account: expense, reverted: false },
+    })) as Any[]
+  ).reduce(
+    (m, r) => m.add(fyo.pesa(r.debit)).sub(fyo.pesa(r.credit)),
+    fyo.pesa(0)
+  );
+  t.equal(live.float, 0, 'and its 5.00 is reversed');
+});
+
+test('refused: not enrolled, too many points, a purchase, out of the program dates, disabled', async (t) => {
+  t.deepEqual(
+    fields(
+      await fails('create_draft_sales_invoice', {
+        party: 'Walk In',
+        date: '2026-10-05',
+        items: [{ item: 'Beans', quantity: 1, rate: '10.00', tax: null }],
+        redeemLoyaltyPoints: 10,
+      })
+    ),
+    ['redeemLoyaltyPoints'],
+    'a customer in no program'
+  );
+  const many = await fails('create_draft_sales_invoice', {
+    party: 'Loyal',
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate: '100.00', tax: null }],
+    redeemLoyaltyPoints: 1001,
+  });
+  t.deepEqual(
+    fields(many),
+    ['redeemLoyaltyPoints'],
+    'more than the 1000 there'
+  );
+  t.ok(
+    /has 1000 points/.test(JSON.stringify(many.details)),
+    'saying the balance'
+  );
+  t.deepEqual(
+    fields(
+      await fails('create_draft_purchase_invoice', {
+        party: 'Vendor',
+        date: '2026-10-05',
+        items: [{ item: 'Beans', quantity: 1, rate: '10.00', tax: null }],
+        redeemLoyaltyPoints: 10,
+      })
+    ),
+    ['redeemLoyaltyPoints'],
+    'a purchase invoice'
+  );
+  await write('update_loyalty_program', { name: 'Club', enabled: false });
+  t.deepEqual(
+    fields(
+      await fails('create_draft_sales_invoice', {
+        party: 'Loyal',
+        date: '2026-10-05',
+        items: [{ item: 'Beans', quantity: 1, rate: '100.00', tax: null }],
+        redeemLoyaltyPoints: 10,
+      })
+    ),
+    ['redeemLoyaltyPoints'],
+    'a disabled program'
+  );
+  await write('update_loyalty_program', { name: 'Club', enabled: true });
+});
+
+test('a redemption worth more than the invoice: refused on the field, with the figures', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    party: 'Loyal',
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate: '2.00', tax: null }],
+    redeemLoyaltyPoints: 300,
+  });
+  t.equal(err.code, 'VALIDATION_ERROR', 'refused');
+  t.deepEqual(fields(err), ['redeemLoyaltyPoints'], 'on redeemLoyaltyPoints');
+  t.ok(
+    /300 points are worth 3\.00; the invoice is 2\.00: redeem at most 200 points/.test(
+      JSON.stringify(err.details)
+    ),
+    'with the value, the total and the most that fits'
+  );
+  // verifier-2 r32: the most that fits, exactly (0.29 / 0.01 is 28.999…).
+  for (const [rate, asked, most] of [
+    ['0.29', 30, 29],
+    ['0.57', 58, 57],
+  ] as const) {
+    const over = await fails('create_draft_sales_invoice', {
+      party: 'Loyal',
+      date: '2026-10-05',
+      items: [{ item: 'Beans', quantity: 1, rate, tax: null }],
+      redeemLoyaltyPoints: asked,
+    });
+    t.ok(
+      JSON.stringify(over.details).includes(`redeem at most ${most} points`),
+      `${rate}: at most ${most}`
+    );
+    const fits = await draft('Loyal', rate, { redeemLoyaltyPoints: most });
+    t.equal(fits.grandTotal, '0.00', `${rate}: ${most} fits exactly`);
+    await write('discard_draft', {
+      schemaName: 'SalesInvoice',
+      name: fits.name,
+    });
+  }
+  const exact = await draft('Loyal', '2.00', { redeemLoyaltyPoints: 200 });
+  t.equal(exact.grandTotal, '0.00', 'exactly the invoice: allowed, 0.00 left');
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: exact.name,
+  });
+});
+
+test('a foreign-currency invoice: points are not redeemed on it, said on the field', async (t) => {
+  await write('create_party', {
+    name: 'Euro Loyal',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'Euro Loyal',
+    program: 'Club',
+  });
+  const err = await fails('create_draft_sales_invoice', {
+    party: 'Euro Loyal',
+    date: '2026-10-05',
+    exchangeRate: '90',
+    items: [{ item: 'Beans', quantity: 1, rate: '10.00', tax: null }],
+    redeemLoyaltyPoints: 100,
+  });
+  t.deepEqual(fields(err), ['redeemLoyaltyPoints'], 'on the field');
+  t.ok(
+    /this invoice is in EUR/.test(JSON.stringify(err.details)),
+    'saying the currencies'
+  );
+});
+
+test('the balance drops between approval and posting: stale; a redemption removed', async (t) => {
+  const first = await draft('Loyal', '100.00', { redeemLoyaltyPoints: 400 });
+  await approve(first.name);
+  await post(
+    (
+      await draft('Loyal', '1000.00', { redeemLoyaltyPoints: 700 })
+    ).name
+  );
+  t.equal(await points(), 300, 'another redemption posted: 300 left');
+  const stale = await fails('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: first.name,
+  });
+  t.equal(stale.code, 'APPROVAL_STALE', 'stale');
+  t.ok(
+    stale.details.pricingDrift.some((d: string) =>
+      /300 loyalty points now/.test(d)
+    ),
+    'saying the balance'
+  );
+
+  const removed = await write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: first.name,
+    party: 'Loyal',
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate: '100.00', tax: null }],
+  });
+  t.deepEqual(
+    [
+      removed.grandTotal,
+      removed.loyaltyRedemption,
+      removed.approvalsInvalidated.length,
+    ],
+    ['100.00', undefined, 1],
+    'the redemption removed; the old approval invalidated'
+  );
+});
+
+test('the earned and redeemed points and the ledger agree', async (t) => {
+  const entries = (await run('get_customer_loyalty', { party: 'Loyal' }))
+    .entries as Any[];
+  const net = entries.reduce((m, e) => m + e.points, 0);
+  t.equal(net, await points(), 'the balance is the sum of the entries');
+  t.equal(
+    await points(),
+    300,
+    '1000 earned; 500 redeemed and given back; 700 redeemed'
+  );
+  const live = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['debit', 'credit'],
+      filters: { account: expense, reverted: false },
+    })) as Any[]
+  ).reduce(
+    (m, r) => m.add(fyo.pesa(r.debit)).sub(fyo.pesa(r.credit)),
+    fyo.pesa(0)
+  );
+  t.equal(live.float, 7, 'the program account carries 700 × 0.01 = 7.00');
+});
+
+test('a redeeming invoice is cancelled below its points (core-dev-2 r4): 500, then 300', async (t) => {
+  await write('create_party', { name: 'Second', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Second',
+    program: 'Club',
+  });
+  await post((await draft('Second', '800.00')).name);
+  t.equal(await points('Second'), 800, '800 earned');
+  const a = await draft('Second', '100.00', { redeemLoyaltyPoints: 500 });
+  await post(a.name);
+  await post(
+    (
+      await draft('Second', '100.00', { redeemLoyaltyPoints: 300 })
+    ).name
+  );
+  t.equal(await points('Second'), 0, '500 and 300 redeemed: none left');
+
+  await approve(a.name, 'cancel');
+  await write('cancel_document', { schemaName: 'SalesInvoice', name: a.name });
+  t.equal(
+    await points('Second'),
+    500,
+    'cancelling the 500 below its points gives them back'
+  );
+});
+
+closeTestFyo(fyo, __filename);

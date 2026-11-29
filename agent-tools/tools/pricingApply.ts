@@ -143,7 +143,7 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
   const coupons = ((doc.coupons as Doc[]) ?? [])
     .map((c) => c.coupons as string)
     .filter(Boolean);
-  if (!details.length && !coupons.length) return [];
+  if (!details.length && !coupons.length) return loyaltyDrift(fyo, doc);
   const drift: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   const seen = new Set<string>();
@@ -214,5 +214,41 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
     )
       drift.push(`coupon ${code} no longer applies (dates or amounts)`);
   }
+  return [...drift, ...(await loyaltyDrift(fyo, doc))];
+}
+
+/**
+ * #16: why a draft's loyalty redemption no longer holds, or []: the
+ * customer no longer has the points (another redemption posted since), or
+ * the program was disabled.
+ */
+export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
+  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
+  const drift: string[] = [];
+  const program = doc.loyaltyProgram as string;
+  const points = Number(doc.loyaltyPoints ?? 0);
+  const party = (await fyo.db.get('Party', doc.party as string, [
+    'loyaltyPoints',
+  ])) as {
+    loyaltyPoints?: number;
+  };
+  const balance = Number(party.loyaltyPoints ?? 0);
+  if (points > balance) {
+    drift.push(
+      `the customer has ${balance} loyalty points now, not the ${points} this draft redeems`
+    );
+  }
+  if (!(await fyo.db.exists('LoyaltyProgram', program))) {
+    drift.push(`loyalty program ${program} no longer exists`);
+    return drift;
+  }
+  const raw = (await fyo.db.get('LoyaltyProgram', program, ['isEnabled'])) as {
+    isEnabled?: boolean;
+  };
+  if (!raw.isEnabled) drift.push(`loyalty program ${program} is disabled`);
+  // A changed expense account is not drift: the core re-reads it on the
+  // posting save and the approval signs it (loyaltyExpenseAccount, shape 3),
+  // so the gate refuses an approval for the old one and posts to the new one
+  // once approved again.
   return drift;
 }
