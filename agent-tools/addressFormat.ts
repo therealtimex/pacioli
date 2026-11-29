@@ -30,8 +30,9 @@ export interface FormattedAddress {
   /** The lines joined with ", ": one string per address. */
   formatted: string;
   /**
-   * The order used: the country's ISO code (`us`), `jp-local` or `cn-local`
-   * for an address in Japanese or Chinese script, or `default`.
+   * The order used: the country's ISO code (`us`), `jp-local`, `cn-local` or
+   * `kr-local` for an address in Japanese, Chinese or Korean script, or
+   * `default`.
    */
   format: string;
 }
@@ -77,14 +78,18 @@ const FORMATS: Record<string, string> = {
 };
 
 /**
- * Written in the country's own script, Japan and China put the largest unit
- * first, with no separators between prefecture (province) and city.
+ * Written in the country's own script, Japan, China and Korea put the
+ * largest unit first: prefecture (province) and city run together in Japan
+ * and China; Korea separates province and city with a space and puts the
+ * postal code last (libaddressinput's `%S %C%D%n%A%n%Z`, without a district).
  */
 const LOCAL_FORMATS: Record<string, string> = {
   jp: '〒%Z%n%S%C%n%A',
   cn: '%Z%n%S%C%n%A',
+  kr: '%S %C%n%A%n%Z',
 };
-const CJK = /[぀-ヿ㐀-䶿一-鿿]/;
+/** Kana, CJK ideographs, and Hangul (syllables and jamo). */
+const LOCAL_SCRIPT = /[぀-ヿ㐀-䶿一-鿿가-힯ᄀ-ᇿ㄰-㆏]/;
 
 const DEFAULT_FORMAT = '%A%n%C%n%S %Z';
 
@@ -132,7 +137,7 @@ export function formatAddress(a: AddressParts): FormattedAddress {
   const code = country ? getCountryCodeFromCountry(country).toLowerCase() : '';
   const local =
     LOCAL_FORMATS[code] &&
-    [...values.A, values.C, values.S].some((v) => CJK.test(v));
+    [...values.A, values.C, values.S].some((v) => LOCAL_SCRIPT.test(v));
   const template = local
     ? LOCAL_FORMATS[code]
     : FORMATS[code] ?? DEFAULT_FORMAT;
