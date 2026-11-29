@@ -26,6 +26,11 @@ import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
 import PriceListDetail from './pages/PriceListDetail.vue';
+import CashFlow from './pages/CashFlow.vue';
+import ChangesInEquity from './pages/ChangesInEquity.vue';
+import StatutoryForms from './pages/StatutoryForms.vue';
+import TaxTemplates from './pages/TaxTemplates.vue';
+import Contacts from './pages/Contacts.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -71,6 +76,12 @@ export const router = createRouter({
     { path: '/bank', name: 'bank', component: Bank },
     { path: '/vat', name: 'vat', component: Vat },
     { path: '/activity', name: 'activity', component: Activity },
+    // r15, read-only: #28, #29, #32/#27, #8, #10/#13.
+    { path: '/cf', name: 'cash-flow', component: CashFlow },
+    { path: '/equity', name: 'changes-in-equity', component: ChangesInEquity },
+    { path: '/forms', name: 'statutory-forms', component: StatutoryForms },
+    { path: '/tax-templates', name: 'tax-templates', component: TaxTemplates },
+    { path: '/contacts', name: 'contacts', component: Contacts },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // v0.3, read-only: #12 quotes, #14 price lists, #17 units.

@@ -53,6 +53,16 @@ A one-person company keeps its books here without an agent. The approval core de
 - **The entered unit on an approval** (#17): a line given in another unit is stored and signed in the stock unit ("48 Unit at 7,500"). Until #51 puts the entered unit in the signed content, the approval page shows "As entered, not signed: 2 Thùng at 180,000 (48 Unit at 7,500)" from the live document, and only while the approval is current, the live content hash equals the approval's, and the line's item and stock quantity, rate and amount match the snapshot (`enteredUnits`). Otherwise the signed line stands alone. The hash covers the stock figures, not the unit itself: a draft changed from "2 Box" to "24 Unit" keeps its hash, so that label could change while what posts cannot. The document page shows its own lines "as entered", and links an invoice to its quote and price list.
 - **Settings:** the approver action log is paged (20, then Show older).
 
+## Reports and lists (r15)
+
+All read-only, from the views on master. The navigation groups them: **Reports** (trial balance, profit and loss, balance sheet, cash flow, changes in equity, general ledger, statutory forms, VAT) and **Lists** (quotes, prices and units, tax templates, contacts and leads), each opening its pages in a second row.
+
+- **Cash flow** (`#/cf`, #28) and **changes in equity** (`#/equity`, #29): periods, the comparison and CSV, as on the profit and loss page. Under each, the classification `basis`: the chart, the cash accounts and each balance-sheet account's section and line (cash flow), or each equity account's component and movement, and where each classification came from. Line, row and column names the UI knows are translated; a line a company setting names keeps the view's label. `lib/reports.ts` builds the rows.
+- **Statutory forms** (`#/forms`, #32 and #27): choose a form (one that does not apply to the company is listed but cannot be chosen) and its date (a position form, B01a) or period (B02). The lines carry the form's own codes and labels, in Vietnamese with the English under. **Every line opens its trace**: for each column, the term in words, then the accounts (and parties) with their amounts, the formula, or the statement figure it was built from, or why it is empty. Then the coverage report (accounts no line takes, taken twice, or on one side only, and figures left out). While `form.status` is `preview`, a banner says **"Preview, needs local review"** with the form's own note. CSV in the form's layout.
+- **Tax templates** (`#/tax-templates`, #8): rows, total rate, frozen (used on a posted document) and reserved, the documents that use it, and its change history.
+- **Contacts and leads** (`#/contacts`, #10 and #13): the company's contacts as documents print them, a party's by name (an invoice's page links there), each with its change history; leads with their status and the customer made from each (linked to its contacts).
+- **A stale approval** (the draft changed after the request; a batch with an item not current) offers Reject and the line saying why, never Approve.
+
 ## How to add a language
 
 Each language is one file in `src/locales/`, named by its [BCP 47](https://www.rfc-editor.org/info/bcp47) code (`pl.ts`). Nothing else in the UI names a language: the picker, plurals, numbers and dates all come from these files.
