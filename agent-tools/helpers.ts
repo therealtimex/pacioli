@@ -121,6 +121,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
       : { receivableAccount: doc.account as string }),
     currency: (doc.currency as string) ?? companyCurrency(fyo),
     ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
+    // #12: an invoice made from a quote names it.
+    ...(doc.quote ? { quote: doc.quote as string } : {}),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

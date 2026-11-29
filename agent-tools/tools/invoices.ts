@@ -73,7 +73,7 @@ const SIDES = {
   },
 } as const;
 
-const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
+export const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
   s.object({
     item: s.string({ max: 200, description: 'Item name (see create_item).' }),
     quantity: s.quantity(
@@ -120,7 +120,7 @@ const purchaseFields = {
 const salesInput = s.object({ ...writeFields, ...salesFields });
 const purchaseInput = s.object({ ...writeFields, ...purchaseFields });
 
-interface InvoiceContent {
+export interface InvoiceContent {
   party: string;
   date: string;
   items: {
@@ -158,7 +158,7 @@ async function itemDefaultTax(fyo: Fyo, item: Record<string, unknown>) {
   return (group?.tax as string) || null;
 }
 
-async function validateContent(
+export async function validateContent(
   fyo: Fyo,
   schemaName: InvoiceSchema,
   input: InvoiceContent,
@@ -226,7 +226,7 @@ async function validateContent(
   }
 }
 
-function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
+export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
   const problems: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   if (rows.length !== input.items.length) {
@@ -266,14 +266,16 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
   return problems;
 }
 
-async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
+export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   await doc.set('party', input.party);
   await doc.set('date', dateFromISO(input.date));
   if (input.account) {
     await doc.set('account', input.account);
   }
-  await doc.set('makeAutoPayment', false);
-  await doc.set('makeAutoStockTransfer', false);
+  // A quote (#12) has neither field.
+  for (const field of ['makeAutoPayment', 'makeAutoStockTransfer']) {
+    if (doc.fieldMap[field]) await doc.set(field, false);
+  }
   if (input.terms !== undefined) {
     await doc.set('terms', input.terms);
   }
@@ -295,7 +297,7 @@ async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   }
 }
 
-function coreChanged(problems: string[], tail: string) {
+export function coreChanged(problems: string[], tail: string) {
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `The core changed the requested invoice ${tail}: ${problems.join('; ')}.`,

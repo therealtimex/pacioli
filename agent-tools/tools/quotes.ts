@@ -1,0 +1,472 @@
+/**
+ * Sales quotes (#12, v0.3).
+ *
+ * A quote is an offer to a customer. It posts nothing and changes no
+ * balance: Frappe Books' SalesQuote has no ledger posting. The agent drafts
+ * it, revises it, and converts it to a DRAFT sales invoice that links back
+ * to it (the invoice's `quote` field). The invoice then goes through an
+ * approval and submit_document (or a batch) like any other invoice.
+ *
+ * Quotes stay drafts. No tool submits one: in Pacioli "submitted" means
+ * posted, and a quote has nothing to post.
+ *
+ * The lines follow the sales invoice rules (agent-tools/tools/invoices.ts):
+ * a customer (role Customer or Both), sales items, a rate and a tax template
+ * stated on every line, and the stored document checked against what was
+ * asked. Converting copies the quote's lines with their stated rates and
+ * taxes, so the item master price is never applied silently.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { Money } from 'pesa';
+import { fieldError } from '../errors';
+import {
+  SALES_INVOICE,
+  companyCurrency,
+  conflict,
+  loadDoc,
+  loadRaw,
+  serializeInvoice,
+} from '../helpers';
+import { dateToISO, moneyToString } from '../money';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import {
+  InvoiceContent,
+  applyContent,
+  checkInvoiceMatches,
+  coreChanged,
+  lineSpec,
+  validateContent,
+} from './invoices';
+
+export const SALES_QUOTE = 'SalesQuote';
+
+function quoteStatus(doc: Doc | Record<string, unknown>): string {
+  if (doc.cancelled) return 'Cancelled';
+  if (doc.submitted) return 'Submitted';
+  return 'Draft';
+}
+
+/** The sales invoices made from `quote`, oldest first. */
+async function invoicesFrom(fyo: Fyo, quote: string) {
+  const rows = (await fyo.db.getAllRaw(SALES_INVOICE, {
+    fields: ['name', 'date', 'grandTotal', 'submitted', 'cancelled'],
+    filters: { quote },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    name: r.name as string,
+    date: dateToISO(r.date),
+    grandTotal: moneyToString(fyo.pesa(r.grandTotal as string)),
+    status: r.cancelled ? 'Cancelled' : r.submitted ? 'Submitted' : 'Draft',
+  }));
+}
+
+/**
+ * A quote's amounts at the currency's minor unit. The core rounds only
+ * invoice lines and taxes (Invoice.minorUnitDecimals), so a quote can hold
+ * 59.9994 for 18% of 333.33.
+ */
+function quoteMoney(fyo: Fyo, value: unknown): string {
+  const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
+  return moneyToString(roundHalfAwayFromZero(value as Money, decimals));
+}
+
+export async function serializeQuote(fyo: Fyo, doc: Doc) {
+  return {
+    schemaName: SALES_QUOTE,
+    name: doc.name as string,
+    status: quoteStatus(doc),
+    party: doc.party as string,
+    date: dateToISO(doc.date),
+    currency: (doc.currency as string) ?? companyCurrency(fyo),
+    items: ((doc.items as Doc[]) ?? []).map((row) => ({
+      item: row.item as string,
+      description: (row.description as string) ?? null,
+      quantity: row.quantity as number,
+      rate: moneyToString(row.rate),
+      amount: quoteMoney(fyo, row.amount),
+      tax: (row.tax as string) || null,
+    })),
+    netTotal: quoteMoney(fyo, doc.netTotal),
+    taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
+      account: row.account as string,
+      rate: row.rate as number,
+      amount: quoteMoney(fyo, row.amount),
+    })),
+    grandTotal: quoteMoney(fyo, doc.grandTotal),
+    terms: (doc.terms as string) || null,
+    postsToLedger: false,
+    invoices: await invoicesFrom(fyo, doc.name as string),
+  };
+}
+
+const quoteFields = {
+  party: s.string({
+    max: 200,
+    description: 'Customer name (role Customer or Both).',
+  }),
+  date: s.date(
+    'Quote date, YYYY-MM-DD. Required; there is no "today" default.'
+  ),
+  items: s.array(lineSpec('sales'), { min: 1, max: 200 }),
+  terms: s.optional(
+    s.string({
+      max: 5000,
+      description: 'Notes for the customer: validity, delivery, payment terms.',
+    })
+  ),
+};
+
+const createInput = s.object({ ...writeFields, ...quoteFields });
+
+function contentOf(input: Record<string, unknown>): InvoiceContent {
+  return {
+    party: input.party as string,
+    date: input.date as string,
+    items: input.items as InvoiceContent['items'],
+    terms: input.terms as string | undefined,
+  };
+}
+
+/** Validates and applies `content` to the quote `doc`, then saves it. */
+async function saveQuote(
+  fyo: Fyo,
+  doc: Doc,
+  content: InvoiceContent,
+  beforeSync: () => Promise<void>
+) {
+  // A quote is checked by the sales invoice rules (customer, sales items).
+  await validateContent(fyo, SALES_INVOICE, content, 'party');
+  await doc.set('referenceType', 'Party');
+  await applyContent(fyo, doc, content);
+  const before = checkInvoiceMatches(fyo, doc, content);
+  if (before.length) {
+    throw coreChanged(before, 'quote before saving; nothing was saved');
+  }
+
+  await beforeSync();
+  await doc.sync();
+}
+
+export const createDraftQuote: WriteTool = {
+  name: 'create_draft_quote',
+  kind: 'write',
+  description:
+    'Create a sales quote for a customer (an offer; it never posts and changes no balance). Rate and tax are required on every line, as for a sales invoice; the result shows the computed net total, taxes and grand total. Quotes stay drafts: change one with update_draft_quote, and turn it into a draft sales invoice with convert_quote_to_invoice.',
+  input: createInput,
+  async run(ctx, input: InferShape<typeof createInput.shape>, call) {
+    const { fyo } = ctx;
+    if (call.reference) {
+      const existing = await loadRaw(fyo, SALES_QUOTE, call.reference.name);
+      if (existing) {
+        const doc = await loadDoc(
+          fyo,
+          SALES_QUOTE,
+          call.reference.name,
+          'idempotencyKey'
+        );
+        return {
+          result: await serializeQuote(fyo, doc),
+          reference: call.reference,
+        };
+      }
+    }
+
+    const content = contentOf(input as Record<string, unknown>);
+    const doc = fyo.doc.getNewDoc(SALES_QUOTE, {}, false);
+    await saveQuote(fyo, doc, content, () => Promise.resolve());
+    const name = doc.name as string;
+    await call.attach(SALES_QUOTE, name);
+
+    const saved = await loadDoc(fyo, SALES_QUOTE, name, 'idempotencyKey');
+    const after = checkInvoiceMatches(fyo, saved, content);
+    if (after.length) {
+      await saved.delete();
+      await call.detach();
+      throw coreChanged(after, 'quote while saving; the quote was deleted');
+    }
+
+    return {
+      result: await serializeQuote(fyo, saved),
+      reference: { schemaName: SALES_QUOTE, name },
+    };
+  },
+};
+
+async function loadDraftQuote(fyo: Fyo, name: string, field: string) {
+  const doc = await loadDoc(fyo, SALES_QUOTE, name, field);
+  if (doc.cancelled) {
+    throw conflict(`Quote ${name} is cancelled`, {
+      field,
+      status: 'Cancelled',
+    });
+  }
+  if (doc.referenceType && doc.referenceType !== 'Party') {
+    throw fieldError(
+      field,
+      `Quote ${name} is for a lead (${String(
+        doc.party
+      )}), not a customer. Create the customer with create_party and make a new quote for it.`,
+      'BUSINESS_RULE_VIOLATION'
+    );
+  }
+  return doc;
+}
+
+const updateInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 200, description: 'Quote name, e.g. "SQUOT-1001".' }),
+  ...quoteFields,
+});
+
+export const updateDraftQuote: WriteTool = {
+  name: 'update_draft_quote',
+  kind: 'write',
+  description:
+    'Replace the content of a sales quote (customer, date, all lines, terms). Posts nothing. Invoices already made from the quote are not changed; they are listed in the result.',
+  input: updateInput,
+  async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
+    const { fyo } = ctx;
+    const doc = await loadDraftQuote(fyo, input.name, 'name');
+    if (doc.submitted) {
+      throw conflict(
+        `Quote ${input.name} is submitted; only draft quotes can be changed`,
+        { field: 'name', status: 'Submitted' }
+      );
+    }
+
+    const content = contentOf(input as Record<string, unknown>);
+    await saveQuote(fyo, doc, content, () =>
+      call.attach(SALES_QUOTE, input.name)
+    );
+
+    const saved = await loadDoc(fyo, SALES_QUOTE, input.name, 'name');
+    const after = checkInvoiceMatches(fyo, saved, content);
+    if (after.length) {
+      throw coreChanged(
+        after,
+        'quote while saving; the quote was saved as shown by get_quote'
+      );
+    }
+
+    return {
+      result: await serializeQuote(fyo, saved),
+      reference: { schemaName: SALES_QUOTE, name: input.name },
+    };
+  },
+};
+
+const convertInput = s.object({
+  ...writeFields,
+  quote: s.string({ max: 200, description: 'Quote name, e.g. "SQUOT-1001".' }),
+  date: s.date(
+    'Invoice date, YYYY-MM-DD. Required; there is no "today" default.'
+  ),
+  receivableAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "Receivable account debited on submit. Defaults to the party's default receivable account.",
+    })
+  ),
+  terms: s.optional(s.string({ max: 5000 })),
+  allowAnother: s.optional(
+    s.boolean(
+      'Make another invoice although a draft or posted invoice from this quote exists (e.g. a second delivery). Default false: refused with CONFLICT naming the invoices.'
+    )
+  ),
+});
+
+export const convertQuoteToInvoice: WriteTool = {
+  name: 'convert_quote_to_invoice',
+  kind: 'write',
+  description:
+    "Create a DRAFT sales invoice from a quote: the quote's customer and lines, with their stated rates, taxes and descriptions, and the invoice's `quote` field linking back. Posts nothing; to post it, request_approval (or a batch), then submit_document. Refused with CONFLICT if a draft or posted invoice from this quote exists, unless allowAnother. The result gives the invoice and the quote's totals; totalsDiffer lists any total the invoice computes differently (a tax template changed since the quote).",
+  input: convertInput,
+  async run(ctx, input: InferShape<typeof convertInput.shape>, call) {
+    const { fyo } = ctx;
+    if (call.reference) {
+      const existing = await loadRaw(fyo, SALES_INVOICE, call.reference.name);
+      if (existing) {
+        const doc = await loadDoc(
+          fyo,
+          SALES_INVOICE,
+          call.reference.name,
+          'idempotencyKey'
+        );
+        const quote = await loadDoc(fyo, SALES_QUOTE, input.quote, 'quote');
+        return {
+          result: await convertResult(fyo, doc, quote),
+          reference: call.reference,
+        };
+      }
+    }
+
+    const quote = await loadDraftQuote(fyo, input.quote, 'quote');
+    const live = (await invoicesFrom(fyo, input.quote)).filter(
+      (i) => i.status !== 'Cancelled'
+    );
+    if (live.length && !input.allowAnother) {
+      throw conflict(
+        `Quote ${input.quote} already has ${
+          live.length === 1 ? 'an invoice' : 'invoices'
+        }: ${live
+          .map((i) => `${i.name} (${i.status})`)
+          .join(
+            ', '
+          )}. Use that invoice, or pass allowAnother: true to make another.`,
+        { field: 'quote', invoices: live }
+      );
+    }
+
+    const content: InvoiceContent = {
+      party: quote.party as string,
+      date: input.date,
+      items: ((quote.items as Doc[]) ?? []).map((row) => ({
+        item: row.item as string,
+        quantity: row.quantity as number,
+        rate: moneyToString(row.rate),
+        tax: (row.tax as string) || null,
+        ...(row.description ? { description: row.description as string } : {}),
+      })),
+      account: input.receivableAccount,
+      terms: input.terms,
+    };
+    await validateContent(fyo, SALES_INVOICE, content, 'receivableAccount');
+
+    const doc = fyo.doc.getNewDoc(SALES_INVOICE, {}, false);
+    await applyContent(fyo, doc, content);
+    await doc.set('quote', input.quote);
+    const before = checkInvoiceMatches(fyo, doc, content);
+    if (before.length) {
+      throw coreChanged(before, 'before saving; nothing was saved');
+    }
+
+    await doc.sync();
+    const name = doc.name as string;
+    await call.attach(SALES_INVOICE, name);
+
+    const saved = await loadDoc(fyo, SALES_INVOICE, name, 'idempotencyKey');
+    const after = checkInvoiceMatches(fyo, saved, content);
+    if (after.length || saved.quote !== input.quote) {
+      await saved.delete();
+      await call.detach();
+      throw coreChanged(
+        saved.quote !== input.quote
+          ? [...after, `quote is ${String(saved.quote || null)}`]
+          : after,
+        'while saving; the draft was deleted'
+      );
+    }
+
+    return {
+      result: await convertResult(fyo, saved, quote),
+      reference: { schemaName: SALES_INVOICE, name },
+    };
+  },
+};
+
+async function convertResult(fyo: Fyo, invoice: Doc, quote: Doc) {
+  const totalsDiffer: { field: string; quote: string; invoice: string }[] = [];
+  for (const field of ['netTotal', 'grandTotal']) {
+    // The quote's total as it is shown: at the minor unit.
+    const q = quoteMoney(fyo, quote[field]);
+    const i = moneyToString(invoice[field] as Money);
+    if (q !== i) {
+      totalsDiffer.push({ field, quote: q, invoice: i });
+    }
+  }
+  return {
+    invoice: await serializeInvoice(fyo, invoice),
+    quote: {
+      name: quote.name as string,
+      netTotal: quoteMoney(fyo, quote.netTotal),
+      grandTotal: quoteMoney(fyo, quote.grandTotal),
+    },
+    totalsDiffer,
+  };
+}
+
+const getInput = s.object({
+  name: s.string({ max: 200, description: 'Quote name, e.g. "SQUOT-1001".' }),
+});
+
+export const getQuoteTool: ReadTool = {
+  name: 'get_quote',
+  kind: 'read',
+  description:
+    'One sales quote: customer, date, lines, totals, terms, and the invoices made from it (name, date, grand total, status).',
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    return serializeQuote(
+      ctx.fyo,
+      await loadDoc(ctx.fyo, SALES_QUOTE, input.name, 'name')
+    );
+  },
+};
+
+const listInput = s.object({
+  party: s.optional(s.string({ max: 200, description: 'Only this customer.' })),
+  invoiced: s.optional(
+    s.boolean(
+      'true: only quotes with a draft or posted invoice; false: only quotes without one.'
+    )
+  ),
+  limit: s.optional(
+    s.int({
+      min: 1,
+      max: 500,
+      description: 'At most this many, newest first. Default 100.',
+    })
+  ),
+});
+
+export const listQuotesTool: ReadTool = {
+  name: 'list_quotes',
+  kind: 'read',
+  description:
+    'Sales quotes, newest first: name, status, customer, date, grand total, and the invoices made from each. Filter by party, or by invoiced (true or false).',
+  input: listInput,
+  async run(ctx, input: InferShape<typeof listInput.shape>) {
+    const { fyo } = ctx;
+    const rows = (await fyo.db.getAllRaw(SALES_QUOTE, {
+      fields: ['name', 'party', 'date', 'grandTotal', 'submitted', 'cancelled'],
+      filters: input.party ? { party: input.party } : {},
+      orderBy: 'date',
+      order: 'desc',
+    })) as Record<string, unknown>[];
+    // Same date: the later name first.
+    rows.sort(
+      (a, b) =>
+        String(dateToISO(b.date)).localeCompare(String(dateToISO(a.date))) ||
+        String(b.name).localeCompare(String(a.name), undefined, {
+          numeric: true,
+        })
+    );
+
+    const quotes = [];
+    for (const r of rows) {
+      const invoices = await invoicesFrom(fyo, r.name as string);
+      const invoiced = invoices.some((i) => i.status !== 'Cancelled');
+      if (input.invoiced !== undefined && invoiced !== input.invoiced) continue;
+      quotes.push({
+        name: r.name as string,
+        status: quoteStatus(r),
+        party: r.party as string,
+        date: dateToISO(r.date),
+        grandTotal: quoteMoney(fyo, fyo.pesa(r.grandTotal as string)),
+        invoices,
+      });
+    }
+    const limit = input.limit ?? 100;
+    return {
+      count: quotes.length,
+      truncated: quotes.length > limit,
+      quotes: quotes.slice(0, limit),
+    };
+  },
+};

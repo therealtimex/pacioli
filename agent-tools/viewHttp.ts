@@ -35,6 +35,8 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
+ *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -105,6 +107,8 @@ export const VIEW_ROUTES = [
   'accounts',
   'number-series',
   'contacts',
+  'quotes',
+  'quote',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -278,6 +282,11 @@ const contactsQuery = s.object({
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
 });
+const quotesQuery = s.object({
+  party: s.optional(s.string({ max: 200 })),
+  invoiced: s.optional(s.enum(['true', 'false'] as const)),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
+});
 
 const ROUTES: Record<
   ViewRoute,
@@ -327,6 +336,23 @@ const ROUTES: Record<
       // set_company_contact, oldest first.
       history: await serialized(() => contactHistory(fyo, q.party)),
     };
+  },
+
+  async quotes(fyo, query) {
+    const q = parse<InferShape<typeof quotesQuery.shape>>(quotesQuery, query, [
+      'limit',
+    ]);
+    return {
+      quotes: await read(fyo, 'list_quotes', {
+        ...defined({ party: q.party, limit: q.limit }),
+        ...(q.invoiced ? { invoiced: q.invoiced === 'true' } : {}),
+      }),
+    };
+  },
+
+  async quote(fyo, query, params) {
+    parse(noQuery, query);
+    return { quote: await read(fyo, 'get_quote', { name: params.name ?? '' }) };
   },
 
   async company(fyo, query) {
