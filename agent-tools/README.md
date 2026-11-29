@@ -309,8 +309,22 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **Outward** (a shipment, an issue, a transfer's "from" side, a purchase return): costed once by the company's method (`InventorySettings.valuationMethod`, FIFO or MovingAverage) as at the document's calendar date, entries of that day in posting order.
   - **Inward:** at its line's value. A transfer's "to" side takes its "from" side's cost; a shipment return takes the shipment's cost per unit; a manufacture's produced lines take the consumed cost.
   - The method can't change once stock has posted.
-  - **Posted values are never re-costed.** A receipt back-dated before a posted shipment doesn't change what that shipment posted. Under FIFO the difference stays in stock, on the first layer, and the next outward entries of that item and place take it. The tie still holds.
+  - **Posted values are never re-costed** (lead r8: re-costing, a reposting step, is on the backlog). A receipt back-dated before a posted shipment doesn't change what that shipment posted. Under FIFO the difference stays in stock, on the first layer, and the next outward entries of that item and place take it. The tie still holds. **Worked example**, at one location under FIFO:
+    1. **2 February:** 10 come in at 30.
+    2. **5 February:** a shipment of 5 posts. Its cost is 5 × 30 = 150, and stock holds 5 × 30.
+    3. **Later**, a receipt of 10 at 50 is posted, back-dated to 15 January. Replayed, FIFO puts that lot first, so the shipment "should" have taken 5 × 50 = 250. But it keeps its 150.
+    4. **The difference:** the 100 it didn't take stays in stock, on the first layer. That layer is 5 units worth 350.
+    5. **The next shipment of 1** costs 70. Stock in hand and the stock's value still agree (`stockValueTie`).
 - **What an approval signs:** a stock document's content carries `posting`, the accounts and amounts it will post (`postingPreview`, recomputed on every save and when an approval is requested). A cost moved by a back-dated entry, or an inventory account changed after approval, makes the approval `APPROVAL_STALE`; approve again to see the new cost.
+- **The chart's inventory accounts** (lead r8): named per chart, not taken from the first account of a type.
+  - **Vietnam:**
+    - stock in hand is **1561** "Giá mua hàng hóa", not 1562 or 1567, which the chart also types Stock;
+    - cost of goods sold is **632**;
+    - goods received not yet invoiced is **3389** "Hàng đã nhận chưa có hóa đơn". It's a non-party leaf created under 338, and B01a puts it on 315 (other payables). The purchase invoice then moves the amount to 331 with the supplier. A company that books provisional receipts straight to 331 per supplier can set `stockReceivedButNotBilled` itself.
+  - **Guatemala:** stock in hand is 1.7.2 "Mercadería".
+  - **New companies** get these at setup.
+  - **Existing companies** get them on open, and only while no stock has posted. An empty setting is filled. A stock in hand the old rule picked (another Stock leaf of the same chart) is corrected, and the change is logged. Where 338 isn't a group, or another 3389 exists, the setting stays empty, and a receipt is refused naming it.
+  - **Once stock has posted,** stock in hand can't change.
 - **The books:**
   - a **material receipt** posts Dr stock in hand / Cr `stockReceiptAdjustment` (Vietnam 3381);
   - a **material issue** posts Dr `stockIssueAdjustment` (Vietnam 1381) / Cr stock in hand;
