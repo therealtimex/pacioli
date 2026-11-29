@@ -273,12 +273,58 @@ test('a redemption worth more than the invoice: refused on the field, with the f
     ),
     'with the value, the total and the most that fits'
   );
+  // verifier-2 r32: the most that fits, exactly (0.29 / 0.01 is 28.999…).
+  for (const [rate, asked, most] of [
+    ['0.29', 30, 29],
+    ['0.57', 58, 57],
+  ] as const) {
+    const over = await fails('create_draft_sales_invoice', {
+      party: 'Loyal',
+      date: '2026-10-05',
+      items: [{ item: 'Beans', quantity: 1, rate, tax: null }],
+      redeemLoyaltyPoints: asked,
+    });
+    t.ok(
+      JSON.stringify(over.details).includes(`redeem at most ${most} points`),
+      `${rate}: at most ${most}`
+    );
+    const fits = await draft('Loyal', rate, { redeemLoyaltyPoints: most });
+    t.equal(fits.grandTotal, '0.00', `${rate}: ${most} fits exactly`);
+    await write('discard_draft', {
+      schemaName: 'SalesInvoice',
+      name: fits.name,
+    });
+  }
   const exact = await draft('Loyal', '2.00', { redeemLoyaltyPoints: 200 });
   t.equal(exact.grandTotal, '0.00', 'exactly the invoice: allowed, 0.00 left');
   await write('discard_draft', {
     schemaName: 'SalesInvoice',
     name: exact.name,
   });
+});
+
+test('a foreign-currency invoice: points are not redeemed on it, said on the field', async (t) => {
+  await write('create_party', {
+    name: 'Euro Loyal',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'Euro Loyal',
+    program: 'Club',
+  });
+  const err = await fails('create_draft_sales_invoice', {
+    party: 'Euro Loyal',
+    date: '2026-10-05',
+    exchangeRate: '90',
+    items: [{ item: 'Beans', quantity: 1, rate: '10.00', tax: null }],
+    redeemLoyaltyPoints: 100,
+  });
+  t.deepEqual(fields(err), ['redeemLoyaltyPoints'], 'on the field');
+  t.ok(
+    /this invoice is in EUR/.test(JSON.stringify(err.details)),
+    'saying the currencies'
+  );
 });
 
 test('the balance drops between approval and posting: stale; a redemption removed', async (t) => {

@@ -311,10 +311,18 @@ export async function validateContent(
     const raw = program ? await loadRaw(fyo, 'LoyaltyProgram', program) : null;
     const balance = Number(party?.loyaltyPoints ?? 0);
     const date = input.date;
+    const company = companyCurrency(fyo);
+    const partyCurrency = (party?.currency as string | undefined) || company;
     if (schemaName !== SALES_INVOICE) {
       issues.push({
         field,
         message: 'loyalty points are redeemed on sales invoices only',
+      });
+    } else if (partyCurrency !== company) {
+      // verifier-2 r32: the core never redeems on a foreign-currency invoice.
+      issues.push({
+        field,
+        message: `loyalty points are in ${company}; this invoice is in ${partyCurrency}, and points are not redeemed on it`,
       });
     } else if (party && !program) {
       issues.push({
@@ -778,12 +786,17 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     const factor = Number(
       (await fyo.getValue('LoyaltyProgram', program, 'conversionFactor')) ?? 0
     );
-    const total = (
-      await (doc as Doc & { getGrandTotal(): Promise<Money> }).getGrandTotal()
-    ).mul(Number(doc.exchangeRate ?? 1));
+    // Home-currency invoices only: validateContent refuses the others.
+    const total = await (
+      doc as Doc & { getGrandTotal(): Promise<Money> }
+    ).getGrandTotal();
     const value = fyo.pesa(input.redeemLoyaltyPoints * factor);
     if (value.gt(total)) {
-      const most = factor > 0 ? Math.floor(total.float / factor) : 0;
+      // The most points whose value fits, in exact money (verifier-2 r32:
+      // 0.29 / 0.01 is 28.999… in a double).
+      let most = factor > 0 ? Math.floor(total.float / factor) : 0;
+      while (factor > 0 && fyo.pesa((most + 1) * factor).lte(total)) most++;
+      while (most > 0 && fyo.pesa(most * factor).gt(total)) most--;
       throw validationError([
         {
           field: 'redeemLoyaltyPoints',

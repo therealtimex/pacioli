@@ -444,7 +444,8 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
     - a customer in no program;
     - a disabled program;
     - an invoice date outside the program's dates;
-    - more points than the customer has (`get_customer_loyalty`).
+    - more points than the customer has (`get_customer_loyalty`);
+    - a foreign-currency invoice: points are in the company currency, and the core doesn't redeem on such an invoice.
 
     A value above the invoice total is refused too, with the figures and the most points that fit ("300 points are worth 3.00; the invoice is 2.00: redeem at most 200 points"); exactly the total is allowed. Quotes don't redeem.
   - **Stale at posting.** If the customer's balance has dropped below the points since the draft (another redemption posted), or the program is disabled, `submit_document`, `submit_batch` and the approval UI's post refuse it as `APPROVAL_STALE` with `details.pricingDrift`. `update_draft_invoice` without `redeemLoyaltyPoints` removes the redemption: a draft's existing redemption is cleared before its lines change, so this works even when the balance has dropped. A program whose expense account changed is left to the gate: the core re-reads the account at the posting save and the approval signs it, so an approval for the old account is stale and, approved again, it posts to the new one.
