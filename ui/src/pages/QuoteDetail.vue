@@ -9,6 +9,7 @@
 import { onMounted, watch } from 'vue';
 import type { QuoteView } from '../lib/catalog';
 import { t } from '../lib/session';
+import { documentStatusKey } from '../lib/views';
 import { amt, day, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -32,6 +33,11 @@ watch(
   () => props.name,
   () => void quote.load()
 );
+/** A document's status in words; one the views don't list, as given. */
+const statusWords = (s: string) => {
+  const k = documentStatusKey(s);
+  return k ? t(k) : s;
+};
 </script>
 
 <template>
@@ -220,9 +226,7 @@ watch(
             <span class="tnum">{{
               amt(inv.grandTotal, quote.data.value.currency)
             }}</span>
-            <span class="text-text-muted">{{
-              t(`docStatus.${inv.status}`)
-            }}</span>
+            <span class="text-text-muted">{{ statusWords(inv.status) }}</span>
           </li>
         </ul>
       </Card>

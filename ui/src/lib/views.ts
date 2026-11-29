@@ -330,6 +330,30 @@ export function documentState(
   return 'posted';
 }
 
+/**
+ * The statuses a document view gives, with their words (docStatus.*). The
+ * stock documents' view (#18) says `Posted` where the others say
+ * `Submitted`: the same state, the same words. A status not listed is shown
+ * as the view gives it (a test reads the views' sources for every one).
+ */
+export const DOCUMENT_STATUSES = [
+  'Draft',
+  'Submitted',
+  'Cancelled',
+  'Paid',
+  'Unpaid',
+  'PartlyPaid',
+  'Applied',
+  'RefundDue',
+] as const;
+const STATUS_ALIASES: Record<string, string> = { Posted: 'Submitted' };
+export function documentStatusKey(status: string): string | null {
+  const s = STATUS_ALIASES[status] ?? status;
+  return (DOCUMENT_STATUSES as readonly string[]).includes(s)
+    ? `docStatus.${s}`
+    : null;
+}
+
 export interface BankStatementView {
   name: string;
   date: string;
