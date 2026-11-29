@@ -362,7 +362,11 @@ companyTests('United States', 'USD', 2, (ctx) => {
     t.equal(await ctx.check(t, ret, 'USD purchase return'), '-11.28');
   });
 
-  test('USD: foreign-currency invoice keeps the old behaviour', async (t) => {
+  // Pacioli (#5): a foreign-currency invoice is rounded in its own currency
+  // (it was not: "multi-currency keeps the old behaviour"), and each ledger
+  // row in the company currency is round(amount × rate), their sum the
+  // receivable (models/baseModels/Invoice/foreignInvoice.ts).
+  test('USD: a foreign-currency invoice is rounded in its currency and per row', async (t) => {
     await ctx.fyo.doc
       .getNewDoc(ModelNameEnum.Party, {
         name: 'Euro GmbH',
@@ -376,9 +380,33 @@ companyTests('United States', 'USD', 2, (ctx) => {
       lines: [{ rate: '10.255', quantity: 1, tax: 'GST 10' }],
     });
     t.equal(doc.currency, 'EUR');
-    t.equal(doc.minorUnitDecimals, undefined, 'no rounding');
-    t.equal(doc.items![0].amount!.round(4), '10.2550', 'line not rounded');
-    t.equal(doc.taxes![0].amount!.round(4), '1.0255', 'tax not rounded');
+    t.equal(doc.minorUnitDecimals, 2, 'EUR cents');
+    t.equal(doc.items![0].amount!.round(4), '10.2600', 'line rounded: 10.26');
+    t.equal(
+      doc.taxes![0].amount!.round(4),
+      '1.0300',
+      'tax rounded: 1.026 → 1.03'
+    );
+    // round(10.26 × 1.1) = 11.29, round(1.03 × 1.1) = 1.13
+    t.equal(doc.baseGrandTotal!.round(4), '12.4200', 'base = Σ rounded rows');
+    const rows = (await ctx.fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: doc.name!, reverted: false },
+    })) as { account: string; debit: string; credit: string }[];
+    t.deepEqual(
+      rows
+        .map((r) => [
+          r.account,
+          ctx.fyo.pesa(r.debit).sub(ctx.fyo.pesa(r.credit)).round(2),
+        ])
+        .sort(),
+      [
+        [doc.account, '12.42'],
+        [doc.items![0].account, '-11.29'],
+        [doc.taxes![0].account, '-1.13'],
+      ].sort(),
+      'ledger rows at round(amount × rate); no round-off row'
+    );
   });
 });
 

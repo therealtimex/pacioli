@@ -31,6 +31,7 @@ import { PartyRoleEnum } from '../Party/types';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { PaymentMethod } from '../PaymentMethod/PaymentMethod';
 import { writeOffCashSide } from './writeOff';
+import { assertNotForeignInvoice } from '../Invoice/foreignInvoice';
 import {
   assertReferencesWithinOutstanding,
   isStoredAsSubmitted,
@@ -114,6 +115,21 @@ export class Payment extends Transactional {
 
   async validate() {
     await super.validate();
+    // Pacioli (#5): a payment records no foreign amount, so it cannot settle
+    // an invoice in another currency (a journal entry does). Not re-checked
+    // on a posted payment (cancel).
+    if (!(await isStoredAsSubmitted(this))) {
+      for (const row of this.for ?? []) {
+        if (row.referenceType && row.referenceName) {
+          await assertNotForeignInvoice(
+            this.fyo,
+            row.referenceType,
+            row.referenceName,
+            this.name ?? 'The payment'
+          );
+        }
+      }
+    }
     if (this.submitted) {
       // Pacioli (Spike 06 core-task r2): at submit, while still stored as a
       // draft, each invoice's live outstanding is checked again

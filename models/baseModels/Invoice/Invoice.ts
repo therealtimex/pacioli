@@ -45,6 +45,7 @@ import {
   roundHalfAwayFromZero,
 } from 'utils/currency';
 import { Defaults } from '../Defaults/Defaults';
+import { foreignBaseAmounts, validateForeignInvoice } from './foreignInvoice';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
 import { Party } from '../Party/Party';
@@ -241,8 +242,11 @@ export abstract class Invoice extends Transactional {
    * tax rows and discounts of this document are rounded to, or `undefined`
    * when no rounding applies:
    * - not a sales or purchase invoice (e.g. a quote);
-   * - a foreign-currency document (multi-currency keeps the old behaviour);
    * - a currency with no known minor unit (see `utils/currency`).
+   *
+   * Pacioli (#5): a foreign-currency invoice is rounded to its own
+   * currency's minor unit too (USD cents); its company-currency amounts are
+   * rounded per ledger row (foreignInvoice.ts foreignBaseAmounts).
    *
    * The unit is the ISO 4217 exponent of the document currency (JPY 0,
    * USD 2, KWD 3). Rounding happens in the formulas, i.e. while a draft is
@@ -253,10 +257,6 @@ export abstract class Invoice extends Transactional {
       this.schemaName !== ModelNameEnum.SalesInvoice &&
       this.schemaName !== ModelNameEnum.PurchaseInvoice
     ) {
-      return undefined;
-    }
-
-    if (this.isMultiCurrency) {
       return undefined;
     }
 
@@ -289,6 +289,8 @@ export abstract class Invoice extends Transactional {
     // desktop app (Spike 07).
 
     await this.validateVietnamTaxes();
+    // Pacioli (#5): the caller's rate, credit notes at the invoice's rate.
+    await validateForeignInvoice(this);
 
     // Pacioli (Spike 04 r2): a Vietnam company's line discounts post to the
     // line's account, so a discount account is needed only for what is left.
@@ -2010,7 +2012,7 @@ export abstract class Invoice extends Transactional {
       dependsOn: ['party'],
     },
     exchangeRate: {
-      formula: async () => {
+      formula: () => {
         if (
           this.currency ===
           (this.fyo.singles.SystemSettings?.currency ?? DEFAULT_CURRENCY)
@@ -2018,11 +2020,13 @@ export abstract class Invoice extends Transactional {
           return 1;
         }
 
+        // Pacioli (#5): the caller gives the rate; never fetched online
+        // (validate refuses a foreign invoice without one).
         if (this.exchangeRate && this.exchangeRate !== 1) {
           return this.exchangeRate;
         }
 
-        return await this.getExchangeRate();
+        return undefined;
       },
       dependsOn: ['party', 'currency'],
     },
@@ -2082,16 +2086,30 @@ export abstract class Invoice extends Transactional {
       dependsOn: ['loyaltyPoints'],
     },
     baseGrandTotal: {
-      formula: () =>
-        this.keepsStoredAmounts
-          ? undefined
-          : (this.grandTotal as Money).mul(this.exchangeRate! ?? 1),
+      formula: () => {
+        if (this.keepsStoredAmounts) {
+          return undefined;
+        }
+
+        // Pacioli (#5): a foreign invoice's company amount is what its
+        // rounded ledger rows add up to.
+        if (this.isMultiCurrency) {
+          return foreignBaseAmounts(this).total;
+        }
+
+        return (this.grandTotal as Money).mul(this.exchangeRate! ?? 1);
+      },
       dependsOn: ['grandTotal', 'exchangeRate'],
     },
     outstandingAmount: {
       formula: async () => {
         if (this.submitted) {
           return;
+        }
+        // Pacioli (#5): a foreign credit note's outstanding is in the company
+        // currency; it is set when it is applied (_applyReturnToOriginal).
+        if (this.isReturn && this.isMultiCurrency) {
+          return this.baseGrandTotal?.abs();
         }
         if (this.isReturn) {
           const sinvreturnedDoc = (await this.fyo.doc.getDoc(
