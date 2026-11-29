@@ -1131,5 +1131,6 @@ export default language({
       'Token zatwierdzającego został już pokazany. Podaj poniżej zapisany token.',
     'setup.claim.browserOnly':
       'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+    'setup.dateFormatExample': '{pattern} (np. {example})',
   },
 });

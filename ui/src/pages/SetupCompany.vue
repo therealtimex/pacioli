@@ -20,6 +20,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
+  dateExample,
   fiscalYearEnd,
   fiscalYearStartFrom,
   formFor,
@@ -239,6 +240,16 @@ async function send() {
 }
 
 const issue = (f: string) => issues.value.get(f) ?? '';
+// The country's date format, with the fiscal year's first day written in it.
+const dateFormatShown = computed(() => {
+  const pattern = country.value?.dateFormat ?? '';
+  const example = form.value
+    ? dateExample(pattern, form.value.fiscalYearStart)
+    : '';
+  return example
+    ? t('setup.dateFormatExample', { pattern, example })
+    : pattern;
+});
 </script>
 
 <template>
@@ -441,8 +452,8 @@ const issue = (f: string) => issues.value.get(f) ?? '';
 
         <div class="space-y-1" data-field="dateFormat">
           <span class="font-medium text-sm">{{ t('setup.dateFormat') }}</span>
-          <p class="font-mono text-sm" data-test="setup-date-format">
-            {{ country?.dateFormat ?? '' }}
+          <p class="text-sm tnum" data-test="setup-date-format">
+            {{ dateFormatShown }}
           </p>
           <HelpText>{{ t('setup.dateFormatHelp') }}</HelpText>
         </div>
@@ -528,7 +539,7 @@ const issue = (f: string) => issues.value.get(f) ?? '';
         </div>
         <div class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.dateFormat') }}:</dt>
-          <dd class="font-mono">{{ country?.dateFormat ?? '' }}</dd>
+          <dd class="tnum">{{ dateFormatShown }}</dd>
         </div>
       </dl>
       <Alert

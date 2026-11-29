@@ -1098,5 +1098,6 @@ export default language({
       'The approver token was already shown. Give the one you saved below.',
     'setup.claim.browserOnly':
       'The token is shown only to this page, opened in a browser on this computer.',
+    'setup.dateFormatExample': '{pattern} (e.g. {example})',
   },
 });

@@ -1084,5 +1084,6 @@ export default language({
       'Mã người duyệt đã được hiển thị. Hãy nhập mã bạn đã lưu ở dưới.',
     'setup.claim.browserOnly':
       'Mã chỉ hiển thị cho trang này, mở trong trình duyệt trên máy này.',
+    'setup.dateFormatExample': '{pattern} (ví dụ {example})',
   },
 });

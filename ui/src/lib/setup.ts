@@ -132,6 +132,47 @@ export function formFor(
   };
 }
 
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/**
+ * A date written in a company's date format, to show what the format means
+ * ("MMM d, y" → "Apr 1, 2026"; "dd/MM/yyyy" → "01/04/2026"). The tokens the
+ * countries use: y, yyyy, MMM, MM, M, dd, d (English month names, as the
+ * books write them). '' for a date that is not one.
+ */
+export function dateExample(pattern: string, iso: string): string {
+  const m = ISO.exec(iso);
+  if (!m || !isDate(iso)) return '';
+  const [y, mo, d] = [m[1], +m[2], +m[3]];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return pattern.replace(/yyyy|y|MMM|MM|M|dd|d/g, (tok) =>
+    tok === 'yyyy' || tok === 'y'
+      ? y
+      : tok === 'MMM'
+      ? MONTHS[mo - 1]
+      : tok === 'MM'
+      ? pad(mo)
+      : tok === 'M'
+      ? String(mo)
+      : tok === 'dd'
+      ? pad(d)
+      : String(d)
+  );
+}
+
 /** What the page refuses before sending, by field (i18n keys). */
 export function setupIssues(
   form: SetupForm,

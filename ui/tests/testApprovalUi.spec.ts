@@ -83,6 +83,7 @@ import {
 } from '../src/lib/sources';
 import type { SourceHistory } from '../src/lib/sources';
 import {
+  dateExample,
   fiscalYearEnd,
   fiscalYearFor,
   fiscalYearStartFrom,
@@ -4451,6 +4452,16 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
     ],
     'r18: the start from the end, the server’s rule (2028-02-28 ends no one-year fiscal year)'
   );
+  t.deepEqual(
+    [
+      dateExample('MMM d, y', '2026-04-01'),
+      dateExample('dd/MM/yyyy', '2026-04-01'),
+      dateExample('d.M.yyyy', '2026-12-09'),
+      dateExample('MMM d, y', '2026-02-30'),
+    ],
+    ['Apr 1, 2026', '01/04/2026', '9.12.2026', ''],
+    'r18: a date format shown by an example (the countries use MMM d, y and dd/MM/yyyy)'
+  );
   for (const start of ['2026-04-01', '2027-03-01', '2028-02-29', '2026-07-15'])
     t.equal(
       fiscalYearStartFrom(fiscalYearEnd(start)) || start,
@@ -4900,7 +4911,7 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
         v.byTest('setup-fy-end')?.props.value,
         textOf(v.byTest('setup-date-format')!).trim(),
       ],
-      ['2026-04-01', '2027-03-31', 'dd/MM/yyyy'],
+      ['2026-04-01', '2027-03-31', 'setup.dateFormatExample'],
       'the last day given, the first follows; the country’s date format shown'
     );
 
