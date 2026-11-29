@@ -16,6 +16,10 @@
  *                                                get_balance_sheet
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
+ *   GET /api/view/cash-flow?from&to&periodicity&compare&format
+ *                                                get_cash_flow_statement
+ *   GET /api/view/changes-in-equity?from&to&compare&format
+ *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
@@ -85,6 +89,8 @@ export const VIEW_ROUTES = [
   'profit-and-loss',
   'balance-sheet',
   'general-ledger',
+  'cash-flow',
+  'changes-in-equity',
   'document',
   'vat-invoices',
   'bank',
@@ -200,6 +206,11 @@ const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
 const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
+  format: viewFormat,
+});
+const ceQuery = s.object({
+  ...periodQuery,
   compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
 });
@@ -347,6 +358,32 @@ const ROUTES: Record<
     const { from, to, ...rest } = q;
     return {
       generalLedger: await read(fyo, 'get_general_ledger', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
+  },
+
+  async 'cash-flow'(fyo, query) {
+    const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      cashFlow: await read(fyo, 'get_cash_flow_statement', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
+  },
+
+  async 'changes-in-equity'(fyo, query) {
+    const q = parse<InferShape<typeof ceQuery.shape>>(ceQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      changesInEquity: await read(fyo, 'get_changes_in_equity', {
         fromDate: from,
         toDate: to,
         ...defined(rest),

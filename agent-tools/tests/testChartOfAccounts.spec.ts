@@ -220,6 +220,99 @@ test('create_account: refusals name the field', async (t) => {
   );
 });
 
+test('a code already in the chart is refused, as a number or in a name', async (t) => {
+  const inName = await fails('create_account', {
+    idempotencyKey: k('codename'),
+    ...who,
+    name: '9901 - Another Stationery',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  t.equal(inName.code, 'CONFLICT');
+  t.equal(inName.details?.field, 'name');
+  t.equal(inName.details?.accountCode, 'ACCOUNT_EXISTS');
+  t.notOk(
+    await fyo.db.exists('Account', '9901 - Another Stationery'),
+    'nothing created'
+  );
+
+  const mismatch = await fails('create_account', {
+    idempotencyKey: k('codemismatch'),
+    ...who,
+    name: '9906 - Mismatch',
+    parentAccount: expenseGroup,
+    isGroup: false,
+    accountNumber: '9905',
+  });
+  t.equal(mismatch.code, 'VALIDATION_ERROR');
+  t.equal(mismatch.details?.field, 'accountNumber');
+
+  const ok = await run('create_account', {
+    idempotencyKey: k('codeok'),
+    ...who,
+    name: '9907 - Coded By Name',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  t.equal(
+    ok.account.accountNumber,
+    null,
+    'a name with a code and no number is accepted when the code is free'
+  );
+  const numberClash = await fails('create_account', {
+    idempotencyKey: k('codenum'),
+    ...who,
+    name: 'Chart Test Number Clash',
+    parentAccount: expenseGroup,
+    isGroup: false,
+    accountNumber: '9907',
+  });
+  t.equal(
+    numberClash.details?.field,
+    'accountNumber',
+    'a number equal to the code in another name'
+  );
+  t.equal(numberClash.details?.accountCode, 'ACCOUNT_EXISTS');
+
+  await run('create_account', {
+    idempotencyKey: k('plain'),
+    ...who,
+    name: 'Chart Test Plain',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  const renameClash = await fails('rename_account', {
+    idempotencyKey: k('renamecode'),
+    ...who,
+    account: 'Chart Test Plain',
+    newName: '9901 Plain',
+  });
+  t.equal(renameClash.details?.field, 'newName');
+  t.equal(renameClash.details?.accountCode, 'ACCOUNT_EXISTS');
+  const renamed = await run('rename_account', {
+    idempotencyKey: k('renamecodeok'),
+    ...who,
+    account: '9907',
+    newName: '9907 - Coded Renamed',
+  });
+  t.equal(
+    renamed.account.name,
+    '9907 - Coded Renamed',
+    'its own code may stay in the name'
+  );
+  const numbered = await fails('rename_account', {
+    idempotencyKey: k('renamenumbered'),
+    ...who,
+    account: 'Chart Test Stationery',
+    newName: '9908 - Stationery',
+  });
+  t.equal(
+    numbered.details?.field,
+    'newName',
+    'a numbered account keeps its code'
+  );
+});
+
 test('get_chart_of_accounts: the tree with levels, entries and balances', async (t) => {
   const tree = await run('get_chart_of_accounts', {});
   const names = tree.accounts.map((a: Any) => a.name);

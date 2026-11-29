@@ -14,7 +14,8 @@ export type ConfigAuditKind =
   | 'AccountAdded'
   | 'AccountChanged'
   | 'AccountDeleted'
-  | 'NumberSeriesChanged';
+  | 'NumberSeriesChanged'
+  | 'SettingChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

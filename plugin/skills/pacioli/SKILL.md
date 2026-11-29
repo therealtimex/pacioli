@@ -64,7 +64,9 @@ Cancelling a posted document needs its own approval: `request_approval { ..., ac
 
 ## Reading the books
 
-The Human's read-only views (`/api/view/*`) need the approver token, so they are not for you. Use the read tools: `get_trial_balance`, `get_trial_balance_tt133` (Vietnam), `get_vat_invoice_list`, `get_bank_reconciliation`, `list_unreconciled_bank_lines`, `list_approvals`, `list_batch_approvals`, `list_agent_actions` (your own audit trail, filterable by document).
+The Human's read-only views (`/api/view/*`) need the approver token, so they are not for you. Use the read tools: `get_trial_balance`, `get_profit_and_loss`, `get_balance_sheet`, `get_general_ledger`, `get_cash_flow_statement`, `get_changes_in_equity`, `get_trial_balance_tt133` (Vietnam), `get_vat_invoice_list`, `get_bank_reconciliation`, `list_unreconciled_bank_lines`, `list_approvals`, `list_batch_approvals`, `list_agent_actions` (your own audit trail, filterable by document).
+
+The cash flow statement and the statement of changes in equity show how each account is classified (`basis`). When `basis.unclassified` lists an account with a movement, or a draws account shows as other equity, classify it with `set_statement_classification` (a recorded configuration change, no approval) and say why in `reason`. Draws and dividends are never guessed: mark the account `{ statement: "equity", component, movement: "distributions" }`.
 
 ## References
 

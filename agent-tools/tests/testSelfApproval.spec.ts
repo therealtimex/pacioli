@@ -1,0 +1,834 @@
+/**
+ * #11 (v0.2): a person drafts in the approval UI and may approve it
+ * themselves; the self-approval is recorded, signed and filterable, and it
+ * is never a back door for agents (agent-tools/selfApproval.ts,
+ * approverPost.ts).
+ *
+ * 1. v2 stays v2: approval and batch rows decided on master 4aabfdfe
+ *    (fixtures/approvals-v2-master.json, with master's signatures) verify
+ *    unchanged here and read as not self-approved, not UI-drafted.
+ * 2. The gate:
+ *    - agents cannot set draftedBy, reach the UI routes, post a UI request,
+ *      or change requireSecondApprover;
+ *    - a Delegate cannot self-approve;
+ *    - with requireSecondApprover on, nobody self-approves, and a
+ *      self-approval made before is not posted;
+ *    - the UI post route refuses an agent's request and an unapproved one;
+ *    - draftedBy and selfApproved are signed (v3 / batch-2).
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { getApproval, signatureValid } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
+import { batchSignatureValid, getBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+
+const APPROVER_TOKEN = 'test-approver-token-self-0123456789';
+const AGENT_TOKEN = 'test-agent-token-self-0123456789abcd';
+
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupTestFyo(fyo, __filename);
+
+const fixture = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, 'fixtures', 'approvals-v2-master.json'),
+    'utf8'
+  )
+) as {
+  madeAt: string;
+  token: string;
+  approvals: Record<string, unknown>[];
+  batches: Record<string, unknown>[];
+};
+
+const who = { agentId: 'self-agent', reason: 'self-approval test' };
+let seq = 0;
+const k = (label: string) => `self-${label}-${++seq}`;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any;
+
+async function run(
+  tool: string,
+  input: Record<string, unknown>
+): Promise<Json> {
+  return (await invokeAgentTool(fyo, tool, input)).result;
+}
+
+async function fails(tool: string, input: Record<string, unknown>) {
+  try {
+    await invokeAgentTool(fyo, tool, input);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error(`${tool} unexpectedly succeeded`);
+}
+
+async function approver(
+  method: string,
+  route: {
+    id?: string;
+    action?: 'decide' | 'request' | 'post' | 'settings' | 'actions';
+  },
+  body: unknown = undefined,
+  token = APPROVER_TOKEN,
+  query: Record<string, string> = {}
+): Promise<{ status: number; payload: Json }> {
+  return handleApprovalsRequest(
+    {
+      method,
+      ...route,
+      query,
+      body,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    },
+    { getFyo: () => fyo }
+  );
+}
+
+const decide = (
+  id: string,
+  approverId: string,
+  approverKind: 'human' | 'delegate' = 'human',
+  decision: 'approve' | 'reject' = 'approve'
+) =>
+  approver(
+    'POST',
+    { id, action: 'decide' },
+    {
+      decision,
+      approverId,
+      approverKind,
+      reason: `${decision} by ${approverId}`,
+    }
+  );
+
+let expense = '';
+async function draftJE(amount: string, remark: string) {
+  if (!expense) {
+    const leaf = (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[];
+    expense = leaf[0].name;
+  }
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-03-02',
+    userRemark: remark,
+    accounts: [
+      { account: expense, debit: fyo.pesa(amount), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(amount) },
+    ],
+  });
+  await je.sync();
+  return je.name as string;
+}
+
+const submitted = async (name: string) =>
+  Boolean(
+    (
+      (await fyo.db.get('JournalEntry', name, ['submitted'])) as {
+        submitted: unknown;
+      }
+    ).submitted
+  );
+
+const requestUi = (name: string, draftedBy = 'Lan Nguyen') =>
+  approver(
+    'POST',
+    { action: 'request' },
+    {
+      draftedBy,
+      reason: `UI draft ${name}`,
+      schemaName: 'JournalEntry',
+      name,
+    }
+  );
+
+// The fixture keeps the signed columns; the meta columns and the new
+// column are filled as a migrated file has them.
+// Inserted under FIX- ids and references, so they are inert next to this
+// file's own drafts (JV-1001…) and approvals (APR-0001…); the signature is
+// checked with the original id and reference.
+const meta = (row: Record<string, unknown>) => ({
+  ...row,
+  name: `FIX-${String(row.name)}`,
+  ...(row.referenceName
+    ? { referenceName: `FIX-${String(row.referenceName)}` }
+    : {}),
+  createdBy: 'fixture',
+  modifiedBy: 'fixture',
+  created: row.decidedAt,
+  modified: row.decidedAt,
+  // What opening an old file gives its rows: the column's default.
+  selfApproved: false,
+});
+
+/* ------------------------------------------------------------------ */
+/* 1. v2 stays v2                                                      */
+/* ------------------------------------------------------------------ */
+
+test('v2: approvals and batches decided on master verify unchanged', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = fixture.token;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  t.equal(fixture.madeAt, '4aabfdfe', 'made on master 4aabfdfe');
+  t.equal(fixture.approvals.length, 3, 'three decided approvals');
+  t.equal(fixture.batches.length, 1, 'one decided batch');
+
+  for (const row of fixture.approvals) {
+    await fyo.db.insert('AgentApproval', meta(row) as never);
+    const fixId = `FIX-${String(row.name)}`;
+    const rec = {
+      ...(await getApproval(fyo, fixId))!,
+      id: row.name as string,
+      name: row.referenceName as string,
+    };
+    t.equal(
+      rec.decidedAt,
+      row.decidedAt,
+      `${String(row.name)}: decidedAt read back exactly`
+    );
+    t.ok(
+      signatureValid(fixture.token, rec),
+      `${String(row.name)} (${String(row.status)}, ${String(
+        row.approverKind
+      )}): master's v2 signature verifies`
+    );
+    t.equal(rec.selfApproved, false, 'reads as not self-approved');
+    t.equal(rec.draftedBy, null, 'and not drafted in the UI');
+    t.notOk(
+      signatureValid(fixture.token, { ...rec, draftedBy: rec.approverId }),
+      'draftedBy written into it later breaks the signature'
+    );
+    // selfApproved is not in a v2 payload; a v2 row never reads as self-approved.
+    await fyo.db.update('AgentApproval', {
+      name: fixId,
+      selfApproved: true,
+    } as never);
+    t.equal(
+      (await getApproval(fyo, fixId))!.selfApproved,
+      false,
+      'selfApproved set in the file: still reads false'
+    );
+  }
+
+  for (const row of fixture.batches) {
+    await fyo.db.insert('AgentApprovalBatch', {
+      ...meta(row),
+      name: String(row.name).replace(/^APB-0*/, 'APB-900'),
+    } as never);
+    // getBatch reads APB-<n> ids only: APB-0001 is inserted as APB-9001.
+    const fixId = String(row.name).replace(/^APB-0*/, 'APB-900');
+    const b = { ...(await getBatch(fyo, fixId))!, id: row.name as string };
+    t.equal(
+      b.decidedAt,
+      row.decidedAt,
+      `${String(row.name)}: decidedAt read back exactly`
+    );
+    t.ok(
+      batchSignatureValid(fixture.token, b),
+      `${String(row.name)}: master's batch-1 signature verifies`
+    );
+    t.equal(b.selfApproved, false);
+    t.equal(b.draftedBy, null);
+    t.notOk(
+      batchSignatureValid(fixture.token, { ...b, draftedBy: 'Lan Nguyen' }),
+      'draftedBy written into it later breaks it'
+    );
+    await fyo.db.update('AgentApprovalBatch', {
+      name: fixId,
+      selfApproved: true,
+    } as never);
+    t.equal(
+      (await getBatch(fyo, fixId))!.selfApproved,
+      false,
+      'selfApproved set in the file: still reads false'
+    );
+  }
+});
+
+/* ------------------------------------------------------------------ */
+/* 2. The gate                                                         */
+/* ------------------------------------------------------------------ */
+
+test('setup: tokens for the gate tests', (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  t.end();
+});
+
+test('agents cannot set draftedBy, reach the UI routes or change the setting', async (t) => {
+  const je = await draftJE('11.00', 'agent attempts');
+  for (const field of ['draftedBy', 'createdBy', 'selfApproved']) {
+    const e1 = await fails('request_approval', {
+      idempotencyKey: k('ra'),
+      ...who,
+      schemaName: 'JournalEntry',
+      name: je,
+      [field]: field === 'selfApproved' ? true : 'Lan Nguyen',
+    });
+    t.equal(e1.code, 'VALIDATION_ERROR', `request_approval refuses ${field}`);
+    const e2 = await fails('request_batch_approval', {
+      idempotencyKey: k('rb'),
+      ...who,
+      documents: [{ schemaName: 'JournalEntry', name: je }],
+      [field]: field === 'selfApproved' ? true : 'Lan Nguyen',
+    });
+    t.equal(
+      e2.code,
+      'VALIDATION_ERROR',
+      `request_batch_approval refuses ${field}`
+    );
+  }
+  const e3 = await fails('update_accounting_settings', {
+    idempotencyKey: k('set'),
+    ...who,
+    requireSecondApprover: true,
+  });
+  t.equal(
+    e3.code,
+    'VALIDATION_ERROR',
+    'update_accounting_settings refuses requireSecondApprover'
+  );
+
+  const routes: [string, Parameters<typeof approver>[1], unknown][] = [
+    [
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: 'x',
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+    ],
+    ['POST', { id: 'APR-0001', action: 'post' }, { postedBy: 'Lan Nguyen' }],
+    ['POST', { id: 'APB-0001', action: 'post' }, { postedBy: 'Lan Nguyen' }],
+    [
+      'POST',
+      { action: 'settings' },
+      {
+        requireSecondApprover: false,
+        approverId: 'x',
+        approverKind: 'human',
+        reason: 'x',
+      },
+    ],
+    ['GET', { action: 'settings' }, undefined],
+    ['GET', { action: 'actions' }, undefined],
+  ];
+  for (const [method, route, body] of routes) {
+    const label = `${method} ${route.id ?? ''}/${route.action}`;
+    t.equal(
+      (await approver(method, route, body, AGENT_TOKEN)).status,
+      403,
+      `${label} with the agent token: 403`
+    );
+    t.equal(
+      (await approver(method, route, body, '')).status,
+      401,
+      `${label} without a token: 401`
+    );
+  }
+  const approvals = await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['name'],
+    filters: { referenceName: je },
+  });
+  t.equal(approvals.length, 0, 'nothing was requested for that draft');
+  t.equal(
+    (await approver('GET', { action: 'settings' })).payload.settings
+      .requireSecondApprover,
+    false,
+    'requireSecondApprover is off by default'
+  );
+});
+
+test('a person drafts, self-approves and posts; it is signed and filterable', async (t) => {
+  const je = await draftJE('42.00', 'self-approved JE');
+  const req = await requestUi(je);
+  t.equal(req.status, 201, 'requested from the UI');
+  const id = req.payload.approval.id as string;
+  t.equal(req.payload.approval.draftedBy, 'Lan Nguyen', 'draftedBy recorded');
+  t.equal(
+    req.payload.approval.requestedBy,
+    'Lan Nguyen',
+    'requested by the person'
+  );
+
+  const again = await requestUi(je, 'lan nguyen');
+  t.equal(
+    again.status,
+    200,
+    'the same person again (other letter case): the same request'
+  );
+  t.equal(again.payload.approval.id, id);
+
+  const d = await decide(id, '  Lan   NGUYEN ', 'human');
+  t.equal(
+    d.status,
+    200,
+    'the drafter, as a Human (spacing and case aside), approves'
+  );
+  t.equal(d.payload.approval.selfApproved, true, 'selfApproved: true');
+  t.equal(
+    d.payload.approval.decision.selfApproved,
+    true,
+    'in the decision too'
+  );
+  t.equal(
+    d.payload.approval.decision.signatureValid,
+    true,
+    'signature valid (v3)'
+  );
+
+  const rec = (await getApproval(fyo, id))!;
+  t.ok(signatureValid(APPROVER_TOKEN, rec), 'verifies');
+  t.notOk(
+    signatureValid(APPROVER_TOKEN, { ...rec, selfApproved: false }),
+    'selfApproved is signed'
+  );
+  t.notOk(
+    signatureValid(APPROVER_TOKEN, { ...rec, draftedBy: 'Minh Tran' }),
+    'draftedBy is signed'
+  );
+  t.notOk(
+    signatureValid(APPROVER_TOKEN, { ...rec, draftedBy: null }),
+    'and cannot be dropped to pass as v2'
+  );
+
+  const replay = await decide(id, '  Lan   NGUYEN ', 'human');
+  t.equal(replay.payload.replayed, true, 'the same decision again is a replay');
+
+  const p = await approver(
+    'POST',
+    { id, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(p.status, 200, 'posted from the approver surface');
+  t.ok(await submitted(je), 'the journal entry is posted');
+  t.equal(p.payload.approval.posted.by, 'Lan Nguyen', 'posted by the person');
+  const again2 = await approver(
+    'POST',
+    { id, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(
+    again2.payload.replayed,
+    true,
+    'posting again is a replay, nothing more'
+  );
+
+  const self = await approver('GET', {}, undefined, APPROVER_TOKEN, {
+    selfApproved: '1',
+  });
+  t.deepEqual(
+    self.payload.approvals.map((a: Json) => a.id),
+    [id],
+    '?selfApproved=1 lists the self-approval'
+  );
+  const others = await approver('GET', {}, undefined, APPROVER_TOKEN, {
+    selfApproved: '0',
+  });
+  t.notOk(
+    others.payload.approvals.some((a: Json) => a.id === id),
+    '?selfApproved=0 leaves it out'
+  );
+  t.ok(
+    others.payload.approvals.length > 0,
+    'and lists the others (the master rows)'
+  );
+  t.equal(
+    (
+      await approver('GET', {}, undefined, APPROVER_TOKEN, {
+        selfApproved: 'maybe',
+      })
+    ).status,
+    400,
+    'a bad filter: 400'
+  );
+  const viaAgent = await run('get_approval', { id });
+  t.equal(
+    viaAgent.approval?.selfApproved ?? viaAgent.selfApproved,
+    true,
+    'agents can read that it was self-approved'
+  );
+});
+
+test('another person approves a UI draft: not a self-approval', async (t) => {
+  const je = await draftJE('15.00', 'approved by someone else');
+  const id = (await requestUi(je)).payload.approval.id as string;
+  const d = await decide(id, 'Minh Tran', 'human');
+  t.equal(d.payload.approval.selfApproved, false, 'selfApproved: false');
+  t.equal(
+    d.payload.approval.decision.signatureValid,
+    true,
+    'v3 signature valid'
+  );
+  t.equal(
+    (await approver('POST', { id, action: 'post' }, { postedBy: 'Lan Nguyen' }))
+      .status,
+    200,
+    'posted'
+  );
+});
+
+test('a Delegate cannot self-approve', async (t) => {
+  const je = await draftJE('16.00', 'delegate self');
+  const id = (await requestUi(je, 'pacioli-lead')).payload.approval
+    .id as string;
+  const d = await decide(id, 'Pacioli-Lead', 'delegate');
+  t.equal(d.status, 403, 'refused: 403');
+  t.equal(d.payload.code, 'SELF_APPROVAL_REFUSED');
+  t.equal(
+    (await getApproval(fyo, id))!.status,
+    'pending',
+    'nothing was decided'
+  );
+  const rej = await decide(id, 'pacioli-lead', 'delegate', 'reject');
+  t.equal(rej.status, 200, 'rejecting its own draft is allowed');
+  t.equal(rej.payload.approval.selfApproved, false);
+
+  const je2 = await draftJE('17.00', 'delegate other');
+  const id2 = (await requestUi(je2, 'Lan Nguyen')).payload.approval
+    .id as string;
+  const d2 = await decide(id2, 'pacioli-lead', 'delegate');
+  t.equal(
+    d2.status,
+    200,
+    'a Delegate approving someone else’s UI draft is fine'
+  );
+  t.equal(d2.payload.approval.selfApproved, false);
+});
+
+test('Require a second approver: recorded, refuses self-approval, and blocks an earlier one', async (t) => {
+  // A self-approval made while the setting is off.
+  const early = await draftJE('18.00', 'self-approved before the switch');
+  const earlyId = (await requestUi(early)).payload.approval.id as string;
+  t.equal(
+    (await decide(earlyId, 'Lan Nguyen')).payload.approval.selfApproved,
+    true
+  );
+
+  const on = await approver(
+    'POST',
+    { action: 'settings' },
+    {
+      requireSecondApprover: true,
+      approverId: 'Lan Nguyen',
+      approverKind: 'human',
+      reason: 'the bookkeeper joins; two people from now on',
+    }
+  );
+  t.equal(on.status, 200, 'turned on');
+  t.equal(on.payload.changed, true);
+  t.match(
+    String(on.payload.actionId),
+    /^APA-\d{4}$/,
+    'recorded as an approver action'
+  );
+  const same = await approver(
+    'POST',
+    { action: 'settings' },
+    {
+      requireSecondApprover: true,
+      approverId: 'Lan Nguyen',
+      approverKind: 'human',
+      reason: 'again',
+    }
+  );
+  t.equal(
+    same.payload.changed,
+    false,
+    'setting it to what it is records nothing'
+  );
+  const actions = (await approver('GET', { action: 'actions' })).payload
+    .actions;
+  t.equal(actions.length, 1, 'one action');
+  t.deepEqual(
+    [actions[0].action, actions[0].approverId, actions[0].detail],
+    ['set_require_second_approver', 'Lan Nguyen', { from: false, to: true }],
+    'what, who, from and to'
+  );
+
+  const blocked = await approver(
+    'POST',
+    { id: earlyId, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(blocked.status, 403, 'the earlier self-approval is not posted now');
+  t.equal(blocked.payload.code, 'SECOND_APPROVER_REQUIRED');
+  t.notOk(await submitted(early), 'nothing posted');
+
+  const je = await draftJE('19.00', 'needs two people');
+  const id = (await requestUi(je)).payload.approval.id as string;
+  const self = await decide(id, 'lan nguyen');
+  t.equal(self.status, 403, 'self-approval refused');
+  t.equal(self.payload.code, 'SECOND_APPROVER_REQUIRED');
+  t.equal((await getApproval(fyo, id))!.status, 'pending', 'nothing decided');
+  const second = await decide(id, 'Minh Tran');
+  t.equal(second.status, 200, 'someone else approves');
+  t.equal(
+    (await approver('POST', { id, action: 'post' }, { postedBy: 'Lan Nguyen' }))
+      .status,
+    200,
+    'and it posts'
+  );
+  t.ok(await submitted(je));
+
+  const off = await approver(
+    'POST',
+    { action: 'settings' },
+    {
+      requireSecondApprover: false,
+      approverId: 'Lan Nguyen',
+      approverKind: 'human',
+      reason: 'back to one person',
+    }
+  );
+  t.equal(off.payload.changed, true, 'turned off, recorded');
+  t.equal(
+    (
+      await approver(
+        'POST',
+        { id: earlyId, action: 'post' },
+        { postedBy: 'Lan Nguyen' }
+      )
+    ).status,
+    200,
+    'the earlier self-approval posts again'
+  );
+  t.ok(await submitted(early));
+});
+
+test('the two paths stay apart', async (t) => {
+  // A UI draft approved in the UI: the agent cannot post it.
+  const ui = await draftJE('21.00', 'UI draft');
+  const uiId = (await requestUi(ui)).payload.approval.id as string;
+  await decide(uiId, 'Lan Nguyen');
+  const e1 = await fails('submit_document', {
+    idempotencyKey: k('sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: ui,
+  });
+  t.equal(
+    e1.code,
+    'APPROVAL_REQUIRED',
+    'submit_document refuses a UI approval'
+  );
+  t.match(e1.message, /approval UI/, 'and says why');
+  t.notOk(await submitted(ui), 'not posted');
+
+  // The agent asks for its own approval of that draft: a separate request.
+  const own = await run('request_approval', {
+    idempotencyKey: k('own'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: ui,
+  });
+  t.notEqual(
+    own.approval.id,
+    uiId,
+    'the agent gets its own request, not the person’s'
+  );
+  t.equal(own.approval.draftedBy, null);
+  t.equal(
+    (await getApproval(fyo, uiId))!.status,
+    'approved',
+    'the person’s approval is untouched'
+  );
+
+  // An agent's draft and request: the UI post route refuses it.
+  const ag = await draftJE('22.00', 'agent draft');
+  const agReq = await run('request_approval', {
+    idempotencyKey: k('ag'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: ag,
+  });
+  await decide(agReq.approval.id, 'Lan Nguyen');
+  const p1 = await approver(
+    'POST',
+    { id: agReq.approval.id, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(p1.status, 403, 'the UI cannot post an agent’s approval');
+  t.equal(p1.payload.code, 'FORBIDDEN');
+  t.equal(
+    agReq.approval.selfApproved,
+    false,
+    'an agent request is never self-approved'
+  );
+  t.notOk(await submitted(ag));
+  t.ok(
+    (
+      await run('submit_document', {
+        idempotencyKey: k('agsub'),
+        ...who,
+        schemaName: 'JournalEntry',
+        name: ag,
+      })
+    ).approval,
+    'the agent posts it as before'
+  );
+
+  // A pending UI request cannot be posted.
+  const pend = await draftJE('23.00', 'pending');
+  const pendId = (await requestUi(pend)).payload.approval.id as string;
+  const p2 = await approver(
+    'POST',
+    { id: pendId, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(p2.status, 409, 'unapproved: refused');
+  t.equal(p2.payload.code, 'APPROVAL_PENDING');
+  t.notOk(await submitted(pend));
+
+  // Edited after approval: stale, as everywhere.
+  const st = await draftJE('24.00', 'edited later');
+  const stId = (await requestUi(st)).payload.approval.id as string;
+  await decide(stId, 'Lan Nguyen');
+  const doc = await fyo.doc.getDoc('JournalEntry', st, {
+    skipDocumentCache: true,
+  });
+  await doc.setAndSync('userRemark', 'edited after approval');
+  const p3 = await approver(
+    'POST',
+    { id: stId, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(
+    p3.payload.code === 'APPROVAL_STALE' ||
+      p3.payload.code === 'APPROVAL_REQUIRED',
+    true,
+    `stale content refused (${String(p3.payload.code)})`
+  );
+  t.notOk(await submitted(st));
+
+  // A forged selfApproved flip in the file: the signature catches it.
+  const fj = await draftJE('25.00', 'forged');
+  const fjId = (await requestUi(fj)).payload.approval.id as string;
+  await decide(fjId, 'Minh Tran');
+  await fyo.db.update('AgentApproval', {
+    name: fjId,
+    draftedBy: 'Someone Else',
+  } as never);
+  const p4 = await approver(
+    'POST',
+    { id: fjId, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(
+    p4.payload.code,
+    'APPROVAL_INVALID',
+    'draftedBy edited in the file: APPROVAL_INVALID'
+  );
+  t.notOk(await submitted(fj));
+});
+
+test('batches: UI batch self-approved and posted; Delegate refused; agents kept out', async (t) => {
+  const a = await draftJE('31.00', 'batch a');
+  const b = await draftJE('32.00', 'batch b');
+  const req = await approver(
+    'POST',
+    { action: 'request' },
+    {
+      draftedBy: 'Lan Nguyen',
+      reason: 'two UI drafts',
+      documents: [a, b].map((name) => ({ schemaName: 'JournalEntry', name })),
+    }
+  );
+  t.equal(req.status, 201, 'batch requested from the UI');
+  const id = req.payload.batch.id as string;
+  t.equal(req.payload.batch.draftedBy, 'Lan Nguyen');
+
+  const del = await decide(id, 'lan nguyen', 'delegate');
+  t.equal(
+    del.payload.code,
+    'SELF_APPROVAL_REFUSED',
+    'a Delegate cannot self-approve a batch'
+  );
+
+  const e1 = await fails('submit_batch', {
+    idempotencyKey: k('sb0'),
+    ...who,
+    batchId: id,
+  });
+  t.equal(e1.code, 'FORBIDDEN', 'submit_batch refuses a UI batch');
+
+  const d = await decide(id, 'Lan Nguyen');
+  t.equal(d.status, 200);
+  t.equal(d.payload.batch.selfApproved, true, 'self-approved batch');
+  const rec = (await getBatch(fyo, id))!;
+  t.ok(batchSignatureValid(APPROVER_TOKEN, rec), 'batch-2 signature verifies');
+  t.notOk(
+    batchSignatureValid(APPROVER_TOKEN, { ...rec, selfApproved: false }),
+    'selfApproved is signed'
+  );
+
+  const e2 = await fails('submit_batch', {
+    idempotencyKey: k('sb1'),
+    ...who,
+    batchId: id,
+  });
+  t.equal(e2.code, 'FORBIDDEN', 'still refused once approved');
+  const e3 = await fails('submit_document', {
+    idempotencyKey: k('sd1'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: a,
+  });
+  t.ok(
+    ['APPROVAL_REQUIRED'].includes(e3.code),
+    `submit_document of an item refused (${e3.code})`
+  );
+  t.notOk(await submitted(a));
+
+  const p = await approver(
+    'POST',
+    { id, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(p.status, 200, 'posted from the UI');
+  t.equal(p.payload.result.posted, 2, 'both');
+  t.ok((await submitted(a)) && (await submitted(b)));
+
+  const self = await approver('GET', {}, undefined, APPROVER_TOKEN, {
+    kind: 'batch',
+    selfApproved: '1',
+  });
+  t.deepEqual(
+    self.payload.batches.map((x: Json) => x.id),
+    [id],
+    'kind=batch&selfApproved=1 lists it'
+  );
+
+  // An agent's batch: the UI post route refuses it.
+  const c = await draftJE('33.00', 'agent batch');
+  const ab = await run('request_batch_approval', {
+    idempotencyKey: k('ab'),
+    ...who,
+    documents: [{ schemaName: 'JournalEntry', name: c }],
+  });
+  await decide(ab.batch.id, 'Lan Nguyen');
+  const p2 = await approver(
+    'POST',
+    { id: ab.batch.id, action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(p2.status, 403, 'the UI cannot post an agent’s batch');
+  t.equal(
+    (await getBatch(fyo, ab.batch.id))!.selfApproved,
+    false,
+    'an agent batch is never self-approved'
+  );
+});
+
+closeTestFyo(fyo, __filename);
