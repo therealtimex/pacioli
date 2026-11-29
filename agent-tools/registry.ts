@@ -62,6 +62,7 @@ import {
 } from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
+import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
   createDraftVnPayrollEntryTool,
@@ -206,6 +207,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     submitBatchTool,
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
+    getSetupStatusTool,
     getTrialBalance,
     getProfitAndLossTool,
     getBalanceSheetTool,

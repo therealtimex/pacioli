@@ -7,6 +7,7 @@
 import type { Router } from '../http';
 import * as agentTools from './agentTools';
 import * as approvals from './approvals';
+import * as companySetup from './companySetup';
 import * as health from './health';
 import * as localApp from './localApp';
 import * as setup from './setup';
@@ -21,6 +22,7 @@ export function registerRoutes(router: Router) {
   approvals.register(router);
   view.register(router);
   setup.register(router);
+  companySetup.register(router);
   ui.register(router);
   uiDrafts.register(router);
 }

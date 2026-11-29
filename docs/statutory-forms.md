@@ -89,6 +89,7 @@ A statement line in a position column reads its statement for the fiscal year up
 - **`memo`** marks a line shown for information ("of which").
 - **`level`** is the display indent.
 - **`note`** is the form's notes column (*thuyết minh*), when it prints one.
+- **`checks`** declares the ties the form must hold: `{ id, label, lines: [a, b] }`, two lines whose amounts must be equal in every column. B01a declares `assets-equal-sources`, `200 = 500`. A page shows any form's checks from the result, with no rule of its own.
 
 ### What the result shows
 
@@ -100,6 +101,7 @@ Every line has:
 So an accountant can check each line's mapping.
 
 The result also gives:
+- **`checks`**: each declared tie, as `{ id, label, lines, ties, difference, byColumn }`. `ties` is true when every column ties; `difference` is lines[0] − lines[1] in the current column; `byColumn` gives `{ column, ties, difference }` for each. A check that does not tie usually means an account no line takes: look at `leftOut` and `coverage`;
 - **`coverage`** (see below) and **`leftOut`**: the accounts no line takes that have figures in a column, with the figure;
 - **`form.status`**: `preview` until a local accountant has reviewed the mapping.
 
@@ -119,6 +121,7 @@ The result also gives:
 - terms choose accounts;
 - a gross measure takes side `net`;
 - a position form takes balances only.
+- each check names two different lines the form has, and no check id is used twice.
 
 **`coverageOf`** checks the company's chart: the leaf accounts of the form's `coverage.rootTypes` (minus `exclude`) that no term takes (`unmapped`), that two terms take on the same side (`overlapping`, counted twice), or that are taken on one side only (`oneSided`: a both-sided account whose credit balances go nowhere). A both-sided account is mapped twice on purpose: once with side `debit` and once with side `credit`.
 

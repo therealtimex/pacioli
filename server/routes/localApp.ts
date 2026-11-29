@@ -4,6 +4,7 @@
  * as the home URL (the approval UI, server/routes/ui.ts) and GET /api as a
  * JSON index of the endpoints.
  */
+import { companySetupPending } from '../companySetup';
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
 import { setupState } from './setup';
@@ -27,6 +28,12 @@ function setupField() {
 }
 
 function health(ctx: RouteContext) {
+  // #25: waiting for the setup page is running and healthy (the host swaps
+  // an update in on this check), with no company yet.
+  if (companySetupPending()) {
+    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', setupNeeded: true, company: null, ...setupField(), rtx: rtx(), runtime: runtime() });
+    return;
+  }
   if (!isCoreReady()) {
     sendJson(ctx.res, 503, { status: 'starting', app: 'pacioli', rtx: rtx(), runtime: runtime() });
     return;
@@ -61,6 +68,7 @@ function index(ctx: RouteContext) {
               "GET /setup: the Human's first run, showing the approver token once. Not for agents.",
           }
         : {}),
+      companySetup: 'GET /api/setup/company (whether the company exists; while it does not, the countries offered), POST /api/setup/company (the Human creates it once, with the approver token). Not for agents: they read get_setup_status.',
       approvals: 'GET /api/approvals[?kind=batch], GET /api/approvals/<APR-id|APB-id>, POST /api/approvals/<APR-id|APB-id>/decide (approver token only)',
     },
     docs: ['agent-tools/README.md', 'agent-tools/APPROVALS.md', 'local-app/README.md'],
