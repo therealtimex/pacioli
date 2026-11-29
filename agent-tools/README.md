@@ -364,7 +364,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Reading.** `get_customer_loyalty` gives the balance the core keeps (`Party.loyaltyPoints`) and every entry: invoice, date, points, tier, expiry, invoice total.
 - **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
 - **The core decides earning against today's date** (`createLoyaltyPointEntry`: a program past its last day earns nothing, and expiry counts from today), not the invoice's date. The invoice's date must also fall within the program.
-- **Not yet: redeeming points on a draft.** A redemption posts its value to the program's expense account, and the approval snapshot (the core's posting content) does not include it. Lead is deciding on that core change, together with core-dev's earlier note: a used-up program (its use limit reached) still earns points, because `createLoyaltyPointEntry` does not check the limit. See `team/agent-dev/agent-task-s08-r5-core-dependency.md`.
+- **Not yet: redeeming points on a draft.** A redemption posts its value to the program's expense account, and the approval snapshot (the core's posting content) does not include it. By lead's decision, core-dev-2 adds the redemption to the posting content (the same new shape as #50 and #51), and redeeming on a draft follows when that merges. Until then the draft tools refuse a redemption. Core-dev's earlier note also stands: a used-up program (its use limit reached) still earns points, because `createLoyaltyPointEntry` does not check the limit. It has to be fixed in the core before #16 closes.
 
 ## Scenario driver (scenario v3)
 
