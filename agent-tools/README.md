@@ -376,6 +376,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 
 **The print model** (`agent-tools/print/printModel.ts`, returned by `get_print_data`) is what the PDF shows, and the PDF shows nothing else.
 - **The posted values only.** Lines, tax rows and totals are the document's own, at its currency's minor unit, never recomputed. The spec checks them against the document view and the ledger: the grand total is the receivable's debit, and each tax row is its account's movement.
+- **Amounts as the company writes them** (lead, tools-task r7). The PDF groups amounts in the company country's convention (its `locale`) at the document currency's minor unit: Vietnam `360.000` (VND), the United States `360,000.00`, India `3,60,000.00`, Japan `360,000` (JPY). A foreign-currency document keeps the company's separators with its own currency's decimals. This is formatting only (`agent-tools/print/numberFormat.ts`): the model's strings stay the stored values (`numberStyle` says how they print), and nothing is rounded: a stock rate such as `10.2875` keeps its places; only zeros past the minor unit go.
 - **Watermark by status.** A draft prints `DRAFT` and a cancelled document `CANCELLED`, across every page. A submitted one has none.
 - **Title.** Sales Invoice, Purchase Invoice, Credit Note, Debit Note, Receipt or Payment.
 - **Company and party.** Name, tax ID (India's GSTIN, the base `taxId` elsewhere), email, phone, and the address with its printable `lines` in the country's order (#10). The company's comes from Print Settings.

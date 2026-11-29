@@ -18,6 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, PDFPage, degrees, rgb } from 'pdf-lib';
 import { AgentToolError } from '../errors';
+import { formatAmount, formatQuantity } from './numberFormat';
 import { PrintModel, PrintParty } from './printModel';
 
 export interface RenderOptions {
@@ -315,6 +316,10 @@ function draw(
   bold: PDFFont
 ): Layout {
   const l = new Layout(pdf, regular, bold, m.watermark);
+  // Lead tools-task r7: amounts grouped in the company's convention, at the
+  // document currency's minor unit; formatting only, never rounding.
+  const money = (v: string) => formatAmount(v, m.numberStyle);
+  const qty = (v: number) => formatQuantity(v, m.numberStyle);
   const right = A4[0] - MARGIN;
   const half = (A4[0] - 2 * MARGIN) / 2 - 10;
 
@@ -405,29 +410,31 @@ function draw(
       const e = line.entered;
       l.text(
         e
-          ? `${e.quantity} ${e.unit}`
+          ? `${qty(e.quantity)} ${e.unit}`
           : line.unit
-          ? `${line.quantity} ${line.unit}`
-          : String(line.quantity),
+          ? `${qty(line.quantity)} ${line.unit}`
+          : qty(line.quantity),
         cols.qty,
         { right: true }
       );
-      l.text(e ? e.rate : line.rate, cols.rate, { right: true });
-      l.text(line.amount, cols.amount, { right: true });
+      l.text(money(e ? e.rate : line.rate), cols.rate, { right: true });
+      l.text(money(line.amount), cols.amount, { right: true });
       if (line.tax) l.text(line.tax, cols.tax, { color: GREY });
       l.y = top - 11 * item.length;
       if (e) {
         l.text(
-          `= ${line.quantity} ${line.unit ?? ''} at ${line.rate} (1 ${
-            e.unit
-          } = ${e.conversionFactor} ${line.unit ?? ''})`.replace(/ +/g, ' '),
+          `= ${qty(line.quantity)} ${line.unit ?? ''} at ${money(
+            line.rate
+          )} (1 ${e.unit} = ${qty(e.conversionFactor)} ${
+            line.unit ?? ''
+          })`.replace(/ +/g, ' '),
           cols.item,
           { color: GREY, size: 8 }
         );
         l.y -= 10;
       }
       if (line.discount) {
-        l.text(`Discount ${line.discount}`, cols.item, {
+        l.text(`Discount ${money(line.discount)}`, cols.item, {
           color: GREY,
           size: 8,
         });
@@ -440,14 +447,19 @@ function draw(
 
     // Totals: the document's own figures.
     const rows: [string, string, boolean][] = [
-      ['Net total', m.totals.netTotal, false],
+      ['Net total', money(m.totals.netTotal), false],
     ];
     for (const t of m.taxes)
-      rows.push([`${t.account} ${t.rate}%`, t.amount, false]);
-    if (m.totals.discount) rows.push(['Discount', m.totals.discount, false]);
-    rows.push([`Grand total (${m.currency})`, m.totals.grandTotal, true]);
+      rows.push([`${t.account} ${t.rate}%`, money(t.amount), false]);
+    if (m.totals.discount)
+      rows.push(['Discount', money(m.totals.discount), false]);
+    rows.push([
+      `Grand total (${m.currency})`,
+      money(m.totals.grandTotal),
+      true,
+    ]);
     if (m.totals.outstanding !== null)
-      rows.push(['Outstanding', m.totals.outstanding, false]);
+      rows.push(['Outstanding', money(m.totals.outstanding), false]);
     for (const [label, value, strong] of rows) {
       l.need(14);
       l.text(label, cols.rate, { right: true, bold: strong });
@@ -461,7 +473,7 @@ function draw(
     l.rule();
     l.y -= 14;
     const rows: [string, string | null][] = [
-      ['Amount', `${m.payment.amount} ${m.currency}`],
+      ['Amount', `${money(m.payment.amount)} ${m.currency}`],
       ['Method', m.payment.paymentMethod],
       ['Reference', m.payment.referenceId],
       ['Cleared', m.payment.clearanceDate],
@@ -479,7 +491,7 @@ function draw(
       for (const f of m.payment.for) {
         l.need(13);
         l.text(f.referenceName, MARGIN + 90);
-        l.text(f.amount, MARGIN + 300, { right: true });
+        l.text(money(f.amount), MARGIN + 300, { right: true });
         l.y -= 13;
       }
     }

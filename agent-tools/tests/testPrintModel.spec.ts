@@ -213,6 +213,7 @@ test('a draft prints with a DRAFT watermark and its own values', async (t) => {
   );
   t.equal(m.contentHash, d.contentHash, 'the content hash approvals sign');
   t.equal(m.currency, 'INR');
+  t.deepEqual(m.numberStyle, { locale: 'en-IN', decimals: 2 }, 'India: en-IN, 2 places');
   t.equal(m.exchangeRate, null, 'company currency: no rate');
   t.end();
 });
