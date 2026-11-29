@@ -57,6 +57,7 @@
  *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
+ *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -268,6 +269,13 @@ const cfQuery = s.object({
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
+});
+const loyaltyQuery = s.object({
+  asOf: s.optional(
+    s.date(
+      'The day redeemable points are counted at, YYYY-MM-DD (give the invoice date); default today on this machine.'
+    )
+  ),
 });
 const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
@@ -526,10 +534,12 @@ const ROUTES: Record<
   },
 
   async 'customer-loyalty'(fyo, query, params) {
-    parse(noQuery, query);
+    // #16: the day the redeemable points are counted at, as the tool takes it.
+    const q = parse<InferShape<typeof loyaltyQuery.shape>>(loyaltyQuery, query);
     return {
       customerLoyalty: await read(fyo, 'get_customer_loyalty', {
         party: params.party ?? '',
+        ...defined(q),
       }),
     };
   },

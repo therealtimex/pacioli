@@ -79,6 +79,7 @@ export async function readPricing(
   const discounting = Boolean(
     fyo.singles.AccountingSettings?.enableDiscounting
   );
+  const couponRules = await rulesOfCoupons(fyo, doc);
   for (const [i, row] of rows.entries()) {
     if (row.isFreeItem) {
       issues.push({
@@ -97,7 +98,12 @@ export async function readPricing(
     const rule = (await fyo.doc.getDoc('PricingRule', name)) as PricingRule;
     const effect = effectOf(rule);
     effects.push(effect);
-    if (!effect) {
+    if (rule.isCouponCodeBased && !couponRules.has(name)) {
+      issues.push({
+        field: `items[${i}]`,
+        message: couponOnlyMessage(name, row.item as string),
+      });
+    } else if (!effect) {
       issues.push({
         field: `items[${i}]`,
         message: `pricing rule ${name} is a product discount (free items), not supported until stock exists (v0.4)`,
@@ -119,6 +125,30 @@ export async function readPricing(
     .filter(Boolean);
   return { read: { effects, coupons }, issues };
 }
+
+/** The pricing rules the draft's coupon codes name. */
+async function rulesOfCoupons(fyo: Fyo, doc: Doc): Promise<Set<string>> {
+  const codes = ((doc.coupons as Doc[]) ?? [])
+    .map((c) => c.coupons as string)
+    .filter(Boolean);
+  if (!codes.length) return new Set();
+  const rows = (await fyo.db.getAllRaw('CouponCode', {
+    fields: ['pricingRule'],
+    filters: { name: ['in', codes] },
+  })) as { pricingRule?: string }[];
+  return new Set(rows.map((r) => r.pricingRule).filter(Boolean) as string[]);
+}
+
+/*
+ * A coupon-only rule the core applied with none of its coupons on the draft.
+ * The core does this when another rule covers the item with a higher
+ * priority but fails its conditions (Invoice.getPricingRule checks coupons
+ * only when the top rule is coupon-based; inherited from Frappe Books,
+ * reported to core-dev-2). The tools do not take a discount nobody gave a
+ * code for.
+ */
+const couponOnlyMessage = (rule: string, item: string) =>
+  `pricing rule ${rule} on ${item} applies only with a coupon code, and none of its codes is on this draft; the core applied it anyway (a known core defect when another rule covers the item), so it is not taken. Until the core is fixed, give the coupon rule an item of its own, or disable it`;
 
 /** The line's rate, discount percent and discount amount under `effect`. */
 export function ruleExpectation(
@@ -167,6 +197,10 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
     })) as PricingRule;
     if (!rule.isEnabled) {
       drift.push(`pricing rule ${name} on ${item} is disabled`);
+      continue;
+    }
+    if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
+      drift.push(couponOnlyMessage(name, item));
       continue;
     }
     const effect = effectOf(rule);

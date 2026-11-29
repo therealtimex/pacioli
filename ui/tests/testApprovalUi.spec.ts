@@ -7974,19 +7974,27 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
     .view(APPROVER_TOKEN, 'leads/No such lead (sample)')
     .catch((e) => e);
   t.equal((lead as ApiError).status, 404, 'an unknown lead: 404');
-  // The view takes no date (yet): the page shows the view's own asOf.
-  // When the view accepts ?asOf, this fails: give the page its date field.
-  const dated = await fetch(
-    `${server!.url}/api/view/customer-loyalty/${encodeURIComponent(
-      'Anyone'
-    )}?asOf=2026-11-29`,
-    { headers: { authorization: `Bearer ${APPROVER_TOKEN}` } }
-  );
-  const body = (await dated.json()) as { code?: string; error?: string };
+  // agent-dev (lead's agent-task team-2ff3a3cb): the view takes ?asOf now,
+  // as get_customer_loyalty does. The page can give it a date field.
+  const loyaltyAt = async (asOf: string) => {
+    const res = await fetch(
+      `${server!.url}/api/view/customer-loyalty/${encodeURIComponent(
+        'Anyone'
+      )}?asOf=${asOf}`,
+      { headers: { authorization: `Bearer ${APPROVER_TOKEN}` } }
+    );
+    const body = (await res.json()) as { code?: string; error?: string };
+    return [res.status, body.code, /asOf/.test(body.error ?? '')];
+  };
   t.deepEqual(
-    [dated.status, body.code, /asOf: unknown field/.test(body.error ?? '')],
+    await loyaltyAt('2026-11-29'),
+    [404, 'NOT_FOUND', false],
+    'customer-loyalty takes ?asOf: past the query, an unknown customer is a 404'
+  );
+  t.deepEqual(
+    await loyaltyAt('29-11-2026'),
     [400, 'VALIDATION_ERROR', true],
-    'customer-loyalty takes no asOf: the page shows the date the view counts at'
+    'and a date not in YYYY-MM-DD is refused on asOf'
   );
   t.end();
 });
