@@ -1,0 +1,150 @@
+/**
+ * r20: the read-only lists of v0.3's selling side, as the views return them:
+ * loyalty programs and a customer's points (#16; agent-tools/tools/
+ * loyalty.ts), pricing rules and coupon codes (#15; pricingRules.ts) and a
+ * lead (#13; leads.ts). Pure: no Vue, no DOM (tested in
+ * ui/tests/testApprovalUi.spec.ts).
+ */
+import { toUnits } from './money';
+
+export interface LoyaltyProgram {
+  name: string;
+  enabled: boolean;
+  fromDate: string | null;
+  toDate: string | null;
+  tiers: { name: string | null; pointsPerUnit: number; minimumSpent: string }[];
+  /** What one point is worth when redeemed, in company currency. */
+  pointValue: string;
+  expiryDays: number;
+  expenseAccount: string;
+  maximumUse: number | null;
+  used: number;
+  /** How many customers are enrolled. */
+  customers: number;
+}
+
+export interface LoyaltyEntry {
+  invoice: string;
+  date: string | null;
+  /** Earned (> 0) or redeemed (< 0). */
+  points: number;
+  program: string;
+  tier: string | null;
+  expiryDate: string | null;
+  invoiceTotal: string;
+}
+
+export interface CustomerLoyalty {
+  party: string;
+  program: string | null;
+  /** The balance the core records (keeps expired points). */
+  points: number;
+  asOf: string;
+  /** What can be redeemed as at `asOf` (what redemption checks use). */
+  redeemable: number;
+  entries: LoyaltyEntry[];
+}
+
+export type EntryState = 'redeemed' | 'expired' | 'later' | 'active';
+
+/**
+ * An entry as at a date, the way redemption counts it
+ * (models/helpers.ts redeemableIn): a lot counts while it is posted by the
+ * date and its expiry is after it.
+ */
+export function entryState(e: LoyaltyEntry, asOf: string): EntryState {
+  if (e.points < 0) return 'redeemed';
+  if (e.date && e.date > asOf) return 'later';
+  if (e.expiryDate && e.expiryDate <= asOf) return 'expired';
+  return 'active';
+}
+
+/** Points recorded but not redeemable as at the date (expired, or later). */
+export function notRedeemable(c: CustomerLoyalty): number {
+  return Math.max(0, c.points - c.redeemable);
+}
+
+/** pointValue × points, as an amount string (2 decimals). */
+export function pointsWorth(points: number, pointValue: string): string {
+  const v = Number(pointValue);
+  return Number.isFinite(v)
+    ? (Math.round(points * v * 100) / 100).toFixed(2)
+    : '';
+}
+
+/**
+ * The discount kinds, as agent-tools/tools/pricingRules.ts DISCOUNT_KINDS has
+ * them (a test compares the two).
+ */
+export const DISCOUNT_KINDS = ['rate', 'percentage', 'amount'] as const;
+export type DiscountKind = typeof DISCOUNT_KINDS[number];
+/** Each kind's words (i18n keys, with {value}). */
+export const DISCOUNT_KIND_KEY: Record<DiscountKind, string> = {
+  rate: 'pricing.discount.rate',
+  percentage: 'pricing.discount.percentage',
+  amount: 'pricing.discount.amount',
+};
+
+export interface PricingRule {
+  name: string;
+  title: string;
+  enabled: boolean;
+  items: { item: string; unit: string | null }[];
+  discount: { kind: string; value: string };
+  priority: number;
+  couponOnly: boolean;
+  minQuantity: number | null;
+  maxQuantity: number | null;
+  minAmount: string | null;
+  maxAmount: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+}
+
+export interface CouponCode {
+  code: string;
+  name: string;
+  enabled: boolean;
+  pricingRule: string;
+  minAmount: string | null;
+  maxAmount: string | null;
+  validFrom: string | null;
+  validTo: string | null;
+  maximumUse: number | null;
+  used: number;
+  remaining: number | null;
+}
+
+export type Validity = 'always' | 'notYet' | 'valid' | 'ended';
+
+/** Whether a from–to range covers `today` (either end may be open). */
+export function validity(
+  from: string | null,
+  to: string | null,
+  today: string
+): Validity {
+  if (!from && !to) return 'always';
+  if (from && today < from) return 'notYet';
+  if (to && today > to) return 'ended';
+  return 'valid';
+}
+
+/** A coupon used as many times as it may be. */
+export function usedUp(c: CouponCode): boolean {
+  return c.maximumUse !== null && c.remaining === 0;
+}
+
+/** An amount limit that is set (the views give null for none). */
+export function hasAmount(v: string | null): boolean {
+  const u = toUnits(v);
+  return u !== null && u !== 0n;
+}
+
+export interface Lead {
+  name: string;
+  status: string;
+  email: string | null;
+  mobile: string | null;
+  address: string | null;
+  customer: string | null;
+}
