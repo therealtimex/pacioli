@@ -1059,5 +1059,46 @@ export default language({
     'sources.size.b': 'bajtów',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Załóż firmę',
+    'setup.intro':
+      'Pacioli nie ma jeszcze firmy. Załóż ją tutaj, jeden raz: kraj ustala walutę, plan kont i rok obrotowy, które możesz zmienić przed potwierdzeniem.',
+    'setup.claim':
+      'Najpierw otwórz stronę konfiguracji i zapisz pokazany token zatwierdzającego; potem wróć.',
+    'setup.claimLink': 'Otwórz /setup',
+    'setup.companyName': 'Nazwa firmy',
+    'setup.country': 'Kraj',
+    'setup.countryHelp': 'Waluta {currency}; daty w formacie {format}.',
+    'setup.currency': 'Waluta',
+    'setup.chart': 'Plan kont',
+    'setup.fiscalYear': 'Rok obrotowy',
+    'setup.fiscalYearTo': 'do {end}',
+    'setup.fiscalYearHelp':
+      'Jego pierwszy dzień; kończy się rok później, minus jeden dzień.',
+    'setup.who': 'Kto zakłada',
+    'setup.token': 'Token zatwierdzającego',
+    'setup.tokenHelp':
+      'Token pokazany na stronie konfiguracji (lub w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
+    'setup.create': 'Załóż firmę…',
+    'setup.confirm.title': 'Założyć tę firmę?',
+    'setup.confirm.what':
+      'Robi się to raz: firma, jej plan kont i rok obrotowy zostaną utworzone jak poniżej.',
+    'setup.confirm.send': 'Tak, załóż',
+    'setup.failed': 'Nie założono: {message}',
+    'setup.issue.name': 'Podaj nazwę firmy.',
+    'setup.issue.country': 'Wybierz kraj.',
+    'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
+    'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
+    'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
+    'setup.issue.token': 'Podaj token zatwierdzającego.',
+    'setup.refused.token': 'To nie jest token zatwierdzającego.',
+    'setup.refused.agent': 'To token agenta: agenci nie zakładają firmy.',
+    'setup.refused.claim':
+      'Najpierw otwórz stronę konfiguracji i zapisz pokazany token zatwierdzającego.',
+    'setup.refused.exists':
+      'Firma już istnieje: zakłada się ją raz. Zaloguj się.',
+    'setup.refused.notConfigured':
+      'Serwer nie ma skonfigurowanego tokenu zatwierdzającego; powiadom osobę, która go prowadzi.',
+    'setup.refused.invalid': 'Serwer odrzucił pole.',
   },
 });

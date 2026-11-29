@@ -15,6 +15,7 @@ import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import { dispositionName } from './sources';
+import type { CreatedCompany, SetupStatus } from './setup';
 
 export class ApiError extends Error {
   status: number;
@@ -163,8 +164,73 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     };
   }
 
+  /**
+   * #25: create the company (`POST /api/setup/company`) with the approver
+   * token. The server's errors come as `{ error: { code, message, field } }`:
+   * the field goes in the ApiError's details.
+   */
+  async function createCompany(
+    token: string,
+    body: Record<string, unknown>
+  ): Promise<{ created: boolean; company: CreatedCompany }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}api/setup/company`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        credentials: 'omit',
+      });
+    } catch (err) {
+      throw new ApiError(
+        0,
+        'NETWORK',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    let json: Record<string, unknown> = {};
+    try {
+      json = (await res.json()) as Record<string, unknown>;
+    } catch {
+      json = {};
+    }
+    if (!res.ok) {
+      const e = (json.error ?? {}) as {
+        code?: string;
+        message?: string;
+        field?: string;
+      };
+      throw new ApiError(
+        res.status,
+        e.code ?? String(res.status),
+        e.message ?? res.statusText ?? 'error',
+        e.field ? { field: e.field } : undefined
+      );
+    }
+    return json as { created: boolean; company: CreatedCompany };
+  }
+
   return {
     sourceFile,
+    createCompany,
+    /**
+     * #25: whether the company still has to be created, and the countries
+     * offered (no credentials). A server without the route answers 404:
+     * nothing to set up.
+     */
+    setupStatus: async (): Promise<SetupStatus> => {
+      try {
+        return await call<SetupStatus>(null, 'GET', 'api/setup/company');
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404)
+          return { setupNeeded: false };
+        throw err;
+      }
+    },
     health: () => call<Health>(null, 'GET', 'api/health'),
 
     /** Where the approver token is (its file path, never the token). */

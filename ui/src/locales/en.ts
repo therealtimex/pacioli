@@ -1029,5 +1029,46 @@ export default language({
     'sources.size.b': 'bytes',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Set up your company',
+    'setup.intro':
+      'Pacioli has no company yet. Create it here, once: the country sets its currency, chart of accounts and fiscal year, which you can change before you confirm.',
+    'setup.claim':
+      'First open the setup page and note the approver token it shows; then come back.',
+    'setup.claimLink': 'Open /setup',
+    'setup.companyName': 'Company name',
+    'setup.country': 'Country',
+    'setup.countryHelp': 'Currency {currency}; dates written {format}.',
+    'setup.currency': 'Currency',
+    'setup.chart': 'Chart of accounts',
+    'setup.fiscalYear': 'Fiscal year',
+    'setup.fiscalYearTo': 'to {end}',
+    'setup.fiscalYearHelp': 'Its first day; it ends a year later, less a day.',
+    'setup.who': 'Who creates it',
+    'setup.token': 'Approver token',
+    'setup.tokenHelp':
+      'The token shown on the setup page (or in the approver.token file in the data folder). It stays in this browser tab only.',
+    'setup.create': 'Create the company…',
+    'setup.confirm.title': 'Create this company?',
+    'setup.confirm.what':
+      'This is done once: the company, its chart of accounts and its fiscal year are created as below.',
+    'setup.confirm.send': 'Yes, create it',
+    'setup.failed': 'Not created: {message}',
+    'setup.issue.name': "Give the company's name.",
+    'setup.issue.country': 'Choose a country.',
+    'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
+    'setup.issue.start': "Give the fiscal year's first day.",
+    'setup.issue.chart': "Choose one of the country's charts.",
+    'setup.issue.token': 'Give the approver token.',
+    'setup.refused.token': 'That is not the approver token.',
+    'setup.refused.agent':
+      "That is the agent's token: agents do not create the company.",
+    'setup.refused.claim':
+      'Open the setup page first and note the approver token it shows.',
+    'setup.refused.exists':
+      'A company exists already: setup creates it once. Sign in instead.',
+    'setup.refused.notConfigured':
+      'The server has no approver token configured; tell whoever runs it.',
+    'setup.refused.invalid': 'The server refused a field.',
   },
 });

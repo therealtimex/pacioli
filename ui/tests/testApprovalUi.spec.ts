@@ -82,6 +82,17 @@ import {
   viewable,
 } from '../src/lib/sources';
 import type { SourceHistory } from '../src/lib/sources';
+import {
+  fiscalYearEnd,
+  fiscalYearFor,
+  formFor,
+  isDate,
+  SETUP_REFUSALS,
+  setupBody,
+  setupField,
+  setupIssues,
+} from '../src/lib/setup';
+import type { SetupCountry } from '../src/lib/setup';
 import { mountSfc, renderSfc, textOf } from './sfc';
 import { h } from 'vue';
 import type {
@@ -4397,6 +4408,256 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
     (await api.postBatch(APPROVER_TOKEN, uiBatchId, me)).result.complete,
     true,
     '#35: and the batch'
+  );
+  t.end();
+});
+
+test('ui r18: the company setup page (#25), without a server', async (t) => {
+  t.deepEqual(
+    ['2026-04-01', '2026-02-30', '2028-02-29', '2026-13-01', '26-01-01'].map(
+      isDate
+    ),
+    [true, false, true, false, false],
+    'calendar dates only'
+  );
+  t.deepEqual(
+    ['2026-04-01', '2026-01-01', '2026-03-01', '2028-02-29', 'x'].map(
+      fiscalYearEnd
+    ),
+    ['2027-03-31', '2026-12-31', '2027-02-28', '2029-02-28', ''],
+    'a fiscal year ends a year later, less a day (29 Feb starts end on 28 Feb)'
+  );
+  t.deepEqual(
+    [
+      fiscalYearFor('04-01', '2026-11-29'),
+      fiscalYearFor('04-01', '2026-02-10'),
+      fiscalYearFor(null, '2026-11-29'),
+      fiscalYearFor('01-01', '2026-01-01'),
+    ],
+    [
+      { start: '2026-04-01', end: '2027-03-31' },
+      { start: '2025-04-01', end: '2026-03-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+    ],
+    'the fiscal year that contains today, from the country’s start (the calendar year without one)'
+  );
+  const vn: SetupCountry = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: '01-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: ['TT133', 'TT200'],
+    defaultChart: 'TT133',
+  };
+  const india: SetupCountry = {
+    name: 'India',
+    code: 'in',
+    currency: 'INR',
+    fiscalYearStart: '04-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: [],
+    defaultChart: null,
+  };
+  t.deepEqual(
+    [formFor(vn, '2026-11-29', 'Công ty Mẫu'), formFor(india, '2026-11-29')],
+    [
+      {
+        companyName: 'Công ty Mẫu',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-01-01',
+        chartOfAccounts: 'TT133',
+      },
+      {
+        companyName: '',
+        country: 'India',
+        currency: 'INR',
+        fiscalYearStart: '2026-04-01',
+        chartOfAccounts: '',
+      },
+    ],
+    'a country’s defaults: currency, chart, fiscal year'
+  );
+  t.deepEqual(
+    setupIssues(
+      {
+        companyName: ' ',
+        country: 'Atlantis',
+        currency: 'vn',
+        fiscalYearStart: '2026-02-30',
+        chartOfAccounts: 'X',
+      },
+      [vn, india]
+    ).map((i) => i.field),
+    ['companyName', 'country', 'currency', 'fiscalYearStart'],
+    'what the page refuses before sending'
+  );
+  t.deepEqual(
+    setupIssues(
+      { ...formFor(vn, '2026-11-29', 'A'), chartOfAccounts: 'IFRS' },
+      [vn]
+    ).map((i) => i.key),
+    ['setup.issue.chart'],
+    'a chart the country does not have'
+  );
+  t.deepEqual(
+    [
+      setupBody({
+        ...formFor(vn, '2026-11-29', ' Công ty Mẫu '),
+        currency: ' VND ',
+      }),
+      setupBody(formFor(india, '2026-11-29', 'I')),
+    ],
+    [
+      {
+        companyName: 'Công ty Mẫu',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: 'TT133',
+      },
+      {
+        companyName: 'I',
+        country: 'India',
+        currency: 'INR',
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      },
+    ],
+    'the POST body: trimmed, the end with the start, no chart when the country has none'
+  );
+  t.deepEqual(
+    ['currency', 'fiscalYearEnd', 'somethingElse', undefined].map((f) =>
+      setupField(f)
+    ),
+    ['currency', 'fiscalYearStart', null, null],
+    'a server field shown at the page’s field'
+  );
+  t.deepEqual(
+    Object.keys(SETUP_REFUSALS).sort(),
+    [
+      'approver_not_configured',
+      'approver_token_required',
+      'company_exists',
+      'invalid_setup',
+      'setup_claim_pending',
+      'setup_not_for_agents',
+    ],
+    'every refusal the server gives is said in words'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const k of Object.values(SETUP_REFUSALS))
+      t.ok(TABLES[lang][k], `${lang}: ${k}`);
+
+  // The client: no credentials to ask; the token in the header to create.
+  const seen: {
+    url: string;
+    method: string;
+    auth: string | null;
+    body: string | null;
+  }[] = [];
+  const fake = (async (url: string, init?: RequestInit) => {
+    seen.push({
+      url,
+      method: init?.method ?? 'GET',
+      auth: new Headers(init?.headers).get('authorization'),
+      body: (init?.body as string) ?? null,
+    });
+    if (url.endsWith('missing/api/setup/company'))
+      return new Response('{"error":{"code":"not_found"}}', { status: 404 });
+    if (
+      init?.method === 'POST' &&
+      JSON.parse(String(init.body)).currency === 'XX'
+    )
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'invalid_setup',
+            message: 'currency: not a code',
+            field: 'currency',
+          },
+        }),
+        { status: 400 }
+      );
+    if (init?.method === 'POST')
+      return new Response(
+        JSON.stringify({
+          created: true,
+          company: { name: 'A', country: 'Vietnam' },
+        }),
+        { status: 200 }
+      );
+    return new Response(
+      JSON.stringify({
+        setupNeeded: true,
+        mode: 'page',
+        claim: { required: false, done: true },
+        countries: [vn],
+      }),
+      { status: 200 }
+    );
+  }) as unknown as typeof fetch;
+  const c = createApi('', fake);
+  const st = await c.setupStatus();
+  const none = await createApi('missing/', fake).setupStatus();
+  const made = await c.createCompany(
+    'approver-token-0123',
+    setupBody(formFor(vn, '2026-11-29', 'A'))
+  );
+  const bad = await c
+    .createCompany('approver-token-0123', {
+      ...setupBody(formFor(vn, '2026-11-29', 'A')),
+      currency: 'XX',
+    })
+    .catch((e: ApiError) => e);
+  t.deepEqual(
+    [
+      st.setupNeeded,
+      st.countries?.[0].name,
+      none.setupNeeded,
+      seen[0].auth,
+      made.created,
+      seen[2].auth,
+      seen[2].url.includes('approver-token'),
+      (bad as ApiError).code,
+      ((bad as ApiError).details as { field?: string }).field,
+    ],
+    [
+      true,
+      'Vietnam',
+      false,
+      null,
+      true,
+      'Bearer approver-token-0123',
+      false,
+      'invalid_setup',
+      'currency',
+    ],
+    'GET without credentials (404: nothing to set up); POST with the token in the header; a field refusal names the field'
+  );
+
+  // Wiring.
+  const src = (f: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
+  t.ok(
+    /if \(await setupNeeded\(\)\) \{\s*return to\.name === 'setup-company' \? true : \{ name: 'setup-company' \};/.test(
+      src('router.ts')
+    ),
+    'while the server has no company, every page is the setup page'
+  );
+  const page = src('pages/SetupCompany.vue');
+  t.ok(
+    /type="password"[\s\S]*?data-test="setup-token"/.test(page) &&
+      /dismissal="explicit"/.test(page) &&
+      /api\.createCompany\(token, setupBody\(form\.value\)\)/.test(page) &&
+      /setupFinished\(\);[\s\S]*?signIn\(token, name\.value\.trim\(\)\)/.test(
+        page
+      ) &&
+      !/localStorage/.test(page),
+    'the token typed as a password, an explicit confirmation, then created and signed in (sessionStorage, as sign-in)'
   );
   t.end();
 });

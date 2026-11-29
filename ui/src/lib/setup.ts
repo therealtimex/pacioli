@@ -1,0 +1,162 @@
+/**
+ * #25: creating the company from the UI (core-dev's server side:
+ * `GET /api/setup/company`, no credentials; `POST /api/setup/company` with
+ * the approver token). What the setup page proposes and checks before it
+ * sends; the server checks again and decides. No Vue, no DOM (tested in
+ * ui/tests/testApprovalUi.spec.ts).
+ */
+
+export interface SetupCountry {
+  name: string;
+  code: string;
+  currency: string;
+  /** "MM-DD", or null for the calendar year. */
+  fiscalYearStart: string | null;
+  dateFormat: string;
+  charts: string[];
+  defaultChart: string | null;
+}
+
+export interface SetupStatus {
+  setupNeeded: boolean;
+  mode?: 'page';
+  /** Plugin mode: the approver token must be shown on /setup first. */
+  claim?: { required: boolean; done: boolean };
+  countries?: SetupCountry[];
+}
+
+export interface SetupForm {
+  companyName: string;
+  country: string;
+  currency: string;
+  fiscalYearStart: string;
+  chartOfAccounts: string;
+}
+
+export interface CreatedCompany {
+  name: string;
+  country: string;
+  countryCode: string;
+  currency: string;
+  fiscalYearStart: string | null;
+  fiscalYearEnd: string | null;
+  chartOfAccounts: string | null;
+  dateFormat: string | null;
+}
+
+const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A real calendar date "YYYY-MM-DD" (2026-02-30 is not). */
+export function isDate(s: string): boolean {
+  const m = ISO.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return (
+    d.getUTCFullYear() === +m[1] &&
+    d.getUTCMonth() === +m[2] - 1 &&
+    d.getUTCDate() === +m[3]
+  );
+}
+
+/** The fiscal year's last day: one year after the start, less a day. */
+export function fiscalYearEnd(start: string): string {
+  const m = ISO.exec(start);
+  if (!m || !isDate(start)) return '';
+  const d = new Date(Date.UTC(+m[1] + 1, +m[2] - 1, +m[3]));
+  // A start on 29 February: the next year has none, so the year is
+  // 29 Feb … 28 Feb (Date rolls 29 Feb to 1 Mar; one day back is 28 Feb).
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The fiscal year that contains `today`, for a country's start "MM-DD"
+ * (the calendar year when it has none).
+ */
+export function fiscalYearFor(
+  monthDay: string | null,
+  today: string
+): { start: string; end: string } {
+  const year = Number(today.slice(0, 4));
+  const md = monthDay && /^\d{2}-\d{2}$/.test(monthDay) ? monthDay : '01-01';
+  let start = `${year}-${md}`;
+  if (!isDate(start)) start = `${year}-02-28`; // 02-29 in a common year
+  if (start > today) {
+    start = `${year - 1}-${md}`;
+    if (!isDate(start)) start = `${year - 1}-02-28`;
+  }
+  return { start, end: fiscalYearEnd(start) };
+}
+
+/** The form a country starts with (its currency, chart and fiscal year). */
+export function formFor(
+  country: SetupCountry,
+  today: string,
+  companyName = ''
+): SetupForm {
+  return {
+    companyName,
+    country: country.name,
+    currency: country.currency,
+    fiscalYearStart: fiscalYearFor(country.fiscalYearStart, today).start,
+    chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
+  };
+}
+
+/** What the page refuses before sending, by field (i18n keys). */
+export function setupIssues(
+  form: SetupForm,
+  countries: SetupCountry[]
+): { field: keyof SetupForm; key: string }[] {
+  const out: { field: keyof SetupForm; key: string }[] = [];
+  if (!form.companyName.trim())
+    out.push({ field: 'companyName', key: 'setup.issue.name' });
+  const c = countries.find((x) => x.name === form.country);
+  if (!c) out.push({ field: 'country', key: 'setup.issue.country' });
+  if (!/^[A-Z]{3}$/.test(form.currency.trim()))
+    out.push({ field: 'currency', key: 'setup.issue.currency' });
+  if (!isDate(form.fiscalYearStart))
+    out.push({ field: 'fiscalYearStart', key: 'setup.issue.start' });
+  if (c && c.charts.length && !c.charts.includes(form.chartOfAccounts))
+    out.push({ field: 'chartOfAccounts', key: 'setup.issue.chart' });
+  return out;
+}
+
+/** The body of `POST /api/setup/company`. */
+export function setupBody(form: SetupForm) {
+  return {
+    companyName: form.companyName.trim(),
+    country: form.country,
+    currency: form.currency.trim(),
+    fiscalYearStart: form.fiscalYearStart,
+    fiscalYearEnd: fiscalYearEnd(form.fiscalYearStart),
+    ...(form.chartOfAccounts ? { chartOfAccounts: form.chartOfAccounts } : {}),
+  };
+}
+
+/** The server's refusal in words (an i18n key), by its code. */
+export const SETUP_REFUSALS: Record<string, string> = {
+  approver_token_required: 'setup.refused.token',
+  setup_not_for_agents: 'setup.refused.agent',
+  setup_claim_pending: 'setup.refused.claim',
+  company_exists: 'setup.refused.exists',
+  approver_not_configured: 'setup.refused.notConfigured',
+  invalid_setup: 'setup.refused.invalid',
+};
+
+/** The server's field names, as the page's fields. */
+export function setupField(field: string | undefined): keyof SetupForm | null {
+  if (!field) return null;
+  if (field === 'fiscalYearEnd') return 'fiscalYearStart';
+  return (
+    [
+      'companyName',
+      'country',
+      'currency',
+      'fiscalYearStart',
+      'chartOfAccounts',
+    ] as const
+  ).includes(field as keyof SetupForm)
+    ? (field as keyof SetupForm)
+    : null;
+}

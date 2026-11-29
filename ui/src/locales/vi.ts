@@ -1013,5 +1013,46 @@ export default language({
     'sources.size.b': 'byte',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Thiết lập công ty',
+    'setup.intro':
+      'Pacioli chưa có công ty. Tạo tại đây, một lần: quốc gia quyết định tiền tệ, hệ thống tài khoản và năm tài chính, bạn có thể đổi trước khi xác nhận.',
+    'setup.claim':
+      'Trước hết hãy mở trang thiết lập và ghi lại mã người duyệt hiển thị ở đó; rồi quay lại.',
+    'setup.claimLink': 'Mở /setup',
+    'setup.companyName': 'Tên công ty',
+    'setup.country': 'Quốc gia',
+    'setup.countryHelp': 'Tiền tệ {currency}; ngày viết theo {format}.',
+    'setup.currency': 'Tiền tệ',
+    'setup.chart': 'Hệ thống tài khoản',
+    'setup.fiscalYear': 'Năm tài chính',
+    'setup.fiscalYearTo': 'đến {end}',
+    'setup.fiscalYearHelp':
+      'Ngày đầu tiên; kết thúc sau một năm, trừ một ngày.',
+    'setup.who': 'Người tạo',
+    'setup.token': 'Mã người duyệt',
+    'setup.tokenHelp':
+      'Mã hiển thị trên trang thiết lập (hoặc trong tệp approver.token ở thư mục dữ liệu). Mã chỉ được giữ trong tab trình duyệt này.',
+    'setup.create': 'Tạo công ty…',
+    'setup.confirm.title': 'Tạo công ty này?',
+    'setup.confirm.what':
+      'Việc này chỉ làm một lần: công ty, hệ thống tài khoản và năm tài chính được tạo như dưới đây.',
+    'setup.confirm.send': 'Có, tạo công ty',
+    'setup.failed': 'Chưa tạo: {message}',
+    'setup.issue.name': 'Nhập tên công ty.',
+    'setup.issue.country': 'Chọn quốc gia.',
+    'setup.issue.currency': 'Mã tiền tệ ba chữ cái, ví dụ VND.',
+    'setup.issue.start': 'Nhập ngày đầu năm tài chính.',
+    'setup.issue.chart': 'Chọn một hệ thống tài khoản của quốc gia.',
+    'setup.issue.token': 'Nhập mã người duyệt.',
+    'setup.refused.token': 'Đó không phải mã người duyệt.',
+    'setup.refused.agent': 'Đó là mã của tác tử: tác tử không tạo công ty.',
+    'setup.refused.claim':
+      'Hãy mở trang thiết lập trước và ghi lại mã người duyệt hiển thị ở đó.',
+    'setup.refused.exists':
+      'Công ty đã tồn tại: chỉ thiết lập một lần. Hãy đăng nhập.',
+    'setup.refused.notConfigured':
+      'Máy chủ chưa cấu hình mã người duyệt; báo người quản lý máy chủ.',
+    'setup.refused.invalid': 'Máy chủ từ chối một trường.',
   },
 });
