@@ -26,7 +26,8 @@
  *    (`partyAddress`, `companyAddress`, #50), applied coupon codes
  *    (`coupons`, #15) and loyalty redemption (`loyaltyProgram`,
  *    `redeemLoyaltyPoints`, `loyaltyPoints`, #16; the amount redeemed
- *    lowers `grandTotal`, signed since Spike 02).
+ *    lowers `grandTotal`, signed since Spike 02), and the master-data
+ *    accounts it posts to (`discountAccount`, `loyaltyExpenseAccount`).
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -205,6 +206,10 @@ function invoiceContent(doc: Doc): PostingContent {
     loyaltyProgram: str(doc.loyaltyProgram),
     redeemLoyaltyPoints: bool(doc.redeemLoyaltyPoints),
     loyaltyPoints: str(doc.loyaltyPoints),
+    // Pacioli: master-data accounts the posting uses, kept on the invoice
+    // (models/baseModels/Invoice/postedAccounts.ts).
+    discountAccount: str(doc.discountAccount),
+    loyaltyExpenseAccount: str(doc.loyaltyExpenseAccount),
   };
 }
 
@@ -398,6 +403,8 @@ export const SHAPED_INVOICE_FIELDS = [
   'loyaltyProgram',
   'redeemLoyaltyPoints',
   'loyaltyPoints',
+  'discountAccount',
+  'loyaltyExpenseAccount',
 ] as const;
 
 /**

@@ -196,6 +196,22 @@
       "hidden": true
     },
     {
+      "fieldname": "discountAccount",
+      "label": "Discount Account (as posted)",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "loyaltyExpenseAccount",
+      "label": "Loyalty Expense Account (as posted)",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "isReturned",
       "fieldtype": "Check",
       "hidden": true,

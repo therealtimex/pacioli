@@ -238,6 +238,16 @@ A sales or purchase invoice is in its party's currency (`create_party { currency
 - **Reads:** invoices give `exchangeRate`, `companyCurrency`, `baseGrandTotal` and `foreignOutstanding` (what is still owed in the invoice's currency); `list_outstanding_invoices` / `list_outstanding_purchase_invoices` give `foreign` per invoice and `foreignOutstanding` per currency.
 - **Not yet:** a bank line drafted straight to a foreign party (`create_draft_from_bank_line` refuses it: use `create_draft_payment`), loyalty points on a foreign invoice (`FOREIGN_LOYALTY`), and the year-end revaluation of open foreign invoices (`create_draft_revaluation` revalues foreign-currency accounts, not invoices).
 
+## What an invoice approval signs (#50, #51, #15, #16)
+
+An approval signs the invoice's posting content (`models/posting/postingContent.ts`). Besides the party, date, accounts, lines, taxes and totals, it carries, always (null or empty when unused):
+- **each line as entered** (#51): `transferUnit`, `transferQuantity`, `unitConversionFactor` (a line given as 2 Box at 100.00 is stored as 24 at 8.33… in the stock unit; the approval signs both), and the **pricing rule** that set its price (`pricingRule`, #15);
+- **the addresses it posts with** (#50): `partyAddress` and `companyAddress`, the party's billing address and the company's as documents print them. A draft follows the live addresses; once posted, the invoice keeps them, and `addresses` on the invoice (tools and the document view) shows them with `source: "posted"`;
+- **applied coupon codes** (`coupons`, #15) and the **loyalty redemption** (`loyaltyProgram`, `redeemLoyaltyPoints`, `loyaltyPoints`, #16); the amount redeemed lowers `grandTotal`, which is signed too;
+- **the accounts from master data it posts to**: `discountAccount` (Accounting Settings) and `loyaltyExpenseAccount` (the program's). They are kept on the invoice and posted from there, so changing either setting after an approval makes it stale instead of moving the posting.
+
+A change to any of these after approval makes the approval stale (`APPROVAL_STALE` on submit; `update_draft_invoice` lists it in `approvalsInvalidated`). Approvals and batch items recorded before a field existed stay valid: their content is compared in the shape they were recorded in (`postingContentInShapeOf`), with only the fields they never had left out. Tested on files made at `ddaa40e0` and `c4911cea` (`agent-tools/tests/testApprovalContentDescription.spec.ts`, `testApprovalContentShapes.spec.ts`, `testPostedAccounts.spec.ts`).
+
 ## Chart of accounts (#7)
 
 `get_chart_of_accounts`, `create_account`, `rename_account`, `set_account_disabled`, `change_account_type` and `delete_account` (`agent-tools/tools/chart.ts`). Accounts are named by name or by code (`accountNumber`, or the code at the start or end of a name, as elsewhere).

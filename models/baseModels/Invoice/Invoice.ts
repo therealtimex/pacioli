@@ -49,6 +49,10 @@ import {
   companyAddressSnapshotFormula,
   partyAddressSnapshotFormula,
 } from './addressSnapshot';
+import {
+  discountAccountFormula,
+  loyaltyExpenseAccountFormula,
+} from './postedAccounts';
 import { foreignBaseAmounts, validateForeignInvoice } from './foreignInvoice';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
@@ -138,6 +142,9 @@ export abstract class Invoice extends Transactional {
   // Pacioli (#50): addressSnapshot.ts.
   partyAddressSnapshot?: string | null;
   companyAddressSnapshot?: string | null;
+  // Pacioli: postedAccounts.ts.
+  discountAccount?: string | null;
+  loyaltyExpenseAccount?: string | null;
   backReference?: string;
   submitted?: boolean;
   cancelled?: boolean;
@@ -1967,6 +1974,13 @@ export abstract class Invoice extends Transactional {
     },
     companyAddressSnapshot: {
       formula: async () => await companyAddressSnapshotFormula(this),
+    },
+    // Pacioli: the master-data accounts it posts to (postedAccounts.ts).
+    discountAccount: {
+      formula: async () => await discountAccountFormula(this),
+    },
+    loyaltyExpenseAccount: {
+      formula: async () => await loyaltyExpenseAccountFormula(this),
     },
     loyaltyProgram: {
       formula: async () => {

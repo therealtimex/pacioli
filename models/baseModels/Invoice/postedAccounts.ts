@@ -1,0 +1,57 @@
+/**
+ * Pacioli (shape 3, lead's decision after agent-dev's r6 review): the
+ * accounts an invoice posts to that come from master data, kept on the
+ * invoice so the approval signs them and the posting uses what was signed.
+ *
+ * - `discountAccount`: AccountingSettings' discount account, when the
+ *   invoice posts a discount to it (getPostedLineAmounts().discount);
+ *   null otherwise.
+ * - `loyaltyExpenseAccount`: the loyalty program's expense account, when the
+ *   invoice redeems points; null otherwise.
+ *
+ * Read-only fields, re-read on every save of a draft (the posting's own
+ * included), fixed once stored as submitted, as the addresses are
+ * (addressSnapshot.ts). Both are in the invoice's posting content: a change
+ * to either account after approval makes the approval stale, and the
+ * posting (SalesInvoice / PurchaseInvoice getPosting) posts to the stored
+ * account. An invoice posted before this change has neither stored; its
+ * posting reads the master data, as before.
+ */
+import type { Doc } from 'fyo/model/doc';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { isStoredSubmitted } from './addressSnapshot';
+
+interface InvoiceLike extends Doc {
+  getPostedLineAmounts(): { lines: Money[]; discount: Money };
+}
+
+export async function discountAccountFormula(
+  doc: InvoiceLike
+): Promise<string | null | undefined> {
+  if (await isStoredSubmitted(doc)) {
+    return undefined;
+  }
+  if (doc.getPostedLineAmounts().discount.isZero()) {
+    return null;
+  }
+  const account = doc.fyo.singles.AccountingSettings?.discountAccount;
+  return typeof account === 'string' && account ? account : null;
+}
+
+export async function loyaltyExpenseAccountFormula(
+  doc: Doc
+): Promise<string | null | undefined> {
+  if (await isStoredSubmitted(doc)) {
+    return undefined;
+  }
+  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) {
+    return null;
+  }
+  const account = await doc.fyo.getValue(
+    ModelNameEnum.LoyaltyProgram,
+    doc.loyaltyProgram as string,
+    'expenseAccount'
+  );
+  return typeof account === 'string' && account ? account : null;
+}

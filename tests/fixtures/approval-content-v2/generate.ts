@@ -25,6 +25,8 @@
  * - SINV-1005 (1 line): a single approval, pending.
  * - SINV-1006 (2 lines): a single approval, approved (its rate is edited
  *   in the test: must go stale).
+ * - SINV-1007 (1 line): posted on its approval, then a cancel approval,
+ *   approved and not carried out.
  * All names and figures are made up (shared rule 9).
  */
 import { DatabaseManager } from 'backend/database/manager';
@@ -193,6 +195,9 @@ async function main() {
     line('Máy tính bỏ túi', 1, '250000'),
     line('Pin AA (vỉ 2)', 3, '15000'),
   ]);
+  // Posted, then a cancel approval approved (not carried out): a shape-2
+  // cancel snapshot.
+  const s7 = await sale('2026-10-08', [line('Đèn bàn LED', 1, '320000')]);
 
   const b1 = await run('request_batch_approval', {
     documents: [
@@ -219,6 +224,20 @@ async function main() {
     if (decide)
       await decideApproval(fyo, req.approval.id, approve, APPROVER_TOKEN);
   }
+
+  const post7 = await run('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: s7,
+  });
+  await decideApproval(fyo, post7.approval.id, approve, APPROVER_TOKEN);
+  await run('submit_document', { schemaName: 'SalesInvoice', name: s7 });
+  const cancel7 = await run('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: s7,
+    action: 'cancel',
+  });
+  await decideApproval(fyo, cancel7.approval.id, approve, APPROVER_TOKEN);
+  console.log(`cancel\t${s7}\t${cancel7.approval.id}`);
 
   for (const [schemaName, name] of [
     ['SalesInvoice', s1],

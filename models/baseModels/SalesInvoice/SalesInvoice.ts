@@ -68,8 +68,10 @@ export class SalesInvoice extends Invoice {
         );
       }
 
+      // Pacioli: the stored account the approval signed (postedAccounts.ts).
       await posting.debit(
-        loyaltyProgramDoc.expenseAccount as string,
+        this.loyaltyExpenseAccount ||
+          (loyaltyProgramDoc.expenseAccount as string),
         loyaltyAmount
       );
     }
@@ -85,8 +87,13 @@ export class SalesInvoice extends Invoice {
     }
 
     const discountAmount = m(posted.discount);
-    const discountAccount = this.fyo.singles.AccountingSettings
-      ?.discountAccount as string | undefined;
+    // Pacioli: the account stored on the invoice (postedAccounts.ts), which
+    // the approval signed; master data for one posted before it was kept.
+    const discountAccount =
+      this.discountAccount ||
+      (this.fyo.singles.AccountingSettings?.discountAccount as
+        | string
+        | undefined);
     if (discountAccount && discountAmount.isPositive()) {
       if (this.isReturn) {
         await posting.credit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));

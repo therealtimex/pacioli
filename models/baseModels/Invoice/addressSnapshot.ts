@@ -77,7 +77,7 @@ export function parseAddressSnapshot(value: unknown): AddressSnapshot | null {
 }
 
 /** True when the invoice is stored as submitted (its snapshot is fixed). */
-async function isStoredSubmitted(doc: Doc): Promise<boolean> {
+export async function isStoredSubmitted(doc: Doc): Promise<boolean> {
   if (!doc.name || !(await doc.fyo.db.exists(doc.schemaName, doc.name))) {
     return false;
   }
