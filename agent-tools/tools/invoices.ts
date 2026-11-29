@@ -67,6 +67,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { redeemableLoyaltyPoints } from 'models/helpers';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
+import { isStockSchema, serializeStockDocument } from './stock';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -848,7 +849,11 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   }
 }
 
-export function coreChanged(problems: string[], tail: string) {
+export function coreChanged(
+  problems: string[],
+  tail: string,
+  what = 'invoice'
+) {
   // A line whose stored quantity or amount is not what was asked names that
   // line's quantity, so an agent knows what to change: e.g. a huge quantity
   // in a unit whose factor does not divide the rate (#17, verifier-2 r22).
@@ -857,7 +862,7 @@ export function coreChanged(problems: string[], tail: string) {
     .find(Boolean);
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `The core changed the requested invoice ${tail}: ${problems.join('; ')}.`,
+    `The core changed the requested ${what} ${tail}: ${problems.join('; ')}.`,
     line ? { field: `items[${line[1]}].quantity`, problems } : { problems }
   );
 }
@@ -1108,6 +1113,13 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
   }
   if (doc.schemaName === JOURNAL_ENTRY) {
     return { ...(await serializeJournalEntry(fyo, doc)), approval: approvalOut };
+  }
+  // #18: a stock document has its own shape (no invoice status or taxes).
+  if (isStockSchema(doc.schemaName)) {
+    return {
+      ...(await serializeStockDocument(fyo, doc)),
+      approval: approvalOut,
+    };
   }
   return { ...(await serializeInvoice(fyo, doc)), approval: approvalOut };
 }

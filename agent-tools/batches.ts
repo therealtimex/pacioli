@@ -365,7 +365,7 @@ const STOCK_SCHEMAS: readonly string[] = [
   'StockMovement',
 ];
 export const STOCK_NOT_ITEMISED =
-  'a stock document: what it posts (stock in hand, stock received but not billed, cost of goods sold) is worked out by the core at posting, not from the snapshot, so it is not in these totals and the summary does not say whether the batch balances';
+  'a stock document approved before its content signed its posting: what it posts is worked out by the core at posting, not from the snapshot, so it is not in these totals and the summary does not say whether the batch balances';
 
 const u = (v: unknown) => parseUnits(v ?? '0') ?? ZERO;
 const nonZero = (v: unknown) => u(v) !== ZERO;
@@ -390,7 +390,16 @@ export function ledgerEffectOf(content: Record<string, unknown>): Effect {
   // #18: a stock document's snapshot names its items and locations, not
   // accounts; reading it as an invoice made up an account "undefined".
   if (STOCK_SCHEMAS.includes(schemaName)) {
-    return { lines, partial: STOCK_NOT_ITEMISED, itemised: false };
+    // #18: since core-dev-2's r20 a stock document's content signs
+    // `posting`, the accounts and amounts it will post (its postingPreview),
+    // so its effect is read like a journal entry's. Content from before
+    // that has no `posting` and stays not itemised.
+    if (!Array.isArray(content.posting)) {
+      return { lines, partial: STOCK_NOT_ITEMISED, itemised: false };
+    }
+    for (const r of rows(content.posting))
+      add(r.account, u(r.debit) - u(r.credit));
+    return { lines, partial: null, itemised: true };
   }
 
   if (schemaName === 'JournalEntry') {

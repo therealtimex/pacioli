@@ -73,6 +73,14 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Pricing rules and coupons** (`create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code`, `list_coupon_codes`) are set up as master data. Once `update_accounting_settings` turns on `enablePricingRule` (and `enableCouponCode`, `enableDiscounting` with a `discountAccount` for coupons and discounts), the core applies them to sales drafts: check each line's `pricingRule` and `rates` in the result, and pass `coupons` for coupon codes. If a rule or coupon changes after approval, posting is refused as stale: update the draft and ask again.
 
+**Stock** (#18):
+- **Goods in:** `create_draft_purchase_receipt`, with a supplier, each line's stock item, quantity, location and the `rate` it comes in at.
+- **Goods out:** `create_draft_shipment`, which posts at the stock's cost, not the line's rate.
+- **Within the company:** `create_draft_stock_movement`: a material receipt or issue against an adjustment account, a transfer between locations, or a manufacture.
+- **Before the first one:** set the accounts with `update_inventory_settings`, the places with `create_location`, and the items with `create_item` `trackItem: true`.
+- **Posting:** each is a draft that posts like an invoice, through `request_approval` and `submit_document`, and its result shows `posting`.
+- **Checking:** `get_stock_balance`, `get_stock_ledger`, and `get_stock_value_tie`. At a month end, `ties` must be true; if not, report the `difference`, don't adjust.
+
 **Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`, with `asOf` set to the invoice date: `redeemable` is what can be redeemed then, since expired points and points other posted redemptions use (even later-dated ones) don't count (`points` is the recorded balance, which keeps them). To redeem, pass `redeemLoyaltyPoints` on a draft sales invoice: their value comes off the total and shows in `loyaltyRedemption`. If the redeemable balance drops before posting, posting is refused as stale.
 
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.

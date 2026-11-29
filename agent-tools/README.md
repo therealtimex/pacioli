@@ -320,6 +320,40 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - transfers and manufacture post nothing.
 - **Reads** (`models/inventory/stockReads.ts`): `stockLedger`, `stockBalance` and `stockValueTie`. The tie compares stock in hand's balance with the stock's value, and holds exactly.
 
+### Stock through the tools (#18)
+
+- **Set up:**
+  - `get_inventory_settings` / `update_inventory_settings`: the valuation method (FIFO or MovingAverage, refused in the core's words once stock has posted), the default location, and the accounts. They are `stockInHand`, `stockReceivedButNotBilled` (a receipt's other side until the bill), `costOfGoodsSold`, `stockReceiptAdjustment` and `stockIssueAdjustment`, by TT133 code or name. Each is checked as the core's filters require: `stockInHand` of type Stock, `stockReceivedButNotBilled` of type Stock Received But Not Billed, `costOfGoodsSold` of type Cost of Goods Sold, and the adjustment accounts not a receivable, payable or stock account. A wrong type is refused on its field, naming the type needed (`create_account` / `change_account_type` makes one).
+  - `create_location` / `list_locations`.
+  - `create_item` with `trackItem: true`: a Product only. Its purchase account is the core's, `stockReceivedButNotBilled`, so it takes no `expenseAccount`. While that setting is empty, a stock item is refused, naming it.
+- **Goods in and out**, each a draft that posts through `request_approval` → the Human → `submit_document` (or a batch):
+  - `create_draft_purchase_receipt`: goods in from a supplier. Dr stock in hand / Cr stock received but not billed, at each line's `rate`, which is required.
+  - `create_draft_shipment`: goods out to a customer. Dr cost of goods sold / Cr stock in hand, **at the stock's cost** by the valuation method. A line's `rate` is only a reference price (default 0.00).
+  - `create_draft_stock_movement`, by `movementType`:
+    - `MaterialReceipt`: `toLocation`, a required `rate`. Dr stock in hand / Cr the line's `account` or `stockReceiptAdjustment`.
+    - `MaterialIssue`: `fromLocation`. Dr the line's `account` or `stockIssueAdjustment` / Cr stock in hand.
+    - `MaterialTransfer`: `fromLocation` → `toLocation`. Posts nothing.
+    - `Manufacture`: lines consumed from `fromLocation`, lines produced into `toLocation`. Posts nothing.
+  - `update_draft_stock_document` replaces a draft's content (its `approvalsInvalidated` lists the approval it replaces).
+  - **Every field is checked, and refused on its own path:**
+    - a party with the wrong role;
+    - an item that isn't a stock Product, or isn't bought or sold that way;
+    - a location that doesn't exist, or is missing or extra for the movement type;
+    - a transfer to the same place;
+    - an account that is a group, stock in hand, a receivable or payable control account, or on a movement that posts nothing;
+    - a missing rate where it's the value;
+    - the units (#17): a line in another unit is stored in the stock unit, quantity × factor and rate ÷ factor, with `inUnit` as given;
+    - a missing inventory account, naming the setting.
+  - The result shows `posting`, what it will post. The approval signs it (a cost moved by a back-dated entry, or an account changed, makes it stale).
+  - The core refuses an outward entry that would leave stock short, naming the document.
+- **Reading:**
+  - `get_stock_balance` (asOf, item, location): quantity and value per item and location, and the total.
+  - `get_stock_ledger` (toDate, fromDate, item, location): every entry with its value and the running balance.
+  - `get_stock_value_tie` (asOf): the stock's value against stock in hand's ledger balance; `ties` true when they agree, else the `difference`.
+  - The views: `/api/view/stock-balance`, `/stock-ledger`, `/stock-value-tie`, and the stock document view (VIEW.md).
+- **Batches:** a stock document's content signs its `posting`, so a batch summary itemises it like a journal entry, and `balanced` is true or false. Stock content from before that (no `posting`) is listed in `partial`, and `balanced` is then `null`.
+- **Not yet:** invoices of stock items, and receipts or shipments made from an invoice (#19); batches and serial numbers (#20).
+
 ## Bringing in existing assets and schedules
 
 A company that booked depreciation or allocations by hand before it registered the asset or the schedule brings them in part-way. **Nothing is posted:** the history is already in the ledger. The register or the schedule takes over from the opening date, and the next monthly draft continues from it.
