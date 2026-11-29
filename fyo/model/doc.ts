@@ -3,7 +3,12 @@ import { Converter } from 'fyo/core/converter';
 import { DocValue, DocValueMap, RawValueMap } from 'fyo/core/types';
 import { Verb } from 'fyo/telemetry/types';
 import { DEFAULT_USER } from 'fyo/utils/consts';
-import { ConflictError, MandatoryError, NotFoundError } from 'fyo/utils/errors';
+import {
+  ConflictError,
+  MandatoryError,
+  NotFoundError,
+  ValidationError,
+} from 'fyo/utils/errors';
 import Observable from 'fyo/utils/observable';
 import {
   DynamicLinkField,
@@ -955,7 +960,56 @@ export class Doc extends Observable<DocValue | Doc[]> {
     }
   }
 
+  /**
+   * Pacioli (#36, lead core2-task r5): a child row saved or deleted on its
+   * own (not through its parent's save) bypasses every guard the parent's
+   * validate holds (posted invoices' lines, journal lines, source files).
+   * Refused when the parent is stored as submitted or cancelled. A parent's
+   * own save writes its children through the database layer, not through
+   * the children's sync(), so it is not affected.
+   */
+  async _assertParentNotPosted(action: 'saved' | 'deleted') {
+    if (!this.schema.isChild || !this.parent) {
+      return;
+    }
+
+    const parentName = String(this.parent);
+    const candidates = this.parentSchemaName
+      ? [String(this.parentSchemaName)]
+      : Object.values(this.fyo.schemaMap)
+          .filter((s) =>
+            s?.fields.some(
+              (f) =>
+                f.fieldtype === 'Table' &&
+                (f as { target?: string }).target === this.schemaName
+            )
+          )
+          .map((s) => s!.name);
+    for (const schemaName of candidates) {
+      const parentSchema = this.fyo.schemaMap[schemaName];
+      if (!parentSchema?.isSubmittable) {
+        continue;
+      }
+      if (!(await this.fyo.db.exists(schemaName, parentName))) {
+        continue;
+      }
+      const row = (await this.fyo.db.get(schemaName, parentName, [
+        'submitted',
+        'cancelled',
+      ])) as { submitted?: unknown; cancelled?: unknown } | undefined;
+      if (row?.submitted || row?.cancelled) {
+        throw new ValidationError(
+          `${this.schemaName} cannot be ${action} on its own: its parent ` +
+            `${schemaName} ${parentName} is ${
+              row.cancelled ? 'cancelled' : 'submitted'
+            }. A posted document's rows change only through the document.`
+        );
+      }
+    }
+  }
+
   async sync(): Promise<Doc> {
+    await this._assertParentNotPosted('saved');
     this._syncing = true;
     await this.trigger('beforeSync');
     let doc;
@@ -981,6 +1035,7 @@ export class Doc extends Observable<DocValue | Doc[]> {
       return;
     }
 
+    await this._assertParentNotPosted('deleted');
     await this.trigger('beforeDelete');
     await this.fyo.db.delete(this.schemaName, this.name!);
     await this.trigger('afterDelete');
