@@ -61,6 +61,12 @@ import {
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
+import {
+  createDraftAssetDisposalTool,
+  createDraftDepreciationTool,
+  createFixedAssetTool,
+  getFixedAssetRegisterTool,
+} from './tools/fixedAssets';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import {
   calculateVnPayrollTool,
@@ -213,6 +219,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,
+    createFixedAssetTool,
+    getFixedAssetRegisterTool,
+    createDraftDepreciationTool,
+    createDraftAssetDisposalTool,
     getTrialBalanceTT133Tool,
     listStatutoryFormsTool,
     getStatutoryFormTool,

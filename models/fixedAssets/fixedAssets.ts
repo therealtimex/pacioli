@@ -1,0 +1,709 @@
+/**
+ * Pacioli (#37): fixed assets and their depreciation.
+ *
+ * An asset (schema FixedAsset) is a register entry: cost, the date it was
+ * put in service, residual value, useful life in months, the straight-line
+ * method, and its three accounts (asset, accumulated depreciation,
+ * depreciation expense; TT133 211x / 214x / 642x, the Standard chart's
+ * fixed asset accounts / Accumulated Depreciation / Depreciation). The
+ * register never posts: it drafts what is due, for approval.
+ *
+ * **The schedule.** Depreciation to a date is cumulative and rounded once:
+ * round(depreciable × min(elapsed, life) / life), depreciable = cost −
+ * residual, to the company currency's minor unit. A month's amount is the
+ * difference of two cumulatives, so rounding never drifts and the last
+ * month takes exactly the rest.
+ * - **The first month** follows the region (`firstMonthRule`, set from the
+ *   company's country when the asset is made):
+ *   - `Daily` (Vietnam: by the day the asset is put in use, TT45/2013 Art.
+ *     13, to confirm against the text): the first month counts its days
+ *     from the in-service date, (days in use) / (days in the month); so
+ *     the schedule ends with the rest of a month after `life` months.
+ *   - `Next Month` (elsewhere): whole months from the month after the
+ *     in-service date, or from that month when it is the 1st. A month
+ *     counts once it has ended (a disposal mid-month adds nothing for it).
+ *
+ * **What has been booked** is read from journal lines that name the asset
+ * (`JournalEntryAccount.fixedAsset`, signed in the content when set):
+ * - depreciation booked = its lines on the depreciation expense account
+ *   (debit − credit), posted or in a draft not cancelled;
+ * - accumulated depreciation = its posted lines on the accumulated
+ *   account (credit − debit);
+ * - disposed = a posted line crediting its asset account.
+ *
+ * **The monthly draft** (draftMonthlyDepreciation) is due = depreciation to
+ * the month's end − everything booked for the asset (drafts and later
+ * months included), so running it twice, or for an earlier month after a
+ * later one, drafts nothing new. One journal entry, type Depreciation
+ * Entry, dated the month's end, two lines per asset.
+ *
+ * **Disposal** (draftDisposal) drafts one entry dated the disposal date:
+ * the depreciation still due to that date, then the asset's removal: its
+ * accumulated depreciation debited, its cost credited, the proceeds
+ * debited to the account they came into, and the gain (credited) or the
+ * loss (debited). Refused while a depreciation draft for it is pending,
+ * when depreciation dated after the disposal is posted, or when it is
+ * already disposed.
+ */
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import { ValidationError } from 'fyo/utils/errors';
+import { isVietnamCompany } from 'models/baseModels/Invoice/vietnamInvoice';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+
+export class FixedAssetError extends ValidationError {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'FixedAssetError';
+    this.code = code;
+  }
+}
+
+export type FirstMonthRule = 'Daily' | 'Next Month';
+
+export interface FixedAssetRow {
+  name: string;
+  assetName: string;
+  inServiceDate: string;
+  cost: Money;
+  residualValue: Money;
+  usefulLifeMonths: number;
+  firstMonthRule: FirstMonthRule;
+  assetAccount: string;
+  accumulatedDepreciationAccount: string;
+  depreciationExpenseAccount: string;
+}
+
+/** The region's first-month rule: by day in Vietnam, else next month. */
+export function defaultFirstMonthRule(fyo: Fyo): FirstMonthRule {
+  return isVietnamCompany(fyo) ? 'Daily' : 'Next Month';
+}
+
+const companyDecimals = (fyo: Fyo) =>
+  getCurrencyMinorUnit(
+    (fyo.singles.SystemSettings?.currency as string) || 'USD'
+  )?.decimals ?? 2;
+
+const ymd = (d: string) => d.split('-').map(Number) as [number, number, number];
+const daysIn = (y: number, m: number) =>
+  new Date(Date.UTC(y, m, 0)).getUTCDate();
+const monthIndex = (y: number, m: number) => y * 12 + (m - 1);
+
+/** True when `date` (YYYY-MM-DD) is its month's last day. */
+export function isMonthEnd(date: string): boolean {
+  const [y, m, d] = ymd(date);
+  return d === daysIn(y, m);
+}
+
+/** The last day of a month given as YYYY-MM. */
+export function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${String(daysIn(y, m)).padStart(2, '0')}`;
+}
+
+/** Months of use from the in-service date through `date`, by the rule. */
+export function elapsedMonths(
+  rule: FirstMonthRule,
+  inServiceDate: string,
+  date: string
+): number {
+  if (date < inServiceDate) {
+    return 0;
+  }
+  const [sy, sm, sd] = ymd(inServiceDate);
+  const [ty, tm, td] = ymd(date);
+  const sIdx = monthIndex(sy, sm);
+  const tIdx = monthIndex(ty, tm);
+  if (rule === 'Daily') {
+    if (sIdx === tIdx) {
+      return (td - sd + 1) / daysIn(sy, sm);
+    }
+    const first = (daysIn(sy, sm) - sd + 1) / daysIn(sy, sm);
+    const last = td / daysIn(ty, tm);
+    return first + (tIdx - sIdx - 1) + last;
+  }
+  const startIdx = sd === 1 ? sIdx : sIdx + 1;
+  const lastCounted = isMonthEnd(date) ? tIdx : tIdx - 1;
+  return Math.max(0, lastCounted - startIdx + 1);
+}
+
+/** Depreciation from the in-service date through `date`, rounded once. */
+export function cumulativeDepreciation(
+  fyo: Fyo,
+  asset: Pick<
+    FixedAssetRow,
+    | 'cost'
+    | 'residualValue'
+    | 'usefulLifeMonths'
+    | 'firstMonthRule'
+    | 'inServiceDate'
+  >,
+  date: string
+): Money {
+  const depreciable = asset.cost.sub(asset.residualValue);
+  const life = asset.usefulLifeMonths;
+  const elapsed = Math.min(
+    elapsedMonths(asset.firstMonthRule, asset.inServiceDate, date),
+    life
+  );
+  if (elapsed <= 0 || depreciable.lte(0)) {
+    return fyo.pesa(0);
+  }
+  if (elapsed >= life) {
+    return depreciable;
+  }
+  return roundHalfAwayFromZero(
+    depreciable.mul(String(elapsed)).div(String(life)),
+    companyDecimals(fyo)
+  );
+}
+
+const money = (fyo: Fyo, v: unknown) =>
+  fyo.pesa(v === null || v === undefined || v === '' ? 0 : String(v));
+
+/** Every asset, in code order. */
+export async function fixedAssets(fyo: Fyo): Promise<FixedAssetRow[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.FixedAsset, {
+    fields: [
+      'name',
+      'assetName',
+      'inServiceDate',
+      'cost',
+      'residualValue',
+      'usefulLifeMonths',
+      'firstMonthRule',
+      'assetAccount',
+      'accumulatedDepreciationAccount',
+      'depreciationExpenseAccount',
+    ],
+  })) as Record<string, unknown>[];
+  return rows
+    .map((r) => ({
+      name: String(r.name),
+      assetName: String(r.assetName ?? ''),
+      inServiceDate: toCalendarDate(r.inServiceDate as string) ?? '',
+      cost: money(fyo, r.cost),
+      residualValue: money(fyo, r.residualValue),
+      usefulLifeMonths: Number(r.usefulLifeMonths ?? 0),
+      firstMonthRule: (r.firstMonthRule as FirstMonthRule) || 'Next Month',
+      assetAccount: String(r.assetAccount),
+      accumulatedDepreciationAccount: String(r.accumulatedDepreciationAccount),
+      depreciationExpenseAccount: String(r.depreciationExpenseAccount),
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+interface AssetLine {
+  entry: string;
+  date: string;
+  submitted: boolean;
+  entryType: string;
+  account: string;
+  debit: Money;
+  credit: Money;
+}
+
+/** Journal lines naming the asset, in entries not cancelled. */
+async function linesOf(fyo: Fyo, asset: string): Promise<AssetLine[]> {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account', 'debit', 'credit'],
+    filters: { fixedAsset: asset },
+  })) as Record<string, unknown>[];
+  if (!lines.length) {
+    return [];
+  }
+  const entries = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name', 'date', 'submitted', 'cancelled', 'entryType'],
+        filters: {
+          name: ['in', [...new Set(lines.map((l) => String(l.parent)))]],
+        },
+      })) as Record<string, unknown>[]
+    )
+      .filter((e) => !e.cancelled)
+      .map((e) => [String(e.name), e])
+  );
+  return lines
+    .filter((l) => entries.has(String(l.parent)))
+    .map((l) => {
+      const e = entries.get(String(l.parent))!;
+      return {
+        entry: String(l.parent),
+        date: toCalendarDate(e.date as string) ?? '',
+        submitted: Boolean(e.submitted),
+        entryType: String(e.entryType ?? ''),
+        account: String(l.account),
+        debit: money(fyo, l.debit),
+        credit: money(fyo, l.credit),
+      };
+    });
+}
+
+export interface AssetState {
+  /** Depreciation booked, posted and drafted (expense account, debit − credit). */
+  booked: Money;
+  /** Of which in drafts. */
+  drafted: Money;
+  draftEntries: string[];
+  /** Accumulated depreciation posted to `asOf` (credit − debit). */
+  accumulated: Money;
+  /** The posted entry that disposed of it on or before `asOf`, if any. */
+  disposal: { entry: string; date: string } | null;
+  /** The latest date of posted depreciation. */
+  lastDepreciationDate: string | null;
+}
+
+/** What has been booked for an asset, as at `asOf`. */
+export async function assetState(
+  fyo: Fyo,
+  asset: FixedAssetRow,
+  asOf = '9999-12-31'
+): Promise<AssetState> {
+  const zero = fyo.pesa(0);
+  let booked = zero;
+  let drafted = zero;
+  let accumulated = zero;
+  const draftEntries = new Set<string>();
+  let disposal: AssetState['disposal'] = null;
+  let lastDepreciationDate: string | null = null;
+  for (const l of await linesOf(fyo, asset.name)) {
+    if (l.account === asset.depreciationExpenseAccount) {
+      const amount = l.debit.sub(l.credit);
+      booked = booked.add(amount);
+      if (!l.submitted) {
+        drafted = drafted.add(amount);
+        draftEntries.add(l.entry);
+      } else if (!lastDepreciationDate || l.date > lastDepreciationDate) {
+        lastDepreciationDate = l.date;
+      }
+    }
+    if (!l.submitted || l.date > asOf) {
+      continue;
+    }
+    if (l.account === asset.accumulatedDepreciationAccount) {
+      accumulated = accumulated.add(l.credit.sub(l.debit));
+    }
+    if (l.account === asset.assetAccount && l.credit.isPositive()) {
+      disposal = { entry: l.entry, date: l.date };
+    }
+  }
+  return {
+    booked,
+    drafted,
+    draftEntries: [...draftEntries].sort(),
+    accumulated,
+    disposal,
+    lastDepreciationDate,
+  };
+}
+
+export interface DepreciationLine {
+  asset: string;
+  assetName: string;
+  amount: Money;
+  /** Depreciation to the date, by the schedule. */
+  toDate: Money;
+  booked: Money;
+}
+
+export interface MonthlyDepreciation {
+  month: string;
+  date: string;
+  lines: DepreciationLine[];
+  /** The draft made, or null when nothing is due. */
+  journalEntry: string | null;
+}
+
+/**
+ * Drafts the month's depreciation for every asset in service and not
+ * disposed, as one Depreciation Entry dated the month's end. Null when
+ * nothing is due (e.g. the month was drafted or posted already).
+ */
+export async function draftMonthlyDepreciation(
+  fyo: Fyo,
+  month: string
+): Promise<MonthlyDepreciation> {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    throw new FixedAssetError(
+      'VALIDATION_ERROR',
+      `month "${month}" is not YYYY-MM`
+    );
+  }
+  const date = monthEnd(month);
+  const lines: DepreciationLine[] = [];
+  for (const asset of await fixedAssets(fyo)) {
+    if (asset.inServiceDate > date) {
+      continue;
+    }
+    const state = await assetState(fyo, asset, date);
+    if (state.disposal) {
+      continue;
+    }
+    const toDate = cumulativeDepreciation(fyo, asset, date);
+    const amount = toDate.sub(state.booked);
+    if (amount.isPositive()) {
+      lines.push({
+        asset: asset.name,
+        assetName: asset.assetName,
+        amount,
+        toDate,
+        booked: state.booked,
+      });
+    }
+  }
+  if (!lines.length) {
+    return { month, date, lines, journalEntry: null };
+  }
+
+  const assets = new Map((await fixedAssets(fyo)).map((a) => [a.name, a]));
+  const rows: DocValueMap[] = [];
+  for (const l of lines) {
+    const a = assets.get(l.asset)!;
+    rows.push(
+      {
+        account: a.depreciationExpenseAccount,
+        debit: l.amount,
+        credit: fyo.pesa(0),
+        fixedAsset: a.name,
+      },
+      {
+        account: a.accumulatedDepreciationAccount,
+        debit: fyo.pesa(0),
+        credit: l.amount,
+        fixedAsset: a.name,
+      }
+    );
+  }
+  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Depreciation Entry',
+    date: parseCalendarDate(date),
+    userRemark: `Depreciation for ${month} (${lines.length} asset${
+      lines.length === 1 ? '' : 's'
+    })`,
+    accounts: rows,
+  } as DocValueMap);
+  await entry.sync();
+  return { month, date, lines, journalEntry: entry.name! };
+}
+
+export interface DisposalInput {
+  asset: string;
+  date: string;
+  /** Sale proceeds (0 for a write-off). */
+  proceeds: Money;
+  /** The account the proceeds came into (required when proceeds > 0). */
+  proceedsAccount?: string;
+  gainAccount: string;
+  lossAccount: string;
+}
+
+export interface DisposalDraft {
+  journalEntry: string;
+  cost: Money;
+  /** Depreciation still due to the disposal date, drafted with it. */
+  depreciationToDate: Money;
+  accumulated: Money;
+  netBookValue: Money;
+  proceeds: Money;
+  /** Positive a gain, negative a loss. */
+  gain: Money;
+}
+
+/** Drafts the disposal of an asset (see the header). */
+export async function draftDisposal(
+  fyo: Fyo,
+  input: DisposalInput
+): Promise<DisposalDraft> {
+  const asset = (await fixedAssets(fyo)).find((a) => a.name === input.asset);
+  if (!asset) {
+    throw new FixedAssetError(
+      'NOT_FOUND',
+      `Fixed asset "${input.asset}" does not exist`
+    );
+  }
+  const date = input.date;
+  if (date < asset.inServiceDate) {
+    throw new FixedAssetError(
+      'VALIDATION_ERROR',
+      `${asset.name} was put in service on ${asset.inServiceDate}; it cannot be disposed of on ${date}`
+    );
+  }
+  const state = await assetState(fyo, asset);
+  if (state.disposal) {
+    throw new FixedAssetError(
+      'ASSET_DISPOSED',
+      `${asset.name} was disposed of on ${state.disposal.date} (${state.disposal.entry})`
+    );
+  }
+  if (state.draftEntries.length) {
+    throw new FixedAssetError(
+      'DEPRECIATION_DRAFT_PENDING',
+      `${
+        asset.name
+      } has depreciation in a draft not posted (${state.draftEntries.join(
+        ', '
+      )}): post or discard it first, so its accumulated depreciation is known`
+    );
+  }
+  if (state.lastDepreciationDate && state.lastDepreciationDate > date) {
+    throw new FixedAssetError(
+      'DEPRECIATION_AFTER_DISPOSAL',
+      `${asset.name} has depreciation posted on ${state.lastDepreciationDate}, after the disposal date ${date}: cancel it first`
+    );
+  }
+  if (input.proceeds.isPositive() && !input.proceedsAccount) {
+    throw new FixedAssetError(
+      'VALIDATION_ERROR',
+      'proceedsAccount is required when there are proceeds'
+    );
+  }
+
+  const zero = fyo.pesa(0);
+  const due = cumulativeDepreciation(fyo, asset, date).sub(state.booked);
+  const catchUp = due.isPositive() ? due : zero;
+  const accumulated = state.accumulated.add(catchUp);
+  const netBookValue = asset.cost.sub(accumulated);
+  const gain = input.proceeds.sub(netBookValue);
+
+  const rows: DocValueMap[] = [];
+  if (catchUp.isPositive()) {
+    rows.push(
+      {
+        account: asset.depreciationExpenseAccount,
+        debit: catchUp,
+        credit: zero,
+        fixedAsset: asset.name,
+      },
+      {
+        account: asset.accumulatedDepreciationAccount,
+        debit: zero,
+        credit: catchUp,
+        fixedAsset: asset.name,
+      }
+    );
+  }
+  if (accumulated.isPositive()) {
+    rows.push({
+      account: asset.accumulatedDepreciationAccount,
+      debit: accumulated,
+      credit: zero,
+      fixedAsset: asset.name,
+    });
+  }
+  if (input.proceeds.isPositive()) {
+    rows.push({
+      account: input.proceedsAccount!,
+      debit: input.proceeds,
+      credit: zero,
+    });
+  }
+  if (gain.isNegative()) {
+    rows.push({ account: input.lossAccount, debit: gain.neg(), credit: zero });
+  }
+  rows.push({
+    account: asset.assetAccount,
+    debit: zero,
+    credit: asset.cost,
+    fixedAsset: asset.name,
+  });
+  if (gain.isPositive()) {
+    rows.push({ account: input.gainAccount, debit: zero, credit: gain });
+  }
+
+  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    userRemark: `Disposal of ${asset.name} (${asset.assetName})`,
+    accounts: rows,
+  } as DocValueMap);
+  await entry.sync();
+  return {
+    journalEntry: entry.name!,
+    cost: asset.cost,
+    depreciationToDate: catchUp,
+    accumulated,
+    netBookValue,
+    proceeds: input.proceeds,
+    gain,
+  };
+}
+
+export interface RegisterLine {
+  asset: string;
+  assetName: string;
+  status: 'Not in service' | 'In service' | 'Fully depreciated' | 'Disposed';
+  inServiceDate: string;
+  cost: Money;
+  residualValue: Money;
+  usefulLifeMonths: number;
+  firstMonthRule: FirstMonthRule;
+  accumulated: Money;
+  netBookValue: Money;
+  /** By the schedule, to `asOf` (what posted depreciation should reach). */
+  scheduledToDate: Money;
+  disposal: { entry: string; date: string } | null;
+  accounts: { asset: string; accumulated: string; expense: string };
+}
+
+export interface Register {
+  asOf: string;
+  lines: RegisterLine[];
+  totals: { cost: Money; accumulated: Money; netBookValue: Money };
+  /** The ledger's balances of the accounts the register uses, as at asOf. */
+  ledger: {
+    assetAccounts: { account: string; balance: Money; register: Money }[];
+    accumulatedAccounts: { account: string; balance: Money; register: Money }[];
+    ties: boolean;
+  };
+}
+
+/** Ledger balance of an account as at a date (debit − credit, live rows). */
+async function balanceOf(fyo: Fyo, account: string, asOf: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit', 'date'],
+    filters: { account, reverted: false },
+  })) as Record<string, unknown>[];
+  return rows
+    .filter((r) => (toCalendarDate(r.date as string) ?? '') <= asOf)
+    .reduce(
+      (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
+      fyo.pesa(0)
+    );
+}
+
+/** The register as at `asOf`, and how it ties to the ledger. */
+export async function fixedAssetRegister(
+  fyo: Fyo,
+  asOf: string
+): Promise<Register> {
+  const zero = fyo.pesa(0);
+  const lines: RegisterLine[] = [];
+  for (const a of await fixedAssets(fyo)) {
+    const state = await assetState(fyo, a, asOf);
+    const disposed = Boolean(state.disposal);
+    const cost = disposed ? zero : a.cost;
+    const accumulated = state.accumulated;
+    const scheduledToDate = cumulativeDepreciation(
+      fyo,
+      a,
+      disposed ? state.disposal!.date : asOf
+    );
+    lines.push({
+      asset: a.name,
+      assetName: a.assetName,
+      status: disposed
+        ? 'Disposed'
+        : a.inServiceDate > asOf
+        ? 'Not in service'
+        : accumulated.gte(a.cost.sub(a.residualValue))
+        ? 'Fully depreciated'
+        : 'In service',
+      inServiceDate: a.inServiceDate,
+      cost: a.cost,
+      residualValue: a.residualValue,
+      usefulLifeMonths: a.usefulLifeMonths,
+      firstMonthRule: a.firstMonthRule,
+      accumulated,
+      netBookValue: cost.sub(accumulated),
+      scheduledToDate,
+      disposal: state.disposal,
+      accounts: {
+        asset: a.assetAccount,
+        accumulated: a.accumulatedDepreciationAccount,
+        expense: a.depreciationExpenseAccount,
+      },
+    });
+  }
+  const sum = (f: (l: RegisterLine) => Money, ls = lines) =>
+    ls.reduce((s, l) => s.add(f(l)), zero);
+  const live = lines.filter((l) => l.status !== 'Disposed');
+  const byAccount = async (
+    key: 'asset' | 'accumulated',
+    value: (l: RegisterLine) => Money,
+    sign: 1 | -1
+  ) => {
+    const accounts = [...new Set(lines.map((l) => l.accounts[key]))].sort();
+    const out = [];
+    for (const account of accounts) {
+      const balance = (await balanceOf(fyo, account, asOf)).mul(sign);
+      const register = sum(
+        value,
+        live.filter((l) => l.accounts[key] === account)
+      );
+      out.push({ account, balance, register });
+    }
+    return out;
+  };
+  const assetAccounts = await byAccount('asset', (l) => l.cost, 1);
+  const accumulatedAccounts = await byAccount(
+    'accumulated',
+    (l) => l.accumulated,
+    -1
+  );
+  return {
+    asOf,
+    lines,
+    totals: {
+      cost: sum((l) => l.cost, live),
+      accumulated: sum((l) => l.accumulated, live),
+      netBookValue: sum((l) => l.netBookValue, live),
+    },
+    ledger: {
+      assetAccounts,
+      accumulatedAccounts,
+      ties: [...assetAccounts, ...accumulatedAccounts].every((r) =>
+        r.balance.eq(r.register)
+      ),
+    },
+  };
+}
+
+/**
+ * A journal line naming an asset is on one of its three accounts
+ * (FIXED_ASSET_ACCOUNT), and the asset exists (NOT_FOUND). Called from
+ * JournalEntry.validate for an entry not yet posted.
+ */
+export async function validateFixedAssetLines(entry: {
+  fyo: Fyo;
+  name?: string | null;
+  accounts?: unknown;
+}): Promise<void> {
+  const lines = ((entry.accounts as Record<string, unknown>[]) ?? []).filter(
+    (l) => l.fixedAsset
+  );
+  if (!lines.length) {
+    return;
+  }
+  const assets = new Map(
+    (await fixedAssets(entry.fyo)).map((a) => [a.name, a])
+  );
+  for (const l of lines) {
+    const asset = assets.get(String(l.fixedAsset));
+    if (!asset) {
+      throw new FixedAssetError(
+        'NOT_FOUND',
+        `${entry.name ?? 'Journal entry'}: fixed asset "${String(
+          l.fixedAsset
+        )}" does not exist`
+      );
+    }
+    const allowed = [
+      asset.assetAccount,
+      asset.accumulatedDepreciationAccount,
+      asset.depreciationExpenseAccount,
+    ];
+    if (!allowed.includes(String(l.account))) {
+      throw new FixedAssetError(
+        'FIXED_ASSET_ACCOUNT',
+        `${entry.name ?? 'Journal entry'}: a line naming ${asset.name} is on ` +
+          `${String(l.account)}; it must be on its asset, accumulated ` +
+          `depreciation or depreciation expense account (${allowed.join(', ')})`
+      );
+    }
+  }
+}

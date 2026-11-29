@@ -36,6 +36,7 @@ export function register(router: Router) {
   router.get('/api/view/statutory-form', respond('statutory-form'));
   router.get('/api/view/cash-flow', respond('cash-flow'));
   router.get('/api/view/changes-in-equity', respond('changes-in-equity'));
+  router.get('/api/view/fixed-assets', respond('fixed-assets'));
   router.get('/api/view/document/:schemaName/:name', respond('document'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));

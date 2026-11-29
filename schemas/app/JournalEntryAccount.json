@@ -19,6 +19,12 @@
       "target": "Party"
     },
     {
+      "fieldname": "fixedAsset",
+      "label": "Fixed Asset",
+      "fieldtype": "Link",
+      "target": "FixedAsset"
+    },
+    {
       "fieldname": "referenceType",
       "label": "Against Type",
       "fieldtype": "Select",

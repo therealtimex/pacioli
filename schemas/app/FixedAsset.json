@@ -1,0 +1,87 @@
+{
+  "name": "FixedAsset",
+  "label": "Fixed Asset",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Asset Code",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "assetName",
+      "label": "Asset Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "inServiceDate",
+      "label": "In Service Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "cost",
+      "label": "Cost",
+      "fieldtype": "Currency",
+      "required": true
+    },
+    {
+      "fieldname": "residualValue",
+      "label": "Residual Value",
+      "fieldtype": "Currency",
+      "default": 0
+    },
+    {
+      "fieldname": "usefulLifeMonths",
+      "label": "Useful Life (Months)",
+      "fieldtype": "Int",
+      "required": true
+    },
+    {
+      "fieldname": "method",
+      "label": "Method",
+      "fieldtype": "Select",
+      "default": "Straight Line",
+      "options": [{ "value": "Straight Line", "label": "Straight Line" }],
+      "required": true
+    },
+    {
+      "fieldname": "firstMonthRule",
+      "label": "First Month",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "Daily", "label": "By day from the in-service date" },
+        { "value": "Next Month", "label": "From the month after (the same month from the 1st)" }
+      ]
+    },
+    {
+      "fieldname": "assetAccount",
+      "label": "Asset Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "accumulatedDepreciationAccount",
+      "label": "Accumulated Depreciation Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "depreciationExpenseAccount",
+      "label": "Depreciation Expense Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    }
+  ],
+  "keywordFields": ["name", "assetName"],
+  "quickEditFields": ["assetName", "inServiceDate", "cost", "usefulLifeMonths"]
+}

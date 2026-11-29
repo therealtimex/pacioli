@@ -23,6 +23,7 @@
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
+ *   GET /api/view/fixed-assets?asOf
  *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
@@ -124,6 +125,7 @@ export const VIEW_ROUTES = [
   'statutory-form',
   'cash-flow',
   'changes-in-equity',
+  'fixed-assets',
   'document',
   'vat-invoices',
   'bank',
@@ -264,6 +266,9 @@ const cfQuery = s.object({
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
+});
+const faQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
 });
 const ceQuery = s.object({
   ...periodQuery,
@@ -677,6 +682,15 @@ const ROUTES: Record<
         fromDate: from,
         toDate: to,
         ...defined(rest),
+      }),
+    };
+  },
+
+  async 'fixed-assets'(fyo, query) {
+    const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
+    return {
+      fixedAssets: await read(fyo, 'get_fixed_asset_register', {
+        asOf: q.asOf,
       }),
     };
   },
