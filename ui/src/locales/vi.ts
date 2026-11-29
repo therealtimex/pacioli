@@ -1013,5 +1013,77 @@ export default language({
     'sources.size.b': 'byte',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Thiết lập công ty',
+    'setup.intro':
+      'Pacioli chưa có công ty. Tạo tại đây, một lần: quốc gia quyết định tiền tệ, hệ thống tài khoản và năm tài chính, bạn có thể đổi trước khi xác nhận.',
+    'setup.companyName': 'Tên công ty',
+    'setup.country': 'Quốc gia',
+    'setup.currency': 'Tiền tệ',
+    'setup.chart': 'Hệ thống tài khoản',
+    'setup.fiscalYear': 'Năm tài chính',
+    'setup.who': 'Người tạo',
+    'setup.token': 'Mã người duyệt',
+    'setup.create': 'Tạo công ty…',
+    'setup.confirm.title': 'Tạo công ty này?',
+    'setup.confirm.send': 'Có, tạo công ty',
+    'setup.failed': 'Chưa tạo: {message}',
+    'setup.noCurrency':
+      'Quốc gia này không có tiền tệ mặc định: nhập mã ba chữ cái.',
+    'setup.issue.name': 'Nhập tên công ty.',
+    'setup.issue.country': 'Chọn quốc gia.',
+    'setup.issue.currency': 'Mã tiền tệ ba chữ cái, ví dụ VND.',
+    'setup.issue.start': 'Nhập ngày đầu năm tài chính.',
+    'setup.issue.chart': 'Chọn một hệ thống tài khoản của quốc gia.',
+    'setup.issue.token': 'Nhập mã người duyệt.',
+    'setup.refused.token': 'Đó không phải mã người duyệt.',
+    'setup.refused.agent': 'Đó là mã của tác tử: tác tử không tạo công ty.',
+    'setup.refused.exists':
+      'Công ty đã tồn tại: chỉ thiết lập một lần. Hãy đăng nhập.',
+    'setup.refused.notConfigured':
+      'Máy chủ chưa cấu hình mã người duyệt; báo người quản lý máy chủ.',
+    'setup.refused.invalid': 'Máy chủ từ chối một trường.',
+    'setup.countryHelp':
+      'Quốc gia đề xuất tiền tệ, hệ thống tài khoản, năm tài chính và định dạng ngày bên dưới; có thể đổi ba mục đầu.',
+    'setup.fiscalYearStart': 'Ngày đầu',
+    'setup.fiscalYearEnd': 'Ngày cuối',
+    'setup.fiscalYearHelp':
+      'Nhập một trong hai ngày: ngày kia tự điền, cách nhau một năm.',
+    'setup.dateFormat': 'Định dạng ngày',
+    'setup.dateFormatHelp': 'Do quốc gia quyết định; không đổi được ở đây.',
+    'setup.tokenHelp':
+      'Mã người duyệt bạn đã lưu (cũng có trong tệp approver.token ở thư mục dữ liệu). Mã chỉ được giữ trong tab trình duyệt này.',
+    'setup.tokenFromAbove':
+      'Đã điền từ mã hiển thị ở trên. Mã chỉ được giữ trong tab trình duyệt này.',
+    'setup.tokenShownElsewhere':
+      'Mã đã được hiển thị (trên /setup hoặc trước khi tải lại trang): hãy nhập mã bạn đã lưu.',
+    'setup.confirm.what':
+      'Việc này tạo sổ sách của công ty: công ty, hệ thống tài khoản và năm tài chính như dưới đây. Chỉ làm một lần.',
+    'setup.issue.end':
+      'Không có năm tài chính một năm nào kết thúc vào ngày đó; hãy nhập ngày đầu.',
+    'setup.issue.saved': 'Hãy lưu mã người duyệt trước, rồi đánh dấu ô này.',
+    'setup.refused.claim':
+      'Hãy hiển thị mã người duyệt ở trên trước và lưu lại.',
+    'setup.claim.title': 'Mã người duyệt của bạn',
+    'setup.claim.once': 'Pacioli chỉ hiển thị mã này một lần.',
+    'setup.claim.save':
+      'Hãy lưu vào trình quản lý mật khẩu trước khi tiếp tục.',
+    'setup.claim.use':
+      'Bạn dùng mã này để tạo công ty, rồi đăng nhập và duyệt.',
+    'setup.claim.never':
+      'Không bao giờ đưa mã cho agent, dán vào cuộc trò chuyện hay lưu ở nơi agent đọc được. Agent có mã này có thể tự duyệt việc của mình.',
+    'setup.claim.show': 'Hiển thị mã người duyệt',
+    'setup.claim.copy': 'Sao chép',
+    'setup.claim.copied': 'Đã sao chép.',
+    'setup.claim.copyFailed':
+      'Không sao chép được: hãy chọn mã và tự sao chép.',
+    'setup.claim.notAgain':
+      'Trang này sẽ không hiển thị lại mã. Sau khi tải lại trang, mã không còn nữa: bạn nhập mã đã lưu.',
+    'setup.claim.saved': 'Tôi đã lưu mã vào trình quản lý mật khẩu.',
+    'setup.claim.shown':
+      'Mã người duyệt đã được hiển thị. Hãy nhập mã bạn đã lưu ở dưới.',
+    'setup.claim.browserOnly':
+      'Mã chỉ hiển thị cho trang này, mở trong trình duyệt trên máy này.',
+    'setup.dateFormatExample': '{pattern} (ví dụ {example})',
   },
 });

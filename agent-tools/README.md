@@ -156,7 +156,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_loyalty_program` | read | One program, with its customers |
 | `list_loyalty_programs` | read | Programs by name, with how many customers each has |
 | `set_customer_loyalty_program` | write | Enrol a customer in a program, or take it out (null); before and after |
-| `get_customer_loyalty` | read | A customer's program, points balance and each points entry |
+| `get_customer_loyalty` | read | A customer's program, the points redeemable as at a date (expired points left out), the recorded balance, and each points entry |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -489,7 +489,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 `create_loyalty_program`, `update_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`, `set_customer_loyalty_program` and `get_customer_loyalty` (`agent-tools/tools/loyalty.ts`). Programs and enrolment are master data: no approval.
 
 - **Earning.** A customer enrolled in a program earns on its posted sales invoices. The core copies the program onto each new draft (`Invoice.loyaltyProgram`), and when the invoice posts (still only through an approval) writes a `LoyaltyPointEntry`. The points are the tier's points per unit × the rounded invoice total, at the highest tier whose minimum the total reaches. Earning changes no ledger row. A draft made before the customer was enrolled takes the program when it is saved again, at the latest at the posting save, and earns. Content shape 3 signs `loyaltyProgram`, so an enrolment between approval and posting makes that approval stale.
-- **Reading.** `get_customer_loyalty` gives the balance the core keeps (`Party.loyaltyPoints`) and every entry: invoice, date, points, tier, expiry, invoice total.
+- **Reading.** `get_customer_loyalty` gives `redeemable`, the points that can be redeemed as at `asOf` (give the invoice date; the default is today), from the core's `redeemableLoyaltyPoints`: points expired on or before that day are left out, and redemptions use the earliest-expiring points first. It also gives `points`, the balance the core records (`Party.loyaltyPoints`, which keeps expired points), and every entry: invoice, date, points, tier, expiry, invoice total.
 - **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
 - **The core decides earning against today's date** (`createLoyaltyPointEntry`: a program past its last day earns nothing, and expiry counts from today), not the invoice's date. The invoice's date must also fall within the program.
 - **Redeeming points on a draft** (the redemption side). `create_draft_sales_invoice` and `update_draft_invoice` take `redeemLoyaltyPoints`, a number of points.
@@ -501,11 +501,11 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
     - a customer in no program;
     - a disabled program;
     - an invoice date outside the program's dates;
-    - more points than the customer has (`get_customer_loyalty`);
+    - more points than the customer can redeem on the invoice date: expired points don't count (`get_customer_loyalty` with `asOf`);
     - a foreign-currency invoice: points are in the company currency, and the core doesn't redeem on such an invoice.
 
     A value above the invoice total is refused too, with the figures and the most points that fit ("300 points are worth 3.00; the invoice is 2.00: redeem at most 200 points"); exactly the total is allowed. Quotes don't redeem.
-  - **Stale at posting.** If the customer's balance has dropped below the points since the draft (another redemption posted), or the program is disabled, `submit_document`, `submit_batch` and the approval UI's post refuse it as `APPROVAL_STALE` with `details.pricingDrift`. `update_draft_invoice` without `redeemLoyaltyPoints` removes the redemption: a draft's existing redemption is cleared before its lines change, so this works even when the balance has dropped. A program whose expense account changed is left to the gate: the core re-reads the account at the posting save and the approval signs it, so an approval for the old account is stale and, approved again, it posts to the new one.
+  - **Stale at posting.** If the points the customer can redeem on the invoice date have dropped below the draft's (another redemption posted, or the invoice that earned them was cancelled and only expired points are left), or the program is disabled, `submit_document`, `submit_batch` and the approval UI's post refuse it as `APPROVAL_STALE` with `details.pricingDrift`. `update_draft_invoice` without `redeemLoyaltyPoints` removes the redemption: a draft's existing redemption is cleared before its lines change, so this works even when the balance has dropped. A program whose expense account changed is left to the gate: the core re-reads the account at the posting save and the approval signs it, so an approval for the old account is stale and, approved again, it posts to the new one.
   - **Cancelling** a redeeming invoice gives its points back and reverses the value (core-dev-2 r3). This works even when the customer's balance has since dropped below the points that invoice redeemed (core-dev-2 r4).
 
 ## Scenario driver (scenario v3)

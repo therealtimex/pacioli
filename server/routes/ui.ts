@@ -20,6 +20,7 @@
 import fs from 'fs';
 import path from 'path';
 import { RouteContext, Router, sendJson } from '../http';
+import { companySetupPending } from '../companySetup';
 import { redirectToSetup } from './setup';
 
 const DEFAULT_UI_DIR = path.resolve(__dirname, '..', '..', 'ui', 'dist');
@@ -90,7 +91,10 @@ function notBuilt(ctx: RouteContext) {
 
 function index(ctx: RouteContext) {
   // A plugin install's first run: show the approver token first (setup.ts).
-  if (redirectToSetup(ctx)) {
+  // #25: while the company is still to be created (PACIOLI_COMPANY_SETUP=
+  // page), the UI's setup page shows the token itself (POST
+  // /api/setup/claim), keeps it in memory, and creates the company with it.
+  if (!companySetupPending() && redirectToSetup(ctx)) {
     return;
   }
 

@@ -1029,5 +1029,75 @@ export default language({
     'sources.size.b': 'bytes',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Set up your company',
+    'setup.intro':
+      'Pacioli has no company yet. Create it here, once: the country sets its currency, chart of accounts and fiscal year, which you can change before you confirm.',
+    'setup.companyName': 'Company name',
+    'setup.country': 'Country',
+    'setup.currency': 'Currency',
+    'setup.chart': 'Chart of accounts',
+    'setup.fiscalYear': 'Fiscal year',
+    'setup.who': 'Who creates it',
+    'setup.token': 'Approver token',
+    'setup.create': 'Create the company…',
+    'setup.confirm.title': 'Create this company?',
+    'setup.confirm.send': 'Yes, create it',
+    'setup.failed': 'Not created: {message}',
+    'setup.noCurrency':
+      'This country has no default currency: give its three-letter code.',
+    'setup.issue.name': "Give the company's name.",
+    'setup.issue.country': 'Choose a country.',
+    'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
+    'setup.issue.start': "Give the fiscal year's first day.",
+    'setup.issue.chart': "Choose one of the country's charts.",
+    'setup.issue.token': 'Give the approver token.',
+    'setup.refused.token': 'That is not the approver token.',
+    'setup.refused.agent':
+      "That is the agent's token: agents do not create the company.",
+    'setup.refused.exists':
+      'A company exists already: setup creates it once. Sign in instead.',
+    'setup.refused.notConfigured':
+      'The server has no approver token configured; tell whoever runs it.',
+    'setup.refused.invalid': 'The server refused a field.',
+    'setup.countryHelp':
+      'The country proposes the currency, chart, fiscal year and date format below; change any of the first three.',
+    'setup.fiscalYearStart': 'First day',
+    'setup.fiscalYearEnd': 'Last day',
+    'setup.fiscalYearHelp':
+      'Give either day: the other follows, one year apart.',
+    'setup.dateFormat': 'Date format',
+    'setup.dateFormatHelp': "Set by the country; it can't be changed here.",
+    'setup.tokenHelp':
+      'The approver token you saved (it is also in the approver.token file in the data folder). It stays in this browser tab only.',
+    'setup.tokenFromAbove':
+      'Filled from the token shown above. It stays in this browser tab only.',
+    'setup.tokenShownElsewhere':
+      'The token was already shown (on /setup or before a reload): give the one you saved.',
+    'setup.confirm.what':
+      "This creates the company's books: the company, its chart of accounts and its fiscal year, as below. It is done once.",
+    'setup.issue.end':
+      'No one-year fiscal year ends that day; give the first day instead.',
+    'setup.issue.saved': 'Save the approver token first, then tick the box.',
+    'setup.refused.claim': 'Show the approver token above first, and save it.',
+    'setup.claim.title': 'Your approver token',
+    'setup.claim.once': 'Pacioli shows it once.',
+    'setup.claim.save': 'Save it in your password manager before you go on.',
+    'setup.claim.use':
+      'You create the company with it, then sign in and approve with it.',
+    'setup.claim.never':
+      'Never give it to an agent, paste it into a chat, or save it where an agent can read it. An agent that has it can approve its own work.',
+    'setup.claim.show': 'Show my approver token',
+    'setup.claim.copy': 'Copy',
+    'setup.claim.copied': 'Copied.',
+    'setup.claim.copyFailed': 'Could not copy: select it and copy it yourself.',
+    'setup.claim.notAgain':
+      'This page will not show it again. After a reload it is gone: you give the one you saved.',
+    'setup.claim.saved': 'I saved it in my password manager.',
+    'setup.claim.shown':
+      'The approver token was already shown. Give the one you saved below.',
+    'setup.claim.browserOnly':
+      'The token is shown only to this page, opened in a browser on this computer.',
+    'setup.dateFormatExample': '{pattern} (e.g. {example})',
   },
 });

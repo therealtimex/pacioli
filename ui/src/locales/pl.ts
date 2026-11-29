@@ -1059,5 +1059,78 @@ export default language({
     'sources.size.b': 'bajtów',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Załóż firmę',
+    'setup.intro':
+      'Pacioli nie ma jeszcze firmy. Załóż ją tutaj, jeden raz: kraj ustala walutę, plan kont i rok obrotowy, które możesz zmienić przed potwierdzeniem.',
+    'setup.companyName': 'Nazwa firmy',
+    'setup.country': 'Kraj',
+    'setup.currency': 'Waluta',
+    'setup.chart': 'Plan kont',
+    'setup.fiscalYear': 'Rok obrotowy',
+    'setup.who': 'Kto zakłada',
+    'setup.token': 'Token zatwierdzającego',
+    'setup.create': 'Załóż firmę…',
+    'setup.confirm.title': 'Założyć tę firmę?',
+    'setup.confirm.send': 'Tak, załóż',
+    'setup.failed': 'Nie założono: {message}',
+    'setup.noCurrency':
+      'Ten kraj nie ma domyślnej waluty: podaj jej trzyliterowy kod.',
+    'setup.issue.name': 'Podaj nazwę firmy.',
+    'setup.issue.country': 'Wybierz kraj.',
+    'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
+    'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
+    'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
+    'setup.issue.token': 'Podaj token zatwierdzającego.',
+    'setup.refused.token': 'To nie jest token zatwierdzającego.',
+    'setup.refused.agent': 'To token agenta: agenci nie zakładają firmy.',
+    'setup.refused.exists':
+      'Firma już istnieje: zakłada się ją raz. Zaloguj się.',
+    'setup.refused.notConfigured':
+      'Serwer nie ma skonfigurowanego tokenu zatwierdzającego; powiadom osobę, która go prowadzi.',
+    'setup.refused.invalid': 'Serwer odrzucił pole.',
+    'setup.countryHelp':
+      'Kraj proponuje poniżej walutę, plan kont, rok obrotowy i format daty; trzy pierwsze można zmienić.',
+    'setup.fiscalYearStart': 'Pierwszy dzień',
+    'setup.fiscalYearEnd': 'Ostatni dzień',
+    'setup.fiscalYearHelp':
+      'Podaj jeden z dni: drugi uzupełni się sam, rok później.',
+    'setup.dateFormat': 'Format daty',
+    'setup.dateFormatHelp': 'Ustala go kraj; nie można go tu zmienić.',
+    'setup.tokenHelp':
+      'Zapisany token zatwierdzającego (jest też w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
+    'setup.tokenFromAbove':
+      'Uzupełniony tokenem pokazanym powyżej. Pozostaje tylko w tej karcie przeglądarki.',
+    'setup.tokenShownElsewhere':
+      'Token został już pokazany (na /setup lub przed przeładowaniem): podaj zapisany token.',
+    'setup.confirm.what':
+      'To tworzy księgi firmy: firmę, jej plan kont i rok obrotowy, jak poniżej. Robi się to raz.',
+    'setup.issue.end':
+      'Żaden roczny rok obrotowy nie kończy się tego dnia; podaj pierwszy dzień.',
+    'setup.issue.saved':
+      'Najpierw zapisz token zatwierdzającego, potem zaznacz pole.',
+    'setup.refused.claim':
+      'Najpierw pokaż token zatwierdzającego powyżej i zapisz go.',
+    'setup.claim.title': 'Twój token zatwierdzającego',
+    'setup.claim.once': 'Pacioli pokazuje go tylko raz.',
+    'setup.claim.save':
+      'Zapisz go w menedżerze haseł, zanim przejdziesz dalej.',
+    'setup.claim.use':
+      'Tworzysz nim firmę, a potem logujesz się i zatwierdzasz.',
+    'setup.claim.never':
+      'Nigdy nie dawaj go agentowi, nie wklejaj do czatu ani nie zapisuj tam, gdzie agent może go odczytać. Agent, który go ma, może zatwierdzić własną pracę.',
+    'setup.claim.show': 'Pokaż mój token zatwierdzającego',
+    'setup.claim.copy': 'Kopiuj',
+    'setup.claim.copied': 'Skopiowano.',
+    'setup.claim.copyFailed':
+      'Nie udało się skopiować: zaznacz go i skopiuj samodzielnie.',
+    'setup.claim.notAgain':
+      'Ta strona nie pokaże go ponownie. Po przeładowaniu zniknie: podasz zapisany token.',
+    'setup.claim.saved': 'Token jest zapisany w menedżerze haseł.',
+    'setup.claim.shown':
+      'Token zatwierdzającego został już pokazany. Podaj poniżej zapisany token.',
+    'setup.claim.browserOnly':
+      'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+    'setup.dateFormatExample': '{pattern} (np. {example})',
   },
 });

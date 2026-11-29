@@ -82,7 +82,21 @@ import {
   viewable,
 } from '../src/lib/sources';
 import type { SourceHistory } from '../src/lib/sources';
-import { renderSfc } from './sfc';
+import {
+  dateExample,
+  fiscalYearEnd,
+  fiscalYearFor,
+  fiscalYearStartFrom,
+  formFor,
+  isDate,
+  SETUP_REFUSALS,
+  setupBody,
+  setupField,
+  setupIssues,
+} from '../src/lib/setup';
+import type { SetupCountry, SetupStatus } from '../src/lib/setup';
+import { allNodes, mountSfc, renderSfc, textOf } from './sfc';
+import { h } from 'vue';
 import type {
   PriceListView,
   PriceListsView,
@@ -4400,6 +4414,704 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r18: the company setup page (#25), without a server', async (t) => {
+  t.deepEqual(
+    ['2026-04-01', '2026-02-30', '2028-02-29', '2026-13-01', '26-01-01'].map(
+      isDate
+    ),
+    [true, false, true, false, false],
+    'calendar dates only'
+  );
+  t.deepEqual(
+    ['2026-04-01', '2026-01-01', '2026-03-01', '2028-02-29', 'x'].map(
+      fiscalYearEnd
+    ),
+    ['2027-03-31', '2026-12-31', '2027-02-28', '2029-02-28', ''],
+    'a fiscal year ends a year later, less a day (29 Feb starts end on 28 Feb)'
+  );
+  t.deepEqual(
+    [
+      '2027-03-31',
+      '2026-12-31',
+      '2027-02-28',
+      '2028-02-29',
+      '2029-02-28',
+      '2028-02-28',
+      '2026-02-30',
+      '',
+    ].map(fiscalYearStartFrom),
+    [
+      '2026-04-01',
+      '2026-01-01',
+      '2026-03-01',
+      '2027-03-01',
+      '2028-03-01',
+      '',
+      '',
+      '',
+    ],
+    'r18: the start from the end, the server’s rule (2028-02-28 ends no one-year fiscal year)'
+  );
+  t.deepEqual(
+    [
+      dateExample('MMM d, y', '2026-04-01'),
+      dateExample('dd/MM/yyyy', '2026-04-01'),
+      dateExample('d.M.yyyy', '2026-12-09'),
+      dateExample('MMM d, y', '2026-02-30'),
+    ],
+    ['Apr 1, 2026', '01/04/2026', '9.12.2026', ''],
+    'r18: a date format shown by an example (the countries use MMM d, y and dd/MM/yyyy)'
+  );
+  for (const start of ['2026-04-01', '2027-03-01', '2028-02-29', '2026-07-15'])
+    t.equal(
+      fiscalYearStartFrom(fiscalYearEnd(start)) || start,
+      fiscalYearEnd(start) === '2029-02-28' ? '2028-03-01' : start,
+      `${start}: end and back`
+    );
+  t.deepEqual(
+    [
+      fiscalYearFor('04-01', '2026-11-29'),
+      fiscalYearFor('04-01', '2026-02-10'),
+      fiscalYearFor(null, '2026-11-29'),
+      fiscalYearFor('01-01', '2026-01-01'),
+    ],
+    [
+      { start: '2026-04-01', end: '2027-03-31' },
+      { start: '2025-04-01', end: '2026-03-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+    ],
+    'the fiscal year that contains today, from the country’s start (the calendar year without one)'
+  );
+  const vn: SetupCountry = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: '01-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: ['TT133', 'TT200'],
+    defaultChart: 'TT133',
+  };
+  const india: SetupCountry = {
+    name: 'India',
+    code: 'in',
+    currency: 'INR',
+    fiscalYearStart: '04-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: [],
+    defaultChart: null,
+  };
+  t.deepEqual(
+    [formFor(vn, '2026-11-29', 'Công ty Mẫu'), formFor(india, '2026-11-29')],
+    [
+      {
+        companyName: 'Công ty Mẫu',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: 'TT133',
+      },
+      {
+        companyName: '',
+        country: 'India',
+        currency: 'INR',
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+        chartOfAccounts: '',
+      },
+    ],
+    'a country’s defaults: currency, chart, fiscal year'
+  );
+  t.equal(
+    formFor({ ...vn, name: 'Åland Islands', currency: null }, '2026-11-29')
+      .currency,
+    '',
+    'a country with no currency: the person types it (none proposed)'
+  );
+  t.deepEqual(
+    setupIssues(
+      {
+        companyName: ' ',
+        country: 'Atlantis',
+        currency: 'vn',
+        fiscalYearStart: '2026-02-30',
+        fiscalYearEnd: '',
+        chartOfAccounts: 'X',
+      },
+      [vn, india]
+    ).map((i) => i.field),
+    ['companyName', 'country', 'currency', 'fiscalYearStart'],
+    'what the page refuses before sending'
+  );
+  t.deepEqual(
+    [
+      { ...formFor(vn, '2026-11-29', 'A'), fiscalYearEnd: '2027-01-01' },
+      { ...formFor(vn, '2026-11-29', 'A'), fiscalYearEnd: '' },
+      {
+        ...formFor(vn, '2026-11-29', 'A'),
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      },
+    ].map((f) => setupIssues(f, [vn]).map((i) => `${i.field} ${i.key}`)),
+    [['fiscalYearEnd setup.issue.end'], ['fiscalYearEnd setup.issue.end'], []],
+    'r18: an end that is not a year from the start is refused at the end; a stated year of its own is kept'
+  );
+  t.deepEqual(
+    setupIssues(
+      { ...formFor(vn, '2026-11-29', 'A'), chartOfAccounts: 'IFRS' },
+      [vn]
+    ).map((i) => i.key),
+    ['setup.issue.chart'],
+    'a chart the country does not have'
+  );
+  t.deepEqual(
+    [
+      setupBody({
+        ...formFor(vn, '2026-11-29', ' Công ty Mẫu '),
+        currency: ' VND ',
+      }),
+      setupBody(formFor(india, '2026-11-29', 'I')),
+      setupBody({
+        ...formFor(vn, '2026-11-29', 'V'),
+        fiscalYearStart: '2026-07-01',
+        fiscalYearEnd: '2027-06-30',
+      }),
+    ],
+    [
+      {
+        companyName: 'Công ty Mẫu',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: 'TT133',
+      },
+      {
+        companyName: 'I',
+        country: 'India',
+        currency: 'INR',
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      },
+      {
+        companyName: 'V',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-07-01',
+        fiscalYearEnd: '2027-06-30',
+        chartOfAccounts: 'TT133',
+      },
+    ],
+    'the POST body: trimmed, the end with the start, no chart when the country has none; the year as stated'
+  );
+  t.deepEqual(
+    ['currency', 'fiscalYearEnd', 'somethingElse', undefined].map((f) =>
+      setupField(f)
+    ),
+    ['currency', 'fiscalYearEnd', null, null],
+    'a server field shown at the page’s field (r18: the end has its own)'
+  );
+  t.deepEqual(
+    Object.keys(SETUP_REFUSALS).sort(),
+    [
+      'already_shown',
+      'approver_not_configured',
+      'approver_token_required',
+      'company_exists',
+      'invalid_setup',
+      'setup_browser_only',
+      'setup_claim_pending',
+      'setup_not_for_agents',
+    ],
+    'every refusal the server gives is said in words'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const k of Object.values(SETUP_REFUSALS))
+      t.ok(TABLES[lang][k], `${lang}: ${k}`);
+
+  // The client: no credentials to ask; the token in the header to create.
+  const seen: {
+    url: string;
+    method: string;
+    auth: string | null;
+    body: string | null;
+  }[] = [];
+  const fake = (async (url: string, init?: RequestInit) => {
+    seen.push({
+      url,
+      method: init?.method ?? 'GET',
+      auth: new Headers(init?.headers).get('authorization'),
+      body: (init?.body as string) ?? null,
+    });
+    if (url.endsWith('missing/api/setup/company'))
+      return new Response('{"error":{"code":"not_found"}}', { status: 404 });
+    if (
+      init?.method === 'POST' &&
+      JSON.parse(String(init.body)).currency === 'XX'
+    )
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'invalid_setup',
+            message: 'currency: not a code',
+            field: 'currency',
+          },
+        }),
+        { status: 400 }
+      );
+    if (init?.method === 'POST')
+      return new Response(
+        JSON.stringify({
+          created: true,
+          company: { name: 'A', country: 'Vietnam' },
+        }),
+        { status: 200 }
+      );
+    return new Response(
+      JSON.stringify({
+        setupNeeded: true,
+        mode: 'page',
+        claim: { required: false, done: true },
+        countries: [vn],
+      }),
+      { status: 200 }
+    );
+  }) as unknown as typeof fetch;
+  const c = createApi('', fake);
+  const st = await c.setupStatus();
+  const none = await createApi('missing/', fake).setupStatus();
+  const made = await c.createCompany(
+    'approver-token-0123',
+    setupBody(formFor(vn, '2026-11-29', 'A'))
+  );
+  const bad = await c
+    .createCompany('approver-token-0123', {
+      ...setupBody(formFor(vn, '2026-11-29', 'A')),
+      currency: 'XX',
+    })
+    .catch((e: ApiError) => e);
+  t.deepEqual(
+    [
+      st.setupNeeded,
+      st.countries?.[0].name,
+      none.setupNeeded,
+      seen[0].auth,
+      made.created,
+      seen[2].auth,
+      seen[2].url.includes('approver-token'),
+      (bad as ApiError).code,
+      ((bad as ApiError).details as { field?: string }).field,
+    ],
+    [
+      true,
+      'Vietnam',
+      false,
+      null,
+      true,
+      'Bearer approver-token-0123',
+      false,
+      'invalid_setup',
+      'currency',
+    ],
+    'GET without credentials (404: nothing to set up); POST with the token in the header; a field refusal names the field'
+  );
+
+  // Wiring.
+  const src = (f: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
+  t.ok(
+    /if \(await setupNeeded\(\)\) \{\s*return to\.name === 'setup-company' \? true : \{ name: 'setup-company' \};/.test(
+      src('router.ts')
+    ),
+    'while the server has no company, every page is the setup page'
+  );
+  const page = src('pages/SetupCompany.vue');
+  t.ok(
+    /type="password"[\s\S]*?data-test="setup-token"/.test(page) &&
+      /dismissal="explicit"/.test(page) &&
+      /api\.createCompany\(token, setupBody\(form\.value\)\)/.test(page) &&
+      /setupFinished\(\);[\s\S]*?signIn\(token, name\.value\.trim\(\)\)/.test(
+        page
+      ) &&
+      !/localStorage/.test(page),
+    'the token typed as a password, an explicit confirmation, then created and signed in (sessionStorage, as sign-in)'
+  );
+  t.end();
+});
+
+test('ui r18 add: the setup page shows the token once, keeps it in memory, polls', async (t) => {
+  const file = path.join(root, 'ui', 'src', 'pages', 'SetupCompany.vue');
+  const TOKEN = 'approver-token-shown-once-0123456789';
+  const vn = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: '01-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: ['TT133', 'TT200'],
+    defaultChart: 'TT133',
+  };
+  const status: SetupStatus = {
+    setupNeeded: true,
+    mode: 'page',
+    claim: { required: true, done: false },
+    countries: [vn],
+  };
+  const calls: string[] = [];
+  const created: { token: string; body: Record<string, unknown> }[] = [];
+  const signedIn: string[][] = [];
+  const routes: unknown[] = [];
+  let claimAnswer: () => Promise<unknown> = async () => ({
+    token: TOKEN,
+    shownAt: '2026-11-29T00:00:00.000Z',
+  });
+  const api = {
+    setupStatus: async () => {
+      calls.push('status');
+      return JSON.parse(JSON.stringify(status));
+    },
+    claimToken: async (...args: unknown[]) => {
+      calls.push(`claim ${args.length}`);
+      return claimAnswer();
+    },
+    createCompany: async (token: string, body: Record<string, unknown>) => {
+      created.push({ token, body });
+      return { created: true, company: {} };
+    },
+  };
+  // Dialog shows its slots when open (no document for its focus handling).
+  const DialogStub = {
+    default: {
+      props: ['open'],
+      setup(
+        p: { open: boolean },
+        {
+          slots,
+          attrs,
+        }: {
+          slots: Record<string, (() => unknown) | undefined>;
+          attrs: Record<string, unknown>;
+        }
+      ) {
+        return () =>
+          p.open
+            ? h('div', { 'data-test': attrs['data-test'] }, [
+                slots.title?.(),
+                slots.description?.(),
+                slots.default?.(),
+                slots.footer?.(),
+              ] as never)
+            : null;
+      },
+    },
+  };
+  const mocks = {
+    'vue-router': {
+      useRouter: () => ({
+        replace: async (to: unknown) => {
+          routes.push(to);
+        },
+      }),
+    },
+    '../lib/useApi': { api },
+    '../lib/session': {
+      session: { token: '', name: '' },
+      signIn: (token: string, name: string) => signedIn.push([token, name]),
+      t: (k: string) => k,
+    },
+    '../lib/setupGate': { setupFinished: () => calls.push('finished') },
+    '../components/ui/Dialog.vue': DialogStub,
+  };
+  // Storage and the address bar, watched: the token must reach neither.
+  const g = globalThis as Record<string, unknown>;
+  const before = {
+    document: g.document,
+    sessionStorage: g.sessionStorage,
+    localStorage: g.localStorage,
+    setInterval: g.setInterval,
+    clearInterval: g.clearInterval,
+  };
+  const stored: string[] = [];
+  const storage = {
+    getItem: () => null,
+    setItem: (k: string, v: string) => stored.push(`${k}=${v}`),
+    removeItem: () => undefined,
+  };
+  const ticks: (() => Promise<void>)[] = [];
+  let cleared = 0;
+  Object.assign(g, {
+    document: { querySelector: () => null },
+    sessionStorage: storage,
+    localStorage: storage,
+    setInterval: (fn: () => Promise<void>) => {
+      ticks.push(fn);
+      return 1;
+    },
+    clearInterval: () => {
+      cleared++;
+    },
+  });
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  };
+  const type = (v: ReturnType<typeof mountSfc>, id: string, value: string) =>
+    (v.byTest(id)!.props.onInput as (e: unknown) => void)({
+      target: { value },
+    });
+  const submit = (v: ReturnType<typeof mountSfc>) =>
+    (
+      allNodes(v.root).find((n) => n.tag === 'form')!.props.onSubmit as (
+        e: unknown
+      ) => void
+    )({ preventDefault() {} });
+  try {
+    const v = mountSfc(file, {}, mocks);
+    await flush();
+    t.deepEqual(
+      [
+        !!v.byTest('setup-show-token'),
+        v.byTest('setup-ask')?.props.disabled,
+        v.byTest('setup-token')?.props.value,
+        ticks.length,
+      ],
+      [true, true, '', 1],
+      'plugin mode, the claim pending: the token is offered, nothing can be created yet, and the page polls'
+    );
+    t.ok(
+      textOf(v.root).includes('setup.claim.once') &&
+        textOf(v.root).includes('setup.claim.never'),
+      'it says the token is shown once, and never to give it to an agent'
+    );
+
+    v.click('setup-show-token');
+    await flush();
+    t.deepEqual(
+      [
+        calls.filter((c) => c.startsWith('claim')),
+        v.byTest('setup-shown-token')?.props.value,
+        v.byTest('setup-token')?.props.value,
+        v.byTest('setup-ask')?.props.disabled,
+        !!v.byTest('setup-show-token'),
+      ],
+      [['claim 0'], TOKEN, TOKEN, false, false],
+      'shown once (POST /api/setup/claim, no credentials), and the token field filled from it'
+    );
+
+    type(v, 'setup-company-name', 'Công ty TNHH Mẫu');
+    type(v, 'setup-person', 'Demo Approver');
+    // The end edited: the start follows.
+    (v.byTest('setup-fy-end')!.props.onInput as (e: unknown) => void)({
+      target: { value: '2027-03-31' },
+    });
+    await flush();
+    t.deepEqual(
+      [
+        v.byTest('setup-fy-start')?.props.value,
+        v.byTest('setup-fy-end')?.props.value,
+        textOf(v.byTest('setup-date-format')!).trim(),
+      ],
+      ['2026-04-01', '2027-03-31', 'setup.dateFormatExample'],
+      'the last day given, the first follows; the country’s date format shown'
+    );
+
+    submit(v);
+    await flush();
+    t.ok(
+      !v.byTest('setup-confirm') &&
+        textOf(v.root).includes('setup.issue.saved'),
+      'not before the person says they saved the token'
+    );
+    (v.byTest('setup-saved')!.props.onChange as (e: unknown) => void)({
+      target: { checked: true },
+    });
+    submit(v);
+    await flush();
+    t.ok(
+      textOf(v.byTest('setup-confirm')!).includes('setup.confirm.what'),
+      'then the confirmation (that this creates the company’s books)'
+    );
+    t.deepEqual(stored, [], 'nothing stored before the company is created');
+
+    v.click('setup-send');
+    await flush();
+    t.deepEqual(
+      [
+        created.map((c) => [
+          c.token,
+          c.body.fiscalYearStart,
+          c.body.fiscalYearEnd,
+        ]),
+        signedIn,
+        routes,
+        cleared > 0,
+      ],
+      [
+        [[TOKEN, '2026-04-01', '2027-03-31']],
+        [[TOKEN, 'Demo Approver']],
+        [{ name: 'home' }],
+        true,
+      ],
+      'created with the shown token and the stated year; signed in (the sign-in page’s session); Home; polling stopped'
+    );
+    t.notOk(
+      routes.some((r) => JSON.stringify(r).includes(TOKEN)),
+      'the token is in no route'
+    );
+    v.unmount();
+
+    // The token already shown (/setup, another tab, a reload): said; the
+    // person gives the one they saved.
+    ticks.length = 0;
+    routes.length = 0;
+    claimAnswer = async () => {
+      status.claim = { required: true, done: true };
+      throw new ApiError(410, 'already_shown', 'already shown');
+    };
+    status.claim = { required: true, done: false };
+    const w = mountSfc(file, {}, mocks);
+    await flush();
+    w.click('setup-show-token');
+    await flush();
+    t.deepEqual(
+      [
+        textOf(w.byTest('setup-claim-error') ?? w.root).includes(
+          'setup.claim.shown'
+        ),
+        w.byTest('setup-token')?.props.value,
+        w.byTest('setup-ask')?.props.disabled,
+        textOf(w.root).includes('setup.tokenShownElsewhere'),
+      ],
+      [false, '', false, true],
+      '410 already_shown: the claim card gives way, the token field asks for the saved one'
+    );
+
+    // Created elsewhere (another tab): the next poll leaves the page.
+    status.setupNeeded = false;
+    await ticks[0]();
+    await flush();
+    t.deepEqual(
+      routes,
+      [{ name: 'signin' }],
+      'the poll sees the company created: setup is over, to sign in'
+    );
+    w.unmount();
+  } finally {
+    Object.assign(g, before);
+    for (const [k, val] of Object.entries(before))
+      if (val === undefined) delete g[k];
+  }
+
+  // The code, not its comments (which say where the session lives).
+  const code = fs
+    .readFileSync(file, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+  t.notOk(
+    /sessionStorage|localStorage|location\.|query:|params:|indexedDB|document\.cookie/.test(
+      code
+    ),
+    'the page writes the token to no storage, cookie or address'
+  );
+  t.ok(
+    /if \(!companySetupPending\(\) && redirectToSetup\(ctx\)\)/.test(
+      fs.readFileSync(path.join(root, 'server', 'routes', 'ui.ts'), 'utf8')
+    ),
+    '"/" serves the UI while the company is to be created (no redirect to /setup)'
+  );
+  t.end();
+});
+
+test('ui r18: the source viewer’s Save, clicked', (t) => {
+  const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
+  const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
+  // Dialog shows its slots (no focus handling without a document); the
+  // download is recorded instead of saved.
+  const DialogStub = {
+    default: {
+      props: ['open'],
+      setup(
+        _: unknown,
+        { slots }: { slots: Record<string, (() => unknown) | undefined> }
+      ) {
+        return () =>
+          h('div', { 'data-test': 'dialog' }, [
+            slots.title?.(),
+            slots.default?.(),
+            slots.footer?.(),
+          ] as never);
+      },
+    },
+  };
+  const mocks = {
+    './ui/Dialog.vue': DialogStub,
+    '../lib/download': {
+      downloadBytes: (bytes: Uint8Array, name: string, type: string) =>
+        saved.push({ bytes, name, type }),
+    },
+  };
+  const pdf = new Uint8Array(Buffer.from('%PDF-1.7 shown bytes'));
+  const shown = {
+    fileName: 'hoa-don.pdf',
+    mediaType: 'application/pdf',
+    bytes: pdf.length,
+    sha256: 'a'.repeat(64),
+  };
+  const v = mountSfc(
+    file,
+    {
+      file: shown,
+      kind: 'pdf',
+      url: 'blob:x',
+      bytes: pdf,
+      labels: { save: 'Save', close: 'Close' },
+    },
+    mocks
+  );
+  t.ok(
+    v.byTest('source-pdf') &&
+      textOf(v.byTest('source-save-shown')!).includes('Save'),
+    'the PDF frame and Save are there'
+  );
+  v.click('source-save-shown');
+  t.deepEqual(
+    saved.map((s) => [Buffer.from(s.bytes).toString(), s.name, s.type]),
+    [['%PDF-1.7 shown bytes', 'hoa-don.pdf', 'application/pdf']],
+    'Save hands the bytes shown to the download, under the file’s name and type'
+  );
+  v.unmount();
+  const empty = mountSfc(
+    file,
+    {
+      file: shown,
+      kind: 'pdf',
+      url: 'blob:x',
+      bytes: null,
+      labels: { save: 'Save', close: 'Close' },
+    },
+    mocks
+  );
+  empty.click('source-save-shown');
+  t.equal(
+    saved.length,
+    1,
+    'with no bytes kept, Save saves nothing (no second request either)'
+  );
+  empty.unmount();
+  t.notOk(
+    /\bfetch\(/.test(fs.readFileSync(file, 'utf8')) ||
+      /\bfetch\(/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
+          'utf8'
+        )
+      ),
+    'neither the viewer nor the list reads a blob URL back'
+  );
+  t.end();
+});
+
 test('ui r17: the tie alert renders; source files, without a server', async (t) => {
   // The tie alert, rendered from the component itself (server-side).
   const b01 = {
@@ -4408,6 +5120,19 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     lines: [
       { code: '200', amounts: { current: '85000000.00' } },
       { code: '500', amounts: { current: '565000000.00' } },
+    ],
+    // r18: the engine's own check, which now drives the alert.
+    checks: [
+      {
+        id: 'assets-equal-sources',
+        label: 'x',
+        lines: ['200', '500'],
+        ties: false,
+        difference: '-480000000.00',
+        byColumn: [
+          { column: 'current', ties: false, difference: '-480000000.00' },
+        ],
+      },
     ],
   } as unknown as StatutoryForm;
   const en = (k: string, p?: Record<string, string | number>) =>
@@ -4645,16 +5370,15 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   t.ok(
     /api\.sourceFile\(token\(\), f\.sha256\)/.test(comp) &&
       /URL\.createObjectURL\(/.test(comp) &&
-      /:src="url"/.test(comp) &&
-      !/source-file\//.test(comp),
+      /:url="url"/.test(comp) &&
+      /:src="url"/.test(src('components/SourceViewer.vue')) &&
+      !/source-file\//.test(comp + src('components/SourceViewer.vue')),
     'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
   );
   t.ok(
     !/\bfetch\(/.test(comp) &&
       /shownBytes\.value = got\.bytes/.test(comp) &&
-      /function save\(\) \{[\s\S]*?downloadBytes\(bytes, f\.fileName/.test(
-        comp
-      ),
+      /:bytes="shownBytes"/.test(comp),
     'the viewer’s Save saves the bytes already fetched and checked: no fetch of the blob URL (connect-src would refuse it)'
   );
   t.ok(
@@ -4832,8 +5556,9 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     'FONT_MISSING (as a print code or a code): the characters, the font and the folder'
   );
 
-  // A form whose own check does not tie.
-  const b01 = (a200: string, a500: string) =>
+  // A form whose own check does not tie (r18: the engine's checks decide;
+  // the page has no rule of its own).
+  const b01 = (a200: string, a500: string, checks?: unknown) =>
     ({
       form: { id: 'VN-B01a-DNN' },
       columns: [{ key: 'current' }, { key: 'opening' }],
@@ -4841,9 +5566,23 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
         { code: '200', amounts: { current: a200, opening: '0.00' } },
         { code: '500', amounts: { current: a500, opening: '0.00' } },
       ],
+      ...(checks === undefined ? {} : { checks }),
     } as unknown as StatutoryForm);
+  const check = (current: string, opening = '0.00') => [
+    {
+      id: 'assets-equal-sources',
+      label: 'x',
+      lines: ['200', '500'],
+      ties: current === '0.00' && opening === '0.00',
+      difference: current,
+      byColumn: [
+        { column: 'current', ties: current === '0.00', difference: current },
+        { column: 'opening', ties: opening === '0.00', difference: opening },
+      ],
+    },
+  ];
   t.deepEqual(
-    formTieProblems(b01('85000000.00', '565000000.00')),
+    formTieProblems(b01('85000000.00', '565000000.00', check('-480000000.00'))),
     [
       {
         column: 'current',
@@ -4852,18 +5591,32 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
         difference: '-480000000.00',
       },
     ],
-    'B01a: 200 ≠ 500 in a column, with the difference'
+    'B01a: the engine says 200 ≠ 500 in a column: that column, both lines and its difference'
+  );
+  t.deepEqual(
+    formTieProblems(
+      b01('85000000.00', '565000000.00', check('-480000000.00', '-3.00'))
+    ).map((p) => [p.column, p.difference]),
+    [
+      ['current', '-480000000.00'],
+      ['opening', '-3.00'],
+    ],
+    'each column that does not tie, by byColumn, with its own difference'
   );
   t.deepEqual(
     [
-      formTieProblems(b01('10.00', '10.00')),
-      formTieProblems({
-        ...b01('1.00', '2.00'),
-        form: { id: 'VN-B02-DNN' },
-      } as unknown as StatutoryForm),
+      formTieProblems(b01('10.00', '10.00', check('0.00'))),
+      formTieProblems(b01('85000000.00', '565000000.00', [])),
+      formTieProblems(b01('85000000.00', '565000000.00')),
     ],
-    [[], []],
-    'ties, or a form with no such check: nothing to say'
+    [[], [], []],
+    'ties; a form with no checks; an engine without checks: the page has no rule of its own (FORM_TIES dropped)'
+  );
+  t.notOk(
+    /FORM_TIES/.test(
+      fs.readFileSync(path.join(root, 'ui', 'src', 'lib', 'reports.ts'), 'utf8')
+    ),
+    'no tie rule kept in the UI'
   );
 
   const src = (f: string) =>
@@ -6441,6 +7194,133 @@ test('cleanup: approval UI server', async (t) => {
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   delete process.env.PACIOLI_UI_DIR;
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.end();
+});
+
+test('ui r18 add: page mode on a real server: "/" is the setup page; the page claims, then creates', async (t) => {
+  // After the main server's cleanup: the core is one per process.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-setup-'));
+  const ui = path.join(dir, 'ui');
+  fs.mkdirSync(ui);
+  fs.writeFileSync(
+    path.join(ui, 'index.html'),
+    '<!doctype html><div id="app"></div>\n'
+  );
+  const claimFile = path.join(dir, 'approver.claimed');
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  process.env.PACIOLI_UI_DIR = ui;
+  process.env.PACIOLI_SETUP_CLAIM_FILE = claimFile;
+  let s: RunningServer | undefined;
+  try {
+    // Env mode (the default), a plugin's first run: "/" still sends the
+    // Human to /setup for the token, as before.
+    s = await startServer({
+      port: 0,
+      dbPath: path.join(dir, 'env.books.db'),
+      newCompany,
+    });
+    const envRoot = await fetch(`${s.url}/`, { redirect: 'manual' });
+    t.deepEqual(
+      [envRoot.status, envRoot.headers.get('location')],
+      [302, '/setup'],
+      'env mode, the token not shown: "/" → /setup, as before'
+    );
+    await envRoot.arrayBuffer();
+    await s.close();
+    s = undefined;
+
+    // Page mode, no company: "/" serves the UI (its setup page claims).
+    s = await startServer({
+      port: 0,
+      dbPath: path.join(dir, 'page.books.db'),
+      newCompany: {},
+      companySetup: 'page',
+    });
+    const url = s.url;
+    const home = await fetch(`${url}/`, { redirect: 'manual' });
+    t.deepEqual(
+      [
+        home.status,
+        (home.headers.get('content-type') ?? '').split(';')[0],
+        (await home.text()).includes('id="app"'),
+      ],
+      [200, 'text/html', true],
+      'page mode, the token not shown: "/" serves the UI, not a redirect'
+    );
+    // The page as a browser runs it: same origin (the browser's headers).
+    const browser = createApi(`${url}/`, (input, init) =>
+      fetch(input, {
+        ...init,
+        headers: {
+          ...(init?.headers as Record<string, string>),
+          'sec-fetch-site': 'same-origin',
+          origin: url,
+        },
+      })
+    );
+    const status = await browser.setupStatus();
+    t.deepEqual(
+      [status.setupNeeded, status.claim],
+      [true, { required: true, done: false }],
+      'the page polls: setup needed, the claim pending'
+    );
+    const shown = await browser.claimToken();
+    t.equal(shown.token, APPROVER_TOKEN, 'the page shows the approver token');
+    const again = await browser.claimToken().catch((e) => e);
+    t.deepEqual(
+      [(again as ApiError).status, (again as ApiError).code],
+      [410, 'already_shown'],
+      'once: a second claim is 410 already_shown'
+    );
+    const outside = await createApi(`${url}/`)
+      .claimToken()
+      .catch((e) => e);
+    t.equal(
+      (outside as ApiError).status,
+      403,
+      'not from outside a browser page (no same-origin headers): 403'
+    );
+    const vn = (status.countries ?? []).find((c) => c.code === 'vn')!;
+    const form = {
+      ...formFor(vn, '2026-11-29', 'Công ty TNHH Thiết Lập Mẫu'),
+      fiscalYearStart: fiscalYearStartFrom('2027-03-31'),
+      fiscalYearEnd: '2027-03-31',
+    };
+    const agent = await browser
+      .createCompany(AGENT_TOKEN, setupBody(form))
+      .catch((e) => e);
+    t.equal(
+      (agent as ApiError).code,
+      'setup_not_for_agents',
+      "the agent's token cannot create it"
+    );
+    const made = await browser.createCompany(shown.token, setupBody(form));
+    t.deepEqual(
+      [
+        made.company.fiscalYearStart,
+        made.company.fiscalYearEnd,
+        made.company.currency,
+      ],
+      ['2026-04-01', '2027-03-31', 'VND'],
+      'created with the token the page showed; the year as stated (the end given)'
+    );
+    t.deepEqual(
+      await browser.setupStatus(),
+      { setupNeeded: false },
+      'the poll sees it done'
+    );
+    const after = await fetch(`${url}/`, { redirect: 'manual' });
+    t.equal(after.status, 200, '"/" serves the UI after setup');
+    await after.arrayBuffer();
+  } finally {
+    await s?.close();
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    delete process.env.PACIOLI_UI_DIR;
+    delete process.env.PACIOLI_SETUP_CLAIM_FILE;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   t.end();
 });
 
