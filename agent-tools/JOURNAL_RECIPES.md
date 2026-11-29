@@ -26,6 +26,8 @@ Put the voucher number in `referenceNumber`, so that each entry can be traced to
 
 Take the amounts from the payroll sheet: gross pay per person, each person's insurance share, PIT withheld, and net pay.
 
+No payroll sheet? `calculate_vn_payroll` calculates the insurance, PIT and net pay from gross pay and dependants, and `create_draft_vn_payroll_entry` drafts the entry below (sections 1 to 3 in one entry, per account). Both are a **preview** until a Vietnamese accountant has reviewed the rules: check the amounts against the BHXH notice. See [docs/vietnam-payroll.md](../docs/vietnam-payroll.md).
+
 | Step | Debit | Credit | Amount |
 |---|---|---|---|
 | Gross pay, sales staff | `6421x` (e.g. 64211) | `3341` | gross |
