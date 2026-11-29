@@ -122,6 +122,8 @@ const ROUTES = [
   '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31',
   '/api/view/balance-sheet?date=2026-12-31',
   '/api/view/general-ledger?from=2026-01-01&to=2026-12-31',
+  '/api/view/cash-flow?from=2026-01-01&to=2026-12-31',
+  '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31',
   '/api/view/accounts',
   '/api/view/accounts?account=1121&includeDisabled=false',
   '/api/view/number-series',
@@ -683,6 +685,58 @@ test('views that are the agent tools: the same answers', async (t) => {
     }),
     'balance-sheet with compareDate'
   );
+
+  // The cash flow statement (#28) and changes in equity (#29).
+  const cf = await api(
+    `/api/view/cash-flow?from=2026-01-01&to=2026-12-31&periodicity=quarterly`
+  );
+  t.deepEqual(
+    cf.body.cashFlow,
+    await run('get_cash_flow_statement', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      periodicity: 'quarterly',
+    }),
+    'cash-flow = get_cash_flow_statement'
+  );
+  t.ok(cf.body.cashFlow.reconciles, 'it reconciles');
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/cash-flow?from=2026-03-01&to=2026-03-31&compare=previousPeriod&format=csv`
+      )
+    ).body.cashFlow,
+    await run('get_cash_flow_statement', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      compare: 'previousPeriod',
+      format: 'csv',
+    }),
+    'cash-flow with compare, as csv'
+  );
+  t.deepEqual(
+    (await api(`/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31`))
+      .body.changesInEquity,
+    await run('get_changes_in_equity', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    }),
+    'changes-in-equity = get_changes_in_equity'
+  );
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/changes-in-equity?from=2026-03-01&to=2026-03-31&compare=previousYear&format=csv`
+      )
+    ).body.changesInEquity,
+    await run('get_changes_in_equity', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      compare: 'previousYear',
+      format: 'csv',
+    }),
+    'changes-in-equity with compare, as csv'
+  );
 });
 
 test('the bank view and its lines', async (t) => {
@@ -1005,6 +1059,25 @@ test('wrong input is refused with the field', async (t) => {
     ],
     ['/api/view/profit-and-loss?from=2000-01-01&to=2026-12-31', 'periodicity'],
     ['/api/view/balance-sheet', 'date'],
+    ['/api/view/cash-flow?from=2026-01-01', 'to'],
+    ['/api/view/cash-flow?from=2026-02-01&to=2026-01-01', 'to'],
+    [
+      '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&periodicity=weekly',
+      'periodicity',
+    ],
+    [
+      '/api/view/cash-flow?from=2025-01-01&to=2026-12-31&compare=previousYear',
+      'compare',
+    ],
+    ['/api/view/changes-in-equity?to=2026-12-31', 'from'],
+    [
+      '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31&periodicity=monthly',
+      'periodicity',
+    ],
+    [
+      '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31&format=xml',
+      'format',
+    ],
     [
       '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&compare=lastYear',
       'compare',
@@ -1069,6 +1142,8 @@ test('no route writes anything', async (t) => {
     '/api/view/balance-sheet?date=2026-06-30&compare=sameDateLastYear',
     '/api/view/profit-and-loss?from=2026-01-01&to=2026-06-30&compare=previousYear',
     '/api/view/general-ledger?from=2026-01-01&to=2026-12-31&account=1121&format=csv',
+    '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&compare=previousYear&format=csv',
+    '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31&compare=previousPeriod&format=csv',
   ];
   for (const route of calls) {
     await api(route);

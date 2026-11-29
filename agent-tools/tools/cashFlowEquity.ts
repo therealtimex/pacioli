@@ -1,0 +1,812 @@
+/**
+ * The cash flow statement (issue #28) and the statement of changes in
+ * equity (issue #29) for agents: get_cash_flow_statement and
+ * get_changes_in_equity, read-only, built on reports/statements/ with the
+ * conventions of get_profit_and_loss (statements.ts): calendar days, both
+ * ends inclusive; live ledger rows only; exact decimal strings in the
+ * company currency; `compare` for a comparative period; `format: "csv"` in
+ * fixed columns (*_CSV_COLUMNS, pinned in the tests).
+ *
+ * The classification both statements use (models/statements/
+ * classification.ts) is shown with each report (`basis`), and a company
+ * can override it per account with set_statement_classification, a
+ * recorded configuration change (no approval: it posts nothing).
+ */
+import { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  AccountClassification,
+  CASH_FLOW_LINES,
+  CASH_FLOW_SECTIONS,
+  Classification,
+  EQUITY_COMPONENTS,
+  EQUITY_MOVEMENTS,
+  lineInfo,
+  loadClassification,
+  settingName,
+} from 'models/statements/classification';
+import { ModelNameEnum } from 'models/types';
+import { Money } from 'pesa';
+import { getForwardDateRanges, monthsMap } from 'reports/AccountReport';
+import {
+  CashFlowData,
+  cashFlowData,
+  CashFlowLineData,
+} from 'reports/statements/cashFlow';
+import {
+  changesInEquityData,
+  Column,
+  COLUMN_LABELS,
+  EQUITY_ROW_LABELS,
+  EQUITY_ROWS,
+  EquityPeriodData,
+} from 'reports/statements/changesInEquity';
+import { Span } from 'reports/statements/ledger';
+import { DateTime } from 'luxon';
+import { configAuditName, recordConfigAudit } from '../auditLog';
+import { fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
+import { accountRows, resolveAccount } from '../ledgerAccounts';
+import { moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import {
+  checkPeriod,
+  comparisonRange,
+  format,
+  MAX_PERIODS,
+  PERIODICITY,
+  periodOf,
+  PL_COMPARE,
+  PlCompare,
+} from './statements';
+import { csvLine } from './vnReports';
+
+export const CASH_FLOW_CSV_COLUMNS = [
+  'section',
+  'line',
+  'label',
+  'account',
+  '<one column per period, headed by its label>',
+  'total',
+  '<with compare: one column per comparative period, headed by its label>',
+  '<with compare: comparativeTotal>',
+] as const;
+
+export const CHANGES_IN_EQUITY_CSV_COLUMNS = [
+  'period',
+  'row',
+  'label',
+  '<one column per component, headed by its key>',
+  'total',
+] as const;
+
+const money = (v: Money) => moneyToString(v);
+const day = (date: string) => DateTime.fromISO(date);
+
+/** The periods of fromDate..toDate in a periodicity, both ends inclusive. */
+function spansOf(from: string, to: string, months: number): Span[] {
+  return getForwardDateRanges(day(from), day(to).plus({ days: 1 }), months).map(
+    (r) => {
+      const p = periodOf(r);
+      return { fromDate: p.fromDate, toDate: p.toDate };
+    }
+  );
+}
+
+function comparisonOf(
+  fromDate: string,
+  toDate: string,
+  compare: PlCompare | undefined
+) {
+  if (!compare) return null;
+  const cmp = comparisonRange(fromDate, toDate, compare);
+  if (cmp.toDate >= fromDate) {
+    throw fieldError(
+      'compare',
+      `${String(compare)} gives ${cmp.fromDate}..${
+        cmp.toDate
+      }, which overlaps the range; compare a range of at most a year, or use previousPeriod`
+    );
+  }
+  return cmp;
+}
+
+/** How each balance-sheet account is classified, for the report's basis. */
+function basisAccounts(c: Classification, statement: 'cashFlow' | 'equity') {
+  return [...c.accounts.values()]
+    .filter(
+      (a) =>
+        !a.isGroup &&
+        a.rootType !== 'Income' &&
+        a.rootType !== 'Expense' &&
+        (statement === 'cashFlow' || a.equity)
+    )
+    .sort((a, b) => a.account.localeCompare(b.account))
+    .map((a) =>
+      statement === 'cashFlow'
+        ? {
+            account: a.account,
+            rootType: a.rootType,
+            accountType: a.accountType,
+            accountNumber: a.accountNumber,
+            section: a.cashFlow?.section ?? null,
+            line: a.cashFlow?.line ?? null,
+            source: a.cashFlow?.source ?? null,
+            from: a.cashFlow?.from ?? null,
+          }
+        : {
+            account: a.account,
+            rootType: a.rootType,
+            accountType: a.accountType,
+            accountNumber: a.accountNumber,
+            component: a.equity!.component,
+            movement: a.equity!.movement,
+            source: a.equity!.source,
+            from: a.equity!.from,
+          }
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Cash flow                                                           */
+/* ------------------------------------------------------------------ */
+
+interface Fig {
+  amounts: string[];
+  total: string;
+  comparative?: { amounts: string[]; total: string };
+}
+
+const cfInput = s.object({
+  fromDate: s.date('First day of the first period (inclusive).'),
+  toDate: s.date('Last day of the last period (inclusive).'),
+  periodicity: s.optional(
+    s.enum(
+      ['monthly', 'quarterly', 'yearly'] as const,
+      'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate.'
+    )
+  ),
+  compare: s.optional(
+    s.enum(
+      PL_COMPARE,
+      'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate), in the same periodicity, as get_profit_and_loss.'
+    )
+  ),
+  format,
+});
+
+export const getCashFlowStatementTool: ReadTool = {
+  name: 'get_cash_flow_statement',
+  kind: 'read',
+  description:
+    'Cash flow statement (indirect method) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default), with `compare` for comparative columns as get_profit_and_loss. `operating` starts from `netProfit` (= get_profit_and_loss for the same dates, closing entries left out), then `adjustments` for non-cash items (depreciation, provisions, unrealised exchange differences) and `workingCapital` changes (receivables, inventories, payables, taxes, …); `investing` and `financing` list their `lines`. Each line has its amount per period and `total`, and its `accounts` with theirs: an account\'s cash effect is its credit − debit movement. `unclassified` holds the movement of any balance-sheet account with no classification (normally empty; see basis.unclassified). `netCashFromActivities` = operating + investing + financing + unclassified; `exchangeEffect` is the unrealised exchange difference on foreign-currency cash (revaluation entries), taken out of operating; `netChange` = both; `openingCash` + `netChange` = `closingCash`, which equals the balance sheet\'s cash and bank accounts at each period end; `reconciles` says whether that holds for every period. `basis` shows how every balance-sheet account is classified (section, line, and the source: company setting, chart rule, account type or equity classification), the cash accounts, the accounts with no classification, and the closing and revaluation entries recognised. Change a classification with set_statement_classification. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, line, label, account, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.',
+  input: cfInput,
+  async run(ctx, args: InferShape<typeof cfInput.shape>) {
+    const { fyo } = ctx;
+    checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
+    const periodicity = args.periodicity ?? 'monthly';
+    const months = monthsMap[PERIODICITY[periodicity]];
+    const main = spansOf(args.fromDate, args.toDate, months);
+    const cmp = comparisonOf(args.fromDate, args.toDate, args.compare);
+    const comp = cmp ? spansOf(cmp.fromDate, cmp.toDate, months) : [];
+    if (main.length + comp.length > MAX_PERIODS) {
+      throw fieldError(
+        'periodicity',
+        `gives ${
+          main.length + comp.length
+        } periods; at most ${MAX_PERIODS} (choose a longer periodicity or a shorter range)`
+      );
+    }
+    const data = await cashFlowData(fyo, [...comp, ...main]);
+    const out = cashFlowResult(fyo, data, main.length, comp.length);
+    const label = (p: Span) =>
+      periodOf({
+        fromDate: day(p.fromDate),
+        toDate: day(p.toDate).plus({ days: 1 }),
+      });
+
+    const head = {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      periodicity,
+      method: 'indirect',
+      currency: companyCurrency(fyo),
+      source:
+        'reports/statements/cashFlow (live ledger rows, classification models/statements/classification); exact pesa sums',
+      periods: main.map(label),
+      comparative: cmp
+        ? { compare: args.compare!, ...cmp, periods: comp.map(label) }
+        : null,
+    };
+    const basis = {
+      chart: data.classification.chart,
+      cashAccounts: data.cashAccounts,
+      accounts: basisAccounts(data.classification, 'cashFlow'),
+      unclassified: basisAccounts(data.classification, 'cashFlow')
+        .filter((a) => a.section === null)
+        .map((a) => a.account),
+      settings: data.classification.settings.filter(
+        (x) => x.statement === 'cashFlow'
+      ),
+      closingEntries: data.closingEntries,
+      revaluationEntries: data.revaluationEntries,
+    };
+    if (args.format !== 'csv') {
+      return { ...head, ...out, basis };
+    }
+
+    const values = (f: Fig) => [
+      ...f.amounts,
+      f.total,
+      ...(cmp ? [...f.comparative!.amounts, f.comparative!.total] : []),
+    ];
+    const rows: string[] = [
+      csvLine([
+        ...CASH_FLOW_CSV_COLUMNS.slice(0, 4),
+        ...head.periods.map((p) => p.label),
+        'total',
+        ...(cmp
+          ? [
+              ...head.comparative!.periods.map((p) => p.label),
+              'comparativeTotal',
+            ]
+          : []),
+      ]),
+    ];
+    const lineRows = (section: string, lines: CfLine[]) => {
+      for (const l of lines) {
+        rows.push(csvLine([section, l.line, l.label, '', ...values(l)]));
+        for (const a of l.accounts) {
+          rows.push(
+            csvLine([section, l.line, l.label, a.account, ...values(a)])
+          );
+        }
+      }
+    };
+    rows.push(
+      csvLine([
+        'operating',
+        'netProfit',
+        'Net profit',
+        '',
+        ...values(out.operating.netProfit),
+      ])
+    );
+    lineRows('operating', out.operating.adjustments);
+    lineRows('operating', out.operating.workingCapital);
+    rows.push(
+      csvLine([
+        'operating',
+        'total',
+        'Net cash from operating activities',
+        '',
+        ...values(out.operating.total),
+      ])
+    );
+    lineRows('investing', out.investing.lines);
+    rows.push(
+      csvLine([
+        'investing',
+        'total',
+        'Net cash from investing activities',
+        '',
+        ...values(out.investing.total),
+      ])
+    );
+    lineRows('financing', out.financing.lines);
+    rows.push(
+      csvLine([
+        'financing',
+        'total',
+        'Net cash from financing activities',
+        '',
+        ...values(out.financing.total),
+      ])
+    );
+    for (const a of out.unclassified.accounts) {
+      rows.push(
+        csvLine(['unclassified', '', 'Unclassified', a.account, ...values(a)])
+      );
+    }
+    rows.push(
+      csvLine([
+        'unclassified',
+        'total',
+        'Unclassified movements',
+        '',
+        ...values(out.unclassified.total),
+      ])
+    );
+    for (const [key, labelText, f] of [
+      [
+        'netCashFromActivities',
+        'Net cash from activities',
+        out.netCashFromActivities,
+      ],
+      [
+        'exchangeEffect',
+        'Effect of exchange rate changes on cash',
+        out.exchangeEffect,
+      ],
+      ['netChange', 'Net change in cash', out.netChange],
+      ['openingCash', 'Cash at the beginning of the period', out.openingCash],
+      ['closingCash', 'Cash at the end of the period', out.closingCash],
+    ] as const) {
+      rows.push(csvLine(['summary', key, labelText, '', ...values(f)]));
+    }
+    return {
+      ...head,
+      netProfit: out.operating.netProfit,
+      netChange: out.netChange,
+      openingCash: out.openingCash,
+      closingCash: out.closingCash,
+      reconciles: out.reconciles,
+      rowCount: rows.length - 1,
+      csv: `${rows.join('\n')}\n`,
+    };
+  },
+};
+
+interface CfLine extends Fig {
+  line: string;
+  label: string;
+  accounts: ({ account: string } & Fig)[];
+}
+
+/** The engine's per-period figures as the tool's shape. */
+function cashFlowResult(
+  fyo: Fyo,
+  data: CashFlowData,
+  mainCount: number,
+  compCount: number
+) {
+  const zero = fyo.pesa(0);
+  const sum = (v: Money[]) => v.reduce((a, b) => a.add(b), zero);
+  // Spans are [...comparative, ...main].
+  const split = (v: Money[]) => ({
+    main: v.slice(compCount),
+    comp: v.slice(0, compCount),
+  });
+  const flow = (v: Money[]): Fig => {
+    const { main, comp } = split(v);
+    return {
+      amounts: main.map(money),
+      total: money(sum(main)),
+      ...(compCount
+        ? { comparative: { amounts: comp.map(money), total: money(sum(comp)) } }
+        : {}),
+    };
+  };
+  const point = (v: Money[], which: 'first' | 'last'): Fig => {
+    const { main, comp } = split(v);
+    const pick = (xs: Money[]) =>
+      money(which === 'first' ? xs[0] : xs[xs.length - 1]);
+    return {
+      amounts: main.map(money),
+      total: pick(main),
+      ...(compCount
+        ? { comparative: { amounts: comp.map(money), total: pick(comp) } }
+        : {}),
+    };
+  };
+  const add = (...vs: Money[][]) =>
+    vs.reduce(
+      (a, v) => a.map((x, i) => x.add(v[i])),
+      data.periods.map(() => zero)
+    );
+  const lineOut = (l: CashFlowLineData): CfLine => ({
+    line: l.key,
+    label: l.label,
+    ...flow(l.amounts),
+    accounts: l.accounts.map((a) => ({
+      account: a.account,
+      ...flow(a.amounts),
+    })),
+  });
+  const sectionTotal = (section: string) =>
+    add(
+      ...data.lines.filter((l) => l.section === section).map((l) => l.amounts)
+    );
+
+  const operatingTotal = add(data.netProfit, sectionTotal('operating'));
+  const investingTotal = sectionTotal('investing');
+  const financingTotal = sectionTotal('financing');
+  const unclassifiedTotal = add(...data.unclassified.map((a) => a.amounts));
+  const activities = add(
+    operatingTotal,
+    investingTotal,
+    financingTotal,
+    unclassifiedTotal
+  );
+  const netChange = add(activities, data.exchangeEffect);
+  const reconciles = data.periods.every(
+    (_, i) =>
+      data.openingCash[i].add(netChange[i]).eq(data.closingCash[i]) &&
+      netChange[i].eq(data.cashMovement[i])
+  );
+
+  return {
+    operating: {
+      netProfit: flow(data.netProfit),
+      adjustments: data.lines
+        .filter((l) => l.section === 'operating' && l.kind === 'adjustment')
+        .map(lineOut),
+      workingCapital: data.lines
+        .filter((l) => l.section === 'operating' && l.kind !== 'adjustment')
+        .map(lineOut),
+      total: flow(operatingTotal),
+    },
+    investing: {
+      lines: data.lines.filter((l) => l.section === 'investing').map(lineOut),
+      total: flow(investingTotal),
+    },
+    financing: {
+      lines: data.lines.filter((l) => l.section === 'financing').map(lineOut),
+      total: flow(financingTotal),
+    },
+    unclassified: {
+      accounts: data.unclassified.map((a) => ({
+        account: a.account,
+        ...flow(a.amounts),
+      })),
+      total: flow(unclassifiedTotal),
+    },
+    netCashFromActivities: flow(activities),
+    exchangeEffect: flow(data.exchangeEffect),
+    netChange: flow(netChange),
+    openingCash: point(data.openingCash, 'first'),
+    closingCash: point(data.closingCash, 'last'),
+    reconciles,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Changes in equity                                                   */
+/* ------------------------------------------------------------------ */
+
+const ceInput = s.object({
+  fromDate: s.date('First day of the period (inclusive).'),
+  toDate: s.date('Last day of the period (inclusive).'),
+  compare: s.optional(
+    s.enum(
+      PL_COMPARE,
+      'Add a comparative period: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate), as get_profit_and_loss.'
+    )
+  ),
+  format,
+});
+
+function equityPeriodOut(p: EquityPeriodData) {
+  const cols = p.columns;
+  const total = (r: Record<Column, Money>) =>
+    cols.reduce((a, c) => a.add(r[c]), p.table.opening[cols[0]].mul(0));
+  return {
+    fromDate: p.span.fromDate,
+    toDate: p.span.toDate,
+    rows: EQUITY_ROWS.map((row) => ({
+      row,
+      label: EQUITY_ROW_LABELS[row],
+      amounts: Object.fromEntries(cols.map((c) => [c, money(p.table[row][c])])),
+      total: money(total(p.table[row])),
+    })),
+    accounts: p.accounts.map((a) => ({
+      account: a.account,
+      rootType: a.rootType,
+      component: a.component,
+      movement: a.movement,
+      ...Object.fromEntries(EQUITY_ROWS.map((r) => [r, money(a.values[r])])),
+    })),
+    closingEntries: p.closingEntries,
+  };
+}
+
+export const getChangesInEquityTool: ReadTool = {
+  name: 'get_changes_in_equity',
+  kind: 'read',
+  description:
+    "Statement of changes in equity for fromDate..toDate (both inclusive) from the live ledger. `columns`: one per equity component the chart has (capital, sharePremium = additional paid-in capital, otherEquity, retainedEarnings), then unclosedProfit (the profit not yet closed into an equity account, which the balance sheet carries into equity); every row has an amount per column and a `total`. `rows`: opening (balances at the day before fromDate, credit − debit), profit (income − expense for the period, closing entries left out: get_profit_and_loss for the same dates), contributions, distributions (draws and dividends) and other (the period's rows on each component's accounts, by the movement the account is classified with), profitClosed (closing entries in the period: the profit moved from unclosedProfit into retained earnings), and closing (balances at toDate). opening + the movements = closing; each closing (and opening) column equals the balance sheet's figure for its accounts at that date, unclosedProfit its profit brought forward + profit for the period, and the total its equity where the chart keeps equity under the Equity root. `accounts` gives each equity account's rows. Before a closing entry the year's profit is in unclosedProfit, after it in retainedEarnings: either way the closing balances are the balance sheet's. `closingEntries` lists the closing entries recognised in the period (entryType Closing Entry, or a journal entry only on income, expense and retained earnings accounts). `compare` adds `comparative`, the same for a comparison period. `basis` shows how every equity account is classified and why. Draws and dividends are recognised by account only: classify a draws account with set_statement_classification (component, movement \"distributions\"). Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns period (current or comparative), row, label, one column per component (headed by its key), total.",
+  input: ceInput,
+  async run(ctx, args: InferShape<typeof ceInput.shape>) {
+    const { fyo } = ctx;
+    checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
+    const cmp = comparisonOf(args.fromDate, args.toDate, args.compare);
+    const spans: Span[] = [
+      { fromDate: args.fromDate, toDate: args.toDate },
+      ...(cmp ? [cmp] : []),
+    ];
+    const { classification, periods } = await changesInEquityData(fyo, spans);
+    const current = equityPeriodOut(periods[0]);
+    const comparative = cmp
+      ? { compare: args.compare!, ...equityPeriodOut(periods[1]) }
+      : null;
+    const columns = periods[0].columns.map((c) => ({
+      key: c,
+      label: COLUMN_LABELS[c],
+    }));
+    const head = {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      currency: companyCurrency(fyo),
+      source:
+        'reports/statements/changesInEquity (live ledger rows, classification models/statements/classification); exact pesa sums',
+      columns,
+    };
+    const basis = {
+      chart: classification.chart,
+      accounts: basisAccounts(classification, 'equity'),
+      settings: classification.settings.filter((x) => x.statement === 'equity'),
+    };
+    if (args.format !== 'csv') {
+      return {
+        ...head,
+        rows: current.rows,
+        accounts: current.accounts,
+        closingEntries: current.closingEntries,
+        comparative,
+        basis,
+      };
+    }
+    const lines = [
+      csvLine([
+        ...CHANGES_IN_EQUITY_CSV_COLUMNS.slice(0, 3),
+        ...columns.map((c) => c.key),
+        'total',
+      ]),
+    ];
+    const put = (period: string, rows: typeof current.rows) => {
+      for (const r of rows) {
+        lines.push(
+          csvLine([
+            period,
+            r.row,
+            r.label,
+            ...columns.map((c) => r.amounts[c.key]),
+            r.total,
+          ])
+        );
+      }
+    };
+    put('current', current.rows);
+    if (comparative) put('comparative', comparative.rows);
+    const pick = (rows: typeof current.rows, row: string) =>
+      rows.find((r) => r.row === row)!.total;
+    return {
+      ...head,
+      openingTotal: pick(current.rows, 'opening'),
+      profit: pick(current.rows, 'profit'),
+      closingTotal: pick(current.rows, 'closing'),
+      comparative: comparative
+        ? {
+            compare: comparative.compare,
+            fromDate: comparative.fromDate,
+            toDate: comparative.toDate,
+          }
+        : null,
+      rowCount: lines.length - 1,
+      csv: `${lines.join('\n')}\n`,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* set_statement_classification                                        */
+/* ------------------------------------------------------------------ */
+
+const STATEMENT_CLASSIFICATION = ModelNameEnum.StatementClassification;
+
+const setInput = s.object({
+  ...writeFields,
+  statement: s.enum(
+    ['cashFlow', 'equity'] as const,
+    '"cashFlow": the cash flow section and line. "equity": the equity component and movement.'
+  ),
+  account: s.string({
+    max: 200,
+    description:
+      'The account, by name or code. A group covers every account under it that has no setting of its own.',
+  }),
+  section: s.optional(
+    s.enum(
+      CASH_FLOW_SECTIONS,
+      'cashFlow: "cash" (cash and cash equivalents), "operating", "investing" or "financing".'
+    )
+  ),
+  line: s.optional(
+    s.string({
+      max: 100,
+      description: `cashFlow, for operating, investing or financing: the line, one of ${CASH_FLOW_LINES.map(
+        (l) => `${l.key} (${l.section})`
+      ).join(
+        ', '
+      )}, or a name of your own (shown under it, in operating as working capital). Not for cash.`,
+    })
+  ),
+  component: s.optional(
+    s.enum(
+      EQUITY_COMPONENTS,
+      'equity: the column, "capital", "sharePremium" (additional paid-in capital), "otherEquity" or "retainedEarnings".'
+    )
+  ),
+  movement: s.optional(
+    s.enum(
+      EQUITY_MOVEMENTS,
+      'equity: what its rows count as, "contributions", "distributions" (draws and dividends) or "other".'
+    )
+  ),
+  clear: s.optional(
+    s.boolean(
+      'true: remove the company setting for this account and statement, so the default applies again. Give nothing else.'
+    )
+  ),
+});
+
+type SetArgs = InferShape<typeof setInput.shape> & {
+  idempotencyKey: string;
+  agentId: string;
+  reason: string;
+};
+
+function effective(c: AccountClassification | undefined) {
+  return {
+    cashFlow: c?.cashFlow ?? null,
+    equity: c?.equity ?? null,
+  };
+}
+
+async function storedSetting(fyo: Fyo, name: string) {
+  const [row] = (await fyo.db.getAllRaw(STATEMENT_CLASSIFICATION, {
+    fields: ['section', 'line', 'component', 'movement'],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  if (!row) return null;
+  return {
+    section: (row.section as string) || null,
+    line: (row.line as string) || null,
+    component: (row.component as string) || null,
+    movement: (row.movement as string) || null,
+  };
+}
+
+export const setStatementClassificationTool: WriteTool = {
+  name: 'set_statement_classification',
+  kind: 'write',
+  description:
+    'Set how an account is classified for this company in the cash flow statement (statement "cashFlow": section and line) or the statement of changes in equity (statement "equity": component and movement), overriding the default from the chart and the account type; or `clear: true` to go back to the default. A setting on a group covers the accounts under it that have none of their own. A recorded configuration change, no approval: it posts nothing and changes no balance, only where a movement is shown. Income and expense accounts are not classified (they make up the profit): refused. A cash flow setting needs section, and line unless the section is cash; an equity setting needs component and movement. Draws and dividends are recognised only by account: mark a draws account { statement: "equity", component ("capital" for a sole proprietor, "retainedEarnings" for a company), movement: "distributions" }. The same values again: changed false. Leaves an AuditRecord (SettingChanged). Returns the setting and the account\'s effective classification (both statements).',
+  input: setInput,
+  async run(ctx, input: SetArgs, call) {
+    const { fyo } = ctx;
+    const all = await accountRows(fyo);
+    const account = await resolveAccount(fyo, input.account, all);
+    if (account.rootType === 'Income' || account.rootType === 'Expense') {
+      throw fieldError(
+        'account',
+        `"${
+          account.name
+        }" is an ${account.rootType.toLowerCase()} account; income and expense accounts make up the profit and are not classified`
+      );
+    }
+    const name = settingName(input.statement, account.name);
+    const cashFields = ['section', 'line'] as const;
+    const equityFields = ['component', 'movement'] as const;
+    const given = (k: keyof SetArgs) => input[k] !== undefined;
+
+    let after: Record<string, string | null> | null;
+    if (input.clear) {
+      for (const k of [...cashFields, ...equityFields]) {
+        if (given(k)) throw fieldError(k, 'not with clear');
+      }
+      after = null;
+    } else if (input.statement === 'cashFlow') {
+      for (const k of equityFields) {
+        if (given(k)) throw fieldError(k, 'only for statement "equity"');
+      }
+      if (!input.section) {
+        throw fieldError('section', 'required for statement "cashFlow"');
+      }
+      if (input.section === 'cash') {
+        if (given('line')) throw fieldError('line', 'not for section "cash"');
+      } else {
+        const line = input.line?.trim();
+        if (!line) {
+          throw fieldError('line', `required for section "${input.section}"`);
+        }
+        const known = lineInfo(line);
+        if (known && known.section !== input.section) {
+          throw fieldError(
+            'line',
+            `"${line}" is a ${known.section} line; give a ${input.section} line or a name of your own`
+          );
+        }
+      }
+      after = {
+        section: input.section,
+        line: input.section === 'cash' ? null : input.line!.trim(),
+        component: null,
+        movement: null,
+      };
+    } else {
+      for (const k of cashFields) {
+        if (given(k)) throw fieldError(k, 'only for statement "cashFlow"');
+      }
+      if (!input.component) {
+        throw fieldError('component', 'required for statement "equity"');
+      }
+      if (!input.movement) {
+        throw fieldError('movement', 'required for statement "equity"');
+      }
+      after = {
+        section: null,
+        line: null,
+        component: input.component,
+        movement: input.movement,
+      };
+    }
+
+    const before = await storedSetting(fyo, name);
+    const same =
+      JSON.stringify(before) === JSON.stringify(after) ||
+      (before === null && after === null);
+    const result = async (changed: boolean, auditRecord: string | null) => ({
+      statement: input.statement,
+      account: account.name,
+      setting: await storedSetting(fyo, name),
+      effective: effective(
+        (await loadClassification(fyo)).accounts.get(account.name)
+      ),
+      changed,
+      auditRecord,
+    });
+    if (call.reference?.schemaName === STATEMENT_CLASSIFICATION) {
+      const record = configAuditName(call.key, name);
+      if (await fyo.db.exists(ModelNameEnum.AuditRecord, record)) {
+        return {
+          result: await result(true, record),
+          reference: call.reference,
+        };
+      }
+    }
+    if (same) {
+      return {
+        result: await result(false, null),
+        reference: { schemaName: STATEMENT_CLASSIFICATION, name },
+      };
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      if (before) {
+        const doc = await fyo.doc.getDoc(STATEMENT_CLASSIFICATION, name, {
+          skipDocumentCache: true,
+        });
+        if (after) await doc.setAndSync(after);
+        else await doc.delete();
+      } else if (after) {
+        await fyo.doc
+          .getNewDoc(STATEMENT_CLASSIFICATION, {
+            name,
+            statement: input.statement,
+            account: account.name,
+            ...after,
+          })
+          .sync();
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_statement_classification',
+        kind: 'SettingChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: STATEMENT_CLASSIFICATION,
+        targetName: name,
+        before,
+        after,
+      });
+      await call.attach(STATEMENT_CLASSIFICATION, name);
+      return record;
+    });
+    return {
+      result: await result(true, auditRecord),
+      reference: { schemaName: STATEMENT_CLASSIFICATION, name },
+    };
+  },
+};
