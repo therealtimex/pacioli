@@ -46,11 +46,30 @@ import {
   listOutstandingInvoices,
   listOutstandingPurchaseInvoices,
 } from './tools/read';
+import {
+  getBalanceSheetTool,
+  getGeneralLedgerTool,
+  getProfitAndLossTool,
+} from './tools/statements';
+import {
+  getCashFlowStatementTool,
+  getChangesInEquityTool,
+  setStatementClassificationTool,
+} from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
 import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
+import {
+  changeAccountTypeTool,
+  createAccountTool,
+  deleteAccountTool,
+  getChartOfAccountsTool,
+  renameAccountTool,
+  setAccountDisabledTool,
+} from './tools/chart';
+import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -60,6 +79,14 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createParty,
     createItem,
     updateAccountingSettings,
+    getChartOfAccountsTool,
+    createAccountTool,
+    renameAccountTool,
+    setAccountDisabledTool,
+    changeAccountTypeTool,
+    deleteAccountTool,
+    getNumberSeriesTool,
+    setNumberSeriesTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
@@ -78,6 +105,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
     getTrialBalance,
+    getProfitAndLossTool,
+    getBalanceSheetTool,
+    getGeneralLedgerTool,
+    getCashFlowStatementTool,
+    getChangesInEquityTool,
+    setStatementClassificationTool,
     getTrialBalanceTT133Tool,
     getVatInvoiceListTool,
     listAgentActions,

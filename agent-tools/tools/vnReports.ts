@@ -52,7 +52,7 @@ const listInput = s.object({
 });
 
 /** One CSV line: quoted where needed. */
-function csvLine(cells: (string | number | null | undefined)[]): string {
+export function csvLine(cells: (string | number | null | undefined)[]): string {
   return cells
     .map((c) => {
       const t = c === null || c === undefined ? '' : String(c);

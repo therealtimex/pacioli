@@ -1,6 +1,6 @@
 # View API: read-only pages for the Human
 
-`/api/view/…` (Spike 06 WP4) is what the UI's read pages show: the company, the trial balance, an account's ledger, one document, the VAT lists, the bank, and the agent's actions. The handler is `agent-tools/viewHttp.ts`, mounted by `server/routes/view.ts`.
+`/api/view/…` (Spike 06 WP4) is what the UI's read pages show: the company, the trial balance, an account's ledger, the financial statements (Spike 08), one document, the VAT lists, the bank, the agent's actions, the chart of accounts and the number series (#7, #9). The handler is `agent-tools/viewHttp.ts`, mounted by `server/routes/view.ts`.
 
 - **Read-only.** Every route is GET. Any other method answers 405. Nothing is written, not even an `AgentToolCall` row: the agent tools it reuses are read tools, which are never logged. The test hashes every table before and after calling every route.
 - **The approver's token.** `Authorization: Bearer $PACIOLI_APPROVER_TOKEN`, as on `/api/approvals` (see [APPROVALS.md](APPROVALS.md#credentials)). There is no loopback exemption. The agent token is refused with 403 `FORBIDDEN`. No token or any other token gets 401 `UNAUTHORIZED`.
@@ -12,10 +12,17 @@
 | `GET /api/view/company` | `{ company }`, as `get_company_context` returns it. |
 | `GET /api/view/trial-balance?from&to&format=plain\|tt133` | `{ format, trialBalance }`, from `get_trial_balance` (`plain`, the default) or `get_trial_balance_tt133` for `from`..`to`, both inclusive. |
 | `GET /api/view/ledger?account&from&to` | `{ ledger }`. See below. |
+| `GET /api/view/profit-and-loss?from&to&periodicity&compare&format` | `{ profitAndLoss }`, as `get_profit_and_loss` returns it for `from`..`to`. `periodicity` is `monthly` (the default), `quarterly` or `yearly`; `compare` is `previousPeriod` or `previousYear`. See below. |
+| `GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional; `compare` (`previousPeriodEnd`, `sameDateLastYear`) or `compareDate` adds a comparative column. See below. |
+| `GET /api/view/general-ledger?from&to&account&party&referenceType&referenceName&limit&offset&format` | `{ generalLedger }`, as `get_general_ledger` returns it: lines across accounts, paged. See below. |
+| `GET /api/view/cash-flow?from&to&periodicity&compare&format` | `{ cashFlow }`, as `get_cash_flow_statement` returns it for `from`..`to`; `periodicity` and `compare` as for the profit and loss. See below. |
+| `GET /api/view/changes-in-equity?from&to&compare&format` | `{ changesInEquity }`, as `get_changes_in_equity` returns it for `from`..`to`; `compare` is `previousPeriod` or `previousYear`. See below. |
 | `GET /api/view/document/:schemaName/:name` | `{ document, approvals, batches }`. See below. |
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
 | `GET /api/view/bank` | `{ count, accounts }`. See below. |
 | `GET /api/view/bank/lines?account&status&from&to&limit` | `{ count, total, truncated, lines }`. See below. |
+| `GET /api/view/accounts?account&rootType&includeDisabled` | `{ chart, history }`: `chart` as `get_chart_of_accounts` returns it (`includeDisabled` is `true` or `false`). With `account` (name or code), the tree under it, and `history`: its `AuditRecord`s oldest first (`tool`, `kind`, `before`, `after`, `note` with the agent and reason); otherwise `history` is `null`. |
+| `GET /api/view/number-series?schemaName` | `{ numberSeries }`, as `get_number_series` returns it: each document type's default prefix and series, with the next name. |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
 
 ## The ledger
@@ -45,6 +52,58 @@
 - **Lines** are in date order, then in the order they were posted. `remark` is a journal entry's `userRemark` or a payment's `referenceId`. An invoice has no remark, so it is null.
 - **A foreign-currency account** (or a group whose leaves share one currency other than the company's) also gives `foreignCurrency`, `foreignOpeningBalance` and `foreignClosingBalance`, and on each line `foreignDebit`, `foreignCredit` and `foreignBalance`.
 - There is no paging. A year of a busy account is a few thousand lines.
+
+## The financial statements
+
+The three routes return the agent tools' results as they are; `format=csv` (default `json`) gives the CSV layout described in [README.md](README.md#financial-statements). All three use live rows only and amounts in the company currency.
+
+**Profit and loss.** Each period has a `label` for its column (`2026-10` for a calendar month, otherwise `from..to`). A page shows `income.accounts`, then `income.total`, then `expense.accounts`, `expense.total`, and `netProfit`. Each account has `level` (0 for a root) for its indent, `isGroup` (a group includes the accounts under it), `amounts[i]` for `periods[i]` and `total`, and `rootType`, `accountType` and `accountNumber`. With `compare`, the top-level `comparative` gives `compare`, `fromDate`, `toDate` and `periods`, and every account, section total and `netProfit` has `comparative: { amounts, total }` for those periods (0 where the comparison period has nothing); without it, `comparative` is `null`.
+
+```json
+{
+  "fromDate": "2026-10-01", "toDate": "2026-12-31", "periodicity": "monthly", "currency": "USD",
+  "periods": [{ "label": "2026-10", "fromDate": "2026-10-01", "toDate": "2026-10-31" }, …],
+  "income": {
+    "accounts": [{ "account": "Income", "parentAccount": null, "level": 0, "isGroup": true,
+                   "amounts": ["1200.00", "300.00", "0.00"], "total": "1500.00" }, …],
+    "total": { "amounts": ["1200.00", "300.00", "0.00"], "total": "1500.00" }
+  },
+  "expense": { "accounts": […], "total": { "amounts": ["450.00", "0.00", "0.00"], "total": "450.00" } },
+  "netProfit": { "amounts": ["750.00", "300.00", "0.00"], "total": "1050.00" }
+}
+```
+
+**Balance sheet.** `asset`, `liability` and `equity` each have `accounts` (as above, with one `balance`) and `total`. `equity` also has `accountsTotal` (its accounts only), `profitBroughtForward` and `profitForPeriod`; its `total` includes both. Then `totalAsset`, `totalLiability`, `totalEquity`, `totalLiabilityAndEquity` and `balanced`. With a comparison, each account also has `comparativeBalance`, each section `comparativeTotal`, `equity.comparative` the equity figures, and the top-level `comparative` gives `compare` (`date` for a given `compareDate`), `date`, `periodStart` (the start of the fiscal year containing it) and the comparative totals with `balanced`; without one, `comparative` is `null`. Some charts have no Equity root (India's capital is a liability): `equity.accounts` is then empty and the equity section holds only the profit.
+
+**General ledger.** The same lines as the ledger view (`date`, `account`, `party`, `referenceType`, `referenceName`, `remark`, `debit`, `credit`, `balance`), across accounts.
+- **Filters** are optional and combine. `account` is a name or code, and a group takes every account under it (`filters.accounts` lists its leaves). `referenceType` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment` or `PurchaseReceipt`.
+- **Balances.** `openingBalance` covers the matching rows before `from`, `totals` every matching line in the period, and `closingBalance` = opening + debits − credits.
+- **Paged.** `limit` defaults to 500 (at most 5000) and `offset` to 0; pass `nextOffset` as `offset` for the next page (`null` on the last). `count` is all the lines. `broughtForward` and `carriedForward` are the running balance before and after the page.
+- An unknown `account` or `party` gives 404 `NOT_FOUND`.
+
+**Cash flow.** `periods` and `comparative` as the profit and loss. `operating.netProfit`, then `operating.adjustments` (non-cash items) and `operating.workingCapital`, each a list of lines; `investing.lines`, `financing.lines`; each section has a `total`. A line has `line` (its key), `label`, `amounts[i]` for `periods[i]`, `total` (and `comparative`), and its `accounts`, each with its own amounts: indent them under the line. `unclassified.accounts` is normally empty; show it when it is not, with `basis.unclassified`. Then `netCashFromActivities`, `exchangeEffect` (the effect of exchange rate changes on cash), `netChange`, `openingCash` and `closingCash` (`amounts` per period; `total` is the first opening or the last closing), and `reconciles`. `basis` is the classification behind the page: `chart`, `cashAccounts`, `accounts` (each balance-sheet account's `section`, `line` and `source`: `company`, `chart`, `accountType` or `equity`), `unclassified`, `settings`, `closingEntries` and `revaluationEntries`.
+
+```json
+{
+  "fromDate": "2026-01-01", "toDate": "2026-12-31", "periodicity": "yearly", "method": "indirect", "currency": "USD",
+  "periods": [{ "label": "2026-01..2026-12", "fromDate": "2026-01-01", "toDate": "2026-12-31" }],
+  "operating": {
+    "netProfit": { "amounts": ["795.75"], "total": "795.75" },
+    "adjustments": [{ "line": "depreciation", "label": "Depreciation and amortisation", "amounts": ["600.00"], "total": "600.00",
+                      "accounts": [{ "account": "Accumulated Depreciation", "amounts": ["600.00"], "total": "600.00" }] }],
+    "workingCapital": [{ "line": "receivables", "label": "Trade receivables", … }],
+    "total": { … }
+  },
+  "investing": { "lines": [{ "line": "fixedAssets", … }], "total": { … } },
+  "financing": { "lines": [{ "line": "borrowings", … }, { "line": "ownerContributions", … }], "total": { … } },
+  "unclassified": { "accounts": [], "total": { "amounts": ["0.00"], "total": "0.00" } },
+  "netCashFromActivities": { … }, "exchangeEffect": { … }, "netChange": { … },
+  "openingCash": { … }, "closingCash": { … }, "reconciles": true,
+  "basis": { "chart": "Standard", "cashAccounts": ["Bank", "Cash", "EUR Bank"], "accounts": [ … ], "unclassified": [], … }
+}
+```
+
+**Changes in equity.** `columns` lists the components the chart has, then `unclosedProfit` (the profit not yet closed into an equity account), each with a `label`. `rows` in order: `opening`, `profit`, `contributions`, `distributions`, `other`, `profitClosed`, `closing`; each has `label`, `amounts` by column key and `total`. `accounts` gives each equity account's component, movement and its figure on each row, and `closingEntries` the closing entries in the period. With `compare`, `comparative` has the comparison's `fromDate`, `toDate`, `rows`, `accounts` and `closingEntries`; without it, `null`. `basis.accounts` shows each equity account's `component`, `movement` and `source`.
 
 ## One document
 

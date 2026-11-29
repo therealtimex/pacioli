@@ -148,6 +148,12 @@
       "label": "Account Currency",
       "fieldtype": "Link",
       "target": "Currency"
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
     }
   ],
   "quickEditFields": [

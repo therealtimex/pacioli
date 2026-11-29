@@ -275,8 +275,10 @@ function fieldValue(key: string, value: string) {
                 <span data-test="item-name">{{ r.item }}</span>
                 {{ ' ' }}
                 <!-- The line's own text (an e-invoice's description), whole:
-                     wrapped, its line breaks kept. Only the document page has
-                     it; an approval's stored snapshot does not. -->
+                     wrapped, its line breaks kept. On an approval it comes
+                     from the stored snapshot (hashed since Spike 08 r2), never
+                     the live draft; a snapshot recorded before has none, and
+                     none is shown. -->
                 <span
                   v-if="r.description"
                   class="item-description"

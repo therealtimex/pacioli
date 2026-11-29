@@ -149,16 +149,15 @@ export const approvalsPostingGate: PostingGate = {
       }
     }
 
+    const currentContent = approvalContentOf(request.content, action);
     const currentHash =
-      action === 'submit'
-        ? request.contentHash
-        : contentHashOf(approvalContentOf(request.content, action));
+      action === 'submit' ? request.contentHash : contentHashOf(currentContent);
     try {
       const approval = await findCurrentApproval(fyo, {
         schemaName: request.schemaName,
         name: request.name,
         action,
-        currentHash,
+        currentContent,
       });
       return { allow: true, ref: approval.id };
     } catch (error) {
@@ -173,7 +172,7 @@ export const approvalsPostingGate: PostingGate = {
         batch = await findBatchItemFor(fyo, {
           schemaName: request.schemaName,
           name: request.name,
-          currentHash,
+          currentContent,
         });
       } catch (batchError) {
         // #11: a self-approved batch while a second approver is required.

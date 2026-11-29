@@ -12,7 +12,8 @@ import type { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
   POSTABLE_SCHEMAS,
-  approvalHash,
+  approvalContent,
+  contentMatches,
   listApprovalRecords,
 } from '../approvals';
 import {
@@ -272,9 +273,9 @@ export async function postApprovedBatch(
           action: 'submit',
         })
       ).find(
-        (a) => a.consumedAt && a.contentHash === approvalHash(doc, 'submit')
+        (a) => a.consumedAt && contentMatches(a, approvalContent(doc, 'submit'))
       );
-      if (!single && approvalHash(doc, 'submit') === item.contentHash) {
+      if (!single && contentMatches(item, approvalContent(doc, 'submit'))) {
         await consumeApprovalRef(fyo, item.id, by);
         posted.push({ schemaName: item.schemaName, name: item.name });
       } else {

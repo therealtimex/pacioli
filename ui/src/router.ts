@@ -17,6 +17,9 @@ import Home from './pages/Home.vue';
 import Ledger from './pages/Ledger.vue';
 import SignIn from './pages/SignIn.vue';
 import TrialBalance from './pages/TrialBalance.vue';
+import ProfitAndLoss from './pages/ProfitAndLoss.vue';
+import BalanceSheet from './pages/BalanceSheet.vue';
+import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 
 export const router = createRouter({
@@ -49,6 +52,10 @@ export const router = createRouter({
     { path: '/a/:id', name: 'detail', component: Detail, props: true },
     // Read-only views (WP5).
     { path: '/tb', name: 'trial-balance', component: TrialBalance },
+    // #2, #3, #4: the financial statements.
+    { path: '/pl', name: 'profit-and-loss', component: ProfitAndLoss },
+    { path: '/bs', name: 'balance-sheet', component: BalanceSheet },
+    { path: '/gl', name: 'general-ledger', component: GeneralLedger },
     { path: '/ledger', name: 'ledger', component: Ledger },
     {
       path: '/doc/:schemaName/:name',

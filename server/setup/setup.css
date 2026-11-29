@@ -1,0 +1,84 @@
+/* Pacioli first run. Plain on purpose; the approval UI has the design system. */
+:root {
+  color-scheme: light dark;
+  --fg: #1d1d1f;
+  --muted: #5b5b61;
+  --bg: #fafafa;
+  --line: #d0d0d5;
+  --accent: #1f5fbf;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #ececef;
+    --muted: #a8a8b0;
+    --bg: #17171a;
+    --line: #3a3a40;
+    --accent: #7aa7ff;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+}
+.lead,
+li,
+ol {
+  color: var(--muted);
+}
+code {
+  word-break: break-all;
+}
+.row {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem;
+  font: 15px ui-monospace, Menlo, monospace;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+button {
+  padding: 0.5rem 1rem;
+  font: inherit;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+a {
+  color: var(--accent);
+}
+.check {
+  display: block;
+  margin: 1rem 0;
+}
+#error {
+  color: #c0362c;
+}

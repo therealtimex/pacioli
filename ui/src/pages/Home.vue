@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * Home: the company, what waits for approval, the bank accounts (ledger
- * next to statement, a difference as a warning) and the agent's last
- * actions. Each part loads on its own, so one failing does not hide the rest.
+ * next to statement, a difference as a warning), the charts for the fiscal
+ * year so far (loaded last) and the agent's last actions. Each part loads on its own, so one failing does not hide the rest.
  */
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   bankAccountInUse,
@@ -20,6 +20,7 @@ import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import BankAccounts from '../components/BankAccounts.vue';
+import HomeCharts from '../components/HomeCharts.vue';
 
 const router = useRouter();
 const company = useLoad(async () => {
@@ -59,11 +60,13 @@ const actions = useLoad(() =>
   api.view<AgentActionsView>(token(), 'agent-actions', { limit: '5' })
 );
 
+// The charts (#26) start only once the company, what waits for approval
+// and the bank have answered, so they never hold those up.
+const chartsReady = ref(false);
 onMounted(() => {
-  void company.load();
-  void waiting.load();
-  void bank.load();
+  const first = [company.load(), waiting.load(), bank.load()];
   void actions.load();
+  void Promise.allSettled(first).then(() => (chartsReady.value = true));
 });
 </script>
 
@@ -139,6 +142,16 @@ onMounted(() => {
       >
         {{ tn('home.bankHidden', bankHidden) }}
       </p>
+    </Card>
+
+    <Card v-if="chartsReady && company.data.value" class="p-4 sm:p-6">
+      <HomeCharts
+        :fiscal-year-start="company.data.value.fiscalYearStart ?? null"
+        :fiscal-year-end="company.data.value.fiscalYearEnd ?? null"
+        :currency="company.data.value.currency"
+        :bank-accounts="bankShown.map((a) => a.account)"
+        :bank-failed="Boolean(bank.error.value)"
+      />
     </Card>
 
     <Card class="p-4 sm:p-6 space-y-2" data-test="home-activity">

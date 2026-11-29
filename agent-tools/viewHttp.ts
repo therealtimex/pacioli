@@ -10,6 +10,16 @@
  *                                                lines with a running balance
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
  *                                                and the approvals and batches it is in
+ *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
+ *                                                get_profit_and_loss
+ *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format
+ *                                                get_balance_sheet
+ *   GET /api/view/general-ledger?from&to&account&party&referenceType
+ *       &referenceName&limit&offset&format       get_general_ledger, paged
+ *   GET /api/view/cash-flow?from&to&periodicity&compare&format
+ *                                                get_cash_flow_statement
+ *   GET /api/view/changes-in-equity?from&to&compare&format
+ *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
@@ -17,6 +27,10 @@
  *                                                statement lines and their match
  *   GET /api/view/agent-actions?limit&before&referenceType&referenceName
  *                                                list_agent_actions, paged
+ *   GET /api/view/accounts?account&rootType&includeDisabled
+ *                                                get_chart_of_accounts, and with
+ *                                                `account` its change history
+ *   GET /api/view/number-series?schemaName       get_number_series
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -51,23 +65,39 @@ import {
   serializeInvoice,
   serializeJournalEntry,
 } from './helpers';
-import { loadAccountIndex, codeOfAccountName } from './imports/accounts';
 import { invokeAgentTool, serialized } from './invoke';
+import {
+  accountRows,
+  remarksOf,
+  resolveAccount,
+  treeOf,
+} from './ledgerAccounts';
 import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
+import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
+import { configAuditsFor } from './auditLog';
+import { ROOT_TYPES } from './tools/chart';
+import { SERIES_TYPES } from './tools/numberSeries';
 
 export const VIEW_ROUTES = [
   'company',
   'trial-balance',
   'ledger',
+  'profit-and-loss',
+  'balance-sheet',
+  'general-ledger',
+  'cash-flow',
+  'changes-in-equity',
   'document',
   'vat-invoices',
   'bank',
   'bank-lines',
   'agent-actions',
+  'accounts',
+  'number-series',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -104,6 +134,10 @@ function period(from: string, to: string) {
     ]);
   }
 }
+
+/** The query values that were given (the tool inputs share their names). */
+const defined = (values: object) =>
+  Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
 
 const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
   (await invokeAgentTool(fyo, tool, input)).result as Payload;
@@ -168,6 +202,35 @@ const ledgerQuery = s.object({
   }),
   ...periodQuery,
 });
+const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
+const plQuery = s.object({
+  ...periodQuery,
+  periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
+  format: viewFormat,
+});
+const ceQuery = s.object({
+  ...periodQuery,
+  compare: s.optional(s.enum(PL_COMPARE)),
+  format: viewFormat,
+});
+const bsQuery = s.object({
+  date: s.date('The balance sheet date (inclusive).'),
+  periodStart: s.optional(s.date()),
+  compare: s.optional(s.enum(BS_COMPARE)),
+  compareDate: s.optional(s.date()),
+  format: viewFormat,
+});
+const glQuery = s.object({
+  ...periodQuery,
+  account: s.optional(s.string({ max: 200 })),
+  party: s.optional(s.string({ max: 200 })),
+  referenceType: s.optional(s.enum(GL_REFERENCE_TYPES)),
+  referenceName: s.optional(s.string({ max: 200 })),
+  limit: s.optional(s.int({ min: 1, max: 5000, description: 'Default 500.' })),
+  offset: s.optional(s.int({ min: 0, max: 10_000_000 })),
+  format: viewFormat,
+});
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -186,6 +249,15 @@ const actionsQuery = s.object({
   referenceName: s.optional(s.string({ max: 200 })),
 });
 
+const accountsQuery = s.object({
+  account: s.optional(s.string({ max: 200 })),
+  rootType: s.optional(s.enum(ROOT_TYPES)),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const seriesQuery = s.object({
+  schemaName: s.optional(s.enum(SERIES_TYPES)),
+});
+
 const ROUTES: Record<
   ViewRoute,
   (
@@ -194,6 +266,34 @@ const ROUTES: Record<
     params: Record<string, string | undefined>
   ) => Promise<Payload>
 > = {
+  async accounts(fyo, query) {
+    const q = parse<InferShape<typeof accountsQuery.shape>>(
+      accountsQuery,
+      query
+    );
+    const chart = await read(fyo, 'get_chart_of_accounts', {
+      ...defined({ account: q.account, rootType: q.rootType }),
+      ...(q.includeDisabled
+        ? { includeDisabled: q.includeDisabled === 'true' }
+        : {}),
+    });
+    if (!q.account) return { chart, history: null };
+    const root = (chart.accounts as { name: string }[])[0]?.name;
+    return {
+      chart,
+      // The AuditRecords of the account's changes (create_account,
+      // rename_account, set_account_disabled, change_account_type).
+      history: root
+        ? await serialized(() => configAuditsFor(fyo, 'Account', root))
+        : [],
+    };
+  },
+
+  async 'number-series'(fyo, query) {
+    const q = parse<InferShape<typeof seriesQuery.shape>>(seriesQuery, query);
+    return { numberSeries: await read(fyo, 'get_number_series', defined(q)) };
+  },
+
   async company(fyo, query) {
     parse(noQuery, query);
     return { company: await read(fyo, 'get_company_context', {}) };
@@ -218,6 +318,76 @@ const ROUTES: Record<
       ledger: await serialized(() =>
         accountLedger(fyo, q.account, q.from, q.to)
       ),
+    };
+  },
+
+  async 'profit-and-loss'(fyo, query) {
+    const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      profitAndLoss: await read(fyo, 'get_profit_and_loss', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
+  },
+
+  async 'balance-sheet'(fyo, query) {
+    const q = parse<InferShape<typeof bsQuery.shape>>(bsQuery, query);
+    if (q.periodStart && q.date < q.periodStart) {
+      throw validationError([
+        {
+          field: 'date',
+          message: `must be on or after periodStart (${q.periodStart})`,
+        },
+      ]);
+    }
+    return {
+      balanceSheet: await read(fyo, 'get_balance_sheet', defined(q)),
+    };
+  },
+
+  async 'general-ledger'(fyo, query) {
+    const q = parse<InferShape<typeof glQuery.shape>>(glQuery, query, [
+      'limit',
+      'offset',
+    ]);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      generalLedger: await read(fyo, 'get_general_ledger', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
+  },
+
+  async 'cash-flow'(fyo, query) {
+    const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      cashFlow: await read(fyo, 'get_cash_flow_statement', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
+  },
+
+  async 'changes-in-equity'(fyo, query) {
+    const q = parse<InferShape<typeof ceQuery.shape>>(ceQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      changesInEquity: await read(fyo, 'get_changes_in_equity', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
     };
   },
 
@@ -314,95 +484,6 @@ const ROUTES: Record<
 /* Ledger                                                              */
 /* ------------------------------------------------------------------ */
 
-interface AccountRow {
-  name: string;
-  isGroup: boolean;
-  rootType: string;
-  parentAccount: string | null;
-  currency: string | null;
-}
-
-async function accountRows(fyo: Fyo): Promise<Map<string, AccountRow>> {
-  const rows = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'isGroup', 'rootType', 'parentAccount', 'currency'],
-  })) as Record<string, unknown>[];
-  return new Map(
-    rows.map((r) => [
-      r.name as string,
-      {
-        name: r.name as string,
-        isGroup: Boolean(r.isGroup),
-        rootType: r.rootType as string,
-        parentAccount: (r.parentAccount as string) || null,
-        currency: (r.currency as string) || null,
-      },
-    ])
-  );
-}
-
-/** The account a name or code names; a group is allowed here (read-only). */
-async function viewAccount(
-  fyo: Fyo,
-  value: string,
-  accounts: Map<string, AccountRow>
-) {
-  const v = value.trim();
-  const byName = accounts.get(v);
-  if (byName) return byName;
-  const code = codeOfAccountName(v) ?? v;
-  const found = (await loadAccountIndex(fyo)).byCode.get(code) ?? [];
-  if (found.length > 1) {
-    throw new AgentToolError(
-      'VALIDATION_ERROR',
-      `account: code ${code} matches ${found
-        .map((a) => `"${a.name}"`)
-        .join(', ')}; give the account name`,
-      { field: 'account', matches: found.map((a) => a.name) }
-    );
-  }
-  if (!found.length) {
-    throw new AgentToolError(
-      'NOT_FOUND',
-      `account: "${v}" does not exist (give its name or its code)`,
-      {
-        field: 'account',
-      }
-    );
-  }
-  return accounts.get(found[0].name)!;
-}
-
-/**
- * An account's tree: its leaf accounts, and every account whose rows its
- * ledger sums (the leaves, plus the group itself and its subgroups, since
- * the trial balance counts rows posted on a group too).
- */
-function treeOf(
-  root: AccountRow,
-  accounts: Map<string, AccountRow>
-): { leaves: string[]; posting: string[] } {
-  if (!root.isGroup) return { leaves: [root.name], posting: [root.name] };
-  const children = new Map<string, string[]>();
-  for (const a of accounts.values()) {
-    if (a.parentAccount)
-      children.set(a.parentAccount, [
-        ...(children.get(a.parentAccount) ?? []),
-        a.name,
-      ]);
-  }
-  const leaves: string[] = [];
-  const posting: string[] = [];
-  const stack = [root.name];
-  while (stack.length) {
-    const name = stack.pop()!;
-    posting.push(name);
-    const kids = children.get(name);
-    if (kids) stack.push(...kids);
-    else if (!accounts.get(name)?.isGroup) leaves.push(name);
-  }
-  return { leaves: leaves.sort((a, b) => a.localeCompare(b)), posting };
-}
-
 /**
  * Posted lines of an account (a group: all its leaf accounts) in date order,
  * with the opening balance before `from`, a running balance and the closing
@@ -418,7 +499,7 @@ async function accountLedger(
   to: string
 ) {
   const accounts = await accountRows(fyo);
-  const root = await viewAccount(fyo, value, accounts);
+  const root = await resolveAccount(fyo, value, accounts);
   const { leaves, posting } = treeOf(root, accounts);
   const base = companyCurrency(fyo);
   const currencies = new Set(
@@ -524,39 +605,6 @@ async function accountLedger(
     count: lines.length,
     lines,
   };
-}
-
-/** A line's remark: a journal entry's user remark, a payment's reference. */
-async function remarksOf(fyo: Fyo, rows: Record<string, unknown>[]) {
-  const out = new Map<string, string>();
-  const names = (type: string) => [
-    ...new Set(
-      rows
-        .filter((r) => r.referenceType === type)
-        .map((r) => r.referenceName as string)
-    ),
-  ];
-  const je = names(JOURNAL_ENTRY);
-  if (je.length) {
-    for (const r of (await fyo.db.getAllRaw(JOURNAL_ENTRY, {
-      fields: ['name', 'userRemark'],
-      filters: { name: ['in', je] } as never,
-    })) as Record<string, unknown>[]) {
-      if (r.userRemark)
-        out.set(`${JOURNAL_ENTRY}:${String(r.name)}`, String(r.userRemark));
-    }
-  }
-  const pay = names(PAYMENT);
-  if (pay.length) {
-    for (const r of (await fyo.db.getAllRaw(PAYMENT, {
-      fields: ['name', 'referenceId'],
-      filters: { name: ['in', pay] } as never,
-    })) as Record<string, unknown>[]) {
-      if (r.referenceId)
-        out.set(`${PAYMENT}:${String(r.name)}`, String(r.referenceId));
-    }
-  }
-  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -710,7 +758,10 @@ async function bankLines(
   q: InferShape<typeof linesQuery.shape>
 ): Promise<Payload> {
   const filters: Record<string, unknown> = {};
-  if (q.account) filters.account = (await bankAccountOf(fyo, q.account)).name;
+  if (q.account)
+    filters.account = (
+      await bankAccountOf(fyo, q.account, { allowDisabled: true })
+    ).name;
   const status = q.status ?? 'all';
   if (status === 'unreconciled')
     filters.status = ['in', ['Unreconciled', 'Drafted']];

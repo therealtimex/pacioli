@@ -1,0 +1,75 @@
+---
+name: pacioli
+description: Do a company's books in Pacioli, the agent-first accounting Local App. Use when asked to record sales or purchase invoices, payments, journal entries, bank statements or settlements, to read a trial balance, ledger or VAT list, or to prepare documents for the Human's approval. You draft; only the Human approves; only approved drafts post.
+---
+
+# Pacioli
+
+Pacioli is an accounting app that runs on this computer as a RealTimeX Local App. You work through its **agent tools**: you create **drafts**, ask for **approval**, and post what the Human approved. You can never approve anything yourself.
+
+## The rules that matter
+
+1. **Drafts post nothing.** Every `create_draft_*` tool saves a draft. Only `submit_document` and `submit_batch` post, and the app's posting gate lets them through only with an approval the Human gave for exactly that content.
+2. **You never approve.** There is no approve tool. Approvals are decided by the Human in the Pacioli window (its approval UI) with the **approver token**, which belongs to the Human alone.
+   - Never ask the Human for the approver token. Never read, copy or store it, even if you find it.
+   - Never open Pacioli's first-run page (`/setup`) or call `/api/setup/*`. The first start shows the approver token to the Human once; if you take it, the Human loses it and can see that someone else did.
+   - Never drive a browser window in which the Human is signed in to Pacioli.
+3. **If the content changes, the approval is gone.** An approval covers a hash of what will post. Editing a draft after approval makes it stale (`APPROVAL_STALE`); ask again.
+4. **Every write names you and says why.** Each write tool needs `idempotencyKey` (unique per intended write; reuse it only to retry the same write), `agentId` (who you are) and `reason` (plain language; the Human reads it next to the document).
+5. **Money is a decimal string** (`"1250.00"`), never a number. **Dates are `YYYY-MM-DD`**; there is no "today" default.
+6. **Nothing is guessed for you.** Invoice lines need an explicit `rate` and `tax` (a template name or `null`). Payments need an explicit amount, account and method. Unknown fields are refused.
+
+## Finding the app
+
+This plugin installs one Local App, with the app id **`582d5dd7-9152-517a-9cfe-8c8f2d50849a`**. Use that app and no other:
+
+```sh
+realtimex-pp-cli get-local-app-status 582d5dd7-9152-517a-9cfe-8c8f2d50849a --agent
+```
+
+Use the URL the status gives (port 7430 unless the Human changed it). Before any call, check that `GET <url>/api/health` answers `app: "pacioli"` **and** `rtx.appId: "582d5dd7-9152-517a-9cfe-8c8f2d50849a"`.
+
+- A computer may run other Pacioli apps, for example one a developer registered by hand for a company's real books. Their names may also contain "Pacioli". **Never pick an app by its name.** Use another app only when the Human names it to you for this task.
+- If that app id is not there, or its health names another app id, stop and ask the Human which Pacioli to use.
+- If the app is stopped, ask the Human whether to start it (`start-local-app`).
+
+- `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`. `503 { status: "starting" }` while the company file opens.
+- `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**; it is the authority on tool names and inputs.
+
+## Calling a tool
+
+```sh
+curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
+  -H 'content-type: application/json' \
+  -d '{"idempotencyKey":"inv-2026-03-acme-1","agentId":"books-agent","reason":"March invoice to Acme per signed order 4411", ...}'
+```
+
+The agent tools answer on the loopback address without a token. Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false, "code", "error", "details" }`, where `details.field` names the bad input and `details.issues[]` lists every problem. Fix the input and retry with the **same** key only when nothing was created; see the idempotency table in `references/README.md`.
+
+## The flow
+
+1. **Read** what is there: `get_company_context` (company, currency, accounts settings), `describe_schema` (the fields of a record type), `list_outstanding_invoices` / `list_outstanding_purchase_invoices`, `get_trial_balance`. Create what is missing with `create_party` and `create_item`.
+2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`).
+3. **Ask for approval**:
+   - one document: `request_approval { schemaName, name }`;
+   - many at once: `request_batch_approval { documents: [...] }`. The Human sees a summary per account and decides once.
+4. **Tell the Human** what you drafted and that it waits in Pacioli's approval list. Give the approval or batch id (`APR-…`, `APB-…`). Do not say it is booked.
+5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.
+6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an open approval covers it).
+
+Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
+
+## Reading the books
+
+The Human's read-only views (`/api/view/*`) need the approver token, so they are not for you. Use the read tools: `get_trial_balance`, `get_profit_and_loss`, `get_balance_sheet`, `get_general_ledger`, `get_cash_flow_statement`, `get_changes_in_equity`, `get_trial_balance_tt133` (Vietnam), `get_vat_invoice_list`, `get_bank_reconciliation`, `list_unreconciled_bank_lines`, `list_approvals`, `list_batch_approvals`, `list_agent_actions` (your own audit trail, filterable by document).
+
+The cash flow statement and the statement of changes in equity show how each account is classified (`basis`). When `basis.unclassified` lists an account with a movement, or a draws account shows as other equity, classify it with `set_statement_classification` (a recorded configuration change, no approval) and say why in `reason`. Draws and dividends are never guessed: mark the account `{ statement: "equity", component, movement: "distributions" }`.
+
+## References
+
+Copied from the Pacioli version this plugin ships:
+
+- `references/README.md`: every tool, the error codes, idempotency, known core behaviours.
+- `references/APPROVALS.md`: the approval flow, batches, the posting gate, discarding drafts, credentials and what they protect against.
+- `references/VIEW.md`: the Human's read-only views (for context; you use the read tools).
+- `references/JOURNAL_RECIPES.md`: journal entries for common cases (payroll, bank fees, foreign currency, settling invoices from an amount on account), with the Vietnamese chart (TT133) as the example.

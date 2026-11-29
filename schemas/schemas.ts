@@ -93,6 +93,7 @@ import ApproverAction from './app/ApproverAction.json';
 import AuditRecord from './app/AuditRecord.json';
 import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
+import StatementClassification from './app/StatementClassification.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -217,4 +218,6 @@ export const appSchemas: Schema[] | SchemaStub[] = [
 
   BankStatement as Schema,
   BankStatementLine as Schema,
+
+  StatementClassification as Schema,
 ];

@@ -99,8 +99,79 @@ function pesa(fyo: Fyo, value: unknown): Money {
 }
 
 /**
+ * Pacioli (Spike 08 r2): rows a projection counts as if posted. An approval
+ * batch is computed in posting order: each entry's content is what it will
+ * post after the batch entries before it, so the entries before it lend
+ * their foreign-account rows here while it is projected. Only set inside
+ * `withPendingForeignRows`; nothing is written.
+ */
+export interface PendingForeignRow {
+  account: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Signed: debit positive. */
+  foreign: Money;
+  /** Signed, company currency. */
+  base: Money;
+  reference: { schemaName: string; name: string };
+}
+
+const pendingRows = new WeakMap<Fyo, PendingForeignRow[]>();
+
+/**
+ * The foreign-account rows a journal entry's posting content
+ * (models/posting/postingContent.ts) writes when it posts: one per line on
+ * a foreign-currency account, at its posted company amount. Other content
+ * gives none (other documents cannot post to such an account).
+ */
+export function pendingForeignRowsOf(
+  fyo: Fyo,
+  content: Record<string, unknown>
+): PendingForeignRow[] {
+  if (content.schemaName !== ModelNameEnum.JournalEntry) {
+    return [];
+  }
+
+  const date = String(content.date ?? '');
+  const reference = {
+    schemaName: ModelNameEnum.JournalEntry as string,
+    name: String(content.name ?? ''),
+  };
+  const lines = (content.accounts ?? []) as Record<string, unknown>[];
+  return lines
+    .filter((l) => l.currency && !l.isExchangeDifference)
+    .map((l) => ({
+      account: String(l.account),
+      date,
+      foreign: pesa(fyo, l.foreignDebit).sub(pesa(fyo, l.foreignCredit)),
+      base: pesa(fyo, l.debit).sub(pesa(fyo, l.credit)),
+      reference,
+    }));
+}
+
+/** Runs `fn` with `rows` counted in every foreign balance of `fyo`. */
+export async function withPendingForeignRows<T>(
+  fyo: Fyo,
+  rows: PendingForeignRow[],
+  fn: () => Promise<T>
+): Promise<T> {
+  const before = pendingRows.get(fyo);
+  pendingRows.set(fyo, rows);
+  try {
+    return await fn();
+  } finally {
+    if (before) {
+      pendingRows.set(fyo, before);
+    } else {
+      pendingRows.delete(fyo);
+    }
+  }
+}
+
+/**
  * The account's foreign and company-currency balance from live ledger rows
- * dated on or before `date`, leaving out `exceptReference`'s own rows.
+ * dated on or before `date`, leaving out `exceptReference`'s own rows (and
+ * any pending rows of a projection, see withPendingForeignRows).
  */
 export async function getForeignBalance(
   fyo: Fyo,
@@ -140,6 +211,23 @@ export async function getForeignBalance(
       .add(pesa(fyo, r.foreignDebit))
       .sub(pesa(fyo, r.foreignCredit));
     base = base.add(pesa(fyo, r.debit)).sub(pesa(fyo, r.credit));
+  }
+
+  for (const r of pendingRows.get(fyo) ?? []) {
+    if (r.account !== account || r.date > date) {
+      continue;
+    }
+
+    if (
+      exceptReference &&
+      r.reference.schemaName === exceptReference.schemaName &&
+      r.reference.name === exceptReference.name
+    ) {
+      continue;
+    }
+
+    foreign = foreign.add(r.foreign);
+    base = base.add(r.base);
   }
 
   return { foreign, base };

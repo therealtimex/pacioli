@@ -6,10 +6,15 @@
  * only when the posting changes (money as exact decimal strings, calendar
  * dates as YYYY-MM-DD).
  *
- * For SalesInvoice, PurchaseInvoice and Payment the content and hash are
- * byte-identical to agent-tools' `postingContent` / `documentHash` of
- * Spike 02, so approvals recorded before the gate existed keep their hash
- * (tested in models/posting/tests/testPostingGate.spec.ts).
+ * For Payment the content and hash are byte-identical to agent-tools'
+ * `postingContent` / `documentHash` of Spike 02, so approvals recorded
+ * before the gate existed keep their hash (tested in
+ * models/posting/tests/testPostingGate.spec.ts). So were invoices until
+ * Spike 08 r2, which added each line's `description`: content recorded in
+ * the earlier shape is checked in that shape (legacyPostingContent,
+ * isLegacyPostingContent; agent-tools/approvals.ts contentMatches), pinned
+ * on a file made at ddaa40e0 (agent-tools/tests/
+ * testApprovalContentDescription.spec.ts).
  */
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
@@ -133,6 +138,10 @@ function invoiceContent(doc: Doc): PostingContent {
     discountAfterTax: bool(doc.discountAfterTax),
     items: rows(doc.items).map((row) => ({
       item: str(row.item),
+      // Pacioli (Spike 08 r2): what the line is, so an approver can tell an
+      // e-invoice's lines apart. Always present (null when unset): a
+      // snapshot without it has the earlier shape (legacyPostingContent).
+      description: str(row.description),
       account: str(row.account),
       quantity: str(row.quantity),
       rate: money(row.rate),
@@ -279,4 +288,51 @@ export function contentHashOf(content: PostingContent): string {
 
 export function postingContentHash(doc: Doc): string {
   return contentHashOf(postingContent(doc));
+}
+
+/**
+ * Pacioli (Spike 08 r2): the posting content in the shape it had before
+ * invoice lines carried `description`, or null where the shapes are the
+ * same (not an invoice). Approvals and batches recorded in that shape stay
+ * valid: their hash is compared with the current content in their shape
+ * (see isLegacyPostingContent). `description` decides nothing a posting
+ * writes, so an approval that never covered it still covers the posting.
+ */
+export function legacyPostingContent(
+  content: PostingContent
+): PostingContent | null {
+  if (!isInvoiceContent(content)) {
+    return null;
+  }
+
+  return {
+    ...content,
+    items: (content.items as PostingContent[]).map((row) => {
+      const copy = { ...row };
+      delete copy.description;
+      return copy;
+    }),
+  };
+}
+
+/**
+ * Whether stored content (an approval's or batch item's snapshot) has the
+ * shape from before Spike 08 r2: an invoice with lines and no
+ * `description` key on any of them.
+ */
+export function isLegacyPostingContent(content: PostingContent): boolean {
+  if (!isInvoiceContent(content)) {
+    return false;
+  }
+
+  const items = content.items as PostingContent[];
+  return items.length > 0 && items.every((row) => !('description' in row));
+}
+
+function isInvoiceContent(content: PostingContent): boolean {
+  return (
+    (content.schemaName === ModelNameEnum.SalesInvoice ||
+      content.schemaName === ModelNameEnum.PurchaseInvoice) &&
+    Array.isArray(content.items)
+  );
 }

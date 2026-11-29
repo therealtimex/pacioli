@@ -1,0 +1,247 @@
+{
+  "success": true,
+  "balanceSheet": {
+    "date": "2026-12-31",
+    "periodStart": "2026-01-01",
+    "currency": "VND",
+    "source": "reports/BalanceSheet (entry selection, account tree, profit not closed); exact pesa sums",
+    "asset": {
+      "accounts": [
+        {
+          "account": "Tài sản",
+          "parentAccount": null,
+          "rootType": "Asset",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 0,
+          "isGroup": true,
+          "balance": "45045975.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "242 - Chi phí trả trước",
+          "parentAccount": "Tài sản",
+          "rootType": "Asset",
+          "accountType": null,
+          "accountNumber": "242",
+          "level": 1,
+          "isGroup": false,
+          "balance": "-450000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "141 - Tạm ứng",
+          "parentAccount": "Tài sản",
+          "rootType": "Asset",
+          "accountType": null,
+          "accountNumber": "141",
+          "level": 1,
+          "isGroup": false,
+          "balance": "-600000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "131 - Phải thu của khách hàng",
+          "parentAccount": "Tài sản",
+          "rootType": "Asset",
+          "accountType": "Receivable",
+          "accountNumber": "131",
+          "level": 1,
+          "isGroup": false,
+          "balance": "48900000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "112 - Tiền gửi Ngân hàng",
+          "parentAccount": "Tài sản",
+          "rootType": "Asset",
+          "accountType": "Bank",
+          "accountNumber": "112",
+          "level": 1,
+          "isGroup": true,
+          "balance": "-1304025.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "1121 - Tiền Việt Nam",
+          "parentAccount": "112 - Tiền gửi Ngân hàng",
+          "rootType": "Asset",
+          "accountType": "Bank",
+          "accountNumber": "1121",
+          "level": 2,
+          "isGroup": true,
+          "balance": "-33000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "1121-01 - Ngân hàng Mẫu (VND)",
+          "parentAccount": "1121 - Tiền Việt Nam",
+          "rootType": "Asset",
+          "accountType": "Bank",
+          "accountNumber": "1121-01",
+          "level": 3,
+          "isGroup": false,
+          "balance": "-33000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "1122 - Ngoại tệ",
+          "parentAccount": "112 - Tiền gửi Ngân hàng",
+          "rootType": "Asset",
+          "accountType": "Bank",
+          "accountNumber": "1122",
+          "level": 2,
+          "isGroup": true,
+          "balance": "-1271025.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "1122-01 - Ngân hàng Mẫu (USD)",
+          "parentAccount": "1122 - Ngoại tệ",
+          "rootType": "Asset",
+          "accountType": "Bank",
+          "accountNumber": "1122-01",
+          "level": 3,
+          "isGroup": false,
+          "balance": "-1271025.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "111 - Tiền mặt",
+          "parentAccount": "Tài sản",
+          "rootType": "Asset",
+          "accountType": "Cash",
+          "accountNumber": "111",
+          "level": 1,
+          "isGroup": true,
+          "balance": "-1500000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "1111 - Tiền Việt Nam",
+          "parentAccount": "111 - Tiền mặt",
+          "rootType": "Asset",
+          "accountType": "Cash",
+          "accountNumber": "1111",
+          "level": 2,
+          "isGroup": false,
+          "balance": "-1500000.00",
+          "comparativeBalance": "0.00"
+        }
+      ],
+      "total": "45045975.00",
+      "comparativeTotal": "0.00"
+    },
+    "liability": {
+      "accounts": [
+        {
+          "account": "Nợ phải trả",
+          "parentAccount": null,
+          "rootType": "Liability",
+          "accountType": null,
+          "accountNumber": null,
+          "level": 0,
+          "isGroup": true,
+          "balance": "143250000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "334 - Phải trả người lao động",
+          "parentAccount": "Nợ phải trả",
+          "rootType": "Liability",
+          "accountType": null,
+          "accountNumber": "334",
+          "level": 1,
+          "isGroup": true,
+          "balance": "45000000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "3341 - Phải trả công nhân viên",
+          "parentAccount": "334 - Phải trả người lao động",
+          "rootType": "Liability",
+          "accountType": null,
+          "accountNumber": "3341",
+          "level": 2,
+          "isGroup": false,
+          "balance": "45000000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "333 - Thuế và các khoản phải nộp Nhà nước",
+          "parentAccount": "Nợ phải trả",
+          "rootType": "Liability",
+          "accountType": "Tax",
+          "accountNumber": "333",
+          "level": 1,
+          "isGroup": true,
+          "balance": "4400000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "3331 - Thuế giá trị gia tăng phải nộp",
+          "parentAccount": "333 - Thuế và các khoản phải nộp Nhà nước",
+          "rootType": "Liability",
+          "accountType": "Tax",
+          "accountNumber": "3331",
+          "level": 2,
+          "isGroup": true,
+          "balance": "4400000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "33311 - Thuế GTGT đầu ra",
+          "parentAccount": "3331 - Thuế giá trị gia tăng phải nộp",
+          "rootType": "Liability",
+          "accountType": "Tax",
+          "accountNumber": "33311",
+          "level": 3,
+          "isGroup": false,
+          "balance": "4400000.00",
+          "comparativeBalance": "0.00"
+        },
+        {
+          "account": "331 - Phải trả cho người bán",
+          "parentAccount": "Nợ phải trả",
+          "rootType": "Liability",
+          "accountType": "Payable",
+          "accountNumber": "331",
+          "level": 1,
+          "isGroup": false,
+          "balance": "93850000.00",
+          "comparativeBalance": "0.00"
+        }
+      ],
+      "total": "143250000.00",
+      "comparativeTotal": "0.00"
+    },
+    "equity": {
+      "accounts": [],
+      "accountsTotal": "0.00",
+      "profitBroughtForward": "0.00",
+      "profitForPeriod": "-98204025.00",
+      "total": "-98204025.00",
+      "comparative": {
+        "accountsTotal": "0.00",
+        "profitBroughtForward": "0.00",
+        "profitForPeriod": "0.00",
+        "total": "0.00"
+      }
+    },
+    "totalAsset": "45045975.00",
+    "totalLiability": "143250000.00",
+    "totalEquity": "-98204025.00",
+    "totalLiabilityAndEquity": "45045975.00",
+    "balanced": true,
+    "comparative": {
+      "compare": "previousPeriodEnd",
+      "date": "2025-12-31",
+      "periodStart": "2025-01-01",
+      "totalAsset": "0.00",
+      "totalLiability": "0.00",
+      "totalEquity": "0.00",
+      "totalLiabilityAndEquity": "0.00",
+      "balanced": true
+    }
+  }
+}

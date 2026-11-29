@@ -1,0 +1,217 @@
+/**
+ * Builds tests/fixtures/approval-content-v1/approval-content-v1.books.db: a
+ * synthetic VND company (TT133) whose approvals and approval batches were
+ * requested with the posting content of master ddaa40e0, before invoice
+ * lines carried `description` (Spike 08 r2). Its invoices are e-invoice
+ * shaped: every line is the same generic item, told apart only by its
+ * description.
+ *
+ * It must run against the tree of commit ddaa40e0, not the current one:
+ *
+ *   git archive ddaa40e0 | tar -x -C /tmp/acv1-src
+ *   ln -s "$PWD/node_modules" /tmp/acv1-src/node_modules
+ *   cp tests/fixtures/approval-content-v1/generate.ts /tmp/acv1-src/
+ *   (cd /tmp/acv1-src && IS_TEST=true ./scripts/runner.sh generate.ts <out.books.db>)
+ *
+ * It prints each draft's content hash at that commit; the test pins them.
+ *
+ * Contents (all dated 2026-10-xx; approver token APPROVER_TOKEN below):
+ * - SINV-1001 (2 lines), PINV-1001 (2 lines): batch APB-0001, pending.
+ * - SINV-1002 (1 line), SINV-1003 (2 lines): batch APB-0002, approved.
+ * - SINV-1004 (2 lines): a single approval, approved.
+ * - SINV-1005 (1 line): a single approval, pending.
+ * - SINV-1006 (2 lines): a single approval, approved (its rate is edited
+ *   in the test: must go stale).
+ * All names and figures are made up (shared rule 9).
+ */
+import { DatabaseManager } from 'backend/database/manager';
+import fs from 'fs';
+import { Fyo } from 'fyo';
+import { DummyAuthDemux } from 'fyo/tests/helpers';
+import { registerPostingGate } from 'models/posting/gate';
+import { postingContentHash } from 'models/posting/postingContent';
+import setupInstance from 'setup/setupInstance';
+import { decideApproval } from 'agent-tools/approvals';
+import { decideBatch } from 'agent-tools/batches';
+import { invokeAgentTool } from 'agent-tools/invoke';
+import { approvalsPostingGate } from 'agent-tools/postingGate';
+
+export const APPROVER_TOKEN = 'fixture-approver-token-acv1-0123456789';
+const ITEM = 'Hàng hóa, dịch vụ bán ra';
+
+async function main() {
+  const out = process.argv[2];
+  if (!out) throw new Error('usage: generate.ts <out.books.db>');
+  if (fs.existsSync(out)) throw new Error(`${out} exists`);
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+
+  const fyo = new Fyo({
+    DatabaseDemux: DatabaseManager,
+    AuthDemux: DummyAuthDemux,
+    isTest: true,
+    isElectron: false,
+  });
+  registerPostingGate(fyo, approvalsPostingGate);
+  await setupInstance(
+    out,
+    {
+      logo: null,
+      companyName: 'Công ty TNHH Duyệt Thử',
+      country: 'Vietnam',
+      fullname: 'Người Thử',
+      email: 'test@example.com',
+      bankName: 'Ngân hàng Mẫu',
+      currency: 'VND',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2026-12-31',
+      chartOfAccounts: 'Vietnam - Hệ thống tài khoản TT133',
+    },
+    fyo
+  );
+
+  const byCode = new Map<string, string>();
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as { name: string; accountNumber: string | null }[]) {
+    if (r.accountNumber) byCode.set(r.accountNumber, r.name);
+  }
+  const code = (c: string) => byCode.get(c)!;
+
+  let seq = 0;
+  const who = { agentId: 'fixture-agent', reason: 'approval content fixture' };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const run = async (
+    tool: string,
+    input: Record<string, unknown>
+  ): Promise<any> =>
+    (
+      await invokeAgentTool(fyo, tool, {
+        idempotencyKey: `acv1-${tool}-${++seq}`,
+        ...who,
+        ...input,
+      })
+    ).result;
+  const approve = {
+    decision: 'approve' as const,
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+
+  await run('create_party', { name: 'KH Mẫu A', role: 'Customer' });
+  await run('create_party', { name: 'NCC Mẫu B', role: 'Supplier' });
+  await run('create_item', {
+    name: ITEM,
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: code('5111'),
+    expenseAccount: code('632'),
+    tax: null,
+  });
+  const line = (description: string, quantity: number, rate: string) => ({
+    item: ITEM,
+    description,
+    quantity,
+    rate,
+    tax: null,
+  });
+  // Drafts made through the models, as the e-invoice import makes them: one
+  // generic item on every line, told apart by the description. (The agent
+  // tools refuse an item twice on one draft.)
+  const draft = async (
+    schemaName: 'SalesInvoice' | 'PurchaseInvoice',
+    date: string,
+    lines: ReturnType<typeof line>[]
+  ) => {
+    const sales = schemaName === 'SalesInvoice';
+    const doc = fyo.doc.getNewDoc(schemaName, { date });
+    await doc.set('party', sales ? 'KH Mẫu A' : 'NCC Mẫu B');
+    // After the party: its formula resets the account.
+    await doc.set('account', code(sales ? '131' : '331'));
+    for (const l of lines) {
+      await doc.append('items', {
+        item: l.item,
+        account: code(sales ? '5111' : '632'),
+        description: l.description,
+        quantity: l.quantity,
+        rate: fyo.pesa(l.rate),
+      });
+    }
+    await doc.sync();
+    return doc.name as string;
+  };
+  const sale = (date: string, lines: ReturnType<typeof line>[]) =>
+    draft('SalesInvoice', date, lines);
+
+  const s1 = await sale('2026-10-01', [
+    line('Bút bi xanh (hộp 10)', 3, '45000'),
+    line('Giấy A4 (ram)', 5, '62000'),
+  ]);
+  const p1 = await draft('PurchaseInvoice', '2026-10-02', [
+    line('Mực in đen', 2, '180000'),
+    line('Kẹp giấy (hộp)', 10, '8500'),
+  ]);
+  const s2 = await sale('2026-10-03', [line('Sổ tay bìa cứng', 4, '35000')]);
+  const s3 = await sale('2026-10-04', [
+    line('Bút dạ quang (vỉ 4)', 2, '28000'),
+    line('Băng keo trong', 6, '12000'),
+  ]);
+  const s4 = await sale('2026-10-05', [
+    line('Bìa hồ sơ (xấp 20)', 1, '55000'),
+    line('Ghim bấm số 10', 12, '4000'),
+  ]);
+  const s5 = await sale('2026-10-06', [line('Thước kẻ 30 cm', 8, '9000')]);
+  const s6 = await sale('2026-10-07', [
+    line('Máy tính bỏ túi', 1, '250000'),
+    line('Pin AA (vỉ 2)', 3, '15000'),
+  ]);
+
+  const b1 = await run('request_batch_approval', {
+    documents: [
+      { schemaName: 'SalesInvoice', name: s1 },
+      { schemaName: 'PurchaseInvoice', name: p1 },
+    ],
+  });
+  const b2 = await run('request_batch_approval', {
+    documents: [
+      { schemaName: 'SalesInvoice', name: s2 },
+      { schemaName: 'SalesInvoice', name: s3 },
+    ],
+  });
+  await decideBatch(fyo, b2.batch.id, approve, APPROVER_TOKEN);
+  for (const [name, decide] of [
+    [s4, true],
+    [s5, false],
+    [s6, true],
+  ] as const) {
+    const req = await run('request_approval', {
+      schemaName: 'SalesInvoice',
+      name,
+    });
+    if (decide)
+      await decideApproval(fyo, req.approval.id, approve, APPROVER_TOKEN);
+  }
+
+  for (const [schemaName, name] of [
+    ['SalesInvoice', s1],
+    ['PurchaseInvoice', p1],
+    ['SalesInvoice', s2],
+    ['SalesInvoice', s3],
+    ['SalesInvoice', s4],
+    ['SalesInvoice', s5],
+    ['SalesInvoice', s6],
+  ]) {
+    const doc = await fyo.doc.getDoc(schemaName, name, {
+      skipDocumentCache: true,
+    });
+    console.log(`${schemaName}\t${name}\t${postingContentHash(doc)}`);
+  }
+  console.log(`batches\t${b1.batch.id}\t${b2.batch.id}`);
+  await fyo.close();
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

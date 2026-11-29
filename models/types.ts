@@ -40,6 +40,7 @@ export enum ModelNameEnum {
   AuditRecord = 'AuditRecord',
   BankStatement = 'BankStatement',
   BankStatementLine = 'BankStatementLine',
+  StatementClassification = 'StatementClassification',
   AppliedCouponCodes = 'AppliedCouponCodes',
   Payment = 'Payment',
   PaymentMethod = 'PaymentMethod',

@@ -119,6 +119,15 @@ const ROUTES = [
   '/api/view/bank/lines',
   '/api/view/agent-actions',
   '/api/view/agent-actions?referenceType=JournalEntry&referenceName=JV-9999',
+  '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31',
+  '/api/view/balance-sheet?date=2026-12-31',
+  '/api/view/general-ledger?from=2026-01-01&to=2026-12-31',
+  '/api/view/cash-flow?from=2026-01-01&to=2026-12-31',
+  '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31',
+  '/api/view/accounts',
+  '/api/view/accounts?account=1121&includeDisabled=false',
+  '/api/view/number-series',
+  '/api/view/number-series?schemaName=JournalEntry',
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {
@@ -558,6 +567,176 @@ test('views that are the agent tools: the same answers', async (t) => {
     await run('get_trial_balance', q),
     'plain = get_trial_balance'
   );
+
+  // Spike 08: the financial statements.
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&periodicity=quarterly`
+      )
+    ).body.profitAndLoss,
+    await run('get_profit_and_loss', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      periodicity: 'quarterly',
+    }),
+    'profit-and-loss = get_profit_and_loss'
+  );
+  t.deepEqual(
+    (await api(`/api/view/profit-and-loss?from=${q.fromDate}&to=${q.toDate}`))
+      .body.profitAndLoss,
+    await run('get_profit_and_loss', q),
+    'profit-and-loss, monthly by default'
+  );
+  const bs = await api(`/api/view/balance-sheet?date=2026-03-15`);
+  t.deepEqual(
+    bs.body.balanceSheet,
+    await run('get_balance_sheet', { date: '2026-03-15' }),
+    'balance-sheet = get_balance_sheet'
+  );
+  t.ok(bs.body.balanceSheet.balanced, 'it balances');
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/balance-sheet?date=2026-12-31&periodStart=2026-03-01&format=csv`
+      )
+    ).body.balanceSheet,
+    await run('get_balance_sheet', {
+      date: '2026-12-31',
+      periodStart: '2026-03-01',
+      format: 'csv',
+    }),
+    'balance-sheet with periodStart and csv'
+  );
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/general-ledger?from=2026-01-01&to=2026-12-31&account=1121&limit=2&offset=1`
+      )
+    ).body.generalLedger,
+    await run('get_general_ledger', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      account: '1121',
+      limit: 2,
+      offset: 1,
+    }),
+    'general-ledger = get_general_ledger (a group by code, paged)'
+  );
+  const gl = await api(
+    `/api/view/general-ledger?from=2026-01-01&to=2026-12-31&referenceType=JournalEntry&referenceName=${jeFee}&format=csv`
+  );
+  t.deepEqual(
+    gl.body.generalLedger,
+    await run('get_general_ledger', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      referenceType: 'JournalEntry',
+      referenceName: jeFee,
+      format: 'csv',
+    }),
+    'general-ledger by document, as csv'
+  );
+  t.equal(gl.body.generalLedger.count, 2, 'the fee entry: two lines');
+
+  // Comparative columns (#2, #3).
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/profit-and-loss?from=2026-03-01&to=2026-03-31&compare=previousPeriod&format=csv`
+      )
+    ).body.profitAndLoss,
+    await run('get_profit_and_loss', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      compare: 'previousPeriod',
+      format: 'csv',
+    }),
+    'profit-and-loss with compare'
+  );
+  const cmp = await api(
+    `/api/view/balance-sheet?date=2026-03-31&compare=previousPeriodEnd`
+  );
+  t.deepEqual(
+    cmp.body.balanceSheet,
+    await run('get_balance_sheet', {
+      date: '2026-03-31',
+      compare: 'previousPeriodEnd',
+    }),
+    'balance-sheet with compare'
+  );
+  t.deepEqual(
+    [
+      cmp.body.balanceSheet.comparative.date,
+      cmp.body.balanceSheet.comparative.totalAsset,
+    ],
+    ['2025-12-31', '0.00'],
+    'compared with the end of 2025: nothing then'
+  );
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/balance-sheet?date=2026-03-31&compareDate=2026-02-28`
+      )
+    ).body.balanceSheet,
+    await run('get_balance_sheet', {
+      date: '2026-03-31',
+      compareDate: '2026-02-28',
+    }),
+    'balance-sheet with compareDate'
+  );
+
+  // The cash flow statement (#28) and changes in equity (#29).
+  const cf = await api(
+    `/api/view/cash-flow?from=2026-01-01&to=2026-12-31&periodicity=quarterly`
+  );
+  t.deepEqual(
+    cf.body.cashFlow,
+    await run('get_cash_flow_statement', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      periodicity: 'quarterly',
+    }),
+    'cash-flow = get_cash_flow_statement'
+  );
+  t.ok(cf.body.cashFlow.reconciles, 'it reconciles');
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/cash-flow?from=2026-03-01&to=2026-03-31&compare=previousPeriod&format=csv`
+      )
+    ).body.cashFlow,
+    await run('get_cash_flow_statement', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      compare: 'previousPeriod',
+      format: 'csv',
+    }),
+    'cash-flow with compare, as csv'
+  );
+  t.deepEqual(
+    (await api(`/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31`))
+      .body.changesInEquity,
+    await run('get_changes_in_equity', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    }),
+    'changes-in-equity = get_changes_in_equity'
+  );
+  t.deepEqual(
+    (
+      await api(
+        `/api/view/changes-in-equity?from=2026-03-01&to=2026-03-31&compare=previousYear&format=csv`
+      )
+    ).body.changesInEquity,
+    await run('get_changes_in_equity', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      compare: 'previousYear',
+      format: 'csv',
+    }),
+    'changes-in-equity with compare, as csv'
+  );
 });
 
 test('the bank view and its lines', async (t) => {
@@ -873,6 +1052,56 @@ test('wrong input is refused with the field', async (t) => {
     ['/api/view/bank/lines?status=open', 'status'],
     ['/api/view/bank/lines?limit=0', 'limit'],
     ['/api/view/company?x=1', 'x'],
+    ['/api/view/profit-and-loss?from=2026-01-01', 'to'],
+    [
+      '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&periodicity=weekly',
+      'periodicity',
+    ],
+    ['/api/view/profit-and-loss?from=2000-01-01&to=2026-12-31', 'periodicity'],
+    ['/api/view/balance-sheet', 'date'],
+    ['/api/view/cash-flow?from=2026-01-01', 'to'],
+    ['/api/view/cash-flow?from=2026-02-01&to=2026-01-01', 'to'],
+    [
+      '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&periodicity=weekly',
+      'periodicity',
+    ],
+    [
+      '/api/view/cash-flow?from=2025-01-01&to=2026-12-31&compare=previousYear',
+      'compare',
+    ],
+    ['/api/view/changes-in-equity?to=2026-12-31', 'from'],
+    [
+      '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31&periodicity=monthly',
+      'periodicity',
+    ],
+    [
+      '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31&format=xml',
+      'format',
+    ],
+    [
+      '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&compare=lastYear',
+      'compare',
+    ],
+    [
+      '/api/view/profit-and-loss?from=2025-01-01&to=2026-12-31&compare=previousYear',
+      'compare',
+    ],
+    [
+      '/api/view/balance-sheet?date=2026-03-31&compare=previousPeriodEnd&compareDate=2026-01-31',
+      'compareDate',
+    ],
+    [
+      '/api/view/balance-sheet?date=2026-03-31&compareDate=2026-04-01',
+      'compareDate',
+    ],
+    ['/api/view/balance-sheet?date=2026-01-01&periodStart=2026-02-01', 'date'],
+    ['/api/view/balance-sheet?date=2026-01-01&from=2026-01-01', 'from'],
+    ['/api/view/general-ledger?from=2026-02-01&to=2026-01-01', 'to'],
+    ['/api/view/general-ledger?from=2026-01-01&to=2026-02-01&limit=0', 'limit'],
+    [
+      '/api/view/general-ledger?from=2026-01-01&to=2026-02-01&referenceType=Quote',
+      'referenceType',
+    ],
   ]) {
     const r = await api(route);
     t.deepEqual(
@@ -889,6 +1118,13 @@ test('wrong input is refused with the field', async (t) => {
     [404, 'NOT_FOUND'],
     'an unknown account: 404'
   );
+  for (const route of [
+    '/api/view/general-ledger?from=2026-01-01&to=2026-02-01&account=9999-99',
+    '/api/view/general-ledger?from=2026-01-01&to=2026-02-01&party=Nobody',
+  ]) {
+    const r = await api(route);
+    t.deepEqual([r.status, r.body.code], [404, 'NOT_FOUND'], `${route}: 404`);
+  }
 });
 
 test('no route writes anything', async (t) => {
@@ -901,6 +1137,13 @@ test('no route writes anything', async (t) => {
     '/api/view/bank/lines?status=reconciled',
     '/api/view/agent-actions?limit=2',
     '/api/view/trial-balance?from=2026-03-01&to=2026-02-01',
+    '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&format=csv',
+    '/api/view/balance-sheet?date=2026-06-30&format=csv',
+    '/api/view/balance-sheet?date=2026-06-30&compare=sameDateLastYear',
+    '/api/view/profit-and-loss?from=2026-01-01&to=2026-06-30&compare=previousYear',
+    '/api/view/general-ledger?from=2026-01-01&to=2026-12-31&account=1121&format=csv',
+    '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&compare=previousYear&format=csv',
+    '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31&compare=previousPeriod&format=csv',
   ];
   for (const route of calls) {
     await api(route);

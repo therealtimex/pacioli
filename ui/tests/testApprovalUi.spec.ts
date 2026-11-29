@@ -50,6 +50,21 @@ import {
 import { buildAssets, isNewerBuild } from '../src/lib/build';
 import { TABLES, translate, translateCount } from '../src/lib/i18n';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
+import {
+  balanceAt,
+  cashMonths,
+  compactNumber,
+  fiscalYearToDate,
+  niceTicks,
+  profitMonths,
+  shortMonth,
+} from '../src/lib/charts';
+import type {
+  BalanceSheet,
+  GeneralLedger,
+  ProfitAndLoss,
+} from '../src/lib/statements';
 import {
   clipboardCommand,
   clipboardCommands,
@@ -799,6 +814,506 @@ test('ui #11: drafts from the UI, approver session only; the agent gets 403', as
       )}`
     );
   }
+  t.end();
+});
+
+test('ui #2 #3 #4: the statements, as the views give them', (t) => {
+  const fixture = <T>(file: string, key: string) =>
+    (
+      JSON.parse(
+        fs.readFileSync(
+          path.join(root, 'ui', 'tests', 'fixtures', 'view', file),
+          'utf8'
+        )
+      ) as Record<string, T>
+    )[key];
+
+  // Profit and loss: periods, total, comparison periods, comparison total.
+  const pl = fixture<ProfitAndLoss>(
+    'statement-pl-compare.json',
+    'profitAndLoss'
+  );
+  const cols = plColumns(pl);
+  t.deepEqual(
+    cols.map((c) => (c.labelKey ? `[${c.label}]` : c.label)),
+    [
+      '2026-10',
+      '2026-11',
+      '2026-12',
+      '[pl.total]',
+      '2025-10',
+      '2025-11',
+      '2025-12',
+      '[pl.compareTotal]',
+    ],
+    'P&L columns: the periods, the total, the comparison periods and total'
+  );
+  const rows = plRows(pl);
+  t.deepEqual(
+    rows.map((r) => r.kind),
+    [
+      ...pl.income.accounts.map(() => 'account'),
+      'total',
+      ...pl.expense.accounts.map(() => 'account'),
+      'total',
+      'net',
+    ],
+    'income, its total, expense, its total, net profit'
+  );
+  t.ok(
+    rows.every((r) => r.values.length === cols.length),
+    'every row has one value per column'
+  );
+  const net = rows[rows.length - 1];
+  t.deepEqual(
+    net.values,
+    [
+      ...pl.netProfit.amounts,
+      pl.netProfit.total,
+      ...pl.netProfit.comparative!.amounts,
+      pl.netProfit.comparative!.total,
+    ],
+    'net profit as the view gives it, comparison included'
+  );
+  t.deepEqual(
+    rows.filter((r) => r.kind === 'account').map((r) => [r.level, r.isGroup]),
+    [...pl.income.accounts, ...pl.expense.accounts].map((a) => [
+      a.level,
+      a.isGroup,
+    ]),
+    'the account tree: level and group as given'
+  );
+
+  // An unpaired comparison (three periods against two): shown as given,
+  // never re-paired; a missing comparison figure is empty, not zero.
+  const unpaired: ProfitAndLoss = {
+    ...pl,
+    comparative: {
+      ...pl.comparative!,
+      periods: pl.comparative!.periods.slice(0, 2),
+    },
+    income: {
+      accounts: [],
+      total: {
+        amounts: ['1.00', '2.00', '3.00'],
+        total: '6.00',
+        comparative: { amounts: ['4.00'], total: '4.00' },
+      },
+    },
+    expense: {
+      accounts: [],
+      total: {
+        amounts: ['0.00', '0.00', '0.00'],
+        total: '0.00',
+        comparative: { amounts: ['0.00', '0.00'], total: '0.00' },
+      },
+    },
+    netProfit: {
+      amounts: ['1.00', '2.00', '3.00'],
+      total: '6.00',
+      comparative: { amounts: ['4.00', '0.00'], total: '4.00' },
+    },
+  };
+  t.equal(
+    plColumns(unpaired).length,
+    3 + 1 + 2 + 1,
+    'three periods, two comparison periods: 7 columns'
+  );
+  t.deepEqual(
+    plRows(unpaired)[0].values,
+    ['1.00', '2.00', '3.00', '6.00', '4.00', '', '4.00'],
+    'a comparison figure the view does not give: empty'
+  );
+
+  // Balance sheet: sections, the two profit rows, the totals, balanced.
+  const bs = fixture<BalanceSheet>('statement-bs-compare.json', 'balanceSheet');
+  const b = bsRows(bs);
+  const labels = b.filter((r) => r.labelKey).map((r) => r.label);
+  t.deepEqual(
+    labels,
+    [
+      'bs.asset',
+      'bs.totalAsset',
+      'bs.liability',
+      'bs.totalLiability',
+      'bs.equity',
+      'bs.profitBroughtForward',
+      'bs.profitForPeriod',
+      'bs.totalEquity',
+      'bs.totalLiabilityAndEquity',
+    ],
+    'assets, liabilities, equity with the profit brought forward and for the period'
+  );
+  const at = (k: string) => b.find((r) => r.label === k)!;
+  t.equal(
+    at('bs.profitForPeriod').balance,
+    bs.equity.profitForPeriod,
+    'profit for the period as given'
+  );
+  t.equal(
+    at('bs.totalLiabilityAndEquity').balance,
+    bs.totalLiabilityAndEquity,
+    'the grand total as given'
+  );
+  t.equal(
+    at('bs.totalAsset').comparative,
+    bs.comparative!.totalAsset,
+    'the comparison column as given'
+  );
+  t.equal(
+    b.filter((r) => r.kind === 'account').length,
+    bs.asset.accounts.length +
+      bs.liability.accounts.length +
+      bs.equity.accounts.length,
+    'every account'
+  );
+  t.ok(
+    bsRows({ ...bs, comparative: null }).every((r) => r.comparative === ''),
+    'no comparison: no comparison figures'
+  );
+
+  // General ledger: a page with brought and carried forward.
+  const gl = fixture<GeneralLedger>('statement-gl-page2.json', 'generalLedger');
+  t.deepEqual(
+    [
+      gl.offset,
+      gl.lines.length,
+      typeof gl.broughtForward,
+      typeof gl.carriedForward,
+    ],
+    [5, 5, 'string', 'string'],
+    'a GL page has its brought and carried forward'
+  );
+
+  t.equal(
+    csvFileName('profit-and-loss', '2026-10-01', '2026-12-31', 'monthly', null),
+    'profit-and-loss_2026-10-01_2026-12-31_monthly.csv',
+    'the CSV file name: kind and dates'
+  );
+  t.equal(
+    csvFileName('general-ledger', '2026-01-01', '', '131 - Phải thu'),
+    'general-ledger_2026-01-01_131-Ph-i-thu.csv',
+    'only plain characters'
+  );
+
+  // The pages: tables from 640 px, labelled cards below; every figure labelled.
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  for (const [file, test, row] of [
+    ['pages/ProfitAndLoss.vue', 'pl-table', 'pl-row'],
+    ['pages/BalanceSheet.vue', 'bs-table', 'bs-row'],
+    ['pages/GeneralLedger.vue', 'gl-table', 'gl-line'],
+  ]) {
+    const text = src(file);
+    t.ok(
+      new RegExp(
+        `class="tbl tbl-cards tbl-cards-wide[^"]*"[^>]*role="table"[^>]*data-test="${test}"`
+      ).test(text),
+      `${file}: cards up to 639 px, still a table`
+    );
+    const tr =
+      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(text)?.[0] ?? '';
+    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.ok(cells.length >= 2, `${file}: ${cells.length} cells in a row`);
+    t.deepEqual(
+      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
+      [],
+      `${file}: every figure is labelled`
+    );
+  }
+  t.ok(
+    /data-test="bs-balanced"/.test(src('pages/BalanceSheet.vue')) &&
+      /data-test="bs-unbalanced"/.test(src('pages/BalanceSheet.vue')),
+    'the balance sheet says whether it balances'
+  );
+  t.ok(
+    /data-test="gl-brought-forward"/.test(src('pages/GeneralLedger.vue')) &&
+      /data-test="gl-carried-forward"/.test(src('pages/GeneralLedger.vue')),
+    'the GL page: brought and carried forward rows'
+  );
+  // Their balance is a figure too: labelled in the cards (r10).
+  for (const fwd of ['gl-brought-forward', 'gl-carried-forward']) {
+    const tr =
+      new RegExp(`data-test="${fwd}"[\\s\\S]*?</tr>`).exec(
+        src('pages/GeneralLedger.vue')
+      )?.[0] ?? '';
+    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.equal(cells.length, 2, `${fwd}: its title and its balance`);
+    t.ok(
+      cells.length === 2 &&
+        !/:data-label=/.test(cells[0]) &&
+        /:data-label="t\('ledger\.col\.balance'\)"/.test(cells[1]),
+      `${fwd}: the balance is labelled`
+    );
+  }
+  t.end();
+});
+
+test('ui #2 #3 #4: the statement views through the UI client, approver only', async (t) => {
+  const pl = (
+    await api.view<{ profitAndLoss: ProfitAndLoss }>(
+      APPROVER_TOKEN,
+      'profit-and-loss',
+      {
+        from: '2026-01-01',
+        to: '2026-12-31',
+        periodicity: 'quarterly',
+        compare: 'previousYear',
+      }
+    )
+  ).profitAndLoss;
+  t.deepEqual(
+    [pl.periods.length, pl.comparative?.periods.length],
+    [4, 4],
+    'P&L by quarter, compared with the previous year'
+  );
+  t.ok(
+    plRows(pl).every((r) => r.values.length === plColumns(pl).length),
+    'rows and columns line up on the real payload'
+  );
+  const bs = (
+    await api.view<{ balanceSheet: BalanceSheet }>(
+      APPROVER_TOKEN,
+      'balance-sheet',
+      { date: '2026-12-31' }
+    )
+  ).balanceSheet;
+  t.equal(
+    typeof bs.balanced,
+    'boolean',
+    'the balance sheet says whether it balances'
+  );
+  t.ok(bsRows(bs).length >= 9, 'its rows');
+  const gl = (
+    await api.view<{ generalLedger: GeneralLedger }>(
+      APPROVER_TOKEN,
+      'general-ledger',
+      { from: '2026-01-01', to: '2026-12-31', limit: '2' }
+    )
+  ).generalLedger;
+  t.ok(gl.lines.length <= 2 && 'nextOffset' in gl, 'the GL is paged');
+  for (const [route, key] of [
+    ['profit-and-loss', 'profitAndLoss'],
+    ['balance-sheet', 'balanceSheet'],
+    ['general-ledger', 'generalLedger'],
+  ] as const) {
+    const params: Record<string, string> =
+      route === 'balance-sheet'
+        ? { date: '2026-12-31', format: 'csv' }
+        : { from: '2026-01-01', to: '2026-12-31', format: 'csv' };
+    const out = await api.view<Record<string, { csv?: string }>>(
+      APPROVER_TOKEN,
+      route,
+      params
+    );
+    t.ok(
+      typeof out[key]?.csv === 'string' && out[key].csv!.includes(','),
+      `${route}: format=csv gives the CSV text`
+    );
+    const agent = await fetch(
+      `${server!.url}/api/view/${route}?${new URLSearchParams(params)}`,
+      { headers: { authorization: `Bearer ${AGENT_TOKEN}` } }
+    );
+    t.equal(agent.status, 403, `${route}: the agent token, 403`);
+    await agent.arrayBuffer();
+  }
+  t.end();
+});
+
+test('ui #26: the charts take the views’ own figures', (t) => {
+  // The range: the fiscal year so far.
+  t.deepEqual(
+    fiscalYearToDate('2026-01-01', '2026-12-31', '2026-11-28'),
+    { from: '2026-01-01', to: '2026-11-28' },
+    'so far: to today'
+  );
+  t.deepEqual(
+    fiscalYearToDate('2025-04-01', '2026-03-31', '2026-11-28'),
+    { from: '2025-04-01', to: '2026-03-31' },
+    'a year that is over: to its end'
+  );
+  t.equal(
+    fiscalYearToDate('2027-01-01', '2027-12-31', '2026-11-28'),
+    null,
+    'not started: nothing'
+  );
+  t.deepEqual(
+    fiscalYearToDate(null, undefined, '2026-11-28'),
+    { from: '2026-01-01', to: '2026-11-28' },
+    'no fiscal year: the calendar year'
+  );
+
+  // Income, expenses and net profit: the view's own amounts, month by month.
+  const pl = (
+    JSON.parse(
+      fs.readFileSync(
+        path.join(
+          root,
+          'ui',
+          'tests',
+          'fixtures',
+          'view',
+          'statement-pl-compare.json'
+        ),
+        'utf8'
+      )
+    ) as { profitAndLoss: ProfitAndLoss }
+  ).profitAndLoss;
+  const pm = profitMonths(pl);
+  t.deepEqual(
+    pm.months.map((m) => m.label),
+    pl.periods.map((p) => p.label),
+    'one entry per period, in order'
+  );
+  t.deepEqual(
+    [pm.income, pm.expense, pm.net],
+    [pl.income.total.amounts, pl.expense.total.amounts, pl.netProfit.amounts],
+    'the totals as the view gives them, never recomputed'
+  );
+
+  // Cash: the running balance on the last line by each month end.
+  const ledger = (
+    account: string,
+    opening: string,
+    lines: [string, string][]
+  ) =>
+    ({
+      account,
+      openingBalance: opening,
+      lines: lines.map(([date, balance]) => ({ date, balance })),
+    } as unknown as LedgerView);
+  const a = ledger('A', '100.00', [
+    ['2026-01-05', '150.00'],
+    ['2026-01-31', '120.00'],
+    ['2026-02-01', '90.00'],
+    ['2026-03-15', '0.10'],
+  ]);
+  t.deepEqual(
+    ['2025-12-31', '2026-01-31', '2026-02-28', '2026-03-31'].map((d) =>
+      balanceAt(a, d)
+    ),
+    ['100.00', '120.00', '90.00', '0.10'],
+    'opening before any line; the last line on or before the day'
+  );
+  const months = ['2026-01-31', '2026-02-28', '2026-03-31'].map((toDate) => ({
+    label: toDate.slice(0, 7),
+    fromDate: `${toDate.slice(0, 7)}-01`,
+    toDate,
+  }));
+  const cash = cashMonths(months, [
+    a,
+    ledger('B', '-0.01', [['2026-03-31', '0.20']]),
+  ]);
+  t.deepEqual(
+    cash.byAccount,
+    [
+      ['120.00', '-0.01'],
+      ['90.00', '-0.01'],
+      ['0.10', '0.20'],
+    ],
+    'each account at each month end'
+  );
+  t.deepEqual(
+    cash.total,
+    ['119.99', '89.99', '0.30'],
+    'the total added exactly: 0.10 + 0.20 is 0.30, as no float sum gives it'
+  );
+
+  // Axis helpers.
+  const ticks = niceTicks([-76900000, -20033000, 0]);
+  t.ok(
+    ticks.includes(0) && ticks[0] <= -76900000 && ticks[ticks.length - 1] >= 0,
+    `ticks cover the values and zero: ${ticks.join(' ')}`
+  );
+  const empty = niceTicks([]);
+  t.ok(
+    empty[0] === 0 && empty[empty.length - 1] === 1,
+    `no values: a 0..1 axis (${empty.join(' ')})`
+  );
+  t.equal(
+    shortMonth(
+      { label: '2026-10', fromDate: '2026-10-01', toDate: '2026-10-31' },
+      'en'
+    ),
+    'Oct',
+    'a month by name'
+  );
+  t.equal(
+    shortMonth(
+      {
+        label: '2026-10-15..2026-11-14',
+        fromDate: '2026-10-15',
+        toDate: '2026-11-14',
+      },
+      'en'
+    ),
+    '15/10',
+    'a period from mid-month by its first day'
+  );
+  t.equal(compactNumber(25000000, 'en'), '25M', 'compact tick labels');
+
+  // The page: Home starts the charts only after the approvals and bank
+  // sections answered; each chart has a table of its figures, labelled in
+  // cards; the expense bars are hatched as well as coloured; the picture is
+  // an image named by its caption.
+  const src = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  const home = src('pages/Home.vue');
+  t.ok(
+    /const first = \[company\.load\(\), waiting\.load\(\), bank\.load\(\)\];[\s\S]*Promise\.allSettled\(first\)\.then\(\(\) => \(chartsReady\.value = true\)\)/.test(
+      home
+    ),
+    'Home: the charts wait for the company, approvals and bank'
+  );
+  const order = [
+    'data-test="home-waiting"',
+    'data-test="home-bank"',
+    '<HomeCharts',
+    'data-test="home-activity"',
+  ].map((m) => home.indexOf(m));
+  t.ok(
+    order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])),
+    'approvals first, then the bank, then the charts'
+  );
+  const charts = src('components/HomeCharts.vue');
+  for (const name of ['income', 'net', 'cash']) {
+    const fig =
+      new RegExp(`data-test="chart-${name}"[\\s\\S]*?</figure>`).exec(
+        charts
+      )?.[0] ?? '';
+    t.ok(
+      new RegExp(`<figcaption id="chart-${name}-caption"`).test(fig) &&
+        new RegExp(`labelledby="chart-${name}-caption"`).test(fig),
+      `${name}: the chart is named by its caption`
+    );
+    t.ok(
+      /<details[\s\S]*<summary[\s\S]*<table[^>]*class="tbl tbl-cards"[^>]*role="table"/.test(
+        fig
+      ),
+      `${name}: its figures in a table, behind a summary the keyboard opens`
+    );
+    const row = /<tbody[\s\S]*?<\/tbody>/.exec(fig)?.[0] ?? '';
+    const cells = [...row.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+    t.deepEqual(
+      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
+      [],
+      `${name}: every figure labelled in the cards`
+    );
+  }
+  t.ok(
+    /key: 'expense',[\s\S]*?hatch: true/.test(charts),
+    'expenses hatched, not told apart by colour alone'
+  );
+  const svg = src('components/ChartSvg.vue');
+  t.ok(
+    /role="img"/.test(svg) && /:aria-labelledby="labelledby"/.test(svg),
+    'the SVG is an image named by the figure'
+  );
+  t.ok(
+    /<title>\{\{ r\.title \}\}<\/title>/.test(svg) &&
+      /<title>\{\{ p\.title \}\}<\/title>/.test(svg),
+    'every mark has its figure as a tooltip'
+  );
   t.end();
 });
 
@@ -2409,7 +2924,7 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
   t.equal(
     snap.items[0].description,
     undefined,
-    'an approval snapshot has none (not hashed), so none is shown'
+    'a snapshot recorded before descriptions were hashed has none, so none is shown'
   );
 
   // 2. The ledger report: wide cards, every fact of a line labelled, only
@@ -3531,11 +4046,241 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
   t.end();
 });
 
+test('ui #26: the chart figures equal the views on a real server', async (t) => {
+  // Two months of bank movements (Bank against Cash), approved and posted
+  // the usual way, so the month-end balances have lines to come from.
+  const fyo = getFyo();
+  const names: string[] = [];
+  for (const [date, debit, credit] of [
+    ['2026-03-10', '500.00', '0.00'],
+    ['2026-05-20', '0.00', '120.25'],
+  ] as const) {
+    const je = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date,
+      userRemark: `chart bank ${date}`,
+      accounts: [
+        { account: 'Bank', debit: fyo.pesa(debit), credit: fyo.pesa(credit) },
+        { account: 'Cash', debit: fyo.pesa(credit), credit: fyo.pesa(debit) },
+      ],
+    });
+    await je.sync();
+    names.push(je.name as string);
+  }
+  const batch = await requestBatch(names);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'chart test',
+  });
+  await agentTool('submit_batch', {
+    idempotencyKey: key('submit'),
+    batchId: batch.id,
+  });
+
+  const { company } = await api.view<{ company: CompanyView }>(
+    APPROVER_TOKEN,
+    'company'
+  );
+  const range = fiscalYearToDate(
+    company.fiscalYearStart,
+    company.fiscalYearEnd,
+    '2026-12-31'
+  )!;
+  t.ok(range, `the range ${range.from}..${range.to}`);
+  const { profitAndLoss: pl } = await api.view<{
+    profitAndLoss: ProfitAndLoss;
+  }>(APPROVER_TOKEN, 'profit-and-loss', { ...range, periodicity: 'monthly' });
+  const pm = profitMonths(pl);
+  t.equal(pm.months.length, pl.periods.length, `${pm.months.length} months`);
+  const { accounts } = await api.view<{ accounts: { account: string }[] }>(
+    APPROVER_TOKEN,
+    'bank'
+  );
+  const ledgers = await Promise.all(
+    accounts.map(
+      async (a) =>
+        (
+          await api.view<{ ledger: LedgerView }>(APPROVER_TOKEN, 'ledger', {
+            account: a.account,
+            ...range,
+          })
+        ).ledger
+    )
+  );
+  const cash = cashMonths(pm.months, ledgers);
+  let checked = 0;
+  for (const [i, m] of pm.months.entries())
+    for (const [j, a] of accounts.entries()) {
+      const at = (
+        await api.view<{ ledger: LedgerView }>(APPROVER_TOKEN, 'ledger', {
+          account: a.account,
+          from: range.from,
+          to: m.toDate,
+        })
+      ).ledger;
+      if (cash.byAccount[i][j] !== at.closingBalance)
+        t.fail(
+          `${a.account} at ${m.toDate}: ${cash.byAccount[i][j]} ≠ ${at.closingBalance}`
+        );
+      checked++;
+    }
+  t.pass(
+    `${checked} month-end balances equal the ledger view asked for that day`
+  );
+  t.ok(
+    ledgers.some((l) => l.lines.length >= 2),
+    'with a bank account that has lines'
+  );
+  const bankAt = cash.accounts.indexOf('Bank');
+  t.deepEqual(
+    ['2026-02', '2026-03', '2026-04', '2026-05', '2026-06'].map(
+      (label) =>
+        cash.byAccount[pm.months.findIndex((m) => m.label === label)][bankAt]
+    ),
+    ['0.00', '500.00', '500.00', '379.75', '379.75'],
+    'Bank: nothing, then 500 from March, 379.75 from May'
+  );
+  for (const route of ['profit-and-loss', 'ledger']) {
+    const res = await fetch(
+      `${server!.url}/api/view/${route}?${new URLSearchParams(
+        route === 'ledger' ? { account: accounts[0].account, ...range } : range
+      )}`,
+      { headers: { authorization: `Bearer ${AGENT_TOKEN}` } }
+    );
+    t.equal(res.status, 403, `${route}: the agent token, 403`);
+    await res.arrayBuffer();
+  }
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   delete process.env.PACIOLI_UI_DIR;
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.end();
+});
+
+test('ui r10: line descriptions on approval pages, from the stored snapshot only', async (t) => {
+  // The core's file made at ddaa40e0 (approval-content-v1): its approvals
+  // and batches were recorded before invoice lines carried a description;
+  // its live invoices have one on every line.
+  const FIXTURE_TOKEN = 'fixture-approver-token-acv1-0123456789';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-acv1-'));
+  const copy = path.join(dir, 'acv1.books.db');
+  fs.copyFileSync(
+    path.join(
+      root,
+      'tests',
+      'fixtures',
+      'approval-content-v1',
+      'approval-content-v1.books.db'
+    ),
+    copy
+  );
+  process.env.PACIOLI_APPROVER_TOKEN = FIXTURE_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  // The file exists, so newCompany is not used.
+  const legacy = await startServer({ port: 0, dbPath: copy, newCompany });
+  try {
+    const a = createApi(`${legacy.url}/`);
+    const live = async (schemaName: string, name: string) =>
+      (
+        (
+          await a.view<DocumentViewPayload>(
+            FIXTURE_TOKEN,
+            `document/${schemaName}/${encodeURIComponent(name)}`
+          )
+        ).document.items as { description?: string | null }[]
+      ).map((i) => i.description);
+
+    // Old approvals: no description in the snapshot, so none shown, even
+    // though the live draft has them (never fetched from it).
+    const approvals = (await a.listApprovals(FIXTURE_TOKEN)).approvals;
+    const single = approvals; // single approvals (batches: kind=batch)
+    t.ok(single.length >= 3, `${single.length} single approvals from before`);
+    for (const s of single) {
+      const one = (await a.getApproval(FIXTURE_TOKEN, s.id)).approval;
+      const snap = one.snapshot as Snapshot & {
+        items: Record<string, unknown>[];
+      };
+      const shown = documentView(snap, 'VND').items.map((i) => i.description);
+      t.ok(
+        snap.items.every((i) => !('description' in i)),
+        `${snap.name}: the old snapshot has no description`
+      );
+      t.deepEqual(
+        shown,
+        snap.items.map(() => undefined),
+        `${snap.name}: so the approval page shows none`
+      );
+      t.ok(
+        (await live(String(snap.schemaName), String(snap.name))).every(
+          (d) => typeof d === 'string' && d
+        ),
+        `${snap.name}: although the live draft has one on every line`
+      );
+    }
+    const batches = (await a.listBatches(FIXTURE_TOKEN)).batches;
+    t.equal(batches.length, 2, 'two batches from before');
+    for (const b of batches) {
+      const full = (await a.getBatch(FIXTURE_TOKEN, b.id)).batch;
+      for (const item of full.items ?? []) {
+        const snap = item.snapshot as Snapshot & {
+          items: Record<string, unknown>[];
+        };
+        t.deepEqual(
+          documentView(snap, 'VND').items.map((i) => i.description),
+          snap.items.map(() => undefined),
+          `${b.id} ${snap.name}: none shown`
+        );
+      }
+    }
+
+    // A new approval of the same invoice: the snapshot carries each line's
+    // description, and that is what the page shows.
+    const res = await fetch(`${legacy.url}/api/agent-tools/request_approval`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify({
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        idempotencyKey: 'ui-r10-describe-1005',
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1005',
+      }),
+    });
+    const json = (await res.json()) as {
+      success: boolean;
+      result?: { approval?: { id: string }; id?: string };
+    };
+    const req = json.result ?? {};
+    t.ok(res.status === 200 && json.success, 'a new approval is requested');
+    const fresh = (
+      await a.getApproval(FIXTURE_TOKEN, req.approval?.id ?? req.id ?? '')
+    ).approval;
+    const freshShown = documentView(fresh.snapshot, 'VND').items.map(
+      (i) => i.description
+    );
+    t.deepEqual(
+      freshShown,
+      await live('SalesInvoice', 'SINV-1005'),
+      'a new approval shows each line description, as stored'
+    );
+    t.ok(
+      freshShown.every((d) => typeof d === 'string' && d),
+      'one on every line'
+    );
+  } finally {
+    await legacy.close();
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   t.end();
 });

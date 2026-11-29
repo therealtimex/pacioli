@@ -110,7 +110,19 @@ Check every page at these three widths:
   - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
   - **A ledger with foreign columns** (currency, foreign amount, rate) is too wide for the panel as a table, so it is cards up to 639 px (`tbl-cards-wide`). So is the approver action log.
   - **A draft form's lines** (#11) are stacked, labelled fields in a bordered box up to 639 px, and one row of fields from 640 px.
+  - **The financial statements** (profit and loss, balance sheet, general ledger) are cards up to 639 px too (`tbl-cards-wide`). Each figure is labelled with its column: the period, or the comparison's period.
+- **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
+
+## Charts
+
+Home's charts (#26) for the fiscal year so far, drawn as SVG by `ui/src/components/ChartSvg.vue`, with no chart library:
+
+- **Income and expenses by month, and net profit by month**, from the profit and loss view (monthly). They show the view's own totals.
+- **Cash at each month end**, from each bank account's ledger view. Each figure is the view's running balance on the last line by that day; the total adds them exactly.
+- **Colours:** `--color-chart-1` to `--color-chart-3` in `theme.css`, each at 3:1 or more on `surface` and `surface-subtle` in both modes (`testDesign` checks). No colour carries meaning alone: expenses are hatched as well as orange, the legend names each series, and net profit is above or below the zero line.
+- **The numbers:** each chart's figures are in a table under it, behind "Show the figures" (a `<details>`, so the keyboard opens it), and labelled cards below 480 px. Each bar and point has its figure as a tooltip. The SVG is an image named by the figure's caption.
+- **Load order:** Home starts the charts only after the company, the approvals waiting and the bank have answered. Approvals stay first on the page.
 
 ## Review checklist
 
@@ -133,7 +145,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
 7. **The gate:**
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
-   - what the page shows is the stored snapshot;
+   - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.
    - #11: a self-approval reads "Drafted and approved by … (self-approved)", never as an approval by someone else; approving your own draft confirms against the request's stored content; a policy refusal (403) is explained and keeps you signed in.
 
 `node ui/scripts/browser-check.mjs … --theme dark|light --keyboard APB-000n` runs most of this on a synthetic company and reports it.

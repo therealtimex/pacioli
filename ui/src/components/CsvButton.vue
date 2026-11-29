@@ -1,0 +1,49 @@
+<script setup lang="ts">
+/**
+ * "Download CSV" for a statement: asks the view for format=csv (the same
+ * figures, the CSV layout of agent-tools/README.md) and saves it.
+ */
+import { ref } from 'vue';
+import { t } from '../lib/session';
+import { handleError } from '../lib/useApi';
+import { downloadText } from '../lib/download';
+import Button from './ui/Button.vue';
+
+const props = defineProps<{
+  fetchCsv: () => Promise<string | undefined>;
+  fileName: string;
+}>();
+const busy = ref(false);
+const error = ref('');
+
+async function run() {
+  busy.value = true;
+  error.value = '';
+  try {
+    const csv = await props.fetchCsv();
+    if (!csv) throw new Error(t('csv.empty'));
+    downloadText(csv, props.fileName);
+  } catch (err) {
+    error.value = handleError(err);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <span class="inline-flex flex-wrap items-center gap-2">
+    <Button
+      variant="outline"
+      size="sm"
+      :loading="busy"
+      data-test="csv"
+      @click="run"
+    >
+      {{ t('csv.download') }}
+    </Button>
+    <span v-if="error" role="alert" class="text-sm text-status-danger-fg">{{
+      error
+    }}</span>
+  </span>
+</template>
