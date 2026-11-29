@@ -72,7 +72,7 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Pricing rules and coupons** (`create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code`, `list_coupon_codes`) are set up as master data. Once `update_accounting_settings` turns on `enablePricingRule` (and `enableCouponCode`, `enableDiscounting` with a `discountAccount` for coupons and discounts), the core applies them to sales drafts: check each line's `pricingRule` and `rates` in the result, and pass `coupons` for coupon codes. If a rule or coupon changes after approval, posting is refused as stale: update the draft and ask again.
 
-**Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`. Redeeming points on a draft is not available yet.
+**Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`. To redeem, pass `redeemLoyaltyPoints` on a draft sales invoice: their value comes off the total and shows in `loyaltyRedemption`. If the balance drops before posting, posting is refused as stale.
 
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 

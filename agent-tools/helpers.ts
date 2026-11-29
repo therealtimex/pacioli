@@ -138,6 +138,27 @@ export function linePricing(doc: Doc, row: Doc) {
   };
 }
 
+/** #16: a sales invoice's loyalty redemption, only when it redeems. */
+export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
+  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return {};
+  const points = Number(doc.loyaltyPoints ?? 0);
+  const factor = Number(
+    (await fyo.getValue(
+      'LoyaltyProgram',
+      doc.loyaltyProgram as string,
+      'conversionFactor'
+    )) ?? 0
+  );
+  return {
+    loyaltyRedemption: {
+      program: doc.loyaltyProgram as string,
+      points,
+      value: moneyToString(fyo.pesa(points * factor)),
+      expenseAccount: (doc.loyaltyExpenseAccount as string) || null,
+    },
+  };
+}
+
 /** #15: the coupon codes on a sales document, only when there are any. */
 export function docCoupons(doc: Doc) {
   const coupons = ((doc.coupons as Doc[]) ?? [])
@@ -189,6 +210,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     // #14: the price list the draft was made with.
     ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
     ...docCoupons(doc),
+    // #16: the loyalty points this invoice redeems, their value and account.
+    ...(await loyaltyRedemption(fyo, doc)),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

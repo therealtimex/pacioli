@@ -149,6 +149,14 @@ const salesFields = {
         'Coupon codes for coupon-only pricing rules (#15). Needs enablePricingRule and enableCouponCode in update_accounting_settings. A code the core does not apply is refused.',
     })
   ),
+  redeemLoyaltyPoints: s.optional(
+    s.int({
+      min: 1,
+      max: 100000000,
+      description:
+        "#16: loyalty points to redeem on this invoice (the customer's program and balance; get_customer_loyalty). Their value comes off the grand total and is debited to the program's expense account. Sales invoices only.",
+    })
+  ),
 };
 
 const purchaseFields = {
@@ -206,6 +214,8 @@ export interface InvoiceContent {
   coupons?: string[];
   /** #15: what the core's pricing rules did, read by checkInvoice. */
   pricing?: PricingRead;
+  /** #16: loyalty points to redeem (sales invoices). */
+  redeemLoyaltyPoints?: number;
 }
 
 /** #14: which rate each line got, and the price list's rate for it. */
@@ -234,6 +244,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     terms: input.terms as string | undefined,
     priceList: input.priceList as string | undefined,
     coupons: input.coupons as string[] | undefined,
+    redeemLoyaltyPoints: input.redeemLoyaltyPoints as number | undefined,
   };
 }
 
@@ -292,6 +303,55 @@ export async function validateContent(
   }
 
   const party = await loadRaw(fyo, 'Party', input.party);
+  // #16: points are redeemed on a sales invoice to an enrolled customer,
+  // within its program's dates, up to the balance the core keeps.
+  if (input.redeemLoyaltyPoints) {
+    const field = 'redeemLoyaltyPoints';
+    const program = party?.loyaltyProgram as string | undefined;
+    const raw = program ? await loadRaw(fyo, 'LoyaltyProgram', program) : null;
+    const balance = Number(party?.loyaltyPoints ?? 0);
+    const date = input.date;
+    const company = companyCurrency(fyo);
+    const partyCurrency = (party?.currency as string | undefined) || company;
+    if (schemaName !== SALES_INVOICE) {
+      issues.push({
+        field,
+        message: 'loyalty points are redeemed on sales invoices only',
+      });
+    } else if (partyCurrency !== company) {
+      // verifier-2 r32: the core never redeems on a foreign-currency invoice.
+      issues.push({
+        field,
+        message: `loyalty points are in ${company}; this invoice is in ${partyCurrency}, and points are not redeemed on it`,
+      });
+    } else if (party && !program) {
+      issues.push({
+        field,
+        message: `Party "${input.party}" is in no loyalty program (set_customer_loyalty_program)`,
+      });
+    } else if (raw && !raw.isEnabled) {
+      issues.push({
+        field,
+        message: `Loyalty program "${program}" is disabled`,
+      });
+    } else if (
+      raw &&
+      ((dateToISO(raw.fromDate) ?? '') > date ||
+        (dateToISO(raw.toDate) ?? '9999') < date)
+    ) {
+      issues.push({
+        field,
+        message: `Loyalty program "${program}" runs ${dateToISO(
+          raw.fromDate
+        )} to ${dateToISO(raw.toDate)}, not on ${date}`,
+      });
+    } else if (party && input.redeemLoyaltyPoints > balance) {
+      issues.push({
+        field,
+        message: `Party "${input.party}" has ${balance} points; ${input.redeemLoyaltyPoints} cannot be redeemed (get_customer_loyalty)`,
+      });
+    }
+  }
   if (!party) {
     issues.push({ field: 'party', message: `Party "${input.party}" does not exist; create it with create_party` });
   } else {
@@ -555,8 +615,20 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
   ) {
     problems.push(`coupons are ${JSON.stringify(coupons)}`);
   }
-  if (doc.redeemLoyaltyPoints)
+  // #16: a redemption only as asked, for exactly the points asked.
+  if (input.redeemLoyaltyPoints) {
+    if (
+      !doc.redeemLoyaltyPoints ||
+      Number(doc.loyaltyPoints) !== input.redeemLoyaltyPoints
+    )
+      problems.push(
+        `loyalty points redeemed are ${
+          doc.redeemLoyaltyPoints ? String(doc.loyaltyPoints) : 'none'
+        }`
+      );
+  } else if (doc.redeemLoyaltyPoints) {
     problems.push('loyalty points are being redeemed');
+  }
 
   return problems;
 }
@@ -635,9 +707,9 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
     'APPROVAL_STALE',
     `${String(doc.schemaName)} ${String(
       doc.name
-    )}: its pricing changed since it was drafted (${drift.join(
+    )}: its pricing or loyalty redemption changed since it was drafted (${drift.join(
       '; '
-    )}). Nothing was posted. Re-apply the rules with update_draft_invoice, then request approval again.`,
+    )}). Nothing was posted. Update the draft with update_draft_invoice (which re-applies the rules), then request approval again.`,
     { field: 'name', pricingDrift: drift }
   );
 }
@@ -670,6 +742,14 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     }
   }
 
+  // #16: a redemption already on the draft is cleared first (flag, then
+  // points: the core validates the points while the flag is on), so lines
+  // can change even when the balance has dropped below it.
+  if (doc.fieldMap.redeemLoyaltyPoints && doc.redeemLoyaltyPoints) {
+    await doc.set('redeemLoyaltyPoints', false);
+    await doc.set('loyaltyPoints', 0);
+  }
+
   for (let idx = ((doc.items as Doc[]) ?? []).length - 1; idx >= 0; idx--) {
     await doc.remove('items', idx);
   }
@@ -694,6 +774,44 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     if (line.description !== undefined) {
       await row.set('description', line.description);
     }
+  }
+
+  // #16: the redemption asked for, after the lines its value comes off.
+  if (doc.fieldMap.redeemLoyaltyPoints && input.redeemLoyaltyPoints) {
+    // verifier-2 r31: the value may not exceed the invoice; said on the
+    // field, with the figures, before the core refuses it in its own words.
+    const program =
+      (doc.loyaltyProgram as string) ||
+      ((await fyo.getValue('Party', input.party, 'loyaltyProgram')) as string);
+    const factor = Number(
+      (await fyo.getValue('LoyaltyProgram', program, 'conversionFactor')) ?? 0
+    );
+    // Home-currency invoices only: validateContent refuses the others.
+    const total = await (
+      doc as Doc & { getGrandTotal(): Promise<Money> }
+    ).getGrandTotal();
+    const value = fyo.pesa(input.redeemLoyaltyPoints * factor);
+    if (value.gt(total)) {
+      // The most points whose value fits, in exact money (verifier-2 r32:
+      // 0.29 / 0.01 is 28.999… in a double).
+      let most = factor > 0 ? Math.floor(total.float / factor) : 0;
+      while (factor > 0 && fyo.pesa((most + 1) * factor).lte(total)) most++;
+      while (most > 0 && fyo.pesa(most * factor).gt(total)) most--;
+      throw validationError([
+        {
+          field: 'redeemLoyaltyPoints',
+          message: `${
+            input.redeemLoyaltyPoints
+          } points are worth ${moneyToString(
+            value
+          )}; the invoice is ${moneyToString(
+            total
+          )}: redeem at most ${most} points`,
+        },
+      ]);
+    }
+    await doc.set('redeemLoyaltyPoints', true);
+    await doc.set('loyaltyPoints', input.redeemLoyaltyPoints);
   }
 }
 
@@ -806,6 +924,14 @@ const updateInput = s.object({
     s.array(s.string({ max: 60 }), {
       max: 10,
       description: 'Coupon codes (sales only); omit for none.',
+    })
+  ),
+  redeemLoyaltyPoints: s.optional(
+    s.int({
+      min: 1,
+      max: 100000000,
+      description:
+        "#16: loyalty points to redeem on this invoice (the customer's program and balance; get_customer_loyalty). Their value comes off the grand total and is debited to the program's expense account. Sales invoices only.",
     })
   ),
 });
