@@ -1099,5 +1099,15 @@ export default language({
     'setup.claim.browserOnly':
       'The token is shown only to this page, opened in a browser on this computer.',
     'setup.dateFormatExample': '{pattern} (e.g. {example})',
+    'sources.pdf.prev': 'Previous page',
+    'sources.pdf.next': 'Next page',
+    'sources.pdf.page': 'Page {n} of {count}',
+    'sources.pdf.zoomIn': 'Zoom in',
+    'sources.pdf.zoomOut': 'Zoom out',
+    'sources.pdf.fit': 'Fit width',
+    'sources.pdf.loading': 'Opening the PDF…',
+    'sources.pdf.failed': 'This PDF cannot be read.',
+    'sources.pdf.unreadable':
+      'This PDF cannot be shown: it may be damaged. Save it to open it elsewhere.',
   },
 });

@@ -21,6 +21,7 @@ import net from 'net';
 import os from 'os';
 import path from 'path';
 import { startServer, RunningServer } from 'server/app';
+import { frameCsp } from 'server/routes/ui';
 import { ApprovalRecord, describeApproval } from 'agent-tools/approvals';
 import {
   BatchItem as ServerBatchItem,
@@ -310,12 +311,24 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
     csp.includes("script-src 'self'") && !csp.includes('unsafe'),
     `CSP: ${csp}`
   );
-  t.ok(
-    csp.includes("img-src 'self' data: blob:") &&
-      csp.includes('frame-src blob:') &&
-      !/frame-src[^;]*(\*|https?:|'self')/.test(csp) &&
-      csp.includes("object-src 'none'"),
-    '#36: blob: for images and frames (a source file shown from the bytes the page fetched), nothing wider'
+  t.equal(
+    csp,
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data: blob:",
+      "frame-src 'self'",
+      "connect-src 'self'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "object-src 'none'",
+    ].join('; '),
+    '#36 r19: frames from this server only (the PDF frame); blob: for images only; object-src none'
+  );
+  t.notOk(
+    /frame-src[^;]*blob:/.test(csp),
+    'no PDF in a blob frame any more: blob: is out of frame-src'
   );
   t.equal(page.headers.get('x-content-type-options'), 'nosniff');
   const html = await page.text();
@@ -342,6 +355,116 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
   t.equal(h.status, 'ok', 'Local App health check unchanged');
   t.equal(h.app, 'pacioli');
   t.equal((await get('/health')).status, 200, '/health unchanged');
+});
+
+test('ui r19: the PDF frame (#36): its files, its CSP, and pdf.js as shipped', async (t) => {
+  const host = new URL(server!.url).host;
+  const frame = await get('/pdf-frame/pdf-frame.html');
+  const fcsp = frame.headers.get('content-security-policy') ?? '';
+  t.equal(frame.status, 200, 'the frame page is served');
+  t.equal(
+    fcsp,
+    [
+      "default-src 'none'",
+      `script-src 'self' http://${host}`,
+      `worker-src blob: 'self' http://${host}`,
+      `style-src 'self' http://${host}`,
+      'img-src blob: data:',
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; '),
+    'its own CSP: default none; this server for its scripts, styles and the worker; images from blob:/data:'
+  );
+  t.ok(
+    !/connect-src|frame-src|object-src|unsafe|\*/.test(fcsp),
+    'no connect-src (no fetch, XHR or WebSocket), no frames or objects, nothing unsafe, no wildcard'
+  );
+  const html = await frame.text();
+  t.ok(
+    /<script src="pdf-frame\.js" defer><\/script>/.test(html) &&
+      !/<script(?![^>]*\bsrc=)[^>]*>|<style|\sstyle=/.test(html),
+    'its script and styles are files (nothing inline)'
+  );
+  const pdfjsDir = path.join(
+    root,
+    'node_modules',
+    'pdfjs-dist',
+    'legacy',
+    'build'
+  );
+  for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+    const res = await get(`/pdf-frame/pdfjs/${f}`);
+    const body = Buffer.from(await res.arrayBuffer());
+    t.deepEqual(
+      [
+        res.status,
+        res.headers.get('content-type'),
+        res.headers.get('access-control-allow-origin'),
+        res.headers.get('content-security-policy') === fcsp,
+        body.equals(fs.readFileSync(path.join(pdfjsDir, f))),
+      ],
+      [200, 'text/javascript; charset=utf-8', '*', true, true],
+      `${f}: pdfjs-dist's own file, as a module any origin may import (the frame's origin is opaque)`
+    );
+  }
+  for (const p of [
+    '/pdf-frame/pdfjs/pdf.sandbox.min.mjs',
+    '/pdf-frame/pdfjs/pdf.mjs',
+    '/pdf-frame/index.html',
+    '/pdf-frame/%2E%2E%2Findex.html',
+    '/pdf-frame/pdfjs/..%2F..%2Findex.html',
+  ]) {
+    const res = await get(p);
+    t.equal(res.status, 404, `${p}: 404`);
+    await res.arrayBuffer();
+  }
+  const sandboxFiles = (dir: string): string[] =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) =>
+        d.isDirectory()
+          ? sandboxFiles(path.join(dir, d.name))
+          : /sandbox|viewer|\.map$|cmaps|standard_fonts|\.wasm$/.test(d.name)
+          ? [d.name]
+          : []
+      );
+  t.deepEqual(
+    [
+      fs.readdirSync(path.join(uiDist, 'pdf-frame')).sort(),
+      fs.readdirSync(path.join(uiDist, 'pdf-frame', 'pdfjs')).sort(),
+      sandboxFiles(uiDist),
+    ],
+    [
+      ['pdf-frame.css', 'pdf-frame.html', 'pdf-frame.js', 'pdfjs'],
+      ['pdf.min.mjs', 'pdf.worker.min.mjs'],
+      [],
+    ],
+    'the build ships the frame and two pdf.js files: no pdf.sandbox, viewer, maps, CMaps, fonts or wasm'
+  );
+  t.deepEqual(
+    [
+      '127.0.0.1:7430',
+      'localhost',
+      '[::1]:7430',
+      'a b',
+      'x"y',
+      'e.example/p',
+      "x';",
+      '',
+    ].map((h) => frameCsp(h).split('; ')[1]),
+    [
+      "script-src 'self' http://127.0.0.1:7430",
+      "script-src 'self' http://localhost",
+      "script-src 'self' http://[::1]:7430",
+      "script-src 'self'",
+      "script-src 'self'",
+      "script-src 'self'",
+      "script-src 'self'",
+      "script-src 'self'",
+    ],
+    "the server's address only when Host is a plain host[:port]; otherwise 'self' alone"
+  );
+  t.end();
 });
 
 test('ui: every built asset is served with its own type (the font as font/ttf)', async (t) => {
@@ -5023,6 +5146,172 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
   t.end();
 });
 
+test('ui r19: the PDF frame is sandboxed, gets bytes only, and draws a canvas only (#36)', (t) => {
+  const read = (...p: string[]) =>
+    fs.readFileSync(path.join(root, ...p), 'utf8');
+  // The code, not its comments (which name what is NOT used).
+  const code = (src: string) =>
+    src
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+  const pdfFrameVue = read('ui', 'src', 'components', 'PdfFrame.vue');
+  const frameJs = code(read('ui', 'pdf-frame', 'pdf-frame.js'));
+  const everywhere = (dir: string): string[] =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) =>
+        d.isDirectory()
+          ? everywhere(path.join(dir, d.name))
+          : /\.(vue|ts|js|html)$/.test(d.name)
+          ? [fs.readFileSync(path.join(dir, d.name), 'utf8')]
+          : []
+      );
+  const sources = [
+    ...everywhere(path.join(root, 'ui', 'src')),
+    ...everywhere(path.join(root, 'ui', 'pdf-frame')),
+  ];
+  t.ok(
+    /<iframe[\s\S]*?:src="FRAME_SRC"[\s\S]*?\ssandbox="allow-scripts"\s/.test(
+      pdfFrameVue
+    ) &&
+      /const FRAME_SRC = 'pdf-frame\/pdf-frame\.html';/.test(pdfFrameVue) &&
+      !sources.some((s) =>
+        /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(
+          code(s)
+        )
+      ),
+    'the frame: sandbox="allow-scripts" only (an opaque origin), our own page; nothing in the UI grants more'
+  );
+  t.ok(
+    !/<iframe/.test(read('ui', 'src', 'components', 'SourceViewer.vue')) &&
+      /if \(as === 'image'\)\s*url\.value = URL\.createObjectURL/.test(
+        read('ui', 'src', 'components', 'SourceFiles.vue')
+      ),
+    'no PDF in a blob frame: a blob URL is made for an image only'
+  );
+  t.ok(
+    /enableXfa: false/.test(frameJs) &&
+      /isOffscreenCanvasSupported: false/.test(frameJs) &&
+      /annotationMode: pdfjs\.AnnotationMode\.ENABLE,/.test(frameJs) &&
+      !/enableScripting|AnnotationLayer|TextLayer|XfaLayer|ENABLE_FORMS|ENABLE_STORAGE|pdf\.sandbox|renderer|cMapUrl|standardFontDataUrl|wasmUrl|iccUrl|fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|document\.cookie|window\.open|location\s*=|\.href\s*=/.test(
+        frameJs
+      ),
+    'pdf.js: canvas only (annotations drawn as pictures, no annotation, form, text or XFA layer), no scripting, no URLs it could fetch; the frame opens nothing'
+  );
+  t.ok(
+    !sources.some((s) => /enableScripting/.test(code(s))),
+    'enableScripting is used nowhere'
+  );
+  t.end();
+});
+
+test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#36)', async (t) => {
+  const file = path.join(root, 'ui', 'src', 'components', 'PdfFrame.vue');
+  const g = globalThis as Record<string, unknown>;
+  const before = { window: g.window, document: g.document };
+  const listeners: ((e: unknown) => void)[] = [];
+  Object.assign(g, {
+    window: {
+      addEventListener: (_: string, fn: (e: unknown) => void) =>
+        listeners.push(fn),
+      removeEventListener: (_: string, fn: (e: unknown) => void) =>
+        listeners.splice(listeners.indexOf(fn), 1),
+      matchMedia: () => ({ matches: true }),
+    },
+    document: { documentElement: { getAttribute: () => null } },
+  });
+  try {
+    const bytes = new Uint8Array(Buffer.from('%PDF-1.7 the page keeps these'));
+    const errors: string[] = [];
+    const v = mountSfc(
+      file,
+      { bytes, title: 'hoa-don.pdf', onError: (m: string) => errors.push(m) },
+      {
+        '../lib/session': {
+          session: { lang: 'vi' },
+          t: (k: string) => k,
+        },
+      }
+    );
+    const iframe = v.byTest('source-pdf')!;
+    const posted: {
+      msg: Record<string, unknown>;
+      target: string;
+      transfer: unknown[];
+    }[] = [];
+    const win = {
+      postMessage: (
+        msg: Record<string, unknown>,
+        target: string,
+        transfer: unknown[]
+      ) => posted.push({ msg, target, transfer }),
+    };
+    // The renderer's node stands for the element; its window is ours.
+    (iframe as unknown as { contentWindow: unknown }).contentWindow = win;
+    const fire = (data: unknown, origin = 'null', source: unknown = win) =>
+      listeners.forEach((fn) => fn({ data, origin, source }));
+    t.deepEqual(
+      [iframe.props.sandbox, iframe.props.src, iframe.props.referrerpolicy],
+      ['allow-scripts', 'pdf-frame/pdf-frame.html', 'no-referrer'],
+      'sandboxed, our own frame page, no referrer'
+    );
+    fire({ pacioliPdf: 1, type: 'ready' }, 'http://127.0.0.1:7430');
+    fire({ pacioliPdf: 1, type: 'ready' }, 'null', {});
+    t.equal(
+      posted.length,
+      0,
+      'not to a frame that is not sandboxed (a real origin), nor to another window'
+    );
+    fire({ pacioliPdf: 1, type: 'ready' });
+    fire({ pacioliPdf: 1, type: 'ready' });
+    const sent = posted[0];
+    t.deepEqual(
+      [
+        posted.length,
+        sent?.target,
+        sent?.msg.type,
+        sent?.msg.lang,
+        sent?.msg.theme,
+        sent?.transfer.length === 1 && sent?.transfer[0] === sent?.msg.data,
+        sent?.msg.data instanceof ArrayBuffer,
+        sent?.msg.data !== bytes.buffer,
+        Buffer.from(sent?.msg.data as ArrayBuffer).toString(),
+        Buffer.from(bytes).toString(),
+        Object.keys(sent?.msg ?? {}).sort(),
+      ],
+      [
+        1,
+        '*',
+        'pdf',
+        'vi',
+        'dark',
+        true,
+        true,
+        true,
+        '%PDF-1.7 the page keeps these',
+        '%PDF-1.7 the page keeps these',
+        ['data', 'labels', 'lang', 'theme', 'type'],
+      ],
+      'once: a transferred copy of the bytes (the page keeps its own for Save), the words, the theme and language; no URL, no token'
+    );
+    fire({ pacioliPdf: 1, type: 'error', message: 'Invalid PDF structure.' });
+    await new Promise((r) => setImmediate(r));
+    t.deepEqual(
+      [errors, iframe.props['data-state']],
+      [['Invalid PDF structure.'], 'error'],
+      'a PDF pdf.js cannot read: the viewer is told'
+    );
+    v.unmount();
+    t.equal(listeners.length, 0, 'the listener goes with the frame');
+  } finally {
+    Object.assign(g, before);
+    for (const [k, val] of Object.entries(before))
+      if (val === undefined) delete g[k];
+  }
+  t.end();
+});
+
 test('ui r18: the source viewer’s Save, clicked', (t) => {
   const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
   const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
@@ -5046,6 +5335,10 @@ test('ui r18: the source viewer’s Save, clicked', (t) => {
   };
   const mocks = {
     './ui/Dialog.vue': DialogStub,
+    // r19: the PDF frame itself is tested on its own (no window here).
+    './PdfFrame.vue': {
+      default: { render: () => h('iframe', { 'data-test': 'source-pdf' }) },
+    },
     '../lib/download': {
       downloadBytes: (bytes: Uint8Array, name: string, type: string) =>
         saved.push({ bytes, name, type }),
@@ -5065,7 +5358,7 @@ test('ui r18: the source viewer’s Save, clicked', (t) => {
       kind: 'pdf',
       url: 'blob:x',
       bytes: pdf,
-      labels: { save: 'Save', close: 'Close' },
+      labels: { save: 'Save', close: 'Close', unreadable: 'Unreadable' },
     },
     mocks
   );
@@ -5088,7 +5381,7 @@ test('ui r18: the source viewer’s Save, clicked', (t) => {
       kind: 'pdf',
       url: 'blob:x',
       bytes: null,
-      labels: { save: 'Save', close: 'Close' },
+      labels: { save: 'Save', close: 'Close', unreadable: 'Unreadable' },
     },
     mocks
   );

@@ -1085,5 +1085,15 @@ export default language({
     'setup.claim.browserOnly':
       'Mã chỉ hiển thị cho trang này, mở trong trình duyệt trên máy này.',
     'setup.dateFormatExample': '{pattern} (ví dụ {example})',
+    'sources.pdf.prev': 'Trang trước',
+    'sources.pdf.next': 'Trang sau',
+    'sources.pdf.page': 'Trang {n} / {count}',
+    'sources.pdf.zoomIn': 'Phóng to',
+    'sources.pdf.zoomOut': 'Thu nhỏ',
+    'sources.pdf.fit': 'Vừa chiều rộng',
+    'sources.pdf.loading': 'Đang mở PDF…',
+    'sources.pdf.failed': 'Không đọc được PDF này.',
+    'sources.pdf.unreadable':
+      'Không hiển thị được PDF này: tệp có thể bị hỏng. Hãy lưu tệp để mở bằng ứng dụng khác.',
   },
 });

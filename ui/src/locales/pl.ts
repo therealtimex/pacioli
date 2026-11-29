@@ -1132,5 +1132,15 @@ export default language({
     'setup.claim.browserOnly':
       'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
     'setup.dateFormatExample': '{pattern} (np. {example})',
+    'sources.pdf.prev': 'Poprzednia strona',
+    'sources.pdf.next': 'Następna strona',
+    'sources.pdf.page': 'Strona {n} z {count}',
+    'sources.pdf.zoomIn': 'Powiększ',
+    'sources.pdf.zoomOut': 'Pomniejsz',
+    'sources.pdf.fit': 'Dopasuj do szerokości',
+    'sources.pdf.loading': 'Otwieranie pliku PDF…',
+    'sources.pdf.failed': 'Nie można odczytać tego pliku PDF.',
+    'sources.pdf.unreadable':
+      'Nie można wyświetlić tego pliku PDF: może być uszkodzony. Zapisz go, aby otworzyć w innym programie.',
   },
 });

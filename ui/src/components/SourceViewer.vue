@@ -1,25 +1,37 @@
 <script setup lang="ts">
 /**
  * #36: one source file shown in place, from the bytes SourceFiles fetched
- * (token in the header) and checked against the hash: an image in an <img>,
- * a PDF in a frame, both from a blob URL. Save hands those same bytes to the
- * download (the blob URL cannot be read back: the page's CSP has
- * connect-src 'self'). Presentational (words as props); its Save is clicked
- * in ui/tests/testApprovalUi.spec.ts.
+ * (token in the header) and checked against the hash: an image in an <img>
+ * from a blob URL; a PDF drawn by pdf.js in a sandboxed frame (PdfFrame),
+ * which gets a copy of the bytes, never a URL. Save hands this page's bytes
+ * to the download, outside the frame (a blob URL cannot be read back: the
+ * page's CSP has connect-src 'self'). A PDF pdf.js cannot read says so and
+ * leaves Save. Presentational (words as props); its Save is clicked in
+ * ui/tests/testApprovalUi.spec.ts.
  */
+import { ref, watch } from 'vue';
 import { downloadBytes } from '../lib/download';
 import type { SourceFile } from '../lib/sources';
+import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Dialog from './ui/Dialog.vue';
+import PdfFrame from './PdfFrame.vue';
 
 const props = defineProps<{
   file: SourceFile | null;
   kind: 'pdf' | 'image' | null;
   url: string;
   bytes: Uint8Array | null;
-  labels: { save: string; close: string };
+  labels: { save: string; close: string; unreadable: string };
 }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
+
+/** pdf.js could not read the PDF (damaged, or not what it says). */
+const unreadable = ref(false);
+watch(
+  () => props.file,
+  () => (unreadable.value = false)
+);
 
 /** Save the file shown, from the bytes already fetched and checked (no second request). */
 function save() {
@@ -49,18 +61,18 @@ function save() {
       class="max-w-full h-auto mx-auto"
       data-test="source-image"
     />
-    <!-- A PDF: Chrome shows PDFs only in a frame without `sandbox` (any
-         sandbox gives its error page). The blob is typed application/pdf
-         after its bytes were checked as a PDF, so the browser's PDF viewer
-         opens it, never the page. -->
-    <iframe
-      v-else-if="kind === 'pdf'"
-      :src="url"
-      :title="file?.fileName ?? ''"
-      class="w-full border border-border rounded-md"
-      style="height: 70vh"
-      data-test="source-pdf"
-    />
+    <template v-else-if="kind === 'pdf' && bytes">
+      <Alert v-if="unreadable" tone="warn" data-test="source-pdf-unreadable">{{
+        labels.unreadable
+      }}</Alert>
+      <PdfFrame
+        v-else
+        :key="file?.sha256"
+        :bytes="bytes"
+        :title="file?.fileName ?? ''"
+        @error="unreadable = true"
+      />
+    </template>
     <template #footer>
       <Button variant="outline" data-test="source-save-shown" @click="save">
         {{ labels.save }}
