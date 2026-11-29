@@ -97,6 +97,24 @@ import {
   setupIssues,
 } from '../src/lib/setup';
 import type { SetupCountry, SetupStatus } from '../src/lib/setup';
+import {
+  ALLOCATION_KIND_KEY,
+  ALLOCATION_KINDS,
+  ASSET_STATUS,
+  ASSET_STATUSES,
+  assetStatus,
+  lastMonth,
+  registerTie,
+  scheduleTie,
+  unpostedAllocation,
+  unpostedDepreciation,
+} from '../src/lib/assets';
+import type {
+  AllocationSchedule,
+  AllocationsView,
+  FixedAssetRegister,
+  RegisterAsset,
+} from '../src/lib/assets';
 import { allNodes, mountSfc, renderSfc, textOf } from './sfc';
 import { h } from 'vue';
 import type {
@@ -5314,6 +5332,179 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
   t.end();
 });
 
+test('ui r20: the fixed asset register and the schedules (#37 #38), without a server', (t) => {
+  // The words the UI keeps for the views' own values, against the models.
+  const literals = (file: string, re: RegExp) => {
+    const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
+    return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+  };
+  t.deepEqual(
+    [...ASSET_STATUSES],
+    literals(
+      'models/fixedAssets/fixedAssets.ts',
+      /export interface RegisterLine \{[\s\S]*?\bstatus:\s*([^;]+);/
+    ),
+    'the UI knows every status the register gives (models/fixedAssets RegisterLine.status), in its order'
+  );
+  t.deepEqual(
+    [...ALLOCATION_KINDS],
+    literals(
+      'models/allocations/allocations.ts',
+      /export type AllocationKind =\s*([^;]+);/
+    ),
+    'the UI knows every schedule kind (models/allocations AllocationKind)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...Object.values(ASSET_STATUS).map((s) => s.key),
+        ...Object.values(ALLOCATION_KIND_KEY),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each status and kind has words in en, vi and pl'
+  );
+  t.deepEqual(
+    [assetStatus('Disposed'), assetStatus('Written off')],
+    [
+      { label: 'assets.status.disposed', labelKey: true, variant: 'outline' },
+      { label: 'Written off', labelKey: false, variant: 'outline' },
+    ],
+    'a status the UI does not know keeps the view’s own text'
+  );
+
+  // The register on 30 June of the r20 company (seed-r20a.py): 2141 has
+  // 500,000 booked by hand, so it does not tie.
+  const reg = {
+    asOf: '2026-06-30',
+    assets: [],
+    totals: {
+      cost: '50000000.00',
+      accumulatedDepreciation: '30555557.00',
+      netBookValue: '19444443.00',
+    },
+    ledger: {
+      assetAccounts: [
+        {
+          account: '2111 - TSCĐ hữu hình',
+          ledger: '50000000.00',
+          register: '50000000.00',
+        },
+      ],
+      accumulatedDepreciationAccounts: [
+        {
+          account: '2141 - Hao mòn TSCĐ hữu hình',
+          ledger: '31055557.00',
+          register: '30555557.00',
+        },
+      ],
+      ties: false,
+    },
+  } as unknown as FixedAssetRegister;
+  t.deepEqual(
+    registerTie(reg).map((r) => [
+      r.account.slice(0, 4),
+      r.kindKey,
+      r.difference,
+      r.ties,
+    ]),
+    [
+      ['2111', 'assets.tie.asset', '0.00', true],
+      ['2141', 'assets.tie.accumulated', '500000.00', false],
+    ],
+    'the tie, account by account: ledger − register, exactly'
+  );
+  const al = {
+    asOf: '2026-06-30',
+    schedules: [],
+    ledger: [
+      {
+        account: '242 - Chi phí trả trước',
+        ledger: '7900000.00',
+        remaining: '8000000.00',
+      },
+      {
+        account: '3387 - Doanh thu chưa thực hiện',
+        ledger: '18000000.00',
+        remaining: '18000000.00',
+      },
+    ],
+    ties: false,
+  } as unknown as AllocationsView;
+  t.deepEqual(
+    scheduleTie(al).map((r) => [r.account.slice(0, 4), r.difference, r.ties]),
+    [
+      ['242 ', '-100000.00', false],
+      ['3387', '0.00', true],
+    ],
+    'the schedules’ tie: ledger − remaining (242 is 100,000 short)'
+  );
+  const asset = (over: Partial<RegisterAsset>) =>
+    ({
+      status: 'In service',
+      accumulatedDepreciation: '1000.00',
+      scheduledToDate: '1000.00',
+      ...over,
+    } as RegisterAsset);
+  t.deepEqual(
+    [
+      unpostedDepreciation(asset({ scheduledToDate: '1250.50' })),
+      unpostedDepreciation(asset({})),
+      unpostedDepreciation(
+        asset({
+          status: 'Disposed',
+          accumulatedDepreciation: '0.00',
+          scheduledToDate: '4322581.00',
+        })
+      ),
+      unpostedAllocation({
+        scheduledToDate: '6000000.00',
+        posted: '4000000.00',
+      } as AllocationSchedule),
+      unpostedAllocation({
+        scheduledToDate: '6000000.00',
+        posted: '6000000.00',
+      } as AllocationSchedule),
+    ],
+    ['250.50', null, null, '2000000.00', null],
+    'not yet posted: what the schedule reached less what is posted; nothing for a disposed asset'
+  );
+  t.deepEqual(
+    [
+      lastMonth('2026-04', 12),
+      lastMonth('2026-11', 3),
+      lastMonth('2026-02', 1),
+      lastMonth('x', 3),
+    ],
+    ['2027-03', '2027-01', '2026-02', ''],
+    'a schedule’s last month'
+  );
+  const nav = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
+    'utf8'
+  );
+  const router = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'router.ts'),
+    'utf8'
+  );
+  t.ok(
+    /const MONTH_END: Link\[\] = \[\s*\{ to: '\/month-end'[^\]]*'\/assets'[^\]]*'\/schedules'/.test(
+      nav
+    ) &&
+      /key: 'nav\.monthEnd', children: MONTH_END/.test(nav) &&
+      /path: '\/assets', name: 'fixed-assets', component: FixedAssets/.test(
+        router
+      ) &&
+      /path: '\/schedules', name: 'schedules', component: Schedules/.test(
+        router
+      ),
+    'Month end is a group: closing, fixed assets, prepaid and deferred'
+  );
+  t.end();
+});
+
 test('ui r18: the source viewer’s Save, clicked', (t) => {
   const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
   const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
@@ -7538,6 +7729,43 @@ test('ui #26: the chart figures equal the views on a real server', async (t) => 
     t.equal(res.status, 403, `${route}: the agent token, 403`);
     await res.arrayBuffer();
   }
+  t.end();
+});
+
+test('ui r20: the register and schedules views answer in the shape the pages read (#37 #38)', async (t) => {
+  const fa = await api.view<{ fixedAssets: FixedAssetRegister }>(
+    APPROVER_TOKEN,
+    'fixed-assets',
+    { asOf: '2026-06-30' }
+  );
+  const al = await api.view<{ allocations: AllocationsView }>(
+    APPROVER_TOKEN,
+    'allocations',
+    { asOf: '2026-06-30' }
+  );
+  t.deepEqual(
+    [
+      Object.keys(fa.fixedAssets).sort(),
+      Object.keys(fa.fixedAssets.totals).sort(),
+      Object.keys(fa.fixedAssets.ledger).sort(),
+      Object.keys(al.allocations).sort(),
+    ],
+    [
+      ['asOf', 'assets', 'ledger', 'totals'],
+      ['accumulatedDepreciation', 'cost', 'netBookValue'],
+      ['accumulatedDepreciationAccounts', 'assetAccounts', 'ties'],
+      ['asOf', 'ledger', 'schedules', 'ties'],
+    ],
+    'the real views: the fields the pages read'
+  );
+  const agent = await fetch(
+    `${server!.url}/api/view/fixed-assets?asOf=2026-06-30`,
+    {
+      headers: { authorization: `Bearer ${AGENT_TOKEN}` },
+    }
+  );
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
   t.end();
 });
 

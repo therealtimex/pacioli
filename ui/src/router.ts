@@ -23,6 +23,8 @@ import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import MonthEnd from './pages/MonthEnd.vue';
+import FixedAssets from './pages/FixedAssets.vue';
+import Schedules from './pages/Schedules.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
@@ -88,6 +90,9 @@ export const router = createRouter({
     { path: '/contacts', name: 'contacts', component: Contacts },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
+    // r20: #37 and #38.
+    { path: '/assets', name: 'fixed-assets', component: FixedAssets },
+    { path: '/schedules', name: 'schedules', component: Schedules },
     // v0.3, read-only: #12 quotes, #14 price lists, #17 units.
     { path: '/quotes', name: 'quotes', component: Quotes },
     {
