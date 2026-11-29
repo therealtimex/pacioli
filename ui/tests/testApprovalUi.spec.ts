@@ -63,8 +63,13 @@ import { langFor, pack } from '../src/locales';
 import {
   documentEnteredUnits,
   enteredUnits,
+  isSignedShape,
   quoteFilterParam,
+  rateInUnit,
+  signedEnteredUnits,
 } from '../src/lib/catalog';
+import { canPrint, fontMissing, isPdf, pdfBytes } from '../src/lib/print';
+import type { PrintResult } from '../src/lib/print';
 import type {
   PriceListView,
   PriceListsView,
@@ -96,6 +101,7 @@ import {
   rowsText,
   termParts,
   traceFor,
+  formTieProblems,
 } from '../src/lib/reports';
 import type {
   CashFlow,
@@ -4373,6 +4379,223 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r16: printing, the signed entered unit and a form that does not tie, without a server', (t) => {
+  // #51: the unit as entered, from a shape-3 snapshot.
+  t.deepEqual(
+    [
+      rateInUnit('7500.00', '24'),
+      rateInUnit('8.33333333333', '12'),
+      rateInUnit('1.50', '2.5'),
+      rateInUnit('-2.00', '3'),
+    ],
+    ['180000.00', '100.00', '3.75', '-6.00'],
+    'the rate per entered unit: the signed stock rate × the factor, exactly, to 6 places'
+  );
+  const box = {
+    item: 'Water',
+    quantity: '48',
+    rate: '7500.00',
+    amount: '360000.00',
+    transferUnit: 'Box',
+    transferQuantity: '2',
+    unitConversionFactor: '24',
+  };
+  const plain = {
+    ...box,
+    item: 'Paper',
+    quantity: '3',
+    rate: '75000.00',
+    transferUnit: 'Unit',
+    transferQuantity: '3',
+    unitConversionFactor: '1',
+  };
+  const ream = { ...plain, item: 'Ream paper', transferUnit: 'Ream' };
+  t.deepEqual(
+    signedEnteredUnits([box, plain, ream], ['Unit', null, 'Sheet']),
+    [
+      {
+        unit: 'Box',
+        quantity: 2,
+        rate: '180000.00',
+        conversionFactor: 24,
+        stockUnit: 'Unit',
+        signed: true,
+      },
+      null,
+      {
+        unit: 'Ream',
+        quantity: 3,
+        rate: '75000.00',
+        conversionFactor: 1,
+        stockUnit: 'Sheet',
+        signed: true,
+      },
+    ],
+    'a line in boxes, signed; a line in its stock unit, none; factor 1 in another unit, shown'
+  );
+  t.deepEqual(
+    [isSignedShape(box), isSignedShape({ item: 'Water', quantity: '48' })],
+    [true, false],
+    'shape 3 carries transferUnit; an older snapshot does not'
+  );
+  // The live fallback for an older approval: the core's `current`, or the hash.
+  const old = {
+    item: 'Water',
+    quantity: '48',
+    rate: '7500.00',
+    amount: '360000.00',
+  };
+  const live = {
+    contentHash: 'full-shape-hash',
+    cancelled: false,
+    items: [
+      {
+        ...old,
+        quantity: 48,
+        stockUnit: 'Unit',
+        inUnit: {
+          unit: 'Box',
+          quantity: 2,
+          rate: '180000.00',
+          conversionFactor: 24,
+        },
+      },
+    ],
+  };
+  const approval = {
+    contentHash: 'shape-2-hash',
+    status: 'pending',
+    effectiveStatus: 'pending',
+  };
+  t.deepEqual(
+    [
+      enteredUnits({
+        approval: { ...approval, current: true },
+        snapshotItems: [old],
+        live,
+      })[0]?.unit,
+      enteredUnits({
+        approval: { ...approval, current: false },
+        snapshotItems: [old],
+        live,
+      })[0],
+      enteredUnits({ approval, snapshotItems: [old], live })[0],
+      enteredUnits({ approval, snapshotItems: [old], live })[0]?.signed,
+    ],
+    ['Box', null, null, undefined],
+    'an older approval: shown (unsigned) when the core says current although the hashes differ; not when it is not'
+  );
+
+  // #6 printing.
+  t.deepEqual(
+    [
+      canPrint('SalesInvoice', 'posted'),
+      canPrint('PurchaseInvoice', 'draft'),
+      canPrint('Payment', 'posted'),
+      canPrint('SalesInvoice', 'cancelled'),
+      canPrint('JournalEntry', 'posted'),
+    ],
+    [true, true, true, false, false],
+    'Print on posted and draft invoices and payments; not cancelled ones or journal entries'
+  );
+  const pdf = pdfBytes(Buffer.from('%PDF-1.7 x').toString('base64'));
+  t.deepEqual(
+    [
+      isPdf(pdf),
+      pdf.length,
+      isPdf(pdfBytes(Buffer.from('<html>').toString('base64'))),
+    ],
+    [true, 10, false],
+    'the PDF from base64, checked by its header'
+  );
+  const font = (code: string, details: Record<string, unknown>) =>
+    fontMissing(
+      Object.assign(new Error('x'), {
+        code,
+        details,
+        status: 400,
+      }) as unknown as ApiError
+    );
+  t.deepEqual(
+    [
+      font('VALIDATION_ERROR', {
+        printCode: 'FONT_MISSING',
+        characters: ['テ', 'ス'],
+        suggestedFont: 'NotoSansJP-Regular.ttf',
+        fontDir: '/data/fonts',
+      }),
+      font('FONT_MISSING', {}),
+      font('VALIDATION_ERROR', { field: 'party' }),
+    ],
+    [
+      {
+        characters: 'テ ス',
+        font: 'NotoSansJP-Regular.ttf',
+        folder: '/data/fonts',
+      },
+      { characters: '', font: '', folder: '' },
+      null,
+    ],
+    'FONT_MISSING (as a print code or a code): the characters, the font and the folder'
+  );
+
+  // A form whose own check does not tie.
+  const b01 = (a200: string, a500: string) =>
+    ({
+      form: { id: 'VN-B01a-DNN' },
+      columns: [{ key: 'current' }, { key: 'opening' }],
+      lines: [
+        { code: '200', amounts: { current: a200, opening: '0.00' } },
+        { code: '500', amounts: { current: a500, opening: '0.00' } },
+      ],
+    } as unknown as StatutoryForm);
+  t.deepEqual(
+    formTieProblems(b01('85000000.00', '565000000.00')),
+    [
+      {
+        column: 'current',
+        left: { code: '200', amount: '85000000.00' },
+        right: { code: '500', amount: '565000000.00' },
+        difference: '-480000000.00',
+      },
+    ],
+    'B01a: 200 ≠ 500 in a column, with the difference'
+  );
+  t.deepEqual(
+    [
+      formTieProblems(b01('10.00', '10.00')),
+      formTieProblems({
+        ...b01('1.00', '2.00'),
+        form: { id: 'VN-B02-DNN' },
+      } as unknown as StatutoryForm),
+    ],
+    [[], []],
+    'ties, or a form with no such check: nothing to say'
+  );
+
+  const src = (f: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /<PrintButton\s+v-if="canPrint\(d\.schemaName, state\)"/.test(
+      src('pages/DocumentPage.vue')
+    ) && /:draft="state === 'draft'"/.test(src('pages/DocumentPage.vue')),
+    'the document page offers Print where it is allowed, saying when it is a draft'
+  );
+  t.ok(
+    /data-test="form-tie"/.test(src('pages/StatutoryForms.vue')) &&
+      /id="form-left-out"/.test(src('pages/StatutoryForms.vue')),
+    'a form that does not tie says so first, with a way to the figures left out'
+  );
+  t.ok(
+    /items\.every\(isSignedShape\)/.test(src('lib/useEntered.ts')) &&
+      /signedEnteredUnits\(/.test(src('lib/useEntered.ts')),
+    'useEntered reads a shape-3 snapshot first'
+  );
+  t.end();
+});
+
 test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, without a server', (t) => {
   const pa = (a: string[], total: string, c?: [string[], string]) => ({
     amounts: a,
@@ -4897,10 +5120,10 @@ test('ui r14: month end, quotes and the entered unit, without a server', (t) => 
       .replace(/<!--[\s\S]*?-->/g, '');
   const content = src('components/DocumentContent.vue');
   t.ok(
-    /enteredOnApproval\s*\?\s*'unit\.asEnteredUnsigned'\s*:\s*'unit\.asEntered'/.test(
+    /entered\[i\]!\.signed \|\| !enteredOnApproval\s*\?\s*'unit\.asEntered'\s*:\s*'unit\.asEnteredUnsigned'/.test(
       content
     ),
-    'DocumentContent: "as entered, not signed" on an approval'
+    'DocumentContent: "as entered" when signed (#51) or on the document page; "not signed" for the live fallback on an approval'
   );
   for (const f of ['pages/ApprovalDetail.vue', 'pages/BatchDetail.vue'])
     t.ok(
@@ -5724,6 +5947,89 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
       three.actions.length <= 3 &&
       three.actions[0].id === one.actions[0].id,
     `the log takes a limit, newest first (${three.actions.length} of 3)`
+  );
+  t.end();
+});
+
+test('ui r16: a signed unit, printing and the print gate, on a real server', async (t) => {
+  // An invoice in cases (the r14 test made the item, the unit and the customer).
+  const inv = await agentTool('create_draft_sales_invoice', {
+    idempotencyKey: key('r16-inv'),
+    party: 'UI Quote Customer',
+    date: '2026-10-12',
+    items: [
+      {
+        item: 'UI Bottled Water',
+        unit: 'UICase',
+        quantity: 3,
+        rate: '20.00',
+        tax: null,
+      },
+    ],
+  });
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r16-req'),
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  });
+  const a = (await api.getApproval(APPROVER_TOKEN, String(req.approval.id)))
+    .approval;
+  const items = (a.snapshot as { items: Record<string, unknown>[] }).items;
+  t.deepEqual(
+    [
+      isSignedShape(items[0]),
+      items[0].transferUnit,
+      items[0].transferQuantity,
+      items[0].unitConversionFactor,
+    ],
+    [true, 'UICase', '3', '24'],
+    '#51: the approval snapshot carries the unit as entered'
+  );
+  t.deepEqual(
+    signedEnteredUnits(items, ['Unit']).map(
+      (e) => e && [e.quantity, e.unit, e.rate, e.signed]
+    ),
+    [[3, 'UICase', '20.00', true]],
+    'read from the snapshot: 3 UICase at 20.00, signed'
+  );
+
+  // Printing: the draft, watermarked; nothing else printable; the gate.
+  const p = (
+    await api.view<{ print: PrintResult }>(
+      APPROVER_TOKEN,
+      `print/SalesInvoice/${encodeURIComponent(inv.name)}`
+    )
+  ).print;
+  const bytes = pdfBytes(p.pdfBase64);
+  t.deepEqual(
+    [
+      isPdf(bytes),
+      bytes.length === p.bytes,
+      p.watermark,
+      p.pages >= 1,
+      /DRAFT/.test(p.fileName),
+    ],
+    [true, true, 'DRAFT', true, true],
+    `a draft prints, watermarked (${p.fileName}, ${p.bytes} bytes)`
+  );
+  const refused = async (route: string, tk?: string) =>
+    (
+      await fetch(`${server!.url}/api/view/${route}`, {
+        headers: tk ? { authorization: `Bearer ${tk}` } : {},
+      })
+    ).status;
+  t.deepEqual(
+    [
+      await refused(`print/SalesInvoice/${encodeURIComponent(inv.name)}`),
+      await refused(
+        `print/SalesInvoice/${encodeURIComponent(inv.name)}`,
+        AGENT_TOKEN
+      ),
+      await refused('print/JournalEntry/JV-0001', APPROVER_TOKEN),
+      await refused('print/SalesInvoice/SINV-404404', APPROVER_TOKEN),
+    ],
+    [401, 403, 400, 404],
+    'print: no token 401, the agent token 403, a journal entry 400, an unknown invoice 404'
   );
   t.end();
 });

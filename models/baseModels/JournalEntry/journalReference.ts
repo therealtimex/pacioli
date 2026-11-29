@@ -33,6 +33,11 @@
  * - `JOURNAL_REFERENCE_NOT_FOUND`: no such invoice;
  * - `JOURNAL_REFERENCE_NOT_POSTED`: a draft or cancelled invoice;
  * - `JOURNAL_REFERENCE_RETURN`: a return (credit or debit note);
+ * - `JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`: an invoice with a tax whose
+ *   template row has a payment account. A Payment moves that tax from its
+ *   account to the payment account as it settles the invoice
+ *   (Payment.getTaxSummary); a journal entry does not, so the tax would
+ *   stay on its account. Settle such an invoice with a payment;
  * - `JOURNAL_REFERENCE_ACCOUNT` / `JOURNAL_REFERENCE_PARTY`: the line is not
  *   on the invoice's receivable or payable account with the invoice's party;
  * - `JOURNAL_REFERENCE_SIDE`: the line does not lower the outstanding (a
@@ -72,11 +77,29 @@ export const JOURNAL_REFERENCE_SCHEMAS: readonly string[] = [
   ModelNameEnum.PurchaseInvoice,
 ];
 
-/** The amount a referenced line settles: its credit (sales) or debit. */
+/**
+ * The amount a referenced line settles, net: a sales invoice's credit −
+ * debit, a purchase invoice's debit − credit. A settlement is positive; a
+ * year-end revaluation line (isRevaluationLine) is either sign, so a gain
+ * on a receivable raises what the invoice holds in the company currency.
+ */
 function settledAmount(fyo: Fyo, schemaName: string, line: Doc): Money {
-  const value =
-    schemaName === ModelNameEnum.SalesInvoice ? line.credit : line.debit;
-  return (value as Money | undefined) ?? fyo.pesa(0);
+  const m = (v: unknown) => (v as Money | undefined) ?? fyo.pesa(0);
+  return schemaName === ModelNameEnum.SalesInvoice
+    ? m(line.credit).sub(m(line.debit))
+    : m(line.debit).sub(m(line.credit));
+}
+
+/**
+ * Pacioli (#5, year-end revaluation): a line of a revaluation
+ * (`revaluationBasis` on the entry, models/baseModels/JournalEntry/
+ * foreignCurrency.ts buildRevaluation) on a foreign invoice: its company
+ * amount only (`fxAdjustment`), either side. Only a revaluation may write
+ * one, and it is rebuilt and compared at submit (assertRevaluationCurrent),
+ * so a hand-made base-only line on a foreign invoice stays refused.
+ */
+function isRevaluationLine(entry: Doc, line: Doc): boolean {
+  return Boolean(entry.revaluationBasis) && Boolean(line.fxAdjustment);
 }
 
 function lineLabel(entry: Doc, line: Doc) {
@@ -123,6 +146,33 @@ type RawInvoice = {
   cancelled?: unknown;
   outstandingAmount?: string | number;
 };
+
+/** The invoice's tax templates' accounts that have a payment account. */
+async function paymentAccountTaxes(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string[]> {
+  const itemSchema =
+    schemaName === ModelNameEnum.SalesInvoice
+      ? ModelNameEnum.SalesInvoiceItem
+      : ModelNameEnum.PurchaseInvoiceItem;
+  const items = (await fyo.db.getAllRaw(itemSchema, {
+    fields: ['tax'],
+    filters: { parent: name },
+  })) as { tax?: string | null }[];
+  const templates = [...new Set(items.map((i) => i.tax).filter(Boolean))];
+  if (!templates.length) {
+    return [];
+  }
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+    fields: ['account', 'payment_account'],
+    filters: { parent: ['in', templates as string[]] },
+  })) as { account: string; payment_account?: string | null }[];
+  return [
+    ...new Set(rows.filter((r) => r.payment_account).map((r) => r.account)),
+  ];
+}
 
 async function loadInvoice(
   fyo: Fyo,
@@ -220,6 +270,17 @@ export async function validateJournalReferences(entry: Doc) {
       );
     }
 
+    const moved = await paymentAccountTaxes(fyo, schemaName, name);
+    if (moved.length) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX',
+        `${label}: ${name} has a tax with a payment account (${moved.join(
+          ', '
+        )}), which a payment moves when it settles the invoice and a ` +
+          `journal entry does not; settle it with a payment.`
+      );
+    }
+
     const foreignInvoice = Boolean(
       invoice.currency &&
         companyCurrency &&
@@ -236,7 +297,16 @@ export async function validateJournalReferences(entry: Doc) {
       );
     }
 
-    if (foreignInvoice) {
+    const revaluing = isRevaluationLine(entry, line);
+    if (revaluing && !foreignInvoice) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_FOREIGN_AMOUNT',
+        `${label}: a revaluation line can name only a foreign-currency ` +
+          `invoice; ${name} is in ${String(companyCurrency)}.`
+      );
+    }
+
+    if (foreignInvoice && !revaluing) {
       const sales = schemaName === ModelNameEnum.SalesInvoice;
       const settling = Number(
         (sales ? line.foreignCredit : line.foreignDebit) ?? 0
@@ -275,6 +345,10 @@ export async function validateJournalReferences(entry: Doc) {
       );
     }
 
+    if (revaluing) {
+      continue;
+    }
+
     const sales = schemaName === ModelNameEnum.SalesInvoice;
     const settles = settledAmount(fyo, schemaName, line);
     const other =
@@ -292,8 +366,22 @@ export async function validateJournalReferences(entry: Doc) {
   const partial = !!fyo.singles.AccountingSettings?.enablePartialPayment;
   // Pacioli (#5): a foreign invoice's settlement is checked in its currency.
   const foreignRefs = new Map<string, Money>();
+  // A revaluation moves an invoice's book value, not what it owes: its
+  // lines are not settlements to check against the outstanding.
+  const revalued = new Set<string>();
   for (const line of (entry.accounts ?? []) as Doc[]) {
-    if (!line.referenceName || !line.currency) {
+    if (line.referenceName && isRevaluationLine(entry, line)) {
+      revalued.add(
+        `${String(line.referenceType)}:${String(line.referenceName)}`
+      );
+    }
+  }
+  for (const line of (entry.accounts ?? []) as Doc[]) {
+    if (
+      !line.referenceName ||
+      !line.currency ||
+      isRevaluationLine(entry, line)
+    ) {
       continue;
     }
     const key = `${String(line.referenceType)}:${String(line.referenceName)}`;
@@ -336,7 +424,8 @@ export async function validateJournalReferences(entry: Doc) {
   }
 
   for (const ref of journalReferences(entry)) {
-    if (foreignRefs.has(`${ref.schemaName}:${ref.name}`)) {
+    const refKey = `${ref.schemaName}:${ref.name}`;
+    if (foreignRefs.has(refKey) || revalued.has(refKey)) {
       continue;
     }
     const invoice = invoices.get(`${ref.schemaName}:${ref.name}`)!;
@@ -458,10 +547,13 @@ export async function journalSettlements(
       continue;
     }
 
+    // Net, as settledAmount: a revaluation line can be on either side.
+    const debit = fyo.pesa(line.debit ?? 0);
+    const credit = fyo.pesa(line.credit ?? 0);
     total = total.add(
       referenceType === ModelNameEnum.SalesInvoice
-        ? line.credit ?? 0
-        : line.debit ?? 0
+        ? credit.sub(debit)
+        : debit.sub(credit)
     );
   }
 

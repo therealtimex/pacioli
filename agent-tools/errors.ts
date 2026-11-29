@@ -361,6 +361,9 @@ export const FX_CODES: Record<string, AgentToolErrorCode> = {
   FOREIGN_LINE_BACKDATED: 'BUSINESS_RULE_VIOLATION',
   // The books moved since the revaluation was drafted: draft it again.
   REVALUATION_STALE: 'BUSINESS_RULE_VIOLATION',
+  // A document dated after the revaluation already took from the book
+  // value: post the revaluation first (verifier-2 r11).
+  REVALUATION_LATER_SETTLEMENT: 'BUSINESS_RULE_VIOLATION',
 };
 
 /**

@@ -26,6 +26,8 @@ import {
 import { loadAccountIndex, resolveAccountRef } from '../imports/accounts';
 import {
   calculateVnPayroll,
+  EMPLOYEE_CODE_HINT,
+  EMPLOYEE_CODE_PATTERN,
   PayrollInput,
   PayrollRun,
 } from '../payroll/vnPayroll';
@@ -37,8 +39,10 @@ const employeeSpec = s.object({
   code: s.string({
     min: 1,
     max: 40,
+    pattern: EMPLOYEE_CODE_PATTERN,
+    patternHint: EMPLOYEE_CODE_HINT,
     description:
-      'An anonymous employee code, e.g. "NV001". Never a name, personal ID or bank detail.',
+      'An anonymous employee code, e.g. "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits. Never a name, personal ID or bank detail.',
   }),
   grossPay: s.money({
     description: 'Gross pay for the month, whole đồng (lương + phụ cấp).',

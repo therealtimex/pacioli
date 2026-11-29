@@ -30,6 +30,7 @@ import { Fyo } from 'fyo';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { revalueForeignCurrencyAccounts } from 'models/baseModels/JournalEntry/foreignCurrency';
+import type { RevaluationRate } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { isForeignCurrencyDoc } from 'models/baseModels/Invoice/foreignInvoice';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
@@ -400,18 +401,39 @@ const revaluationInput = s.object({
         max: 3,
         description: 'Currency code, e.g. USD.',
       }),
-      rate: s.money({
-        positive: true,
-        description:
-          "Closing rate, company currency per unit, as given by the caller (e.g. the bank's buying rate at the year end). Pacioli never picks a rate.",
-      }),
+      rate: s.optional(
+        s.money({
+          positive: true,
+          description:
+            'Closing rate for both sides, company currency per unit, as given by the caller. Pacioli never picks a rate. Give rate, or receivable and payable.',
+        })
+      ),
+      receivable: s.optional(
+        s.money({
+          positive: true,
+          description:
+            "Closing rate for assets (receivables, foreign bank and cash accounts), e.g. the bank's buying rate. With payable, instead of rate.",
+        })
+      ),
+      payable: s.optional(
+        s.money({
+          positive: true,
+          description:
+            "Closing rate for liabilities (payables, foreign loans), e.g. the bank's selling rate. With receivable, instead of rate.",
+        })
+      ),
     }),
     {
       min: 1,
       max: 20,
       description:
-        'One closing rate per currency. A foreign-currency account with a balance in a currency with no rate refuses the whole revaluation.',
+        "Closing rates per currency: one rate for both sides, or receivable and payable. In Vietnam the usual reading of TT200 Art. 69 §1.5 (as amended by TT53/2016) and TT133 Art. 52 is the bank's buying rate for assets and its selling rate for liabilities (to be confirmed against the circular). A balance or open invoice in a currency with no rate for its side refuses the whole revaluation.",
     }
+  ),
+  invoices: s.optional(
+    s.boolean(
+      "Also revalue open foreign-currency invoices (#5): each sales invoice's foreign amount still owed at the date at the receivable rate, each purchase invoice's at the payable rate, against its book value. The line is on the invoice's receivable or payable account and names it; what it owes in its currency does not change, its book value does, so a later payment books only the difference since the revaluation. Default false (accounts only)."
+    )
   ),
   accounts: s.optional(
     s.array(
@@ -433,7 +455,7 @@ export const createDraftRevaluationTool: WriteTool = {
   name: 'create_draft_revaluation',
   kind: 'write',
   description:
-    "Create the DRAFT year-end revaluation of foreign-currency accounts (core's revalueForeignCurrencyAccounts): for each account with a balance, round(foreign balance × closing rate) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). Posts nothing: request_approval, then submit_document. The core rebuilds the draft at submit: if the books moved since it was drafted (another revaluation, a receipt or payment on the account), it is refused as stale (BUSINESS_RULE_VIOLATION, fxCode REVALUATION_STALE) and stays a draft; then draft it again with a new idempotencyKey and approve the new draft. See JOURNAL_RECIPES.md.",
+    "Create the DRAFT year-end revaluation of foreign-currency accounts and, with invoices: true, of open foreign-currency invoices (core's revalueForeignCurrencyAccounts): for each account with a balance (and each invoice with something owed at the date), round(foreign amount × closing rate for its side) − its book value against 4131, then the net of 4131 moved to the exchange gain (515) or loss (635) account, so 4131 ends at 0. Rates come from the caller, one per currency; a missing rate is refused. Returns every account's foreign balance, book value, revalued amount and difference, and the draft (null when nothing changes). Posts nothing: request_approval, then submit_document. The core rebuilds the draft at submit: if the books moved since it was drafted (another revaluation, a receipt or payment on the account), it is refused as stale (BUSINESS_RULE_VIOLATION, fxCode REVALUATION_STALE) and stays a draft; then draft it again with a new idempotencyKey and approve the new draft. See JOURNAL_RECIPES.md.",
   input: revaluationInput,
   async run(ctx, args: RevaluationArgs, call) {
     const { fyo } = ctx;
@@ -458,7 +480,7 @@ export const createDraftRevaluationTool: WriteTool = {
       };
     }
 
-    const rates: Record<string, string> = {};
+    const rates: Record<string, RevaluationRate> = {};
     const issues: FieldIssue[] = [];
     for (const [i, r] of args.rates.entries()) {
       const currency = r.currency.trim().toUpperCase();
@@ -467,7 +489,24 @@ export const createDraftRevaluationTool: WriteTool = {
           field: `rates[${i}].currency`,
           message: `${currency} is given twice`,
         });
-      rates[currency] = r.rate;
+      const sides = r.receivable !== undefined || r.payable !== undefined;
+      if (r.rate !== undefined && sides) {
+        issues.push({
+          field: `rates[${i}]`,
+          message: `give rate (both sides) or receivable and payable, not both`,
+        });
+      } else if (r.rate !== undefined) {
+        rates[currency] = r.rate;
+      } else if (r.receivable !== undefined && r.payable !== undefined) {
+        rates[currency] = { receivable: r.receivable, payable: r.payable };
+      } else {
+        issues.push({
+          field: `rates[${i}]`,
+          message: sides
+            ? `give both receivable and payable (or one rate for both)`
+            : `give rate, or receivable and payable`,
+        });
+      }
     }
     if (issues.length) throw validationError(issues);
 
@@ -475,6 +514,7 @@ export const createDraftRevaluationTool: WriteTool = {
       date: args.date,
       rates,
       ...(args.accounts?.length ? { accounts: args.accounts } : {}),
+      ...(args.invoices ? { invoices: true } : {}),
     });
     if (!out.journalEntry) {
       return {

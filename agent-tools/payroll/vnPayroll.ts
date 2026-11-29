@@ -81,6 +81,15 @@ export const AMOUNT_KEYS = [
 ] as const;
 export type AmountKey = typeof AMOUNT_KEYS[number];
 
+/**
+ * An employee code: letters, digits, "-" and "_", no spaces (so no name),
+ * and no run of 9 or more digits (so no citizen ID, tax code or account
+ * number). Verifier-2 r9 note 1.
+ */
+export const EMPLOYEE_CODE_PATTERN = /^(?!.*\d{9})[A-Za-z0-9_-]{1,40}$/;
+export const EMPLOYEE_CODE_HINT =
+  'must be an anonymous code such as "NV001": letters, digits, "-" and "_", no spaces, no run of 9 or more digits (never a name, personal ID or bank detail)';
+
 /** The rule tables, replaceable in tests (a rule change mid-year). */
 export interface PayrollRules {
   baseSalary: Effective<number>[];
@@ -227,6 +236,10 @@ export function calculateVnPayroll(
   for (const [i, e] of input.employees.entries()) {
     const path = `employees[${i}]`;
     const code = e.code.trim();
+    if (!EMPLOYEE_CODE_PATTERN.test(code)) {
+      issues.push({ field: `${path}.code`, message: EMPLOYEE_CODE_HINT });
+      continue;
+    }
     if (seen.has(code)) {
       issues.push({
         field: `${path}.code`,
