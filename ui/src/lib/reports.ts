@@ -5,6 +5,7 @@
  * ui/tests/testApprovalUi.spec.ts).
  */
 import { plColumns } from './statements';
+import { toUnits, unitsToString } from './money';
 import type {
   Period,
   PeriodAmounts,
@@ -582,6 +583,46 @@ export function contactChange(
     const b = text(c.before?.[field]);
     const a = text(c.after?.[field]);
     if (b !== a) out.push({ field, before: b, after: a });
+  }
+  return out;
+}
+
+/**
+ * A form's own check: lines that must be equal in every column, by form
+ * (B01a: total assets 200 = total sources of funds 500). The engine marks
+ * them as the form's tops but does not say they must tie, so the rule is
+ * kept here, per form.
+ */
+export const FORM_TIES: Record<string, [string, string][]> = {
+  'VN-B01a-DNN': [['200', '500']],
+};
+
+export interface TieProblem {
+  column: string;
+  left: { code: string; amount: string };
+  right: { code: string; amount: string };
+  /** left − right, exactly. */
+  difference: string;
+}
+
+/** Where a form's check fails: each column whose two lines differ. */
+export function formTieProblems(f: StatutoryForm): TieProblem[] {
+  const out: TieProblem[] = [];
+  for (const [a, b] of FORM_TIES[f.form.id] ?? []) {
+    const la = f.lines.find((l) => l.code === a);
+    const lb = f.lines.find((l) => l.code === b);
+    if (!la || !lb) continue;
+    for (const c of f.columns) {
+      const x = toUnits(la.amounts[c.key] ?? '0');
+      const y = toUnits(lb.amounts[c.key] ?? '0');
+      if (x === null || y === null || x === y) continue;
+      out.push({
+        column: c.key,
+        left: { code: a, amount: la.amounts[c.key] ?? '0' },
+        right: { code: b, amount: lb.amounts[c.key] ?? '0' },
+        difference: unitsToString(x - y),
+      });
+    }
   }
   return out;
 }
