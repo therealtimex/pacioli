@@ -173,6 +173,7 @@ function keepBackup(source: string, dbPath: string, openedAt: string) {
 
   try {
     fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(target, 0o600); // owner only, like the company file
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new ReturnRepairError(

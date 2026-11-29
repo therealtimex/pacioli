@@ -220,6 +220,12 @@ test('plugin start: starts in the host folder; the first run shows the token onc
     fs.existsSync(path.join(hostDir, 'pacioli.books.db')),
     'company file in the host folder'
   );
+  // r3: the company file is the owner's only, whatever the umask.
+  t.equal(
+    fs.statSync(path.join(hostDir, 'pacioli.books.db')).mode & 0o777,
+    0o600,
+    'pacioli.books.db mode 0600'
+  );
   const tokenFile = path.join(hostDir, 'approver.token');
   t.equal(
     fs.statSync(tokenFile).mode & 0o777,
