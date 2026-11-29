@@ -227,6 +227,7 @@ import {
   creatingReason,
   defaultPeriod,
   documentState,
+  documentStatusKey,
   fetchCreatingReason,
   ledgerProblems,
   trialBalanceRows,
@@ -8364,6 +8365,75 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
     await loyaltyAt('29-11-2026'),
     [400, 'VALIDATION_ERROR', true],
     'and a date not in YYYY-MM-DD is refused on asOf'
+  );
+  t.end();
+});
+
+test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', (t) => {
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const body = (f: string, fn: string) => {
+    const s = src(f);
+    const i = s.indexOf(`function ${fn}(`);
+    return i < 0 ? '' : s.slice(i, s.indexOf('\n}\n', i));
+  };
+  // The statuses the document view's serializers give (viewHttp.ts
+  // /api/view/document): the `status:` line of each, and docStatus's returns.
+  const fromStatusLine = (code: string) =>
+    [
+      ...(/\n\s*status: ([^\n]*)/.exec(code)?.[1] ?? '').matchAll(/'(\w+)'/g),
+    ].map((m) => m[1]);
+  const given = new Set([
+    ...fromStatusLine(
+      body('agent-tools/tools/stock.ts', 'serializeStockDocument')
+    ),
+    ...fromStatusLine(body('agent-tools/helpers.ts', 'serializeJournalEntry')),
+    ...fromStatusLine(
+      body('agent-tools/tools/payments.ts', 'serializePaymentDoc')
+    ),
+    ...[
+      ...body('agent-tools/helpers.ts', 'docStatus').matchAll(/return [^;]*/g),
+    ].flatMap((m) => [...m[0].matchAll(/'(\w+)'/g)].map((x) => x[1])),
+  ]);
+  t.ok(given.has('Posted') && given.has('Paid'), 'the serializers were read');
+  t.deepEqual(
+    [...given].filter((s) => !documentStatusKey(s)).sort(),
+    [],
+    'every status a document view gives has a key (the stock view says Posted)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [...given]
+        .map((s) => documentStatusKey(s) as string)
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'and words in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      documentStatusKey('Posted'),
+      documentStatusKey('Submitted'),
+      documentStatusKey('Saved'),
+    ],
+    ['docStatus.Submitted', 'docStatus.Submitted', null],
+    'Posted reads as posted; an unknown status has no key (shown as given)'
+  );
+  t.equal(TABLES.en['docStatus.Submitted'], 'Posted', 'en: Posted');
+
+  // The pages read a status through its key, never `docStatus.${…}` raw.
+  const page = src('ui/src/pages/DocumentPage.vue');
+  const quote = src('ui/src/pages/QuoteDetail.vue');
+  t.ok(
+    [page, quote].every(
+      (v) => !v.includes('`docStatus.${') && v.includes('documentStatusKey(')
+    ),
+    'the document page and the quote page read the status through documentStatusKey'
+  );
+  // A stock draft shows what it would post as lines (verifier-2's r33 note).
+  t.ok(
+    /:lines="[^"]*isStockSchema\(d\.schemaName\) && !d\.submitted/.test(page),
+    'the document page shows a stock draft its posting as lines'
   );
   t.end();
 });
