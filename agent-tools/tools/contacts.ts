@@ -66,7 +66,7 @@ export interface AddressOut {
   lines: string[];
   /** The same as one string, the lines joined with ", ". */
   formatted: string;
-  /** The order used: the country's ISO code, `jp-local`, or `default`. */
+  /** The order used: the country's ISO code, `jp-local`, `cn-local`, `kr-local`, or `default`. */
   format: string;
 }
 

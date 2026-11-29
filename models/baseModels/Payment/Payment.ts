@@ -21,6 +21,7 @@ import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { Transactional } from 'models/Transactional/Transactional';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { QueryFilter } from 'utils/db/types';
 import { AccountTypeEnum } from '../Account/types';
 import { Invoice } from '../Invoice/Invoice';
@@ -289,6 +290,17 @@ export class Payment extends Transactional {
     }
   }
 
+  /** `amount` rounded half away from zero to the company currency's minor unit. */
+  roundToCompanyMinorUnit(amount: Money): Money {
+    const currency = this.fyo.singles.SystemSettings?.currency as
+      | string
+      | undefined;
+    const decimals = getCurrencyMinorUnit(currency)?.decimals;
+    return decimals === undefined
+      ? amount
+      : roundHalfAwayFromZero(amount, decimals);
+  }
+
   async getTaxSummary() {
     const taxes: Record<
       string,
@@ -324,6 +336,20 @@ export class Payment extends Transactional {
         continue;
       }
 
+      // Pacioli (tools #8, verifier-2 r4): sum this invoice's tax items per
+      // account, then round to the company currency's minor unit, as the
+      // invoice rounds its own tax rows. Upstream moved the unrounded sum
+      // (3 × 33.33 at 12% moved 11.9988 of the 12.00 posted), leaving a
+      // sub-cent residue on the tax account and sub-cent ledger rows.
+      const perInvoice: Record<
+        string,
+        {
+          payment_account: string;
+          account: string;
+          rate: number;
+          amount: Money;
+        }
+      > = {};
       for (const {
         details,
         taxAmount,
@@ -334,17 +360,31 @@ export class Payment extends Transactional {
           continue;
         }
 
+        const key = `${payment_account}\u0000${account}`;
+        perInvoice[key] ??= {
+          payment_account,
+          account,
+          rate: details.rate,
+          amount: this.fyo.pesa(0),
+        };
+        perInvoice[key].amount = perInvoice[key].amount.add(
+          taxAmount.mul(exchangeRate ?? 1)
+        );
+      }
+
+      for (const item of Object.values(perInvoice)) {
+        const { payment_account, account } = item;
         taxes[payment_account] ??= {};
         taxes[payment_account][account] ??= {
           account: payment_account,
           from_account: account,
-          rate: details.rate,
+          rate: item.rate,
           amount: this.fyo.pesa(0),
         };
 
         taxes[payment_account][account].amount = taxes[payment_account][
           account
-        ].amount.add(taxAmount.mul(exchangeRate ?? 1));
+        ].amount.add(this.roundToCompanyMinorUnit(item.amount));
       }
     }
 

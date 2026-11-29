@@ -9,6 +9,7 @@ import { conflict, loadDoc, loadRaw } from '../helpers';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
+import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 
@@ -60,6 +61,19 @@ export const createParty: WriteTool = {
       throw conflict(`Party "${input.name}" already exists`, {
         field: 'name',
         existing: serializeParty(doc),
+      });
+    }
+
+    // #13: no name that equals a party's or an open lead's ignoring letter
+    // case, spaces and compatibility forms (agent-tools/partyNames.ts).
+    const holder = await partyNameTakenBy(fyo, input.name);
+    if (holder) {
+      throw conflict(nameTakenMessage(input.name, holder), {
+        field: 'name',
+        existing:
+          holder.schemaName === 'Party'
+            ? serializeParty(await loadDoc(fyo, 'Party', holder.name, 'name'))
+            : holder,
       });
     }
 

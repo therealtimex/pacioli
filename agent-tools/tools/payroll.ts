@@ -1,0 +1,316 @@
+/**
+ * Vietnam payroll (#40): calculate_vn_payroll and
+ * create_draft_vn_payroll_entry.
+ *
+ * The rules (insurance rates and caps, family deductions, income tax
+ * brackets) are effective-dated data in regional/payroll/vnRules.ts; the
+ * calculation is agent-tools/payroll/vnPayroll.ts. Employees are anonymous
+ * codes: no name, personal ID or bank detail enters the books. The draft
+ * posts per account, not per employee, and posts nothing until approved.
+ * PREVIEW until a Vietnamese accountant has reviewed the rules.
+ */
+import { Fyo } from 'fyo';
+import {
+  VN_PAYROLL_ACCOUNTS,
+  VN_PAYROLL_STATUS_NOTE,
+} from 'regional/payroll/vnRules';
+import { parseUnits, Units, ZERO } from '../decimal';
+import { fieldError, FieldIssue, validationError } from '../errors';
+import {
+  companyCurrency,
+  JOURNAL_ENTRY,
+  loadDoc,
+  loadRaw,
+  serializeJournalEntry,
+} from '../helpers';
+import { loadAccountIndex, resolveAccountRef } from '../imports/accounts';
+import {
+  calculateVnPayroll,
+  PayrollInput,
+  PayrollRun,
+} from '../payroll/vnPayroll';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { createDraftJournalEntry, DraftLine } from './imports';
+
+const employeeSpec = s.object({
+  code: s.string({
+    min: 1,
+    max: 40,
+    description:
+      'An anonymous employee code, e.g. "NV001". Never a name, personal ID or bank detail.',
+  }),
+  grossPay: s.money({
+    description: 'Gross pay for the month, whole đồng (lương + phụ cấp).',
+  }),
+  insuranceSalary: s.optional(
+    s.money({
+      description:
+        'The salary insurance is paid on (tiền lương tháng đóng BHXH), whole đồng; default grossPay. Capped by the rules.',
+    })
+  ),
+  taxExemptPay: s.optional(
+    s.money({
+      description:
+        'The part of grossPay exempt from income tax (e.g. a meal allowance within its limit), whole đồng; default 0.',
+    })
+  ),
+  dependants: s.int({
+    min: 0,
+    max: 20,
+    description: 'Registered dependants (người phụ thuộc).',
+  }),
+});
+
+const runFields = {
+  period: s.string({
+    min: 7,
+    max: 7,
+    description: 'The payroll month, YYYY-MM.',
+  }),
+  payrollDate: s.optional(
+    s.date(
+      "The date whose rules apply and, for the draft, the entry's date; default the period's last day."
+    )
+  ),
+  region: s.enum(
+    ['I', 'II', 'III', 'IV'] as const,
+    "The company's minimum-wage region (vùng): the BHTN cap is 20 × its minimum wage."
+  ),
+  tradeUnionFee: s.optional(
+    s.boolean(
+      'The employer pays the trade union fee (KPCĐ, 2% of the BHXH base); default false.'
+    )
+  ),
+};
+
+const calcInput = s.object({
+  ...runFields,
+  employees: s.array(employeeSpec, { min: 1, max: 1000 }),
+});
+type CalcArgs = InferShape<typeof calcInput.shape>;
+
+/** Vietnamese books only: the rules are in VND. */
+async function requireVietnam(fyo: Fyo) {
+  const country = (await fyo.getValue('AccountingSettings', 'country')) as
+    | string
+    | undefined;
+  const currency = companyCurrency(fyo);
+  if (country !== 'Vietnam' || currency !== 'VND') {
+    throw fieldError(
+      'region',
+      `Vietnamese payroll needs a company in Vietnam keeping its books in VND; this one is ${
+        country ?? 'unknown'
+      }, ${currency}`,
+      'BUSINESS_RULE_VIOLATION'
+    );
+  }
+}
+
+function calculate(args: PayrollInput): PayrollRun {
+  const out = calculateVnPayroll(args);
+  if (!out.ok) throw validationError(out.issues);
+  return out.run;
+}
+
+export const calculateVnPayrollTool: ReadTool = {
+  name: 'calculate_vn_payroll',
+  kind: 'read',
+  description:
+    "PREVIEW (rules not yet reviewed by a Vietnamese accountant; every result says so). A Vietnamese payroll run from each employee's gross pay, insurance salary and dependants, by the rules in force on the payroll date: BHXH 8% / BHYT 1.5% / BHTN 1% from the employee and 17.5% / 3% / 1% from the employer (KPCĐ 2% when tradeUnionFee), BHXH and BHYT capped at 20 × the base salary, BHTN at 20 × the region's minimum wage; personal income tax on gross − exempt pay − employee insurance − family deductions (personal + per dependant), through the progressive brackets; net pay. Every amount is whole đồng, rounded half away from zero per amount. Returns per employee code the bases, the amounts and warnings (below the regional minimum, capped, negative net), the totals by column, and each rule applied with its legal source. Reads nothing from the books and posts nothing; create_draft_vn_payroll_entry drafts the entry. Employees are anonymous codes: never send a name, personal ID or bank detail.",
+  input: calcInput,
+  async run(ctx, args: CalcArgs) {
+    await requireVietnam(ctx.fyo);
+    return calculate(args);
+  },
+};
+
+const accountOverrides = s.object({
+  payable: s.optional(s.string({ max: 200, description: 'Default 3341.' })),
+  bhxh: s.optional(s.string({ max: 200, description: 'Default 3383.' })),
+  bhyt: s.optional(s.string({ max: 200, description: 'Default 3384.' })),
+  bhtn: s.optional(s.string({ max: 200, description: 'Default 3385.' })),
+  tradeUnion: s.optional(s.string({ max: 200, description: 'Default 3382.' })),
+  pit: s.optional(s.string({ max: 200, description: 'Default 3335.' })),
+});
+
+const draftInput = s.object({
+  ...writeFields,
+  ...runFields,
+  expenseAccount: s.string({
+    max: 200,
+    description:
+      'The expense account for gross pay and employer contributions, by TT133 code or name; a leaf, e.g. "6422" or a sub-account such as "64221" (management) or "64211" (sales).',
+  }),
+  employees: s.array(
+    s.object({
+      ...employeeSpec.shape,
+      expenseAccount: s.optional(
+        s.string({
+          max: 200,
+          description: "This employee's expense account, instead of the run's.",
+        })
+      ),
+    }),
+    { min: 1, max: 1000 }
+  ),
+  accounts: s.optional(accountOverrides),
+  referenceNumber: s.optional(
+    s.string({
+      max: 140,
+      description: 'The payroll voucher, e.g. "BL-2026-07".',
+    })
+  ),
+  userRemark: s.optional(
+    s.string({
+      max: 2000,
+      description: 'Default "Lương tháng MM/YYYY (bảng tính bản xem trước)".',
+    })
+  ),
+});
+type DraftArgs = InferShape<typeof draftInput.shape>;
+
+/** The draft's lines, grouped per account (never per employee). */
+export function payrollLines(
+  run: PayrollRun,
+  expense: (row: PayrollRun['rows'][number]) => string,
+  acc: Record<keyof typeof VN_PAYROLL_ACCOUNTS, string>
+): DraftLine[] {
+  const lines: DraftLine[] = [];
+  const add = (account: string, amount: Units) => {
+    if (amount !== ZERO) lines.push({ account, amount });
+  };
+  const amt = (v: string) => parseUnits(v) as Units;
+  const byExpense = new Map<string, { gross: Units; employer: Units }>();
+  for (const row of run.rows) {
+    const key = expense(row);
+    const sums = byExpense.get(key) ?? { gross: ZERO, employer: ZERO };
+    const a = row.amounts;
+    sums.gross += amt(a.grossPay);
+    sums.employer +=
+      amt(a.employerBhxh) +
+      amt(a.employerBhyt) +
+      amt(a.employerBhtn) +
+      amt(a.tradeUnionFee);
+    byExpense.set(key, sums);
+  }
+  const t = Object.fromEntries(
+    Object.entries(run.totals).map(([k, v]) => [k, amt(v)])
+  ) as Record<keyof PayrollRun['totals'], Units>;
+
+  // 1. Gross pay: Dr expense / Cr 3341.
+  for (const [account, sums] of byExpense) add(account, sums.gross);
+  add(acc.payable, -t.grossPay);
+  // 2. Employer contributions: Dr expense / Cr 3383, 3384, 3385, 3382.
+  for (const [account, sums] of byExpense) add(account, sums.employer);
+  add(acc.bhxh, -t.employerBhxh);
+  add(acc.bhyt, -t.employerBhyt);
+  add(acc.bhtn, -t.employerBhtn);
+  add(acc.tradeUnion, -t.tradeUnionFee);
+  // 3. Employee contributions withheld: Dr 3341 / Cr 3383, 3384, 3385.
+  add(acc.payable, t.employeeBhxh + t.employeeBhyt + t.employeeBhtn);
+  add(acc.bhxh, -t.employeeBhxh);
+  add(acc.bhyt, -t.employeeBhyt);
+  add(acc.bhtn, -t.employeeBhtn);
+  // 4. Income tax withheld: Dr 3341 / Cr 3335.
+  add(acc.payable, t.pit);
+  add(acc.pit, -t.pit);
+  return lines;
+}
+
+const periodLabel = (period: string) =>
+  `${period.slice(5, 7)}/${period.slice(0, 4)}`;
+
+export const createDraftVnPayrollEntryTool: WriteTool = {
+  name: 'create_draft_vn_payroll_entry',
+  kind: 'write',
+  description:
+    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves; `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. Employees are anonymous codes.',
+  input: draftInput,
+  async run(ctx, args: DraftArgs, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: {
+          run: calculate(args),
+          journalEntry: await serializeJournalEntry(fyo, doc),
+          drafts: doc.submitted
+            ? []
+            : [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
+        },
+        reference: call.reference,
+      };
+    }
+
+    await requireVietnam(fyo);
+    const run = calculate(args);
+
+    const index = await loadAccountIndex(fyo);
+    const issues: FieldIssue[] = [];
+    const resolve = async (value: string, field: string) => {
+      const found = await resolveAccountRef(fyo, value, index);
+      if (!found.ok) {
+        issues.push({ field, message: found.message });
+        return '';
+      }
+      return found.name;
+    };
+    const acc = {} as Record<keyof typeof VN_PAYROLL_ACCOUNTS, string>;
+    for (const key of Object.keys(VN_PAYROLL_ACCOUNTS) as Array<
+      keyof typeof VN_PAYROLL_ACCOUNTS
+    >) {
+      const given = args.accounts?.[key]?.trim();
+      acc[key] = await resolve(
+        given || VN_PAYROLL_ACCOUNTS[key],
+        given ? `accounts.${key}` : 'accounts'
+      );
+    }
+    const defaultExpense = await resolve(args.expenseAccount, 'expenseAccount');
+    const expenseOf = new Map<string, string>();
+    for (const [i, e] of args.employees.entries()) {
+      const own = e.expenseAccount?.trim();
+      expenseOf.set(
+        e.code.trim(),
+        own
+          ? await resolve(own, `employees[${i}].expenseAccount`)
+          : defaultExpense
+      );
+    }
+    if (issues.length) throw validationError(issues);
+
+    const lines = payrollLines(
+      run,
+      (row) => expenseOf.get(row.code) as string,
+      acc
+    );
+    const name = await createDraftJournalEntry(fyo, {
+      date: run.payrollDate,
+      referenceNumber: args.referenceNumber ?? null,
+      referenceDate: null,
+      userRemark:
+        args.userRemark ??
+        `Lương tháng ${periodLabel(run.period)} (bảng tính bản xem trước)`,
+      lines,
+    });
+    await call.attach(JOURNAL_ENTRY, name);
+    const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+    return {
+      result: {
+        run,
+        journalEntry: await serializeJournalEntry(fyo, doc),
+        drafts: [{ schemaName: JOURNAL_ENTRY, name }],
+        statusNote: VN_PAYROLL_STATUS_NOTE,
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name },
+    };
+  },
+};

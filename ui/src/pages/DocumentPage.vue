@@ -56,6 +56,13 @@ const entered = computed(() =>
 const quote = computed(() =>
   typeof d.value?.quote === 'string' ? d.value.quote : null
 );
+/** #10: an invoice's party, whose contacts the Contacts page shows. */
+const contactParty = computed(() =>
+  ['SalesInvoice', 'PurchaseInvoice'].includes(String(d.value?.schemaName)) &&
+  typeof d.value?.party === 'string'
+    ? d.value.party
+    : null
+);
 const priceList = computed(() =>
   typeof d.value?.priceList === 'string' ? d.value.priceList : null
 );
@@ -97,7 +104,7 @@ const tone = {
 
       <Card class="p-4">
         <p
-          v-if="quote || priceList"
+          v-if="quote || priceList || contactParty"
           class="text-sm mb-3 flex flex-wrap gap-x-4 gap-y-1"
           data-test="doc-origin"
         >
@@ -107,6 +114,14 @@ const tone = {
               :to="{ name: 'quote', params: { name: quote } }"
               class="link id"
               >{{ quote }}</router-link
+            ></span
+          >
+          <span v-if="contactParty"
+            ><router-link
+              :to="{ name: 'contacts', query: { party: contactParty } }"
+              class="link"
+              data-test="doc-contacts"
+              >{{ t('docPage.contacts', { party: contactParty }) }}</router-link
             ></span
           >
           <span v-if="priceList"

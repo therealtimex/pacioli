@@ -134,6 +134,7 @@ const ROUTES = [
   '/api/view/number-series?schemaName=JournalEntry',
   '/api/view/contacts',
   '/api/view/tax-templates',
+  '/api/view/print/SalesInvoice/SINV-9999',
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {
@@ -188,7 +189,9 @@ test('the auth matrix, on every route', async (t) => {
       `${route}: none 401, wrong 401, agent 403`
     );
     t.ok(
-      ok.status === 200 || (route.includes('/document/') && ok.status === 404),
+      ok.status === 200 ||
+        ((route.includes('/document/') || route.includes('/print/')) &&
+          ok.status === 404),
       `${route}: the approver token is accepted (${ok.status})`
     );
     t.equal(post.status, 405, `${route}: POST is not allowed`);

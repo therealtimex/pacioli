@@ -45,6 +45,7 @@ export function register(router: Router) {
   router.get('/api/view/number-series', respond('number-series'));
   router.get('/api/view/contacts', respond('contacts'));
   router.get('/api/view/tax-templates', respond('tax-templates'));
+  router.get('/api/view/print/:schemaName/:name', respond('print'));
   router.get('/api/view/quotes', respond('quotes'));
   router.get('/api/view/quotes/:name', respond('quote'));
   router.get('/api/view/price-lists', respond('price-lists'));
@@ -52,4 +53,8 @@ export function register(router: Router) {
   router.get('/api/view/units', respond('units'));
   router.get('/api/view/leads', respond('leads'));
   router.get('/api/view/leads/:name', respond('lead'));
+  router.get('/api/view/pricing-rules', respond('pricing-rules'));
+  router.get('/api/view/coupon-codes', respond('coupon-codes'));
+  router.get('/api/view/loyalty-programs', respond('loyalty-programs'));
+  router.get('/api/view/customer-loyalty/:party', respond('customer-loyalty'));
 }

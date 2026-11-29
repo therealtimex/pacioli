@@ -113,7 +113,8 @@ Check every page at these three widths:
   - **The financial statements** (profit and loss, balance sheet, general ledger) are cards up to 639 px too (`tbl-cards-wide`). Each figure is labelled with its column: the period, or the comparison's period.
   - **Month end, quotes, prices and units** (v0.3) use the same patterns: the quote list, a quote's lines, the unreconciled bank lines and the lock history are cards up to 639 px (`tbl-cards-wide`); price lists, rates and units are cards below 480 px (`tbl-cards`). A bank line's description wraps anywhere (`cell-text`).
 - **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
-- **The navigation** scrolls sideways in one row below 1024 px. From 1024 px it wraps onto a second row, so every page, Month end and Settings at the end included, is in sight on a laptop.
+- **The navigation** has eight top links: Home, Approvals, Reports, Bank, Lists, Agent activity, Month end and Settings. Reports (the statements, the statutory forms and VAT) and Lists (quotes, prices and units, tax templates, contacts and leads) open their pages in a second row while one of them is shown. Each row scrolls sideways below 1024 px and wraps from 1024 px, so every link is in sight on a laptop.
+- **A statutory form's trace** opens under its line, in the table at 640 px and up and as one more card below: per column, the term in words (which accounts, what is measured, which side, by party), then each account (and party) with its amount, the formula, or the statement figure. Every line opens it, a line without figures too: its mapping is what a reviewer checks.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
 
 ## Charts
@@ -148,6 +149,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
    - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.
+   - r15: a stale approval offers Reject and the reason, never Approve; a statutory form in preview says so in a banner before anything else;
    - v0.3: a line "as entered" on an approval is labelled "not signed" and shown only while the snapshot still describes the live draft (`enteredUnits`); closing or reopening the books is the Human's, with a reason and an explicit confirmation;
    - #11: a self-approval reads "Drafted and approved by … (self-approved)", never as an approval by someone else; approving your own draft confirms against the request's stored content; a policy refusal (403) is explained and keeps you signed in.
 

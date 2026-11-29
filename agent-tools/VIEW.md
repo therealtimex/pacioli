@@ -28,6 +28,7 @@
 | `GET /api/view/number-series?schemaName` | `{ numberSeries }`, as `get_number_series` returns it: each document type's default prefix and series, with the next name. |
 | `GET /api/view/contacts?party` | `{ contacts, history }`: `contacts` as `get_contacts` returns it (the company's, and with `party` that party's). `history`: the `AuditRecord`s of the party's (or, without `party`, the company's) contact changes, oldest first. An unknown party is 404. |
 | `GET /api/view/tax-templates?name` | `{ taxTemplates, history }`: `taxTemplates` as `get_tax_templates` returns it (all, or with `name` that one: rows, total rate, `usedBy`, `frozen`, `defaultFor`). `history`: with `name`, the `AuditRecord`s of its changes, oldest first; otherwise `null`. An unknown name is 404. |
+| `GET /api/view/print/:schemaName/:name` | `{ print }`, as `print_document` returns it: the PDF of a `SalesInvoice`, `PurchaseInvoice` or `Payment` as `pdfBase64`, with `fileName`, `bytes`, `pages`, `sha256` and the print model. Another `schemaName` is 400, an unknown document 404, and text without a font `FONT_MISSING` (400). |
 | `GET /api/view/quotes?party&invoiced&limit` | `{ quotes }`, as `list_quotes` returns it: the quotes, newest first, each with the invoices made from it. `invoiced` is `true` or `false`. |
 | `GET /api/view/quotes/:name` | `{ quote }`, as `get_quote` returns it: one quote's lines, totals and terms, and its invoices with their status. 404 for an unknown quote. |
 | `GET /api/view/price-lists?for&includeDisabled` | `{ priceLists }`, as `list_price_lists` returns it: each list, what it is for, enabled, and how many rates. `for` is `Sales` or `Purchases`; `includeDisabled` is `true` or `false`. |
@@ -35,6 +36,10 @@
 | `GET /api/view/units` | `{ units }`, as `list_units` returns it: each unit and whether it is whole, and every item conversion (item, stock unit, unit, factor). |
 | `GET /api/view/leads?status&limit` | `{ leads }`, as `list_leads` returns it: leads by name, with status, email, mobile and the customer made from each. |
 | `GET /api/view/leads/:name` | `{ lead }`, as `get_lead` returns it. 404 for an unknown lead. |
+| `GET /api/view/pricing-rules?item&includeDisabled` | `{ pricingRules }`, as `list_pricing_rules` returns it. |
+| `GET /api/view/coupon-codes?pricingRule&includeDisabled` | `{ couponCodes }`, as `list_coupon_codes` returns it: each code with its rule, dates, use limit, uses and remaining. |
+| `GET /api/view/loyalty-programs?includeDisabled` | `{ loyaltyPrograms }`, as `list_loyalty_programs` returns it. |
+| `GET /api/view/customer-loyalty/:party` | `{ customerLoyalty }`, as `get_customer_loyalty` returns it: the customer's program, points and entries. |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
 
 ## The ledger
