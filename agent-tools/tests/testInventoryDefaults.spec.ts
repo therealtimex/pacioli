@@ -19,7 +19,9 @@
  * - A setting that is itself the group (1561 made a group after it was set;
  *   verifier-2 r28): its one Stock account, here two levels down, is used
  *   and logged; with two it is left and logged on every open; with stock
- *   posted, logged as locked. Cost of goods sold the same.
+ *   posted, logged as locked. Cost of goods sold the same, but never locked
+ *   (r29): moved even after stock has posted. Any chart: a US company's
+ *   "Stock In Hand" made a group is moved too.
  * - A United States company (Standard chart): unchanged.
  *
  * All names and figures are made up (shared rule 9).
@@ -335,6 +337,15 @@ async function settingIs(fyo: Fyo, field: string, number: string) {
     t.ok(r.logged.some((m) => /stock in hand is the group .*1561.*stock has posted to it; it is locked/.test(m)), `logged: ${r.logged.join(' | ')}`);
   });
 
+  test('cost of goods sold made a group after stock has posted: still moved to its one account (verifier-2 r29, V4)', async (t) => {
+    await fyo.db.update('Account', { name: await accountByNumber(fyo, '632'), isGroup: true });
+    await account(fyo, '632-01', '632', 'Expense', 'Cost of Goods Sold');
+    const r = await openAgain(fyo);
+    t.equal(r.cogs, '632-01', 'moved to 632-01: only stock in hand is locked');
+    t.ok(r.logged.some((m) => /cost of goods sold .*632.* → .*632-01/.test(m)), `logged: ${r.logged.join(' | ')}`);
+    t.notOk(r.logged.some((m) => /cost of goods sold .*locked/.test(m)), 'not called locked');
+  });
+
   test('cleanup group setting', async () => {
     await fyo.close();
   });
@@ -353,6 +364,35 @@ async function settingIs(fyo: Fyo, field: string, number: string) {
   });
 
   test('cleanup group cogs', async () => {
+    await fyo.close();
+  });
+}
+
+{
+  const fyo = getTestFyo();
+  test('any chart: a US company whose stock in hand became a group (verifier-2 r29, U1)', async (t) => {
+    const options = await resolveSetupWizardOptions(fyo, { country: 'United States', companyName: 'Tallow Group Co', fiscalYearStart: '2026-01-01' });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.db.update('Account', { name: 'Stock In Hand', isGroup: true });
+    await fyo.doc
+      .getNewDoc('Account', { name: 'Stock North', parentAccount: 'Stock In Hand', rootType: 'Asset', accountType: 'Stock', isGroup: false })
+      .sync();
+    const logged: string[] = [];
+    await ensureChartInventoryDefaults(fyo, (m) => logged.push(m));
+    const s = await fyo.doc.getDoc('InventorySettings');
+    t.equal(s.stockInHand, 'Stock North', 'moved to Stock North');
+    t.ok(logged.some((m) => /stock in hand Stock In Hand → Stock North/.test(m)), `logged: ${logged.join(' | ')}`);
+    await fyo.doc.getNewDoc('Item', { name: 'Tallow Gear', rate: 10, for: 'Both', trackItem: true }).sync();
+    await fyo.doc.getNewDoc('Location', { name: 'North' }).sync();
+    const mr = fyo.doc.getNewDoc('StockMovement', { movementType: 'MaterialReceipt', date: day('2026-03-12') });
+    await mr.append('items', { item: 'Tallow Gear', toLocation: 'North', quantity: 1, rate: 10 });
+    await mr.sync();
+    await mr.submit();
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', { fields: ['account', 'debit'], filters: { referenceName: mr.name! } })) as Any[];
+    t.deepEqual(rows.filter((r) => Number(r.debit) > 0).map((r) => r.account), ['Stock North'], 'a receipt posts Dr Stock North, not the group');
+  });
+
+  test('cleanup US group', async () => {
     await fyo.close();
   });
 }

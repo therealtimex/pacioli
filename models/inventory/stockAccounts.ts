@@ -157,30 +157,34 @@ function leavesOf(
 }
 
 /**
- * Pacioli (#18, verifier-2 r28): a setting that is itself a group (1561 made
- * a group by an import after it was set) would post into the group. With
- * no stock posted and one `type` account under it, that account is used;
- * otherwise the open logs it, every time, and leaves it.
+ * Pacioli (#18, verifier-2 r28, r29): a setting that is itself a group
+ * (1561 made a group by an import after it was set) would post into the
+ * group. Unless `locked` (stock in hand once stock has posted), its one
+ * `type` account under it is used, logged; otherwise every open logs it.
  */
 function groupSetting(
   accounts: AccountRow[],
   current: AccountRow,
   type: string,
   label: string,
-  stockPosted: boolean,
+  locked: boolean,
   log: (message: string) => void
 ): AccountRow | undefined {
   const leaves = leavesOf(accounts, current.name, type);
-  if (leaves.length === 1 && !stockPosted) {
+  if (locked) {
     log(
-      `Inventory Settings: ${label} ${current.name} → ${leaves[0].name} (${current.name} is a group; its one ${type} account; no stock posted yet)`
+      `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked now, so correcting it is a decision for whoever keeps these books`
+    );
+    return undefined;
+  }
+  if (leaves.length === 1) {
+    log(
+      `Inventory Settings: ${label} ${current.name} → ${leaves[0].name} (${current.name} is a group; its one ${type} account)`
     );
     return leaves[0];
   }
   log(
-    stockPosted
-      ? `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked now, so correcting it is a decision for whoever keeps these books`
-      : `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`
+    `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`
   );
   return undefined;
 }
@@ -217,15 +221,37 @@ export async function ensureChartInventoryDefaults(
       .filter((a) => a.accountNumber)
       .map((a) => [String(a.accountNumber), a])
   );
+  const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
+  const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
+  let changed = false;
+
+  // Any chart (verifier-2 r29): a setting that is itself a group. Stock in
+  // hand is locked once stock has posted (InventorySettings); cost of goods
+  // sold is not.
+  for (const [field, type, label, locked] of [
+    ['stockInHand', 'Stock', 'stock in hand', stockPosted],
+    ['costOfGoodsSold', 'Cost of Goods Sold', 'cost of goods sold', false],
+  ] as const) {
+    const current = accounts.find((a) => a.name === settings[field]);
+    if (!current?.isGroup) {
+      continue;
+    }
+    const leaf = groupSetting(accounts, current, type, label, locked, log);
+    if (leaf) {
+      await settings.set(field, leaf.name);
+      changed = true;
+    }
+  }
+
   const chart = CHART_DEFAULTS.find((c) =>
     c.marker.every((n) => byNumber.has(n))
   );
   if (!chart) {
+    if (changed) {
+      await settings.sync();
+    }
     return;
   }
-  const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
-  const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
-  let changed = false;
 
   if (chart.stockInHand) {
     const {
@@ -234,20 +260,6 @@ export async function ensureChartInventoryDefaults(
       why,
     } = chartAccount(accounts, byNumber, chart.stockInHand, 'Stock');
     const current = accounts.find((a) => a.name === settings.stockInHand);
-    if (current?.isGroup) {
-      const leaf = groupSetting(
-        accounts,
-        current,
-        'Stock',
-        'stock in hand',
-        stockPosted,
-        log
-      );
-      if (leaf) {
-        await settings.set('stockInHand', leaf.name);
-        changed = true;
-      }
-    }
     const rowOrderPick =
       current &&
       current.name !== target?.name &&
@@ -279,21 +291,7 @@ export async function ensureChartInventoryDefaults(
     }
   }
 
-  const cogs = accounts.find((a) => a.name === settings.costOfGoodsSold);
-  if (chart.costOfGoodsSold && cogs?.isGroup) {
-    const leaf = groupSetting(
-      accounts,
-      cogs,
-      'Cost of Goods Sold',
-      'cost of goods sold',
-      stockPosted,
-      log
-    );
-    if (leaf) {
-      await settings.set('costOfGoodsSold', leaf.name);
-      changed = true;
-    }
-  } else if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
+  if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
     const { account: target, why } = chartAccount(
       accounts,
       byNumber,
