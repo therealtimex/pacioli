@@ -292,9 +292,7 @@ export class Payment extends Transactional {
 
   /** `amount` rounded half away from zero to the company currency's minor unit. */
   roundToCompanyMinorUnit(amount: Money): Money {
-    const currency = this.fyo.singles.SystemSettings?.currency as
-      | string
-      | undefined;
+    const currency = this.fyo.singles.SystemSettings?.currency;
     const decimals = getCurrencyMinorUnit(currency)?.decimals;
     return decimals === undefined
       ? amount
@@ -372,6 +370,44 @@ export class Payment extends Transactional {
         );
       }
 
+      // Pacioli (core-task r7, verifier-2 r8 P3): a payment moves the part
+      // of the invoice's tax that it settles, cumulatively, so payments that
+      // settle the invoice add up to its tax exactly:
+      //   round(tax × settled after / total) − round(tax × settled before / total)
+      // "Settled" is the invoice's total less its outstanding amount, read
+      // before this payment posts (the formula is not re-run once the
+      // payment is stored as submitted: see `formulas.taxes`). A credit note
+      // applied to the invoice counts as settled: the note reverses the tax
+      // on that part itself. A write-off is part of the row's amount.
+      const total = (
+        (refDoc.baseGrandTotal as Money) ?? this.fyo.pesa(0)
+      ).abs();
+      const outstandingBefore = (
+        (refDoc.outstandingAmount as Money) ?? this.fyo.pesa(0)
+      ).abs();
+      let settledBefore = total.sub(outstandingBefore);
+      if (settledBefore.isNegative()) {
+        settledBefore = this.fyo.pesa(0);
+      }
+      let settledAfter = settledBefore.add(
+        ((childDoc.amount as Money) ?? this.fyo.pesa(0)).abs()
+      );
+      if (settledAfter.gt(total)) {
+        settledAfter = total;
+      }
+      const share = (tax: Money): Money => {
+        if (total.isZero()) {
+          return this.fyo.pesa(0);
+        }
+        const upTo = (settled: Money) =>
+          settled.isZero()
+            ? this.fyo.pesa(0)
+            : settled.eq(total)
+            ? tax
+            : this.roundToCompanyMinorUnit(tax.mul(settled).div(total));
+        return upTo(settledAfter).sub(upTo(settledBefore));
+      };
+
       for (const item of Object.values(perInvoice)) {
         const { payment_account, account } = item;
         taxes[payment_account] ??= {};
@@ -384,7 +420,7 @@ export class Payment extends Transactional {
 
         taxes[payment_account][account].amount = taxes[payment_account][
           account
-        ].amount.add(this.roundToCompanyMinorUnit(item.amount));
+        ].amount.add(share(this.roundToCompanyMinorUnit(item.amount)));
       }
     }
 
@@ -432,17 +468,30 @@ export class Payment extends Transactional {
     await posting.debit(paymentAccount, amount);
     await posting.credit(account, amount);
 
-    if (this.taxes) {
-      if (this.paymentType === 'Receive') {
-        for (const tax of this.taxes) {
-          await posting.debit(tax.from_account!, tax.amount!);
-          await posting.credit(tax.account!, tax.amount!);
-        }
-      } else if (this.paymentType === 'Pay') {
-        for (const tax of this.taxes) {
-          await posting.credit(tax.from_account!, tax.amount!);
-          await posting.debit(tax.account!, tax.amount!);
-        }
+    // Pacioli (core-task r7, verifier-2 r8 P4): the transfer's direction
+    // comes from the document, with the signed amount (a note's tax is
+    // negative), not from paymentType: a refund of a credit note is a Pay
+    // payment and must undo a receipt's transfer, not repeat it. A sales
+    // document moves its tax from the tax account to the payment account
+    // (Dr from_account, Cr account); a purchase document the other way.
+    // Amounts go on the side their sign gives, never as negatives.
+    const referenceType =
+      this.for?.find((row) => row.referenceType)?.referenceType ??
+      this.referenceType;
+    const sales = referenceType === ModelNameEnum.SalesInvoice;
+    for (const tax of this.taxes ?? []) {
+      const amount = tax.amount!;
+      if (amount.isZero()) {
+        continue;
+      }
+      const forward = amount.isPositive() === sales;
+      const magnitude = amount.abs();
+      if (forward) {
+        await posting.debit(tax.from_account!, magnitude);
+        await posting.credit(tax.account!, magnitude);
+      } else {
+        await posting.credit(tax.from_account!, magnitude);
+        await posting.debit(tax.account!, magnitude);
       }
     }
 
@@ -816,7 +865,16 @@ export class Payment extends Transactional {
       },
       dependsOn: ['for'],
     },
-    taxes: { formula: async () => await this.getTaxSummary() },
+    // Pacioli (core-task r7): a posted payment keeps the transfer it posted.
+    // The share it moves depends on the invoice's outstanding amount before
+    // it, which its own posting changes; re-running the formula on a later
+    // sync (a cancel) would recompute it from the wrong figure.
+    taxes: {
+      formula: async () =>
+        (await isStoredAsSubmitted(this))
+          ? undefined
+          : await this.getTaxSummary(),
+    },
   };
 
   validations: ValidationMap = {
