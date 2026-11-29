@@ -20,6 +20,7 @@ import {
 } from 'fyo/model/validationFunction';
 import { FieldIssue, fieldError, validationError } from '../errors';
 import { assertCompanyCurrency, conflict, loadDoc, loadRaw } from '../helpers';
+import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 
@@ -103,14 +104,15 @@ export const createLeadTool: WriteTool = {
         reference: call.reference,
       };
     }
-    if (await fyo.db.exists(LEAD, input.name)) {
-      throw conflict(`Lead "${input.name}" already exists`, { field: 'name' });
-    }
-    if (await fyo.db.exists('Party', input.name)) {
-      throw conflict(
-        `A party named "${input.name}" already exists; a lead of that name could not be converted to a customer`,
-        { field: 'name' }
-      );
+    // #13: a lead's name may not equal a party's or another open lead's,
+    // ignoring letter case, spaces and compatibility forms (partyNames.ts):
+    // converting makes a party of the same name.
+    const holder = await partyNameTakenBy(fyo, input.name);
+    if (holder) {
+      throw conflict(nameTakenMessage(input.name, holder), {
+        field: 'name',
+        existing: holder,
+      });
     }
     const issues = contactIssues(input);
     if (issues.length) throw validationError(issues);
@@ -214,10 +216,20 @@ export const convertLeadToCustomerTool: WriteTool = {
         { field: 'lead', customer }
       );
     }
-    if (await fyo.db.exists('Party', input.lead)) {
+    // #13: the customer takes the lead's name, which may not equal a party's
+    // or another open lead's ignoring letter case and spaces (partyNames.ts).
+    const holder = await partyNameTakenBy(fyo, input.lead, {
+      exceptLead: input.lead,
+    });
+    if (holder) {
       throw conflict(
-        `A party named "${input.lead}" exists and is not from this lead; rename one of them first`,
-        { field: 'lead' }
+        `${nameTakenMessage(
+          input.lead,
+          holder
+        )}; the customer made from lead "${
+          input.lead
+        }" would take that name. Rename one of them first`,
+        { field: 'lead', existing: holder }
       );
     }
 

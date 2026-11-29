@@ -108,7 +108,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 |---|---|---|
 | `describe_schema` | read | Fields of a record type (`SalesInvoice`, `Payment`, `Party`, `Item`, …), with child-table fields |
 | `get_company_context` | read | Currency, fiscal year, settings, leaf accounts, tax templates, payment methods |
-| `create_party` | write | Customer/supplier; `role` required |
+| `create_party` | write | Customer/supplier; `role` required. A name equal to an existing party's or an open lead's, ignoring letter case, extra spaces and compatibility forms (NFKC), is `CONFLICT` on `name` with the existing record |
 | `create_item` | write | Non-stock item/service with explicit income/expense accounts and default tax |
 | `update_accounting_settings` | write | `enablePartialPayment`, and the accounts the core posts foreign-currency differences to: `exchangeGainAccount`, `exchangeLossAccount`, `exchangeRevaluationAccount` (by code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable; e.g. `515-08` / `635-08` where the chart has them). At least one; returns before and after. No other tool sets them |
 | `get_chart_of_accounts` | read | The chart as a tree, depth first (siblings by code, then name): `accountNumber`, `rootType`, `accountType`, `isGroup`, `parentAccount`, `level`, `currency`, `disabled`, `ledgerEntries` (rows on the account itself, live or reverted) and `balance` (live rows of it and everything under it). `account` for one subtree, `rootType`, `includeDisabled` (default true). See [Chart of accounts](#chart-of-accounts-7) |
@@ -328,7 +328,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Email and mobile** follow the core's rules (`validateEmail`, `validatePhoneNumber`), checked before saving.
 - **Converting** uses the core's own `Lead.createCustomer` (the customer gets its own `created` and `createdBy`, not the lead's): a Party with the lead's name, role Customer (or `Both`), email, mobile as phone and address, and `fromLead` set. The core's `Party.afterSync` marks the lead Converted. The customer then works like any other: drafts, quotes, approvals.
 - **The link** shows both ways: the party's `fromLead`, and `customer` in `get_lead` and `list_leads`.
-- **Refused:** a lead whose name a lead or a party already has (the customer takes the lead's name); converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
+- **Refused:** a lead whose name a party or an open lead already has, compared ignoring letter case, extra spaces and compatibility forms (NFKC, as for #11's names; `agent-tools/partyNames.ts`): the customer takes the lead's name, and party names are the keys the books use, so "Taken Co" next to "taken co" would split one customer's receivable in two. `create_party` and `convert_lead_to_customer` apply the same rule; converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
 - **Quotes for a lead** are not made: convert the lead, then quote the customer (#12).
 
 ## Scenario driver (scenario v3)
