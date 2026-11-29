@@ -24,6 +24,7 @@ import {
   SALES_INVOICE,
   companyCurrency,
   conflict,
+  lineInUnit,
   loadDoc,
   loadRaw,
   serializeInvoice,
@@ -69,7 +70,7 @@ async function invoicesFrom(fyo: Fyo, quote: string) {
 /**
  * A quote's amounts at the currency's minor unit. The core rounds only
  * invoice lines and taxes (Invoice.minorUnitDecimals), so a quote can hold
- * 59.9994 for 18% of 333.33.
+ * 59.9994 for 18% of 333.33, or 399.99999999984 for 4 Box of 12 at 100.00.
  */
 function quoteMoney(fyo: Fyo, value: unknown): string {
   const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
@@ -91,6 +92,7 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
       rate: moneyToString(row.rate),
       amount: quoteMoney(fyo, row.amount),
       tax: (row.tax as string) || null,
+      ...lineInUnit(row),
     })),
     netTotal: quoteMoney(fyo, doc.netTotal),
     taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
@@ -337,13 +339,20 @@ export const convertQuoteToInvoice: WriteTool = {
     const content: InvoiceContent = {
       party: quote.party as string,
       date: input.date,
-      items: ((quote.items as Doc[]) ?? []).map((row) => ({
-        item: row.item as string,
-        quantity: row.quantity as number,
-        rate: moneyToString(row.rate),
-        tax: (row.tax as string) || null,
-        ...(row.description ? { description: row.description as string } : {}),
-      })),
+      items: ((quote.items as Doc[]) ?? []).map((row) => {
+        // #17: a line in another unit is copied as it was given.
+        const { inUnit } = lineInUnit(row);
+        return {
+          item: row.item as string,
+          quantity: inUnit ? inUnit.quantity : (row.quantity as number),
+          rate: inUnit ? inUnit.rate : moneyToString(row.rate),
+          tax: (row.tax as string) || null,
+          ...(inUnit ? { unit: inUnit.unit } : {}),
+          ...(row.description
+            ? { description: row.description as string }
+            : {}),
+        };
+      }),
       account: input.receivableAccount,
       terms: input.terms,
     };

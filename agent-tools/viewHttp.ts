@@ -39,6 +39,7 @@
  *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
  *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
  *   GET /api/view/price-lists/:name              get_price_list: its rates
+ *   GET /api/view/units                          list_units: units, item conversions (#17)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -113,6 +114,7 @@ export const VIEW_ROUTES = [
   'quote',
   'price-lists',
   'price-list',
+  'units',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -378,6 +380,11 @@ const ROUTES: Record<
     return {
       priceList: await read(fyo, 'get_price_list', { name: params.name ?? '' }),
     };
+  },
+
+  async units(fyo, query) {
+    parse(noQuery, query);
+    return { units: await read(fyo, 'list_units', {}) };
   },
 
   async quote(fyo, query, params) {
