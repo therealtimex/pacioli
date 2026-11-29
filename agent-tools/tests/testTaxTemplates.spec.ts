@@ -214,15 +214,20 @@ test('create_tax_template: refusals name the field', async (t) => {
       'VALIDATION_ERROR',
     ],
     [
-      'payment account = account',
-      { details: [{ account: 'CGST', rate: '5', paymentAccount: 'CGST' }] },
+      'a payment account (not supported yet)',
+      { details: [{ account: 'CGST', rate: '5', paymentAccount: 'Test Tax Withheld' }] },
       'details[0].paymentAccount',
       'VALIDATION_ERROR',
     ],
     [
-      'a bad payment account',
-      { details: [{ account: 'CGST', rate: '5', paymentAccount: 'Creditors' }] },
-      'details[0].paymentAccount',
+      'a payment account on a later row',
+      {
+        details: [
+          { account: 'CGST', rate: '5' },
+          { account: 'SGST', rate: '5', paymentAccount: 'Test Tax Withheld' },
+        ],
+      },
+      'details[1].paymentAccount',
       'VALIDATION_ERROR',
     ],
     [
@@ -287,13 +292,24 @@ test('create_tax_template: two rows, recorded, idempotent', async (t) => {
   t.deepEqual(again, made, 'the same key: the same result');
   t.equal((await audits('Test Split 7')).length, 1, 'one record');
 
-  const withheld = await run('create_tax_template', {
+  // A payment account is refused (verifier-2 r4: the core moves it
+  // unrounded at payment); null is the same as leaving it out.
+  const withheld = await fails('create_tax_template', {
     idempotencyKey: k('create'),
     ...who,
     name: 'Test Withholding 2',
     details: [{ account: 'IGST', rate: '2', paymentAccount: 'Test Tax Withheld' }],
   });
-  t.deepEqual(rows(withheld), [['IGST', 2, 'Test Tax Withheld']], 'payment account kept');
+  t.equal(withheld.details?.taxCode, 'PAYMENT_ACCOUNT_UNSUPPORTED');
+  t.ok(/not supported yet/.test(withheld.message), 'says why');
+  t.notOk(await fyo.db.exists('Tax', 'Test Withholding 2'), 'nothing created');
+  const plain = await run('create_tax_template', {
+    idempotencyKey: k('create'),
+    ...who,
+    name: 'Test Withholding 2',
+    details: [{ account: 'IGST', rate: '2', paymentAccount: null }],
+  });
+  t.deepEqual(rows(plain), [['IGST', 2, null]], 'paymentAccount null: none');
   t.end();
 });
 
