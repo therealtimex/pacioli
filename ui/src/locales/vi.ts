@@ -1189,10 +1189,6 @@ export default language({
     'loyalty.noProgram': 'hiện không có',
     'loyalty.redeemable': 'Có thể đổi tại ngày {date}',
     'loyalty.worth': 'Trị giá {amount}',
-    'loyalty.recorded': 'Ghi nhận trên sổ',
-    'loyalty.recordedHelp': 'Số dư sổ sách lưu giữ, kể cả điểm đã hết hạn.',
-    'loyalty.notRedeemable':
-      '{points} điểm đã ghi nhận không thể đổi tại ngày {date}: đã hết hạn, hoặc được tích sau ngày đó.',
     'loyalty.invoice': 'Hóa đơn',
     'loyalty.date': 'Ngày',
     'loyalty.points': 'Điểm',
@@ -1237,5 +1233,12 @@ export default language({
     'pricing.quantityTo': 'Số lượng đến {to}',
     'pricing.amountFrom': 'Số tiền từ {from}',
     'pricing.amountTo': 'Số tiền đến {to}',
+    // r21 add: loyalty as at a date (#16).
+    'loyalty.recordedAsOf': 'Ghi nhận đến ngày {date}',
+    'loyalty.recordedHelp': 'Các bút toán đến ngày đó, kể cả điểm đã hết hạn.',
+    'loyalty.balanceNow':
+      'Số dư của khách hàng trên sổ hiện nay, kể cả các bút toán ngày sau: {points}.',
+    'loyalty.notRedeemable':
+      '{points} điểm đã ghi nhận không thể đổi tại ngày {date}: đã hết hạn vào ngày đó, hoặc được giữ cho một lần đổi điểm ngày sau.',
   },
 });

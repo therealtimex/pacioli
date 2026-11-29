@@ -116,6 +116,7 @@ import {
   hasAmount,
   notRedeemable,
   pointsWorth,
+  recordedAsOf,
   usedUp,
   validity,
 } from '../src/lib/lists';
@@ -5617,13 +5618,9 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     entries,
   };
   t.deepEqual(
-    [
-      notRedeemable(c),
-      pointsWorth(300, '0.01'),
-      notRedeemable({ ...c, points: 300 }),
-    ],
-    [2400, '3.00', 0],
-    'recorded 2,700, redeemable 300: 2,400 not redeemable; 300 points worth 3.00'
+    [notRedeemable(c), pointsWorth(300, '0.01'), recordedAsOf(c)],
+    [2400, '3.00', 2700],
+    'recorded 2,700 as at 29 Nov, redeemable 300: 2,400 not redeemable; 300 points worth 3.00'
   );
   t.deepEqual(
     [
@@ -5673,6 +5670,142 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
         )
       ),
     'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points from the contact page'
+  );
+  t.end();
+});
+
+test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
+  // seed-r20b.py: 2,400 earned 10 Jan (expires 9 Feb), 500 on 1 Nov, 200
+  // redeemed 20 Nov. The view's figures for three dates (the core's).
+  const entries: LoyaltyEntry[] = [
+    {
+      invoice: 'SINV-1001',
+      date: '2026-01-10',
+      points: 2400,
+      program: 'Sample Club',
+      tier: 'Gold',
+      expiryDate: '2026-02-09',
+      invoiceTotal: '1200.00',
+    },
+    {
+      invoice: 'SINV-1002',
+      date: '2026-11-01',
+      points: 500,
+      program: 'Sample Club',
+      tier: 'Member',
+      expiryDate: '2026-12-01',
+      invoiceTotal: '500.00',
+    },
+    {
+      invoice: 'SINV-1003',
+      date: '2026-11-20',
+      points: -200,
+      program: 'Sample Club',
+      tier: null,
+      expiryDate: '2026-12-20',
+      invoiceTotal: '298.00',
+    },
+  ];
+  const at = (asOf: string, redeemable: number): CustomerLoyalty => ({
+    party: 'Sample Loyal Customer',
+    program: 'Sample Club',
+    points: 2700,
+    asOf,
+    redeemable,
+    entries,
+  });
+  t.deepEqual(
+    [
+      ['2026-02-01', 2400],
+      ['2026-03-01', 0],
+      ['2026-11-10', 300],
+    ].map(([d, r]) => {
+      const c = at(d as string, r as number);
+      return [
+        recordedAsOf(c),
+        notRedeemable(c),
+        entries.map((e) => entryState(e, c.asOf)),
+      ];
+    }),
+    [
+      [2400, 0, ['active', 'later', 'redeemed']],
+      [2400, 2400, ['expired', 'later', 'redeemed']],
+      [2900, 2600, ['expired', 'active', 'redeemed']],
+    ],
+    'before the expiry: all 2,400 redeemable; after it: none; before the 20 Nov redemption: 2,900 recorded, 300 redeemable (200 held for it, 2,400 expired)'
+  );
+  // verifier-2's r30 shape: a redemption dated after the date.
+  const v2: CustomerLoyalty = {
+    party: 'V2 Member',
+    program: 'V2 Club',
+    points: 700,
+    asOf: '2026-11-29',
+    redeemable: 300,
+    entries: [
+      {
+        invoice: 'A',
+        date: '2026-10-20',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-11-19',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'B',
+        date: '2026-11-10',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-12-10',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'C',
+        date: '2026-11-25',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-12-25',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'D',
+        date: '2026-11-27',
+        points: -300,
+        program: 'V2 Club',
+        tier: null,
+        expiryDate: null,
+        invoiceTotal: '100.00',
+      },
+      {
+        invoice: 'E',
+        date: '2026-12-02',
+        points: -200,
+        program: 'V2 Club',
+        tier: null,
+        expiryDate: null,
+        invoiceTotal: '100.00',
+      },
+    ],
+  };
+  t.deepEqual(
+    [recordedAsOf(v2), notRedeemable(v2), v2.points],
+    [900, 600, 700],
+    'recorded as at 29 Nov 900 (the 2 Dec redemption is later), redeemable 300: 600 not (400 expired, 200 held for 2 Dec); the balance now 700 is said apart'
+  );
+  const page = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'pages', 'CustomerLoyalty.vue'),
+    'utf8'
+  );
+  t.ok(
+    /\{ asOf: asOf\.value \|\| undefined \}/.test(page) &&
+      /query: \{ \.\.\.route\.query, asOf: form\.value \|\| undefined \}/.test(
+        page
+      ) &&
+      /field === 'asOf'/.test(page) &&
+      /<FieldError v-if="dateError" field="asOf">/.test(page),
+    'the date from the address (none: today), kept in the address; the view’s refusal said at the field'
   );
   t.end();
 });
