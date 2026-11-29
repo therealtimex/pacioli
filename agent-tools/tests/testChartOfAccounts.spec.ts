@@ -313,6 +313,81 @@ test('a code already in the chart is refused, as a number or in a name', async (
   );
 });
 
+test('codes that differ only in letter case collide', async (t) => {
+  const lower = await run('create_account', {
+    idempotencyKey: k('caselower'),
+    ...who,
+    name: '9911a - Chart Test Case',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  t.equal(lower.account.name, '9911a - Chart Test Case');
+
+  const byName = await fails('create_account', {
+    idempotencyKey: k('caseupper'),
+    ...who,
+    name: '9911A - Chart Test Case Upper',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  t.deepEqual(
+    [byName.code, byName.details?.field, byName.details?.accountCode],
+    ['CONFLICT', 'name', 'ACCOUNT_EXISTS'],
+    'a code in the name, in another case'
+  );
+  t.ok(byName.message.includes('letter case'), byName.message);
+  t.equal(
+    (byName.details?.existing as Any)?.name,
+    '9911a - Chart Test Case',
+    'names the existing account'
+  );
+
+  const byNumber = await fails('create_account', {
+    idempotencyKey: k('casenumber'),
+    ...who,
+    name: 'Chart Test Case Number',
+    parentAccount: expenseGroup,
+    isGroup: false,
+    accountNumber: '9911A',
+  });
+  t.deepEqual(
+    [byNumber.details?.field, byNumber.details?.accountCode],
+    ['accountNumber', 'ACCOUNT_EXISTS'],
+    'an account number, in another case'
+  );
+
+  await run('create_account', {
+    idempotencyKey: k('casenumbered'),
+    ...who,
+    name: 'Chart Test Case Numbered',
+    parentAccount: expenseGroup,
+    isGroup: false,
+    accountNumber: '9912b',
+  });
+  await run('create_account', {
+    idempotencyKey: k('caseplain'),
+    ...who,
+    name: 'Chart Test Case Plain',
+    parentAccount: expenseGroup,
+    isGroup: false,
+  });
+  const rename = await fails('rename_account', {
+    idempotencyKey: k('caserename'),
+    ...who,
+    account: 'Chart Test Case Plain',
+    newName: '9912B - Chart Test Case Plain',
+  });
+  t.deepEqual(
+    [rename.details?.field, rename.details?.accountCode],
+    ['newName', 'ACCOUNT_EXISTS'],
+    "a rename onto another account's number, in another case"
+  );
+  t.notOk(
+    await fyo.db.exists('Account', '9911A - Chart Test Case Upper'),
+    'nothing created'
+  );
+});
+
 test('get_chart_of_accounts: the tree with levels, entries and balances', async (t) => {
   const tree = await run('get_chart_of_accounts', {});
   const names = tree.accounts.map((a: Any) => a.name);

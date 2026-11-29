@@ -70,6 +70,11 @@ import {
   setAccountDisabledTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
+import {
+  getContactsTool,
+  setCompanyContactTool,
+  setPartyContactTool,
+} from './tools/contacts';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -87,6 +92,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     deleteAccountTool,
     getNumberSeriesTool,
     setNumberSeriesTool,
+    getContactsTool,
+    setPartyContactTool,
+    setCompanyContactTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
