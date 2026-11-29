@@ -1235,11 +1235,6 @@ export default language({
     'loyalty.noProgram': 'obecnie brak',
     'loyalty.redeemable': 'Do wymiany na dzień {date}',
     'loyalty.worth': 'Wartość {amount}',
-    'loyalty.recorded': 'Zapisane w księgach',
-    'loyalty.recordedHelp':
-      'Saldo prowadzone w księgach, z wygasłymi punktami.',
-    'loyalty.notRedeemable':
-      'Zapisanych punktów, których nie można wymienić na dzień {date}: {points} (wygasły lub zebrane później).',
     'loyalty.invoice': 'Faktura',
     'loyalty.date': 'Data',
     'loyalty.points': 'Punkty',
@@ -1284,5 +1279,13 @@ export default language({
     'pricing.quantityTo': 'Ilość do {to}',
     'pricing.amountFrom': 'Kwota od {from}',
     'pricing.amountTo': 'Kwota do {to}',
+    // r21 add: loyalty as at a date (#16).
+    'loyalty.recordedAsOf': 'Zapisane na dzień {date}',
+    'loyalty.recordedHelp': 'Zapisy do tego dnia, z wygasłymi punktami.',
+    'loyalty.balanceNow':
+      'Saldo klienta w księgach teraz, z późniejszymi zapisami: {points}.',
+    'loyalty.notRedeemable':
+      'Zapisanych punktów, których nie można wymienić na dzień {date}: {points} (do tego dnia wygasły lub są zarezerwowane na późniejszą wymianę).',
+    'loyalty.badDate': 'Nieprawidłowa data.',
   },
 });

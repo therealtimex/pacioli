@@ -1203,11 +1203,6 @@ export default language({
     'loyalty.noProgram': 'none now',
     'loyalty.redeemable': 'Redeemable as at {date}',
     'loyalty.worth': 'Worth {amount}',
-    'loyalty.recorded': 'Recorded in the books',
-    'loyalty.recordedHelp':
-      'The balance the books keep, expired points included.',
-    'loyalty.notRedeemable':
-      '{points} of the points recorded are not redeemable as at {date}: they have expired, or were earned after it.',
     'loyalty.invoice': 'Invoice',
     'loyalty.date': 'Date',
     'loyalty.points': 'Points',
@@ -1252,5 +1247,14 @@ export default language({
     'pricing.quantityTo': 'Quantity up to {to}',
     'pricing.amountFrom': 'Amount {from} or more',
     'pricing.amountTo': 'Amount up to {to}',
+    // r21 add: loyalty as at a date (#16).
+    'loyalty.recordedAsOf': 'Recorded as at {date}',
+    'loyalty.recordedHelp':
+      'The entries to that date, expired points included.',
+    'loyalty.balanceNow':
+      'The customer’s balance in the books now, with entries dated later: {points}.',
+    'loyalty.notRedeemable':
+      '{points} of the points recorded are not redeemable as at {date}: they have expired by then, or are held for a redemption dated after it.',
+    'loyalty.badDate': 'Not a valid date.',
   },
 });

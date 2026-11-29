@@ -50,18 +50,35 @@ export type EntryState = 'redeemed' | 'expired' | 'later' | 'active';
 /**
  * An entry as at a date, the way redemption counts it
  * (models/helpers.ts redeemableIn): a lot counts while it is posted by the
- * date and its expiry is after it.
+ * date and its expiry is after it. Anything dated after the date, a
+ * redemption too, is "after the date" (verifier-2 r31): it has not
+ * happened as at then.
  */
 export function entryState(e: LoyaltyEntry, asOf: string): EntryState {
-  if (e.points < 0) return 'redeemed';
   if (e.date && e.date > asOf) return 'later';
+  if (e.points < 0) return 'redeemed';
   if (e.expiryDate && e.expiryDate <= asOf) return 'expired';
   return 'active';
 }
 
-/** Points recorded but not redeemable as at the date (expired, or later). */
+/**
+ * The points recorded as at the view's date: every entry dated on or before
+ * it, expired points kept, as the books keep them. (`points`, the customer's
+ * balance, is today's, and nets redemptions dated after the date too.)
+ */
+export function recordedAsOf(c: CustomerLoyalty): number {
+  return c.entries
+    .filter((e) => e.date !== null && e.date <= c.asOf)
+    .reduce((a, e) => a + e.points, 0);
+}
+
+/**
+ * Points recorded as at the date but not redeemable then: expired by then,
+ * or held for a redemption dated after it (redemption counts later
+ * redemptions too: models/helpers.ts redeemableIn).
+ */
 export function notRedeemable(c: CustomerLoyalty): number {
-  return Math.max(0, c.points - c.redeemable);
+  return Math.max(0, recordedAsOf(c) - c.redeemable);
 }
 
 /** pointValue × points, as an amount string (2 decimals). */

@@ -1,21 +1,22 @@
 <script setup lang="ts">
 /**
  * r20: a customer's loyalty points (#16, GET
- * /api/view/customer-loyalty/:party), reached from the contact page. Two
- * numbers, apart: the points the books record (which keep expired points)
- * and the points redeemable as at the view's date (what a redemption is
- * checked against), with what is not redeemable and why; then each entry:
- * the invoice (a link), date, points earned or redeemed, tier, expiry and
- * whether it is active, expired, redeemed or after the date. Read-only.
- *
- * The view takes no date: it counts as at today on the server (the tool,
- * get_customer_loyalty, takes `asOf`; the view route does not pass one).
- * The page says the date the view gives.
+ * /api/view/customer-loyalty/:party?asOf), reached from the contact page.
+ * As at a date (?asOf= in the address, default today on the server): the
+ * points redeemable then (what a redemption is checked against) and the
+ * points recorded then (the entries to that date, expired points kept),
+ * apart, with what is not redeemable and why; then each entry: the invoice
+ * (a link), date, points earned or redeemed, tier, expiry and whether it is
+ * active, expired, redeemed or after the date. Read-only. A date the view
+ * refuses is said at the field.
  */
-import { onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ApiError } from '../lib/api';
 import {
   entryState,
   notRedeemable,
+  recordedAsOf,
   pointsWorth,
   type CustomerLoyalty,
   type EntryState,
@@ -27,18 +28,54 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
+import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 
 const props = defineProps<{ party: string }>();
+const route = useRoute();
+const router = useRouter();
+/** The date in the address; empty: today on the server. */
+const asOf = computed(() =>
+  typeof route.query.asOf === 'string' ? route.query.asOf : ''
+);
+const form = ref(asOf.value);
+watch(asOf, (v) => (form.value = v));
+function apply() {
+  void router.replace({
+    query: { ...route.query, asOf: form.value || undefined },
+  });
+}
+/**
+ * The view's refusal of the date, said at the field in the page's language;
+ * the server's own text is the field error's title.
+ */
+const dateError = ref('');
 
 const view = useLoad(async () => {
-  const [c, p] = await Promise.all([
-    api.view<{ customerLoyalty: CustomerLoyalty }>(
+  dateError.value = '';
+  let c: { customerLoyalty: CustomerLoyalty };
+  try {
+    c = await api.view<{ customerLoyalty: CustomerLoyalty }>(
       token(),
-      `customer-loyalty/${encodeURIComponent(props.party)}`
-    ),
+      `customer-loyalty/${encodeURIComponent(props.party)}`,
+      { asOf: asOf.value || undefined }
+    );
+  } catch (err) {
+    if (
+      err instanceof ApiError &&
+      (err.details as { field?: string } | undefined)?.field === 'asOf'
+    ) {
+      dateError.value = err.message;
+      return null;
+    }
+    throw err;
+  }
+  const [p] = await Promise.all([
     api.view<{
       loyaltyPrograms: { loyaltyPrograms: LoyaltyProgram[] };
     }>(token(), 'loyalty-programs', { includeDisabled: 'true' }),
@@ -60,10 +97,7 @@ const STATE: Record<
 };
 const signed = (n: number) => (n > 0 ? `+${num(n)}` : num(n));
 onMounted(view.load);
-watch(
-  () => props.party,
-  () => void view.load()
-);
+watch([asOf, () => props.party], () => void view.load());
 </script>
 
 <template>
@@ -89,6 +123,31 @@ watch(
         >
       </p>
     </div>
+    <form
+      class="flex flex-wrap items-end gap-3"
+      data-test="loyalty-form"
+      novalidate
+      @submit.prevent="apply"
+    >
+      <div class="space-y-1" data-field="asOf">
+        <Label for="loyalty-as-of">{{ t('assets.asOf') }}</Label>
+        <Input
+          id="loyalty-as-of"
+          v-model="form"
+          type="date"
+          size="sm"
+          class="tnum"
+          :aria-invalid="!!dateError"
+          data-test="loyalty-as-of"
+        />
+        <FieldError v-if="dateError" field="asOf" :title="dateError">{{
+          t('loyalty.badDate')
+        }}</FieldError>
+      </div>
+      <Button variant="outline" size="sm" type="submit">{{
+        t('period.apply')
+      }}</Button>
+    </form>
     <Alert v-if="view.error.value" tone="error">{{ view.error.value }}</Alert>
     <Skeleton
       v-if="view.loading.value && !view.data.value"
@@ -133,12 +192,29 @@ watch(
             </p>
           </Card>
           <Card class="p-4 space-y-1" data-test="loyalty-recorded">
-            <p class="text-sm text-text-muted">{{ t('loyalty.recorded') }}</p>
+            <p class="text-sm text-text-muted">
+              {{
+                t('loyalty.recordedAsOf', { date: day(view.data.value.c.asOf) })
+              }}
+            </p>
             <p class="text-2xl font-semibold tnum">
-              {{ num(view.data.value.c.points) }}
+              {{ num(recordedAsOf(view.data.value.c)) }}
             </p>
             <p class="text-sm text-text-muted">
               {{ t('loyalty.recordedHelp') }}
+            </p>
+            <p
+              v-if="
+                recordedAsOf(view.data.value.c) !== view.data.value.c.points
+              "
+              class="text-sm"
+              data-test="loyalty-balance-now"
+            >
+              {{
+                t('loyalty.balanceNow', {
+                  points: num(view.data.value.c.points),
+                })
+              }}
             </p>
           </Card>
         </div>
