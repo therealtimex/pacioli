@@ -1077,26 +1077,37 @@ export function getLoyaltyProgramTier(
 }
 
 /**
- * Pacioli (#16, lead core2-task r5): the points a customer can redeem as
- * at `asOf` (YYYY-MM-DD). Points expired on or before that day do not
- * count; earned points stay recorded (LoyaltyPointEntry and
- * Party.loyaltyPoints are unchanged).
+ * Pacioli (#16): a customer's loyalty points as lots and redemptions, for
+ * replaying (lead core2-task r5; back-dating fix, lead s08 loyalty-backdate).
  *
  * - Earning lots: a customer's entries from invoices that do not redeem,
- *   posted on or before `asOf`, grouped by expiry date. Returns and cancels
- *   reverse with the dates of what they reverse, so they net into the lot.
- *   A lot whose expiry is not after its posting date (expiryDuration 0)
- *   never expires.
- * - Redemptions: the entries of redeeming invoices (a cancel's reversal
- *   nets them out), in date order. Each consumes the lots still valid on
- *   its own date, the earliest expiry first.
- * - The balance: what remains in lots that have not expired by `asOf`.
+ *   grouped by expiry date. Returns and cancels reverse with the dates of
+ *   what they reverse, so they net into the lot. A lot whose expiry is not
+ *   after its posting date (expiryDuration 0) never expires. A lot can be
+ *   used from its posting date until the day before its expiry date (on the
+ *   expiry date itself it has expired).
+ * - Redemptions: the entries of a redeeming invoice net to what it redeems
+ *   (less what it earns; a cancel's reversal nets it to 0), dated on its
+ *   earliest entry.
+ *
+ * Every posted entry counts, whatever its date: a redemption dated before
+ * a later-dated one must not spend the points that one uses.
  */
-export async function redeemableLoyaltyPoints(
+export interface LoyaltyLot {
+  posted: string;
+  expiry: string | null;
+  points: number;
+}
+export interface LoyaltyRedemption {
+  invoice: string;
+  date: string;
+  points: number;
+}
+
+export async function loyaltyLotsOf(
   fyo: Fyo,
-  party: string,
-  asOf: string
-): Promise<number> {
+  party: string
+): Promise<{ lots: LoyaltyLot[]; redemptions: LoyaltyRedemption[] }> {
   const entries = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
     fields: ['invoice', 'loyaltyPoints', 'expiryDate', 'postingDate'],
     filters: { customer: party },
@@ -1107,7 +1118,7 @@ export async function redeemableLoyaltyPoints(
     postingDate?: Date;
   }[];
   if (!entries.length) {
-    return 0;
+    return { lots: [], redemptions: [] };
   }
 
   const invoices = [...new Set(entries.map((e) => e.invoice))];
@@ -1123,20 +1134,18 @@ export async function redeemableLoyaltyPoints(
   );
 
   const day = (d: unknown) => toCalendarDate(d as Date | string) ?? '';
-  const lots = new Map<
-    string,
-    { posted: string; expiry: string | null; left: number }
-  >();
-  const used = new Map<string, { date: string; points: number }>();
+  const lots = new Map<string, LoyaltyLot>();
+  const used = new Map<string, LoyaltyRedemption>();
   for (const e of entries) {
     const posted = day(e.postingDate);
-    if (!posted || posted > asOf) {
+    if (!posted) {
       continue;
     }
     const points = Number(e.loyaltyPoints || 0);
     if (redeeming.has(e.invoice)) {
       const prev = used.get(e.invoice);
       used.set(e.invoice, {
+        invoice: e.invoice,
         date: prev && prev.date < posted ? prev.date : posted,
         points: (prev?.points ?? 0) - points,
       });
@@ -1149,34 +1158,218 @@ export async function redeemableLoyaltyPoints(
     lots.set(key, {
       posted: lot && lot.posted < posted ? lot.posted : posted,
       expiry,
-      left: (lot?.left ?? 0) + points,
+      points: (lot?.points ?? 0) + points,
     });
   }
+  return {
+    lots: [...lots.values()].sort((a, b) =>
+      (a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1
+    ),
+    redemptions: [...used.values()].filter((r) => r.points > 0),
+  };
+}
 
-  const ordered = [...lots.values()].sort((a, b) =>
-    (a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1
+export interface LoyaltyReplay {
+  /** Per redemption, the points its valid lots could not cover. */
+  short: Map<string, number>;
+  /** Per redemption, the lots it drew on. */
+  drawn: Map<string, LoyaltyLot[]>;
+}
+
+/**
+ * Replays redemptions in date order (a candidate after the posted ones of
+ * its date), each taking the lots valid on its own date, the earliest
+ * expiry first: the greedy order that covers the most for points tied to
+ * a date and lots valid over an interval.
+ */
+export function replayLoyaltyRedemptions(
+  lots: LoyaltyLot[],
+  redemptions: LoyaltyRedemption[],
+  candidate?: LoyaltyRedemption
+): LoyaltyReplay {
+  const left = lots.map((l) => ({ lot: l, left: l.points }));
+  const all = candidate ? [...redemptions, candidate] : [...redemptions];
+  const order = (r: LoyaltyRedemption) => (r === candidate ? 1 : 0);
+  all.sort((a, b) =>
+    a.date < b.date
+      ? -1
+      : a.date > b.date
+      ? 1
+      : order(a) - order(b) || (a.invoice < b.invoice ? -1 : 1)
   );
-  for (const r of [...used.values()].sort((a, b) =>
-    a.date < b.date ? -1 : a.date > b.date ? 1 : 0
-  )) {
+  const short = new Map<string, number>();
+  const drawn = new Map<string, LoyaltyLot[]>();
+  for (const r of all) {
     let need = r.points;
-    for (const lot of ordered) {
+    const from: LoyaltyLot[] = [];
+    for (const l of left) {
       if (need <= 0) {
         break;
       }
-      if (lot.posted > r.date || (lot.expiry && lot.expiry <= r.date)) {
+      if (
+        l.lot.posted > r.date ||
+        (l.lot.expiry && l.lot.expiry <= r.date) ||
+        l.left <= 0
+      ) {
         continue;
       }
-      const take = Math.min(need, Math.max(lot.left, 0));
-      lot.left -= take;
+      const take = Math.min(need, l.left);
+      l.left -= take;
       need -= take;
+      from.push(l.lot);
+    }
+    drawn.set(r.invoice, from);
+    if (need > 0) {
+      short.set(r.invoice, need);
     }
   }
+  return { short, drawn };
+}
 
-  const balance = ordered
-    .filter((lot) => !lot.expiry || lot.expiry > asOf)
-    .reduce((a, lot) => a + Math.max(lot.left, 0), 0);
-  return Math.max(0, balance);
+const totalShort = (r: LoyaltyReplay) =>
+  [...r.short.values()].reduce((a, v) => a + v, 0);
+
+/**
+ * Pacioli (#16): the points a customer can redeem on `asOf` (YYYY-MM-DD),
+ * given everything posted: the most a redemption dated `asOf` can take
+ * while every posted redemption, earlier or later, stays covered. Points
+ * expired on or before that day do not count; earned points stay recorded
+ * (LoyaltyPointEntry and Party.loyaltyPoints are unchanged).
+ */
+export async function redeemableLoyaltyPoints(
+  fyo: Fyo,
+  party: string,
+  asOf: string
+): Promise<number> {
+  const { lots, redemptions } = await loyaltyLotsOf(fyo, party);
+  return redeemableIn(lots, redemptions, asOf);
+}
+
+function redeemableIn(
+  lots: LoyaltyLot[],
+  redemptions: LoyaltyRedemption[],
+  asOf: string
+): number {
+  const base = totalShort(replayLoyaltyRedemptions(lots, redemptions));
+  const fits = (points: number) =>
+    totalShort(
+      replayLoyaltyRedemptions(lots, redemptions, {
+        invoice: '\u0000candidate',
+        date: asOf,
+        points,
+      })
+    ) === base;
+  let hi = lots
+    .filter(
+      (l) => l.posted <= asOf && (!l.expiry || l.expiry > asOf) && l.points > 0
+    )
+    .reduce((a, l) => a + l.points, 0);
+  let lo = 0;
+  if (fits(hi)) {
+    return hi;
+  }
+  // The largest that fits: what fits only shrinks as points grow.
+  hi -= 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(mid)) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo;
+}
+
+/**
+ * Pacioli (#16): refuses a redemption of `points` on `date` that the
+ * customer's lots cannot cover once every posted redemption is replayed
+ * with it in date order. The message names the later posted redemptions
+ * it would leave short, or else the points redeemable on that date.
+ * `earned` is what the invoice itself earns, netted as it will be posted.
+ */
+export async function assertLoyaltyRedemptionCovered(
+  fyo: Fyo,
+  input: {
+    party: string;
+    invoice: string;
+    date: string;
+    points: number;
+    earned?: number;
+  }
+): Promise<void> {
+  const need = input.points - (input.earned ?? 0);
+  if (need <= 0) {
+    return;
+  }
+  const { lots, redemptions } = await loyaltyLotsOf(fyo, input.party);
+  const posted = redemptions.filter((r) => r.invoice !== input.invoice);
+  const base = replayLoyaltyRedemptions(lots, posted);
+  const withIt = replayLoyaltyRedemptions(lots, posted, {
+    invoice: input.invoice,
+    date: input.date,
+    points: need,
+  });
+  const leftShort = posted.filter(
+    (r) => (withIt.short.get(r.invoice) ?? 0) > (base.short.get(r.invoice) ?? 0)
+  );
+  if (leftShort.length) {
+    const names = leftShort
+      .map((r) => `${r.invoice} (${r.date}, ${r.points} points)`)
+      .join(', ');
+    throw new ValidationError(
+      `${input.party} cannot redeem ${input.points} points on ${input.date}: ` +
+        `the points valid then are already used by the later redemption ` +
+        `${names}, which is posted.`
+    );
+  }
+  if (withIt.short.has(input.invoice)) {
+    const redeemable = redeemableIn(lots, posted, input.date);
+    throw new ValidationError(
+      `${input.party} only has ${redeemable} points` +
+        (input.earned
+          ? ` (${input.earned} will be earned from this transaction)`
+          : '')
+    );
+  }
+}
+
+/**
+ * Pacioli (#16): a read-only check of the books: the customers whose posted
+ * redemptions cannot all be covered when replayed in date order (e.g. a
+ * back-dated redemption posted before this rule spent points a later one
+ * used). Changes nothing.
+ */
+export async function loyaltyRedemptionShortfalls(fyo: Fyo): Promise<
+  {
+    party: string;
+    short: { invoice: string; date: string; points: number; short: number }[];
+  }[]
+> {
+  const parties = [
+    ...new Set(
+      (
+        (await fyo.db.getAllRaw(ModelNameEnum.LoyaltyPointEntry, {
+          fields: ['customer'],
+        })) as { customer: string }[]
+      ).map((r) => r.customer)
+    ),
+  ].sort();
+  const out = [];
+  for (const party of parties) {
+    const { lots, redemptions } = await loyaltyLotsOf(fyo, party);
+    const replay = replayLoyaltyRedemptions(lots, redemptions);
+    if (!replay.short.size) {
+      continue;
+    }
+    out.push({
+      party,
+      short: redemptions
+        .filter((r) => replay.short.has(r.invoice))
+        .map((r) => ({ ...r, short: replay.short.get(r.invoice)! })),
+    });
+  }
+  return out;
 }
 
 type PointEntryRow = {
