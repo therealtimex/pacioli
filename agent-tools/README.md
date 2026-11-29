@@ -142,6 +142,13 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_lead` | read | One lead, with the customer made from it (or null) |
 | `list_leads` | read | Leads by name, with status and customer; `status`, `limit` |
 | `convert_lead_to_customer` | write | A customer Party from a lead (name, email, mobile as phone, address) with `fromLead` linking back; the core marks the lead Converted. Once per lead |
+| `create_pricing_rule` | write | A price discount on named sales items: a fixed `rate`, a `percentage` off, or an `amount` off per unit; quantity, amount and date limits, priority, coupon-only. See [Pricing rules](#pricing-rules-and-coupon-codes-15) |
+| `update_pricing_rule` | write | Enable or disable a rule, or change its fields (left-out fields stay); before and after |
+| `get_pricing_rule` | read | One rule, with the coupon codes that name it |
+| `list_pricing_rules` | read | Rules by name; `item`, `includeDisabled` |
+| `create_coupon_code` | write | A coupon code for a coupon-only rule: dates, amounts, use limit |
+| `update_coupon_code` | write | Enable or disable a code, a later or earlier end, a new use limit (not below the uses so far) |
+| `list_coupon_codes` | read | Codes with their rule, dates, use limit, uses so far and remaining |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -330,6 +337,16 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **The link** shows both ways: the party's `fromLead`, and `customer` in `get_lead` and `list_leads`.
 - **Refused:** a lead whose name a party or an open lead already has, compared ignoring letter case, extra spaces and compatibility forms (NFKC, as for #11's names; `agent-tools/partyNames.ts`): the customer takes the lead's name, and party names are the keys the books use, so "Taken Co" next to "taken co" would split one customer's receivable in two. `create_party` and `convert_lead_to_customer` apply the same rule; converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
 - **Quotes for a lead** are not made: convert the lead, then quote the customer (#12).
+
+## Pricing rules and coupon codes (#15)
+
+`create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code` and `list_coupon_codes` (`agent-tools/tools/pricingRules.ts`). Master data: no approval.
+
+- **A rule** lowers the price of named sales items (for Sales or Both; the core applies rules to sales only). It can set a fixed `rate`, take a `percentage` off, or take an `amount` off per unit. It can be limited by line quantity and amount, by dates and by priority (1–20; the core picks the highest that applies), and it can apply only with a coupon (`couponOnly`).
+- **Not offered:** "Product Discount" rules. They add free items, which need stock.
+- **A coupon code** names one coupon-only, enabled rule, with its own dates, invoice-amount limits and use limit (`maximumUse`, 0 for none). The core counts uses as invoices post. A rule a coupon names cannot stop being coupon-only.
+- **Checked before saving:** sales items and units exist; a discount is a positive decimal (a percentage at most 100); minimums are not above maximums; dates are in order. On update, the stored values the input leaves out count too.
+- **Drafts do not apply rules yet.** The issue asks the approval snapshot to show the rule or coupon that changed a price. The snapshot is the core's posting content, which names neither yet, so lead is deciding on the core change (`team/agent-dev/agent-task-s08-r5-core-dependency.md`). Until then, with the core's `enablePricingRule` off (the default), drafts are exactly as stated. With it on, a draft a rule would change is refused (`BUSINESS_RULE_VIOLATION`, "a pricing rule was applied" or "has an item discount").
 
 ## Scenario driver (scenario v3)
 

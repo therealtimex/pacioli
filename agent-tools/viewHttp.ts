@@ -45,6 +45,8 @@
  *   GET /api/view/units                          list_units: units, item conversions (#17)
  *   GET /api/view/leads?status&limit             list_leads (#13)
  *   GET /api/view/leads/:name                    get_lead: one lead, its customer
+ *   GET /api/view/pricing-rules?item&includeDisabled  list_pricing_rules (#15)
+ *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -125,6 +127,8 @@ export const VIEW_ROUTES = [
   'units',
   'leads',
   'lead',
+  'pricing-rules',
+  'coupon-codes',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -306,6 +310,14 @@ const priceListsQuery = s.object({
   for: s.optional(s.enum(['Sales', 'Purchases'] as const)),
   includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
 });
+const rulesQuery = s.object({
+  item: s.optional(s.string({ max: 200 })),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const couponsQuery = s.object({
+  pricingRule: s.optional(s.string({ max: 140 })),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
 const leadsQuery = s.object({
   status: s.optional(s.enum([...LEAD_STATUSES, 'Converted'] as const)),
   limit: s.optional(s.int({ min: 1, max: 500 })),
@@ -422,6 +434,30 @@ const ROUTES: Record<
   async units(fyo, query) {
     parse(noQuery, query);
     return { units: await read(fyo, 'list_units', {}) };
+  },
+
+  async 'pricing-rules'(fyo, query) {
+    const q = parse<InferShape<typeof rulesQuery.shape>>(rulesQuery, query);
+    return {
+      pricingRules: await read(fyo, 'list_pricing_rules', {
+        ...defined({ item: q.item }),
+        ...(q.includeDisabled
+          ? { includeDisabled: q.includeDisabled === 'true' }
+          : {}),
+      }),
+    };
+  },
+
+  async 'coupon-codes'(fyo, query) {
+    const q = parse<InferShape<typeof couponsQuery.shape>>(couponsQuery, query);
+    return {
+      couponCodes: await read(fyo, 'list_coupon_codes', {
+        ...defined({ pricingRule: q.pricingRule }),
+        ...(q.includeDisabled
+          ? { includeDisabled: q.includeDisabled === 'true' }
+          : {}),
+      }),
+    };
   },
 
   async leads(fyo, query) {

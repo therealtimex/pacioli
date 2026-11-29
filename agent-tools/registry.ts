@@ -110,6 +110,15 @@ import {
   listLeadsTool,
   updateLeadTool,
 } from './tools/leads';
+import {
+  createCouponCodeTool,
+  createPricingRuleTool,
+  getPricingRuleTool,
+  listCouponCodesTool,
+  listPricingRulesTool,
+  updateCouponCodeTool,
+  updatePricingRuleTool,
+} from './tools/pricingRules';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -150,6 +159,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updatePriceListTool,
     getPriceListTool,
     listPriceListsTool,
+    createPricingRuleTool,
+    updatePricingRuleTool,
+    getPricingRuleTool,
+    listPricingRulesTool,
+    createCouponCodeTool,
+    updateCouponCodeTool,
+    listCouponCodesTool,
     createUnitTool,
     listUnitsTool,
     setItemUnitsTool,

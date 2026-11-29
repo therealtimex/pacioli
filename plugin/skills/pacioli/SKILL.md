@@ -68,6 +68,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Leads** are prospects: `create_lead`, `update_lead`, `get_lead`, `list_leads`. When one becomes a customer, `convert_lead_to_customer` makes the customer party (linked back to the lead); quote and invoice the customer, not the lead.
 
+**Pricing rules and coupons** (`create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code`, `list_coupon_codes`) are set up as master data. Drafts do not apply them yet: state each line's rate.
+
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 
 ## Reading the books
