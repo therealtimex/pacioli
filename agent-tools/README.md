@@ -149,6 +149,12 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_coupon_code` | write | A coupon code for a coupon-only rule: dates, amounts, use limit |
 | `update_coupon_code` | write | Enable or disable a code, a later or earlier end, a new use limit (not below the uses so far) |
 | `list_coupon_codes` | read | Codes with their rule, dates, use limit, uses so far and remaining |
+| `create_loyalty_program` | write | A loyalty program: dates, tiers (points per unit of an invoice total from a minimum spent), a point's value, expiry days, the Expense account redemptions are debited to, a use limit. See [Loyalty](#loyalty-programs-16) |
+| `update_loyalty_program` | write | Enable or disable, a new last day, a use limit; before and after |
+| `get_loyalty_program` | read | One program, with its customers |
+| `list_loyalty_programs` | read | Programs by name, with how many customers each has |
+| `set_customer_loyalty_program` | write | Enrol a customer in a program, or take it out (null); before and after |
+| `get_customer_loyalty` | read | A customer's program, points balance and each points entry |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -349,6 +355,16 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **A coupon code** names one coupon-only, enabled rule, with its own dates, invoice-amount limits and use limit (`maximumUse`, 0 for none). The core counts uses as invoices post. A code equal to another ignoring letter case is refused (`CONFLICT` on `code`): customers read and type codes in any case. A rule a coupon names cannot stop being coupon-only.
 - **Checked before saving:** sales items and units exist; a discount is a positive decimal (a percentage at most 100); minimums are not above maximums; dates are in order. On update, the stored values the input leaves out count too.
 - **Drafts do not apply rules yet.** The issue asks the approval snapshot to show the rule or coupon that changed a price. The snapshot is the core's posting content, which names neither yet, so lead decided that core-dev-2 adds the rule and the coupons to the posting content, in the same new shape as #50 and #51. The draft side follows when that merges. Until then, with the core's `enablePricingRule` off (the default), drafts are exactly as stated. With it on, a draft a rule would change is refused (`BUSINESS_RULE_VIOLATION`, "a pricing rule was applied" or "has an item discount").
+
+## Loyalty programs (#16)
+
+`create_loyalty_program`, `update_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`, `set_customer_loyalty_program` and `get_customer_loyalty` (`agent-tools/tools/loyalty.ts`). Programs and enrolment are master data: no approval.
+
+- **Earning.** A customer enrolled in a program earns on its posted sales invoices. The core copies the program onto each new draft (`Invoice.loyaltyProgram`), and when the invoice posts (still only through an approval) writes a `LoyaltyPointEntry`. The points are the tier's points per unit × the rounded invoice total, at the highest tier whose minimum the total reaches. Earning changes no ledger row.
+- **Reading.** `get_customer_loyalty` gives the balance the core keeps (`Party.loyaltyPoints`) and every entry: invoice, date, points, tier, expiry, invoice total.
+- **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
+- **The core decides earning against today's date** (`createLoyaltyPointEntry`: a program past its last day earns nothing, and expiry counts from today), not the invoice's date. The invoice's date must also fall within the program.
+- **Not yet: redeeming points on a draft.** A redemption posts its value to the program's expense account, and the approval snapshot (the core's posting content) does not include it. Lead is deciding on that core change, together with core-dev's earlier note: a used-up program (its use limit reached) still earns points, because `createLoyaltyPointEntry` does not check the limit. See `team/agent-dev/agent-task-s08-r5-core-dependency.md`.
 
 ## Scenario driver (scenario v3)
 

@@ -119,6 +119,14 @@ import {
   updateCouponCodeTool,
   updatePricingRuleTool,
 } from './tools/pricingRules';
+import {
+  createLoyaltyProgramTool,
+  getCustomerLoyaltyTool,
+  getLoyaltyProgramTool,
+  listLoyaltyProgramsTool,
+  setCustomerLoyaltyProgramTool,
+  updateLoyaltyProgramTool,
+} from './tools/loyalty';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -166,6 +174,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createCouponCodeTool,
     updateCouponCodeTool,
     listCouponCodesTool,
+    createLoyaltyProgramTool,
+    updateLoyaltyProgramTool,
+    getLoyaltyProgramTool,
+    listLoyaltyProgramsTool,
+    setCustomerLoyaltyProgramTool,
+    getCustomerLoyaltyTool,
     createUnitTool,
     listUnitsTool,
     setItemUnitsTool,

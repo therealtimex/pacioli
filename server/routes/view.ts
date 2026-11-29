@@ -52,4 +52,6 @@ export function register(router: Router) {
   router.get('/api/view/leads/:name', respond('lead'));
   router.get('/api/view/pricing-rules', respond('pricing-rules'));
   router.get('/api/view/coupon-codes', respond('coupon-codes'));
+  router.get('/api/view/loyalty-programs', respond('loyalty-programs'));
+  router.get('/api/view/customer-loyalty/:party', respond('customer-loyalty'));
 }
