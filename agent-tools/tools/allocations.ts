@@ -1,0 +1,339 @@
+/**
+ * Pacioli (#38): prepaid expense and deferred revenue schedules through the
+ * agent tools. The schedule and its allocations are the core's
+ * (models/allocations/allocations.ts). A schedule is master data and posts
+ * nothing; each month's allocations are drafted for approval.
+ */
+import { Fyo } from 'fyo';
+import {
+  AllocationError,
+  allocationStates,
+  draftMonthlyAllocations,
+} from 'models/allocations/allocations';
+import { ModelNameEnum } from 'models/types';
+import { toCalendarDate } from 'utils/dates';
+import { AgentToolError, fieldError } from '../errors';
+import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
+import { accountRows, resolveAccount } from '../ledgerAccounts';
+import { moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+
+const SCHEDULE = ModelNameEnum.AllocationSchedule;
+const JOURNAL_ENTRY = ModelNameEnum.JournalEntry;
+
+function toolError(e: unknown): never {
+  if (e instanceof AllocationError) {
+    const code =
+      e.code === 'NOT_FOUND'
+        ? 'NOT_FOUND'
+        : e.code === 'VALIDATION_ERROR'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION';
+    throw new AgentToolError(code, e.message, { allocationCode: e.code });
+  }
+  throw e;
+}
+
+const monthSpec = (description: string) =>
+  s.string({
+    min: 7,
+    max: 7,
+    pattern: /^\d{4}-\d{2}$/,
+    patternHint: 'YYYY-MM',
+    description,
+  });
+
+const createInput = s.object({
+  ...writeFields,
+  code: s.string({
+    max: 140,
+    description: 'Schedule code, unique (e.g. "CPTT-2026-01").',
+  }),
+  kind: s.enum(
+    ['Prepaid Expense', 'Deferred Revenue'] as const,
+    'Prepaid Expense (a cost paid in advance, on an asset account such as TT133 242) or Deferred Revenue (income received in advance, on a liability account such as TT133 3387).'
+  ),
+  sourceType: s.enum(
+    ['PurchaseInvoice', 'SalesInvoice', 'JournalEntry'] as const,
+    'The posted document that put the amount on the balance account.'
+  ),
+  sourceName: s.string({
+    max: 140,
+    description: 'Its name, e.g. "PINV-1001".',
+  }),
+  balanceAccount: s.string({
+    max: 200,
+    description:
+      'The prepaid (Asset) or deferred revenue (Liability) account the source posted the amount to.',
+  }),
+  targetAccount: s.string({
+    max: 200,
+    description:
+      'The expense (for a prepaid expense) or income (for deferred revenue) account each month takes it to.',
+  }),
+  months: s.int({
+    min: 1,
+    max: 600,
+    description: 'Number of months it covers.',
+  }),
+  startMonth: s.optional(
+    monthSpec("The first month, YYYY-MM (default: the source's month).")
+  ),
+  total: s.optional(
+    s.money({
+      positive: true,
+      description:
+        'The amount to spread (default: what the source posted to the balance account; at most that).',
+    })
+  ),
+});
+
+async function scheduleOut(fyo: Fyo, name: string, asOf = '9999-12-31') {
+  const { schedules } = await allocationStates(fyo, asOf);
+  const st = schedules.find((x) => x.schedule.name === name);
+  return st ? stateOut(st) : null;
+}
+
+function stateOut(
+  st: Awaited<ReturnType<typeof allocationStates>>['schedules'][number]
+) {
+  const sc = st.schedule;
+  return {
+    schedule: sc.name,
+    kind: sc.kind,
+    source: { schemaName: sc.sourceType, name: sc.sourceName },
+    total: moneyToString(sc.total),
+    startMonth: sc.startMonth,
+    months: sc.months,
+    monthly: moneyToString(st.monthly),
+    balanceAccount: sc.balanceAccount,
+    targetAccount: sc.targetAccount,
+    monthsEnded: st.monthsEnded,
+    scheduledToDate: moneyToString(st.allocatedToDate),
+    posted: moneyToString(st.posted),
+    remaining: moneyToString(st.remaining),
+  };
+}
+
+export const createAllocationScheduleTool: WriteTool = {
+  name: 'create_allocation_schedule',
+  kind: 'write',
+  description:
+    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). An existing code: CONFLICT.',
+  input: createInput,
+  async run(ctx, input: InferShape<typeof createInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === SCHEDULE &&
+      (await loadRaw(fyo, SCHEDULE, call.reference.name))
+    ) {
+      return {
+        result: await scheduleOut(fyo, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    const code = input.code.trim();
+    if (await fyo.db.exists(SCHEDULE, code)) {
+      throw new AgentToolError(
+        'CONFLICT',
+        `Allocation schedule "${code}" exists`,
+        { field: 'code' }
+      );
+    }
+    const source = await loadRaw(fyo, input.sourceType, input.sourceName);
+    if (!source) {
+      throw fieldError(
+        'sourceName',
+        `${input.sourceType} "${input.sourceName}" does not exist`,
+        'NOT_FOUND'
+      );
+    }
+    if (!source.submitted || source.cancelled) {
+      throw fieldError(
+        'sourceName',
+        `${input.sourceName} is not posted; a schedule spreads a posted amount`
+      );
+    }
+    const prepaid = input.kind === 'Prepaid Expense';
+    const all = await accountRows(fyo);
+    const balance = await resolveAccount(fyo, input.balanceAccount, all);
+    const target = await resolveAccount(fyo, input.targetAccount, all);
+    for (const [field, acc, root] of [
+      ['balanceAccount', balance, prepaid ? 'Asset' : 'Liability'],
+      ['targetAccount', target, prepaid ? 'Expense' : 'Income'],
+    ] as const) {
+      if (acc.isGroup)
+        throw fieldError(
+          field,
+          `"${acc.name}" is a group; give a leaf account`
+        );
+      if (acc.rootType !== root)
+        throw fieldError(
+          field,
+          `"${acc.name}" is ${acc.rootType}; a ${input.kind} needs ${root}`
+        );
+    }
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit', 'credit'],
+      filters: {
+        referenceType: input.sourceType,
+        referenceName: input.sourceName,
+        account: balance.name,
+        reverted: false,
+      },
+    })) as Record<string, unknown>[];
+    const onAccount = rows.reduce(
+      (a, r) =>
+        a
+          .add(fyo.pesa(String(r.debit ?? 0)))
+          .sub(fyo.pesa(String(r.credit ?? 0))),
+      fyo.pesa(0)
+    );
+    const posted = prepaid ? onAccount : onAccount.neg();
+    if (!posted.isPositive()) {
+      throw fieldError(
+        'balanceAccount',
+        `${input.sourceName} posted nothing ${
+          prepaid ? 'to (debit)' : 'to (credit)'
+        } ${balance.name}`
+      );
+    }
+    const total = input.total ? fyo.pesa(input.total) : posted;
+    if (total.gt(posted)) {
+      throw fieldError(
+        'total',
+        `is more than ${input.sourceName} posted to ${
+          balance.name
+        } (${moneyToString(posted)})`
+      );
+    }
+    const startMonth =
+      input.startMonth ??
+      (toCalendarDate(source.date as string) ?? '').slice(0, 7);
+    await fyo.doc
+      .getNewDoc(SCHEDULE, {
+        name: code,
+        kind: input.kind,
+        sourceType: input.sourceType,
+        sourceName: input.sourceName,
+        total,
+        startMonth,
+        months: input.months,
+        balanceAccount: balance.name,
+        targetAccount: target.name,
+      })
+      .sync();
+    await call.attach(SCHEDULE, code);
+    return {
+      result: await scheduleOut(fyo, code),
+      reference: { schemaName: SCHEDULE, name: code },
+    };
+  },
+};
+
+const listInput = s.object({ asOf: s.date('As at, YYYY-MM-DD.') });
+
+export async function allocationsView(fyo: Fyo, asOf: string) {
+  const r = await allocationStates(fyo, asOf);
+  return {
+    asOf,
+    schedules: r.schedules.map(stateOut),
+    ledger: r.ledger.map((l) => ({
+      account: l.account,
+      ledger: moneyToString(l.balance),
+      remaining: moneyToString(l.remaining),
+    })),
+    ties: r.ties,
+  };
+}
+
+export const getAllocationSchedulesTool: ReadTool = {
+  name: 'get_allocation_schedules',
+  kind: 'read',
+  description:
+    "Every prepaid expense and deferred revenue schedule as at a date (#38): its source, total, first month, months, monthly amount, the months ended, scheduledToDate, what is posted, and the remaining balance (total − posted allocations); `ledger`: each balance account's ledger balance next to the schedules' remaining on it, and `ties` when all agree.",
+  input: listInput,
+  async run(ctx, args: InferShape<typeof listInput.shape>) {
+    return allocationsView(ctx.fyo, args.asOf);
+  },
+};
+
+const draftInput = s.object({
+  ...writeFields,
+  month: monthSpec('The month, YYYY-MM; the entry is dated its last day.'),
+});
+
+export const createDraftAllocationsTool: WriteTool = {
+  name: 'create_draft_allocations',
+  kind: 'write',
+  description:
+    "Draft the month's allocations of every schedule (#38): one journal entry dated the month's last day, two lines per schedule naming it (prepaid: expense debited, prepaid account credited; deferred: deferred account debited, income credited). Each schedule's amount is what it allocates by the month's end less everything booked for it, posted or in a draft, so running it twice drafts nothing (journalEntry null). Posts nothing: approve it, then submit_document.",
+  input: draftInput,
+  async run(ctx, args: InferShape<typeof draftInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: {
+          month: args.month,
+          journalEntry: await serializeJournalEntry(fyo, doc),
+          drafts: doc.submitted
+            ? []
+            : [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
+        },
+        reference: call.reference,
+      };
+    }
+    let out;
+    try {
+      out = await draftMonthlyAllocations(fyo, args.month);
+    } catch (e) {
+      toolError(e);
+    }
+    const lines = out.lines.map((l) => ({
+      schedule: l.schedule,
+      kind: l.kind,
+      amount: moneyToString(l.amount),
+      scheduledToDate: moneyToString(l.allocatedToDate),
+      bookedBefore: moneyToString(l.bookedBefore),
+    }));
+    if (!out.journalEntry) {
+      return {
+        result: {
+          month: args.month,
+          date: out.date,
+          journalEntry: null,
+          lines,
+          drafts: [],
+        },
+        reference: null,
+      };
+    }
+    await call.attach(JOURNAL_ENTRY, out.journalEntry);
+    const doc = await loadDoc(
+      fyo,
+      JOURNAL_ENTRY,
+      out.journalEntry,
+      'idempotencyKey'
+    );
+    return {
+      result: {
+        month: args.month,
+        date: out.date,
+        journalEntry: await serializeJournalEntry(fyo, doc),
+        lines,
+        drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },
+    };
+  },
+};

@@ -61,6 +61,17 @@ import {
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
+import {
+  createDraftAssetDisposalTool,
+  createDraftDepreciationTool,
+  createFixedAssetTool,
+  getFixedAssetRegisterTool,
+} from './tools/fixedAssets';
+import {
+  createAllocationScheduleTool,
+  createDraftAllocationsTool,
+  getAllocationSchedulesTool,
+} from './tools/allocations';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
@@ -215,6 +226,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,
+    createFixedAssetTool,
+    getFixedAssetRegisterTool,
+    createDraftDepreciationTool,
+    createDraftAssetDisposalTool,
+    createAllocationScheduleTool,
+    getAllocationSchedulesTool,
+    createDraftAllocationsTool,
     getTrialBalanceTT133Tool,
     listStatutoryFormsTool,
     getStatutoryFormTool,
