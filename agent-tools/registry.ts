@@ -51,6 +51,11 @@ import {
   getGeneralLedgerTool,
   getProfitAndLossTool,
 } from './tools/statements';
+import {
+  getCashFlowStatementTool,
+  getChangesInEquityTool,
+  setStatementClassificationTool,
+} from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
 import {
   getTrialBalanceTT133Tool,
@@ -103,6 +108,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getProfitAndLossTool,
     getBalanceSheetTool,
     getGeneralLedgerTool,
+    getCashFlowStatementTool,
+    getChangesInEquityTool,
+    setStatementClassificationTool,
     getTrialBalanceTT133Tool,
     getVatInvoiceListTool,
     listAgentActions,
