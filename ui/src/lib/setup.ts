@@ -9,7 +9,8 @@
 export interface SetupCountry {
   name: string;
   code: string;
-  currency: string;
+  /** null for some countries: the person types it. */
+  currency: string | null;
   /** "MM-DD", or null for the calendar year. */
   fiscalYearStart: string | null;
   dateFormat: string;
@@ -97,7 +98,7 @@ export function formFor(
   return {
     companyName,
     country: country.name,
-    currency: country.currency,
+    currency: country.currency ?? '',
     fiscalYearStart: fiscalYearFor(country.fiscalYearStart, today).start,
     chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
   };

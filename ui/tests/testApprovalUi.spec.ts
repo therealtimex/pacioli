@@ -4480,6 +4480,12 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
     ],
     'a country’s defaults: currency, chart, fiscal year'
   );
+  t.equal(
+    formFor({ ...vn, name: 'Åland Islands', currency: null }, '2026-11-29')
+      .currency,
+    '',
+    'a country with no currency: the person types it (none proposed)'
+  );
   t.deepEqual(
     setupIssues(
       {

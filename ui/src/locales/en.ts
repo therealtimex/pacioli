@@ -1054,6 +1054,8 @@ export default language({
       'This is done once: the company, its chart of accounts and its fiscal year are created as below.',
     'setup.confirm.send': 'Yes, create it',
     'setup.failed': 'Not created: {message}',
+    'setup.noCurrency':
+      'This country has no default currency: give its three-letter code.',
     'setup.issue.name': "Give the company's name.",
     'setup.issue.country': 'Choose a country.',
     'setup.issue.currency': 'A three-letter currency code, e.g. VND.',

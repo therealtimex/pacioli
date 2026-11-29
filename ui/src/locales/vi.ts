@@ -1039,6 +1039,8 @@ export default language({
       'Việc này chỉ làm một lần: công ty, hệ thống tài khoản và năm tài chính được tạo như dưới đây.',
     'setup.confirm.send': 'Có, tạo công ty',
     'setup.failed': 'Chưa tạo: {message}',
+    'setup.noCurrency':
+      'Quốc gia này không có tiền tệ mặc định: nhập mã ba chữ cái.',
     'setup.issue.name': 'Nhập tên công ty.',
     'setup.issue.country': 'Chọn quốc gia.',
     'setup.issue.currency': 'Mã tiền tệ ba chữ cái, ví dụ VND.',

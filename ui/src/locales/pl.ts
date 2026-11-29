@@ -1085,6 +1085,8 @@ export default language({
       'Robi się to raz: firma, jej plan kont i rok obrotowy zostaną utworzone jak poniżej.',
     'setup.confirm.send': 'Tak, załóż',
     'setup.failed': 'Nie założono: {message}',
+    'setup.noCurrency':
+      'Ten kraj nie ma domyślnej waluty: podaj jej trzyliterowy kod.',
     'setup.issue.name': 'Podaj nazwę firmy.',
     'setup.issue.country': 'Wybierz kraj.',
     'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',

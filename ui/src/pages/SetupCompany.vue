@@ -198,12 +198,13 @@ const issue = (f: string) => issues.value.get(f) ?? '';
           <FieldError v-if="issue('country')" field="country">{{
             issue('country')
           }}</FieldError>
-          <HelpText v-if="country">{{
+          <HelpText v-if="country?.currency">{{
             t('setup.countryHelp', {
               currency: country.currency,
               format: country.dateFormat,
             })
           }}</HelpText>
+          <HelpText v-else-if="country">{{ t('setup.noCurrency') }}</HelpText>
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2">
