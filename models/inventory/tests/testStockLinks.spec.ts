@@ -126,6 +126,12 @@ test('links: receipt → invoice and shipment → invoice', async (t) => {
     'ALREADY_LINKED',
     'again: the receipt is invoiced already'
   );
+  // verifier-2 r23: a cancelled invoice does not hold the receipt.
+  await inv.cancel();
+  const again = await draftInvoiceFromStockTransfer(fyo, { transferType: 'PurchaseReceipt', transfer: pr.name! });
+  t.notEqual(again.name, pinv.name, `the invoice cancelled: a new one can be drafted (${again.name})`);
+  await (await fyo.doc.getDoc('PurchaseInvoice', again.name)).submit();
+  t.equal(await balanceOf('3389'), 0, 'posted: 3389 cleared again');
 
   const shp = await transfer('Shipment', 'KH Liên Kết', '2026-03-12', 2, 150000);
   const sinv = await draftInvoiceFromStockTransfer(fyo, { transferType: 'Shipment', transfer: shp.name!, date: '2026-03-13' });

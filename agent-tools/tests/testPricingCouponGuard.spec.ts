@@ -1,6 +1,8 @@
 /**
- * #15 (lead's agent-task team-2ff3a3cb): the core can apply a coupon-only
- * pricing rule to a draft that carries none of its coupon codes. That
+ * #15 (lead's agent-task team-2ff3a3cb): the core could apply a coupon-only
+ * pricing rule to a draft that carries none of its coupon codes (fixed by
+ * core-dev-2, lead core2-task r8 add: the two defect cases below now pin
+ * the fixed behaviour; the tools' guard stays as a harmless check). That
  * happens when another rule covers the item with a higher priority but fails
  * its conditions: Invoice.getPricingRule checks coupons only when the top
  * rule is coupon-based. The defect is inherited from Frappe Books and
@@ -131,23 +133,15 @@ const line = (item: string, quantity = 1) => ({
   items: [{ item, quantity, rate: '100.00', tax: null }],
 });
 
-test('W1, no coupon: the core applies coupon-only B1; the tools refuse it on the line', async (t) => {
-  const err = await fails('create_draft_sales_invoice', line('W1'));
-  t.equal(err.code, 'VALIDATION_ERROR', 'refused');
-  t.ok(
-    issues(err).some(
-      (i) =>
-        i.field === 'items[0]' &&
-        i.message.includes(
-          `pricing rule ${rules.B1} on W1 applies only with a coupon code`
-        )
-    ),
-    `on items[0], naming the rule (${JSON.stringify(issues(err))})`
-  );
-  t.equal(
-    (await fyo.db.getAllRaw('SalesInvoice', { fields: ['name'] })).length,
-    0,
-    'nothing saved'
+test('W1, no coupon: since the core fix the core applies no rule (B1 is coupon-only); the draft saves', async (t) => {
+  // #15 (lead core2-task r8 add): a coupon-only rule is a candidate only
+  // with one of its codes on the invoice, so the defect this guard caught
+  // no longer happens; the guard stays as a harmless check.
+  const inv = await write('create_draft_sales_invoice', line('W1'));
+  t.deepEqual(
+    [inv.items[0].pricingRule ?? null, inv.items[0].rate],
+    [null, '100.00'],
+    'no rule, rate 100'
   );
 });
 
@@ -174,7 +168,7 @@ test('controls: a coupon rule with its code, alone (W3) or created before the ot
   );
 });
 
-test('a W1 draft made in the core (no tool), approved, then submitted: refused as drift', async (t) => {
+test('a W1 draft made in the core (no tool): no rule applied, so nothing drifts; approved, it posts', async (t) => {
   const doc = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'Guard Customer',
     account: 'Debtors',
@@ -182,10 +176,10 @@ test('a W1 draft made in the core (no tool), approved, then submitted: refused a
   });
   await doc.append('items', { item: 'W1', quantity: 1, rate: fyo.pesa(100) });
   await doc.sync();
-  t.equal(
-    ((doc.pricingRuleDetail as Any[]) ?? [])[0]?.referenceName,
-    rules.B1,
-    'the core applied B1 with no coupon (the defect)'
+  t.deepEqual(
+    (doc.pricingRuleDetail as Any[]) ?? [],
+    [],
+    'the core applies no rule without the coupon (fixed)'
   );
   const req = await write('request_approval', {
     schemaName: 'SalesInvoice',
@@ -207,23 +201,11 @@ test('a W1 draft made in the core (no tool), approved, then submitted: refused a
     { getFyo: () => fyo }
   );
   t.equal(decided.status, 200, 'approved');
-  const stale = await fails('submit_document', {
-    schemaName: 'SalesInvoice',
-    name: doc.name,
-  });
-  t.equal(stale.code, 'APPROVAL_STALE', 'submit_document: refused');
-  t.ok(
-    (stale.details?.pricingDrift ?? []).some((d: string) =>
-      d.includes(
-        `pricing rule ${rules.B1} on W1 applies only with a coupon code`
-      )
-    ),
-    'saying why'
-  );
+  await write('submit_document', { schemaName: 'SalesInvoice', name: doc.name });
   t.equal(
     await fyo.getValue('SalesInvoice', doc.name!, 'submitted'),
-    false,
-    'not posted'
+    true,
+    'posted'
   );
 });
 

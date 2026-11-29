@@ -14,7 +14,6 @@ import { ValidationError } from 'fyo/utils/errors';
 import { Transactional } from 'models/Transactional/Transactional';
 import {
   addItem,
-  canApplyCouponCode,
   canApplyPricingRule,
   createLoyaltyPointEntry,
   filterPricingRules,
@@ -23,6 +22,7 @@ import {
   getNumberSeries,
   removeUnusedCoupons,
   getPricingRulesConflicts,
+  pricingRuleCandidates,
   loyaltyPointsForReturn,
   reverseLoyaltyPointsOf,
   assertLoyaltyRedemptionCovered,
@@ -80,7 +80,6 @@ import {
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
-import { CouponCode } from '../CouponCode/CouponCode';
 import { SalesInvoice } from '../SalesInvoice/SalesInvoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
@@ -2900,100 +2899,16 @@ export abstract class Invoice extends Transactional {
         continue;
       }
 
-      if (this.coupons?.length) {
-        for (const coupon of this.coupons) {
-          const couponCodeDatas = await this.fyo.db.getAll(
-            ModelNameEnum.CouponCode,
-            {
-              fields: ['*'],
-              filters: {
-                name: coupon?.coupons as string,
-                isEnabled: true,
-              },
-            }
-          );
-
-          const couponPricingRuleDocNames = couponCodeDatas
-            .map((doc) => doc.pricingRule)
-            .filter((val) =>
-              pricingRuleDocNames.includes(val as string)
-            ) as string[];
-
-          if (!couponPricingRuleDocNames.length) {
-            continue;
-          }
-
-          const filtered = canApplyCouponCode(
-            couponCodeDatas[0] as CouponCode,
-            this.grandTotal as Money,
-            this.date as Date
-          );
-
-          if (filtered) {
-            pricingRuleDocNames.push(...couponPricingRuleDocNames);
-          }
-        }
-      }
-
-      const pricingRuleDocsForItem = (await this.fyo.db.getAll(
-        ModelNameEnum.PricingRule,
-        {
-          fields: ['*'],
-          filters: {
-            name: ['in', pricingRuleDocNames],
-            isEnabled: true,
-          },
-          orderBy: 'priority',
-          order: 'desc',
-        }
-      )) as PricingRule[];
-
-      if (
-        pricingRuleDocsForItem.length &&
-        pricingRuleDocsForItem[0].isCouponCodeBased
-      ) {
-        if (!this.coupons?.length) {
-          continue;
-        }
-
-        const data = await Promise.allSettled(
-          this.coupons?.map(async (val) => {
-            if (!val.coupons) {
-              return false;
-            }
-
-            const [pricingRule] = (
-              await this.fyo.db.getAll(ModelNameEnum.CouponCode, {
-                fields: ['pricingRule'],
-                filters: {
-                  name: val?.coupons,
-                },
-              })
-            ).map((doc) => doc.pricingRule);
-
-            if (!pricingRule) {
-              return false;
-            }
-
-            if (pricingRuleDocsForItem[0].name === pricingRule) {
-              return pricingRule;
-            }
-
-            return false;
-          })
-        );
-
-        const fulfilledData = data
-          .filter(
-            (result): result is PromiseFulfilledResult<string | false> =>
-              result.status === 'fulfilled'
-          )
-          .map((result) => result.value as string);
-
-        if (!fulfilledData[0] && !fulfilledData.filter((val) => val).length) {
-          continue;
-        }
-      }
+      // Pacioli (#15, lead core2-task r8 add): the candidates are decided
+      // once (pricingRuleCandidates): a coupon-only rule only with one of
+      // its own codes on the invoice. Frappe Books checked a coupon only
+      // when the top-priority rule was coupon-based, so a coupon-only rule
+      // applied with no code once a higher rule failed its conditions, and a
+      // coupon-only top rule without its code blocked every lower rule.
+      const pricingRuleDocsForItem = await pricingRuleCandidates(
+        this,
+        pricingRuleDocNames
+      );
 
       const docItem = await this.fyo.doc.getDoc(ModelNameEnum.Item, item.item);
 
