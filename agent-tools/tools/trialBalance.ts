@@ -68,6 +68,13 @@ export const getTrialBalance: ReadTool = {
     if (args.toDate < args.fromDate) {
       throw fieldError('toDate', `must be on or after fromDate (${args.fromDate})`);
     }
+    // verifier-2 s08 r7 note 1: not silently ignored.
+    if (args.closingAccounts?.length && !args.excludeClosingEntries) {
+      throw fieldError(
+        'closingAccounts',
+        'applies only with excludeClosingEntries: true (it names the accounts whose journal entries are closes to leave out)'
+      );
+    }
 
     const report = new TrialBalance(fyo);
     report.fromDate = args.fromDate;
@@ -97,13 +104,20 @@ export const getTrialBalance: ReadTool = {
     // Entry" only.
     const skipped = new Set<string>();
     if (args.excludeClosingEntries && args.closingAccounts?.length) {
+      const takes = (c: string, a: { name: string; accountNumber?: string | null }) =>
+        a.name === c || (!!a.accountNumber && a.accountNumber.startsWith(c));
+      const accounts = Object.values(accountMap);
+      args.closingAccounts.forEach((c, i) => {
+        if (!accounts.some((a) => takes(c, a))) {
+          throw fieldError(
+            `closingAccounts[${i}]`,
+            `"${c}" is neither an account name nor the start of an account code in this chart`
+          );
+        }
+      });
       const closing = new Set(
-        Object.values(accountMap)
-          .filter((a) =>
-            args.closingAccounts!.some(
-              (c) => a.name === c || (!!a.accountNumber && a.accountNumber.startsWith(c))
-            )
-          )
+        accounts
+          .filter((a) => args.closingAccounts!.some((c) => takes(c, a)))
           .map((a) => a.name)
       );
       for (const e of report._rawData) {

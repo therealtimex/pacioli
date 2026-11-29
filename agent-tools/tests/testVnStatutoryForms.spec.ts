@@ -341,6 +341,35 @@ test('a close made with journal entries through 911 leaves B02 unchanged', async
     ['20000000.00', '0.00'],
     "5111's debits: 20M with the hand close counted; none once journal entries through 911 are left out"
   );
+  // verifier-2 s08 r7 note 1: closingAccounts is never ignored silently.
+  const refused = async (input: Record<string, unknown>) => {
+    try {
+      await read('get_trial_balance', {
+        fromDate: '2025-01-01',
+        toDate: '2025-12-31',
+        ...input,
+      });
+      return 'accepted';
+    } catch (e) {
+      return `${String((e as Any).code)} ${String((e as Any).details?.field)}`;
+    }
+  };
+  t.deepEqual(
+    [
+      await refused({ closingAccounts: ['911'] }),
+      await refused({ excludeClosingEntries: true, closingAccounts: ['9111'] }),
+      await refused({
+        excludeClosingEntries: true,
+        closingAccounts: ['911', 'Không có tài khoản này'],
+      }),
+    ],
+    [
+      'VALIDATION_ERROR closingAccounts',
+      'VALIDATION_ERROR closingAccounts[0]',
+      'VALIDATION_ERROR closingAccounts[1]',
+    ],
+    'closingAccounts without excludeClosingEntries, or matching no account (9111, a wrong name): refused, naming the field'
+  );
   const b01 = await form('VN-B01a-DNN', { asOf: '2025-12-31' });
   t.equal(
     amounts(b01, '417').current,
