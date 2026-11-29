@@ -27,8 +27,8 @@
  *   such a chain, the parent is refused up front too: a submit whose content
  *   has `makeAutoPayment` or `makeAutoStockTransfer` on, and the cancel of an
  *   invoice that still has posted payments.
- * - Document types the approval store does not cover (Shipment,
- *   PurchaseReceipt): no agent tool creates them, so nothing can approve them.
+ * - Document types the approval store does not cover (any posting type
+ *   outside POSTABLE_SCHEMAS; since #18 the stock documents are covered).
  *
  * Where no gate is registered (the desktop app), the core refuses every
  * posting while AccountingSettings.requirePostingApproval is on (fail closed).

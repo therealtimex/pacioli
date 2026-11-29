@@ -126,7 +126,7 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 
 ## One document
 
-`schemaName` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry`.
+`schemaName` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment`, `PurchaseReceipt` or `StockMovement` (#18).
 
 - **`document`** is the document as the agent tools serialise it. It has its status (`Draft`, `Submitted`, `Cancelled`, or an invoice's payment status), its fields and lines, a journal entry's generated exchange-difference line (`isExchangeDifference`), and `ledgerEntries` for a posted document (with `reverted` on a cancelled one). A payment also gives its `for` rows.
 - **`approvals`**: the single approvals for it, with the action (`submit` or `cancel`), status and `effectiveStatus`, request, decision and `posted`. Snapshots are not included; read them at `/api/approvals/:id`.

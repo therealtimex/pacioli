@@ -737,9 +737,12 @@ test('WP2.2: the posting gate is the only check, for every path into the core', 
     fyo
   );
   t.deepEqual([derived.allow, !derived.allow && derived.code], [false, 'POSTING_REFUSED'], 'derived postings refused');
-  for (const schemaName of ['Shipment', 'PurchaseReceipt']) {
+  // #18 (lead core2-task r7): the stock documents are covered now, so they
+  // are refused for want of an approval, not for their type.
+  for (const schemaName of ['Shipment', 'PurchaseReceipt', 'StockMovement']) {
     const d = await approvalsPostingGate.check({ ...base, schemaName, derivedFrom: null } as PostingRequest, fyo);
-    t.deepEqual([d.allow, !d.allow && d.code], [false, 'POSTING_REFUSED'], `${schemaName} refused`);
+    const message = d.allow ? '' : String((d as { message?: string }).message ?? '');
+    t.deepEqual([d.allow, /approvals cover/.test(message)], [false, false], `${schemaName} without an approval: refused, not for its type (${message.slice(0, 80)})`);
   }
 });
 
