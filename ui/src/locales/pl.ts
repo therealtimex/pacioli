@@ -870,6 +870,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Niezrealizowane różnice kursowe',
     'cf.line.unrealisedExchangeOnCash':
       'Niezrealizowane różnice kursowe od środków pieniężnych',
+    'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
     'cf.line.inventories': 'Zapasy',
@@ -881,6 +882,7 @@ export default language({
     'cf.line.otherPayables': 'Pozostałe zobowiązania',
     'cf.line.temporary': 'Konta przejściowe (bilans otwarcia)',
     'cf.line.fixedAssets': 'Rzeczowe aktywa trwałe',
+    'cf.line.fixedAssetDisposals': 'Wpływy ze zbycia środków trwałych',
     'cf.line.investments': 'Inwestycje',
     'cf.line.loansGiven': 'Udzielone pożyczki i zaliczki',
     'cf.line.borrowings': 'Kredyty i pożyczki',

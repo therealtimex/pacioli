@@ -840,6 +840,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Unrealised exchange differences',
     'cf.line.unrealisedExchangeOnCash':
       'Unrealised exchange differences on cash',
+    'cf.line.disposalGainLoss': 'Gain or loss on disposal of fixed assets',
     'cf.line.receivables': 'Trade receivables',
     'cf.line.otherReceivables': 'Other receivables, advances and deposits',
     'cf.line.inventories': 'Inventories',
@@ -851,6 +852,7 @@ export default language({
     'cf.line.otherPayables': 'Other payables',
     'cf.line.temporary': 'Opening balance (temporary) accounts',
     'cf.line.fixedAssets': 'Property, plant and equipment',
+    'cf.line.fixedAssetDisposals': 'Proceeds from disposal of fixed assets',
     'cf.line.investments': 'Investments',
     'cf.line.loansGiven': 'Loans and advances given',
     'cf.line.borrowings': 'Borrowings',

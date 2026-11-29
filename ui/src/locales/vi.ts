@@ -827,6 +827,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Chênh lệch tỷ giá chưa thực hiện',
     'cf.line.unrealisedExchangeOnCash':
       'Chênh lệch tỷ giá chưa thực hiện của tiền',
+    'cf.line.disposalGainLoss': 'Lãi, lỗ từ hoạt động đầu tư',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',
@@ -838,6 +839,8 @@ export default language({
     'cf.line.otherPayables': 'Phải trả khác',
     'cf.line.temporary': 'Tài khoản tạm (số dư đầu kỳ)',
     'cf.line.fixedAssets': 'Tài sản cố định',
+    'cf.line.fixedAssetDisposals':
+      'Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
     'cf.line.investments': 'Đầu tư',
     'cf.line.loansGiven': 'Cho vay',
     'cf.line.borrowings': 'Vay',

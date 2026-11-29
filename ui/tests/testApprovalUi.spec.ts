@@ -22,6 +22,7 @@ import os from 'os';
 import path from 'path';
 import { startServer, RunningServer } from 'server/app';
 import { frameCsp } from 'server/routes/ui';
+import { CASH_FLOW_LINES as MODEL_CASH_FLOW_LINES } from 'models/statements/classification';
 import { ApprovalRecord, describeApproval } from 'agent-tools/approvals';
 import {
   BatchItem as ServerBatchItem,
@@ -119,6 +120,7 @@ import type { PeriodCloseCheck } from '../src/lib/periodClose';
 import {
   addressText,
   ceTable,
+  CASH_FLOW_LINES,
   cfColumns,
   cfRows,
   contactChange,
@@ -6035,6 +6037,64 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
       },
     } as CashFlow).some((r) => r.label === 'cf.unclassified'),
     'unclassified accounts get their own section when there are any'
+  );
+
+  // r19 add: every line key the view can give has the UI's words, in the
+  // view's order. The view's keys are models/statements/classification.ts
+  // CASH_FLOW_LINES: a new one there fails this until it is added here.
+  t.deepEqual(
+    [...CASH_FLOW_LINES],
+    MODEL_CASH_FLOW_LINES.map((l) => l.key),
+    'the UI knows every cash flow line the view gives, in its order (fixedAssetDisposals, disposalGainLoss included)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      CASH_FLOW_LINES.filter((k) => !TABLES[lang][`cf.line.${k}`]).map(
+        (k) => `${lang}: ${k}`
+      )
+    ),
+    [],
+    'each has words in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      TABLES.vi['cf.line.disposalGainLoss'],
+      TABLES.vi['cf.line.fixedAssetDisposals'],
+      TABLES.en['cf.line.disposalGainLoss'],
+      TABLES.en['cf.line.fixedAssetDisposals'],
+    ],
+    [
+      'Lãi, lỗ từ hoạt động đầu tư',
+      'Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
+      MODEL_CASH_FLOW_LINES.find((l) => l.key === 'disposalGainLoss')?.label,
+      MODEL_CASH_FLOW_LINES.find((l) => l.key === 'fixedAssetDisposals')?.label,
+    ],
+    'Vietnamese: TT133 B03 codes 05 and 22; English: the view’s own labels'
+  );
+  t.deepEqual(
+    cfRows({
+      ...cf,
+      investing: {
+        lines: [
+          {
+            line: 'fixedAssetDisposals',
+            label: 'Proceeds from disposal of fixed assets',
+            accounts: [],
+            ...pa(['40.00'], '40.00'),
+          },
+        ],
+        total: pa(['40.00'], '40.00'),
+      },
+    } as unknown as CashFlow)
+      .filter((r) => r.kind === 'line')
+      .map((r) => [r.label, r.labelKey]),
+    [
+      ['cf.netProfit', true],
+      ['cf.line.receivables', true],
+      ['A line a setting named', false],
+      ['cf.line.fixedAssetDisposals', true],
+    ],
+    'a disposal’s proceeds in investing: the UI’s own words'
   );
 
   const ceCols = [
