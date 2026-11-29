@@ -426,22 +426,39 @@ async function assertCodeFree(
   field: string,
   except: string | null
 ) {
-  const others = ((await loadAccountIndex(fyo)).byCode.get(code) ?? []).filter(
-    (a) => a.name !== except
+  // Without regard to letter case (verifier-2, tools-verify2 r2): 1113a and
+  // 1113A would be two keys, but an agent or a reader could take one for the
+  // other.
+  const key = code.toLowerCase();
+  const others = [...(await loadAccountIndex(fyo)).byCode.entries()]
+    .filter(([c]) => c.toLowerCase() === key)
+    .flatMap(([, accounts]) => accounts)
+    .filter((a) => a.name !== except);
+  const numbered = (
+    (await fyo.db.getAllRaw(ACCOUNT, {
+      fields: ['name', 'accountNumber'],
+    })) as { name: string; accountNumber: string | null }[]
+  ).filter(
+    (a) => a.name !== except && a.accountNumber?.trim().toLowerCase() === key
   );
-  const [byNumber] = (await fyo.db.getAllRaw(ACCOUNT, {
-    fields: ['name'],
-    filters: { accountNumber: code },
-  })) as { name: string }[];
-  const clash =
-    others[0]?.name ??
-    (byNumber && byNumber.name !== except ? byNumber.name : null);
+  const clash = others[0]
+    ? { name: others[0].name, code: others[0].code }
+    : numbered[0]
+    ? {
+        name: numbered[0].name,
+        code: (numbered[0].accountNumber ?? '').trim(),
+      }
+    : null;
   if (clash) {
+    const theirs = clash.code;
+    const sameCase = theirs === code;
     throw refused(
       'ACCOUNT_EXISTS',
       field,
-      `code ${code} is already "${clash}"'s; two accounts with one code would make every lookup of ${code} ambiguous`,
-      { existing: await getAccount(fyo, clash) }
+      sameCase
+        ? `code ${code} is already "${clash.name}"'s; two accounts with one code would make every lookup of ${code} ambiguous`
+        : `code ${code} differs only in letter case from ${theirs}, "${clash.name}"'s; codes are compared without regard to case, so the two would be taken for one another`,
+      { existing: await getAccount(fyo, clash.name) }
     );
   }
 }
