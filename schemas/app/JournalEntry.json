@@ -125,6 +125,14 @@
       "section": "References"
     },
     {
+      "fieldname": "sourceFiles",
+      "label": "Source Files",
+      "fieldtype": "Table",
+      "target": "SourceFileLink",
+      "readOnly": true,
+      "section": "References"
+    },
+    {
       "fieldname": "attachment",
       "placeholder": "Add attachment",
       "label": "Attachment",

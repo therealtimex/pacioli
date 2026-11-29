@@ -22,6 +22,7 @@ import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { Doc } from 'fyo/model/doc';
+import { toCalendarDate } from 'utils/dates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -324,6 +325,74 @@ test('loyalty: an invoice dated before the program starts posts and earns nothin
   t.equal(state, 'submitted', 'it posts (it was refused: "Loyalty program is not yet active")');
   const pts = await pointsOf('Early Bird');
   t.deepEqual([pts.entries, pts.total], [0, 0], 'and earns nothing');
+});
+
+test('loyalty: points expire after the invoice date, not the posting day (#16)', async (t) => {
+  const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
+    name: 'Thirty Day Program',
+    isEnabled: true,
+    expenseAccount: 'Loyalty Expense',
+    fromDate: daysFromToday(-120),
+    toDate: daysFromToday(120),
+    expiryDuration: 30,
+  });
+  await lp.append('collectionRules', { tierName: 'Silver', collectionFactor: 0.5, minimumTotalSpent: 1 });
+  await lp.sync();
+  await partyOn('Late Poster Two', 'Thirty Day Program');
+  const sinv = await draftFor('Late Poster Two');
+  await sinv.set('date', daysFromToday(-60)); // an old invoice, posted today
+  await sinv.sync();
+  await sinv.submit();
+  const [entry] = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
+    fields: ['expiryDate', 'postingDate', 'loyaltyPoints'],
+    filters: { customer: 'Late Poster Two' },
+  })) as { expiryDate: Date; postingDate: Date; loyaltyPoints: number }[];
+  const day = (d: Date) => toCalendarDate(d);
+  t.deepEqual(
+    [day(entry.postingDate), day(entry.expiryDate), entry.loyaltyPoints],
+    [day(daysFromToday(-60)), day(daysFromToday(-30)), 2000],
+    'posted 60 days late: the 2000 points expire 30 days after the invoice, not 30 days from today'
+  );
+  t.equal(
+    Number(await fyo.getValue(ModelNameEnum.Party, 'Late Poster Two', 'loyaltyPoints')),
+    2000,
+    'and count in the balance (expiry is not enforced against today: unchanged)'
+  );
+});
+
+test('loyalty: a redeeming invoice can be cancelled below its points (#16, agent-dev r8)', async (t) => {
+  await partyOn('Redeem Twice', 'Live Program');
+  await postedSale('Redeem Twice', 1, 2000); // 0.5 x 2000 = 1000 points
+  const redeem = async (points: number) => {
+    const sinv = await draftFor('Redeem Twice');
+    await sinv.set('redeemLoyaltyPoints', true);
+    await sinv.set('loyaltyPoints', points);
+    await sinv.sync();
+    await sinv.submit();
+    return sinv;
+  };
+  const a = await redeem(500);
+  await redeem(300);
+  t.equal(await partyPoints('Redeem Twice'), 200, '1000 - 500 - 300 = 200 left');
+  let cancelled = 'cancelled';
+  try {
+    await a.cancel();
+  } catch (err) {
+    cancelled = `threw: ${String((err as Error)?.message ?? err).slice(0, 120)}`;
+  }
+  t.equal(cancelled, 'cancelled', 'cancelling A (500) is allowed though only 200 are left');
+  t.equal(await partyPoints('Redeem Twice'), 700, 'and its 500 come back: 700');
+
+  const over = await draftFor('Redeem Twice');
+  await over.set('redeemLoyaltyPoints', true);
+  let refused = 'saved';
+  try {
+    await over.set('loyaltyPoints', 900);
+    await over.sync();
+  } catch (err) {
+    refused = String((err as Error)?.message ?? err);
+  }
+  t.ok(/only has 700 points/.test(refused), `a draft redeeming 900 is still refused (${refused.slice(0, 60)})`);
 });
 
 closeTestFyo(fyo, __filename);
