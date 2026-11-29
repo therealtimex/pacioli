@@ -32,6 +32,7 @@ import {
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { disabledAccountMessage } from '../imports/accounts';
 
 const input = s.object({
   ...writeFields,
@@ -225,6 +226,8 @@ export const createDraftPayment: WriteTool = {
       issues.push({ field: 'cashAccount', message: `Account "${args.cashAccount}" does not exist` });
     } else if (account.isGroup || !['Cash', 'Bank'].includes(account.accountType as string)) {
       issues.push({ field: 'cashAccount', message: `Account "${args.cashAccount}" must be a non-group Cash or Bank account` });
+    } else if (account.disabled) {
+      issues.push({ field: 'cashAccount', message: disabledAccountMessage(args.cashAccount) });
     }
 
     if (issues.length) {

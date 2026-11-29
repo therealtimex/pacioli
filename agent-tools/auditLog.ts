@@ -1,0 +1,89 @@
+/**
+ * Configuration changes made through agent tools (chart of accounts, #7;
+ * number series, #9) each leave an `AuditRecord`: what changed, before and
+ * after, by which agent and why. The record is insert-only (core:
+ * models/baseModels/AuditRecord) and its name is derived from the call's
+ * idempotency key, so a call writes at most one record per target and a
+ * resumed call finds the record it wrote.
+ */
+import { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { AGENT_TOOL_CALL } from './store';
+
+export type ConfigAuditKind =
+  | 'AccountAdded'
+  | 'AccountChanged'
+  | 'AccountDeleted'
+  | 'NumberSeriesChanged'
+  | 'SettingChanged';
+
+export interface ConfigAudit {
+  /** The tool that made the change, e.g. `rename_account`. */
+  tool: string;
+  kind: ConfigAuditKind;
+  /** The idempotency key of the call (its AgentToolCall row). */
+  key: string;
+  agentId: string;
+  reason: string;
+  targetType: string;
+  targetName: string;
+  before: unknown;
+  after: unknown;
+}
+
+export function configAuditName(key: string, targetName: string): string {
+  return `agent-tool:${key}#${targetName}`;
+}
+
+export async function recordConfigAudit(
+  fyo: Fyo,
+  a: ConfigAudit
+): Promise<string> {
+  const name = configAuditName(a.key, a.targetName);
+  const record = fyo.doc.getNewDoc(ModelNameEnum.AuditRecord, {
+    name,
+    run: `agent-tool:${a.key}`,
+    source: a.tool,
+    kind: a.kind,
+    referenceType: AGENT_TOOL_CALL,
+    referenceName: a.key,
+    targetType: a.targetType,
+    targetName: a.targetName,
+    before: JSON.stringify(a.before ?? null),
+    after: JSON.stringify(a.after ?? null),
+    note: `${a.tool} by ${a.agentId}: ${a.reason}`,
+  });
+  await record.sync();
+  return name;
+}
+
+/** The audit records of a target, oldest first (for the read tools). */
+export async function configAuditsFor(
+  fyo: Fyo,
+  targetType: string,
+  targetName: string
+) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+    fields: ['name', 'source', 'kind', 'before', 'after', 'note', 'created'],
+    filters: { targetType, targetName },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    auditRecord: r.name as string,
+    tool: r.source as string,
+    kind: r.kind as string,
+    before: parseJSON(r.before),
+    after: parseJSON(r.after),
+    note: (r.note as string) ?? null,
+  }));
+}
+
+function parseJSON(value: unknown) {
+  if (typeof value !== 'string') return null;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}

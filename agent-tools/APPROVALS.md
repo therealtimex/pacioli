@@ -64,6 +64,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 
 - **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
 - **Not a posting: bank import and reconciliation** (Spike 03 WP2.4). `import_bank_statement` and `reconcile_bank_line` write bank statement records and no ledger rows, so they need no approval. They are agent writes with `agentId` and `reason` (reconcile stores them on the line). `create_draft_from_bank_line` makes a draft, which posts only through the gate like any other. **Reconciliation does not touch approved content** (lead decision 1): reconciling and unreconciling write only the bank line (and, for an undo, an `AuditRecord`), never the Payment or JournalEntry, so a reconciled payment still equals its approval snapshot, `clearanceDate` included. The core refuses to cancel a document a reconciled line clears (`BANK_DOCUMENT_RECONCILED`); unreconcile the line first.
+- **Not a posting: the chart of accounts and number series** (#7, #9). `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` and `set_number_series` write no ledger row and change no posted or approved document, so they need no approval. They are agent writes with `agentId` and `reason`, and each leaves an `AuditRecord` with before and after. What would change the books is refused instead of approved: an account with ledger entries cannot be deleted or change type; an account anything names cannot be renamed (its name is the key the ledger and approved content use); a series cannot hand out a number again, and document names never change. See [README.md](README.md#chart-of-accounts-7).
 
 ## Batch approval (Spike 04)
 
@@ -191,6 +192,22 @@ Each account's movement for the year is closed (closing entries already posted f
 - Tokens are compared in constant time.
 - Generate a token with `openssl rand -hex 32`.
 
+### First run of a plugin install (Spike 07)
+
+A developer install's person reads `<data dir>/approver.token`. A plugin install (`plugin/README.md`) is for someone who never opens that folder, so the app shows the token to the Human **once**:
+
+- **Paths:** `GET /setup` (the page), `GET /api/setup` (the state) and `POST /api/setup/claim`. They exist only in plugin mode; a developer install answers 404.
+- **Credential:** none. The claim must be a same-origin request from the page in a browser: `Sec-Fetch-Site: same-origin`, and an `Origin` that is this server on the loopback address. **Any `Authorization` header is refused (403).**
+
+1. Until the token has been shown, `/` redirects to `/setup`. The page holds no token.
+2. The claim marks the token shown (`approver.claimed`, created O_EXCL, mode 0600) **before** it answers with the token.
+3. Every later claim answers 410 `already_shown` with the time. `/api/health` reports `setup: { firstRun: "pending" | "shown", shownAt }`.
+4. Reset needs the data folder:
+   - move `approver.claimed` away to show the same token again;
+   - or move both `approver.claimed` and `approver.token` away for a new token. Approvals given with the old token for drafts not yet posted then need giving again (below, "Token rotation").
+
+**Agents never open `/setup` or call `/api/setup/*`.** An agent that takes the token first leaves the token marked shown. The Human then sees "already shown" instead of the token, and has to reset it.
+
 ## What this protects against (one machine)
 
 1. **An agent limited to the tool API approving its own work.** This is the main case: an LLM agent, or a prompt-injected tool call, talking to `/api/agent-tools`.
@@ -254,7 +271,7 @@ The server serves a web page at `/`: the same approver surface, for a person. It
 
 What the UI does not change:
 - The UI is static files (`ui/dist`, served at `/` and `/assets/*`). No route it adds reads or writes data, and none decides.
-- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response.
+- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response. The one exception is a plugin install's first run: one answer from `POST /api/setup/claim`, given once ("First run of a plugin install", above).
 - The token is kept in memory and in `sessionStorage` (this tab, until sign-out or the tab closes). It is never in `localStorage` or a cookie.
 - What the page shows is the stored summary and snapshots, never a recomputation from live drafts. The one check the page runs itself, a journal entry whose stored lines do not add up, is computed from the stored snapshot. It only adds a warning.
 

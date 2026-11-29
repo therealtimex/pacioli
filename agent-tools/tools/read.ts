@@ -103,13 +103,13 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency (with its minor unit: currencyDecimals), fiscal year, relevant settings, leaf accounts (with root and account type), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
+    'Company currency (with its minor unit: currencyDecimals), fiscal year, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names.',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
     const acc = fyo.singles.AccountingSettings!;
     const accounts = await fyo.db.getAllRaw('Account', {
-      fields: ['name', 'rootType', 'accountType', 'parentAccount'],
+      fields: ['name', 'rootType', 'accountType', 'parentAccount', 'disabled'],
       filters: { isGroup: false },
       orderBy: 'name',
       order: 'asc',
@@ -145,7 +145,8 @@ export const getCompanyContext: ReadTool = {
         enablePricingRule: Boolean(acc.enablePricingRule),
         writeOffAccount: acc.writeOffAccount ?? null,
       },
-      accounts: accounts.map((a) => ({
+      // A disabled account (set_account_disabled) takes no new drafts.
+      accounts: accounts.filter((a) => !a.disabled).map((a) => ({
         name: a.name,
         rootType: a.rootType,
         accountType: a.accountType || null,

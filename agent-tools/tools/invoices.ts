@@ -50,6 +50,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
+import { disabledAccountMessage } from '../imports/accounts';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -182,6 +183,8 @@ async function validateContent(
       issues.push({ field: accountField, message: `Account "${input.account}" does not exist` });
     } else if (account.isGroup || account.accountType !== side.accountType) {
       issues.push({ field: accountField, message: `Account "${input.account}" must be a non-group account of type ${side.accountType}` });
+    } else if (account.disabled) {
+      issues.push({ field: accountField, message: disabledAccountMessage(input.account) });
     }
   }
 

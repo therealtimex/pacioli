@@ -52,14 +52,14 @@ import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { csvLine } from './vnReports';
 
-const format = s.optional(
+export const format = s.optional(
   s.enum(
     ['json', 'csv'] as const,
     '"json" (default): rows as objects. "csv": the rows as CSV text in `csv` instead, in fixed columns; the totals are given either way.'
   )
 );
 
-const PERIODICITY: Record<string, Periodicity> = {
+export const PERIODICITY: Record<string, Periodicity> = {
   monthly: 'Monthly',
   quarterly: 'Quarterly',
   yearly: 'Yearly',
@@ -121,13 +121,13 @@ function periodLabel(from: string, to: string): string {
   return `${from}..${to}`;
 }
 
-const periodOf = (r: DateRange) => {
+export const periodOf = (r: DateRange) => {
   const from = iso(r.fromDate);
   const to = lastDay(r);
   return { label: periodLabel(from, to), fromDate: from, toDate: to };
 };
 
-function checkPeriod(
+export function checkPeriod(
   fromField: string,
   from: string,
   toField: string,
@@ -139,7 +139,7 @@ function checkPeriod(
 }
 
 /** Every Money in a result as a decimal string. */
-function strings<T>(value: T): Strings<T> {
+export function strings<T>(value: T): Strings<T> {
   if (isPesa(value)) return moneyToString(value) as Strings<T>;
   if (Array.isArray(value)) return value.map(strings) as Strings<T>;
   if (value && typeof value === 'object') {
@@ -149,7 +149,7 @@ function strings<T>(value: T): Strings<T> {
   }
   return value as Strings<T>;
 }
-type Strings<T> = T extends Money
+export type Strings<T> = T extends Money
   ? string
   : T extends (infer U)[]
   ? Strings<U>[]

@@ -17,6 +17,10 @@
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
  *   GET /api/view/period-close?from&to           get_period_close_check
+ *   GET /api/view/cash-flow?from&to&periodicity&compare&format
+ *                                                get_cash_flow_statement
+ *   GET /api/view/changes-in-equity?from&to&compare&format
+ *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
@@ -24,6 +28,10 @@
  *                                                statement lines and their match
  *   GET /api/view/agent-actions?limit&before&referenceType&referenceName
  *                                                list_agent_actions, paged
+ *   GET /api/view/accounts?account&rootType&includeDisabled
+ *                                                get_chart_of_accounts, and with
+ *                                                `account` its change history
+ *   GET /api/view/number-series?schemaName       get_number_series
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -71,6 +79,9 @@ import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
 import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
+import { configAuditsFor } from './auditLog';
+import { ROOT_TYPES } from './tools/chart';
+import { SERIES_TYPES } from './tools/numberSeries';
 
 export const VIEW_ROUTES = [
   'company',
@@ -80,11 +91,15 @@ export const VIEW_ROUTES = [
   'balance-sheet',
   'general-ledger',
   'period-close',
+  'cash-flow',
+  'changes-in-equity',
   'document',
   'vat-invoices',
   'bank',
   'bank-lines',
   'agent-actions',
+  'accounts',
+  'number-series',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -197,6 +212,19 @@ const plQuery = s.object({
   includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
   format: viewFormat,
 });
+// The cash flow statement takes the P&L's periods and comparison, not
+// includeClosingEntries: its net profit always leaves closing entries out.
+const cfQuery = s.object({
+  ...periodQuery,
+  periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
+  format: viewFormat,
+});
+const ceQuery = s.object({
+  ...periodQuery,
+  compare: s.optional(s.enum(PL_COMPARE)),
+  format: viewFormat,
+});
 const bsQuery = s.object({
   date: s.date('The balance sheet date (inclusive).'),
   periodStart: s.optional(s.date()),
@@ -233,6 +261,15 @@ const actionsQuery = s.object({
   referenceName: s.optional(s.string({ max: 200 })),
 });
 
+const accountsQuery = s.object({
+  account: s.optional(s.string({ max: 200 })),
+  rootType: s.optional(s.enum(ROOT_TYPES)),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const seriesQuery = s.object({
+  schemaName: s.optional(s.enum(SERIES_TYPES)),
+});
+
 const ROUTES: Record<
   ViewRoute,
   (
@@ -241,6 +278,34 @@ const ROUTES: Record<
     params: Record<string, string | undefined>
   ) => Promise<Payload>
 > = {
+  async accounts(fyo, query) {
+    const q = parse<InferShape<typeof accountsQuery.shape>>(
+      accountsQuery,
+      query
+    );
+    const chart = await read(fyo, 'get_chart_of_accounts', {
+      ...defined({ account: q.account, rootType: q.rootType }),
+      ...(q.includeDisabled
+        ? { includeDisabled: q.includeDisabled === 'true' }
+        : {}),
+    });
+    if (!q.account) return { chart, history: null };
+    const root = (chart.accounts as { name: string }[])[0]?.name;
+    return {
+      chart,
+      // The AuditRecords of the account's changes (create_account,
+      // rename_account, set_account_disabled, change_account_type).
+      history: root
+        ? await serialized(() => configAuditsFor(fyo, 'Account', root))
+        : [],
+    };
+  },
+
+  async 'number-series'(fyo, query) {
+    const q = parse<InferShape<typeof seriesQuery.shape>>(seriesQuery, query);
+    return { numberSeries: await read(fyo, 'get_number_series', defined(q)) };
+  },
+
   async company(fyo, query) {
     parse(noQuery, query);
     return { company: await read(fyo, 'get_company_context', {}) };
@@ -325,6 +390,32 @@ const ROUTES: Record<
       periodClose: await read(fyo, 'get_period_close_check', {
         fromDate: q.from,
         toDate: q.to,
+      }),
+    };
+  },
+
+  async 'cash-flow'(fyo, query) {
+    const q = parse<InferShape<typeof cfQuery.shape>>(cfQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      cashFlow: await read(fyo, 'get_cash_flow_statement', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
+      }),
+    };
+  },
+
+  async 'changes-in-equity'(fyo, query) {
+    const q = parse<InferShape<typeof ceQuery.shape>>(ceQuery, query);
+    period(q.from, q.to);
+    const { from, to, ...rest } = q;
+    return {
+      changesInEquity: await read(fyo, 'get_changes_in_equity', {
+        fromDate: from,
+        toDate: to,
+        ...defined(rest),
       }),
     };
   },
@@ -696,7 +787,10 @@ async function bankLines(
   q: InferShape<typeof linesQuery.shape>
 ): Promise<Payload> {
   const filters: Record<string, unknown> = {};
-  if (q.account) filters.account = (await bankAccountOf(fyo, q.account)).name;
+  if (q.account)
+    filters.account = (
+      await bankAccountOf(fyo, q.account, { allowDisabled: true })
+    ).name;
   const status = q.status ?? 'all';
   if (status === 'unreconciled')
     filters.status = ['in', ['Unreconciled', 'Drafted']];
