@@ -183,8 +183,8 @@ test('plugin mode: company setup on the page unless the environment says otherwi
   );
   const block = /\nif \(pluginMode\) \{\n([\s\S]*?)\n\}\n/.exec(start);
   t.ok(
-    block && /plugin\.applyCompanySetupDefault\(\)/.test(block[1]),
-    'start.js applies it inside its plugin-mode block'
+    block && /^\s*plugin\.applyCompanySetupDefault\(\);/m.test(block[1]),
+    'start.js applies it inside its plugin-mode block (an uncommented call: verifier-2 r35)'
   );
   t.equal(
     start.match(/applyCompanySetupDefault/g)?.length,

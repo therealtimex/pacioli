@@ -82,6 +82,14 @@ What a draft was made from (a supplier's PDF, a photo of a receipt, an e-invoice
 - **On an approval:** files its snapshot signed (`sourceFiles`, content shape 4) are **part of what is approved**: adding, replacing or removing one makes it stale, and the page warns when the draft's files differ from the signed ones. An approval from before files were signed lists the draft's files, labelled as not part of what it approves.
 - Built against tools-dev's routes (`spike/tools`, `document.sources`, `/api/view/sources/…`, `/api/view/source-file/…`) before they are on master; the browser check stubs them from their documented shapes.
 
+## Fixed assets and prepaid and deferred schedules (r20)
+
+Under **Month end**, with the month's closing: what each month posts.
+
+- **Fixed assets** (`#/assets`, #37, `GET /api/view/fixed-assets?asOf`): the register as at a date. **Whether it ties to the ledger comes first**; when it does not, each asset and accumulated depreciation account shows its ledger and register balances and the difference (usually an entry posted to the account by hand). Then each asset: status, in-service date and life, cost, accumulated depreciation, net book value; one **brought in part-way** shows its opening date, the depreciation before it and the months left; a **disposed** one its date and entry (a link). Depreciation the schedule has reached but not posted is said under the asset. The totals are of the assets not disposed of.
+- **Prepaid and deferred** (`#/schedules`, #38, `GET /api/view/allocations?asOf`): each schedule's kind, accounts, source document (or the opening it was brought in at), months, months ended, monthly amount, posted and remaining, and what it has reached but not posted; then the tie of each balance account's ledger balance to the schedules' remaining, the same way.
+- The statuses and kinds the UI has words for are compared with the models' own lists in the suite (`lib/assets.ts`): a new one fails it until it has words.
+
 ## Creating the company (#25)
 
 With `PACIOLI_COMPANY_SETUP=page` and no company yet (`server/README.md`, "Creating the company from a setup page"), every page is the setup page (`#/setup-company`, `pages/SetupCompany.vue`, `lib/setup.ts`), and `/` serves the UI instead of sending a plugin's first run to `/setup`.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * The navigation: eight top links, two of them groups (Reports, Lists)
+ * The navigation: eight top links, three of them groups (Reports, Lists,
+ * Month end)
  * whose pages show in a second row while one of them is open. With r15's
  * pages a single row would have 18 links. Each row scrolls sideways below
  * 1024 px and wraps from 1024 px, so everything is in sight on a laptop.
@@ -37,6 +38,13 @@ const LISTS: Link[] = [
   { to: '/tax-templates', key: 'nav.taxTemplates' },
   { to: '/contacts', key: 'nav.contacts' },
 ];
+// r20: the month's closing, and what it posts each month: depreciation of
+// the fixed assets (#37) and the prepaid and deferred schedules (#38).
+const MONTH_END: Link[] = [
+  { to: '/month-end', key: 'nav.closing' },
+  { to: '/assets', key: 'nav.assets' },
+  { to: '/schedules', key: 'nav.schedules' },
+];
 const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
   { to: '/approvals', key: 'nav.approvals' },
@@ -44,8 +52,8 @@ const GROUPS: Group[] = [
   { to: '/bank', key: 'nav.bank' },
   { to: '/quotes', key: 'nav.lists', children: LISTS },
   { to: '/activity', key: 'nav.activity' },
-  // #35: where the Human closes the month.
-  { to: '/month-end', key: 'nav.monthEnd' },
+  // #35: where the Human closes the month; r20: with its registers.
+  { to: '/month-end', key: 'nav.monthEnd', children: MONTH_END },
   // #11: Require a second approver, and its action log.
   { to: '/settings', key: 'nav.settings' },
 ];
