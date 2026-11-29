@@ -360,4 +360,39 @@ test('loyalty: points expire after the invoice date, not the posting day (#16)',
   );
 });
 
+test('loyalty: a redeeming invoice can be cancelled below its points (#16, agent-dev r8)', async (t) => {
+  await partyOn('Redeem Twice', 'Live Program');
+  await postedSale('Redeem Twice', 1, 2000); // 0.5 x 2000 = 1000 points
+  const redeem = async (points: number) => {
+    const sinv = await draftFor('Redeem Twice');
+    await sinv.set('redeemLoyaltyPoints', true);
+    await sinv.set('loyaltyPoints', points);
+    await sinv.sync();
+    await sinv.submit();
+    return sinv;
+  };
+  const a = await redeem(500);
+  await redeem(300);
+  t.equal(await partyPoints('Redeem Twice'), 200, '1000 - 500 - 300 = 200 left');
+  let cancelled = 'cancelled';
+  try {
+    await a.cancel();
+  } catch (err) {
+    cancelled = `threw: ${String((err as Error)?.message ?? err).slice(0, 120)}`;
+  }
+  t.equal(cancelled, 'cancelled', 'cancelling A (500) is allowed though only 200 are left');
+  t.equal(await partyPoints('Redeem Twice'), 700, 'and its 500 come back: 700');
+
+  const over = await draftFor('Redeem Twice');
+  await over.set('redeemLoyaltyPoints', true);
+  let refused = 'saved';
+  try {
+    await over.set('loyaltyPoints', 900);
+    await over.sync();
+  } catch (err) {
+    refused = String((err as Error)?.message ?? err);
+  }
+  t.ok(/only has 700 points/.test(refused), `a draft redeeming 900 is still refused (${refused.slice(0, 60)})`);
+});
+
 closeTestFyo(fyo, __filename);
