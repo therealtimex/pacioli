@@ -4352,6 +4352,27 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     /approverKind: 'human'/.test(code) && !/delegate/.test(code),
     'approving your own draft is always as the Human'
   );
+  // The list shows the latest filter's answer only: a late answer to an
+  // earlier tab ("All") never lands under "Self-approved".
+  const list = fs
+    .readFileSync(
+      path.join(root, 'ui', 'src', 'pages', 'ApprovalList.vue'),
+      'utf8'
+    )
+    .replace(/\/\/.*$/gm, '');
+  t.ok(
+    /const seq = \+\+latest;/.test(list) &&
+      /if \(seq === latest\) rows\.value = listRows\(/.test(list) &&
+      /if \(seq === latest\) error\.value =/.test(list) &&
+      /if \(seq === latest\) loading\.value = false/.test(list),
+    'the list drops an earlier filter’s late answer'
+  );
+  t.ok(
+    /watch\(filter, \(\) => \{\s*rows\.value = \[\];\s*void load\(\);/.test(
+      list
+    ),
+    'a new tab starts empty, never under the last tab’s rows'
+  );
   t.end();
 });
 

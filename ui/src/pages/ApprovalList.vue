@@ -30,7 +30,13 @@ const filter = computed<Filter>(() => {
   return FILTERS.includes(q as Filter) ? (q as Filter) : 'all';
 });
 
+// Only the latest request's answer is shown (as in lib/useLoad.ts): an
+// earlier filter's answer that arrives late is dropped, so a tab never shows
+// another tab's rows (#11: "Self-approved" lists self-approvals only).
+let latest = 0;
+
 async function load() {
+  const seq = ++latest;
   loading.value = true;
   error.value = '';
   try {
@@ -46,11 +52,12 @@ async function load() {
         : api.listBatches(tk, status, self),
       api.listApprovals(tk, status, self),
     ]);
-    rows.value = listRows(b.batches, a.approvals);
+    if (seq === latest) rows.value = listRows(b.batches, a.approvals);
   } catch (err) {
-    error.value = handleError(err);
+    const message = handleError(err);
+    if (seq === latest) error.value = message;
   } finally {
-    loading.value = false;
+    if (seq === latest) loading.value = false;
   }
 }
 
@@ -63,7 +70,11 @@ function what(r: ListRow) {
 }
 
 onMounted(load);
-watch(filter, load);
+// A new tab starts empty (loading), never under the last tab's rows.
+watch(filter, () => {
+  rows.value = [];
+  void load();
+});
 </script>
 
 <template>
