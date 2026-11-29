@@ -1,0 +1,155 @@
+# Statutory forms (#32)
+
+Many countries prescribe the form of their financial statements: fixed lines, line codes and order. Vietnam's TT133 forms (B01a-DNN, B02-DNN), India's Schedule III, France's Plan Comptable Général and others each have one.
+
+In Pacioli such a form is **data in the regional pack**, evaluated by **one engine**:
+- the format: [`regional/forms/types.ts`](../regional/forms/types.ts);
+- the registry: [`regional/forms/index.ts`](../regional/forms/index.ts);
+- the engine: [`agent-tools/forms/engine.ts`](../agent-tools/forms/engine.ts);
+- the checks: [`agent-tools/forms/validate.ts`](../agent-tools/forms/validate.ts).
+
+Agents read forms with `list_statutory_forms` and `get_statutory_form`. The approval UI reads them through `GET /api/view/statutory-forms` and `GET /api/view/statutory-form` ([VIEW.md](../agent-tools/VIEW.md)).
+
+## What the engine reads
+
+A form never reads the ledger its own way:
+- **Account lines** take their figures from **`get_trial_balance`**: live rows only (a cancelled document and its reversal drop out), amounts in the company currency, both ends of a period inclusive. The engine asks for it **by party** where a term splits balances per party. For a period form that says so, it leaves **closing entries** out (`excludeClosingEntries`), so a closed year still shows its income and expenses.
+- **Statement lines** take a figure from a statement tool's result: `get_profit_and_loss`, `get_balance_sheet`, `get_cash_flow_statement` or `get_changes_in_equity`. So a form can carry those statements' figures (a cash flow form such as Vietnam's B03-DNN can read #28's lines) without computing them again.
+- **Formula lines** add and subtract other lines.
+
+## The definition
+
+```ts
+{
+  id: 'VN-B02-DNN', country: 'Vietnam',
+  name: { local: 'Báo cáo kết quả hoạt động kinh doanh (Mẫu số B02-DNN)', en: 'Income statement (form B02-DNN)' },
+  basis: 'Thông tư 133/2016/TT-BTC, Phụ lục 1, Mẫu số B02-DNN',
+  status: 'preview',              // until a local accountant has reviewed the mapping
+  statusNote: '…',
+  kind: 'period',                 // 'position': at a date (asOf); 'period': fromDate..toDate
+  columns: ['current', 'comparative'],
+  columnLabels: { current: { local: 'Năm nay', en: 'This year' }, comparative: { local: 'Năm trước', en: 'Last year' } },
+  excludeClosingEntries: true,
+  csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
+  coverage: { rootTypes: ['Income', 'Expense'] },
+  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  lines: [
+    { code: '01', label: { local: '1. Doanh thu …', en: '1. Revenue …' }, level: 1,
+      source: { kind: 'accounts', terms: [{ prefixes: ['511'], measure: 'creditMovement', side: 'net' }] } },
+    { code: '10', label: …, source: { kind: 'formula', expression: '01 - 02' } },
+    { code: '60', label: …, top: true, source: { kind: 'formula', expression: '50 - 51' } },
+    …
+  ],
+}
+```
+
+### Columns
+
+| Kind | Column | Dates |
+|---|---|---|
+| position (`asOf`) | `current` | at asOf |
+| | `opening` | at the day before the fiscal year that contains asOf starts: the previous year's closing (TT133's *Số đầu năm*) |
+| | `comparative` | the same date a year earlier (a month's last day stays its last day) |
+| period (`fromDate`, `toDate`) | `current` | the period |
+| | `comparative` | the same dates a year earlier (*Năm trước*); the period can be at most a year |
+
+A statement line in a position column reads its statement for the fiscal year up to that date. The balance sheet is read at the date.
+
+### Line sources
+
+- **`accounts`:** the sum of its terms. A term chooses accounts by any of the following, with `exclude` code prefixes left out:
+  - `prefixes`: codes starting with them (`accountNumber`; `112` takes `1121`, `1122-07`, …);
+  - `accounts`: exact names, for charts without codes;
+  - `rootTypes`.
+
+  Then it takes:
+
+  | `measure` | from the trial balance |
+  |---|---|
+  | `balance` | the closing balance (at the column's date, or at the end of its period) |
+  | `openingBalance` | the balance at the start of the column's period |
+  | `movement` | the period's debits − credits |
+  | `debitMovement`, `creditMovement` | the period's gross debits or credits (always positive; side `net`) |
+
+  | `side` | |
+  |---|---|
+  | `net` | debit − credit, signed |
+  | `debit` | only debit amounts, as positive: per account, or per party with `byParty: true` (a receivable's customers who owe) |
+  | `credit` | only credit amounts, as positive (its customers who paid in advance) |
+
+  `sign: -1` subtracts the term. Use it for credit-natured lines, such as capital (`net` with sign −1, shown positive), and for contra lines (*), which a form prints in brackets.
+- **`formula`:** `"110 + 120 - 124"`, line codes joined by `+` and `-`.
+- **`statement`:** `{ statement, path, sign? }`. The path is dotted keys, with `[key=value]` to pick an array element: `netProfit.total`, `equity.profitForPeriod`, `operating.netProfit.total`, `rows[row=profitClosed].amounts.retainedEarnings`.
+- **`none`:** a line the form has but Pacioli cannot fill yet, with the reason (B02's line 23, interest within 635). It prints empty.
+
+### Other fields
+
+- **`top`** marks a total no other line refers to (B01a's 200 and 500, B02's 60).
+- **`memo`** marks a line shown for information ("of which").
+- **`level`** is the display indent.
+- **`note`** is the form's notes column (*thuyết minh*), when it prints one.
+
+### What the result shows
+
+Every line has:
+- its amounts per column;
+- its `source` as defined;
+- **`trace`**: per column, the accounts (and parties) and amounts it was built from, the formula, or the statement path and value.
+
+So an accountant can check each line's mapping.
+
+The result also gives:
+- **`coverage`** (see below) and **`leftOut`**: the accounts no line takes that have figures in a column, with the figure;
+- **`form.status`**: `preview` until a local accountant has reviewed the mapping.
+
+`format: "csv"` gives the form in its own layout and language:
+1. a title line (with "PREVIEW" while it is one);
+2. the dates and currency;
+3. a header (`csvHeaders` and the column labels);
+4. one row per line: label, code, note, amounts.
+
+## Checks
+
+**`validateDefinition` (run on every evaluation)** checks that:
+- codes are unique;
+- the columns fit the kind;
+- formulas are well formed, over existing lines, and without cycles;
+- every line is reachable (a formula refers to it, or it is `top` or `memo`);
+- terms choose accounts;
+- a gross measure takes side `net`;
+- a position form takes balances only.
+
+**`coverageOf`** checks the company's chart: the leaf accounts of the form's `coverage.rootTypes` (minus `exclude`) that no term takes (`unmapped`), that two terms take on the same side (`overlapping`, counted twice), or that are taken on one side only (`oneSided`: a both-sided account whose credit balances go nowhere). A both-sided account is mapped twice on purpose: once with side `debit` and once with side `credit`.
+
+## Adding a country's form
+
+1. **Write the definition** in `regional/forms/<country>.ts` (types from `regional/forms/types.ts`). Take each line's code and label from the official form, and its accounts from the official instructions for that code. Keep `status: 'preview'` and a `statusNote` until someone who practises in that country has reviewed it.
+2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and account codes the chart must have), so `list_statutory_forms` says when it applies.
+3. **Test it on a synthetic company** with that chart (see `agent-tools/tests/testVnStatutoryForms.spec.ts`):
+   - `validateDefinition` returns no issue;
+   - the coverage lists only the accounts you expect;
+   - the totals tie (assets = liabilities + equity, profit = `get_profit_and_loss`);
+   - the lines tie to the trial balance;
+   - the comparative columns equal the prior period's current ones;
+   - the CSV's layout is pinned.
+4. **Document what is not filled** (lines with source `none`) and what the review must confirm.
+
+The engine's own behaviour is tested on synthetic forms that use every source kind (`agent-tools/tests/testFormEngine.spec.ts`).
+
+## Vietnam: B01a-DNN and B02-DNN (#27), preview
+
+`regional/forms/vnTT133.ts`, for a TT133 chart (with 911 and 4212):
+- **B01a-DNN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*):
+  - lines 110 to 500, with each line's accounts from the circular's instructions;
+  - 131, 331 and 1388 are split by sign **per party**, and 333, 334 and 338 per account (a customer who paid in advance is 312, not less receivable);
+  - contra lines (*) are negative;
+  - **417** = 421 + 911 + the profit not yet closed (until `create_draft_closing_entries`), so it is the same before and after the year is closed.
+- **B02-DNN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*):
+  - lines 01 to 60. Revenue (01) is 511's gross credits and deductions (02) its gross debits, both **without closing entries**;
+  - 60 equals `get_profit_and_loss`;
+  - **line 23** (interest within 635) is empty: TT133 has no interest sub-account to read it from.
+- **Coverage on the TT133 chart:**
+  - B01a takes every account;
+  - B02 leaves 611 and 631 (periodic inventory) unmapped: TT133 transfers them to inventory or 632 at the period end, rather than reporting them.
+- **Not built yet:** the signature block, the notes (B09-DNN), F01-DNN beyond `get_trial_balance_tt133`, the HTKK/eTax XML, and B03-DNN (it can read #28's cash flow lines through `statement` sources).
+- **Status: preview, needs local review.** The accountant's review goes through the Human.

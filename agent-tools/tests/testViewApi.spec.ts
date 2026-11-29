@@ -123,6 +123,9 @@ const ROUTES = [
   '/api/view/balance-sheet?date=2026-12-31',
   '/api/view/general-ledger?from=2026-01-01&to=2026-12-31',
   '/api/view/period-close?from=2026-01-01&to=2026-12-31',
+  '/api/view/statutory-forms',
+  '/api/view/statutory-form?form=VN-B01a-DNN&asOf=2026-12-31',
+  '/api/view/statutory-form?form=VN-B02-DNN&from=2026-01-01&to=2026-12-31&format=csv',
   '/api/view/cash-flow?from=2026-01-01&to=2026-12-31',
   '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31',
   '/api/view/accounts',
@@ -641,6 +644,36 @@ test('views that are the agent tools: the same answers', async (t) => {
   );
   t.equal(gl.body.generalLedger.count, 2, 'the fee entry: two lines');
 
+  // #32/#27: the statutory forms.
+  t.deepEqual(
+    (await api('/api/view/statutory-forms')).body.statutoryForms,
+    await run('list_statutory_forms', {}),
+    'statutory-forms = list_statutory_forms'
+  );
+  t.deepEqual(
+    (await api('/api/view/statutory-form?form=VN-B01a-DNN&asOf=2026-06-30'))
+      .body.statutoryForm,
+    await run('get_statutory_form', {
+      form: 'VN-B01a-DNN',
+      asOf: '2026-06-30',
+    }),
+    'statutory-form (B01a) = get_statutory_form'
+  );
+  t.deepEqual(
+    (
+      await api(
+        '/api/view/statutory-form?form=VN-B02-DNN&from=2026-01-01&to=2026-06-30&format=csv'
+      )
+    ).body.statutoryForm,
+    await run('get_statutory_form', {
+      form: 'VN-B02-DNN',
+      fromDate: '2026-01-01',
+      toDate: '2026-06-30',
+      format: 'csv',
+    }),
+    'statutory-form (B02, csv) = get_statutory_form'
+  );
+
   // Spike 08 r3 (#35): the pre-close check and the P&L's closing entries.
   t.deepEqual(
     (await api('/api/view/period-close?from=2026-01-01&to=2026-12-31')).body
@@ -1086,6 +1119,13 @@ test('wrong input is refused with the field', async (t) => {
     ['/api/view/profit-and-loss?from=2000-01-01&to=2026-12-31', 'periodicity'],
     ['/api/view/balance-sheet', 'date'],
     ['/api/view/period-close?from=2026-02-01&to=2026-01-01', 'to'],
+    ['/api/view/statutory-form?asOf=2026-12-31', 'form'],
+    ['/api/view/statutory-form?form=VN-B01a-DNN', 'asOf'],
+    ['/api/view/statutory-form?form=VN-B02-DNN&asOf=2026-12-31', 'asOf'],
+    [
+      '/api/view/statutory-form?form=VN-B02-DNN&from=2026-02-01&to=2026-01-01',
+      'to',
+    ],
     [
       '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&includeClosingEntries=yes',
       'includeClosingEntries',
@@ -1157,6 +1197,7 @@ test('wrong input is refused with the field', async (t) => {
   for (const route of [
     '/api/view/general-ledger?from=2026-01-01&to=2026-02-01&account=9999-99',
     '/api/view/general-ledger?from=2026-01-01&to=2026-02-01&party=Nobody',
+    '/api/view/statutory-form?form=XX-1&asOf=2026-12-31',
   ]) {
     const r = await api(route);
     t.deepEqual([r.status, r.body.code], [404, 'NOT_FOUND'], `${route}: 404`);

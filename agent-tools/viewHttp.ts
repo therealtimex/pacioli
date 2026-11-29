@@ -17,6 +17,9 @@
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
  *   GET /api/view/period-close?from&to           get_period_close_check
+ *   GET /api/view/statutory-forms                list_statutory_forms
+ *   GET /api/view/statutory-form?form&asOf|from&to&format
+ *                                                get_statutory_form
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -95,6 +98,8 @@ export const VIEW_ROUTES = [
   'balance-sheet',
   'general-ledger',
   'period-close',
+  'statutory-forms',
+  'statutory-form',
   'cash-flow',
   'changes-in-equity',
   'document',
@@ -248,6 +253,13 @@ const glQuery = s.object({
   format: viewFormat,
 });
 const closeQuery = s.object({ ...periodQuery });
+const formQuery = s.object({
+  form: s.string({ max: 100 }),
+  asOf: s.optional(s.date()),
+  from: s.optional(s.date()),
+  to: s.optional(s.date()),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+});
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -403,6 +415,29 @@ const ROUTES: Record<
         toDate: to,
         ...defined(rest),
       }),
+    };
+  },
+
+  async 'statutory-forms'(fyo, query) {
+    parse(noQuery, query);
+    return { statutoryForms: await read(fyo, 'list_statutory_forms', {}) };
+  },
+
+  async 'statutory-form'(fyo, query) {
+    const q = parse<InferShape<typeof formQuery.shape>>(formQuery, query);
+    if (q.from && q.to) period(q.from, q.to);
+    return {
+      statutoryForm: await read(
+        fyo,
+        'get_statutory_form',
+        defined({
+          form: q.form,
+          asOf: q.asOf,
+          fromDate: q.from,
+          toDate: q.to,
+          format: q.format,
+        })
+      ),
     };
   },
 
