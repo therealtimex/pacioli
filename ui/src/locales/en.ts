@@ -988,5 +988,24 @@ export default language({
     'lead.status.Quotation': 'Quotation',
     'lead.status.DonotContact': 'Do not contact',
     'lead.status.Converted': 'Converted to a customer',
+    // r16: printing (#6), the signed unit (#51), a form that does not tie.
+    'print.send': 'Print (PDF)',
+    'print.draft': 'Print the draft (PDF, marked DRAFT)',
+    'print.saved':
+      'Saved {file} ({pages} pages). Nothing is kept on the server.',
+    'print.savedDraft':
+      'Saved {file} ({pages} pages), marked DRAFT: it is not posted.',
+    'print.fontMissing':
+      'Not printed: the document has characters the built-in font cannot show ({characters}). Add the font {font} to the folder {folder} and print again. A PDF is never made with blank boxes.',
+    'print.failed': 'Not printed: {message}',
+    'print.bad':
+      'Not printed: the file received is not a whole PDF. Try again.',
+    'unit.lineStock': '{quantity} at {rate} in the stock unit',
+    'forms.tie.title':
+      'This form does not tie: check the figures before you file it.',
+    'forms.tie.line':
+      '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
+    'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
+    'forms.tie.seeCoverage': 'See the coverage report',
   },
 });

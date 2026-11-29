@@ -88,6 +88,10 @@ watch([open, batch], async () => {
       contentHash: item.contentHash,
       status: b.status,
       effectiveStatus: b.effectiveStatus,
+      // The core's verdict for this item (listed in notCurrent if not).
+      current: !(b.notCurrent ?? []).some(
+        (x) => x.schemaName === item.schemaName && x.name === item.name
+      ),
       snapshot: item.snapshot,
     });
     if (e) entered.value = new Map(entered.value).set(item.position, e);

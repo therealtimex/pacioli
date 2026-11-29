@@ -14,6 +14,8 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import Card from '../components/ui/Card.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import PrintButton from '../components/PrintButton.vue';
+import { canPrint } from '../lib/print';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -95,6 +97,12 @@ const tone = {
           t(`docStatus.${d.status}`)
         }}</Badge>
       </header>
+      <PrintButton
+        v-if="canPrint(d.schemaName, state)"
+        :schema-name="d.schemaName"
+        :name="d.name"
+        :draft="state === 'draft'"
+      />
       <Alert v-if="state === 'draft'" tone="info">{{
         t('docPage.draft')
       }}</Alert>

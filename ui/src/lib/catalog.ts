@@ -107,6 +107,12 @@ export function quoteFilterParam(f: QuoteFilter): string | undefined {
 /** An entered line on an approval: the unit as given, and its stock unit. */
 export interface EnteredUnit extends InUnit {
   stockUnit: string;
+  /**
+   * #51: from the approval's signed snapshot (shape 3), so part of what was
+   * approved. False: taken from the live draft for an older approval, and
+   * labelled "not signed".
+   */
+  signed?: boolean;
 }
 
 /**
@@ -158,6 +164,13 @@ export function enteredUnits(args: {
     action?: string;
     status: string;
     effectiveStatus?: string;
+    /**
+     * The core's own verdict that the stored snapshot still covers the
+     * draft, in the snapshot's shape (contentMatches). Since #51 an older
+     * snapshot is hashed in its own shape, so its hash no longer equals the
+     * live document's; this says whether it still describes it.
+     */
+    current?: boolean;
   };
   snapshotItems: Record<string, unknown>[];
   live: {
@@ -173,8 +186,10 @@ export function enteredUnits(args: {
     !live ||
     (approval.action ?? 'submit') !== 'submit' ||
     !['pending', 'approved'].includes(status) ||
-    !live.contentHash ||
-    live.contentHash !== approval.contentHash ||
+    !(
+      approval.current === true ||
+      (!!live.contentHash && live.contentHash === approval.contentHash)
+    ) ||
     live.cancelled
   )
     return none;
@@ -205,4 +220,61 @@ export function documentEnteredUnits(
       ? { ...(l.inUnit as InUnit), stockUnit: l.stockUnit }
       : null
   );
+}
+
+/** A snapshot item in shape 3 (#51) carries the unit as entered, signed. */
+export function isSignedShape(item: Record<string, unknown>): boolean {
+  return 'transferUnit' in item;
+}
+
+/** `rate` × `factor`, exactly, rounded half up to 6 places (as the core prints it). */
+export function rateInUnit(rate: unknown, factor: unknown): string {
+  const r = toUnits(rate);
+  const f = toUnits(factor);
+  if (r === null || f === null) return '';
+  const SCALE = 10n ** 12n;
+  const product = (r * f) / SCALE; // still at 12 places
+  const step = 10n ** 6n; // 12 → 6 places
+  const neg = product < 0n;
+  const abs = neg ? -product : product;
+  const rounded = ((abs + step / 2n) / step) * step;
+  const units = neg ? -rounded : rounded;
+  const int = units / SCALE;
+  const frac = (units < 0n ? -units : units) % SCALE;
+  const fracText = frac
+    .toString()
+    .padStart(12, '0')
+    .slice(0, 6)
+    .replace(/0+$/, '');
+  const intText = (units < 0n && int === 0n ? '-' : '') + int.toString();
+  return fracText ? `${intText}.${fracText.padEnd(2, '0')}` : `${intText}.00`;
+}
+
+/**
+ * #51: each snapshot line's unit as entered, from the signed snapshot: the
+ * unit, quantity and factor are in the approved content; the rate per
+ * entered unit is the signed stock rate × the factor. A line in its stock
+ * unit (factor 1, or the same unit as its stock unit) gets null. The stock
+ * unit's name is master data (`stockUnits`, from the item), only a label.
+ */
+export function signedEnteredUnits(
+  snapshotItems: Record<string, unknown>[],
+  stockUnits: (string | null | undefined)[] = []
+): (EnteredUnit | null)[] {
+  return snapshotItems.map((s, i) => {
+    const unit = typeof s.transferUnit === 'string' ? s.transferUnit : '';
+    const factor = s.unitConversionFactor;
+    const stock = stockUnits[i] ?? '';
+    if (!unit || factor === null || factor === undefined) return null;
+    if (plainDecimal(factor) === '1' && (!stock || stock === unit)) return null;
+    if (stock && stock === unit) return null;
+    return {
+      unit,
+      quantity: Number(s.transferQuantity ?? 0),
+      rate: rateInUnit(s.rate, factor),
+      conversionFactor: Number(factor),
+      stockUnit: stock,
+      signed: true,
+    };
+  });
 }

@@ -1018,5 +1018,24 @@ export default language({
     'lead.status.Quotation': 'Oferta',
     'lead.status.DonotContact': 'Nie kontaktować',
     'lead.status.Converted': 'Przekształcony w klienta',
+    // r16: printing (#6), the signed unit (#51), a form that does not tie.
+    'print.send': 'Drukuj (PDF)',
+    'print.draft': 'Drukuj szkic (PDF, oznaczony DRAFT)',
+    'print.saved':
+      'Zapisano {file} (stron: {pages}). Serwer niczego nie przechowuje.',
+    'print.savedDraft':
+      'Zapisano {file} (stron: {pages}), oznaczony DRAFT: nie jest zaksięgowany.',
+    'print.fontMissing':
+      'Nie wydrukowano: dokument zawiera znaki, których wbudowana czcionka nie pokazuje ({characters}). Dodaj czcionkę {font} do folderu {folder} i drukuj ponownie. PDF nigdy nie powstaje z pustymi polami.',
+    'print.failed': 'Nie wydrukowano: {message}',
+    'print.bad':
+      'Nie wydrukowano: otrzymany plik nie jest kompletnym PDF. Spróbuj ponownie.',
+    'unit.lineStock': '{quantity} po {rate} w jednostce magazynowej',
+    'forms.tie.title':
+      'Ten formularz się nie zgadza: sprawdź kwoty przed złożeniem.',
+    'forms.tie.line':
+      '{column}: pozycja {left} wynosi {leftAmount}, a pozycja {right} {rightAmount}, różnica {difference}.',
+    'forms.tie.seeLeftOut': 'Zobacz kwoty pominięte w formularzu ({count})',
+    'forms.tie.seeCoverage': 'Zobacz raport pokrycia',
   },
 });

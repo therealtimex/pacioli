@@ -13,6 +13,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   coverageCount,
   formParams,
+  formTieProblems,
   hasTrace,
   termParts,
   traceFor,
@@ -114,6 +115,22 @@ const termText = (term: Parameters<typeof termParts>[0]) =>
   termParts(term)
     .map((p) => t(p.key, p.params))
     .join(' · ');
+/** The form's own check (B01a: 200 = 500), where it fails. */
+const ties = computed(() =>
+  form.data.value ? formTieProblems(form.data.value) : []
+);
+const columnLabel = (key: string) => {
+  const c = form.data.value?.columns.find((x) => x.key === key);
+  return c ? `${c.label.local} (${columnText(c)})` : key;
+};
+/** Scroll to and focus the figures left out (or the coverage report). */
+function showLeftOut() {
+  const el =
+    document.getElementById('form-left-out') ??
+    document.getElementById('form-coverage');
+  el?.scrollIntoView({ block: 'start' });
+  el?.focus();
+}
 const amountOf = (l: FormLine, key: string) => {
   const v = l.amounts[key];
   return v === null || v === undefined ? '' : amt(v);
@@ -221,6 +238,37 @@ watch([chosen, period], (n, o) => {
         <p v-if="form.data.value.form.statusNote" class="mt-1">
           {{ form.data.value.form.statusNote }}
         </p>
+      </Alert>
+
+      <!-- The form's own check does not tie: said before the form. -->
+      <Alert v-if="ties.length" tone="error" data-test="form-tie">
+        <p class="font-semibold">{{ t('forms.tie.title') }}</p>
+        <p v-for="p in ties" :key="p.column" class="mt-1">
+          {{
+            t('forms.tie.line', {
+              column: columnLabel(p.column),
+              left: p.left.code,
+              leftAmount: amt(p.left.amount),
+              right: p.right.code,
+              rightAmount: amt(p.right.amount),
+              difference: amt(p.difference),
+            })
+          }}
+        </p>
+        <button
+          type="button"
+          class="link mt-1"
+          data-test="form-tie-left-out"
+          @click="showLeftOut"
+        >
+          {{
+            form.data.value.leftOut.length
+              ? t('forms.tie.seeLeftOut', {
+                  count: form.data.value.leftOut.length,
+                })
+              : t('forms.tie.seeCoverage')
+          }}
+        </button>
       </Alert>
 
       <header class="space-y-1">
@@ -432,7 +480,12 @@ watch([chosen, period], (n, o) => {
       </Card>
 
       <!-- Coverage: accounts no line takes, or takes twice, or on one side. -->
-      <Card class="p-4 space-y-2" data-test="form-coverage">
+      <Card
+        id="form-coverage"
+        tabindex="-1"
+        class="p-4 space-y-2"
+        data-test="form-coverage"
+      >
         <h2 class="font-semibold text-lg">{{ t('forms.coverage.title') }}</h2>
         <p v-if="!coverageCount(form.data.value)" class="text-sm">
           {{ t('forms.coverage.ok') }}
@@ -459,7 +512,12 @@ watch([chosen, period], (n, o) => {
             </ul>
           </div>
         </template>
-        <div v-if="form.data.value.leftOut.length" data-coverage="leftOut">
+        <div
+          v-if="form.data.value.leftOut.length"
+          id="form-left-out"
+          tabindex="-1"
+          data-coverage="leftOut"
+        >
           <p class="text-sm font-semibold">
             {{
               t('forms.coverage.leftOut', {
