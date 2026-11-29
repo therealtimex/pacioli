@@ -22,6 +22,7 @@ import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { Doc } from 'fyo/model/doc';
+import { toCalendarDate } from 'utils/dates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -324,6 +325,39 @@ test('loyalty: an invoice dated before the program starts posts and earns nothin
   t.equal(state, 'submitted', 'it posts (it was refused: "Loyalty program is not yet active")');
   const pts = await pointsOf('Early Bird');
   t.deepEqual([pts.entries, pts.total], [0, 0], 'and earns nothing');
+});
+
+test('loyalty: points expire after the invoice date, not the posting day (#16)', async (t) => {
+  const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
+    name: 'Thirty Day Program',
+    isEnabled: true,
+    expenseAccount: 'Loyalty Expense',
+    fromDate: daysFromToday(-120),
+    toDate: daysFromToday(120),
+    expiryDuration: 30,
+  });
+  await lp.append('collectionRules', { tierName: 'Silver', collectionFactor: 0.5, minimumTotalSpent: 1 });
+  await lp.sync();
+  await partyOn('Late Poster Two', 'Thirty Day Program');
+  const sinv = await draftFor('Late Poster Two');
+  await sinv.set('date', daysFromToday(-60)); // an old invoice, posted today
+  await sinv.sync();
+  await sinv.submit();
+  const [entry] = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
+    fields: ['expiryDate', 'postingDate', 'loyaltyPoints'],
+    filters: { customer: 'Late Poster Two' },
+  })) as { expiryDate: Date; postingDate: Date; loyaltyPoints: number }[];
+  const day = (d: Date) => toCalendarDate(d);
+  t.deepEqual(
+    [day(entry.postingDate), day(entry.expiryDate), entry.loyaltyPoints],
+    [day(daysFromToday(-60)), day(daysFromToday(-30)), 2000],
+    'posted 60 days late: the 2000 points expire 30 days after the invoice, not 30 days from today'
+  );
+  t.equal(
+    Number(await fyo.getValue(ModelNameEnum.Party, 'Late Poster Two', 'loyaltyPoints')),
+    2000,
+    'and count in the balance (expiry is not enforced against today: unchanged)'
+  );
 });
 
 closeTestFyo(fyo, __filename);
