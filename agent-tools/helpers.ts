@@ -1,5 +1,10 @@
 import { Fyo } from 'fyo';
 import {
+  addressSnapshotOf,
+  parseAddressSnapshot,
+} from 'models/baseModels/Invoice/addressSnapshot';
+import { formatAddress } from './addressFormat';
+import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
   rateString,
@@ -135,9 +140,47 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     // currency except outstandingAmount (company currency); the company
     // amounts and what is still owed in its currency.
     ...(await foreignFields(fyo, doc, submitted)),
+    // Issue #50: the addresses as posted, or live for a draft.
+    addresses: await invoiceAddresses(fyo, doc, submitted),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,
+  };
+}
+
+/**
+ * Issue #50: the party's billing address and the company's address for an
+ * invoice. A posted invoice shows the snapshot it was posted with
+ * (`source: "posted"`); a draft, or an invoice posted before #50 (no
+ * snapshot), shows the live ones (`source: "live"`). Each address has its
+ * postal fields, `lines` and `formatted` as documents print it.
+ */
+async function invoiceAddresses(fyo: Fyo, doc: Doc, submitted: boolean) {
+  const shape = (json: string | null) => {
+    const a = parseAddressSnapshot(json);
+    return a ? { ...a, ...formatAddress(a) } : null;
+  };
+  const posted =
+    submitted && (doc.partyAddressSnapshot || doc.companyAddressSnapshot);
+  if (posted) {
+    return {
+      source: 'posted' as const,
+      party: shape(doc.partyAddressSnapshot as string | null),
+      company: shape(doc.companyAddressSnapshot as string | null),
+    };
+  }
+  const partyAddress = doc.party
+    ? await fyo.getValue('Party', doc.party as string, 'address')
+    : null;
+  const companyAddress = await fyo.getValue(
+    'PrintSettings',
+    'PrintSettings',
+    'address'
+  );
+  return {
+    source: 'live' as const,
+    party: shape(await addressSnapshotOf(fyo, partyAddress)),
+    company: shape(await addressSnapshotOf(fyo, companyAddress)),
   };
 }
 

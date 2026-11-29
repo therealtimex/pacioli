@@ -23,6 +23,7 @@ import {
   POSTABLE_SCHEMAS,
   approvalContent,
   approvalForPosted,
+  contentMatches,
   describeApproval,
   documentHash,
   getApproval,
@@ -463,8 +464,15 @@ export const updateDraftInvoice: WriteTool = {
 
     const hashAfter = documentHash(saved);
     const approvals = await listApprovalRecords(fyo, { schemaName, name: input.name });
+    // An approval recorded in an earlier content shape still covers the
+    // draft when it matches in that shape (contentMatches; #50/#51).
     const approvalsInvalidated = approvals
-      .filter((a) => (a.status === 'approved' || a.status === 'pending') && a.contentHash !== hashAfter)
+      .filter(
+        (a) =>
+          (a.status === 'approved' || a.status === 'pending') &&
+          a.contentHash !== hashAfter &&
+          !contentMatches(a, approvalContent(saved, a.action))
+      )
       .map((a) => a.id);
 
     return {

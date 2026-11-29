@@ -45,6 +45,10 @@ import {
   roundHalfAwayFromZero,
 } from 'utils/currency';
 import { Defaults } from '../Defaults/Defaults';
+import {
+  companyAddressSnapshotFormula,
+  partyAddressSnapshotFormula,
+} from './addressSnapshot';
 import { foreignBaseAmounts, validateForeignInvoice } from './foreignInvoice';
 import { InvoiceItem } from '../InvoiceItem/InvoiceItem';
 import { Item } from '../Item/Item';
@@ -131,6 +135,9 @@ export abstract class Invoice extends Transactional {
   discountAfterTax?: boolean;
   stockNotTransferred?: number;
   loyaltyProgram?: string;
+  // Pacioli (#50): addressSnapshot.ts.
+  partyAddressSnapshot?: string | null;
+  companyAddressSnapshot?: string | null;
   backReference?: string;
   submitted?: boolean;
   cancelled?: boolean;
@@ -1953,6 +1960,13 @@ export abstract class Invoice extends Transactional {
         )) as string;
       },
       dependsOn: ['party'],
+    },
+    // Pacioli (#50): the addresses the invoice posts with (addressSnapshot.ts).
+    partyAddressSnapshot: {
+      formula: async () => await partyAddressSnapshotFormula(this),
+    },
+    companyAddressSnapshot: {
+      formula: async () => await companyAddressSnapshotFormula(this),
     },
     loyaltyProgram: {
       formula: async () => {

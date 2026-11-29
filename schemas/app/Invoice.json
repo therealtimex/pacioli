@@ -182,6 +182,20 @@
       "section": "References"
     },
     {
+      "fieldname": "partyAddressSnapshot",
+      "label": "Party Address (as posted)",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "companyAddressSnapshot",
+      "label": "Company Address (as posted)",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
       "fieldname": "isReturned",
       "fieldtype": "Check",
       "hidden": true,

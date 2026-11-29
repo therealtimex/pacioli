@@ -15,6 +15,21 @@
  * isLegacyPostingContent; agent-tools/approvals.ts contentMatches), pinned
  * on a file made at ddaa40e0 (agent-tools/tests/
  * testApprovalContentDescription.spec.ts).
+ *
+ * Shapes of invoice content (each new field always present, null or empty
+ * when unused, so a snapshot's keys show its shape):
+ * 1. before Spike 08 r2;
+ * 2. + each line's `description` (Spike 08 r2);
+ * 3. + each line's unit as entered (`transferUnit`, `transferQuantity`,
+ *    `unitConversionFactor`, #51) and the pricing rule that set its price
+ *    (`pricingRule`, #15); the invoice's addresses as posted
+ *    (`partyAddress`, `companyAddress`, #50), applied coupon codes
+ *    (`coupons`, #15) and loyalty redemption (`loyaltyProgram`,
+ *    `redeemLoyaltyPoints`, `loyaltyPoints`, #16; the amount redeemed
+ *    lowers `grandTotal`, signed since Spike 02).
+ * Content recorded in an earlier shape is checked in that shape:
+ * postingContentInShapeOf drops the listed fields the stored snapshot
+ * lacks, and only those (agent-tools/approvals.ts contentMatches).
  */
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
@@ -149,6 +164,14 @@ function invoiceContent(doc: Doc): PostingContent {
       tax: str(row.tax),
       itemDiscountAmount: money(row.itemDiscountAmount),
       itemDiscountPercent: str(row.itemDiscountPercent),
+      // Pacioli (#51): the line as entered; quantity and rate above are in
+      // the stock unit. Always present (shape 3).
+      transferUnit: str(row.transferUnit),
+      transferQuantity: str(row.transferQuantity),
+      unitConversionFactor: str(row.unitConversionFactor),
+      // Pacioli (#15): the pricing rule that set the line's price, if any;
+      // its effect is the line's rate and discount above.
+      pricingRule: pricingRuleOf(doc, row),
     })),
     taxes: rows(doc.taxes).map((row) => ({
       account: str(row.account),
@@ -170,7 +193,27 @@ function invoiceContent(doc: Doc): PostingContent {
     netTotal: money(doc.netTotal),
     grandTotal: money(doc.grandTotal),
     baseGrandTotal: money(doc.baseGrandTotal),
+    // Pacioli (#50): the addresses the invoice posts with (models/
+    // baseModels/Invoice/addressSnapshot.ts). Shape 3, always present.
+    partyAddress: str(doc.partyAddressSnapshot),
+    companyAddress: str(doc.companyAddressSnapshot),
+    // Pacioli (#15): applied coupon codes, in the invoice's order.
+    coupons: rows(doc.coupons)
+      .map((row) => str(row.coupons))
+      .filter((c): c is string => c !== null),
+    // Pacioli (#16): the loyalty redemption (the amount lowers grandTotal).
+    loyaltyProgram: str(doc.loyaltyProgram),
+    redeemLoyaltyPoints: bool(doc.redeemLoyaltyPoints),
+    loyaltyPoints: str(doc.loyaltyPoints),
   };
+}
+
+/** The pricing rule recorded for the line's item (pricingRuleDetail), or null. */
+function pricingRuleOf(doc: Doc, row: Doc): string | null {
+  const detail = rows(doc.pricingRuleDetail).find(
+    (d) => d.referenceItem && d.referenceItem === row.item
+  );
+  return str(detail?.referenceName);
 }
 
 function journalEntryContent(doc: Doc): PostingContent {
@@ -305,14 +348,20 @@ export function legacyPostingContent(
     return null;
   }
 
-  return {
-    ...content,
-    items: (content.items as PostingContent[]).map((row) => {
-      const copy = { ...row };
-      delete copy.description;
-      return copy;
-    }),
-  };
+  // Shape 1: none of the fields added since (SHAPED_LINE_FIELDS,
+  // SHAPED_INVOICE_FIELDS), `description` the first of them.
+  const out: PostingContent = { ...content };
+  for (const f of SHAPED_INVOICE_FIELDS) {
+    delete out[f];
+  }
+  out.items = (content.items as PostingContent[]).map((row) => {
+    const copy = { ...row };
+    for (const f of SHAPED_LINE_FIELDS) {
+      delete copy[f];
+    }
+    return copy;
+  });
+  return out;
 }
 
 /**
@@ -327,6 +376,71 @@ export function isLegacyPostingContent(content: PostingContent): boolean {
 
   const items = content.items as PostingContent[];
   return items.length > 0 && items.every((row) => !('description' in row));
+}
+
+/**
+ * Fields added to invoice content after its first shape, per line and per
+ * invoice. Only these are ever dropped to check content recorded before
+ * them; a field outside these lists (e.g. a tax row's statedAmount, present
+ * only when set) is never dropped, so a change to it always shows.
+ */
+export const SHAPED_LINE_FIELDS = [
+  'description',
+  'transferUnit',
+  'transferQuantity',
+  'unitConversionFactor',
+  'pricingRule',
+] as const;
+export const SHAPED_INVOICE_FIELDS = [
+  'partyAddress',
+  'companyAddress',
+  'coupons',
+  'loyaltyProgram',
+  'redeemLoyaltyPoints',
+  'loyaltyPoints',
+] as const;
+
+/**
+ * Invoice content `current` in the shape of `snapshot`, stored content
+ * recorded earlier: `current` without each listed field the snapshot does
+ * not have (a line field when none of the snapshot's lines has the key, an
+ * invoice field when the snapshot has no such key). Null when there is
+ * nothing to drop or either is not invoice content: compare as is.
+ *
+ * The snapshot is what an approval or a batch item stored, the content the
+ * gate computed (never a caller's), so its shape is the shape of the code
+ * that recorded it. For a snapshot from before Spike 08 r2 this equals
+ * legacyPostingContent(current) with shape 3's fields dropped too.
+ */
+export function postingContentInShapeOf(
+  current: PostingContent,
+  snapshot: PostingContent
+): PostingContent | null {
+  if (!isInvoiceContent(current) || !isInvoiceContent(snapshot)) {
+    return null;
+  }
+
+  const stored = snapshot.items as PostingContent[];
+  const lineDrops = SHAPED_LINE_FIELDS.filter(
+    (f) => stored.length > 0 && stored.every((row) => !(f in row))
+  );
+  const invoiceDrops = SHAPED_INVOICE_FIELDS.filter((f) => !(f in snapshot));
+  if (!lineDrops.length && !invoiceDrops.length) {
+    return null;
+  }
+
+  const out: PostingContent = { ...current };
+  for (const f of invoiceDrops) {
+    delete out[f];
+  }
+  out.items = (current.items as PostingContent[]).map((row) => {
+    const copy = { ...row };
+    for (const f of lineDrops) {
+      delete copy[f];
+    }
+    return copy;
+  });
+  return out;
 }
 
 function isInvoiceContent(content: PostingContent): boolean {
