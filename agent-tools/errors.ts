@@ -251,6 +251,7 @@ export function toAgentToolError(err: unknown): AgentToolError {
     // POSTING_REFUSED with the core code in details.
     const details = {
       ...core,
+      ...err.extra,
       field: 'name',
       postingCode: err.code,
       schemaName: err.schemaName,

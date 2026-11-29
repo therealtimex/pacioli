@@ -99,6 +99,8 @@ export class PostingRefusedError extends ValidationError {
   action: PostingAction;
   contentHash: string | null;
   gateId: string | null;
+  /** More about the refusal, e.g. PERIOD_LOCKED's lockDate and date. */
+  extra: Record<string, unknown>;
 
   constructor(args: {
     code: string;
@@ -108,6 +110,7 @@ export class PostingRefusedError extends ValidationError {
     action: PostingAction;
     contentHash: string | null;
     gateId: string | null;
+    extra?: Record<string, unknown>;
   }) {
     super(args.message);
     this.name = 'PostingRefusedError';
@@ -117,7 +120,9 @@ export class PostingRefusedError extends ValidationError {
     this.action = args.action;
     this.contentHash = args.contentHash;
     this.gateId = args.gateId;
+    this.extra = args.extra ?? {};
     this.more = {
+      ...this.extra,
       code: args.code,
       schemaName: args.schemaName,
       name: args.name,
@@ -214,7 +219,8 @@ function refuse(
   code: string,
   message: string,
   contentHash: string | null,
-  gateId: string | null
+  gateId: string | null,
+  extra?: Record<string, unknown>
 ): never {
   authorised.delete(doc);
   throw new PostingRefusedError({
@@ -225,6 +231,7 @@ function refuse(
     action,
     contentHash,
     gateId,
+    extra,
   });
 }
 
@@ -270,7 +277,8 @@ export async function checkPostingGate(
         action === 'submit' ? 'posted' : 'cancelled'
       }. An approver can reopen the period, with a reason. Nothing was posted.`,
       contentHash,
-      null
+      null,
+      { lockDate, date }
     );
   }
 
