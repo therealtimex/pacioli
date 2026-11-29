@@ -19,6 +19,10 @@
  * 3. Passes if the clone's better_sqlite3.node is byte-identical and still
  *    loads on this Node, and the built app has a node_modules directory of
  *    its own whose better-sqlite3 loads on --node.
+ * 4. #36: the built app has no @napi-rs/canvas and no pdfjs-dist, and has the
+ *    pdf.js files in ui/dist (local-app/buildPrune.js); the server starts from
+ *    it on --node (a scratch data folder) and serves the PDF viewer's frame
+ *    and both pdf.js files (/pdf-frame/…).
  *
  * Takes a few minutes (npm rebuild twice, the UI build). Local only. The
  * temporary directory is left for inspection (it is printed); the worktree
@@ -29,6 +33,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +80,60 @@ if (targetAbi === process.versions.modules) {
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-check-build-'));
+
+const freePort = () =>
+  new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+/** Start the built app on --node; [] if it serves the frame files. */
+async function serveFrame(appDir) {
+  const port = await freePort();
+  const data = path.join(tmp, 'data');
+  fs.mkdirSync(data, { recursive: true });
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k]) => !k.startsWith('PACIOLI_') && !k.startsWith('RTX_')
+    )
+  );
+  const child = spawn(target, ['local-app/start.js', '--port', String(port)], {
+    cwd: appDir,
+    env: { ...env, PACIOLI_DATA_DIR: data, PACIOLI_NODE: target },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', (d) => (stderr += d));
+  const base = `http://127.0.0.1:${port}`;
+  const problems = [];
+  try {
+    let up = false;
+    for (let i = 0; i < 240 && !up; i++) {
+      try {
+        up = (await fetch(`${base}/api/health`)).status === 200;
+      } catch {}
+      if (!up) await new Promise((r) => setTimeout(r, 500));
+    }
+    if (!up) return [`did not start: ${stderr.slice(-400)}`];
+    for (const file of [
+      'pdf-frame/pdf-frame.html',
+      'pdf-frame/pdfjs/pdf.min.mjs',
+      'pdf-frame/pdfjs/pdf.worker.min.mjs',
+    ]) {
+      const res = await fetch(`${base}/${file}`);
+      const body = await res.text();
+      if (res.status !== 200 || !body.length)
+        problems.push(`/${file}: ${res.status}`);
+    }
+    return problems;
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise((r) => child.once('exit', r));
+  }
+}
 const checkout = path.join(tmp, 'checkout');
 // Named node_modules, so packages inside it find each other (bindings).
 const modules = path.join(tmp, 'linked', 'node_modules');
@@ -153,6 +214,18 @@ try {
     fail("the app's better_sqlite3.node is the linked one");
   if (loads(target, result.dir) !== 'ok')
     fail("the app's better-sqlite3 does not load on --node");
+
+  // 4. #36: built for running, and the PDF frame served from it.
+  const problems = createRequire(import.meta.url)(
+    './buildPrune.js'
+  ).prunedProblems(result.dir);
+  if (problems.length) fail(`the built app: ${problems.join('; ')}`);
+  const served = await serveFrame(result.dir);
+  if (served.length)
+    fail(`the server from the built app: ${served.join('; ')}`);
+  log(
+    `the built app has no @napi-rs/canvas or pdfjs-dist, starts on --node and serves /pdf-frame/ and both pdf.js files`
+  );
 
   log(
     `PASS: linked module unchanged (sha256 ${before.slice(0, 12)}…, loads on ${
