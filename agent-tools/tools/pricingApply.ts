@@ -25,10 +25,14 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { CouponCode } from 'models/baseModels/CouponCode/CouponCode';
 import { PricingRule } from 'models/baseModels/PricingRule/PricingRule';
-import { canApplyCouponCode, canApplyPricingRule } from 'models/helpers';
+import {
+  canApplyCouponCode,
+  canApplyPricingRule,
+  redeemableLoyaltyPoints,
+} from 'models/helpers';
 import { Money } from 'pesa';
 import { FieldIssue } from '../errors';
-import { moneyToString } from '../money';
+import { dateToISO, moneyToString } from '../money';
 
 export type RuleKind = 'rate' | 'percentage' | 'amount';
 
@@ -219,23 +223,22 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
 
 /**
  * #16: why a draft's loyalty redemption no longer holds, or []: the
- * customer no longer has the points (another redemption posted since), or
- * the program was disabled.
+ * customer no longer has the points redeemable as at the invoice date
+ * (another redemption posted since, or points expired), or the program was
+ * disabled.
  */
 export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
   const drift: string[] = [];
   const program = doc.loyaltyProgram as string;
   const points = Number(doc.loyaltyPoints ?? 0);
-  const party = (await fyo.db.get('Party', doc.party as string, [
-    'loyaltyPoints',
-  ])) as {
-    loyaltyPoints?: number;
-  };
-  const balance = Number(party.loyaltyPoints ?? 0);
+  // Lead r9 add: the core's redeemable balance as at the invoice date, so
+  // points that expired since the draft (or by its date) count as drift.
+  const date = dateToISO(doc.date) ?? '';
+  const balance = await redeemableLoyaltyPoints(fyo, doc.party as string, date);
   if (points > balance) {
     drift.push(
-      `the customer has ${balance} loyalty points now, not the ${points} this draft redeems`
+      `the customer has ${balance} loyalty points redeemable on ${date} now, not the ${points} this draft redeems`
     );
   }
   if (!(await fyo.db.exists('LoyaltyProgram', program))) {
