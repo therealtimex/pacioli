@@ -1,0 +1,231 @@
+<script setup lang="ts">
+/**
+ * #12 one sales quote (GET /api/view/quotes/:name): its lines, totals and
+ * terms, and the invoices made from it. A quote never posts (postsToLedger
+ * false): no approval and no posting step here. A line in another unit
+ * (#17) reads as entered ("2 Box at 100.00"), with the stock unit it is
+ * stored in under it.
+ */
+import { onMounted, watch } from 'vue';
+import type { QuoteView } from '../lib/catalog';
+import { t } from '../lib/session';
+import { amt, day, num } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Card from '../components/ui/Card.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+
+const props = defineProps<{ name: string }>();
+const quote = useLoad(
+  async () =>
+    (
+      await api.view<{ quote: QuoteView }>(
+        token(),
+        `quotes/${encodeURIComponent(props.name)}`
+      )
+    ).quote
+);
+onMounted(quote.load);
+watch(
+  () => props.name,
+  () => void quote.load()
+);
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="quote">
+    <router-link :to="{ name: 'quotes' }" class="link">{{
+      t('quotes.back')
+    }}</router-link>
+    <Alert v-if="quote.error.value" tone="error">{{ quote.error.value }}</Alert>
+    <Skeleton
+      v-if="quote.loading.value && !quote.data.value"
+      :label="t('app.loading')"
+      :lines="4"
+    />
+    <template v-if="quote.data.value">
+      <header class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold break-words">
+          {{ t('quotes.heading') }}
+          <span class="id">{{ quote.data.value.name }}</span>
+        </h1>
+        <Badge variant="outline">{{ t('docStatus.Draft') }}</Badge>
+      </header>
+      <Alert tone="info" data-test="quote-never-posts">{{
+        t('quotes.neverPosts')
+      }}</Alert>
+
+      <Card class="p-4 space-y-3">
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+          <div class="flex gap-2 min-w-0">
+            <dt class="text-text-muted shrink-0">
+              {{ t('quotes.col.customer') }}:
+            </dt>
+            <dd class="break-words min-w-0">{{ quote.data.value.party }}</dd>
+          </div>
+          <div class="flex gap-2">
+            <dt class="text-text-muted">{{ t('ledger.col.date') }}:</dt>
+            <dd>{{ day(quote.data.value.date) }}</dd>
+          </div>
+          <div v-if="quote.data.value.priceList" class="flex gap-2 min-w-0">
+            <dt class="text-text-muted shrink-0">
+              {{ t('quotes.priceList') }}:
+            </dt>
+            <dd class="break-words min-w-0">
+              <router-link
+                :to="{
+                  name: 'price-list',
+                  params: { name: quote.data.value.priceList },
+                }"
+                class="link"
+                >{{ quote.data.value.priceList }}</router-link
+              >
+            </dd>
+          </div>
+          <div class="flex gap-2">
+            <dt class="text-text-muted">{{ t('field.currency') }}:</dt>
+            <dd>{{ quote.data.value.currency }}</dd>
+          </div>
+        </dl>
+
+        <table
+          class="tbl tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="quote-items"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.item') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.quantity') }}
+              </th>
+              <th class="num" role="columnheader">{{ t('doc.col.rate2') }}</th>
+              <th class="num" role="columnheader">{{ t('doc.col.amount') }}</th>
+              <th role="columnheader">{{ t('doc.col.tax') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr v-for="(l, i) in quote.data.value.items" :key="i" role="row">
+              <td class="break-words" role="cell">
+                <span>{{ l.item }}</span>
+                {{ ' ' }}
+                <span v-if="l.description" class="item-description">{{
+                  l.description
+                }}</span>
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.quantity')">
+                <template v-if="l.inUnit">
+                  <span data-test="quote-entered-qty"
+                    >{{ num(l.inUnit.quantity) }} {{ l.inUnit.unit }}</span
+                  >
+                  <span class="block text-xs text-text-muted">{{
+                    t('unit.stock', {
+                      quantity: num(l.quantity),
+                      unit: l.stockUnit ?? '',
+                    })
+                  }}</span>
+                </template>
+                <template v-else
+                  >{{ num(l.quantity)
+                  }}{{ l.stockUnit ? ` ${l.stockUnit}` : '' }}</template
+                >
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.rate2')">
+                <template v-if="l.inUnit">
+                  <span>{{
+                    amt(l.inUnit.rate, quote.data.value.currency)
+                  }}</span>
+                  <span class="block text-xs text-text-muted">{{
+                    t('unit.stockRate', {
+                      rate: num(l.rate),
+                      unit: l.stockUnit ?? '',
+                    })
+                  }}</span>
+                </template>
+                <template v-else>{{
+                  amt(l.rate, quote.data.value.currency)
+                }}</template>
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.amount')">
+                {{ amt(l.amount, quote.data.value.currency) }}
+              </td>
+              <td
+                class="whitespace-nowrap"
+                :class="{ 'cell-none': !l.tax }"
+                role="cell"
+                :data-label="t('doc.col.tax')"
+              >
+                {{ l.tax ?? '' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <dl
+          class="text-sm space-y-1 sm:ml-auto sm:w-80"
+          data-test="quote-totals"
+        >
+          <div class="flex justify-between gap-4">
+            <dt>{{ t('field.netTotal') }}</dt>
+            <dd class="tnum">
+              {{ amt(quote.data.value.netTotal, quote.data.value.currency) }}
+            </dd>
+          </div>
+          <div
+            v-for="(x, i) in quote.data.value.taxes"
+            :key="i"
+            class="flex justify-between gap-4"
+          >
+            <dt class="break-words min-w-0">{{ x.account }} ({{ x.rate }}%)</dt>
+            <dd class="tnum">{{ amt(x.amount, quote.data.value.currency) }}</dd>
+          </div>
+          <div class="flex justify-between gap-4 font-semibold">
+            <dt>{{ t('field.grandTotal') }}</dt>
+            <dd class="tnum">
+              {{ amt(quote.data.value.grandTotal, quote.data.value.currency) }}
+            </dd>
+          </div>
+        </dl>
+        <p
+          v-if="quote.data.value.terms"
+          class="text-sm whitespace-pre-wrap break-words"
+        >
+          <span class="text-text-muted">{{ t('quotes.terms') }}:</span>{{ ' '
+          }}{{ quote.data.value.terms }}
+        </p>
+      </Card>
+
+      <Card class="p-4 space-y-2" data-test="quote-invoices">
+        <h2 class="font-semibold text-lg">{{ t('quotes.invoicesTitle') }}</h2>
+        <p v-if="!quote.data.value.invoices.length" class="text-text-muted">
+          {{ t('quotes.noInvoices') }}
+        </p>
+        <ul v-else class="space-y-1">
+          <li
+            v-for="inv in quote.data.value.invoices"
+            :key="inv.name"
+            class="flex flex-wrap gap-x-2"
+          >
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: 'SalesInvoice', name: inv.name },
+              }"
+              class="link id"
+              >{{ inv.name }}</router-link
+            >
+            <span>{{ day(inv.date) }}</span>
+            <span class="tnum">{{
+              amt(inv.grandTotal, quote.data.value.currency)
+            }}</span>
+            <span class="text-text-muted">{{
+              t(`docStatus.${inv.status}`)
+            }}</span>
+          </li>
+        </ul>
+      </Card>
+    </template>
+  </main>
+</template>

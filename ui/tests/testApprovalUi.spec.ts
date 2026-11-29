@@ -60,6 +60,29 @@ import {
   translateCount,
 } from '../src/lib/i18n';
 import { langFor, pack } from '../src/locales';
+import {
+  documentEnteredUnits,
+  enteredUnits,
+  quoteFilterParam,
+} from '../src/lib/catalog';
+import type {
+  PriceListView,
+  PriceListsView,
+  QuoteView,
+  QuotesView,
+  UnitsView,
+} from '../src/lib/catalog';
+import {
+  addDays,
+  checkItems,
+  closeDefault,
+  historyPage,
+  lockBody,
+  lockChange,
+  lockReasonIssue,
+  monthEnd,
+} from '../src/lib/periodClose';
+import type { PeriodCloseCheck } from '../src/lib/periodClose';
 import type { LanguagePack } from '../src/locales/types';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
@@ -4326,6 +4349,245 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r14: month end, quotes and the entered unit, without a server', (t) => {
+  // Dates, the default period, what a change does.
+  t.deepEqual(
+    [
+      addDays('2026-10-31', 1),
+      addDays('2026-03-01', -1),
+      monthEnd('2028-02-10'),
+      monthEnd('2026-12-05'),
+    ],
+    ['2026-11-01', '2026-02-28', '2028-02-29', '2026-12-31'],
+    'calendar arithmetic, leap year included'
+  );
+  t.deepEqual(
+    [
+      closeDefault(null, '2026-11-29'),
+      closeDefault(null, '2026-01-05'),
+      closeDefault('2026-10-31', '2026-11-29'),
+      closeDefault('2026-10-15', '2026-11-29'),
+    ],
+    [
+      { from: '2026-10-01', to: '2026-10-31' },
+      { from: '2025-12-01', to: '2025-12-31' },
+      { from: '2026-11-01', to: '2026-11-30' },
+      { from: '2026-10-16', to: '2026-10-31' },
+    ],
+    'month end starts after the lock, or with last month'
+  );
+  t.deepEqual(
+    [
+      lockChange(null, '2026-10-31'),
+      lockChange('2026-09-30', '2026-10-31'),
+      lockChange('2026-10-31', '2026-09-30'),
+      lockChange('2026-10-31', null),
+      lockChange('2026-10-31', '2026-10-31'),
+      lockChange(null, null),
+    ],
+    ['close', 'close', 'reopen', 'reopen', 'same', 'same'],
+    'forward closes, back or removed reopens'
+  );
+  t.deepEqual(
+    [
+      lockReasonIssue('close', '  '),
+      lockReasonIssue('close', 'October'),
+      lockReasonIssue('reopen', 'fix it'),
+      lockReasonIssue('reopen', 'a late supplier invoice'),
+    ],
+    ['close.issue.reason', null, 'close.issue.reopenReason', null],
+    'a reason always; ten characters or more to reopen (the core rule)'
+  );
+  t.deepEqual(
+    [
+      lockBody(null, '2026-10-31', 'Lan', ' October done '),
+      lockBody('2026-10-31', null, 'Lan', 'reopened for a fix'),
+    ],
+    [
+      {
+        lockDate: '2026-10-31',
+        approverId: 'Lan',
+        approverKind: 'human',
+        reason: 'October done',
+      },
+      {
+        lockDate: null,
+        reopen: true,
+        approverId: 'Lan',
+        approverKind: 'human',
+        reason: 'reopened for a fix',
+      },
+    ],
+    'reopen: true only when reopening, always as the Human'
+  );
+  const check = {
+    drafts: { count: 2, documents: [] },
+    openApprovals: { count: 0, approvals: [], batches: [] },
+    unreconciledBankLines: { count: 1, lines: [] },
+    trialBalance: { balanced: true, totals: {} },
+  } as unknown as PeriodCloseCheck;
+  t.deepEqual(
+    checkItems(check).map((i) => [i.key, i.count, i.ok]),
+    [
+      ['drafts', 2, false],
+      ['approvals', 0, true],
+      ['bank', 1, false],
+      ['trialBalance', 0, true],
+    ],
+    'the check, in the order to clear it'
+  );
+  const hist = [1, 2, 3, 4, 5].map((n) => ({ n }));
+  t.deepEqual(
+    [historyPage(hist, 2), historyPage(hist, 10).more],
+    [{ rows: [{ n: 5 }, { n: 4 }], more: true }, false],
+    'the lock history newest first, a page at a time'
+  );
+  t.deepEqual(
+    (['all', 'open', 'invoiced'] as const).map(quoteFilterParam),
+    [undefined, 'false', 'true'],
+    'the quotes tabs ask the view for invoiced=false / true'
+  );
+
+  // The entered unit on an approval: only while the snapshot describes the
+  // live draft, line by line.
+  const snapLine = {
+    item: 'Water',
+    quantity: '48',
+    rate: '8.33333333333',
+    amount: '400.00',
+  };
+  const liveLine = {
+    item: 'Water',
+    quantity: 48,
+    rate: '8.333333333330',
+    amount: '400.00',
+    stockUnit: 'Unit',
+    inUnit: { unit: 'Box', quantity: 2, rate: '200.00', conversionFactor: 24 },
+  };
+  const other = { item: 'Paper', quantity: '1', rate: '5.00', amount: '5.00' };
+  const approval = {
+    contentHash: 'h1',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+  };
+  const live = (over: Record<string, unknown> = {}) => ({
+    contentHash: 'h1',
+    cancelled: false,
+    items: [liveLine, { ...other, quantity: 1 }],
+    ...over,
+  });
+  const entered = (a: typeof approval, l: ReturnType<typeof live> | null) =>
+    enteredUnits({ approval: a, snapshotItems: [snapLine, other], live: l });
+  t.deepEqual(
+    entered(approval, live()),
+    [
+      {
+        unit: 'Box',
+        quantity: 2,
+        rate: '200.00',
+        conversionFactor: 24,
+        stockUnit: 'Unit',
+      },
+      null,
+    ],
+    'current, same hash, same stock figures: the line as entered (11 places compared exactly)'
+  );
+  t.deepEqual(
+    [
+      entered(
+        { ...approval, status: 'approved', effectiveStatus: 'approved' },
+        live()
+      )[0]?.unit,
+      entered({ ...approval, effectiveStatus: 'stale' }, live())[0],
+      entered(
+        { ...approval, status: 'rejected', effectiveStatus: 'rejected' },
+        live()
+      )[0],
+      entered({ ...approval, effectiveStatus: 'superseded' }, live())[0],
+      entered({ ...approval, action: 'cancel' }, live())[0],
+      entered(approval, live({ contentHash: 'h2' }))[0],
+      entered(approval, live({ contentHash: null }))[0],
+      entered(approval, live({ cancelled: true }))[0],
+      entered(approval, null)[0],
+    ],
+    ['Box', null, null, null, null, null, null, null, null],
+    'approved shows it; stale, rejected, superseded, a cancel, another hash, no hash, cancelled or no document: none'
+  );
+  t.deepEqual(
+    [
+      entered(
+        approval,
+        live({ items: [{ ...liveLine, rate: '8.33333333334' }, other] })
+      )[0],
+      entered(
+        approval,
+        live({ items: [{ ...liveLine, item: 'Juice' }, other] })
+      )[0],
+      entered(
+        approval,
+        live({ items: [{ ...liveLine, quantity: 47 }, other] })
+      )[0],
+      entered(
+        approval,
+        live({ items: [{ ...liveLine, amount: '399.99' }, other] })
+      )[0],
+      entered(approval, live({ items: [other] }))[0],
+    ],
+    [null, null, null, null, null],
+    'a line that differs from its snapshot line in item, quantity, rate or amount: the signed line alone'
+  );
+  t.deepEqual(
+    documentEnteredUnits([liveLine, other]).map(
+      (e) => e && `${e.quantity} ${e.unit} / ${e.stockUnit}`
+    ),
+    ['2 Box / Unit', null],
+    'the document page: its own lines as entered'
+  );
+
+  // Wiring: labelled "not signed" on approvals, never on the document page;
+  // the lock as the Human; month end where it is found.
+  const src = (f: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  const content = src('components/DocumentContent.vue');
+  t.ok(
+    /enteredOnApproval\s*\?\s*'unit\.asEnteredUnsigned'\s*:\s*'unit\.asEntered'/.test(
+      content
+    ),
+    'DocumentContent: "as entered, not signed" on an approval'
+  );
+  for (const f of ['pages/ApprovalDetail.vue', 'pages/BatchDetail.vue'])
+    t.ok(
+      /fetchEntered\(/.test(src(f)) && /entered-on-approval/.test(src(f)),
+      `${f}: the guarded live read, labelled as on an approval`
+    );
+  t.ok(
+    !/entered-on-approval/.test(src('pages/DocumentPage.vue')) &&
+      /documentEnteredUnits\(/.test(src('pages/DocumentPage.vue')),
+    'the document page: its own lines, not labelled as approval content'
+  );
+  t.ok(
+    /enteredUnits\(\{/.test(src('lib/useEntered.ts')) &&
+      /contentHash/.test(src('lib/useEntered.ts')),
+    'useEntered applies the guard to what it fetched'
+  );
+  const monthEndPage = src('pages/MonthEnd.vue');
+  t.ok(
+    /api\.setPeriodLock\(\s*token\(\),\s*lockBody\(/.test(monthEndPage) &&
+      /dismissal="explicit"/.test(monthEndPage) &&
+      !/approverKind: 'delegate'/.test(monthEndPage),
+    'month end: the lock through lockBody (as the Human), after an explicit confirmation'
+  );
+  t.ok(
+    /'\/month-end'/.test(src('components/NavBar.vue')) &&
+      /name: 'month-end'/.test(src('pages/Home.vue')),
+    'month end in the navigation and on Home'
+  );
+  t.end();
+});
+
 test('ui #11: the forms check what they can; the pages say self-approval as such', (t) => {
   // Invoice form checks.
   const form = newInvoiceForm('2026-03-01');
@@ -4591,6 +4853,335 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       list
     ),
     'a new tab starts empty, never under the last tab’s rows'
+  );
+  t.end();
+});
+
+test('ui r14: quotes, price lists, units, the entered unit and month end, on a real server', async (t) => {
+  const fyo = getFyo();
+  const leafOf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_item', {
+    idempotencyKey: key('r14-item'),
+    name: 'UI Bottled Water',
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: await leafOf('Income'),
+    expenseAccount: await leafOf('Expense'),
+    tax: null,
+    rate: '1.00',
+    unit: 'Unit',
+  });
+  await agentTool('create_unit', {
+    idempotencyKey: key('r14-unit'),
+    name: 'UICase',
+    whole: true,
+  });
+  await agentTool('set_item_units', {
+    idempotencyKey: key('r14-conv'),
+    item: 'UI Bottled Water',
+    conversions: [{ unit: 'UICase', factor: 24 }],
+  });
+  await agentTool('create_price_list', {
+    idempotencyKey: key('r14-list'),
+    name: 'UI Retail',
+    for: 'Sales',
+    prices: [
+      { item: 'UI Bottled Water', rate: '1.00' },
+      { item: 'UI Bottled Water', rate: '20.00', unit: 'UICase' },
+    ],
+  });
+  await agentTool('create_party', {
+    idempotencyKey: key('r14-party'),
+    name: 'UI Quote Customer',
+    role: 'Customer',
+  });
+  const q1 = await agentTool('create_draft_quote', {
+    idempotencyKey: key('r14-q1'),
+    party: 'UI Quote Customer',
+    date: '2026-10-05',
+    priceList: 'UI Retail',
+    items: [
+      { item: 'UI Bottled Water', unit: 'UICase', quantity: 2, tax: null },
+    ],
+  });
+  const q2 = await agentTool('create_draft_quote', {
+    idempotencyKey: key('r14-q2'),
+    party: 'UI Quote Customer',
+    date: '2026-10-06',
+    items: [{ item: 'UI Bottled Water', quantity: 3, rate: '1.10', tax: null }],
+  });
+  const conv = await agentTool('convert_quote_to_invoice', {
+    idempotencyKey: key('r14-conv-inv'),
+    quote: q1.name,
+    date: '2026-10-10',
+  });
+  const invoice = String(conv.invoice.name);
+
+  // The views through the UI's own client, approver token.
+  const quotes = (
+    await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {
+      limit: '500',
+    })
+  ).quotes;
+  const listed = (n: string) => quotes.quotes.find((q) => q.name === n);
+  t.deepEqual(
+    [listed(q1.name)?.invoices.map((i) => i.name), listed(q2.name)?.invoices],
+    [[invoice], []],
+    'quotes: each with the invoices made from it'
+  );
+  const only = async (f: 'open' | 'invoiced') =>
+    (
+      await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {
+        invoiced: quoteFilterParam(f),
+      })
+    ).quotes.quotes.map((q) => q.name);
+  t.deepEqual(
+    [
+      (await only('open')).includes(q2.name),
+      (await only('open')).includes(q1.name),
+      (await only('invoiced')).includes(q1.name),
+    ],
+    [true, false, true],
+    'the Not invoiced and Invoiced tabs'
+  );
+  const quote = (
+    await api.view<{ quote: QuoteView }>(
+      APPROVER_TOKEN,
+      `quotes/${encodeURIComponent(q1.name)}`
+    )
+  ).quote;
+  t.deepEqual(
+    [
+      quote.postsToLedger,
+      quote.priceList,
+      quote.items[0].quantity,
+      quote.items[0].stockUnit,
+      quote.items[0].inUnit?.unit,
+      quote.items[0].inUnit?.quantity,
+      quote.items[0].inUnit?.rate,
+    ],
+    [false, 'UI Retail', 48, 'Unit', 'UICase', 2, '20.00'],
+    'a quote: never posts, its price list, a line in cases stored in units'
+  );
+  const lists = (
+    await api.view<{ priceLists: PriceListsView }>(
+      APPROVER_TOKEN,
+      'price-lists',
+      { includeDisabled: 'true' }
+    )
+  ).priceLists;
+  const list = (
+    await api.view<{ priceList: PriceListView }>(
+      APPROVER_TOKEN,
+      `price-lists/${encodeURIComponent('UI Retail')}`
+    )
+  ).priceList;
+  t.deepEqual(
+    [
+      lists.priceLists.find((l) => l.name === 'UI Retail')?.prices,
+      list.prices.map((p) => `${p.unit} ${p.rate}`),
+    ],
+    [2, ['Unit 1.00', 'UICase 20.00']],
+    'price lists: the count, and the rates by unit'
+  );
+  const units = (await api.view<{ units: UnitsView }>(APPROVER_TOKEN, 'units'))
+    .units;
+  t.deepEqual(
+    [
+      units.units.find((u) => u.name === 'UICase'),
+      units.conversions.find((c) => c.item === 'UI Bottled Water'),
+    ],
+    [
+      { name: 'UICase', whole: true },
+      {
+        item: 'UI Bottled Water',
+        stockUnit: 'Unit',
+        unit: 'UICase',
+        factor: 24,
+      },
+    ],
+    'units and conversions'
+  );
+  const err404 = await api
+    .view(APPROVER_TOKEN, 'quotes/SQUOT-404404')
+    .then(() => 0)
+    .catch((e: ApiError) => e.status);
+  t.equal(err404, 404, 'an unknown quote: 404');
+
+  // The entered unit on the invoice's approval: shown while current.
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r14-req'),
+    schemaName: 'SalesInvoice',
+    name: invoice,
+  });
+  const approvalOf = async () =>
+    (await api.getApproval(APPROVER_TOKEN, String(req.approval.id))).approval;
+  const liveDoc = async () =>
+    (
+      await api.view<{ document: Record<string, unknown> }>(
+        APPROVER_TOKEN,
+        `document/SalesInvoice/${encodeURIComponent(invoice)}`
+      )
+    ).document;
+  const enteredNow = async () => {
+    const a = await approvalOf();
+    return enteredUnits({
+      approval: a,
+      snapshotItems: (a.snapshot as { items: Record<string, unknown>[] }).items,
+      live: (await liveDoc()) as never,
+    });
+  };
+  const shown = await enteredNow();
+  t.deepEqual(
+    shown.map((e) => e && [e.quantity, e.unit, e.rate, e.stockUnit]),
+    [[2, 'UICase', '20.00', 'Unit']],
+    'the approval of an invoice in cases: 2 UICase at 20.00, stock in Unit'
+  );
+  t.equal(
+    (await liveDoc()).quote,
+    q1.name,
+    'the invoice links back to its quote'
+  );
+  await agentTool('update_draft_invoice', {
+    idempotencyKey: key('r14-upd'),
+    schemaName: 'SalesInvoice',
+    name: invoice,
+    items: [
+      { item: 'UI Bottled Water', unit: 'UICase', quantity: 3, tax: null },
+    ],
+  }).catch(() => null);
+  const after = await enteredNow();
+  const changed =
+    (await liveDoc()).contentHash !== (await approvalOf()).contentHash;
+  t.ok(
+    !changed || after.every((e) => e === null),
+    `the draft changed after the request (hash ${
+      changed ? 'differs' : 'same'
+    }): no entered unit`
+  );
+
+  // Month end: the check, close, refuse a short reopening, reopen; history.
+  const gate = async (method: string, tk?: string) =>
+    (
+      await fetch(`${server!.url}/api/approvals/period-lock`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          ...(tk ? { authorization: `Bearer ${tk}` } : {}),
+        },
+        ...(method === 'POST'
+          ? { body: JSON.stringify(lockBody(null, '2026-10-31', 'Agent', 'x')) }
+          : {}),
+      })
+    ).status;
+  t.deepEqual(
+    [
+      await gate('GET'),
+      await gate('POST'),
+      await gate('GET', AGENT_TOKEN),
+      await gate('POST', AGENT_TOKEN),
+    ],
+    [401, 401, 403, 403],
+    'the lock: no token 401, the agent token 403'
+  );
+  const lockNow = async () => (await api.periodLock(APPROVER_TOKEN)).periodLock;
+  const before = await lockNow();
+  t.equal(before.lockDate, null, 'not closed to start with');
+  const oct = (
+    await api.view<{ periodClose: PeriodCloseCheck }>(
+      APPROVER_TOKEN,
+      'period-close',
+      {
+        from: '2026-10-01',
+        to: '2026-10-31',
+      }
+    )
+  ).periodClose;
+  t.ok(
+    !oct.ready && checkItems(oct).find((i) => i.key === 'drafts')!.count >= 1,
+    `October: not ready, drafts open (${oct.drafts.count})`
+  );
+  const closed = await api.setPeriodLock(
+    APPROVER_TOKEN,
+    lockBody(before.lockDate, '2026-10-31', 'Demo Approver', 'October reported')
+  );
+  t.deepEqual(
+    [closed.changed, closed.action, closed.after, closed.periodLock.lockDate],
+    [true, 'lock', '2026-10-31', '2026-10-31'],
+    'closed up to 31 October, as the Human'
+  );
+  t.notOk(
+    'history' in closed.periodLock,
+    "the POST answer's lock has no history: the page reads it again (GET)"
+  );
+  t.ok(
+    /await loadLock\(\);/.test(
+      fs.readFileSync(
+        path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
+        'utf8'
+      )
+    ) &&
+      !/lock\.value = out\.periodLock/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
+          'utf8'
+        )
+      ),
+    'month end re-reads the lock and its history after a change'
+  );
+  const shortReason = await api
+    .setPeriodLock(
+      APPROVER_TOKEN,
+      lockBody('2026-10-31', null, 'Demo Approver', 'oops')
+    )
+    .then(() => 'ok')
+    .catch((e: ApiError) => `${e.status} ${e.code}`);
+  t.equal(
+    lockReasonIssue(lockChange('2026-10-31', null), 'oops'),
+    'close.issue.reopenReason',
+    'the page refuses a short reopening reason first'
+  );
+  t.notEqual(shortReason, 'ok', `and the core refuses it too (${shortReason})`);
+  const reopened = await api.setPeriodLock(
+    APPROVER_TOKEN,
+    lockBody('2026-10-31', null, 'Demo Approver', 'reopened after the UI test')
+  );
+  t.deepEqual(
+    [reopened.action, reopened.after, (await lockNow()).lockDate],
+    ['reopen', null, null],
+    'reopened: no lock'
+  );
+  const hist = historyPage((await lockNow()).history, 2).rows;
+  t.deepEqual(
+    hist.map((h) => [
+      h.action,
+      h.before,
+      h.after,
+      h.approverId,
+      h.approverKind,
+    ]),
+    [
+      ['reopen', '2026-10-31', null, 'Demo Approver', 'human'],
+      ['lock', null, '2026-10-31', 'Demo Approver', 'human'],
+    ],
+    'the history, newest first, with who and from → to'
+  );
+
+  // The approver action log, a page at a time.
+  const one = await api.approverActions(APPROVER_TOKEN, 1);
+  const three = await api.approverActions(APPROVER_TOKEN, 3);
+  t.ok(
+    one.actions.length === 1 &&
+      three.actions.length <= 3 &&
+      three.actions[0].id === one.actions[0].id,
+    `the log takes a limit, newest first (${three.actions.length} of 3)`
   );
   t.end();
 });

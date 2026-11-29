@@ -4,7 +4,7 @@
  * in posting order with their stored snapshots, and the decision.
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   batchApproveBlockers,
   decisionLabel,
@@ -32,6 +32,8 @@ import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import type { EnteredUnit } from '../lib/catalog';
+import { fetchEntered } from '../lib/useEntered';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -49,6 +51,9 @@ async function load() {
   loading.value = true;
   error.value = '';
   try {
+    // A new answer (after a decision): ask again for what is open.
+    enteredAsked.clear();
+    entered.value = new Map();
     batch.value = (await api.getBatch(token(), props.id)).batch;
   } catch (err) {
     error.value = handleError(err);
@@ -65,6 +70,29 @@ const kinds = computed(() =>
     .map(([k, n]) => `${n} ${k}`)
     .join(', ')
 );
+
+// #17: an opened invoice's lines as entered, from its live document, only
+// while the batch is current and the live hash is the item's (useEntered).
+const entered = ref(new Map<number, (EnteredUnit | null)[]>());
+const enteredAsked = new Set<number>();
+watch([open, batch], async () => {
+  const b = batch.value;
+  if (!b) return;
+  for (const item of b.items ?? []) {
+    if (!open.value.has(item.position) || enteredAsked.has(item.position))
+      continue;
+    enteredAsked.add(item.position);
+    const e = await fetchEntered({
+      schemaName: item.schemaName,
+      name: item.name,
+      contentHash: item.contentHash,
+      status: b.status,
+      effectiveStatus: b.effectiveStatus,
+      snapshot: item.snapshot,
+    });
+    if (e) entered.value = new Map(entered.value).set(item.position, e);
+  }
+});
 
 function toggle(position: number) {
   const next = new Set(open.value);
@@ -616,6 +644,8 @@ onUnmounted(stopPolling);
                 v-if="item.snapshot"
                 :snapshot="item.snapshot"
                 :warning="itemWarning(warnings, item)"
+                :entered="entered.get(item.position) ?? null"
+                entered-on-approval
               />
               <p v-else class="text-text-muted">{{ t('batch.noSnapshot') }}</p>
             </div>

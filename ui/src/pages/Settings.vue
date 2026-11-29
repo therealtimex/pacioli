@@ -36,6 +36,12 @@ const sending = ref(false);
 const sendError = ref('');
 const notice = ref('');
 const reasonBox = ref<{ focus(): void } | null>(null);
+// The log, a page at a time (newest first): the route takes a limit, so
+// "Show older" asks for one more page.
+const PAGE = 20;
+const shown = ref(PAGE);
+const more = ref(false);
+const loadingMore = ref(false);
 
 async function load() {
   loading.value = true;
@@ -44,10 +50,11 @@ async function load() {
     const tk = token();
     const [s, a] = await Promise.all([
       api.approvalSettings(tk),
-      api.approverActions(tk),
+      api.approverActions(tk, shown.value),
     ]);
     current.value = s.settings.requireSecondApprover;
     actions.value = a.actions;
+    more.value = a.actions.length >= shown.value;
   } catch (err) {
     error.value = handleError(err);
   } finally {
@@ -55,6 +62,20 @@ async function load() {
   }
 }
 onMounted(load);
+
+async function showOlder() {
+  loadingMore.value = true;
+  try {
+    const a = await api.approverActions(token(), shown.value + PAGE);
+    shown.value += PAGE;
+    actions.value = a.actions;
+    more.value = a.actions.length >= shown.value;
+  } catch (err) {
+    error.value = handleError(err);
+  } finally {
+    loadingMore.value = false;
+  }
+}
 
 const next = computed(() => !current.value);
 
@@ -231,6 +252,15 @@ function change(a: ApproverAction): string {
           </tr>
         </tbody>
       </table>
+      <Button
+        v-if="more"
+        variant="outline"
+        :loading="loadingMore"
+        data-test="actions-more"
+        @click="showOlder"
+      >
+        {{ t('settings.log.more') }}
+      </Button>
     </section>
 
     <Dialog
