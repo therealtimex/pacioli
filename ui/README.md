@@ -62,7 +62,7 @@ All read-only, from the views on master. The navigation groups them: **Reports**
 - **Tax templates** (`#/tax-templates`, #8): rows, total rate, frozen (used on a posted document) and reserved, the documents that use it, and its change history.
 - **Contacts and leads** (`#/contacts`, #10 and #13): the company's contacts as documents print them, a party's by name (an invoice's page links there), each with its change history; leads with their status and the customer made from each (linked to its contacts).
 - **A stale approval** (the draft changed after the request; a batch with an item not current) offers Reject and the line saying why, never Approve.
-- **A form that does not tie** (r16): B01a's total assets (200) must equal its total sources of funds (500) in each column. When they differ, the page says so first, with both figures, the difference, and a way to the figures left out of the form. The rule is kept per form in `FORM_TIES` (`lib/reports.ts`): the engine marks those lines as the form's totals but does not say they must tie.
+- **A form that does not tie** (r16, r18): a form's own checks come from the engine (`result.checks`: two lines that must be equal, B01a's total assets 200 and total sources of funds 500). When a check fails in a column (`byColumn`), the page says so first, with both figures, the difference and the column, and a way to the figures left out of the form (or the coverage report). The UI keeps no rule of its own.
 - **Print** (r16, #6): a sales or purchase invoice or a payment, posted or draft (watermarked DRAFT), prints as a PDF from its document page (`GET /api/view/print/…`). The file is saved in the browser; nothing is stored. Text the bundled font cannot show (Japanese, Chinese, Korean) is refused with `FONT_MISSING`, and the page names the characters, the font to add and the folder.
 
 ## Source files (#36)
@@ -74,6 +74,16 @@ What a draft was made from (a supplier's PDF, a photo of a receipt, an e-invoice
 - **A PDF's frame has no `sandbox` attribute.** Chrome shows a PDF only in an unsandboxed frame: any sandbox gives its error page. The blob is typed `application/pdf` only after its bytes are checked as a PDF, so the browser's own PDF viewer opens it and never parses it as a page. The page's CSP allows `blob:` for images and frames only (`server/routes/ui.ts`).
 - **On an approval:** files its snapshot signed (`sourceFiles`, content shape 4) are **part of what is approved**: adding, replacing or removing one makes it stale, and the page warns when the draft's files differ from the signed ones. An approval from before files were signed lists the draft's files, labelled as not part of what it approves.
 - Built against tools-dev's routes (`spike/tools`, `document.sources`, `/api/view/sources/…`, `/api/view/source-file/…`) before they are on master; the browser check stubs them from their documented shapes.
+
+## Creating the company (#25)
+
+With `PACIOLI_COMPANY_SETUP=page` and no company yet (`server/README.md`, "Creating the company from a setup page"), every page is the setup page (`#/setup-company`, `pages/SetupCompany.vue`, `lib/setup.ts`), and `/` serves the UI instead of sending a plugin's first run to `/setup`.
+
+- **The approver token, in plugin mode** (a claim file): the page shows it once, as `/setup` does (`POST /api/setup/claim`, no credentials, same origin), says to save it and never to give it to an agent, and keeps it **in memory only**: never in a URL, a cookie or storage. It fills the token field from it; the person ticks that they saved it before creating. Shown already (on `/setup`, in another tab, before a reload): the page asks for the saved one. On a developer install (no claim file) the person types the token from `approver.token`.
+- **The form:** the country proposes its currency, chart of accounts and fiscal year, each changeable; the fiscal year's first and last day are both editable, each filling the other (one year, the server's rule; a last day that ends no one-year year is refused at its field). The date format is the country's, shown with an example; the route takes no other. Errors are shown at their fields, the server's too (`invalid_setup` with `field`).
+- **The confirmation** says that this creates the company's books, and what it creates. On 200 the page signs in with the token (the sign-in page's session: `sessionStorage`, this tab only) and opens Home.
+- **Polling:** the page reads `GET /api/setup/company` every 5 seconds. A company created elsewhere ends setup (to sign in); a claim done elsewhere asks for the saved token.
+- The server refuses the agent's token (`setup_not_for_agents`) and creates the company once (`company_exists`).
 
 ## How to add a language
 

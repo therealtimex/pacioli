@@ -5,6 +5,7 @@
  */
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { session } from './lib/session';
+import { setupNeeded } from './lib/setupGate';
 import Activity from './pages/Activity.vue';
 import ApprovalList from './pages/ApprovalList.vue';
 import NewInvoice from './pages/NewInvoice.vue';
@@ -31,11 +32,14 @@ import ChangesInEquity from './pages/ChangesInEquity.vue';
 import StatutoryForms from './pages/StatutoryForms.vue';
 import TaxTemplates from './pages/TaxTemplates.vue';
 import Contacts from './pages/Contacts.vue';
+import SetupCompany from './pages/SetupCompany.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/signin', name: 'signin', component: SignIn },
+    // #25: the company, created once, while the server has none.
+    { path: '/setup-company', name: 'setup-company', component: SetupCompany },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
     // #11: a person drafts a journal entry or an invoice, and may approve
@@ -103,7 +107,14 @@ export const router = createRouter({
   ],
 });
 
-router.beforeEach((to) => {
+// #25: while the server has no company yet, every page is the setup page.
+router.beforeEach(async (to) => {
+  if (await setupNeeded()) {
+    return to.name === 'setup-company' ? true : { name: 'setup-company' };
+  }
+  if (to.name === 'setup-company') {
+    return { name: session.token ? 'home' : 'signin' };
+  }
   if (!session.token && to.name !== 'signin') {
     return {
       name: 'signin',
