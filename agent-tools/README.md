@@ -418,7 +418,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
     - a product-discount (free item) rule;
     - a rule on a line in another unit (#17): give it in the stock unit;
     - coupons on purchase invoices.
-  - **Changed after approval: stale.** The core doesn't re-apply a changed rule when a draft is saved again, and it drops an unusable coupon but keeps the price it gave. So before posting, `submit_document` and `submit_batch` check that every applied rule and coupon still holds as applied: same value, enabled, still applying, and a coupon in its dates and not used up. If not, the posting is refused as `APPROVAL_STALE` with `details.pricingDrift`, and nothing posts. `update_draft_invoice` re-applies the rules (its `approvalsInvalidated` lists the approval it replaces); then request approval again.
+  - **Changed after approval: stale.** The core doesn't re-apply a changed rule when a draft is saved again, and it drops an unusable coupon but keeps the price it gave. So before posting, `submit_document`, `submit_batch` and the approval UI's own post (`POST /api/approvals/:id/post`, a person's draft) check that every applied rule and coupon still holds as applied: same value, enabled, still applying, and a coupon in its dates and not used up. If not, the posting is refused as `APPROVAL_STALE` with `details.pricingDrift`, and nothing posts. `update_draft_invoice` re-applies the rules (its `approvalsInvalidated` lists the approval it replaces); then request approval again.
   - **Quotes** have no pricing rules or coupons in the core. The invoice made from a quote gets the rules, and the coupons given to `convert_quote_to_invoice`; `totalsDiffer` shows the difference.
 
 ## Loyalty programs (#16)

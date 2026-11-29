@@ -397,6 +397,82 @@ test('a coupon disabled after approval: stale; a used-up coupon too', async (t) 
   );
 });
 
+test('the approval UI posts under the same pricing check: a one-use coupon twice', async (t) => {
+  await write('create_coupon_code', {
+    code: 'UIONCE',
+    name: 'One use',
+    pricingRule: rules.coup,
+    validFrom: '2026-01-01',
+    validTo: '2026-12-31',
+    maximumUse: 1,
+  });
+  const ui = (route: Any, body: unknown) =>
+    handleApprovalsRequest(
+      {
+        method: 'POST',
+        ...route,
+        query: {},
+        body,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    ) as Promise<{ status: number; payload: Any }>;
+  const ids: string[] = [];
+  for (const n of [1, 2]) {
+    const inv = await draft([line('Coup')], { coupons: ['UIONCE'] });
+    const req = await ui(
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: `UI draft ${n}`,
+        schemaName: 'SalesInvoice',
+        name: inv.name,
+      }
+    );
+    t.equal(req.status, 201, `UI request ${n}`);
+    const id = req.payload.approval.id as string;
+    const d = await ui(
+      { id, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: 'coupon checked',
+      }
+    );
+    t.equal(d.status, 200, `approved by another person ${n}`);
+    ids.push(id);
+  }
+  const first = await ui(
+    { id: ids[0], action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(first.status, 200, 'the first posts from the UI');
+  const second = await ui(
+    { id: ids[1], action: 'post' },
+    { postedBy: 'Lan Nguyen' }
+  );
+  t.equal(
+    second.payload.code,
+    'APPROVAL_STALE',
+    'the second: stale, from the UI too'
+  );
+  t.ok(
+    (second.payload.details.pricingDrift as string[]).some((d) =>
+      /UIONCE is used up/.test(d)
+    ),
+    'naming the used-up coupon'
+  );
+  const coupon = (
+    await run('list_coupon_codes', { includeDisabled: true })
+  ).couponCodes.find((c: Any) => c.code === 'UIONCE');
+  t.deepEqual(
+    [coupon.used, coupon.maximumUse],
+    [1, 1],
+    'used once, as its limit says'
+  );
+});
+
 test('a quote is not priced by rules; its invoice is, and says how it differs', async (t) => {
   const q = await write('create_draft_quote', {
     party: 'Pricing Customer',
