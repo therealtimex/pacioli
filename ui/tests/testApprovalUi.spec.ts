@@ -328,12 +328,19 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
   const decide = server!.router.routes.filter(
     (r) => r.method === 'POST' && r.pattern.startsWith('/api/approvals')
   );
+  // #11 adds request, post and settings: approver token only, like decide.
   t.deepEqual(
     decide.map((r) => r.pattern).sort(),
-    // Spike 08 r3 (#35): the period lock is also changed on the approver
-    // surface only (approver token).
-    ['/api/approvals/:id/decide', '/api/approvals/period-lock'],
-    'the only decide routes are the approver surface'
+    // #11's routes, and #35's period lock (Spike 08 r3): all approver token
+    // only, like decide.
+    [
+      '/api/approvals/:id/decide',
+      '/api/approvals/:id/post',
+      '/api/approvals/period-lock',
+      '/api/approvals/request',
+      '/api/approvals/settings',
+    ],
+    'every POST under /api/approvals is the approver surface (the only decide route is there)'
   );
   const post = await fetch(`${server!.url}/`, {
     method: 'POST',

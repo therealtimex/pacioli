@@ -9,7 +9,11 @@ import { RouteContext, Router, sendJson } from '../http';
 
 const options = { getFyo: () => (isCoreReady() ? getFyo() : null) };
 
-async function respond(ctx: RouteContext, id?: string, action?: 'decide') {
+async function respond(
+  ctx: RouteContext,
+  id?: string,
+  action?: 'decide' | 'request' | 'post' | 'settings' | 'actions'
+) {
   const out = await handleApprovalsRequest(
     {
       method: ctx.method,
@@ -26,10 +30,26 @@ async function respond(ctx: RouteContext, id?: string, action?: 'decide') {
 
 export function register(router: Router) {
   router.get('/api/approvals', (ctx) => respond(ctx));
+  // #11: before /:id, which would read "settings" and "actions" as ids.
+  router.get('/api/approvals/settings', (ctx) =>
+    respond(ctx, undefined, 'settings')
+  );
+  router.post('/api/approvals/settings', (ctx) =>
+    respond(ctx, undefined, 'settings')
+  );
+  router.get('/api/approvals/actions', (ctx) =>
+    respond(ctx, undefined, 'actions')
+  );
+  router.post('/api/approvals/request', (ctx) =>
+    respond(ctx, undefined, 'request')
+  );
   router.get('/api/approvals/:id', (ctx) => respond(ctx, ctx.params.id));
   // Spike 08 r3 (#35): GET is /api/approvals/:id with id "period-lock".
   router.post('/api/approvals/period-lock', (ctx) =>
     respond(ctx, 'period-lock')
   );
   router.post('/api/approvals/:id/decide', (ctx) => respond(ctx, ctx.params.id, 'decide'));
+  router.post('/api/approvals/:id/post', (ctx) =>
+    respond(ctx, ctx.params.id, 'post')
+  );
 }

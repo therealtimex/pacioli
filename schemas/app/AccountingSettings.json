@@ -193,6 +193,14 @@
       "section": "Features"
     },
     {
+      "fieldname": "requireSecondApprover",
+      "label": "Require a Second Approver",
+      "fieldtype": "Check",
+      "default": false,
+      "section": "Features",
+      "description": "When on, a person cannot approve a draft they made in the approval UI; someone else must."
+    },
+    {
       "fieldname": "fiscalYearStart",
       "label": "Fiscal Year Start Date",
       "fieldtype": "Date",
