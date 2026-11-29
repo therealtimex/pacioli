@@ -319,4 +319,30 @@ test('the earned and redeemed points and the ledger agree', async (t) => {
   t.equal(live.float, 7, 'the program account carries 700 × 0.01 = 7.00');
 });
 
+test('a redeeming invoice is cancelled below its points (core-dev-2 r4): 500, then 300', async (t) => {
+  await write('create_party', { name: 'Second', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Second',
+    program: 'Club',
+  });
+  await post((await draft('Second', '800.00')).name);
+  t.equal(await points('Second'), 800, '800 earned');
+  const a = await draft('Second', '100.00', { redeemLoyaltyPoints: 500 });
+  await post(a.name);
+  await post(
+    (
+      await draft('Second', '100.00', { redeemLoyaltyPoints: 300 })
+    ).name
+  );
+  t.equal(await points('Second'), 0, '500 and 300 redeemed: none left');
+
+  await approve(a.name, 'cancel');
+  await write('cancel_document', { schemaName: 'SalesInvoice', name: a.name });
+  t.equal(
+    await points('Second'),
+    500,
+    'cancelling the 500 below its points gives them back'
+  );
+});
+
 closeTestFyo(fyo, __filename);
