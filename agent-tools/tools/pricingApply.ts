@@ -1,0 +1,218 @@
+/**
+ * #15, the draft side: pricing rules and coupons on sales drafts.
+ *
+ * The core applies rules itself when AccountingSettings.enablePricingRule is
+ * on (Invoice.isPricingRuleApplied, InvoiceItem rate and discount formulas):
+ * for each line it records the rule in `pricingRuleDetail`, and the rule
+ * sets the line's rate ("rate"), its discount percent ("percentage") or its
+ * discount amount, off the whole line ("amount"). Coupon-only rules apply
+ * through the codes in `coupons`. Shape 3 of the posting content signs the
+ * rule per line and the coupons (models/posting/postingContent.ts).
+ *
+ * The draft tools do not choose rules. They read what the core applied
+ * (readPricing), check the stored draft carries exactly that effect, and say
+ * so per line in `rates`. They refuse what they cannot vouch for: a discount
+ * rule while discounts are off, product-discount (free item) rules, a rule
+ * on a line in another unit, and a coupon the core dropped.
+ *
+ * The core does not re-apply a changed rule when a draft is saved again, and
+ * it drops an unusable coupon but keeps the price it gave. So before posting,
+ * pricingDrift checks each applied rule and coupon still holds as applied; a
+ * draft whose pricing drifted is refused as stale, to be updated (the update
+ * re-applies the rules) and approved again.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { CouponCode } from 'models/baseModels/CouponCode/CouponCode';
+import { PricingRule } from 'models/baseModels/PricingRule/PricingRule';
+import { canApplyCouponCode, canApplyPricingRule } from 'models/helpers';
+import { Money } from 'pesa';
+import { FieldIssue } from '../errors';
+import { moneyToString } from '../money';
+
+export type RuleKind = 'rate' | 'percentage' | 'amount';
+
+/** What a pricing rule did to one line. */
+export interface RuleEffect {
+  pricingRule: string;
+  kind: RuleKind;
+  /** The rate it set, the percentage it takes off, or the amount off the line. */
+  value: string;
+}
+
+export interface PricingRead {
+  effects: (RuleEffect | null)[];
+  coupons: string[];
+}
+
+function effectOf(rule: Doc | Record<string, unknown>): RuleEffect | null {
+  if (rule.discountType !== 'Price Discount') return null;
+  const kind = rule.priceDiscountType as RuleKind;
+  const value =
+    kind === 'percentage'
+      ? String(Number(rule.discountPercentage ?? 0))
+      : moneyToString(
+          kind === 'rate' ? rule.discountRate : rule.discountAmount
+        );
+  return { pricingRule: rule.name as string, kind, value };
+}
+
+/** The rule the core recorded for each line, and the coupons it kept. */
+export async function readPricing(
+  fyo: Fyo,
+  doc: Doc,
+  conversions: boolean[]
+): Promise<{ read: PricingRead; issues: FieldIssue[] }> {
+  const issues: FieldIssue[] = [];
+  const details = (doc.pricingRuleDetail as Doc[]) ?? [];
+  const byItem = new Map<string, string>();
+  for (const d of details) {
+    const item = d.referenceItem as string;
+    if (item && !byItem.has(item)) byItem.set(item, d.referenceName as string);
+  }
+  const rows = (doc.items as Doc[]) ?? [];
+  const effects: (RuleEffect | null)[] = [];
+  const discounting = Boolean(
+    fyo.singles.AccountingSettings?.enableDiscounting
+  );
+  for (const [i, row] of rows.entries()) {
+    if (row.isFreeItem) {
+      issues.push({
+        field: `items[${i}]`,
+        message:
+          'a product-discount rule added a free item; free-item rules are not supported until stock exists (v0.4)',
+      });
+      effects.push(null);
+      continue;
+    }
+    const name = byItem.get(row.item as string);
+    if (!name) {
+      effects.push(null);
+      continue;
+    }
+    const rule = (await fyo.doc.getDoc('PricingRule', name)) as PricingRule;
+    const effect = effectOf(rule);
+    effects.push(effect);
+    if (!effect) {
+      issues.push({
+        field: `items[${i}]`,
+        message: `pricing rule ${name} is a product discount (free items), not supported until stock exists (v0.4)`,
+      });
+    } else if (effect.kind !== 'rate' && !discounting) {
+      issues.push({
+        field: `items[${i}]`,
+        message: `pricing rule ${name} takes a ${effect.kind} discount, which takes effect only with discounts on: set enableDiscounting and a discountAccount with update_accounting_settings, or disable the rule`,
+      });
+    } else if (conversions[i]) {
+      issues.push({
+        field: `items[${i}].unit`,
+        message: `pricing rule ${name} applies per stock unit; a line in another unit with a pricing rule is not supported yet. Give this line in the stock unit`,
+      });
+    }
+  }
+  const coupons = ((doc.coupons as Doc[]) ?? [])
+    .map((c) => c.coupons as string)
+    .filter(Boolean);
+  return { read: { effects, coupons }, issues };
+}
+
+/** The line's rate, discount percent and discount amount under `effect`. */
+export function ruleExpectation(
+  fyo: Fyo,
+  effect: RuleEffect | null,
+  statedRate: Money
+): { rate: Money; percent: number; amount: Money } {
+  const zero = fyo.pesa(0);
+  if (!effect) return { rate: statedRate, percent: 0, amount: zero };
+  if (effect.kind === 'rate') {
+    return { rate: fyo.pesa(effect.value), percent: 0, amount: zero };
+  }
+  if (effect.kind === 'percentage') {
+    return { rate: statedRate, percent: Number(effect.value), amount: zero };
+  }
+  return { rate: statedRate, percent: 0, amount: fyo.pesa(effect.value) };
+}
+
+/**
+ * Why the pricing a draft carries no longer holds, or [] when it does: an
+ * applied rule changed, was disabled or no longer applies to the line; a
+ * coupon is gone, disabled, out of its dates or amounts, or used up.
+ */
+export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
+  const details = (doc.pricingRuleDetail as Doc[]) ?? [];
+  const coupons = ((doc.coupons as Doc[]) ?? [])
+    .map((c) => c.coupons as string)
+    .filter(Boolean);
+  if (!details.length && !coupons.length) return [];
+  const drift: string[] = [];
+  const rows = (doc.items as Doc[]) ?? [];
+  const seen = new Set<string>();
+  for (const d of details) {
+    const item = d.referenceItem as string;
+    const name = d.referenceName as string;
+    if (!item || !name || seen.has(item)) continue;
+    seen.add(item);
+    const row = rows.find((r) => r.item === item);
+    if (!row) continue;
+    if (!(await fyo.db.exists('PricingRule', name))) {
+      drift.push(`pricing rule ${name} on ${item} no longer exists`);
+      continue;
+    }
+    const rule = (await fyo.doc.getDoc('PricingRule', name, {
+      skipDocumentCache: true,
+    })) as PricingRule;
+    if (!rule.isEnabled) {
+      drift.push(`pricing rule ${name} on ${item} is disabled`);
+      continue;
+    }
+    const effect = effectOf(rule);
+    const now =
+      effect?.kind === 'rate'
+        ? (row.rate as Money).eq(fyo.pesa(effect.value))
+        : effect?.kind === 'percentage'
+        ? Number(row.itemDiscountPercent ?? 0) === Number(effect.value)
+        : effect?.kind === 'amount'
+        ? ((row.itemDiscountAmount as Money) ?? fyo.pesa(0)).eq(
+            fyo.pesa(effect.value)
+          )
+        : false;
+    if (!now) {
+      drift.push(
+        `pricing rule ${name} on ${item} is now ${
+          effect ? `${effect.kind} ${effect.value}` : 'not a price discount'
+        }, not what the draft carries`
+      );
+      continue;
+    }
+    if (
+      !canApplyPricingRule(
+        rule,
+        doc.date as Date,
+        row.quantity as number,
+        row.amount as Money
+      )
+    ) {
+      drift.push(
+        `pricing rule ${name} no longer applies to ${item} (dates, quantity or amount)`
+      );
+    }
+  }
+  for (const code of coupons) {
+    if (!(await fyo.db.exists('CouponCode', code))) {
+      drift.push(`coupon ${code} no longer exists`);
+      continue;
+    }
+    const coupon = (await fyo.doc.getDoc('CouponCode', code, {
+      skipDocumentCache: true,
+    })) as CouponCode;
+    const maximumUse = Number(coupon.maximumUse ?? 0);
+    if (!coupon.isEnabled) drift.push(`coupon ${code} is disabled`);
+    else if (maximumUse > 0 && Number(coupon.used ?? 0) >= maximumUse)
+      drift.push(`coupon ${code} is used up`);
+    else if (
+      !canApplyCouponCode(coupon, doc.grandTotal as Money, doc.date as Date)
+    )
+      drift.push(`coupon ${code} no longer applies (dates or amounts)`);
+  }
+  return drift;
+}
