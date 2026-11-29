@@ -98,6 +98,19 @@ import {
 } from '../src/lib/setup';
 import type { SetupCountry, SetupStatus } from '../src/lib/setup';
 import {
+  MOVEMENT_TYPES,
+  movementTypeKey,
+  stockPostedTotal,
+  VALUATION_METHODS,
+  valuationKey,
+  viewFieldIssues,
+} from '../src/lib/stock';
+import type {
+  StockBalanceView,
+  StockLedgerView,
+  StockValueTie,
+} from '../src/lib/stock';
+import {
   ALLOCATION_KIND_KEY,
   ALLOCATION_KINDS,
   ASSET_STATUS,
@@ -5826,6 +5839,213 @@ test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
   t.end();
 });
 
+test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
+  // The words the UI keeps for the views' own values, against the models.
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const enumValues = [
+    ...(
+      /export enum MovementTypeEnum \{([^}]*)\}/.exec(
+        src('models/inventory/types.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)' = '\w+'/g),
+  ].map((m) => m[1]);
+  const valuation = (
+    JSON.parse(src('schemas/app/inventory/InventorySettings.json')) as {
+      fields: { fieldname: string; options?: { value: string }[] }[];
+    }
+  ).fields
+    .find((f) => f.fieldname === 'valuationMethod')
+    ?.options?.map((o) => o.value);
+  t.deepEqual(
+    [[...MOVEMENT_TYPES], [...VALUATION_METHODS]],
+    [enumValues, valuation],
+    'the UI knows every movement type (MovementTypeEnum) and valuation method (InventorySettings), in order'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...MOVEMENT_TYPES.map((m) => movementTypeKey(m) as string),
+        ...VALUATION_METHODS.map((m) => valuationKey(m) as string),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each has words in en, vi and pl; an unknown one keeps the view’s text'
+  );
+  t.deepEqual(
+    [movementTypeKey('Repack'), valuationKey('LIFO')],
+    [null, null],
+    'unknown: no key'
+  );
+
+  // The pending shipment's approval snapshot (seed-r22.py, APR-0007): its
+  // lines carry a reference price of 0.00; its cost is what it posts.
+  const shipment = {
+    schemaName: 'Shipment',
+    name: 'SHPM-1002',
+    party: 'Khách Hàng Lẻ (mẫu)',
+    date: '2026-05-20',
+    backReference: null,
+    isReturn: false,
+    returnAgainst: null,
+    items: [
+      {
+        item: 'Gạo ST25 (mẫu)',
+        location: 'Kho Chính (mẫu)',
+        quantity: '10',
+        rate: '0.00',
+        amount: '0.00',
+        batch: null,
+        serialNumber: null,
+      },
+    ],
+    grandTotal: '0.00',
+    posting: [
+      { account: '1561 - Giá mua hàng hóa', debit: '0', credit: '250000' },
+      { account: '632 - Giá vốn hàng bán', debit: '250000', credit: '0' },
+    ],
+  };
+  const v = documentView(shipment as unknown as Snapshot, 'VND');
+  t.deepEqual(
+    [
+      v.fields,
+      v.items.length,
+      v.stock.map((l) => [l.item, l.location, l.quantity, l.rate]),
+      v.lines.map((l) => [l.account.slice(0, 4), l.debit, l.credit]),
+      v.balanced,
+      v.partial,
+    ],
+    [
+      [
+        ['field.date', '2026-05-20'],
+        ['field.party', 'Khách Hàng Lẻ (mẫu)'],
+      ],
+      0,
+      [['Gạo ST25 (mẫu)', 'Kho Chính (mẫu)', '10', '0.00']],
+      [
+        ['1561', '0', '250000'],
+        ['632 ', '250000', '0'],
+      ],
+      true,
+      null,
+    ],
+    'a shipment on its approval: its party, its stock lines (not the invoice table), and what it posts from the signed posting'
+  );
+  // A posted issue as the document view gives it (SMOV-1002).
+  const issue = {
+    schemaName: 'StockMovement',
+    name: 'SMOV-1002',
+    status: 'Posted',
+    submitted: true,
+    date: '2026-04-15',
+    movementType: 'MaterialIssue',
+    items: [
+      {
+        item: 'Nước mắm (mẫu)',
+        fromLocation: 'Kho Chính (mẫu)',
+        toLocation: null,
+        account: null,
+        quantity: 5,
+        unit: 'Unit',
+        rate: '0.00',
+        amount: '0.00',
+      },
+    ],
+    total: '0.00',
+    posting: [
+      {
+        account: '1381 - Tài sản thiếu chờ xử lý',
+        debit: '200000',
+        credit: '0',
+      },
+      { account: '1561 - Giá mua hàng hóa', debit: '0', credit: '200000' },
+    ],
+    stockLedgerEntries: [
+      {
+        date: '2026-04-15',
+        item: 'Nước mắm (mẫu)',
+        location: 'Kho Chính (mẫu)',
+        quantity: -5,
+        value: '-200000.00',
+      },
+    ],
+  };
+  const vi = documentView(issue as unknown as Snapshot, 'VND');
+  t.deepEqual(
+    [
+      vi.fields.find(([k]) => k === 'field.movementType'),
+      vi.stock.map((l) => [l.fromLocation, l.toLocation, l.quantity, l.unit]),
+      vi.lines.map((l) => l.account.slice(0, 4)),
+      vi.stockEntries.length,
+    ],
+    [
+      ['field.movementType', 'MaterialIssue'],
+      [['Kho Chính (mẫu)', null, '5', 'Unit']],
+      ['1381', '1561'],
+      1,
+    ],
+    'a movement: its type, its places and unit, what it posts, and (document view) its stock entries'
+  );
+  const transfer = {
+    ...issue,
+    movementType: 'MaterialTransfer',
+    posting: [],
+    stockLedgerEntries: [],
+  };
+  const old = { ...shipment, posting: undefined };
+  t.deepEqual(
+    [
+      documentView(transfer as unknown as Snapshot, 'VND').lines.length,
+      documentView(old as unknown as Snapshot, 'VND').partial,
+      [
+        stockPostedTotal(shipment),
+        stockPostedTotal(transfer),
+        stockPostedTotal(old),
+      ],
+      [
+        documentSummary(shipment as unknown as Snapshot, 'VND').total,
+        documentSummary(transfer as unknown as Snapshot, 'VND').tag,
+        documentSummary(transfer as unknown as Snapshot, 'VND').what,
+      ],
+    ],
+    [
+      0,
+      'partial.stockNoPosting',
+      ['250000.00', null, null],
+      ['250000.00', 'stock.movement.MaterialTransfer', 'Nước mắm (mẫu)'],
+    ],
+    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its type and item'
+  );
+  t.deepEqual(
+    [
+      viewFieldIssues(
+        new ApiError(400, 'VALIDATION_ERROR', 'x', {
+          field: 'item',
+          issues: [{ field: 'item', message: 'Item "Nope" does not exist' }],
+        })
+      ),
+      viewFieldIssues(new ApiError(500, 'EXECUTION_ERROR', 'x')),
+      viewFieldIssues(new Error('x')),
+    ],
+    [{ item: 'Item "Nope" does not exist' }, null, null],
+    'a view’s refusal by field is said at the field; anything else is the page’s error'
+  );
+  const nav = src('ui/src/components/NavBar.vue');
+  const router = src('ui/src/router.ts');
+  t.ok(
+    /const STOCK: Link\[\] = \[\s*\{ to: '\/stock\/balance'[^\]]*'\/stock\/ledger'[^\]]*'\/stock\/tie'/.test(
+      nav
+    ) &&
+      /key: 'nav\.stock', children: STOCK/.test(nav) &&
+      /path: '\/stock\/balance', name: 'stock-balance'/.test(router) &&
+      /path: '\/stock\/ledger', name: 'stock-ledger'/.test(router) &&
+      /path: '\/stock\/tie', name: 'stock-tie'/.test(router),
+    'a Stock group: balance, ledger, tie'
+  );
+  t.end();
+});
+
 test('ui r18: the source viewer’s Save, clicked', (t) => {
   const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
   const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
@@ -8145,6 +8365,58 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
     [400, 'VALIDATION_ERROR', true],
     'and a date not in YYYY-MM-DD is refused on asOf'
   );
+  t.end();
+});
+
+test('ui r22: the stock views answer in the shape the pages read (#18)', async (t) => {
+  const asOf = { asOf: '2026-06-30' };
+  const bal = await api.view<{ stockBalance: StockBalanceView }>(
+    APPROVER_TOKEN,
+    'stock-balance',
+    asOf
+  );
+  const led = await api.view<{ stockLedger: StockLedgerView }>(
+    APPROVER_TOKEN,
+    'stock-ledger',
+    { toDate: '2026-06-30' }
+  );
+  const tie = await api.view<{ stockValueTie: StockValueTie }>(
+    APPROVER_TOKEN,
+    'stock-value-tie',
+    asOf
+  );
+  t.deepEqual(
+    [
+      Object.keys(bal.stockBalance).sort(),
+      Object.keys(led.stockLedger).sort(),
+      Object.keys(tie.stockValueTie).sort(),
+    ],
+    [
+      ['asOf', 'rows', 'total', 'valuationMethod'],
+      ['count', 'entries', 'fromDate', 'toDate'],
+      ['accounts', 'asOf', 'difference', 'ledger', 'stockValue', 'ties'],
+    ],
+    'the real views: the fields the pages read'
+  );
+  const bad = await api
+    .view(APPROVER_TOKEN, 'stock-balance', {
+      asOf: '2026-06-30',
+      item: 'No such item (sample)',
+    })
+    .catch((e) => e);
+  t.deepEqual(
+    Object.keys(viewFieldIssues(bad) ?? {}),
+    ['item'],
+    'an unknown item is refused on its field, as the page says it'
+  );
+  const agent = await fetch(
+    `${server!.url}/api/view/stock-value-tie?asOf=2026-06-30`,
+    {
+      headers: { authorization: `Bearer ${AGENT_TOKEN}` },
+    }
+  );
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
   t.end();
 });
 

@@ -1256,5 +1256,60 @@ export default language({
     'loyalty.notRedeemable':
       '{points} of the points recorded are not redeemable as at {date}: they have expired by then, or are held for a redemption dated after it.',
     'loyalty.badDate': 'Not a valid date.',
+    // r22: stock (#18).
+    'nav.stock': 'Stock',
+    'nav.stockBalance': 'Balance',
+    'nav.stockLedger': 'Stock ledger',
+    'nav.stockTie': 'Tie to the ledger',
+    'field.movementType': 'Movement',
+    'field.backReference': 'From',
+    'partial.stockNoPosting':
+      'This stock document was recorded before its posting was signed; what it posts is not shown.',
+    'stock.balance.title': 'Stock balance',
+    'stock.balance.intro':
+      'Quantity and value of each item at each place as at a date.',
+    'stock.balance.none': 'No stock as at {date}.',
+    'stock.ledger.title': 'Stock ledger',
+    'stock.ledger.intro':
+      'Every stock entry in valuation order: what came in or went out, the value it adds, and the balance after it.',
+    'stock.ledger.none': 'No stock entries.',
+    'stock.ledger.range': '{from} – {to}: {count} entries',
+    'stock.ledger.toOnly': 'To {to}: {count} entries',
+    'stock.tie.title': 'Stock and the ledger',
+    'stock.tie.intro':
+      'The stock’s value against the ledger balance of the stock in hand accounts, as at a date.',
+    'stock.tie.ties':
+      'The stock’s value equals the stock in hand accounts’ balance as at {date}.',
+    'stock.tie.noTie':
+      'The stock’s value and the stock in hand accounts’ balance differ by {difference} as at {date}.',
+    'stock.tie.noTieHelp':
+      'Usually an entry posted to a stock account by hand, or a balance brought in without stock entries.',
+    'stock.tie.stockValue': 'Stock value',
+    'stock.tie.ledger': 'Stock in hand accounts (ledger)',
+    'stock.tie.difference': 'Difference (stock value − ledger)',
+    'stock.tie.accounts': 'Stock in hand accounts',
+    'stock.col.location': 'Location',
+    'stock.col.value': 'Value',
+    'stock.col.date': 'Date',
+    'stock.col.valueChange': 'Value in or out',
+    'stock.col.balanceQuantity': 'Quantity after',
+    'stock.col.balanceValue': 'Value after',
+    'stock.col.document': 'Document',
+    'stock.col.refPrice': 'Reference price',
+    'stock.total': 'Total',
+    'stock.asAtMethod': 'As at {date}; valued by {method}.',
+    'stock.toTie': 'Compare with the ledger',
+    'stock.toBalance': 'The stock balance',
+    'stock.fromDate': 'From',
+    'stock.toDate': 'To',
+    'stock.entries': 'Stock entries',
+    'stock.refPriceHelp':
+      'A shipment’s price is for reference only: it posts the stock’s cost, shown in its ledger lines.',
+    'stock.movement.MaterialIssue': 'Material issue',
+    'stock.movement.MaterialReceipt': 'Material receipt',
+    'stock.movement.MaterialTransfer': 'Transfer',
+    'stock.movement.Manufacture': 'Manufacture',
+    'stock.valuation.FIFO': 'first in, first out (FIFO)',
+    'stock.valuation.MovingAverage': 'moving average',
   },
 });

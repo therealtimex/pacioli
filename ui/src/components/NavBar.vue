@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The navigation: eight top links, three of them groups (Reports, Lists,
- * Month end)
+ * The navigation: nine top links, four of them groups (Reports, Stock,
+ * Lists, Month end)
  * whose pages show in a second row while one of them is open. With r15's
  * pages a single row would have 18 links. Each row scrolls sideways below
  * 1024 px and wraps from 1024 px, so everything is in sight on a laptop.
@@ -50,11 +50,18 @@ const MONTH_END: Link[] = [
   { to: '/assets', key: 'nav.assets' },
   { to: '/schedules', key: 'nav.schedules' },
 ];
+// r22 (#18): the stock balance, its ledger and its tie to the accounts.
+const STOCK: Link[] = [
+  { to: '/stock/balance', key: 'nav.stockBalance' },
+  { to: '/stock/ledger', key: 'nav.stockLedger' },
+  { to: '/stock/tie', key: 'nav.stockTie' },
+];
 const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
   { to: '/approvals', key: 'nav.approvals' },
   { to: '/tb', key: 'nav.reports', children: REPORTS },
   { to: '/bank', key: 'nav.bank' },
+  { to: '/stock/balance', key: 'nav.stock', children: STOCK },
   { to: '/quotes', key: 'nav.lists', children: LISTS },
   { to: '/activity', key: 'nav.activity' },
   // #35: where the Human closes the month; r20: with its registers.

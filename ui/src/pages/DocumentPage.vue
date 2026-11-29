@@ -18,6 +18,7 @@ import PrintButton from '../components/PrintButton.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
+import { isStockSchema } from '../lib/stock';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -145,7 +146,10 @@ const tone = {
         </p>
         <DocumentContent
           :snapshot="d"
-          :lines="d.schemaName === 'JournalEntry'"
+          :lines="
+            d.schemaName === 'JournalEntry' ||
+            (isStockSchema(d.schemaName) && !d.submitted)
+          "
           :entered="entered"
         />
       </Card>
