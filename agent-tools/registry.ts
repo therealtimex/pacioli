@@ -89,6 +89,7 @@ import {
   getChartOfAccountsTool,
   renameAccountTool,
   setAccountDisabledTool,
+  listAccountTypeMismatchesTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
 import {
@@ -169,6 +170,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createItem,
     updateAccountingSettings,
     getChartOfAccountsTool,
+    listAccountTypeMismatchesTool,
     createAccountTool,
     renameAccountTool,
     setAccountDisabledTool,

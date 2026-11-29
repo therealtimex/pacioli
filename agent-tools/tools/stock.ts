@@ -45,6 +45,7 @@ import {
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { typeRootProblem } from '../accountTypeRoots';
 import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
@@ -1121,6 +1122,10 @@ function settingAccountProblem(
 ): string | null {
   if (acc.isGroup) return `Account "${name}" is a group; give a leaf account`;
   const type = (acc.accountType as string) || '';
+  // #18: a second guard on the type's root (accountTypeRoots.ts): a Stock
+  // account under Income would make the tie count income as stock.
+  const rootProblem = typeRootProblem(name, type, acc.rootType as string);
+  if (rootProblem) return `Account ${rootProblem}; ${setting} cannot be it`;
   const needed = SETTING_TYPES[setting];
   if (needed && type !== needed) {
     return `Account "${name}" is of type ${
