@@ -131,7 +131,7 @@ In plugin mode, the launcher (`local-app/plugin.js`) does the following at every
 3. Refuses a folder inside `~/.pacioli`, and a folder inside the app folder, which an update replaces. The check follows symbolic links, takes the on-disk letter case (`realpathSync.native`), and compares without letter case. On macOS and Windows volumes `~/.PACIOLI/rta` is `~/.pacioli/rta` (agent-verify r16).
 4. Creates the folder with mode 0700.
 
-The company file, `approver.token`, `approver.claimed`, `last-opened.json` and `backups/` all live there. A plugin install cannot open `~/.pacioli` or `~/.pacioli/rta`. `testPluginLaunch` and `testPluginStart` test this, with a scratch `~/.pacioli/rta` that stays empty.
+The company file, `approver.token`, `approver.claimed`, `last-opened.json` and `backups/` all live there. The company file, its `-wal`/`-shm`/`-journal` files and every backup made since round 3 are mode 0600, and `backups/` is created 0700. The core creates the company file 0600 and sets it back to 0600 on every open (`backend/database/fileMode.ts`), so the file does not depend on the folder's mode. A plugin install cannot open `~/.pacioli` or `~/.pacioli/rta`. `testPluginLaunch` and `testPluginStart` test this, with a scratch `~/.pacioli/rta` that stays empty.
 
 The host keeps that folder through updates, uninstalling the plugin and deleting the app. The app's own folder, `<storage>/local-apps/<app id>/v<version>`, goes away when the app is deleted.
 
@@ -197,16 +197,33 @@ The host has no migration hook. Pacioli's patches run when the server opens the 
 - **RealTimeX profiles share the data folder.** The folder is under the home folder, not under one RealTimeX profile. Two profiles on one machine that both install the plugin use the same company file, and both want port 7430. This is accepted for now (the Human's decision, 2026-11-28).
 - **A fixed port.** If 7430 is taken, the app does not start, and its log says so.
 - **Windows:** an `NVM_HOME` with a space in it (above).
-- **Uninstall leaves the app** (below).
+- **Uninstall leaves the app running, and its data.** Deleting the app stops it; the data folder is removed only by hand (below).
 - **Backups:** older ones are pruned by the rule above. Copies you want to keep for ever go in `backups/` under a `manual-…` name, or elsewhere.
 
 ## Uninstall
 
-Uninstalling the plugin (RealTimeX: Plugins → Pacioli → Uninstall) removes the plugin's folder and its skill. On 1.2.284 it does nothing to the Local App: the app row, a running process, the version folders and the data folder all stay.
+**What uninstall leaves.** Uninstalling the plugin (RealTimeX: Plugins → Pacioli → Uninstall) removes only the plugin's folder and its skill copies (`.claude`, `.agents` and `.qwen` in each workspace). Everything else stays:
+
+- **The app keeps running.** Its row stays in Local Apps, its server keeps answering on 7430, and agents with the URL can still call it. This lasts until the app is deleted.
+- **The version folders stay:** `<storage>/local-apps/<app id>/` with every installed version.
+- **The data folder stays:** `~/.realtimex.ai/Resources/local-apps/<app id>/`, with the company file, `approver.token` and `backups/`.
+
+**What deleting the app removes.** Deleting the Local App (Local Apps → Pacioli → Delete, or `realtimex-pp-cli delete-local-app <app id> --confirm-destructive=true`) stops the server, frees 7430, and removes the row and `local-apps/<app id>/`, all versions. **The data folder survives deletion too**, which is right for a company's books: nothing in RealTimeX deletes them.
+
+Both results were seen on RealTimeX 1.2.284 on 2026-11-28, with a test install (`host-state.sh` before uninstall, after uninstall and after deletion).
+
+**Removing everything:**
+
+1. **Back up the books.** Stop the app, then copy the whole data folder somewhere safe. The company file alone is not enough to check its approvals later: keep `approver.token` with it, because it is the key the approvals are signed with.
+2. **Uninstall the plugin:** Plugins → Pacioli → Uninstall.
+3. **Delete the Local App:** Local Apps → Pacioli → Delete. The app id is `707b1aaa-16ed-5549-a5d6-740ccaff75aa`.
+4. **Delete the data folder by hand,** after checking the backup opens: `~/.realtimex.ai/Resources/local-apps/707b1aaa-16ed-5549-a5d6-740ccaff75aa/`. Move it to the Trash, or remove it.
+
+Other notes:
 
 - `realtimex-pp-cli` 2.0.89 has no uninstall command.
-- Deleting the Local App removes `local-apps/<app id>/` (all versions), not the data folder.
-- Reading the host code, a fresh install after an uninstall gets a new plugin id. It then finds the app owned by the old one ("Local app is owned by another plugin"). Delete the app first.
+- A fresh install after an uninstall gets a new plugin id (from reading the host code). It then finds the app owned by the old one ("Local app is owned by another plugin"). Delete the app first (step 3).
+- Reinstalling the same plugin id derives the same app id, so it finds the data folder step 4 would remove. Keep the folder to reinstall with the same books.
 
 ## Marketplace
 

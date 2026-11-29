@@ -21,6 +21,8 @@ There are two ways to install it:
 
 The company file plus `approver.token` are the state to back up. Back up the whole data directory.
 
+**File modes.** The company file is readable by its owner only. The core creates it 0600 and sets it back to 0600 every time it opens it, with its `-wal`, `-shm` and `-journal` files (`backend/database/fileMode.ts`). The core's open-time backups and the repair copies are 0600 too, and it creates `backups/` 0700. A file someone made world-readable is fixed at the next start. If a mode cannot be set, the log says `[pacioli] could not make … private` and the file still opens. On Windows, chmod only sets the read-only flag, and the folder's permissions are what protect the file.
+
 ## Backup before a new build opens the company file
 
 Opening a company file with newer code runs its patches and schema changes, which cannot be undone. So `local-app/start.js` backs the file up before the server opens it, whenever the build starting is not the one that opened it last (`local-app/backup.js`):
