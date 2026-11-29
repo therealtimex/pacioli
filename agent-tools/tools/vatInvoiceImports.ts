@@ -24,6 +24,7 @@
  * different (date, net or VAT per rate, or the VAT's foreign basis), the
  * invoice is listed under `conflicts` and nothing changes.
  */
+import { principalKey } from '../selfApproval';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -829,7 +830,12 @@ async function importVatInvoices(
         continue;
       }
       let name = base;
-      if (parties.names.has(name))
+      // #13: a name equal to an existing party's ignoring letter case, spaces
+      // and compatibility forms (principalKey, agent-tools/partyNames.ts) is
+      // taken too: "CÔNG TY A" next to "Công ty A" gets the tax code, as an
+      // exact collision does. Parties are still found by tax code first.
+      const key = principalKey(name);
+      if ([...parties.names].some((n) => principalKey(n) === key))
         name = `${base} (${inv.taxId || 'no tax code'})`;
       if (!dryRun) {
         await fyo.doc

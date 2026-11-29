@@ -70,6 +70,10 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Leads** are prospects: `create_lead`, `update_lead`, `get_lead`, `list_leads`. When one becomes a customer, `convert_lead_to_customer` makes the customer party (linked back to the lead); quote and invoice the customer, not the lead.
 
+**Pricing rules and coupons** (`create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code`, `list_coupon_codes`) are set up as master data. Drafts do not apply them yet: state each line's rate.
+
+**Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`. Redeeming points on a draft is not available yet.
+
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 
 ## Reading the books
