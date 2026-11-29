@@ -16,7 +16,6 @@ import { Money } from 'pesa';
 import { FieldTypeEnum, Schema } from 'schemas/types';
 import { safeParseFloat } from 'utils/index';
 import { Invoice } from '../Invoice/Invoice';
-import type { ApplicablePricingRules } from '../Invoice/types';
 import { Item } from '../Item/Item';
 import { StockTransfer } from 'models/inventory/StockTransfer';
 import { isPesa } from 'fyo/utils';
@@ -554,7 +553,6 @@ export abstract class InvoiceItem extends Doc {
           }
           return false;
         }
-        const previous = this.prule;
         this.prule = itemRule;
 
         const pricingRuleDoc = itemRule.pricingRule;
@@ -564,19 +562,6 @@ export abstract class InvoiceItem extends Doc {
             pricingRuleDoc.discountAmount ?? this.fyo.pesa(0);
           await this.set('itemDiscountAmount', discountAmount);
           return true;
-        }
-
-        // Pacioli (#15, verifier-2 W5): the line's rule changed from one
-        // that set an amount off (e.g. a coupon added after the line):
-        // that amount was the old rule's, not this one's. Frappe Books
-        // left it, so a line whose rule is C kept D's 5.00 off.
-        if (
-          (previous as ApplicablePricingRules | undefined)?.pricingRule
-            ?.priceDiscountType === 'amount'
-        ) {
-          // Assigned, not set(): set() would run the invoice's formulas
-          // again from inside this one and append its rule twice.
-          this.itemDiscountAmount = this.fyo.pesa(0);
         }
 
         return false;

@@ -2,7 +2,9 @@
  * #15 (lead's agent-task team-2ff3a3cb): the core could apply a coupon-only
  * pricing rule to a draft that carries none of its coupon codes (fixed by
  * core-dev-2, lead core2-task r8 add: the two defect cases below now pin
- * the fixed behaviour; the tools' guard stays as a harmless check). That
+ * the fixed behaviour; the tools' guard stays as the backstop: verifier-2's
+ * r25 found one more route, a coupon-only rule whose own rate took the line
+ * under its minimum, which the guard refused and the core now closes). That
  * happens when another rule covers the item with a higher priority but fails
  * its conditions: Invoice.getPricingRule checks coupons only when the top
  * rule is coupon-based. The defect is inherited from Frappe Books and
@@ -51,9 +53,13 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   await write('create_party', { name: 'Guard Customer', role: 'Customer' });
-  for (const name of ['W1', 'W2', 'W3']) {
+  for (const name of ['W1', 'W2', 'W3', 'W4']) {
     await write('create_item', {
       name,
+      // W4 has a list price: a rule's limits are judged on the item's rate
+      // before any rule, which an item without one cannot give once a rate
+      // rule has replaced the line's.
+      ...(name === 'W4' ? { rate: '100.00' } : {}),
       for: 'Sales',
       itemType: 'Service',
       incomeAccount: 'Service',
@@ -124,6 +130,19 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
     priority: 1,
   });
   await coupon('GB3', rules.B3);
+  // W4 (verifier-2 r25, X8): coupon-only B4 at rate 30 from an amount of
+  // 1,000, next to A4 (10 %).
+  await rule('B4', 'W4', {
+    discount: { kind: 'rate', value: '30.00' },
+    couponOnly: true,
+    priority: 5,
+    minAmount: '1000.00',
+  });
+  await rule('A4', 'W4', {
+    discount: { kind: 'percentage', value: '10' },
+    priority: 1,
+  });
+  await coupon('GB4', rules.B4);
   t.pass('ready');
 });
 
@@ -136,7 +155,7 @@ const line = (item: string, quantity = 1) => ({
 test('W1, no coupon: since the core fix the core applies no rule (B1 is coupon-only); the draft saves', async (t) => {
   // #15 (lead core2-task r8 add): a coupon-only rule is a candidate only
   // with one of its codes on the invoice, so the defect this guard caught
-  // no longer happens; the guard stays as a harmless check.
+  // no longer happens; the guard stays as the backstop.
   const inv = await write('create_draft_sales_invoice', line('W1'));
   t.deepEqual(
     [inv.items[0].pricingRule ?? null, inv.items[0].rate],
@@ -165,6 +184,21 @@ test('controls: a coupon rule with its code, alone (W3) or created before the ot
     [plain.items[0].pricingRule, plain.items[0].discount],
     [rules.A1, { percent: 10 }],
     'W1 at 10: A1 meets its minimum and applies, no coupon needed'
+  );
+});
+
+test('W4 (verifier-2 r25, X8): 20 at 100 with GB4 takes B4 and keeps the code, though B4 makes the line 600', async (t) => {
+  // The core and these checks judge B4's minimum on the item's amount
+  // before any rule (pricingRuleBasis), 2,000; the line's 600 after B4's own
+  // rate dropped the code and the guard refused the draft.
+  const inv = await write('create_draft_sales_invoice', {
+    ...line('W4', 20),
+    coupons: ['GB4'],
+  });
+  t.deepEqual(
+    [inv.items[0].pricingRule, inv.items[0].rate, inv.coupons],
+    [rules.B4, '30.00', ['GB4']],
+    'B4, rate 30, GB4 kept'
   );
 });
 

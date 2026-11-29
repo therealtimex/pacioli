@@ -24,10 +24,13 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { CouponCode } from 'models/baseModels/CouponCode/CouponCode';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { PricingRule } from 'models/baseModels/PricingRule/PricingRule';
 import {
   canApplyCouponCode,
   canApplyPricingRule,
+  pricingRuleBasis,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
 import { Money } from 'pesa';
@@ -222,13 +225,14 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
       );
       continue;
     }
+    // The core's basis (pricingRuleBasis): the item's quantity at its rate
+    // before any rule, not the line's amount after this rule's own rate.
+    const basis = await pricingRuleBasis(
+      doc as unknown as Invoice,
+      row as unknown as InvoiceItem
+    );
     if (
-      !canApplyPricingRule(
-        rule,
-        doc.date as Date,
-        row.quantity as number,
-        row.amount as Money
-      )
+      !canApplyPricingRule(rule, doc.date as Date, basis.quantity, basis.amount)
     ) {
       drift.push(
         `pricing rule ${name} no longer applies to ${item} (dates, quantity or amount)`

@@ -1704,6 +1704,45 @@ export async function pricingRuleCandidates(
   );
 }
 
+/**
+ * Pacioli (#15, verifier-2 r25 item 2): what a rule's conditions are judged
+ * on, the same for the invoice's rule (Invoice.getPricingRule) and the
+ * line's (getPricingRule, which also decides whether a coupon code is kept):
+ * the item's quantity on the invoice (its lines summed) and that quantity at
+ * the item's rate before any rule (the price list's, else the item
+ * master's, else the line's). Frappe Books judged the invoice's rule on the
+ * master rate times the line's quantity and the line's rule on the line's
+ * amount after the rule's own rate, so a coupon-only rule whose rate took
+ * the line under its minimum lost its code and stayed the invoice's rule.
+ * An item with no rate of its own (no price list or master rate) is judged
+ * on the line's rate, which a rate rule has replaced: give such items one.
+ */
+export async function pricingRuleBasis(
+  doc: Invoice,
+  line: InvoiceItem
+): Promise<{ quantity: number; amount: Money }> {
+  const quantity = (doc.items ?? [])
+    .filter((i) => !i.isFreeItem && i.item === line.item)
+    .reduce((sum, i) => sum + (i.quantity ?? 0), 0);
+
+  let rate: Money | undefined;
+  if (doc.fyo.singles.AccountingSettings?.enablePriceList && doc.priceList) {
+    rate = await getItemRateFromPriceList(line, doc.priceList);
+  }
+  if (!rate?.float && line.item) {
+    const master = await doc.fyo.getValue(
+      ModelNameEnum.Item,
+      line.item,
+      'rate'
+    );
+    rate = isPesa(master) ? master : undefined;
+  }
+  if (!rate?.float) {
+    rate = line.rate ?? doc.fyo.pesa(0);
+  }
+  return { quantity, amount: rate.mul(quantity) };
+}
+
 export async function getPricingRule(
   doc: Invoice,
   couponName?: string
@@ -1747,23 +1786,13 @@ export async function getPricingRule(
       continue;
     }
 
-    const itemQuantity: Record<string, number> = {};
-
-    for (const item of doc.items) {
-      if (!item?.item) continue;
-
-      if (!itemQuantity[item.item]) {
-        itemQuantity[item.item] = item.quantity ?? 0;
-      } else {
-        itemQuantity[item.item] += item.quantity ?? 0;
-      }
-    }
+    const basis = await pricingRuleBasis(doc, item);
 
     const filtered = filterPricingRules(
       doc as SalesInvoice,
       pricingRuleDocsForItem,
-      itemQuantity[item.item as string],
-      item.amount as Money
+      basis.quantity,
+      basis.amount
     );
 
     if (!filtered.length) {
