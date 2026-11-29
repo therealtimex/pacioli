@@ -22,6 +22,7 @@
  */
 import { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -525,6 +526,69 @@ test('a receipt dated after the revaluation: refused until the revaluation is po
   })) as Any[];
   const net = rows.reduce((a, r) => a.add(fyo.pesa(String(r.debit))).sub(fyo.pesa(String(r.credit))), fyo.pesa(0));
   t.equal(moneyToString(net), '0.00', "the customer's 131 nets to zero");
+});
+
+test('the year-end reminder: each of its two skips, alone (lead r5)', async (t) => {
+  const invoice = async (date: string, rate: string, amount: string) => {
+    const si = await write('create_draft_sales_invoice', {
+      party: 'Harbor Imports LLC',
+      date,
+      receivableAccount: acc('131'),
+      exchangeRate: rate,
+      items: [{ item: 'Export Service', quantity: 1, rate: amount, tax: null }],
+    });
+    await post([{ schemaName: 'SalesInvoice', name: si.name }]);
+    return si.name as string;
+  };
+  // At the closing receivable rate: no difference, so no line.
+  const flat = await invoice('2026-12-10', '25400', '200.00');
+  // At 25,000: +40,000 at 25,400, so a line names it.
+  const moved = await invoice('2026-12-12', '25000', '100.00');
+  t.deepEqual(
+    await notRevalued(),
+    [`${flat} USD 200.00`, `${moved} USD 100.00`].sort(),
+    'both posted after the last revaluation: listed'
+  );
+  const r5 = await write('create_draft_revaluation', {
+    date: '2026-12-31',
+    invoices: true,
+    rates: [{ currency: 'USD', receivable: '25400', payable: '25600' }],
+  });
+  t.deepEqual(
+    (r5.lines as Any[])
+      .filter((l) => [flat, moved].includes(l.invoice?.name))
+      .map((l) => [l.invoice.name, l.difference])
+      .sort(),
+    [
+      [flat, '0'],
+      [moved, '40000'],
+    ].sort(),
+    'the revaluation: no difference on one, +40,000 on the other'
+  );
+  await approved('JournalEntry', r5.journalEntry.name);
+  await write('submit_document', { schemaName: 'JournalEntry', name: r5.journalEntry.name });
+  t.deepEqual(
+    await notRevalued(),
+    [],
+    'posted: neither listed (the flat one by "posted before the revaluation", no line names it)'
+  );
+  // The named one's ledger rows stamped after the revaluation: only the
+  // "named by a revaluation line" skip keeps it off the list.
+  // Ledger rows change only through an audited ledger migration.
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['name'],
+    filters: { referenceName: moved },
+  })) as Any[];
+  await runLedgerMigration(
+    fyo,
+    { name: 'test-restamp', reason: 'pin the named skip alone', by: 'test' },
+    async (writer) => {
+      for (const r of rows) {
+        await writer.update({ name: r.name, created: '2099-01-01T00:00:00.000Z' });
+      }
+    }
+  );
+  t.deepEqual(await notRevalued(), [], 'stamped later but named by the revaluation: not listed');
 });
 
 test('cleanup', async () => {
