@@ -1,0 +1,298 @@
+/**
+ * Pacioli (#32): checking a statutory form definition
+ * (regional/forms/types.ts), on its own and against a company's chart.
+ *
+ * validateDefinition: codes unique; columns that fit the form's kind; every
+ * formula over existing lines and well formed, with no cycle; every line
+ * reachable (a formula refers to it, or it is a `top` total or a `memo`);
+ * account terms well formed (a gross measure takes side `net`).
+ *
+ * coverageOf: the chart's leaf accounts in the form's coverage (root types)
+ * that no account term takes (`unmapped`), that two terms take on the same
+ * side (`overlapping`), or that are taken on one side only (`oneSided`: a
+ * receivable's debit balances mapped and its credit balances not).
+ */
+import type {
+  AccountTerm,
+  FormDefinition,
+  FormLine,
+  Measure,
+} from 'regional/forms/types';
+
+export interface FormIssue {
+  code?: string;
+  problem: string;
+}
+
+/** "110 + 120 - 124" → terms; throws on anything else. */
+export function parseFormula(
+  expression: string
+): { code: string; sign: 1 | -1 }[] {
+  const tokens = expression.trim().split(/\s+/);
+  const out: { code: string; sign: 1 | -1 }[] = [];
+  let sign: 1 | -1 = 1;
+  let expectCode = true;
+  for (const token of tokens) {
+    if (expectCode) {
+      if (token === '-' && !out.length) {
+        sign = -1;
+        continue;
+      }
+      if (!/^[A-Za-z0-9.]+$/.test(token)) {
+        throw new Error(`"${token}" is not a line code`);
+      }
+      out.push({ code: token, sign });
+      expectCode = false;
+    } else {
+      if (token !== '+' && token !== '-') {
+        throw new Error(
+          `expected + or - after ${out[out.length - 1].code}, got "${token}"`
+        );
+      }
+      sign = token === '-' ? -1 : 1;
+      expectCode = true;
+    }
+  }
+  if (expectCode || !out.length) {
+    throw new Error(`"${expression}" ends without a line code`);
+  }
+  return out;
+}
+
+const GROSS: Measure[] = ['debitMovement', 'creditMovement'];
+
+export function validateDefinition(def: FormDefinition): FormIssue[] {
+  const issues: FormIssue[] = [];
+  const byCode = new Map<string, FormLine>();
+  for (const line of def.lines) {
+    if (byCode.has(line.code)) {
+      issues.push({ code: line.code, problem: 'the code is used twice' });
+    }
+    byCode.set(line.code, line);
+  }
+
+  const allowed =
+    def.kind === 'position'
+      ? ['current', 'opening', 'comparative']
+      : ['current', 'comparative'];
+  for (const c of def.columns) {
+    if (!allowed.includes(c)) {
+      issues.push({ problem: `column "${c}" does not fit a ${def.kind} form` });
+    }
+    if (!def.columnLabels[c]) {
+      issues.push({ problem: `column "${c}" has no label` });
+    }
+  }
+  if (!def.columns.includes('current')) {
+    issues.push({ problem: 'the form has no current column' });
+  }
+
+  const refs = new Map<string, string[]>();
+  for (const line of def.lines) {
+    const src = line.source;
+    if (src.kind === 'formula') {
+      try {
+        const terms = parseFormula(src.expression);
+        refs.set(
+          line.code,
+          terms.map((t) => t.code)
+        );
+        for (const t of terms) {
+          if (!byCode.has(t.code)) {
+            issues.push({
+              code: line.code,
+              problem: `the formula refers to line ${t.code}, which the form does not have`,
+            });
+          }
+        }
+      } catch (e) {
+        issues.push({
+          code: line.code,
+          problem: `the formula is not valid: ${(e as Error).message}`,
+        });
+      }
+    } else if (src.kind === 'accounts') {
+      if (!src.terms.length) {
+        issues.push({
+          code: line.code,
+          problem: 'an accounts line with no term',
+        });
+      }
+      for (const term of src.terms) {
+        if (
+          !term.prefixes?.length &&
+          !term.accounts?.length &&
+          !term.rootTypes?.length
+        ) {
+          issues.push({
+            code: line.code,
+            problem:
+              'a term chooses no account (prefixes, accounts or rootTypes)',
+          });
+        }
+        if (GROSS.includes(term.measure) && term.side !== 'net') {
+          issues.push({
+            code: line.code,
+            problem: `${term.measure} is gross: its side is net`,
+          });
+        }
+        if (def.kind === 'position' && term.measure !== 'balance') {
+          issues.push({
+            code: line.code,
+            problem: `a position form takes balances; ${term.measure} is a period measure`,
+          });
+        }
+      }
+    } else if (src.kind === 'statement') {
+      if (!src.path.trim()) {
+        issues.push({
+          code: line.code,
+          problem: 'a statement line with no path',
+        });
+      }
+    } else if (src.kind === 'none' && !src.reason.trim()) {
+      issues.push({ code: line.code, problem: 'a line left empty says why' });
+    }
+  }
+
+  // Cycles: depth-first over the formula references.
+  const state = new Map<string, 'visiting' | 'done'>();
+  const visit = (code: string, path: string[]) => {
+    if (state.get(code) === 'done') return;
+    if (state.get(code) === 'visiting') {
+      issues.push({
+        code,
+        problem: `the formulas go round: ${[...path, code].join(' → ')}`,
+      });
+      return;
+    }
+    state.set(code, 'visiting');
+    for (const next of refs.get(code) ?? []) visit(next, [...path, code]);
+    state.set(code, 'done');
+  };
+  for (const line of def.lines) visit(line.code, []);
+
+  const referenced = new Set([...refs.values()].flat());
+  for (const line of def.lines) {
+    if (!referenced.has(line.code) && !line.top && !line.memo) {
+      issues.push({
+        code: line.code,
+        problem:
+          'no formula refers to it, and it is not a top total or a memo line',
+      });
+    }
+  }
+  return issues;
+}
+
+/* ------------------------------------------------------------------ */
+/* Coverage                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface ChartAccount {
+  name: string;
+  accountNumber: string | null;
+  rootType: string;
+  isGroup: boolean;
+}
+
+export function termTakes(term: AccountTerm, a: ChartAccount): boolean {
+  const code = a.accountNumber ?? '';
+  if (code && term.exclude?.some((p) => code.startsWith(p))) return false;
+  return (
+    (!!code && !!term.prefixes?.some((p) => code.startsWith(p))) ||
+    !!term.accounts?.includes(a.name) ||
+    !!term.rootTypes?.includes(a.rootType)
+  );
+}
+
+/** What a term covers of an account: its debit (D) and/or credit (C) side. */
+function slots(term: AccountTerm): { group: string; sides: string[] } {
+  const group =
+    term.measure === 'balance'
+      ? 'balance'
+      : term.measure === 'openingBalance'
+      ? 'opening'
+      : 'movement';
+  if (term.measure === 'debitMovement') return { group, sides: ['D'] };
+  if (term.measure === 'creditMovement') return { group, sides: ['C'] };
+  return {
+    group,
+    sides:
+      term.side === 'net' ? ['D', 'C'] : term.side === 'debit' ? ['D'] : ['C'],
+  };
+}
+
+export interface Coverage {
+  /** Leaf accounts in scope that no account term takes. */
+  unmapped: { account: string; accountNumber: string | null }[];
+  /** Taken twice on the same side (and measure group): counted twice. */
+  overlapping: {
+    account: string;
+    accountNumber: string | null;
+    lines: string[];
+  }[];
+  /** Taken on one side only: the other side's balances go nowhere. */
+  oneSided: {
+    account: string;
+    accountNumber: string | null;
+    lines: string[];
+    missing: 'debit' | 'credit';
+  }[];
+}
+
+export function coverageOf(
+  def: FormDefinition,
+  chart: ChartAccount[]
+): Coverage {
+  const scope = chart.filter(
+    (a) =>
+      !a.isGroup &&
+      def.coverage.rootTypes.includes(a.rootType) &&
+      !(
+        a.accountNumber &&
+        def.coverage.exclude?.some((p) => a.accountNumber!.startsWith(p))
+      )
+  );
+  const out: Coverage = { unmapped: [], overlapping: [], oneSided: [] };
+  for (const a of scope) {
+    const takers: { line: string; group: string; sides: string[] }[] = [];
+    for (const line of def.lines) {
+      if (line.source.kind !== 'accounts') continue;
+      for (const term of line.source.terms) {
+        if (termTakes(term, a))
+          takers.push({ line: line.code, ...slots(term) });
+      }
+    }
+    const ref = { account: a.name, accountNumber: a.accountNumber };
+    if (!takers.length) {
+      out.unmapped.push(ref);
+      continue;
+    }
+    const groups = new Map<string, { line: string; sides: string[] }[]>();
+    for (const t of takers)
+      groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
+    for (const list of groups.values()) {
+      const seen = new Map<string, string>();
+      const clash = new Set<string>();
+      for (const t of list) {
+        for (const side of t.sides) {
+          if (seen.has(side)) {
+            clash.add(seen.get(side)!);
+            clash.add(t.line);
+          } else seen.set(side, t.line);
+        }
+      }
+      if (clash.size) {
+        out.overlapping.push({ ...ref, lines: [...clash].sort() });
+      } else if (seen.size === 1) {
+        out.oneSided.push({
+          ...ref,
+          lines: list.map((t) => t.line),
+          missing: seen.has('D') ? 'credit' : 'debit',
+        });
+      }
+    }
+  }
+  return out;
+}

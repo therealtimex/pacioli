@@ -1,0 +1,406 @@
+/**
+ * Pacioli (#32): the statutory form engine.
+ *
+ * Evaluates a form definition (regional/forms/types.ts) for its columns.
+ * It never reads the ledger its own way: account lines take their figures
+ * from get_trial_balance (live rows only, company currency, dates both ends
+ * inclusive; by party where a term asks; without closing entries for a
+ * period form that says so), statement lines from the statement tools'
+ * results, formula lines from other lines. Every line shows the accounts
+ * (and parties) or the statement figure it was built from.
+ *
+ * Columns:
+ * - position form (asOf): `current` = at asOf; `opening` = at the day
+ *   before the fiscal year that contains asOf starts (the previous year's
+ *   closing, "Số đầu năm"); `comparative` = the same date a year earlier;
+ * - period form (fromDate..toDate): `current` = the period; `comparative` =
+ *   the same dates a year earlier ("Năm trước").
+ */
+import { Money } from 'pesa';
+import type {
+  AccountTerm,
+  FormColumn,
+  FormDefinition,
+  FormLine,
+  StatementName,
+} from 'regional/forms/types';
+import { AgentToolError, fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
+import { addDays, moneyToString } from '../money';
+import {
+  getCashFlowStatementTool,
+  getChangesInEquityTool,
+} from '../tools/cashFlowEquity';
+import {
+  comparisonRange,
+  fiscalYearStartOf,
+  getBalanceSheetTool,
+  getProfitAndLossTool,
+} from '../tools/statements';
+import { getTrialBalance } from '../tools/trialBalance';
+import { ToolContext } from '../types';
+import {
+  ChartAccount,
+  Coverage,
+  coverageOf,
+  parseFormula,
+  termTakes,
+  validateDefinition,
+} from './validate';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+export interface ColumnSpan {
+  key: FormColumn;
+  /** The trial balance's dates: a position column has fromDate = toDate. */
+  fromDate: string;
+  toDate: string;
+}
+
+export type FormArgs = { asOf: string } | { fromDate: string; toDate: string };
+
+const yearEarlier = (date: string) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const target = new Date(Date.UTC(y - 1, m - 1, 1));
+  const last = new Date(Date.UTC(y - 1, m, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, last));
+  // Keep a month end a month end (29 Feb → 28 Feb).
+  if (d === new Date(Date.UTC(y, m, 0)).getUTCDate()) target.setUTCDate(last);
+  return target.toISOString().slice(0, 10);
+};
+
+export async function columnSpans(
+  ctx: ToolContext,
+  def: FormDefinition,
+  args: FormArgs
+): Promise<ColumnSpan[]> {
+  if (def.kind === 'position') {
+    if (!('asOf' in args)) {
+      throw fieldError('asOf', `${def.id} is a statement at a date: give asOf`);
+    }
+    const at = (key: FormColumn, date: string): ColumnSpan => ({
+      key,
+      fromDate: date,
+      toDate: date,
+    });
+    const out: ColumnSpan[] = [];
+    for (const c of def.columns) {
+      if (c === 'current') out.push(at(c, args.asOf));
+      if (c === 'opening') {
+        out.push(
+          at(c, addDays(await fiscalYearStartOf(ctx.fyo, args.asOf), -1))
+        );
+      }
+      if (c === 'comparative') out.push(at(c, yearEarlier(args.asOf)));
+    }
+    return out;
+  }
+
+  if (!('fromDate' in args)) {
+    throw fieldError(
+      'fromDate',
+      `${def.id} is for a period: give fromDate and toDate`
+    );
+  }
+  if (args.toDate < args.fromDate) {
+    throw fieldError(
+      'toDate',
+      `must be on or after fromDate (${args.fromDate})`
+    );
+  }
+  const out: ColumnSpan[] = [];
+  for (const c of def.columns) {
+    if (c === 'current') out.push({ key: c, ...args });
+    if (c === 'comparative') {
+      const cmp = comparisonRange(args.fromDate, args.toDate, 'previousYear');
+      if (cmp.toDate >= args.fromDate) {
+        throw fieldError(
+          'toDate',
+          `${def.id} compares with the same dates a year earlier: the period can be at most a year`
+        );
+      }
+      out.push({ key: c, ...cmp });
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+
+interface TbRow {
+  account: string;
+  party?: string | null;
+  accountNumber: string | null;
+  rootType: string;
+  openingDebit: string;
+  openingCredit: string;
+  debit: string;
+  credit: string;
+  closingDebit: string;
+  closingCredit: string;
+}
+
+function rowValue(ctx: ToolContext, row: TbRow, term: AccountTerm): Money {
+  const p = (v: string) => ctx.fyo.pesa(v);
+  let v: Money;
+  switch (term.measure) {
+    case 'balance':
+      v = p(row.closingDebit).sub(row.closingCredit);
+      break;
+    case 'openingBalance':
+      v = p(row.openingDebit).sub(row.openingCredit);
+      break;
+    case 'movement':
+      v = p(row.debit).sub(row.credit);
+      break;
+    case 'debitMovement':
+      return p(row.debit);
+    case 'creditMovement':
+      return p(row.credit);
+  }
+  if (term.side === 'debit') return v.isPositive() ? v : ctx.fyo.pesa(0);
+  if (term.side === 'credit') return v.isNegative() ? v.neg() : ctx.fyo.pesa(0);
+  return v;
+}
+
+/** A dotted path with [key=value] selectors into a tool result. */
+export function pick(value: Any, path: string): Any {
+  let cur = value;
+  for (const part of path.match(/[^.[\]]+|\[[^\]]+\]/g) ?? []) {
+    if (cur === undefined || cur === null) return undefined;
+    const sel = /^\[([^=\]]+)=([^\]]*)\]$/.exec(part);
+    if (sel) {
+      cur = Array.isArray(cur)
+        ? cur.find((x) => String(x?.[sel[1]]) === sel[2])
+        : undefined;
+    } else {
+      cur = cur[part];
+    }
+  }
+  return cur;
+}
+
+export interface EvaluatedLine {
+  code: string;
+  label: { local: string; en: string };
+  level: number;
+  note: string | null;
+  source: FormLine['source'];
+  amounts: Record<string, string>;
+  /** What the figure was built from, per column. */
+  trace: Any[];
+}
+
+export async function evaluateForm(
+  ctx: ToolContext,
+  def: FormDefinition,
+  args: FormArgs
+) {
+  const problems = validateDefinition(def);
+  if (problems.length) {
+    throw new AgentToolError(
+      'EXECUTION_ERROR',
+      `The form definition ${def.id} is not valid: ${problems
+        .map((p) => `${p.code ? `${p.code}: ` : ''}${p.problem}`)
+        .join('; ')}`
+    );
+  }
+  const spans = await columnSpans(ctx, def, args);
+  const zero = () => ctx.fyo.pesa(0);
+
+  // Trial balances, by column and by party or not.
+  const tbCache = new Map<string, TbRow[]>();
+  const trialBalance = async (span: ColumnSpan, byParty: boolean) => {
+    const key = `${span.key}|${byParty ? 1 : 0}`;
+    if (!tbCache.has(key)) {
+      const out = (await getTrialBalance.run(ctx, {
+        fromDate: span.fromDate,
+        toDate: span.toDate,
+        ...(byParty ? { byParty: true } : {}),
+        ...(def.kind === 'period' && def.excludeClosingEntries
+          ? {
+              excludeClosingEntries: true,
+              ...(def.closingAccounts?.length
+                ? { closingAccounts: def.closingAccounts }
+                : {}),
+            }
+          : {}),
+      })) as { accounts: TbRow[] };
+      tbCache.set(key, out.accounts);
+    }
+    return tbCache.get(key)!;
+  };
+
+  // Statement results, by column and statement.
+  const stCache = new Map<string, Any>();
+  const statement = async (span: ColumnSpan, name: StatementName) => {
+    const key = `${span.key}|${name}`;
+    if (stCache.has(key)) return stCache.get(key);
+    const from =
+      def.kind === 'position'
+        ? await fiscalYearStartOf(ctx.fyo, span.toDate)
+        : span.fromDate;
+    const range = {
+      fromDate: from,
+      toDate: span.toDate,
+      periodicity: 'yearly',
+    };
+    const result =
+      name === 'balanceSheet'
+        ? await getBalanceSheetTool.run(ctx, { date: span.toDate })
+        : name === 'profitAndLoss'
+        ? await getProfitAndLossTool.run(ctx, range)
+        : name === 'cashFlow'
+        ? await getCashFlowStatementTool.run(ctx, range)
+        : await getChangesInEquityTool.run(ctx, {
+            fromDate: from,
+            toDate: span.toDate,
+          });
+    stCache.set(key, result);
+    return result;
+  };
+
+  const values = new Map<string, Map<FormColumn, Money>>();
+  const traces = new Map<string, Any[]>();
+  const byCode = new Map(def.lines.map((l) => [l.code, l]));
+
+  const evaluate = async (code: string): Promise<Map<FormColumn, Money>> => {
+    if (values.has(code)) return values.get(code)!;
+    const line = byCode.get(code)!;
+    const src = line.source;
+    const out = new Map<FormColumn, Money>();
+    const trace: Any[] = [];
+    for (const span of spans) {
+      let total = zero();
+      if (src.kind === 'accounts') {
+        const terms = [];
+        for (const term of src.terms) {
+          const rows = await trialBalance(span, !!term.byParty);
+          const taken = rows.filter((r) =>
+            termTakes(term, {
+              name: r.account,
+              accountNumber: r.accountNumber,
+              rootType: r.rootType,
+              isGroup: false,
+            })
+          );
+          const sign = term.sign ?? 1;
+          const parts = [];
+          for (const r of taken) {
+            const v = rowValue(ctx, r, term);
+            if (v.isZero()) continue;
+            total = sign === 1 ? total.add(v) : total.sub(v);
+            parts.push({
+              account: r.account,
+              accountNumber: r.accountNumber,
+              ...(term.byParty ? { party: r.party ?? null } : {}),
+              amount: moneyToString(v),
+            });
+          }
+          terms.push({ term, accounts: parts });
+        }
+        trace.push({ column: span.key, terms });
+      } else if (src.kind === 'formula') {
+        for (const t of parseFormula(src.expression)) {
+          const v = (await evaluate(t.code)).get(span.key) ?? zero();
+          total = t.sign === 1 ? total.add(v) : total.sub(v);
+        }
+        trace.push({ column: span.key, formula: src.expression });
+      } else if (src.kind === 'statement') {
+        const raw = pick(await statement(span, src.statement), src.path);
+        if (raw === undefined || raw === null || raw === '') {
+          throw new AgentToolError(
+            'EXECUTION_ERROR',
+            `${def.id} line ${code}: ${src.statement} has no figure at "${src.path}"`
+          );
+        }
+        const v = ctx.fyo.pesa(String(raw));
+        total = (src.sign ?? 1) === 1 ? v : v.neg();
+        trace.push({
+          column: span.key,
+          statement: src.statement,
+          path: src.path,
+          value: moneyToString(v),
+        });
+      } else {
+        trace.push({ column: span.key, none: src.reason });
+      }
+      out.set(span.key, total);
+    }
+    values.set(code, out);
+    traces.set(code, trace);
+    return out;
+  };
+
+  for (const line of def.lines) await evaluate(line.code);
+
+  // Coverage of the chart, and the accounts with figures that no line took.
+  const chart = (await ctx.fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'rootType', 'isGroup'],
+  })) as Any[];
+  const chartAccounts: ChartAccount[] = chart.map((a) => ({
+    name: String(a.name),
+    accountNumber: (a.accountNumber as string) || null,
+    rootType: String(a.rootType),
+    isGroup: Boolean(a.isGroup),
+  }));
+  const coverage: Coverage = coverageOf(def, chartAccounts);
+  const unmappedNames = new Set(coverage.unmapped.map((u) => u.account));
+  const leftOut: { account: string; column: FormColumn; balance: string }[] =
+    [];
+  for (const span of spans) {
+    for (const r of await trialBalance(span, false)) {
+      if (!unmappedNames.has(r.account)) continue;
+      const net =
+        def.kind === 'position'
+          ? ctx.fyo.pesa(r.closingDebit).sub(r.closingCredit)
+          : ctx.fyo.pesa(r.debit).sub(r.credit);
+      if (!net.isZero()) {
+        leftOut.push({
+          account: r.account,
+          column: span.key,
+          balance: moneyToString(net),
+        });
+      }
+    }
+  }
+
+  const lines: EvaluatedLine[] = def.lines.map((l) => ({
+    code: l.code,
+    label: l.label,
+    level: l.level ?? 0,
+    note: l.note ?? null,
+    source: l.source,
+    amounts: Object.fromEntries(
+      spans.map((s) => [s.key, moneyToString(values.get(l.code)!.get(s.key))])
+    ),
+    trace: traces.get(l.code) ?? [],
+  }));
+
+  return {
+    form: {
+      id: def.id,
+      country: def.country,
+      name: def.name,
+      basis: def.basis,
+      status: def.status,
+      statusNote: def.statusNote ?? null,
+      kind: def.kind,
+    },
+    currency: companyCurrency(ctx.fyo),
+    columns: spans.map((s) => ({
+      key: s.key,
+      label: def.columnLabels[s.key],
+      ...(def.kind === 'position'
+        ? { date: s.toDate }
+        : { fromDate: s.fromDate, toDate: s.toDate }),
+    })),
+    lines,
+    coverage,
+    /** Accounts in the coverage that no line takes but that have figures. */
+    leftOut,
+  };
+}
+
+export type EvaluatedForm = Awaited<ReturnType<typeof evaluateForm>>;

@@ -1,0 +1,613 @@
+/**
+ * The statutory form engine (#32) on synthetic forms that use every source
+ * kind, on a synthetic US company:
+ *
+ * - accounts: a closing balance net; debit and credit balances by party (a
+ *   customer who owes, one who paid in advance); a period movement with a
+ *   sign; gross debit and credit movements; an opening balance;
+ * - formulas over other lines; a statement figure (the P&L, the cash flow,
+ *   the balance sheet); a line left empty with its reason;
+ * - columns: current, opening and comparative (a position form), current
+ *   and comparative (a period form); a period with no data;
+ * - coverage: an account no line takes is flagged, and left out with its
+ *   balance;
+ * - validation of broken definitions.
+ *
+ * All names and figures are made up (shared rule 9).
+ */
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import type { FormDefinition } from 'regional/forms/types';
+import { evaluateForm } from '../forms/engine';
+import { parseFormula, validateDefinition } from '../forms/validate';
+import { invokeAgentTool } from '../invoke';
+import { AgentCallStore } from '../store';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const fyo = getTestFyo();
+const ctx = () => ({ fyo, store: new AgentCallStore(fyo) });
+const read = async (tool: string, input: Record<string, unknown>) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+
+const L = (en: string) => ({ local: en, en });
+
+const POSITION: FormDefinition = {
+  id: 'SYN-POS',
+  country: 'United States',
+  name: L('Synthetic position form'),
+  basis: 'test',
+  status: 'preview',
+  kind: 'position',
+  columns: ['current', 'opening', 'comparative'],
+  columnLabels: {
+    current: L('Now'),
+    opening: L('Year start'),
+    comparative: L('A year ago'),
+  },
+  csvHeaders: { label: 'Line', code: 'Code', note: 'Note' },
+  coverage: { rootTypes: ['Asset'] },
+  appliesTo: {},
+  lines: [
+    {
+      code: 'C1',
+      label: L('Cash'),
+      source: {
+        kind: 'accounts',
+        terms: [{ accounts: ['Cash'], measure: 'balance', side: 'net' }],
+      },
+    },
+    {
+      code: 'R1',
+      label: L('Customers who owe'),
+      source: {
+        kind: 'accounts',
+        terms: [
+          {
+            accounts: ['Debtors'],
+            measure: 'balance',
+            side: 'debit',
+            byParty: true,
+          },
+        ],
+      },
+    },
+    {
+      code: 'TA',
+      label: L('Mapped assets'),
+      top: true,
+      source: { kind: 'formula', expression: 'C1 + R1' },
+    },
+    {
+      code: 'P1',
+      label: L('Customer advances'),
+      source: {
+        kind: 'accounts',
+        terms: [
+          {
+            accounts: ['Debtors'],
+            measure: 'balance',
+            side: 'credit',
+            byParty: true,
+          },
+        ],
+      },
+    },
+    {
+      code: 'E1',
+      label: L('Capital'),
+      source: {
+        kind: 'accounts',
+        terms: [
+          {
+            accounts: ['Capital Stock'],
+            measure: 'balance',
+            side: 'net',
+            sign: -1,
+          },
+        ],
+      },
+    },
+    {
+      code: 'E2',
+      label: L('Profit this year'),
+      source: {
+        kind: 'statement',
+        statement: 'balanceSheet',
+        path: 'equity.profitForPeriod',
+      },
+    },
+    {
+      code: 'E3',
+      label: L('Profit brought forward'),
+      source: {
+        kind: 'statement',
+        statement: 'balanceSheet',
+        path: 'equity.profitBroughtForward',
+      },
+    },
+    {
+      code: 'TL',
+      label: L('Sources'),
+      top: true,
+      source: { kind: 'formula', expression: 'P1 + E1 + E2 + E3' },
+    },
+  ],
+};
+
+const PERIOD: FormDefinition = {
+  id: 'SYN-PER',
+  country: 'United States',
+  name: L('Synthetic period form'),
+  basis: 'test',
+  status: 'reviewed',
+  kind: 'period',
+  columns: ['current', 'comparative'],
+  columnLabels: { current: L('This year'), comparative: L('Last year') },
+  excludeClosingEntries: true,
+  csvHeaders: { label: 'Line', code: 'Code', note: 'Note' },
+  coverage: { rootTypes: ['Income', 'Expense'] },
+  appliesTo: {},
+  lines: [
+    {
+      code: 'S1',
+      label: L('Gross sales'),
+      source: {
+        kind: 'accounts',
+        terms: [
+          { accounts: ['Sales'], measure: 'creditMovement', side: 'net' },
+        ],
+      },
+    },
+    {
+      code: 'S2',
+      label: L('Allowances'),
+      source: {
+        kind: 'accounts',
+        terms: [{ accounts: ['Sales'], measure: 'debitMovement', side: 'net' }],
+      },
+    },
+    {
+      code: 'S3',
+      label: L('Net sales'),
+      source: { kind: 'formula', expression: 'S1 - S2' },
+    },
+    {
+      code: 'K1',
+      label: L('Cost of sales'),
+      source: {
+        kind: 'accounts',
+        terms: [
+          {
+            accounts: ['Cost of Goods Sold'],
+            measure: 'movement',
+            side: 'net',
+          },
+        ],
+      },
+    },
+    {
+      code: 'G',
+      label: L('Gross profit'),
+      top: true,
+      source: { kind: 'formula', expression: 'S3 - K1' },
+    },
+    {
+      code: 'NS',
+      label: L('Net sales, by sign'),
+      memo: true,
+      source: {
+        kind: 'accounts',
+        terms: [
+          { accounts: ['Sales'], measure: 'movement', side: 'net', sign: -1 },
+        ],
+      },
+    },
+    {
+      code: 'OC',
+      label: L('Cash at the start'),
+      memo: true,
+      source: {
+        kind: 'accounts',
+        terms: [{ accounts: ['Cash'], measure: 'openingBalance', side: 'net' }],
+      },
+    },
+    {
+      code: 'NP',
+      label: L('Net profit (P&L)'),
+      memo: true,
+      source: {
+        kind: 'statement',
+        statement: 'profitAndLoss',
+        path: 'netProfit.total',
+      },
+    },
+    {
+      code: 'CF',
+      label: L('Net profit (cash flow)'),
+      memo: true,
+      source: {
+        kind: 'statement',
+        statement: 'cashFlow',
+        path: 'operating.netProfit.total',
+      },
+    },
+    {
+      code: 'EQ',
+      label: L('Profit (changes in equity)'),
+      memo: true,
+      source: {
+        kind: 'statement',
+        statement: 'changesInEquity',
+        path: 'rows[row=profit].total',
+      },
+    },
+    {
+      code: 'X',
+      label: L('Not available'),
+      memo: true,
+      source: { kind: 'none', reason: 'the chart has no account for it' },
+    },
+  ],
+};
+
+async function post(doc: Any) {
+  await doc.sync();
+  await doc.submit();
+  return doc.name as string;
+}
+const je = (date: string, lines: [string, number, number, string?][]) =>
+  post(
+    fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      date,
+      accounts: lines.map(([account, debit, credit, party]) => ({
+        account,
+        debit: fyo.pesa(debit),
+        credit: fyo.pesa(credit),
+        ...(party ? { party } : {}),
+      })),
+    })
+  );
+
+test('setup: a US company with two years of activity', async (t) => {
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+    companyName: 'Form Engine Co',
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  for (const name of ['Alpha Customer', 'Beta Customer']) {
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.Party, { name, role: 'Customer' })
+      .sync();
+  }
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Account, {
+      name: 'Suspense Clearing',
+      parentAccount: 'Current Assets',
+      rootType: 'Asset',
+      isGroup: false,
+    })
+    .sync();
+  await je('2025-06-10', [
+    ['Cash', 500, 0],
+    ['Sales', 0, 500],
+  ]);
+  await je('2026-01-05', [
+    ['Cash', 10000, 0],
+    ['Capital Stock', 0, 10000],
+  ]);
+  await je('2026-03-10', [
+    ['Debtors', 1000, 0, 'Alpha Customer'],
+    ['Sales', 0, 1000],
+  ]);
+  await je('2026-04-01', [
+    ['Cash', 300, 0],
+    ['Debtors', 0, 300, 'Beta Customer'],
+  ]);
+  await je('2026-05-15', [
+    ['Sales', 100, 0],
+    ['Debtors', 0, 100, 'Alpha Customer'],
+  ]);
+  await je('2026-06-20', [
+    ['Cost of Goods Sold', 400, 0],
+    ['Cash', 0, 400],
+  ]);
+  await je('2026-07-01', [
+    ['Suspense Clearing', 50, 0],
+    ['Cash', 0, 50],
+  ]);
+  t.pass('posted');
+});
+
+test('formulas parse; broken definitions are refused with the reason', (t) => {
+  t.deepEqual(parseFormula('110 + 120 - 124'), [
+    { code: '110', sign: 1 },
+    { code: '120', sign: 1 },
+    { code: '124', sign: -1 },
+  ]);
+  t.throws(() => parseFormula('110 +'), /ends without a line code/);
+  t.throws(() => parseFormula('110 * 2'), /expected \+ or -/);
+  t.deepEqual(validateDefinition(POSITION), [], 'the position form is valid');
+  t.deepEqual(validateDefinition(PERIOD), [], 'the period form is valid');
+
+  const broken: FormDefinition = {
+    ...PERIOD,
+    lines: [
+      {
+        code: 'A',
+        label: L('a'),
+        top: true,
+        source: { kind: 'formula', expression: 'B + Z' },
+      },
+      {
+        code: 'B',
+        label: L('b'),
+        source: { kind: 'formula', expression: 'A' },
+      },
+      {
+        code: 'B',
+        label: L('b again'),
+        memo: true,
+        source: { kind: 'none', reason: 'x' },
+      },
+      {
+        code: 'C',
+        label: L('c'),
+        source: {
+          kind: 'accounts',
+          terms: [
+            { accounts: ['Sales'], measure: 'debitMovement', side: 'debit' },
+          ],
+        },
+      },
+      {
+        code: 'D',
+        label: L('d'),
+        memo: true,
+        source: {
+          kind: 'accounts',
+          terms: [{ measure: 'movement', side: 'net' }],
+        },
+      },
+    ],
+  };
+  const problems = validateDefinition(broken).map(
+    (p) => `${p.code ?? ''}: ${p.problem}`
+  );
+  for (const expected of [
+    'B: the code is used twice',
+    'A: the formula refers to line Z, which the form does not have',
+    'C: debitMovement is gross: its side is net',
+    'D: a term chooses no account (prefixes, accounts or rootTypes)',
+    'C: no formula refers to it, and it is not a top total or a memo line',
+  ]) {
+    t.ok(problems.includes(expected), expected);
+  }
+  t.ok(
+    problems.some((p) => p.includes('the formulas go round: A → B → A')),
+    'a cycle: A → B → A'
+  );
+  const wrongKind = validateDefinition({
+    ...POSITION,
+    lines: [
+      {
+        code: 'M',
+        label: L('m'),
+        top: true,
+        source: {
+          kind: 'accounts',
+          terms: [{ accounts: ['Cash'], measure: 'movement', side: 'net' }],
+        },
+      },
+    ],
+  });
+  t.ok(
+    wrongKind.some((p) => p.problem.includes('a position form takes balances')),
+    'a position form takes balances only'
+  );
+  t.end();
+});
+
+test('a position form: signs, sides by party, statement figures, three columns', async (t) => {
+  const out = await evaluateForm(ctx(), POSITION, { asOf: '2026-12-31' });
+  t.deepEqual(
+    out.columns.map((c: Any) => [c.key, c.date]),
+    [
+      ['current', '2026-12-31'],
+      ['opening', '2025-12-31'],
+      ['comparative', '2025-12-31'],
+    ],
+    'now, the year start (the previous year end), a year ago'
+  );
+  const line = (code: string) =>
+    out.lines.find((l) => l.code === code)!.amounts;
+  t.deepEqual(
+    line('C1'),
+    { current: '10350.00', opening: '500.00', comparative: '500.00' },
+    'cash: net balance'
+  );
+  t.deepEqual(
+    line('R1'),
+    { current: '900.00', opening: '0.00', comparative: '0.00' },
+    'Alpha owes 900 (debit by party)'
+  );
+  t.deepEqual(
+    line('P1'),
+    { current: '300.00', opening: '0.00', comparative: '0.00' },
+    'Beta paid 300 in advance (credit by party), not netted'
+  );
+  t.deepEqual(
+    line('E1'),
+    { current: '10000.00', opening: '0.00', comparative: '0.00' },
+    'capital: credit, sign −1'
+  );
+  t.deepEqual(
+    line('E2'),
+    { current: '500.00', opening: '500.00', comparative: '500.00' },
+    'profit this year (the balance sheet)'
+  );
+  t.deepEqual(
+    line('E3'),
+    { current: '500.00', opening: '0.00', comparative: '0.00' },
+    'profit brought forward (the balance sheet)'
+  );
+  t.deepEqual(
+    [line('TA').current, line('TL').current],
+    ['11250.00', '11300.00'],
+    'mapped assets 11,250 vs sources 11,300: the 50 on Suspense Clearing is left out'
+  );
+  const r1 = out.lines.find((l) => l.code === 'R1')!.trace[0];
+  t.deepEqual(
+    r1.terms[0].accounts.map((a: Any) => [a.account, a.party, a.amount]),
+    [['Debtors', 'Alpha Customer', '900.00']],
+    'the trace names the account and the party'
+  );
+  t.ok(
+    out.coverage.unmapped.some((u: Any) => u.account === 'Suspense Clearing'),
+    'coverage: Suspense Clearing maps to no line'
+  );
+  t.deepEqual(
+    out.leftOut,
+    [{ account: 'Suspense Clearing', column: 'current', balance: '50.00' }],
+    'and it is left out with its balance'
+  );
+  t.ok(
+    !out.coverage.oneSided.some((o: Any) => o.account === 'Debtors'),
+    'Debtors is taken on both sides (R1 debit, P1 credit)'
+  );
+});
+
+test('a period form: gross movements, signs, formulas, statements, comparatives', async (t) => {
+  const out = await evaluateForm(ctx(), PERIOD, {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    out.columns.map((c: Any) => [c.key, c.fromDate, c.toDate]),
+    [
+      ['current', '2026-01-01', '2026-12-31'],
+      ['comparative', '2025-01-01', '2025-12-31'],
+    ],
+    'this year and the same dates a year earlier'
+  );
+  const line = (code: string) =>
+    out.lines.find((l) => l.code === code)!.amounts;
+  t.deepEqual(
+    line('S1'),
+    { current: '1000.00', comparative: '500.00' },
+    'gross credits on Sales'
+  );
+  t.deepEqual(
+    line('S2'),
+    { current: '100.00', comparative: '0.00' },
+    'gross debits on Sales'
+  );
+  t.deepEqual(
+    line('S3'),
+    { current: '900.00', comparative: '500.00' },
+    'S1 − S2'
+  );
+  t.deepEqual(
+    line('NS'),
+    line('S3'),
+    'the net movement with sign −1 is the same'
+  );
+  t.deepEqual(
+    line('G'),
+    { current: '500.00', comparative: '500.00' },
+    'S3 − K1'
+  );
+  t.deepEqual(
+    line('NP'),
+    line('G'),
+    'the P&L net profit (statement) = the form'
+  );
+  t.deepEqual(
+    line('CF'),
+    line('G'),
+    "the cash flow's net profit (statement) = the form"
+  );
+  t.deepEqual(
+    line('EQ'),
+    line('G'),
+    "the changes in equity's profit row (statement, [row=profit]) = the form"
+  );
+  t.deepEqual(
+    line('OC'),
+    { current: '500.00', comparative: '0.00' },
+    'cash at the start of each period'
+  );
+  t.deepEqual(
+    line('X'),
+    { current: '0.00', comparative: '0.00' },
+    'a line left empty'
+  );
+  t.equal(
+    out.lines.find((l) => l.code === 'X')!.trace[0].none,
+    'the chart has no account for it',
+    'with its reason'
+  );
+});
+
+test('a period with no data: every figure is zero', async (t) => {
+  const out = await evaluateForm(ctx(), PERIOD, {
+    fromDate: '2024-01-01',
+    toDate: '2024-12-31',
+  });
+  t.ok(
+    out.lines.every((l) => Object.values(l.amounts).every((v) => v === '0.00')),
+    '2024 and 2023: all 0.00'
+  );
+});
+
+test('the tools: listed, evaluated, refused', async (t) => {
+  const list = await read('list_statutory_forms', {});
+  t.deepEqual(
+    list.forms.map((f: Any) => [f.id, f.applies, f.status]),
+    [
+      ['VN-B01a-DNN', false, 'preview'],
+      ['VN-B02-DNN', false, 'preview'],
+    ],
+    "Vietnam's forms are listed, and do not apply to a US company"
+  );
+  const refused = async (input: Record<string, unknown>) => {
+    try {
+      await read('get_statutory_form', input);
+      return 'accepted';
+    } catch (e) {
+      return `${(e as Any).code} ${(e as Any).details?.field}`;
+    }
+  };
+  t.equal(
+    await refused({ form: 'XX-1', asOf: '2026-12-31' }),
+    'NOT_FOUND form'
+  );
+  t.equal(await refused({ form: 'VN-B01a-DNN' }), 'VALIDATION_ERROR asOf');
+  t.equal(
+    await refused({
+      form: 'VN-B01a-DNN',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    }),
+    'VALIDATION_ERROR fromDate'
+  );
+  t.equal(
+    await refused({ form: 'VN-B02-DNN', asOf: '2026-12-31' }),
+    'VALIDATION_ERROR asOf'
+  );
+  t.equal(
+    await refused({
+      form: 'VN-B02-DNN',
+      fromDate: '2025-01-01',
+      toDate: '2026-12-31',
+    }),
+    'VALIDATION_ERROR toDate'
+  );
+});
+
+closeTestFyo(fyo, __filename);

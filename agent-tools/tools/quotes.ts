@@ -223,7 +223,7 @@ async function loadDraftQuote(fyo: Fyo, name: string, field: string) {
       field,
       `Quote ${name} is for a lead (${String(
         doc.party
-      )}), not a customer. Create the customer with create_party and make a new quote for it.`,
+      )}), not a customer. Convert the lead with convert_lead_to_customer and make a new quote for the customer.`,
       'BUSINESS_RULE_VIOLATION'
     );
   }

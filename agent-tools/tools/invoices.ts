@@ -521,10 +521,16 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
 }
 
 export function coreChanged(problems: string[], tail: string) {
+  // A line whose stored quantity or amount is not what was asked names that
+  // line's quantity, so an agent knows what to change: e.g. a huge quantity
+  // in a unit whose factor does not divide the rate (#17, verifier-2 r22).
+  const line = problems
+    .map((p) => /^items\[(\d+)\]\.(quantity|amount|transferQuantity) /.exec(p))
+    .find(Boolean);
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `The core changed the requested invoice ${tail}: ${problems.join('; ')}.`,
-    { problems }
+    line ? { field: `items[${line[1]}].quantity`, problems } : { problems }
   );
 }
 
