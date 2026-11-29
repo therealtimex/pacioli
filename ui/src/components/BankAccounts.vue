@@ -8,7 +8,7 @@ import Card from './ui/Card.vue';
  */
 import { bankState, type BankAccountView } from '../lib/views';
 import { t } from '../lib/session';
-import { amt, drcr } from '../lib/format';
+import { amt, day, drcr } from '../lib/format';
 
 defineProps<{ accounts: BankAccountView[]; selected?: string }>();
 const emit = defineEmits<{ (e: 'pick', account: string): void }>();
@@ -145,7 +145,7 @@ const difference = (a: BankAccountView) =>
           <dd class="num">{{ drcr(a.ledgerBalance, fx(a)) }}</dd>
           <template v-if="a.latestStatement">
             <dt class="text-text-muted">
-              {{ t('bank.col.statement') }} ({{ a.latestStatement.date }})
+              {{ t('bank.col.statement') }} ({{ day(a.latestStatement.date) }})
             </dt>
             <dd class="num">
               {{

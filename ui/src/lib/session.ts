@@ -9,6 +9,7 @@
 import { reactive, watch } from 'vue';
 import type { Lang } from './money';
 import { translate, translateCount } from './i18n';
+import { isLang, langFor } from '../locales';
 
 const SESSION_KEY = 'pacioli.approver.session';
 /** "Deciding as" and the Delegate's id and authority: this tab, this session. */
@@ -68,11 +69,11 @@ function storedDecider(): Decider {
 function readLang(): Lang {
   try {
     const v = window.localStorage.getItem(LANG_KEY);
-    if (v === 'en' || v === 'vi') return v;
+    if (isLang(v)) return v;
   } catch {
     /* storage unavailable */
   }
-  return navigator.language?.toLowerCase().startsWith('vi') ? 'vi' : 'en';
+  return langFor(navigator.language);
 }
 
 const stored = readSession();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { LANGS } from './lib/i18n';
+import { LANGUAGES } from './lib/i18n';
 import type { Lang } from './lib/money';
 import { session, setLang, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
@@ -91,8 +91,14 @@ function out() {
               data-test="lang"
               @update:model-value="(v) => setLang(v as Lang)"
             >
-              <option v-for="l in LANGS" :key="l" :value="l">
-                {{ l === 'en' ? 'English' : 'Tiếng Việt' }}
+              <!-- Each language in its own name (locales/<code>.ts). -->
+              <option
+                v-for="l in LANGUAGES"
+                :key="l.code"
+                :value="l.code"
+                :lang="l.code"
+              >
+                {{ l.name }}
               </option>
             </Select>
           </label>

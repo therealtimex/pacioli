@@ -34,5 +34,6 @@ await build({
   logLevel: process.argv.includes('--quiet') ? 'warn' : 'info',
   // Only ever empties ui/dist or a directory checked empty above.
   build: { ...config.build, outDir },
+  define: { ...config.define, __PACIOLI_DEV__: 'false' },
 });
 console.log(outDir);

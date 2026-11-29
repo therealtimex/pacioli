@@ -14,7 +14,7 @@ import {
   type CompanyView,
 } from '../lib/views';
 import { session, t, tn } from '../lib/session';
-import { when } from '../lib/format';
+import { day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -84,8 +84,8 @@ onMounted(() => {
           {{ company.data.value.country }} · {{ company.data.value.currency }}
           <template v-if="company.data.value.fiscalYearStart">
             · {{ t('home.fiscalYear') }}
-            {{ company.data.value.fiscalYearStart }} –
-            {{ company.data.value.fiscalYearEnd }}
+            {{ day(company.data.value.fiscalYearStart) }} –
+            {{ day(company.data.value.fiscalYearEnd) }}
           </template>
         </p>
       </template>
