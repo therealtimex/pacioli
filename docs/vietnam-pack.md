@@ -95,6 +95,10 @@ The app's tax template has one account per line, used by sales and purchases ali
 
 Set these in Accounting Settings to sub-accounts if the company uses them, for example 515-08.
 
+### Year-end closing (Spike 08 r3, #35)
+
+`create_draft_closing_entries` drafts the TT133 closing entries (kết chuyển) for the fiscal year, dated on its last day, for approval: 511, 515 and 711 (with their sub-accounts) to 911; 632, 635, 642, 811 and 821 to 911; then 911 to 4212 (Lợi nhuận sau thuế chưa phân phối năm nay), the year's profit, or the loss the other way. 611 and 631 (the periodic inventory method) are not closed to 911: a movement on them is refused until it is transferred to inventory or 632. The entries are of type "Closing Entry"; the P&L leaves them out, so a closed year still shows its revenue and costs. This treatment is built from the circular; the company's accountant is to confirm it. Moving 4212 to 4211 at the start of the next year is not drafted. See [APPROVALS.md](../agent-tools/APPROVALS.md) (closing a period) for the order of the year end and the period lock.
+
 ## Foreign-currency accounts
 
 An account can have a currency, for example a USD bank account `1122-01` (`createSubAccount(fyo, { parent: '1122', code: '1122-01', name, currency: 'USD' })`). The ledger stays in VND. Every journal line and ledger row on such an account also records the foreign amount.

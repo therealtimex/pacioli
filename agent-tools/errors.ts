@@ -21,6 +21,8 @@ import { JournalPartyError } from 'models/baseModels/JournalEntry/journalParty';
 import { JournalReferenceError } from 'models/baseModels/JournalEntry/journalReference';
 import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
+import { PeriodLockError } from 'models/closing/periodLock';
+import { ClosingError } from 'models/closing/yearEnd';
 
 export type AgentToolErrorCode =
   | 'BAD_REQUEST'
@@ -42,7 +44,10 @@ export type AgentToolErrorCode =
   | 'APPROVAL_STALE'
   | 'APPROVAL_INVALID'
   | 'APPROVER_SURFACE_DISABLED'
+  | 'SELF_APPROVAL_REFUSED'
+  | 'SECOND_APPROVER_REQUIRED'
   | 'POSTING_REFUSED'
+  | 'PERIOD_LOCKED'
   | 'SERVICE_UNAVAILABLE'
   | 'EXECUTION_ERROR';
 
@@ -94,6 +99,7 @@ const APPROVAL_CODES = [
   'APPROVAL_STALE',
   'APPROVAL_INVALID',
   'APPROVER_SURFACE_DISABLED',
+  'SECOND_APPROVER_REQUIRED',
   'CONFLICT',
   'POSTING_REFUSED',
 ] as const;
@@ -120,10 +126,13 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_REJECTED':
     case 'APPROVAL_STALE':
     case 'POSTING_REFUSED':
+    case 'PERIOD_LOCKED':
       return 409;
     case 'APPROVAL_REQUIRED':
       return 428;
     case 'APPROVAL_INVALID':
+    case 'SELF_APPROVAL_REFUSED':
+    case 'SECOND_APPROVER_REQUIRED':
       return 403;
     case 'PAYLOAD_TOO_LARGE':
       return 413;
@@ -242,6 +251,7 @@ export function toAgentToolError(err: unknown): AgentToolError {
     // POSTING_REFUSED with the core code in details.
     const details = {
       ...core,
+      ...err.extra,
       field: 'name',
       postingCode: err.code,
       schemaName: err.schemaName,
@@ -252,12 +262,37 @@ export function toAgentToolError(err: unknown): AgentToolError {
     };
     const code = (APPROVAL_CODES as readonly string[]).includes(err.code)
       ? (err.code as AgentToolErrorCode)
+      : err.code === 'PERIOD_LOCKED'
+      ? 'PERIOD_LOCKED'
       : 'POSTING_REFUSED';
     return new AgentToolError(code, message, details);
   }
 
   if (err instanceof BankError) {
     return bankToolError(err);
+  }
+
+  // Spike 08 r3 (#35): the period lock and year-end closing.
+  if (err instanceof PeriodLockError) {
+    const code: AgentToolErrorCode =
+      err.code === 'PERIOD_LOCKED' ? 'PERIOD_LOCKED' : 'VALIDATION_ERROR';
+    return new AgentToolError(code, message, { ...core, periodCode: err.code });
+  }
+
+  if (err instanceof ClosingError) {
+    const more: Record<string, unknown> = err.more ?? {};
+    const code: AgentToolErrorCode =
+      err.code === 'CLOSING_DRAFT_EXISTS' ||
+      err.code === 'CLOSING_NOTHING_TO_CLOSE'
+        ? 'CONFLICT'
+        : err.code === 'CLOSING_ACCOUNT_NOT_MAPPED'
+        ? 'BUSINESS_RULE_VIOLATION'
+        : 'VALIDATION_ERROR';
+    return new AgentToolError(code, message, {
+      ...core,
+      ...more,
+      closingCode: err.code,
+    });
   }
 
   if (err instanceof ForeignCurrencyError) {

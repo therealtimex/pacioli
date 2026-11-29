@@ -1,6 +1,7 @@
 /**
  * Read-only agent tools. They never write and need no idempotency key.
  */
+import { getPeriodLock } from 'models/closing/periodLock';
 import { Doc } from 'fyo/model/doc';
 import {
   foreignInvoicePosition,
@@ -139,6 +140,8 @@ export const getCompanyContext: ReadTool = {
       currencyDecimals: minorUnit?.decimals ?? null,
       fiscalYearStart: dateToISO(acc.fiscalYearStart),
       fiscalYearEnd: dateToISO(acc.fiscalYearEnd),
+      // Spike 08 r3 (#35): nothing dated on or before it posts.
+      lockDate: (await getPeriodLock(fyo)).lockDate,
       settings: {
         enablePartialPayment: Boolean(acc.enablePartialPayment),
         enableInventory: Boolean(acc.enableInventory),

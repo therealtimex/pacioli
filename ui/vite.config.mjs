@@ -19,6 +19,9 @@ export default {
   root: uiDir,
   base: './',
   plugins: [vue()],
+  // Dev-only behaviour (a missing translation warns in the console):
+  // true under `yarn ui:dev`; ui/build.mjs sets it false for the build.
+  define: { __PACIOLI_DEV__: 'true' },
   css: {
     postcss: {
       plugins: [

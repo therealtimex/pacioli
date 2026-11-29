@@ -1,4 +1,5 @@
 import { Fyo, t } from 'fyo';
+import { validateClosingEntry } from 'models/closing/yearEnd';
 import { Doc } from 'fyo/model/doc';
 import {
   Action,
@@ -105,6 +106,8 @@ export class JournalEntry extends Transactional {
     await assertRevaluationBasisUnchanged(this);
     await validateForeignCurrency(this);
     await validateJournalParties(this);
+    // Spike 08 r3 (#35): a closing entry is held to its rule.
+    await validateClosingEntry(this);
     if (!(await this.isStoredAsSubmitted())) {
       await assertTransactionAmountsKept(this);
       await assertForeignLinesInDateOrder(this);

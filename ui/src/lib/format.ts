@@ -1,6 +1,7 @@
 /** Display helpers bound to the session's language and company currency. */
 import { currencyDecimals, formatAmount, formatNumber, toUnits } from './money';
 import { session, t } from './session';
+import { formatDay } from './i18n';
 
 /** The company's own decimals (company view) for its currency; Intl's otherwise. */
 export function decimalsFor(code: string | null) {
@@ -42,20 +43,36 @@ export function num(value: unknown) {
   return formatNumber(value, session.lang);
 }
 
-/** An ISO timestamp in the viewer's time zone: YYYY-MM-DD HH:mm. */
+/** A calendar date (YYYY-MM-DD) the session language's way (formatDay). */
+export function day(
+  iso: string | null | undefined,
+  lang: string = session.lang
+): string {
+  return iso ? formatDay(lang, iso) : '';
+}
+
+/** An ISO timestamp in the viewer's time zone: its date (as `day`) HH:mm. */
 export function when(iso: string | null | undefined) {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(
-    d.getHours()
-  )}:${p(d.getMinutes())}`;
+  const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${day(date)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** A view's period label: a month ("2026-10") as it is, a range
+ *  ("2026-10-15..2026-11-14") as "from – to", each date the language's way. */
+export function periodText(label: string): string {
+  return label
+    .split('..')
+    .map((d) => day(d))
+    .join(' – ');
 }
 
 export function dateRange(from: string | null, to: string | null) {
   if (!from && !to) return '';
-  return from === to ? String(from) : `${from ?? ''} – ${to ?? ''}`;
+  return from === to ? day(from) : `${day(from)} – ${day(to)}`;
 }
 
 /** Today in the viewer's time zone, YYYY-MM-DD. */

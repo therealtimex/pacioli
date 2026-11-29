@@ -19,7 +19,7 @@ import {
 import type { ProfitAndLoss } from '../lib/statements';
 import type { LedgerView } from '../lib/views';
 import { session, t } from '../lib/session';
-import { amt, today } from '../lib/format';
+import { amt, day, periodText, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from './ui/Alert.vue';
@@ -69,7 +69,7 @@ const lang = computed(() => session.lang);
 const categories = computed(() =>
   (data.data.value?.profit.months ?? []).map((m) => ({
     short: shortMonth(m, lang.value),
-    long: m.label.replace('..', ' – '),
+    long: periodText(m.label),
   }))
 );
 const tick = (n: number) => compactNumber(n, lang.value);
@@ -323,7 +323,7 @@ const cashSeries = computed<ChartSeries[]>(() => {
                       role="row"
                     >
                       <td class="tnum whitespace-nowrap" role="cell">
-                        {{ m.toDate }}
+                        {{ day(m.toDate) }}
                       </td>
                       <td
                         v-for="(a, j) in data.data.value.cash.accounts"

@@ -1,5 +1,6 @@
 import { Fyo, t } from 'fyo';
 import { Action } from 'fyo/model/types';
+import { closingEntryNames } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
 import { Report } from 'reports/Report';
 import { GroupedMap, LedgerEntry, RawLedgerEntry } from 'reports/types';
@@ -14,6 +15,12 @@ export abstract class LedgerReport extends Report {
 
   _rawData: LedgerEntry[] = [];
   shouldRefresh = false;
+  /**
+   * Pacioli (Spike 08 r3, #35): leave out the rows of posted year-end
+   * closing entries (models/closing/yearEnd.ts), for statements of a year's
+   * activity over a closed year.
+   */
+  excludeClosingEntries = false;
 
   constructor(fyo: Fyo) {
     super(fyo);
@@ -99,23 +106,35 @@ export abstract class LedgerReport extends Report {
       }
     )) as RawLedgerEntry[];
 
-    this._rawData = entries.map((entry) => {
-      return {
-        name: safeParseInt(entry.name),
-        account: entry.account,
-        date: new Date(entry.date),
-        // Exact and signed: no float conversion and no abs(), so a negative
-        // stored amount shows as negative instead of being hidden.
-        debit: this.fyo.pesa(entry.debit ?? 0),
-        credit: this.fyo.pesa(entry.credit ?? 0),
-        balance: this.fyo.pesa(0),
-        referenceType: entry.referenceType,
-        referenceName: entry.referenceName,
-        party: entry.party,
-        reverted: Boolean(entry.reverted),
-        reverts: entry.reverts,
-      } as LedgerEntry;
-    });
+    const closing = this.excludeClosingEntries
+      ? new Set(await closingEntryNames(this.fyo))
+      : null;
+    this._rawData = entries
+      .filter(
+        (e) =>
+          !closing ||
+          !(
+            e.referenceType === ModelNameEnum.JournalEntry &&
+            closing.has(e.referenceName)
+          )
+      )
+      .map((entry) => {
+        return {
+          name: safeParseInt(entry.name),
+          account: entry.account,
+          date: new Date(entry.date),
+          // Exact and signed: no float conversion and no abs(), so a negative
+          // stored amount shows as negative instead of being hidden.
+          debit: this.fyo.pesa(entry.debit ?? 0),
+          credit: this.fyo.pesa(entry.credit ?? 0),
+          balance: this.fyo.pesa(0),
+          referenceType: entry.referenceType,
+          referenceName: entry.referenceName,
+          party: entry.party,
+          reverted: Boolean(entry.reverted),
+          reverts: entry.reverts,
+        } as LedgerEntry;
+      });
   }
 
   abstract _getQueryFilters(): QueryFilter | Promise<QueryFilter>;

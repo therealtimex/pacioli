@@ -45,6 +45,7 @@ Use the bug report template. A good report has:
 - **Accounting correctness comes first.** Never change ledger posting, rounding or stock valuation to make a test pass. If a core rule looks wrong, open an issue that shows it on a sample company.
 - **Nothing posts without an approval.** Changes must keep the posting gate in front of every ledger write (`agent-tools/APPROVALS.md`). Agent tools draft; only an approved draft posts.
 - **Keep Frappe's history and credit:** the copyright notices, `NOTICE` and `LICENSE`.
+- **Translators are welcome.** The approval UI is in English, Vietnamese and Polish (machine-assisted, needing a native speaker's review). To add a language or correct one, follow ["How to add a language" in `ui/README.md`](../ui/README.md#how-to-add-a-language).
 
 ## Code
 

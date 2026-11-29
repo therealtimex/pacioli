@@ -1,0 +1,321 @@
+/**
+ * Period close and year-end (Spike 08 r3, issue #35).
+ *
+ * - get_period_close_check (read): what stands between a period and its
+ *   close: drafts and open approvals dated in it, unreconciled bank lines,
+ *   whether the trial balance balances, the lock, and at a fiscal year's
+ *   end, its closing entries.
+ * - create_draft_closing_entries (write, drafts only): the year-end closing
+ *   entries from the regional pack (models/closing/yearEnd.ts), for
+ *   approval like any draft.
+ *
+ * Agents cannot lock or reopen a period: that is the approver surface
+ * (POST /api/approvals/period-lock, models/closing/periodLock.ts).
+ */
+import { Fyo } from 'fyo';
+import { getPeriodLock } from 'models/closing/periodLock';
+import {
+  closingEntryNames,
+  draftClosingEntries,
+  isFiscalYearEnd,
+  planYearEndClosing,
+} from 'models/closing/yearEnd';
+import { calendarDateString } from 'models/posting/postingContent';
+import { listApprovalRecords, POSTABLE_SCHEMAS } from '../approvals';
+import { getBatchItems, listBatches } from '../batches';
+import { fieldError } from '../errors';
+import {
+  companyCurrency,
+  JOURNAL_ENTRY,
+  loadDoc,
+  serializeJournalEntry,
+} from '../helpers';
+import { moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { getTrialBalance } from './trialBalance';
+
+const LIST_LIMIT = 500;
+
+/* ------------------------------------------------------------------ */
+/* The pre-close check                                                 */
+/* ------------------------------------------------------------------ */
+
+const checkInput = s.object({
+  fromDate: s.date('First day of the period (inclusive).'),
+  toDate: s.date('Last day of the period (inclusive).'),
+});
+
+type DocRef = { schemaName: string; name: string; date: string };
+
+async function draftsIn(fyo: Fyo, from: string, to: string) {
+  const out: (DocRef & { party: string | null })[] = [];
+  for (const schemaName of POSTABLE_SCHEMAS) {
+    const hasParty = schemaName !== JOURNAL_ENTRY;
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date', ...(hasParty ? ['party'] : [])],
+      filters: { submitted: false, cancelled: false },
+    })) as Record<string, unknown>[];
+    for (const r of rows) {
+      const date = calendarDateString(r.date);
+      if (!date || date < from || date > to) continue;
+      out.push({
+        schemaName,
+        name: String(r.name),
+        date,
+        party: (r.party as string) || null,
+      });
+    }
+  }
+  return out.sort((a, b) =>
+    a.date === b.date
+      ? a.name.localeCompare(b.name)
+      : a.date.localeCompare(b.date)
+  );
+}
+
+async function documentDate(fyo: Fyo, schemaName: string, name: string) {
+  if (!(await fyo.db.exists(schemaName, name))) return null;
+  const row = (await fyo.db.get(schemaName, name, ['date'])) as {
+    date?: unknown;
+  };
+  return calendarDateString(row.date);
+}
+
+/** Approvals and batches still open (pending, or approved and not used). */
+async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
+  const inPeriod = (d: string | null) => !!d && d >= from && d <= to;
+  const singles = [];
+  for (const a of await listApprovalRecords(fyo)) {
+    const open =
+      a.status === 'pending' || (a.status === 'approved' && !a.consumedAt);
+    if (!open) continue;
+    const date = await documentDate(fyo, a.schemaName, a.name);
+    if (!inPeriod(date)) continue;
+    singles.push({
+      id: a.id,
+      action: a.action,
+      status: a.status,
+      schemaName: a.schemaName,
+      name: a.name,
+      date,
+    });
+  }
+
+  const batches = [];
+  for (const b of await listBatches(fyo)) {
+    if (b.status === 'rejected') continue;
+    const items = await getBatchItems(fyo, b.id);
+    const open = items.filter((i) => !i.consumedAt);
+    if (!open.length) continue;
+    const dated: DocRef[] = [];
+    for (const i of open) {
+      const snapshotDate =
+        typeof i.snapshot?.date === 'string' ? i.snapshot.date : null;
+      if (inPeriod(snapshotDate)) {
+        dated.push({
+          schemaName: i.schemaName,
+          name: i.name,
+          date: snapshotDate!,
+        });
+      }
+    }
+    if (!dated.length) continue;
+    batches.push({
+      id: b.id,
+      status: b.status,
+      openItems: open.length,
+      inPeriod: dated.length,
+      documents: dated.slice(0, LIST_LIMIT),
+    });
+  }
+  return { singles, batches };
+}
+
+async function unreconciledIn(fyo: Fyo, from: string, to: string) {
+  const rows = (await fyo.db.getAllRaw('BankStatementLine', {
+    fields: [
+      'name',
+      'account',
+      'date',
+      'amount',
+      'currency',
+      'foreignAmount',
+      'description',
+      'status',
+    ],
+    filters: { status: ['in', ['Unreconciled', 'Drafted']] } as never,
+  })) as Record<string, unknown>[];
+  return rows
+    .map(
+      (r) =>
+        ({ ...r, date: calendarDateString(r.date) } as Record<
+          string,
+          unknown
+        > & { date: string | null })
+    )
+    .filter((r) => !!r.date && r.date >= from && r.date <= to)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((r) => ({
+      name: String(r.name),
+      account: String(r.account),
+      date: r.date as string,
+      status: String(r.status),
+      amount: moneyToString(fyo.pesa(String(r.amount ?? 0) || '0')),
+      currency: (r.currency as string) || companyCurrency(fyo),
+      foreignAmount: r.foreignAmount
+        ? moneyToString(fyo.pesa(String(r.foreignAmount)))
+        : null,
+      description: (r.description as string) || null,
+    }));
+}
+
+export const getPeriodCloseCheckTool: ReadTool = {
+  name: 'get_period_close_check',
+  kind: 'read',
+  description:
+    "Before a period is closed (locked): what is still open in fromDate..toDate (both inclusive). `drafts`: unposted sales and purchase invoices, payments and journal entries dated in it. `openApprovals`: single approvals and approval batches still pending, or approved and not posted yet, for documents dated in it. `unreconciledBankLines`: statement lines dated in it not reconciled yet (Unreconciled or Drafted). `trialBalance`: whether get_trial_balance balances for the period, with its totals. `lock`: the books are closed up to `lockDate` (null: not locked), and the last change. When toDate is a fiscal year's last day, `yearEnd` gives its posted closing entries and closing drafts. `ready` is true when nothing is open and the trial balance balances. Lists give at most 500 entries each; the counts are complete. Read-only. Order of the year end: post everything, revalue (create_draft_revaluation), check, close (create_draft_closing_entries), then the approver locks.",
+  input: checkInput,
+  async run(ctx, args: InferShape<typeof checkInput.shape>) {
+    const { fyo } = ctx;
+    if (args.toDate < args.fromDate) {
+      throw fieldError(
+        'toDate',
+        `must be on or after fromDate (${args.fromDate})`
+      );
+    }
+    const drafts = await draftsIn(fyo, args.fromDate, args.toDate);
+    const approvals = await openApprovalsIn(fyo, args.fromDate, args.toDate);
+    const lines = await unreconciledIn(fyo, args.fromDate, args.toDate);
+    // Directly, not through invokeAgentTool: tool calls run one at a time.
+    const tb = {
+      result: (await getTrialBalance.run(ctx, {
+        fromDate: args.fromDate,
+        toDate: args.toDate,
+      })) as Record<string, unknown> | null,
+    };
+    const lock = await getPeriodLock(fyo);
+    const yearEnd = (await isFiscalYearEnd(fyo, args.toDate))
+      ? {
+          fiscalYearEnd: args.toDate,
+          closingEntries: await closingEntryNames(fyo, { date: args.toDate }),
+          closingDrafts: await closingEntryNames(fyo, {
+            date: args.toDate,
+            drafts: true,
+          }),
+        }
+      : null;
+    const trialBalance = tb.result
+      ? { balanced: Boolean(tb.result.balanced), totals: tb.result.totals }
+      : null;
+    const openCount = approvals.singles.length + approvals.batches.length;
+    return {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      currency: companyCurrency(fyo),
+      ready:
+        drafts.length === 0 &&
+        openCount === 0 &&
+        lines.length === 0 &&
+        !!trialBalance?.balanced,
+      drafts: { count: drafts.length, documents: drafts.slice(0, LIST_LIMIT) },
+      openApprovals: {
+        count: openCount,
+        approvals: approvals.singles.slice(0, LIST_LIMIT),
+        batches: approvals.batches.slice(0, LIST_LIMIT),
+      },
+      unreconciledBankLines: {
+        count: lines.length,
+        lines: lines.slice(0, LIST_LIMIT),
+      },
+      trialBalance,
+      lock: {
+        lockDate: lock.lockDate,
+        lastChange: lock.lastChange,
+        periodLocked: !!lock.lockDate && args.toDate <= lock.lockDate,
+      },
+      yearEnd,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Year-end closing entries                                            */
+/* ------------------------------------------------------------------ */
+
+const closingInput = s.object({
+  ...writeFields,
+  toDate: s.date(
+    "The fiscal year's last day (e.g. 2026-12-31 for a calendar year): the year closed, and the closing entries' date."
+  ),
+  retainedEarningsAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where the result goes: a leaf equity or liability account. Default: 4212 on a TT133 chart, "Retained Earnings" where the chart has it; otherwise required.',
+    })
+  ),
+});
+
+export const createDraftClosingEntriesTool: WriteTool = {
+  name: 'create_draft_closing_entries',
+  kind: 'write',
+  description:
+    'Draft the year-end closing entries for the fiscal year ending toDate (journal entries of type "Closing Entry", dated toDate), from the regional pack. TT133 (a chart with 911 and 4212): 511, 515 and 711 closed to 911; 632, 635, 642, 811 and 821 closed to 911; then the balance of 911, the year\'s profit, to 4212 (a loss the other way), three drafts. An income or expense account outside those with a movement in the year (611, 631) is refused (BUSINESS_RULE_VIOLATION, closingCode CLOSING_ACCOUNT_NOT_MAPPED): transfer it first. Other charts: every income and expense account closed to retained earnings, one draft. Each account\'s movement for the year (live rows, closing entries already posted for it included) is closed, so after posting, income and expense accounts are at zero for the year and retained earnings has moved by `profit`, which equals get_profit_and_loss for the year. `unclosedBefore` lists income and expense balances from before the year (an earlier year never closed here); they are not touched. Refused when the year has nothing left to close or closing drafts for it exist (CONFLICT). Posts nothing: request_batch_approval for the drafts, then submit_batch. get_profit_and_loss leaves posted closing entries out unless includeClosingEntries. Do this after everything for the year has posted and the revaluation; then an approver locks the year.',
+  input: closingInput,
+  async run(ctx, args: InferShape<typeof closingInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await fyo.db.exists(JOURNAL_ENTRY, call.reference.name))
+    ) {
+      // Resumed: the drafts this call made (same date, still drafts).
+      const names = await closingEntryNames(fyo, {
+        date: args.toDate,
+        drafts: true,
+      });
+      return {
+        result: {
+          resumed: true,
+          toDate: args.toDate,
+          drafts: names.map((name) => ({ schemaName: JOURNAL_ENTRY, name })),
+        },
+        reference: call.reference,
+      };
+    }
+
+    const plan = await planYearEndClosing(fyo, {
+      toDate: args.toDate,
+      retainedEarningsAccount: args.retainedEarningsAccount ?? null,
+    });
+    const names = await draftClosingEntries(fyo, plan);
+    await call.attach(JOURNAL_ENTRY, names[0]);
+    const entries = [];
+    for (const [i, name] of names.entries()) {
+      const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');
+      entries.push({
+        purpose: plan.drafts[i].purpose,
+        journalEntry: await serializeJournalEntry(fyo, doc),
+      });
+    }
+    return {
+      result: {
+        fromDate: plan.fromDate,
+        toDate: plan.toDate,
+        pack: plan.pack,
+        currency: companyCurrency(fyo),
+        summaryAccount: plan.summaryAccount,
+        retainedEarningsAccount: plan.retainedEarningsAccount,
+        profit: moneyToString(plan.profit),
+        entries,
+        drafts: names.map((name) => ({ schemaName: JOURNAL_ENTRY, name })),
+        alreadyPosted: plan.alreadyPosted,
+        unclosedBefore: plan.unclosedBefore.map((u) => ({
+          account: u.account,
+          balance: moneyToString(u.balance),
+        })),
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name: names[0] },
+    };
+  },
+};

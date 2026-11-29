@@ -4,7 +4,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { VatListView } from '../lib/views';
 import { t } from '../lib/session';
-import { amt, num } from '../lib/format';
+import { amt, day, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
@@ -147,7 +147,9 @@ watch([kind, period], () => void vat.load());
                   [r.invoiceSeries, r.invoiceNumber].filter(Boolean).join(' ')
                 }}
               </td>
-              <td class="whitespace-nowrap">{{ r.invoiceDate ?? r.date }}</td>
+              <td class="whitespace-nowrap">
+                {{ day(r.invoiceDate ?? r.date) }}
+              </td>
               <td>{{ r.party }}</td>
               <td>{{ r.taxId ?? '' }}</td>
               <td>{{ rate(r.rate) }}</td>

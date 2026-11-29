@@ -12,6 +12,24 @@
  *                                       (?items=1 lists the documents, ?snapshots=1 their content)
  *   POST /api/approvals/APB-0001/decide approve or reject the whole batch
  *
+ * The period lock (Spike 08 r3, #35), the approver's alone:
+ *   GET  /api/approvals/period-lock     the lock in force and its history
+ *   POST /api/approvals/period-lock     { lockDate: YYYY-MM-DD | null, reopen?,
+ *                                         approverId, approverKind, reason }
+ *                                       move it forward (close), or back with
+ *                                       reopen: true and a reason (reopen)
+ * #11 (v0.2), drafts a person makes in the approval UI (agent-tools/
+ * approverPost.ts, selfApproval.ts):
+ *   POST /api/approvals/request         { draftedBy, reason, schemaName, name }
+ *                                       or { draftedBy, reason, documents: [...] }
+ *                                       → an APR or APB recording draftedBy
+ *   POST /api/approvals/:id/post        { postedBy } posts an approved UI request
+ *   GET  /api/approvals/settings        { requireSecondApprover }
+ *   POST /api/approvals/settings        { requireSecondApprover, approverId,
+ *                                         approverKind, reason } (recorded)
+ *   GET  /api/approvals/actions         the approver actions (audit log)
+ *   GET  /api/approvals?selfApproved=1  (also with kind=batch) self-approvals only
+ *
  * Every request needs `Authorization: Bearer <PACIOLI_APPROVER_TOKEN>`.
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
@@ -38,13 +56,24 @@ import {
 } from './errors';
 import { BATCH_ID, BatchStatus, decideBatch, describeBatch, getBatch, listBatches } from './batches';
 import { bearerOf } from './http';
+import {
+  getPeriodLock,
+  periodLockHistory,
+  setPeriodLock,
+} from 'models/closing/periodLock';
+import { postUiApproval, postUiBatch, requestFromUi } from './approverPost';
+import {
+  listApproverActions,
+  requiresSecondApprover,
+  setRequireSecondApprover,
+} from './selfApproval';
 import { serialized } from './invoke';
 import { InferShape, s } from './spec';
 
 export interface ApprovalsRequest {
   method: string;
   id?: string;
-  action?: 'decide';
+  action?: 'decide' | 'request' | 'post' | 'settings' | 'actions';
   query?: Record<string, string | undefined>;
   body: unknown;
   headers: IncomingMessage['headers'];
@@ -56,6 +85,106 @@ const decideSpec = s.object({
   approverKind: s.enum(['human', 'delegate'] as const),
   reason: s.string({ max: 2000, description: 'Why; stored with the decision.' }),
 });
+
+export const PERIOD_LOCK_ID = 'period-lock';
+
+const periodLockSpec = s.object({
+  lockDate: s.nullable(
+    s.date('The last closed day: nothing dated on or before it posts. null removes the lock (a reopening).')
+  ),
+  reopen: s.optional(
+    s.boolean('Required (true) to move the lock back or remove it: that reopens a closed period.')
+  ),
+  approverId: s.string({ max: 200, description: 'Who closes or reopens (a person, or a Delegate id).' }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+  reason: s.string({ max: 2000, description: 'Why; recorded in the audit log. At least 10 characters to reopen.' }),
+});
+
+async function handlePeriodLock(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.method === 'GET') {
+    const out = await serialized(async () => ({
+      ...(await getPeriodLock(fyo)),
+      history: await periodLockHistory(fyo),
+    }));
+    return { status: 200, payload: { success: true, periodLock: out } };
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use GET to read the period lock, POST to change it');
+  }
+  const input = parse<InferShape<typeof periodLockSpec.shape>>(periodLockSpec, request.body);
+  const out = await serialized(async () => {
+    const result = await setPeriodLock(fyo, {
+      lockDate: input.lockDate,
+      reopen: input.reopen,
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+    });
+    return { result, lock: await getPeriodLock(fyo) };
+  });
+  return {
+    status: 200,
+    payload: { success: true, ...out.result, periodLock: out.lock },
+  };
+}
+
+const documentRef = s.object({
+  schemaName: s.enum(POSTABLE_SCHEMAS),
+  name: s.string({ max: 200 }),
+});
+
+const requestSpec = s.object({
+  draftedBy: s.string({
+    max: 200,
+    description: 'The signed-in person who drafted it in the UI.',
+  }),
+  reason: s.string({
+    max: 2000,
+    description: 'What it is; shown with the request.',
+  }),
+  schemaName: s.optional(s.enum(POSTABLE_SCHEMAS)),
+  name: s.optional(s.string({ max: 200 })),
+  documents: s.optional(s.array(documentRef, { min: 1, max: 5000 })),
+});
+
+const postSpec = s.object({
+  postedBy: s.string({
+    max: 200,
+    description: 'The signed-in person posting it.',
+  }),
+  limit: s.optional(s.int({ min: 1, max: 5000 })),
+});
+
+const settingsSpec = s.object({
+  requireSecondApprover: s.boolean(
+    'On: nobody approves a draft they made in the UI.'
+  ),
+  approverId: s.string({ max: 200 }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+  reason: s.string({ max: 2000 }),
+});
+
+const flagOf = (v: string | undefined) =>
+  v === undefined
+    ? undefined
+    : v === '1' || v === 'true'
+    ? true
+    : v === '0' || v === 'false'
+    ? false
+    : null;
+
+function selfApprovedFilter(q: Record<string, string | undefined> | undefined) {
+  const v = flagOf(q?.selfApproved);
+  if (v === null) {
+    throw validationError([
+      { field: 'selfApproved', message: 'must be 1, 0, true or false' },
+    ]);
+  }
+  return v;
+}
 
 const listSpec = s.object({
   status: s.optional(s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)),
@@ -109,8 +238,38 @@ export async function handleApprovalsRequest(
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
     }
 
+    if (
+      request.action === 'request' ||
+      request.action === 'settings' ||
+      request.action === 'actions'
+    ) {
+      return await handleDrafting(fyo, request);
+    }
+
     if (request.id && BATCH_ID.test(request.id)) {
       return await handleBatch(fyo, request, token);
+    }
+
+    if (request.id === PERIOD_LOCK_ID) {
+      return await handlePeriodLock(fyo, request);
+    }
+
+    if (request.action === 'post') {
+      if (request.method !== 'POST') {
+        throw new AgentToolError(
+          'METHOD_NOT_ALLOWED',
+          'Use POST to post an approval'
+        );
+      }
+      const input = parse<InferShape<typeof postSpec.shape>>(
+        postSpec,
+        request.body
+      );
+      const id = request.id!;
+      const out = await serialized(() =>
+        postUiApproval(fyo, id, input.postedBy)
+      );
+      return { status: 200, payload: { success: true, ...out } };
     }
 
     if (request.method === 'GET' && !request.id && request.query?.kind === 'batch') {
@@ -122,6 +281,7 @@ export async function handleApprovalsRequest(
         const out = [];
         for (const b of await listBatches(fyo, {
           status: status as BatchStatus | undefined,
+          selfApproved: selfApprovedFilter(request.query),
           limit: Number(request.query?.limit) || 100,
         })) {
           // A pending batch says whether its drafts are still what was
@@ -183,6 +343,7 @@ export async function handleApprovalsRequest(
         status: filters.status as ApprovalStatus | undefined,
         schemaName: filters.schemaName,
         name: filters.name,
+        selfApproved: selfApprovedFilter(q),
         limit: filters.limit ?? 100,
       });
       const out = [];
@@ -199,12 +360,110 @@ export async function handleApprovalsRequest(
   }
 }
 
+async function handleDrafting(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action === 'request') {
+    if (request.method !== 'POST') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'Use POST to request an approval'
+      );
+    }
+    const input = parse<InferShape<typeof requestSpec.shape>>(
+      requestSpec,
+      request.body
+    );
+    const out = await serialized(() => requestFromUi(fyo, input));
+    return {
+      status: out.created ? 201 : 200,
+      payload: { success: true, ...out },
+    };
+  }
+
+  if (request.action === 'actions') {
+    if (request.method !== 'GET') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'Use GET to read the approver actions'
+      );
+    }
+    const limit = Math.min(
+      Math.max(Number(request.query?.limit) || 100, 1),
+      1000
+    );
+    const actions = await serialized(() => listApproverActions(fyo, limit));
+    return {
+      status: 200,
+      payload: { success: true, count: actions.length, actions },
+    };
+  }
+
+  if (request.method === 'GET') {
+    return {
+      status: 200,
+      payload: {
+        success: true,
+        settings: {
+          requireSecondApprover: await serialized(() =>
+            requiresSecondApprover(fyo)
+          ),
+        },
+      },
+    };
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      'Use GET or POST for the approval settings'
+    );
+  }
+  const input = parse<InferShape<typeof settingsSpec.shape>>(
+    settingsSpec,
+    request.body
+  );
+  const out = await serialized(() =>
+    setRequireSecondApprover(fyo, {
+      value: input.requireSecondApprover,
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+    })
+  );
+  return {
+    status: 200,
+    payload: {
+      success: true,
+      settings: { requireSecondApprover: out.value },
+      changed: out.changed,
+      actionId: out.actionId,
+    },
+  };
+}
+
 async function handleBatch(
   fyo: Fyo,
   request: ApprovalsRequest,
   token: string
 ): Promise<{ status: number; payload: unknown }> {
   const id = request.id!;
+  if (request.action === 'post') {
+    if (request.method !== 'POST') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'Use POST to post an approval batch'
+      );
+    }
+    const input = parse<InferShape<typeof postSpec.shape>>(
+      postSpec,
+      request.body
+    );
+    const out = await serialized(() =>
+      postUiBatch(fyo, id, input.postedBy, input.limit)
+    );
+    return { status: 200, payload: { success: true, ...out } };
+  }
   if (request.action === 'decide') {
     if (request.method !== 'POST') {
       throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');

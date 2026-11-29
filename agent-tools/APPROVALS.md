@@ -64,6 +64,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 
 - **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
 - **Not a posting: bank import and reconciliation** (Spike 03 WP2.4). `import_bank_statement` and `reconcile_bank_line` write bank statement records and no ledger rows, so they need no approval. They are agent writes with `agentId` and `reason` (reconcile stores them on the line). `create_draft_from_bank_line` makes a draft, which posts only through the gate like any other. **Reconciliation does not touch approved content** (lead decision 1): reconciling and unreconciling write only the bank line (and, for an undo, an `AuditRecord`), never the Payment or JournalEntry, so a reconciled payment still equals its approval snapshot, `clearanceDate` included. The core refuses to cancel a document a reconciled line clears (`BANK_DOCUMENT_RECONCILED`); unreconcile the line first.
+- **Not a posting: addresses and contacts** (#10). `set_party_contact` and `set_company_contact` write a Party, Print Settings and Address records: no ledger row, and nothing in the posting content an approval signs. They are agent writes with `agentId` and `reason`, each with an `AuditRecord` (`ContactChanged`) before and after. Invoices show the current contact, not a copy. See [README.md](README.md#addresses-and-contacts-10).
 - **Not a posting: the chart of accounts and number series** (#7, #9). `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` and `set_number_series` write no ledger row and change no posted or approved document, so they need no approval. They are agent writes with `agentId` and `reason`, and each leaves an `AuditRecord` with before and after. What would change the books is refused instead of approved: an account with ledger entries cannot be deleted or change type; an account anything names cannot be renamed (its name is the key the ledger and approved content use); a series cannot hand out a number again, and document names never change. See [README.md](README.md#chart-of-accounts-7).
 
 ## Batch approval (Spike 04)
@@ -91,6 +92,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - Before a decision, the approver surface also checks that every draft still has the requested content (`notCurrent`).
     - **The detail** (`GET /api/approvals/APB-…`) re-applies each pending draft's formulas and compares content hashes.
     - **The list** (`GET /api/approvals?kind=batch`) gives each pending batch the same `notCurrent` and `effectiveStatus: "stale"`, more cheaply. Each item stores a hash of its draft's saved rows at request (`sourceHash`). A draft whose rows still hash the same is taken as current; only the others are re-applied, as in the detail. So a flag in the list is the detail's flag.
+    - A draft with lines on a foreign-currency account is always re-applied in the list, never taken as current from its rows (Spike 08 r3): its content depends on the ledger (the account's book rate), so it can go stale while its rows stay the same.
     - The list can miss one case: a draft left untouched while master data it uses changed (a Tax template edited). The detail, the decision and posting still refuse it.
     - Batches requested before `sourceHash` existed are checked in full.
     - An edit to an invoice draft writes new child rows, so once it is edited its rows never hash as at the request again, even after the edit is undone. The list then re-checks that draft in full each time: still correct, just not cheap.
@@ -126,6 +128,41 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
 
+## Closing a period (Spike 08 r3, issue #35)
+
+### The period lock
+
+The books are closed up to and including a date, `lockDate` (`models/closing/periodLock.ts`).
+
+- **What it refuses.** Nothing dated on or before it posts or is cancelled, whatever approvals exist: the core's posting gate refuses it with `PERIOD_LOCKED` before it asks the registered gate (`models/posting/gate.ts`). That covers `submit_document`, `cancel_document`, `submit_batch` (it stops at the first such item: `stoppedAt.code` `PERIOD_LOCKED`) and an in-process `doc.submit()`. `request_approval`, `request_batch_approval` and approving a single approval or a batch refuse it too (`PERIOD_LOCKED`, HTTP 409, with `details.lockDate` and the document's `date`), so nothing is approved that could never post. A batch approved before its period was locked is refused when it is posted.
+- **Who changes it.** The approver surface only: `POST /api/approvals/period-lock` with the approver token, `{ lockDate, approverId, approverKind, reason }`. The agent tools cannot: there is no tool for it, and `update_accounting_settings` has no such field.
+  - **Closing** (moving it forward, or the first lock) needs a reason.
+  - **Reopening** (moving it back, or `lockDate: null`) is its own action. It must say so (`reopen: true`) and give a reason of at least 10 characters; otherwise `VALIDATION_ERROR` with `details.periodCode` `PERIOD_REOPEN_NOT_CONFIRMED` or `PERIOD_REOPEN_REASON_REQUIRED`. `reopen` on a forward move is refused.
+  - Setting the date it already has changes nothing.
+- **Recorded.** The date is the company setting `AccountingSettings.lockDate` ("Books Closed Until", read-only), and every change also writes an insert-only `AuditRecord` (source `periodLock`, kind `SettingChanged`: the dates before and after, `lock` or `reopen`, who and why), in one transaction. `GET /api/approvals/period-lock` gives the lock in force and that history. `get_company_context` shows `lockDate`.
+- **Guarded.** `AccountingSettings` refuses a change of `lockDate` made other than through the lock (the approver surface). The audit log decides: the lock in force is the last audited change, and the setting mirrors it. A date written straight into the stored setting, past the audit log, earlier or later, does not take effect. A reopening to no lock (`lockDate: null`) clears the setting as well.
+- **Not covered:** the audited repairs a company file runs when it is opened (the return-entry repair, the write-off repair) rewrite ledger rows under their own backup and audit records, not through the posting gate.
+
+### The year end, in order
+
+1. **Post everything** for the year: invoices, payments, the bank statements (one batch each, in date order; see the batch-order rule above), accruals and depreciation.
+2. **Revalue** the foreign-currency accounts at the closing rates (`create_draft_revaluation`, JOURNAL_RECIPES.md §8), **after** every foreign entry it depends on has posted. The core rebuilds a revaluation at submit against the books as they stand; if an entry on the account posted after it was drafted, it is refused as stale (`REVALUATION_STALE`) and must be drafted again. So it cannot share a batch with foreign entries on the same accounts: approve and post it on its own, after them.
+3. **Check** the year: `get_period_close_check { fromDate, toDate }` (or `GET /api/view/period-close`) lists drafts and open approvals dated in it, unreconciled bank lines, and whether the trial balance balances; `ready` says when nothing is open.
+4. **Close**: `create_draft_closing_entries { toDate }` drafts the closing entries (below); approve them as one batch and post it.
+5. **Lock**: the approver sets `lockDate` to the year's last day.
+
+### Year-end closing entries
+
+`create_draft_closing_entries` (`models/closing/yearEnd.ts`) drafts journal entries of type **Closing Entry**, dated on the fiscal year's last day, from the regional pack:
+- **Vietnam, TT133** (a chart with 911 and 4212): 511, 515 and 711 (and every account under them) to 911; 632, 635, 642, 811 and 821 to 911; then the balance of 911, the year's profit, to 4212 (a loss the other way): three drafts. An income or expense account outside those with a movement in the year (611 or 631, the periodic inventory method) is refused (`closingCode` `CLOSING_ACCOUNT_NOT_MAPPED`): TT133 transfers those to inventory or 632, not to 911. *The company's accountant is to confirm this treatment; it is built from the circular.*
+- **Other charts:** every income and expense account to retained earnings ("Retained Earnings" where the chart has it, otherwise `retainedEarningsAccount`), one draft.
+
+Each account's movement for the year is closed (closing entries already posted for the year counted), so after posting, income and expense accounts are at zero for the year and retained earnings has moved by the year's profit, which equals `get_profit_and_loss`. Balances from before the year (a year never closed in Pacioli) are listed as `unclosedBefore`, not touched.
+
+- **What the approver sees.** The entries go through an approval like any draft; the content shows the entry type, so a closing entry is never mistaken for an ordinary one.
+- **The rule a closing entry is held to.** The core refuses (`CLOSING_ENTRY_INVALID`) a Closing Entry not dated on a fiscal year's last day, or with a line on anything but an income or expense account and an equity or liability account (no bank, cash, receivable, payable or tax account, no party, no foreign amount). The journal entry tool does not make them. So an ordinary entry cannot be marked "closing" to drop it out of a P&L.
+- **Statements.** `get_profit_and_loss` leaves posted closing entries out (`closingEntries: "excluded"`), so a closed year still shows its income and expenses; `includeClosingEntries: true` counts them. The trial balance, the general ledger and the balance sheet count them: after the close, the balance sheet shows the year's result in retained earnings, and no profit left unclosed.
+
 ## Discarding a draft (Spike 06 WP8.2)
 
 `discard_draft` deletes a draft that must never post: a duplicate, or one drafted wrong that a rejected batch still names.
@@ -143,6 +180,63 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - They are saved on the call before the delete, so an interrupted call that is retried with the same key answers with them.
   - A rejected batch that named the draft still verifies and shows its stored summary and snapshots. Only the draft itself is gone: its document view answers 404.
 - The document's number is not reused, so its number series has a gap.
+
+## Drafts made in the approval UI, and self-approval (#11, v0.2)
+
+A one-person company must be able to keep its books without an agent. So a person can draft in the approval UI and approve their own draft. The approval is recorded as a self-approval, and it is never a back door for agents (`agent-tools/selfApproval.ts`, `approverPost.ts`).
+
+**Fields.** `AgentApproval` and `AgentApprovalBatch` gain two fields:
+
+- **`draftedBy`:** the signed-in person who asked for approval from the UI. An agent's request has `null`.
+  - The field is not called `createdBy`, because every record already has a `createdBy` meta field.
+- **`selfApproved`:** `true` when the person who drafted it approved it as a Human.
+  - Rows written before #11 read as `draftedBy: null`, `selfApproved: false`. Opening an old file adds the column with its default, 0.
+  - Only a request with `draftedBy` can read as self-approved; the flag on an agent's row is ignored.
+- Both fields are in `get_approval`, `get_batch_approval`, the approver surface and the decision record (`decision.selfApproved`).
+
+**Signature.**
+
+- **v2 is unchanged** for every agent request, old and new, byte for byte. A test (`testSelfApproval`) pins it with approval and batch rows decided on master `4aabfdfe`. Opening a file made on master gives the same signatures, and the agent posts its approvals as before.
+- **A request with `draftedBy` signs v3:** the v2 fields plus `draftedBy` and `selfApproved`. Batches use `batch-2`, the `batch-1` fields plus the same two.
+- Editing either field in the file, or adding `draftedBy` to an agent's row, breaks the signature (`APPROVAL_INVALID`).
+
+**Decide rules,** in `decideApproval` and `decideBatch`. A request without `draftedBy` (an agent's) is decided exactly as before. For a UI request, approving it with `approverId` naming the drafter works like this:
+
+- **A Human:** approved, with `selfApproved: true`.
+- **A Delegate:** `SELF_APPROVAL_REFUSED` (403), and nothing is decided.
+- **Anyone, while Require a second approver is on:** `SECOND_APPROVER_REQUIRED` (403). Someone else must approve.
+- **Another person or Delegate:** approved, with `selfApproved: false`.
+
+- Names are compared after trimming, collapsing spaces, NFC and letter case: `LAN NGUYEN` is `lan nguyen`, and extra spaces do not count.
+- The drafter may reject their own draft.
+- Names are asserted by whoever holds the approver token. These rules record and enforce a policy between people who share the token; they are no defence against the token holder (below, "What it does not protect against", 2).
+
+**The setting.** `AccountingSettings.requireSecondApprover` is off by default.
+
+- It changes only through the approver surface (`POST /api/approvals/settings`), and each change is recorded as an approver action: `ApproverAction`, `APA-0001`…, with who, kind, reason, from and to.
+- `update_accounting_settings` refuses it, as it refuses every field it does not list.
+- While it is on, the posting gate also refuses a self-approval given before it was turned on (`SECOND_APPROVER_REQUIRED`).
+
+**Two paths, kept apart.** Each posting runs under an origin, and the posting gate lets only approvals and batches of the same origin post:
+
+- **The agent's** (the default): `submit_document` and `submit_batch`. They cannot post a UI request.
+  - `submit_document` answers `APPROVAL_REQUIRED`, saying the approval belongs to the approval UI.
+  - `submit_batch` answers `FORBIDDEN`.
+- **The approver surface's:** `POST /api/approvals/:id/post`. It posts only an approved UI request, and refuses an agent's (`FORBIDDEN`).
+- Requests from the two paths never reuse or supersede each other. An agent asking for approval of a UI draft gets a request of its own.
+
+Everything else is as for any approval: the content hash, stale refusals, `APPROVAL_PENDING` and `APPROVAL_REJECTED`, the batch hash and the integrity checks.
+
+**Routes** (approver token only; the agent token gets 403 and no token gets 401):
+
+- **`POST /api/approvals/request` `{ draftedBy, reason, schemaName, name }`:** ask for approval of one UI draft, giving an APR with `draftedBy`. The same person asking again for the same content gets the same request.
+- **`POST /api/approvals/request` `{ draftedBy, reason, documents: [{ schemaName, name }] }`:** a batch of UI drafts, giving an APB with `draftedBy`.
+- **`POST /api/approvals/:id/post` `{ postedBy }`** (and `limit` for a batch): post an approved UI request through the posting gate. `posted.by` is the person, and posting again is a replay.
+- **`GET /api/approvals?selfApproved=1`** (or `0`), also with `kind=batch`: self-approvals only, or none.
+- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover, approverId, approverKind, reason }`:** read or change the setting. A change is recorded.
+- **`GET /api/approvals/actions`:** the approver actions, newest first.
+
+The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as the agent tools, then `POST /api/approvals/request`. No agent tool accepts `draftedBy`, `createdBy` or `selfApproved`: the inputs refuse unknown fields.
 
 ## Credentials
 

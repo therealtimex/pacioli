@@ -31,6 +31,7 @@ import {
   POSTABLE_SCHEMAS,
   approvalContent,
   approverToken,
+  assertPeriodOpenFor,
   markConsumed,
   contentHashOf,
   contentMatches,
@@ -38,7 +39,15 @@ import {
   keyIdFor,
   loadProjected,
   requireApproverToken,
+  checked,
 } from './approvals';
+import {
+  assertSelfApprovalAllowed,
+  currentOrigin,
+  originOf,
+  samePrincipal,
+  selfApprovalOf,
+} from './selfApproval';
 import {
   PendingForeignRow,
   pendingForeignRowsOf,
@@ -66,12 +75,16 @@ export interface BatchRecord {
   requestReason: string;
   requestKey: string | null;
   requestedAt: string | null;
+  /** #11: the person who requested it from the approval UI; null for an agent. */
+  draftedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
   keyId: string | null;
+  /** #11: approved by the person who drafted it (signed, batch-2). */
+  selfApproved: boolean;
 }
 
 export interface BatchItem {
@@ -111,7 +124,28 @@ export function batchHashOf(items: HashedItem[]): string {
     .digest('hex');
 }
 
+/**
+ * `batch-1` for every agent batch, exactly as before #11; `batch-2` for a
+ * batch requested from the approval UI, adding `draftedBy` and
+ * `selfApproved`.
+ */
 function signaturePayload(b: BatchRecord) {
+  if (b.draftedBy) {
+    return canonical({
+      v: 'batch-2',
+      id: b.id,
+      action: b.action,
+      batchHash: b.batchHash,
+      itemCount: b.itemCount,
+      status: b.status,
+      approverId: b.approverId,
+      approverKind: b.approverKind,
+      decisionReason: b.decisionReason,
+      decidedAt: b.decidedAt,
+      draftedBy: b.draftedBy,
+      selfApproved: b.selfApproved === true,
+    });
+  }
   return canonical({
     v: 'batch-1',
     id: b.id,
@@ -160,12 +194,15 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     requestReason: row.requestReason as string,
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
+    draftedBy: (row.draftedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
     keyId: (row.keyId as string) || null,
+    // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
+    selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
   };
 }
 
@@ -229,14 +266,21 @@ export async function getBatchItems(
 
 export async function listBatches(
   fyo: Fyo,
-  filters: { status?: BatchStatus; limit?: number } = {}
+  filters: { status?: BatchStatus; selfApproved?: boolean; limit?: number } = {}
 ): Promise<BatchRecord[]> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
     fields: ['*'],
     filters: (filters.status ? { status: filters.status } : {}) as never,
   })) as Record<string, unknown>[];
   const seq = (id: string) => Number(/^APB-(\d+)$/.exec(id)?.[1] ?? 0);
-  const out = rows.map(rowToBatch).sort((a, b) => seq(b.id) - seq(a.id));
+  const out = rows
+    .map(rowToBatch)
+    .filter(
+      (b) =>
+        filters.selfApproved === undefined ||
+        b.selfApproved === filters.selfApproved
+    )
+    .sort((a, b) => seq(b.id) - seq(a.id));
   return filters.limit ? out.slice(0, filters.limit) : out;
 }
 
@@ -468,9 +512,14 @@ export async function requestBatchApproval(
     key: string;
     resumeId?: string | null;
     onCreate?: (id: string) => Promise<void>;
+    /** #11: set only by the approver surface; agent tools never pass it. */
+    draftedBy?: string | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
+  const draftedBy = args.draftedBy?.trim() || null;
+  const sameOrigin = (b: BatchRecord) =>
+    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
   if (!documents.length) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
@@ -545,6 +594,7 @@ export async function requestBatchApproval(
       continue;
     }
     const content = approvalContent(doc, 'submit');
+    await assertPeriodOpenFor(fyo, content, `documents[${i}].name`);
     const off = journalImbalance(content);
     if (off) {
       unbalancedDrafts.push({
@@ -598,7 +648,7 @@ export async function requestBatchApproval(
 
   if (args.resumeId) {
     const batch = await getBatch(fyo, args.resumeId);
-    if (batch && batch.batchHash === batchHash) {
+    if (batch && batch.batchHash === batchHash && sameOrigin(batch)) {
       await writeMissingItems(fyo, batch.id, planned);
       return {
         batch,
@@ -610,7 +660,7 @@ export async function requestBatchApproval(
 
   for (const status of ['pending', 'approved'] as const) {
     const same = (await listBatches(fyo, { status })).find(
-      (b) => b.batchHash === batchHash
+      (b) => b.batchHash === batchHash && sameOrigin(b)
     );
     if (same) {
       const items = await getBatchItems(fyo, same.id);
@@ -632,6 +682,7 @@ export async function requestBatchApproval(
         requestedBy: args.agentId,
         requestReason: args.reason,
         requestKey: args.key,
+        ...(draftedBy ? { draftedBy } : {}),
       },
       false
     )
@@ -758,9 +809,10 @@ export async function describeBatch(
     /**
      * `true`: re-project every draft (the detail). `'quick'`: skip a draft
      * whose stored rows hash as at the request, and re-project only the
-     * others (the list). The quick check misses a change of master data
-     * alone (a Tax template edited, rows untouched); the detail, the
-     * decision and posting still catch it.
+     * others (the list). A draft with foreign-account lines is always
+     * re-applied (its content depends on the ledger). The quick check misses
+     * a change of master data alone (a Tax template edited, rows
+     * untouched); the detail, the decision and posting still catch it.
      */
     checkCurrent?: boolean | 'quick';
   } = {}
@@ -779,9 +831,13 @@ export async function describeBatch(
     const pending: PendingForeignRow[] = [];
     for (const i of items) {
       if (i.consumedAt) continue;
+      // Spike 08 r3: a draft with foreign-account lines can go stale with
+      // its rows untouched (another entry moved the account's book rate),
+      // so the quick shortcut never applies to it: it is always re-applied.
       if (
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
+        !pendingForeignRowsOf(fyo, i.snapshot).length &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
@@ -818,11 +874,14 @@ export async function describeBatch(
     requestReason: batch.requestReason,
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
+    draftedBy: batch.draftedBy,
+    selfApproved: batch.selfApproved,
     decision: batch.decidedAt
       ? {
           decision: batch.status === 'rejected' ? 'reject' : 'approve',
           approverId: batch.approverId,
           approverKind: batch.approverKind,
+          selfApproved: batch.selfApproved,
           reason: batch.decisionReason,
           decidedAt: batch.decidedAt,
           keyId: batch.keyId,
@@ -931,6 +990,8 @@ export async function decideBatch(
   }
 
   if (target === 'approved') {
+    // Spike 08 r3 (#35): nothing dated in a closed period can be approved.
+    for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     const notCurrent: { schemaName: string; name: string; status: string }[] =
       [];
     const pending: PendingForeignRow[] = [];
@@ -959,6 +1020,9 @@ export async function decideBatch(
     }
   }
 
+  // #11: the drafter approving their own UI batch.
+  const selfApproved = await selfApprovalOf(fyo, batch, input);
+
   const decidedAt = new Date().toISOString();
   const signed: BatchRecord = {
     ...batch,
@@ -967,6 +1031,7 @@ export async function decideBatch(
     approverKind: input.approverKind,
     decisionReason: input.reason,
     decidedAt,
+    selfApproved,
   };
   await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
     status: target,
@@ -976,6 +1041,7 @@ export async function decideBatch(
     decidedAt,
     signature: sign(token, signed),
     keyId: keyIdFor(token),
+    ...(selfApproved ? { selfApproved: true } : {}),
   });
   return { batch: (await getBatch(fyo, id))!, replayed: false };
 }
@@ -1014,12 +1080,15 @@ export async function findBatchItemFor(
   if (!rows.length) return { item: null, pending, invalid, stale };
 
   const token = requireApproverToken();
+  // #11: only batches of this posting's origin (selfApproval.ts).
+  const origin = currentOrigin();
   for (const item of rows
     .map(rowToItem)
     .sort((a, b) => a.id.localeCompare(b.id))) {
     if (item.consumedAt) continue;
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status === 'rejected') continue;
+    if (originOf(batch) !== origin) continue;
     if (!contentMatches(item, args.currentContent)) {
       // In a batch, but for other content: the draft changed since.
       stale.push(batch.id);
@@ -1036,6 +1105,12 @@ export async function findBatchItemFor(
       invalid.push(batch.id);
       continue;
     }
+    await assertSelfApprovalAllowed(fyo, batch, {
+      field: 'name',
+      schemaName: args.schemaName,
+      documentName: args.name,
+      batchId: batch.id,
+    });
     return { item, pending, invalid, stale };
   }
   return { item: null, pending, invalid, stale };
