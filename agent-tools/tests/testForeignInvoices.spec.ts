@@ -25,6 +25,7 @@
  */
 import { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -738,7 +739,7 @@ function harness(fyo: Fyo, prefix: string) {
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   const h = harness(fyo, 'fx-us');
-  const { write, post, cancel, rowsOf, outstanding } = h;
+  const { write, refused, post, cancel, rowsOf, outstanding } = h;
 
   test('United States: setup', async () => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -1117,6 +1118,112 @@ function harness(fyo: Fyo, prefix: string) {
       before,
       'the customer owes what it owed before this invoice'
     );
+  });
+
+  test('United States: a closed period refuses a foreign invoice (#35)', async (t) => {
+    const item = { item: 'Precision Tool', quantity: 1, tax: null };
+    const draft = (date: string, rate: string) =>
+      write('create_draft_sales_invoice', {
+        party: 'Loire Atelier SARL',
+        date,
+        receivableAccount: 'Debtors',
+        exchangeRate: '1.1',
+        items: [{ ...item, rate }],
+      });
+    // Before the lock: one invoice posted, one approved but not posted.
+    const posted = await draft('2026-07-10', '100.00');
+    await post([{ schemaName: 'SalesInvoice', name: posted.name }]);
+    const approved = await draft('2026-07-15', '80.00');
+    const req = await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: approved.name,
+    });
+    await decideApproval(
+      fyo,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      APPROVER_TOKEN
+    );
+
+    await setPeriodLock(fyo, {
+      lockDate: '2026-07-31',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'July reported',
+    });
+
+    const stale = await refused('submit_document', {
+      schemaName: 'SalesInvoice',
+      name: approved.name,
+    });
+    t.equal(
+      stale.code,
+      'PERIOD_LOCKED',
+      'a EUR invoice dated in July, approved before the lock: refused'
+    );
+    t.equal(
+      await fyo.getValue('SalesInvoice', approved.name, 'submitted'),
+      false,
+      'it stays a draft'
+    );
+    const late = await draft('2026-07-20', '50.00');
+    t.equal(
+      (
+        await refused('request_approval', {
+          schemaName: 'SalesInvoice',
+          name: late.name,
+        })
+      ).code,
+      'PERIOD_LOCKED',
+      'a new EUR invoice dated in July: no approval'
+    );
+    const julyPay = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: posted.name,
+      amount: '100.00',
+      exchangeRate: '1.2',
+      date: '2026-07-30',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    t.equal(
+      (
+        await refused('request_approval', {
+          schemaName: 'JournalEntry',
+          name: julyPay.journalEntry.name,
+        })
+      ).code,
+      'PERIOD_LOCKED',
+      'a settlement dated in July: no approval'
+    );
+    await write('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: julyPay.journalEntry.name,
+    });
+
+    // The July invoice is settled in August, an open period.
+    const augPay = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: posted.name,
+      amount: '100.00',
+      exchangeRate: '1.2',
+      date: '2026-08-05',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post([{ schemaName: 'JournalEntry', name: augPay.journalEntry.name }]);
+    t.deepEqual(
+      await rowsOf('JournalEntry', augPay.journalEntry.name),
+      { Debtors: '-110.00', Cash: '120.00', 'Exchange Gain': '-10.00' },
+      'settled in August at book 110, cash 120, gain 10'
+    );
+    const o = await outstanding('SalesInvoice', posted.name);
+    t.deepEqual([o.base, o.foreign], ['0.00', '0.00'], 'zero in both currencies');
   });
 
   test('cleanup: United States', async () => {
