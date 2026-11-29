@@ -66,6 +66,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Units**: an item has a stock unit and may convert to others (`create_unit`, `set_item_units`, `get_item_units`, `list_units`). A draft line can give `unit`: its quantity and rate are then in that unit (2 Box at 100.00). The line is stored in the stock unit, and `inUnit` shows it as you gave it.
 
+**Leads** are prospects: `create_lead`, `update_lead`, `get_lead`, `list_leads`. When one becomes a customer, `convert_lead_to_customer` makes the customer party (linked back to the lead); quote and invoice the customer, not the lead.
+
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 
 ## Reading the books

@@ -56,6 +56,8 @@ const waitingText = computed(() => {
   ].filter(Boolean);
   return t('home.waitingCount', { what: parts.join(t('list.and')) });
 });
+// #35: the books closed up to …, and the way to month end.
+const lock = useLoad(async () => (await api.periodLock(token())).periodLock);
 const actions = useLoad(() =>
   api.view<AgentActionsView>(token(), 'agent-actions', { limit: '5' })
 );
@@ -66,6 +68,7 @@ const chartsReady = ref(false);
 onMounted(() => {
   const first = [company.load(), waiting.load(), bank.load()];
   void actions.load();
+  void lock.load();
   void Promise.allSettled(first).then(() => (chartsReady.value = true));
 });
 </script>
@@ -87,6 +90,16 @@ onMounted(() => {
             {{ day(company.data.value.fiscalYearStart) }} –
             {{ day(company.data.value.fiscalYearEnd) }}
           </template>
+        </p>
+        <p v-if="lock.data.value" class="text-sm" data-test="home-lock">
+          {{
+            lock.data.value.lockDate
+              ? t('close.lockedTo', { date: lock.data.value.lockDate })
+              : t('close.notLocked')
+          }}
+          <router-link :to="{ name: 'month-end' }" class="link ml-1">{{
+            t('home.monthEnd')
+          }}</router-link>
         </p>
       </template>
       <p v-else-if="company.loading.value" class="text-text-muted">

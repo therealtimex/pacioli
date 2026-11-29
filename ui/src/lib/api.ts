@@ -13,6 +13,7 @@
  */
 import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
+import type { PeriodLock } from './periodClose';
 
 export class ApiError extends Error {
   status: number;
@@ -298,12 +299,45 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       }>(token, 'POST', 'api/approvals/settings', body),
 
     /** #11: the approver actions (the settings' audit log), newest first. */
-    approverActions: (token: string) =>
-      call<{ actions: ApproverAction[] }>(
+    /** The approver actions, newest first: `limit` of them (1 to 1000). */
+    approverActions: (token: string, limit = 20) =>
+      call<{ count: number; actions: ApproverAction[] }>(
         token,
         'GET',
-        'api/approvals/actions?limit=200'
+        `api/approvals/actions?limit=${Math.min(Math.max(limit, 1), 1000)}`
       ),
+
+    /** #35: the lock in force and its history (oldest first). */
+    periodLock: (token: string) =>
+      call<{ periodLock: PeriodLock }>(
+        token,
+        'GET',
+        'api/approvals/period-lock'
+      ),
+
+    /**
+     * #35: close the books up to `lockDate`, or move it back / remove it
+     * (`reopen: true` and a reason of 10 characters or more).
+     */
+    setPeriodLock: (
+      token: string,
+      body: {
+        lockDate: string | null;
+        reopen?: true;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{
+        changed: boolean;
+        action: string;
+        before: string | null;
+        after: string | null;
+        auditRecord: string;
+        /** The lock after the change, without its history (GET has that). */
+        periodLock: Omit<PeriodLock, 'history'>;
+      }>(token, 'POST', 'api/approvals/period-lock', body),
   };
 }
 

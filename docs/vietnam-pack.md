@@ -95,6 +95,10 @@ The app's tax template has one account per line, used by sales and purchases ali
 
 Set these in Accounting Settings to sub-accounts if the company uses them, for example 515-08.
 
+### Statutory forms B01a-DNN and B02-DNN (#27, preview)
+
+The statement of financial position (B01a-DNN) and the income statement (B02-DNN) are defined as data in `regional/forms/vnTT133.ts` and evaluated by the statutory form engine (`get_statutory_form`; see [statutory-forms.md](statutory-forms.md)). Each line shows the accounts it was built from. They are marked **preview, needs local review** until a Vietnamese accountant has checked the mapping.
+
 ### Year-end closing (Spike 08 r3, #35)
 
 `create_draft_closing_entries` drafts the TT133 closing entries (kết chuyển) for the fiscal year, dated on its last day, for approval: 511, 515 and 711 (with their sub-accounts) to 911; 632, 635, 642, 811 and 821 to 911; then 911 to 4212 (Lợi nhuận sau thuế chưa phân phối năm nay), the year's profit, or the loss the other way. 611 and 631 (the periodic inventory method) are not closed to 911: a movement on them is refused until it is transferred to inventory or 632. The entries are of type "Closing Entry"; the P&L leaves them out, so a closed year still shows its revenue and costs. This treatment is built from the circular; the company's accountant is to confirm it. Moving 4212 to 4211 at the start of the next year is not drafted. See [APPROVALS.md](../agent-tools/APPROVALS.md) (closing a period) for the order of the year end and the period lock.

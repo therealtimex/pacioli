@@ -20,12 +20,33 @@ const input = s.object({
   includeZeroAccounts: s.optional(
     s.boolean('Also list leaf accounts with no balance and no movement (default false).')
   ),
+  byParty: s.optional(
+    s.boolean(
+      'One row per account and party (`party`, null for rows without one) instead of per account (default false). Period debits and credits total the same; opening and closing are net per party, on its side, so a receivable account\'s customers who paid in advance show as credit balances next to the others\' debit balances, and the opening and closing totals can be larger than the plain trial balance\'s (balances are not netted across parties).'
+    )
+  ),
+  excludeClosingEntries: s.optional(
+    s.boolean(
+      'Leave out posted year-end closing entries (entryType "Closing Entry"), e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them).'
+    )
+  ),
+  closingAccounts: s.optional(
+    s.array(s.string({ max: 200 }), {
+      min: 1,
+      max: 20,
+      description:
+        'With excludeClosingEntries: also leave out every journal entry with a row on one of these accounts (codes, a code taking its sub-accounts, or names): the accounts a chart uses only to close, such as TT133\'s 911, so a close made with ordinary journal entries (or imported with the books) is left out too.',
+    })
+  ),
 });
 
 type Bucket = 'opening' | 'period' | 'after';
 
 interface Row {
   account: string;
+  /** Only with byParty. */
+  party?: string | null;
+  accountNumber: string | null;
   rootType: string;
   parentAccount: string | null;
   openingDebit: Money;
@@ -52,6 +73,7 @@ export const getTrialBalance: ReadTool = {
     report.fromDate = args.fromDate;
     // The report's period range is [fromDate, toDate); make toDate inclusive.
     report.toDate = addDays(args.toDate, 1);
+    report.excludeClosingEntries = !!args.excludeClosingEntries;
     await report._setDateRanges();
     await report._setRawData();
     const accountMap = await report._setAndReturnAccountMap(true);
@@ -70,9 +92,33 @@ export const getTrialBalance: ReadTool = {
       });
     }
 
+    // Journal entries through a closing account (e.g. 911), left out with
+    // excludeClosingEntries: the report leaves out those typed "Closing
+    // Entry" only.
+    const skipped = new Set<string>();
+    if (args.excludeClosingEntries && args.closingAccounts?.length) {
+      const closing = new Set(
+        Object.values(accountMap)
+          .filter((a) =>
+            args.closingAccounts!.some(
+              (c) => a.name === c || (!!a.accountNumber && a.accountNumber.startsWith(c))
+            )
+          )
+          .map((a) => a.name)
+      );
+      for (const e of report._rawData) {
+        if (e.referenceType === 'JournalEntry' && closing.has(e.account)) {
+          skipped.add(e.referenceName);
+        }
+      }
+    }
+
     const zero = () => fyo.pesa(0);
     const sums = new Map<string, Record<Bucket, { debit: Money; credit: Money }>>();
     for (const entry of report._rawData) {
+      if (entry.referenceType === 'JournalEntry' && skipped.has(entry.referenceName)) {
+        continue;
+      }
       const range = report._getRangeMapKey(entry);
       const bucket: Bucket =
         range === ranges[0] ? 'opening' : range === ranges[1] ? 'period' : 'after';
@@ -81,28 +127,37 @@ export const getTrialBalance: ReadTool = {
         throw new Error(`ledger entry ${String(entry.name)} vanished during trial balance`);
       }
 
-      const account = entry.account as string;
-      if (!sums.has(account)) {
-        sums.set(account, {
+      const key = args.byParty
+        ? `${entry.account as string}\u0000${entry.party ?? ''}`
+        : (entry.account as string);
+      if (!sums.has(key)) {
+        sums.set(key, {
           opening: { debit: zero(), credit: zero() },
           period: { debit: zero(), credit: zero() },
           after: { debit: zero(), credit: zero() },
         });
       }
 
-      const b = sums.get(account)![bucket];
+      const b = sums.get(key)![bucket];
       b.debit = b.debit.add(exactAmounts.debit);
       b.credit = b.credit.add(exactAmounts.credit);
     }
 
     const rows: Row[] = [];
-    const accountNames = args.includeZeroAccounts
-      ? Object.values(accountMap).filter((a) => !a.isGroup).map((a) => a.name)
-      : [...sums.keys()];
+    const keys = [...sums.keys()];
+    if (args.includeZeroAccounts) {
+      const present = new Set(keys.map((k) => k.split('\u0000')[0]));
+      for (const a of Object.values(accountMap)) {
+        if (!a.isGroup && !present.has(a.name)) {
+          keys.push(args.byParty ? `${a.name}\u0000` : a.name);
+        }
+      }
+    }
 
-    for (const account of accountNames) {
+    for (const key of keys) {
+      const [account, party] = key.split('\u0000');
       const info = accountMap[account];
-      const sum = sums.get(account);
+      const sum = sums.get(key);
       const openingNet = sum ? sum.opening.debit.sub(sum.opening.credit) : zero();
       const debit = sum?.period.debit ?? zero();
       const credit = sum?.period.credit ?? zero();
@@ -118,6 +173,8 @@ export const getTrialBalance: ReadTool = {
 
       rows.push({
         account,
+        ...(args.byParty ? { party: party || null } : {}),
+        accountNumber: info?.accountNumber ?? null,
         rootType: info?.rootType ?? 'Unknown',
         parentAccount: info?.parentAccount ?? null,
         openingDebit: openingNet.isPositive() ? openingNet : zero(),
@@ -132,7 +189,12 @@ export const getTrialBalance: ReadTool = {
     const rootOrder = report.rootTypes as string[];
     rows.sort((a, b) => {
       const r = rootOrder.indexOf(a.rootType) - rootOrder.indexOf(b.rootType);
-      return r !== 0 ? r : a.account.localeCompare(b.account);
+      const byAccount = a.account.localeCompare(b.account);
+      return r !== 0
+        ? r
+        : byAccount !== 0
+        ? byAccount
+        : String(a.party ?? '').localeCompare(String(b.party ?? ''));
     });
 
     const columns = [
@@ -166,6 +228,8 @@ export const getTrialBalance: ReadTool = {
       source: 'reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums',
       accounts: rows.map((r) => ({
         account: r.account,
+        ...(args.byParty ? { party: r.party ?? null } : {}),
+        accountNumber: r.accountNumber,
         rootType: r.rootType,
         parentAccount: r.parentAccount,
         ...toStrings({

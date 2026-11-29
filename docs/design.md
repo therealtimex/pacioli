@@ -111,7 +111,9 @@ Check every page at these three widths:
   - **A ledger with foreign columns** (currency, foreign amount, rate) is too wide for the panel as a table, so it is cards up to 639 px (`tbl-cards-wide`). So is the approver action log.
   - **A draft form's lines** (#11) are stacked, labelled fields in a bordered box up to 639 px, and one row of fields from 640 px.
   - **The financial statements** (profit and loss, balance sheet, general ledger) are cards up to 639 px too (`tbl-cards-wide`). Each figure is labelled with its column: the period, or the comparison's period.
+  - **Month end, quotes, prices and units** (v0.3) use the same patterns: the quote list, a quote's lines, the unreconciled bank lines and the lock history are cards up to 639 px (`tbl-cards-wide`); price lists, rates and units are cards below 480 px (`tbl-cards`). A bank line's description wraps anywhere (`cell-text`).
 - **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
+- **The navigation** scrolls sideways in one row below 1024 px. From 1024 px it wraps onto a second row, so every page, Month end and Settings at the end included, is in sight on a laptop.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
 
 ## Charts
@@ -146,6 +148,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
    - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.
+   - v0.3: a line "as entered" on an approval is labelled "not signed" and shown only while the snapshot still describes the live draft (`enteredUnits`); closing or reopening the books is the Human's, with a reason and an explicit confirmation;
    - #11: a self-approval reads "Drafted and approved by … (self-approved)", never as an approval by someone else; approving your own draft confirms against the request's stored content; a policy refusal (403) is explained and keeps you signed in.
 
 `node ui/scripts/browser-check.mjs … --theme dark|light --keyboard APB-000n` runs most of this on a synthetic company and reports it.

@@ -350,6 +350,32 @@ test('update_price_list: rates change, drafts keep theirs', async (t) => {
   );
 });
 
+test('update_price_list warns when a list with rates changes side', async (t) => {
+  await write('create_price_list', {
+    name: 'Turnaround',
+    for: 'Sales',
+    prices: [{ item: 'Widget', rate: '50.00' }],
+  });
+  const out = await write('update_price_list', {
+    name: 'Turnaround',
+    for: 'Purchases',
+  });
+  t.equal(out.for, 'Purchases', 'changed');
+  t.equal(out.warnings.length, 1, 'one warning');
+  t.ok(
+    /now for Purchases \(it was for Sales\); its 1 rate\(s\) now price purchase drafts/.test(
+      out.warnings[0]
+    ),
+    'saying its rates now price purchase drafts'
+  );
+  const quiet = await write('update_price_list', {
+    name: 'Turnaround',
+    setPrices: [{ item: 'Widget', rate: '55.00' }],
+  });
+  t.deepEqual(quiet.warnings, [], 'no warning when the side stays');
+  await write('update_price_list', { name: 'Turnaround', enabled: false });
+});
+
 test('update_draft_invoice with a price list', async (t) => {
   const out = await write('update_draft_invoice', {
     schemaName: 'SalesInvoice',
@@ -395,7 +421,7 @@ test('a disabled list cannot price a draft', async (t) => {
     'list_price_lists leaves it out'
   );
   const all = await run('list_price_lists', { includeDisabled: true });
-  t.equal(all.count, 3, 'includeDisabled');
+  t.equal(all.count, 4, 'includeDisabled (with the disabled Turnaround)');
   const forBuying = await run('list_price_lists', { for: 'Purchases' });
   t.deepEqual(
     forBuying.priceLists.map((l: Any) => [l.name, l.prices]),
@@ -485,7 +511,7 @@ test('the invoice posts with its list rate, through an approval', async (t) => {
 test('/api/view/price-lists and /api/view/price-lists/:name', async (t) => {
   const list = await view('price-lists', { includeDisabled: 'true' });
   t.equal(list.status, 200, 'list 200');
-  t.equal(list.payload.priceLists.count, 3, 'all three');
+  t.equal(list.payload.priceLists.count, 4, 'all four');
   const one = await view('price-list', {}, { name: 'Retail' });
   t.equal(one.status, 200, 'one 200');
   t.equal(one.payload.priceList.prices.length, 3, 'its rates');

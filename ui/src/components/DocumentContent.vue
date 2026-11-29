@@ -7,13 +7,26 @@
  */
 import { computed } from 'vue';
 import { documentView, type Imbalance, type Snapshot } from '../lib/view';
+import type { EnteredUnit } from '../lib/catalog';
 import { session, t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 
 const props = withDefaults(
-  defineProps<{ snapshot: Snapshot; warning?: Imbalance | null; lines?: boolean }>(),
-  { warning: null, lines: true }
+  defineProps<{
+    snapshot: Snapshot;
+    warning?: Imbalance | null;
+    lines?: boolean;
+    /**
+     * #17: each item line as entered in another unit, by position, or null.
+     * On an approval (`enteredSigned` false) it comes from the live document
+     * only while the snapshot still describes it (lib/catalog enteredUnits)
+     * and reads "as entered, not signed"; on the document page, "as entered".
+     */
+    entered?: (EnteredUnit | null)[] | null;
+    enteredOnApproval?: boolean;
+  }>(),
+  { warning: null, lines: true, entered: null, enteredOnApproval: false }
 );
 
 const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
@@ -285,6 +298,30 @@ function fieldValue(key: string, value: string) {
                   class="item-description"
                   data-test="item-description"
                   >{{ r.description }}</span
+                >
+                <span
+                  v-if="entered?.[i]"
+                  class="block text-sm text-text-muted mt-1"
+                  data-test="item-entered"
+                  >{{
+                    t(
+                      enteredOnApproval
+                        ? 'unit.asEnteredUnsigned'
+                        : 'unit.asEntered',
+                      {
+                        entered: t('unit.line', {
+                          quantity: num(entered[i]!.quantity),
+                          unit: entered[i]!.unit,
+                          rate: amt(entered[i]!.rate, docCurrency),
+                        }),
+                        stock: t('unit.line', {
+                          quantity: num(r.quantity),
+                          unit: entered[i]!.stockUnit,
+                          rate: num(r.rate),
+                        }),
+                      }
+                    )
+                  }}</span
                 >
               </td>
               <td

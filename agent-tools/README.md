@@ -94,6 +94,7 @@ any business document is touched. Query them with `list_agent_actions`.
 |---|---|
 | Same key, identical input, call completed | Original result, `idempotency.replayed: true`, nothing created |
 | Same key, different input | `409 IDEMPOTENCY_KEY_REUSED`, nothing created |
+| A key starting with `ui:`, after trimming as keys are stored | `400 VALIDATION_ERROR` on `idempotencyKey`: that prefix is the approval UI's own key space (#11), refused on the agent surface |
 | Same key while the first call still runs | `409 IDEMPOTENCY_IN_PROGRESS` |
 | Same key after the call failed and created nothing | Re-executed (attempts recorded) |
 | Same key after a crash mid-call | Resumed from the document already recorded on the row (no duplicate) |
@@ -138,6 +139,11 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_price_list` | write | Enable or disable a list, change what it is for, add or replace rates (`setPrices`), remove rates (`removePrices`); returns before and after |
 | `get_price_list` | read | One list: what it is for, enabled, its rates by item and unit |
 | `list_price_lists` | read | The lists by name, with how many rates each has; `for` (Sales or Purchases), `includeDisabled` |
+| `create_lead` | write | A lead (prospect): name, email, mobile, status (default Open). Refused if a lead or party of that name exists. See [Leads](#leads-13) |
+| `update_lead` | write | A lead's status, email or mobile (null clears); not a converted lead; returns before and after |
+| `get_lead` | read | One lead, with the customer made from it (or null) |
+| `list_leads` | read | Leads by name, with status and customer; `status`, `limit` |
+| `convert_lead_to_customer` | write | A customer Party from a lead (name, email, mobile as phone, address) with `fromLead` linking back; the core marks the lead Converted. Once per lead |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -154,7 +160,9 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `cancel_document` | write | Cancel a posted `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry` (the core writes reversing entries); needs an approved, current **cancel** approval; a submit approval never counts; an invoice with posted payments is refused until they are cancelled; a payment or journal entry that a reconciled bank line clears is refused by the core (`CONFLICT`, `details.bankCode` `BANK_DOCUMENT_RECONCILED`): `unreconcile_bank_line` first. A payment is cancelled whatever its invoice's outstanding now is (e.g. after a later payment settled it): the cancel reverses what it posted, and `invoice.outstandingBefore` / `outstandingAfter` show the amount coming back |
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
-| `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
+| `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced`. Each row has `accountNumber`. `byParty: true` gives a row per account and party (opening and closing net per party, on its side); `excludeClosingEntries: true` leaves year-end closing entries out (those typed "Closing Entry", and with `closingAccounts`, e.g. `["911"]`, every journal entry through those accounts) |
+| `list_statutory_forms` | read | The statutory forms the regional packs define (#32), e.g. Vietnam's B01a-DNN and B02-DNN: id, names, basis, kind (`position`: give `asOf`; `period`: give `fromDate`, `toDate`), columns, `status` (`preview` until a local accountant has reviewed it), and whether it `applies` to this company |
+| `get_statutory_form` | read | Evaluate one: every line's code, labels, amount per column, `source` (accounts by code with a measure and side, a formula, a statement figure, or none with the reason) and `trace` (the accounts and parties it was built from); `coverage` and `leftOut` for the chart's accounts no line takes. Account figures come from `get_trial_balance`, statement figures from the statement tools. `format: "csv"` gives the form in its own layout and language. See [docs/statutory-forms.md](../docs/statutory-forms.md) |
 | `get_profit_and_loss` | read | Profit and loss for `fromDate`..`toDate` in periods (`periodicity` `monthly` (default), `quarterly` or `yearly`, counted from `fromDate`; the last period ends at `toDate`; at most 120). `periods` with a `label` (`2026-10`, or the dates); `income` and `expense` each give their account tree in order (`level`, `isGroup`, `parentAccount`) with `amounts` per period and a `total`, and the section total; income is credit − debit, expense debit − credit; `netProfit` per period and in total. Posted year-end closing entries are left out (`closingEntries: "excluded"`), so a closed year shows its activity; `includeClosingEntries: true` counts them. `compare` (`previousPeriod`, or `previousYear` for a range of at most a year) adds `comparative` figures to every row and total, in the same periodicity, with the comparison dates and periods at the top. Built on `reports/ProfitAndLoss`. Net profit equals the trial balance's income and expense accounts for the same dates. See [Financial statements](#financial-statements) |
 | `get_balance_sheet` | read | Balance sheet as at `date`: `asset`, `liability` and `equity` account trees with a `balance` each and the section totals. The profit not yet closed into equity is carried into it: `equity.profitBroughtForward` (before `periodStart`) and `equity.profitForPeriod` (`periodStart`..`date`, = `get_profit_and_loss`); `periodStart` defaults to the start of the fiscal year that contains `date`. `totalLiabilityAndEquity`, and `balanced` (= `totalAsset`). `compare` (`previousPeriodEnd`: the day before `periodStart`, by default the previous fiscal year's closing date; or `sameDateLastYear`) or `compareDate` adds a comparative column: `comparativeBalance` on each account, `comparativeTotal` on each section, `equity.comparative`, and the comparative totals in `comparative`. Built on `reports/BalanceSheet` |
 | `get_general_ledger` | read | Ledger lines for `fromDate`..`toDate` across accounts, filtered by `account` (name or code; a group takes every account under it), `party`, `referenceType` and/or `referenceName`; date order, then posting order, with a running balance. `openingBalance`, `totals` (the whole period, not the page) and `closingBalance` = opening + debits − credits. Paged: `count`, `limit` (default 500, at most 5000), `offset`, `nextOffset` (`null` on the last page), `broughtForward` / `carriedForward` for the page. An unknown account, party or (with `referenceType`) document is `NOT_FOUND`. Built on `reports/GeneralLedger` |
@@ -285,6 +293,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **The agent sees the rate used.** The result has `rates`, one per line: `rate`, `source` (`stated` or `priceList`), and `priceListRate` (the list's rate, or null). The document records the list in `priceList`.
 - **Never the item master price.** A line with no rate is refused (`VALIDATION_ERROR` on `items[i].rate`) when no list is named, or when the list has no rate for the item in its unit.
 - **The list must fit.** It must exist, be enabled, and be for the document's side (a sales list for invoices to customers and quotes, a purchase list for bills; `Both` for either). A list for sales takes only items for Sales or Both, and so on.
+- **Changing what a list is for** keeps its rates, which then price the other side's drafts; `update_price_list` says so in `warnings`.
 - **Rates are fixed on the draft.** The tools set each line's rate when the draft is made or replaced; changing the list later does not change drafts. A quote converted to an invoice keeps the quote's rates. The core's own price-list setting (`AccountingSettings.enablePriceList`) is not needed and does not override a stated rate.
 
 ## Units of measure (#17)
@@ -294,6 +303,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **A draft line in another unit.** Every draft line (sales and purchase invoices, quotes, `update_draft_invoice`, `update_draft_quote`) takes an optional `unit`. Its `quantity` and `rate` are then in that unit: `{ item: "Bottled Water", unit: "Box", quantity: 2, rate: "100.00" }` is 2 Box at 100.00 a Box. Without `unit`, the line is in the stock unit, as before.
 - **Stored in the stock unit.** The core keeps a line's `quantity` and `rate` in the stock unit (`InvoiceItem`: `transferUnit`, `transferQuantity` and `unitConversionFactor` beside them). So the line above is stored as 24 Unit at 8.33333333333, with `transferUnit` Box, `transferQuantity` 2 and factor 12. The tool checks the stored amount is the rate × quantity as given (200.00), rounded to the minor unit, and refuses the draft otherwise.
 - **What the agent reads back.** A converted line keeps `quantity`, `rate` and `amount` in the stock unit (what posts, and what the approval covers), with `stockUnit` and `inUnit: { unit, quantity, rate, conversionFactor }` as given. The rate in `inUnit` is the stored rate × factor to 6 decimals, so 100.00 reads 100.00. `rates` (#14) gives each line's unit.
+- **Too large to convert exactly.** Rate ÷ factor is kept to 11 decimals, so a huge quantity in a unit whose factor does not divide the rate (a billion Crates of 7 at 1.00) can store an amount a few cents off. Such a draft is refused, nothing saved: `BUSINESS_RULE_VIOLATION` with `field: items[i].quantity`.
 - **Refused:** a unit the item has no conversion to (`items[i].unit`, naming `set_item_units`); a fraction of a whole unit, in the line's unit or in the stock unit (`items[i].quantity`); in `set_item_units`, an unknown unit, the stock unit itself, a unit twice, a factor of 0 or less, and a fractional factor when the stock unit is whole.
 - **Price lists** (#14) price an item per unit: a line in Box takes the list's Box rate.
 - **Quotes** convert line by line in the unit they were given in.
@@ -334,6 +344,17 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - Without one, `print_document` refuses the document: `VALIDATION_ERROR`, `printCode: FONT_MISSING`, on the first field with such a character (`party.name`), naming the characters, the font to add and the folder. A PDF is never made with blank boxes.
 - **The built app ships them.** `plugin/build.mjs` renders a synthetic Vietnamese invoice in the staged app with the bundled fonts only (`agent-tools/print/selfCheck.ts`) and fails the build if a font, `OFL.txt` or a PDF package is missing; the suite runs the same check.
 - Labels are in English for now.
+
+## Leads (#13)
+
+`create_lead`, `update_lead`, `get_lead`, `list_leads` and `convert_lead_to_customer` (`agent-tools/tools/leads.ts`). A lead is a prospect. It is master data, like a party: nothing here posts or needs an approval.
+
+- **Statuses** an agent may set: Open, Replied, Interested, Opportunity, Quotation, DonotContact. Converted is set only by converting.
+- **Email and mobile** follow the core's rules (`validateEmail`, `validatePhoneNumber`), checked before saving.
+- **Converting** uses the core's own `Lead.createCustomer` (the customer gets its own `created` and `createdBy`, not the lead's): a Party with the lead's name, role Customer (or `Both`), email, mobile as phone and address, and `fromLead` set. The core's `Party.afterSync` marks the lead Converted. The customer then works like any other: drafts, quotes, approvals.
+- **The link** shows both ways: the party's `fromLead`, and `customer` in `get_lead` and `list_leads`.
+- **Refused:** a lead whose name a lead or a party already has (the customer takes the lead's name); converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
+- **Quotes for a lead** are not made: convert the lead, then quote the customer (#12).
 
 ## Scenario driver (scenario v3)
 

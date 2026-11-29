@@ -3,6 +3,7 @@
 import { computed, onMounted, watch } from 'vue';
 import { documentState, type DocumentViewPayload } from '../lib/views';
 import { journalParty, journalSettles } from '../lib/view';
+import { documentEnteredUnits } from '../lib/catalog';
 import { t } from '../lib/session';
 import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -45,6 +46,19 @@ const settledBy = computed(() =>
 const settles = computed(() => journalSettles(d.value));
 /** Its own party, shown in its lines above: not repeated on each row. */
 const party = computed(() => journalParty(d.value));
+/** #17: each line as entered in another unit (the document itself: not signed content). */
+const entered = computed(() =>
+  Array.isArray(d.value?.items)
+    ? documentEnteredUnits(d.value!.items as Record<string, unknown>[])
+    : null
+);
+/** v0.3: the quote an invoice was made from, and the price list it took rates from. */
+const quote = computed(() =>
+  typeof d.value?.quote === 'string' ? d.value.quote : null
+);
+const priceList = computed(() =>
+  typeof d.value?.priceList === 'string' ? d.value.priceList : null
+);
 /** A document's state, in the status colours: a draft waits, posted is done. */
 const tone = {
   draft: 'warning',
@@ -82,9 +96,32 @@ const tone = {
       }}</Alert>
 
       <Card class="p-4">
+        <p
+          v-if="quote || priceList"
+          class="text-sm mb-3 flex flex-wrap gap-x-4 gap-y-1"
+          data-test="doc-origin"
+        >
+          <span v-if="quote"
+            >{{ t('docPage.fromQuote') }}{{ ' '
+            }}<router-link
+              :to="{ name: 'quote', params: { name: quote } }"
+              class="link id"
+              >{{ quote }}</router-link
+            ></span
+          >
+          <span v-if="priceList"
+            >{{ t('quotes.priceList') }}:{{ ' '
+            }}<router-link
+              :to="{ name: 'price-list', params: { name: priceList } }"
+              class="link"
+              >{{ priceList }}</router-link
+            ></span
+          >
+        </p>
         <DocumentContent
           :snapshot="d"
           :lines="d.schemaName === 'JournalEntry'"
+          :entered="entered"
         />
       </Card>
 

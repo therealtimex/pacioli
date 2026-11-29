@@ -13,6 +13,8 @@
 | `GET /api/view/trial-balance?from&to&format=plain\|tt133` | `{ format, trialBalance }`, from `get_trial_balance` (`plain`, the default) or `get_trial_balance_tt133` for `from`..`to`, both inclusive. |
 | `GET /api/view/ledger?account&from&to` | `{ ledger }`. See below. |
 | `GET /api/view/profit-and-loss?from&to&periodicity&compare&includeClosingEntries&format` | `{ profitAndLoss }`, as `get_profit_and_loss` returns it for `from`..`to`. `periodicity` is `monthly` (the default), `quarterly` or `yearly`; `compare` is `previousPeriod` or `previousYear`; `includeClosingEntries=true` counts posted year-end closing entries (left out by default). See below. |
+| `GET /api/view/statutory-forms` | `{ statutoryForms }`, as `list_statutory_forms` returns it. |
+| `GET /api/view/statutory-form?form&asOf\|from&to&format` | `{ statutoryForm }`, as `get_statutory_form` returns it: `asOf` for a position form (B01a), `from` and `to` for a period form (B02). Each line has its `trace`, for showing an accountant where a figure comes from; `form.status` says `preview` until the mapping is reviewed. See [docs/statutory-forms.md](../docs/statutory-forms.md). |
 | `GET /api/view/period-close?from&to` | `{ periodClose }`, as `get_period_close_check` returns it: drafts, open approvals and unreconciled bank lines dated in the period, whether the trial balance balances, the lock and, at a fiscal year end, its closing entries; `ready`. The lock itself is changed on the approver surface (`POST /api/approvals/period-lock`, APPROVALS.md). |
 | `GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional; `compare` (`previousPeriodEnd`, `sameDateLastYear`) or `compareDate` adds a comparative column. See below. |
 | `GET /api/view/general-ledger?from&to&account&party&referenceType&referenceName&limit&offset&format` | `{ generalLedger }`, as `get_general_ledger` returns it: lines across accounts, paged. See below. |
@@ -32,6 +34,8 @@
 | `GET /api/view/price-lists?for&includeDisabled` | `{ priceLists }`, as `list_price_lists` returns it: each list, what it is for, enabled, and how many rates. `for` is `Sales` or `Purchases`; `includeDisabled` is `true` or `false`. |
 | `GET /api/view/price-lists/:name` | `{ priceList }`, as `get_price_list` returns it: the list's rates by item and unit. 404 for an unknown list. |
 | `GET /api/view/units` | `{ units }`, as `list_units` returns it: each unit and whether it is whole, and every item conversion (item, stock unit, unit, factor). |
+| `GET /api/view/leads?status&limit` | `{ leads }`, as `list_leads` returns it: leads by name, with status, email, mobile and the customer made from each. |
+| `GET /api/view/leads/:name` | `{ lead }`, as `get_lead` returns it. 404 for an unknown lead. |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
 
 ## The ledger
