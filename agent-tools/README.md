@@ -343,10 +343,10 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 `create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code` and `list_coupon_codes` (`agent-tools/tools/pricingRules.ts`). Master data: no approval.
 
 - **A rule** lowers the price of named sales items (for Sales or Both; the core applies rules to sales only). It can set a fixed `rate`, take a `percentage` off, or take an `amount` off per unit. It can be limited by line quantity and amount, by dates and by priority (1–20; the core picks the highest that applies), and it can apply only with a coupon (`couponOnly`).
-- **Not offered:** "Product Discount" rules. They add free items, which need stock.
+- **Not offered until stock exists (v0.4):** "Product Discount" rules. They add free items, and the agent tools do not handle stock yet (lead's decision, 2026-11-28).
 - **A coupon code** names one coupon-only, enabled rule, with its own dates, invoice-amount limits and use limit (`maximumUse`, 0 for none). The core counts uses as invoices post. A rule a coupon names cannot stop being coupon-only.
 - **Checked before saving:** sales items and units exist; a discount is a positive decimal (a percentage at most 100); minimums are not above maximums; dates are in order. On update, the stored values the input leaves out count too.
-- **Drafts do not apply rules yet.** The issue asks the approval snapshot to show the rule or coupon that changed a price. The snapshot is the core's posting content, which names neither yet, so lead is deciding on the core change (`team/agent-dev/agent-task-s08-r5-core-dependency.md`). Until then, with the core's `enablePricingRule` off (the default), drafts are exactly as stated. With it on, a draft a rule would change is refused (`BUSINESS_RULE_VIOLATION`, "a pricing rule was applied" or "has an item discount").
+- **Drafts do not apply rules yet.** The issue asks the approval snapshot to show the rule or coupon that changed a price. The snapshot is the core's posting content, which names neither yet, so lead decided that core-dev-2 adds the rule and the coupons to the posting content, in the same new shape as #50 and #51. The draft side follows when that merges. Until then, with the core's `enablePricingRule` off (the default), drafts are exactly as stated. With it on, a draft a rule would change is refused (`BUSINESS_RULE_VIOLATION`, "a pricing rule was applied" or "has an item discount").
 
 ## Scenario driver (scenario v3)
 

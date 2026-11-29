@@ -10,8 +10,8 @@
  * Both are master data: changing them posts nothing and needs no approval;
  * each change is an agent write with its reason.
  *
- * Not offered: "Product Discount" rules, which add free items and need
- * stock, which the agent tools do not handle.
+ * Not offered until stock exists (v0.4, lead's decision): "Product Discount"
+ * rules, which add free items and need stock.
  *
  * Drafts do not apply rules yet. The approval snapshot must name the rule
  * that changed a price, and that is the core's posting content (see
