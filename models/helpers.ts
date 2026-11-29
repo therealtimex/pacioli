@@ -977,6 +977,16 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
   if (doc.redeemLoyaltyPoints) {
     loyaltyPoint = -(doc.loyaltyPoints || 0);
   } else {
+    // Pacioli (#16): a used-up program (used >= maximumUse) awards no more
+    // points. Frappe Books checked only isEnabled and toDate here, so a
+    // program used up but still enabled kept awarding them. A redemption is
+    // still recorded: it has posted (SalesInvoice.getPosting).
+    const maximumUse = Number(loyaltyProgramDoc.maximumUse) || 0;
+    const used = Number(loyaltyProgramDoc.used) || 0;
+    if (maximumUse > 0 && used >= maximumUse) {
+      return;
+    }
+
     loyaltyProgramTier = getLoyaltyProgramTier(
       loyaltyProgramDoc,
       doc?.grandTotal as Money

@@ -10,10 +10,9 @@
  *
  * On submit:
  * - an expired program awards nothing (createLoyaltyPointEntry checks toDate);
- * - a used-up program (used >= maximumUse) still awards points. That is
- *   Frappe Books' behaviour, unchanged here: createLoyaltyPointEntry checks
- *   isEnabled and toDate only, and maximumUse only stops redemption
- *   (availableLoyaltyPoints is 0). Pinned so a change is deliberate;
+ * - a used-up program (used >= maximumUse) awards nothing either (#16:
+ *   Frappe Books awarded points here, checking only isEnabled and toDate;
+ *   createLoyaltyPointEntry now checks maximumUse too);
  * - a live program awards points (the control): 0.5 x 4000 = 2000.
  */
 import { ModelNameEnum } from 'models/types';
@@ -132,9 +131,9 @@ const CASES = [
   {
     party: 'Used Up Member',
     prog: 'Used Up Program',
-    points: 2000,
-    entries: 1,
-    why: 'a used-up program still awards points (Frappe Books behaviour)',
+    points: 0,
+    entries: 0,
+    why: 'a used-up program awards nothing (#16)',
   },
   {
     party: 'Live Member',
