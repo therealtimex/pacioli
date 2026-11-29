@@ -25,14 +25,13 @@ import {
   getPricingRulesConflicts,
   loyaltyPointsForReturn,
   reverseLoyaltyPointsOf,
-  redeemableLoyaltyPoints,
+  assertLoyaltyRedemptionCovered,
   roundFreeItemQty,
   getReturnQtyTotal,
   getReturnLoyaltyPoints,
   getItemQtyMap,
   getItemVisibility,
   validateLoyaltyProgram,
-  getLoyaltyProgramTier,
   isLoyaltyProgramExpiredAndMaxed,
 } from 'models/helpers';
 import { StockTransfer } from 'models/inventory/StockTransfer';
@@ -412,42 +411,20 @@ export abstract class Invoice extends Transactional {
     )) as Party;
 
     if (this.redeemLoyaltyPoints && (this.loyaltyPoints as number) > 0) {
-      // Pacioli (#16, lead r5): as at the invoice's date, expired points
-      // left out (redeemableLoyaltyPoints).
-      const currentPoints = await redeemableLoyaltyPoints(
-        this.fyo,
-        this.party as string,
-        toCalendarDate(this.date as Date | string) ??
-          (toCalendarDate(new Date()) as string)
-      );
-
-      let pointsToBeEarned = 0;
-      if (!this.isReturn && this.loyaltyProgram) {
-        const loyaltyProgramDoc = (await this.fyo.doc.getDoc(
-          ModelNameEnum.LoyaltyProgram,
-          this.loyaltyProgram
-        )) as LoyaltyProgram;
-
-        const tier = getLoyaltyProgramTier(
-          loyaltyProgramDoc,
-          this?.grandTotal as Money
-        );
-
-        if (tier) {
-          const collectionFactor = tier.collectionFactor as number;
-          pointsToBeEarned =
-            Math.round(this?.grandTotal?.float || 0) * collectionFactor;
-        }
-      }
-
-      const totalAvailablePoints = currentPoints + pointsToBeEarned;
-      if ((this.loyaltyPoints as number) > totalAvailablePoints) {
-        throw new ValidationError(
-          t`${
-            this.party as string
-          } only has ${currentPoints} points (${pointsToBeEarned} will be earned from this transaction)`
-        );
-      }
+      // Pacioli (#16): the redemption must be covered on the invoice's
+      // date once every posted redemption, earlier or later, is replayed
+      // with it in date order (expired points left out). Frappe Books also
+      // counted the points this invoice would earn, but a redeeming invoice
+      // earns none (createLoyaltyPointEntry records only the redemption),
+      // so that allowance let the books over-redeem.
+      await assertLoyaltyRedemptionCovered(this.fyo, {
+        party: this.party as string,
+        invoice: (this.name as string) ?? '',
+        date:
+          toCalendarDate(this.date as Date | string) ??
+          (toCalendarDate(new Date()) as string),
+        points: this.loyaltyPoints as number,
+      });
     } else if (
       (this.loyaltyPoints as number) > (partyDoc?.loyaltyPoints || 0)
     ) {
