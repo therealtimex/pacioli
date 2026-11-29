@@ -890,16 +890,49 @@ export async function assertNoForeignAccounts(
   }
 }
 
+/**
+ * A closing rate (company currency per unit): one for both sides, or one
+ * for receivables (assets: a receivable, a foreign bank or cash account)
+ * and one for payables (liabilities). In Vietnam, by the usual reading of
+ * TT200 Art. 69 §1.5 (as amended by TT53/2016) and TT133 Art. 52, the
+ * bank's buying rate for assets and its selling rate for liabilities; to
+ * be confirmed against the circular. The caller always gives the rates.
+ */
+export type RevaluationRate =
+  | string
+  | number
+  | { receivable: string | number; payable: string | number };
+
 export interface RevaluationInput {
   /** Calendar date of the revaluation, `YYYY-MM-DD`. */
   date: string;
-  /** Closing rate per currency, company currency per unit, e.g. `{ USD: '25400' }`. */
-  rates: Record<string, string | number>;
+  /** Closing rate per currency, e.g. `{ USD: '25400' }` or `{ USD: { receivable: '25400', payable: '25550' } }`. */
+  rates: Record<string, RevaluationRate>;
   /** Limit to these accounts (names or codes); default all foreign accounts. */
   accounts?: string[];
+  /**
+   * Also revalue open foreign-currency invoices (#5): what each still owes
+   * at `date`, at the receivable (sales) or payable (purchase) rate.
+   */
+  invoices?: boolean;
+}
+
+/** The rate for one side; undefined when not given. */
+function rateFor(
+  rate: RevaluationRate | undefined,
+  side: 'receivable' | 'payable'
+): string | number | undefined {
+  if (rate === undefined || rate === null) {
+    return undefined;
+  }
+  return typeof rate === 'object' ? rate[side] : rate;
 }
 
 export interface RevaluationLine {
+  /** Pacioli (#5): the invoice revalued, for an invoice line. */
+  invoice?: { schemaName: string; name: string; party: string };
+  /** Which rate was used: the receivable (asset) or payable side. */
+  side?: 'receivable' | 'payable';
   account: string;
   currency: string;
   foreignBalance: string;
@@ -947,11 +980,15 @@ export async function revalueForeignCurrencyAccounts(
   const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Exchange Rate Revaluation',
     date: parseCalendarDate(date),
-    userRemark: `Revaluation of foreign-currency balances at ${date}: ${Object.entries(
-      basis.rates
-    )
-      .map(([c, r]) => `${c} ${r}`)
-      .join(', ')}`,
+    userRemark: `Revaluation of foreign-currency balances${
+      basis.invoices ? ' and open invoices' : ''
+    } at ${date}: ${Object.entries(basis.rates)
+      .map(([c, r]) =>
+        typeof r === 'object'
+          ? `${c} receivable ${r.receivable}, payable ${r.payable}`
+          : `${c} ${r}`
+      )
+      .join('; ')}`,
     revaluationBasis: JSON.stringify(basis),
     accounts: rows,
   } as DocValueMap);
@@ -966,8 +1003,9 @@ export async function revalueForeignCurrencyAccounts(
 /** What a revaluation draft was built from, as stored on it. */
 export interface RevaluationBasis {
   date: string;
-  rates: Record<string, string>;
+  rates: Record<string, string | { receivable: string; payable: string }>;
   accounts?: string[];
+  invoices?: boolean;
 }
 
 function revaluationBasisOf(
@@ -976,7 +1014,15 @@ function revaluationBasisOf(
 ): RevaluationBasis {
   const rates = Object.fromEntries(
     Object.entries(input.rates)
-      .map(([c, r]) => [c, String(r)] as [string, string])
+      .map(
+        ([c, r]) =>
+          [
+            c,
+            typeof r === 'object'
+              ? { receivable: String(r.receivable), payable: String(r.payable) }
+              : String(r),
+          ] as [string, string | { receivable: string; payable: string }]
+      )
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   );
   return {
@@ -985,6 +1031,7 @@ function revaluationBasisOf(
     ...(input.accounts?.length
       ? { accounts: input.accounts.map((a) => a.trim()) }
       : {}),
+    ...(input.invoices ? { invoices: true } : {}),
   };
 }
 
@@ -1002,7 +1049,7 @@ function lineKey(
 
   return `${String(row.account)} ${amount.round(decimals)}${
     row.fxAdjustment ? ' fx' : ''
-  }`;
+  }${row.referenceName ? ` ${String(row.referenceName)}` : ''}`;
 }
 
 /**
@@ -1099,6 +1146,61 @@ export async function assertRevaluationBasisUnchanged(
 }
 
 /** The revaluation's lines and journal rows, computed; nothing is written. */
+/**
+ * Pacioli (#5): posted sales and purchase invoices in a currency other than
+ * `base`, dated on or before `date`, not returns; by type, then name.
+ */
+async function openForeignInvoices(
+  fyo: Fyo,
+  date: string,
+  base: string
+): Promise<
+  { schemaName: string; name: string; party: string; account: string }[]
+> {
+  const out: {
+    schemaName: string;
+    name: string;
+    party: string;
+    account: string;
+  }[] = [];
+  for (const schemaName of [
+    ModelNameEnum.PurchaseInvoice,
+    ModelNameEnum.SalesInvoice,
+  ]) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'party', 'account', 'currency', 'date', 'returnAgainst'],
+      filters: { submitted: true, cancelled: false },
+    })) as Record<string, unknown>[];
+    for (const r of rows) {
+      if (
+        !r.currency ||
+        r.currency === base ||
+        r.returnAgainst ||
+        (toCalendarDate(r.date as string) ?? '') > date
+      ) {
+        continue;
+      }
+      out.push({
+        schemaName,
+        name: String(r.name),
+        party: String(r.party),
+        account: String(r.account),
+      });
+    }
+  }
+  return out.sort((a, b) =>
+    a.schemaName === b.schemaName
+      ? a.name < b.name
+        ? -1
+        : a.name > b.name
+        ? 1
+        : 0
+      : a.schemaName < b.schemaName
+      ? -1
+      : 1
+  );
+}
+
 async function buildRevaluation(
   fyo: Fyo,
   input: RevaluationInput
@@ -1117,12 +1219,13 @@ async function buildRevaluation(
   }
 
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name', 'accountNumber', 'currency', 'isGroup'],
+    fields: ['name', 'accountNumber', 'currency', 'isGroup', 'rootType'],
   })) as {
     name: string;
     accountNumber?: string;
     currency?: string;
     isGroup?: number;
+    rootType?: string;
   }[];
   const base = companyCurrency(fyo);
   const wanted = input.accounts?.map((a) => a.trim());
@@ -1168,7 +1271,8 @@ async function buildRevaluation(
   let net = fyo.pesa(0);
   for (const account of targets) {
     const currency = account.currency!;
-    const rate = input.rates[currency];
+    const side = account.rootType === 'Asset' ? 'receivable' : 'payable';
+    const rate = rateFor(input.rates[currency], side);
     const balance = await getForeignBalance(fyo, account.name, date);
     if (balance.foreign.isZero() && balance.base.isZero()) {
       continue;
@@ -1184,6 +1288,7 @@ async function buildRevaluation(
     const revalued = round(balance.foreign.mul(rateString(rate)));
     const difference = revalued.sub(balance.base);
     lines.push({
+      side,
       account: account.name,
       currency,
       foreignBalance: balance.foreign.round(currencyDecimals(currency)),
@@ -1212,6 +1317,83 @@ async function buildRevaluation(
         credit: up ? abs : fyo.pesa(0),
       }
     );
+  }
+
+  // Pacioli (#5): open foreign-currency invoices, each at what it still
+  // owes at `date` (foreignInvoicePosition as of that day), by its side's
+  // rate. The line is on the invoice's own receivable or payable account,
+  // names the invoice and its party, and carries the company amount only
+  // (fxAdjustment): the book value moves, what is owed in the currency
+  // does not. Signed like an account (debit positive), so the rest is the
+  // account revaluation's.
+  if (input.invoices) {
+    for (const invoice of await openForeignInvoices(fyo, date, base)) {
+      const sales = invoice.schemaName === ModelNameEnum.SalesInvoice;
+      const position = await foreignInvoicePosition(
+        fyo,
+        invoice.schemaName,
+        invoice.name,
+        undefined,
+        [],
+        date
+      );
+      if (!position || (position.foreign.isZero() && position.base.isZero())) {
+        continue;
+      }
+
+      const side = sales ? 'receivable' : 'payable';
+      const rate = rateFor(input.rates[position.currency], side);
+      if (rate === undefined || !(Number(rate) > 0)) {
+        throw new ForeignCurrencyError(
+          'EXCHANGE_RATE_REQUIRED',
+          `No closing ${side} rate for ${position.currency} ` +
+            `(${invoice.schemaName} ${invoice.name}).`
+        );
+      }
+
+      const foreign = sales ? position.foreign : position.foreign.neg();
+      const book = sales ? position.base : position.base.neg();
+      const revalued = round(foreign.mul(rateString(rate)));
+      const difference = revalued.sub(book);
+      lines.push({
+        invoice: {
+          schemaName: invoice.schemaName,
+          name: invoice.name,
+          party: invoice.party,
+        },
+        side,
+        account: invoice.account,
+        currency: position.currency,
+        foreignBalance: foreign.round(currencyDecimals(position.currency)),
+        bookBalance: book.round(currencyDecimals(base)),
+        rate: String(rate),
+        revalued: revalued.round(currencyDecimals(base)),
+        difference: difference.round(currencyDecimals(base)),
+      });
+      if (difference.isZero()) {
+        continue;
+      }
+
+      net = net.add(difference);
+      const up = difference.isPositive();
+      const abs = difference.abs();
+      rows.push(
+        {
+          account: invoice.account,
+          party: invoice.party,
+          referenceType: invoice.schemaName,
+          referenceName: invoice.name,
+          debit: up ? abs : fyo.pesa(0),
+          credit: up ? fyo.pesa(0) : abs,
+          fxAdjustment: true,
+        },
+        {
+          account: revaluation,
+          debit: up ? fyo.pesa(0) : abs,
+          credit: up ? abs : fyo.pesa(0),
+        }
+      );
+    }
   }
 
   if (!rows.length) {
