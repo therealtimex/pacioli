@@ -43,6 +43,7 @@ export enum ModelNameEnum {
   StatementClassification = 'StatementClassification',
   SourceFileLink = 'SourceFileLink',
   FixedAsset = 'FixedAsset',
+  AllocationSchedule = 'AllocationSchedule',
   AppliedCouponCodes = 'AppliedCouponCodes',
   Payment = 'Payment',
   PaymentMethod = 'PaymentMethod',

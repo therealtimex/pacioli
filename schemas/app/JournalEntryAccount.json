@@ -19,6 +19,12 @@
       "target": "Party"
     },
     {
+      "fieldname": "allocationSchedule",
+      "label": "Allocation Schedule",
+      "fieldtype": "Link",
+      "target": "AllocationSchedule"
+    },
+    {
       "fieldname": "fixedAsset",
       "label": "Fixed Asset",
       "fieldtype": "Link",

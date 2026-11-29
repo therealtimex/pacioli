@@ -254,6 +254,11 @@ function journalEntryContent(doc: Doc): PostingContent {
       // Pacioli (#37): the fixed asset the line depreciates or disposes of,
       // only when set (no other entry's hash changes).
       ...(row.fixedAsset ? { fixedAsset: str(row.fixedAsset) } : {}),
+      // Pacioli (#38): the allocation schedule the line allocates, only
+      // when set.
+      ...(row.allocationSchedule
+        ? { allocationSchedule: str(row.allocationSchedule) }
+        : {}),
       // Pacioli (Spike 06 WP10): the invoice the line settles, only when set.
       ...(row.referenceName
         ? {

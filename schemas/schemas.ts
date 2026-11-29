@@ -96,6 +96,7 @@ import BankStatementLine from './app/BankStatementLine.json';
 import StatementClassification from './app/StatementClassification.json';
 import SourceFileLink from './app/SourceFileLink.json';
 import FixedAsset from './app/FixedAsset.json';
+import AllocationSchedule from './app/AllocationSchedule.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -224,4 +225,5 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   StatementClassification as Schema,
   SourceFileLink as Schema,
   FixedAsset as Schema,
+  AllocationSchedule as Schema,
 ];

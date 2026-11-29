@@ -67,6 +67,11 @@ import {
   createFixedAssetTool,
   getFixedAssetRegisterTool,
 } from './tools/fixedAssets';
+import {
+  createAllocationScheduleTool,
+  createDraftAllocationsTool,
+  getAllocationSchedulesTool,
+} from './tools/allocations';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import {
   calculateVnPayrollTool,
@@ -223,6 +228,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getFixedAssetRegisterTool,
     createDraftDepreciationTool,
     createDraftAssetDisposalTool,
+    createAllocationScheduleTool,
+    getAllocationSchedulesTool,
+    createDraftAllocationsTool,
     getTrialBalanceTT133Tool,
     listStatutoryFormsTool,
     getStatutoryFormTool,

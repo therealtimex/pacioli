@@ -1,0 +1,78 @@
+{
+  "name": "AllocationSchedule",
+  "label": "Allocation Schedule",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Schedule Code",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "Prepaid Expense", "label": "Prepaid Expense" },
+        { "value": "Deferred Revenue", "label": "Deferred Revenue" }
+      ]
+    },
+    {
+      "fieldname": "sourceType",
+      "label": "Source Type",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        { "value": "PurchaseInvoice", "label": "Purchase Invoice" },
+        { "value": "SalesInvoice", "label": "Sales Invoice" },
+        { "value": "JournalEntry", "label": "Journal Entry" }
+      ]
+    },
+    {
+      "fieldname": "sourceName",
+      "label": "Source",
+      "fieldtype": "DynamicLink",
+      "references": "sourceType",
+      "required": true
+    },
+    {
+      "fieldname": "total",
+      "label": "Total",
+      "fieldtype": "Currency",
+      "required": true
+    },
+    {
+      "fieldname": "startMonth",
+      "label": "First Month (YYYY-MM)",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "months",
+      "label": "Months",
+      "fieldtype": "Int",
+      "required": true
+    },
+    {
+      "fieldname": "balanceAccount",
+      "label": "Prepaid or Deferred Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "targetAccount",
+      "label": "Expense or Income Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    }
+  ],
+  "keywordFields": ["name", "sourceName"],
+  "quickEditFields": ["kind", "total", "startMonth", "months"]
+}

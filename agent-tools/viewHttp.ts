@@ -24,6 +24,7 @@
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
  *   GET /api/view/fixed-assets?asOf
+ *   GET /api/view/allocations?asOf
  *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
@@ -126,6 +127,7 @@ export const VIEW_ROUTES = [
   'cash-flow',
   'changes-in-equity',
   'fixed-assets',
+  'allocations',
   'document',
   'vat-invoices',
   'bank',
@@ -690,6 +692,15 @@ const ROUTES: Record<
     const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
     return {
       fixedAssets: await read(fyo, 'get_fixed_asset_register', {
+        asOf: q.asOf,
+      }),
+    };
+  },
+
+  async allocations(fyo, query) {
+    const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
+    return {
+      allocations: await read(fyo, 'get_allocation_schedules', {
         asOf: q.asOf,
       }),
     };

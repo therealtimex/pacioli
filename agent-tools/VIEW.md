@@ -19,6 +19,7 @@
 | `GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional; `compare` (`previousPeriodEnd`, `sameDateLastYear`) or `compareDate` adds a comparative column. See below. |
 | `GET /api/view/general-ledger?from&to&account&party&referenceType&referenceName&limit&offset&format` | `{ generalLedger }`, as `get_general_ledger` returns it: lines across accounts, paged. See below. |
 | `GET /api/view/cash-flow?from&to&periodicity&compare&format` | `{ cashFlow }`, as `get_cash_flow_statement` returns it for `from`..`to`; `periodicity` and `compare` as for the profit and loss. See below. |
+| `GET /api/view/allocations?asOf` | `{ allocations }`, as `get_allocation_schedules` returns it as at `asOf`: each prepaid or deferred schedule's monthly amount, posted and remaining, and how the balance accounts tie. |
 | `GET /api/view/fixed-assets?asOf` | `{ fixedAssets }`, as `get_fixed_asset_register` returns it as at `asOf`: each asset's cost, accumulated depreciation, net book value and status, the totals, and how the register ties to the ledger. |
 | `GET /api/view/changes-in-equity?from&to&compare&format` | `{ changesInEquity }`, as `get_changes_in_equity` returns it for `from`..`to`; `compare` is `previousPeriod` or `previousYear`. See below. |
 | `GET /api/view/document/:schemaName/:name` | `{ document, approvals, batches }`. See below. |

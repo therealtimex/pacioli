@@ -1,3 +1,4 @@
+import { assertNoPostedAllocations } from 'models/allocations/allocations';
 import { Fyo, t } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
@@ -2579,6 +2580,8 @@ export abstract class Invoice extends Transactional {
     // Pacioli (Spike 06 WP10): a journal entry that settles it is cancelled
     // first (its other lines are not this invoice's to reverse).
     await assertNotSettledByJournalEntry(this);
+    // Pacioli (#38): not while a schedule spreading it has posted allocations.
+    await assertNoPostedAllocations(this);
   }
 
   async beforeDelete(): Promise<void> {
