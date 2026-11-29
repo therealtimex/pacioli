@@ -89,6 +89,10 @@
         {
           "value": "NumberSeriesChanged",
           "label": "Number Series Changed"
+        },
+        {
+          "value": "ContactChanged",
+          "label": "Contact Changed"
         }
       ]
     },

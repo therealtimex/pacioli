@@ -16,6 +16,7 @@
  *                                                get_balance_sheet
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
+ *   GET /api/view/period-close?from&to           get_period_close_check
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -31,6 +32,9 @@
  *                                                get_chart_of_accounts, and with
  *                                                `account` its change history
  *   GET /api/view/number-series?schemaName       get_number_series
+ *   GET /api/view/contacts?party                 get_contacts (the company's, and
+ *                                                with `party` that party's), and
+ *                                                the change history
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -81,6 +85,7 @@ import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalRe
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
 import { SERIES_TYPES } from './tools/numberSeries';
+import { companyContact, contactHistory, partyContact } from './tools/contacts';
 
 export const VIEW_ROUTES = [
   'company',
@@ -89,6 +94,7 @@ export const VIEW_ROUTES = [
   'profit-and-loss',
   'balance-sheet',
   'general-ledger',
+  'period-close',
   'cash-flow',
   'changes-in-equity',
   'document',
@@ -98,6 +104,7 @@ export const VIEW_ROUTES = [
   'agent-actions',
   'accounts',
   'number-series',
+  'contacts',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -207,6 +214,15 @@ const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
+  includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
+  format: viewFormat,
+});
+// The cash flow statement takes the P&L's periods and comparison, not
+// includeClosingEntries: its net profit always leaves closing entries out.
+const cfQuery = s.object({
+  ...periodQuery,
+  periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
 });
 const ceQuery = s.object({
@@ -231,6 +247,7 @@ const glQuery = s.object({
   offset: s.optional(s.int({ min: 0, max: 10_000_000 })),
   format: viewFormat,
 });
+const closeQuery = s.object({ ...periodQuery });
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -254,6 +271,10 @@ const accountsQuery = s.object({
   rootType: s.optional(s.enum(ROOT_TYPES)),
   includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
 });
+const contactsQuery = s.object({
+  party: s.optional(s.string({ max: 200 })),
+});
+
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
 });
@@ -294,6 +315,20 @@ const ROUTES: Record<
     return { numberSeries: await read(fyo, 'get_number_series', defined(q)) };
   },
 
+  async contacts(fyo, query) {
+    const q = parse<InferShape<typeof contactsQuery.shape>>(
+      contactsQuery,
+      query
+    );
+    const contacts = await read(fyo, 'get_contacts', defined(q));
+    return {
+      contacts,
+      // The AuditRecords of set_party_contact (with `party`) or
+      // set_company_contact, oldest first.
+      history: await serialized(() => contactHistory(fyo, q.party)),
+    };
+  },
+
   async company(fyo, query) {
     parse(noQuery, query);
     return { company: await read(fyo, 'get_company_context', {}) };
@@ -329,7 +364,13 @@ const ROUTES: Record<
       profitAndLoss: await read(fyo, 'get_profit_and_loss', {
         fromDate: from,
         toDate: to,
-        ...defined(rest),
+        ...defined({
+          ...rest,
+          includeClosingEntries:
+            rest.includeClosingEntries === undefined
+              ? undefined
+              : rest.includeClosingEntries === 'true',
+        }),
       }),
     };
   },
@@ -365,8 +406,19 @@ const ROUTES: Record<
     };
   },
 
+  async 'period-close'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      periodClose: await read(fyo, 'get_period_close_check', {
+        fromDate: q.from,
+        toDate: q.to,
+      }),
+    };
+  },
+
   async 'cash-flow'(fyo, query) {
-    const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
+    const q = parse<InferShape<typeof cfQuery.shape>>(cfQuery, query);
     period(q.from, q.to);
     const { from, to, ...rest } = q;
     return {
@@ -641,6 +693,14 @@ async function documentView(
       ...(await serializeInvoice(fyo, doc)),
       // Posted journal entries that settle it (WP10), names sorted.
       settledBy: await settlingJournalEntries(fyo, schemaName, name),
+      // #10: the party's and the company's contact details as the invoice
+      // shows them. Current values: an invoice keeps no copy of an address.
+      contacts: {
+        party: doc.party
+          ? await partyContact(fyo, doc.party as string, 'party')
+          : null,
+        company: await companyContact(fyo),
+      },
     };
   }
 

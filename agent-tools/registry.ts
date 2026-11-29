@@ -40,6 +40,10 @@ import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
 import {
+  createDraftClosingEntriesTool,
+  getPeriodCloseCheckTool,
+} from './tools/periodClose';
+import {
   describeSchema,
   getCompanyContext,
   listAgentActions,
@@ -70,6 +74,11 @@ import {
   setAccountDisabledTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
+import {
+  getContactsTool,
+  setCompanyContactTool,
+  setPartyContactTool,
+} from './tools/contacts';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -87,6 +96,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     deleteAccountTool,
     getNumberSeriesTool,
     setNumberSeriesTool,
+    getContactsTool,
+    setPartyContactTool,
+    setCompanyContactTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
@@ -123,6 +135,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBankReconciliationTool,
     createDraftJournalEntryTool,
     createDraftRevaluationTool,
+    createDraftClosingEntriesTool,
+    getPeriodCloseCheckTool,
     createDraftSettlementTool,
     importJournalTool,
     importChartFromTrialBalanceTool,

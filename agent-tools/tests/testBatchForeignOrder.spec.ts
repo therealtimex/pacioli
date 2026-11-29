@@ -22,6 +22,7 @@ import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -253,6 +254,25 @@ test('a change outside the batch still makes it stale', async (t) => {
     checkCurrent: true,
   });
   t.equal(shown.effectiveStatus, 'stale', 'the batch shows stale');
+  // Spike 08 r3: the approvals list (its quick check) shows it stale too:
+  // the drafts' rows are untouched, the ledger moved.
+  const list = await handleApprovalsRequest(
+    {
+      method: 'GET',
+      query: { kind: 'batch', status: 'pending' },
+      body: undefined,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  const listed = (list.payload as Any).batches.find(
+    (b: Any) => b.id === req.batch.id
+  );
+  t.deepEqual(
+    [listed?.effectiveStatus, listed?.notCurrent?.length > 0],
+    ['stale', true],
+    'the approvals list flags it stale (quick check skips foreign entries)'
+  );
   let code = 'decided';
   try {
     await decideBatch(

@@ -25,6 +25,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { ModelNameEnum } from 'models/types';
 import {
   contentHashOf,
@@ -98,6 +99,8 @@ export class PostingRefusedError extends ValidationError {
   action: PostingAction;
   contentHash: string | null;
   gateId: string | null;
+  /** More about the refusal, e.g. PERIOD_LOCKED's lockDate and date. */
+  extra: Record<string, unknown>;
 
   constructor(args: {
     code: string;
@@ -107,6 +110,7 @@ export class PostingRefusedError extends ValidationError {
     action: PostingAction;
     contentHash: string | null;
     gateId: string | null;
+    extra?: Record<string, unknown>;
   }) {
     super(args.message);
     this.name = 'PostingRefusedError';
@@ -116,7 +120,9 @@ export class PostingRefusedError extends ValidationError {
     this.action = args.action;
     this.contentHash = args.contentHash;
     this.gateId = args.gateId;
+    this.extra = args.extra ?? {};
     this.more = {
+      ...this.extra,
       code: args.code,
       schemaName: args.schemaName,
       name: args.name,
@@ -213,7 +219,8 @@ function refuse(
   code: string,
   message: string,
   contentHash: string | null,
-  gateId: string | null
+  gateId: string | null,
+  extra?: Record<string, unknown>
 ): never {
   authorised.delete(doc);
   throw new PostingRefusedError({
@@ -224,6 +231,7 @@ function refuse(
     action,
     contentHash,
     gateId,
+    extra,
   });
 }
 
@@ -253,6 +261,24 @@ export async function checkPostingGate(
       )}), so it was not posted.`,
       null,
       null
+    );
+  }
+
+  // Pacioli (Spike 08 r3, #35): nothing dated in a closed period posts or
+  // is cancelled, whatever approvals exist, with or without a gate.
+  const { lockDate } = await getPeriodLock(fyo);
+  const date = typeof content.date === 'string' ? content.date : null;
+  if (lockDate && date && date <= lockDate) {
+    refuse(
+      doc,
+      action,
+      'PERIOD_LOCKED',
+      `${label} is dated ${date}, and the books are closed up to ${lockDate}: it was not ${
+        action === 'submit' ? 'posted' : 'cancelled'
+      }. An approver can reopen the period, with a reason. Nothing was posted.`,
+      contentHash,
+      null,
+      { lockDate, date }
     );
   }
 

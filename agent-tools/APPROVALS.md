@@ -64,6 +64,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 
 - **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
 - **Not a posting: bank import and reconciliation** (Spike 03 WP2.4). `import_bank_statement` and `reconcile_bank_line` write bank statement records and no ledger rows, so they need no approval. They are agent writes with `agentId` and `reason` (reconcile stores them on the line). `create_draft_from_bank_line` makes a draft, which posts only through the gate like any other. **Reconciliation does not touch approved content** (lead decision 1): reconciling and unreconciling write only the bank line (and, for an undo, an `AuditRecord`), never the Payment or JournalEntry, so a reconciled payment still equals its approval snapshot, `clearanceDate` included. The core refuses to cancel a document a reconciled line clears (`BANK_DOCUMENT_RECONCILED`); unreconcile the line first.
+- **Not a posting: addresses and contacts** (#10). `set_party_contact` and `set_company_contact` write a Party, Print Settings and Address records: no ledger row, and nothing in the posting content an approval signs. They are agent writes with `agentId` and `reason`, each with an `AuditRecord` (`ContactChanged`) before and after. Invoices show the current contact, not a copy. See [README.md](README.md#addresses-and-contacts-10).
 - **Not a posting: the chart of accounts and number series** (#7, #9). `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` and `set_number_series` write no ledger row and change no posted or approved document, so they need no approval. They are agent writes with `agentId` and `reason`, and each leaves an `AuditRecord` with before and after. What would change the books is refused instead of approved: an account with ledger entries cannot be deleted or change type; an account anything names cannot be renamed (its name is the key the ledger and approved content use); a series cannot hand out a number again, and document names never change. See [README.md](README.md#chart-of-accounts-7).
 
 ## Batch approval (Spike 04)
@@ -91,6 +92,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - Before a decision, the approver surface also checks that every draft still has the requested content (`notCurrent`).
     - **The detail** (`GET /api/approvals/APB-…`) re-applies each pending draft's formulas and compares content hashes.
     - **The list** (`GET /api/approvals?kind=batch`) gives each pending batch the same `notCurrent` and `effectiveStatus: "stale"`, more cheaply. Each item stores a hash of its draft's saved rows at request (`sourceHash`). A draft whose rows still hash the same is taken as current; only the others are re-applied, as in the detail. So a flag in the list is the detail's flag.
+    - A draft with lines on a foreign-currency account is always re-applied in the list, never taken as current from its rows (Spike 08 r3): its content depends on the ledger (the account's book rate), so it can go stale while its rows stay the same.
     - The list can miss one case: a draft left untouched while master data it uses changed (a Tax template edited). The detail, the decision and posting still refuse it.
     - Batches requested before `sourceHash` existed are checked in full.
     - An edit to an invoice draft writes new child rows, so once it is edited its rows never hash as at the request again, even after the edit is undone. The list then re-checks that draft in full each time: still correct, just not cheap.
@@ -125,6 +127,41 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - **The summary balances, or says so.** It sums every line each document posts, the core's generated exchange-difference lines (515 / 635) included, and gives `balanced` (total debit = total credit) and `unbalanced`: each journal entry whose content does not balance, with its debit, credit and the cause when known. `yarn approvals show` prints a warning for both. A journal entry that would not post balanced is refused at request (`request_batch_approval`, `request_approval`), so a new batch never holds one. A batch or approval stored before that check is shown with the warning (`imbalance` on a single approval); it cannot be posted, so reject it and request again.
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
+
+## Closing a period (Spike 08 r3, issue #35)
+
+### The period lock
+
+The books are closed up to and including a date, `lockDate` (`models/closing/periodLock.ts`).
+
+- **What it refuses.** Nothing dated on or before it posts or is cancelled, whatever approvals exist: the core's posting gate refuses it with `PERIOD_LOCKED` before it asks the registered gate (`models/posting/gate.ts`). That covers `submit_document`, `cancel_document`, `submit_batch` (it stops at the first such item: `stoppedAt.code` `PERIOD_LOCKED`) and an in-process `doc.submit()`. `request_approval`, `request_batch_approval` and approving a single approval or a batch refuse it too (`PERIOD_LOCKED`, HTTP 409, with `details.lockDate` and the document's `date`), so nothing is approved that could never post. A batch approved before its period was locked is refused when it is posted.
+- **Who changes it.** The approver surface only: `POST /api/approvals/period-lock` with the approver token, `{ lockDate, approverId, approverKind, reason }`. The agent tools cannot: there is no tool for it, and `update_accounting_settings` has no such field.
+  - **Closing** (moving it forward, or the first lock) needs a reason.
+  - **Reopening** (moving it back, or `lockDate: null`) is its own action. It must say so (`reopen: true`) and give a reason of at least 10 characters; otherwise `VALIDATION_ERROR` with `details.periodCode` `PERIOD_REOPEN_NOT_CONFIRMED` or `PERIOD_REOPEN_REASON_REQUIRED`. `reopen` on a forward move is refused.
+  - Setting the date it already has changes nothing.
+- **Recorded.** The date is the company setting `AccountingSettings.lockDate` ("Books Closed Until", read-only), and every change also writes an insert-only `AuditRecord` (source `periodLock`, kind `SettingChanged`: the dates before and after, `lock` or `reopen`, who and why), in one transaction. `GET /api/approvals/period-lock` gives the lock in force and that history. `get_company_context` shows `lockDate`.
+- **Guarded.** `AccountingSettings` refuses a change of `lockDate` made other than through the lock (the approver surface). The audit log decides: the lock in force is the last audited change, and the setting mirrors it. A date written straight into the stored setting, past the audit log, earlier or later, does not take effect. A reopening to no lock (`lockDate: null`) clears the setting as well.
+- **Not covered:** the audited repairs a company file runs when it is opened (the return-entry repair, the write-off repair) rewrite ledger rows under their own backup and audit records, not through the posting gate.
+
+### The year end, in order
+
+1. **Post everything** for the year: invoices, payments, the bank statements (one batch each, in date order; see the batch-order rule above), accruals and depreciation.
+2. **Revalue** the foreign-currency accounts at the closing rates (`create_draft_revaluation`, JOURNAL_RECIPES.md §8), **after** every foreign entry it depends on has posted. The core rebuilds a revaluation at submit against the books as they stand; if an entry on the account posted after it was drafted, it is refused as stale (`REVALUATION_STALE`) and must be drafted again. So it cannot share a batch with foreign entries on the same accounts: approve and post it on its own, after them.
+3. **Check** the year: `get_period_close_check { fromDate, toDate }` (or `GET /api/view/period-close`) lists drafts and open approvals dated in it, unreconciled bank lines, and whether the trial balance balances; `ready` says when nothing is open.
+4. **Close**: `create_draft_closing_entries { toDate }` drafts the closing entries (below); approve them as one batch and post it.
+5. **Lock**: the approver sets `lockDate` to the year's last day.
+
+### Year-end closing entries
+
+`create_draft_closing_entries` (`models/closing/yearEnd.ts`) drafts journal entries of type **Closing Entry**, dated on the fiscal year's last day, from the regional pack:
+- **Vietnam, TT133** (a chart with 911 and 4212): 511, 515 and 711 (and every account under them) to 911; 632, 635, 642, 811 and 821 to 911; then the balance of 911, the year's profit, to 4212 (a loss the other way): three drafts. An income or expense account outside those with a movement in the year (611 or 631, the periodic inventory method) is refused (`closingCode` `CLOSING_ACCOUNT_NOT_MAPPED`): TT133 transfers those to inventory or 632, not to 911. *The company's accountant is to confirm this treatment; it is built from the circular.*
+- **Other charts:** every income and expense account to retained earnings ("Retained Earnings" where the chart has it, otherwise `retainedEarningsAccount`), one draft.
+
+Each account's movement for the year is closed (closing entries already posted for the year counted), so after posting, income and expense accounts are at zero for the year and retained earnings has moved by the year's profit, which equals `get_profit_and_loss`. Balances from before the year (a year never closed in Pacioli) are listed as `unclosedBefore`, not touched.
+
+- **What the approver sees.** The entries go through an approval like any draft; the content shows the entry type, so a closing entry is never mistaken for an ordinary one.
+- **The rule a closing entry is held to.** The core refuses (`CLOSING_ENTRY_INVALID`) a Closing Entry not dated on a fiscal year's last day, or with a line on anything but an income or expense account and an equity or liability account (no bank, cash, receivable, payable or tax account, no party, no foreign amount). The journal entry tool does not make them. So an ordinary entry cannot be marked "closing" to drop it out of a P&L.
+- **Statements.** `get_profit_and_loss` leaves posted closing entries out (`closingEntries: "excluded"`), so a closed year still shows its income and expenses; `includeClosingEntries: true` counts them. The trial balance, the general ledger and the balance sheet count them: after the close, the balance sheet shows the year's result in retained earnings, and no profit left unclosed.
 
 ## Discarding a draft (Spike 06 WP8.2)
 
