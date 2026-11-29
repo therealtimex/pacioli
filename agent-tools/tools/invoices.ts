@@ -56,7 +56,7 @@ import { priceListIssue, priceListRateFor } from './priceLists';
 import {
   codesByRule,
   droppedCouponMessage,
-  itemSharedWithAnotherRule,
+  itemWhereRuleNotListedFirst,
   PricingRead,
   pricingDrift,
   readPricing,
@@ -672,17 +672,21 @@ export async function checkInvoice(
       const j = (input.coupons ?? []).findIndex((c) =>
         d.startsWith(`coupon ${c} `)
       );
+      // verifier-2 r42 note 1: one sentence per finding, not again on `items`.
+      if (issues.some((i) => i.message === d)) continue;
       issues.push({ field: j >= 0 ? `coupons[${j}]` : 'items', message: d });
     }
   }
   const rules = await codesByRule(fyo, input.coupons ?? []);
   for (const [j, code] of (input.coupons ?? []).entries()) {
     if (read.coupons.includes(code)) continue;
-    // verifier-2 r40 note 1: a code dropped by the core's first-listed-rule
-    // defect says so, with the workaround; otherwise the usual reasons.
+    // verifier-2 r40 note 1 / r42: a code dropped by the core's
+    // first-listed-rule defect says so, with the workaround, only when its
+    // rule is not the first the core lists for an item; otherwise the usual
+    // reasons.
     const rule = [...rules].find(([, c]) => c === code)?.[0];
     const shared = rule
-      ? await itemSharedWithAnotherRule(
+      ? await itemWhereRuleNotListedFirst(
           fyo,
           rule,
           input.items.map((l) => l.item)

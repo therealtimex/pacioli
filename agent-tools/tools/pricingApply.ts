@@ -101,12 +101,14 @@ export async function readPricing(
     const effect = effectOf(rule);
     effects.push(effect);
     if (rule.isCouponCodeBased && !couponRules.has(name)) {
-      const code = requestedRules.get(name);
       issues.push({
         field: `items[${i}]`,
-        message: code
-          ? droppedCouponOnLine(code, name, row.item as string)
-          : couponOnlyMessage(name, row.item as string),
+        message: await couponOnlyLine(
+          fyo,
+          requestedRules.get(name),
+          name,
+          row.item as string
+        ),
       });
     } else if (!effect) {
       issues.push({
@@ -150,26 +152,44 @@ export async function codesByRule(
 }
 
 /**
- * The item `rule` shares with another pricing rule among `items`, or null.
- * The core matches a coupon only against the first rule listed for an item
+ * The item among `items` where `rule` is listed but is NOT the first rule
+ * the core lists for it, or null. The core keeps a coupon only if its rule
+ * is the first PricingRuleItem row for the item and unit
  * (getPricingRulesOfCoupons, pricingRuleDocNames[0]; inherited from Frappe
- * Books, reported to core-dev-2), so such a coupon may be dropped.
+ * Books, reported to core-dev-2), so only then can the defect be why a code
+ * was dropped (verifier-2 r42). The same query as the core's, in its order:
+ * fyo.db.getAll on PricingRuleItem by item and the item's stock unit.
  */
-export async function itemSharedWithAnotherRule(
+export async function itemWhereRuleNotListedFirst(
   fyo: Fyo,
   rule: string,
   items: string[]
 ): Promise<string | null> {
   for (const item of items) {
+    const unit = (await fyo.getValue('Item', item, 'unit')) as string;
     const parents = (
-      (await fyo.db.getAllRaw('PricingRuleItem', {
+      (await fyo.db.getAll('PricingRuleItem', {
         fields: ['parent'],
-        filters: { item },
+        filters: { item, unit },
       })) as { parent: string }[]
     ).map((r) => r.parent);
-    if (parents.includes(rule) && parents.some((p) => p !== rule)) return item;
+    if (parents.includes(rule) && parents[0] !== rule) return item;
   }
   return null;
+}
+
+/** A coupon-only rule applied without its code: why, as best known. */
+async function couponOnlyLine(
+  fyo: Fyo,
+  code: string | undefined,
+  rule: string,
+  item: string
+): Promise<string> {
+  if (!code) return couponOnlyMessage(rule, item);
+  if (await itemWhereRuleNotListedFirst(fyo, rule, [item])) {
+    return droppedCouponOnLine(code, rule, item);
+  }
+  return `pricing rule ${rule} on ${item} applies only with a coupon code; the core did not keep coupon ${code} (see the coupons refusal for why: its rule's items, its dates or amounts, or its use limit) but applied ${rule} anyway, so it is not taken`;
 }
 
 /*
@@ -264,11 +284,13 @@ export async function pricingDrift(
       continue;
     }
     if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
-      const code = (await codesByRule(fyo, requested)).get(name);
       drift.push(
-        code
-          ? droppedCouponOnLine(code, name, item)
-          : couponOnlyMessage(name, item)
+        await couponOnlyLine(
+          fyo,
+          (await codesByRule(fyo, requested)).get(name),
+          name,
+          item
+        )
       );
       continue;
     }
