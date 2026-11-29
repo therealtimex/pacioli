@@ -30,7 +30,16 @@ import { getFyo } from 'server/core';
 import test from 'tape';
 import { ApiError, createApi } from '../src/lib/api';
 import { buildAssets, isNewerBuild } from '../src/lib/build';
-import { TABLES, translate, translateCount } from '../src/lib/i18n';
+import {
+  formatDay,
+  i18nDev,
+  LANGUAGES,
+  TABLES,
+  translate,
+  translateCount,
+} from '../src/lib/i18n';
+import { langFor, pack } from '../src/locales';
+import type { LanguagePack } from '../src/locales/types';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
 import {
@@ -328,10 +337,16 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
   const decide = server!.router.routes.filter(
     (r) => r.method === 'POST' && r.pattern.startsWith('/api/approvals')
   );
+  // #11 adds request, post and settings: approver token only, like decide.
   t.deepEqual(
-    decide.map((r) => r.pattern),
-    ['/api/approvals/:id/decide'],
-    'the only decide route is the approver surface'
+    decide.map((r) => r.pattern).sort(),
+    [
+      '/api/approvals/:id/decide',
+      '/api/approvals/:id/post',
+      '/api/approvals/request',
+      '/api/approvals/settings',
+    ],
+    'every POST under /api/approvals is the approver surface (the only decide route is there)'
   );
   const post = await fetch(`${server!.url}/`, {
     method: 'POST',
@@ -1057,6 +1072,16 @@ test('ui #26: the charts take the views’ own figures', (t) => {
     'Oct',
     'a month by name'
   );
+  // English months come from en.ts's locale (en-US) since #23, like its
+  // compact ticks: "Sep", where the charts' en-GB months said "Sept".
+  t.equal(
+    shortMonth(
+      { label: '2026-09', fromDate: '2026-09-01', toDate: '2026-09-30' },
+      'en'
+    ),
+    'Sep',
+    'English months follow en.ts (en-US): Sep'
+  );
   t.equal(
     shortMonth(
       {
@@ -1132,6 +1157,296 @@ test('ui #26: the charts take the views’ own figures', (t) => {
     /<title>\{\{ r\.title \}\}<\/title>/.test(svg) &&
       /<title>\{\{ p\.title \}\}<\/title>/.test(svg),
     'every mark has its figure as a tooltip'
+  );
+  t.end();
+});
+
+/**
+ * #23: what every language must have, against English. Returns the
+ * problems found (empty when the language is complete).
+ */
+function languageProblems(
+  pack: LanguagePack,
+  reference: LanguagePack
+): string[] {
+  const problems: string[] = [];
+  const ph = (text: string) =>
+    [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))]
+      .sort()
+      .join(',');
+  const own = pack.messages;
+  const ref = reference.messages;
+  // Plural families: an English key ending in .one/.other.
+  const families = new Set(
+    Object.keys(ref)
+      .filter((k) => /\.(one|other)$/.test(k))
+      .map((k) => k.replace(/\.(one|other)$/, ''))
+  );
+  const categories = new Intl.PluralRules(pack.locale).resolvedOptions()
+    .pluralCategories as string[];
+  const familyOf = (k: string) => {
+    const m = /^(.*)\.(zero|one|two|few|many|other)$/.exec(k);
+    return m && families.has(m[1]) ? m[1] : null;
+  };
+  for (const key of Object.keys(ref)) {
+    if (familyOf(key)) continue;
+    if (!(key in own)) problems.push(`missing ${key}`);
+    else if (ph(own[key]) !== ph(ref[key]))
+      problems.push(
+        `placeholders differ in ${key}: {${ph(own[key])}} vs {${ph(ref[key])}}`
+      );
+  }
+  for (const fam of families) {
+    const forms = Object.keys(own)
+      .filter((k) => familyOf(k) === fam)
+      .map((k) => k.slice(fam.length + 1))
+      .sort();
+    if (forms.join(',') !== [...categories].sort().join(','))
+      problems.push(
+        `plural forms of ${fam}: ${forms.join(',') || 'none'}, ${
+          pack.locale
+        } needs ${[...categories].sort().join(',')}`
+      );
+    for (const form of forms)
+      if (ph(own[`${fam}.${form}`]) !== ph(ref[`${fam}.other`]))
+        problems.push(`placeholders differ in ${fam}.${form}`);
+  }
+  for (const key of Object.keys(own))
+    if (!(key in ref) && !familyOf(key))
+      problems.push(`not in English: ${key}`);
+  for (const key of Object.keys(own))
+    if (!own[key].trim()) problems.push(`empty: ${key}`);
+  return problems;
+}
+
+test('ui #23 i18n: every language has every key, the same placeholders, its own plural forms', (t) => {
+  const en = LANGUAGES.find((l) => l.code === 'en')!;
+  for (const lang of LANGUAGES)
+    t.deepEqual(
+      languageProblems(lang, en),
+      [],
+      `${lang.code} (${lang.name}): complete`
+    );
+
+  // The check catches each kind of mistake.
+  const pl = LANGUAGES.find((l) => l.code === 'pl')!;
+  const broken = (change: (m: Record<string, string>) => void) => {
+    const messages = { ...pl.messages };
+    change(messages);
+    return languageProblems({ ...pl, messages }, en);
+  };
+  t.deepEqual(
+    broken((m) => delete m['nav.bank']),
+    ['missing nav.bank'],
+    'a missing key fails'
+  );
+  t.ok(
+    broken((m) => (m['bs.balance'] = 'Saldo na {data}'))[0]?.startsWith(
+      'placeholders differ in bs.balance'
+    ),
+    'a renamed placeholder fails'
+  );
+  t.ok(
+    broken((m) => delete m['count.batch.few'])[0]?.startsWith(
+      'plural forms of count.batch'
+    ),
+    'a missing plural form fails'
+  );
+  t.ok(
+    broken((m) => (m['count.batch.zero'] = '{count}'))[0]?.startsWith(
+      'plural forms of count.batch'
+    ),
+    'a form the locale does not have fails'
+  );
+  t.deepEqual(
+    broken((m) => (m['no.such'] = 'x')),
+    ['not in English: no.such'],
+    'a key English lacks fails'
+  );
+
+  // One file per language, every file listed.
+  const dir = path.join(root, 'ui', 'src', 'locales');
+  const files = fs
+    .readdirSync(dir)
+    .filter((f) => /^[a-z]{2,3}(-[A-Za-z]+)?\.ts$/.test(f))
+    .map((f) => f.slice(0, -3))
+    .sort();
+  t.deepEqual(
+    files,
+    LANGUAGES.map((l) => l.code).sort(),
+    `one file per language, all listed: ${files.join(', ')}`
+  );
+  for (const l of LANGUAGES) {
+    t.ok(
+      Intl.NumberFormat.supportedLocalesOf(l.locale).length === 1 &&
+        l.name.trim(),
+      `${l.code}: locale ${l.locale}, name ${l.name}`
+    );
+  }
+  t.equal(
+    pl.review,
+    'machine-assisted, needs native review',
+    'Polish is marked for native review'
+  );
+  t.ok(
+    /MACHINE-ASSISTED TRANSLATION, NEEDS NATIVE REVIEW/.test(
+      fs.readFileSync(path.join(dir, 'pl.ts'), 'utf8')
+    ),
+    'and says so in its header'
+  );
+
+  // The picker: every language, each in its own name and marked as such.
+  const app = fs.readFileSync(path.join(root, 'ui', 'src', 'App.vue'), 'utf8');
+  t.ok(
+    /v-for="l in LANGUAGES"[\s\S]*?:lang="l\.code"[\s\S]*?\{\{ l\.name \}\}/.test(
+      app
+    ),
+    'the picker lists LANGUAGES by their own names, with lang set'
+  );
+  // Any listed language passes (README, "How to add a language"): each has
+  // a name, no two share one, and these three keep theirs.
+  const names = LANGUAGES.map((l) => l.name);
+  t.ok(
+    names.every((n) => n.trim() !== '') && new Set(names).size === names.length,
+    `each has its own name, none empty or shared: ${names.join(', ')}`
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((c) => pack(c).name),
+    ['English', 'Tiếng Việt', 'Polski'],
+    'each in its own name'
+  );
+  t.deepEqual(
+    ['pl-PL', 'pl', 'vi-VN', 'en-GB', 'de-CH', '', undefined].map((b) =>
+      langFor(b)
+    ),
+    ['pl', 'pl', 'vi', 'en', 'en', 'en', 'en'],
+    'the browser language picks the first language, else English'
+  );
+  t.end();
+});
+
+test('ui #23 i18n: plurals, numbers and dates follow the locale; a missing key falls back to English', (t) => {
+  // Polish: four forms.
+  t.deepEqual(
+    [1, 2, 4, 5, 12, 22, 25, 101, 1.5].map((n) =>
+      translateCount('pl', 'count.batch', n)
+    ),
+    [
+      '1 pakiet',
+      '2 pakiety',
+      '4 pakiety',
+      '5 pakietów',
+      '12 pakietów',
+      '22 pakiety',
+      '25 pakietów',
+      '101 pakietów',
+      '1.5 pakietu',
+    ],
+    'Polish: pakiet, pakiety, pakietów, pakietu'
+  );
+  t.deepEqual(
+    [1, 2, 5].map((n) => translateCount('en', 'count.batch', n)),
+    ['1 batch', '2 batches', '5 batches'],
+    'English unchanged'
+  );
+  t.deepEqual(
+    [1, 5].map((n) => translateCount('vi', 'count.batch', n)),
+    ['1 lô', '5 lô'],
+    'Vietnamese unchanged'
+  );
+
+  // Numbers: the locale's marks, as Intl writes them.
+  const intl = (v: number) =>
+    new Intl.NumberFormat('pl-PL', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(v);
+  for (const v of ['1234.5', '12345.5', '1234567.89', '-98765.4', '999.99'])
+    t.equal(
+      formatAmount(v, 2, 'pl'),
+      intl(Number(v)).replace('−', '-'),
+      `pl ${v} → ${formatAmount(v, 2, 'pl')}`
+    );
+  t.deepEqual(
+    [formatAmount('1234567.5', 2, 'en'), formatAmount('1234567.5', 2, 'vi')],
+    ['1,234,567.50', '1.234.567,50'],
+    'English and Vietnamese unchanged'
+  );
+
+  // Dates: Polish by its locale; English and Vietnamese keep YYYY-MM-DD.
+  t.deepEqual(
+    ['en', 'vi', 'pl'].map((l) => formatDay(l, '2026-11-28')),
+    ['2026-11-28', '2026-11-28', '28.11.2026'],
+    'a date the language’s way'
+  );
+  t.equal(
+    translate('pl', 'bs.balance', { date: '2026-11-28' }),
+    'Saldo na 28.11.2026',
+    'a date in a sentence too'
+  );
+  t.equal(
+    translate('pl', 'gl.shown', { first: 1, last: 20, count: 2026 }),
+    'Zapisy od 1 do 20 z 2026',
+    'other parameters as they are'
+  );
+  t.equal(formatDay('pl', '2026-10'), '2026-10', 'a month label is left alone');
+  // Every date a page shows goes through day(), when() or a sentence:
+  // no template prints a raw date field.
+  const raw: string[] = [];
+  const walkVue = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walkVue(p);
+      else if (e.name.endsWith('.vue'))
+        for (const m of fs
+          .readFileSync(p, 'utf8')
+          .matchAll(
+            /\{\{\s*[\w.?]+\.(date|fromDate|toDate|from|to|dateFrom|dateTo|invoiceDate|referenceDate|fiscalYearStart|fiscalYearEnd)\s*(\?\?[^}]*)?\}\}/g
+          ))
+          raw.push(`${e.name}: ${m[0]}`);
+    }
+  };
+  walkVue(path.join(root, 'ui', 'src'));
+  t.deepEqual(raw, [], 'no page prints a raw date');
+
+  // A missing key: English, and a warning in development only.
+  const table = TABLES.pl as Record<string, string>;
+  const saved = table['nav.bank'];
+  delete table['nav.bank'];
+  const warn = console.warn;
+  const warnings: string[] = [];
+  console.warn = (m: string) => warnings.push(m);
+  try {
+    i18nDev.warn = false;
+    t.equal(translate('pl', 'nav.bank'), 'Bank', 'falls back to English');
+    t.equal(warnings.length, 0, 'quiet in the build');
+    i18nDev.warn = true;
+    translate('pl', 'nav.bank');
+    translate('pl', 'nav.bank');
+    t.deepEqual(
+      warnings,
+      ['[i18n] pl: no "nav.bank", showing English'],
+      'one warning in development'
+    );
+  } finally {
+    console.warn = warn;
+    i18nDev.warn = false;
+    table['nav.bank'] = saved;
+  }
+  t.equal(
+    translate('pl', 'no.such.key'),
+    'no.such.key',
+    'a key nobody has shows itself'
+  );
+  const build = fs.readFileSync(path.join(root, 'ui', 'build.mjs'), 'utf8');
+  const vite = fs.readFileSync(
+    path.join(root, 'ui', 'vite.config.mjs'),
+    'utf8'
+  );
+  t.ok(
+    /__PACIOLI_DEV__: 'false'/.test(build) &&
+      /__PACIOLI_DEV__: 'true'/.test(vite),
+    'the dev server warns; the build does not'
   );
   t.end();
 });

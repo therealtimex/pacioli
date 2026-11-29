@@ -7,7 +7,10 @@
  * approver must see exactly what was hashed.
  */
 
-export type Lang = 'en' | 'vi';
+import { pack } from '../locales';
+import type { Lang } from '../locales';
+
+export type { Lang };
 
 const SCALE = 12;
 const TEN_SCALE = 10n ** BigInt(SCALE);
@@ -83,11 +86,6 @@ export function currencyDecimals(code: string | null | undefined): number {
   }
 }
 
-const SEPARATORS: Record<Lang, { group: string; decimal: string }> = {
-  en: { group: ',', decimal: '.' },
-  vi: { group: '.', decimal: ',' },
-};
-
 /**
  * Format an exact decimal for display: grouped thousands, at least
  * `decimals` places, and any further non-zero digits kept (never rounded
@@ -116,8 +114,13 @@ export function formatAmount(
   const plain = unitsToString(units, decimals);
   const negative = plain.startsWith('-');
   const [int, frac] = (negative ? plain.slice(1) : plain).split('.');
-  const { group, decimal } = SEPARATORS[lang];
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  // The language's own marks (locales/<lang>.ts); a short number stays
+  // ungrouped where the locale says so (Polish: "1234", "12 345").
+  const { group, decimal, minimumGroupingDigits } = pack(lang).numbers;
+  const grouped =
+    int.length < 3 + minimumGroupingDigits
+      ? int
+      : int.replace(/\B(?=(\d{3})+(?!\d))/g, group);
   return `${negative ? '-' : ''}${grouped}${frac ? `${decimal}${frac}` : ''}`;
 }
 

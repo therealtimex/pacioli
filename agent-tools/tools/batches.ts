@@ -8,6 +8,7 @@
  * hash. submit_batch then posts every document of the approved batch through
  * the posting gate, in the order requested. Agents cannot approve.
  */
+import type { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
   POSTABLE_SCHEMAS,
@@ -171,150 +172,175 @@ export const submitBatchTool: WriteTool = {
     'Post the drafts of an approved batch, in the order they were requested, each through the posting gate exactly like submit_document. Documents already posted from this batch are skipped, so calling again (with a new idempotencyKey) continues where an earlier call stopped. It stops at the first document the core or the gate refuses (for example one edited after the request, APPROVAL_STALE) and reports it in stoppedAt; everything before it stays posted. Use limit to post a large batch in parts.',
   input: submitInput,
   async run(ctx, input: InferShape<typeof submitInput.shape>, call) {
-    const { fyo } = ctx;
-    const batch = await getBatch(fyo, input.batchId);
-    if (!batch)
-      throw fieldError(
-        'batchId',
-        `Approval batch "${input.batchId}" does not exist`,
-        'NOT_FOUND'
-      );
-    if (batch.status !== 'approved') {
+    const batch = await getBatch(ctx.fyo, input.batchId);
+    if (batch?.draftedBy) {
+      // #11: a batch requested from the approval UI is posted there.
       throw new AgentToolError(
-        batch.status === 'pending' ? 'APPROVAL_PENDING' : 'APPROVAL_REJECTED',
-        batch.status === 'pending'
-          ? `Approval batch ${batch.id} is still pending; wait for the approver's decision. Nothing was posted.`
-          : `Approval batch ${batch.id} was rejected by ${
-              batch.approverId ?? 'the approver'
-            }: ${
-              batch.decisionReason ?? 'no reason given'
-            }. Nothing was posted.`,
-        { field: 'batchId', batchId: batch.id, status: batch.status }
-      );
-    }
-    const items = await getBatchItems(fyo, batch.id);
-    const token = approverToken();
-    const problem =
-      (!token || !batchSignatureValid(token, batch)
-        ? 'its decision signature does not verify'
-        : null) ?? batchIntegrityProblem(batch, items);
-    if (problem) {
-      throw new AgentToolError(
-        'APPROVAL_INVALID',
-        `Approval batch ${batch.id} cannot be used: ${problem}. Nothing was posted; request a new batch.`,
+        'FORBIDDEN',
+        `Approval batch ${batch.id} was requested from the approval UI by ${batch.draftedBy}, for drafts a person made there; it is posted from the UI. An agent cannot post it. Nothing was posted.`,
         { field: 'batchId', batchId: batch.id }
       );
     }
-
-    await call.attach(AGENT_APPROVAL_BATCH, batch.id);
-    const posted: { schemaName: string; name: string }[] = [];
-    const postedElsewhere: {
-      schemaName: string;
-      name: string;
-      approvalId: string | null;
-    }[] = [];
-    let alreadyPosted = 0;
-    let stoppedAt: Stop | null = null;
-    const by = { agentId: input.agentId, key: call.key };
-
-    for (const item of items) {
-      if (item.consumedAt) {
-        alreadyPosted++;
-        continue;
-      }
-      if (input.limit && posted.length >= input.limit) break;
-
-      let doc: Doc;
-      try {
-        doc = await loadDoc(fyo, item.schemaName, item.name, 'name');
-      } catch (error) {
-        stoppedAt = stop(item, error);
-        break;
-      }
-
-      if (doc.submitted && !doc.cancelled) {
-        // Posted already: by this batch in an interrupted call (no single
-        // approval was used for it), or on another approval.
-        const single = (
-          await listApprovalRecords(fyo, {
-            schemaName: item.schemaName,
-            name: item.name,
-            action: 'submit',
-          })
-        ).find(
-          (a) =>
-            a.consumedAt && contentMatches(a, approvalContent(doc, 'submit'))
-        );
-        if (!single && contentMatches(item, approvalContent(doc, 'submit'))) {
-          await consumeApprovalRef(fyo, item.id, by);
-          posted.push({ schemaName: item.schemaName, name: item.name });
-        } else {
-          postedElsewhere.push({
-            schemaName: item.schemaName,
-            name: item.name,
-            approvalId: single?.id ?? null,
-          });
-        }
-        continue;
-      }
-
-      try {
-        // A settlement must still be covered by the amount on account.
-        await assertSettlementCovered(fyo, doc);
-        await postOrRefuse(doc, () => doc.submit());
-      } catch (error) {
-        stoppedAt = stop(item, error);
-        break;
-      }
-      const ref = approvalRefFor(doc, 'submit');
-      if (!ref) {
-        stoppedAt = stop(
-          item,
-          new AgentToolError(
-            'EXECUTION_ERROR',
-            `${item.schemaName} ${item.name}: submit() returned without an approval from the posting gate. Investigate before continuing.`
-          )
-        );
-        break;
-      }
-      await consumeApprovalRef(fyo, ref, by);
-      if (ref === item.id)
-        posted.push({ schemaName: item.schemaName, name: item.name });
-      else
-        postedElsewhere.push({
-          schemaName: item.schemaName,
-          name: item.name,
-          approvalId: ref,
-        });
-    }
-
-    // Remaining: drafts of this batch not posted yet (an item whose
-    // document was posted on another approval stays unconsumed but is done).
-    let remaining = 0;
-    for (const i of await getBatchItems(fyo, batch.id)) {
-      if (i.consumedAt) continue;
-      const row = (await fyo.db.exists(i.schemaName, i.name))
-        ? ((await fyo.db.get(i.schemaName, i.name, ['submitted'])) as {
-            submitted?: unknown;
-          })
-        : null;
-      if (!row?.submitted) remaining++;
-    }
+    const result = await postApprovedBatch(
+      ctx.fyo,
+      input,
+      { agentId: input.agentId, key: call.key },
+      () => call.attach(AGENT_APPROVAL_BATCH, input.batchId)
+    );
     return {
-      result: {
-        batchId: batch.id,
-        posted: posted.length,
-        alreadyPosted,
-        postedElsewhere,
-        remaining,
-        complete: remaining === 0,
-        stoppedAt,
-        documents: posted,
-      },
-      reference: { schemaName: AGENT_APPROVAL_BATCH, name: batch.id },
+      result,
+      reference: { schemaName: AGENT_APPROVAL_BATCH, name: result.batchId },
     };
   },
 };
+
+/**
+ * Post the drafts of an approved batch in order, each through the posting
+ * gate: submit_batch, and (#11) the approver surface's post route for a
+ * batch drafted in the approval UI, which calls it under runAsApprover.
+ * `beforePosting` runs once the batch is checked, before the first posting.
+ */
+export async function postApprovedBatch(
+  fyo: Fyo,
+  input: { batchId: string; limit?: number },
+  by: { agentId: string; key: string },
+  beforePosting: () => Promise<void> = () => Promise.resolve()
+) {
+  const batch = await getBatch(fyo, input.batchId);
+  if (!batch)
+    throw fieldError(
+      'batchId',
+      `Approval batch "${input.batchId}" does not exist`,
+      'NOT_FOUND'
+    );
+  if (batch.status !== 'approved') {
+    throw new AgentToolError(
+      batch.status === 'pending' ? 'APPROVAL_PENDING' : 'APPROVAL_REJECTED',
+      batch.status === 'pending'
+        ? `Approval batch ${batch.id} is still pending; wait for the approver's decision. Nothing was posted.`
+        : `Approval batch ${batch.id} was rejected by ${
+            batch.approverId ?? 'the approver'
+          }: ${batch.decisionReason ?? 'no reason given'}. Nothing was posted.`,
+      { field: 'batchId', batchId: batch.id, status: batch.status }
+    );
+  }
+  const items = await getBatchItems(fyo, batch.id);
+  const token = approverToken();
+  const problem =
+    (!token || !batchSignatureValid(token, batch)
+      ? 'its decision signature does not verify'
+      : null) ?? batchIntegrityProblem(batch, items);
+  if (problem) {
+    throw new AgentToolError(
+      'APPROVAL_INVALID',
+      `Approval batch ${batch.id} cannot be used: ${problem}. Nothing was posted; request a new batch.`,
+      { field: 'batchId', batchId: batch.id }
+    );
+  }
+
+  await beforePosting();
+  const posted: { schemaName: string; name: string }[] = [];
+  const postedElsewhere: {
+    schemaName: string;
+    name: string;
+    approvalId: string | null;
+  }[] = [];
+  let alreadyPosted = 0;
+  let stoppedAt: Stop | null = null;
+
+  for (const item of items) {
+    if (item.consumedAt) {
+      alreadyPosted++;
+      continue;
+    }
+    if (input.limit && posted.length >= input.limit) break;
+
+    let doc: Doc;
+    try {
+      doc = await loadDoc(fyo, item.schemaName, item.name, 'name');
+    } catch (error) {
+      stoppedAt = stop(item, error);
+      break;
+    }
+
+    if (doc.submitted && !doc.cancelled) {
+      // Posted already: by this batch in an interrupted call (no single
+      // approval was used for it), or on another approval.
+      const single = (
+        await listApprovalRecords(fyo, {
+          schemaName: item.schemaName,
+          name: item.name,
+          action: 'submit',
+        })
+      ).find(
+        (a) => a.consumedAt && contentMatches(a, approvalContent(doc, 'submit'))
+      );
+      if (!single && contentMatches(item, approvalContent(doc, 'submit'))) {
+        await consumeApprovalRef(fyo, item.id, by);
+        posted.push({ schemaName: item.schemaName, name: item.name });
+      } else {
+        postedElsewhere.push({
+          schemaName: item.schemaName,
+          name: item.name,
+          approvalId: single?.id ?? null,
+        });
+      }
+      continue;
+    }
+
+    try {
+      // A settlement must still be covered by the amount on account.
+      await assertSettlementCovered(fyo, doc);
+      await postOrRefuse(doc, () => doc.submit());
+    } catch (error) {
+      stoppedAt = stop(item, error);
+      break;
+    }
+    const ref = approvalRefFor(doc, 'submit');
+    if (!ref) {
+      stoppedAt = stop(
+        item,
+        new AgentToolError(
+          'EXECUTION_ERROR',
+          `${item.schemaName} ${item.name}: submit() returned without an approval from the posting gate. Investigate before continuing.`
+        )
+      );
+      break;
+    }
+    await consumeApprovalRef(fyo, ref, by);
+    if (ref === item.id)
+      posted.push({ schemaName: item.schemaName, name: item.name });
+    else
+      postedElsewhere.push({
+        schemaName: item.schemaName,
+        name: item.name,
+        approvalId: ref,
+      });
+  }
+
+  // Remaining: drafts of this batch not posted yet (an item whose
+  // document was posted on another approval stays unconsumed but is done).
+  let remaining = 0;
+  for (const i of await getBatchItems(fyo, batch.id)) {
+    if (i.consumedAt) continue;
+    const row = (await fyo.db.exists(i.schemaName, i.name))
+      ? ((await fyo.db.get(i.schemaName, i.name, ['submitted'])) as {
+          submitted?: unknown;
+        })
+      : null;
+    if (!row?.submitted) remaining++;
+  }
+  return {
+    batchId: batch.id,
+    posted: posted.length,
+    alreadyPosted,
+    postedElsewhere,
+    remaining,
+    complete: remaining === 0,
+    stoppedAt,
+    documents: posted,
+  };
+}
 
 function stop(
   item: { schemaName: string; name: string },

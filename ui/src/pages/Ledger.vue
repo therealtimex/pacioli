@@ -8,7 +8,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { groupOwnAccounts, ledgerProblems, type LedgerView } from '../lib/views';
 import { t } from '../lib/session';
-import { amt, drcr, nonZero } from '../lib/format';
+import { amt, day, drcr, nonZero } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
@@ -123,7 +123,7 @@ watch([account, period], () => account.value && void ledger.load());
             data-test="ledger-opening"
           >
             <td class="whitespace-nowrap" role="cell">
-              {{ ledger.data.value.from }}
+              {{ day(ledger.data.value.from) }}
             </td>
             <td :colspan="lead + 1" role="cell">{{ t('ledger.opening') }}</td>
             <td class="num" role="cell" :data-label="t('ledger.col.balance')">
@@ -151,7 +151,7 @@ watch([account, period], () => account.value && void ledger.load());
             role="row"
             data-test="ledger-line"
           >
-            <td class="whitespace-nowrap" role="cell">{{ l.date }}</td>
+            <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
             <td
               class="whitespace-nowrap"
               role="cell"
@@ -259,7 +259,7 @@ watch([account, period], () => account.value && void ledger.load());
             data-test="ledger-closing"
           >
             <td class="whitespace-nowrap" role="cell">
-              {{ ledger.data.value.to }}
+              {{ day(ledger.data.value.to) }}
             </td>
             <td :colspan="lead + 1" role="cell">{{ t('ledger.closing') }}</td>
             <td class="num" role="cell" :data-label="t('ledger.col.balance')">

@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import { documentView, type Imbalance, type Snapshot } from '../lib/view';
 import { session, t } from '../lib/session';
-import { amt, num } from '../lib/format';
+import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 
 const props = withDefaults(
@@ -40,7 +40,8 @@ function fieldValue(key: string, value: string) {
   if (key === 'field.baseGrandTotal') return amt(value);
   if (moneyFields.has(key)) return amt(value, docCurrency.value);
   if (key === 'field.exchangeRate') return num(value);
-  return value;
+  // A date field (date, referenceDate, clearanceDate…) the language's way.
+  return day(value);
 }
 </script>
 
