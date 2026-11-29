@@ -1037,5 +1037,27 @@ export default language({
       '{column}: pozycja {left} wynosi {leftAmount}, a pozycja {right} {rightAmount}, różnica {difference}.',
     'forms.tie.seeLeftOut': 'Zobacz kwoty pominięte w formularzu ({count})',
     'forms.tie.seeCoverage': 'Zobacz raport pokrycia',
+    // r17: source files (#36).
+    'sources.title': 'Pliki źródłowe',
+    'sources.signed':
+      'Te pliki są częścią tego, co zatwierdzasz: podpisano je z wnioskiem, a dodanie, zamiana lub usunięcie pliku unieważnia zatwierdzenie.',
+    'sources.unsigned':
+      'Pliki dołączone teraz do szkicu. Ten wniosek powstał, zanim pliki były podpisywane, więc nie są częścią tego, co zatwierdza.',
+    'sources.changedSince':
+      'Pliki szkicu zmieniły się od wniosku: lista pokazuje to, co podpisano.',
+    'sources.view': 'Pokaż',
+    'sources.save': 'Zapisz',
+    'sources.close': 'Zamknij',
+    'sources.failed': 'Nie otwarto: {message}',
+    'sources.fileChanged':
+      'Zapisany plik nie zgadza się już ze swoim skrótem, więc nie jest pokazany. Powiadom osobę prowadzącą serwer; nie zatwierdzaj na jego podstawie.',
+    'sources.hashMismatch':
+      'Otrzymany plik nie zgadza się ze skrótem, więc nie jest pokazany.',
+    'sources.attached': 'Dołączono: {note}',
+    'sources.attachedAt': 'Dołączono {at}: {note}',
+    'sources.removed': 'Usunięte pliki: {count}',
+    'sources.size.b': 'bajtów',
+    'sources.size.kb': 'KB',
+    'sources.size.mb': 'MB',
   },
 });

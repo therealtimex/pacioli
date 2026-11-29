@@ -21,6 +21,8 @@ import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import SourceFiles from '../components/SourceFiles.vue';
+import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -258,6 +260,17 @@ onMounted(load);
           entered-on-approval
         />
       </Card>
+
+      <!-- #36: the files the draft was made from; part of what is approved
+           when the snapshot signed them. -->
+      <SourceFiles
+        v-if="SOURCE_DOCUMENTS.includes(approval.schemaName)"
+        :schema-name="approval.schemaName"
+        :name="approval.name"
+        :signed="signedSources(approval.snapshot)"
+        on-approval
+        boxed
+      />
 
       <DecisionRecord
         v-if="approval.decision"

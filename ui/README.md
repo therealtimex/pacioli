@@ -65,6 +65,16 @@ All read-only, from the views on master. The navigation groups them: **Reports**
 - **A form that does not tie** (r16): B01a's total assets (200) must equal its total sources of funds (500) in each column. When they differ, the page says so first, with both figures, the difference, and a way to the figures left out of the form. The rule is kept per form in `FORM_TIES` (`lib/reports.ts`): the engine marks those lines as the form's totals but does not say they must tie.
 - **Print** (r16, #6): a sales or purchase invoice or a payment, posted or draft (watermarked DRAFT), prints as a PDF from its document page (`GET /api/view/print/…`). The file is saved in the browser; nothing is stored. Text the bundled font cannot show (Japanese, Chinese, Korean) is refused with `FONT_MISSING`, and the page names the characters, the font to add and the folder.
 
+## Source files (#36)
+
+What a draft was made from (a supplier's PDF, a photo of a receipt, an e-invoice XML), listed on its document page, on its approval, and on each opened batch item (`components/SourceFiles.vue`, `lib/sources.ts`).
+
+- **Each file:** name, type, size, SHA-256, and who attached it (the history's note; the time when the view gives one). Files removed are listed under a summary.
+- **View** fetches the bytes (`GET /api/view/source-file/:sha256`) with the approver token in the Authorization header: never in a URL, so never in a frame's address. The page checks them against the hash, then shows a **PDF or an image in place from a blob URL** when the stated type and the first bytes agree. Anything else (XML, CSV, Excel), or bytes that are not what they say, is **saved**. A 409 `FILE_CHANGED` (the stored file no longer has its hash) is a warning, and nothing is shown.
+- **A PDF's frame has no `sandbox` attribute.** Chrome shows a PDF only in an unsandboxed frame: any sandbox gives its error page. The blob is typed `application/pdf` only after its bytes are checked as a PDF, so the browser's own PDF viewer opens it and never parses it as a page. The page's CSP allows `blob:` for images and frames only (`server/routes/ui.ts`).
+- **On an approval:** files its snapshot signed (`sourceFiles`, content shape 4) are **part of what is approved**: adding, replacing or removing one makes it stale, and the page warns when the draft's files differ from the signed ones. An approval from before files were signed lists the draft's files, labelled as not part of what it approves.
+- Built against tools-dev's routes (`spike/tools`, `document.sources`, `/api/view/sources/…`, `/api/view/source-file/…`) before they are on master; the browser check stubs them from their documented shapes.
+
 ## How to add a language
 
 Each language is one file in `src/locales/`, named by its [BCP 47](https://www.rfc-editor.org/info/bcp47) code (`pl.ts`). Nothing else in the UI names a language: the picker, plurals, numbers and dates all come from these files.
