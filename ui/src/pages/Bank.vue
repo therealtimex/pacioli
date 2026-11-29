@@ -8,7 +8,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { lineCell, type BankLinesView, type BankView } from '../lib/views';
 import { t } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -113,7 +113,7 @@ watch([account, status], () => account.value && void lines.load());
               :data-line="l.name"
               role="row"
             >
-              <td class="whitespace-nowrap" role="cell">{{ l.date }}</td>
+              <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
               <td class="cell-text" role="cell" data-test="line-description">
                 {{ l.description ?? '' }}
                 <span

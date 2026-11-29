@@ -10,7 +10,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { csvFileName, plColumns, plRows, type ProfitAndLoss } from '../lib/statements';
 import { t } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, day, periodText } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
@@ -53,9 +53,8 @@ const pl = useLoad(
 const columns = computed(() => (pl.data.value ? plColumns(pl.data.value) : []));
 const rows = computed(() => (pl.data.value ? plRows(pl.data.value) : []));
 /** "2026-10-15..2026-11-14" reads "2026-10-15 – 2026-11-14" and may wrap. */
-const periodLabel = (label: string) => label.replace('..', ' – ');
 const columnLabel = (c: { label: string; labelKey?: boolean; comparative: boolean }) => {
-  const text = c.labelKey ? t(c.label) : periodLabel(c.label);
+  const text = c.labelKey ? t(c.label) : periodText(c.label);
   return c.comparative && !c.labelKey ? t('pl.compareColumn', { label: text }) : text;
 };
 async function csv() {
@@ -205,7 +204,7 @@ watch([period, periodicity, compare], () => void pl.load());
               <span v-else class="th-wrap"
                 ><template v-for="(d, k) in c.label.split('..')" :key="k"
                   ><template v-if="k">{{ ' – ' }}</template
-                  ><span class="whitespace-nowrap">{{ d }}</span></template
+                  ><span class="whitespace-nowrap">{{ day(d) }}</span></template
                 ></span
               >
             </th>

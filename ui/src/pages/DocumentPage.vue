@@ -4,7 +4,7 @@ import { computed, onMounted, watch } from 'vue';
 import { documentState, type DocumentViewPayload } from '../lib/views';
 import { journalParty, journalSettles } from '../lib/view';
 import { t } from '../lib/session';
-import { amt, when } from '../lib/format';
+import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
@@ -148,7 +148,7 @@ const tone = {
                 :class="e.reverted ? 'line-through text-text-muted' : ''"
                 :data-reverted="e.reverted"
               >
-                <td class="whitespace-nowrap" role="cell">{{ e.date }}</td>
+                <td class="whitespace-nowrap" role="cell">{{ day(e.date) }}</td>
                 <td role="cell" :data-label="t('doc.col.account')">
                   <router-link
                     :to="{ path: '/ledger', query: { account: e.account } }"

@@ -20,8 +20,9 @@ Layout:
   - `view.ts`: what the approval pages show, from the API payloads only.
   - `views.ts`: the read-only views' shapes and what their pages derive from them.
   - `money.ts`: exact decimals and display.
-  - `i18n.ts`: the one label table, English and Vietnamese.
+  - `i18n.ts`: translation (`translate`, plurals, dates in sentences, the fallback to English).
   - `session.ts`: the token, kept in `sessionStorage` only.
+- `src/locales/`: one file per language (`en.ts`, `vi.ts`, `pl.ts`), listed in `index.ts`. English is the reference. See "How to add a language" below.
 - `src/components/ui/`: the components that match RealTimeX's prototype kit (Button, Badge, Alert, Card, Dialog, Input, Tabs …).
 - `src/pages/`: sign-in, home, the approvals list, the batch and single details, the read-only views (trial balance, ledger, document, bank, VAT, activity), the draft forms (journal entry, sales and purchase invoice) and Settings. `src/components/`: the decide panel, a saved draft's next step (`OwnDraftActions`), a document's stored content, badges and alerts.
 - Routes are hash routes (`#/a/APB-0001`), so the server serves only `/` and `/assets/*`.
@@ -38,3 +39,23 @@ A one-person company keeps its books here without an agent. The approval core de
 4. **Refusals** are said in words, with their code: `SELF_APPROVAL_REFUSED` (a Delegate under the drafter's name), `SECOND_APPROVER_REQUIRED`, `FORBIDDEN` (an agent's request is posted by the agent), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE`, `APPROVAL_INVALID`. Only a refused token (401, or the 403 for agent credentials) signs you out (`isTokenRefusal`).
 5. **Seeing it afterwards:** the list's **Self-approved** tab (`?selfApproved=1`), a badge and "drafted in the UI" on each row, and on the approval page "Drafted and approved by <name> (Human, self-approved)" in place of "Approved by …". The words come from the record's own signed `selfApproved`, never from comparing names.
 6. **Settings:** Require a second approver, on or off, with a required reason and a confirmation; every change is an approver action (`APA-…`) listed under it.
+
+## How to add a language
+
+Each language is one file in `src/locales/`, named by its [BCP 47](https://www.rfc-editor.org/info/bcp47) code (`pl.ts`). Nothing else in the UI names a language: the picker, plurals, numbers and dates all come from these files.
+
+1. **Copy `src/locales/en.ts`** to `src/locales/<code>.ts` and fill in its header:
+   - `code`: the file's name (`pl`).
+   - `name`: the language's name in itself (`Polski`), as the picker shows it.
+   - `locale`: the locale for `Intl` (`pl-PL`): plural rules, month names, compact numbers.
+   - `review`: `native` once a native speaker has checked it, else `machine-assisted, needs native review`. Say the same in the file's top comment, as `pl.ts` does.
+   - `numbers`: the thousands separator, the decimal mark, and `minimumGroupingDigits` (2 where the locale writes `1234` but `12 345`).
+   - `dates`: `locale` to write dates the locale's way (`28.11.2026`), or `iso` to keep `YYYY-MM-DD`.
+2. **Translate every message.** Keep each key and each `{placeholder}` exactly as in English. A placeholder that holds a date is written the language's way automatically.
+3. **Plurals.** A key with `.one` and `.other` forms in English (`count.batch.one`, `count.batch.other`) takes exactly the forms the language's plural rules have: one, few, many and other in Polish (`2 pakiety`, `5 pakietów`), only other in Vietnamese. `new Intl.PluralRules('<locale>').resolvedOptions().pluralCategories` lists them. In a sentence with a count, `Label: {count}` avoids grammar that depends on the number.
+4. **List it** in `src/locales/index.ts`, in the picker's order.
+5. **Run `yarn test ui/tests/testApprovalUi.spec.ts`.** "ui #23 i18n" fails on any missing or extra key, any placeholder that differs from English, and any plural form the locale lacks or does not have. Then look at the pages in the new language at 1280, 560 and 390 px (long words must wrap, not overflow).
+
+At runtime a key the language lacks shows the English text. Under `yarn ui:dev` it also warns once in the browser console; the build stays quiet.
+
+**Polish is the worked example.** It was written with machine help and needs a Polish accountant's review: corrections are welcome as pull requests (see [`.github/CONTRIBUTING.md`](../.github/CONTRIBUTING.md)).
