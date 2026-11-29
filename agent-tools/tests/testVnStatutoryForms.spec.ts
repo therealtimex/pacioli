@@ -110,6 +110,10 @@ test('setup: a TT133 company, a prior year and a year', async (t) => {
       { account: '1111', debit: '20000000' },
       { account: '5111', credit: '20000000' },
     ]),
+    await je('2025-12-22', 'CP-2025', [
+      { account: '6421', debit: '3000000' },
+      { account: '1111', credit: '3000000' },
+    ]),
   ]);
 
   // 2026.
@@ -277,6 +281,76 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['VN-B02-DNN', true, 'preview'],
     ],
     'both apply to a TT133 company, both previews'
+  );
+});
+
+test('a close made with journal entries through 911 leaves B02 unchanged', async (t) => {
+  const before = await form('VN-B02-DNN', {
+    fromDate: '2025-01-01',
+    toDate: '2025-12-31',
+  });
+  // 2025 closed by hand, as TT133 books (and imported ones) do: ordinary
+  // journal entries, not typed "Closing Entry".
+  await post([
+    await je('2025-12-31', 'KC-DT', [
+      { account: '5111', debit: '20000000' },
+      { account: '911', credit: '20000000' },
+    ]),
+    await je('2025-12-31', 'KC-CP', [
+      { account: '911', debit: '3000000' },
+      { account: '6421', credit: '3000000' },
+    ]),
+    await je('2025-12-31', 'KC-LN', [
+      { account: '911', debit: '17000000' },
+      { account: '4212', credit: '17000000' },
+    ]),
+  ]);
+  const after = await form('VN-B02-DNN', {
+    fromDate: '2025-01-01',
+    toDate: '2025-12-31',
+  });
+  t.deepEqual(
+    after.lines.map((l: Any) => l.amounts),
+    before.lines.map((l: Any) => l.amounts),
+    'B02 for 2025: unchanged, line by line'
+  );
+  t.deepEqual(
+    [
+      amounts(after, '01').current,
+      amounts(after, '02').current,
+      amounts(after, '24').current,
+      amounts(after, '60').current,
+    ],
+    ['20000000.00', '0.00', '3000000.00', '17000000.00'],
+    'revenue 20M, no deduction (the transfer to 911 is not one), costs 3M, profit 17M'
+  );
+  const tb = async (closingAccounts?: string[]) => {
+    const out = await read('get_trial_balance', {
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+      excludeClosingEntries: true,
+      ...(closingAccounts ? { closingAccounts } : {}),
+    });
+    return (
+      (out.accounts as Any[]).find((a) => a.accountNumber === '5111')?.debit ??
+      '0.00'
+    );
+  };
+  t.deepEqual(
+    [await tb(), await tb(['911'])],
+    ['20000000.00', '0.00'],
+    "5111's debits: 20M with the hand close counted; none once journal entries through 911 are left out"
+  );
+  const b01 = await form('VN-B01a-DNN', { asOf: '2025-12-31' });
+  t.equal(
+    amounts(b01, '417').current,
+    '17000000.00',
+    'B01a 417 at 2025-12-31: 4212 now holds the 17M'
+  );
+  t.equal(
+    amounts(b01, '200').current,
+    amounts(b01, '500').current,
+    '200 = 500'
   );
 });
 

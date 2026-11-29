@@ -22,13 +22,21 @@ const input = s.object({
   ),
   byParty: s.optional(
     s.boolean(
-      'One row per account and party (`party`, null for rows without one) instead of per account (default false). Period debits and credits total the same; opening and closing are net per party, on its side, so a receivable account\'s customers who paid in advance show as credit balances next to the others\' debit balances.'
+      'One row per account and party (`party`, null for rows without one) instead of per account (default false). Period debits and credits total the same; opening and closing are net per party, on its side, so a receivable account\'s customers who paid in advance show as credit balances next to the others\' debit balances, and the opening and closing totals can be larger than the plain trial balance\'s (balances are not netted across parties).'
     )
   ),
   excludeClosingEntries: s.optional(
     s.boolean(
       'Leave out posted year-end closing entries (entryType "Closing Entry"), e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them).'
     )
+  ),
+  closingAccounts: s.optional(
+    s.array(s.string({ max: 200 }), {
+      min: 1,
+      max: 20,
+      description:
+        'With excludeClosingEntries: also leave out every journal entry with a row on one of these accounts (codes, a code taking its sub-accounts, or names): the accounts a chart uses only to close, such as TT133\'s 911, so a close made with ordinary journal entries (or imported with the books) is left out too.',
+    })
   ),
 });
 
@@ -84,9 +92,33 @@ export const getTrialBalance: ReadTool = {
       });
     }
 
+    // Journal entries through a closing account (e.g. 911), left out with
+    // excludeClosingEntries: the report leaves out those typed "Closing
+    // Entry" only.
+    const skipped = new Set<string>();
+    if (args.excludeClosingEntries && args.closingAccounts?.length) {
+      const closing = new Set(
+        Object.values(accountMap)
+          .filter((a) =>
+            args.closingAccounts!.some(
+              (c) => a.name === c || (!!a.accountNumber && a.accountNumber.startsWith(c))
+            )
+          )
+          .map((a) => a.name)
+      );
+      for (const e of report._rawData) {
+        if (e.referenceType === 'JournalEntry' && closing.has(e.account)) {
+          skipped.add(e.referenceName);
+        }
+      }
+    }
+
     const zero = () => fyo.pesa(0);
     const sums = new Map<string, Record<Bucket, { debit: Money; credit: Money }>>();
     for (const entry of report._rawData) {
+      if (entry.referenceType === 'JournalEntry' && skipped.has(entry.referenceName)) {
+        continue;
+      }
       const range = report._getRangeMapKey(entry);
       const bucket: Bucket =
         range === ranges[0] ? 'opening' : range === ranges[1] ? 'period' : 'after';

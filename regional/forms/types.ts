@@ -129,6 +129,13 @@ export interface FormDefinition {
   columnLabels: Partial<Record<FormColumn, Label>>;
   /** Period forms: leave year-end closing entries out of movements. */
   excludeClosingEntries?: boolean;
+  /**
+   * With excludeClosingEntries: accounts the chart uses only to close (codes
+   * or names, e.g. TT133's 911). Every journal entry with a row on one of
+   * them is left out too, so a close made with ordinary journal entries, or
+   * imported with the books, does not count as revenue or cost.
+   */
+  closingAccounts?: string[];
   /** Labels of the CSV's fixed columns, in the form's language. */
   csvHeaders: { label: string; code: string; note: string };
   /**

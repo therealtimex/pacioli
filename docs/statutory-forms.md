@@ -13,7 +13,7 @@ Agents read forms with `list_statutory_forms` and `get_statutory_form`. The appr
 ## What the engine reads
 
 A form never reads the ledger its own way:
-- **Account lines** take their figures from **`get_trial_balance`**: live rows only (a cancelled document and its reversal drop out), amounts in the company currency, both ends of a period inclusive. The engine asks for it **by party** where a term splits balances per party. For a period form that says so, it leaves **closing entries** out (`excludeClosingEntries`), so a closed year still shows its income and expenses.
+- **Account lines** take their figures from **`get_trial_balance`**: live rows only (a cancelled document and its reversal drop out), amounts in the company currency, both ends of a period inclusive. The engine asks for it **by party** where a term splits balances per party. For a period form that says so, it leaves **closing entries** out (`excludeClosingEntries`), so a closed year still shows its income and expenses. Those are entries typed "Closing Entry" (`create_draft_closing_entries`) and, with `closingAccounts`, every journal entry with a row on an account the chart uses only to close (TT133's 911). That covers a close posted as ordinary journal entries, monthly or yearly, or imported with the books.
 - **Statement lines** take a figure from a statement tool's result: `get_profit_and_loss`, `get_balance_sheet`, `get_cash_flow_statement` or `get_changes_in_equity`. So a form can carry those statements' figures (a cash flow form such as Vietnam's B03-DNN can read #28's lines) without computing them again.
 - **Formula lines** add and subtract other lines.
 
@@ -30,6 +30,7 @@ A form never reads the ledger its own way:
   columns: ['current', 'comparative'],
   columnLabels: { current: { local: 'Năm nay', en: 'This year' }, comparative: { local: 'Năm trước', en: 'Last year' } },
   excludeClosingEntries: true,
+  closingAccounts: ['911'],       // journal entries through 911 are closes too
   csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
   coverage: { rootTypes: ['Income', 'Expense'] },
   appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
@@ -141,11 +142,11 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 `regional/forms/vnTT133.ts`, for a TT133 chart (with 911 and 4212):
 - **B01a-DNN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*):
   - lines 110 to 500, with each line's accounts from the circular's instructions;
-  - 131, 331 and 1388 are split by sign **per party**, and 333, 334 and 338 per account (a customer who paid in advance is 312, not less receivable);
+  - 131 and 331 are split by sign **per party**, and 333, 334, 338 and 1388 per account (a customer who paid in advance is 312, not less receivable). The core takes a party only on receivable and payable accounts, so 1388, 338 and 334 balances on both sides are split by sub-account: keep one per object where that matters;
   - contra lines (*) are negative;
   - **417** = 421 + 911 + the profit not yet closed (until `create_draft_closing_entries`), so it is the same before and after the year is closed.
 - **B02-DNN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*):
-  - lines 01 to 60. Revenue (01) is 511's gross credits and deductions (02) its gross debits, both **without closing entries**;
+  - lines 01 to 60. Revenue (01) is 511's gross credits and deductions (02) its gross debits, both **without closing entries**: those typed "Closing Entry", and every journal entry through 911 (`closingAccounts`), so a hand-made or imported kết chuyển does not turn into deductions and costs;
   - 60 equals `get_profit_and_loss`;
   - **line 23** (interest within 635) is empty: TT133 has no interest sub-account to read it from.
 - **Coverage on the TT133 chart:**

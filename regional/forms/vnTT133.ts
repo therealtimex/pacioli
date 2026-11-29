@@ -11,8 +11,11 @@
  * accounts follow its instructions for that code. Contra lines (*) carry
  * their credit balance as a negative figure, as the form prints them in
  * brackets. Accounts that can sit on either side (131, 331, 333, 334, 338,
- * 1388) are split by sign, per party for 131, 331 and 1388: a customer who
- * paid in advance is a liability (312), not less receivable.
+ * 1388) are split by sign: per party for 131 and 331 (a customer who paid in
+ * advance is a liability, 312, not less receivable), per account for the
+ * others. The core takes a party on receivable and payable accounts only, so
+ * 1388, 338 and 334 can only be split by account: keep a sub-account per
+ * object where the balances fall on both sides.
  *
  * PREVIEW: built from the circular, not yet reviewed by a Vietnamese
  * accountant. The review goes through the Human; until then the forms say
@@ -147,7 +150,7 @@ export const VN_B01A_DNN: FormDefinition = {
     ),
     acc('134', '4. Phải thu khác', '4. Other receivables', [
       net(['1368', '1386', '141']),
-      side(['1388'], 'debit', true),
+      side(['1388'], 'debit'),
       side(['334'], 'debit'),
       side(['338'], 'debit'),
     ]),
@@ -241,7 +244,7 @@ export const VN_B01A_DNN: FormDefinition = {
     acc('315', '5. Phải trả khác', '5. Other payables', [
       net(['335', '3368'], -1),
       side(['338'], 'credit'),
-      side(['1388'], 'credit', true),
+      side(['1388'], 'credit'),
     ]),
     acc(
       '316',
@@ -346,6 +349,10 @@ export const VN_B02_DNN: FormDefinition = {
     comparative: L('Năm trước', 'Last year'),
   },
   excludeClosingEntries: true,
+  // 911 is used only to close (kết chuyển): a close posted as ordinary
+  // journal entries, monthly or yearly, or imported with the books, is left
+  // out of the movements as well as one typed "Closing Entry".
+  closingAccounts: ['911'],
   csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
   coverage: { rootTypes: ['Income', 'Expense'] },
   appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },

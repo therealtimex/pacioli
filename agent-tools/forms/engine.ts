@@ -219,7 +219,12 @@ export async function evaluateForm(
         toDate: span.toDate,
         ...(byParty ? { byParty: true } : {}),
         ...(def.kind === 'period' && def.excludeClosingEntries
-          ? { excludeClosingEntries: true }
+          ? {
+              excludeClosingEntries: true,
+              ...(def.closingAccounts?.length
+                ? { closingAccounts: def.closingAccounts }
+                : {}),
+            }
           : {}),
       })) as { accounts: TbRow[] };
       tbCache.set(key, out.accounts);
