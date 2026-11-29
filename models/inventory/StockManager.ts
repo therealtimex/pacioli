@@ -197,16 +197,41 @@ export class StockManager {
       );
     }
 
-    const quantityAfter = around
-      ? around.after
-      : await this.fyo.db.getStockQuantity(
-          details.item,
-          details.fromLocation,
-          details.date.toISOString(),
-          undefined,
-          batch,
-          serialNumbers
-        );
+    if (around) {
+      // Pacioli (#18, verifier-2 r21): the running balance must stay at or
+      // above 0 at every later entry, not only their net: a back-dated
+      // outward entry must not take stock a later-dated one already took.
+      let balance = quantityBefore - details.quantity;
+      for (const later of around.later) {
+        balance += later.quantity;
+        if (balance < 0) {
+          throw new ValidationError(
+            [
+              t`Insufficient Quantity.`,
+              t`Taking ${details.quantity} of ${
+                details.item
+              }${batchMessage} from ${
+                details.fromLocation
+              } on ${formattedDate} would leave ${later.referenceType} ${
+                later.referenceName
+              } (${
+                later.date
+              }) short by ${-balance}: a later-dated entry already uses that stock.`,
+            ].join('\n')
+          );
+        }
+      }
+      return;
+    }
+
+    const quantityAfter = await this.fyo.db.getStockQuantity(
+      details.item,
+      details.fromLocation,
+      details.date.toISOString(),
+      undefined,
+      batch,
+      serialNumbers
+    );
 
     if (quantityAfter === null) {
       // No future transactions

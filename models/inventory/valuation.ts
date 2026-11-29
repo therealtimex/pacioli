@@ -405,31 +405,69 @@ export async function postedEntryValues(doc: Doc): Promise<{
   return { inward, outward, complete };
 }
 
+export interface LaterEntry {
+  date: string;
+  quantity: number;
+  referenceType: string;
+  referenceName: string;
+}
+
 /**
- * Pacioli (#18, r7 item 4): the quantity of an item at a location (and
- * batch) by calendar date in the company's time zone: on or before `date`
- * (entries of that day already posted count, posting order) and after it.
+ * Pacioli (#18, r7 item 4; verifier-2 r21): the quantity of an item at a
+ * location (and batch) by calendar date in the company's time zone: on or
+ * before `date` (entries of that day already posted count, posting order),
+ * and the later entries in order (calendar date, then posting order), so a
+ * back-dated outward entry can be checked against the running balance at
+ * every later date, not only the net of them.
  */
 export async function stockQuantityAround(
   fyo: Fyo,
   input: { item: string; location: string; batch?: string; date: string }
-): Promise<{ before: number; after: number | null }> {
+): Promise<{ before: number; after: number | null; later: LaterEntry[] }> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-    fields: ['date', 'quantity', 'batch'],
+    fields: ['date', 'quantity', 'batch', 'referenceType', 'referenceName'],
     filters: { item: input.item, location: input.location },
-  })) as { date: string; quantity: number; batch?: string | null }[];
+    orderBy: ['date', 'created', 'name'],
+    order: 'asc',
+  })) as {
+    date: string;
+    quantity: number;
+    batch?: string | null;
+    referenceType: string;
+    referenceName: string;
+  }[];
   let before = 0;
   let after: number | null = null;
-  for (const r of rows) {
-    if (input.batch && (r.batch || '') !== input.batch) continue;
+  const later: (LaterEntry & { i: number })[] = [];
+  rows.forEach((r, i) => {
+    if (input.batch && (r.batch || '') !== input.batch) return;
     const d = toCalendarDate(r.date) ?? '';
     if (d <= input.date) {
       before += Number(r.quantity);
     } else {
       after = (after ?? 0) + Number(r.quantity);
+      later.push({
+        i,
+        date: d,
+        quantity: Number(r.quantity),
+        referenceType: r.referenceType,
+        referenceName: r.referenceName,
+      });
     }
-  }
-  return { before, after };
+  });
+  later.sort((a, b) =>
+    a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i
+  );
+  return {
+    before,
+    after,
+    later: later.map((e) => ({
+      date: e.date,
+      quantity: e.quantity,
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+    })),
+  };
 }
 
 /**

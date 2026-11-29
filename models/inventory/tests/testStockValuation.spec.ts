@@ -50,7 +50,7 @@ async function company(fyo: Fyo, country: 'Vietnam' | 'United States', method: s
     (((await fyo.db.getAllRaw('Account', { fields: ['name'], filters: { accountNumber: n } })) as Any[])[0]?.name as string) ?? undefined;
   const accounts =
     country === 'Vietnam' ? { incomeAccount: await byNumber('5111'), expenseAccount: await byNumber('632') } : {};
-  for (const name of ['Bolt', 'Nut', 'Frame']) {
+  for (const name of ['Bolt', 'Nut', 'Frame', 'Pin']) {
     await fyo.doc.getNewDoc('Item', { name, rate: 1, for: 'Both', trackItem: true, ...accounts }).sync();
   }
   for (const name of ['Kho A', 'Kho B']) {
@@ -185,6 +185,26 @@ for (const country of ['Vietnam', 'United States'] as const) {
         msg = String((e as Error).message);
       }
       t.ok(/cannot change/.test(msg), `${label}: changing the method after stock posted: refused`);
+    });
+
+    test(`${label}: a back-dated shipment can't take stock a later one took (verifier-2 r21)`, async (t) => {
+      await post(fyo, 'PurchaseReceipt', { party: 'Kho Supplier', date: day('2026-05-01') }, [{ item: 'Pin', location: 'Kho A', quantity: 10, rate: r1 }]);
+      const a = await post(fyo, 'Shipment', { party: 'Kho Customer', date: day('2026-05-10') }, [{ item: 'Pin', location: 'Kho A', quantity: 10, rate: r1 }]);
+      await post(fyo, 'PurchaseReceipt', { party: 'Kho Supplier', date: day('2026-05-20') }, [{ item: 'Pin', location: 'Kho A', quantity: 10, rate: r2 }]);
+      let msg = 'posted';
+      try {
+        await post(fyo, 'Shipment', { party: 'Kho Customer', date: day('2026-05-05') }, [{ item: 'Pin', location: 'Kho A', quantity: 5, rate: r1 }]);
+      } catch (e) {
+        msg = String((e as Error).message);
+      }
+      t.ok(
+        msg.includes(`Shipment ${a.name!}`) && /short by 5/.test(msg),
+        `${label}: B (5 on 05-05) refused: ${a.name} (05-10) already took the 05-01 lot (${msg.split('\n')[1]?.slice(0, 90)})`
+      );
+      await post(fyo, 'Shipment', { party: 'Kho Customer', date: day('2026-05-25') }, [{ item: 'Pin', location: 'Kho A', quantity: 5, rate: r1 }]);
+      const mid = await stockBalance(fyo, { asOf: '2026-05-15', item: 'Pin' });
+      t.equal(mid.rows.reduce((q, r) => q + r.quantity, 0), 0, `${label}: B dated 05-25 posts; stock at 05-15 is 0, never negative`);
+      await ties(t, '2026-05-31');
     });
 
     test(`${label}: cleanup`, async () => {
