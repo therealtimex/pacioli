@@ -17,6 +17,7 @@
  *   1,000) and A9 (10 %): 20 at 100 with B9's code takes B9 and keeps the
  *   code, though B9's own rate makes the line 600: both selectors judge the
  *   minimum on the item's amount before any rule (pricingRuleBasis).
+ * - W11: Q11 (10 % from quantity 10): two lines of 6 qualify together.
  * - W10: coupon-only B10 whose code needs a grand total over 1,000, which
  *   B10's own rate takes to 600: at save the code goes and B10 with it.
  * - The read-only check: a posted invoice whose coupon-only rule has none of
@@ -45,7 +46,7 @@ const rule = (title: string, item: string, extra: Record<string, unknown>) => ({
 });
 
 test('selection: setup', async (t) => {
-  for (const name of ['W5', 'W6', 'W7', 'W9', 'W10']) {
+  for (const name of ['W5', 'W6', 'W7', 'W9', 'W10', 'W11']) {
     await fyo.doc
       .getNewDoc(ModelNameEnum.Item, { name, rate: 100, unit: 'Unit', for: 'Sales', itemType: 'Service' })
       .sync();
@@ -64,6 +65,7 @@ test('selection: setup', async (t) => {
     ['A9', rule('A9 W9: 10%', 'W9', { priceDiscountType: 'percentage', discountPercentage: 10, priority: '1' })],
     ['B10', rule('B10 W10: rate 30 with B10CODE', 'W10', { isCouponCodeBased: true, priceDiscountType: 'rate', discountRate: fyo.pesa(30), priority: '5' })],
     ['A10', rule('A10 W10: 10%', 'W10', { priceDiscountType: 'percentage', discountPercentage: 10, priority: '1' })],
+    ['Q11', rule('Q11 W11: 10% from 10', 'W11', { priceDiscountType: 'percentage', discountPercentage: 10, priority: '1', minQuantity: 10 })],
   ] as const) {
     names[key] = (await fyo.doc.getNewDoc(ModelNameEnum.PricingRule, r).sync()).name!;
   }
@@ -202,6 +204,22 @@ test('W10: a code dropped at save takes its rule with it (r25 item 2, the coupon
   t.deepEqual(Object.values(read(sinv)), [[names.A10], [], 100, 10, 1800], 'saved: 600 is under the code\'s 1,000, so the code goes and B10 with it: A10, 1,800 (B10 stayed with no code)');
   await sinv.sync();
   t.deepEqual(Object.values(read(sinv)), [[names.A10], [], 100, 10, 1800], 'saved again: the same');
+});
+
+test('W11: two lines of 6 are judged on the item\'s 12 (verifier-2 r26)', async (t) => {
+  const sinv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: 'Selection Customer',
+    account: 'Debtors',
+    date: '2026-06-01',
+  }) as SalesInvoice;
+  await sinv.append('items', { item: 'W11', quantity: 6, rate: fyo.pesa(100) });
+  await sinv.append('items', { item: 'W11', quantity: 6, rate: fyo.pesa(100) });
+  await sinv.sync();
+  t.deepEqual(
+    [(sinv.pricingRuleDetail ?? []).map((d) => d.referenceName), sinv.items!.map((l) => l.itemDiscountPercent), (sinv.grandTotal as ReturnType<typeof fyo.pesa>).float],
+    [[names.Q11, names.Q11], [10, 10], 1080],
+    'Q11 (from 10) applies to both lines (a rule row each): 10 %, total 1,080'
+  );
 });
 
 test('a disabled code makes its rule no candidate (verifier-2 r25 mutation)', async (t) => {
