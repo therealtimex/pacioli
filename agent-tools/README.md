@@ -333,6 +333,10 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - with no account and no default, the movement is refused, naming the setting;
   - transfers and manufacture post nothing.
 - **Reads** (`models/inventory/stockReads.ts`): `stockLedger`, `stockBalance` and `stockValueTie`. The tie compares stock in hand's balance with the stock's value, and holds exactly.
+- **Where each batch and serial number is (#20, `models/inventory/traceReads.ts`):** read from the stock ledger as at a date.
+  - `batchWhere`: a batch's quantity and value per location, and its movements.
+  - `serialWhere`: the location a serial number is at by the ledger, its stored status, whether the two agree (Active ⇔ in stock), and its movements.
+  - `batchesOf` / `serialsOf`: every batch or serial number of an item.
 - **From an invoice, and the reverse (#19, `models/inventory/stockLinks.ts`).** Both draft only; the draft goes through approval like any stock document.
   - **`draftStockTransferFromInvoice`:** a posted sales invoice gives a Shipment, and a posted purchase invoice a PurchaseReceipt, for what isn't transferred yet. The draft is linked to the invoice and dated the invoice's day (or a given date). Its location is the given one, else the invoice's automatic-transfer location, else the default.
   - **`draftInvoiceFromStockTransfer`:** a posted receipt or shipment not made from an invoice gives the invoice for its lines, at its rates, linked to it. It's refused when an invoice made from it already exists, draft or posted (`ALREADY_LINKED`).
