@@ -27,7 +27,10 @@ VND (`BUSINESS_RULE_VIOLATION`).
 - `tradeUnionFee` (optional): the employer pays KPCĐ.
 - `employees`: one row per employee:
   - `code`: an anonymous code such as `NV001`. **Never a name, personal ID
-    or bank detail**: none of these enter the books, a result or a log.
+    or bank detail.** The code may hold only letters, digits, `-` and `_`,
+    with no spaces (so not a name) and no run of 9 or more digits (so not a
+    citizen ID, tax code or account number); anything else is refused. The
+    code appears in the run and in the tool-call log, never in the entry.
   - `grossPay`: the month's gross pay, whole đồng.
   - `insuranceSalary` (optional): the salary insurance is paid on (tiền
     lương tháng đóng BHXH). Default: `grossPay`.
@@ -142,7 +145,9 @@ instead of `create_draft_vn_payroll_entry`, and both give the same entry.
 3. **Which date picks the rules.** One date serves both: the payroll date.
    Insurance follows the contribution month and income tax the date the
    pay is paid; tell us if they should differ.
-4. **The KPCĐ base.** 2% of the BHXH base, capped as BHXH is.
+4. **The KPCĐ base.** 2% of the BHXH base, capped as BHXH is. The 2024
+   Trade Union Law bases KPCĐ on the salary fund used for social insurance:
+   does a per-employee cap apply to it?
 5. **Rounding.** Each amount to the đồng, half away from zero, per employee.
    Does the BHXH notice round the same way?
 6. **The accounts.** 3341, 3383, 3384, 3385, 3382 and 3335, the employer
