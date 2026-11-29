@@ -52,7 +52,6 @@ import {
   getStockBalanceEntries,
   getStockLedgerEntries,
 } from 'reports/inventory/helpers';
-import { LoyaltyPointEntry } from './baseModels/LoyaltyPointEntry/LoyaltyPointEntry';
 import {
   generateSerialNumbersForItem,
   generateBatchForItem,
@@ -1072,58 +1071,161 @@ export function getLoyaltyProgramTier(
   return loyaltyProgramTier;
 }
 
-export async function removeLoyaltyPoint(doc: Doc) {
-  if (!doc.loyaltyProgram) {
+type PointEntryRow = {
+  name: string;
+  loyaltyProgram: string;
+  loyaltyProgramTier?: string;
+  customer: string;
+  invoice: string;
+  loyaltyPoints: number;
+  purchaseAmount?: unknown;
+  expiryDate?: Date;
+  postingDate?: Date;
+};
+
+const POINT_ENTRY_FIELDS = [
+  'name',
+  'loyaltyProgram',
+  'loyaltyProgramTier',
+  'customer',
+  'invoice',
+  'loyaltyPoints',
+  'purchaseAmount',
+  'expiryDate',
+  'postingDate',
+];
+
+async function pointEntriesOf(fyo: Fyo, invoice: string) {
+  return (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
+    fields: POINT_ENTRY_FIELDS,
+    filters: { invoice },
+  })) as PointEntryRow[];
+}
+
+/** Writes a loyalty point entry like `like`, for `invoice`, of `points`. */
+async function addPointEntry(
+  fyo: Fyo,
+  like: PointEntryRow,
+  invoice: string,
+  points: number
+) {
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.LoyaltyPointEntry, {
+      loyaltyProgram: like.loyaltyProgram,
+      loyaltyProgramTier: like.loyaltyProgramTier,
+      customer: like.customer,
+      invoice,
+      // The entry's own dates, so the reversal counts exactly when the
+      // points it reverses do (Party._getTotalLoyaltyPoints).
+      postingDate: like.postingDate,
+      expiryDate: like.expiryDate,
+      purchaseAmount: like.purchaseAmount as Money | undefined,
+      loyaltyPoints: points,
+    })
+    .sync();
+}
+
+async function updatePartyPoints(fyo: Fyo, party: unknown) {
+  if (!party) {
     return;
   }
-
-  const data = (await doc.fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
-    fields: ['name', 'loyaltyPoints', 'expiryDate'],
-    filters: {
-      loyaltyProgram: doc.loyaltyProgram as string,
-      invoice: doc.isReturn
-        ? (doc.returnAgainst as string)
-        : (doc.name as string),
-    },
-  })) as { name: string; loyaltyPoints: number; expiryDate: Date }[];
-
-  if (!data.length) {
-    return;
-  }
-
-  const lPEntryDoc = (await doc.fyo.doc.getDoc(
-    ModelNameEnum.LoyaltyPointEntry,
-    data[0].name
-  )) as LoyaltyPointEntry;
-
-  const newLoyaltyPoint =
-    (lPEntryDoc?.loyaltyPoints as number) +
-    Math.abs(doc.loyaltyPoints as number);
-
-  if (newLoyaltyPoint !== 0) {
-    const newLoyaltyPointEntry = doc.fyo.doc.getNewDoc(
-      ModelNameEnum.LoyaltyPointEntry,
-      {
-        loyaltyProgram: lPEntryDoc.loyaltyProgram,
-        customer: lPEntryDoc.customer,
-        invoice: lPEntryDoc.invoice,
-        postingDate: lPEntryDoc.date as Date,
-        purchaseAmount: lPEntryDoc.purchaseAmount,
-        expiryDate: lPEntryDoc.expiryDate,
-        loyaltyProgramTier: lPEntryDoc.loyaltyProgramTier,
-        loyaltyPoints: newLoyaltyPoint,
-      }
-    );
-    await newLoyaltyPointEntry.sync();
-  }
-
-  const party = (await doc.fyo.doc.getDoc(
+  const doc = (await fyo.doc.getDoc(
     ModelNameEnum.Party,
-    doc.party as string
+    party as string
   )) as Party;
+  await doc.updateLoyaltyPoints();
+}
 
-  await lPEntryDoc.delete();
-  await party.updateLoyaltyPoints();
+/**
+ * Pacioli (#16): cancelling an invoice (or a return) reverses every point
+ * entry it made, with an entry of the opposite sign each, so the document
+ * nets to zero: the points a sale earned, a redemption spent, or a return
+ * took back. Entries are only ever added, never changed or deleted.
+ * Frappe Books re-created the earning entry with its points (and deleted
+ * the original), so a cancelled sale kept its points.
+ */
+export async function reverseLoyaltyPointsOf(doc: Doc) {
+  const entries = await pointEntriesOf(doc.fyo, doc.name as string);
+  const net = new Map<string, { like: PointEntryRow; points: number }>();
+  for (const e of entries) {
+    // Grouped by expiry, so each reversal expires with what it reverses.
+    const key = `${String(e.expiryDate)}|${String(e.postingDate)}`;
+    const prev = net.get(key);
+    net.set(key, {
+      like: prev?.like ?? e,
+      points: (prev?.points ?? 0) + Number(e.loyaltyPoints || 0),
+    });
+  }
+  for (const { like, points } of net.values()) {
+    if (points !== 0) {
+      await addPointEntry(doc.fyo, like, doc.name as string, -points);
+    }
+  }
+  await updatePartyPoints(doc.fyo, doc.party);
+}
+
+/**
+ * Pacioli (#16): a return (credit note) takes back the points its invoice
+ * earned, in proportion to what is returned: cumulatively, the returns of
+ * an invoice take back round(earned × returned ÷ invoice total), and
+ * exactly what it earned once it is fully returned, so rounding never
+ * drifts. Each return's entry names the return (its cancel reverses it).
+ * Frappe Books re-created the earning entry with its points (and deleted
+ * the original), so a returned sale kept its points.
+ */
+export async function loyaltyPointsForReturn(doc: Doc) {
+  const original = doc.returnAgainst as string | undefined;
+  if (!original) {
+    return;
+  }
+  const fyo = doc.fyo;
+  const earning = (await pointEntriesOf(fyo, original)).filter(
+    (e) => Number(e.loyaltyPoints) > 0
+  );
+  const earned = earning.reduce((a, e) => a + Number(e.loyaltyPoints), 0);
+  if (!earning.length || earned <= 0) {
+    return;
+  }
+
+  const schemaName = doc.schemaName;
+  const total = Math.abs(
+    Number(
+      (
+        (await fyo.db.getAllRaw(schemaName, {
+          fields: ['grandTotal'],
+          filters: { name: original },
+        })) as { grandTotal?: unknown }[]
+      )[0]?.grandTotal ?? 0
+    )
+  );
+  const returns = (await fyo.db.getAllRaw(schemaName, {
+    fields: ['name', 'grandTotal'],
+    filters: { returnAgainst: original, submitted: true, cancelled: false },
+  })) as { name: string; grandTotal?: unknown }[];
+  const returned = returns.reduce(
+    (a, r) => a + Math.abs(Number(r.grandTotal ?? 0)),
+    0
+  );
+  const target =
+    total <= 0 || returned >= total
+      ? earned
+      : Math.round((earned * returned) / total);
+
+  // Already taken back by the other live returns of this invoice.
+  let taken = 0;
+  for (const r of returns) {
+    if (r.name === doc.name) {
+      continue;
+    }
+    for (const e of await pointEntriesOf(fyo, r.name)) {
+      taken -= Number(e.loyaltyPoints || 0);
+    }
+  }
+  const points = Math.min(target, earned) - taken;
+  if (points > 0) {
+    await addPointEntry(fyo, earning[0], doc.name as string, -points);
+  }
+  await updatePartyPoints(fyo, doc.party);
 }
 
 export async function validateQty(
@@ -1657,9 +1759,16 @@ export async function validateLoyaltyProgram(
     return;
   }
 
+  // Pacioli (#16): an invoice dated before the program starts posts and
+  // earns nothing (Invoice._createLoyaltyPointEntry goes by the invoice's
+  // date); only redeeming points on it is refused.
+  const fromDate = toCalendarDate(loyaltyProgram[0].fromDate as Date | string);
+  const invoiceDate = toCalendarDate(doc.date as Date | string);
   if (
-    loyaltyProgram[0].fromDate &&
-    (doc.date as Date) < (loyaltyProgram[0].fromDate as Date)
+    doc.redeemLoyaltyPoints &&
+    fromDate &&
+    invoiceDate &&
+    invoiceDate < fromDate
   ) {
     throw new ValidationError('Loyalty program is not yet active');
   }
