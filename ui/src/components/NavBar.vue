@@ -36,8 +36,7 @@ const LINKS = [
         gap-1
         overflow-x-auto
         whitespace-nowrap
-        lg:flex-wrap
-        lg:overflow-visible
+        lg:flex-wrap lg:overflow-visible
       "
     >
       <router-link

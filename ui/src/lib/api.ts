@@ -335,7 +335,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         before: string | null;
         after: string | null;
         auditRecord: string;
-        periodLock: PeriodLock;
+        /** The lock after the change, without its history (GET has that). */
+        periodLock: Omit<PeriodLock, 'history'>;
       }>(token, 'POST', 'api/approvals/period-lock', body),
   };
 }

@@ -710,7 +710,7 @@ export default language({
       'Gotowe do zamknięcia {from} – {to}: nic nie jest otwarte, a zestawienie obrotów i sald się bilansuje.',
     'close.notReady':
       'Okres {from} – {to} nie jest gotowy do zamknięcia. Otwarte: {count}.',
-    'close.item.drafts': 'Nie zaksięgowane szkice: {count}',
+    'close.item.drafts': 'Niezaksięgowane szkice: {count}',
     'close.item.drafts.ok': 'Brak niezaksięgowanych szkiców.',
     'close.item.approvals': 'Otwarte zatwierdzenia: {count}',
     'close.item.approvals.ok': 'Brak otwartych zatwierdzeń.',

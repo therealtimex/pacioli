@@ -141,7 +141,8 @@ async function send() {
       token(),
       lockBody(current.value, target.value, session.name, reason.value)
     );
-    lock.value = out.periodLock;
+    // The answer carries the lock without its history: read both again.
+    await loadLock();
     confirming.value = false;
     reason.value = '';
     removeLock.value = false;
@@ -364,45 +365,49 @@ function docLink(schemaName: string, name: string) {
               })
             }}
           </h3>
-          <table class="tbl tbl-cards tbl-cards-wide" role="table">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader">{{ t('ledger.col.date') }}</th>
-                <th role="columnheader">{{ t('doc.col.account') }}</th>
-                <th class="num" role="columnheader">
-                  {{ t('doc.col.amount') }}
-                </th>
-                <th role="columnheader">{{ t('close.col.description') }}</th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              <tr
-                v-for="l in check.data.value.unreconciledBankLines.lines"
-                :key="l.name"
-                role="row"
-              >
-                <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
-                <td
-                  class="break-words"
-                  role="cell"
-                  :data-label="t('doc.col.account')"
+          <div class="overflow-x-auto">
+            <table class="tbl tbl-cards tbl-cards-wide" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('ledger.col.date') }}</th>
+                  <th role="columnheader">{{ t('doc.col.account') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('doc.col.amount') }}
+                  </th>
+                  <th role="columnheader">{{ t('close.col.description') }}</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="l in check.data.value.unreconciledBankLines.lines"
+                  :key="l.name"
+                  role="row"
                 >
-                  {{ l.account }}
-                </td>
-                <td class="num" role="cell" :data-label="t('doc.col.amount')">
-                  {{ amt(l.amount, l.currency) }}
-                </td>
-                <td
-                  class="break-words"
-                  :class="{ 'cell-none': !l.description }"
-                  role="cell"
-                  :data-label="t('close.col.description')"
-                >
-                  {{ l.description ?? '' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  <td class="whitespace-nowrap" role="cell">
+                    {{ day(l.date) }}
+                  </td>
+                  <td
+                    class="break-words"
+                    role="cell"
+                    :data-label="t('doc.col.account')"
+                  >
+                    {{ l.account }}
+                  </td>
+                  <td class="num" role="cell" :data-label="t('doc.col.amount')">
+                    {{ amt(l.amount, l.currency) }}
+                  </td>
+                  <td
+                    class="cell-text"
+                    :class="{ 'cell-none': !l.description }"
+                    role="cell"
+                    :data-label="t('close.col.description')"
+                  >
+                    {{ l.description ?? '' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <router-link :to="{ name: 'bank' }" class="link">{{
             t('close.openBank')
           }}</router-link>

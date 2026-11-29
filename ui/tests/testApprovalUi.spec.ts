@@ -5117,6 +5117,25 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     [true, 'lock', '2026-10-31', '2026-10-31'],
     'closed up to 31 October, as the Human'
   );
+  t.notOk(
+    'history' in closed.periodLock,
+    "the POST answer's lock has no history: the page reads it again (GET)"
+  );
+  t.ok(
+    /await loadLock\(\);/.test(
+      fs.readFileSync(
+        path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
+        'utf8'
+      )
+    ) &&
+      !/lock\.value = out\.periodLock/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
+          'utf8'
+        )
+      ),
+    'month end re-reads the lock and its history after a change'
+  );
   const shortReason = await api
     .setPeriodLock(
       APPROVER_TOKEN,

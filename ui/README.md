@@ -17,6 +17,8 @@ Layout:
   - `api.ts`: the only HTTP client. It calls `/api/approvals` (and #11's request, post, settings and actions routes), `/api/view/…` (GET), `/api/ui/drafts/…` and `/api/health`.
   - `draftForm.ts`: the draft forms' state, their checks and the bodies they send (#11).
   - `ownDraft.ts`: what the pages say about a person's own draft: the core's refusals in words, the note before deciding, the request's reason (#11).
+  - `periodClose.ts`: month end (#35): the pre-close check's shape, the default period, what a lock change does and its body.
+  - `catalog.ts`: quotes (#12), price lists (#14) and units (#17), and `enteredUnits`, the guard for a line "as entered" on an approval. `useEntered.ts` fetches the live document for it.
   - `view.ts`: what the approval pages show, from the API payloads only.
   - `views.ts`: the read-only views' shapes and what their pages derive from them.
   - `money.ts`: exact decimals and display.
@@ -24,7 +26,7 @@ Layout:
   - `session.ts`: the token, kept in `sessionStorage` only.
 - `src/locales/`: one file per language (`en.ts`, `vi.ts`, `pl.ts`), listed in `index.ts`. English is the reference. See "How to add a language" below.
 - `src/components/ui/`: the components that match RealTimeX's prototype kit (Button, Badge, Alert, Card, Dialog, Input, Tabs …).
-- `src/pages/`: sign-in, home, the approvals list, the batch and single details, the read-only views (trial balance, ledger, document, bank, VAT, activity), the draft forms (journal entry, sales and purchase invoice) and Settings. `src/components/`: the decide panel, a saved draft's next step (`OwnDraftActions`), a document's stored content, badges and alerts.
+- `src/pages/`: sign-in, home, the approvals list, the batch and single details, the read-only views (trial balance, ledger, document, bank, VAT, activity), the draft forms (journal entry, sales and purchase invoice), Settings, Month end, Quotes, and Prices & units. `src/components/`: the decide panel, a saved draft's next step (`OwnDraftActions`), a document's stored content, badges and alerts.
 - Routes are hash routes (`#/a/APB-0001`), so the server serves only `/` and `/assets/*`.
 
 The UI shares no code with Frappe Books' Electron renderer, which Pacioli removed in Spike 07. It has its own Tailwind config (`tailwind.config.cjs`, purged), and its Vite config is `vite.config.mjs`.
@@ -39,6 +41,17 @@ A one-person company keeps its books here without an agent. The approval core de
 4. **Refusals** are said in words, with their code: `SELF_APPROVAL_REFUSED` (a Delegate under the drafter's name), `SECOND_APPROVER_REQUIRED`, `FORBIDDEN` (an agent's request is posted by the agent), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE`, `APPROVAL_INVALID`, and `PERIOD_LOCKED` (#35) with its dates: "The books are closed until 2026-03-31, that day included; this is dated 2026-03-14 …". A batch post that stops (`stoppedAt`) says how many posted, where it stopped and why, never "Posted". Only a refused token (401, or the 403 for agent credentials) signs you out (`isTokenRefusal`).
 5. **Seeing it afterwards:** the list's **Self-approved** tab (`?selfApproved=1`), a badge and "drafted in the UI" on each row, and on the approval page "Drafted and approved by <name> (Human, self-approved)" in place of "Approved by …". The words come from the record's own signed `selfApproved`, never from comparing names.
 6. **Settings:** Require a second approver, on or off, with a required reason and a confirmation; every change is an approver action (`APA-…`) listed under it.
+
+## Month end, quotes, prices and units (v0.3)
+
+- **Month end** (`#/month-end`, in the navigation and linked from Home): the pre-close check for a period (`GET /api/view/period-close`): drafts, approvals still open, bank lines not reconciled, the trial balance and, on a fiscal year's last day, its closing entries. The period defaults to the month after the lock, or last month.
+  - **Close** the books up to the period's last day, or **reopen** (move the lock back, or remove it), through `POST /api/approvals/period-lock` as the signed-in Human, with a required reason (10 characters or more to reopen, as the core requires) and an explicit confirmation. The confirmation says what stays open.
+  - The lock's **audit history** is listed newest first, ten at a time.
+  - Anything dated on or before the lock is refused by the core (`PERIOD_LOCKED`), and every step says so with both dates (#11).
+- **Quotes** (`#/quotes`): read-only, with Not invoiced / Invoiced tabs. A quote's page shows its lines (a line in another unit as entered, its stock unit under it), totals, terms, price list and the invoices made from it. A quote never posts, and the approver surface has no "convert".
+- **Prices & units** (`#/prices`): the price lists and their rates, the units and each item's conversions. Read-only.
+- **The entered unit on an approval** (#17): a line given in another unit is stored and signed in the stock unit ("48 Unit at 7,500"). Until #51 puts the entered unit in the signed content, the approval page shows "As entered, not signed: 2 Thùng at 180,000 (48 Unit at 7,500)" from the live document, and only while the approval is current, the live content hash equals the approval's, and the line's item and stock quantity, rate and amount match the snapshot (`enteredUnits`). Otherwise the signed line stands alone. The hash covers the stock figures, not the unit itself: a draft changed from "2 Box" to "24 Unit" keeps its hash, so that label could change while what posts cannot. The document page shows its own lines "as entered", and links an invoice to its quote and price list.
+- **Settings:** the approver action log is paged (20, then Show older).
 
 ## How to add a language
 
