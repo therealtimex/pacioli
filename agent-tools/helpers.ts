@@ -95,6 +95,27 @@ export async function ledgerEntriesFor(
   }));
 }
 
+/**
+ * #17: a line given in another unit than the item's stock unit. Its
+ * `quantity` and `rate` are stored in the stock unit; `inUnit` gives them
+ * as given (rate to 6 decimals), with the factor.
+ */
+export function lineInUnit(row: Doc) {
+  const factor = Number(row.unitConversionFactor ?? 1);
+  if (!row.transferUnit || row.transferUnit === row.unit || !(factor > 0)) {
+    return {};
+  }
+  return {
+    stockUnit: row.unit as string,
+    inUnit: {
+      unit: row.transferUnit as string,
+      quantity: row.transferQuantity as number,
+      rate: moneyToString((row.rate as Money).mul(factor).clip(6)),
+      conversionFactor: factor,
+    },
+  };
+}
+
 export async function serializeInvoice(fyo: Fyo, doc: Doc) {
   const items = ((doc.items as Doc[]) ?? []).map((row) => ({
     item: row.item as string,
@@ -104,6 +125,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     amount: moneyToString(row.amount),
     tax: (row.tax as string) || null,
     account: row.account as string,
+    ...lineInUnit(row),
   }));
 
   const taxes = ((doc.taxes as Doc[]) ?? []).map((row) => ({
@@ -131,6 +153,10 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
       : { receivableAccount: doc.account as string }),
     currency: (doc.currency as string) ?? companyCurrency(fyo),
     ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
+    // #12: an invoice made from a quote names it.
+    ...(doc.quote ? { quote: doc.quote as string } : {}),
+    // #14: the price list the draft was made with.
+    ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

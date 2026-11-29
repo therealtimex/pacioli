@@ -35,6 +35,11 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
+ *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
+ *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
+ *   GET /api/view/price-lists/:name              get_price_list: its rates
+ *   GET /api/view/units                          list_units: units, item conversions (#17)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -105,6 +110,11 @@ export const VIEW_ROUTES = [
   'accounts',
   'number-series',
   'contacts',
+  'quotes',
+  'quote',
+  'price-lists',
+  'price-list',
+  'units',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -278,6 +288,15 @@ const contactsQuery = s.object({
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
 });
+const priceListsQuery = s.object({
+  for: s.optional(s.enum(['Sales', 'Purchases'] as const)),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const quotesQuery = s.object({
+  party: s.optional(s.string({ max: 200 })),
+  invoiced: s.optional(s.enum(['true', 'false'] as const)),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
+});
 
 const ROUTES: Record<
   ViewRoute,
@@ -327,6 +346,50 @@ const ROUTES: Record<
       // set_company_contact, oldest first.
       history: await serialized(() => contactHistory(fyo, q.party)),
     };
+  },
+
+  async quotes(fyo, query) {
+    const q = parse<InferShape<typeof quotesQuery.shape>>(quotesQuery, query, [
+      'limit',
+    ]);
+    return {
+      quotes: await read(fyo, 'list_quotes', {
+        ...defined({ party: q.party, limit: q.limit }),
+        ...(q.invoiced ? { invoiced: q.invoiced === 'true' } : {}),
+      }),
+    };
+  },
+
+  async 'price-lists'(fyo, query) {
+    const q = parse<InferShape<typeof priceListsQuery.shape>>(
+      priceListsQuery,
+      query
+    );
+    return {
+      priceLists: await read(fyo, 'list_price_lists', {
+        ...defined({ for: q.for }),
+        ...(q.includeDisabled
+          ? { includeDisabled: q.includeDisabled === 'true' }
+          : {}),
+      }),
+    };
+  },
+
+  async 'price-list'(fyo, query, params) {
+    parse(noQuery, query);
+    return {
+      priceList: await read(fyo, 'get_price_list', { name: params.name ?? '' }),
+    };
+  },
+
+  async units(fyo, query) {
+    parse(noQuery, query);
+    return { units: await read(fyo, 'list_units', {}) };
+  },
+
+  async quote(fyo, query, params) {
+    parse(noQuery, query);
+    return { quote: await read(fyo, 'get_quote', { name: params.name ?? '' }) };
   },
 
   async company(fyo, query) {

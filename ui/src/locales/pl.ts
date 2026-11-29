@@ -534,5 +534,163 @@ export default language({
     'activity.status.failed': 'Nieudane',
     'activity.status.pending': 'W toku',
     'activity.more': 'Starsze działania',
+    // #11: drafts made in the approval UI, self-approval, Settings.
+    'filter.selfApproved': 'Zatwierdzone przez siebie',
+    'new.journalEntry': 'Nowe polecenie księgowania',
+    'decision.selfBadge': 'Zatwierdzone przez siebie',
+    'draft.title.journalEntry': 'Nowe polecenie księgowania',
+    'draft.intro':
+      'Przygotowujesz tu szkic i nic nie zostanie zaksięgowane, dopóki nie zostanie zatwierdzone. Jeśli zatwierdzisz własny szkic, decyzja zostanie zapisana jako zatwierdzenie przez siebie.',
+    'draft.date': 'Data',
+    'draft.remark': 'Opis',
+    'draft.reference': 'Numer referencyjny (opcjonalnie)',
+    'draft.lines': 'Pozycje',
+    'draft.col.account': 'Konto',
+    'draft.col.party': 'Kontrahent (pozycje należności lub zobowiązań)',
+    'draft.col.debit': 'Wn',
+    'draft.col.credit': 'Ma',
+    'draft.line': 'Pozycja {n}',
+    'draft.addLine': 'Dodaj pozycję',
+    'draft.removeLine': 'Usuń pozycję {n}',
+    'draft.totals': 'Razem Wn {debit} · razem Ma {credit}',
+    'draft.difference': 'Różnica {difference}',
+    'draft.balanced': 'Bilansuje się',
+    'draft.save': 'Zapisz szkic',
+    'draft.saving': 'Zapisywanie…',
+    'draft.saved': 'Zapisano jako szkic {name}. Nic nie zostało zaksięgowane.',
+    'draft.openDraft': 'Otwórz szkic',
+    'draft.fix': 'Popraw pola oznaczone poniżej.',
+    'draft.refused': 'Serwer odrzucił szkic: {message}',
+    'draft.approvePost': 'Zatwierdź i zaksięguj',
+    'draft.confirm.title': 'Zatwierdzić i zaksięgować własny szkic {name}?',
+    'draft.confirm.own':
+      'Ten zapis przygotowałeś Ty. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
+    'draft.confirm.posts': 'Co zostanie zaksięgowane',
+    'draft.confirm.reason': 'Uzasadnienie (wymagane, zapisywane z decyzją)',
+    'draft.confirm.send': 'Tak, zatwierdź i zaksięguj',
+    'draft.confirm.cancel': 'Wróć',
+    'draft.confirm.sending': 'Zatwierdzanie i księgowanie…',
+    'draft.issue.date': 'Podaj datę.',
+    'draft.issue.twoLines':
+      'Polecenie księgowania wymaga co najmniej dwóch pozycji.',
+    'draft.issue.account': 'Wybierz konto.',
+    'draft.issue.amountFormat': 'Sama kwota, np. 1500000 lub 12.50.',
+    'draft.issue.amountWhole': 'W tej walucie tylko kwoty całkowite.',
+    'draft.issue.amountDecimals': 'Najwyżej {decimals} miejsc po przecinku.',
+    'draft.issue.oneSide': 'Wn albo Ma, nie oba.',
+    'draft.issue.amount': 'Podaj kwotę Wn lub Ma.',
+    'draft.issue.balance':
+      'Wn {debit} i Ma {credit} różnią się o {difference}.',
+    'decision.selfApproved':
+      'Przygotowane i zatwierdzone przez: {name} ({kind}, zatwierdzenie przez siebie), {at}',
+    'new.salesInvoice': 'Nowa faktura sprzedaży',
+    'new.purchaseInvoice': 'Nowa faktura zakupu',
+    'nav.settings': 'Ustawienia',
+    'draft.sales.title': 'Nowa faktura sprzedaży',
+    'draft.sales.party': 'Klient',
+    'draft.sales.partyHelp': 'Nazwa klienta taka, jak w księgach.',
+    'draft.sales.rate': 'Cena jednostkowa',
+    'draft.sales.account': 'Konto należności (opcjonalnie)',
+    'draft.sales.accountHelp':
+      'Pozostaw puste, aby użyć domyślnego konta klienta. Klient bez domyślnego konta należności potrzebuje go tutaj.',
+    'draft.sales.another': 'Nowa faktura sprzedaży',
+    'draft.purchase.title': 'Nowa faktura zakupu',
+    'draft.purchase.party': 'Dostawca',
+    'draft.purchase.partyHelp': 'Nazwa dostawcy taka, jak w księgach.',
+    'draft.purchase.rate': 'Koszt jednostkowy',
+    'draft.purchase.account': 'Konto zobowiązań (opcjonalnie)',
+    'draft.purchase.accountHelp':
+      'Pozostaw puste, aby użyć domyślnego konta dostawcy. Dostawca bez domyślnego konta zobowiązań potrzebuje go tutaj.',
+    'draft.purchase.another': 'Nowa faktura zakupu',
+    'draft.items': 'Pozycje',
+    'draft.col.item': 'Towar lub usługa',
+    'draft.col.quantity': 'Ilość',
+    'draft.col.tax': 'Podatek',
+    'draft.col.description': 'Opis (opcjonalnie)',
+    'draft.noTax': 'Bez podatku',
+    'draft.subtotal': 'Ilość × cena, przed podatkiem: {amount}',
+    'draft.taxByCore':
+      'Podatek i sumy są wyliczane przy zapisie; zobaczysz je przed zatwierdzeniem.',
+    'draft.terms': 'Warunki (opcjonalnie)',
+    'draft.issue.party': 'Podaj nazwę.',
+    'draft.issue.oneItem': 'Faktura wymaga co najmniej jednej pozycji.',
+    'draft.issue.item': 'Podaj towar lub usługę.',
+    'draft.issue.quantity': 'Ilość większa od zera, np. 2 lub 1.5.',
+    'draft.issue.rate': 'Podaj cenę.',
+    'own.ask': 'Poproś o zatwierdzenie',
+    'own.request': 'Wniosek',
+    'own.postNow': 'Zaksięguj',
+    'own.openApproval': 'Otwórz zatwierdzenie',
+    'own.asked':
+      'Poproszono o zatwierdzenie: {id} czeka na zatwierdzającego. Po zatwierdzeniu księguje je ze swojej strony osoba, która je przygotowała.',
+    'own.secondOn':
+      'Ta firma wymaga drugiego zatwierdzającego: Twoje szkice zatwierdza ktoś inny. Poproś o zatwierdzenie.',
+    'own.postedSelf':
+      'Zatwierdzone przez Ciebie (zatwierdzenie przez siebie) i zaksięgowane: {name}, zatwierdzenie {id}.',
+    'own.posted': 'Zatwierdzone i zaksięgowane: {name}, zatwierdzenie {id}.',
+    'own.postedHere': 'Zaksięgowano: {name}.',
+    'own.readyToPost':
+      'Zatwierdzone i przygotowane w interfejsie zatwierdzeń: zaksięguj je stąd.',
+    'own.draftedInUi': 'przygotowane w interfejsie',
+    'own.draftedBy': 'Przygotowane w interfejsie zatwierdzeń przez: {name}',
+    'own.reasonLabel': 'Podane uzasadnienie',
+    'own.requestFailed': 'Nie poproszono o zatwierdzenie: {message}',
+    'own.failed': 'Nie zatwierdzono ani nie zaksięgowano: {message}',
+    'own.note.self':
+      'To Ty przygotowałeś ten szkic. Zatwierdzenie go samodzielnie zostanie zapisane jako zatwierdzenie przez siebie, z Twoim nazwiskiem.',
+    'own.note.second':
+      'To Ty przygotowałeś ten szkic, a ta firma wymaga drugiego zatwierdzającego: musi go zatwierdzić ktoś inny. Twoje zatwierdzenie zostałoby odrzucone.',
+    'own.note.delegate':
+      'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez swojego mocodawcę ({name}). Decyduje Człowiek lub inny zatwierdzający.',
+    'own.refused.selfApproval':
+      'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez tego samego mocodawcę. Musi zdecydować Człowiek lub inny zatwierdzający. Nic nie zostało postanowione.',
+    'own.refused.secondApprover':
+      'Ta firma wymaga drugiego zatwierdzającego: zatwierdzić musi ktoś inny niż osoba, która przygotowała szkic. Nic nie zostało zatwierdzone ani zaksięgowane.',
+    'own.refused.agentsRequest':
+      'O to zatwierdzenie poprosił agent, więc to agent je księguje. Interfejs zatwierdzeń księguje tylko szkice przygotowane tutaj przez osobę. Nic nie zostało zaksięgowane.',
+    'own.refused.pending':
+      'To nie jest jeszcze zatwierdzone. Nic nie zostało zaksięgowane.',
+    'own.refused.rejected':
+      'To zostało odrzucone. Nic nie zostało zaksięgowane.',
+    'own.refused.stale':
+      'Szkic zmienił się po zatwierdzeniu. Poproś o zatwierdzenie ponownie. Nic nie zostało zaksięgowane.',
+    'own.refused.invalid':
+      'Podpis zatwierdzenia się nie weryfikuje. Nic nie zostało zaksięgowane; powiadom osobę, która prowadzi ten serwer.',
+    'settings.title': 'Ustawienia',
+    'settings.on': 'Włączone',
+    'settings.off': 'Wyłączone',
+    'settings.second.title': 'Wymagaj drugiego zatwierdzającego',
+    'settings.second.what':
+      'Gdy to jest włączone, nikt nie zatwierdza szkicu, który sam przygotował w interfejsie zatwierdzeń: musi to zrobić ktoś inny. Nie dotyczy to szkiców przygotowanych przez agenta; te zawsze wymagają zatwierdzającego.',
+    'settings.second.state': 'Teraz: {state}',
+    'settings.second.turnOn': 'Włącz',
+    'settings.second.turnOff': 'Wyłącz',
+    'settings.reason': 'Uzasadnienie (wymagane, zapisywane ze zmianą)',
+    'settings.reasonHelp':
+      'Zapisywane jako działanie zatwierdzającego: {name} (Człowiek).',
+    'settings.changed':
+      'Wymaganie drugiego zatwierdzającego jest teraz: {state} (zapisane jako {id}).',
+    'settings.unchanged': 'Nic się nie zmieniło: ustawienie już takie było.',
+    'settings.refused': 'Nie zmieniono: {message}',
+    'settings.confirm.on': 'Włączyć wymaganie drugiego zatwierdzającego?',
+    'settings.confirm.off': 'Wyłączyć wymaganie drugiego zatwierdzającego?',
+    'settings.confirm.onWhat':
+      'Od teraz nikt nie może zatwierdzić własnego szkicu, a wcześniejsze zatwierdzenie przez siebie, jeszcze niezaksięgowane, nie zostanie zaksięgowane.',
+    'settings.confirm.offWhat':
+      'Wtedy osoba może zatwierdzić szkic, który sama przygotowała w interfejsie; każda taka decyzja jest zapisywana jako zatwierdzenie przez siebie.',
+    'settings.confirm.send': 'Tak, zmień',
+    'settings.log.title': 'Działania zatwierdzających',
+    'settings.log.empty': 'Na razie bez zmian.',
+    'settings.log.id': 'Id',
+    'settings.log.at': 'Kiedy',
+    'settings.log.who': 'Kto',
+    'settings.log.reason': 'Uzasadnienie',
+    // #35 in #11's steps: a closed period, a batch post that stopped.
+    'own.refused.periodLocked':
+      'Księgi są zamknięte do {lockDate} włącznie; ten dokument ma datę {date}. Nie można go zatwierdzić ani zaksięgować, dopóki zatwierdzający nie otworzy ponownie okresu. Nic nie zostało zatwierdzone ani zaksięgowane.',
+    'own.refused.periodLockedPlain':
+      'Ten dokument ma datę w zamkniętym okresie. Nie można go zatwierdzić ani zaksięgować, dopóki zatwierdzający nie otworzy ponownie okresu. Nic nie zostało zatwierdzone ani zaksięgowane.',
+    'own.batchStopped':
+      'Nie wszystko zaksięgowano. Zaksięgowane dokumenty: {posted}. Zatrzymano na {doc}: {reason}',
   },
 });

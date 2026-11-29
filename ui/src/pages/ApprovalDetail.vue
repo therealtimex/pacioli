@@ -8,8 +8,10 @@ import {
   postingNotice,
   type Approval,
 } from '../lib/view';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { when } from '../lib/format';
+import { ApiError, isTokenRefusal } from '../lib/api';
+import { refusalText } from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -59,9 +61,47 @@ async function decided(replayed: boolean) {
   document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
 }
 
+/**
+ * #11: approved, not posted, drafted in the UI: posted from here (the core's
+ * post route and posting gate), by the signed-in person.
+ */
+const ownPost = computed(() => {
+  const a = approval.value;
+  return Boolean(
+    a?.draftedBy &&
+      a.action === 'submit' &&
+      a.decision?.decision === 'approve' &&
+      !a.posted
+  );
+});
+const postingOwn = ref(false);
+const postError = ref('');
+
+async function postOwn() {
+  const a = approval.value;
+  if (!a) return;
+  postingOwn.value = true;
+  postError.value = '';
+  try {
+    await api.postApproval(token(), a.id, session.name);
+    await load();
+    notice.value = t('own.postedHere', { name: a.name });
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
+  } catch (err) {
+    postError.value =
+      err instanceof ApiError && !isTokenRefusal(err)
+        ? refusalText(err, 'own.failed', t)
+        : handleError(err);
+  } finally {
+    postingOwn.value = false;
+  }
+}
+
 /** Approved, not done yet: the agent's step (submit_document or cancel_document). */
 const posting = computed(() => {
   const a = approval.value;
+  if (a?.draftedBy) return null;
   const n = a && postingNotice({ decision: a.decision, posted: a.posted ? 1 : 0, documents: 1 });
   if (!a || !n) return null;
   return a.action === 'cancel'
@@ -113,14 +153,37 @@ onMounted(load);
             })
           }}
         </p>
+        <p v-if="approval.draftedBy" class="font-medium" data-test="drafted-by">
+          {{ t('own.draftedBy', { name: approval.draftedBy }) }}
+        </p>
         <p class="break-words">
-          <span class="text-text-muted">{{ t('batch.reason') }}:</span>
+          <span class="text-text-muted"
+            >{{
+              t(approval.draftedBy ? 'own.reasonLabel' : 'batch.reason')
+            }}:</span
+          >
           {{ approval.requestReason }}
         </p>
       </header>
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice
+      }}</Alert>
+      <Alert v-if="ownPost" tone="info" data-test="own-post">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t('own.readyToPost') }}</span>
+          <Button
+            size="sm"
+            :loading="postingOwn"
+            data-test="own-post-send"
+            @click="postOwn"
+          >
+            {{ t('own.postNow') }}
+          </Button>
+        </div>
+      </Alert>
+      <Alert v-if="postError" tone="error" data-test="own-post-error">{{
+        postError
       }}</Alert>
       <Alert v-if="posting" tone="info" data-test="posting">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -188,6 +251,7 @@ onMounted(load);
         v-if="approval.decision"
         :decision="approval.decision"
         :posted="approval.posted"
+        :drafted-by="approval.draftedBy"
       />
 
       <DecidePanel
@@ -195,6 +259,7 @@ onMounted(load);
         :id="approval.id"
         :status="approval.status"
         :blockers="blockers"
+        :drafted-by="approval.draftedBy"
         :confirm="{
           kind: 'single',
           schemaName: approval.schemaName,

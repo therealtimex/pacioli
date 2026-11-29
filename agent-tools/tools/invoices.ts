@@ -38,6 +38,7 @@ import {
   PAYMENT,
   PURCHASE_INVOICE,
   SALES_INVOICE,
+  companyCurrency,
   conflict,
   loadDoc,
   loadRaw,
@@ -51,6 +52,9 @@ import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
 import { disabledAccountMessage } from '../imports/accounts';
+import { priceListIssue, priceListRateFor } from './priceLists';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -73,20 +77,35 @@ const SIDES = {
   },
 } as const;
 
-const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
+export const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
   s.object({
     item: s.string({ max: 200, description: 'Item name (see create_item).' }),
     quantity: s.quantity(
       side === 'sales' ? 'Quantity sold, > 0.' : side === 'purchase' ? 'Quantity bought, > 0.' : 'Quantity, > 0.'
     ),
-    rate: s.money({
-      description: `Unit ${side === 'sales' ? 'price' : side === 'purchase' ? 'cost' : 'price or cost'} before tax in the invoice's currency (the party's currency: the company currency unless the party has another), e.g. "450.00". Required: the item master price is never applied silently.`,
-    }),
+    rate: s.optional(
+      s.money({
+        description: `Unit ${
+          side === 'sales'
+            ? 'price'
+            : side === 'purchase'
+            ? 'cost'
+            : 'price or cost'
+        } before tax in the invoice's currency (the party's currency: the company currency unless the party has another), e.g. "450.00". Required, unless the document names a priceList with a rate for this item: then the line takes that rate. The item master price is never applied.`,
+      })
+    ),
     tax: s.nullable(
       s.string({ max: 200 }),
       'Tax template name for this line (see get_company_context.taxTemplates), or null for no tax. Required. If the item carries a default tax template, the core always applies a template to that line, so null is refused for such items.'
     ),
     description: s.optional(s.string({ max: 2000 })),
+    unit: s.optional(
+      s.string({
+        max: 100,
+        description:
+          'Unit the quantity and rate are in (see get_item_units), e.g. "Box". Default: the item\'s stock unit. In another unit the line is stored in the stock unit: quantity × factor, rate ÷ factor (the line\'s inUnit shows it as given).',
+      })
+    ),
   });
 
 const salesFields = {
@@ -108,6 +127,13 @@ const salesFields = {
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
+  priceList: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "Price list (see list_price_lists) a line without a rate takes its rate from. Lines with a rate keep it. The result says, per line, which rate was used and the list's rate.",
+    })
+  ),
 };
 
 const purchaseFields = {
@@ -129,24 +155,48 @@ const purchaseFields = {
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
+  priceList: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "Price list (see list_price_lists) a line without a rate takes its rate from. Lines with a rate keep it. The result says, per line, which rate was used and the list's rate.",
+    })
+  ),
 };
 
 const salesInput = s.object({ ...writeFields, ...salesFields });
 const purchaseInput = s.object({ ...writeFields, ...purchaseFields });
 
-interface InvoiceContent {
+export interface InvoiceContent {
   party: string;
   date: string;
   items: {
     item: string;
     quantity: number;
-    rate: string;
+    /** Filled from `priceList` by validateContent when not given. */
+    rate?: string;
     tax: string | null;
     description?: string;
+    /** #17: the unit quantity and rate are in; default the stock unit. */
+    unit?: string;
+    /** #17: set by validateContent when `unit` is another unit. */
+    conversion?: LineUnit;
   }[];
   account?: string;
   exchangeRate?: string;
   terms?: string;
+  /** #14: the price list lines without a rate take theirs from. */
+  priceList?: string;
+}
+
+/** #14: which rate each line got, and the price list's rate for it. */
+export interface LineRate {
+  line: number;
+  item: string;
+  unit: string;
+  rate: string;
+  source: 'stated' | 'priceList';
+  priceListRate: string | null;
 }
 
 function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>): InvoiceContent {
@@ -158,6 +208,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     account: (input[accountField] ?? input.account) as string | undefined,
     exchangeRate: input.exchangeRate as string | undefined,
     terms: input.terms as string | undefined,
+    priceList: input.priceList as string | undefined,
   };
 }
 
@@ -174,12 +225,12 @@ async function itemDefaultTax(fyo: Fyo, item: Record<string, unknown>) {
   return (group?.tax as string) || null;
 }
 
-async function validateContent(
+export async function validateContent(
   fyo: Fyo,
   schemaName: InvoiceSchema,
   input: InvoiceContent,
   accountField: string
-) {
+): Promise<LineRate[]> {
   const side = SIDES[schemaName];
   const issues: FieldIssue[] = [];
 
@@ -252,12 +303,80 @@ async function validateContent(
     }
   }
 
+  // #14: a line's rate is stated, or comes from the price list; never from
+  // the item master.
+  const rates: LineRate[] = [];
+  const listSide = schemaName === PURCHASE_INVOICE ? 'Purchases' : 'Sales';
+  const listIssue = input.priceList
+    ? await priceListIssue(fyo, input.priceList, listSide)
+    : null;
+  if (listIssue) issues.push(listIssue);
+  for (const [i, line] of input.items.entries()) {
+    // #17: the line's unit: the stock unit, or one the item converts to.
+    const lineUnit = await lineUnitFor(fyo, line.item, line.unit);
+    if (!lineUnit) {
+      issues.push({
+        field: `items[${i}].unit`,
+        message: `Item "${line.item}" has no conversion to unit ${String(
+          line.unit
+        )}; add one with set_item_units (see get_item_units)`,
+      });
+      continue;
+    }
+    const unit = lineUnit.unit;
+    if ((await isWholeUnit(fyo, unit)) && !Number.isInteger(line.quantity)) {
+      issues.push({
+        field: `items[${i}].quantity`,
+        message: `${unit} is a whole unit: the quantity must be a whole number`,
+      });
+    }
+    if (lineUnit.factor !== 1) {
+      line.conversion = lineUnit;
+      if (
+        (await isWholeUnit(fyo, lineUnit.stockUnit)) &&
+        !Number.isInteger(line.quantity * lineUnit.factor)
+      ) {
+        issues.push({
+          field: `items[${i}].quantity`,
+          message: `${line.quantity} ${unit} is ${
+            line.quantity * lineUnit.factor
+          } ${lineUnit.stockUnit}, and ${lineUnit.stockUnit} is a whole unit`,
+        });
+      }
+    }
+    const listed =
+      input.priceList !== undefined && !listIssue
+        ? await priceListRateFor(fyo, input.priceList, line.item, unit)
+        : null;
+    const fromList = line.rate === undefined && listed !== null;
+    if (fromList) {
+      line.rate = moneyToString(listed);
+    } else if (line.rate === undefined) {
+      issues.push({
+        field: `items[${i}].rate`,
+        message: input.priceList
+          ? `required: price list "${input.priceList}" has no rate for "${line.item}" in unit ${unit}; state the rate (the item master price is never applied)`
+          : 'required (or name a priceList that has a rate for this item); the item master price is never applied',
+      });
+      continue;
+    }
+    rates.push({
+      line: i,
+      item: line.item,
+      unit,
+      rate: line.rate,
+      source: fromList ? 'priceList' : 'stated',
+      priceListRate: listed ? moneyToString(listed) : null,
+    });
+  }
+
   if (issues.length) {
     throw validationError(issues);
   }
+  return rates;
 }
 
-function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
+export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[] {
   const problems: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   if (rows.length !== input.items.length) {
@@ -267,15 +386,59 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
   input.items.forEach((line, i) => {
     const row = rows[i];
     if (!row) return;
-    const rate = fyo.pesa(line.rate);
-    if (row.item !== line.item) problems.push(`items[${i}].item is ${String(row.item)}`);
-    if (row.quantity !== line.quantity) problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
-    if (!(row.rate as Money)?.eq(rate)) problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
+    // validateContent filled a rate from the price list where none was given.
+    const rate = fyo.pesa(line.rate as string);
+    if (row.item !== line.item)
+      problems.push(`items[${i}].item is ${String(row.item)}`);
+    // #17: a line in another unit is stored in the stock unit.
+    const conv = line.conversion;
+    const stockQuantity = conv ? line.quantity * conv.factor : line.quantity;
+    const stockRate = conv ? rate.div(conv.factor) : rate;
+    if (row.quantity !== stockQuantity)
+      problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
+    if (!(row.rate as Money)?.eq(stockRate))
+      problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
+    if (conv) {
+      if (row.transferUnit !== conv.unit)
+        problems.push(
+          `items[${i}].transferUnit is ${String(row.transferUnit)}`
+        );
+      if (row.transferQuantity !== line.quantity)
+        problems.push(
+          `items[${i}].transferQuantity is ${String(row.transferQuantity)}`
+        );
+      if (Number(row.unitConversionFactor) !== conv.factor)
+        problems.push(
+          `items[${i}].unitConversionFactor is ${String(
+            row.unitConversionFactor
+          )}`
+        );
+    }
     // WP1.1: line amounts are rate × quantity rounded to the minor unit by
     // the model itself (Invoice.roundToMinorUnit); compare with the same rule.
     const expected = roundLine(doc, rate.mul(line.quantity));
-    if (!(row.amount as Money)?.eq(expected)) problems.push(`items[${i}].amount is ${moneyToString(row.amount)}, expected ${moneyToString(expected)}`);
-    if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
+    // #17: a quote does not round its lines (only invoices do), so a line
+    // in another unit stores (rate ÷ factor) × (quantity × factor) unrounded;
+    // it must round to the amount as stated.
+    const stored = row.amount as Money;
+    const comparable =
+      conv &&
+      (doc as Doc & { minorUnitDecimals?: number }).minorUnitDecimals ===
+        undefined &&
+      stored
+        ? roundHalfAwayFromZero(
+            stored,
+            getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2
+          )
+        : stored;
+    if (!comparable?.eq(expected))
+      problems.push(
+        `items[${i}].amount is ${moneyToString(
+          row.amount
+        )}, expected ${moneyToString(expected)}`
+      );
+    if ((row.tax || null) !== line.tax)
+      problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
     const itemDiscount = row.itemDiscountAmount as Money | undefined;
     if ((itemDiscount && !itemDiscount.isZero()) || Number(row.itemDiscountPercent ?? 0) !== 0) {
       problems.push(`items[${i}] has an item discount`);
@@ -288,6 +451,8 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
   }
   if (doc.party !== input.party) problems.push(`party is ${String(doc.party)}`);
   if (input.account && doc.account !== input.account) problems.push(`account is ${String(doc.account)}`);
+  if ((doc.priceList || undefined) !== input.priceList)
+    problems.push(`priceList is ${String(doc.priceList || null)}`);
   if (doc.makeAutoPayment) problems.push('makeAutoPayment is enabled');
   if (doc.makeAutoStockTransfer) problems.push('makeAutoStockTransfer is enabled');
   const discount = doc.discountAmount as Money | undefined;
@@ -300,7 +465,7 @@ function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): string[
   return problems;
 }
 
-async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
+export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   await doc.set('party', input.party);
   if (input.exchangeRate) {
     await doc.set('exchangeRate', Number(input.exchangeRate));
@@ -309,11 +474,15 @@ async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   if (input.account) {
     await doc.set('account', input.account);
   }
-  await doc.set('makeAutoPayment', false);
-  await doc.set('makeAutoStockTransfer', false);
+  // A quote (#12) has neither field.
+  for (const field of ['makeAutoPayment', 'makeAutoStockTransfer']) {
+    if (doc.fieldMap[field]) await doc.set(field, false);
+  }
   if (input.terms !== undefined) {
     await doc.set('terms', input.terms);
   }
+  // #14: recorded on the document; the line rates are set below either way.
+  await doc.set('priceList', input.priceList ?? '');
 
   for (let idx = ((doc.items as Doc[]) ?? []).length - 1; idx >= 0; idx--) {
     await doc.remove('items', idx);
@@ -323,8 +492,18 @@ async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     await doc.append('items', {});
     const row = (doc.items as Doc[]).at(-1)!;
     await row.set('item', line.item);
-    await row.set('quantity', line.quantity);
-    await row.set('rate', fyo.pesa(line.rate));
+    const conv = line.conversion;
+    if (conv) {
+      // #17: in this order the core's formulas give unitConversionFactor
+      // from the item, then quantity = transferQuantity × factor. Setting
+      // quantity itself would reset transferQuantity to it.
+      await row.set('transferUnit', conv.unit);
+      await row.set('transferQuantity', line.quantity);
+      await row.set('rate', fyo.pesa(line.rate as string).div(conv.factor));
+    } else {
+      await row.set('quantity', line.quantity);
+      await row.set('rate', fyo.pesa(line.rate as string));
+    }
     await row.set('tax', line.tax ?? '');
     if (line.description !== undefined) {
       await row.set('description', line.description);
@@ -332,7 +511,7 @@ async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   }
 }
 
-function coreChanged(problems: string[], tail: string) {
+export function coreChanged(problems: string[], tail: string) {
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     `The core changed the requested invoice ${tail}: ${problems.join('; ')}.`,
@@ -362,7 +541,12 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
       }
 
       const content = contentFrom(schemaName, input);
-      await validateContent(fyo, schemaName, content, accountField);
+      const rates = await validateContent(
+        fyo,
+        schemaName,
+        content,
+        accountField
+      );
 
       const doc = fyo.doc.getNewDoc(schemaName, {}, false);
       await applyContent(fyo, doc, content);
@@ -385,7 +569,7 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
       }
 
       return {
-        result: await serializeInvoice(fyo, saved),
+        result: { ...(await serializeInvoice(fyo, saved)), rates },
         reference: { schemaName, name },
       };
     },
@@ -413,6 +597,13 @@ const updateInput = s.object({
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
+  priceList: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'Price list lines without a rate take theirs from; omit for none.',
+    })
+  ),
 });
 
 export const updateDraftInvoice: WriteTool = {
@@ -441,7 +632,7 @@ export const updateDraftInvoice: WriteTool = {
     }
 
     const content = contentFrom(schemaName, input as Record<string, unknown>);
-    await validateContent(fyo, schemaName, content, 'account');
+    const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
 
     await applyContent(fyo, doc, content);
@@ -480,6 +671,7 @@ export const updateDraftInvoice: WriteTool = {
         ...(await serializeInvoice(fyo, saved)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
+        rates,
       },
       reference: { schemaName, name: input.name },
     };

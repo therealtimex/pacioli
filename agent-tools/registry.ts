@@ -79,6 +79,25 @@ import {
   setCompanyContactTool,
   setPartyContactTool,
 } from './tools/contacts';
+import {
+  convertQuoteToInvoice,
+  createDraftQuote,
+  getQuoteTool,
+  listQuotesTool,
+  updateDraftQuote,
+} from './tools/quotes';
+import {
+  createPriceListTool,
+  getPriceListTool,
+  listPriceListsTool,
+  updatePriceListTool,
+} from './tools/priceLists';
+import {
+  createUnitTool,
+  getItemUnitsTool,
+  listUnitsTool,
+  setItemUnitsTool,
+} from './tools/units';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -102,6 +121,19 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
+    createDraftQuote,
+    updateDraftQuote,
+    getQuoteTool,
+    listQuotesTool,
+    convertQuoteToInvoice,
+    createPriceListTool,
+    updatePriceListTool,
+    getPriceListTool,
+    listPriceListsTool,
+    createUnitTool,
+    listUnitsTool,
+    setItemUnitsTool,
+    getItemUnitsTool,
     createDraftCreditNote,
     createDraftPayment,
     discardDraft,

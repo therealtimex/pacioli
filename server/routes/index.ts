@@ -11,6 +11,7 @@ import * as health from './health';
 import * as localApp from './localApp';
 import * as setup from './setup';
 import * as ui from './ui';
+import * as uiDrafts from './uiDrafts';
 import * as view from './view';
 
 export function registerRoutes(router: Router) {
@@ -21,4 +22,5 @@ export function registerRoutes(router: Router) {
   view.register(router);
   setup.register(router);
   ui.register(router);
+  uiDrafts.register(router);
 }
