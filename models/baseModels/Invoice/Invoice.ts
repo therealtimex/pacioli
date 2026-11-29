@@ -22,7 +22,8 @@ import {
   getNumberSeries,
   removeUnusedCoupons,
   getPricingRulesConflicts,
-  removeLoyaltyPoint,
+  loyaltyPointsForReturn,
+  reverseLoyaltyPointsOf,
   roundFreeItemQty,
   getReturnQtyTotal,
   getReturnLoyaltyPoints,
@@ -457,7 +458,8 @@ export abstract class Invoice extends Transactional {
     this._submitting = false;
     await super.afterSubmit();
     if (this.isReturn) {
-      await this._removeLoyaltyPointEntry();
+      // Pacioli (#16): the return takes back its share of the points.
+      await loyaltyPointsForReturn(this);
       await this._updateIsItemsReturned();
       this.reduceUsedCountOfCoupons();
       await this.updateIsItemsFullyReturned(this);
@@ -532,16 +534,13 @@ export abstract class Invoice extends Transactional {
     }
     await this._updatePartyOutStanding();
     await this._updateIsItemsReturned();
-    await this._removeLoyaltyPointEntry();
+    // Pacioli (#16): every point entry this document made is reversed.
+    await reverseLoyaltyPointsOf(this);
     this.reduceUsedCountOfCoupons();
 
     if (this.loyaltyProgram) {
       await this.reduceUsedCountOfLoyaltyProgram();
     }
-  }
-
-  async _removeLoyaltyPointEntry() {
-    await removeLoyaltyPoint(this);
   }
 
   async _cancelPayments() {
@@ -1874,7 +1873,9 @@ export abstract class Invoice extends Transactional {
     // since it was drafted: its points are spent.
     if (!this.redeemLoyaltyPoints) {
       const invoiceDate = toCalendarDate(this.date as Date | string);
-      const fromDate = toCalendarDate(loyaltyProgramDoc.fromDate as Date | string);
+      const fromDate = toCalendarDate(
+        loyaltyProgramDoc.fromDate as Date | string
+      );
       const toDate = toCalendarDate(loyaltyProgramDoc.toDate as Date | string);
       if (
         !invoiceDate ||

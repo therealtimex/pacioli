@@ -94,6 +94,12 @@ async function approved(
 const print = (schemaName: string, name: string) =>
   run('get_print_data', { schemaName, name });
 
+async function pdfTexts(schemaName: string, name: string) {
+  const model = await printModel(fyo, schemaName as Any, name);
+  const out = await getPdfEngine().render(model, { fontDirs: [] });
+  return { model, out };
+}
+
 async function documentView(schemaName: string, name: string) {
   const out = (await handleViewRequest(
     {
@@ -256,7 +262,8 @@ test('posted: no watermark, exactly the posted values and the addresses', async 
     ['12 Test Road', 'Bengaluru 560001', 'Karnataka', 'India'],
     'the party address in India’s order'
   );
-  t.equal(m.party.addressSource, 'current', 'no snapshot yet (#50)');
+  t.equal(m.party.addressSource, 'snapshot', 'as issued (#50)');
+  t.equal(m.company.addressSource, 'snapshot');
   t.deepEqual(
     [m.company.name, m.company.email, m.company.address.formatted],
     [
@@ -280,6 +287,7 @@ test('a receipt, a credit note and a cancelled purchase invoice', async (t) => {
     date: '2026-07-05',
     cashAccount: 'Cash',
     paymentMethod: 'Cash',
+    clearanceDate: '2026-07-06',
   });
   const payName = pay.payment.name;
   t.equal((await print('Payment', payName)).watermark, 'DRAFT');
@@ -303,6 +311,12 @@ test('a receipt, a credit note and a cancelled purchase invoice', async (t) => {
   );
   t.equal(p.party.name, 'Print Customer');
   t.deepEqual([p.lines, p.taxes, p.totals], [[], [], null], 'no invoice parts');
+  t.equal(p.payment.clearanceDate, '2026-07-06', 'the clearance date');
+  const pt = await pdfTexts('Payment', payName);
+  t.ok(
+    pt.out.texts.includes('Cleared') && pt.out.texts.includes('2026-07-06'),
+    'printed'
+  );
   const after = await print('SalesInvoice', invoice);
   t.equal(
     (Number(inv.totals.grandTotal) - 50).toFixed(2),
@@ -350,7 +364,7 @@ test('a receipt, a credit note and a cancelled purchase invoice', async (t) => {
   t.end();
 });
 
-test('an address changed after posting prints as it is now (until #50)', async (t) => {
+test('an address changed after posting: the invoice prints the one issued (#50)', async (t) => {
   await run('set_party_contact', {
     idempotencyKey: k('c'),
     ...who,
@@ -358,16 +372,85 @@ test('an address changed after posting prints as it is now (until #50)', async (
     address: { ...CUSTOMER_ADDRESS, addressLine1: '14 Test Road' },
   });
   const m = await print('SalesInvoice', invoice);
-  t.equal(m.party.address.lines[0], '14 Test Road', 'the current address');
-  t.equal(m.party.addressSource, 'current');
+  t.equal(
+    m.party.address.lines[0],
+    '12 Test Road',
+    'the address it was issued with'
+  );
+  t.equal(m.party.addressSource, 'snapshot');
+  const { out } = await pdfTexts('SalesInvoice', invoice);
+  t.ok(out.texts.includes('12 Test Road'), 'the PDF prints it');
+  t.notOk(out.texts.includes('14 Test Road'), 'not the new one');
+
+  // A draft follows the live address.
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Print Customer',
+    date: '2026-07-11',
+    items: [{ item: 'Print Widget', quantity: 1, rate: '10', tax: null }],
+  });
+  const dm = await print('SalesInvoice', d.name);
+  t.deepEqual(
+    [dm.party.address.lines[0], dm.party.addressSource],
+    ['14 Test Road', 'current'],
+    'a draft: the current address'
+  );
   t.end();
 });
 
-async function pdfTexts(schemaName: string, name: string) {
-  const model = await printModel(fyo, schemaName as Any, name);
-  const out = await getPdfEngine().render(model, { fontDirs: [] });
-  return { model, out };
-}
+test('a line entered in another unit prints as entered (#17, #51)', async (t) => {
+  await run('create_unit', {
+    idempotencyKey: k('u'),
+    ...who,
+    name: 'Box',
+    whole: true,
+  });
+  await run('set_item_units', {
+    idempotencyKey: k('u'),
+    ...who,
+    item: 'Print Gadget',
+    conversions: [{ unit: 'Box', factor: 12 }],
+  });
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Print Customer',
+    date: '2026-07-12',
+    items: [
+      {
+        item: 'Print Gadget',
+        unit: 'Box',
+        quantity: 2,
+        rate: '123.45',
+        tax: null,
+      },
+      { item: 'Print Widget', quantity: 1, rate: '10', tax: null },
+    ],
+  });
+  const m = await print('SalesInvoice', d.name);
+  t.deepEqual(
+    [m.lines[0].quantity, m.lines[0].unit, m.lines[0].rate, m.lines[0].amount],
+    [24, 'Unit', '10.2875', '246.90'],
+    'the stored (stock) figures'
+  );
+  t.deepEqual(
+    m.lines[0].entered,
+    { unit: 'Box', quantity: 2, rate: '123.45', conversionFactor: 12 },
+    'as entered'
+  );
+  t.equal(m.lines[1].entered, null, 'a stock-unit line: none');
+  const { out } = await pdfTexts('SalesInvoice', d.name);
+  for (const s of [
+    '2 Box',
+    '123.45',
+    '246.90',
+    '= 24 Unit at 10.2875 (1 Box = 12 Unit)',
+  ])
+    t.ok(out.texts.includes(s), `draws "${s}"`);
+  t.notOk(out.texts.includes('24 Unit'), 'not the stock quantity as the line');
+  t.end();
+});
 
 test('the PDF: watermarks, and every posted value drawn', async (t) => {
   // The posted invoice: no watermark; each line, tax row and total drawn.

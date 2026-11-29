@@ -41,6 +41,7 @@
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
+import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -195,15 +196,17 @@ export async function validateForeignInvoice(doc: InvoiceLike) {
     return;
   }
 
+  // A settlement or a year-end revaluation of the invoice (both journal
+  // lines that name it): its book value is no longer the invoice's own.
   const settled = await settlementsOf(fyo, doc.schemaName, against);
   if (settled.length) {
     throw new ForeignInvoiceError(
       'FOREIGN_RETURN_AFTER_SETTLEMENT',
-      `${label} returns ${against}, which ${settled
-        .map((s) => s.parent)
-        .join(', ')} already settled in part. A credit note on a foreign ` +
-        `invoice is possible only before any settlement; settle the rest ` +
-        `instead.`
+      `${label} returns ${against}, which ${[
+        ...new Set(settled.map((s) => s.parent)),
+      ].join(', ')} already settled in part or revalued. A credit note on ` +
+        `a foreign invoice is possible only before any settlement or ` +
+        `revaluation; settle the rest instead.`
     );
   }
 }
@@ -243,18 +246,25 @@ export async function assertNotForeignInvoice(
 
 interface SettlementRow {
   parent: string;
+  /** The journal entry's date, YYYY-MM-DD. */
+  date: string;
   debit: Money;
   credit: Money;
   foreignDebit: Money;
   foreignCredit: Money;
 }
 
-/** Live (submitted, not cancelled) journal lines that settle the invoice. */
+/**
+ * Live (submitted, not cancelled) journal lines that name the invoice: its
+ * settlements and its year-end revaluations; with `asOf`, those dated on or
+ * before it.
+ */
 async function settlementsOf(
   fyo: Fyo,
   schemaName: string,
   name: string,
-  except?: string
+  except?: string,
+  asOf?: string
 ): Promise<SettlementRow[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: ['parent', 'debit', 'credit', 'foreignDebit', 'foreignCredit'],
@@ -265,29 +275,62 @@ async function settlementsOf(
   }
 
   const parents = [...new Set(rows.map((r) => String(r.parent)))];
-  const live = new Set(
+  const live = new Map(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-        fields: ['name'],
+        fields: ['name', 'date'],
         filters: {
           name: ['in', parents],
           submitted: true,
           cancelled: false,
         } as never,
-      })) as { name: string }[]
-    ).map((r) => r.name)
+      })) as { name: string; date: unknown }[]
+    ).map((r) => [r.name, calendarDateString(r.date) ?? ''])
   );
   const m = (v: unknown) =>
     fyo.pesa(v === null || v === undefined || v === '' ? 0 : String(v));
   return rows
-    .filter((r) => live.has(String(r.parent)) && String(r.parent) !== except)
+    .filter(
+      (r) =>
+        live.has(String(r.parent)) &&
+        String(r.parent) !== except &&
+        (!asOf || live.get(String(r.parent))! <= asOf)
+    )
     .map((r) => ({
       parent: String(r.parent),
+      date: live.get(String(r.parent))!,
       debit: m(r.debit),
       credit: m(r.credit),
       foreignDebit: m(r.foreignDebit),
       foreignCredit: m(r.foreignCredit),
     }));
+}
+
+/**
+ * Live documents naming a foreign invoice dated after `date` (YYYY-MM-DD):
+ * journal entries with a line on it (settlements, revaluations) and credit
+ * notes against it, by name. A revaluation as of `date` would not see
+ * them, though they have already taken from the book value it would
+ * restate (verifier-2 r11), so it refuses such an invoice.
+ */
+export async function laterDocumentsOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  date: string
+): Promise<string[]> {
+  const entries = (await settlementsOf(fyo, schemaName, name))
+    .filter((s) => s.date > date)
+    .map((s) => s.parent);
+  const returns = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date'],
+      filters: { returnAgainst: name, submitted: true, cancelled: false },
+    })) as { name: string; date: unknown }[]
+  )
+    .filter((r) => (calendarDateString(r.date) ?? '') > date)
+    .map((r) => r.name);
+  return [...new Set([...entries, ...returns])].sort();
 }
 
 export interface InvoicePosition {
@@ -313,8 +356,13 @@ export interface PendingSettlement {
 /**
  * What a foreign invoice still owes, in its currency and at book value in
  * the company currency: its grand totals, less its live credit notes, less
- * the live journal lines that settle it (and any `pending` ones of a batch
- * projection), leaving out `except`'s own lines. Null for an invoice in the
+ * the live journal lines that name it (and any `pending` ones of a batch
+ * projection), leaving out `except`'s own lines. A line counts net (a
+ * sales invoice's credit − debit, a purchase invoice's debit − credit), so
+ * a year-end revaluation (a company-amount line with no foreign amount)
+ * moves the book value and not what is owed in the currency. With `asOf`
+ * (YYYY-MM-DD), the position at the end of that day: credit notes and
+ * journal entries dated after it are left out. Null for an invoice in the
  * company currency (or one that does not exist).
  */
 export async function foreignInvoicePosition(
@@ -322,7 +370,8 @@ export async function foreignInvoicePosition(
   schemaName: string,
   name: string,
   except?: string,
-  pending: PendingSettlement[] = []
+  pending: PendingSettlement[] = [],
+  asOf?: string
 ): Promise<InvoicePosition | null> {
   const [invoice] = (await fyo.db.getAllRaw(schemaName, {
     fields: ['currency', 'exchangeRate', 'grandTotal', 'baseGrandTotal'],
@@ -337,19 +386,25 @@ export async function foreignInvoicePosition(
   let foreign = m(invoice.grandTotal).abs();
   let base = m(invoice.baseGrandTotal).abs();
 
-  const returns = (await fyo.db.getAllRaw(schemaName, {
-    fields: ['grandTotal', 'baseGrandTotal'],
-    filters: { returnAgainst: name, submitted: true, cancelled: false },
-  })) as Record<string, unknown>[];
+  const returns = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['grandTotal', 'baseGrandTotal', 'date'],
+      filters: { returnAgainst: name, submitted: true, cancelled: false },
+    })) as Record<string, unknown>[]
+  ).filter((r) => !asOf || (calendarDateString(r.date) ?? '') <= asOf);
   for (const r of returns) {
     foreign = foreign.sub(m(r.grandTotal).abs());
     base = base.sub(m(r.baseGrandTotal).abs());
   }
 
   const sales = schemaName === ModelNameEnum.SalesInvoice;
-  for (const s of await settlementsOf(fyo, schemaName, name, except)) {
-    foreign = foreign.sub(sales ? s.foreignCredit : s.foreignDebit);
-    base = base.sub(sales ? s.credit : s.debit);
+  for (const s of await settlementsOf(fyo, schemaName, name, except, asOf)) {
+    foreign = foreign.sub(
+      sales
+        ? s.foreignCredit.sub(s.foreignDebit)
+        : s.foreignDebit.sub(s.foreignCredit)
+    );
+    base = base.sub(sales ? s.credit.sub(s.debit) : s.debit.sub(s.credit));
   }
 
   for (const p of pending) {

@@ -13,7 +13,7 @@ Agents read forms with `list_statutory_forms` and `get_statutory_form`. The appr
 ## What the engine reads
 
 A form never reads the ledger its own way:
-- **Account lines** take their figures from **`get_trial_balance`**: live rows only (a cancelled document and its reversal drop out), amounts in the company currency, both ends of a period inclusive. The engine asks for it **by party** where a term splits balances per party. For a period form that says so, it leaves **closing entries** out (`excludeClosingEntries`), so a closed year still shows its income and expenses. Those are entries typed "Closing Entry" (`create_draft_closing_entries`) and, with `closingAccounts`, every journal entry with a row on an account the chart uses only to close (TT133's 911). That covers a close posted as ordinary journal entries, monthly or yearly, or imported with the books.
+- **Account lines** take their figures from **`get_trial_balance`**: live rows only (a cancelled document and its reversal drop out), amounts in the company currency, both ends of a period inclusive. The engine asks for it **by party** where a term splits balances per party. For a period form that says so, it leaves **closing entries** out (`excludeClosingEntries`), so a closed year still shows its income and expenses. Those are entries typed "Closing Entry" (`create_draft_closing_entries`) and, with `closingAccounts`, every journal entry with a row on an account the chart uses only to close (TT133's 911). That covers a close posted as ordinary journal entries, monthly or yearly, or imported with the books. A journal entry with a row on a closing account is left out **whole**: right where the account is used only to close (TT133's 911), but a journal entry that mixed a close with an ordinary row would lose that row from the form too, so keep closes in entries of their own. `closingAccounts` is refused without `excludeClosingEntries`, and a code or name that matches no account is refused, naming the field.
 - **Statement lines** take a figure from a statement tool's result: `get_profit_and_loss`, `get_balance_sheet`, `get_cash_flow_statement` or `get_changes_in_equity`. So a form can carry those statements' figures (a cash flow form such as Vietnam's B03-DNN can read #28's lines) without computing them again.
 - **Formula lines** add and subtract other lines.
 
@@ -59,7 +59,7 @@ A statement line in a position column reads its statement for the fiscal year up
 ### Line sources
 
 - **`accounts`:** the sum of its terms. A term chooses accounts by any of the following, with `exclude` code prefixes left out:
-  - `prefixes`: codes starting with them (`accountNumber`; `112` takes `1121`, `1122-07`, …);
+  - `prefixes`: codes starting with them (`accountNumber`; `112` takes `1121`, `1122-07`, …). An account with no `accountNumber` (e.g. a bank account created under 112 without a code) is matched by its **nearest numbered ancestor's** code, so it counts where its parent does; its trace shows `accountNumber: null` and `mappedAs: "112"`. Only an account with no numbered ancestor at all is unmapped;
   - `accounts`: exact names, for charts without codes;
   - `rootTypes`.
 
