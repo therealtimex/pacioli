@@ -351,6 +351,28 @@ test('reopening: its own approver action, with a reason, in the audit log', asyn
     [400, 'PERIOD_REOPEN_REASON_REQUIRED'],
     'without a real reason: refused'
   );
+  for (const action of ['decide', 'post'] as const) {
+    const wrong = await handleApprovalsRequest(
+      {
+        method: 'POST',
+        id: 'period-lock',
+        action,
+        body: { ...back, reopen: true },
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => vn }
+    );
+    t.deepEqual(
+      [wrong.status, (wrong.payload as Any).code],
+      [404, 'NOT_FOUND'],
+      `/period-lock/${action}: 404, nothing changed`
+    );
+  }
+  t.equal(
+    (await getPeriodLock(vn)).lockDate,
+    '2026-06-30',
+    'still closed up to 30 June'
+  );
   const ok = await lockRoute('POST', { ...back, reopen: true });
   t.deepEqual(
     [

@@ -32,6 +32,8 @@ export function register(router: Router) {
   router.get('/api/view/balance-sheet', respond('balance-sheet'));
   router.get('/api/view/general-ledger', respond('general-ledger'));
   router.get('/api/view/period-close', respond('period-close'));
+  router.get('/api/view/statutory-forms', respond('statutory-forms'));
+  router.get('/api/view/statutory-form', respond('statutory-form'));
   router.get('/api/view/cash-flow', respond('cash-flow'));
   router.get('/api/view/changes-in-equity', respond('changes-in-equity'));
   router.get('/api/view/document/:schemaName/:name', respond('document'));

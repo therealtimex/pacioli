@@ -61,6 +61,7 @@ import {
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
+import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
@@ -176,6 +177,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getChangesInEquityTool,
     setStatementClassificationTool,
     getTrialBalanceTT133Tool,
+    listStatutoryFormsTool,
+    getStatutoryFormTool,
     getVatInvoiceListTool,
     listAgentActions,
     importBankStatement,

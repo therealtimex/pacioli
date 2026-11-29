@@ -5,6 +5,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Statutory forms** ([#32](https://github.com/therealtimex/pacioli/issues/32), [#27](https://github.com/therealtimex/pacioli/issues/27)).
+  - **The engine:** one engine renders a country's prescribed statements from data in the regional pack (`list_statutory_forms`, `get_statutory_form`, `/api/view/statutory-form`).
+  - **Sources:** line figures come from the trial balance (by party where accounts split by sign) and from the statement tools, never from the ledger directly.
+  - **Traceable:** every line shows the accounts it was built from, and a coverage report lists the accounts no line takes.
+  - **The first forms:** Vietnam's B01a-DNN and B02-DNN under TT133, as previews until a local accountant reviews them.
+  - Guide: [`docs/statutory-forms.md`](docs/statutory-forms.md).
+- **`get_trial_balance`:** `byParty` (a row per account and party), `excludeClosingEntries`, and each row's `accountNumber`.
 - **Financial statements for agents and the approval UI** ([#2](https://github.com/therealtimex/pacioli/issues/2), [#3](https://github.com/therealtimex/pacioli/issues/3), [#4](https://github.com/therealtimex/pacioli/issues/4)). `get_profit_and_loss` (a date range in monthly, quarterly or yearly periods), `get_balance_sheet` (as at a date, with the profit not yet closed carried into equity) and `get_general_ledger` (across accounts, filtered by account or group, party and document, paged, with opening and closing balances). Each has a read-only view: `/api/view/profit-and-loss`, `/api/view/balance-sheet` and `/api/view/general-ledger`. JSON or CSV. The P&L and the balance sheet take a comparative column: the previous period or the same period a year earlier, and the previous period's end, the same date a year earlier or a given date.
 
 - **Period close and year end** ([#35](https://github.com/therealtimex/pacioli/issues/35)).
