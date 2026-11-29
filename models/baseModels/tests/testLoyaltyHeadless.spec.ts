@@ -23,6 +23,9 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { Doc } from 'fyo/model/doc';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 const fyo = getTestFyo();
 setupTestFyo(fyo, __filename);
 
@@ -233,6 +236,94 @@ test('loyalty: a redemption posted after its program ended is still recorded', a
     [2, 1950],
     'its -50 is recorded: 2000 - 50 (it cannot be redeemed again)'
   );
+});
+
+// #16 (lead core2-task r3): points follow cancels and returns; an invoice
+// dated before the program starts posts and earns nothing.
+async function postedSale(party: string, quantity: number, rate: number) {
+  const sinv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    account: 'Debtors',
+    party,
+    date: new Date(),
+  });
+  await sinv.set('party', party);
+  await sinv.append('items', { item: 'Loyalty Pen', rate, quantity });
+  await sinv.sync();
+  await sinv.submit();
+  return sinv;
+}
+async function returnOf(sinv: Doc, quantity?: number) {
+  const ret = (await (sinv as Any).getReturnDoc()) as Doc;
+  if (quantity !== undefined) {
+    await (ret.items as Doc[])[0].set('quantity', -quantity);
+  }
+  await ret.sync();
+  await ret.submit();
+  return ret;
+}
+const partyPoints = async (party: string) =>
+  Number(await fyo.getValue(ModelNameEnum.Party, party, 'loyaltyPoints'));
+
+test('loyalty: a cancelled invoice gives back the points it earned', async (t) => {
+  await partyOn('Canceller', 'Live Program');
+  const sinv = await postedSale('Canceller', 1, 4000);
+  t.equal(await partyPoints('Canceller'), 2000, '2000 earned');
+  await sinv.cancel();
+  const pts = await pointsOf('Canceller');
+  t.deepEqual(
+    [pts.entries, pts.total, await partyPoints('Canceller')],
+    [2, 0, 0],
+    'cancelled: a -2000 entry next to the +2000; the party has 0'
+  );
+});
+
+test('loyalty: a full credit note takes back all the points', async (t) => {
+  await partyOn('Full Returner', 'Live Program');
+  const sinv = await postedSale('Full Returner', 1, 4000);
+  const ret = await returnOf(sinv);
+  const pts = await pointsOf('Full Returner');
+  t.deepEqual(
+    [pts.entries, pts.total, await partyPoints('Full Returner')],
+    [2, 0, 0],
+    'the whole invoice returned: -2000'
+  );
+  await ret.cancel();
+  t.equal(await partyPoints('Full Returner'), 2000, 'the credit note cancelled: the 2000 are back');
+});
+
+test('loyalty: partial returns take back their share, exactly in total', async (t) => {
+  await partyOn('Part Returner', 'Live Program');
+  // 3 pens at 1000: 0.5 x 3000 = 1500 points.
+  const sinv = await postedSale('Part Returner', 3, 1000);
+  t.equal(await partyPoints('Part Returner'), 1500, '1500 earned');
+  await returnOf(sinv, 1);
+  t.equal(await partyPoints('Part Returner'), 1000, 'one of three returned: -500');
+  const second = await returnOf(sinv, 1);
+  t.equal(await partyPoints('Part Returner'), 500, 'two of three: -500 more (cumulative 1000)');
+  await second.cancel();
+  t.equal(await partyPoints('Part Returner'), 1000, 'the second return cancelled: +500');
+  const sinvNow = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, sinv.name!, { skipDocumentCache: true });
+  await returnOf(sinvNow);
+  t.equal(await partyPoints('Part Returner'), 0, 'the rest returned: exactly 0 left');
+});
+
+test('loyalty: an invoice dated before the program starts posts and earns nothing', async (t) => {
+  await program('Future Program', {
+    fromDate: daysFromToday(10),
+    toDate: daysFromToday(60),
+  });
+  await partyOn('Early Bird', 'Future Program');
+  const sinv = await draftFor('Early Bird');
+  let state = 'submitted';
+  try {
+    await sinv.sync();
+    await sinv.submit();
+  } catch (err) {
+    state = `threw: ${String((err as Error)?.message ?? err).slice(0, 120)}`;
+  }
+  t.equal(state, 'submitted', 'it posts (it was refused: "Loyalty program is not yet active")');
+  const pts = await pointsOf('Early Bird');
+  t.deepEqual([pts.entries, pts.total], [0, 0], 'and earns nothing');
 });
 
 closeTestFyo(fyo, __filename);
