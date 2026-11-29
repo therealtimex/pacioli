@@ -116,6 +116,36 @@ export function lineInUnit(row: Doc) {
   };
 }
 
+/**
+ * #15: the pricing rule the core applied to a line (pricingRuleDetail) and
+ * the line discount, only when there is one.
+ */
+export function linePricing(doc: Doc, row: Doc) {
+  const detail = ((doc.pricingRuleDetail as Doc[]) ?? []).find(
+    (d) => d.referenceItem === row.item
+  );
+  const percent = Number(row.itemDiscountPercent ?? 0);
+  const amount = row.itemDiscountAmount as Money | undefined;
+  const discounted = percent !== 0 || (amount && !amount.isZero());
+  return {
+    ...(detail ? { pricingRule: detail.referenceName as string } : {}),
+    ...(discounted
+      ? {
+          discount: percent ? { percent } : { amount: moneyToString(amount) },
+          discountedAmount: moneyToString(row.itemDiscountedTotal),
+        }
+      : {}),
+  };
+}
+
+/** #15: the coupon codes on a sales document, only when there are any. */
+export function docCoupons(doc: Doc) {
+  const coupons = ((doc.coupons as Doc[]) ?? [])
+    .map((c) => c.coupons as string)
+    .filter(Boolean);
+  return coupons.length ? { coupons } : {};
+}
+
 export async function serializeInvoice(fyo: Fyo, doc: Doc) {
   const items = ((doc.items as Doc[]) ?? []).map((row) => ({
     item: row.item as string,
@@ -126,6 +156,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     tax: (row.tax as string) || null,
     account: row.account as string,
     ...lineInUnit(row),
+    ...linePricing(doc, row),
   }));
 
   const taxes = ((doc.taxes as Doc[]) ?? []).map((row) => ({
@@ -157,6 +188,7 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(doc.quote ? { quote: doc.quote as string } : {}),
     // #14: the price list the draft was made with.
     ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
+    ...docCoupons(doc),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

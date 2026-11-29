@@ -53,6 +53,14 @@ import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
+import {
+  PricingRead,
+  pricingDrift,
+  readPricing,
+  RuleEffect,
+  ruleExpectation,
+} from './pricingApply';
+import { withDbTransaction } from 'models/dbTransaction';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 
@@ -134,6 +142,13 @@ const salesFields = {
         "Price list (see list_price_lists) a line without a rate takes its rate from. Lines with a rate keep it. The result says, per line, which rate was used and the list's rate.",
     })
   ),
+  coupons: s.optional(
+    s.array(s.string({ max: 60 }), {
+      max: 10,
+      description:
+        'Coupon codes for coupon-only pricing rules (#15). Needs enablePricingRule and enableCouponCode in update_accounting_settings. A code the core does not apply is refused.',
+    })
+  ),
 };
 
 const purchaseFields = {
@@ -187,6 +202,10 @@ export interface InvoiceContent {
   terms?: string;
   /** #14: the price list lines without a rate take theirs from. */
   priceList?: string;
+  /** #15: coupon codes (sales only). */
+  coupons?: string[];
+  /** #15: what the core's pricing rules did, read by checkInvoice. */
+  pricing?: PricingRead;
 }
 
 /** #14: which rate each line got, and the price list's rate for it. */
@@ -195,8 +214,13 @@ export interface LineRate {
   item: string;
   unit: string;
   rate: string;
-  source: 'stated' | 'priceList';
+  source: 'stated' | 'priceList' | 'pricingRule';
   priceListRate: string | null;
+  /** #15: the pricing rule the core applied to the line, if any. */
+  pricingRule?: string | null;
+  /** #15: the rate the agent stated, when a rate rule replaced it. */
+  statedRate?: string;
+  ruleEffect?: RuleEffect;
 }
 
 function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>): InvoiceContent {
@@ -209,6 +233,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     exchangeRate: input.exchangeRate as string | undefined,
     terms: input.terms as string | undefined,
     priceList: input.priceList as string | undefined,
+    coupons: input.coupons as string[] | undefined,
   };
 }
 
@@ -233,6 +258,38 @@ export async function validateContent(
 ): Promise<LineRate[]> {
   const side = SIDES[schemaName];
   const issues: FieldIssue[] = [];
+
+  // #15: coupons go on sales drafts, with the core's pricing switches on.
+  if (input.coupons?.length) {
+    const settings = fyo.singles.AccountingSettings;
+    if (schemaName !== SALES_INVOICE) {
+      issues.push({ field: 'coupons', message: 'coupons apply to sales only' });
+    } else if (!settings?.enablePricingRule || !settings?.enableCouponCode) {
+      issues.push({
+        field: 'coupons',
+        message:
+          'coupons need enablePricingRule and enableCouponCode on (update_accounting_settings)',
+      });
+    }
+    for (const [j, code] of input.coupons.entries()) {
+      const coupon = await loadRaw(fyo, 'CouponCode', code);
+      if (!coupon)
+        issues.push({
+          field: `coupons[${j}]`,
+          message: `Coupon code "${code}" does not exist; see list_coupon_codes`,
+        });
+      else if (!coupon.isEnabled)
+        issues.push({
+          field: `coupons[${j}]`,
+          message: `Coupon code "${code}" is disabled`,
+        });
+      if (input.coupons.indexOf(code) !== j)
+        issues.push({
+          field: `coupons[${j}]`,
+          message: `Coupon code "${code}" appears twice`,
+        });
+    }
+  }
 
   const party = await loadRaw(fyo, 'Party', input.party);
   if (!party) {
@@ -403,9 +460,12 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
     const conv = line.conversion;
     const stockQuantity = conv ? line.quantity * conv.factor : line.quantity;
     const stockRate = conv ? rate.div(conv.factor) : rate;
+    // #15: a pricing rule the core applied sets the rate, or a discount.
+    const effect = input.pricing?.effects[i] ?? null;
+    const expect = ruleExpectation(fyo, effect, stockRate);
     if (row.quantity !== stockQuantity)
       problems.push(`items[${i}].quantity is ${String(row.quantity)}`);
-    if (!(row.rate as Money)?.eq(stockRate))
+    if (!(row.rate as Money)?.eq(expect.rate))
       problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
     if (conv) {
       if (row.transferUnit !== conv.unit)
@@ -425,7 +485,12 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
     }
     // WP1.1: line amounts are rate × quantity rounded to the minor unit by
     // the model itself (Invoice.roundToMinorUnit); compare with the same rule.
-    const expected = roundLine(doc, rate.mul(line.quantity));
+    const expected = roundLine(
+      doc,
+      effect?.kind === 'rate'
+        ? expect.rate.mul(stockQuantity)
+        : rate.mul(line.quantity)
+    );
     // #17: a quote does not round its lines (only invoices do), so a line
     // in another unit stores (rate ÷ factor) × (quantity × factor) unrounded;
     // it must round to the amount as stated.
@@ -448,9 +513,19 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
       );
     if ((row.tax || null) !== line.tax)
       problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
-    const itemDiscount = row.itemDiscountAmount as Money | undefined;
-    if ((itemDiscount && !itemDiscount.isZero()) || Number(row.itemDiscountPercent ?? 0) !== 0) {
-      problems.push(`items[${i}] has an item discount`);
+    const itemDiscount =
+      (row.itemDiscountAmount as Money | undefined) ?? fyo.pesa(0);
+    const percent = Number(row.itemDiscountPercent ?? 0);
+    if (!itemDiscount.eq(expect.amount) || percent !== expect.percent) {
+      problems.push(
+        effect
+          ? `items[${i}] discount is ${percent}% / ${moneyToString(
+              itemDiscount
+            )}, pricing rule ${effect.pricingRule} gives ${
+              expect.percent
+            }% / ${moneyToString(expect.amount)}`
+          : `items[${i}] has an item discount`
+      );
     }
   });
 
@@ -468,10 +543,103 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
   if ((discount && !discount.isZero()) || Number(doc.discountPercent ?? 0) !== 0) {
     problems.push('invoice has a discount');
   }
-  if (((doc.pricingRuleDetail as Doc[]) ?? []).length) problems.push('a pricing rule was applied');
-  if (doc.redeemLoyaltyPoints) problems.push('loyalty points are being redeemed');
+  // #15: pricing rules are read by checkInvoice; coupons as asked.
+  if (!input.pricing && ((doc.pricingRuleDetail as Doc[]) ?? []).length)
+    problems.push('a pricing rule was applied');
+  const coupons = ((doc.coupons as Doc[]) ?? [])
+    .map((c) => c.coupons as string)
+    .sort();
+  if (
+    JSON.stringify(coupons) !==
+    JSON.stringify([...(input.coupons ?? [])].sort())
+  ) {
+    problems.push(`coupons are ${JSON.stringify(coupons)}`);
+  }
+  if (doc.redeemLoyaltyPoints)
+    problems.push('loyalty points are being redeemed');
 
   return problems;
+}
+
+/**
+ * #15: checkInvoiceMatches, after reading what the core's pricing rules did
+ * to `doc` (readPricing). Refuses (VALIDATION_ERROR) what the tools cannot
+ * vouch for, and a requested coupon the core did not apply.
+ */
+export async function checkInvoice(
+  fyo: Fyo,
+  doc: Doc,
+  input: InvoiceContent,
+  saved = false
+): Promise<string[]> {
+  const { read, issues } = await readPricing(
+    fyo,
+    doc,
+    input.items.map((l) => Boolean(l.conversion))
+  );
+  // The core keeps a coupon past its dates or use limit when it saves a
+  // draft; checked here on the saved draft, as before posting.
+  if (saved) {
+    for (const d of await pricingDrift(fyo, doc)) {
+      const j = (input.coupons ?? []).findIndex((c) =>
+        d.startsWith(`coupon ${c} `)
+      );
+      issues.push({ field: j >= 0 ? `coupons[${j}]` : 'items', message: d });
+    }
+  }
+  (input.coupons ?? []).forEach((code, j) => {
+    if (!read.coupons.includes(code)) {
+      issues.push({
+        field: `coupons[${j}]`,
+        message: `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
+      });
+    }
+  });
+  if (issues.length) throw validationError(issues);
+  input.pricing = read;
+  return checkInvoiceMatches(fyo, doc, input);
+}
+
+/** #15: each line's rate with the pricing rule that set or discounted it. */
+export function withRuleEffects(
+  rates: LineRate[],
+  input: InvoiceContent
+): LineRate[] {
+  return rates.map((r) => {
+    const effect: RuleEffect | null = input.pricing?.effects[r.line] ?? null;
+    if (!effect) return { ...r, pricingRule: null };
+    return effect.kind === 'rate'
+      ? {
+          ...r,
+          statedRate: r.rate,
+          rate: effect.value,
+          source: 'pricingRule',
+          pricingRule: effect.pricingRule,
+          ruleEffect: effect,
+        }
+      : { ...r, pricingRule: effect.pricingRule, ruleEffect: effect };
+  });
+}
+
+/**
+ * #15: before posting, the pricing rules and coupons a draft carries must
+ * still hold as applied (pricingDrift). The core would post the stale price
+ * or drop a coupon at the posting save; instead the draft is refused as
+ * stale: update_draft_invoice re-applies the rules, then approve again.
+ */
+export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
+  if (doc.schemaName !== SALES_INVOICE) return;
+  const drift = await pricingDrift(fyo, doc);
+  if (!drift.length) return;
+  throw new AgentToolError(
+    'APPROVAL_STALE',
+    `${String(doc.schemaName)} ${String(
+      doc.name
+    )}: its pricing changed since it was drafted (${drift.join(
+      '; '
+    )}). Nothing was posted. Re-apply the rules with update_draft_invoice, then request approval again.`,
+    { field: 'name', pricingDrift: drift }
+  );
 }
 
 export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
@@ -492,6 +660,15 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   }
   // #14: recorded on the document; the line rates are set below either way.
   await doc.set('priceList', input.priceList ?? '');
+  // #15: the coupons, replaced as a list, before the lines the rules price.
+  if (doc.fieldMap.coupons) {
+    for (let idx = ((doc.coupons as Doc[]) ?? []).length - 1; idx >= 0; idx--) {
+      await doc.remove('coupons', idx);
+    }
+    for (const code of input.coupons ?? []) {
+      await doc.append('coupons', { coupons: code });
+    }
+  }
 
   for (let idx = ((doc.items as Doc[]) ?? []).length - 1; idx >= 0; idx--) {
     await doc.remove('items', idx);
@@ -566,25 +743,31 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
       const doc = fyo.doc.getNewDoc(schemaName, {}, false);
       await applyContent(fyo, doc, content);
 
-      const before = checkInvoiceMatches(fyo, doc, content);
+      const before = await checkInvoice(fyo, doc, content);
       if (before.length) {
         throw coreChanged(before, 'before saving; nothing was saved');
       }
 
-      await doc.sync();
-      const name = doc.name as string;
-      await call.attach(schemaName, name);
-
-      const saved = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
-      const after = checkInvoiceMatches(fyo, saved, content);
-      if (after.length) {
-        await saved.delete();
-        await call.detach();
-        throw coreChanged(after, 'while saving; the draft was deleted');
-      }
+      // #15: the core applies pricing rules as it saves; the saved draft is
+      // checked against them, and nothing is kept unless it passes.
+      const saved = await withDbTransaction(fyo, async () => {
+        await doc.sync();
+        const name = doc.name as string;
+        await call.attach(schemaName, name);
+        const stored = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
+        const after = await checkInvoice(fyo, stored, content, true);
+        if (after.length) {
+          throw coreChanged(after, 'while saving; nothing was saved');
+        }
+        return stored;
+      });
+      const name = saved.name as string;
 
       return {
-        result: { ...(await serializeInvoice(fyo, saved)), rates },
+        result: {
+          ...(await serializeInvoice(fyo, saved)),
+          rates: withRuleEffects(rates, content),
+        },
         reference: { schemaName, name },
       };
     },
@@ -619,6 +802,12 @@ const updateInput = s.object({
         'Price list lines without a rate take theirs from; omit for none.',
     })
   ),
+  coupons: s.optional(
+    s.array(s.string({ max: 60 }), {
+      max: 10,
+      description: 'Coupon codes (sales only); omit for none.',
+    })
+  ),
 });
 
 export const updateDraftInvoice: WriteTool = {
@@ -651,22 +840,23 @@ export const updateDraftInvoice: WriteTool = {
     const hashBefore = documentHash(doc);
 
     await applyContent(fyo, doc, content);
-    const before = checkInvoiceMatches(fyo, doc, content);
+    const before = await checkInvoice(fyo, doc, content);
     if (before.length) {
       throw coreChanged(before, 'before saving; nothing was saved');
     }
 
-    await call.attach(schemaName, input.name);
-    await doc.sync();
-
-    const saved = await loadDoc(fyo, schemaName, input.name, 'name');
-    const after = checkInvoiceMatches(fyo, saved, content);
-    if (after.length) {
-      throw coreChanged(
-        after,
-        'while saving; the draft was saved as shown by get/submit results and any approval must match its stored content'
-      );
-    }
+    // #15: saved and checked together, so a draft the pricing rules made
+    // into something else is left as it was.
+    const saved = await withDbTransaction(fyo, async () => {
+      await call.attach(schemaName, input.name);
+      await doc.sync();
+      const stored = await loadDoc(fyo, schemaName, input.name, 'name');
+      const after = await checkInvoice(fyo, stored, content, true);
+      if (after.length) {
+        throw coreChanged(after, 'while saving; the draft is unchanged');
+      }
+      return stored;
+    });
 
     const hashAfter = documentHash(saved);
     const approvals = await listApprovalRecords(fyo, { schemaName, name: input.name });
@@ -686,7 +876,7 @@ export const updateDraftInvoice: WriteTool = {
         ...(await serializeInvoice(fyo, saved)),
         changed: hashBefore !== hashAfter,
         approvalsInvalidated,
-        rates,
+        rates: withRuleEffects(rates, content),
       },
       reference: { schemaName, name: input.name },
     };
@@ -803,6 +993,7 @@ export const submitDocument: WriteTool = {
     // write, and writes nothing if it refuses.
     // A settlement must still be covered by the amount on account.
     await assertSettlementCovered(fyo, doc);
+    await assertPricingCurrent(fyo, doc);
     await call.attach(input.schemaName, input.name);
     await postOrRefuse(doc, () => doc.submit());
 

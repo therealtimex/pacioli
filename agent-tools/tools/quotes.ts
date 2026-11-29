@@ -20,11 +20,14 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
+import { withDbTransaction } from 'models/dbTransaction';
 import {
   SALES_INVOICE,
   companyCurrency,
   conflict,
+  docCoupons,
   lineInUnit,
+  linePricing,
   loadDoc,
   loadRaw,
   serializeInvoice,
@@ -37,7 +40,8 @@ import {
   InvoiceContent,
   LineRate,
   applyContent,
-  checkInvoiceMatches,
+  checkInvoice,
+  withRuleEffects,
   coreChanged,
   lineSpec,
   validateContent,
@@ -93,6 +97,7 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
       amount: quoteMoney(fyo, row.amount),
       tax: (row.tax as string) || null,
       ...lineInUnit(row),
+      ...linePricing(doc, row),
     })),
     netTotal: quoteMoney(fyo, doc.netTotal),
     taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
@@ -149,8 +154,8 @@ async function saveQuote(
   fyo: Fyo,
   doc: Doc,
   content: InvoiceContent,
-  beforeSync: () => Promise<void>
-): Promise<LineRate[]> {
+  onSaved: (name: string) => Promise<void>
+): Promise<{ rates: LineRate[]; saved: Doc }> {
   // #5 with #12 (verifier-2 r9): a quote has no exchange rate, so a quote
   // for a party in another currency is not supported yet. Said plainly,
   // instead of the invoice rule's "give exchangeRate", which a quote does
@@ -171,14 +176,24 @@ async function saveQuote(
   const rates = await validateContent(fyo, SALES_INVOICE, content, 'party');
   await doc.set('referenceType', 'Party');
   await applyContent(fyo, doc, content);
-  const before = checkInvoiceMatches(fyo, doc, content);
+  const before = await checkInvoice(fyo, doc, content);
   if (before.length) {
     throw coreChanged(before, 'quote before saving; nothing was saved');
   }
 
-  await beforeSync();
-  await doc.sync();
-  return rates;
+  // #15: the core applies pricing rules as it saves; the saved quote is
+  // checked against them, and nothing is kept unless it passes.
+  return withDbTransaction(fyo, async () => {
+    await doc.sync();
+    const name = doc.name as string;
+    await onSaved(name);
+    const saved = await loadDoc(fyo, SALES_QUOTE, name, 'name');
+    const after = await checkInvoice(fyo, saved, content, true);
+    if (after.length) {
+      throw coreChanged(after, 'quote while saving; nothing was saved');
+    }
+    return { rates: withRuleEffects(rates, content), saved };
+  });
 }
 
 export const createDraftQuote: WriteTool = {
@@ -207,17 +222,10 @@ export const createDraftQuote: WriteTool = {
 
     const content = contentOf(input as Record<string, unknown>);
     const doc = fyo.doc.getNewDoc(SALES_QUOTE, {}, false);
-    const rates = await saveQuote(fyo, doc, content, () => Promise.resolve());
-    const name = doc.name as string;
-    await call.attach(SALES_QUOTE, name);
-
-    const saved = await loadDoc(fyo, SALES_QUOTE, name, 'idempotencyKey');
-    const after = checkInvoiceMatches(fyo, saved, content);
-    if (after.length) {
-      await saved.delete();
-      await call.detach();
-      throw coreChanged(after, 'quote while saving; the quote was deleted');
-    }
+    const { rates, saved } = await saveQuote(fyo, doc, content, (name) =>
+      call.attach(SALES_QUOTE, name)
+    );
+    const name = saved.name as string;
 
     return {
       result: { ...(await serializeQuote(fyo, saved)), rates },
@@ -269,18 +277,9 @@ export const updateDraftQuote: WriteTool = {
     }
 
     const content = contentOf(input as Record<string, unknown>);
-    const rates = await saveQuote(fyo, doc, content, () =>
+    const { rates, saved } = await saveQuote(fyo, doc, content, () =>
       call.attach(SALES_QUOTE, input.name)
     );
-
-    const saved = await loadDoc(fyo, SALES_QUOTE, input.name, 'name');
-    const after = checkInvoiceMatches(fyo, saved, content);
-    if (after.length) {
-      throw coreChanged(
-        after,
-        'quote while saving; the quote was saved as shown by get_quote'
-      );
-    }
 
     return {
       result: { ...(await serializeQuote(fyo, saved)), rates },
@@ -307,6 +306,13 @@ const convertInput = s.object({
     s.boolean(
       'Make another invoice although a draft or posted invoice from this quote exists (e.g. a second delivery). Default false: refused with CONFLICT naming the invoices.'
     )
+  ),
+  coupons: s.optional(
+    s.array(s.string({ max: 60 }), {
+      max: 10,
+      description:
+        'Coupon codes for the invoice (#15): pricing rules and coupons apply to the invoice, not the quote.',
+    })
   ),
 });
 
@@ -371,33 +377,41 @@ export const convertQuoteToInvoice: WriteTool = {
       }),
       account: input.receivableAccount,
       terms: input.terms,
+      // #15: a quote has no pricing rules or coupons (the core's quote has
+      // neither); the invoice gets its rules, and the coupons given here.
+      coupons: input.coupons,
     };
     await validateContent(fyo, SALES_INVOICE, content, 'receivableAccount');
 
     const doc = fyo.doc.getNewDoc(SALES_INVOICE, {}, false);
     await applyContent(fyo, doc, content);
     await doc.set('quote', input.quote);
-    const before = checkInvoiceMatches(fyo, doc, content);
+    const before = await checkInvoice(fyo, doc, content);
     if (before.length) {
       throw coreChanged(before, 'before saving; nothing was saved');
     }
 
-    await doc.sync();
-    const name = doc.name as string;
-    await call.attach(SALES_INVOICE, name);
-
-    const saved = await loadDoc(fyo, SALES_INVOICE, name, 'idempotencyKey');
-    const after = checkInvoiceMatches(fyo, saved, content);
-    if (after.length || saved.quote !== input.quote) {
-      await saved.delete();
-      await call.detach();
-      throw coreChanged(
-        saved.quote !== input.quote
-          ? [...after, `quote is ${String(saved.quote || null)}`]
-          : after,
-        'while saving; the draft was deleted'
+    const saved = await withDbTransaction(fyo, async () => {
+      await doc.sync();
+      await call.attach(SALES_INVOICE, doc.name as string);
+      const stored = await loadDoc(
+        fyo,
+        SALES_INVOICE,
+        doc.name as string,
+        'idempotencyKey'
       );
-    }
+      const after = await checkInvoice(fyo, stored, content, true);
+      if (after.length || stored.quote !== input.quote) {
+        throw coreChanged(
+          stored.quote !== input.quote
+            ? [...after, `quote is ${String(stored.quote || null)}`]
+            : after,
+          'while saving; nothing was saved'
+        );
+      }
+      return stored;
+    });
+    const name = saved.name as string;
 
     return {
       result: await convertResult(fyo, saved, quote),
