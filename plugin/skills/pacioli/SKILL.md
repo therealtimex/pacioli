@@ -57,6 +57,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.
 6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an open approval covers it).
 
+**Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
+
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 
 ## Reading the books

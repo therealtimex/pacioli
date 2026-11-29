@@ -9,6 +9,8 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 - **Cash flow statement and statement of changes in equity** ([#28](https://github.com/therealtimex/pacioli/issues/28), [#29](https://github.com/therealtimex/pacioli/issues/29)). `get_cash_flow_statement` (indirect method: operating from net profit with non-cash adjustments and working capital, investing, financing, and the effect of exchange rate changes on foreign-currency cash; closing cash equals the balance sheet's cash and bank) and `get_changes_in_equity` (a column per equity component and the profit not yet closed; opening, profit, contributions, draws and dividends, other movements, profit closed, closing; each column ties to the balance sheet, before and after a year-end closing entry). Views `/api/view/cash-flow` and `/api/view/changes-in-equity`, JSON or CSV, with a comparative period. Which accounts are cash and where each other account falls is data, from the chart and the account type, shown with each report and overridable per company with `set_statement_classification`.
 
+- **Invoices in a foreign currency** ([#5](https://github.com/therealtimex/pacioli/issues/5)). A party's `currency` makes its sales and purchase invoices foreign-currency invoices: the caller gives the rate (`exchangeRate`, never looked up), amounts are rounded in the invoice's currency, and each ledger row is round(amount × rate) in the company currency. Payment is a journal entry at the payment's rate that settles the invoice at its book value and books the exchange gain or loss; after the last part the invoice and the party owe nothing in either currency. Credit notes at the invoice's rate. The rate and currency are part of what an approval signs.
+
 ### Fixed
 - **Frappe Books' Profit and Loss, Balance Sheet and General Ledger reports.**
   - Profit and Loss showed nothing for a period with income and no expense.
@@ -24,6 +26,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Changed
 - The code that creates and opens a company file moved from `src/` to `setup/`, and the regional records to `regional/`.
 - CI runs `yarn test` on Node 22.16 and 24, under UTC and Asia/Ho_Chi_Minh, and builds the approval UI.
+- A foreign-currency invoice is now rounded to its currency's minor unit (upstream left it unrounded), and its exchange rate is never fetched online (upstream looked one up when none was set).
 
 ## v0.1.0 (preview), 2026-11-27
 

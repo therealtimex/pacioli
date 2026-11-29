@@ -114,6 +114,8 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 - **`settledBy`** (invoices only): the posted journal entries that settle it from an amount on account (`against` lines, see JOURNAL_RECIPES.md §9), by name.
 - **`batches`**: the batches it is an item of, with the batch status, its decision, the item id and position, and `postedFromBatch`.
 
+**A foreign-currency invoice** (#5) also gives `exchangeRate`, `companyCurrency`, `baseGrandTotal` (the company amount) and `foreignOutstanding` (still owed in its currency); its other amounts are in its `currency`, except `outstandingAmount` (company currency). A page shows both currencies and the rate.
+
 ## The bank
 
 `/api/view/bank` gives one entry per leaf account of type Bank, by name:
