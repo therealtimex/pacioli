@@ -30,7 +30,7 @@ import { AgentToolError, fieldError } from './errors';
 import { loadDoc } from './helpers';
 import { approvalRefFor } from './postingGate';
 import { runAsApprover } from './selfApproval';
-import { postOrRefuse } from './tools/invoices';
+import { assertPricingCurrent, postOrRefuse } from './tools/invoices';
 import { postApprovedBatch } from './tools/batches';
 import { assertSettlementCovered } from './tools/settlement';
 import { requestApproval } from './approvals';
@@ -142,6 +142,9 @@ export async function postUiApproval(fyo: Fyo, id: string, postedBy: string) {
   // The gate decides, under the approver origin: only an approved,
   // verifying UI request for exactly this content lets it post.
   await assertSettlementCovered(fyo, doc);
+  // #15 (verifier-2 r29): the pricing rules and coupons still as applied,
+  // as for an agent's posting (a coupon's use limit included).
+  await assertPricingCurrent(fyo, doc);
   await runAsApprover(() => postOrRefuse(doc, () => doc.submit()));
   const ref = approvalRefFor(doc, 'submit');
   if (!ref) {

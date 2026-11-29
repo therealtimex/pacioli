@@ -230,6 +230,27 @@ const settingsInput = s.object({
         'Account the year-end revaluation goes through (TT133 4131), by code or name.',
     })
   ),
+  // #15: the core's pricing switches and the account discounts post to.
+  enablePricingRule: s.optional(
+    s.boolean(
+      'Apply pricing rules to sales drafts (the core picks the rule for each line). Needed for rules and coupons.'
+    )
+  ),
+  enableCouponCode: s.optional(
+    s.boolean('Allow coupon codes on sales drafts (with enablePricingRule).')
+  ),
+  enableDiscounting: s.optional(
+    s.boolean(
+      'Let line discounts take effect: a percentage or amount pricing rule needs it, and a discountAccount.'
+    )
+  ),
+  discountAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Leaf Expense or Income account discounts post to (TT133 521 or a sub-account), by code or name.',
+    })
+  ),
 });
 
 /**
@@ -242,6 +263,7 @@ const EXCHANGE_ROOT_TYPES: Record<string, string[]> = {
   exchangeGainAccount: ['Income'],
   exchangeLossAccount: ['Expense'],
   exchangeRevaluationAccount: ['Equity', 'Liability'],
+  discountAccount: ['Expense', 'Income'],
 };
 
 async function exchangeAccountProblem(
@@ -266,6 +288,8 @@ async function exchangeAccountProblem(
         ? '515'
         : field === 'exchangeLossAccount'
         ? '635'
+        : field === 'discountAccount'
+        ? '521'
         : '4131'
     } or a sub-account of it)`;
   }
@@ -287,20 +311,25 @@ const EXCHANGE_FIELDS = [
   'exchangeGainAccount',
   'exchangeLossAccount',
   'exchangeRevaluationAccount',
+  'discountAccount',
+] as const;
+const SWITCHES = [
+  'enablePartialPayment',
+  'enablePricingRule',
+  'enableCouponCode',
+  'enableDiscounting',
 ] as const;
 
 export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment, and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
     const given = [
-      ...(input.enablePartialPayment !== undefined
-        ? ['enablePartialPayment']
-        : []),
+      ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
     ];
     if (!given.length) {
@@ -328,8 +357,8 @@ export const updateAccountingSettings: WriteTool = {
 
     const settings = await fyo.doc.getDoc('AccountingSettings');
     const read = () => ({
-      enablePartialPayment: Boolean(
-        fyo.singles.AccountingSettings?.enablePartialPayment
+      ...Object.fromEntries(
+        SWITCHES.map((f) => [f, Boolean(fyo.singles.AccountingSettings?.[f])])
       ),
       ...Object.fromEntries(
         EXCHANGE_FIELDS.map((f) => [
@@ -341,12 +370,12 @@ export const updateAccountingSettings: WriteTool = {
     const before = read();
     await call.attach('AccountingSettings', 'AccountingSettings');
     let changed = false;
-    if (
-      input.enablePartialPayment !== undefined &&
-      before.enablePartialPayment !== input.enablePartialPayment
-    ) {
-      await settings.set('enablePartialPayment', input.enablePartialPayment);
-      changed = true;
+    for (const f of SWITCHES) {
+      const value = input[f];
+      if (value !== undefined && before[f] !== value) {
+        await settings.set(f, value);
+        changed = true;
+      }
     }
     for (const [f, name] of Object.entries(accounts)) {
       if ((before as Record<string, unknown>)[f] !== name) {

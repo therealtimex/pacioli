@@ -207,6 +207,26 @@ test('set_customer_loyalty_program', async (t) => {
     program: 'Nope',
   });
   t.deepEqual(fields(none), ['program'], 'an unknown program');
+
+  // verifier-2 r26 note 3: a disabled program is refused too.
+  await write('create_loyalty_program', {
+    name: 'Paused Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 30,
+    expenseAccount: expense,
+  });
+  await write('update_loyalty_program', {
+    name: 'Paused Club',
+    enabled: false,
+  });
+  const paused = await fails('set_customer_loyalty_program', {
+    party: 'Other Customer',
+    program: 'Paused Club',
+  });
+  t.deepEqual(fields(paused), ['program'], 'a disabled program');
 });
 
 test('an enrolled customer earns when an approved invoice posts', async (t) => {

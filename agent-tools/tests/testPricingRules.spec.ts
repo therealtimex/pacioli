@@ -374,7 +374,7 @@ test('list_pricing_rules and the views', async (t) => {
   );
 });
 
-test('drafts do not apply rules yet: a draft a rule changes is refused', async (t) => {
+test('a discount rule while discounts are off: the draft is refused, naming the line', async (t) => {
   const settings = await fyo.doc.getDoc('AccountingSettings');
   await settings.setAndSync('enablePricingRule', true);
   const err = await fails('create_draft_sales_invoice', {
@@ -382,10 +382,11 @@ test('drafts do not apply rules yet: a draft a rule changes is refused', async (
     date: '2026-10-15',
     items: [{ item: 'Consulting', quantity: 6, rate: '100.00', tax: null }],
   });
-  t.equal(err.code, 'BUSINESS_RULE_VIOLATION', 'refused');
+  t.equal(err.code, 'VALIDATION_ERROR', 'refused');
+  t.deepEqual(fields(err), ['items[0]'], 'on the line');
   t.ok(
-    /pricing rule|discount/.test(err.message),
-    `naming the rule's effect: ${err.message.slice(0, 160)}`
+    /enableDiscounting/.test(JSON.stringify(err.details)),
+    'saying discounts must be on (#15 draft side: testPricingDrafts)'
   );
   await settings.setAndSync('enablePricingRule', false);
   const plain = await write('create_draft_sales_invoice', {
