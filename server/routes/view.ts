@@ -46,6 +46,8 @@ export function register(router: Router) {
   router.get('/api/view/stock-ledger', respond('stock-ledger'));
   router.get('/api/view/stock-balance', respond('stock-balance'));
   router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+  router.get('/api/view/party-statement', respond('party-statement'));
+  router.get('/api/view/overdue', respond('overdue'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));
