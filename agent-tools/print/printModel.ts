@@ -1,0 +1,281 @@
+/**
+ * What a printed document shows (#6): a sales invoice, purchase invoice
+ * (credit and debit notes included) or payment, as its stored values. The
+ * PDF engine draws this model and nothing else, so the PDF shows exactly
+ * what was posted: amounts are the document's own, at its currency's minor
+ * unit, never recomputed here.
+ *
+ * A draft prints with a DRAFT watermark and a cancelled document with
+ * CANCELLED; only a submitted one prints without.
+ *
+ * Addresses come with their printable lines (addressFormat.ts, #10). An
+ * invoice keeps no copy of an address yet, so the party's and company's
+ * current ones print; `printedAddress` is the one place where a snapshot
+ * taken at posting (#50, core-dev-2) will take over.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { ModelNameEnum } from 'models/types';
+import { documentHash } from '../approvals';
+import {
+  PAYMENT,
+  PURCHASE_INVOICE,
+  SALES_INVOICE,
+  loadDoc,
+  companyCurrency,
+} from '../helpers';
+import { dateToISO, moneyToString } from '../money';
+import {
+  AddressOut,
+  ContactOut,
+  companyContact,
+  partyContact,
+} from '../tools/contacts';
+
+export const PRINTABLE = [SALES_INVOICE, PURCHASE_INVOICE, PAYMENT] as const;
+export type Printable = typeof PRINTABLE[number];
+
+export interface PrintParty {
+  name: string;
+  taxId: string | null;
+  email: string | null;
+  phone: string | null;
+  address: AddressOut | null;
+  /** Where the address came from: `snapshot` (#50) or `current`. */
+  addressSource: 'snapshot' | 'current' | null;
+}
+
+export interface PrintLine {
+  item: string;
+  description: string | null;
+  quantity: number;
+  unit: string | null;
+  rate: string;
+  discount: string | null;
+  amount: string;
+  tax: string | null;
+}
+
+export interface PrintModel {
+  schemaName: Printable;
+  name: string;
+  title: string;
+  status: 'draft' | 'submitted' | 'cancelled';
+  /** `DRAFT` or `CANCELLED` across the page; null for a submitted document. */
+  watermark: 'DRAFT' | 'CANCELLED' | null;
+  date: string | null;
+  currency: string;
+  /** Foreign-currency documents: the rate to the company currency. */
+  exchangeRate: number | null;
+  company: PrintParty;
+  party: PrintParty | null;
+  /** Invoices: their lines, taxes and totals. */
+  lines: PrintLine[];
+  taxes: { account: string; rate: number; amount: string }[];
+  totals: {
+    netTotal: string;
+    discount: string | null;
+    grandTotal: string;
+    /** Submitted invoices: what is still owed. */
+    outstanding: string | null;
+  } | null;
+  /** Vietnam: the VAT invoice's series, number and date, when recorded. */
+  vatInvoice: {
+    series: string | null;
+    number: string | null;
+    date: string | null;
+  } | null;
+  /** Credit or debit note: the invoice it returns. */
+  returnAgainst: string | null;
+  /** Payments. */
+  payment: {
+    paymentType: string;
+    paymentMethod: string | null;
+    amount: string;
+    referenceId: string | null;
+    for: { referenceType: string; referenceName: string; amount: string }[];
+  } | null;
+  terms: string | null;
+  /** The document's content hash, as approvals sign it. */
+  contentHash: string;
+}
+
+/**
+ * The address a document prints for `who`: the snapshot taken at posting
+ * when the document holds one (#50, not built yet), otherwise the current
+ * address from the contact.
+ */
+export function printedAddress(
+  doc: Doc,
+  who: 'party' | 'company',
+  current: ContactOut | null
+): { address: AddressOut | null; source: 'snapshot' | 'current' | null } {
+  const snapshot = addressSnapshot(doc, who);
+  if (snapshot) return { address: snapshot, source: 'snapshot' };
+  const address = current?.address ?? null;
+  return { address, source: address ? 'current' : null };
+}
+
+/**
+ * The seam for #50: an invoice's address as issued. No schema holds one
+ * yet, so this is always null; #50 reads it here.
+ */
+function addressSnapshot(
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _doc: Doc,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _who: 'party' | 'company'
+): AddressOut | null {
+  return null;
+}
+
+const str = (v: unknown) =>
+  typeof v === 'string' && v.trim() !== '' ? v : null;
+
+function statusOf(doc: Doc): PrintModel['status'] {
+  return doc.cancelled ? 'cancelled' : doc.submitted ? 'submitted' : 'draft';
+}
+
+function titleOf(schemaName: Printable, doc: Doc): string {
+  if (schemaName === PAYMENT)
+    return doc.paymentType === 'Pay' ? 'Payment' : 'Receipt';
+  if (doc.returnAgainst)
+    return schemaName === SALES_INVOICE ? 'Credit Note' : 'Debit Note';
+  return schemaName === SALES_INVOICE ? 'Sales Invoice' : 'Purchase Invoice';
+}
+
+async function companyOf(fyo: Fyo, doc: Doc): Promise<PrintParty> {
+  const contact = await companyContact(fyo);
+  const { address, source } = printedAddress(doc, 'company', contact);
+  return {
+    name: contact.companyName ?? '',
+    // The regional field: India's GSTIN, Switzerland's tax ID.
+    taxId:
+      str(fyo.singles.AccountingSettings?.gstin) ??
+      str(fyo.singles.AccountingSettings?.taxId),
+    email: contact.email,
+    phone: contact.phone,
+    address,
+    addressSource: source,
+  };
+}
+
+async function partyOf(fyo: Fyo, doc: Doc): Promise<PrintParty | null> {
+  const name = str(doc.party);
+  if (!name) return null;
+  const contact = await partyContact(fyo, name, 'party');
+  const { address, source } = printedAddress(doc, 'party', contact);
+  // All columns: India adds gstin to the base taxId.
+  const row = (await fyo.db.get(ModelNameEnum.Party, name)) as Record<
+    string,
+    unknown
+  >;
+  return {
+    name,
+    taxId: str(row?.gstin) ?? str(row?.taxId),
+    email: contact.email,
+    phone: contact.phone,
+    address,
+    addressSource: source,
+  };
+}
+
+const isZero = (v: unknown) =>
+  !v ||
+  (typeof (v as { isZero?: () => boolean }).isZero === 'function' &&
+    (v as { isZero: () => boolean }).isZero());
+
+/** The print model of one document, by its stored values. */
+export async function printModel(
+  fyo: Fyo,
+  schemaName: Printable,
+  name: string,
+  field = 'name'
+): Promise<PrintModel> {
+  const doc = await loadDoc(fyo, schemaName, name, field);
+  const status = statusOf(doc);
+  const base = {
+    schemaName,
+    name: doc.name as string,
+    title: titleOf(schemaName, doc),
+    status,
+    watermark:
+      status === 'draft'
+        ? ('DRAFT' as const)
+        : status === 'cancelled'
+        ? ('CANCELLED' as const)
+        : null,
+    date: dateToISO(doc.date),
+    company: await companyOf(fyo, doc),
+    party: await partyOf(fyo, doc),
+    terms: str(doc.terms),
+    contentHash: documentHash(doc),
+  };
+
+  if (schemaName === PAYMENT) {
+    return {
+      ...base,
+      currency: str(doc.currency) ?? companyCurrency(fyo),
+      exchangeRate: null,
+      lines: [],
+      taxes: [],
+      totals: null,
+      vatInvoice: null,
+      returnAgainst: null,
+      payment: {
+        paymentType: doc.paymentType as string,
+        paymentMethod: str(doc.paymentMethod),
+        amount: moneyToString(doc.amount),
+        referenceId: str(doc.referenceId),
+        for: ((doc.for as Doc[]) ?? []).map((r) => ({
+          referenceType: r.referenceType as string,
+          referenceName: r.referenceName as string,
+          amount: moneyToString(r.amount),
+        })),
+      },
+    };
+  }
+
+  const rate = Number(doc.exchangeRate ?? 1);
+  return {
+    ...base,
+    currency: str(doc.currency) ?? companyCurrency(fyo),
+    exchangeRate: rate && rate !== 1 ? rate : null,
+    lines: ((doc.items as Doc[]) ?? []).map((row) => ({
+      item: row.item as string,
+      description: str(row.description),
+      quantity: Number(row.quantity),
+      unit: str(row.unit),
+      rate: moneyToString(row.rate),
+      discount: isZero(row.itemDiscountAmount)
+        ? null
+        : moneyToString(row.itemDiscountAmount),
+      amount: moneyToString(row.amount),
+      tax: str(row.tax),
+    })),
+    taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
+      account: row.account as string,
+      rate: Number(row.rate),
+      amount: moneyToString(row.amount),
+    })),
+    totals: {
+      netTotal: moneyToString(doc.netTotal),
+      discount: isZero(doc.discountAmount)
+        ? null
+        : moneyToString(doc.discountAmount),
+      grandTotal: moneyToString(doc.grandTotal),
+      outstanding:
+        status === 'submitted' ? moneyToString(doc.outstandingAmount) : null,
+    },
+    vatInvoice:
+      str(doc.invoiceSeries) || str(doc.invoiceNumber) || doc.invoiceDate
+        ? {
+            series: str(doc.invoiceSeries),
+            number: str(doc.invoiceNumber),
+            date: dateToISO(doc.invoiceDate),
+          }
+        : null,
+    returnAgainst: str(doc.returnAgainst),
+    payment: null,
+  };
+}

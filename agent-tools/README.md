@@ -123,6 +123,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_tax_templates` | read | The tax templates (or one, `name`): rows (account and code, payment account, rate), total rate, the documents whose lines name it (`usedBy`, `lineCount`), item defaults, and `frozen`. See [Tax templates](#tax-templates-8) |
 | `create_tax_template` | write | A template of one or more rows, each a `rate` (decimal string, 0–100) on an `account` (name or code); `paymentAccount` not supported yet. A name taken (letter case ignored) `CONFLICT` on `name`; a Vietnam VAT name, a bad rate or account `VALIDATION_ERROR` on that field (`details[1].account`, …). AuditRecord `TaxTemplateAdded` |
 | `update_tax_template` | write | Replace the rows of a template no document line names yet. A used one is refused, `CONFLICT` `TAX_TEMPLATE_IN_USE` on `template`, listing the documents: make a new template. AuditRecord `TaxTemplateChanged` |
+| `get_print_data` | read | What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values, the company and party with their printable addresses, and `watermark` (`DRAFT`, `CANCELLED`, or null once submitted). See [Printing](#printing-6) |
 | `set_number_series` | write | Create a series or move its next number (`nextNumber`, required for a new one; `padZeros` only when new), and/or make it the type's default (`setAsDefault`, required). Never renames a document; a `nextNumber` below `minimumNextNumber` is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`); another type's prefix `CONFLICT` (`SERIES_OTHER_TYPE`); a different `padZeros` on an existing series `SERIES_PAD_FIXED`. AuditRecord `NumberSeriesChanged` |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
@@ -311,6 +312,17 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 **A recorded configuration change, no approval.** A template posts nothing by itself; the invoices that use it go through approval as always. Each change writes the `AgentToolCall` row and an `AuditRecord` (`TaxTemplateAdded` or `TaxTemplateChanged`, target `Tax`/name) with the rows before and after, in one transaction with the change; a failure part-way leaves nothing. The same rows again change nothing (`changed: false`, no record).
 
 **View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
+
+## Printing (#6)
+
+`get_print_data` (`agent-tools/tools/print.ts`) returns the print model (`agent-tools/print/printModel.ts`): what a PDF of the document shows. The PDF engine draws this model and nothing else; it is being chosen with lead.
+
+- **The posted values only.** Lines, tax rows and totals are the document's own, at its currency's minor unit, never recomputed. The spec checks them against the document view and the ledger: the grand total is the receivable's debit, and each tax row is its account's movement.
+- **Watermark by status.** A draft prints `DRAFT`, a cancelled document `CANCELLED`, and a submitted one none.
+- **Title.** Sales Invoice, Purchase Invoice, Credit Note, Debit Note, Receipt or Payment.
+- **Company and party.** Name, tax ID (India's GSTIN, the base `taxId` elsewhere), email, phone, and the address with its printable `lines` in the country's order (#10). The company's comes from Print Settings.
+- **Which address.** An invoice keeps no copy of an address yet, so the current one prints (`addressSource: "current"`). When #50 adds the address as issued, `printedAddress` uses it (`addressSource: "snapshot"`); that is the only place to change.
+- **Vietnam.** `vatInvoice` carries the VAT invoice's series, number and date when recorded.
 
 ## Scenario driver (scenario v3)
 
