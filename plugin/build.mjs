@@ -240,6 +240,28 @@ run(
   { cwd: stage, env: { PATH: process.env.PATH, HOME: os.tmpdir() } }
 );
 
+// #6: the staged app prints a Vietnamese PDF with its bundled fonts
+// (agent-tools/print/selfCheck.ts): the fonts, their licence and the PDF
+// packages shipped.
+log('checking that the staged app prints with its bundled fonts');
+log(
+  run(
+    node,
+    [
+      '-e',
+      "process.argv[2] = 'agent-tools/print/selfCheck.ts'; require('./server/start.js');",
+    ],
+    {
+      cwd: stage,
+      env: {
+        PATH: process.env.PATH,
+        HOME: os.tmpdir(),
+        PACIOLI_PRINT_SELF_CHECK: '1',
+      },
+    }
+  )
+);
+
 fs.writeFileSync(
   path.join(stage, '.pacioli-plugin.json'),
   JSON.stringify(

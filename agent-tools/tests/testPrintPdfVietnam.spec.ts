@@ -11,6 +11,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { getPdfEngine } from '../print/pdfEngine';
 import { printModel } from '../print/printModel';
+import { printSelfCheck } from '../print/selfCheck';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { approvalsPostingGate } from '../postingGate';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -142,6 +143,13 @@ test('a posted Vietnamese invoice prints with the bundled font', async (t) => {
   const pdf = await PDFDocument.load(out.bytes);
   t.equal(pdf.getPageCount(), out.pages, 'a valid PDF with its pages');
   t.equal(pdf.getTitle(), `Sales Invoice ${d.name}`);
+  t.end();
+});
+
+test('the self-check a built app runs (plugin/build.mjs)', async (t) => {
+  const r = await printSelfCheck();
+  t.deepEqual(r.fonts, ['NotoSans-Regular.ttf', 'NotoSans-Bold.ttf']);
+  t.ok(r.bytes > 0 && r.pages === 1, 'a one-page PDF');
   t.end();
 });
 

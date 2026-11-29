@@ -332,6 +332,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - Noto Sans Regular and Bold are bundled (SIL Open Font License 1.1, `agent-tools/print/fonts/OFL.txt`; not AGPL) and subset into each PDF. They cover Latin, Vietnamese (ơ, ư, ạ…), Greek and Cyrillic.
 - **Japanese, Chinese and Korean** need a TrueType font (`.ttf`) in the data folder's `fonts/` (next to the company file), such as `NotoSansJP-Regular.ttf`, `NotoSansSC-Regular.ttf` or `NotoSansKR-Regular.ttf`. The first one there (by name) that has every character of the document draws the whole document.
 - Without one, `print_document` refuses the document: `VALIDATION_ERROR`, `printCode: FONT_MISSING`, on the first field with such a character (`party.name`), naming the characters, the font to add and the folder. A PDF is never made with blank boxes.
+- **The built app ships them.** `plugin/build.mjs` renders a synthetic Vietnamese invoice in the staged app with the bundled fonts only (`agent-tools/print/selfCheck.ts`) and fails the build if a font, `OFL.txt` or a PDF package is missing; the suite runs the same check.
 - Labels are in English for now.
 
 ## Scenario driver (scenario v3)
