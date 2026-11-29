@@ -284,12 +284,17 @@ export async function resolveSetupWizardOptions(
 
   if (input.currency) values.currency = input.currency;
   if (input.chartOfAccounts) values.chartOfAccounts = input.chartOfAccounts;
-  if (input.fiscalYearStart)
-    values.fiscalYearStart = parseIsoDate(input.fiscalYearStart);
-  if (input.fiscalYearEnd)
-    values.fiscalYearEnd = parseIsoDate(input.fiscalYearEnd);
-
   await doc.set(values);
+
+  // Pacioli (core-task r8, ui-verify r17 note 1): a stated fiscal year is
+  // kept as given, set directly rather than through the wizard's formulas
+  // (which replaced a stated start with the country's default: a 15-month
+  // year for Vietnam). One date gives the other; both must make one year.
+  const stated = statedFiscalYear(input.fiscalYearStart, input.fiscalYearEnd);
+  if (stated) {
+    doc.fiscalYearStart = stated.start;
+    doc.fiscalYearEnd = stated.end;
+  }
 
   // Some countries have no fiscal year in fixtures/countryInfo.json; the UI
   // then asks the user. Headless we fall back to the calendar year.
@@ -326,14 +331,74 @@ export async function resolveSetupWizardOptions(
   return { logo: null, ...dict } as unknown as SetupWizardOptions;
 }
 
-function parseIsoDate(value: string): Date {
+function parseIsoDate(value: string, label = 'a date'): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) {
-    throw new Error(`Expected a date as YYYY-MM-DD, got "${value}"`);
+    throw new SetupInputError(
+      `Expected ${label} as YYYY-MM-DD, got "${value}"`
+    );
   }
 
   // Local midnight, as the date picker in the setup wizard produces.
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(y, m - 1, d);
+  // Pacioli (core-task r8): 2026-02-30 is not a date (JS rolls it over).
+  if (
+    date.getFullYear() !== y ||
+    date.getMonth() !== m - 1 ||
+    date.getDate() !== d
+  ) {
+    throw new SetupInputError(`${label} "${value}" is not a calendar date`);
+  }
+  return date;
+}
+
+/** A setup input the server refuses, with the reason (no company made). */
+export class SetupInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SetupInputError';
+  }
+}
+
+const isoOf = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+
+/**
+ * The fiscal year from a stated start and/or end, or null when neither is
+ * given (the country's default then applies). A year is start … start + 1
+ * year − 1 day: one date gives the other, and both must agree.
+ */
+export function statedFiscalYear(
+  startIso?: string | null,
+  endIso?: string | null
+): { start: Date; end: Date } | null {
+  if (!startIso && !endIso) {
+    return null;
+  }
+  const start = startIso
+    ? parseIsoDate(startIso, 'the fiscal year start')
+    : null;
+  const end = endIso ? parseIsoDate(endIso, 'the fiscal year end') : null;
+  const endOf = (s: Date) =>
+    new Date(s.getFullYear() + 1, s.getMonth(), s.getDate() - 1);
+  const startOf = (e: Date) =>
+    new Date(e.getFullYear() - 1, e.getMonth(), e.getDate() + 1);
+  if (start && end) {
+    const expected = endOf(start);
+    if (isoOf(expected) !== isoOf(end)) {
+      throw new SetupInputError(
+        `The fiscal year ${isoOf(start)} … ${isoOf(end)} is not one year: ` +
+          `a fiscal year starting ${isoOf(start)} ends ${isoOf(expected)}.`
+      );
+    }
+    return { start, end };
+  }
+  return start
+    ? { start, end: endOf(start) }
+    : { start: startOf(end!), end: end! };
 }
 
 async function moveAsideFailedDb(fyo: Fyo, dbPath: string) {
