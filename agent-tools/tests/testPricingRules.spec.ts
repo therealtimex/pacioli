@@ -169,6 +169,50 @@ test('create_pricing_rule: price discounts on sales items', async (t) => {
   t.deepEqual(fields(zero), ['discount.value'], 'a zero discount');
 });
 
+test('a rule is per stock unit: another unit is refused, never replaced', async (t) => {
+  await write('create_unit', { name: 'Box', whole: true });
+  await write('set_item_units', {
+    item: 'Workshop',
+    conversions: [{ unit: 'Box', factor: 12 }],
+  });
+  const box = await fails('create_pricing_rule', {
+    title: '2.00 off per Box',
+    items: [{ item: 'Workshop', unit: 'Box' }],
+    discount: { kind: 'amount', value: '2.00' },
+  });
+  t.deepEqual(
+    fields(box),
+    ['items[0].unit'],
+    'Box is refused on the line unit'
+  );
+  t.ok(
+    /per Unit/.test(JSON.stringify(box.details)),
+    'saying to give it per the stock unit'
+  );
+  const hour = await fails('create_pricing_rule', {
+    title: 'per Hour',
+    items: [{ item: 'Consulting', unit: 'Hour' }],
+    discount: { kind: 'amount', value: '1.00' },
+  });
+  t.deepEqual(
+    fields(hour),
+    ['items[0].unit'],
+    'a unit the item does not convert to, too'
+  );
+  const unit = await write('create_pricing_rule', {
+    title: '2.00 off per Unit',
+    items: [{ item: 'Workshop', unit: 'Unit' }],
+    discount: { kind: 'amount', value: '2.00' },
+    priority: 3,
+  });
+  t.deepEqual(
+    unit.items,
+    [{ item: 'Workshop', unit: 'Unit' }],
+    'the stock unit itself is fine'
+  );
+  await write('update_pricing_rule', { name: unit.name, enabled: false });
+});
+
 test('update_pricing_rule: fields left out stay', async (t) => {
   const out = await write('update_pricing_rule', {
     name: rule,
@@ -248,6 +292,18 @@ test('coupon codes', async (t) => {
     'a rule that is not coupon-only, dates reversed'
   );
 
+  const lower = await fails('create_coupon_code', {
+    code: 'workshop400',
+    name: 'lower case',
+    pricingRule: couponRule,
+    validFrom: '2026-10-01',
+    validTo: '2026-11-30',
+  });
+  t.deepEqual(
+    [lower.code, lower.details.field, lower.details.existing],
+    ['CONFLICT', 'code', 'WORKSHOP400'],
+    'a code equal ignoring case is taken'
+  );
   const unlink = await fails('update_pricing_rule', {
     name: couponRule,
     couponOnly: false,

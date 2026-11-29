@@ -79,7 +79,11 @@ const ruleFields = {
         description: 'A sales item (for Sales or Both).',
       }),
       unit: s.optional(
-        s.string({ max: 100, description: "Default the item's unit." })
+        s.string({
+          max: 100,
+          description:
+            "The item's stock unit, the only unit a rule applies in (another is refused); may be left out.",
+        })
       ),
     }),
     { min: 1, max: 500 }
@@ -148,10 +152,15 @@ async function ruleIssues(fyo: Fyo, merged: RuleInput): Promise<FieldIssue[]> {
         message: `Item "${it.item}" is for Purchases; pricing rules apply to sales only`,
       });
     }
-    if (it.unit && !(await fyo.db.exists('UOM', it.unit))) {
+    // The core matches rules on a line's stock unit (getPricingRule), and
+    // PricingRuleItem keeps the item's stock unit whatever is given, so a rule
+    // is per stock unit (verifier-2 r25): another unit is refused, never
+    // silently replaced.
+    const stock = (item?.unit as string) || 'Unit';
+    if (it.unit && item && it.unit !== stock) {
       issues.push({
         field: `items[${i}].unit`,
-        message: `Unit "${it.unit}" does not exist`,
+        message: `pricing rules apply per stock unit: give the rate or amount per ${stock}, the stock unit of "${it.item}" (not ${it.unit})`,
       });
     }
   }
@@ -472,10 +481,21 @@ export const createCouponCodeTool: WriteTool = {
         reference: call.reference,
       };
     }
-    if (await fyo.db.exists(COUPON_CODE, input.code)) {
-      throw conflict(`Coupon code "${input.code}" already exists`, {
-        field: 'code',
-      });
+    // A code is read aloud or typed in any case: one equal ignoring letter
+    // case is taken (verifier-2 r25 note 1, as for party names).
+    const codes = (await fyo.db.getAllRaw(COUPON_CODE, {
+      fields: ['name'],
+    })) as { name: string }[];
+    const same = codes.find(
+      (c) => c.name.toLowerCase() === input.code.toLowerCase()
+    );
+    if (same) {
+      throw conflict(
+        same.name === input.code
+          ? `Coupon code "${input.code}" already exists`
+          : `Coupon code "${same.name}" already exists (codes are compared ignoring letter case)`,
+        { field: 'code', existing: same.name }
+      );
     }
     const issues: FieldIssue[] = [];
     const rule = await loadRaw(fyo, PRICING_RULE, input.pricingRule);
