@@ -125,7 +125,23 @@ function chartAccount(
   if (!account || !account.isGroup) {
     return { account };
   }
-  const under = new Set<string>([account.name]);
+  const leaves = leavesOf(accounts, account.name, type);
+  if (leaves.length === 1) {
+    return { account: leaves[0], group: account };
+  }
+  return {
+    group: account,
+    why: `${number} is a group with ${leaves.length} ${type} leaves`,
+  };
+}
+
+/** The non-group accounts of `type` under `group`, at any depth. */
+function leavesOf(
+  accounts: AccountRow[],
+  group: string,
+  type: string
+): AccountRow[] {
+  const under = new Set<string>([group]);
   for (let grew = true; grew; ) {
     grew = false;
     for (const a of accounts) {
@@ -135,16 +151,38 @@ function chartAccount(
       }
     }
   }
-  const leaves = accounts.filter(
+  return accounts.filter(
     (a) => under.has(a.name) && !a.isGroup && a.accountType === type
   );
-  if (leaves.length === 1) {
-    return { account: leaves[0], group: account };
+}
+
+/**
+ * Pacioli (#18, verifier-2 r28): a setting that is itself a group (1561 made
+ * a group by an import after it was set) would post into the group. With
+ * no stock posted and one `type` account under it, that account is used;
+ * otherwise the open logs it, every time, and leaves it.
+ */
+function groupSetting(
+  accounts: AccountRow[],
+  current: AccountRow,
+  type: string,
+  label: string,
+  stockPosted: boolean,
+  log: (message: string) => void
+): AccountRow | undefined {
+  const leaves = leavesOf(accounts, current.name, type);
+  if (leaves.length === 1 && !stockPosted) {
+    log(
+      `Inventory Settings: ${label} ${current.name} → ${leaves[0].name} (${current.name} is a group; its one ${type} account; no stock posted yet)`
+    );
+    return leaves[0];
   }
-  return {
-    group: account,
-    why: `${number} is a group with ${leaves.length} ${type} leaves`,
-  };
+  log(
+    stockPosted
+      ? `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked now, so correcting it is a decision for whoever keeps these books`
+      : `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`
+  );
+  return undefined;
 }
 
 function isUnder(
@@ -196,13 +234,29 @@ export async function ensureChartInventoryDefaults(
       why,
     } = chartAccount(accounts, byNumber, chart.stockInHand, 'Stock');
     const current = accounts.find((a) => a.name === settings.stockInHand);
+    if (current?.isGroup) {
+      const leaf = groupSetting(
+        accounts,
+        current,
+        'Stock',
+        'stock in hand',
+        stockPosted,
+        log
+      );
+      if (leaf) {
+        await settings.set('stockInHand', leaf.name);
+        changed = true;
+      }
+    }
     const rowOrderPick =
       current &&
       current.name !== target?.name &&
       current.accountType === 'Stock' &&
       !current.isGroup &&
       !(group && isUnder(accounts, current.name, group.name));
-    const due = !settings.stockInHand || (rowOrderPick && !stockPosted);
+    const due =
+      !current?.isGroup &&
+      (!settings.stockInHand || (rowOrderPick && !stockPosted));
     if (why && due) {
       log(
         `Inventory Settings: stock in hand ${
@@ -225,7 +279,21 @@ export async function ensureChartInventoryDefaults(
     }
   }
 
-  if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
+  const cogs = accounts.find((a) => a.name === settings.costOfGoodsSold);
+  if (chart.costOfGoodsSold && cogs?.isGroup) {
+    const leaf = groupSetting(
+      accounts,
+      cogs,
+      'Cost of Goods Sold',
+      'cost of goods sold',
+      stockPosted,
+      log
+    );
+    if (leaf) {
+      await settings.set('costOfGoodsSold', leaf.name);
+      changed = true;
+    }
+  } else if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
     const { account: target, why } = chartAccount(
       accounts,
       byNumber,

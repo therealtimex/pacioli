@@ -16,6 +16,10 @@
  *   with one Stock leaf under it, a row-order 1562 is corrected to that leaf
  *   and logged; with two, or none, it is left and the reason logged; with
  *   stock posted it is left alone, silently. 632 as a group: the same.
+ * - A setting that is itself the group (1561 made a group after it was set;
+ *   verifier-2 r28): its one Stock account, here two levels down, is used
+ *   and logged; with two it is left and logged on every open; with stock
+ *   posted, logged as locked. Cost of goods sold the same.
  * - A United States company (Standard chart): unchanged.
  *
  * All names and figures are made up (shared rule 9).
@@ -278,6 +282,77 @@ for (const [label, leaves] of [
   });
 
   test('cleanup 632', async () => {
+    await fyo.close();
+  });
+}
+
+async function account(fyo: Fyo, n: string, parent: string, rootType: string, accountType: string | null, isGroup = false) {
+  await fyo.doc
+    .getNewDoc('Account', { name: `${n} Nhóm thử`, accountNumber: n, parentAccount: await accountByNumber(fyo, parent), rootType, accountType, isGroup })
+    .sync();
+}
+
+async function settingIs(fyo: Fyo, field: string, number: string) {
+  const s = await fyo.doc.getDoc('InventorySettings');
+  await s.set(field, await accountByNumber(fyo, number));
+  await s.sync();
+}
+
+{
+  const fyo = getTestFyo();
+  test('stock in hand is the group 1561 itself; its one Stock account two levels down is used', async (t) => {
+    await vietnam(fyo, 'Công ty TNHH Nhóm Gốc');
+    // An import after setup: 1561 (the setting) becomes a group, with
+    // 1561-0 (a group) and 1561-01 (Stock) under it.
+    await fyo.db.update('Account', { name: await accountByNumber(fyo, '1561'), isGroup: true });
+    await account(fyo, '1561-0', '1561', 'Asset', null, true);
+    await account(fyo, '1561-01', '1561-0', 'Asset', 'Stock');
+    t.equal(await numberOf(fyo, (await fyo.doc.getDoc('InventorySettings')).stockInHand), '1561', 'the setting is the group');
+    const r = await openAgain(fyo);
+    t.equal(r.stockInHand, '1561-01', 'corrected to 1561-01 (under 1561-0)');
+    t.ok(r.logged.some((m) => /stock in hand .*1561.* → .*1561-01.*is a group/.test(m)), `logged: ${r.logged.join(' | ')}`);
+    t.deepEqual((await openAgain(fyo)).logged, [], 'reopened: nothing logged');
+  });
+
+  test('the group with two Stock accounts: left, and logged on every open', async (t) => {
+    await account(fyo, '1561-02', '1561-0', 'Asset', 'Stock');
+    await settingIs(fyo, 'stockInHand', '1561');
+    for (const n of [1, 2]) {
+      const r = await openAgain(fyo);
+      t.equal(r.stockInHand, '1561', `open ${n}: left as 1561`);
+      t.ok(r.logged.some((m) => /stock in hand is the group .*1561.*\(2 Stock accounts under it\); set it to one of its accounts/.test(m)), `open ${n}: ${r.logged.join(' | ')}`);
+    }
+  });
+
+  test('the group with stock posted to it: left, logged as locked', async (t) => {
+    await stockItem(fyo);
+    const mr = fyo.doc.getNewDoc('StockMovement', { movementType: 'MaterialReceipt', date: day('2026-03-12') });
+    await mr.append('items', { item: 'Hàng Thử', toLocation: 'Kho Chính', quantity: 1, rate: 100000 });
+    await mr.sync();
+    await mr.submit();
+    const r = await openAgain(fyo);
+    t.equal(r.stockInHand, '1561', 'left as 1561');
+    t.ok(r.logged.some((m) => /stock in hand is the group .*1561.*stock has posted to it; it is locked/.test(m)), `logged: ${r.logged.join(' | ')}`);
+  });
+
+  test('cleanup group setting', async () => {
+    await fyo.close();
+  });
+}
+
+{
+  const fyo = getTestFyo();
+  test('cost of goods sold is the group 632 itself: its one account is used', async (t) => {
+    await vietnam(fyo, 'Công ty TNHH Giá Vốn Gốc');
+    await fyo.db.update('Account', { name: await accountByNumber(fyo, '632'), isGroup: true });
+    await account(fyo, '632-01', '632', 'Expense', 'Cost of Goods Sold');
+    t.equal(await numberOf(fyo, (await fyo.doc.getDoc('InventorySettings')).costOfGoodsSold), '632', 'the setting is the group');
+    const r = await openAgain(fyo);
+    t.equal(r.cogs, '632-01', 'corrected to 632-01');
+    t.ok(r.logged.some((m) => /cost of goods sold .*632.* → .*632-01/.test(m)), `logged: ${r.logged.join(' | ')}`);
+  });
+
+  test('cleanup group cogs', async () => {
     await fyo.close();
   });
 }
