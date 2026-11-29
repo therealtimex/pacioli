@@ -94,6 +94,7 @@ any business document is touched. Query them with `list_agent_actions`.
 |---|---|
 | Same key, identical input, call completed | Original result, `idempotency.replayed: true`, nothing created |
 | Same key, different input | `409 IDEMPOTENCY_KEY_REUSED`, nothing created |
+| A key starting with `ui:` | `400 VALIDATION_ERROR` on `idempotencyKey`: that prefix is the approval UI's own key space (#11), refused on the agent surface |
 | Same key while the first call still runs | `409 IDEMPOTENCY_IN_PROGRESS` |
 | Same key after the call failed and created nothing | Re-executed (attempts recorded) |
 | Same key after a crash mid-call | Resumed from the document already recorded on the row (no duplicate) |
