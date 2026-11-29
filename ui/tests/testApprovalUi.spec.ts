@@ -82,7 +82,8 @@ import {
   viewable,
 } from '../src/lib/sources';
 import type { SourceHistory } from '../src/lib/sources';
-import { renderSfc } from './sfc';
+import { mountSfc, renderSfc, textOf } from './sfc';
+import { h } from 'vue';
 import type {
   PriceListView,
   PriceListsView,
@@ -4400,6 +4401,95 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r18: the source viewer’s Save, clicked', (t) => {
+  const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
+  const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
+  // Dialog shows its slots (no focus handling without a document); the
+  // download is recorded instead of saved.
+  const DialogStub = {
+    default: {
+      props: ['open'],
+      setup(
+        _: unknown,
+        { slots }: { slots: Record<string, (() => unknown) | undefined> }
+      ) {
+        return () =>
+          h('div', { 'data-test': 'dialog' }, [
+            slots.title?.(),
+            slots.default?.(),
+            slots.footer?.(),
+          ] as never);
+      },
+    },
+  };
+  const mocks = {
+    './ui/Dialog.vue': DialogStub,
+    '../lib/download': {
+      downloadBytes: (bytes: Uint8Array, name: string, type: string) =>
+        saved.push({ bytes, name, type }),
+    },
+  };
+  const pdf = new Uint8Array(Buffer.from('%PDF-1.7 shown bytes'));
+  const shown = {
+    fileName: 'hoa-don.pdf',
+    mediaType: 'application/pdf',
+    bytes: pdf.length,
+    sha256: 'a'.repeat(64),
+  };
+  const v = mountSfc(
+    file,
+    {
+      file: shown,
+      kind: 'pdf',
+      url: 'blob:x',
+      bytes: pdf,
+      labels: { save: 'Save', close: 'Close' },
+    },
+    mocks
+  );
+  t.ok(
+    v.byTest('source-pdf') &&
+      textOf(v.byTest('source-save-shown')!).includes('Save'),
+    'the PDF frame and Save are there'
+  );
+  v.click('source-save-shown');
+  t.deepEqual(
+    saved.map((s) => [Buffer.from(s.bytes).toString(), s.name, s.type]),
+    [['%PDF-1.7 shown bytes', 'hoa-don.pdf', 'application/pdf']],
+    'Save hands the bytes shown to the download, under the file’s name and type'
+  );
+  v.unmount();
+  const empty = mountSfc(
+    file,
+    {
+      file: shown,
+      kind: 'pdf',
+      url: 'blob:x',
+      bytes: null,
+      labels: { save: 'Save', close: 'Close' },
+    },
+    mocks
+  );
+  empty.click('source-save-shown');
+  t.equal(
+    saved.length,
+    1,
+    'with no bytes kept, Save saves nothing (no second request either)'
+  );
+  empty.unmount();
+  t.notOk(
+    /\bfetch\(/.test(fs.readFileSync(file, 'utf8')) ||
+      /\bfetch\(/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
+          'utf8'
+        )
+      ),
+    'neither the viewer nor the list reads a blob URL back'
+  );
+  t.end();
+});
+
 test('ui r17: the tie alert renders; source files, without a server', async (t) => {
   // The tie alert, rendered from the component itself (server-side).
   const b01 = {
@@ -4645,16 +4735,15 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   t.ok(
     /api\.sourceFile\(token\(\), f\.sha256\)/.test(comp) &&
       /URL\.createObjectURL\(/.test(comp) &&
-      /:src="url"/.test(comp) &&
-      !/source-file\//.test(comp),
+      /:url="url"/.test(comp) &&
+      /:src="url"/.test(src('components/SourceViewer.vue')) &&
+      !/source-file\//.test(comp + src('components/SourceViewer.vue')),
     'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
   );
   t.ok(
     !/\bfetch\(/.test(comp) &&
       /shownBytes\.value = got\.bytes/.test(comp) &&
-      /function save\(\) \{[\s\S]*?downloadBytes\(bytes, f\.fileName/.test(
-        comp
-      ),
+      /:bytes="shownBytes"/.test(comp),
     'the viewer’s Save saves the bytes already fetched and checked: no fetch of the blob URL (connect-src would refuse it)'
   );
   t.ok(

@@ -32,7 +32,7 @@ import { num, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
-import Dialog from './ui/Dialog.vue';
+import SourceViewer from './SourceViewer.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -161,13 +161,6 @@ async function open(f: SourceFile) {
   }
 }
 
-/** Save the file shown, from the bytes already fetched and checked (no second request). */
-function save() {
-  const f = viewing.value;
-  const bytes = shownBytes.value;
-  if (!f || !bytes) return;
-  downloadBytes(bytes, f.fileName, f.mediaType);
-}
 
 const size = (bytes: number) => {
   const p = sizeParts(bytes);
@@ -256,44 +249,13 @@ const who = (f: SourceFile) => {
       </ul>
     </details>
 
-    <Dialog
-      id="source-viewer"
-      :open="!!viewing"
-      wide
-      data-test="source-viewer"
+    <SourceViewer
+      :file="viewing"
+      :kind="kind"
+      :url="url"
+      :bytes="shownBytes"
+      :labels="{ save: t('sources.save'), close: t('sources.close') }"
       @close="close"
-    >
-      <template #title>{{ viewing?.fileName }}</template>
-      <template #description>
-        <span class="mono text-xs break-all">{{ viewing?.sha256 }}</span>
-      </template>
-      <img
-        v-if="kind === 'image'"
-        :src="url"
-        :alt="viewing?.fileName ?? ''"
-        class="max-w-full h-auto mx-auto"
-        data-test="source-image"
-      />
-      <!-- A PDF: Chrome shows PDFs only in a frame without `sandbox` (any
-           sandbox gives its error page). The blob is typed application/pdf
-           after its bytes were checked as a PDF, so the browser's PDF viewer
-           opens it, never the page. -->
-      <iframe
-        v-else-if="kind === 'pdf'"
-        :src="url"
-        :title="viewing?.fileName ?? ''"
-        class="w-full border border-border rounded-md"
-        style="height: 70vh"
-        data-test="source-pdf"
-      />
-      <template #footer>
-        <Button variant="outline" data-test="source-save-shown" @click="save">
-          {{ t('sources.save') }}
-        </Button>
-        <Button data-test="source-close" @click="close">{{
-          t('sources.close')
-        }}</Button>
-      </template>
-    </Dialog>
+    />
   </section>
 </template>
