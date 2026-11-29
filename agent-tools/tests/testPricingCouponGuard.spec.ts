@@ -164,6 +164,76 @@ test('W1, no coupon: since the core fix the core applies no rule (B1 is coupon-o
   );
 });
 
+test('W1 WITH its code GB1: the core drops the code; the tools say so, not "none of its codes"', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    ...line('W1'),
+    coupons: ['GB1'],
+  });
+  const byField = Object.fromEntries(
+    issues(err).map((i) => [i.field, i.message])
+  );
+  t.ok(
+    String(byField['coupons[0]']).startsWith(
+      `the core did not take coupon GB1: its rule ${rules.B1} shares W1 with another pricing rule`
+    ),
+    `coupons[0]: the dropped code, the defect and the workaround (${String(
+      byField['coupons[0]']
+    )})`
+  );
+  t.ok(
+    String(byField['items[0]']).startsWith(
+      'the core did not take coupon GB1 for W1'
+    ),
+    `items[0]: the rule applied without the code it was given (${String(
+      byField['items[0]']
+    )})`
+  );
+  t.notOk(
+    JSON.stringify(issues(err)).includes('none of its codes'),
+    'never "none of its codes is on this draft" when the code was sent'
+  );
+  const messages = issues(err).map((i) => i.message);
+  t.equal(
+    new Set(messages).size,
+    messages.length,
+    'each sentence once (verifier-2 r42 note 1)'
+  );
+  t.ok(
+    issues(err).every((i) =>
+      i.message.includes('give the coupon rule an item of its own')
+    ),
+    'each gives the workaround'
+  );
+});
+
+test('W4: the coupon rule listed first, its amount not met: the usual reasons, not the defect', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    ...line('W4'),
+    coupons: ['GB4'],
+  });
+  const byField = Object.fromEntries(
+    issues(err).map((i) => [i.field, i.message])
+  );
+  t.equal(
+    byField['coupons[0]'],
+    "coupon GB4 does not apply to this draft (its rule's items, its dates or amounts, or its use limit)",
+    `coupons[0]: the usual reasons (${String(byField['coupons[0]'])})`
+  );
+  t.notOk(
+    JSON.stringify(issues(err)).includes('known core defect'),
+    'no defect wording: its rule is listed first'
+  );
+  const met = await write('create_draft_sales_invoice', {
+    ...line('W4', 20),
+    coupons: ['GB4'],
+  });
+  t.deepEqual(
+    [met.coupons, met.items[0].pricingRule],
+    [['GB4'], rules.A4],
+    'with 2000.00 the same code is taken (the amount was the reason); A4, priority 5, wins the line'
+  );
+});
+
 test('controls: a coupon rule with its code, alone (W3) or created before the other rule (W2), applies', async (t) => {
   for (const [item, code, rule] of [
     ['W3', 'GB3', 'B3'],

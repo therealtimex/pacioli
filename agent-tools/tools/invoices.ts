@@ -54,6 +54,9 @@ import { assertSettlementCovered } from './settlement';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
+  codesByRule,
+  droppedCouponMessage,
+  itemWhereRuleNotListedFirst,
   PricingRead,
   pricingDrift,
   readPricing,
@@ -64,6 +67,7 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { redeemableLoyaltyPoints } from 'models/helpers';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
+import { isStockSchema, serializeStockDocument } from './stock';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -659,26 +663,44 @@ export async function checkInvoice(
   const { read, issues } = await readPricing(
     fyo,
     doc,
-    input.items.map((l) => Boolean(l.conversion))
+    input.items.map((l) => Boolean(l.conversion)),
+    input.coupons ?? []
   );
   // The core keeps a coupon past its dates or use limit when it saves a
   // draft; checked here on the saved draft, as before posting.
   if (saved) {
-    for (const d of await pricingDrift(fyo, doc)) {
+    for (const d of await pricingDrift(fyo, doc, input.coupons ?? [])) {
       const j = (input.coupons ?? []).findIndex((c) =>
         d.startsWith(`coupon ${c} `)
       );
+      // verifier-2 r42 note 1: one sentence per finding, not again on `items`.
+      if (issues.some((i) => i.message === d)) continue;
       issues.push({ field: j >= 0 ? `coupons[${j}]` : 'items', message: d });
     }
   }
-  (input.coupons ?? []).forEach((code, j) => {
-    if (!read.coupons.includes(code)) {
-      issues.push({
-        field: `coupons[${j}]`,
-        message: `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
-      });
-    }
-  });
+  const rules = await codesByRule(fyo, input.coupons ?? []);
+  for (const [j, code] of (input.coupons ?? []).entries()) {
+    if (read.coupons.includes(code)) continue;
+    // verifier-2 r40 note 1 / r42: a code dropped by the core's
+    // first-listed-rule defect says so, with the workaround, only when its
+    // rule is not the first the core lists for an item; otherwise the usual
+    // reasons.
+    const rule = [...rules].find(([, c]) => c === code)?.[0];
+    const shared = rule
+      ? await itemWhereRuleNotListedFirst(
+          fyo,
+          rule,
+          input.items.map((l) => l.item)
+        )
+      : null;
+    issues.push({
+      field: `coupons[${j}]`,
+      message:
+        rule && shared
+          ? droppedCouponMessage(code, rule, shared)
+          : `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
+    });
+  }
   if (issues.length) throw validationError(issues);
   input.pricing = read;
   return checkInvoiceMatches(fyo, doc, input);
@@ -827,7 +849,11 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   }
 }
 
-export function coreChanged(problems: string[], tail: string) {
+export function coreChanged(
+  problems: string[],
+  tail: string,
+  what = 'invoice'
+) {
   // A line whose stored quantity or amount is not what was asked names that
   // line's quantity, so an agent knows what to change: e.g. a huge quantity
   // in a unit whose factor does not divide the rate (#17, verifier-2 r22).
@@ -836,7 +862,7 @@ export function coreChanged(problems: string[], tail: string) {
     .find(Boolean);
   return new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
-    `The core changed the requested invoice ${tail}: ${problems.join('; ')}.`,
+    `The core changed the requested ${what} ${tail}: ${problems.join('; ')}.`,
     line ? { field: `items[${line[1]}].quantity`, problems } : { problems }
   );
 }
@@ -1087,6 +1113,13 @@ async function submitResult(fyo: Fyo, doc: Doc, approvalId: string, outstandingB
   }
   if (doc.schemaName === JOURNAL_ENTRY) {
     return { ...(await serializeJournalEntry(fyo, doc)), approval: approvalOut };
+  }
+  // #18: a stock document has its own shape (no invoice status or taxes).
+  if (isStockSchema(doc.schemaName)) {
+    return {
+      ...(await serializeStockDocument(fyo, doc)),
+      approval: approvalOut,
+    };
   }
   return { ...(await serializeInvoice(fyo, doc)), approval: approvalOut };
 }

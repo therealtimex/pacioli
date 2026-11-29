@@ -6,6 +6,14 @@
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
 import { sumUnits, toUnits, unitsToString } from './money';
+import {
+  isStockSchema,
+  movementTypeKey,
+  stockLines,
+  stockPosting,
+  stockPostedTotal,
+} from './stock';
+import type { StockLine } from './stock';
 
 /* ------------------------------------------------------------------ */
 /* API shapes (as returned by agent-tools/approverHttp.ts)            */
@@ -507,6 +515,14 @@ export interface DocumentView {
   references: Record<string, unknown>[];
   /** i18n key when the lines are not the complete ledger effect. */
   partial: string | null;
+  /**
+   * r22 (#18): a stock document's lines (item, places, quantity and unit,
+   * rate, amount, a movement line's account); empty for any other document.
+   * Its ledger lines are its signed `posting`.
+   */
+  stock: StockLine[];
+  /** r22: a posted stock document's stock ledger entries (document view only). */
+  stockEntries: Record<string, unknown>[];
 }
 
 const str = (v: unknown) =>
@@ -553,6 +569,8 @@ export function documentView(
   let items: Record<string, unknown>[] = [];
   let taxes: Record<string, unknown>[] = [];
   let references: Record<string, unknown>[] = [];
+  let stock: StockLine[] = [];
+  let stockEntries: Record<string, unknown>[] = [];
 
   field('field.date', c.date);
 
@@ -675,8 +693,35 @@ export function documentView(
       : isForeign
       ? 'partial.foreign'
       : null;
+  } else if (isStockSchema(schemaName)) {
+    // r22 (#18): a stock document. Its lines are its own (places, units);
+    // its ledger lines are what it posts, as its approval signs them
+    // (`posting`, the accounts and amounts its valuation gives). A movement
+    // that posts nothing (a transfer) has none.
+    if (schemaName === 'StockMovement') {
+      field('field.movementType', c.movementType);
+    } else {
+      field('field.party', c.party);
+      if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
+      field('field.backReference', c.backReference);
+    }
+    stock = stockLines(c);
+    stockEntries = rowsOf(c.stockLedgerEntries);
+    const posting = stockPosting(c);
+    if (posting === null) partial = 'partial.stockNoPosting';
+    for (const r of posting ?? [])
+      lines.push({
+        account: r.account,
+        party: null,
+        debit: r.debit,
+        credit: r.credit,
+        currency: null,
+        foreignAmount: null,
+        rate: null,
+        note: null,
+        reference: null,
+      });
   } else {
-    // Shipment / PurchaseReceipt: stock moves, shown as their items.
     field('field.party', c.party);
     field('field.grandTotal', c.grandTotal);
     items = rowsOf(c.items);
@@ -697,6 +742,8 @@ export function documentView(
     taxes,
     references,
     partial,
+    stock,
+    stockEntries,
   };
 }
 
@@ -790,6 +837,18 @@ export function documentSummary(
         str(rows.find((r) => str(r.party))?.party) ??
         str(rows[0]?.account);
       out.total = unitsToString(sumUnits(rows.map((r) => r.debit)));
+      break;
+    }
+    case 'Shipment':
+    case 'PurchaseReceipt':
+    case 'StockMovement': {
+      // r22: the value it posts (a shipment's lines carry only a reference
+      // price); a movement is named by its type and first line.
+      out.total = stockPostedTotal(c);
+      if (c.schemaName === 'StockMovement') {
+        out.tag = movementTypeKey(String(c.movementType ?? ''));
+        out.what = str(stockLines(c)[0]?.item);
+      }
       break;
     }
     default:

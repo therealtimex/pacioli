@@ -7,6 +7,7 @@
  */
 import { computed } from 'vue';
 import { documentView, type Imbalance, type Snapshot } from '../lib/view';
+import { movementTypeKey } from '../lib/stock';
 import type { EnteredUnit } from '../lib/catalog';
 import { session, t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
@@ -50,6 +51,11 @@ const moneyFields = new Set([
   'field.outstandingAmount',
 ]);
 function fieldValue(key: string, value: string) {
+  // r22: a movement's type in words (the view's own name if unknown).
+  if (key === 'field.movementType') {
+    const k = movementTypeKey(value);
+    return k ? t(k) : value;
+  }
   if (key === 'field.baseGrandTotal') return amt(value);
   if (moneyFields.has(key)) return amt(value, docCurrency.value);
   if (key === 'field.exchangeRate') return num(value);
@@ -252,6 +258,144 @@ function fieldValue(key: string, value: string) {
       <p v-if="view.partial" class="text-sm text-text-muted mt-1">
         {{ t(view.partial) }}
       </p>
+    </div>
+
+    <!-- r22 (#18): a stock document's lines: its own places and units, the
+         rate (a shipment's is only a reference price: its cost is what it
+         posts) and amount, a movement line's account. From the signed
+         snapshot on an approval. -->
+    <div v-if="view.stock.length" data-test="stock-lines">
+      <h4 class="font-semibold mb-1">{{ t('doc.items') }}</h4>
+      <div class="overflow-x-auto">
+        <table class="tbl tbl-cards tbl-cards-wide" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.item') }}</th>
+              <th role="columnheader">{{ t('stock.col.location') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.quantity') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{
+                  view.schemaName === 'Shipment'
+                    ? t('stock.col.refPrice')
+                    : t('doc.col.rate2')
+                }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.amount') }}
+              </th>
+              <th role="columnheader">{{ t('doc.col.account') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="(r, i) in view.stock"
+              :key="i"
+              role="row"
+              data-test="stock-line"
+            >
+              <td class="break-words" role="cell">
+                <span data-test="stock-line-item">{{ r.item }}</span>
+                <span
+                  v-if="r.batch || r.serialNumber"
+                  class="block text-xs text-text-muted"
+                  >{{
+                    [r.batch, r.serialNumber].filter(Boolean).join(' · ')
+                  }}</span
+                >
+              </td>
+              <td
+                class="break-words"
+                role="cell"
+                :data-label="t('stock.col.location')"
+                data-test="stock-line-location"
+              >
+                <template v-if="r.location">{{ r.location }}</template>
+                <template v-else
+                  >{{ r.fromLocation ?? '—' }} →
+                  {{ r.toLocation ?? '—' }}</template
+                >
+              </td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('doc.col.quantity')"
+                data-test="stock-line-quantity"
+              >
+                {{ num(r.quantity) }}{{ r.unit ? ` ${r.unit}` : '' }}
+              </td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="
+                  view.schemaName === 'Shipment'
+                    ? t('stock.col.refPrice')
+                    : t('doc.col.rate2')
+                "
+              >
+                {{ amt(r.rate) }}
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.amount')">
+                {{ amt(r.amount) }}
+              </td>
+              <td
+                class="break-words"
+                :class="{ 'cell-none': !r.account }"
+                role="cell"
+                :data-label="t('doc.col.account')"
+              >
+                {{ r.account ?? '' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p
+        v-if="view.schemaName === 'Shipment'"
+        class="text-sm text-text-muted mt-1"
+      >
+        {{ t('stock.refPriceHelp') }}
+      </p>
+    </div>
+
+    <!-- r22: a posted stock document's stock ledger entries. -->
+    <div v-if="view.stockEntries.length" data-test="stock-entries">
+      <h4 class="font-semibold mb-1">{{ t('stock.entries') }}</h4>
+      <div class="overflow-x-auto">
+        <table class="tbl tbl-cards" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.item') }}</th>
+              <th role="columnheader">{{ t('stock.col.location') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('doc.col.quantity') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('stock.col.value') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr v-for="(e, i) in view.stockEntries" :key="i" role="row">
+              <td class="break-words" role="cell">{{ e.item }}</td>
+              <td
+                class="break-words"
+                role="cell"
+                :data-label="t('stock.col.location')"
+              >
+                {{ e.location }}
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.quantity')">
+                {{ Number(e.quantity) > 0 ? '+' : '' }}{{ num(e.quantity) }}
+              </td>
+              <td class="num" role="cell" :data-label="t('stock.col.value')">
+                {{ amt(e.value) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- Items, taxes and references: tables from 480 px up (long names wrap

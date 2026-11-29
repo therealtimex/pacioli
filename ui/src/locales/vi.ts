@@ -1189,10 +1189,6 @@ export default language({
     'loyalty.noProgram': 'hiện không có',
     'loyalty.redeemable': 'Có thể đổi tại ngày {date}',
     'loyalty.worth': 'Trị giá {amount}',
-    'loyalty.recorded': 'Ghi nhận trên sổ',
-    'loyalty.recordedHelp': 'Số dư sổ sách lưu giữ, kể cả điểm đã hết hạn.',
-    'loyalty.notRedeemable':
-      '{points} điểm đã ghi nhận không thể đổi tại ngày {date}: đã hết hạn, hoặc được tích sau ngày đó.',
     'loyalty.invoice': 'Hóa đơn',
     'loyalty.date': 'Ngày',
     'loyalty.points': 'Điểm',
@@ -1237,5 +1233,68 @@ export default language({
     'pricing.quantityTo': 'Số lượng đến {to}',
     'pricing.amountFrom': 'Số tiền từ {from}',
     'pricing.amountTo': 'Số tiền đến {to}',
+    // r21 add: loyalty as at a date (#16).
+    'loyalty.recordedAsOf': 'Ghi nhận đến ngày {date}',
+    'loyalty.recordedHelp': 'Các bút toán đến ngày đó, kể cả điểm đã hết hạn.',
+    'loyalty.balanceNow':
+      'Số dư của khách hàng trên sổ hiện nay, kể cả các bút toán ngày sau: {points}.',
+    'loyalty.notRedeemable':
+      '{points} điểm đã ghi nhận không thể đổi tại ngày {date}: đã hết hạn vào ngày đó, hoặc được giữ cho một lần đổi điểm ngày sau.',
+    'loyalty.badDate': 'Ngày không hợp lệ.',
+    // r22: stock (#18).
+    'nav.stock': 'Kho',
+    'nav.stockBalance': 'Tồn kho',
+    'nav.stockLedger': 'Sổ kho',
+    'nav.stockTie': 'Đối chiếu sổ cái',
+    'field.movementType': 'Loại phiếu',
+    'field.backReference': 'Từ chứng từ',
+    'partial.stockNoPosting':
+      'Chứng từ kho này được ghi trước khi bút toán của nó được ký; không hiển thị phần hạch toán.',
+    'stock.balance.title': 'Tồn kho',
+    'stock.balance.intro':
+      'Số lượng và giá trị của từng mặt hàng tại từng kho tại một ngày.',
+    'stock.balance.none': 'Không có hàng tồn tại ngày {date}.',
+    'stock.ledger.title': 'Sổ kho',
+    'stock.ledger.intro':
+      'Mọi bút toán kho theo thứ tự tính giá: nhập hoặc xuất, giá trị tăng giảm, và số dư sau đó.',
+    'stock.ledger.none': 'Không có bút toán kho.',
+    'stock.ledger.range': '{from} – {to}: {count} bút toán',
+    'stock.ledger.toOnly': 'Đến {to}: {count} bút toán',
+    'stock.tie.title': 'Đối chiếu kho với sổ cái',
+    'stock.tie.intro':
+      'Giá trị hàng tồn so với số dư sổ cái của các tài khoản hàng tồn kho, tại một ngày.',
+    'stock.tie.ties':
+      'Giá trị hàng tồn bằng số dư các tài khoản hàng tồn kho tại ngày {date}.',
+    'stock.tie.noTie':
+      'Giá trị hàng tồn và số dư các tài khoản hàng tồn kho chênh lệch {difference} tại ngày {date}.',
+    'stock.tie.noTieHelp':
+      'Thường do bút toán ghi tay vào tài khoản kho, hoặc số dư đưa vào mà không có bút toán kho.',
+    'stock.tie.stockValue': 'Giá trị hàng tồn',
+    'stock.tie.ledger': 'Tài khoản hàng tồn kho (sổ cái)',
+    'stock.tie.difference': 'Chênh lệch (giá trị hàng tồn − sổ cái)',
+    'stock.tie.accounts': 'Các tài khoản hàng tồn kho',
+    'stock.col.location': 'Kho',
+    'stock.col.value': 'Giá trị',
+    'stock.col.date': 'Ngày',
+    'stock.col.valueChange': 'Giá trị nhập/xuất',
+    'stock.col.balanceQuantity': 'Số lượng sau',
+    'stock.col.balanceValue': 'Giá trị sau',
+    'stock.col.document': 'Chứng từ',
+    'stock.col.refPrice': 'Giá tham khảo',
+    'stock.total': 'Tổng cộng',
+    'stock.asAtMethod': 'Tại ngày {date}; tính giá theo {method}.',
+    'stock.toTie': 'Đối chiếu với sổ cái',
+    'stock.toBalance': 'Tồn kho',
+    'stock.fromDate': 'Từ ngày',
+    'stock.toDate': 'Đến ngày',
+    'stock.entries': 'Bút toán kho',
+    'stock.refPriceHelp':
+      'Giá trên phiếu xuất chỉ để tham khảo: phiếu hạch toán theo giá vốn hàng tồn, hiển thị ở các dòng sổ cái.',
+    'stock.movement.MaterialIssue': 'Xuất kho',
+    'stock.movement.MaterialReceipt': 'Nhập kho',
+    'stock.movement.MaterialTransfer': 'Chuyển kho',
+    'stock.movement.Manufacture': 'Sản xuất',
+    'stock.valuation.FIFO': 'nhập trước, xuất trước (FIFO)',
+    'stock.valuation.MovingAverage': 'bình quân di động',
   },
 });

@@ -89,6 +89,7 @@ import {
   getChartOfAccountsTool,
   renameAccountTool,
   setAccountDisabledTool,
+  listAccountTypeMismatchesTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
 import {
@@ -147,6 +148,20 @@ import {
 } from './tools/loyalty';
 import { AgentTool } from './types';
 
+import {
+  createDraftPurchaseReceipt,
+  createDraftShipment,
+  createDraftStockMovement,
+  createLocationTool,
+  getInventorySettingsTool,
+  getStockBalanceTool,
+  getStockLedgerTool,
+  getStockValueTieTool,
+  listLocationsTool,
+  updateDraftStockDocument,
+  updateInventorySettingsTool,
+} from './tools/stock';
+
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
     describeSchema,
@@ -155,6 +170,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createItem,
     updateAccountingSettings,
     getChartOfAccountsTool,
+    listAccountTypeMismatchesTool,
     createAccountTool,
     renameAccountTool,
     setAccountDisabledTool,
@@ -173,6 +189,18 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
+    // #18: stock.
+    createLocationTool,
+    listLocationsTool,
+    getInventorySettingsTool,
+    updateInventorySettingsTool,
+    createDraftPurchaseReceipt,
+    createDraftShipment,
+    createDraftStockMovement,
+    updateDraftStockDocument,
+    getStockLedgerTool,
+    getStockBalanceTool,
+    getStockValueTieTool,
     createDraftQuote,
     updateDraftQuote,
     getQuoteTool,

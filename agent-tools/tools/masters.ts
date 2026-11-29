@@ -103,8 +103,17 @@ const itemInput = s.object({
   name: s.string({ max: 200, description: 'Unique item name.' }),
   for: s.enum(['Sales', 'Purchases', 'Both'] as const, 'Whether the item is sold, bought or both.'),
   itemType: s.enum(['Product', 'Service'] as const),
-  incomeAccount: s.string({ max: 200, description: 'Leaf Income account credited when sold.' }),
-  expenseAccount: s.string({ max: 200, description: 'Leaf Expense account debited when bought.' }),
+  incomeAccount: s.string({
+    max: 200,
+    description: 'Leaf Income account credited when sold.',
+  }),
+  expenseAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "Leaf Expense account debited when bought. Required for a non-stock item. Omit it for a stock item (trackItem): the core sets a stock item's purchase account to Inventory Settings' stockReceivedButNotBilled.",
+    })
+  ),
   tax: s.nullable(
     s.string({ max: 200 }),
     'Default tax template for this item, or null. Required. Invoices must still name the tax per line.'
@@ -114,7 +123,14 @@ const itemInput = s.object({
   ),
   unit: s.optional(s.string({ max: 100, description: 'Unit of measure, default "Unit".' })),
   description: s.optional(s.string({ max: 2000 })),
-  hsnCode: s.optional(s.string({ max: 20, description: 'HSN/SAC code (India).' })),
+  hsnCode: s.optional(
+    s.string({ max: 20, description: 'HSN/SAC code (India).' })
+  ),
+  trackItem: s.optional(
+    s.boolean(
+      '#18: a stock item (a Product only): its quantity and value are kept per location by receipts, shipments and stock movements. Default false. Invoices do not take stock items yet (#19).'
+    )
+  ),
 });
 
 async function checkAccount(
@@ -147,6 +163,7 @@ function serializeItem(doc: Doc) {
     unit: (doc.unit as string) || null,
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
+    trackItem: Boolean(doc.trackItem),
   };
 }
 
@@ -154,7 +171,7 @@ export const createItem: WriteTool = {
   name: 'create_item',
   kind: 'write',
   description:
-    'Create a non-stock item or service with explicit income and expense accounts and default tax template. Refuses if the name exists (CONFLICT).',
+    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18). Refuses if the name exists (CONFLICT).',
   input: itemInput,
   async run(ctx, input: InferShape<typeof itemInput.shape>, call) {
     const { fyo } = ctx;
@@ -172,13 +189,55 @@ export const createItem: WriteTool = {
     }
 
     const issues: FieldIssue[] = [];
-    await checkAccount(fyo, input.incomeAccount, 'Income', 'incomeAccount', issues);
-    await checkAccount(fyo, input.expenseAccount, 'Expense', 'expenseAccount', issues);
+    await checkAccount(
+      fyo,
+      input.incomeAccount,
+      'Income',
+      'incomeAccount',
+      issues
+    );
+    if (input.trackItem) {
+      // #18: a stock item's purchase account is the core's: Inventory
+      // Settings' stockReceivedButNotBilled (Item.expenseAccount formula).
+      if (input.expenseAccount !== undefined) {
+        issues.push({
+          field: 'expenseAccount',
+          message:
+            "a stock item's purchase account is Inventory Settings' stockReceivedButNotBilled, set by the core; omit expenseAccount",
+        });
+      }
+      if (!fyo.singles.InventorySettings?.stockReceivedButNotBilled) {
+        issues.push({
+          field: 'trackItem',
+          message:
+            'Inventory Settings has no stockReceivedButNotBilled account, which a stock item is bought through; set it with update_inventory_settings',
+        });
+      }
+    } else if (input.expenseAccount === undefined) {
+      issues.push({
+        field: 'expenseAccount',
+        message: 'expenseAccount is required for a non-stock item',
+      });
+    } else {
+      await checkAccount(
+        fyo,
+        input.expenseAccount,
+        'Expense',
+        'expenseAccount',
+        issues
+      );
+    }
     if (input.tax && !(await fyo.db.exists('Tax', input.tax))) {
       issues.push({ field: 'tax', message: `Tax template "${input.tax}" does not exist; see get_company_context.taxTemplates` });
     }
     if (input.unit && !(await fyo.db.exists('UOM', input.unit))) {
       issues.push({ field: 'unit', message: `Unit "${input.unit}" does not exist` });
+    }
+    if (input.trackItem && input.itemType !== 'Product') {
+      issues.push({
+        field: 'trackItem',
+        message: 'only a Product is a stock item; a Service is never tracked',
+      });
     }
     if (issues.length) {
       throw validationError(issues);
@@ -189,9 +248,15 @@ export const createItem: WriteTool = {
     await doc.set('for', input.for);
     await doc.set('itemType', input.itemType);
     await doc.set('incomeAccount', input.incomeAccount);
-    await doc.set('expenseAccount', input.expenseAccount);
+    if (!input.trackItem) await doc.set('expenseAccount', input.expenseAccount);
     await doc.set('tax', input.tax ?? '');
-    await doc.set('trackItem', false);
+    await doc.set('trackItem', Boolean(input.trackItem));
+    if (input.trackItem) {
+      await doc.set(
+        'expenseAccount',
+        fyo.singles.InventorySettings?.stockReceivedButNotBilled as string
+      );
+    }
     if (input.rate) await doc.set('rate', fyo.pesa(input.rate));
     if (input.unit) await doc.set('unit', input.unit);
     if (input.description) await doc.set('description', input.description);

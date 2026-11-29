@@ -1235,11 +1235,6 @@ export default language({
     'loyalty.noProgram': 'obecnie brak',
     'loyalty.redeemable': 'Do wymiany na dzień {date}',
     'loyalty.worth': 'Wartość {amount}',
-    'loyalty.recorded': 'Zapisane w księgach',
-    'loyalty.recordedHelp':
-      'Saldo prowadzone w księgach, z wygasłymi punktami.',
-    'loyalty.notRedeemable':
-      'Zapisanych punktów, których nie można wymienić na dzień {date}: {points} (wygasły lub zebrane później).',
     'loyalty.invoice': 'Faktura',
     'loyalty.date': 'Data',
     'loyalty.points': 'Punkty',
@@ -1284,5 +1279,68 @@ export default language({
     'pricing.quantityTo': 'Ilość do {to}',
     'pricing.amountFrom': 'Kwota od {from}',
     'pricing.amountTo': 'Kwota do {to}',
+    // r21 add: loyalty as at a date (#16).
+    'loyalty.recordedAsOf': 'Zapisane na dzień {date}',
+    'loyalty.recordedHelp': 'Zapisy do tego dnia, z wygasłymi punktami.',
+    'loyalty.balanceNow':
+      'Saldo klienta w księgach teraz, z późniejszymi zapisami: {points}.',
+    'loyalty.notRedeemable':
+      'Zapisanych punktów, których nie można wymienić na dzień {date}: {points} (do tego dnia wygasły lub są zarezerwowane na późniejszą wymianę).',
+    'loyalty.badDate': 'Nieprawidłowa data.',
+    // r22: stock (#18).
+    'nav.stock': 'Magazyn',
+    'nav.stockBalance': 'Stan',
+    'nav.stockLedger': 'Kartoteka',
+    'nav.stockTie': 'Uzgodnienie z księgą',
+    'field.movementType': 'Ruch',
+    'field.backReference': 'Z dokumentu',
+    'partial.stockNoPosting':
+      'Ten dokument magazynowy zapisano przed podpisaniem jego księgowania; nie widać, co księguje.',
+    'stock.balance.title': 'Stan magazynu',
+    'stock.balance.intro':
+      'Ilość i wartość każdego towaru w każdym miejscu na dzień.',
+    'stock.balance.none': 'Brak zapasów na dzień {date}.',
+    'stock.ledger.title': 'Kartoteka magazynowa',
+    'stock.ledger.intro':
+      'Wszystkie zapisy magazynowe w kolejności wyceny: przyjęcie lub wydanie, zmiana wartości i stan po nim.',
+    'stock.ledger.none': 'Brak zapisów magazynowych.',
+    'stock.ledger.range': '{from} – {to}: zapisów {count}',
+    'stock.ledger.toOnly': 'Do {to}: zapisów {count}',
+    'stock.tie.title': 'Magazyn a księga główna',
+    'stock.tie.intro':
+      'Wartość zapasów wobec salda kont zapasów w księdze głównej, na dzień.',
+    'stock.tie.ties':
+      'Wartość zapasów równa się saldu kont zapasów na dzień {date}.',
+    'stock.tie.noTie':
+      'Wartość zapasów i saldo kont zapasów różnią się o {difference} na dzień {date}.',
+    'stock.tie.noTieHelp':
+      'Zwykle to ręczny zapis na koncie zapasów albo saldo wprowadzone bez zapisów magazynowych.',
+    'stock.tie.stockValue': 'Wartość zapasów',
+    'stock.tie.ledger': 'Konta zapasów (księga główna)',
+    'stock.tie.difference': 'Różnica (wartość zapasów − księga)',
+    'stock.tie.accounts': 'Konta zapasów',
+    'stock.col.location': 'Miejsce',
+    'stock.col.value': 'Wartość',
+    'stock.col.date': 'Data',
+    'stock.col.valueChange': 'Zmiana wartości',
+    'stock.col.balanceQuantity': 'Ilość po',
+    'stock.col.balanceValue': 'Wartość po',
+    'stock.col.document': 'Dokument',
+    'stock.col.refPrice': 'Cena referencyjna',
+    'stock.total': 'Razem',
+    'stock.asAtMethod': 'Na dzień {date}; wycena: {method}.',
+    'stock.toTie': 'Porównaj z księgą',
+    'stock.toBalance': 'Stan magazynu',
+    'stock.fromDate': 'Od',
+    'stock.toDate': 'Do',
+    'stock.entries': 'Zapisy magazynowe',
+    'stock.refPriceHelp':
+      'Cena na wydaniu jest tylko referencyjna: księguje się koszt zapasów, widoczny w liniach księgowych.',
+    'stock.movement.MaterialIssue': 'Rozchód wewnętrzny',
+    'stock.movement.MaterialReceipt': 'Przychód wewnętrzny',
+    'stock.movement.MaterialTransfer': 'Przesunięcie',
+    'stock.movement.Manufacture': 'Produkcja',
+    'stock.valuation.FIFO': 'FIFO (pierwsze weszło, pierwsze wyszło)',
+    'stock.valuation.MovingAverage': 'średnia ruchoma',
   },
 });

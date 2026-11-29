@@ -94,10 +94,20 @@ Under **Month end**, with the month's closing: what each month posts.
 
 Under **Lists**, with quotes, prices and contacts.
 
-- **Loyalty** (`#/loyalty`, #16, `GET /api/view/loyalty-programs`): each program's dates, tiers (points per unit of the invoice total, from a minimum spent), what a point is worth, how long points last, the customers enrolled and its uses. A customer's points (`#/loyalty/customer/:party`, `GET /api/view/customer-loyalty/:party`), reached from the contact page, show **the points redeemable and the points the books record apart**, what is not redeemable and why, and each entry (its invoice a link) as redeemable, expired, redeemed or after the date, counted as redemption counts them. The view takes no date: it counts as at today on the server, and the page says that date.
+- **Loyalty** (`#/loyalty`, #16, `GET /api/view/loyalty-programs`): each program's dates, tiers (points per unit of the invoice total, from a minimum spent), what a point is worth, how long points last, the customers enrolled and its uses. A customer's points (`#/loyalty/customer/:party`, `GET /api/view/customer-loyalty/:party`), reached from the contact page, show, **as at a date** (`?asOf=` in the address, default today; r21), **the points redeemable then and the points recorded then** (the entries to that date) apart, what is not redeemable and why (expired, or held for a redemption dated later), the customer's balance now when later entries make it differ, and each entry (its invoice a link) as redeemable, expired, redeemed or after the date, counted as redemption counts them. A date the view refuses is said at the field.
 - **Pricing rules and coupons** (`#/pricing`, #15, `GET /api/view/pricing-rules`, `/api/view/coupon-codes`): a rule's items, discount (a rate, a percentage off, an amount off per unit), priority, whether it needs a coupon, its quantity and amount limits and dates, and whether it is in effect today; a coupon's rule, dates, uses (of its limit) and what remains. Disabled ones on request.
 - **A lead** (`#/leads/:name`, #13, `GET /api/view/leads/:name`), from the leads list: its status, email, mobile, address and the customer made from it (a link to the contact).
 - The discount kinds and lead statuses the UI has words for are compared with the tools' own lists in the suite (`lib/lists.ts`, `lib/reports.ts`).
+
+## Stock (r22, #18)
+
+A **Stock** group: the balance, its ledger, and its tie to the accounts. The dates and filters are in the address; the figures are the views' own (`lib/stock.ts` only reads and labels them).
+
+- **Balance** (`#/stock/balance`, `GET /api/view/stock-balance?asOf&item&location`): each item at each place, quantity and value, the total, and the valuation method in words.
+- **Stock ledger** (`#/stock/ledger`, `GET /api/view/stock-ledger?toDate&fromDate&item&location`): every entry in valuation order, the quantity in or out, the value it adds, the quantity and value after it, and its document (a link).
+- **Tie to the ledger** (`#/stock/tie`, `GET /api/view/stock-value-tie?asOf`): whether the stock's value equals the stock in hand accounts' balance comes first. A difference is shown as the view gives it (stock value − ledger), in the alert and the figures, with each account's balance. A balance brought in without stock entries shows one: information, not an error.
+- **A stock document** (receipt, shipment, movement) on an approval, in a batch and on its own page: its party or movement type, its lines with their places (from → to), quantity and unit, rate (a shipment's is a reference price only), amount and account, and **what it posts, from the signed `posting`**, not the invoice table. A posted one also lists its stock entries. A batch line shows the cost a shipment posts, not its 0.00 reference price.
+- A filter or date a view refuses is said at its field. The movement types and valuation methods the UI has words for are compared with the model's own in the suite.
 
 ## Creating the company (#25)
 

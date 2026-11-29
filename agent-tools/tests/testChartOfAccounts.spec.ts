@@ -742,7 +742,8 @@ test('change_account_type: refused with entries, allowed on an unused account', 
     idempotencyKey: k('typeposted'),
     ...who,
     account: 'Chart Test Posted',
-    accountType: 'Cash',
+    // #18: a type that fits its Expense root, so the refusal is the entries.
+    accountType: 'Depreciation',
   });
   t.equal(posted.code, 'CONFLICT');
   t.equal(posted.details?.accountCode, 'ACCOUNT_HAS_ENTRIES');
@@ -763,7 +764,7 @@ test('change_account_type: refused with entries, allowed on an unused account', 
     idempotencyKey: k('typedraft'),
     ...who,
     account: 'Chart Test Drafted',
-    accountType: 'Tax',
+    accountType: 'Cost of Goods Sold',
   });
   t.equal(drafted.details?.accountCode, 'ACCOUNT_IN_USE');
 

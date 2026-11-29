@@ -98,6 +98,19 @@ import {
 } from '../src/lib/setup';
 import type { SetupCountry, SetupStatus } from '../src/lib/setup';
 import {
+  MOVEMENT_TYPES,
+  movementTypeKey,
+  stockPostedTotal,
+  VALUATION_METHODS,
+  valuationKey,
+  viewFieldIssues,
+} from '../src/lib/stock';
+import type {
+  StockBalanceView,
+  StockLedgerView,
+  StockValueTie,
+} from '../src/lib/stock';
+import {
   ALLOCATION_KIND_KEY,
   ALLOCATION_KINDS,
   ASSET_STATUS,
@@ -116,6 +129,7 @@ import {
   hasAmount,
   notRedeemable,
   pointsWorth,
+  recordedAsOf,
   usedUp,
   validity,
 } from '../src/lib/lists';
@@ -213,6 +227,7 @@ import {
   creatingReason,
   defaultPeriod,
   documentState,
+  documentStatusKey,
   fetchCreatingReason,
   ledgerProblems,
   trialBalanceRows,
@@ -5602,11 +5617,11 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     ],
     [
       ['expired', 'active', 'redeemed'],
-      ['active', 'later', 'redeemed'],
+      ['active', 'later', 'later'],
       'expired',
       'active',
     ],
-    'each entry as at a date, as redemption counts it (a lot counts while its expiry is after the date)'
+    'each entry as at a date, as redemption counts it (a lot counts while its expiry is after the date; anything dated after it, a redemption too, is later)'
   );
   const c: CustomerLoyalty = {
     party: 'Sample Loyal Customer',
@@ -5617,13 +5632,9 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     entries,
   };
   t.deepEqual(
-    [
-      notRedeemable(c),
-      pointsWorth(300, '0.01'),
-      notRedeemable({ ...c, points: 300 }),
-    ],
-    [2400, '3.00', 0],
-    'recorded 2,700, redeemable 300: 2,400 not redeemable; 300 points worth 3.00'
+    [notRedeemable(c), pointsWorth(300, '0.01'), recordedAsOf(c)],
+    [2400, '3.00', 2700],
+    'recorded 2,700 as at 29 Nov, redeemable 300: 2,400 not redeemable; 300 points worth 3.00'
   );
   t.deepEqual(
     [
@@ -5673,6 +5684,365 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
         )
       ),
     'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points from the contact page'
+  );
+  t.end();
+});
+
+test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
+  // seed-r20b.py: 2,400 earned 10 Jan (expires 9 Feb), 500 on 1 Nov, 200
+  // redeemed 20 Nov. The view's figures for three dates (the core's).
+  const entries: LoyaltyEntry[] = [
+    {
+      invoice: 'SINV-1001',
+      date: '2026-01-10',
+      points: 2400,
+      program: 'Sample Club',
+      tier: 'Gold',
+      expiryDate: '2026-02-09',
+      invoiceTotal: '1200.00',
+    },
+    {
+      invoice: 'SINV-1002',
+      date: '2026-11-01',
+      points: 500,
+      program: 'Sample Club',
+      tier: 'Member',
+      expiryDate: '2026-12-01',
+      invoiceTotal: '500.00',
+    },
+    {
+      invoice: 'SINV-1003',
+      date: '2026-11-20',
+      points: -200,
+      program: 'Sample Club',
+      tier: null,
+      expiryDate: '2026-12-20',
+      invoiceTotal: '298.00',
+    },
+  ];
+  const at = (asOf: string, redeemable: number): CustomerLoyalty => ({
+    party: 'Sample Loyal Customer',
+    program: 'Sample Club',
+    points: 2700,
+    asOf,
+    redeemable,
+    entries,
+  });
+  t.deepEqual(
+    [
+      ['2026-02-01', 2400],
+      ['2026-03-01', 0],
+      ['2026-11-10', 300],
+    ].map(([d, r]) => {
+      const c = at(d as string, r as number);
+      return [
+        recordedAsOf(c),
+        notRedeemable(c),
+        entries.map((e) => entryState(e, c.asOf)),
+      ];
+    }),
+    [
+      [2400, 0, ['active', 'later', 'later']],
+      [2400, 2400, ['expired', 'later', 'later']],
+      [2900, 2600, ['expired', 'active', 'later']],
+    ],
+    'before the expiry: all 2,400 redeemable; after it: none; before the 20 Nov redemption: 2,900 recorded, 300 redeemable (200 held for it, 2,400 expired)'
+  );
+  // verifier-2's r30 shape: a redemption dated after the date.
+  const v2: CustomerLoyalty = {
+    party: 'V2 Member',
+    program: 'V2 Club',
+    points: 700,
+    asOf: '2026-11-29',
+    redeemable: 300,
+    entries: [
+      {
+        invoice: 'A',
+        date: '2026-10-20',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-11-19',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'B',
+        date: '2026-11-10',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-12-10',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'C',
+        date: '2026-11-25',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-12-25',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'D',
+        date: '2026-11-27',
+        points: -300,
+        program: 'V2 Club',
+        tier: null,
+        expiryDate: null,
+        invoiceTotal: '100.00',
+      },
+      {
+        invoice: 'E',
+        date: '2026-12-02',
+        points: -200,
+        program: 'V2 Club',
+        tier: null,
+        expiryDate: null,
+        invoiceTotal: '100.00',
+      },
+    ],
+  };
+  t.deepEqual(
+    [recordedAsOf(v2), notRedeemable(v2), v2.points],
+    [900, 600, 700],
+    'recorded as at 29 Nov 900 (the 2 Dec redemption is later), redeemable 300: 600 not (400 expired, 200 held for 2 Dec); the balance now 700 is said apart'
+  );
+  t.deepEqual(
+    ['2026-11-20', '2026-11-28'].map((d) =>
+      v2.entries.map((e) => entryState(e, d))
+    ),
+    [
+      ['expired', 'active', 'later', 'later', 'later'],
+      ['expired', 'active', 'active', 'redeemed', 'later'],
+    ],
+    'verifier-2 r31: a redemption dated after the date is "after the date", not "redeemed"'
+  );
+  const page = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'pages', 'CustomerLoyalty.vue'),
+    'utf8'
+  );
+  t.ok(
+    /\{ asOf: asOf\.value \|\| undefined \}/.test(page) &&
+      /query: \{ \.\.\.route\.query, asOf: form\.value \|\| undefined \}/.test(
+        page
+      ) &&
+      /field === 'asOf'/.test(page) &&
+      /<FieldError v-if="dateError" field="asOf" :title="dateError">\{\{\s*t\('loyalty\.badDate'\)/.test(
+        page
+      ) &&
+      // The balance now only when it differs from recorded as at the date.
+      /v-if="\s*recordedAsOf\(view\.data\.value\.c\) !== view\.data\.value\.c\.points\s*"\s*class="text-sm"\s*data-test="loyalty-balance-now"/.test(
+        page
+      ),
+    'the date from the address (none: today), kept in the address; the view’s refusal said at the field'
+  );
+  t.end();
+});
+
+test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
+  // The words the UI keeps for the views' own values, against the models.
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const enumValues = [
+    ...(
+      /export enum MovementTypeEnum \{([^}]*)\}/.exec(
+        src('models/inventory/types.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)' = '\w+'/g),
+  ].map((m) => m[1]);
+  const valuation = (
+    JSON.parse(src('schemas/app/inventory/InventorySettings.json')) as {
+      fields: { fieldname: string; options?: { value: string }[] }[];
+    }
+  ).fields
+    .find((f) => f.fieldname === 'valuationMethod')
+    ?.options?.map((o) => o.value);
+  t.deepEqual(
+    [[...MOVEMENT_TYPES], [...VALUATION_METHODS]],
+    [enumValues, valuation],
+    'the UI knows every movement type (MovementTypeEnum) and valuation method (InventorySettings), in order'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...MOVEMENT_TYPES.map((m) => movementTypeKey(m) as string),
+        ...VALUATION_METHODS.map((m) => valuationKey(m) as string),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each has words in en, vi and pl; an unknown one keeps the view’s text'
+  );
+  t.deepEqual(
+    [movementTypeKey('Repack'), valuationKey('LIFO')],
+    [null, null],
+    'unknown: no key'
+  );
+
+  // The pending shipment's approval snapshot (seed-r22.py, APR-0007): its
+  // lines carry a reference price of 0.00; its cost is what it posts.
+  const shipment = {
+    schemaName: 'Shipment',
+    name: 'SHPM-1002',
+    party: 'Khách Hàng Lẻ (mẫu)',
+    date: '2026-05-20',
+    backReference: null,
+    isReturn: false,
+    returnAgainst: null,
+    items: [
+      {
+        item: 'Gạo ST25 (mẫu)',
+        location: 'Kho Chính (mẫu)',
+        quantity: '10',
+        rate: '0.00',
+        amount: '0.00',
+        batch: null,
+        serialNumber: null,
+      },
+    ],
+    grandTotal: '0.00',
+    posting: [
+      { account: '1561 - Giá mua hàng hóa', debit: '0', credit: '250000' },
+      { account: '632 - Giá vốn hàng bán', debit: '250000', credit: '0' },
+    ],
+  };
+  const v = documentView(shipment as unknown as Snapshot, 'VND');
+  t.deepEqual(
+    [
+      v.fields,
+      v.items.length,
+      v.stock.map((l) => [l.item, l.location, l.quantity, l.rate]),
+      v.lines.map((l) => [l.account.slice(0, 4), l.debit, l.credit]),
+      v.balanced,
+      v.partial,
+    ],
+    [
+      [
+        ['field.date', '2026-05-20'],
+        ['field.party', 'Khách Hàng Lẻ (mẫu)'],
+      ],
+      0,
+      [['Gạo ST25 (mẫu)', 'Kho Chính (mẫu)', '10', '0.00']],
+      [
+        ['1561', '0', '250000'],
+        ['632 ', '250000', '0'],
+      ],
+      true,
+      null,
+    ],
+    'a shipment on its approval: its party, its stock lines (not the invoice table), and what it posts from the signed posting'
+  );
+  // A posted issue as the document view gives it (SMOV-1002).
+  const issue = {
+    schemaName: 'StockMovement',
+    name: 'SMOV-1002',
+    status: 'Posted',
+    submitted: true,
+    date: '2026-04-15',
+    movementType: 'MaterialIssue',
+    items: [
+      {
+        item: 'Nước mắm (mẫu)',
+        fromLocation: 'Kho Chính (mẫu)',
+        toLocation: null,
+        account: null,
+        quantity: 5,
+        unit: 'Unit',
+        rate: '0.00',
+        amount: '0.00',
+      },
+    ],
+    total: '0.00',
+    posting: [
+      {
+        account: '1381 - Tài sản thiếu chờ xử lý',
+        debit: '200000',
+        credit: '0',
+      },
+      { account: '1561 - Giá mua hàng hóa', debit: '0', credit: '200000' },
+    ],
+    stockLedgerEntries: [
+      {
+        date: '2026-04-15',
+        item: 'Nước mắm (mẫu)',
+        location: 'Kho Chính (mẫu)',
+        quantity: -5,
+        value: '-200000.00',
+      },
+    ],
+  };
+  const vi = documentView(issue as unknown as Snapshot, 'VND');
+  t.deepEqual(
+    [
+      vi.fields.find(([k]) => k === 'field.movementType'),
+      vi.stock.map((l) => [l.fromLocation, l.toLocation, l.quantity, l.unit]),
+      vi.lines.map((l) => l.account.slice(0, 4)),
+      vi.stockEntries.length,
+    ],
+    [
+      ['field.movementType', 'MaterialIssue'],
+      [['Kho Chính (mẫu)', null, '5', 'Unit']],
+      ['1381', '1561'],
+      1,
+    ],
+    'a movement: its type, its places and unit, what it posts, and (document view) its stock entries'
+  );
+  const transfer = {
+    ...issue,
+    movementType: 'MaterialTransfer',
+    posting: [],
+    stockLedgerEntries: [],
+  };
+  const old = { ...shipment, posting: undefined };
+  t.deepEqual(
+    [
+      documentView(transfer as unknown as Snapshot, 'VND').lines.length,
+      documentView(old as unknown as Snapshot, 'VND').partial,
+      [
+        stockPostedTotal(shipment),
+        stockPostedTotal(transfer),
+        stockPostedTotal(old),
+      ],
+      [
+        documentSummary(shipment as unknown as Snapshot, 'VND').total,
+        documentSummary(transfer as unknown as Snapshot, 'VND').tag,
+        documentSummary(transfer as unknown as Snapshot, 'VND').what,
+      ],
+    ],
+    [
+      0,
+      'partial.stockNoPosting',
+      ['250000.00', null, null],
+      ['250000.00', 'stock.movement.MaterialTransfer', 'Nước mắm (mẫu)'],
+    ],
+    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its type and item'
+  );
+  t.deepEqual(
+    [
+      viewFieldIssues(
+        new ApiError(400, 'VALIDATION_ERROR', 'x', {
+          field: 'item',
+          issues: [{ field: 'item', message: 'Item "Nope" does not exist' }],
+        })
+      ),
+      viewFieldIssues(new ApiError(500, 'EXECUTION_ERROR', 'x')),
+      viewFieldIssues(new Error('x')),
+    ],
+    [{ item: 'Item "Nope" does not exist' }, null, null],
+    'a view’s refusal by field is said at the field; anything else is the page’s error'
+  );
+  const nav = src('ui/src/components/NavBar.vue');
+  const router = src('ui/src/router.ts');
+  t.ok(
+    /const STOCK: Link\[\] = \[\s*\{ to: '\/stock\/balance'[^\]]*'\/stock\/ledger'[^\]]*'\/stock\/tie'/.test(
+      nav
+    ) &&
+      /key: 'nav\.stock', children: STOCK/.test(nav) &&
+      /path: '\/stock\/balance', name: 'stock-balance'/.test(router) &&
+      /path: '\/stock\/ledger', name: 'stock-ledger'/.test(router) &&
+      /path: '\/stock\/tie', name: 'stock-tie'/.test(router),
+    'a Stock group: balance, ledger, tie'
   );
   t.end();
 });
@@ -7996,6 +8366,127 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
     [400, 'VALIDATION_ERROR', true],
     'and a date not in YYYY-MM-DD is refused on asOf'
   );
+  t.end();
+});
+
+test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', (t) => {
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const body = (f: string, fn: string) => {
+    const s = src(f);
+    const i = s.indexOf(`function ${fn}(`);
+    return i < 0 ? '' : s.slice(i, s.indexOf('\n}\n', i));
+  };
+  // The statuses the document view's serializers give (viewHttp.ts
+  // /api/view/document): the `status:` line of each, and docStatus's returns.
+  const fromStatusLine = (code: string) =>
+    [
+      ...(/\n\s*status: ([^\n]*)/.exec(code)?.[1] ?? '').matchAll(/'(\w+)'/g),
+    ].map((m) => m[1]);
+  const given = new Set([
+    ...fromStatusLine(
+      body('agent-tools/tools/stock.ts', 'serializeStockDocument')
+    ),
+    ...fromStatusLine(body('agent-tools/helpers.ts', 'serializeJournalEntry')),
+    ...fromStatusLine(
+      body('agent-tools/tools/payments.ts', 'serializePaymentDoc')
+    ),
+    ...[
+      ...body('agent-tools/helpers.ts', 'docStatus').matchAll(/return [^;]*/g),
+    ].flatMap((m) => [...m[0].matchAll(/'(\w+)'/g)].map((x) => x[1])),
+  ]);
+  t.ok(given.has('Posted') && given.has('Paid'), 'the serializers were read');
+  t.deepEqual(
+    [...given].filter((s) => !documentStatusKey(s)).sort(),
+    [],
+    'every status a document view gives has a key (the stock view says Posted)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [...given]
+        .map((s) => documentStatusKey(s) as string)
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'and words in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      documentStatusKey('Posted'),
+      documentStatusKey('Submitted'),
+      documentStatusKey('Saved'),
+    ],
+    ['docStatus.Submitted', 'docStatus.Submitted', null],
+    'Posted reads as posted; an unknown status has no key (shown as given)'
+  );
+  t.equal(TABLES.en['docStatus.Submitted'], 'Posted', 'en: Posted');
+
+  // The pages read a status through its key, never `docStatus.${…}` raw.
+  const page = src('ui/src/pages/DocumentPage.vue');
+  const quote = src('ui/src/pages/QuoteDetail.vue');
+  t.ok(
+    [page, quote].every(
+      (v) => !v.includes('`docStatus.${') && v.includes('documentStatusKey(')
+    ),
+    'the document page and the quote page read the status through documentStatusKey'
+  );
+  // A stock draft shows what it would post as lines (verifier-2's r33 note).
+  t.ok(
+    /:lines="[^"]*isStockSchema\(d\.schemaName\) && !d\.submitted/.test(page),
+    'the document page shows a stock draft its posting as lines'
+  );
+  t.end();
+});
+
+test('ui r22: the stock views answer in the shape the pages read (#18)', async (t) => {
+  const asOf = { asOf: '2026-06-30' };
+  const bal = await api.view<{ stockBalance: StockBalanceView }>(
+    APPROVER_TOKEN,
+    'stock-balance',
+    asOf
+  );
+  const led = await api.view<{ stockLedger: StockLedgerView }>(
+    APPROVER_TOKEN,
+    'stock-ledger',
+    { toDate: '2026-06-30' }
+  );
+  const tie = await api.view<{ stockValueTie: StockValueTie }>(
+    APPROVER_TOKEN,
+    'stock-value-tie',
+    asOf
+  );
+  t.deepEqual(
+    [
+      Object.keys(bal.stockBalance).sort(),
+      Object.keys(led.stockLedger).sort(),
+      Object.keys(tie.stockValueTie).sort(),
+    ],
+    [
+      ['asOf', 'rows', 'total', 'valuationMethod'],
+      ['count', 'entries', 'fromDate', 'toDate'],
+      ['accounts', 'asOf', 'difference', 'ledger', 'stockValue', 'ties'],
+    ],
+    'the real views: the fields the pages read'
+  );
+  const bad = await api
+    .view(APPROVER_TOKEN, 'stock-balance', {
+      asOf: '2026-06-30',
+      item: 'No such item (sample)',
+    })
+    .catch((e) => e);
+  t.deepEqual(
+    Object.keys(viewFieldIssues(bad) ?? {}),
+    ['item'],
+    'an unknown item is refused on its field, as the page says it'
+  );
+  const agent = await fetch(
+    `${server!.url}/api/view/stock-value-tie?asOf=2026-06-30`,
+    {
+      headers: { authorization: `Bearer ${AGENT_TOKEN}` },
+    }
+  );
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
   t.end();
 });
 

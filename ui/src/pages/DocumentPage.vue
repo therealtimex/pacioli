@@ -1,7 +1,11 @@
 <script setup lang="ts">
 /** One document, read-only: status, content, ledger entries, and the approvals it went through. */
 import { computed, onMounted, watch } from 'vue';
-import { documentState, type DocumentViewPayload } from '../lib/views';
+import {
+  documentState,
+  documentStatusKey,
+  type DocumentViewPayload,
+} from '../lib/views';
 import { journalParty, journalSettles } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { t } from '../lib/session';
@@ -18,6 +22,7 @@ import PrintButton from '../components/PrintButton.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
+import { isStockSchema } from '../lib/stock';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -76,6 +81,11 @@ const tone = {
   posted: 'success',
   cancelled: 'default',
 } as const;
+/** A document's status in words; one the views don't list, as given. */
+const statusWords = (s: string) => {
+  const k = documentStatusKey(s);
+  return k ? t(k) : s;
+};
 </script>
 
 <template>
@@ -96,7 +106,7 @@ const tone = {
           {{ d.schemaName }} <span class="id">{{ d.name }}</span>
         </h1>
         <Badge :variant="tone[state]" data-test="doc-status">{{
-          t(`docStatus.${d.status}`)
+          statusWords(d.status)
         }}</Badge>
       </header>
       <PrintButton
@@ -145,7 +155,10 @@ const tone = {
         </p>
         <DocumentContent
           :snapshot="d"
-          :lines="d.schemaName === 'JournalEntry'"
+          :lines="
+            d.schemaName === 'JournalEntry' ||
+            (isStockSchema(d.schemaName) && !d.submitted)
+          "
           :entered="entered"
         />
       </Card>
