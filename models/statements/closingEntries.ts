@@ -1,11 +1,14 @@
 /**
- * Pacioli (issues #28 and #29): which journal entries close profit into
- * equity, so the cash flow statement and the statement of changes in equity
- * show the period's activity whether or not the year has been closed.
+ * Pacioli (issues #28, #29 and #49): which journal entries close profit into
+ * equity, so the profit and loss, the cash flow statement and the statement
+ * of changes in equity show the period's activity whether or not the year
+ * has been closed. One rule for all three (#49): the P&L leaves out what
+ * this recognises (reports/LedgerReport.ts excludeClosingEntries, through
+ * closingEntryNamesForStatements), so the three agree on the profit.
  *
  * A journal entry is a closing entry when either:
  * - its entryType is "Closing Entry" (as #35's year-end closing posts
- *   them); or
+ *   them: models/closing/yearEnd.ts closingEntryNames); or
  * - it is shaped like a close, by its accounts and their balances:
  *   - every one of its live rows is on an income or expense account, or on
  *     an account in the retained earnings equity component (models/
@@ -44,12 +47,14 @@
  * recognised, so a reader can see it.
  */
 import type { Fyo } from 'fyo';
+import { CLOSING_ENTRY_TYPE, closingEntryNames } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { toCalendarDate } from 'utils/dates';
 import type { Classification } from './classification';
+import { loadClassification } from './classification';
 
-export const CLOSING_ENTRY_TYPE = 'Closing Entry';
+export { CLOSING_ENTRY_TYPE };
 
 export interface RowLike {
   account: string;
@@ -73,14 +78,8 @@ export async function closingEntriesOf(
   rows: RowLike[],
   classification: Classification
 ): Promise<ClosingEntry[]> {
-  const typed = new Set(
-    (
-      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
-        fields: ['name'],
-        filters: { entryType: CLOSING_ENTRY_TYPE },
-      })) as { name: string }[]
-    ).map((r) => r.name)
-  );
+  // Posted ones; a cancelled one has no live rows here either way.
+  const typed = new Set(await closingEntryNames(fyo));
 
   const byEntry = new Map<string, RowLike[]>();
   for (const r of rows) {
@@ -165,4 +164,46 @@ export async function closingEntriesOf(
   return out.sort((a, b) =>
     a.date === b.date ? a.name.localeCompare(b.name) : a.date < b.date ? -1 : 1
   );
+}
+
+/**
+ * Issue #49: the names of every closing entry in the company's live ledger,
+ * by the rule above, for a report that leaves them out (the P&L). Whether an
+ * entry is a close depends only on rows up to its own date, so this is the
+ * same set the cash flow statement and the statement of changes in equity
+ * find among their rows. Rows are read as reports/statements/ledger.ts reads
+ * them (live rows, calendar day of the stored date).
+ */
+export async function closingEntryNamesForStatements(
+  fyo: Fyo
+): Promise<Set<string>> {
+  const raw = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { reverted: false },
+    orderBy: ['date', 'created'],
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  const m = (v: unknown) =>
+    fyo.pesa(v === null || v === undefined || v === '' ? 0 : String(v));
+  const rows: RowLike[] = raw.map((r) => ({
+    account: String(r.account),
+    date: new Date(String(r.date)).toISOString().slice(0, 10),
+    debit: m(r.debit),
+    credit: m(r.credit),
+    referenceType: String(r.referenceType),
+    referenceName: String(r.referenceName),
+  }));
+  const found = await closingEntriesOf(
+    fyo,
+    rows,
+    await loadClassification(fyo)
+  );
+  return new Set(found.map((c) => c.name));
 }

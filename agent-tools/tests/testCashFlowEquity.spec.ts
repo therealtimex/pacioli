@@ -1077,10 +1077,22 @@ for (const company of COMPANIES) {
       ...P,
       periodicity: 'yearly',
     });
+    // #49: one close rule; the P&L leaves the hand-made close out as the
+    // cash flow and the equity statement do (it netted it before #49).
     t.equal(
-      s(m(pl.netProfit.total).add(profit)),
+      pl.netProfit.total,
       before.pl.netProfit.total,
-      `the profit and loss nets the hand-made closing entry (${pl.netProfit.total})`
+      `the profit and loss leaves the hand-made close out (${pl.netProfit.total})`
+    );
+    const withClose = await read('get_profit_and_loss', {
+      ...P,
+      periodicity: 'yearly',
+      includeClosingEntries: true,
+    });
+    t.equal(
+      s(m(withClose.netProfit.total).add(profit)),
+      before.pl.netProfit.total,
+      'includeClosingEntries: it nets the close'
     );
 
     // Cash flow: the same as before the close.
@@ -1679,6 +1691,15 @@ test('the CSV columns are pinned', (t) => {
       [fin('ownerContributions'), fin('distributions')],
       [s(m(2100)), s(m(-300))],
       'financing: contributions and the draw, not the close'
+    );
+    const after = await read('get_profit_and_loss', {
+      ...P,
+      periodicity: 'yearly',
+    });
+    t.deepEqual(
+      [after.netProfit.total, cf.operating.netProfit.total, row('profit').total],
+      [s(m(800)), s(m(800)), s(m(800))],
+      'one close rule (#49): the P&L, the cash flow and the equity statement agree after the close into capital'
     );
   });
 

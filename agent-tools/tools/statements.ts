@@ -310,7 +310,7 @@ const plInput = s.object({
   ),
   includeClosingEntries: s.optional(
     s.boolean(
-      'Count posted year-end closing entries (default false: a closed year shows its activity, not the entries that moved its result to retained earnings).'
+      'Count posted closing entries (default false: a closed year shows its activity, not the entries that moved its result to equity). Closing entries are those of type Closing Entry and closes recognised by their accounts (made by hand or imported; into retained earnings or a sole proprietor’s capital), the same ones get_cash_flow_statement and get_changes_in_equity leave out.'
     )
   ),
   compare: s.optional(
