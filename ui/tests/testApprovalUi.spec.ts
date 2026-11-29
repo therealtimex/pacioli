@@ -38,7 +38,7 @@ import {
   translate,
   translateCount,
 } from '../src/lib/i18n';
-import { langFor } from '../src/locales';
+import { langFor, pack } from '../src/locales';
 import type { LanguagePack } from '../src/locales/types';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
@@ -1066,6 +1066,16 @@ test('ui #26: the charts take the views’ own figures', (t) => {
     'Oct',
     'a month by name'
   );
+  // English months come from en.ts's locale (en-US) since #23, like its
+  // compact ticks: "Sep", where the charts' en-GB months said "Sept".
+  t.equal(
+    shortMonth(
+      { label: '2026-09', fromDate: '2026-09-01', toDate: '2026-09-30' },
+      'en'
+    ),
+    'Sep',
+    'English months follow en.ts (en-US): Sep'
+  );
   t.equal(
     shortMonth(
       {
@@ -1287,8 +1297,15 @@ test('ui #23 i18n: every language has every key, the same placeholders, its own 
     ),
     'the picker lists LANGUAGES by their own names, with lang set'
   );
+  // Any listed language passes (README, "How to add a language"): each has
+  // a name, no two share one, and these three keep theirs.
+  const names = LANGUAGES.map((l) => l.name);
+  t.ok(
+    names.every((n) => n.trim() !== '') && new Set(names).size === names.length,
+    `each has its own name, none empty or shared: ${names.join(', ')}`
+  );
   t.deepEqual(
-    LANGUAGES.map((l) => l.name),
+    (['en', 'vi', 'pl'] as const).map((c) => pack(c).name),
     ['English', 'Tiếng Việt', 'Polski'],
     'each in its own name'
   );
