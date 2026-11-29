@@ -41,7 +41,7 @@
 | `GET /api/view/pricing-rules?item&includeDisabled` | `{ pricingRules }`, as `list_pricing_rules` returns it. |
 | `GET /api/view/coupon-codes?pricingRule&includeDisabled` | `{ couponCodes }`, as `list_coupon_codes` returns it: each code with its rule, dates, use limit, uses and remaining. |
 | `GET /api/view/loyalty-programs?includeDisabled` | `{ loyaltyPrograms }`, as `list_loyalty_programs` returns it. |
-| `GET /api/view/customer-loyalty/:party` | `{ customerLoyalty }`, as `get_customer_loyalty` returns it: the customer's program, points and entries. |
+| `GET /api/view/customer-loyalty/:party` | `{ customerLoyalty }`, as `get_customer_loyalty` returns it: the customer's program, `redeemable` points as at `asOf`, the recorded `points`, and the entries. `?asOf=YYYY-MM-DD` is the day redeemable points are counted at (give the invoice date: expired points and points other posted redemptions use don't count); it defaults to today on the server, and the answer says which day it used (`asOf`). |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
 
 ## The ledger

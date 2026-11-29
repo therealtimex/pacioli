@@ -17,6 +17,7 @@
  * case a matching `Authorization: Bearer <token>` is also accepted.
  */
 import { IncomingMessage, ServerResponse } from 'http';
+import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { approverToken, tokensEqual } from './approvals';
@@ -235,10 +236,23 @@ export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
     req: IncomingMessage,
     res: ServerResponse
   ): Promise<boolean> {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = url.pathname.replace(/\/+$/, '');
+    // Read as a path on this server (utils/requestTarget): `//host/…` is not ours.
+    const target = parseRequestTarget(req.url);
+    if (!target.ok) return false;
+    const path = target.pathname.replace(/\/+$/, '');
     if (path !== AGENT_TOOLS_PREFIX && !path.startsWith(`${AGENT_TOOLS_PREFIX}/`)) {
       return false;
+    }
+
+    const subpath = decodePathPart(path.slice(AGENT_TOOLS_PREFIX.length + 1));
+    if (subpath === null) {
+      send(res, 400, {
+        success: false,
+        error: 'The tool name is not valid percent-encoding',
+        code: 'VALIDATION_ERROR',
+        details: null,
+      });
+      return true;
     }
 
     let body: unknown;
@@ -253,7 +267,7 @@ export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
     const out = await handleAgentToolsRequest(
       {
         method: req.method ?? 'GET',
-        subpath: decodeURIComponent(path.slice(AGENT_TOOLS_PREFIX.length + 1)),
+        subpath,
         body,
         headers: req.headers,
       },
