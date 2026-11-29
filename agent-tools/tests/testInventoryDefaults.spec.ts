@@ -12,6 +12,10 @@
  * - One with stock posted: left alone; changing it is refused.
  * - A 3389 that is someone else's account: left alone, so the setting stays
  *   empty and a receipt is refused naming it.
+ * - An imported chart holding 1561 as a group (lead core2-task r8 add):
+ *   with one Stock leaf under it, a row-order 1562 is corrected to that leaf
+ *   and logged; with two, or none, it is left and the reason logged; with
+ *   stock posted it is left alone, silently. 632 as a group: the same.
  * - A United States company (Standard chart): unchanged.
  *
  * All names and figures are made up (shared rule 9).
@@ -162,6 +166,118 @@ async function stockItem(fyo: Fyo) {
   });
 
   test('cleanup 2', async () => {
+    await fyo.close();
+  });
+}
+
+/** Makes the chart's `number` a group with `leaves` under it (an import). */
+async function asGroup(fyo: Fyo, number: string, rootType: string, leaves: [string, string | null][]) {
+  const group = await accountByNumber(fyo, number);
+  await fyo.db.update('Account', { name: group, isGroup: true });
+  for (const [n, accountType] of leaves) {
+    await fyo.doc
+      .getNewDoc('Account', { name: `${n} Nhóm thử`, accountNumber: n, parentAccount: group, rootType, accountType, isGroup: false })
+      .sync();
+    // A new account takes its parent's type; an import may leave it untyped.
+    if (!accountType) await fyo.db.update('Account', { name: `${n} Nhóm thử`, accountType: null });
+  }
+}
+
+async function rowOrder1562(fyo: Fyo) {
+  const s = await fyo.doc.getDoc('InventorySettings');
+  await s.set('stockInHand', await accountByNumber(fyo, '1562'));
+  await s.sync();
+}
+
+async function openAgain(fyo: Fyo) {
+  const logged: string[] = [];
+  await ensureChartInventoryDefaults(fyo, (m) => logged.push(m));
+  const s = await fyo.doc.getDoc('InventorySettings');
+  return { stockInHand: await numberOf(fyo, s.stockInHand), cogs: await numberOf(fyo, s.costOfGoodsSold), logged };
+}
+
+{
+  const fyo = getTestFyo();
+  test('1561 a group with one Stock leaf: a row-order 1562 goes to the leaf, logged', async (t) => {
+    await vietnam(fyo, 'Công ty TNHH Nhóm Một');
+    await asGroup(fyo, '1561', 'Asset', [['1561-01', 'Stock']]);
+    await rowOrder1562(fyo);
+    const r = await openAgain(fyo);
+    t.equal(r.stockInHand, '1561-01', 'corrected to 1561-01');
+    t.ok(r.logged.some((m) => /stock in hand .*1562.* → .*1561-01/.test(m)), `logged: ${r.logged.join(' | ')}`);
+  });
+
+  test('1561 a group with one Stock leaf, stock posted: 1562 left alone, nothing logged', async (t) => {
+    await stockItem(fyo);
+    await rowOrder1562(fyo);
+    const mr = fyo.doc.getNewDoc('StockMovement', { movementType: 'MaterialReceipt', date: day('2026-03-12') });
+    await mr.append('items', { item: 'Hàng Thử', toLocation: 'Kho Chính', quantity: 1, rate: 100000 });
+    await mr.sync();
+    await mr.submit();
+    const r = await openAgain(fyo);
+    t.deepEqual([r.stockInHand, r.logged], ['1562', []], 'left alone');
+  });
+
+  test('cleanup 4', async () => {
+    await fyo.close();
+  });
+}
+
+for (const [label, leaves] of [
+  ['two Stock leaves', [['1561-01', 'Stock'], ['1561-02', 'Stock']]],
+  ['no Stock leaf', [['1561-09', null]]],
+] as [string, [string, string | null][]][]) {
+  const fyo = getTestFyo();
+  test(`1561 a group with ${label}: a row-order 1562 is left, and why is logged`, async (t) => {
+    await vietnam(fyo, `Công ty TNHH Nhóm ${leaves.length}`);
+    await asGroup(fyo, '1561', 'Asset', leaves);
+    await rowOrder1562(fyo);
+    const r = await openAgain(fyo);
+    const n = leaves.filter(([, type]) => type === 'Stock').length;
+    t.equal(r.stockInHand, '1562', 'left as 1562');
+    t.ok(
+      r.logged.some((m) => new RegExp(`left as .*1562.*: 1561 is a group with ${n} Stock leaves; set stock in hand yourself`).test(m)),
+      `logged: ${r.logged.join(' | ')}`
+    );
+    const again = await openAgain(fyo);
+    t.equal(again.stockInHand, '1562', 'and on the next open');
+     if (n === 2) {
+      // Someone's own choice under the group is not a row-order pick.
+      const st = await fyo.doc.getDoc('InventorySettings');
+      await st.set('stockInHand', await accountByNumber(fyo, '1561-02'));
+      await st.sync();
+      const chosen = await openAgain(fyo);
+      t.deepEqual([chosen.stockInHand, chosen.logged], ['1561-02', []], '1561-02 chosen: kept, nothing logged');
+    }
+  });
+
+  test(`cleanup ${label}`, async () => {
+    await fyo.close();
+  });
+}
+
+{
+  const fyo = getTestFyo();
+  test('632 a group: one leaf is used; with two the setting stays empty, logged', async (t) => {
+    await vietnam(fyo, 'Công ty TNHH Giá Vốn');
+    await asGroup(fyo, '632', 'Expense', [['632-01', 'Cost of Goods Sold']]);
+    const s = await fyo.doc.getDoc('InventorySettings');
+    await s.set('costOfGoodsSold', null);
+    await s.sync();
+    const one = await openAgain(fyo);
+    t.equal(one.cogs, '632-01', 'one leaf: 632-01');
+    await fyo.doc
+      .getNewDoc('Account', { name: '632-02 Nhóm thử', accountNumber: '632-02', parentAccount: await accountByNumber(fyo, '632'), rootType: 'Expense', accountType: 'Cost of Goods Sold', isGroup: false })
+      .sync();
+    const s2 = await fyo.doc.getDoc('InventorySettings');
+    await s2.set('costOfGoodsSold', null);
+    await s2.sync();
+    const two = await openAgain(fyo);
+    t.equal(two.cogs, '', 'two leaves: left empty');
+    t.ok(two.logged.some((m) => /cost of goods sold left empty: 632 is a group with 2 Cost of Goods Sold leaves/.test(m)), `logged: ${two.logged.join(' | ')}`);
+  });
+
+  test('cleanup 632', async () => {
     await fyo.close();
   });
 }

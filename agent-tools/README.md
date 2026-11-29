@@ -324,6 +324,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **Guatemala:** stock in hand is 1.7.2 "Mercadería".
   - **New companies** get these at setup.
   - **Existing companies** get them on open, and only while no stock has posted. An empty setting is filled. A stock in hand the old rule picked (another Stock leaf of the same chart) is corrected, and the change is logged. Where 338 isn't a group, or another 3389 exists, the setting stays empty, and a receipt is refused naming it.
+  - **An imported chart that holds 1561 (or 632) as a group** (1561-01…): its one non-group descendant of type Stock (Cost of Goods Sold for 632) is used, under the same conditions. With none, or more than one, the setting is left as it is and the open logs why ("1561 is a group with 2 Stock leaves; set stock in hand yourself"). A setting already under the group is someone's choice and is kept.
   - **Once stock has posted,** stock in hand can't change.
 - **The books:**
   - a **material receipt** posts Dr stock in hand / Cr `stockReceiptAdjustment` (Vietnam 3381);

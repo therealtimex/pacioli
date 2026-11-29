@@ -106,7 +106,59 @@ type AccountRow = {
   accountNumber?: string | null;
   accountType?: string | null;
   isGroup?: unknown;
+  parentAccount?: string | null;
 };
+
+/**
+ * Pacioli (#18, lead core2-task r8 add): the chart's account for `number`.
+ * An imported chart often holds it as a group (1561 with 1561-01…): then
+ * its one non-group descendant of `type` is used, and with none or several
+ * nothing is (`why` says so; the caller logs it and leaves the setting).
+ */
+function chartAccount(
+  accounts: AccountRow[],
+  byNumber: Map<string, AccountRow>,
+  number: string,
+  type: string
+): { account?: AccountRow; group?: AccountRow; why?: string } {
+  const account = byNumber.get(number);
+  if (!account || !account.isGroup) {
+    return { account };
+  }
+  const under = new Set<string>([account.name]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const a of accounts) {
+      if (a.parentAccount && under.has(a.parentAccount) && !under.has(a.name)) {
+        under.add(a.name);
+        grew = true;
+      }
+    }
+  }
+  const leaves = accounts.filter(
+    (a) => under.has(a.name) && !a.isGroup && a.accountType === type
+  );
+  if (leaves.length === 1) {
+    return { account: leaves[0], group: account };
+  }
+  return {
+    group: account,
+    why: `${number} is a group with ${leaves.length} ${type} leaves`,
+  };
+}
+
+function isUnder(
+  accounts: AccountRow[],
+  name: string | undefined,
+  group: string
+): boolean {
+  for (let a = accounts.find((x) => x.name === name); a?.parentAccount; ) {
+    if (a.parentAccount === group) return true;
+    const parent = a.parentAccount;
+    a = accounts.find((x) => x.name === parent);
+  }
+  return false;
+}
 
 export async function ensureChartInventoryDefaults(
   fyo: Fyo,
@@ -114,7 +166,13 @@ export async function ensureChartInventoryDefaults(
   log: (message: string) => void = (m) => console.info(`[pacioli] ${m}`)
 ): Promise<void> {
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name', 'accountNumber', 'accountType', 'isGroup'],
+    fields: [
+      'name',
+      'accountNumber',
+      'accountType',
+      'isGroup',
+      'parentAccount',
+    ],
   })) as AccountRow[];
   const byNumber = new Map(
     accounts
@@ -132,18 +190,29 @@ export async function ensureChartInventoryDefaults(
   let changed = false;
 
   if (chart.stockInHand) {
-    const target = byNumber.get(chart.stockInHand);
+    const {
+      account: target,
+      group,
+      why,
+    } = chartAccount(accounts, byNumber, chart.stockInHand, 'Stock');
     const current = accounts.find((a) => a.name === settings.stockInHand);
     const rowOrderPick =
       current &&
       current.name !== target?.name &&
       current.accountType === 'Stock' &&
-      !current.isGroup;
-    if (
-      target &&
-      !target.isGroup &&
-      (!settings.stockInHand || (rowOrderPick && !stockPosted))
-    ) {
+      !current.isGroup &&
+      !(group && isUnder(accounts, current.name, group.name));
+    const due = !settings.stockInHand || (rowOrderPick && !stockPosted);
+    if (why && due) {
+      log(
+        `Inventory Settings: stock in hand ${
+          settings.stockInHand
+            ? `left as ${String(settings.stockInHand)}`
+            : 'left empty'
+        }: ${why}; set stock in hand yourself`
+      );
+    }
+    if (target && !target.isGroup && due) {
       if (settings.stockInHand) {
         log(
           `Inventory Settings: stock in hand ${String(
@@ -157,7 +226,17 @@ export async function ensureChartInventoryDefaults(
   }
 
   if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
-    const target = byNumber.get(chart.costOfGoodsSold);
+    const { account: target, why } = chartAccount(
+      accounts,
+      byNumber,
+      chart.costOfGoodsSold,
+      'Cost of Goods Sold'
+    );
+    if (why) {
+      log(
+        `Inventory Settings: cost of goods sold left empty: ${why}; set cost of goods sold yourself`
+      );
+    }
     if (target && !target.isGroup) {
       await settings.set('costOfGoodsSold', target.name);
       changed = true;
