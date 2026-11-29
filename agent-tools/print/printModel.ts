@@ -8,10 +8,15 @@
  * A draft prints with a DRAFT watermark and a cancelled document with
  * CANCELLED; only a submitted one prints without.
  *
- * Addresses come with their printable lines (addressFormat.ts, #10). An
- * invoice keeps no copy of an address yet, so the party's and company's
- * current ones print; `printedAddress` is the one place where a snapshot
- * taken at posting (#50, core-dev-2) will take over.
+ * Addresses come with their printable lines (addressFormat.ts, #10). A
+ * posted invoice prints the addresses it was issued with (#50: its
+ * `partyAddressSnapshot` and `companyAddressSnapshot`, signed and fixed at
+ * posting); a draft, a payment, or an invoice posted before #50 prints the
+ * current ones. `printedAddress` is the one place that decides.
+ *
+ * A line entered in another unit (#17, signed since #51) prints as entered,
+ * with its stock figures under it: `entered` is the document view's
+ * `inUnit` (helpers.lineInUnit), the same figures the approval page shows.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -23,7 +28,10 @@ import {
   SALES_INVOICE,
   loadDoc,
   companyCurrency,
+  lineInUnit,
 } from '../helpers';
+import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
+import { formatAddress } from '../addressFormat';
 import { dateToISO, moneyToString } from '../money';
 import {
   AddressOut,
@@ -41,7 +49,10 @@ export interface PrintParty {
   email: string | null;
   phone: string | null;
   address: AddressOut | null;
-  /** Where the address came from: `snapshot` (#50) or `current`. */
+  /**
+   * Where the address came from: `snapshot`, as the posted invoice was
+   * issued (#50), or `current`, the contact's address now.
+   */
   addressSource: 'snapshot' | 'current' | null;
 }
 
@@ -49,8 +60,20 @@ export interface PrintLine {
   item: string;
   description: string | null;
   quantity: number;
+  /** The stock unit `quantity` and `rate` are in. */
   unit: string | null;
   rate: string;
+  /**
+   * #17/#51: the line as entered in another unit (quantity, unit, the rate
+   * per that unit, the factor to the stock unit); null when entered in the
+   * stock unit.
+   */
+  entered: {
+    unit: string;
+    quantity: number;
+    rate: string;
+    conversionFactor: number;
+  } | null;
   discount: string | null;
   amount: string;
   tax: string | null;
@@ -93,6 +116,8 @@ export interface PrintModel {
     paymentMethod: string | null;
     amount: string;
     referenceId: string | null;
+    /** A bank payment's clearance date, when recorded. */
+    clearanceDate: string | null;
     for: { referenceType: string; referenceName: string; amount: string }[];
   } | null;
   terms: string | null;
@@ -101,9 +126,8 @@ export interface PrintModel {
 }
 
 /**
- * The address a document prints for `who`: the snapshot taken at posting
- * when the document holds one (#50, not built yet), otherwise the current
- * address from the contact.
+ * The address a document prints for `who`: the one a posted invoice was
+ * issued with (#50), otherwise the current address from the contact.
  */
 export function printedAddress(
   doc: Doc,
@@ -111,22 +135,36 @@ export function printedAddress(
   current: ContactOut | null
 ): { address: AddressOut | null; source: 'snapshot' | 'current' | null } {
   const snapshot = addressSnapshot(doc, who);
-  if (snapshot) return { address: snapshot, source: 'snapshot' };
+  if (snapshot)
+    return {
+      address: snapshot.address,
+      source: snapshot.address ? 'snapshot' : null,
+    };
   const address = current?.address ?? null;
   return { address, source: address ? 'current' : null };
 }
 
 /**
- * The seam for #50: an invoice's address as issued. No schema holds one
- * yet, so this is always null; #50 reads it here.
+ * #50: the address a posted invoice was issued with, or undefined when the
+ * document has none to give (a draft follows the live addresses, a payment
+ * keeps none, and an invoice posted before #50 has neither snapshot). Once
+ * either snapshot is set, both are what the invoice was issued with: a null
+ * one means it was issued without that address, so none prints (as the
+ * document view's `addresses` reads them, helpers.invoiceAddresses).
  */
 function addressSnapshot(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _doc: Doc,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _who: 'party' | 'company'
-): AddressOut | null {
-  return null;
+  doc: Doc,
+  who: 'party' | 'company'
+): { address: AddressOut | null } | undefined {
+  if (doc.schemaName === PAYMENT || !doc.submitted) return undefined;
+  if (!doc.partyAddressSnapshot && !doc.companyAddressSnapshot)
+    return undefined;
+  const a = parseAddressSnapshot(
+    who === 'party' ? doc.partyAddressSnapshot : doc.companyAddressSnapshot
+  );
+  return {
+    address: a ? { ...a, ...formatAddress(a) } : null,
+  };
 }
 
 const str = (v: unknown) =>
@@ -227,6 +265,7 @@ export async function printModel(
         paymentMethod: str(doc.paymentMethod),
         amount: moneyToString(doc.amount),
         referenceId: str(doc.referenceId),
+        clearanceDate: dateToISO(doc.clearanceDate),
         for: ((doc.for as Doc[]) ?? []).map((r) => ({
           referenceType: r.referenceType as string,
           referenceName: r.referenceName as string,
@@ -246,6 +285,7 @@ export async function printModel(
       description: str(row.description),
       quantity: Number(row.quantity),
       unit: str(row.unit),
+      entered: lineInUnit(row).inUnit ?? null,
       rate: moneyToString(row.rate),
       discount: isZero(row.itemDiscountAmount)
         ? null
