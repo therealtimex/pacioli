@@ -15,7 +15,7 @@ import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import { dispositionName } from './sources';
-import type { CreatedCompany, SetupStatus } from './setup';
+import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
 
 export class ApiError extends Error {
   status: number;
@@ -217,6 +217,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   return {
     sourceFile,
     createCompany,
+    /**
+     * #25, plugin mode: the approver token, shown once (`POST
+     * /api/setup/claim`, server/routes/setup.ts). No credentials: the server
+     * takes it only from this page in a browser (same origin). A second call
+     * answers 410 already_shown. The caller keeps the token in memory only.
+     */
+    claimToken: () =>
+      call<ClaimedToken>(null, 'POST', 'api/setup/claim', {
+        confirm: 'show-once',
+      }),
     /**
      * #25: whether the company still has to be created, and the countries
      * offered (no credentials). A server without the route answers 404:

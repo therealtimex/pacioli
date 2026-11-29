@@ -31,7 +31,15 @@ export interface SetupForm {
   country: string;
   currency: string;
   fiscalYearStart: string;
+  /** Editable too: either day fills the other (one year). */
+  fiscalYearEnd: string;
   chartOfAccounts: string;
+}
+
+/** `POST /api/setup/claim`: the approver token, shown once (plugin mode). */
+export interface ClaimedToken {
+  token: string;
+  shownAt: string;
 }
 
 export interface CreatedCompany {
@@ -71,6 +79,24 @@ export function fiscalYearEnd(start: string): string {
 }
 
 /**
+ * The fiscal year's first day from its last: the day after, a year earlier
+ * (the server's rule, server/core.ts statedFiscalYear). '' when no one-year
+ * fiscal year ends that day: 2028-02-28 (the year from 2027-03-01 ends
+ * 2028-02-29).
+ */
+export function fiscalYearStartFrom(end: string): string {
+  const m = ISO.exec(end);
+  if (!m || !isDate(end)) return '';
+  const next = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1));
+  const start = new Date(
+    Date.UTC(next.getUTCFullYear() - 1, next.getUTCMonth(), next.getUTCDate())
+  )
+    .toISOString()
+    .slice(0, 10);
+  return fiscalYearEnd(start) === end ? start : '';
+}
+
+/**
  * The fiscal year that contains `today`, for a country's start "MM-DD"
  * (the calendar year when it has none).
  */
@@ -95,11 +121,13 @@ export function formFor(
   today: string,
   companyName = ''
 ): SetupForm {
+  const fy = fiscalYearFor(country.fiscalYearStart, today);
   return {
     companyName,
     country: country.name,
     currency: country.currency ?? '',
-    fiscalYearStart: fiscalYearFor(country.fiscalYearStart, today).start,
+    fiscalYearStart: fy.start,
+    fiscalYearEnd: fy.end,
     chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
   };
 }
@@ -118,6 +146,8 @@ export function setupIssues(
     out.push({ field: 'currency', key: 'setup.issue.currency' });
   if (!isDate(form.fiscalYearStart))
     out.push({ field: 'fiscalYearStart', key: 'setup.issue.start' });
+  else if (form.fiscalYearEnd !== fiscalYearEnd(form.fiscalYearStart))
+    out.push({ field: 'fiscalYearEnd', key: 'setup.issue.end' });
   if (c && c.charts.length && !c.charts.includes(form.chartOfAccounts))
     out.push({ field: 'chartOfAccounts', key: 'setup.issue.chart' });
   return out;
@@ -130,7 +160,7 @@ export function setupBody(form: SetupForm) {
     country: form.country,
     currency: form.currency.trim(),
     fiscalYearStart: form.fiscalYearStart,
-    fiscalYearEnd: fiscalYearEnd(form.fiscalYearStart),
+    fiscalYearEnd: form.fiscalYearEnd,
     ...(form.chartOfAccounts ? { chartOfAccounts: form.chartOfAccounts } : {}),
   };
 }
@@ -140,6 +170,8 @@ export const SETUP_REFUSALS: Record<string, string> = {
   approver_token_required: 'setup.refused.token',
   setup_not_for_agents: 'setup.refused.agent',
   setup_claim_pending: 'setup.refused.claim',
+  already_shown: 'setup.claim.shown',
+  setup_browser_only: 'setup.claim.browserOnly',
   company_exists: 'setup.refused.exists',
   approver_not_configured: 'setup.refused.notConfigured',
   invalid_setup: 'setup.refused.invalid',
@@ -148,13 +180,13 @@ export const SETUP_REFUSALS: Record<string, string> = {
 /** The server's field names, as the page's fields. */
 export function setupField(field: string | undefined): keyof SetupForm | null {
   if (!field) return null;
-  if (field === 'fiscalYearEnd') return 'fiscalYearStart';
   return (
     [
       'companyName',
       'country',
       'currency',
       'fiscalYearStart',
+      'fiscalYearEnd',
       'chartOfAccounts',
     ] as const
   ).includes(field as keyof SetupForm)

@@ -5,7 +5,6 @@
  * ui/tests/testApprovalUi.spec.ts).
  */
 import { plColumns } from './statements';
-import { toUnits, unitsToString } from './money';
 import type {
   Period,
   PeriodAmounts,
@@ -599,16 +598,6 @@ export function contactChange(
   return out;
 }
 
-/**
- * A form's own check: lines that must be equal in every column, by form
- * (B01a: total assets 200 = total sources of funds 500). The engine marks
- * them as the form's tops but does not say they must tie, so the rule is
- * kept here, per form.
- */
-export const FORM_TIES: Record<string, [string, string][]> = {
-  'VN-B01a-DNN': [['200', '500']],
-};
-
 export interface TieProblem {
   column: string;
   left: { code: string; amount: string };
@@ -618,42 +607,24 @@ export interface TieProblem {
 }
 
 /**
- * Where a form's check fails: each column whose two lines differ. The
- * engine's own `checks` when it gives them; else the page's FORM_TIES.
+ * Where a form's own checks fail (the engine's `checks`, core-dev's r8: two
+ * lines that must be equal, e.g. B01a 200 = 500): each column whose
+ * `byColumn` entry does not tie. The page keeps no rule of its own; an
+ * engine without checks gives none.
  */
 export function formTieProblems(f: StatutoryForm): TieProblem[] {
   const amount = (code: string, column: string) =>
     f.lines.find((l) => l.code === code)?.amounts[column] ?? '0';
-  if (Array.isArray(f.checks)) {
-    const out: TieProblem[] = [];
-    for (const c of f.checks)
-      for (const col of c.byColumn)
-        if (!col.ties)
-          out.push({
-            column: col.column,
-            left: { code: c.lines[0], amount: amount(c.lines[0], col.column) },
-            right: { code: c.lines[1], amount: amount(c.lines[1], col.column) },
-            difference: col.difference,
-          });
-    return out;
-  }
   const out: TieProblem[] = [];
-  for (const [a, b] of FORM_TIES[f.form.id] ?? []) {
-    const la = f.lines.find((l) => l.code === a);
-    const lb = f.lines.find((l) => l.code === b);
-    if (!la || !lb) continue;
-    for (const c of f.columns) {
-      const x = toUnits(la.amounts[c.key] ?? '0');
-      const y = toUnits(lb.amounts[c.key] ?? '0');
-      if (x === null || y === null || x === y) continue;
-      out.push({
-        column: c.key,
-        left: { code: a, amount: la.amounts[c.key] ?? '0' },
-        right: { code: b, amount: lb.amounts[c.key] ?? '0' },
-        difference: unitsToString(x - y),
-      });
-    }
-  }
+  for (const c of f.checks ?? [])
+    for (const col of c.byColumn)
+      if (!col.ties)
+        out.push({
+          column: col.column,
+          left: { code: c.lines[0], amount: amount(c.lines[0], col.column) },
+          right: { code: c.lines[1], amount: amount(c.lines[1], col.column) },
+          difference: col.difference,
+        });
   return out;
 }
 

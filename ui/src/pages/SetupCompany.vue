@@ -3,23 +3,31 @@
  * #25: the company, created once, by the Human, while the server has none
  * (PACIOLI_COMPANY_SETUP=page). GET /api/setup/company offers the countries
  * with their currency, charts and fiscal year; POST /api/setup/company
- * creates it with the approver token, the one shown on /setup (plugin mode
- * requires that page first). An agent's token is refused by the server.
+ * creates it with the approver token. An agent's token is refused by the
+ * server.
+ *
+ * Plugin mode (claim.required): "/" opens this page (server/routes/ui.ts),
+ * which shows the approver token once (POST /api/setup/claim, as /setup
+ * does) and keeps it in memory only, in this component: never in a URL or
+ * in storage. Once the company is created the page signs in with it, the
+ * same session as the sign-in page (sessionStorage, this tab only).
  *
  * The page proposes the country's defaults, checks what it can, asks for an
- * explicit confirmation (it is done once), then signs in with the token it
- * was given and opens Home.
+ * explicit confirmation (it is done once), then opens Home. It polls
+ * GET /api/setup/company: created elsewhere, it leaves.
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
   fiscalYearEnd,
+  fiscalYearStartFrom,
   formFor,
   SETUP_REFUSALS,
   setupBody,
   setupField,
   setupIssues,
+  type ClaimedToken,
   type SetupForm,
   type SetupStatus,
 } from '../lib/setup';
@@ -48,29 +56,66 @@ const issues = ref(new Map<string, string>());
 const confirming = ref(false);
 const sending = ref(false);
 const sendError = ref('');
+// Plugin mode: the token this page showed. Memory only (see above).
+const shown = ref<ClaimedToken | null>(null);
+const claiming = ref(false);
+const claimError = ref('');
+const saved = ref(false);
+const copied = ref('');
 
 const countries = computed(() => status.value?.countries ?? []);
 const country = computed(
   () => countries.value.find((c) => c.name === form.value?.country) ?? null
 );
 const claimPending = computed(
-  () => !!status.value?.claim?.required && !status.value.claim.done
+  () =>
+    !shown.value &&
+    !!status.value?.claim?.required &&
+    !status.value.claim.done
 );
-const end = computed(() =>
-  form.value ? fiscalYearEnd(form.value.fiscalYearStart) : ''
+// Shown elsewhere (/setup, another tab, before a reload): typed below.
+const shownElsewhere = computed(
+  () =>
+    !shown.value &&
+    !!status.value?.claim?.required &&
+    !!status.value.claim.done
 );
+
+let poll: ReturnType<typeof setInterval> | undefined;
+let left = false;
+async function leave() {
+  if (left) return;
+  left = true;
+  stopPolling();
+  setupFinished();
+  await router.replace({ name: session.token ? 'home' : 'signin' });
+}
+function stopPolling() {
+  if (poll !== undefined) clearInterval(poll);
+  poll = undefined;
+}
+// Created from another tab, or the claim done elsewhere: follow it.
+async function refresh() {
+  if (sending.value || left) return;
+  try {
+    const next = await api.setupStatus();
+    if (sending.value || left) return;
+    if (!next.setupNeeded) return await leave();
+    if (status.value) status.value = { ...status.value, claim: next.claim };
+  } catch {
+    // Keep what the page shows; the next poll tries again.
+  }
+}
+onBeforeUnmount(stopPolling);
 
 onMounted(async () => {
   try {
     status.value = await api.setupStatus();
-    if (!status.value.setupNeeded) {
-      setupFinished();
-      await router.replace({ name: session.token ? 'home' : 'signin' });
-      return;
-    }
+    if (!status.value.setupNeeded) return await leave();
     const first =
       countries.value.find((c) => c.code === 'vn') ?? countries.value[0];
     if (first) form.value = formFor(first, today());
+    poll = setInterval(refresh, 5000);
   } catch (err) {
     loadError.value =
       err instanceof ApiError ? `${err.code}: ${err.message}` : String(err);
@@ -87,6 +132,52 @@ watch(
   }
 );
 
+// Either day of the fiscal year fills the other (one year apart).
+function setStart(v: string) {
+  if (!form.value) return;
+  form.value.fiscalYearStart = v;
+  const e = fiscalYearEnd(v);
+  if (e) form.value.fiscalYearEnd = e;
+}
+function setEnd(v: string) {
+  if (!form.value) return;
+  form.value.fiscalYearEnd = v;
+  const s = fiscalYearStartFrom(v);
+  if (s) form.value.fiscalYearStart = s;
+}
+
+async function showToken() {
+  claiming.value = true;
+  claimError.value = '';
+  try {
+    shown.value = await api.claimToken();
+    approverToken.value = shown.value.token;
+  } catch (err) {
+    const key = err instanceof ApiError ? SETUP_REFUSALS[err.code] : undefined;
+    claimError.value = key
+      ? t(key)
+      : t('setup.failed', {
+          message:
+            err instanceof ApiError
+              ? `${err.code}: ${err.message}`
+              : String(err),
+        });
+    await refresh();
+  } finally {
+    claiming.value = false;
+  }
+}
+
+async function copyToken() {
+  if (!shown.value) return;
+  try {
+    await navigator.clipboard.writeText(shown.value.token);
+    copied.value = t('setup.claim.copied');
+  } catch {
+    copied.value = t('setup.claim.copyFailed');
+  }
+}
+
 async function ask() {
   sendError.value = '';
   if (!form.value) return;
@@ -95,6 +186,7 @@ async function ask() {
     found.set(i.field, t(i.key));
   if (!name.value.trim()) found.set('name', t('signin.needName'));
   if (!approverToken.value.trim()) found.set('token', t('setup.issue.token'));
+  if (shown.value && !saved.value) found.set('saved', t('setup.issue.saved'));
   issues.value = found;
   if (found.size) {
     await nextTick();
@@ -113,6 +205,8 @@ async function send() {
   const token = approverToken.value.trim();
   try {
     await api.createCompany(token, setupBody(form.value));
+    left = true;
+    stopPolling();
     setupFinished();
     confirming.value = false;
     // The person who created it signs in with the token they gave
@@ -162,10 +256,75 @@ const issue = (f: string) => issues.value.get(f) ?? '';
       :label="t('app.loading')"
       :lines="4"
     />
-    <Alert v-if="claimPending" tone="warn" data-test="setup-claim">
-      {{ t('setup.claim') }}
-      <a href="/setup" class="link ml-1">{{ t('setup.claimLink') }}</a>
-    </Alert>
+    <!-- Plugin mode: the approver token, shown once, kept in memory. -->
+    <Card
+      v-if="form && (claimPending || shown)"
+      class="p-4 sm:p-6 space-y-3"
+      data-test="setup-claim"
+    >
+      <h2 class="text-lg font-semibold">{{ t('setup.claim.title') }}</h2>
+      <template v-if="!shown">
+        <p>
+          <strong>{{ t('setup.claim.once') }}</strong
+          >{{ ' ' }}{{ t('setup.claim.save') }}
+        </p>
+        <ul class="list-disc pl-5 space-y-1 text-sm">
+          <li>{{ t('setup.claim.use') }}</li>
+          <li>{{ t('setup.claim.never') }}</li>
+        </ul>
+        <Alert v-if="claimError" tone="error" data-test="setup-claim-error">{{
+          claimError
+        }}</Alert>
+        <Button
+          :loading="claiming"
+          data-test="setup-show-token"
+          @click="showToken"
+        >
+          {{ t('setup.claim.show') }}
+        </Button>
+      </template>
+      <template v-else>
+        <div class="space-y-1">
+          <Label for="setup-shown">{{ t('setup.token') }}</Label>
+          <div class="flex flex-wrap items-center gap-2">
+            <Input
+              id="setup-shown"
+              :model-value="shown.token"
+              readonly
+              spellcheck="false"
+              autocomplete="off"
+              class="font-mono min-w-0 flex-1"
+              data-test="setup-shown-token"
+            />
+            <Button
+              variant="outline"
+              data-test="setup-copy"
+              @click="copyToken"
+              >{{ t('setup.claim.copy') }}</Button
+            >
+          </div>
+          <p class="text-sm" role="status" data-test="setup-copied">
+            {{ copied }}
+          </p>
+        </div>
+        <p class="text-sm">{{ t('setup.claim.notAgain') }}</p>
+        <div class="space-y-1" data-field="saved">
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              :checked="saved"
+              type="checkbox"
+              :aria-invalid="!!issue('saved')"
+              data-test="setup-saved"
+              @change="saved = ($event.target as HTMLInputElement).checked"
+            />
+            {{ t('setup.claim.saved') }}
+          </label>
+          <FieldError v-if="issue('saved')" field="saved">{{
+            issue('saved')
+          }}</FieldError>
+        </div>
+      </template>
+    </Card>
 
     <Card v-if="form" class="p-4 sm:p-6">
       <form class="space-y-4" novalidate @submit.prevent="ask">
@@ -199,10 +358,7 @@ const issue = (f: string) => issues.value.get(f) ?? '';
             issue('country')
           }}</FieldError>
           <HelpText v-if="country?.currency">{{
-            t('setup.countryHelp', {
-              currency: country.currency,
-              format: country.dateFormat,
-            })
+            t('setup.countryHelp')
           }}</HelpText>
           <HelpText v-else-if="country">{{ t('setup.noCurrency') }}</HelpText>
         </div>
@@ -242,25 +398,53 @@ const issue = (f: string) => issues.value.get(f) ?? '';
           </div>
         </div>
 
-        <div class="space-y-1" data-field="fiscalYearStart">
-          <Label for="setup-fy">{{ t('setup.fiscalYear') }}</Label>
-          <div class="flex flex-wrap items-center gap-2">
-            <Input
-              id="setup-fy"
-              v-model="form.fiscalYearStart"
-              type="date"
-              class="tnum"
-              :aria-invalid="!!issue('fiscalYearStart')"
-              data-test="setup-fy-start"
-            />
-            <span class="text-sm" data-test="setup-fy-end">{{
-              end ? t('setup.fiscalYearTo', { end }) : ''
-            }}</span>
+        <fieldset class="space-y-1">
+          <legend class="font-medium text-sm">
+            {{ t('setup.fiscalYear') }}
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="space-y-1" data-field="fiscalYearStart">
+              <Label for="setup-fy">{{ t('setup.fiscalYearStart') }}</Label>
+              <Input
+                id="setup-fy"
+                :model-value="form.fiscalYearStart"
+                type="date"
+                class="tnum"
+                :aria-invalid="!!issue('fiscalYearStart')"
+                data-test="setup-fy-start"
+                @update:model-value="setStart"
+              />
+              <FieldError
+                v-if="issue('fiscalYearStart')"
+                field="fiscalYearStart"
+                >{{ issue('fiscalYearStart') }}</FieldError
+              >
+            </div>
+            <div class="space-y-1" data-field="fiscalYearEnd">
+              <Label for="setup-fy-end">{{ t('setup.fiscalYearEnd') }}</Label>
+              <Input
+                id="setup-fy-end"
+                :model-value="form.fiscalYearEnd"
+                type="date"
+                class="tnum"
+                :aria-invalid="!!issue('fiscalYearEnd')"
+                data-test="setup-fy-end"
+                @update:model-value="setEnd"
+              />
+              <FieldError v-if="issue('fiscalYearEnd')" field="fiscalYearEnd">{{
+                issue('fiscalYearEnd')
+              }}</FieldError>
+            </div>
           </div>
-          <FieldError v-if="issue('fiscalYearStart')" field="fiscalYearStart">{{
-            issue('fiscalYearStart')
-          }}</FieldError>
           <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
+        </fieldset>
+
+        <div class="space-y-1" data-field="dateFormat">
+          <span class="font-medium text-sm">{{ t('setup.dateFormat') }}</span>
+          <p class="font-mono text-sm" data-test="setup-date-format">
+            {{ country?.dateFormat ?? '' }}
+          </p>
+          <HelpText>{{ t('setup.dateFormatHelp') }}</HelpText>
         </div>
 
         <fieldset class="space-y-4 border-t border-border pt-4">
@@ -293,7 +477,13 @@ const issue = (f: string) => issues.value.get(f) ?? '';
               issue('token')
             }}</FieldError>
             <HelpText id="setup-token-help">{{
-              t('setup.tokenHelp')
+              t(
+                shown
+                  ? 'setup.tokenFromAbove'
+                  : shownElsewhere
+                  ? 'setup.tokenShownElsewhere'
+                  : 'setup.tokenHelp'
+              )
             }}</HelpText>
           </div>
         </fieldset>
@@ -332,7 +522,13 @@ const issue = (f: string) => issues.value.get(f) ?? '';
         </div>
         <div class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.fiscalYear') }}:</dt>
-          <dd class="tnum">{{ day(form.fiscalYearStart) }} – {{ day(end) }}</dd>
+          <dd class="tnum">
+            {{ day(form.fiscalYearStart) }} – {{ day(form.fiscalYearEnd) }}
+          </dd>
+        </div>
+        <div class="flex gap-2">
+          <dt class="text-text-muted">{{ t('setup.dateFormat') }}:</dt>
+          <dd class="font-mono">{{ country?.dateFormat ?? '' }}</dd>
         </div>
       </dl>
       <Alert
