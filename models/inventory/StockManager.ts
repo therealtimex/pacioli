@@ -6,6 +6,9 @@ import { StockLedgerEntry } from './StockLedgerEntry';
 import { SMDetails, SMIDetails, SMTransferDetails } from './types';
 import { getSerialNumbers } from './helpers';
 import { getItemVisibility } from 'models/helpers';
+import { roundHalfAwayFromZero } from 'utils/currency';
+import { decimalsOf, stockQuantityAround } from './valuation';
+import { toCalendarDate } from 'utils/dates';
 
 export class StockManager {
   /**
@@ -148,7 +151,21 @@ export class StockManager {
     const batch = details.batch || undefined;
     const serialNumbers = getSerialNumbers(details.serialNumber ?? '');
 
+    // Pacioli (#18, r7 item 4): by calendar date in the company's time
+    // zone, entries of the same day in posting order (upstream compared
+    // UTC datetimes strictly, so a receipt posted earlier the same day did
+    // not count). Serial numbers keep upstream's per-serial check.
+    const day = toCalendarDate(details.date) ?? '';
+    const around = serialNumbers.length
+      ? null
+      : await stockQuantityAround(this.fyo, {
+          item: details.item,
+          location: details.fromLocation,
+          batch,
+          date: day,
+        });
     let quantityBefore =
+      around?.before ??
       (await this.fyo.db.getStockQuantity(
         details.item,
         details.fromLocation,
@@ -156,9 +173,12 @@ export class StockManager {
         date,
         batch,
         serialNumbers
-      )) ?? 0;
+      )) ??
+      0;
 
-    if (this.isCancelled) {
+    if (this.isCancelled && !around) {
+      // Upstream's strict datetime left the document's own entries out;
+      // the calendar count already includes them.
       quantityBefore += details.quantity;
     }
 
@@ -175,6 +195,33 @@ export class StockManager {
           } from ${details.fromLocation} on ${formattedDate}`,
         ].join('\n')
       );
+    }
+
+    if (around) {
+      // Pacioli (#18, verifier-2 r21): the running balance must stay at or
+      // above 0 at every later entry, not only their net: a back-dated
+      // outward entry must not take stock a later-dated one already took.
+      let balance = quantityBefore - details.quantity;
+      for (const later of around.later) {
+        balance += later.quantity;
+        if (balance < 0) {
+          throw new ValidationError(
+            [
+              t`Insufficient Quantity.`,
+              t`Taking ${details.quantity} of ${
+                details.item
+              }${batchMessage} from ${
+                details.fromLocation
+              } on ${formattedDate} would leave ${later.referenceType} ${
+                later.referenceName
+              } (${
+                later.date
+              }) short by ${-balance}: a later-dated entry already uses that stock.`,
+            ].join('\n')
+          );
+        }
+      }
+      return;
     }
 
     const quantityAfter = await this.fyo.db.getStockQuantity(
@@ -227,6 +274,8 @@ class StockManagerItem {
   toLocation?: string;
   batch?: string;
   serialNumber?: string;
+  outValue?: Money | null;
+  inValue?: Money | null;
 
   stockLedgerEntries?: StockLedgerEntry[];
 
@@ -243,6 +292,8 @@ class StockManagerItem {
     this.referenceType = details.referenceType;
     this.batch = details.batch;
     this.serialNumber = details.serialNumber;
+    this.outValue = details.outValue ?? null;
+    this.inValue = details.inValue ?? null;
 
     this.fyo = fyo;
   }
@@ -298,8 +349,25 @@ class StockManagerItem {
       quantity = -quantity;
     }
 
-    const stockLedgerEntry = this.#getStockLedgerEntry(location, quantity);
+    const stockLedgerEntry = this.#getStockLedgerEntry(
+      location,
+      quantity,
+      undefined,
+      this.#valueOf(quantity)
+    );
     this.stockLedgerEntries?.push(stockLedgerEntry);
+  }
+
+  /**
+   * Pacioli (#18, r7 item 4): the stored value of an entry, signed like
+   * its quantity: the line's value out (an outward entry) or in.
+   */
+  #valueOf(entryQuantity: number): Money | null {
+    const v = entryQuantity < 0 ? this.outValue : this.inValue;
+    if (!v) {
+      return null;
+    }
+    return entryQuantity < 0 ? v.abs().neg() : v.abs();
   }
 
   #getSerialNumberedStockLedgerEntries(
@@ -317,20 +385,46 @@ class StockManagerItem {
       quantity = -1;
     }
 
-    return serialNumbers.map((sn) =>
-      this.#getStockLedgerEntry(location, quantity, sn)
-    );
+    // A line's value is split over its serial numbers, the last taking the
+    // rest, so the entries add up to the line exactly.
+    const total = this.#valueOf(quantity);
+    const n = serialNumbers.length;
+    let given = this.fyo.pesa(0);
+    return serialNumbers.map((sn, i) => {
+      let value: Money | null = null;
+      if (total) {
+        value =
+          i === n - 1
+            ? total.sub(given)
+            : roundHalfAwayFromZero(total.div(String(n)), this.#decimals());
+        given = given.add(value);
+      }
+      return this.#getStockLedgerEntry(location, quantity, sn, value);
+    });
+  }
+
+  #decimals(): number {
+    return decimalsOf(this.fyo);
   }
 
   #getStockLedgerEntry(
     location: string,
     quantity: number,
-    serialNumber?: string
+    serialNumber?: string,
+    value?: Money | null
   ): StockLedgerEntry {
+    // Pacioli (#18, verifier-2 r20): an entry with a stored value carries
+    // its value per unit as its rate (not a shipment's selling rate), so
+    // Frappe Books' stock reports read the same cost.
+    const rate =
+      value && quantity !== 0
+        ? value.abs().div(String(Math.abs(quantity)))
+        : this.rate;
     return this.fyo.doc.getNewDoc(ModelNameEnum.StockLedgerEntry, {
       date: this.date,
       item: this.item,
-      rate: this.rate,
+      rate,
+      ...(value ? { value } : {}),
       batch: this.batch || null,
       serialNumber: serialNumber || null,
       quantity,

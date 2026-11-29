@@ -81,6 +81,11 @@
       "references": "referenceType",
       "readOnly": true,
       "section": "Reference"
+    },
+    {
+      "fieldname": "value",
+      "label": "Value",
+      "fieldtype": "Currency"
     }
   ]
 }

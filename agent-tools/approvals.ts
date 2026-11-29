@@ -41,11 +41,20 @@ import { canonical } from './store';
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
  * Document types an agent can ask approval for, and post or cancel through
- * submit_document / cancel_document. Shipment and PurchaseReceipt also pass
- * the posting gate (models/posting/gate.ts POSTING_SCHEMAS); agent tools
- * never create them, and the gate refuses them (agent-tools/postingGate.ts).
+ * submit_document / cancel_document: the posting gate's types
+ * (models/posting/gate.ts POSTING_SCHEMAS). Pacioli (#18, lead core2-task
+ * r7): the stock documents (Shipment, PurchaseReceipt, StockMovement) with
+ * the same approval, hash, stale and self-approval rules as the others.
  */
-export const POSTABLE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry'] as const;
+export const POSTABLE_SCHEMAS = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+  'Shipment',
+  'PurchaseReceipt',
+  'StockMovement',
+] as const;
 export type PostableSchema = (typeof POSTABLE_SCHEMAS)[number];
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
