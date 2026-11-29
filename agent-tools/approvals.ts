@@ -24,9 +24,8 @@ import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
   contentHashOf as coreContentHashOf,
-  isLegacyPostingContent,
-  legacyPostingContent,
   postingContent as corePostingContent,
+  postingContentInShapeOf,
 } from 'models/posting/postingContent';
 import { ZERO, formatUnits, parseUnits } from './decimal';
 import {
@@ -167,8 +166,10 @@ export function approvalContentOf(
  * Whether stored approval content (an approval's or a batch item's
  * `contentHash` and `snapshot`) still covers `current`, the document's
  * approval content now. The hashes must be equal; or, for content recorded
- * before invoice lines carried `description` (Spike 08 r2), the hash of
- * `current` in that earlier shape must be. Its snapshot shows the shape, so
+ * in an earlier shape (without `description`, Spike 08 r2; or #51's unit,
+ * #15's pricing and #50's address and #16's loyalty fields), the hash of
+ * `current` in that shape must be (postingContentInShapeOf, which drops only
+ * listed fields the snapshot lacks). Its snapshot shows the shape, so
  * content recorded since is held to the full content.
  */
 export function contentMatches(
@@ -178,12 +179,10 @@ export function contentMatches(
   if (contentHashOf(current) === stored.contentHash) return true;
   const unwrap = (c: Record<string, unknown>) =>
     (c.action === 'cancel' ? c.document : c) as Record<string, unknown>;
-  if (!stored.snapshot || !isLegacyPostingContent(unwrap(stored.snapshot))) {
-    return false;
-  }
-  const legacy = legacyPostingContent(unwrap(current));
-  if (!legacy) return false;
-  const shaped = current.action === 'cancel' ? { action: 'cancel', document: legacy } : legacy;
+  if (!stored.snapshot) return false;
+  const inShape = postingContentInShapeOf(unwrap(current), unwrap(stored.snapshot));
+  if (!inShape) return false;
+  const shaped = current.action === 'cancel' ? { action: 'cancel', document: inShape } : inShape;
   return contentHashOf(shaped) === stored.contentHash;
 }
 
