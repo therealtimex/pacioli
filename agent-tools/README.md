@@ -116,6 +116,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `rename_account` | write | Rename an account nothing refers to yet; its sub-accounts follow. An account that ledger rows, drafts, posted documents, items, parties, tax templates, settings or bank statements name is refused (`ACCOUNT_IN_USE`, with `usage`). AuditRecord `AccountChanged` |
 | `set_account_disabled` | write | `disabled: true` stops an account taking new drafts; `false` enables it again. Disabling needs a zero balance (`ACCOUNT_HAS_BALANCE`), no open drafts, defaults or unreconciled bank lines naming it (`ACCOUNT_IN_USE`) and no enabled sub-account (`ACCOUNT_HAS_CHILDREN`). Enabling under a disabled group: `ACCOUNT_PARENT_DISABLED`. AuditRecord `AccountChanged` |
 | `change_account_type` | write | Change `accountType` and/or `isGroup`. An account with ledger entries, posted or cancelled, cannot change type (`ACCOUNT_HAS_ENTRIES`); drafts naming it refuse it too, a group with sub-accounts cannot become a leaf, a leaf that anything names cannot become a group. AuditRecord `AccountChanged` |
+| `list_account_type_mismatches` | read | Typed accounts whose root type doesn't fit their account type (see [Account types and roots](#account-types-and-roots-18)), with the roots each type belongs under and the table (`rules`). Read-only: nothing is changed |
 | `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
 | `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
 | `get_contacts` | read | The company's email, phone and address as documents print them and, with `party`, that party's. An address comes as its fields plus `lines` and `formatted`, in the country's postal order. See [Addresses and contacts](#addresses-and-contacts-10) |
@@ -388,6 +389,29 @@ An approval signs the invoice's posting content (`models/posting/postingContent.
 **Source files (#36, shape 4).** Invoices, journal entries and payments also carry `sourceFiles`: each file the document was recorded from (an e-invoice XML, a scan, a bank advice) as `sha256`, `fileName`, `mediaType`, `bytes`, sorted by `sha256`, `[]` when none (`models/sourceFiles.ts`; the bytes are stored by tools-dev's `attach_source`). A file added, removed or replaced on a draft after approval makes the approval stale; a posted document cannot gain or lose files (`SOURCE_FILES_POSTED`). Tested on a file made at `1d7ef9b6` (`agent-tools/tests/testSourceFiles.spec.ts`).
 
 A change to any of these after approval makes the approval stale (`APPROVAL_STALE` on submit; `update_draft_invoice` lists it in `approvalsInvalidated`). Approvals and batch items recorded before a field existed stay valid: their content is compared in the shape they were recorded in (`postingContentInShapeOf`), with only the fields they never had left out. Tested on files made at `ddaa40e0` and `c4911cea` (`agent-tools/tests/testApprovalContentDescription.spec.ts`, `testApprovalContentShapes.spec.ts`, `testPostedAccounts.spec.ts`).
+
+## Account types and roots (#18)
+
+An account type belongs under certain root types. `create_account` and `change_account_type` refuse a type under any other root, naming the account, its root and the type (an inherited type too). `update_inventory_settings` checks it again. Existing accounts are never changed: `list_account_type_mismatches` lists those that don't fit, and `change_account_type` retypes only an account still unused.
+
+| Account type | Root types |
+|---|---|
+| Stock, Receivable, Bank, Cash, Fixed Asset, Accumulated Depreciation | Asset |
+| Payable, Stock Received But Not Billed | Liability |
+| Tax | Liability, or Asset (input tax, e.g. TT133 133) |
+| Cost of Goods Sold, Depreciation, Expense Account | Expense |
+| Income Account | Income |
+| Equity | Equity |
+| Chargeable, Stock Adjustment, Expenses Included In Valuation | Expense |
+| Round Off | Expense or Income |
+| Temporary | Asset or Liability |
+
+The core ties a type to a root nowhere except a few field filters (an item's income account is Income), so the table is the plain meaning of each type, as the shipped charts use it.
+
+**The shipped charts:**
+- **List none:** Vietnam TT133, the standard chart (US, Japan and others) and India, created and checked in `testAccountTypeRoots`. Canada, Hungary, Mexico, Singapore and France list none either.
+- **List some:** the upstream packs from Frappe Books keep their own mismatches. ae has income tax typed Tax under Expense (3). gt has Chargeable groups under Asset (24). id has a sales down payment typed Bank under Liability, and a COGS account under Income (3). ni has accumulated depreciation typed Depreciation (4). nl has its equity and provisions section under the Asset root, plus Crediteuren and stock received but not billed under Asset (30).
+- **Read statically:** these counts come from the chart files, pinned. A Netherlands company can't be set up on master: the core's setup fails deleting its "Bank" account.
 
 ## Chart of accounts (#7)
 

@@ -30,6 +30,11 @@ import {
   configAuditsFor,
   recordConfigAudit,
 } from '../auditLog';
+import {
+  ACCOUNT_TYPE_ROOTS,
+  accountTypeMismatches,
+  typeRootProblem,
+} from '../accountTypeRoots';
 import { AgentToolError, fieldError } from '../errors';
 import { codeOfAccountName, loadAccountIndex } from '../imports/accounts';
 import { moneyToString } from '../money';
@@ -757,6 +762,16 @@ export const createAccountTool: WriteTool = {
     if (accountType === null && parent.accountType) {
       throw noTypeUnder(parent);
     }
+    // #18: the type must fit the root it inherits (accountTypeRoots.ts).
+    const rootProblem = typeRootProblem(name, accountType, parent.rootType);
+    if (rootProblem) {
+      throw fieldError(
+        'accountType',
+        input.accountType === undefined
+          ? `${rootProblem} (its type is inherited from "${parent.name}"; give accountType)`
+          : rootProblem
+      );
+    }
 
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc = fyo.doc.getNewDoc(ACCOUNT, {
@@ -1090,6 +1105,20 @@ export const changeAccountTypeTool: WriteTool = {
       const parent = await getAccount(fyo, account.parentAccount);
       if (parent.accountType) throw noTypeUnder(parent);
     }
+    // #18: a new type must fit the account's root (accountTypeRoots.ts).
+    // Only a change is checked: an existing account is never refused for
+    // the type it already has.
+    if (
+      input.accountType !== undefined &&
+      input.accountType !== before.accountType
+    ) {
+      const rootProblem = typeRootProblem(
+        account.name,
+        input.accountType,
+        account.rootType
+      );
+      if (rootProblem) throw fieldError('accountType', rootProblem);
+    }
     if (
       before.accountType === after.accountType &&
       before.isGroup === after.isGroup
@@ -1297,3 +1326,20 @@ export const CHART_TOOLS = [
   changeAccountTypeTool,
   deleteAccountTool,
 ];
+
+/**
+ * #18: the typed accounts whose root does not fit their type
+ * (accountTypeRoots.ts), read-only. Nothing is changed: retype an unused
+ * one with change_account_type, or leave it and know it is there.
+ */
+export const listAccountTypeMismatchesTool: ReadTool = {
+  name: 'list_account_type_mismatches',
+  kind: 'read',
+  description:
+    'Typed accounts whose root type does not fit their account type (e.g. a Stock account under Income), with the roots the type belongs under, and the table used (`rules`). Read-only: nothing is changed. The charts Pacioli ships for Vietnam (TT133), the standard chart (US, Japan, …) and India list none.',
+  input: s.object({}),
+  async run(ctx) {
+    const accounts = await accountTypeMismatches(ctx.fyo);
+    return { count: accounts.length, accounts, rules: ACCOUNT_TYPE_ROOTS };
+  },
+};
