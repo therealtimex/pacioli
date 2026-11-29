@@ -770,6 +770,33 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
 
   // #16: the redemption asked for, after the lines its value comes off.
   if (doc.fieldMap.redeemLoyaltyPoints && input.redeemLoyaltyPoints) {
+    // verifier-2 r31: the value may not exceed the invoice; said on the
+    // field, with the figures, before the core refuses it in its own words.
+    const program =
+      (doc.loyaltyProgram as string) ||
+      ((await fyo.getValue('Party', input.party, 'loyaltyProgram')) as string);
+    const factor = Number(
+      (await fyo.getValue('LoyaltyProgram', program, 'conversionFactor')) ?? 0
+    );
+    const total = (
+      await (doc as Doc & { getGrandTotal(): Promise<Money> }).getGrandTotal()
+    ).mul(Number(doc.exchangeRate ?? 1));
+    const value = fyo.pesa(input.redeemLoyaltyPoints * factor);
+    if (value.gt(total)) {
+      const most = factor > 0 ? Math.floor(total.float / factor) : 0;
+      throw validationError([
+        {
+          field: 'redeemLoyaltyPoints',
+          message: `${
+            input.redeemLoyaltyPoints
+          } points are worth ${moneyToString(
+            value
+          )}; the invoice is ${moneyToString(
+            total
+          )}: redeem at most ${most} points`,
+        },
+      ]);
+    }
     await doc.set('redeemLoyaltyPoints', true);
     await doc.set('loyaltyPoints', input.redeemLoyaltyPoints);
   }

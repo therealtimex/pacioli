@@ -258,6 +258,29 @@ test('refused: not enrolled, too many points, a purchase, out of the program dat
   await write('update_loyalty_program', { name: 'Club', enabled: true });
 });
 
+test('a redemption worth more than the invoice: refused on the field, with the figures', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    party: 'Loyal',
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate: '2.00', tax: null }],
+    redeemLoyaltyPoints: 300,
+  });
+  t.equal(err.code, 'VALIDATION_ERROR', 'refused');
+  t.deepEqual(fields(err), ['redeemLoyaltyPoints'], 'on redeemLoyaltyPoints');
+  t.ok(
+    /300 points are worth 3\.00; the invoice is 2\.00: redeem at most 200 points/.test(
+      JSON.stringify(err.details)
+    ),
+    'with the value, the total and the most that fits'
+  );
+  const exact = await draft('Loyal', '2.00', { redeemLoyaltyPoints: 200 });
+  t.equal(exact.grandTotal, '0.00', 'exactly the invoice: allowed, 0.00 left');
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: exact.name,
+  });
+});
+
 test('the balance drops between approval and posting: stale; a redemption removed', async (t) => {
   const first = await draft('Loyal', '100.00', { redeemLoyaltyPoints: 400 });
   await approve(first.name);
