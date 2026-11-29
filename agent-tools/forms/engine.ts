@@ -43,6 +43,7 @@ import {
   ChartAccount,
   Coverage,
   coverageOf,
+  accountLineages,
   formAccountNumbers,
   parseFormula,
   termTakes,
@@ -283,6 +284,12 @@ export async function evaluateForm(
   );
   const formNumber = (name: string, own: string | null) =>
     own || formNumbers.get(name) || null;
+  const lineages = accountLineages(
+    chart.map((a) => ({
+      name: String(a.name),
+      parentAccount: (a.parentAccount as string) || null,
+    }))
+  );
 
   const values = new Map<string, Map<FormColumn, Money>>();
   const traces = new Map<string, Any[]>();
@@ -306,6 +313,7 @@ export async function evaluateForm(
               accountNumber: formNumber(r.account, r.accountNumber),
               rootType: r.rootType,
               isGroup: false,
+              lineage: lineages.get(r.account),
             })
           );
           const sign = term.sign ?? 1;
@@ -369,6 +377,7 @@ export async function evaluateForm(
     ),
     rootType: String(a.rootType),
     isGroup: Boolean(a.isGroup),
+    lineage: lineages.get(String(a.name)),
   }));
   const coverage: Coverage = coverageOf(def, chartAccounts);
   const unmappedNames = new Set(coverage.unmapped.map((u) => u.account));

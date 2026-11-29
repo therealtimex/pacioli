@@ -22,7 +22,12 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import type { FormDefinition } from 'regional/forms/types';
 import { evaluateForm } from '../forms/engine';
-import { parseFormula, validateDefinition } from '../forms/validate';
+import {
+  accountLineages,
+  parseFormula,
+  termTakes,
+  validateDefinition,
+} from '../forms/validate';
 import { invokeAgentTool } from '../invoke';
 import { AgentCallStore } from '../store';
 
@@ -324,6 +329,51 @@ test('setup: a US company with two years of activity', async (t) => {
   t.pass('posted');
 });
 
+test('terms by group: an account under a group, at any depth; excludeAccounts', (t) => {
+  const lineages = accountLineages([
+    { name: 'Root', parentAccount: null },
+    { name: 'Bank Accounts', parentAccount: 'Root' },
+    { name: 'My Bank', parentAccount: 'Bank Accounts' },
+    { name: 'My Bank Sub', parentAccount: 'My Bank' },
+    { name: 'Other', parentAccount: 'Root' },
+  ]);
+  const acct = (name: string) => ({
+    name,
+    accountNumber: null,
+    rootType: 'Asset',
+    isGroup: false,
+    lineage: lineages.get(name),
+  });
+  const term = {
+    groups: ['Bank Accounts'],
+    measure: 'balance' as const,
+    side: 'net' as const,
+  };
+  t.deepEqual(
+    ['Bank Accounts', 'My Bank', 'My Bank Sub', 'Other'].map((n) =>
+      termTakes(term, acct(n))
+    ),
+    [true, true, true, false],
+    'the group itself and everything under it, nothing else'
+  );
+  t.deepEqual(
+    ['My Bank', 'My Bank Sub', 'Other'].map((n) =>
+      termTakes(
+        { ...term, groups: ['Root'], excludeAccounts: ['My Bank'] },
+        acct(n)
+      )
+    ),
+    [false, false, true],
+    'excludeAccounts leaves out an account and what is under it'
+  );
+  t.deepEqual(
+    lineages.get('My Bank Sub'),
+    ['My Bank Sub', 'My Bank', 'Bank Accounts', 'Root'],
+    'the lineage'
+  );
+  t.end();
+});
+
 test('formulas parse; broken definitions are refused with the reason', (t) => {
   t.deepEqual(parseFormula('110 + 120 - 124'), [
     { code: '110', sign: 1 },
@@ -387,7 +437,7 @@ test('formulas parse; broken definitions are refused with the reason', (t) => {
     'B: the code is used twice',
     'A: the formula refers to line Z, which the form does not have',
     'C: debitMovement is gross: its side is net',
-    'D: a term chooses no account (prefixes, accounts or rootTypes)',
+    'D: a term chooses no account (prefixes, accounts, groups or rootTypes)',
     'C: no formula refers to it, and it is not a top total or a memo line',
     ': check "k1" refers to line Z, which the form does not have',
     ': check "k1" is declared twice',
@@ -614,8 +664,10 @@ test('the tools: listed, evaluated, refused', async (t) => {
     [
       ['VN-B01a-DNN', false, 'preview'],
       ['VN-B02-DNN', false, 'preview'],
+      ['IN-SCH3-BS', false, 'preview'],
+      ['IN-SCH3-PL', false, 'preview'],
     ],
-    "Vietnam's forms are listed, and do not apply to a US company"
+    "Vietnam's and India's forms are listed, and do not apply to a US company"
   );
   const refused = async (input: Record<string, unknown>) => {
     try {

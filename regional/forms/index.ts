@@ -3,11 +3,14 @@
  * Add a country's forms here (see docs/statutory-forms.md).
  */
 import type { FormDefinition } from './types';
+import { IN_SCHEDULE_III_BS, IN_SCHEDULE_III_PL } from './inScheduleIII';
 import { VN_B01A_DNN, VN_B02_DNN } from './vnTT133';
 
 export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B01A_DNN,
   VN_B02_DNN,
+  IN_SCHEDULE_III_BS,
+  IN_SCHEDULE_III_PL,
 ];
 
 export function findForm(id: string): FormDefinition | undefined {
