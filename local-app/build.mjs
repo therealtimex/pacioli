@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 /**
  * Build a runnable Pacioli Local App folder for the RealTimeX host's Node
- * (22.16, module ABI 127) from a commit, without touching this checkout's
- * node_modules (which may be built for another Node, e.g. 24 for yarn test).
+ * (24.22.2, module ABI 137) from a commit, without touching this checkout's
+ * node_modules (which may be built for another Node, e.g. 22.16).
  *
  *   node local-app/build.mjs [--ref HEAD] [--out ~/.pacioli/app]
- *                            [--node ~/.nvm/versions/node/v22.16.0/bin/node]
+ *                            [--node <path to node>]
+ *
+ * --node defaults to PACIOLI_HOST_NODE, else nvm's v24.22.2, else the Node
+ * running this script if it is 24.22.2 (CI), else it stops. Runs on macOS,
+ * Linux and Windows.
  *
  * Result: <out>/<short-sha>/ (git archive of the commit + node_modules
  * cloned from this checkout, better-sqlite3 rebuilt for --node, the approval
@@ -30,15 +34,43 @@ function arg(name, fallback) {
 
 const run = (cmd, args, opts = {}) =>
   execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...opts }).trim();
+
+/** The RealTimeX host's Node (its managed runtime, 1.2.284). */
+export const HOST_NODE_VERSION = 'v24.22.2';
+
+function defaultNode() {
+  if (process.env.PACIOLI_HOST_NODE) return process.env.PACIOLI_HOST_NODE;
+  const nvmDir = process.env.NVM_DIR || path.join(os.homedir(), '.nvm');
+  const nvm = path.join(
+    nvmDir,
+    'versions',
+    'node',
+    HOST_NODE_VERSION,
+    'bin',
+    'node'
+  );
+  if (fs.existsSync(nvm)) return nvm;
+  if (process.version === HOST_NODE_VERSION) return process.execPath;
+  return nvm;
+}
+
+/** npm's CLI script beside a Node binary (unix: <prefix>/lib/…, Windows: <dir>/…). */
+function npmCliFor(nodeBin) {
+  const dir = path.dirname(nodeBin);
+  return [
+    path.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+  ].find((p) => fs.existsSync(p));
+}
 const log = (m) => console.error(`[local-app build] ${m}`);
 
 const ref = arg('ref', 'HEAD');
 const out = path.resolve(arg('out', path.join(os.homedir(), '.pacioli', 'app')));
-const node = path.resolve(
-  arg('node', process.env.PACIOLI_HOST_NODE || path.join(os.homedir(), '.nvm/versions/node/v22.16.0/bin/node'))
-);
+const node = path.resolve(arg('node', defaultNode()));
 if (!fs.existsSync(node)) {
-  console.error(`Node not found at ${node}; pass --node <path to node 22.16>`);
+  console.error(
+    `Node not found at ${node}; pass --node <path to node ${HOST_NODE_VERSION}>`
+  );
   process.exit(2);
 }
 
@@ -62,10 +94,12 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
   fs.mkdirSync(dest, { recursive: true });
 
   log(`git archive ${ref} (${sha}) → ${dest}`);
-  const tar = path.join(os.tmpdir(), `pacioli-${sha}-${process.pid}.tar`);
+  // Next to dest, and named relative to it: GNU tar (Git's, on Windows)
+  // reads "C:\\…" as a remote host.
+  const tar = path.join(out, `.archive-${sha}-${process.pid}.tar`);
   run('git', ['archive', '--format=tar', '-o', tar, ref]);
-  run('tar', ['-xf', tar, '-C', dest]);
-  fs.renameSync(tar, path.join(os.tmpdir(), `pacioli-${sha}-${process.pid}.used.tar`));
+  run('tar', ['-xf', path.relative(dest, tar)], { cwd: dest });
+  fs.renameSync(tar, `${tar}.used`);
 
   // The real directory: a checkout's node_modules may be a symlink to
   // another checkout's, and `cp -R <link>` copies the link, so the rebuild
@@ -73,11 +107,20 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
   const sourceModules = fs.realpathSync(path.join(root, 'node_modules'));
   const destModules = path.join(dest, 'node_modules');
   log(`cloning node_modules from ${sourceModules} (copy-on-write where supported)`);
-  try {
-    run('cp', ['-cR', sourceModules, destModules]);
-  } catch {
-    run('cp', ['-R', sourceModules, destModules]);
+  let cloned = false;
+  if (process.platform === 'darwin') {
+    try {
+      run('cp', ['-cR', sourceModules, destModules]);
+      cloned = true;
+    } catch {
+      // not APFS: copy below
+    }
   }
+  if (!cloned)
+    fs.cpSync(sourceModules, destModules, {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
   const copied = fs.lstatSync(destModules);
   const sqlite = path.join(destModules, 'better-sqlite3');
   if (!copied.isDirectory() || copied.isSymbolicLink()) {
@@ -90,9 +133,31 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
   }
 
   log(`rebuilding better-sqlite3 for Node ${nodeVersion} (ABI ${nodeAbi})`);
-  const npm = path.join(path.dirname(node), 'npm');
-  const env = { ...process.env, PATH: `${path.dirname(node)}:${process.env.PATH}` };
-  execFileSync(npm, ['rebuild', 'better-sqlite3'], { cwd: dest, env, stdio: ['ignore', 'inherit', 'inherit'] });
+  const env = {
+    ...process.env,
+    PATH: `${path.dirname(node)}${path.delimiter}${process.env.PATH}`,
+  };
+  // npm through its CLI script on --node: no npm.cmd shell on Windows, and
+  // never another Node's npm.
+  const npmCli = npmCliFor(node);
+  if (npmCli) {
+    execFileSync(node, [npmCli, 'rebuild', 'better-sqlite3'], {
+      cwd: dest,
+      env,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+  } else {
+    const npm = path.join(
+      path.dirname(node),
+      process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    );
+    execFileSync(npm, ['rebuild', 'better-sqlite3'], {
+      cwd: dest,
+      env,
+      stdio: ['ignore', 'inherit', 'inherit'],
+      shell: process.platform === 'win32',
+    });
+  }
 
   const check = run(
     node,
@@ -116,7 +181,23 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
 
 const current = path.join(out, 'current');
 const tmpLink = path.join(out, `.current-${process.pid}`);
-fs.symlinkSync(sha, tmpLink);
+// Windows: a junction (no privilege needed), which takes an absolute path.
+if (process.platform === 'win32') {
+  fs.symlinkSync(dest, tmpLink, 'junction');
+  // Renaming onto an existing junction fails there: drop the old link first.
+  if (fs.existsSync(current)) fs.rmdirSync(current);
+} else {
+  fs.symlinkSync(sha, tmpLink);
+}
 fs.renameSync(tmpLink, current);
 log(`${current} → ${sha}`);
-console.log(JSON.stringify({ dir: dest, current, sha, node: nodeVersion, abi: nodeAbi }));
+console.log(
+  JSON.stringify({
+    dir: dest,
+    current,
+    sha,
+    node: nodeVersion,
+    abi: nodeAbi,
+    nodePath: node,
+  })
+);

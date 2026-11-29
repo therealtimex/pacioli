@@ -207,7 +207,7 @@ A one-person company must be able to keep its books without an agent. So a perso
 - **Anyone, while Require a second approver is on:** `SECOND_APPROVER_REQUIRED` (403). Someone else must approve.
 - **Another person or Delegate:** approved, with `selfApproved: false`.
 
-- Names are compared after trimming, collapsing spaces, NFC and letter case: `LAN NGUYEN` is `lan nguyen`, and extra spaces do not count.
+- Names are compared after NFKC, dropping format characters (Unicode `Cf`, such as a zero-width space), trimming, collapsing spaces, and letter case. So `LAN NGUYEN` is `lan nguyen`, extra spaces do not count, a full-width `Ｌａｎ Ｎｇｕｙｅｎ` is `Lan Nguyen`, and a zero-width space inside a name is ignored. A different letter (`Nguyễn`) is still a different name.
 - The drafter may reject their own draft.
 - Names are asserted by whoever holds the approver token. These rules record and enforce a policy between people who share the token; they are no defence against the token holder (below, "What it does not protect against", 2).
 

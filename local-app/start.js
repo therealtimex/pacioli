@@ -11,7 +11,8 @@
  *   data dir  developer install: PACIOLI_DATA_DIR, else ~/.pacioli
  *             plugin install: the host's per-app folder, nothing else
  *             (company file pacioli.books.db, approver token approver.token)
- *   runtime   developer install: Node 22.16 / module ABI 127, or PACIOLI_NODE.
+ *   runtime   developer install: the RealTimeX host's Node 24.22.2 / module
+ *             ABI 137, or the Node PACIOLI_NODE names (Node 22.16 is tested too).
  *             plugin install: the host's Node, which must match the ABI the
  *             artifact was built for.
  *
@@ -30,7 +31,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const HOST_ABI = '127'; // Node 22.x, the developer install's runtime
+const HOST_ABI = '137'; // Node 24.22.2, the RealTimeX host's managed runtime
 
 function argValue(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -59,7 +60,8 @@ if (pluginMode) {
 }
 
 /*
- * PACIOLI_NODE (developer install): the Node binary to run on (Node 22.16).
+ * PACIOLI_NODE (developer install): the Node binary to run on, when it is
+ * not the one npm runs (Pacioli RTA pins Node 22.16 this way).
  * A source Local App is started as `npm run start` with whatever npm the
  * host finds, which may belong to another Node; re-run this launcher under
  * PACIOLI_NODE then, forwarding signals and the exit code.
@@ -90,9 +92,10 @@ async function main() {
     } catch (err) {
       fail(err.message);
     }
-  } else if (abi !== HOST_ABI) {
+  } else if (abi !== HOST_ABI && !process.env.PACIOLI_NODE) {
+    // A Node chosen with PACIOLI_NODE is deliberate: no warning.
     console.warn(
-      `[pacioli] running on Node ${process.version} (ABI ${abi}); the developer install runs Node 22.16 (ABI ${HOST_ABI}).`
+      `[pacioli] running on Node ${process.version} (ABI ${abi}); the RealTimeX host runs Node 24.22.2 (ABI ${HOST_ABI}).`
     );
   }
   let Database;

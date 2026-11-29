@@ -4,10 +4,12 @@
  * whose node_modules is a symlink leaves the linked modules untouched.
  *
  *   node local-app/check-build.mjs [--ref HEAD]
- *        [--node ~/.nvm/versions/node/v22.16.0/bin/node]
+ *        [--node ~/.nvm/versions/node/v24.22.2/bin/node]
  *
- * Run it with a Node whose module ABI differs from --node's (e.g. Node 24
- * when building for 22.16), so a rebuild in the wrong place would show.
+ * --node defaults to the RealTimeX host's Node, 24.22.2 (PACIOLI_HOST_NODE,
+ * else nvm's). Run it with a Node whose module ABI differs from --node's
+ * (e.g. Node 22.16 when building for 24.22.2), so a rebuild in the wrong
+ * place would show.
  *
  * 1. A detached worktree of --ref in a temporary directory, its node_modules
  *    a symlink to a copy-on-write clone of this checkout's modules, with
@@ -39,7 +41,10 @@ const target = path.resolve(
   arg(
     'node',
     process.env.PACIOLI_HOST_NODE ||
-      path.join(os.homedir(), '.nvm/versions/node/v22.16.0/bin/node')
+      path.join(
+        process.env.NVM_DIR || path.join(os.homedir(), '.nvm'),
+        'versions/node/v24.22.2/bin/node'
+      )
   )
 );
 const log = (m) => console.error(`[check-build] ${m}`);
