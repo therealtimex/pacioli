@@ -18,10 +18,10 @@ const props = withDefaults(
     warning?: Imbalance | null;
     lines?: boolean;
     /**
-     * #17: each item line as entered in another unit, by position, or null.
-     * On an approval (`enteredSigned` false) it comes from the live document
-     * only while the snapshot still describes it (lib/catalog enteredUnits)
-     * and reads "as entered, not signed"; on the document page, "as entered".
+     * #17/#51: each item line as entered in another unit, by position, or
+     * null. Signed (from the approval's snapshot, #51) or on the document
+     * page: "as entered". From the live draft for an older approval
+     * (`enteredOnApproval`, not signed): "as entered, not signed".
      */
     entered?: (EnteredUnit | null)[] | null;
     enteredOnApproval?: boolean;
@@ -303,22 +303,28 @@ function fieldValue(key: string, value: string) {
                   v-if="entered?.[i]"
                   class="block text-sm text-text-muted mt-1"
                   data-test="item-entered"
+                  :data-signed="entered[i]!.signed ? 'true' : 'false'"
                   >{{
                     t(
-                      enteredOnApproval
-                        ? 'unit.asEnteredUnsigned'
-                        : 'unit.asEntered',
+                      entered[i]!.signed || !enteredOnApproval
+                        ? 'unit.asEntered'
+                        : 'unit.asEnteredUnsigned',
                       {
                         entered: t('unit.line', {
                           quantity: num(entered[i]!.quantity),
                           unit: entered[i]!.unit,
                           rate: amt(entered[i]!.rate, docCurrency),
                         }),
-                        stock: t('unit.line', {
-                          quantity: num(r.quantity),
-                          unit: entered[i]!.stockUnit,
-                          rate: num(r.rate),
-                        }),
+                        stock: entered[i]!.stockUnit
+                          ? t('unit.line', {
+                              quantity: num(r.quantity),
+                              unit: entered[i]!.stockUnit,
+                              rate: num(r.rate),
+                            })
+                          : t('unit.lineStock', {
+                              quantity: num(r.quantity),
+                              rate: num(r.rate),
+                            }),
                       }
                     )
                   }}</span

@@ -975,5 +975,21 @@ export default language({
     'lead.status.Quotation': 'Đã báo giá',
     'lead.status.DonotContact': 'Không liên hệ',
     'lead.status.Converted': 'Đã thành khách hàng',
+    // r16: printing (#6), the signed unit (#51), a form that does not tie.
+    'print.send': 'In (PDF)',
+    'print.draft': 'In bản nháp (PDF, có chữ DRAFT)',
+    'print.saved': 'Đã lưu {file} ({pages} trang). Máy chủ không lưu lại gì.',
+    'print.savedDraft':
+      'Đã lưu {file} ({pages} trang), có chữ DRAFT: chứng từ chưa ghi sổ.',
+    'print.fontMissing':
+      'Chưa in: chứng từ có ký tự mà phông chữ sẵn có không hiển thị được ({characters}). Thêm phông {font} vào thư mục {folder} rồi in lại. Không bao giờ tạo PDF có ô trống.',
+    'print.failed': 'Chưa in: {message}',
+    'print.bad': 'Chưa in: tệp nhận được không phải PDF hoàn chỉnh. Thử lại.',
+    'unit.lineStock': '{quantity} giá {rate} theo đơn vị tồn kho',
+    'forms.tie.title': 'Mẫu này không khớp: kiểm tra số liệu trước khi nộp.',
+    'forms.tie.line':
+      '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
+    'forms.tie.seeLeftOut': 'Xem số liệu không được đưa vào mẫu ({count})',
+    'forms.tie.seeCoverage': 'Xem báo cáo mức độ bao phủ',
   },
 });

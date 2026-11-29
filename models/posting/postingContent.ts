@@ -6,8 +6,10 @@
  * only when the posting changes (money as exact decimal strings, calendar
  * dates as YYYY-MM-DD).
  *
- * For Payment the content and hash are byte-identical to agent-tools'
- * `postingContent` / `documentHash` of Spike 02, so approvals recorded
+ * For Payment the content and hash were byte-identical to agent-tools'
+ * `postingContent` / `documentHash` of Spike 02 until #36 added
+ * `sourceFiles` (shape 4; such approvals are checked in their shape, see
+ * postingContentInShapeOf), so approvals recorded
  * before the gate existed keep their hash (tested in
  * models/posting/tests/testPostingGate.spec.ts). So were invoices until
  * Spike 08 r2, which added each line's `description`: content recorded in
@@ -27,7 +29,9 @@
  *    (`coupons`, #15) and loyalty redemption (`loyaltyProgram`,
  *    `redeemLoyaltyPoints`, `loyaltyPoints`, #16; the amount redeemed
  *    lowers `grandTotal`, signed since Spike 02), and the master-data
- *    accounts it posts to (`discountAccount`, `loyaltyExpenseAccount`).
+ *    accounts it posts to (`discountAccount`, `loyaltyExpenseAccount`);
+ * 4. + the source files it was recorded from (`sourceFiles`, #36), on
+ *    invoices, journal entries and payments alike.
  * Content recorded in an earlier shape is checked in that shape:
  * postingContentInShapeOf drops the listed fields the stored snapshot
  * lacks, and only those (agent-tools/approvals.ts contentMatches).
@@ -35,6 +39,7 @@
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
+import { sourceFilesOf } from 'models/sourceFiles';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 
@@ -133,6 +138,9 @@ function paymentContent(doc: Doc): PostingContent {
       account: str(row.account),
       amount: money(row.amount),
     })),
+    // Pacioli (#36): the source files the document was recorded from,
+    // sorted by sha256. Shape 4, always present ([] when none).
+    sourceFiles: sourceFilesOf(doc),
   };
 }
 
@@ -210,6 +218,9 @@ function invoiceContent(doc: Doc): PostingContent {
     // (models/baseModels/Invoice/postedAccounts.ts).
     discountAccount: str(doc.discountAccount),
     loyaltyExpenseAccount: str(doc.loyaltyExpenseAccount),
+    // Pacioli (#36): the source files the document was recorded from,
+    // sorted by sha256. Shape 4, always present ([] when none).
+    sourceFiles: sourceFilesOf(doc),
   };
 }
 
@@ -251,6 +262,9 @@ function journalEntryContent(doc: Doc): PostingContent {
       // lines, so the hash of every other entry is unchanged.
       ...foreignLineContent(row),
     })),
+    // Pacioli (#36): the source files the document was recorded from,
+    // sorted by sha256. Shape 4, always present ([] when none).
+    sourceFiles: sourceFilesOf(doc),
   };
 }
 
@@ -356,7 +370,7 @@ export function legacyPostingContent(
   // Shape 1: none of the fields added since (SHAPED_LINE_FIELDS,
   // SHAPED_INVOICE_FIELDS), `description` the first of them.
   const out: PostingContent = { ...content };
-  for (const f of SHAPED_INVOICE_FIELDS) {
+  for (const f of [...SHAPED_INVOICE_FIELDS, ...SHAPED_DOCUMENT_FIELDS]) {
     delete out[f];
   }
   out.items = (content.items as PostingContent[]).map((row) => {
@@ -406,6 +420,8 @@ export const SHAPED_INVOICE_FIELDS = [
   'discountAccount',
   'loyaltyExpenseAccount',
 ] as const;
+/** Shape 4 (#36): fields added to every posting document's content. */
+export const SHAPED_DOCUMENT_FIELDS = ['sourceFiles'] as const;
 
 /**
  * Invoice content `current` in the shape of `snapshot`, stored content
@@ -423,31 +439,50 @@ export function postingContentInShapeOf(
   current: PostingContent,
   snapshot: PostingContent
 ): PostingContent | null {
-  if (!isInvoiceContent(current) || !isInvoiceContent(snapshot)) {
+  if (!isShapedContent(current) || current.schemaName !== snapshot.schemaName) {
     return null;
   }
 
-  const stored = snapshot.items as PostingContent[];
-  const lineDrops = SHAPED_LINE_FIELDS.filter(
-    (f) => stored.length > 0 && stored.every((row) => !(f in row))
-  );
-  const invoiceDrops = SHAPED_INVOICE_FIELDS.filter((f) => !(f in snapshot));
-  if (!lineDrops.length && !invoiceDrops.length) {
+  // Shape 4 (#36), every shaped document type.
+  const documentDrops = SHAPED_DOCUMENT_FIELDS.filter((f) => !(f in snapshot));
+  const invoice = isInvoiceContent(current) && isInvoiceContent(snapshot);
+  const stored = invoice ? (snapshot.items as PostingContent[]) : [];
+  const lineDrops = invoice
+    ? SHAPED_LINE_FIELDS.filter(
+        (f) => stored.length > 0 && stored.every((row) => !(f in row))
+      )
+    : [];
+  const invoiceDrops = invoice
+    ? SHAPED_INVOICE_FIELDS.filter((f) => !(f in snapshot))
+    : [];
+  if (!lineDrops.length && !invoiceDrops.length && !documentDrops.length) {
     return null;
   }
 
   const out: PostingContent = { ...current };
-  for (const f of invoiceDrops) {
+  for (const f of [...invoiceDrops, ...documentDrops]) {
     delete out[f];
   }
-  out.items = (current.items as PostingContent[]).map((row) => {
-    const copy = { ...row };
-    for (const f of lineDrops) {
-      delete copy[f];
-    }
-    return copy;
-  });
+  if (invoice) {
+    out.items = (current.items as PostingContent[]).map((row) => {
+      const copy = { ...row };
+      for (const f of lineDrops) {
+        delete copy[f];
+      }
+      return copy;
+    });
+  }
   return out;
+}
+
+/** Document types whose content has shapes (the posting documents). */
+function isShapedContent(content: PostingContent): boolean {
+  return (
+    content.schemaName === ModelNameEnum.SalesInvoice ||
+    content.schemaName === ModelNameEnum.PurchaseInvoice ||
+    content.schemaName === ModelNameEnum.JournalEntry ||
+    content.schemaName === ModelNameEnum.Payment
+  );
 }
 
 function isInvoiceContent(content: PostingContent): boolean {

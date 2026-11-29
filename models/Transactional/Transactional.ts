@@ -6,6 +6,7 @@ import {
 } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import { LedgerPosting } from './LedgerPosting';
+import { assertSourceFilesKept } from 'models/sourceFiles';
 
 /**
  * # Transactional
@@ -35,6 +36,9 @@ export abstract class Transactional extends Doc {
 
   async validate() {
     await super.validate();
+    // Pacioli (#36): a posted document keeps the source files it was
+    // approved with (models/sourceFiles.ts).
+    await assertSourceFilesKept(this);
     if (!this.isTransactional) {
       return;
     }

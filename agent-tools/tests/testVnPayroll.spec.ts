@@ -347,6 +347,32 @@ test('calculate_vn_payroll: refusals name the field', async (t) => {
     ['employees[1].grossPay', 'employees[2].taxExemptPay', 'employees[3].code'],
     'decimals, exempt above gross, a code twice'
   );
+  e = await refusal('calculate_vn_payroll', {
+    period: '2026-07',
+    region: 'I',
+    employees: [
+      { ...NV001, code: 'Tran Thi Mau' },
+      { ...NV001, code: '079000000001' },
+      { ...NV001, code: 'NV-0012345678' },
+      { ...NV001, code: 'NV_01-a' },
+    ],
+  });
+  t.deepEqual(
+    fields(e),
+    ['employees[0].code', 'employees[1].code', 'employees[2].code'],
+    'a name, an ID-shaped number and 9+ digits refused; NV_01-a taken'
+  );
+  t.ok(/anonymous code/.test(e.message), 'the refusal says why');
+  const direct = calculateVnPayroll({
+    period: '2026-07',
+    region: 'I',
+    employees: [{ ...NV001, code: 'Tran Thi Mau' }],
+  });
+  t.deepEqual(
+    direct.ok ? [] : direct.issues.map((i) => i.field),
+    ['employees[0].code'],
+    'the calculation itself refuses it too'
+  );
 });
 
 test('create_draft_vn_payroll_entry: draft, approve, post, pay', async (t) => {

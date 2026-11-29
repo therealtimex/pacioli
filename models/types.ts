@@ -41,6 +41,7 @@ export enum ModelNameEnum {
   BankStatement = 'BankStatement',
   BankStatementLine = 'BankStatementLine',
   StatementClassification = 'StatementClassification',
+  SourceFileLink = 'SourceFileLink',
   AppliedCouponCodes = 'AppliedCouponCodes',
   Payment = 'Payment',
   PaymentMethod = 'PaymentMethod',

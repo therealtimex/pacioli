@@ -20,7 +20,7 @@ import { AppliedCouponCodes } from './baseModels/AppliedCouponCodes/AppliedCoupo
 import { CollectionRulesItems } from './baseModels/CollectionRulesItems/CollectionRulesItems';
 import { CouponCode } from './baseModels/CouponCode/CouponCode';
 import { DateTime } from 'luxon';
-import { toCalendarDate } from 'utils/dates';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import { Doc } from 'fyo/model/doc';
 import { Invoice } from './baseModels/Invoice/Invoice';
 import { Lead } from './baseModels/Lead/Lead';
@@ -972,10 +972,15 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
     }
   }
 
-  const expiryDate = new Date(Date.now());
-
+  // Pacioli (#16, lead core2-task r4): points belong to the sale, so they
+  // expire expiryDuration days after the invoice's date, not after the day
+  // it is posted (an old invoice posted late keeps the old schedule).
+  const expiryDate = parseCalendarDate(
+    toCalendarDate(doc.date as Date | string) ??
+      (toCalendarDate(new Date()) as string)
+  );
   expiryDate.setDate(
-    expiryDate.getDate() + (loyaltyProgramDoc.expiryDuration || 0)
+    expiryDate.getDate() + (Number(loyaltyProgramDoc.expiryDuration) || 0)
   );
 
   let loyaltyProgramTier;

@@ -17,6 +17,7 @@ import { Party } from '../Party/Party';
 import { ValidationError } from 'fyo/utils/errors';
 import { Money } from 'pesa';
 import { Doc } from 'fyo/model/doc';
+import { isStoredSubmitted } from '../Invoice/addressSnapshot';
 
 export class SalesInvoice extends Invoice {
   items?: SalesInvoiceItem[];
@@ -113,6 +114,14 @@ export class SalesInvoice extends Invoice {
   validations: ValidationMap = {
     loyaltyPoints: async (value: DocValue) => {
       if (!this.redeemLoyaltyPoints || this.isSubmitted || this.isReturn) {
+        return;
+      }
+      // Pacioli (#16, agent-dev r8): the balance check is for a redemption
+      // being made. A document stored as submitted (being cancelled, or
+      // re-saved after posting) redeemed when it posted; its cancel gives
+      // the points back. isSubmitted is false while cancelling (it is
+      // submitted && !cancelled), so the stored state decides.
+      if (await isStoredSubmitted(this)) {
         return;
       }
 
