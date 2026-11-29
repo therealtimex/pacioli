@@ -75,6 +75,11 @@ import {
   setCompanyContactTool,
   setPartyContactTool,
 } from './tools/contacts';
+import {
+  createTaxTemplateTool,
+  getTaxTemplatesTool,
+  updateTaxTemplateTool,
+} from './tools/taxTemplates';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -95,6 +100,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getContactsTool,
     setPartyContactTool,
     setCompanyContactTool,
+    getTaxTemplatesTool,
+    createTaxTemplateTool,
+    updateTaxTemplateTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,

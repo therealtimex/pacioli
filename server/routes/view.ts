@@ -41,4 +41,5 @@ export function register(router: Router) {
   router.get('/api/view/accounts', respond('accounts'));
   router.get('/api/view/number-series', respond('number-series'));
   router.get('/api/view/contacts', respond('contacts'));
+  router.get('/api/view/tax-templates', respond('tax-templates'));
 }

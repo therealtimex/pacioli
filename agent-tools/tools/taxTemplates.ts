@@ -1,0 +1,606 @@
+/**
+ * Tax templates (#8): create one, change one nothing has used yet, and read
+ * them with where they are used. Drafts name a template per line
+ * (create_draft_sales_invoice, create_draft_purchase_invoice,
+ * update_draft_invoice), and the core computes the tax rows from it.
+ *
+ * A recorded configuration change, no approval, as for the chart (#7): a
+ * template posts nothing by itself. Each change leaves the AgentToolCall row
+ * and an insert-only AuditRecord (TaxTemplateAdded, TaxTemplateChanged) with
+ * the template before and after, written in the same transaction.
+ *
+ * A template a document line names is frozen. The core reads an invoice's
+ * tax rows from its template whenever the invoice is synced again, posted
+ * ones included (a payment or a return re-syncs the invoice it settles), and
+ * a payment reads the template's payment account the same way. Changing a
+ * used template would change what posted invoices say they charged and what
+ * their payments post, away from what the ledger holds; and a draft under
+ * approval would no longer match what was approved. So a change to a used
+ * template is refused, and the way forward is a new template.
+ *
+ * The Vietnam pack's VAT templates (`VAT-<rate>-OUT`, `VAT-<rate>-IN`) are
+ * read by their name (the VAT category and side of the VAT invoice list), so
+ * those names are reserved: no new template may take one, and the pack's own
+ * are not changed here.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import { ModelNameEnum } from 'models/types';
+import { parseVatTemplateName } from 'regional/vn';
+import {
+  configAuditName,
+  configAuditsFor,
+  recordConfigAudit,
+} from '../auditLog';
+import { AgentToolError, fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { ChartAccount, findChartAccount } from './chart';
+
+const TAX = ModelNameEnum.Tax as string;
+const TAX_DETAIL = 'TaxDetail';
+
+/** At most 4 decimals, from 0 to 100. */
+const RATE_PATTERN = /^\d{1,3}(\.\d{1,4})?$/;
+
+/** Account types a tax row must not post to: party, cash and stock accounts. */
+const NOT_FOR_TAX = new Set([
+  'Receivable',
+  'Payable',
+  'Bank',
+  'Cash',
+  'Stock',
+  'Stock Received But Not Billed',
+]);
+
+export interface TaxRowOut {
+  account: string;
+  /** The account's code (its account number), or null. */
+  accountNumber: string | null;
+  /** Where a payment of the invoice moves this tax to, or null. */
+  paymentAccount: string | null;
+  rate: number;
+}
+
+export interface TaxUse {
+  schemaName: string;
+  name: string;
+  status: 'draft' | 'posted' | 'cancelled' | 'missing';
+}
+
+export interface TaxTemplateOut {
+  name: string;
+  details: TaxRowOut[];
+  /** The rates added up. */
+  totalRate: number;
+  /** Document lines that name it, by document; capped at 50 documents. */
+  usedBy: TaxUse[];
+  /** How many document lines name it, all documents counted. */
+  lineCount: number;
+  /** True when a line names it: its rows can no longer change. */
+  frozen: boolean;
+  /** Items and item groups that take it as their default. */
+  defaultFor: { schemaName: string; name: string }[];
+  /** True for the Vietnam pack's VAT templates (`VAT-10-OUT`, …). */
+  reserved: boolean;
+}
+
+const USED_BY_CAP = 50;
+
+/* ------------------------------------------------------------------ */
+/* Reading                                                             */
+/* ------------------------------------------------------------------ */
+
+/** The schemas whose fields link a Tax: child tables (lines) and masters. */
+function taxLinks(fyo: Fyo) {
+  const lines: { schemaName: string; field: string }[] = [];
+  const masters: { schemaName: string; field: string }[] = [];
+  for (const schema of Object.values(fyo.schemaMap)) {
+    if (!schema || schema.isSingle) continue;
+    for (const f of schema.fields) {
+      if (f.fieldtype !== 'Link' || (f as { target?: string }).target !== TAX)
+        continue;
+      (schema.isChild ? lines : masters).push({
+        schemaName: schema.name,
+        field: f.fieldname,
+      });
+    }
+  }
+  return { lines, masters };
+}
+
+async function rowsOf(fyo: Fyo, names: string[]) {
+  if (!names.length) return new Map<string, TaxRowOut[]>();
+  const rows = (await fyo.db.getAllRaw(TAX_DETAIL, {
+    fields: ['parent', 'account', 'payment_account', 'rate', 'idx'],
+    filters: { parent: ['in', names] } as never,
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  const numbers = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'accountNumber'],
+      })) as { name: string; accountNumber: string | null }[]
+    ).map((a) => [a.name, a.accountNumber?.trim() || null])
+  );
+  const out = new Map<string, TaxRowOut[]>();
+  for (const r of rows) {
+    const list = out.get(r.parent as string) ?? [];
+    list.push({
+      account: r.account as string,
+      accountNumber: numbers.get(r.account as string) ?? null,
+      paymentAccount: (r.payment_account as string) || null,
+      rate: Number(r.rate),
+    });
+    out.set(r.parent as string, list);
+  }
+  return out;
+}
+
+/** The document lines that name `name`, and the masters that default to it. */
+export async function taxTemplateUsage(fyo: Fyo, name: string) {
+  const { lines, masters } = taxLinks(fyo);
+  const usedBy: TaxUse[] = [];
+  let lineCount = 0;
+  for (const { schemaName, field } of lines) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['parent', 'parentSchemaName'],
+      filters: { [field]: name },
+    })) as { parent: string; parentSchemaName: string }[];
+    lineCount += rows.length;
+    for (const r of rows) {
+      if (
+        usedBy.length >= USED_BY_CAP ||
+        usedBy.some(
+          (u) => u.schemaName === r.parentSchemaName && u.name === r.parent
+        )
+      )
+        continue;
+      const parent = (await fyo.db.getAllRaw(r.parentSchemaName, {
+        fields: ['name', 'submitted', 'cancelled'],
+        filters: { name: r.parent },
+      })) as Record<string, unknown>[];
+      usedBy.push({
+        schemaName: r.parentSchemaName,
+        name: r.parent,
+        status: !parent[0]
+          ? 'missing'
+          : parent[0].cancelled
+          ? 'cancelled'
+          : parent[0].submitted
+          ? 'posted'
+          : 'draft',
+      });
+    }
+  }
+  const defaultFor: { schemaName: string; name: string }[] = [];
+  for (const { schemaName, field } of masters) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name'],
+      filters: { [field]: name },
+    })) as { name: string }[];
+    defaultFor.push(...rows.map((r) => ({ schemaName, name: r.name })));
+  }
+  return { usedBy, lineCount, defaultFor };
+}
+
+const total = (rows: TaxRowOut[]) =>
+  Math.round(rows.reduce((sum, r) => sum + r.rate, 0) * 10000) / 10000;
+
+export async function getTaxTemplate(
+  fyo: Fyo,
+  name: string
+): Promise<TaxTemplateOut> {
+  const details = (await rowsOf(fyo, [name])).get(name) ?? [];
+  const usage = await taxTemplateUsage(fyo, name);
+  return {
+    name,
+    details,
+    totalRate: total(details),
+    ...usage,
+    frozen: usage.lineCount > 0,
+    reserved: parseVatTemplateName(name) !== null,
+  };
+}
+
+/** The template an agent named: exact, else the one name differing in case. */
+async function findTemplate(
+  fyo: Fyo,
+  value: string,
+  field: string
+): Promise<string> {
+  const v = value.trim();
+  if (await fyo.db.exists(TAX, v)) return v;
+  const same = (
+    (await fyo.db.getAllRaw(TAX, { fields: ['name'] })) as { name: string }[]
+  ).filter((t) => t.name.toLowerCase() === v.toLowerCase());
+  if (same.length === 1) return same[0].name;
+  throw fieldError(
+    field,
+    `tax template "${v}" does not exist; see get_tax_templates`,
+    'NOT_FOUND'
+  );
+}
+
+const getInput = s.object({
+  name: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'One template by name; omit for all. Each comes with its rows, where it is used and whether it can still change.',
+    })
+  ),
+});
+
+export const getTaxTemplatesTool: ReadTool = {
+  name: 'get_tax_templates',
+  kind: 'read',
+  description:
+    'The tax templates: each with its rows (account and code, payment account, rate), the total rate, the documents whose lines name it (usedBy, lineCount), the items and item groups that default to it, and `frozen` (a used template cannot change; make a new one). With `name`, that one only (NOT_FOUND on name).',
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    const { fyo } = ctx;
+    if (input.name) {
+      const name = await findTemplate(fyo, input.name, 'name');
+      return { templates: [await getTaxTemplate(fyo, name)] };
+    }
+    const names = (
+      (await fyo.db.getAllRaw(TAX, {
+        fields: ['name'],
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[]
+    ).map((t) => t.name);
+    const templates: TaxTemplateOut[] = [];
+    for (const name of names) templates.push(await getTaxTemplate(fyo, name));
+    return { templates };
+  },
+};
+
+/** The AuditRecords of a template's changes, oldest first (the view). */
+export function taxTemplateHistory(fyo: Fyo, name: string) {
+  return configAuditsFor(fyo, TAX, name);
+}
+
+/* ------------------------------------------------------------------ */
+/* Input                                                               */
+/* ------------------------------------------------------------------ */
+
+const rowInput = s.object({
+  account: s.string({
+    max: 200,
+    description:
+      'The account the tax posts to, by name or code: an enabled leaf asset or liability account in the company currency (not a receivable, payable, bank, cash or stock account).',
+  }),
+  rate: s.string({
+    max: 8,
+    pattern: RATE_PATTERN,
+    patternHint:
+      'must be a percentage from 0 to 100 as a decimal string with at most 4 decimals, such as "18" or "2.5"',
+    description: 'The rate in percent, as a decimal string: "18", "2.5", "0".',
+  }),
+  paymentAccount: s.optional(
+    s.nullable(
+      s.string({
+        max: 200,
+        description:
+          'Optional: when a payment settles an invoice with this tax, the core moves the tax from `account` to this account (e.g. tax withheld). By name or code, the same rules as `account`. Omit or null for none.',
+      })
+    )
+  ),
+});
+
+const detailsInput = s.array(rowInput, {
+  min: 1,
+  max: 10,
+  description:
+    'The rows, in order; each charges `rate` percent of the line amount to its account. Given whole: it replaces the template’s rows. One row per account.',
+});
+
+type RowIn = InferShape<typeof rowInput.shape>;
+
+type RowResolved = {
+  account: string;
+  payment_account: string | null;
+  rate: number;
+};
+
+async function checkAccount(
+  fyo: Fyo,
+  value: string,
+  field: string
+): Promise<ChartAccount> {
+  const a = await findChartAccount(fyo, value, field);
+  const problem = a.isGroup
+    ? 'is a group; a tax posts to a leaf account'
+    : a.disabled
+    ? 'is disabled'
+    : !['Asset', 'Liability'].includes(a.rootType)
+    ? `is an ${a.rootType.toLowerCase()} account; tax is owed (a liability) or reclaimable (an asset), so the tax accounts' movement stays the invoices' tax`
+    : a.accountType && NOT_FOR_TAX.has(a.accountType)
+    ? `is a ${a.accountType} account; tax on it would mix with the amounts it settles`
+    : a.currency && a.currency !== companyCurrency(fyo)
+    ? `is in ${
+        a.currency
+      }; tax posts in the company currency (${companyCurrency(fyo)})`
+    : null;
+  if (problem) throw fieldError(field, `"${a.name}" ${problem}`);
+  return a;
+}
+
+async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
+  const out: RowResolved[] = [];
+  for (const [i, row] of rows.entries()) {
+    const path = `details[${i}]`;
+    const rate = Number(row.rate);
+    if (rate > 100)
+      throw fieldError(`${path}.rate`, `${row.rate} is over 100 percent`);
+    const account = await checkAccount(fyo, row.account, `${path}.account`);
+    const earlier = out.findIndex((r) => r.account === account.name);
+    if (earlier !== -1) {
+      throw fieldError(
+        `${path}.account`,
+        `"${account.name}" is also details[${earlier}]'s; give one row per account with the rates added up`
+      );
+    }
+    let payment: string | null = null;
+    if (row.paymentAccount) {
+      payment = (
+        await checkAccount(fyo, row.paymentAccount, `${path}.paymentAccount`)
+      ).name;
+      if (payment === account.name) {
+        throw fieldError(
+          `${path}.paymentAccount`,
+          `is the row's own account; a payment would move the tax onto itself`
+        );
+      }
+    }
+    out.push({ account: account.name, payment_account: payment, rate });
+  }
+  return out;
+}
+
+function sameRows(a: TaxRowOut[], b: RowResolved[]) {
+  return (
+    a.length === b.length &&
+    a.every(
+      (r, i) =>
+        r.account === b[i].account &&
+        r.paymentAccount === b[i].payment_account &&
+        r.rate === b[i].rate
+    )
+  );
+}
+
+function reservedName(name: string, field: string) {
+  return fieldError(
+    field,
+    `"${name}" is a Vietnam VAT template name (VAT-<10|8|5|0|KCT|KKKNT>-<OUT|IN>): the VAT invoice list reads the VAT category and side from it, so these names belong to the Vietnam pack; choose another name`,
+    'VALIDATION_ERROR',
+    { taxCode: 'RESERVED_NAME' }
+  );
+}
+
+const forAudit = (t: TaxTemplateOut) => ({ name: t.name, details: t.details });
+
+type Who = { agentId: string; reason: string };
+
+async function resumed(fyo: Fyo, key: string, name: string) {
+  const auditRecord = configAuditName(key, name);
+  const done = await fyo.db.exists(ModelNameEnum.AuditRecord, auditRecord);
+  return {
+    ...(await getTaxTemplate(fyo, name)),
+    changed: done,
+    auditRecord: done ? auditRecord : null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* create_tax_template                                                 */
+/* ------------------------------------------------------------------ */
+
+const createInput = s.object({
+  ...writeFields,
+  name: s.string({
+    max: 140,
+    description:
+      'The template name drafts will name on their lines, e.g. "Sales Tax 8.25". Not taken by another template (letter case ignored).',
+  }),
+  details: detailsInput,
+});
+
+export const createTaxTemplateTool: WriteTool = {
+  name: 'create_tax_template',
+  kind: 'write',
+  description:
+    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a rate over 100, two rows on one account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
+  input: createInput,
+  async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === TAX &&
+      (await fyo.db.exists(TAX, call.reference.name))
+    ) {
+      return {
+        result: await resumed(fyo, call.key, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    const name = input.name;
+    if (parseVatTemplateName(name.toUpperCase()))
+      throw reservedName(name, 'name');
+    const taken = (
+      (await fyo.db.getAllRaw(TAX, { fields: ['name'] })) as { name: string }[]
+    ).find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (taken) {
+      throw new AgentToolError(
+        'CONFLICT',
+        `name: tax template "${taken.name}" already exists${
+          taken.name === name
+            ? ''
+            : ' (names are compared without regard to letter case)'
+        }; change it with update_tax_template, or choose another name`,
+        {
+          field: 'name',
+          issues: [{ field: 'name', message: 'already exists' }],
+          taxCode: 'TAX_TEMPLATE_EXISTS',
+          existing: await getTaxTemplate(fyo, taken.name),
+        }
+      );
+    }
+    const rows = await resolveRows(fyo, input.details);
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = fyo.doc.getNewDoc(TAX, {
+        name,
+        details: rows.map((r) => ({ ...r })),
+      });
+      await doc.sync();
+      const after = await getTaxTemplate(fyo, name);
+      const record = await recordConfigAudit(fyo, {
+        tool: 'create_tax_template',
+        kind: 'TaxTemplateAdded',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: TAX,
+        targetName: name,
+        before: null,
+        after: forAudit(after),
+      });
+      await call.attach(TAX, name);
+      return record;
+    });
+    return {
+      result: {
+        ...(await getTaxTemplate(fyo, name)),
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: TAX, name },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* update_tax_template                                                 */
+/* ------------------------------------------------------------------ */
+
+const updateInput = s.object({
+  ...writeFields,
+  template: s.string({
+    max: 140,
+    description: 'The template to change, by name.',
+  }),
+  details: detailsInput,
+});
+
+export const updateTaxTemplateTool: WriteTool = {
+  name: 'update_tax_template',
+  kind: 'write',
+  description:
+    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. The Vietnam VAT templates are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
+  input: updateInput,
+  async run(ctx, input: InferShape<typeof updateInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === TAX &&
+      (await fyo.db.exists(TAX, call.reference.name))
+    ) {
+      return {
+        result: await resumed(fyo, call.key, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    const name = await findTemplate(fyo, input.template, 'template');
+    const reference = { schemaName: TAX, name };
+    const before = await getTaxTemplate(fyo, name);
+    if (before.reserved) {
+      throw fieldError(
+        'template',
+        `"${name}" is a Vietnam VAT template: its rate and side are read from its name, so it is not changed; make a new template with another name`,
+        'VALIDATION_ERROR',
+        { taxCode: 'RESERVED_NAME' }
+      );
+    }
+    const rows = await resolveRows(fyo, input.details);
+    if (sameRows(before.details, rows)) {
+      return {
+        result: { ...before, changed: false, auditRecord: null },
+        reference,
+      };
+    }
+    if (before.frozen) {
+      const posted = before.usedBy.filter((u) => u.status !== 'draft');
+      const drafts = before.usedBy.filter((u) => u.status === 'draft');
+      throw new AgentToolError(
+        'CONFLICT',
+        `template: "${name}" is named on ${
+          before.lineCount
+        } document line(s) (${[
+          posted.length
+            ? `${posted.length} posted or cancelled document(s)`
+            : '',
+          drafts.length ? `${drafts.length} draft(s)` : '',
+        ]
+          .filter(Boolean)
+          .join(', ')}${
+          before.usedBy.length >= USED_BY_CAP ? ', and more' : ''
+        }). Posted invoices and their payments read their template again, so its rows cannot change; create a new template with create_tax_template and use it on new lines (update_draft_invoice for drafts).`,
+        {
+          field: 'template',
+          issues: [{ field: 'template', message: 'is in use' }],
+          taxCode: 'TAX_TEMPLATE_IN_USE',
+          usedBy: before.usedBy,
+          lineCount: before.lineCount,
+        }
+      );
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      // Drafts read templates through the document cache (Invoice.getTax);
+      // this is the cached document, so they see the new rows. A rollback
+      // empties the cache (withDbTransaction).
+      const doc: Doc = await fyo.doc.getDoc(TAX, name);
+      // Doc.set appends to a table; empty it first so the rows are replaced
+      // (the database drops the rows the sync no longer holds).
+      doc.details = [];
+      await doc.set(
+        'details',
+        rows.map((r) => ({ ...r }))
+      );
+      await doc.sync();
+      const after = await getTaxTemplate(fyo, name);
+      const record = await recordConfigAudit(fyo, {
+        tool: 'update_tax_template',
+        kind: 'TaxTemplateChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: TAX,
+        targetName: name,
+        before: forAudit(before),
+        after: forAudit(after),
+      });
+      await call.attach(TAX, name);
+      return record;
+    });
+    return {
+      result: {
+        ...(await getTaxTemplate(fyo, name)),
+        changed: true,
+        auditRecord,
+      },
+      reference,
+    };
+  },
+};
+
+export const TAX_TEMPLATE_TOOLS = [
+  getTaxTemplatesTool,
+  createTaxTemplateTool,
+  updateTaxTemplateTool,
+];

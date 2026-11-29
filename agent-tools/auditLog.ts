@@ -1,6 +1,6 @@
 /**
  * Configuration changes made through agent tools (chart of accounts, #7;
- * number series, #9; addresses and contacts, #10) each leave an `AuditRecord`: what changed, before and
+ * number series, #9; addresses and contacts, #10; tax templates, #8) each leave an `AuditRecord`: what changed, before and
  * after, by which agent and why. The record is insert-only (core:
  * models/baseModels/AuditRecord) and its name is derived from the call's
  * idempotency key, so a call writes at most one record per target and a
@@ -16,7 +16,9 @@ export type ConfigAuditKind =
   | 'AccountDeleted'
   | 'NumberSeriesChanged'
   | 'SettingChanged'
-  | 'ContactChanged';
+  | 'ContactChanged'
+  | 'TaxTemplateAdded'
+  | 'TaxTemplateChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */
