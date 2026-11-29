@@ -5221,6 +5221,44 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     [[], []],
     'ties, or a form with no such check: nothing to say'
   );
+  // core-dev's engine checks, when the result has them: they decide.
+  const withChecks = (checks: unknown) =>
+    ({
+      ...b01('85000000.00', '565000000.00'),
+      checks,
+    } as unknown as StatutoryForm);
+  t.deepEqual(
+    [
+      formTieProblems(
+        withChecks([
+          {
+            id: 'assets-equal-sources',
+            label: 'x',
+            lines: ['200', '500'],
+            ties: false,
+            difference: '-480000000.00',
+            byColumn: [
+              { column: 'current', ties: false, difference: '-480000000.00' },
+              { column: 'opening', ties: true, difference: '0.00' },
+            ],
+          },
+        ])
+      ),
+      formTieProblems(withChecks([])),
+    ],
+    [
+      [
+        {
+          column: 'current',
+          left: { code: '200', amount: '85000000.00' },
+          right: { code: '500', amount: '565000000.00' },
+          difference: '-480000000.00',
+        },
+      ],
+      [],
+    ],
+    'the engine’s checks when given (its difference, per column); an empty list means the engine checked and nothing fails'
+  );
 
   const src = (f: string) =>
     fs

@@ -388,6 +388,18 @@ export interface StatutoryForm {
     oneSided: { account: string; accountNumber?: string | null }[];
   };
   leftOut: { account: string; column: string; balance: string }[];
+  /**
+   * The form's own checks, from the engine (core-dev's r8: two lines that
+   * must be equal in every column). Absent from an engine before them.
+   */
+  checks?: {
+    id: string;
+    label: unknown;
+    lines: [string, string];
+    ties: boolean;
+    difference: string;
+    byColumn: { column: string; ties: boolean; difference: string }[];
+  }[];
   csv?: string;
 }
 
@@ -605,8 +617,26 @@ export interface TieProblem {
   difference: string;
 }
 
-/** Where a form's check fails: each column whose two lines differ. */
+/**
+ * Where a form's check fails: each column whose two lines differ. The
+ * engine's own `checks` when it gives them; else the page's FORM_TIES.
+ */
 export function formTieProblems(f: StatutoryForm): TieProblem[] {
+  const amount = (code: string, column: string) =>
+    f.lines.find((l) => l.code === code)?.amounts[column] ?? '0';
+  if (Array.isArray(f.checks)) {
+    const out: TieProblem[] = [];
+    for (const c of f.checks)
+      for (const col of c.byColumn)
+        if (!col.ties)
+          out.push({
+            column: col.column,
+            left: { code: c.lines[0], amount: amount(c.lines[0], col.column) },
+            right: { code: c.lines[1], amount: amount(c.lines[1], col.column) },
+            difference: col.difference,
+          });
+    return out;
+  }
   const out: TieProblem[] = [];
   for (const [a, b] of FORM_TIES[f.form.id] ?? []) {
     const la = f.lines.find((l) => l.code === a);
