@@ -145,10 +145,12 @@ watch([chosen, period], (n, o) => {
     />
 
     <div v-if="list.data.value" class="flex flex-wrap items-end gap-4">
-      <div class="space-y-1">
+      <div class="space-y-1 min-w-0 max-w-full">
         <Label for="form-choice">{{ t('forms.choose') }}</Label>
+        <!-- A form's name is long: the select takes the width there is. -->
         <Select
           id="form-choice"
+          class="w-full max-w-full"
           :model-value="chosen?.id ?? ''"
           data-test="form-choice"
           @update:model-value="setForm"
