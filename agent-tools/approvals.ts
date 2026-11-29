@@ -20,6 +20,10 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
 import { getPeriodLock } from 'models/closing/periodLock';
+import {
+  disabledAccountsMessage,
+  disabledPostingAccounts,
+} from 'models/posting/disabledAccounts';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
@@ -204,6 +208,28 @@ export async function assertPeriodOpenFor(
     'PERIOD_LOCKED',
     `${String(doc.schemaName)} ${String(doc.name)} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
     { field, schemaName: doc.schemaName, documentName: doc.name, date, lockDate }
+  );
+}
+
+/**
+ * Core-task r9 (follow-ups queue item 1): refuse a draft that would post to
+ * a disabled account (ACCOUNT_DISABLED): it could never post, and the
+ * core's gate would refuse it.
+ */
+export async function assertAccountsEnabledFor(
+  doc: Doc,
+  field = 'name'
+): Promise<void> {
+  const accounts = await disabledPostingAccounts(doc);
+  if (!accounts.length) return;
+  const label = `${doc.schemaName} ${String(doc.name)}`;
+  throw new AgentToolError(
+    'ACCOUNT_DISABLED',
+    disabledAccountsMessage(label, accounts).replace(
+      ' Nothing was posted.',
+      ' Nothing was requested.'
+    ),
+    { field, schemaName: doc.schemaName, documentName: doc.name, accounts }
   );
 }
 
@@ -701,6 +727,7 @@ export async function requestApproval(
 
   const content = approvalContent(doc, action);
   await assertPeriodOpenFor(fyo, content);
+  if (action === 'submit') await assertAccountsEnabledFor(doc);
   if (action === 'submit') assertPostsBalanced(content, 'name');
   const contentHash = contentHashOf(content);
   // #11: an agent's request and a person's UI request never stand in for
@@ -831,6 +858,9 @@ export async function decideApproval(
 
   const currentContent = approvalContent(doc, approval.action);
   if (input.decision === 'approve') await assertPeriodOpenFor(fyo, currentContent, 'id');
+  if (input.decision === 'approve' && approval.action === 'submit') {
+    await assertAccountsEnabledFor(doc, 'id');
+  }
   const currentHash = contentHashOf(currentContent);
   if (input.decision === 'approve' && !contentMatches(approval, currentContent)) {
     throw new AgentToolError(

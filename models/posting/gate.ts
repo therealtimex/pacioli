@@ -26,6 +26,11 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { getPeriodLock } from 'models/closing/periodLock';
+import {
+  ACCOUNT_DISABLED,
+  disabledAccountsMessage,
+  disabledPostingAccounts,
+} from './disabledAccounts';
 import { ModelNameEnum } from 'models/types';
 import {
   contentHashOf,
@@ -280,6 +285,24 @@ export async function checkPostingGate(
       null,
       { lockDate, date }
     );
+  }
+
+  // Pacioli (core-task r9, follow-ups queue item 1): nothing posts to a
+  // disabled account, whatever approvals exist. A cancel reverses entries
+  // already there, so it is not refused.
+  if (action === 'submit') {
+    const disabled = await disabledPostingAccounts(doc);
+    if (disabled.length) {
+      refuse(
+        doc,
+        action,
+        ACCOUNT_DISABLED,
+        disabledAccountsMessage(label, disabled),
+        contentHash,
+        null,
+        { accounts: disabled }
+      );
+    }
   }
 
   const gate = getPostingGate(fyo);

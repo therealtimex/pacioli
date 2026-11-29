@@ -48,6 +48,7 @@ export type AgentToolErrorCode =
   | 'SECOND_APPROVER_REQUIRED'
   | 'POSTING_REFUSED'
   | 'PERIOD_LOCKED'
+  | 'ACCOUNT_DISABLED'
   | 'SERVICE_UNAVAILABLE'
   | 'EXECUTION_ERROR';
 
@@ -127,6 +128,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'APPROVAL_STALE':
     case 'POSTING_REFUSED':
     case 'PERIOD_LOCKED':
+    case 'ACCOUNT_DISABLED':
       return 409;
     case 'APPROVAL_REQUIRED':
       return 428;
@@ -264,6 +266,8 @@ export function toAgentToolError(err: unknown): AgentToolError {
       ? (err.code as AgentToolErrorCode)
       : err.code === 'PERIOD_LOCKED'
       ? 'PERIOD_LOCKED'
+      : err.code === 'ACCOUNT_DISABLED'
+      ? 'ACCOUNT_DISABLED'
       : 'POSTING_REFUSED';
     return new AgentToolError(code, message, details);
   }
