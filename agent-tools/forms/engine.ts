@@ -391,6 +391,34 @@ export async function evaluateForm(
     }
   }
 
+  // The form's own ties (e.g. B01a 200 = 500), per column: a page shows
+  // them without a rule of its own.
+  const checks = (def.checks ?? []).map((c) => {
+    const [a, b] = c.lines;
+    const byColumn = spans.map((s) => {
+      const difference = (values.get(a)?.get(s.key) ?? zero()).sub(
+        values.get(b)?.get(s.key) ?? zero()
+      );
+      return {
+        column: s.key,
+        ties: difference.isZero(),
+        difference: moneyToString(difference),
+      };
+    });
+    return {
+      id: c.id,
+      label: c.label,
+      lines: [a, b],
+      /** Every column ties. */
+      ties: byColumn.every((x) => x.ties),
+      /** lines[0] − lines[1] in the current column. */
+      difference:
+        byColumn.find((x) => x.column === 'current')?.difference ??
+        moneyToString(zero()),
+      byColumn,
+    };
+  });
+
   const lines: EvaluatedLine[] = def.lines.map((l) => ({
     code: l.code,
     label: l.label,
@@ -422,6 +450,8 @@ export async function evaluateForm(
         : { fromDate: s.fromDate, toDate: s.toDate }),
     })),
     lines,
+    /** The form's ties (FormCheck), per column; empty when it has none. */
+    checks,
     coverage,
     /** Accounts in the coverage that no line takes but that have figures. */
     leftOut,

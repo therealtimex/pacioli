@@ -322,6 +322,16 @@ export const VN_B01A_DNN: FormDefinition = {
       }
     ),
   ],
+  checks: [
+    {
+      id: 'assets-equal-sources',
+      label: {
+        local: 'Tổng cộng tài sản = Tổng cộng nguồn vốn (200 = 500)',
+        en: 'Total assets = total sources of funds (200 = 500)',
+      },
+      lines: ['200', '500'],
+    },
+  ],
 };
 
 /** A period movement of these codes, net (debit − credit), with a sign. */
