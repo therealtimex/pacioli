@@ -220,7 +220,7 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
 /**
  * #16: why a draft's loyalty redemption no longer holds, or []: the
  * customer no longer has the points (another redemption posted since), or
- * the program was disabled or now debits another account.
+ * the program was disabled.
  */
 export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
@@ -242,23 +242,13 @@ export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
     drift.push(`loyalty program ${program} no longer exists`);
     return drift;
   }
-  const raw = (await fyo.db.get('LoyaltyProgram', program, [
-    'isEnabled',
-    'expenseAccount',
-  ])) as {
+  const raw = (await fyo.db.get('LoyaltyProgram', program, ['isEnabled'])) as {
     isEnabled?: boolean;
-    expenseAccount?: string;
   };
   if (!raw.isEnabled) drift.push(`loyalty program ${program} is disabled`);
-  else if (
-    doc.loyaltyExpenseAccount &&
-    raw.expenseAccount !== doc.loyaltyExpenseAccount
-  ) {
-    drift.push(
-      `loyalty program ${program} now debits ${String(
-        raw.expenseAccount
-      )}, not ${String(doc.loyaltyExpenseAccount)}`
-    );
-  }
+  // A changed expense account is not drift: the core re-reads it on the
+  // posting save and the approval signs it (loyaltyExpenseAccount, shape 3),
+  // so the gate refuses an approval for the old one and posts to the new one
+  // once approved again.
   return drift;
 }
