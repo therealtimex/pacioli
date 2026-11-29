@@ -16,6 +16,13 @@
  * posting (SalesInvoice / PurchaseInvoice getPosting) posts to the stored
  * account. An invoice posted before this change has neither stored; its
  * posting reads the master data, as before.
+ *
+ * Not kept: the round-off account (AccountingSettings.roundOffAccount),
+ * which LedgerPosting.makeRoundOffEntry posts any imbalance to. An invoice
+ * posting is balanced by construction (each row rounded on its own, #5; a
+ * discount needs a discount account), and run-month's invariant 6 checks
+ * that no submitted document has a Round Off row. A posting that can be
+ * unbalanced must not rely on it: keep and sign that account here first.
  */
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';

@@ -118,6 +118,10 @@ test('setup: a US company with two discount and two loyalty expense accounts', a
 });
 
 test('the discount account changed after approval: stale; posts to the signed one', async (t) => {
+  await write('set_party_contact', {
+    party: 'Harrow Field Ltd',
+    address: { addressLine1: '1 Survey Row', city: 'Springfield', state: 'Illinois', postalCode: '62701', country: 'United States' },
+  });
   const doc = await draft('Harrow Field Ltd', '2026-07-01', {
     setDiscountAmount: true,
     discountAmount: fyo.pesa(10),
@@ -146,9 +150,37 @@ test('the discount account changed after approval: stale; posts to the signed on
     'the discount posts to the signed account, B'
   );
 
+  // After posting: the setting and the party's address change, then a
+  // payment re-saves the posted invoice (its formulas run again). What it
+  // was posted with stays (verifier-2 r8: the stored-as-submitted guard).
   await settings.setAndSync('discountAccount', 'Discount Given A');
+  await write('set_party_contact', {
+    party: 'Harrow Field Ltd',
+    address: { addressLine1: '9 Moved Avenue', city: 'Peoria', state: 'Illinois', postalCode: '61602', country: 'United States' },
+  });
+  const pay = await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice: doc.name,
+    amount: '390.00',
+    date: '2026-07-05',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  await approved('Payment', pay.payment.name);
+  await write('submit_document', { schemaName: 'Payment', name: pay.payment.name });
+  // And a re-save of the posted invoice itself, which runs its formulas
+  // (fyo re-saves submitted invoices, e.g. when a return or payment
+  // updates them).
+  const resaved = await fyo.doc.getDoc('SalesInvoice', doc.name!, { skipDocumentCache: true });
+  await resaved.sync();
   const posted = await fyo.doc.getDoc('SalesInvoice', doc.name!, { skipDocumentCache: true });
-  t.equal(posted.discountAccount, 'Discount Given B', 'posted: the stored account does not follow the setting');
+  t.ok((posted.outstandingAmount as Any)?.isZero(), 'paid in full');
+  t.equal(posted.discountAccount, 'Discount Given B', 'its stored discount account does not follow the setting');
+  t.equal(
+    JSON.parse(posted.partyAddressSnapshot as string).addressLine1,
+    '1 Survey Row',
+    'its party address does not follow the party'
+  );
 });
 
 test('the loyalty expense account changed after approval: stale; posts to the signed one', async (t) => {

@@ -6,8 +6,12 @@
  * signs in as (setup/initialization.ts), not a contact.
  *
  * A recorded configuration change, no approval, as for the chart (#7): an
- * address never reaches the ledger or the posting content an approval signs,
- * so nothing here changes the books. Each change leaves the AgentToolCall row
+ * address never reaches the ledger. Since #50, though, a draft invoice's
+ * posting content carries the party's and the company's address (models/
+ * baseModels/Invoice/addressSnapshot.ts), so a change here makes the
+ * approvals of that party's (or, for the company, every) approved, unposted
+ * invoice stale: they are approved again with the new address. A posted
+ * invoice keeps the address it was posted with. Each change leaves the AgentToolCall row
  * and an insert-only AuditRecord (ContactChanged) with the contact before and
  * after, written in the same transaction as the change.
  *
@@ -406,7 +410,7 @@ export const setPartyContactTool: WriteTool = {
   name: 'set_party_contact',
   kind: 'write',
   description:
-    "Add or change a customer's or supplier's email, phone and address (a recorded configuration change, no approval: it never touches the ledger). Omit a field to keep it, or give null to clear it. An address is given whole and replaces the current one (optional lines left out are cleared); the party's own Address record is updated, and one shared with another party or the company is left alone and a new one made. Invoices show the party's current contact (the document view's `contacts`). Refusals name the field: unknown party NOT_FOUND on party; a bad email or phone, an unknown country or Indian state VALIDATION_ERROR. The same values again: changed [] and no record. Leaves an AuditRecord (ContactChanged) with before and after.",
+    "Add or change a customer's or supplier's email, phone and address (a recorded configuration change, no approval: it never touches the ledger). Since #50 an invoice signs the addresses it posts with, so an approved, unposted invoice of this party goes stale and must be approved again; posted invoices keep the address they were posted with. Omit a field to keep it, or give null to clear it. An address is given whole and replaces the current one (optional lines left out are cleared); the party's own Address record is updated, and one shared with another party or the company is left alone and a new one made. Invoices show the party's current contact (the document view's `contacts`). Refusals name the field: unknown party NOT_FOUND on party; a bad email or phone, an unknown country or Indian state VALIDATION_ERROR. The same values again: changed [] and no record. Leaves an AuditRecord (ContactChanged) with before and after.",
   input: partyInput,
   async run(ctx, input: InferShape<typeof partyInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -513,7 +517,7 @@ export const setCompanyContactTool: WriteTool = {
   name: 'set_company_contact',
   kind: 'write',
   description:
-    "Add or change the company's email, phone and address as documents print them (Print Settings; a recorded configuration change, no approval). Omit a field to keep it, or give null to clear it. An address is given whole and replaces the current one (optional lines left out are cleared). The sign-in email (Accounting Settings) is not changed. Refusals name the field: a bad email or phone, an unknown country or Indian state VALIDATION_ERROR. The same values again: changed [] and no record. Leaves an AuditRecord (ContactChanged) with before and after.",
+    "Add or change the company's email, phone and address as documents print them (Print Settings; a recorded configuration change, no approval). Since #50 every approved, unposted invoice signs the company's address, so each goes stale and must be approved again; posted invoices keep the address they were posted with. Omit a field to keep it, or give null to clear it. An address is given whole and replaces the current one (optional lines left out are cleared). The sign-in email (Accounting Settings) is not changed. Refusals name the field: a bad email or phone, an unknown country or Indian state VALIDATION_ERROR. The same values again: changed [] and no record. Leaves an AuditRecord (ContactChanged) with before and after.",
   input: companyInput,
   async run(ctx, input: InferShape<typeof companyInput.shape> & Who, call) {
     const { fyo } = ctx;
