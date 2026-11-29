@@ -14,6 +14,8 @@ interface Link {
   to: string;
   key: string;
   exact?: boolean;
+  /** Other pages that belong to this link (a lead's page to Contacts). */
+  also?: string[];
 }
 interface Group extends Link {
   children?: Link[];
@@ -34,9 +36,12 @@ const REPORTS: Link[] = [
 const LISTS: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
   { to: '/prices', key: 'nav.prices' },
-  // r15: #8, #10 and #13.
+  // r20: #15 pricing rules and coupons, #16 loyalty.
+  { to: '/pricing', key: 'nav.pricing' },
+  { to: '/loyalty', key: 'nav.loyalty' },
+  // r15: #8, #10 and #13 (r20: a lead's own page).
   { to: '/tax-templates', key: 'nav.taxTemplates' },
-  { to: '/contacts', key: 'nav.contacts' },
+  { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
 ];
 // r20: the month's closing, and what it posts each month: depreciation of
 // the fixed assets (#37) and the prepaid and deferred schedules (#38).
@@ -59,8 +64,9 @@ const GROUPS: Group[] = [
 ];
 
 const route = useRoute();
-const within = (l: Link) =>
-  route.path === l.to || route.path.startsWith(`${l.to}/`);
+const under = (to: string) =>
+  route.path === to || route.path.startsWith(`${to}/`);
+const within = (l: Link) => under(l.to) || (l.also ?? []).some(under);
 /** The group the current page belongs to, if any. */
 const openGroup = computed(
   () => GROUPS.find((g) => g.children?.some(within)) ?? null

@@ -90,6 +90,15 @@ Under **Month end**, with the month's closing: what each month posts.
 - **Prepaid and deferred** (`#/schedules`, #38, `GET /api/view/allocations?asOf`): each schedule's kind, accounts, source document (or the opening it was brought in at), months, months ended, monthly amount, posted and remaining, and what it has reached but not posted; then the tie of each balance account's ledger balance to the schedules' remaining, the same way.
 - The statuses and kinds the UI has words for are compared with the models' own lists in the suite (`lib/assets.ts`): a new one fails it until it has words.
 
+## Loyalty, pricing rules and coupons, leads (r20)
+
+Under **Lists**, with quotes, prices and contacts.
+
+- **Loyalty** (`#/loyalty`, #16, `GET /api/view/loyalty-programs`): each program's dates, tiers (points per unit of the invoice total, from a minimum spent), what a point is worth, how long points last, the customers enrolled and its uses. A customer's points (`#/loyalty/customer/:party`, `GET /api/view/customer-loyalty/:party`), reached from the contact page, show **the points redeemable and the points the books record apart**, what is not redeemable and why, and each entry (its invoice a link) as redeemable, expired, redeemed or after the date, counted as redemption counts them. The view takes no date: it counts as at today on the server, and the page says that date.
+- **Pricing rules and coupons** (`#/pricing`, #15, `GET /api/view/pricing-rules`, `/api/view/coupon-codes`): a rule's items, discount (a rate, a percentage off, an amount off per unit), priority, whether it needs a coupon, its quantity and amount limits and dates, and whether it is in effect today; a coupon's rule, dates, uses (of its limit) and what remains. Disabled ones on request.
+- **A lead** (`#/leads/:name`, #13, `GET /api/view/leads/:name`), from the leads list: its status, email, mobile, address and the customer made from it (a link to the contact).
+- The discount kinds and lead statuses the UI has words for are compared with the tools' own lists in the suite (`lib/lists.ts`, `lib/reports.ts`).
+
 ## Creating the company (#25)
 
 With `PACIOLI_COMPANY_SETUP=page` and no company yet (`server/README.md`, "Creating the company from a setup page"), every page is the setup page (`#/setup-company`, `pages/SetupCompany.vue`, `lib/setup.ts`), and `/` serves the UI instead of sending a plugin's first run to `/setup`.

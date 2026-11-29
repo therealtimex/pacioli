@@ -543,6 +543,13 @@ export const LEAD_STATUSES = [
   'Converted',
 ] as const;
 
+/** A lead status's words key (lead.status.*); null for one the UI does not know. */
+export function leadStatusKey(status: string): string | null {
+  return (LEAD_STATUSES as readonly string[]).includes(status)
+    ? `lead.status.${status}`
+    : null;
+}
+
 /** A template's rows, rates summed as given ("10%", "2.5%"). */
 export function rateText(rate: number): string {
   return `${rate}%`;

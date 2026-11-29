@@ -109,6 +109,21 @@ import {
   unpostedAllocation,
   unpostedDepreciation,
 } from '../src/lib/assets';
+import {
+  DISCOUNT_KIND_KEY,
+  DISCOUNT_KINDS,
+  entryState,
+  hasAmount,
+  notRedeemable,
+  pointsWorth,
+  usedUp,
+  validity,
+} from '../src/lib/lists';
+import type {
+  CouponCode,
+  CustomerLoyalty,
+  LoyaltyEntry,
+} from '../src/lib/lists';
 import type {
   AllocationSchedule,
   AllocationsView,
@@ -139,6 +154,8 @@ import {
   addressText,
   ceTable,
   CASH_FLOW_LINES,
+  LEAD_STATUSES,
+  leadStatusKey,
   cfColumns,
   cfRows,
   contactChange,
@@ -5505,6 +5522,161 @@ test('ui r20: the fixed asset register and the schedules (#37 #38), without a se
   t.end();
 });
 
+test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a server', (t) => {
+  const literals = (file: string, re: RegExp) => {
+    const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
+    return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+  };
+  t.deepEqual(
+    [...DISCOUNT_KINDS],
+    literals(
+      'agent-tools/tools/pricingRules.ts',
+      /export const DISCOUNT_KINDS = \[([^\]]*)\]/
+    ),
+    'the UI knows every discount kind (agent-tools/tools/pricingRules.ts DISCOUNT_KINDS)'
+  );
+  const toolStatuses = literals(
+    'agent-tools/tools/leads.ts',
+    /export const LEAD_STATUSES = \[([^\]]*)\]/
+  );
+  t.deepEqual(
+    [...LEAD_STATUSES],
+    toolStatuses ? [...toolStatuses, 'Converted'] : null,
+    'the UI knows every lead status (agent-tools/tools/leads.ts LEAD_STATUSES, and Converted)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...Object.values(DISCOUNT_KIND_KEY),
+        ...LEAD_STATUSES.map((s) => leadStatusKey(s) as string),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each kind and status has words in en, vi and pl'
+  );
+  t.deepEqual(
+    [leadStatusKey('Interested'), leadStatusKey('Lost')],
+    ['lead.status.Interested', null],
+    'a lead status the UI does not know keeps the view’s text'
+  );
+
+  // The r20 company's customer (seed-r20b.py): a Gold lot of 2,400 earned
+  // 10 Jan expiring 9 Feb; 500 on 1 Nov; 200 redeemed on 20 Nov.
+  const entries: LoyaltyEntry[] = [
+    {
+      invoice: 'SINV-1001',
+      date: '2026-01-10',
+      points: 2400,
+      program: 'Sample Club',
+      tier: 'Gold',
+      expiryDate: '2026-02-09',
+      invoiceTotal: '1200.00',
+    },
+    {
+      invoice: 'SINV-1002',
+      date: '2026-11-01',
+      points: 500,
+      program: 'Sample Club',
+      tier: 'Member',
+      expiryDate: '2026-12-01',
+      invoiceTotal: '500.00',
+    },
+    {
+      invoice: 'SINV-1003',
+      date: '2026-11-20',
+      points: -200,
+      program: 'Sample Club',
+      tier: null,
+      expiryDate: '2026-12-20',
+      invoiceTotal: '298.00',
+    },
+  ];
+  t.deepEqual(
+    [
+      entries.map((e) => entryState(e, '2026-11-29')),
+      entries.map((e) => entryState(e, '2026-01-31')),
+      entryState(entries[0], '2026-02-09'),
+      entryState(entries[0], '2026-02-08'),
+    ],
+    [
+      ['expired', 'active', 'redeemed'],
+      ['active', 'later', 'redeemed'],
+      'expired',
+      'active',
+    ],
+    'each entry as at a date, as redemption counts it (a lot counts while its expiry is after the date)'
+  );
+  const c: CustomerLoyalty = {
+    party: 'Sample Loyal Customer',
+    program: 'Sample Club',
+    points: 2700,
+    asOf: '2026-11-29',
+    redeemable: 300,
+    entries,
+  };
+  t.deepEqual(
+    [
+      notRedeemable(c),
+      pointsWorth(300, '0.01'),
+      notRedeemable({ ...c, points: 300 }),
+    ],
+    [2400, '3.00', 0],
+    'recorded 2,700, redeemable 300: 2,400 not redeemable; 300 points worth 3.00'
+  );
+  t.deepEqual(
+    [
+      validity(null, null, '2026-11-29'),
+      validity('2026-12-01', null, '2026-11-29'),
+      validity('2026-10-01', '2026-11-29', '2026-11-29'),
+      validity('2026-03-01', '2026-05-31', '2026-11-29'),
+      validity(null, '2026-11-30', '2026-11-29'),
+    ],
+    ['always', 'notYet', 'valid', 'ended', 'valid'],
+    'a rule’s or coupon’s validity today (either end may be open; the last day counts)'
+  );
+  const coupon = (over: Partial<CouponCode>) =>
+    ({ maximumUse: 3, used: 1, remaining: 2, ...over } as CouponCode);
+  t.deepEqual(
+    [
+      usedUp(coupon({})),
+      usedUp(coupon({ used: 3, remaining: 0 })),
+      usedUp(coupon({ maximumUse: null, remaining: null })),
+      hasAmount(null),
+      hasAmount('0.00'),
+      hasAmount('10.00'),
+    ],
+    [false, true, false, false, false, true],
+    'used up only with a limit reached; an amount limit only when set'
+  );
+  const nav = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
+    'utf8'
+  );
+  const router = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'router.ts'),
+    'utf8'
+  );
+  t.ok(
+    /\{ to: '\/pricing', key: 'nav\.pricing' \}/.test(nav) &&
+      /\{ to: '\/loyalty', key: 'nav\.loyalty' \}/.test(nav) &&
+      /to: '\/contacts',\s*key: 'nav\.contacts',\s*also: \['\/leads'\]/.test(
+        nav
+      ) &&
+      /path: '\/loyalty\/customer\/:party'/.test(router) &&
+      /path: '\/leads\/:name', name: 'lead'/.test(router) &&
+      /data-test="contact-loyalty"/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'pages', 'Contacts.vue'),
+          'utf8'
+        )
+      ),
+    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points from the contact page'
+  );
+  t.end();
+});
+
 test('ui r18: the source viewer’s Save, clicked', (t) => {
   const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
   const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
@@ -7766,6 +7938,56 @@ test('ui r20: the register and schedules views answer in the shape the pages rea
   );
   t.equal(agent.status, 403, 'the agent token: 403');
   await agent.arrayBuffer();
+  t.end();
+});
+
+test('ui r20: the loyalty, pricing and lead views answer in the shape the pages read (#13 #15 #16)', async (t) => {
+  const lp = await api.view<Record<string, Record<string, unknown>>>(
+    APPROVER_TOKEN,
+    'loyalty-programs',
+    { includeDisabled: 'true' }
+  );
+  const pr = await api.view<Record<string, Record<string, unknown>>>(
+    APPROVER_TOKEN,
+    'pricing-rules',
+    { includeDisabled: 'true' }
+  );
+  const cc = await api.view<Record<string, Record<string, unknown>>>(
+    APPROVER_TOKEN,
+    'coupon-codes',
+    { includeDisabled: 'true' }
+  );
+  t.deepEqual(
+    [
+      Object.keys(lp.loyaltyPrograms).sort(),
+      Object.keys(pr.pricingRules).sort(),
+      Object.keys(cc.couponCodes).sort(),
+    ],
+    [
+      ['count', 'loyaltyPrograms'],
+      ['count', 'pricingRules'],
+      ['count', 'couponCodes'],
+    ],
+    'each list as { count, <list> }, as the pages read it'
+  );
+  const lead = await api
+    .view(APPROVER_TOKEN, 'leads/No such lead (sample)')
+    .catch((e) => e);
+  t.equal((lead as ApiError).status, 404, 'an unknown lead: 404');
+  // The view takes no date (yet): the page shows the view's own asOf.
+  // When the view accepts ?asOf, this fails: give the page its date field.
+  const dated = await fetch(
+    `${server!.url}/api/view/customer-loyalty/${encodeURIComponent(
+      'Anyone'
+    )}?asOf=2026-11-29`,
+    { headers: { authorization: `Bearer ${APPROVER_TOKEN}` } }
+  );
+  const body = (await dated.json()) as { code?: string; error?: string };
+  t.deepEqual(
+    [dated.status, body.code, /asOf: unknown field/.test(body.error ?? '')],
+    [400, 'VALIDATION_ERROR', true],
+    'customer-loyalty takes no asOf: the page shows the date the view counts at'
+  );
   t.end();
 });
 

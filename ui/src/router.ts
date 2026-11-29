@@ -25,6 +25,10 @@ import Vat from './pages/Vat.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
+import Loyalty from './pages/Loyalty.vue';
+import CustomerLoyalty from './pages/CustomerLoyalty.vue';
+import Pricing from './pages/Pricing.vue';
+import LeadDetail from './pages/LeadDetail.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
@@ -93,6 +97,16 @@ export const router = createRouter({
     // r20: #37 and #38.
     { path: '/assets', name: 'fixed-assets', component: FixedAssets },
     { path: '/schedules', name: 'schedules', component: Schedules },
+    // r20: #16, #15 and #13.
+    { path: '/loyalty', name: 'loyalty', component: Loyalty },
+    {
+      path: '/loyalty/customer/:party',
+      name: 'customer-loyalty',
+      component: CustomerLoyalty,
+      props: true,
+    },
+    { path: '/pricing', name: 'pricing', component: Pricing },
+    { path: '/leads/:name', name: 'lead', component: LeadDetail, props: true },
     // v0.3, read-only: #12 quotes, #14 price lists, #17 units.
     { path: '/quotes', name: 'quotes', component: Quotes },
     {
