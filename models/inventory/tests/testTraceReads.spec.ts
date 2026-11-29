@@ -9,6 +9,7 @@
  * All names and figures are made up (shared rule 9).
  */
 import { Doc } from 'fyo/model/doc';
+import { stockValueTie } from 'models/inventory/stockReads';
 import {
   batchesOf,
   batchWhere,
@@ -44,6 +45,7 @@ test('trace: setup', async (t) => {
     await fyo.doc.getNewDoc(ModelNameEnum.Location, { name }).sync();
   }
   await fyo.doc.getNewDoc(ModelNameEnum.Party, { name: 'Trace Customer', role: 'Customer' }).sync();
+  await fyo.doc.getNewDoc(ModelNameEnum.Party, { name: 'Trace Supplier', role: 'Supplier' }).sync();
   await fyo.doc
     .getNewDoc(ModelNameEnum.Batch, { name: 'LB-001', item: 'Lens', expiryDate: day('2027-01-31'), manufactureDate: day('2026-01-10') })
     .sync();
@@ -123,6 +125,31 @@ test('trace: where each serial number is', async (t) => {
     [['SN-01', null], ['SN-02', 'Bay B']],
     "the item's serial numbers"
   );
+});
+
+test('trace: a serial-numbered purchase return takes the unit out (verifier-2 r24)', async (t) => {
+  const pr = await post('PurchaseReceipt', { party: 'Trace Supplier', date: day('2026-03-02') }, [
+    { item: 'Scope', location: 'Bay A', quantity: 1, rate: 300, serialNumber: 'SN-03' },
+  ]);
+  t.deepEqual(
+    [(await serialWhere(fyo, { serialNumber: 'SN-03' }))?.location, (await serialWhere(fyo, { serialNumber: 'SN-03' }))?.status],
+    ['Bay A', 'Active'],
+    'received: SN-03 in Bay A, Active'
+  );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ret = (await (pr as any).getReturnDoc()) as Doc;
+  await ret.set('date', day('2026-03-05'));
+  await ret.sync();
+  await ret.submit();
+  const entries = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, { fields: ['quantity'], filters: { referenceName: ret.name! } })) as { quantity: number }[];
+  t.deepEqual(entries.map((e) => Number(e.quantity)), [-1], 'the return writes −1 (it wrote +1)');
+  const back = await serialWhere(fyo, { serialNumber: 'SN-03' });
+  t.deepEqual([back?.location, back?.inStock, back?.status, back?.consistent], [null, false, 'Delivered', true], 'returned: not in stock, Delivered, consistent');
+  t.ok((await stockValueTie(fyo, '2026-03-31')).ties, 'the tie holds');
+  await (ret as Doc).cancel();
+  const again = await serialWhere(fyo, { serialNumber: 'SN-03' });
+  t.deepEqual([again?.location, again?.status, again?.consistent], ['Bay A', 'Active', true], 'the return cancelled: back in Bay A, Active');
+  t.ok((await stockValueTie(fyo, '2026-03-31')).ties, 'the tie holds');
 });
 
 closeTestFyo(fyo, __filename);
