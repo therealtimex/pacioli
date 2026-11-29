@@ -61,6 +61,7 @@ import {
   ruleExpectation,
 } from './pricingApply';
 import { withDbTransaction } from 'models/dbTransaction';
+import { redeemableLoyaltyPoints } from 'models/helpers';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 
@@ -309,8 +310,13 @@ export async function validateContent(
     const field = 'redeemLoyaltyPoints';
     const program = party?.loyaltyProgram as string | undefined;
     const raw = program ? await loadRaw(fyo, 'LoyaltyProgram', program) : null;
-    const balance = Number(party?.loyaltyPoints ?? 0);
     const date = input.date;
+    // Lead r9 add: the balance an agent may redeem is the core's, as at the
+    // invoice date (expired points left out), not Party.loyaltyPoints.
+    const recorded = Number(party?.loyaltyPoints ?? 0);
+    const balance = program
+      ? await redeemableLoyaltyPoints(fyo, input.party, date)
+      : recorded;
     const company = companyCurrency(fyo);
     const partyCurrency = (party?.currency as string | undefined) || company;
     if (schemaName !== SALES_INVOICE) {
@@ -346,9 +352,13 @@ export async function validateContent(
         )} to ${dateToISO(raw.toDate)}, not on ${date}`,
       });
     } else if (party && input.redeemLoyaltyPoints > balance) {
+      const expired =
+        recorded > balance
+          ? ` (${recorded} recorded; the rest expired by then)`
+          : '';
       issues.push({
         field,
-        message: `Party "${input.party}" has ${balance} points; ${input.redeemLoyaltyPoints} cannot be redeemed (get_customer_loyalty)`,
+        message: `Party "${input.party}" has ${balance} points redeemable on ${date}${expired}; ${input.redeemLoyaltyPoints} cannot be redeemed (get_customer_loyalty)`,
       });
     }
   }
