@@ -10,13 +10,20 @@ const LINKS = [
   { to: '/gl', key: 'nav.generalLedger' },
   { to: '/bank', key: 'nav.bank' },
   { to: '/vat', key: 'nav.vat' },
+  { to: '/quotes', key: 'nav.quotes' },
+  { to: '/prices', key: 'nav.prices' },
   { to: '/activity', key: 'nav.activity' },
+  // #35: where the Human closes the month.
+  { to: '/month-end', key: 'nav.monthEnd' },
   // #11: Require a second approver, and its action log.
   { to: '/settings', key: 'nav.settings' },
 ];
 </script>
 
 <template>
+  <!-- Below 1024 px the links scroll sideways in one row; from 1024 px they
+       wrap, so every page (Month end and Settings at the end too) is in
+       sight on a laptop. -->
   <nav class="bg-chrome border-b border-border" data-test="nav">
     <div
       class="
@@ -29,6 +36,7 @@ const LINKS = [
         gap-1
         overflow-x-auto
         whitespace-nowrap
+        lg:flex-wrap lg:overflow-visible
       "
     >
       <router-link
