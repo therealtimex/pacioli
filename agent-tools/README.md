@@ -296,6 +296,7 @@ A schedule (`models/allocations/allocations.ts`, schema `AllocationSchedule`) sp
 - **`create_draft_allocations { month }`** drafts one entry dated the month end, two lines per schedule naming it (`allocationSchedule`, signed in the content when set): prepaid, the expense debited and the prepaid account credited; deferred, the deferred account debited and the income credited. What is due is the schedule to the month end less everything booked for it, posted or in a draft, so running it twice drafts nothing.
 - **`get_allocation_schedules { asOf }`** (and `GET /api/view/allocations?asOf`): each schedule's posted allocations and remaining balance (total − posted). `ledger` compares each balance account's balance with the schedules' remaining on it (`ties`; they agree when the account holds only scheduled amounts).
 - **The source** cannot be cancelled while its schedule has posted allocations (`ALLOCATIONS_POSTED`): cancel the allocations first.
+- **In the cash flow** (#28) an allocation moves no cash: the expense (or income) is in the profit, and the balance account's change is a working capital line (TT133 242: `prepaid`; a deferred revenue liability: its payables line), so operating shows the cash paid or received.
 
 ## What an invoice approval signs (#50, #51, #15, #16)
 

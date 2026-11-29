@@ -5,9 +5,11 @@
  *   12-month subscription (12,000,000) and a 3-month one (10,000,000:
  *   3,333,333 a month, the last 3,333,334); monthly drafts, a second run
  *   drafting nothing; the remaining balances tie to 242; the source cannot
- *   be cancelled while its allocations are posted; refusals.
+ *   be cancelled while its allocations are posted; refusals; the cash flow
+ *   (#28) brings the allocations back through 242's working capital line.
  * - the United States: a year's service paid in advance (1,200) on
- *   Deferred Revenue, 100 a month to Sales; the remaining ties.
+ *   Deferred Revenue, 100 a month to Sales; the remaining ties; the cash
+ *   flow shows the 1,200 received in operating.
  *
  * All names and figures are made up (shared rule 9).
  */
@@ -82,6 +84,16 @@ function harness(fyo: Fyo, prefix: string) {
   };
   return { read, write, refused, approve, post, je, rowsOf };
 }
+
+const find = (o: Any, line: string): Any => {
+  if (!o || typeof o !== 'object') return null;
+  if (o.line === line) return o;
+  for (const v of Object.values(o)) {
+    const f = find(v, line);
+    if (f) return f;
+  }
+  return null;
+};
 
 /* ================================================================== */
 {
@@ -178,6 +190,13 @@ function harness(fyo: Fyo, prefix: string) {
     t.deepEqual([states.ledger[0].ledger, states.ledger[0].remaining, states.ties], ['8000000.00', '8000000.00', true], "242's balance = the schedules' remaining");
   });
 
+  test('Vietnam: the cash flow (#28): the allocations come back through 242', async (t) => {
+    const cf = await read('get_cash_flow_statement', { fromDate: '2026-03-01', toDate: '2026-06-30', periodicity: 'yearly' });
+    t.deepEqual([cf.operating.netProfit.total, cf.operating.total.total], ['-14000000.00', '-22000000.00'], 'operating: the profit after 14,000,000 allocated; in all, the 22,000,000 paid');
+    t.equal(find(cf.operating, 'prepaid')?.total, '-8000000.00', "operating, prepaid expenses: 242's net increase, 22,000,000 paid less 14,000,000 allocated");
+    t.ok(cf.reconciles, 'reconciles');
+  });
+
   test('Vietnam: the source cannot be cancelled while its allocations are posted', async (t) => {
     await approve(src.quarter, 'cancel');
     const err = await refused('cancel_document', { schemaName: 'JournalEntry', name: src.quarter });
@@ -214,6 +233,12 @@ function harness(fyo: Fyo, prefix: string) {
     t.deepEqual(await rowsOf(jan.journalEntry.name), { 'Deferred Revenue': '100.00', Sales: '-100.00' }, 'January: Dr Deferred Revenue / Cr Sales 100');
     const states = await read('get_allocation_schedules', { asOf: '2026-01-31' });
     t.deepEqual([states.schedules[0].remaining, states.ledger[0].ledger, states.ties], ['1100.00', '1100.00', true], 'remaining 1,100 = the Deferred Revenue balance');
+    const cf = await read('get_cash_flow_statement', { fromDate: '2026-01-01', toDate: '2026-01-31', periodicity: 'yearly' });
+    t.deepEqual(
+      [cf.operating.netProfit.total, find(cf.operating, 'otherPayables')?.total, cf.operating.total.total, cf.reconciles],
+      ['100.00', '1100.00', '1200.00', true],
+      'the cash flow: profit 100, Deferred Revenue +1,100 in working capital, the 1,200 received in operating'
+    );
   });
 
   test('cleanup: United States', async () => {
