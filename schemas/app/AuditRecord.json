@@ -101,6 +101,14 @@
         {
           "value": "TaxTemplateChanged",
           "label": "Tax Template Changed"
+        },
+        {
+          "value": "SourceAttached",
+          "label": "Source Attached"
+        },
+        {
+          "value": "SourceRemoved",
+          "label": "Source Removed"
         }
       ]
     },

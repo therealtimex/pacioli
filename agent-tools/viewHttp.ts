@@ -38,6 +38,10 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/sources/:schemaName/:name     list_sources (#36), and their
+ *                                                change history
+ *   GET /api/view/source-file/:sha256           one attached source file's bytes
+ *                                                (handleSourceFileRequest)
  *   GET /api/view/print/:schemaName/:name       print_document: the PDF of a
  *                                                SalesInvoice, PurchaseInvoice or
  *                                                Payment (base64 in the JSON)
@@ -110,6 +114,13 @@ import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { printPdf } from './tools/print';
+import {
+  SOURCE_DOCUMENTS,
+  isInline,
+  readBytes,
+  linksWithHash,
+  sourceFilesFor,
+} from './sources/store';
 import { PRINTABLE, Printable } from './print/printModel';
 
 export const VIEW_ROUTES = [
@@ -134,6 +145,7 @@ export const VIEW_ROUTES = [
   'contacts',
   'tax-templates',
   'print',
+  'sources',
   'quotes',
   'quote',
   'price-lists',
@@ -401,6 +413,30 @@ const ROUTES: Record<
       // The AuditRecords of set_party_contact (with `party`) or
       // set_company_contact, oldest first.
       history: await serialized(() => contactHistory(fyo, q.party)),
+    };
+  },
+
+  async sources(fyo, query, params) {
+    parse(noQuery, query);
+    const schemaName = params.schemaName ?? '';
+    if (!(SOURCE_DOCUMENTS as readonly string[]).includes(schemaName)) {
+      throw fieldError(
+        'schemaName',
+        `must be one of ${SOURCE_DOCUMENTS.join(', ')}; got ${JSON.stringify(
+          schemaName
+        )}`
+      );
+    }
+    const name = params.name ?? '';
+    const listed = await read(fyo, 'list_sources', { schemaName, name });
+    return {
+      sources: listed.sources,
+      // attach_source and detach_source on this document, oldest first.
+      history: (
+        await serialized(() => configAuditsFor(fyo, schemaName, name))
+      ).filter(
+        (h) => h.kind === 'SourceAttached' || h.kind === 'SourceRemoved'
+      ),
     };
   },
 
@@ -941,6 +977,9 @@ async function documentView(
       },
     };
   }
+  // #36: the source files attached to it, sorted by file name; each is
+  // served at /api/view/source-file/:sha256.
+  document.sources = await sourceFilesFor(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {
@@ -1090,4 +1129,102 @@ async function bankLines(
     truncated: rows.length > limit,
     lines,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* #36: one source file's bytes                                        */
+/* ------------------------------------------------------------------ */
+
+export interface SourceFileResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+/**
+ * GET /api/view/source-file/:sha256: the bytes of a source file attached to
+ * a document, for the approver token only (as every view route). Only a hash
+ * a SourceFile record names is served, and only if the stored file still
+ * has that hash. Scripts never run from it: `nosniff`, a sandboxing CSP,
+ * and PDF and images inline while everything else (XML, CSV, Excel)
+ * downloads. Errors are the view API's JSON envelope.
+ */
+export async function handleSourceFileRequest(
+  request: {
+    method: string;
+    params: Record<string, string>;
+    headers: ViewRequest['headers'];
+  },
+  options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
+): Promise<SourceFileResponse> {
+  const json = (status: number, payload: unknown): SourceFileResponse => ({
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+    body: Buffer.from(JSON.stringify(payload)),
+  });
+  try {
+    authorizeApprover(request.headers);
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'The view API is read-only: use GET'
+      );
+    }
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
+    }
+    const sha = (request.params.sha256 ?? '').toLowerCase();
+    const records = await linksWithHash(fyo, sha);
+    if (!records.length) {
+      throw new AgentToolError(
+        'NOT_FOUND',
+        'No source file with that hash is attached to a document'
+      );
+    }
+    const bytes = readBytes(fyo, sha);
+    if (!bytes) {
+      throw new AgentToolError(
+        'CONFLICT',
+        'The stored file is missing or no longer matches its hash; it is not served',
+        { sourceCode: 'FILE_CHANGED' }
+      );
+    }
+    const { mediaType, fileName } = records[0].link;
+    const inline = isInline(mediaType);
+    const ascii = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    return {
+      status: 200,
+      headers: {
+        'content-type': inline ? mediaType : 'application/octet-stream',
+        'content-length': String(bytes.length),
+        'content-disposition': `${
+          inline ? 'inline' : 'attachment'
+        }; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(
+          fileName
+        )}`,
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "sandbox; default-src 'none'",
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'cross-origin-resource-policy': 'same-origin',
+        'x-source-sha256': sha,
+      },
+      body: bytes,
+    };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return json(httpStatusFor(e.code), {
+      success: false,
+      error: e.message,
+      code: e.code,
+      details: e.details ?? null,
+    });
+  }
 }

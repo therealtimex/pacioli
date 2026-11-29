@@ -8,6 +8,11 @@
 import { handleAgentToolsRequest } from '../../agent-tools/http';
 import { getFyo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
+import { MAX_SOURCE_BYTES } from '../../agent-tools/sources/store';
+
+/** A 10 MB file in base64 (4/3) plus the rest of the call. */
+const ATTACH_SOURCE_MAX_BODY =
+  Math.ceil((MAX_SOURCE_BYTES * 4) / 3) + 64 * 1024;
 
 const options = { getFyo: () => (isCoreReady() ? getFyo() : null) };
 
@@ -21,7 +26,16 @@ async function respond(ctx: RouteContext, subpath: string) {
 
 export function register(router: Router) {
   // Manifest only; touches no fyo state.
-  router.get('/api/agent-tools', (ctx) => respond(ctx, ''), { concurrent: true });
+  router.get('/api/agent-tools', (ctx) => respond(ctx, ''), {
+    concurrent: true,
+  });
   // Tool calls stay in the server's request queue (one at a time).
+  // #36: a source file comes base64 in the body (10 MB decoded at most);
+  // registered first, so it wins over the general route.
+  router.post(
+    '/api/agent-tools/attach_source',
+    (ctx) => respond(ctx, 'attach_source'),
+    { maxBodyBytes: ATTACH_SOURCE_MAX_BODY }
+  );
   router.post('/api/agent-tools/:tool', (ctx) => respond(ctx, ctx.params.tool));
 }
