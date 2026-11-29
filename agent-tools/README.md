@@ -333,6 +333,11 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - with no account and no default, the movement is refused, naming the setting;
   - transfers and manufacture post nothing.
 - **Reads** (`models/inventory/stockReads.ts`): `stockLedger`, `stockBalance` and `stockValueTie`. The tie compares stock in hand's balance with the stock's value, and holds exactly.
+- **From an invoice, and the reverse (#19, `models/inventory/stockLinks.ts`).** Both draft only; the draft goes through approval like any stock document.
+  - **`draftStockTransferFromInvoice`:** a posted sales invoice gives a Shipment, and a posted purchase invoice a PurchaseReceipt, for what isn't transferred yet. The draft is linked to the invoice and dated the invoice's day (or a given date). Its location is the given one, else the invoice's automatic-transfer location, else the default.
+  - **`draftInvoiceFromStockTransfer`:** a posted receipt or shipment not made from an invoice gives the invoice for its lines, at its rates, linked to it. It's refused when an invoice made from it already exists, draft or posted (`ALREADY_LINKED`).
+  - **Other refusals:** `NOT_POSTED`, `NOTHING_TO_TRANSFER`, `LOCATION_REQUIRED`, and a party with no default account.
+  - **Values agree:** a tracked item's purchases go to "Stock Received But Not Billed" (3389 in Vietnam), so the receipt's credit and the purchase invoice's debit clear it, whichever comes first.
 
 ## Bringing in existing assets and schedules
 
