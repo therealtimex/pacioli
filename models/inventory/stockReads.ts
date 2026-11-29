@@ -6,22 +6,15 @@
  * Dates are calendar dates (YYYY-MM-DD) in the company's time zone. Values
  * are in the company currency, rounded to its minor unit.
  *
- * Valuation (for now): Frappe Books' stock ledger computation
- * (reports/inventory/helpers.ts getStockLedgerEntries), whose balance value
- * is the stock queue's. r7 item 4 moves every outward cost to a value
- * computed once and stored on its stock ledger entry; these reads then read
- * it (`valuedEntries` is the one place that changes).
+ * Valuation (r7 item 4): each entry's value is the one stored on it when
+ * its document posted (models/inventory/valuation.ts), the same value the
+ * document posted to stock in hand; so the tie holds exactly.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import {
-  getRawStockLedgerEntries,
-  getStockLedgerEntries,
-} from 'reports/inventory/helpers';
-import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { toCalendarDate } from 'utils/dates';
-import { ValuationMethod } from './types';
+import { valuedEntries as storedValues } from './valuation';
 
 export interface StockLedgerRow {
   date: string;
@@ -39,42 +32,26 @@ export interface StockLedgerRow {
   referenceName: string;
 }
 
-const decimals = (fyo: Fyo) =>
-  getCurrencyMinorUnit(
-    (fyo.singles.SystemSettings?.currency as string) || 'USD'
-  )?.decimals ?? 2;
+export { valuationMethodOf } from './valuation';
 
-export function valuationMethodOf(fyo: Fyo): ValuationMethod {
-  return (
-    (fyo.singles.InventorySettings?.valuationMethod as ValuationMethod) ??
-    ValuationMethod.FIFO
-  );
-}
-
-/** Every stock ledger entry to `toDate`, in posting order, valued. */
+/** Every stock ledger entry to `toDate`, in valuation order, valued. */
 async function valuedEntries(
   fyo: Fyo,
   toDate: string
 ): Promise<StockLedgerRow[]> {
-  const raw = await getRawStockLedgerEntries(fyo);
-  const computed = getStockLedgerEntries(raw, valuationMethodOf(fyo));
-  const d = decimals(fyo);
-  const money = (v: number) => roundHalfAwayFromZero(fyo.pesa(v), d);
-  return computed
-    .map((c) => ({
-      date: toCalendarDate(c.date) ?? '',
-      item: c.item,
-      location: c.location,
-      batch: c.batch,
-      serialNumber: c.serialNumber,
-      quantity: c.quantity,
-      balanceQuantity: c.balanceQuantity,
-      valueChange: money(c.valueChange),
-      balanceValue: money(c.balanceValue),
-      referenceType: c.referenceType,
-      referenceName: c.referenceName,
-    }))
-    .filter((r) => r.date && r.date <= toDate);
+  return (await storedValues(fyo, toDate)).map((e) => ({
+    date: e.date,
+    item: e.item,
+    location: e.location,
+    batch: e.batch,
+    serialNumber: e.serialNumber,
+    quantity: e.quantity,
+    balanceQuantity: e.balanceQuantity,
+    valueChange: e.value,
+    balanceValue: e.balanceValue,
+    referenceType: e.referenceType,
+    referenceName: e.referenceName,
+  }));
 }
 
 /** The stock ledger between two dates, optionally for an item or location. */

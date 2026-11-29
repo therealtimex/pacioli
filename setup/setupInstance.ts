@@ -1,4 +1,5 @@
 import { Fyo } from 'fyo';
+import { ensureStockAdjustmentDefaults } from 'models/inventory/stockAccounts';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { createNumberSeries } from 'fyo/model/naming';
@@ -378,4 +379,6 @@ async function updateInventorySettings(fyo: Fyo) {
   }
 
   await inventorySettings.sync();
+  // Pacioli (#18, r7 item 3): the receipt and issue adjustment accounts.
+  await ensureStockAdjustmentDefaults(fyo);
 }

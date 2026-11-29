@@ -185,8 +185,8 @@ test('stock: the reads (stock ledger, stock balance, the tie)', async (t) => {
   const tie = await stockValueTie(fyo, '2026-02-28');
   t.deepEqual(
     [tie.stockValue.round(2), tie.ledger.round(2), tie.difference.round(2), tie.ties],
-    ['240.00', '150.00', '90.00', false],
-    'the tie: 240 in stock, 150 on stock in hand (the receipt 300 less the shipment 150); the 90 is the material receipt, which posts nothing yet (r7 item 3)'
+    ['240.00', '240.00', '0.00', true],
+    'the tie: 240 in stock = 240 on stock in hand (the receipt 300, the material receipt 90, less the shipment 150)'
   );
 });
 

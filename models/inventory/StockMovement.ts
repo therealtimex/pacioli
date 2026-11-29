@@ -24,6 +24,7 @@ import {
   validateSerialNumber,
 } from './helpers';
 import { MovementType, MovementTypeEnum } from './types';
+import { documentLineValues, postedEntryValues } from './valuation';
 
 export class StockMovement extends Transfer {
   name?: string;
@@ -33,13 +34,155 @@ export class StockMovement extends Transfer {
   items?: StockMovementItem[];
   amount?: Money;
 
+  /**
+   * Pacioli (#18, lead core2-task r7 item 3): a material receipt or issue
+   * posts its stock value; a transfer and a manufacture post nothing (they
+   * move value within stock in hand), though they are gated like any
+   * posting.
+   */
   override get isTransactional(): boolean {
-    return false;
+    return true;
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await
+  get isReceiptOrIssue(): boolean {
+    return (
+      this.movementType === MovementTypeEnum.MaterialReceipt ||
+      this.movementType === MovementTypeEnum.MaterialIssue
+    );
+  }
+
+  /**
+   * The account a receipt or issue line posts against: its own, else the
+   * Inventory Settings default for the movement type (stockReceiptAdjustment
+   * or stockIssueAdjustment). Refused when neither is set, when it is a
+   * group, or when it is stock in hand itself.
+   */
+  async lineAccount(row: StockMovementItem): Promise<string> {
+    const receipt = this.movementType === MovementTypeEnum.MaterialReceipt;
+    const setting = receipt ? 'stockReceiptAdjustment' : 'stockIssueAdjustment';
+    const fromSetting = this.fyo.singles.InventorySettings?.[setting];
+    const own: unknown = row.account;
+    const account =
+      (typeof own === 'string' && own ? own : undefined) ??
+      (typeof fromSetting === 'string' && fromSetting
+        ? fromSetting
+        : undefined);
+    const label = receipt
+      ? 'Stock Receipt Adjustment'
+      : 'Stock Issue Adjustment';
+    if (!account) {
+      throw new ValidationError(
+        t`Row ${
+          row.idx! + 1
+        }: no account. Give the line an account, or set ${label} (${setting}) in Inventory Settings.`
+      );
+    }
+    const acc = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'isGroup'],
+      filters: { name: account },
+    })) as { name: string; isGroup?: unknown }[];
+    if (!acc.length) {
+      throw new ValidationError(
+        t`Row ${row.idx! + 1}: account ${account} does not exist.`
+      );
+    }
+    if (acc[0].isGroup) {
+      throw new ValidationError(
+        t`Row ${
+          row.idx! + 1
+        }: ${account} is a group account; give a leaf account.`
+      );
+    }
+    if (account === this.fyo.singles.InventorySettings?.stockInHand) {
+      throw new ValidationError(
+        t`Row ${
+          row.idx! + 1
+        }: ${account} is the stock in hand account itself; give the account the stock comes from or goes to.`
+      );
+    }
+    return account;
+  }
+
   override async getPosting(): Promise<LedgerPosting | null> {
-    return null;
+    if (!this.isReceiptOrIssue) {
+      return null;
+    }
+    const stockInHand = this.fyo.singles.InventorySettings?.stockInHand;
+    if (!stockInHand) {
+      throw new ValidationError(
+        t`Stock In Hand account not set in Inventory Settings.`
+      );
+    }
+    const receipt = this.movementType === MovementTypeEnum.MaterialReceipt;
+    const rows = this.items ?? [];
+    const zero = this.fyo.pesa(0);
+    let values: (Money | null)[];
+    const posted = await postedEntryValues(this);
+    if (posted.complete && rows.length === 1) {
+      values = [receipt ? posted.inward : posted.outward];
+    } else if (posted.complete) {
+      values = await this.postedLineValues(receipt);
+    } else {
+      const lineValues =
+        this._lineValues ??
+        (await documentLineValues(this, this._getTransferDetails()));
+      values = lineValues.map((v) => (receipt ? v.in : v.out));
+    }
+    const posting = new LedgerPosting(this, this.fyo);
+    for (const [i, row] of rows.entries()) {
+      const amount = values[i] ?? zero;
+      if (amount.isZero()) {
+        continue;
+      }
+      const account = await this.lineAccount(row);
+      if (receipt) {
+        await posting.debit(String(stockInHand), amount);
+        await posting.credit(account, amount);
+      } else {
+        await posting.debit(account, amount);
+        await posting.credit(String(stockInHand), amount);
+      }
+    }
+    return posting;
+  }
+
+  /**
+   * A posted movement's values per line, read back from its stored entries
+   * in line order (a cancel reverses exactly what was posted).
+   */
+  async postedLineValues(receipt: boolean): Promise<(Money | null)[]> {
+    const entries = (await this.fyo.db.getAllRaw(
+      ModelNameEnum.StockLedgerEntry,
+      {
+        fields: ['item', 'location', 'batch', 'quantity', 'value', 'name'],
+        filters: { referenceType: this.schemaName, referenceName: this.name! },
+        orderBy: 'name',
+        order: 'asc',
+      }
+    )) as Record<string, unknown>[];
+    const used = new Set<number>();
+    return (this.items ?? []).map((row) => {
+      const location = receipt ? row.toLocation : row.fromLocation;
+      let total: Money | null = null;
+      entries.forEach((e, j) => {
+        if (
+          used.has(j) ||
+          e.item !== row.item ||
+          e.location !== location ||
+          ((e.batch as string) || '') !== (row.batch || '')
+        ) {
+          return;
+        }
+        if (total && !row.serialNumber) {
+          return;
+        }
+        used.add(j);
+        total = (total ?? this.fyo.pesa(0)).add(
+          this.fyo.pesa(String(e.value ?? 0)).abs()
+        );
+      });
+      return total;
+    });
   }
 
   formulas: FormulaMap = {

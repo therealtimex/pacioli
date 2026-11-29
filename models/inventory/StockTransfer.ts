@@ -29,6 +29,7 @@ import {
 } from './helpers';
 import { ReturnDocItem } from './types';
 import { getShipmentCOGSAmountFromSLEs } from 'reports/inventory/helpers';
+import { documentLineValues, postedEntryValues } from './valuation';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 
 export abstract class StockTransfer extends Transfer {
@@ -256,12 +257,35 @@ export abstract class StockTransfer extends Transfer {
     return posting;
   }
 
+  /**
+   * Pacioli (#18, r7 item 4): the stock value this document posts, the same
+   * value its stock ledger entries store (models/inventory/valuation.ts):
+   * a shipment's cost out (a return's value back in), a receipt's value in
+   * (a return's cost out). Posted, it reads its stored entries (so a cancel
+   * reverses exactly what was posted); one posted before the rule keeps
+   * Frappe Books' amount.
+   */
   async getPostingAmount(): Promise<Money> {
-    if (!this.isSales) {
-      return this.grandTotal ?? this.fyo.pesa(0);
+    const zero = this.fyo.pesa(0);
+    const posted = await postedEntryValues(this);
+    const outward = this.isSales !== !!this.isReturn;
+    if (posted.complete) {
+      return outward ? posted.outward : posted.inward;
     }
-
-    return await getShipmentCOGSAmountFromSLEs(this);
+    if (this.submitted && !this._lineValues) {
+      // Posted before the rule: Frappe Books' amount.
+      if (!this.isSales) {
+        return this.grandTotal ?? zero;
+      }
+      return await getShipmentCOGSAmountFromSLEs(this);
+    }
+    const values =
+      this._lineValues ??
+      (await documentLineValues(this, this._getTransferDetails()));
+    return values.reduce(
+      (a, v) => a.add((outward ? v.out : v.in) ?? zero),
+      zero
+    );
   }
 
   async validateAccounts() {

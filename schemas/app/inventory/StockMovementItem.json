@@ -87,6 +87,12 @@
       "label": "Amount",
       "fieldtype": "Currency",
       "readOnly": true
+    },
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Link",
+      "target": "Account"
     }
   ],
   "tableFields": ["item", "fromLocation", "toLocation", "quantity", "rate"],
@@ -95,7 +101,6 @@
     "item",
     "fromLocation",
     "toLocation",
-
     "transferQuantity",
     "transferUnit",
     "batch",
@@ -103,7 +108,6 @@
     "quantity",
     "unit",
     "unitConversionFactor",
-
     "rate",
     "amount"
   ]

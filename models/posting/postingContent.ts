@@ -336,9 +336,12 @@ function stockTransferContent(doc: Doc): PostingContent {
  * Pacioli (#18, lead core2-task r7): a stock movement (Material Receipt,
  * Issue, Transfer, Manufacture) changes the stock ledger, so it is posted
  * through the gate like the others. Its own content, first shape: the
- * type, the date, and each line's item, quantity, units, rate and amount
+ * type, the date, and each line's item, quantity and unit (what posts;
+ * the entry-form transferQuantity and transferUnit are left out, agent-dev
+ * r7 note: they never affect posting), rate and amount
  * (amounts rounded to the company currency's minor unit), locations, batch
- * and serial numbers; the total likewise.
+ * and serial numbers, and the account a receipt or issue line names (r7
+ * item 3); the total likewise.
  */
 function stockMovementContent(doc: Doc): PostingContent {
   const decimals =
@@ -358,12 +361,11 @@ function stockMovementContent(doc: Doc): PostingContent {
       toLocation: str(row.toLocation),
       quantity: str(row.quantity),
       unit: str(row.unit),
-      transferQuantity: str(row.transferQuantity),
-      transferUnit: str(row.transferUnit),
       rate: money(row.rate),
       amount: minor(row.amount),
       batch: str(row.batch),
       serialNumber: str(row.serialNumber),
+      account: str(row.account),
     })),
     amount: minor(doc.amount),
   };

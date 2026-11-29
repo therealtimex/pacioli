@@ -301,6 +301,23 @@ A schedule (`models/allocations/allocations.ts`, schema `AllocationSchedule`) sp
 - **Through the tools, the source of a deferred revenue schedule is a journal entry** (Dr the cash or debtor / Cr the deferred revenue account): `create_item` takes only an Income account, so a sales invoice whose item posts to the liability is reachable through the models only.
 - **In the cash flow** (#28) an allocation moves no cash: the expense (or income) is in the profit, and the balance account's change is a working capital line (TT133 242: `prepaid`; a deferred revenue liability: its payables line), so operating shows the cash paid or received.
 
+## Stock (#18)
+
+Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved and posted like the others. The core (`models/inventory/`):
+
+- **Valuation:** each stock ledger entry stores its value (`StockLedgerEntry.value`, signed like the quantity, rounded to the minor unit).
+  - **Outward** (a shipment, an issue, a transfer's "from" side, a purchase return): costed once by the company's method (`InventorySettings.valuationMethod`, FIFO or MovingAverage) as at the document's calendar date, entries of that day in posting order.
+  - **Inward:** at its line's value. A transfer's "to" side takes its "from" side's cost; a shipment return takes the shipment's cost per unit; a manufacture's produced lines take the consumed cost.
+  - The method can't change once stock has posted.
+- **The books:**
+  - a **material receipt** posts Dr stock in hand / Cr `stockReceiptAdjustment` (Vietnam 3381);
+  - a **material issue** posts Dr `stockIssueAdjustment` (Vietnam 1381) / Cr stock in hand;
+  - elsewhere both default to Stock Adjustment;
+  - a line's own `account` wins: not a group, not stock in hand;
+  - with no account and no default, the movement is refused, naming the setting;
+  - transfers and manufacture post nothing.
+- **Reads** (`models/inventory/stockReads.ts`): `stockLedger`, `stockBalance` and `stockValueTie`. The tie compares stock in hand's balance with the stock's value, and holds exactly.
+
 ## Bringing in existing assets and schedules
 
 A company that booked depreciation or allocations by hand before it registered the asset or the schedule brings them in part-way. **Nothing is posted:** the history is already in the ledger. The register or the schedule takes over from the opening date, and the next monthly draft continues from it.

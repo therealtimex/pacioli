@@ -21,6 +21,7 @@
  *   - closeCore()        close the database
  */
 import { DatabaseManager } from 'backend/database/manager';
+import { ensureStockAdjustmentDefaults } from 'models/inventory/stockAccounts';
 import fs from 'fs';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
@@ -242,6 +243,9 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   }
 
   await initializeInstance(dbPath, false, countryCode, fyo);
+  // Pacioli (#18, r7 item 3): an existing company gets the receipt and
+  // issue adjustment accounts where they are empty and the account exists.
+  await ensureStockAdjustmentDefaults(fyo);
 
   // Spike 05 / WP1.2: payments with a write-off posted the upstream way.
   try {
