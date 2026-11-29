@@ -59,6 +59,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.
 
+**Price lists** hold rates per item: `create_price_list`, `update_price_list`, `get_price_list`, `list_price_lists`. Name one as `priceList` on a draft invoice or quote, and a line without a rate takes the list's. Check `rates` in the result: it says which rate each line used. Without a list, or for an item the list does not price, state the rate.
+
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 
 ## Reading the books
