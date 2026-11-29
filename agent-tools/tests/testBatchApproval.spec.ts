@@ -13,6 +13,7 @@ import {
   batchHashOf,
   getBatchItems,
   ledgerEffectOf,
+  STOCK_NOT_ITEMISED,
   summarizeBatch,
 } from '../batches';
 import { AgentToolError } from '../errors';
@@ -659,6 +660,148 @@ test('batch: summary from snapshots (pure)', (t) => {
     'a return lands on the other side'
   );
   t.equal(sum.totals.debit, sum.totals.credit, 'balanced');
+  t.end();
+});
+
+// #18 (agent-dev's review of 4a066538): a stock document's snapshot names
+// items and locations, not accounts. The summary shows no account lines for
+// it, says why (partial), and neither claims nor denies that the batch
+// balances. Snapshots shaped as the core's stock content
+// (models/posting/postingContent.ts).
+test('batch: stock documents are not itemised; balanced is neither claimed nor denied', (t) => {
+  const stock = [
+    {
+      schemaName: 'PurchaseReceipt',
+      name: 'PREC-1001',
+      party: 'Stock Supplier',
+      date: '2026-03-02',
+      items: [
+        {
+          item: 'Valve',
+          location: 'Main Store',
+          quantity: '10',
+          rate: '30.00',
+          amount: '300.00',
+        },
+      ],
+      grandTotal: '300.00',
+    },
+    {
+      schemaName: 'StockMovement',
+      name: 'SMOV-1001',
+      movementType: 'MaterialReceipt',
+      date: '2026-03-03',
+      items: [
+        {
+          item: 'Valve',
+          fromLocation: null,
+          toLocation: 'Back Store',
+          quantity: '3',
+          rate: '30.00',
+          amount: '90.00',
+        },
+      ],
+      amount: '90.00',
+    },
+    {
+      schemaName: 'Shipment',
+      name: 'SHPM-1001',
+      party: 'Stock Customer',
+      date: '2026-03-04',
+      items: [
+        {
+          item: 'Valve',
+          location: 'Main Store',
+          quantity: '4',
+          rate: '40.00',
+          amount: '160.00',
+        },
+      ],
+      grandTotal: '160.00',
+    },
+  ];
+  const asItems = (snapshots: Record<string, unknown>[]) =>
+    snapshots.map((snapshot, i) => ({
+      id: `APB-0009-0000${i + 1}`,
+      batch: 'APB-0009',
+      position: i + 1,
+      schemaName: String(snapshot.schemaName),
+      name: String(snapshot.name),
+      contentHash: '',
+      snapshot,
+      sourceHash: null,
+      consumedAt: null,
+      consumedBy: null,
+      consumedByKey: null,
+    }));
+  for (const s of stock) {
+    const effect = ledgerEffectOf(s);
+    t.deepEqual(
+      [effect.lines, effect.partial, effect.itemised],
+      [[], STOCK_NOT_ITEMISED, false],
+      `${String(s.schemaName)}: no account lines, partial, not itemised`
+    );
+  }
+  const sum = summarizeBatch(asItems(stock));
+  t.deepEqual(
+    [sum.accounts, sum.totals, sum.balanced, sum.bySchema],
+    [
+      [],
+      { debit: '0.00', credit: '0.00' },
+      null,
+      { PurchaseReceipt: 1, StockMovement: 1, Shipment: 1 },
+    ],
+    'three stock documents: no "undefined" account, no totals, balanced null'
+  );
+  t.deepEqual(
+    sum.partial.map((p) => [
+      p.schemaName,
+      p.name,
+      p.note === STOCK_NOT_ITEMISED,
+    ]),
+    [
+      ['PurchaseReceipt', 'PREC-1001', true],
+      ['StockMovement', 'SMOV-1001', true],
+      ['Shipment', 'SHPM-1001', true],
+    ],
+    'each says why it is not itemised'
+  );
+  t.deepEqual(
+    sum.dateRange,
+    { from: '2026-03-02', to: '2026-03-04' },
+    'the date range still counts them'
+  );
+
+  const invoice = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1001',
+    date: '2026-03-05',
+    account: 'Debtors',
+    grandTotal: '110.00',
+    items: [{ account: 'Sales', amount: '100.00' }],
+    taxes: [{ account: 'Output VAT', amount: '10.00' }],
+  };
+  const mixed = summarizeBatch(asItems([invoice, stock[2]]));
+  t.deepEqual(
+    [
+      mixed.accounts.map((a) => a.account),
+      mixed.totals,
+      mixed.balanced,
+      mixed.partial.length,
+    ],
+    [
+      ['Debtors', 'Output VAT', 'Sales'],
+      { debit: '110.00', credit: '110.00' },
+      null,
+      1,
+    ],
+    "an invoice and a shipment: the invoice's lines only, balanced null, one partial"
+  );
+  t.equal(
+    summarizeBatch(asItems([invoice])).balanced,
+    true,
+    'an invoice alone: balanced true, as before'
+  );
   t.end();
 });
 
