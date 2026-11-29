@@ -9,6 +9,7 @@
  * the core will do, and puts the core's refusals into words.
  */
 import type { ApiError, BatchStop } from './api';
+import { documentTypeName } from './docTypes';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -103,7 +104,7 @@ export function batchStopText(
 ): string {
   return t('own.batchStopped', {
     posted,
-    doc: `${stop.schemaName} ${stop.name}`,
+    doc: `${documentTypeName(t, stop.schemaName)} ${stop.name}`,
     reason:
       refusalWords(stop.code, stop.details, t) ?? `${stop.code}: ${stop.error}`,
   });
