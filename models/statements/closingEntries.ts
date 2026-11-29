@@ -23,9 +23,16 @@
  *   balance to 4212), monthly or yearly, all are. An entry with no income or
  *   expense row (911 to 4212, Dividends Paid to Retained Earnings) moves
  *   amounts within retained earnings and changes no profit.
+ * - Issue #49: a sole proprietor's close into the owner's capital is one
+ *   too: the same shape with the profit going to an account in the capital
+ *   component (and its draws closed with it) instead of retained earnings.
+ *   An entry with a capital row is a close only with income or expense rows
+ *   that it brings to zero for the year: moving retained earnings into
+ *   capital is not a close.
  *
- * Not closes: an entry touching any other account (cash, a receivable,
- * capital: an owner paying an expense, a revaluation); a correction that
+ * Not closes: an entry touching any other account (cash, a receivable, a
+ * revaluation); an owner paying an expense into capital (the expense keeps
+ * its balance for the year); a correction that
  * moves an expense to retained earnings (IAS 8, TT133's Nợ 4211 / Có 642)
  * while the expense account keeps a balance for the year; an expense
  * reclassified as a dividend (the dividends account keeps a balance).
@@ -122,13 +129,18 @@ export async function closingEntriesOf(
     const profitAccounts = new Set<string>();
     const distributionAccounts = new Set<string>();
     let retained = false;
+    let capital = false;
     let other = false;
     for (const r of list) {
       const c = classification.accounts.get(r.account);
       if (c?.rootType === 'Income' || c?.rootType === 'Expense') {
         profitAccounts.add(r.account);
-      } else if (c?.equity?.component === 'retainedEarnings') {
-        retained = true;
+      } else if (
+        c?.equity?.component === 'retainedEarnings' ||
+        c?.equity?.component === 'capital'
+      ) {
+        if (c.equity.component === 'capital') capital = true;
+        else retained = true;
         if (c.equity.movement === 'distributions') {
           distributionAccounts.add(r.account);
         }
@@ -137,7 +149,9 @@ export async function closingEntriesOf(
         break;
       }
     }
-    if (!retained || other) continue;
+    if ((!retained && !capital) || other) continue;
+    // #49: capital receives a close only from income and expense rows.
+    if (capital && !profitAccounts.size) continue;
     if (
       profitAccounts.size &&
       ![...profitAccounts, ...distributionAccounts].every((a) =>

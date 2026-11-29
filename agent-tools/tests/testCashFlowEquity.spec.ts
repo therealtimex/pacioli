@@ -1609,6 +1609,79 @@ test('the CSV columns are pinned', (t) => {
     }
   });
 
+  // Issue #49: the year closed straight into the owner's capital, the draws
+  // closed with it; no retained-earnings account.
+  test('sole proprietor: a close into capital (#49)', async (t) => {
+    const before = await read('get_changes_in_equity', P);
+    const pl = await read('get_profit_and_loss', {
+      ...P,
+      periodicity: 'yearly',
+    });
+    const close = await je(P.toDate, 'CLOSE-CAP', [
+      { account: 'Sales', debit: '900' },
+      { account: 'Office Rent', credit: '100' },
+      { account: 'Owner Drawings', credit: '300' },
+      { account: 'Owner Capital', credit: '500' },
+    ]);
+    const ce = await read('get_changes_in_equity', P);
+    const row = (r: string) => ce.rows.find((x: Any) => x.row === r);
+    t.deepEqual(
+      ce.closingEntries.map((e: Any) => [e.name, e.recognisedBy]),
+      [[close, 'accounts']],
+      'the close into capital is recognised'
+    );
+    t.equal(
+      row('profit').total,
+      pl.netProfit.total,
+      "profit: the year's (800)"
+    );
+    t.equal(
+      row('contributions').amounts.capital,
+      s(m(2100)),
+      'contributions: unchanged by the close'
+    );
+    t.equal(
+      row('distributions').amounts.capital,
+      s(m(-300)),
+      'the draw: unchanged'
+    );
+    t.deepEqual(
+      [
+        row('profitClosed').amounts.capital,
+        row('profitClosed').amounts.unclosedProfit,
+      ],
+      [s(m(800)), s(m(-800))],
+      'profit closed into capital (net of the draws closed into it: +800 −300 +300)'
+    );
+    t.equal(
+      row('closing').total,
+      before.rows.find((x: Any) => x.row === 'closing').total,
+      'total equity unchanged'
+    );
+    const bs = await read('get_balance_sheet', { date: P.toDate });
+    t.equal(
+      row('closing').total,
+      bs.equity.total,
+      "closing = the balance sheet's equity"
+    );
+    const cf = await read('get_cash_flow_statement', {
+      ...P,
+      periodicity: 'yearly',
+    });
+    t.equal(
+      cf.operating.netProfit.total,
+      s(m(800)),
+      "cash flow: the year's profit"
+    );
+    const fin = (k: string) =>
+      cf.financing.lines.find((l: Any) => l.line === k)?.total;
+    t.deepEqual(
+      [fin('ownerContributions'), fin('distributions')],
+      [s(m(2100)), s(m(-300))],
+      'financing: contributions and the draw, not the close'
+    );
+  });
+
   test('cleanup: sole proprietor', async () => {
     await fyo.close();
   });
