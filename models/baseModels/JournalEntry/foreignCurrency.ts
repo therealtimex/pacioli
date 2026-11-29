@@ -54,6 +54,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
+  laterDocumentsOf,
   PendingSettlement,
   rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
@@ -1372,6 +1373,29 @@ async function buildRevaluation(
       });
       if (difference.isZero()) {
         continue;
+      }
+
+      // verifier-2 r11: a settlement, credit note or revaluation dated
+      // after `date` has already taken from the book value this would
+      // restate; with no reversal on the next day, the difference would
+      // stay on an invoice that owes nothing. Revalue first, then post the
+      // later documents (or cancel them and post them again after).
+      const later = await laterDocumentsOf(
+        fyo,
+        invoice.schemaName,
+        invoice.name,
+        date
+      );
+      if (later.length) {
+        throw new ForeignCurrencyError(
+          'REVALUATION_LATER_SETTLEMENT',
+          `${invoice.schemaName} ${invoice.name} cannot be revalued at ` +
+            `${date}: ${later.join(', ')}, dated after it, already ` +
+            `${later.length > 1 ? 'take' : 'takes'} from its book value. ` +
+            `Post the revaluation before documents dated after it: cancel ` +
+            `${later.join(', ')}, post the revaluation, then post ` +
+            `${later.length > 1 ? 'them' : 'it'} again.`
+        );
       }
 
       net = net.add(difference);

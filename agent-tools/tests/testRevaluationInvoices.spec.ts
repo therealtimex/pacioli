@@ -423,6 +423,87 @@ test('January: each payment books only the difference since 31 December; zero in
   }
 });
 
+test('a receipt dated after the revaluation: refused until the revaluation is posted first (verifier-2 r11)', async (t) => {
+  // USD 300 at 25,000 (7,500,000), dated in November.
+  const si3 = await write('create_draft_sales_invoice', {
+    party: 'Harbor Imports LLC',
+    date: '2026-11-25',
+    receivableAccount: acc('131'),
+    exchangeRate: '25000',
+    items: [{ item: 'Export Service', quantity: 1, rate: '300.00', tax: null }],
+  });
+  docs.si3 = si3.name;
+  await post([{ schemaName: 'SalesInvoice', name: docs.si3 }]);
+  const rates = [{ currency: 'USD', receivable: '25400', payable: '25600' }];
+  // The revaluation drafted and approved (SI3: 300 × 25,400 − 7,500,000 =
+  // +120,000; the other two were revalued already and are 0).
+  const r3 = await write('create_draft_revaluation', { date: '2026-12-31', invoices: true, rates });
+  t.deepEqual(
+    (r3.lines as Any[]).filter((l) => l.difference !== '0').map((l) => [l.invoice?.name, l.difference]),
+    [[docs.si3, '120000']],
+    'drafted: only the new invoice moves, +120,000'
+  );
+  await approved('JournalEntry', r3.journalEntry.name);
+  // Then the January receipt posts first.
+  const receipt = async (ref: string) =>
+    write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: docs.si3,
+      amount: '300.00',
+      exchangeRate: '25600',
+      date: '2027-01-08',
+      cashAccount: acc('1121-02'),
+      paymentMethod: 'Bank',
+      referenceId: ref,
+      clearanceDate: '2027-01-08',
+    });
+  const early = await receipt('UNC-0108-A');
+  await post([{ schemaName: 'JournalEntry', name: early.journalEntry.name }]);
+  const stale = await refused('submit_document', { schemaName: 'JournalEntry', name: r3.journalEntry.name });
+  t.deepEqual(
+    [stale.details?.fxCode ?? stale.details?.coreCode, stale.message.includes(early.journalEntry.name)],
+    ['REVALUATION_STALE', true],
+    'the approved revaluation does not post: the receipt dated after it is named'
+  );
+  const fresh = await refused('create_draft_revaluation', { date: '2026-12-31', invoices: true, rates });
+  t.deepEqual(
+    [fresh.details?.fxCode, fresh.message.includes(docs.si3), fresh.message.includes(early.journalEntry.name)],
+    ['REVALUATION_LATER_SETTLEMENT', true, true],
+    'a new draft is refused, naming the invoice and the later receipt'
+  );
+
+  // The way through: cancel the receipt, revalue, receive again.
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: early.journalEntry.name,
+    action: 'cancel',
+  });
+  await decideApproval(fyo, req.approval.id, approve, APPROVER_TOKEN);
+  await write('cancel_document', { schemaName: 'JournalEntry', name: early.journalEntry.name });
+  const r4 = await write('create_draft_revaluation', { date: '2026-12-31', invoices: true, rates });
+  await approved('JournalEntry', r4.journalEntry.name);
+  await write('submit_document', { schemaName: 'JournalEntry', name: r4.journalEntry.name });
+  t.deepEqual(
+    await invoiceState('SalesInvoice', docs.si3),
+    { base: '7620000.00', foreign: '300.00' },
+    'revalued: USD 300 owed, book 7,620,000'
+  );
+  const again = await receipt('UNC-0108-B');
+  await post([{ schemaName: 'JournalEntry', name: again.journalEntry.name }]);
+  t.deepEqual(
+    await rowsOf('JournalEntry', again.journalEntry.name),
+    { [acc('1121-02')]: '7680000.00', [acc('131')]: '-7620000.00', [acc('515-05')]: '-60000.00' },
+    'received again: book 7,620,000, cash 7,680,000, gain 60,000 (only since 31 December)'
+  );
+  t.deepEqual(await invoiceState('SalesInvoice', docs.si3), { base: '0.00', foreign: '0.00' }, 'nothing owed in either currency');
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['debit', 'credit'],
+    filters: { party: 'Harbor Imports LLC', account: acc('131'), reverted: false },
+  })) as Any[];
+  const net = rows.reduce((a, r) => a.add(fyo.pesa(String(r.debit))).sub(fyo.pesa(String(r.credit))), fyo.pesa(0));
+  t.equal(moneyToString(net), '0.00', "the customer's 131 nets to zero");
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

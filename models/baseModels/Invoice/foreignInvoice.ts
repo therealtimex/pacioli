@@ -306,6 +306,33 @@ async function settlementsOf(
     }));
 }
 
+/**
+ * Live documents naming a foreign invoice dated after `date` (YYYY-MM-DD):
+ * journal entries with a line on it (settlements, revaluations) and credit
+ * notes against it, by name. A revaluation as of `date` would not see
+ * them, though they have already taken from the book value it would
+ * restate (verifier-2 r11), so it refuses such an invoice.
+ */
+export async function laterDocumentsOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  date: string
+): Promise<string[]> {
+  const entries = (await settlementsOf(fyo, schemaName, name))
+    .filter((s) => s.date > date)
+    .map((s) => s.parent);
+  const returns = (
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date'],
+      filters: { returnAgainst: name, submitted: true, cancelled: false },
+    })) as { name: string; date: unknown }[]
+  )
+    .filter((r) => (calendarDateString(r.date) ?? '') > date)
+    .map((r) => r.name);
+  return [...new Set([...entries, ...returns])].sort();
+}
+
 export interface InvoicePosition {
   currency: string;
   /** The invoice's rate. */
