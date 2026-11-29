@@ -42,8 +42,11 @@ import {
 } from '../src/lib/draftForm';
 import {
   REFUSALS,
+  batchStopText,
   ownDraftNote,
   refusalKey,
+  refusalText,
+  refusalWords,
   requestReason,
   samePrincipal,
 } from '../src/lib/ownDraft';
@@ -4180,6 +4183,146 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
     false,
     'left off'
   );
+
+  // 9. #35: a closed period, in the steps' own words with its dates. A
+  // self-approval and a UI batch approved before March is closed, and a
+  // draft not yet asked for; then March is reopened (later tests post in it).
+  const tEn = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  const tPl = (k: string, p?: Record<string, string | number>) =>
+    translate('pl', k, p);
+  const lockedSelf = (await ask(await draft('period-lock-1', '41.00'))).approval
+    .id;
+  t.equal(await fails(approve(lockedSelf)), 'ok', '#35: self-approved first');
+  const batchDocs = [
+    await draft('period-lock-2', '42.00'),
+    await draft('period-lock-3', '43.00'),
+  ];
+  const uiBatch = await raw(
+    'POST',
+    '/api/approvals/request',
+    {
+      draftedBy: me,
+      reason: requestReason(me, 'two entries'),
+      documents: batchDocs.map((name) => ({
+        schemaName: 'JournalEntry',
+        name,
+      })),
+    },
+    APPROVER_TOKEN
+  );
+  t.equal(uiBatch.status, 201, '#35: a UI batch');
+  const uiBatchId = String(uiBatch.json.batch.id);
+  t.equal(
+    await fails(approve(uiBatchId)),
+    'ok',
+    '#35: the batch self-approved'
+  );
+  const late = await draft('period-lock-4', '44.00');
+  const lock = (lockDate: string | null, reason: string) =>
+    raw(
+      'POST',
+      '/api/approvals/period-lock',
+      {
+        lockDate,
+        ...(lockDate === null ? { reopen: true } : {}),
+        approverId: me,
+        approverKind: 'human',
+        reason,
+      },
+      APPROVER_TOKEN
+    );
+  t.equal(
+    (await lock('2026-03-31', 'March closed (UI test)')).status,
+    200,
+    '#35: March closed'
+  );
+  const refused = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (err) {
+      return err as ApiError;
+    }
+    return null;
+  };
+  const words =
+    'The books are closed until 2026-03-31, that day included; this is dated 2026-03-14. It cannot be approved or posted unless an approver reopens the period. Nothing was approved or posted. (PERIOD_LOCKED)';
+  const asked = await refused(ask(late));
+  t.deepEqual(
+    [
+      asked?.status,
+      asked?.code,
+      (asked?.details as { lockDate?: string })?.lockDate,
+      (asked?.details as { date?: string })?.date,
+    ],
+    [409, 'PERIOD_LOCKED', '2026-03-31', '2026-03-14'],
+    '#35: asking for approval of a March draft: PERIOD_LOCKED with both dates'
+  );
+  t.equal(
+    asked && refusalText(asked, 'own.requestFailed', tEn),
+    words,
+    '#35: said with both dates'
+  );
+  const posted = await refused(
+    api.postApproval(APPROVER_TOKEN, lockedSelf, me)
+  );
+  t.deepEqual(
+    [posted?.status, posted?.code],
+    [409, 'PERIOD_LOCKED'],
+    '#35: posting the self-approval: PERIOD_LOCKED'
+  );
+  t.equal(
+    posted && refusalText(posted, 'own.failed', tEn),
+    words,
+    '#35: the post step says it the same way'
+  );
+  t.ok(
+    posted &&
+      /do 31\.03\.2026 włącznie; ten dokument ma datę 14\.03\.2026/.test(
+        refusalText(posted, 'own.failed', tPl)
+      ),
+    '#35: in Polish, the dates the Polish way'
+  );
+  const stopped = await api.postBatch(APPROVER_TOKEN, uiBatchId, me);
+  t.deepEqual(
+    [stopped.result.posted, stopped.result.stoppedAt?.code],
+    [0, 'PERIOD_LOCKED'],
+    '#35: the batch post stops at its first entry, nothing posted'
+  );
+  t.ok(
+    stopped.result.stoppedAt &&
+      batchStopText(
+        stopped.result.posted,
+        stopped.result.stoppedAt,
+        tEn
+      ).startsWith(
+        `Not all posted. Documents posted: 0. Stopped at JournalEntry ${batchDocs[0]}: The books are closed until 2026-03-31`
+      ),
+    '#35: the batch page says how far it got and why, never "posted"'
+  );
+  t.deepEqual(
+    [
+      await submitted('JournalEntry', batchDocs[0]),
+      await submitted('JournalEntry', batchDocs[1]),
+    ],
+    [0, 0],
+    '#35: neither batch entry posted'
+  );
+  t.equal(
+    (await lock(null, 'reopened after the UI lock test')).status,
+    200,
+    '#35: reopened'
+  );
+  t.equal(
+    (await api.postApproval(APPROVER_TOKEN, lockedSelf, me)).approval.id,
+    lockedSelf,
+    '#35: once reopened, the same self-approval posts'
+  );
+  t.equal(
+    (await api.postBatch(APPROVER_TOKEN, uiBatchId, me)).result.complete,
+    true,
+    '#35: and the batch'
+  );
   t.end();
 });
 
@@ -4305,14 +4448,87 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       'APPROVAL_REJECTED',
       'APPROVAL_STALE',
       'FORBIDDEN',
+      'PERIOD_LOCKED',
       'SECOND_APPROVER_REQUIRED',
       'SELF_APPROVAL_REFUSED',
     ],
     'every refusal the confirm step meets is explained'
   );
-  for (const lang of ['en', 'vi'] as const)
-    for (const k of Object.values(REFUSALS))
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const k of [
+      ...Object.values(REFUSALS),
+      'own.refused.periodLockedPlain',
+      'own.batchStopped',
+    ])
       t.ok(TABLES[lang][k], `${lang}: ${k}`);
+  // #35: PERIOD_LOCKED names both dates, the language's way; without them
+  // it says so plainly; any other code is not one of these.
+  const tr =
+    (lang: 'en' | 'vi' | 'pl') =>
+    (k: string, p?: Record<string, string | number>) =>
+      translate(lang, k, p);
+  const lockDetails = { lockDate: '2026-05-31', date: '2026-05-12' };
+  t.ok(
+    /^The books are closed until 2026-05-31, that day included; this is dated 2026-05-12\..*\(PERIOD_LOCKED\)$/.test(
+      refusalWords('PERIOD_LOCKED', lockDetails, tr('en')) ?? ''
+    ),
+    'PERIOD_LOCKED in English, with the lock date and the date'
+  );
+  t.ok(
+    /31\.05\.2026.*12\.05\.2026/.test(
+      refusalWords('PERIOD_LOCKED', lockDetails, tr('pl')) ?? ''
+    ) &&
+      /2026-05-31.*2026-05-12/.test(
+        refusalWords('PERIOD_LOCKED', lockDetails, tr('vi')) ?? ''
+      ),
+    'Polish writes the dates its way; Vietnamese keeps ISO'
+  );
+  t.ok(
+    /^This is dated in a closed period\./.test(
+      refusalWords('PERIOD_LOCKED', { lockDate: 'x' }, tr('en')) ?? ''
+    ),
+    'PERIOD_LOCKED without its dates: said plainly, no empty date'
+  );
+  t.equal(refusalWords('NOT_FOUND', null, tr('en')), null, 'other codes: none');
+  t.equal(
+    batchStopText(
+      1,
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-0009',
+        code: 'APPROVAL_STALE',
+        error: 'changed',
+        details: null,
+      },
+      tr('en')
+    ),
+    'Not all posted. Documents posted: 1. Stopped at JournalEntry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted. (APPROVAL_STALE)',
+    'a stopped batch: how far, where and why'
+  );
+  t.equal(
+    batchStopText(
+      0,
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-0010',
+        code: 'SOMETHING_ELSE',
+        error: 'the core said no',
+        details: null,
+      },
+      tr('en')
+    ),
+    'Not all posted. Documents posted: 0. Stopped at JournalEntry JV-0010: SOMETHING_ELSE: the core said no',
+    "a stop the pages don't explain: the core's own words"
+  );
+  t.ok(
+    /if \(result\.stoppedAt\) \{[\s\S]*?postError\.value = batchStopText\([\s\S]*?return;/.test(
+      fs.readFileSync(
+        path.join(root, 'ui', 'src', 'pages', 'BatchDetail.vue'),
+        'utf8'
+      )
+    ),
+    'the batch page reports a stop, not "Posted"'
+  );
   t.equal(
     requestReason(' Lan ', '  Office\n rent  '),
     'Drafted in the approval UI by Lan: Office rent',

@@ -652,5 +652,12 @@ export default language({
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',
     'settings.log.reason': 'Lý do',
+    // #35 in #11's steps: a closed period, a batch post that stopped.
+    'own.refused.periodLocked':
+      'Sổ sách đã khóa đến hết ngày {lockDate}; chứng từ này ghi ngày {date}. Không thể duyệt hay ghi sổ trừ khi người duyệt mở lại kỳ. Chưa có gì được duyệt hay ghi sổ.',
+    'own.refused.periodLockedPlain':
+      'Chứng từ này ghi ngày trong kỳ đã khóa. Không thể duyệt hay ghi sổ trừ khi người duyệt mở lại kỳ. Chưa có gì được duyệt hay ghi sổ.',
+    'own.batchStopped':
+      'Chưa ghi sổ hết. Số chứng từ đã ghi sổ: {posted}. Dừng ở {doc}: {reason}',
   },
 });

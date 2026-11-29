@@ -21,7 +21,7 @@ import { session, t, tn } from '../lib/session';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { refusalText } from '../lib/ownDraft';
+import { batchStopText, refusalText } from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
@@ -94,8 +94,17 @@ async function postOwn() {
   postingOwn.value = true;
   postError.value = '';
   try {
-    await api.postBatch(token(), b.id, session.name);
+    const { result } = await api.postBatch(token(), b.id, session.name);
     await load();
+    if (result.stoppedAt) {
+      // #35: e.g. PERIOD_LOCKED. Not "posted": say how far it got and why.
+      postError.value = batchStopText(result.posted, result.stoppedAt, t);
+      await nextTick();
+      document
+        .querySelector<HTMLElement>('[data-test=own-post-error]')
+        ?.focus();
+      return;
+    }
     notice.value = t('own.postedHere', { name: b.id });
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
@@ -303,9 +312,13 @@ onUnmounted(stopPolling);
           </Button>
         </div>
       </Alert>
-      <Alert v-if="postError" tone="error" data-test="own-post-error">{{
-        postError
-      }}</Alert>
+      <Alert
+        v-if="postError"
+        tone="error"
+        tabindex="-1"
+        data-test="own-post-error"
+        >{{ postError }}</Alert
+      >
       <Alert v-if="posting" tone="info" data-test="posting">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span>{{

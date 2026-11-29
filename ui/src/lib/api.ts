@@ -259,12 +259,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 
     /** #11: post an approved batch that was requested from the UI. */
     postBatch: (token: string, id: string, postedBy: string) =>
-      call<{ result: { posted: unknown[]; complete: boolean }; batch: Batch }>(
-        token,
-        'POST',
-        `api/approvals/${encodeURIComponent(id)}/post`,
-        { postedBy }
-      ),
+      call<{
+        result: {
+          /** How many posted in this call. */
+          posted: number;
+          complete: boolean;
+          remaining: number;
+          /** #35: e.g. PERIOD_LOCKED; nothing after it posted. */
+          stoppedAt: BatchStop | null;
+        };
+        batch: Batch;
+      }>(token, 'POST', `api/approvals/${encodeURIComponent(id)}/post`, {
+        postedBy,
+      }),
 
     /** #11: the company's approval settings ("Require a second approver"). */
     approvalSettings: (token: string) =>
@@ -304,6 +311,15 @@ function listQuery(status?: string, selfApproved?: boolean): string {
   return `${status ? `&status=${encodeURIComponent(status)}` : ''}${
     selfApproved === undefined ? '' : `&selfApproved=${selfApproved ? 1 : 0}`
   }`;
+}
+
+/** Where a batch post stopped (submit_batch's stoppedAt). */
+export interface BatchStop {
+  schemaName: string;
+  name: string;
+  code: string;
+  error: string;
+  details: unknown;
 }
 
 export interface ApprovalSettings {

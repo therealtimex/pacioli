@@ -8,7 +8,7 @@
  * self-approval, and the refusals. The page only says ahead of time what
  * the core will do, and puts the core's refusals into words.
  */
-import type { ApiError } from './api';
+import type { ApiError, BatchStop } from './api';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -41,11 +41,40 @@ export const REFUSALS: Record<string, string> = {
   APPROVAL_REJECTED: 'own.refused.rejected',
   APPROVAL_STALE: 'own.refused.stale',
   APPROVAL_INVALID: 'own.refused.invalid',
+  // #35: dated on or before the lock date; the words use details.lockDate
+  // and details.date ("The books are closed until …; this is dated …").
+  PERIOD_LOCKED: 'own.refused.periodLocked',
 };
 
 /** The i18n key that explains a refusal, or null for any other error. */
 export function refusalKey(code: string): string | null {
   return REFUSALS[code] ?? null;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A refusal by its code and details, in words with the code after it, or
+ * null when the code is not one the pages explain. PERIOD_LOCKED names the
+ * lock date and the document's date (written the language's way by t);
+ * without them it says so plainly.
+ */
+export function refusalWords(
+  code: string,
+  details: unknown,
+  t: Translate
+): string | null {
+  const key = refusalKey(code);
+  if (!key) return null;
+  if (code === 'PERIOD_LOCKED') {
+    const d = (details ?? {}) as Record<string, unknown>;
+    const lockDate = typeof d.lockDate === 'string' ? d.lockDate : '';
+    const date = typeof d.date === 'string' ? d.date : '';
+    return ISO_DATE.test(lockDate) && ISO_DATE.test(date)
+      ? `${t(key, { lockDate, date })} (${code})`
+      : `${t('own.refused.periodLockedPlain')} (${code})`;
+  }
+  return `${t(key)} (${code})`;
 }
 
 /**
@@ -57,10 +86,27 @@ export function refusalText(
   fallback: string,
   t: Translate
 ): string {
-  const key = refusalKey(err.code);
-  return key
-    ? `${t(key)} (${err.code})`
-    : t(fallback, { message: `${err.code}: ${err.message}` });
+  return (
+    refusalWords(err.code, err.details, t) ??
+    t(fallback, { message: `${err.code}: ${err.message}` })
+  );
+}
+
+/**
+ * A batch post that stopped: how many posted, the document it stopped at,
+ * and why (the refusal in words, else the core's message). Never "posted".
+ */
+export function batchStopText(
+  posted: number,
+  stop: BatchStop,
+  t: Translate
+): string {
+  return t('own.batchStopped', {
+    posted,
+    doc: `${stop.schemaName} ${stop.name}`,
+    reason:
+      refusalWords(stop.code, stop.details, t) ?? `${stop.code}: ${stop.error}`,
+  });
 }
 
 /**
