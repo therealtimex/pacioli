@@ -241,9 +241,9 @@ export class GeneralLedger extends LedgerReport {
     return { totalDebit, totalCredit };
   }
 
-  _getQueryFilters(): QueryFilter {
+  async _getQueryFilters(): Promise<QueryFilter> {
     const filters: QueryFilter = {};
-    const stringFilters = ['account', 'party', 'referenceName'];
+    const stringFilters = ['party', 'referenceName'];
 
     for (const sf of stringFilters) {
       const value = this[sf];
@@ -254,13 +254,28 @@ export class GeneralLedger extends LedgerReport {
       filters[sf] = value as string;
     }
 
+    if (this.account !== undefined) {
+      const accounts = await this._getAccountSubtree(this.account as string);
+      filters.account = accounts.length === 1 ? accounts[0] : ['in', accounts];
+    }
+
     if (this.referenceType !== 'All') {
       filters.referenceType = this.referenceType as string;
     }
 
+    /**
+     * Pacioli (Spike 08): both ends inclusive by calendar day. Ledger dates
+     * are stored as `YYYY-MM-DDT00:00:00.000Z`, so upstream's string filter
+     * `date <= toDate` left out every row on toDate itself.
+     */
     if (this.toDate) {
       filters.date ??= [];
-      (filters.date as string[]).push('<=', this.toDate as string);
+      (filters.date as string[]).push(
+        '<',
+        DateTime.fromISO(this.toDate as string)
+          .plus({ days: 1 })
+          .toISODate()
+      );
     }
 
     if (this.fromDate) {
@@ -273,6 +288,37 @@ export class GeneralLedger extends LedgerReport {
     }
 
     return filters;
+  }
+
+  /**
+   * Pacioli (Spike 08): an account and, for a group, every account under
+   * it, so a group's ledger has its leaves' rows (and any row posted on a
+   * subgroup). Upstream matched the account name exactly, which gave an
+   * empty ledger for a group.
+   */
+  async _getAccountSubtree(account: string): Promise<string[]> {
+    const rows = (await this.fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'parentAccount'],
+    })) as { name: string; parentAccount: string | null }[];
+    const children = new Map<string, string[]>();
+    for (const r of rows) {
+      if (r.parentAccount) {
+        children.set(r.parentAccount, [
+          ...(children.get(r.parentAccount) ?? []),
+          r.name,
+        ]);
+      }
+    }
+
+    const out: string[] = [];
+    const stack = [account];
+    while (stack.length) {
+      const name = stack.pop()!;
+      out.push(name);
+      stack.push(...(children.get(name) ?? []));
+    }
+
+    return out;
   }
 
   getFilters() {

@@ -23,6 +23,8 @@ import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
   contentHashOf as coreContentHashOf,
+  isLegacyPostingContent,
+  legacyPostingContent,
   postingContent as corePostingContent,
 } from 'models/posting/postingContent';
 import { ZERO, formatUnits, parseUnits } from './decimal';
@@ -122,9 +124,10 @@ export function keyIdFor(token: string): string {
  * posting content (models/posting/postingContent.ts), the same content the
  * posting gate is asked about. Field values are normalised (money as exact
  * decimal strings, dates as YYYY-MM-DD) so the hash only changes when the
- * posting content changes. For SalesInvoice, PurchaseInvoice and Payment it
- * is byte-identical to Spike 02's agent-tools content, so older approvals
- * keep their hash.
+ * posting content changes. For Payment it is byte-identical to Spike 02's
+ * agent-tools content, so older approvals keep their hash; invoice lines
+ * gained `description` in Spike 08 r2, and approvals recorded before are
+ * matched in their earlier shape (contentMatches).
  */
 export function postingContent(doc: Doc): Record<string, unknown> {
   return corePostingContent(doc);
@@ -157,6 +160,30 @@ export function approvalContentOf(
   action: ApprovalAction
 ): Record<string, unknown> {
   return action === 'cancel' ? { action: 'cancel', document: content } : content;
+}
+
+/**
+ * Whether stored approval content (an approval's or a batch item's
+ * `contentHash` and `snapshot`) still covers `current`, the document's
+ * approval content now. The hashes must be equal; or, for content recorded
+ * before invoice lines carried `description` (Spike 08 r2), the hash of
+ * `current` in that earlier shape must be. Its snapshot shows the shape, so
+ * content recorded since is held to the full content.
+ */
+export function contentMatches(
+  stored: { contentHash: string; snapshot: Record<string, unknown> },
+  current: Record<string, unknown>
+): boolean {
+  if (contentHashOf(current) === stored.contentHash) return true;
+  const unwrap = (c: Record<string, unknown>) =>
+    (c.action === 'cancel' ? c.document : c) as Record<string, unknown>;
+  if (!stored.snapshot || !isLegacyPostingContent(unwrap(stored.snapshot))) {
+    return false;
+  }
+  const legacy = legacyPostingContent(unwrap(current));
+  if (!legacy) return false;
+  const shaped = current.action === 'cancel' ? { action: 'cancel', document: legacy } : legacy;
+  return contentHashOf(shaped) === stored.contentHash;
 }
 
 export function approvalHash(doc: Doc, action: ApprovalAction): string {
@@ -445,13 +472,15 @@ export async function loadPostable(fyo: Fyo, schemaName: string, name: string, f
 export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
+  let current = false;
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
-    currentContentHash = approvalHash(doc, a.action);
+    const content = approvalContent(doc, a.action);
+    currentContentHash = contentHashOf(content);
+    current = contentMatches(a, content);
     documentStatus = doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
   }
 
-  const current = currentContentHash === a.contentHash;
   const token = approverToken();
   const signature = a.decidedAt && token ? signatureValid(token, a) : null;
   const snapshotOk = snapshotValid(a);
@@ -778,8 +807,9 @@ export async function decideApproval(
     );
   }
 
-  const currentHash = approvalHash(doc, approval.action);
-  if (input.decision === 'approve' && currentHash !== approval.contentHash) {
+  const currentContent = approvalContent(doc, approval.action);
+  const currentHash = contentHashOf(currentContent);
+  if (input.decision === 'approve' && !contentMatches(approval, currentContent)) {
     throw new AgentToolError(
       'APPROVAL_STALE',
       `${approval.schemaName} ${approval.name} changed after approval ${id} was requested (requested content ${approval.contentHash.slice(0, 12)}…, now ${currentHash.slice(0, 12)}…). Nothing was approved; the agent must request a new approval for the current content.`,
@@ -829,9 +859,16 @@ export async function decideApproval(
  */
 export async function findCurrentApproval(
   fyo: Fyo,
-  args: { schemaName: string; name: string; action: ApprovalAction; currentHash: string }
+  args: {
+    schemaName: string;
+    name: string;
+    action: ApprovalAction;
+    /** The document's approval content as it would post now. */
+    currentContent: Record<string, unknown>;
+  }
 ): Promise<ApprovalRecord> {
-  const { schemaName, name, action, currentHash } = args;
+  const { schemaName, name, action, currentContent } = args;
+  const currentHash = contentHashOf(currentContent);
   // #11: only approvals of this posting's origin: an agent posts what an
   // agent requested, the approver surface what a person drafted in the UI.
   const origin = currentOrigin();
@@ -872,7 +909,7 @@ export async function findCurrentApproval(
     );
   }
 
-  const matching = approvals.filter((a) => a.contentHash === currentHash);
+  const matching = approvals.filter((a) => contentMatches(a, currentContent));
   const approved = matching.find((a) => a.status === 'approved');
   if (approved) {
     const token = requireApproverToken();
@@ -922,7 +959,7 @@ export async function requireCurrentApproval(
     schemaName: doc.schemaName,
     name: doc.name as string,
     action,
-    currentHash: approvalHash(doc, action),
+    currentContent: approvalContent(doc, action),
   });
 }
 
@@ -954,7 +991,7 @@ export async function approvalForPosted(
   action: ApprovalAction,
   key: string
 ): Promise<ApprovalRecord | null> {
-  const hash = approvalHash(doc, action);
+  const content = approvalContent(doc, action);
   const approvals = await listApprovalRecords(fyo, {
     schemaName: doc.schemaName,
     name: doc.name as string,
@@ -964,7 +1001,7 @@ export async function approvalForPosted(
     approvals.find(
       (a) =>
         a.status === 'approved' &&
-        a.contentHash === hash &&
+        contentMatches(a, content) &&
         (!a.consumedAt || a.consumedByKey === key)
     ) ?? null
   );

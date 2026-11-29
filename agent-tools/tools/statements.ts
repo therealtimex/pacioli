@@ -1,0 +1,939 @@
+/**
+ * Financial statements for agents (Spike 08; issues #2, #3, #4):
+ * get_profit_and_loss, get_balance_sheet and get_general_ledger, built on
+ * reports/ProfitAndLoss, reports/BalanceSheet and reports/GeneralLedger.
+ *
+ * The same conventions as get_trial_balance: dates are calendar days, both
+ * ends inclusive; only live ledger rows (reverted = false), so a cancelled
+ * document and its reversal both drop out; amounts are exact decimal
+ * strings in the company currency (the reports sum the stored decimals with
+ * pesa). `format: "csv"` gives the rows as CSV text in `csv` instead of the
+ * row objects; the totals come either way. The CSV columns are fixed (see
+ * *_CSV_COLUMNS, pinned in the tests).
+ *
+ * Comparative columns (issues #2 and #3 as widened): the P&L for the
+ * previous period or the same period a year earlier, and the balance sheet
+ * at the previous period's end, the same date a year earlier or a given
+ * date. Both come from one report run over every column, so the current and
+ * comparative figures share one account tree, row for row.
+ *
+ * `profitAndLoss` and `balanceSheetAt` are exported for the statements that
+ * build on these (cash flow, changes in equity, Vietnam's B01a/B02-DNN):
+ * each account row carries its rootType, accountType and accountNumber.
+ */
+import { Fyo } from 'fyo';
+import { isPesa } from 'fyo/utils';
+import { DateTime } from 'luxon';
+import { Money } from 'pesa';
+import { monthsMap, getForwardDateRanges } from 'reports/AccountReport';
+import { BalanceSheet } from 'reports/BalanceSheet/BalanceSheet';
+import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
+import {
+  ProfitAndLoss,
+  StatementSection,
+} from 'reports/ProfitAndLoss/ProfitAndLoss';
+import {
+  AccountListNode,
+  DateRange,
+  LedgerEntry,
+  Periodicity,
+} from 'reports/types';
+import { toCalendarDate } from 'utils/dates';
+import { fieldError } from '../errors';
+import { companyCurrency } from '../helpers';
+import {
+  accountRows,
+  remarksOf,
+  resolveAccount,
+  treeOf,
+} from '../ledgerAccounts';
+import { addDays, moneyToString } from '../money';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+import { csvLine } from './vnReports';
+
+const format = s.optional(
+  s.enum(
+    ['json', 'csv'] as const,
+    '"json" (default): rows as objects. "csv": the rows as CSV text in `csv` instead, in fixed columns; the totals are given either way.'
+  )
+);
+
+const PERIODICITY: Record<string, Periodicity> = {
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  yearly: 'Yearly',
+};
+
+/** At most this many periods (columns, comparative ones included). */
+export const MAX_PERIODS = 120;
+
+export const PL_COMPARE = ['previousPeriod', 'previousYear'] as const;
+export type PlCompare = typeof PL_COMPARE[number];
+export const BS_COMPARE = ['previousPeriodEnd', 'sameDateLastYear'] as const;
+export type BsCompare = typeof BS_COMPARE[number];
+
+export const PROFIT_AND_LOSS_CSV_COLUMNS = [
+  'section',
+  'account',
+  'parentAccount',
+  'level',
+  'isGroup',
+  '<one column per period, headed by its label>',
+  'total',
+  '<with compare: one column per comparative period, headed by its label>',
+  '<with compare: comparativeTotal>',
+] as const;
+export const BALANCE_SHEET_CSV_COLUMNS = [
+  'section',
+  'account',
+  'parentAccount',
+  'level',
+  'isGroup',
+  'balance',
+] as const;
+export const GENERAL_LEDGER_CSV_COLUMNS = [
+  'date',
+  'account',
+  'party',
+  'referenceType',
+  'referenceName',
+  'remark',
+  'debit',
+  'credit',
+  'balance',
+] as const;
+
+const zero = (fyo: Fyo) => fyo.pesa(0);
+const iso = (d: DateTime) => d.toISODate();
+const day = (date: string) => DateTime.fromISO(date);
+const isMonthEnd = (d: DateTime) => d.plus({ days: 1 }).day === 1;
+
+/** A range's last day: ranges end exclusive. */
+const lastDay = (r: DateRange) => iso(r.toDate.minus({ days: 1 }));
+
+function periodLabel(from: string, to: string): string {
+  if (from.endsWith('-01') && isMonthEnd(day(to))) {
+    const a = from.slice(0, 7);
+    const b = to.slice(0, 7);
+    return a === b ? a : `${a}..${b}`;
+  }
+  return `${from}..${to}`;
+}
+
+const periodOf = (r: DateRange) => {
+  const from = iso(r.fromDate);
+  const to = lastDay(r);
+  return { label: periodLabel(from, to), fromDate: from, toDate: to };
+};
+
+function checkPeriod(
+  fromField: string,
+  from: string,
+  toField: string,
+  to: string
+) {
+  if (to < from) {
+    throw fieldError(toField, `must be on or after ${fromField} (${from})`);
+  }
+}
+
+/** Every Money in a result as a decimal string. */
+function strings<T>(value: T): Strings<T> {
+  if (isPesa(value)) return moneyToString(value) as Strings<T>;
+  if (Array.isArray(value)) return value.map(strings) as Strings<T>;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, strings(v)])
+    ) as Strings<T>;
+  }
+  return value as Strings<T>;
+}
+type Strings<T> = T extends Money
+  ? string
+  : T extends (infer U)[]
+  ? Strings<U>[]
+  : T extends object
+  ? { [K in keyof T]: Strings<T[K]> }
+  : T;
+
+export interface AccountLine {
+  account: string;
+  parentAccount: string | null;
+  rootType: string;
+  accountType: string | null;
+  accountNumber: string | null;
+  level: number;
+  isGroup: boolean;
+}
+
+const accountLine = (n: AccountListNode): AccountLine => ({
+  account: n.name,
+  parentAccount: n.parentAccount ?? null,
+  rootType: n.rootType,
+  accountType: n.accountType ?? null,
+  accountNumber: n.accountNumber ?? null,
+  level: n.level ?? 0,
+  isGroup: Boolean(n.isGroup),
+});
+
+/* ------------------------------------------------------------------ */
+/* Profit and loss                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The comparison period for fromDate..toDate: the same dates a year earlier
+ * (a month's last day stays its last day), or the period of the same length
+ * just before it (in whole months when the range is whole months).
+ */
+export function comparisonRange(
+  fromDate: string,
+  toDate: string,
+  compare: PlCompare
+): { fromDate: string; toDate: string } {
+  const f = day(fromDate);
+  const t = day(toDate);
+  if (compare === 'previousYear') {
+    const pt = t.minus({ years: 1 });
+    return {
+      fromDate: iso(f.minus({ years: 1 })),
+      toDate: iso(isMonthEnd(t) ? pt.endOf('month').startOf('day') : pt),
+    };
+  }
+
+  if (fromDate.endsWith('-01') && isMonthEnd(t)) {
+    const months = (t.year - f.year) * 12 + t.month - f.month + 1;
+    return {
+      fromDate: iso(f.minus({ months })),
+      toDate: iso(f.minus({ days: 1 })),
+    };
+  }
+  const days = Math.round(t.diff(f, 'days').days) + 1;
+  return {
+    fromDate: iso(f.minus({ days })),
+    toDate: iso(f.minus({ days: 1 })),
+  };
+}
+
+export interface Figures {
+  amounts: Money[];
+  total: Money;
+  comparative?: { amounts: Money[]; total: Money };
+}
+
+/**
+ * The profit and loss for fromDate..toDate in periods, and optionally for a
+ * comparison period in the same periods; also used by get_balance_sheet for
+ * the period's profit.
+ */
+export async function profitAndLoss(
+  fyo: Fyo,
+  options: {
+    fromDate: string;
+    toDate: string;
+    periodicity?: Periodicity;
+    compare?: PlCompare;
+  }
+) {
+  const { fromDate, toDate, compare } = options;
+  const months = monthsMap[options.periodicity ?? 'Monthly'];
+  const ranges = (from: string, to: string) =>
+    getForwardDateRanges(day(from), day(to).plus({ days: 1 }), months);
+
+  const main = ranges(fromDate, toDate);
+  const cmp = compare ? comparisonRange(fromDate, toDate, compare) : null;
+  if (cmp && cmp.toDate >= fromDate) {
+    throw fieldError(
+      'compare',
+      `${String(compare)} gives ${cmp.fromDate}..${
+        cmp.toDate
+      }, which overlaps the range; compare a range of at most a year, or use previousPeriod`
+    );
+  }
+  const comp = cmp ? ranges(cmp.fromDate, cmp.toDate) : [];
+  if (main.length + comp.length > MAX_PERIODS) {
+    throw fieldError(
+      'periodicity',
+      `gives ${
+        main.length + comp.length
+      } periods; at most ${MAX_PERIODS} (choose a longer periodicity or a shorter range)`
+    );
+  }
+
+  // One run over every column: one account tree for all of them.
+  const report = new ProfitAndLoss(fyo);
+  report.basedOn = 'Date Range';
+  report.periodicity = options.periodicity ?? 'Monthly';
+  report.fromDate = cmp ? cmp.fromDate : fromDate;
+  report.toDate = toDate;
+  report._dateRanges = [...comp, ...main];
+  await report._setRawData();
+  const statement = await report.getStatement();
+
+  const figures = (n: AccountListNode): Figures => {
+    const of = (rs: DateRange[]) => {
+      const amounts = rs.map((r) => n.valueMap?.get(r)?.balance ?? zero(fyo));
+      return {
+        amounts,
+        total: amounts.reduce((a, v) => a.add(v), zero(fyo)),
+      };
+    };
+    return cmp ? { ...of(main), comparative: of(comp) } : of(main);
+  };
+  const section = (sec: StatementSection) => ({
+    accounts: sec.accounts.map((n) => ({ ...accountLine(n), ...figures(n) })),
+    total: figures(sec.total),
+  });
+
+  return {
+    periods: main.map(periodOf),
+    comparative: cmp
+      ? { compare: compare!, ...cmp, periods: comp.map(periodOf) }
+      : null,
+    income: section(statement.income),
+    expense: section(statement.expense),
+    netProfit: figures(statement.profit),
+  };
+}
+
+const plInput = s.object({
+  fromDate: s.date('First day of the first period (inclusive).'),
+  toDate: s.date('Last day of the last period (inclusive).'),
+  periodicity: s.optional(
+    s.enum(
+      ['monthly', 'quarterly', 'yearly'] as const,
+      'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate.'
+    )
+  ),
+  compare: s.optional(
+    s.enum(
+      PL_COMPARE,
+      'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate, in whole months when the range is whole months), in the same periodicity.'
+    )
+  ),
+  format,
+});
+
+export const getProfitAndLossTool: ReadTool = {
+  name: 'get_profit_and_loss',
+  kind: 'read',
+  description:
+    'Profit and loss (income statement) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default; the last period ends at toDate). `income` and `expense` each list their account tree in order (`level` 0 for a root, `isGroup` for a group, which includes its accounts; `rootType`, `accountType`, `accountNumber`) with one amount per period and a `total`, and the section total; income is credit − debit, expense debit − credit. `netProfit` = income − expense, per period and in total; it equals the trial balance\'s income and expense accounts for the same dates. `compare` adds comparative figures (`comparative` on each row and total, the comparison dates and periods in `comparative` at the top): the same period a year earlier, or the previous period. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, account, parentAccount, level, isGroup, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.',
+  input: plInput,
+  async run(ctx, args: InferShape<typeof plInput.shape>) {
+    const { fyo } = ctx;
+    checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
+    const periodicity = args.periodicity ?? 'monthly';
+    const pl = strings(
+      await profitAndLoss(fyo, {
+        fromDate: args.fromDate,
+        toDate: args.toDate,
+        periodicity: PERIODICITY[periodicity],
+        compare: args.compare,
+      })
+    );
+
+    const head = {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      periodicity,
+      currency: companyCurrency(fyo),
+      source:
+        'reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums',
+      periods: pl.periods,
+      comparative: pl.comparative,
+    };
+
+    if (args.format !== 'csv') {
+      return {
+        ...head,
+        income: pl.income,
+        expense: pl.expense,
+        netProfit: pl.netProfit,
+      };
+    }
+
+    type Row = Strings<Figures>;
+    const values = (v: Row) => [
+      ...v.amounts,
+      v.total,
+      ...(pl.comparative
+        ? [...v.comparative!.amounts, v.comparative!.total]
+        : []),
+    ];
+    const row = (section: string, a: AccountLine & Row) =>
+      csvLine([
+        section,
+        a.account,
+        a.parentAccount,
+        a.level,
+        a.isGroup ? 1 : 0,
+        ...values(a),
+      ]);
+    const totalRow = (section: string, label: string, v: Row) =>
+      csvLine([section, label, '', '', '', ...values(v)]);
+    const lines = [
+      csvLine([
+        ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 5),
+        ...pl.periods.map((p) => p.label),
+        'total',
+        ...(pl.comparative
+          ? [...pl.comparative.periods.map((p) => p.label), 'comparativeTotal']
+          : []),
+      ]),
+      ...pl.income.accounts.map((a) => row('income', a)),
+      totalRow('income', 'Total Income', pl.income.total),
+      ...pl.expense.accounts.map((a) => row('expense', a)),
+      totalRow('expense', 'Total Expense', pl.expense.total),
+      totalRow('netProfit', 'Net Profit', pl.netProfit),
+    ];
+    return {
+      ...head,
+      totalIncome: pl.income.total,
+      totalExpense: pl.expense.total,
+      netProfit: pl.netProfit,
+      rowCount: pl.income.accounts.length + pl.expense.accounts.length,
+      csv: `${lines.join('\n')}\n`,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Balance sheet                                                       */
+/* ------------------------------------------------------------------ */
+
+/** The first day of the fiscal year that contains `date`. */
+export async function fiscalYearStartOf(
+  fyo: Fyo,
+  date: string
+): Promise<string> {
+  const value = await fyo.getValue('AccountingSettings', 'fiscalYearStart');
+  const monthDay = toCalendarDate(value as Date | string)?.slice(5) ?? '01-01';
+  const year = Number(date.slice(0, 4));
+  const sameYear = `${year}-${monthDay}`;
+  return sameYear <= date ? sameYear : `${year - 1}-${monthDay}`;
+}
+
+export interface BalanceSheetColumn {
+  date: string;
+  periodStart: string;
+  totalAsset: Money;
+  totalLiability: Money;
+  equityAccounts: Money;
+  profitBroughtForward: Money;
+  profitForPeriod: Money;
+  totalEquity: Money;
+  totalLiabilityAndEquity: Money;
+  balanced: boolean;
+}
+
+/**
+ * The balance sheet at several dates (oldest first), from one report run so
+ * the columns share one account tree; each column's profit is split at its
+ * own periodStart. Account rows carry `balances[i]` for `dates[i]`.
+ */
+export async function balanceSheetAt(
+  fyo: Fyo,
+  columns: { date: string; periodStart: string }[]
+) {
+  for (const c of columns) {
+    checkPeriod('periodStart', c.periodStart, 'date', c.date);
+  }
+  const report = new BalanceSheet(fyo);
+  report.basedOn = 'Date Range';
+  report.fromDate = columns[0].date;
+  report.toDate = columns[columns.length - 1].date;
+  // Rows before the first range count in it; each column accumulates.
+  report._dateRanges = columns.map((c, i) => ({
+    fromDate: i ? day(columns[i - 1].date).plus({ days: 1 }) : day(c.date),
+    toDate: day(c.date).plus({ days: 1 }),
+  }));
+  await report._setRawData();
+  const statement = await report.getStatement();
+  const ranges = report._dateRanges;
+  const balances = (n: AccountListNode) =>
+    ranges.map((r) => n.valueMap?.get(r)?.balance ?? zero(fyo));
+
+  const out: BalanceSheetColumn[] = [];
+  for (const [i, c] of columns.entries()) {
+    const at = (n: AccountListNode) => balances(n)[i];
+    const forPeriod = (
+      await profitAndLoss(fyo, {
+        fromDate: c.periodStart,
+        toDate: c.date,
+        periodicity: 'Yearly',
+      })
+    ).netProfit.total;
+    const totalAsset = at(statement.asset.total);
+    const totalLiabilityAndEquity = at(statement.totalLiabilityAndEquity);
+    out.push({
+      date: c.date,
+      periodStart: c.periodStart,
+      totalAsset,
+      totalLiability: at(statement.liability.total),
+      equityAccounts: at(statement.equity.total),
+      profitBroughtForward: at(statement.profit).sub(forPeriod),
+      profitForPeriod: forPeriod,
+      totalEquity: at(statement.totalEquity),
+      totalLiabilityAndEquity,
+      balanced: totalAsset.eq(totalLiabilityAndEquity),
+    });
+  }
+
+  const section = (sec: StatementSection) =>
+    sec.accounts.map((n) => ({ ...accountLine(n), balances: balances(n) }));
+  return {
+    columns: out,
+    asset: section(statement.asset),
+    liability: section(statement.liability),
+    equity: section(statement.equity),
+  };
+}
+
+const bsInput = s.object({
+  date: s.date(
+    'The balance sheet date (inclusive): balances after every live row up to and including it.'
+  ),
+  periodStart: s.optional(
+    s.date(
+      "First day of the period whose profit is shown as the period's profit (default: the start of the fiscal year that contains date). Profit before it is shown as profit brought forward. Both are carried into equity."
+    )
+  ),
+  compare: s.optional(
+    s.enum(
+      BS_COMPARE,
+      'Add a comparative column: "previousPeriodEnd" (the day before periodStart: with the default periodStart, the previous fiscal year\'s closing date) or "sameDateLastYear". Or give compareDate.'
+    )
+  ),
+  compareDate: s.optional(
+    s.date(
+      'Add a comparative column at this date (before date). Not with compare.'
+    )
+  ),
+  format,
+});
+
+export const getBalanceSheetTool: ReadTool = {
+  name: 'get_balance_sheet',
+  kind: 'read',
+  description:
+    'Balance sheet as at a date from the live ledger: every row up to and including that date. `asset`, `liability` and `equity` each list their account tree in order (`level`, `isGroup`, `rootType`, `accountType`, `accountNumber`) with a `balance`, and the section total; assets are debit − credit, liabilities and equity credit − debit. Frappe Books posts no closing entries, so the profit not yet moved to an equity account is carried into equity: `equity.profitBroughtForward` (all income − expense before periodStart), `equity.profitForPeriod` (periodStart..date, which equals get_profit_and_loss for those dates) and `equity.total` = equity accounts + both. `totalLiabilityAndEquity` = liabilities + equity, and `balanced` says whether it equals total assets. periodStart defaults to the start of the fiscal year that contains date. `compare` ("previousPeriodEnd", "sameDateLastYear") or `compareDate` adds a comparative column: `comparativeBalance` on each account, `comparativeTotal` on each section, `equity.comparative`, and the comparative totals with their date and periodStart (the start of the fiscal year that contains it) in `comparative`. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, account, parentAccount, level, isGroup, balance, and with a comparison comparativeBalance.',
+  input: bsInput,
+  async run(ctx, args: InferShape<typeof bsInput.shape>) {
+    const { fyo } = ctx;
+    const periodStart =
+      args.periodStart ?? (await fiscalYearStartOf(fyo, args.date));
+    checkPeriod('periodStart', periodStart, 'date', args.date);
+    if (args.compare && args.compareDate) {
+      throw fieldError('compareDate', 'give compare or compareDate, not both');
+    }
+    let compareDate = args.compareDate ?? null;
+    if (args.compare === 'previousPeriodEnd') {
+      compareDate = addDays(periodStart, -1);
+    } else if (args.compare === 'sameDateLastYear') {
+      const d = day(args.date);
+      const before = d.minus({ years: 1 });
+      compareDate = iso(
+        isMonthEnd(d) ? before.endOf('month').startOf('day') : before
+      );
+    }
+    if (compareDate !== null && compareDate >= args.date) {
+      throw fieldError(
+        args.compareDate ? 'compareDate' : 'compare',
+        `the comparison date ${compareDate} must be before date (${args.date})`
+      );
+    }
+
+    const columns = [{ date: args.date, periodStart }];
+    if (compareDate) {
+      columns.unshift({
+        date: compareDate,
+        periodStart: await fiscalYearStartOf(fyo, compareDate),
+      });
+    }
+    const bs = await balanceSheetAt(fyo, columns);
+    const cur = bs.columns.length - 1;
+    const prev = compareDate ? 0 : null;
+    const money = (v: Money) => moneyToString(v);
+
+    const section = (
+      rows: (AccountLine & { balances: Money[] })[],
+      total: (c: BalanceSheetColumn) => Money
+    ) => ({
+      accounts: rows.map(({ balances, ...line }) => ({
+        ...line,
+        balance: money(balances[cur]),
+        ...(prev === null ? {} : { comparativeBalance: money(balances[prev]) }),
+      })),
+      total: money(total(bs.columns[cur])),
+      ...(prev === null
+        ? {}
+        : { comparativeTotal: money(total(bs.columns[prev])) }),
+    });
+    const equityOf = (c: BalanceSheetColumn) => ({
+      accountsTotal: money(c.equityAccounts),
+      profitBroughtForward: money(c.profitBroughtForward),
+      profitForPeriod: money(c.profitForPeriod),
+      total: money(c.totalEquity),
+    });
+    const totalsOf = (c: BalanceSheetColumn) => ({
+      totalAsset: money(c.totalAsset),
+      totalLiability: money(c.totalLiability),
+      totalEquity: money(c.totalEquity),
+      totalLiabilityAndEquity: money(c.totalLiabilityAndEquity),
+      balanced: c.balanced,
+    });
+
+    const asset = section(bs.asset, (c) => c.totalAsset);
+    const liability = section(bs.liability, (c) => c.totalLiability);
+    const equityRows = section(bs.equity, (c) => c.equityAccounts);
+    const equity = {
+      accounts: equityRows.accounts,
+      ...equityOf(bs.columns[cur]),
+      ...(prev === null ? {} : { comparative: equityOf(bs.columns[prev]) }),
+    };
+    const head = {
+      date: args.date,
+      periodStart,
+      currency: companyCurrency(fyo),
+      source:
+        'reports/BalanceSheet (entry selection, account tree, profit not closed); exact pesa sums',
+    };
+    const comparative =
+      prev === null
+        ? null
+        : {
+            compare: args.compare ?? 'date',
+            date: bs.columns[prev].date,
+            periodStart: bs.columns[prev].periodStart,
+            ...totalsOf(bs.columns[prev]),
+          };
+    const totals = totalsOf(bs.columns[cur]);
+
+    if (args.format !== 'csv') {
+      return {
+        ...head,
+        asset,
+        liability,
+        equity,
+        ...totals,
+        comparative,
+      };
+    }
+
+    const withCmp = (current: string, previous?: string) =>
+      prev === null ? [current] : [current, previous ?? ''];
+    const row = (
+      section: string,
+      a: AccountLine & { balance: string; comparativeBalance?: string }
+    ) =>
+      csvLine([
+        section,
+        a.account,
+        a.parentAccount,
+        a.level,
+        a.isGroup ? 1 : 0,
+        ...withCmp(a.balance, a.comparativeBalance),
+      ]);
+    const totalRow = (
+      section: string,
+      label: string,
+      pick: (c: BalanceSheetColumn) => Money
+    ) =>
+      csvLine([
+        section,
+        label,
+        '',
+        '',
+        '',
+        ...withCmp(
+          money(pick(bs.columns[cur])),
+          prev === null ? undefined : money(pick(bs.columns[prev]))
+        ),
+      ]);
+    const lines = [
+      csvLine([
+        ...BALANCE_SHEET_CSV_COLUMNS,
+        ...(prev === null ? [] : ['comparativeBalance']),
+      ]),
+      ...asset.accounts.map((a) => row('asset', a)),
+      totalRow('asset', 'Total Asset', (c) => c.totalAsset),
+      ...liability.accounts.map((a) => row('liability', a)),
+      totalRow('liability', 'Total Liability', (c) => c.totalLiability),
+      ...equity.accounts.map((a) => row('equity', a)),
+      totalRow(
+        'equity',
+        'Profit Brought Forward',
+        (c) => c.profitBroughtForward
+      ),
+      totalRow('equity', 'Profit for the Period', (c) => c.profitForPeriod),
+      totalRow('equity', 'Total Equity', (c) => c.totalEquity),
+      totalRow(
+        'total',
+        'Total Liability and Equity',
+        (c) => c.totalLiabilityAndEquity
+      ),
+    ];
+    return {
+      ...head,
+      ...totals,
+      comparative,
+      rowCount:
+        asset.accounts.length +
+        liability.accounts.length +
+        equity.accounts.length,
+      csv: `${lines.join('\n')}\n`,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* General ledger                                                      */
+/* ------------------------------------------------------------------ */
+
+export const GL_REFERENCE_TYPES = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+  'Shipment',
+  'PurchaseReceipt',
+] as const;
+
+const glInput = s.object({
+  fromDate: s.date('First day (inclusive).'),
+  toDate: s.date('Last day (inclusive).'),
+  account: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Only this account: a name or code. A group takes every account under it.',
+    })
+  ),
+  party: s.optional(
+    s.string({ max: 200, description: 'Only rows with this party.' })
+  ),
+  referenceType: s.optional(
+    s.enum(GL_REFERENCE_TYPES, 'Only rows posted by this kind of document.')
+  ),
+  referenceName: s.optional(
+    s.string({
+      max: 200,
+      description: 'Only rows posted by this document (its name).',
+    })
+  ),
+  limit: s.optional(
+    s.int({
+      min: 1,
+      max: 5000,
+      description: 'Lines per page (default 500, at most 5000).',
+    })
+  ),
+  offset: s.optional(
+    s.int({
+      min: 0,
+      max: 10_000_000,
+      description:
+        'Lines to skip (default 0); pass nextOffset for the next page.',
+    })
+  ),
+  format,
+});
+
+type GlFilters = {
+  account?: string;
+  party?: string;
+  referenceType?: string;
+  referenceName?: string;
+};
+
+/** The report's live rows for the filters, oldest first (date, then posting order). */
+async function ledgerRows(
+  fyo: Fyo,
+  filters: GlFilters,
+  fromDate: string | undefined,
+  toDate: string
+): Promise<LedgerEntry[]> {
+  const report = new GeneralLedger(fyo);
+  report.ascending = true;
+  report.reverted = false;
+  report.referenceType = (filters.referenceType ??
+    'All') as GeneralLedger['referenceType'];
+  report.toDate = toDate;
+  report.fromDate = fromDate;
+  report.account = filters.account;
+  report.party = filters.party;
+  report.referenceName = filters.referenceName;
+  await report._setRawData();
+  const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
+  return [...report._rawData].sort((a, b) => {
+    const da = day(a);
+    const db = day(b);
+    return da === db ? a.name - b.name : da.localeCompare(db);
+  });
+}
+
+export const getGeneralLedgerTool: ReadTool = {
+  name: 'get_general_ledger',
+  kind: 'read',
+  description:
+    'General ledger for fromDate..toDate (both inclusive) across accounts, from the live ledger, optionally only for an account (name or code; a group takes every account under it), a party, a kind of document (referenceType) and/or one document (referenceName). Lines are in date order, then posting order, with a running balance (debit − credit, net of the opening). `openingBalance` is the matching rows before fromDate, `totals` the debits and credits of every matching line in the period (not only this page), and `closingBalance` = opening + debits − credits; for an account they equal its trial balance row. Paged: `count` lines in all, `limit` per page (default 500) from `offset`; `nextOffset` is null on the last page; `broughtForward` and `carriedForward` are the running balance before and after this page. Amounts are exact decimal strings in the company currency. format "csv" gives the page in the columns date, account, party, referenceType, referenceName, remark, debit, credit, balance, between a brought-forward and a carried-forward (or closing) row.',
+  input: glInput,
+  async run(ctx, args: InferShape<typeof glInput.shape>) {
+    const { fyo } = ctx;
+    checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
+    const filters: GlFilters = {};
+    let accounts: string[] | null = null;
+    if (args.account !== undefined) {
+      const all = await accountRows(fyo);
+      const root = await resolveAccount(fyo, args.account, all);
+      filters.account = root.name;
+      accounts = treeOf(root, all).leaves;
+    }
+    if (args.party !== undefined) {
+      if (!(await fyo.db.exists('Party', args.party))) {
+        throw fieldError(
+          'party',
+          `Party "${args.party}" does not exist`,
+          'NOT_FOUND'
+        );
+      }
+      filters.party = args.party;
+    }
+    if (args.referenceType !== undefined)
+      filters.referenceType = args.referenceType;
+    if (args.referenceName !== undefined) {
+      if (
+        args.referenceType &&
+        !(await fyo.db.exists(args.referenceType, args.referenceName))
+      ) {
+        throw fieldError(
+          'referenceName',
+          `${args.referenceType} "${args.referenceName}" does not exist`,
+          'NOT_FOUND'
+        );
+      }
+      filters.referenceName = args.referenceName;
+    }
+
+    const before = await ledgerRows(
+      fyo,
+      filters,
+      undefined,
+      addDays(args.fromDate, -1)
+    );
+    const rows = await ledgerRows(fyo, filters, args.fromDate, args.toDate);
+    const opening = before.reduce(
+      (a, e) => a.add(e.debit ?? 0).sub(e.credit ?? 0),
+      zero(fyo)
+    );
+
+    const limit = args.limit ?? 500;
+    const offset = args.offset ?? 0;
+    let debit = zero(fyo);
+    let credit = zero(fyo);
+    let balance = opening;
+    let broughtForward = opening;
+    const page: (LedgerEntry & { running: Money })[] = [];
+    rows.forEach((e, i) => {
+      if (i === offset) broughtForward = balance;
+      debit = debit.add(e.debit ?? 0);
+      credit = credit.add(e.credit ?? 0);
+      balance = balance.add(e.debit ?? 0).sub(e.credit ?? 0);
+      if (i >= offset && i < offset + limit)
+        page.push({ ...e, running: balance });
+    });
+    if (offset >= rows.length) broughtForward = balance;
+    const carriedForward = page.length
+      ? page[page.length - 1].running
+      : broughtForward;
+    const nextOffset = offset + limit < rows.length ? offset + limit : null;
+
+    const remarks = await remarksOf(
+      fyo,
+      page.map((e) => ({
+        referenceType: e.referenceType,
+        referenceName: e.referenceName,
+      }))
+    );
+    const lines = page.map((e) => ({
+      date: e.date!.toISOString().slice(0, 10),
+      account: e.account,
+      party: e.party || null,
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+      remark: remarks.get(`${e.referenceType}:${e.referenceName}`) ?? null,
+      debit: moneyToString(e.debit),
+      credit: moneyToString(e.credit),
+      balance: moneyToString(e.running),
+    }));
+
+    const head = {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      currency: companyCurrency(fyo),
+      source: 'reports/GeneralLedger (entry selection); exact pesa sums',
+      filters: {
+        account: filters.account ?? null,
+        accounts,
+        party: filters.party ?? null,
+        referenceType: filters.referenceType ?? null,
+        referenceName: filters.referenceName ?? null,
+      },
+      openingBalance: moneyToString(opening),
+      totals: { debit: moneyToString(debit), credit: moneyToString(credit) },
+      closingBalance: moneyToString(balance),
+      count: rows.length,
+      offset,
+      limit,
+      nextOffset,
+      broughtForward: moneyToString(broughtForward),
+      carriedForward: moneyToString(carriedForward),
+    };
+
+    if (args.format !== 'csv') {
+      return { ...head, lines };
+    }
+
+    const last = nextOffset === null;
+    const csv = [
+      csvLine([...GENERAL_LEDGER_CSV_COLUMNS]),
+      csvLine([
+        args.fromDate,
+        offset === 0 ? 'Opening Balance' : 'Brought Forward',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        head.broughtForward,
+      ]),
+      ...lines.map((l) =>
+        csvLine([
+          l.date,
+          l.account,
+          l.party,
+          l.referenceType,
+          l.referenceName,
+          l.remark,
+          l.debit,
+          l.credit,
+          l.balance,
+        ])
+      ),
+      csvLine([
+        args.toDate,
+        last ? 'Closing Balance' : 'Carried Forward',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        head.carriedForward,
+      ]),
+    ];
+    return { ...head, rowCount: lines.length, csv: `${csv.join('\n')}\n` };
+  },
+};

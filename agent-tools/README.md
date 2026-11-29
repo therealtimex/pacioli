@@ -109,6 +109,14 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `create_party` | write | Customer/supplier; `role` required |
 | `create_item` | write | Non-stock item/service with explicit income/expense accounts and default tax |
 | `update_accounting_settings` | write | `enablePartialPayment`, and the accounts the core posts foreign-currency differences to: `exchangeGainAccount`, `exchangeLossAccount`, `exchangeRevaluationAccount` (by code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable; e.g. `515-08` / `635-08` where the chart has them). At least one; returns before and after. No other tool sets them |
+| `get_chart_of_accounts` | read | The chart as a tree, depth first (siblings by code, then name): `accountNumber`, `rootType`, `accountType`, `isGroup`, `parentAccount`, `level`, `currency`, `disabled`, `ledgerEntries` (rows on the account itself, live or reverted) and `balance` (live rows of it and everything under it). `account` for one subtree, `rootType`, `includeDisabled` (default true). See [Chart of accounts](#chart-of-accounts-7) |
+| `create_account` | write | Add an account under a group (`parentAccount` by name or code; root type inherited; `accountType` and `currency` the parent's unless given; `accountType: null` only under a parent without a type, since the core gives an untyped account its parent's; `isGroup` required; optional `accountNumber`). A name or code already in the chart: `CONFLICT`, `accountCode: ACCOUNT_EXISTS`. A leaf or disabled parent is refused on `parentAccount`. AuditRecord `AccountAdded` |
+| `rename_account` | write | Rename an account nothing refers to yet; its sub-accounts follow. An account that ledger rows, drafts, posted documents, items, parties, tax templates, settings or bank statements name is refused (`ACCOUNT_IN_USE`, with `usage`). AuditRecord `AccountChanged` |
+| `set_account_disabled` | write | `disabled: true` stops an account taking new drafts; `false` enables it again. Disabling needs a zero balance (`ACCOUNT_HAS_BALANCE`), no open drafts, defaults or unreconciled bank lines naming it (`ACCOUNT_IN_USE`) and no enabled sub-account (`ACCOUNT_HAS_CHILDREN`). Enabling under a disabled group: `ACCOUNT_PARENT_DISABLED`. AuditRecord `AccountChanged` |
+| `change_account_type` | write | Change `accountType` and/or `isGroup`. An account with ledger entries, posted or cancelled, cannot change type (`ACCOUNT_HAS_ENTRIES`); drafts naming it refuse it too, a group with sub-accounts cannot become a leaf, a leaf that anything names cannot become a group. AuditRecord `AccountChanged` |
+| `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
+| `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
+| `set_number_series` | write | Create a series or move its next number (`nextNumber`, required for a new one; `padZeros` only when new), and/or make it the type's default (`setAsDefault`, required). Never renames a document; a `nextNumber` below `minimumNextNumber` is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`); another type's prefix `CONFLICT` (`SERIES_OTHER_TYPE`); a different `padZeros` on an existing series `SERIES_PAD_FIXED`. AuditRecord `NumberSeriesChanged` |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
 | `update_draft_invoice` | write | Replace a draft's party, date and lines; lists the approvals this made stale |
@@ -125,6 +133,9 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `list_outstanding_invoices` | read | Unpaid / partly paid sales invoices (receivables) and the total |
 | `list_outstanding_purchase_invoices` | read | Unpaid / partly paid purchase invoices (payables) and the total |
 | `get_trial_balance` | read | Trial balance for `fromDate`..`toDate` (both inclusive), exact totals, `balanced` |
+| `get_profit_and_loss` | read | Profit and loss for `fromDate`..`toDate` in periods (`periodicity` `monthly` (default), `quarterly` or `yearly`, counted from `fromDate`; the last period ends at `toDate`; at most 120). `periods` with a `label` (`2026-10`, or the dates); `income` and `expense` each give their account tree in order (`level`, `isGroup`, `parentAccount`) with `amounts` per period and a `total`, and the section total; income is credit − debit, expense debit − credit; `netProfit` per period and in total. `compare` (`previousPeriod`, or `previousYear` for a range of at most a year) adds `comparative` figures to every row and total, in the same periodicity, with the comparison dates and periods at the top. Built on `reports/ProfitAndLoss`. Net profit equals the trial balance's income and expense accounts for the same dates. See [Financial statements](#financial-statements) |
+| `get_balance_sheet` | read | Balance sheet as at `date`: `asset`, `liability` and `equity` account trees with a `balance` each and the section totals. The profit not yet closed into equity is carried into it: `equity.profitBroughtForward` (before `periodStart`) and `equity.profitForPeriod` (`periodStart`..`date`, = `get_profit_and_loss`); `periodStart` defaults to the start of the fiscal year that contains `date`. `totalLiabilityAndEquity`, and `balanced` (= `totalAsset`). `compare` (`previousPeriodEnd`: the day before `periodStart`, by default the previous fiscal year's closing date; or `sameDateLastYear`) or `compareDate` adds a comparative column: `comparativeBalance` on each account, `comparativeTotal` on each section, `equity.comparative`, and the comparative totals in `comparative`. Built on `reports/BalanceSheet` |
+| `get_general_ledger` | read | Ledger lines for `fromDate`..`toDate` across accounts, filtered by `account` (name or code; a group takes every account under it), `party`, `referenceType` and/or `referenceName`; date order, then posting order, with a running balance. `openingBalance`, `totals` (the whole period, not the page) and `closingBalance` = opening + debits − credits. Paged: `count`, `limit` (default 500, at most 5000), `offset`, `nextOffset` (`null` on the last page), `broughtForward` / `carriedForward` for the page. An unknown account, party or (with `referenceType`) document is `NOT_FOUND`. Built on `reports/GeneralLedger` |
 | `get_trial_balance_tt133` | read | Bảng cân đối số phát sinh (core's `getTrialBalanceTT133`) for `fromDate`..`toDate`: one row per numbered account in code order, parents rolled up from their children, with `level` and `isGroup` (the top-level blocks in code order, 111 … 911, as a CĐSPS lists them); opening and closing net on their side, period gross; `totals` and `balanced`. `format: "csv"` gives the rows in the CĐSPS columns (code, name, opening/period/closing Dr and Cr), as `import_chart_from_trial_balance` reads them |
 | `get_vat_invoice_list` | read | Bảng kê hóa đơn bán ra / mua vào (core's `getVatInvoiceList`), `kind` `sales` or `purchase`, by posting date: per invoice and VAT category, with series, number, invoice date, party, tax code and `foreignBasis`; returns negative; VAT is the movement on 33311 / 1331, net + VAT the party movement; `byRate` and `total`. `format: "csv"` gives the Bảng kê columns grouped by rate, as the `vat-list` import reads them (a basis written as "1,25 EUR * Tỷ giá 27.000 VND/EUR") |
 | `list_agent_actions` | read | Audit trail: agent, reason, tool, document, status, attempts; newest first, paged (`limit`, and `nextBefore` passed back as `before`); filter by agent, tool, document (`referenceType`, `referenceName`), key or status |
@@ -147,6 +158,54 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 `get_trial_balance` uses `reports/TrialBalance` for entry selection, date
 buckets and the account map, and re-sums the same entries from their stored
 decimal strings with `pesa` (the report itself sums in floats for display).
+
+
+## Financial statements
+
+`get_profit_and_loss`, `get_balance_sheet` and `get_general_ledger` (Spike 08) follow `get_trial_balance`:
+
+- **Dates** are calendar days, both ends inclusive.
+- **Live rows only** (`reverted = false`): a cancelled document and its reversal both drop out.
+- **Amounts** are exact decimal strings in the company currency, summed from the stored decimals.
+- **`format: "csv"`** returns the rows as CSV text in `csv` (with `rowCount`) instead of the row objects; the totals come either way. The columns are fixed and pinned in `agent-tools/tests/testFinancialStatements.spec.ts`:
+  - profit and loss: `section,account,parentAccount,level,isGroup`, one column per period headed by its label, `total`, and with `compare` one column per comparative period and `comparativeTotal`; then a `Total Income`, a `Total Expense` and a `Net Profit` row;
+  - balance sheet: `section,account,parentAccount,level,isGroup,balance`, and with a comparison `comparativeBalance`; total rows for assets, liabilities, the profit brought forward, the period's profit, equity, and liabilities and equity;
+  - general ledger: `date,account,party,referenceType,referenceName,remark,debit,credit,balance`, between an `Opening Balance` (or `Brought Forward`) row and a `Closing Balance` (or `Carried Forward`) row.
+
+**Comparative columns** come from the same report run as the current ones, so both share one account tree: an account with figures in either column is a row, with 0 in the other. The balance sheet's comparative column splits its profit at the start of the fiscal year that contains its date.
+
+**Account rows** carry `rootType`, `accountType` (`Bank`, `Cash`, `Receivable`, …) and `accountNumber` (the code, where the chart has codes), for statements that classify accounts (cash flow, changes in equity, Vietnam's forms). `profitAndLoss()` and `balanceSheetAt()` in `tools/statements.ts` give the figures for any ranges or dates.
+
+What they guarantee (tested on a US, an Indian and a Vietnamese company):
+- net profit = income − expense = the trial balance's income and expense accounts for the same dates, in total, per account and per period;
+- total assets = total liabilities + equity, with the profit not yet closed carried into equity, at any date; each account's balance is its trial balance closing;
+- the general ledger's totals for any account (or group) are its trial balance movement for the same dates, and opening + debits − credits = closing for any filter.
+
+Frappe Books posts no closing entries, so income and expense accounts keep their balances across fiscal years; the balance sheet shows the profit before the period as brought forward. A journal entry that moves the profit to an equity account (retained earnings) is counted where it posts.
+
+## Chart of accounts (#7)
+
+`get_chart_of_accounts`, `create_account`, `rename_account`, `set_account_disabled`, `change_account_type` and `delete_account` (`agent-tools/tools/chart.ts`). Accounts are named by name or by code (`accountNumber`, or the code at the start or end of a name, as elsewhere).
+
+**A recorded configuration change, not an approval.** A chart change writes no ledger row and changes no posted or approved document, so it does not go through `request_approval`: it is an agent write (idempotency key, `agentId`, `reason` in `AgentToolCall`) and leaves an `AuditRecord` (`AccountAdded`, `AccountChanged`, `AccountDeleted`) with the account before and after, the tool, and `note` = "<tool> by <agentId>: <reason>"; `referenceName` is the call's idempotency key. The change and its record are one database transaction. Audit records are insert-only. What could change the books is refused outright rather than approved:
+
+- **Ledger entries.** An account with ledger entries, posted or cancelled, cannot be deleted or change type (`CONFLICT`, `details.accountCode: ACCOUNT_HAS_ENTRIES`). Its entries were posted as that type; create a new account instead, or disable this one.
+- **Renaming.** An account's name is its key: ledger rows, documents, items, parties, tax templates, settings and bank statements refer to it by name. The core's rename does not follow those references, and following them would rewrite posted, approved content, so only an account nothing names can be renamed (`ACCOUNT_IN_USE` otherwise, with `details.usage`: `ledgerEntries`, `drafts`, `postedDocuments`, `masters`, `bankStatements`, …). Its sub-accounts follow it.
+- **Disabling.** A disabled account keeps its entries and stays in every report, in `get_chart_of_accounts` (`disabled: true`) and in the view. It takes no new drafts: the draft tools, imports, `create_item`, `update_accounting_settings` and `import_bank_statement` refuse it on the field that names it, and `get_company_context` leaves it out. To keep that true, disabling is refused while the account has a balance (`ACCOUNT_HAS_BALANCE`: move it with a journal entry first), while open drafts, items, parties, tax templates, payment methods or settings name it or it has unreconciled bank lines (`ACCOUNT_IN_USE`), and while a sub-account is enabled (`ACCOUNT_HAS_CHILDREN`). Enabling it again is the same tool with `disabled: false`.
+
+The core's posting itself does not check `disabled` yet: a draft made before the account was disabled cannot exist (disabling refuses while one names it), and every tool that makes a draft refuses a disabled account. A check at posting is a core change, requested separately.
+
+## Number series (#9)
+
+`get_number_series` and `set_number_series` (`agent-tools/tools/numberSeries.ts`). A document gets its name when it is first saved as a draft, from the series its type defaults to (core: `fyo/model/naming.ts`): `prefix` + the next number zero-padded to `padZeros` digits (`SINV-1001`). Names never change after that, so setting a series renames nothing, and an approval, which covers the document's name, is never made stale by it.
+
+**Never a number twice.** The lowest `nextNumber` accepted (`minimumNextNumber`) is one above both:
+- the last number the series issued (`lastIssued`), even if that document was discarded since: `discard_draft` never frees a number;
+- the highest number among the type's existing documents whose name the series could produce (prefix + the number padded to `padZeros`). That covers names another prefix made: `JV-2` with 4 digits makes `JV-20001`, which `JV-` reaches at 20001, so `JV-` cannot be set below 20002 once `JV-20001` exists, and the other way round.
+
+A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`, with `minimumNextNumber`). Two series whose names can overlap can still meet later, when both run on; the core then skips a name that exists.
+
+**A recorded configuration change**, as for the chart: `AgentToolCall` and an `AuditRecord` (`NumberSeriesChanged`) with the default prefix and the series' `start`, `current` and `padZeros` before and after. The same values again change nothing (`changed: false`, no record).
 
 ## Scenario driver (scenario v3)
 

@@ -2,19 +2,39 @@
 
 Pacioli runs as a RealTimeX Local App, using its startup contract: a health endpoint, an `/api` index and a launcher on the port the host gives. It runs **on this machine only**: nothing is published or submitted anywhere.
 
+There are two ways to install it:
+
+- **The developer install** (this page): a folder built from a checkout and registered by hand, with its data in `~/.pacioli/` or `PACIOLI_DATA_DIR`.
+- **The plugin install** (`plugin/README.md`): the Pacioli RealTimeX plugin, which registers the Local App itself. `local-app/start.js` runs it in **plugin mode**. Its data is in the host's per-app folder and nowhere else, and the Human sees the approver token once, at `/setup`.
+
 | Item | Value |
 |---|---|
-| Runtime | The host's Node 22.16.0 (module ABI 127). If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, and it stops if `better-sqlite3` does not load. |
+| Runtime | Developer install: Node 22.16.0 (module ABI 127). If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
 | Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`). While the company file opens it returns 503 `{ status: "starting" }`. |
 | Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
 | Port | `--port`, else `RTX_PORT`, else `PORT`, else `PACIOLI_PORT`, else `7430`. The server binds `127.0.0.1` only. |
-| Data directory | `PACIOLI_DATA_DIR`, else `~/.pacioli/`. It holds the company file `pacioli.books.db` (override with `PACIOLI_DB`), `backups/`, and `approver.token`. |
+| Data directory | `PACIOLI_DATA_DIR`, else `~/.pacioli/`. It holds the company file `pacioli.books.db` (override with `PACIOLI_DB`), `backups/`, `approver.token` and `last-opened.json` (below). |
 | Approver token | `PACIOLI_APPROVER_TOKEN`, else the file `PACIOLI_APPROVER_TOKEN_FILE` (default `<data dir>/approver.token`, created with mode 0600 on first start). `yarn approvals` reads the same file. |
 | Host variables | `RTX_APP_ID` and `RTX_APP_NAME` are reported in `/api/health.rtx`. Pacioli registers no SDK permissions yet (`rtx-manifest.json` `permissions: []`). |
 | Manifest | `rtx-manifest.json` and `rtx-local-app.example.json` at the repo root |
 
 The company file plus `approver.token` are the state to back up. Back up the whole data directory.
+
+## Backup before a new build opens the company file
+
+Opening a company file with newer code runs its patches and schema changes, which cannot be undone. So `local-app/start.js` backs the file up before the server opens it, whenever the build starting is not the one that opened it last (`local-app/backup.js`):
+
+1. The build is read from the app folder: `.pacioli-build.json` (written by `local-app/build.mjs`) or `.pacioli-plugin.json` (a plugin artifact). A development checkout has neither and is not backed up.
+2. `<data dir>/last-opened.json` (mode 0600) records the build that last started on this data directory. If it is the same build, nothing is done.
+3. Otherwise the company file is copied with SQLite's online backup (what `sqlite3 .backup` does) to `<data dir>/backups/<file>-before-<version>-<sha>-<UTC time>.db`, mode 0600, in a folder of mode 0700. The copy must pass `PRAGMA integrity_check`.
+4. Only then is the new build recorded, and the server opens the file.
+
+If the copy or the check fails, the launcher stops and the server does not open the file. The failed copy is renamed `….db.failed`, and nothing is recorded, so the next start tries again.
+
+The core makes its own backup on every open as well (`backend/database/manager.ts`, `backups/<file>_<version>_<time>_<sha12>.books.db`). That one runs after the launcher's backup, and it has no integrity check.
+
+**The developer install too.** The next time a folder built by `local-app/build.mjs` starts, for example the Pacioli RTA app, it finds no `last-opened.json`, so it makes a backup in `<data dir>/backups/` before the server opens the file.
 
 ## Build for the host Node
 

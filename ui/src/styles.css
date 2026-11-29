@@ -97,6 +97,32 @@ a {
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
 }
+/* A statement's account column: wide enough that a name wraps in a few
+   lines, not a word per line, before the figures take the width. Cards
+   (below 640 px) give it the whole card instead (min-width: 0 there). */
+.cell-account {
+  min-width: 12rem;
+}
+/* A column header that may wrap (a period "2026-10-15 – 2026-11-14"),
+   inside a right-aligned figure column. */
+.th-wrap {
+  white-space: normal;
+}
+/* A report too wide for the page (a year by month, compared): from 640 px
+   it scrolls sideways inside its own box, never the page, and its first
+   column (the account) stays in view while it does. */
+@media (min-width: 640px) {
+  .tbl-sticky th:first-child,
+  .tbl-sticky td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--color-surface);
+  }
+  .tbl-sticky tr.bg-surface-subtle > td:first-child {
+    background-color: var(--color-surface-subtle);
+  }
+}
 /* A short cell that wraps between its words (a bank line's match:
    "✓ JournalEntry" over "JV-1002"), so it does not force the table wider
    than the panel; a word longer than the cell still breaks. */

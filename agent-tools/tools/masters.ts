@@ -7,7 +7,7 @@ import { Doc } from 'fyo/model/doc';
 import { FieldIssue, fieldError, validationError } from '../errors';
 import { assertCompanyCurrency, conflict, loadDoc, loadRaw } from '../helpers';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
-import { resolveAccountRef } from '../imports/accounts';
+import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -101,6 +101,8 @@ async function checkAccount(
     issues.push({ field, message: `Account "${name}" does not exist; see get_company_context.accounts` });
   } else if (account.isGroup || account.rootType !== rootType) {
     issues.push({ field, message: `Account "${name}" must be a non-group ${rootType} account` });
+  } else if (account.disabled) {
+    issues.push({ field, message: disabledAccountMessage(name) });
   }
 }
 

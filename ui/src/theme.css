@@ -82,6 +82,11 @@
   --color-role-agent-fg: #7c3aed;
   --color-role-agent-surface: #f3edfd;
   --color-role-agent-border: #b089f4;
+  /* Chart marks (#26), at 3:1 or more on surface and surface-subtle:
+     blue, orange (drawn hatched), green. */
+  --color-chart-1: #0b79a8;
+  --color-chart-2: #b54708;
+  --color-chart-3: #067647;
   /* Type */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
     sans-serif;
@@ -139,6 +144,9 @@
     --color-role-agent-fg: #be9cf6;
     --color-role-agent-surface: #2c2143;
     --color-role-agent-border: #7c5cc4;
+    --color-chart-1: #36bffa;
+    --color-chart-2: #fdb022;
+    --color-chart-3: #3ccb7f;
     --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system,
       BlinkMacSystemFont, 'Segoe UI', sans-serif;
   }
@@ -193,6 +201,9 @@
   --color-role-agent-fg: #be9cf6;
   --color-role-agent-surface: #2c2143;
   --color-role-agent-border: #7c5cc4;
+  --color-chart-1: #36bffa;
+  --color-chart-2: #fdb022;
+  --color-chart-3: #3ccb7f;
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont,
     'Segoe UI', sans-serif;
 }

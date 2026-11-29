@@ -1,0 +1,273 @@
+/**
+ * Spike 07 WP3: `node local-app/start.js --plugin`, as the host starts the
+ * plugin's Local App, end to end.
+ *
+ * A fake host answers /sdk/local-apps/data-dir. HOME is a scratch folder
+ * with its own ~/.pacioli/rta, so the refusals are tested against a real
+ * folder and the real ~/.pacioli is never named. The child gets a clean
+ * environment: none of the caller's PACIOLI_* variables.
+ */
+import { ChildProcess, spawn } from 'child_process';
+import fs from 'fs';
+import http from 'http';
+import { AddressInfo } from 'net';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+
+const root = path.resolve(__dirname, '..', '..');
+const scratch = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-pstart-'))
+);
+const home = path.join(scratch, 'home');
+const rta = path.join(home, '.pacioli', 'rta');
+fs.mkdirSync(rta, { recursive: true, mode: 0o700 });
+const hostDir = path.join(scratch, 'Resources', 'local-apps', 'app-e2e');
+
+let sdk: http.Server;
+let sdkUrl = '';
+let answer: string = hostDir;
+const asked: string[] = [];
+
+function freePort(): Promise<number> {
+  return new Promise((resolve) => {
+    const s = http.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+function env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return {
+    PATH: process.env.PATH,
+    HOME: home,
+    TMPDIR: os.tmpdir(),
+    RTX_APP_ID: 'app-e2e',
+    RTX_APP_NAME: 'pacioli',
+    SERVER_URL: sdkUrl,
+    PACIOLI_COMPANY_NAME: 'Plugin Test Co',
+    PACIOLI_COUNTRY: 'United States',
+    ...extra,
+  };
+}
+
+function launch(e: NodeJS.ProcessEnv): {
+  child: ChildProcess;
+  output: () => string;
+  exit: Promise<number | null>;
+} {
+  const child = spawn(process.execPath, ['local-app/start.js', '--plugin'], {
+    cwd: root,
+    env: e,
+  });
+  let out = '';
+  child.stdout?.on('data', (d: Buffer) => (out += d.toString()));
+  child.stderr?.on('data', (d: Buffer) => (out += d.toString()));
+  const exit = new Promise<number | null>((resolve) =>
+    child.on('exit', (code) => resolve(code))
+  );
+  return { child, output: () => out, exit };
+}
+
+function get(
+  url: string,
+  headers: Record<string, string> = {},
+  method = 'GET',
+  body?: unknown
+) {
+  return new Promise<{
+    status: number;
+    json: () => Record<string, unknown>;
+    headers: http.IncomingHttpHeaders;
+  }>((resolve, reject) => {
+    const data = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request(
+      url,
+      {
+        method,
+        headers: {
+          ...(data ? { 'content-type': 'application/json' } : {}),
+          ...headers,
+        },
+      },
+      (res) => {
+        let text = '';
+        res.on('data', (c: Buffer) => (text += c.toString()));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            json: () => JSON.parse(text) as Record<string, unknown>,
+          })
+        );
+      }
+    );
+    req.on('error', reject);
+    req.end(data);
+  });
+}
+
+test('plugin start: a fake host', async (t) => {
+  sdk = http.createServer((req, res) => {
+    asked.push(`${req.url ?? ''} ${String(req.headers['x-app-id'])}`);
+    const body = JSON.stringify({ success: true, dataDir: answer });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(body);
+  });
+  await new Promise<void>((resolve) => sdk.listen(0, '127.0.0.1', resolve));
+  sdkUrl = `http://127.0.0.1:${(sdk.address() as AddressInfo).port}`;
+  t.pass(sdkUrl);
+});
+
+test('plugin start: refuses PACIOLI_DATA_DIR, PACIOLI_DB and PACIOLI_NODE', async (t) => {
+  for (const [name, value] of [
+    ['PACIOLI_DATA_DIR', rta],
+    ['PACIOLI_DB', path.join(rta, 'pacioli.books.db')],
+    ['PACIOLI_APPROVER_TOKEN_FILE', path.join(rta, 'approver.token')],
+    ['PACIOLI_NODE', process.execPath],
+  ]) {
+    const run = launch(env({ [name]: value }));
+    t.equal(await run.exit, 1, `${name}: exit 1`);
+    t.match(run.output(), new RegExp(`unset ${name}`), 'says why');
+  }
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+});
+
+test('plugin start: refuses a host folder inside ~/.pacioli', async (t) => {
+  answer = rta;
+  const run = launch(env({ RTX_PORT: String(await freePort()) }));
+  t.equal(await run.exit, 1, 'exit 1');
+  t.match(
+    run.output(),
+    /refusing the data directory .* developer install/,
+    'says why'
+  );
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+
+  // r16 R1: the same folder in other letter case (case-insensitive volumes).
+  answer = path.join(home, '.PACIOLI', 'rta', 'company');
+  const cased = launch(env({ RTX_PORT: String(await freePort()) }));
+  t.equal(await cased.exit, 1, '~/.PACIOLI/rta/company: exit 1');
+  t.match(cased.output(), /developer install/, 'says why');
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta still untouched');
+  answer = hostDir;
+});
+
+test('plugin start: refuses to start outside RealTimeX', async (t) => {
+  const e = env();
+  delete e.RTX_APP_ID;
+  const run = launch(e);
+  t.equal(await run.exit, 1, 'no RTX_APP_ID: exit 1');
+  t.match(run.output(), /RTX_APP_ID is not set/);
+});
+
+test('plugin start: starts in the host folder; the first run shows the token once', async (t) => {
+  const port = await freePort();
+  const run = launch(env({ RTX_PORT: String(port) }));
+  const base = `http://127.0.0.1:${port}`;
+  let health: Record<string, unknown> | null = null;
+  for (let i = 0; i < 240 && !health; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      const r = await get(`${base}/api/health`);
+      if (r.status === 200) {
+        health = r.json();
+      }
+    } catch {
+      // not listening yet
+    }
+  }
+  t.ok(health, 'healthy');
+  if (!health) {
+    t.comment(run.output());
+    run.child.kill('SIGTERM');
+    return;
+  }
+  t.ok(
+    asked.includes('/sdk/local-apps/data-dir app-e2e'),
+    'asked the host for the folder, as this app'
+  );
+  t.deepEqual(
+    health.setup,
+    { firstRun: 'pending', shownAt: null },
+    'health: token not shown yet'
+  );
+  t.equal(
+    (health.company as { name: string }).name,
+    'Plugin Test Co',
+    'the new company'
+  );
+
+  t.equal(fs.statSync(hostDir).mode & 0o777, 0o700, 'host folder mode 0700');
+  t.ok(
+    fs.existsSync(path.join(hostDir, 'pacioli.books.db')),
+    'company file in the host folder'
+  );
+  const tokenFile = path.join(hostDir, 'approver.token');
+  t.equal(
+    fs.statSync(tokenFile).mode & 0o777,
+    0o600,
+    'approver.token mode 0600'
+  );
+  const token = fs.readFileSync(tokenFile, 'utf8').trim();
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+  t.notOk(
+    fs.existsSync(path.join(home, '.pacioli', 'pacioli.books.db')),
+    'nothing in ~/.pacioli'
+  );
+
+  const homePage = await get(`${base}/`);
+  t.equal(homePage.status, 302, '/ → /setup');
+  const browser = {
+    origin: `http://127.0.0.1:${port}`,
+    'sec-fetch-site': 'same-origin',
+  };
+  const claim = await get(`${base}/api/setup/claim`, browser, 'POST', {
+    confirm: 'show-once',
+  });
+  t.equal(claim.status, 200, 'claimed');
+  t.equal(claim.json().token, token, 'the token in the data folder');
+  const again = await get(`${base}/api/setup/claim`, browser, 'POST', {
+    confirm: 'show-once',
+  });
+  t.equal(again.status, 410, 'not twice');
+
+  const after = (await get(`${base}/api/health`)).json();
+  t.equal(
+    (after.setup as { firstRun: string }).firstRun,
+    'shown',
+    'health: shown'
+  );
+
+  const approvals = await get(`${base}/api/approvals?status=pending&limit=1`, {
+    authorization: `Bearer ${token}`,
+  });
+  t.equal(approvals.status, 200, 'the token signs in to the approver surface');
+  const ctx = await get(
+    `${base}/api/agent-tools/get_company_context`,
+    {},
+    'POST',
+    {}
+  );
+  t.equal(ctx.status, 200, 'an agent tool answers');
+
+  run.child.kill('SIGTERM');
+  await run.exit;
+  t.match(
+    run.output(),
+    /\[pacioli\] plugin: node .* port \d+, company .*pacioli\.books\.db/,
+    'logged as a plugin start'
+  );
+  t.match(
+    run.output(),
+    /no backup: development checkout/,
+    'a checkout has no build record: no backup'
+  );
+});
+
+test('plugin start: close', async (t) => {
+  await new Promise<void>((resolve) => sdk.close(() => resolve()));
+  t.pass('closed');
+});

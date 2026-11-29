@@ -32,7 +32,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 
 - **One gate.** The server registers `agent-tools/postingGate.ts` (`approvalsPostingGate`, id `agent-approvals`) in `createServerFyo()`, before it serves anything. `submit_document` and `cancel_document` call `doc.submit()` / `doc.cancel()` and let the core ask it; they no longer check approvals themselves. A direct in-process `doc.submit()` or `doc.cancel()` on the server meets exactly the same check.
 - **What it allows.** An approval for this document and this action that is `approved`, whose decision signature verifies against the approver token, whose snapshot hashes to its `contentHash`, and whose `contentHash` equals the hash of the content being written. For a cancel, that content is `{ action: "cancel", document: <posting content> }`. The decision's reference is the approval id; `submit_document` / `cancel_document` mark that approval consumed after the core has posted. If the posting throws, it stays unconsumed.
-- **The posting content** is the core's (`models/posting/postingContent.ts`), the same content the gate is asked about. For invoices and payments it is byte-identical to Spike 02's, so earlier approvals keep their hash.
+- **The posting content** is the core's (`models/posting/postingContent.ts`), the same content the gate is asked about. For payments it is byte-identical to Spike 02's, so earlier approvals keep their hash. Invoice lines gained their `description` in Spike 08 r2 (see "Content recorded in an earlier shape" below).
 - **What it refuses, whatever approvals exist** (`POSTING_REFUSED`, HTTP 409):
   - **Derived postings.** The core posts some documents as part of another one: an invoice's automatic payment (`makeAutoPayment`) or stock transfer (`makeAutoStockTransfer`), and the payments it cancels when an invoice is cancelled. The core marks these with `derivedFrom`. They are not accepted: every posting and every reversal has its own approval, and the approver of an invoice never saw the payment's accounts or amount. Nothing is exempt silently.
   - **Their parents, up front.** A refused derived posting would come after the parent was written. So the gate also refuses a submit whose content has `makeAutoPayment` or `makeAutoStockTransfer` on, and the cancel of an invoice that still has posted payments (`CONFLICT`, naming the payments: cancel each first on its own approval). `request_approval` refuses such a cancel too.
@@ -41,11 +41,12 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 - **Order of checks.** The core runs the document's own validations before it asks the gate. A rejected duplicate payment whose invoice has since been paid is therefore refused as "amount cannot exceed" (`BUSINESS_RULE_VIOLATION`) rather than `APPROVAL_REJECTED`. Either way nothing posts.
 
 - **Posting content** (`models/posting/postingContent.ts`, re-exported by `approvals.ts`):
-  - Invoices: name, party, date, receivable/payable account, currency and exchange rate, return flags, auto-payment and auto-stock flags, discounts, every line (item, account, quantity, rate, amount, tax, line discount), every tax row, and the net, grand and base grand totals.
+  - Invoices: name, party, date, receivable/payable account, currency and exchange rate, return flags, auto-payment and auto-stock flags, discounts, every line (item, description, account, quantity, rate, amount, tax, line discount), every tax row, and the net, grand and base grand totals. The description is there so the approver can tell an e-invoice's lines apart: an import puts one generic item ("Hàng hóa, dịch vụ bán ra") on every line, and only the description says what each one is.
   - Payments: name, party, direction, date, both accounts, method, amount, write-off, currency, reference and clearance date, every allocation row, and tax rows.
   - Journal entries: name, entry type, date, reference number and date, remark, and every row (account, debit, credit).
   - Money is hashed as exact decimal strings and dates as `YYYY-MM-DD`.
 - **What is hashed is what would post.** `submit()` re-applies the model formulas before it writes, and some of them recompute from master data. For example, `Invoice.taxes` reads the current Tax template. So `request_approval`, the decide endpoint and `get_approval` show and hash the draft *after* re-applying formulas in memory (`projectForPosting`): the approver sees what would post, and an agent is not sent round in circles re-requesting the stored draft's hash. That projection is a preview only. The check is the gate, on the content the core actually writes.
+- **Content recorded in an earlier shape** (Spike 08 r2). Adding a field to the content changes every hash, so an approval requested before would no longer match. Invoice lines have carried `description` since Spike 08 r2, always present (`null` when a line has none). An approval or batch item whose snapshot has invoice lines without that key was recorded in the earlier shape; it is compared with the document's content in that shape (`legacyPostingContent`, `contentMatches`), wherever an approval is checked: the gate, deciding, `get_approval` / `get_batch_approval`, and `submit_batch`. So an approval or batch requested before the change still verifies, can be decided and posts. It still goes stale when anything it covered changes; it simply never covered the description, so a description edited after it was recorded does not make it stale. Everything requested since is held to the full content, description included. Pinned on a file made at master ddaa40e0 (`tests/fixtures/approval-content-v1`, `agent-tools/tests/testApprovalContentDescription.spec.ts`).
 - **Stale.** Any change to that content changes the hash. That includes edits through `update_draft_invoice` or anything else, and a changed Tax template that would change the taxes. The gate then answers `APPROVAL_STALE` and nothing is posted. A new `request_approval` supersedes older pending approvals for the document.
 - **Refusals.** The gate refuses with `APPROVAL_REQUIRED` (none), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE` or `APPROVAL_INVALID` (bad signature). The message names the approval and the reason. No ledger row is written.
 - **Decisions are final.**
@@ -63,6 +64,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
 
 - **Not a submit: the return-entry repair patch** (Spike 03 WP1.2, lead decision 5). `backend/patches/repairReturnPostings.ts` rewrites the ledger entries of returns posted with the old sign convention when a company file is opened. It is the Human-approved migration, with its own backup (it refuses to run without one), audit record (`AuditRecord`, source `repairReturnPostings`, one record per changed row) and balance checks that roll it back on failure. It does not pass the posting gate and creates no approval.
 - **Not a posting: bank import and reconciliation** (Spike 03 WP2.4). `import_bank_statement` and `reconcile_bank_line` write bank statement records and no ledger rows, so they need no approval. They are agent writes with `agentId` and `reason` (reconcile stores them on the line). `create_draft_from_bank_line` makes a draft, which posts only through the gate like any other. **Reconciliation does not touch approved content** (lead decision 1): reconciling and unreconciling write only the bank line (and, for an undo, an `AuditRecord`), never the Payment or JournalEntry, so a reconciled payment still equals its approval snapshot, `clearanceDate` included. The core refuses to cancel a document a reconciled line clears (`BANK_DOCUMENT_RECONCILED`); unreconcile the line first.
+- **Not a posting: the chart of accounts and number series** (#7, #9). `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` and `set_number_series` write no ledger row and change no posted or approved document, so they need no approval. They are agent writes with `agentId` and `reason`, and each leaves an `AuditRecord` with before and after. What would change the books is refused instead of approved: an account with ledger entries cannot be deleted or change type; an account anything names cannot be renamed (its name is the key the ledger and approved content use); a series cannot hand out a number again, and document names never change. See [README.md](README.md#chart-of-accounts-7).
 
 ## Batch approval (Spike 04)
 
@@ -95,6 +97,9 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
   - `--items` lists every document and its hash, so the approver can open any one of them.
   - A batch holding settlements (journal lines `against` an invoice, JOURNAL_RECIPES.md §9) also gives `settles`: each entry, the invoice it settles, the party and the amount. `yarn approvals show` prints them.
 - **The batch hash** is sha256 over the ordered list of `{ schemaName, name, contentHash }`. Each item's snapshot must hash to its `contentHash`.
+- **Each draft's content is what it will post in the batch's order** (Spike 08 r2). Some content depends on what posted before it. A journal entry that takes foreign currency out of an account posts that part at the account's book rate: the moving average of the account's live rows up to the entry's date (`models/baseModels/JournalEntry/foreignCurrency.ts`), with the difference from the given rate on a generated 515 / 635 line. So an outflow's content changes when an earlier entry on the same account posts. `request_batch_approval` therefore computes the items in the requested order, counting the foreign-account rows of the drafts before each one in the same batch as posted (`withPendingForeignRows`). The approval check before a decision and `get_batch_approval`'s `checkCurrent` do the same, from the earlier items' approved snapshots. `submit_batch` posts in that order, so when it reaches each item, the entries before it have posted and its content is exactly what was approved: a month's statement, outflows and inflows on the same day, is approved once and posts once.
+  - **A change outside the batch still makes it stale.** Another entry posted on the account, or an edit to a draft, changes the content the batch's later entries would post, and the gate refuses them (`APPROVAL_STALE`). An outflow posted outside at the book rate leaves the average as it was; it changes nothing the batch covers, so the batch stays current.
+  - Single approvals are each computed against the ledger as it is. Two foreign entries on the same account approved one at a time still need the second requested after the first posts, or both put in one batch.
 - **Deciding.**
   - Only the approver surface decides, with the approver token, exactly as for single approvals. The agent token is refused (403), and the agent tools have no decide tool.
   - Approving is refused when the stored items do not make up the batch (missing items, a changed hash, a bad snapshot: `APPROVAL_INVALID`).
@@ -208,6 +213,22 @@ The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as t
 - Tokens are compared in constant time.
 - Generate a token with `openssl rand -hex 32`.
 
+### First run of a plugin install (Spike 07)
+
+A developer install's person reads `<data dir>/approver.token`. A plugin install (`plugin/README.md`) is for someone who never opens that folder, so the app shows the token to the Human **once**:
+
+- **Paths:** `GET /setup` (the page), `GET /api/setup` (the state) and `POST /api/setup/claim`. They exist only in plugin mode; a developer install answers 404.
+- **Credential:** none. The claim must be a same-origin request from the page in a browser: `Sec-Fetch-Site: same-origin`, and an `Origin` that is this server on the loopback address. **Any `Authorization` header is refused (403).**
+
+1. Until the token has been shown, `/` redirects to `/setup`. The page holds no token.
+2. The claim marks the token shown (`approver.claimed`, created O_EXCL, mode 0600) **before** it answers with the token.
+3. Every later claim answers 410 `already_shown` with the time. `/api/health` reports `setup: { firstRun: "pending" | "shown", shownAt }`.
+4. Reset needs the data folder:
+   - move `approver.claimed` away to show the same token again;
+   - or move both `approver.claimed` and `approver.token` away for a new token. Approvals given with the old token for drafts not yet posted then need giving again (below, "Token rotation").
+
+**Agents never open `/setup` or call `/api/setup/*`.** An agent that takes the token first leaves the token marked shown. The Human then sees "already shown" instead of the token, and has to reset it.
+
 ## What this protects against (one machine)
 
 1. **An agent limited to the tool API approving its own work.** This is the main case: an LLM agent, or a prompt-injected tool call, talking to `/api/agent-tools`.
@@ -271,7 +292,7 @@ The server serves a web page at `/`: the same approver surface, for a person. It
 
 What the UI does not change:
 - The UI is static files (`ui/dist`, served at `/` and `/assets/*`). No route it adds reads or writes data, and none decides.
-- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response.
+- Every call goes to `/api/approvals` with `Authorization: Bearer <approver token>`, or to `/api/health`. There is no loopback exemption and no token in the page, the build or any response. The one exception is a plugin install's first run: one answer from `POST /api/setup/claim`, given once ("First run of a plugin install", above).
 - The token is kept in memory and in `sessionStorage` (this tab, until sign-out or the tab closes). It is never in `localStorage` or a cookie.
 - What the page shows is the stored summary and snapshots, never a recomputation from live drafts. The one check the page runs itself, a journal entry whose stored lines do not add up, is computed from the stored snapshot. It only adds a warning.
 

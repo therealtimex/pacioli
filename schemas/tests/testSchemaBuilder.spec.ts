@@ -26,8 +26,8 @@ test('Meta Properties', function (t) {
 });
 
 test('Field Counts', function (t) {
-  // Pacioli (Spike 04): + accountNumber, currency.
-  t.equal(appSchemaMap.Account.fields?.length, 7);
+  // Pacioli (Spike 04): + accountNumber, currency; #7: + disabled.
+  t.equal(appSchemaMap.Account.fields?.length, 8);
   // Pacioli (Spike 04 / WP1.3): JournalEntry + exchangeDifference;
   // JournalEntryAccount + currency, foreignDebit, foreignCredit, exchangeRate,
   // fxAdjustment, isExchangeDifference; Spike 04 r2: + party, and

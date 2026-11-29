@@ -1,0 +1,1214 @@
+/**
+ * Chart of accounts tools (issue #7): read the tree, add an account, rename,
+ * disable or enable one, change its type, delete an unused one.
+ *
+ * A chart change posts nothing and changes no posted or approved content, so
+ * it is a recorded configuration change, not an approval:
+ * - every change is an agent write (idempotency key, agentId, reason in the
+ *   AgentToolCall row) and leaves an AuditRecord with before and after
+ *   (agent-tools/auditLog.ts), in the same database transaction;
+ * - what could change the books is refused instead of approved:
+ *   - an account with ledger entries (posted or cancelled) cannot be deleted
+ *     or change type (`ACCOUNT_HAS_ENTRIES`);
+ *   - an account anything refers to (ledger rows, drafts, posted documents,
+ *     items, parties, tax templates, settings, bank statements) cannot be
+ *     renamed: the account's name is its key, and the core's rename does not
+ *     follow references, so a rename would orphan them, and following them
+ *     would rewrite posted, approved content (`ACCOUNT_IN_USE`);
+ *   - disabling needs a zero balance, no open drafts, no master data or
+ *     setting that defaults to it, no unreconciled bank lines and no enabled
+ *     sub-account; a disabled account keeps its history and appears in every
+ *     report, it only takes no new drafts.
+ * The read-only view is `/api/view/accounts` (viewHttp.ts).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import { ModelNameEnum } from 'models/types';
+import {
+  configAuditName,
+  configAuditsFor,
+  recordConfigAudit,
+} from '../auditLog';
+import { AgentToolError, fieldError } from '../errors';
+import { codeOfAccountName, loadAccountIndex } from '../imports/accounts';
+import { moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+
+const ACCOUNT = ModelNameEnum.Account;
+const ALE = ModelNameEnum.AccountingLedgerEntry;
+
+export const ROOT_TYPES = [
+  'Asset',
+  'Liability',
+  'Equity',
+  'Income',
+  'Expense',
+] as const;
+
+/** Core's Account.accountType options (schemas/app/Account.json). */
+export const ACCOUNT_TYPES = [
+  'Accumulated Depreciation',
+  'Bank',
+  'Cash',
+  'Chargeable',
+  'Cost of Goods Sold',
+  'Depreciation',
+  'Equity',
+  'Expense Account',
+  'Expenses Included In Valuation',
+  'Fixed Asset',
+  'Income Account',
+  'Payable',
+  'Receivable',
+  'Round Off',
+  'Stock',
+  'Stock Adjustment',
+  'Stock Received But Not Billed',
+  'Tax',
+  'Temporary',
+] as const;
+
+export interface ChartAccount {
+  name: string;
+  accountNumber: string | null;
+  rootType: string;
+  accountType: string | null;
+  isGroup: boolean;
+  parentAccount: string | null;
+  currency: string | null;
+  disabled: boolean;
+}
+
+function toChartAccount(r: Record<string, unknown>): ChartAccount {
+  return {
+    name: r.name as string,
+    accountNumber: ((r.accountNumber as string) ?? '').trim() || null,
+    rootType: r.rootType as string,
+    accountType: (r.accountType as string) || null,
+    isGroup: Boolean(r.isGroup),
+    parentAccount: (r.parentAccount as string) || null,
+    currency: (r.currency as string) || null,
+    disabled: Boolean(r.disabled),
+  };
+}
+
+const ACCOUNT_FIELDS = [
+  'name',
+  'accountNumber',
+  'rootType',
+  'accountType',
+  'isGroup',
+  'parentAccount',
+  'currency',
+  'disabled',
+];
+
+async function allAccounts(fyo: Fyo): Promise<ChartAccount[]> {
+  return (
+    (await fyo.db.getAllRaw(ACCOUNT, { fields: ACCOUNT_FIELDS })) as Record<
+      string,
+      unknown
+    >[]
+  ).map(toChartAccount);
+}
+
+async function getAccount(fyo: Fyo, name: string): Promise<ChartAccount> {
+  const [row] = (await fyo.db.getAllRaw(ACCOUNT, {
+    fields: ACCOUNT_FIELDS,
+    filters: { name },
+  })) as Record<string, unknown>[];
+  return toChartAccount(row);
+}
+
+/**
+ * The account an agent named, group or leaf, enabled or not: by exact name,
+ * then by account number (code), then by the code at the start or end of a
+ * name (`1121-01 Tiền gửi VCB`, `Cash - 1111`).
+ */
+export async function findChartAccount(
+  fyo: Fyo,
+  value: string,
+  field: string
+): Promise<ChartAccount> {
+  const v = value.trim();
+  if (await fyo.db.exists(ACCOUNT, v)) return getAccount(fyo, v);
+  const code = codeOfAccountName(v) ?? v;
+  const found = (await loadAccountIndex(fyo)).byCode.get(code) ?? [];
+  if (found.length > 1) {
+    throw fieldError(
+      field,
+      `code ${code} matches ${found
+        .map((a) => `"${a.name}"`)
+        .join(', ')}; give the account name`,
+      'VALIDATION_ERROR',
+      { matches: found.map((a) => a.name) }
+    );
+  }
+  if (!found.length) {
+    throw fieldError(
+      field,
+      `account "${v}" does not exist (give its name or its code; see get_chart_of_accounts)`,
+      'NOT_FOUND'
+    );
+  }
+  return getAccount(fyo, found[0].name);
+}
+
+/* ------------------------------------------------------------------ */
+/* What refers to an account                                           */
+/* ------------------------------------------------------------------ */
+
+interface DocRef {
+  schemaName: string;
+  name: string;
+}
+
+interface MasterRef extends DocRef {
+  field: string;
+}
+
+export interface AccountUsage {
+  /** Ledger rows on the account itself: live and reverted. */
+  ledgerEntries: number;
+  /** Live rows only (`reverted = false`), as the trial balance sums them. */
+  liveLedgerEntries: number;
+  /** Debit − credit of the live rows on it and every account under it. */
+  balance: string;
+  /** Accounts directly under it. */
+  children: { name: string; disabled: boolean }[];
+  /** Posting documents not submitted (and not cancelled) that name it. */
+  drafts: DocRef[];
+  /** Submitted or cancelled documents that name it. */
+  postedDocuments: DocRef[];
+  /** Master data and settings that name it (items, parties, tax templates…). */
+  masters: MasterRef[];
+  /** Bank statements on it, and its lines not reconciled yet. */
+  bankStatements: number;
+  unreconciledBankLines: number;
+}
+
+const LIST_CAP = 50;
+
+function pushUnique<T extends DocRef>(list: T[], ref: T) {
+  if (
+    !list.some(
+      (r) =>
+        r.schemaName === ref.schemaName &&
+        r.name === ref.name &&
+        (r as Partial<MasterRef>).field === (ref as Partial<MasterRef>).field
+    )
+  )
+    list.push(ref);
+}
+
+/**
+ * Everything that names `name` through a Link to Account, in every schema
+ * (child tables resolved to the document they belong to), plus its ledger
+ * rows, balance and sub-accounts. Read with fyo only.
+ */
+export async function accountUsage(
+  fyo: Fyo,
+  name: string
+): Promise<AccountUsage> {
+  const usage: AccountUsage = {
+    ledgerEntries: 0,
+    liveLedgerEntries: 0,
+    balance: '0.00',
+    children: [],
+    drafts: [],
+    postedDocuments: [],
+    masters: [],
+    bankStatements: 0,
+    unreconciledBankLines: 0,
+  };
+
+  const accounts = await allAccounts(fyo);
+  usage.children = accounts
+    .filter((a) => a.parentAccount === name)
+    .map((a) => ({ name: a.name, disabled: a.disabled }));
+  const subtree = new Set([name]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const a of accounts) {
+      if (
+        a.parentAccount &&
+        subtree.has(a.parentAccount) &&
+        !subtree.has(a.name)
+      ) {
+        subtree.add(a.name);
+        grew = true;
+      }
+    }
+  }
+
+  const rows = (await fyo.db.getAllRaw(ALE, {
+    fields: ['account', 'debit', 'credit', 'reverted'],
+    filters: { account: ['in', [...subtree]] } as never,
+  })) as Record<string, unknown>[];
+  let balance = fyo.pesa(0);
+  for (const r of rows) {
+    if (r.account === name) {
+      usage.ledgerEntries += 1;
+      if (!r.reverted) usage.liveLedgerEntries += 1;
+    }
+    if (!r.reverted) {
+      balance = balance
+        .add(fyo.pesa(r.debit as string))
+        .sub(fyo.pesa(r.credit as string));
+    }
+  }
+  usage.balance = moneyToString(balance);
+
+  const submittable = new Map<
+    string,
+    Map<string, { submitted: boolean; cancelled: boolean }>
+  >();
+  const stateOf = async (schemaName: string, docName: string) => {
+    let byName = submittable.get(schemaName);
+    if (!byName) {
+      byName = new Map();
+      submittable.set(schemaName, byName);
+    }
+    if (!byName.has(docName)) {
+      const [r] = (await fyo.db.getAllRaw(schemaName, {
+        fields: ['submitted', 'cancelled'],
+        filters: { name: docName },
+      })) as Record<string, unknown>[];
+      byName.set(docName, {
+        submitted: Boolean(r?.submitted),
+        cancelled: Boolean(r?.cancelled),
+      });
+    }
+    return byName.get(docName)!;
+  };
+
+  for (const schema of Object.values(fyo.schemaMap)) {
+    if (!schema || schema.isAbstract) continue;
+    if (schema.name === ACCOUNT || schema.name === ALE) continue;
+    const linkFields = schema.fields
+      .filter(
+        (f) =>
+          f.fieldtype === 'Link' &&
+          (f as { target?: string }).target === ACCOUNT
+      )
+      .map((f) => f.fieldname);
+    if (!linkFields.length) continue;
+
+    if (schema.isSingle) {
+      const values = await fyo.db.getSingleValues(
+        ...linkFields.map((fieldname) => ({ fieldname, parent: schema.name }))
+      );
+      for (const v of values) {
+        if (v.value === name)
+          pushUnique(usage.masters, {
+            schemaName: schema.name,
+            name: schema.name,
+            field: v.fieldname,
+          });
+      }
+      continue;
+    }
+
+    for (const field of linkFields) {
+      const found = (await fyo.db.getAllRaw(schema.name, {
+        fields: schema.isChild
+          ? ['name', 'parent', 'parentSchemaName']
+          : schema.name === ModelNameEnum.BankStatementLine
+          ? ['name', 'status']
+          : ['name'],
+        filters: { [field]: name },
+      })) as Record<string, unknown>[];
+      for (const r of found) {
+        if (schema.name === ModelNameEnum.BankStatement) {
+          usage.bankStatements += 1;
+          continue;
+        }
+        if (schema.name === ModelNameEnum.BankStatementLine) {
+          if (r.status !== 'Reconciled') usage.unreconciledBankLines += 1;
+          continue;
+        }
+        const owner = schema.isChild
+          ? {
+              schemaName: r.parentSchemaName as string,
+              name: r.parent as string,
+            }
+          : { schemaName: schema.name, name: r.name as string };
+        if (!owner.schemaName || !owner.name) continue;
+        if (fyo.schemaMap[owner.schemaName]?.isSubmittable) {
+          const st = await stateOf(owner.schemaName, owner.name);
+          pushUnique(
+            st.submitted || st.cancelled ? usage.postedDocuments : usage.drafts,
+            owner
+          );
+        } else {
+          pushUnique(usage.masters, {
+            ...owner,
+            field: schema.isChild ? `${schema.name}.${field}` : field,
+          });
+        }
+      }
+    }
+  }
+  return usage;
+}
+
+/** Usage as returned to the agent: long lists capped, with their counts. */
+function usageForAgent(u: AccountUsage) {
+  return {
+    ledgerEntries: u.ledgerEntries,
+    liveLedgerEntries: u.liveLedgerEntries,
+    balance: u.balance,
+    children: u.children.slice(0, LIST_CAP),
+    childCount: u.children.length,
+    drafts: u.drafts.slice(0, LIST_CAP),
+    draftCount: u.drafts.length,
+    postedDocuments: u.postedDocuments.slice(0, LIST_CAP),
+    postedDocumentCount: u.postedDocuments.length,
+    masters: u.masters.slice(0, LIST_CAP),
+    masterCount: u.masters.length,
+    bankStatements: u.bankStatements,
+    unreconciledBankLines: u.unreconciledBankLines,
+  };
+}
+
+function refused(
+  accountCode: string,
+  field: string,
+  message: string,
+  extra: Record<string, unknown> = {}
+) {
+  return new AgentToolError('CONFLICT', `${field}: ${message}`, {
+    field,
+    issues: [{ field, message }],
+    accountCode,
+    ...extra,
+  });
+}
+
+function describeUsage(u: AccountUsage): string {
+  const parts: string[] = [];
+  if (u.ledgerEntries) parts.push(`${u.ledgerEntries} ledger entries`);
+  if (u.drafts.length)
+    parts.push(
+      `drafts ${u.drafts
+        .slice(0, 5)
+        .map((d) => `${d.schemaName} ${d.name}`)
+        .join(', ')}${
+        u.drafts.length > 5 ? ` and ${u.drafts.length - 5} more` : ''
+      }`
+    );
+  if (u.postedDocuments.length)
+    parts.push(`${u.postedDocuments.length} posted or cancelled documents`);
+  if (u.masters.length)
+    parts.push(
+      `${u.masters
+        .slice(0, 5)
+        .map((m) => `${m.schemaName} ${m.name} (${m.field})`)
+        .join(', ')}${
+        u.masters.length > 5 ? ` and ${u.masters.length - 5} more` : ''
+      }`
+    );
+  if (u.bankStatements) parts.push(`${u.bankStatements} bank statements`);
+  if (u.unreconciledBankLines)
+    parts.push(`${u.unreconciledBankLines} unreconciled bank lines`);
+  return parts.join('; ');
+}
+
+/* ------------------------------------------------------------------ */
+/* get_chart_of_accounts                                               */
+/* ------------------------------------------------------------------ */
+
+const chartInput = s.object({
+  account: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Only this account and the accounts under it (name or code). Default: the whole chart.',
+    })
+  ),
+  rootType: s.optional(
+    s.enum(ROOT_TYPES, 'Only the accounts of this root type.')
+  ),
+  includeDisabled: s.optional(
+    s.boolean('Include disabled accounts (flagged `disabled`). Default true.')
+  ),
+});
+
+export interface ChartTreeRow extends ChartAccount {
+  level: number;
+  /** Ledger rows on the account itself, live or reverted. */
+  ledgerEntries: number;
+  /** Debit − credit of the live rows on it and everything under it. */
+  balance: string;
+}
+
+/** The chart as a tree, depth first, siblings by code then name. */
+export async function chartTree(
+  fyo: Fyo,
+  input: InferShape<typeof chartInput.shape>
+): Promise<{ count: number; accounts: ChartTreeRow[] }> {
+  const accounts = await allAccounts(fyo);
+  const byName = new Map(accounts.map((a) => [a.name, a]));
+  const children = new Map<string | null, ChartAccount[]>();
+  for (const a of accounts) {
+    const parent =
+      a.parentAccount && byName.has(a.parentAccount) ? a.parentAccount : null;
+    children.set(parent, [...(children.get(parent) ?? []), a]);
+  }
+  const order = (x: ChartAccount, y: ChartAccount) => {
+    const cx = x.accountNumber ?? codeOfAccountName(x.name) ?? '';
+    const cy = y.accountNumber ?? codeOfAccountName(y.name) ?? '';
+    if (cx && cy && cx !== cy) return cx < cy ? -1 : 1;
+    if (cx && !cy) return -1;
+    if (!cx && cy) return 1;
+    return x.name < y.name ? -1 : x.name > y.name ? 1 : 0;
+  };
+  for (const list of children.values()) list.sort(order);
+
+  const own = new Map<
+    string,
+    { count: number; balance: ReturnType<Fyo['pesa']> }
+  >();
+  const rows = (await fyo.db.getAllRaw(ALE, {
+    fields: ['account', 'debit', 'credit', 'reverted'],
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    const key = r.account as string;
+    const cur = own.get(key) ?? { count: 0, balance: fyo.pesa(0) };
+    cur.count += 1;
+    if (!r.reverted)
+      cur.balance = cur.balance
+        .add(fyo.pesa(r.debit as string))
+        .sub(fyo.pesa(r.credit as string));
+    own.set(key, cur);
+  }
+
+  const out: ChartTreeRow[] = [];
+  const walk = (a: ChartAccount, level: number): ReturnType<Fyo['pesa']> => {
+    const row: ChartTreeRow = {
+      ...a,
+      level,
+      ledgerEntries: own.get(a.name)?.count ?? 0,
+      balance: '0.00',
+    };
+    out.push(row);
+    let total = own.get(a.name)?.balance ?? fyo.pesa(0);
+    for (const c of children.get(a.name) ?? [])
+      total = total.add(walk(c, level + 1));
+    row.balance = moneyToString(total);
+    return total;
+  };
+
+  let roots = children.get(null) ?? [];
+  if (input.account) {
+    roots = [await findChartAccount(fyo, input.account, 'account')];
+  }
+  for (const r of roots) walk(r, 0);
+
+  const includeDisabled = input.includeDisabled ?? true;
+  const filtered = out.filter(
+    (r) =>
+      (!input.rootType || r.rootType === input.rootType) &&
+      (includeDisabled || !r.disabled)
+  );
+  return { count: filtered.length, accounts: filtered };
+}
+
+export const getChartOfAccountsTool: ReadTool = {
+  name: 'get_chart_of_accounts',
+  kind: 'read',
+  description:
+    'The chart of accounts as a tree, depth first (siblings by code, then name): each account with accountNumber (code), rootType, accountType, isGroup, parentAccount, level, currency, disabled, ledgerEntries (rows on the account itself, live or reverted: an account with any cannot be deleted or change type) and balance (debit − credit of the live rows on it and every account under it). `account` limits it to one account and its sub-accounts; `rootType` to one root type; `includeDisabled: false` leaves disabled accounts out.',
+  input: chartInput,
+  async run(ctx, input: InferShape<typeof chartInput.shape>) {
+    return chartTree(ctx.fyo, input);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Write helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+interface Who {
+  idempotencyKey: string;
+  agentId: string;
+  reason: string;
+}
+
+async function accountResult(
+  fyo: Fyo,
+  name: string,
+  extra: Record<string, unknown>
+) {
+  return {
+    account: await getAccount(fyo, name),
+    ...extra,
+  };
+}
+
+/** A resumed call whose change committed: report it from the audit record. */
+async function resumed(fyo: Fyo, key: string, name: string) {
+  const auditRecord = configAuditName(key, name);
+  const changed = await fyo.db.exists(ModelNameEnum.AuditRecord, auditRecord);
+  return accountResult(fyo, name, {
+    changed,
+    auditRecord: changed ? auditRecord : null,
+  });
+}
+
+/**
+ * The core gives an account saved without a type its parent's type
+ * (Account.beforeSync), so `accountType: null` under a typed parent would
+ * not stick; refused rather than reported as done.
+ */
+function noTypeUnder(parent: ChartAccount) {
+  return fieldError(
+    'accountType',
+    `null is not possible under "${parent.name}" (type ${String(
+      parent.accountType
+    )}): the core gives an account without a type its parent's type. Give a type, or omit accountType to keep the parent's`
+  );
+}
+
+const accountRef = (description: string) => s.string({ max: 200, description });
+
+/* ------------------------------------------------------------------ */
+/* create_account                                                      */
+/* ------------------------------------------------------------------ */
+
+const createInput = s.object({
+  ...writeFields,
+  name: s.string({
+    max: 200,
+    description:
+      'The new account\'s name, unique in the chart (e.g. "Office Supplies", or "6421-05 - Office supplies" for a coded chart).',
+  }),
+  parentAccount: accountRef(
+    'The group it goes under, by name or code. Its root type is inherited. A leaf is refused: make it a group first with change_account_type { isGroup: true } (only an account nothing uses).'
+  ),
+  isGroup: s.boolean(
+    'true for a group that holds sub-accounts; false for an account that takes postings.'
+  ),
+  accountType: s.optional(
+    s.nullable(
+      s.enum(ACCOUNT_TYPES),
+      "Account type (Bank, Cash, Receivable, Payable, Tax, …). Omitted: the parent's, as the core does. null: none, only under a parent without a type (the core gives an untyped account its parent's type)."
+    )
+  ),
+  accountNumber: s.optional(
+    s.string({
+      max: 50,
+      description: 'Account code, unique in the chart (e.g. "6421-05").',
+    })
+  ),
+  currency: s.optional(
+    s.string({
+      max: 10,
+      description:
+        'Currency for a foreign-currency account (e.g. "USD"). Omitted: the parent\'s currency, or the company currency.',
+    })
+  ),
+});
+
+export const createAccountTool: WriteTool = {
+  name: 'create_account',
+  kind: 'write',
+  description:
+    'Add an account under a group of the chart (a recorded configuration change, no approval: it posts nothing). Root type from the parent; accountType and currency from the parent unless given. Refuses a name or code already in the chart (CONFLICT, accountCode ACCOUNT_EXISTS), a leaf or disabled parent. Leaves an AuditRecord (AccountAdded). Returns the account.',
+  input: createInput,
+  async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    const name = input.name.trim();
+    if (
+      call.reference?.schemaName === ACCOUNT &&
+      (await fyo.db.exists(ACCOUNT, call.reference.name))
+    ) {
+      return {
+        result: await resumed(fyo, call.key, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    if (!name) throw fieldError('name', 'must not be empty');
+    if (await fyo.db.exists(ACCOUNT, name)) {
+      throw refused(
+        'ACCOUNT_EXISTS',
+        'name',
+        `account "${name}" already exists`,
+        {
+          existing: await getAccount(fyo, name),
+        }
+      );
+    }
+    const parent = await findChartAccount(
+      fyo,
+      input.parentAccount,
+      'parentAccount'
+    );
+    if (!parent.isGroup) {
+      throw fieldError(
+        'parentAccount',
+        `"${parent.name}" is not a group; make it one with change_account_type { isGroup: true } first (refused if anything uses it), or choose a group`
+      );
+    }
+    if (parent.disabled) {
+      throw fieldError(
+        'parentAccount',
+        `"${parent.name}" is disabled; enable it first with set_account_disabled { disabled: false }`
+      );
+    }
+    const accountNumber = input.accountNumber?.trim() || null;
+    if (accountNumber) {
+      const [other] = (await fyo.db.getAllRaw(ACCOUNT, {
+        fields: ['name'],
+        filters: { accountNumber },
+      })) as { name: string }[];
+      if (other) {
+        throw refused(
+          'ACCOUNT_EXISTS',
+          'accountNumber',
+          `account number ${accountNumber} is already used by "${other.name}"`,
+          {
+            existing: await getAccount(fyo, other.name),
+          }
+        );
+      }
+    }
+    const currency = input.currency?.trim() || parent.currency || null;
+    if (currency && !(await fyo.db.exists(ModelNameEnum.Currency, currency))) {
+      throw fieldError('currency', `currency ${currency} does not exist`);
+    }
+    const accountType =
+      input.accountType === undefined ? parent.accountType : input.accountType;
+    if (accountType === null && parent.accountType) {
+      throw noTypeUnder(parent);
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = fyo.doc.getNewDoc(ACCOUNT, {
+        name,
+        parentAccount: parent.name,
+        rootType: parent.rootType,
+        accountType: accountType ?? '',
+        isGroup: input.isGroup,
+        accountNumber,
+        currency,
+        disabled: false,
+      });
+      await doc.sync();
+      const after = await getAccount(fyo, name);
+      const record = await recordConfigAudit(fyo, {
+        tool: 'create_account',
+        kind: 'AccountAdded',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: name,
+        before: null,
+        after,
+      });
+      await call.attach(ACCOUNT, name);
+      return record;
+    });
+    return {
+      result: await accountResult(fyo, name, { changed: true, auditRecord }),
+      reference: { schemaName: ACCOUNT, name },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* rename_account                                                      */
+/* ------------------------------------------------------------------ */
+
+const renameInput = s.object({
+  ...writeFields,
+  account: accountRef('The account to rename, by name or code.'),
+  newName: s.string({
+    max: 200,
+    description: 'The new name, unique in the chart.',
+  }),
+});
+
+export const renameAccountTool: WriteTool = {
+  name: 'rename_account',
+  kind: 'write',
+  description:
+    "Rename an account that nothing uses yet (a recorded configuration change). The name is the account's key, and ledger entries, documents, items, parties, tax templates, settings and bank statements refer to it by name, so an account any of them names is refused (CONFLICT, accountCode ACCOUNT_IN_USE, with `usage`): renaming it would rewrite posted, approved content. Sub-accounts move to the new name. The same name again: changed false. Leaves an AuditRecord (AccountChanged, before and after).",
+  input: renameInput,
+  async run(ctx, input: InferShape<typeof renameInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    const newName = input.newName.trim();
+    if (
+      call.reference?.schemaName === ACCOUNT &&
+      (await fyo.db.exists(ACCOUNT, call.reference.name))
+    ) {
+      return {
+        result: await resumed(fyo, call.key, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    if (!newName) throw fieldError('newName', 'must not be empty');
+    const account = await findChartAccount(fyo, input.account, 'account');
+    if (account.name === newName) {
+      return {
+        result: await accountResult(fyo, newName, {
+          changed: false,
+          auditRecord: null,
+        }),
+        reference: { schemaName: ACCOUNT, name: newName },
+      };
+    }
+    if (await fyo.db.exists(ACCOUNT, newName)) {
+      throw refused(
+        'ACCOUNT_EXISTS',
+        'newName',
+        `account "${newName}" already exists`,
+        {
+          existing: await getAccount(fyo, newName),
+        }
+      );
+    }
+    const usage = await accountUsage(fyo, account.name);
+    if (
+      usage.ledgerEntries ||
+      usage.drafts.length ||
+      usage.postedDocuments.length ||
+      usage.masters.length ||
+      usage.bankStatements ||
+      usage.unreconciledBankLines
+    ) {
+      throw refused(
+        'ACCOUNT_IN_USE',
+        'account',
+        `"${account.name}" is in use (${describeUsage(
+          usage
+        )}); an account's name is its key, so it can be renamed only while nothing refers to it`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
+        skipDocumentCache: true,
+      });
+      await doc.rename(newName);
+      // Nothing names the old account any more; no cached copy may serve it.
+      fyo.doc.removeFromCache(ACCOUNT, account.name);
+      for (const child of usage.children) {
+        const c = await fyo.doc.getDoc(ACCOUNT, child.name, {
+          skipDocumentCache: true,
+        });
+        await c.setAndSync('parentAccount', newName);
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'rename_account',
+        kind: 'AccountChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: newName,
+        before: { name: account.name },
+        after: { name: newName, children: usage.children.map((c) => c.name) },
+      });
+      await call.attach(ACCOUNT, newName);
+      return record;
+    });
+    return {
+      result: await accountResult(fyo, newName, {
+        changed: true,
+        previousName: account.name,
+        movedChildren: usage.children.map((c) => c.name),
+        auditRecord,
+      }),
+      reference: { schemaName: ACCOUNT, name: newName },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* set_account_disabled                                                */
+/* ------------------------------------------------------------------ */
+
+const disableInput = s.object({
+  ...writeFields,
+  account: accountRef('The account, by name or code.'),
+  disabled: s.boolean('true to disable, false to enable again.'),
+});
+
+export const setAccountDisabledTool: WriteTool = {
+  name: 'set_account_disabled',
+  kind: 'write',
+  description:
+    'Disable an account so it takes no new drafts, or enable it again (a recorded configuration change). A disabled account keeps its ledger entries and stays in every report and in get_chart_of_accounts (`disabled: true`); the draft tools, imports and settings refuse it, and get_company_context leaves it out. Disabling is refused (CONFLICT, `accountCode`, `usage`) while it has a balance (ACCOUNT_HAS_BALANCE: move it first with a journal entry), open drafts name it, an item, party, tax template, payment method or setting defaults to it, or it has unreconciled bank lines (ACCOUNT_IN_USE), or a sub-account is still enabled (ACCOUNT_HAS_CHILDREN). Enabling an account under a disabled group is refused (ACCOUNT_PARENT_DISABLED). The same state again: changed false. Leaves an AuditRecord (AccountChanged).',
+  input: disableInput,
+  async run(ctx, input: InferShape<typeof disableInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === ACCOUNT &&
+      (await fyo.db.exists(ACCOUNT, call.reference.name))
+    ) {
+      return {
+        result: await resumed(fyo, call.key, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    const account = await findChartAccount(fyo, input.account, 'account');
+    const reference = { schemaName: ACCOUNT, name: account.name };
+    if (account.disabled === input.disabled) {
+      return {
+        result: await accountResult(fyo, account.name, {
+          changed: false,
+          auditRecord: null,
+        }),
+        reference,
+      };
+    }
+    if (input.disabled) {
+      const usage = await accountUsage(fyo, account.name);
+      if (!fyo.pesa(usage.balance).isZero()) {
+        throw refused(
+          'ACCOUNT_HAS_BALANCE',
+          'account',
+          `"${account.name}" has a balance of ${usage.balance} (debit − credit, live rows); move it to another account with a journal entry before disabling`,
+          { usage: usageForAgent(usage) }
+        );
+      }
+      const enabledChildren = usage.children.filter((c) => !c.disabled);
+      if (enabledChildren.length) {
+        throw refused(
+          'ACCOUNT_HAS_CHILDREN',
+          'account',
+          `"${
+            account.name
+          }" has sub-accounts that are not disabled: ${enabledChildren
+            .slice(0, 10)
+            .map((c) => `"${c.name}"`)
+            .join(', ')}; disable them first`,
+          { usage: usageForAgent(usage) }
+        );
+      }
+      if (
+        usage.drafts.length ||
+        usage.masters.length ||
+        usage.unreconciledBankLines
+      ) {
+        throw refused(
+          'ACCOUNT_IN_USE',
+          'account',
+          `"${account.name}" is still used for new work (${describeUsage({
+            ...usage,
+            ledgerEntries: 0,
+            postedDocuments: [],
+            bankStatements: 0,
+          })}); post or discard the drafts, point the defaults elsewhere and reconcile the lines first`,
+          { usage: usageForAgent(usage) }
+        );
+      }
+    } else if (account.parentAccount) {
+      const parent = await getAccount(fyo, account.parentAccount);
+      if (parent.disabled) {
+        throw refused(
+          'ACCOUNT_PARENT_DISABLED',
+          'account',
+          `"${account.name}" is under "${parent.name}", which is disabled; enable the group first`
+        );
+      }
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync('disabled', input.disabled);
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_account_disabled',
+        kind: 'AccountChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: account.name,
+        before: { disabled: account.disabled },
+        after: { disabled: input.disabled },
+      });
+      await call.attach(ACCOUNT, account.name);
+      return record;
+    });
+    return {
+      result: await accountResult(fyo, account.name, {
+        changed: true,
+        auditRecord,
+      }),
+      reference,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* change_account_type                                                 */
+/* ------------------------------------------------------------------ */
+
+const typeInput = s.object({
+  ...writeFields,
+  account: accountRef('The account, by name or code.'),
+  accountType: s.optional(
+    s.nullable(
+      s.enum(ACCOUNT_TYPES),
+      "The new account type, or null for none (refused under a parent that has a type: the core would give it the parent's)."
+    )
+  ),
+  isGroup: s.optional(
+    s.boolean(
+      'true: make it a group (refused while anything uses it); false: make a group a leaf (refused while it has sub-accounts).'
+    )
+  ),
+});
+
+export const changeAccountTypeTool: WriteTool = {
+  name: 'change_account_type',
+  kind: 'write',
+  description:
+    "Change an account's accountType and/or isGroup (a recorded configuration change). Refused for an account with ledger entries, posted or cancelled (CONFLICT, accountCode ACCOUNT_HAS_ENTRIES): its entries were posted as that type. Also refused while drafts name it (ACCOUNT_IN_USE); a group with sub-accounts cannot become a leaf (ACCOUNT_HAS_CHILDREN), and an account that items, parties, settings or bank statements name cannot become a group (ACCOUNT_IN_USE). The root type follows the parent and is not changed here. Give at least one of accountType, isGroup; the same values again: changed false. Leaves an AuditRecord (AccountChanged).",
+  input: typeInput,
+  async run(ctx, input: InferShape<typeof typeInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    if (input.accountType === undefined && input.isGroup === undefined) {
+      throw fieldError('accountType', 'give accountType, isGroup or both');
+    }
+    if (
+      call.reference?.schemaName === ACCOUNT &&
+      (await fyo.db.exists(ACCOUNT, call.reference.name))
+    ) {
+      return {
+        result: await resumed(fyo, call.key, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    const account = await findChartAccount(fyo, input.account, 'account');
+    const reference = { schemaName: ACCOUNT, name: account.name };
+    const before = {
+      accountType: account.accountType,
+      isGroup: account.isGroup,
+    };
+    const after = {
+      accountType:
+        input.accountType === undefined
+          ? account.accountType
+          : input.accountType,
+      isGroup: input.isGroup === undefined ? account.isGroup : input.isGroup,
+    };
+    if (after.accountType === null && account.parentAccount) {
+      const parent = await getAccount(fyo, account.parentAccount);
+      if (parent.accountType) throw noTypeUnder(parent);
+    }
+    if (
+      before.accountType === after.accountType &&
+      before.isGroup === after.isGroup
+    ) {
+      return {
+        result: await accountResult(fyo, account.name, {
+          changed: false,
+          auditRecord: null,
+        }),
+        reference,
+      };
+    }
+    const usage = await accountUsage(fyo, account.name);
+    if (usage.ledgerEntries) {
+      throw refused(
+        'ACCOUNT_HAS_ENTRIES',
+        'account',
+        `"${account.name}" has ${usage.ledgerEntries} ledger entries; an account with posted entries cannot change type. Create a new account for the new type instead`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+    if (usage.drafts.length) {
+      throw refused(
+        'ACCOUNT_IN_USE',
+        'account',
+        `"${account.name}" is named by drafts (${describeUsage({
+          ...usage,
+          masters: [],
+          postedDocuments: [],
+          bankStatements: 0,
+          unreconciledBankLines: 0,
+        })}); post or discard them first`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+    if (before.isGroup && !after.isGroup && usage.children.length) {
+      throw refused(
+        'ACCOUNT_HAS_CHILDREN',
+        'isGroup',
+        `"${account.name}" has ${usage.children.length} sub-accounts; a group with sub-accounts cannot become a leaf`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+    if (
+      !before.isGroup &&
+      after.isGroup &&
+      (usage.postedDocuments.length ||
+        usage.masters.length ||
+        usage.bankStatements)
+    ) {
+      throw refused(
+        'ACCOUNT_IN_USE',
+        'isGroup',
+        `"${account.name}" is named by ${describeUsage({
+          ...usage,
+          drafts: [],
+        })}; a group takes no postings, so it cannot become one`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync({
+        accountType: after.accountType ?? '',
+        isGroup: after.isGroup,
+      });
+      const record = await recordConfigAudit(fyo, {
+        tool: 'change_account_type',
+        kind: 'AccountChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: account.name,
+        before,
+        after,
+      });
+      await call.attach(ACCOUNT, account.name);
+      return record;
+    });
+    return {
+      result: await accountResult(fyo, account.name, {
+        changed: true,
+        auditRecord,
+      }),
+      reference,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* delete_account                                                      */
+/* ------------------------------------------------------------------ */
+
+const deleteInput = s.object({
+  ...writeFields,
+  account: accountRef('The account to delete, by name or code.'),
+});
+
+export const deleteAccountTool: WriteTool = {
+  name: 'delete_account',
+  kind: 'write',
+  description:
+    'Delete an account that was never used (a recorded configuration change). Refused for an account with ledger entries, posted or cancelled (CONFLICT, accountCode ACCOUNT_HAS_ENTRIES: disable it instead with set_account_disabled), one that anything else names: drafts, documents, items, parties, tax templates, settings, bank statements (ACCOUNT_IN_USE), a group with sub-accounts (ACCOUNT_HAS_CHILDREN) and a root account (ACCOUNT_IS_ROOT). The AuditRecord (AccountDeleted) keeps the account as it was.',
+  input: deleteInput,
+  async run(ctx, input: InferShape<typeof deleteInput.shape> & Who, call) {
+    const { fyo } = ctx;
+    if (call.reference?.schemaName === ACCOUNT) {
+      const auditRecord = configAuditName(call.key, call.reference.name);
+      if (await fyo.db.exists(ModelNameEnum.AuditRecord, auditRecord)) {
+        return {
+          result: {
+            deleted: true,
+            account:
+              (await configAuditsFor(fyo, ACCOUNT, call.reference.name)).find(
+                (a) => a.auditRecord === auditRecord
+              )?.before ?? null,
+            auditRecord,
+          },
+          reference: call.reference,
+        };
+      }
+    }
+    const account = await findChartAccount(fyo, input.account, 'account');
+    if (!account.parentAccount) {
+      throw refused(
+        'ACCOUNT_IS_ROOT',
+        'account',
+        `"${account.name}" is a root account of the chart; it cannot be deleted`
+      );
+    }
+    const usage = await accountUsage(fyo, account.name);
+    if (usage.ledgerEntries) {
+      throw refused(
+        'ACCOUNT_HAS_ENTRIES',
+        'account',
+        `"${account.name}" has ${usage.ledgerEntries} ledger entries; an account with posted entries cannot be deleted. Disable it instead (set_account_disabled)`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+    if (usage.children.length) {
+      throw refused(
+        'ACCOUNT_HAS_CHILDREN',
+        'account',
+        `"${account.name}" has ${usage.children.length} sub-accounts; delete or move them first`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+    if (
+      usage.drafts.length ||
+      usage.postedDocuments.length ||
+      usage.masters.length ||
+      usage.bankStatements ||
+      usage.unreconciledBankLines
+    ) {
+      throw refused(
+        'ACCOUNT_IN_USE',
+        'account',
+        `"${account.name}" is in use (${describeUsage(usage)})`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc: Doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
+        skipDocumentCache: true,
+      });
+      await doc.delete();
+      if (await fyo.db.exists(ACCOUNT, account.name)) {
+        throw new AgentToolError(
+          'EXECUTION_ERROR',
+          `account: "${account.name}" was not deleted`,
+          { field: 'account' }
+        );
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'delete_account',
+        kind: 'AccountDeleted',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: account.name,
+        before: account,
+        after: null,
+      });
+      await call.attach(ACCOUNT, account.name);
+      return record;
+    });
+    return {
+      result: { deleted: true, account, auditRecord },
+      reference: { schemaName: ACCOUNT, name: account.name },
+    };
+  },
+};
+
+export const CHART_TOOLS = [
+  getChartOfAccountsTool,
+  createAccountTool,
+  renameAccountTool,
+  setAccountDisabledTool,
+  changeAccountTypeTool,
+  deleteAccountTool,
+];

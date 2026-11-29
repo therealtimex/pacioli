@@ -1,0 +1,82 @@
+{
+  "success": true,
+  "generalLedger": {
+    "fromDate": "2026-10-01",
+    "toDate": "2026-12-31",
+    "currency": "VND",
+    "source": "reports/GeneralLedger (entry selection); exact pesa sums",
+    "filters": {
+      "account": null,
+      "accounts": null,
+      "party": null,
+      "referenceType": null,
+      "referenceName": null
+    },
+    "openingBalance": "0.00",
+    "totals": { "debit": "191604025.00", "credit": "191604025.00" },
+    "closingBalance": "0.00",
+    "count": 49,
+    "offset": 5,
+    "limit": 5,
+    "nextOffset": 10,
+    "broughtForward": "0.00",
+    "carriedForward": "12000000.00",
+    "lines": [
+      {
+        "date": "2026-10-31",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": null,
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1001",
+        "remark": "Lương tháng 10/2026 (mẫu)",
+        "debit": "45000000.00",
+        "credit": "0.00",
+        "balance": "45000000.00"
+      },
+      {
+        "date": "2026-10-31",
+        "account": "3341 - Phải trả công nhân viên",
+        "party": null,
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1001",
+        "remark": "Lương tháng 10/2026 (mẫu)",
+        "debit": "0.00",
+        "credit": "45000000.00",
+        "balance": "0.00"
+      },
+      {
+        "date": "2026-11-01",
+        "account": "331 - Phải trả cho người bán",
+        "party": "Ngân hàng Thương mại Cổ phần Mẫu Thử Nghiệm Chi nhánh Số Một Rất Dài (mẫu).",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1001",
+        "remark": null,
+        "debit": "0.00",
+        "credit": "1000000.00",
+        "balance": "-1000000.00"
+      },
+      {
+        "date": "2026-11-01",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": "Ngân hàng Thương mại Cổ phần Mẫu Thử Nghiệm Chi nhánh Số Một Rất Dài (mẫu).",
+        "referenceType": "PurchaseInvoice",
+        "referenceName": "PINV-1001",
+        "remark": null,
+        "debit": "1000000.00",
+        "credit": "0.00",
+        "balance": "0.00"
+      },
+      {
+        "date": "2026-11-01",
+        "account": "6422 - Chi phí quản lý doanh nghiệp",
+        "party": null,
+        "referenceType": "JournalEntry",
+        "referenceName": "JV-1005",
+        "remark": "Tiền thuê văn phòng tháng 11 (mẫu)",
+        "debit": "12000000.00",
+        "credit": "0.00",
+        "balance": "12000000.00"
+      }
+    ]
+  }
+}

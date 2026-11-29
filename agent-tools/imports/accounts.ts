@@ -45,6 +45,8 @@ export interface AccountInfo {
   isGroup: boolean;
   rootType: string;
   parentAccount: string | null;
+  /** Disabled with set_account_disabled: kept for history, no new drafts. */
+  disabled: boolean;
 }
 
 export interface AccountIndex {
@@ -53,13 +55,21 @@ export interface AccountIndex {
 
 export async function loadAccountIndex(fyo: Fyo): Promise<AccountIndex> {
   const rows = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber', 'isGroup', 'rootType', 'parentAccount'],
+    fields: [
+      'name',
+      'accountNumber',
+      'isGroup',
+      'rootType',
+      'parentAccount',
+      'disabled',
+    ],
   })) as {
     name: string;
     accountNumber: string | null;
     isGroup: unknown;
     rootType: string;
     parentAccount: string | null;
+    disabled: unknown;
   }[];
   const byCode = new Map<string, AccountInfo[]>();
   for (const r of rows) {
@@ -71,6 +81,7 @@ export async function loadAccountIndex(fyo: Fyo): Promise<AccountIndex> {
       isGroup: Boolean(r.isGroup),
       rootType: r.rootType,
       parentAccount: r.parentAccount || null,
+      disabled: Boolean(r.disabled),
     };
     byCode.set(code, [...(byCode.get(code) ?? []), info]);
   }
@@ -81,11 +92,23 @@ export type Resolved =
   | { ok: true; account: AccountInfo }
   | {
       ok: false;
-      reason: 'invalid' | 'missing' | 'ambiguous' | 'group';
+      reason: AccountRefReason;
       message: string;
     };
 
-/** The postable (leaf) account for `code`. */
+export type AccountRefReason =
+  | 'invalid'
+  | 'missing'
+  | 'ambiguous'
+  | 'group'
+  | 'disabled';
+
+/** The message for a disabled account an agent named for a new draft. */
+export function disabledAccountMessage(name: string): string {
+  return `account "${name}" is disabled (set_account_disabled); it keeps its history but takes no new drafts. Use another account, or enable it again`;
+}
+
+/** The postable (leaf, enabled) account for `code`. */
 export function resolveAccountCode(
   index: AccountIndex,
   code: string
@@ -121,43 +144,64 @@ export function resolveAccountCode(
       message: `account ${code} ("${found[0].name}") is a group; post to one of its sub-accounts`,
     };
   }
+  if (found[0].disabled) {
+    return {
+      ok: false,
+      reason: 'disabled',
+      message: disabledAccountMessage(found[0].name),
+    };
+  }
   return { ok: true, account: found[0] };
 }
 
 /**
  * The postable account an agent named, by account name or by code (`3341`,
  * `1121-01`, or a name such as `1121-01 Tiền gửi VCB`): the name is tried
- * first, then the code. A group account is refused either way.
+ * first, then the code. A group account is refused either way, and a
+ * disabled one (set_account_disabled) unless `allowDisabled` (reads only).
  */
 export async function resolveAccountRef(
   fyo: Fyo,
   value: string,
-  index?: AccountIndex
+  index?: AccountIndex,
+  options: { allowDisabled?: boolean } = {}
 ): Promise<
   | { ok: true; name: string }
   | {
       ok: false;
-      reason: 'invalid' | 'missing' | 'ambiguous' | 'group';
+      reason: AccountRefReason;
       message: string;
     }
 > {
   const v = value.trim();
   const [row] = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'isGroup'],
+    fields: ['name', 'isGroup', 'disabled'],
     filters: { name: v },
-  })) as { name: string; isGroup: unknown }[];
+  })) as { name: string; isGroup: unknown; disabled: unknown }[];
   if (row) {
-    return row.isGroup
-      ? {
-          ok: false,
-          reason: 'group',
-          message: `account "${v}" is a group; post to one of its sub-accounts`,
-        }
-      : { ok: true, name: row.name };
+    if (row.isGroup) {
+      return {
+        ok: false,
+        reason: 'group',
+        message: `account "${v}" is a group; post to one of its sub-accounts`,
+      };
+    }
+    if (row.disabled && !options.allowDisabled) {
+      return {
+        ok: false,
+        reason: 'disabled',
+        message: disabledAccountMessage(row.name),
+      };
+    }
+    return { ok: true, name: row.name };
   }
   const code = codeOfAccountName(v) ?? v;
   const res = resolveAccountCode(index ?? (await loadAccountIndex(fyo)), code);
   if (res.ok) return { ok: true, name: res.account.name };
+  if (res.reason === 'disabled' && options.allowDisabled) {
+    const [found] = (index ?? (await loadAccountIndex(fyo))).byCode.get(code)!;
+    return { ok: true, name: found.name };
+  }
   return {
     ok: false,
     reason: res.reason,

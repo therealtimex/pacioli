@@ -30,10 +30,10 @@ import {
   Decision,
   POSTABLE_SCHEMAS,
   approvalContent,
-  approvalHash,
   approverToken,
   markConsumed,
   contentHashOf,
+  contentMatches,
   journalImbalance,
   keyIdFor,
   loadProjected,
@@ -47,6 +47,11 @@ import {
   samePrincipal,
   selfApprovalOf,
 } from './selfApproval';
+import {
+  PendingForeignRow,
+  pendingForeignRowsOf,
+  withPendingForeignRows,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
@@ -561,6 +566,7 @@ export async function requestBatchApproval(
 
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
+  const pending: PendingForeignRow[] = [];
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
   for (const [i, d] of documents.entries()) {
@@ -571,11 +577,11 @@ export async function requestBatchApproval(
       });
       continue;
     }
-    const doc = await loadProjected(
-      fyo,
-      d.schemaName,
-      d.name,
-      `documents[${i}].name`
+    // In posting order: the entries before it in this batch count as
+    // posted (a foreign account's book rate), so its content is what it
+    // will post when submit_batch reaches it.
+    const doc = await withPendingForeignRows(fyo, pending, () =>
+      loadProjected(fyo, d.schemaName, d.name, `documents[${i}].name`)
     );
     if (doc.submitted || doc.cancelled) {
       notDrafts.push({
@@ -606,6 +612,7 @@ export async function requestBatchApproval(
       snapshot: content,
       sourceHash: await sourceHashOf(fyo, d.schemaName, d.name),
     });
+    pending.push(...pendingForeignRowsOf(fyo, content));
   }
   if (notDrafts.length) {
     const missing = notDrafts.some((n) => n.message.endsWith('does not exist'));
@@ -818,15 +825,19 @@ export async function describeBatch(
     null;
   if (options.checkCurrent) {
     stale = [];
+    const pending: PendingForeignRow[] = [];
     for (const i of items) {
       if (i.consumedAt) continue;
       if (
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
-      )
+      ) {
+        // Unchanged rows: still a draft, posting what it was approved for.
+        pending.push(...pendingForeignRowsOf(fyo, i.snapshot));
         continue;
-      const state = await itemState(fyo, i);
+      }
+      const state = await itemState(fyo, i, pending);
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
     }
@@ -893,13 +904,25 @@ export async function describeBatch(
   };
 }
 
-/** 'current' if the draft would still post exactly what the item holds. */
-async function itemState(fyo: Fyo, item: BatchItem): Promise<string> {
+/**
+ * 'current' if the draft would still post exactly what the item holds,
+ * projected with `pending` (the rows of the batch's earlier drafts) as
+ * posted. Adds this draft's rows, from the content it was approved for, to
+ * `pending` for the items after it.
+ */
+async function itemState(
+  fyo: Fyo,
+  item: BatchItem,
+  pending: PendingForeignRow[]
+): Promise<string> {
   if (!(await fyo.db.exists(item.schemaName, item.name))) return 'missing';
-  const doc = await loadProjected(fyo, item.schemaName, item.name);
+  const doc = await withPendingForeignRows(fyo, pending, () =>
+    loadProjected(fyo, item.schemaName, item.name)
+  );
   if (doc.cancelled) return 'cancelled';
   if (doc.submitted) return 'submitted';
-  return approvalHash(doc, 'submit') === item.contentHash
+  pending.push(...pendingForeignRowsOf(fyo, item.snapshot));
+  return contentMatches(item, approvalContent(doc, 'submit'))
     ? 'current'
     : 'changed';
 }
@@ -962,8 +985,9 @@ export async function decideBatch(
   if (target === 'approved') {
     const notCurrent: { schemaName: string; name: string; status: string }[] =
       [];
+    const pending: PendingForeignRow[] = [];
     for (const i of items) {
-      const state = await itemState(fyo, i);
+      const state = await itemState(fyo, i, pending);
       if (state !== 'current')
         notCurrent.push({
           schemaName: i.schemaName,
@@ -1025,7 +1049,12 @@ export async function decideBatch(
  */
 export async function findBatchItemFor(
   fyo: Fyo,
-  args: { schemaName: string; name: string; currentHash: string }
+  args: {
+    schemaName: string;
+    name: string;
+    /** The draft's approval content as it would post now. */
+    currentContent: Record<string, unknown>;
+  }
 ): Promise<{
   item: BatchItem | null;
   pending: string[];
@@ -1051,7 +1080,7 @@ export async function findBatchItemFor(
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
-    if (item.contentHash !== args.currentHash) {
+    if (!contentMatches(item, args.currentContent)) {
       // In a batch, but for other content: the draft changed since.
       stale.push(batch.id);
       continue;
@@ -1119,20 +1148,25 @@ export async function consumeApprovalRef(
   return markConsumed(fyo, ref, by);
 }
 
-/** The batch item a previous call with idempotency key `key` posted `hash` with. */
+/** The batch item a previous call with idempotency key `key` posted `content` with. */
 export async function batchItemForPosted(
   fyo: Fyo,
-  args: { schemaName: string; name: string; hash: string; key: string }
+  args: {
+    schemaName: string;
+    name: string;
+    content: Record<string, unknown>;
+    key: string;
+  }
 ): Promise<BatchItem | null> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ITEM_FIELDS,
     filters: {
       referenceType: args.schemaName,
       referenceName: args.name,
-      contentHash: args.hash,
     },
   })) as Record<string, unknown>[];
   for (const item of rows.map(rowToItem)) {
+    if (!contentMatches(item, args.content)) continue;
     const batch = await getBatch(fyo, item.batch);
     if (
       batch?.status === 'approved' &&
