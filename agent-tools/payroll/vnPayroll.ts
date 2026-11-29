@@ -1,0 +1,356 @@
+/**
+ * Pacioli (#40): a Vietnamese payroll run from gross pay, by the rules in
+ * force on the payroll date (regional/payroll/vnRules.ts). Pure: no ledger,
+ * no fyo; exact decimals (agent-tools/decimal.ts), whole đồng.
+ *
+ * Per employee (an anonymous code: never a name, personal ID or bank
+ * detail):
+ * - insurance bases: the insurance salary (default: gross pay), capped at
+ *   20 × the base salary for BHXH and BHYT, and at 20 × the regional
+ *   minimum wage for BHTN;
+ * - employee contributions (BHXH 8%, BHYT 1.5%, BHTN 1%) and employer ones
+ *   (BHXH 17.5%, BHYT 3%, BHTN 1%; KPCĐ 2% of the BHXH base when the company
+ *   pays it), each rounded to the đồng, half away from zero;
+ * - personal income tax: taxable income (gross − tax-exempt pay) less the
+ *   employee contributions and the family deductions, through the
+ *   progressive brackets, rounded to the đồng;
+ * - net pay = gross − employee contributions − tax.
+ *
+ * For a resident employee on a labour contract of three months or more.
+ * Not handled: the flat 10% withholding (short contracts), non-residents,
+ * the state-sector BHTN cap, the reduced 0.3% occupational-accident rate.
+ */
+import {
+  formatUnits,
+  parseUnits,
+  roundHalfAwayFromZero,
+  Units,
+  WHOLE,
+  ZERO,
+} from '../decimal';
+import { FieldIssue } from '../errors';
+import {
+  BASE_SALARY,
+  Bracket,
+  Effective,
+  FAMILY_DEDUCTIONS,
+  inForce,
+  INSURANCE_RATES,
+  PIT_BRACKETS,
+  Region,
+  REGIONAL_MINIMUM_WAGE,
+  VN_PAYROLL_STATUS_NOTE,
+} from 'regional/payroll/vnRules';
+
+export interface PayrollEmployeeInput {
+  /** An anonymous code, e.g. "NV001": never a name or personal ID. */
+  code: string;
+  grossPay: string;
+  /** Salary for insurance contributions (default: grossPay). */
+  insuranceSalary?: string;
+  /** Pay exempt from income tax (e.g. allowances within their limits). */
+  taxExemptPay?: string;
+  dependants: number;
+  /** The expense account the gross pay and employer costs go to. */
+  expenseAccount?: string;
+}
+
+export interface PayrollInput {
+  /** YYYY-MM. */
+  period: string;
+  /** The date whose rules apply (default: the period's last day). */
+  payrollDate?: string;
+  region: Region;
+  /** The employer pays KPCĐ (2%). */
+  tradeUnionFee?: boolean;
+  employees: PayrollEmployeeInput[];
+}
+
+/** The run's amount columns, in the order a payroll sheet lists them. */
+export const AMOUNT_KEYS = [
+  'grossPay',
+  'employeeBhxh',
+  'employeeBhyt',
+  'employeeBhtn',
+  'pit',
+  'netPay',
+  'employerBhxh',
+  'employerBhyt',
+  'employerBhtn',
+  'tradeUnionFee',
+] as const;
+export type AmountKey = typeof AMOUNT_KEYS[number];
+
+/** The rule tables, replaceable in tests (a rule change mid-year). */
+export interface PayrollRules {
+  baseSalary: Effective<number>[];
+  regionalMinimumWage: Effective<Record<Region, number>>[];
+  insuranceRates: typeof INSURANCE_RATES;
+  familyDeductions: typeof FAMILY_DEDUCTIONS;
+  pitBrackets: Effective<Bracket[]>[];
+}
+
+export const VN_PAYROLL_RULES: PayrollRules = {
+  baseSalary: BASE_SALARY,
+  regionalMinimumWage: REGIONAL_MINIMUM_WAGE,
+  insuranceRates: INSURANCE_RATES,
+  familyDeductions: FAMILY_DEDUCTIONS,
+  pitBrackets: PIT_BRACKETS,
+};
+
+const u = (n: number | string) => parseUnits(String(n)) as Units;
+/** a × b, both at the decimal scale, rounded at the scale's last digit. */
+const mul = (a: Units, b: Units) => {
+  const p = a * b;
+  const q = p / WHOLE;
+  const r = p % WHOLE;
+  const twice = (r < ZERO ? -r : r) * 2n;
+  return twice >= WHOLE ? q + (p < ZERO ? -1n : 1n) : q;
+};
+const min = (a: Units, b: Units) => (a < b ? a : b);
+const dong = (a: Units) => roundHalfAwayFromZero(a, 0);
+const fmt = (a: Units) => formatUnits(a, 0);
+
+/** Tax on `income` through the brackets, exact (not rounded). */
+export function progressiveTax(income: Units, brackets: Bracket[]): Units {
+  let tax = ZERO;
+  let lower = ZERO;
+  for (const b of brackets) {
+    if (income <= lower) break;
+    const upper = b.upTo === null ? income : u(b.upTo);
+    tax += mul(min(income, upper) - lower, u(b.rate));
+    lower = upper;
+  }
+  return tax;
+}
+
+const lastDayOf = (period: string) => {
+  const [y, m] = period.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+};
+
+function wholeDong(
+  value: string | undefined,
+  field: string,
+  issues: FieldIssue[]
+): Units | null {
+  if (value === undefined) return null;
+  const v = parseUnits(value);
+  if (v === null || v < ZERO) {
+    issues.push({ field, message: 'must be a non-negative amount' });
+    return null;
+  }
+  if (dong(v) !== v) {
+    issues.push({ field, message: 'must be whole đồng' });
+    return null;
+  }
+  return v;
+}
+
+export type PayrollCalculation =
+  | { ok: true; run: PayrollRun }
+  | { ok: false; issues: FieldIssue[] };
+
+export interface PayrollRow {
+  code: string;
+  dependants: number;
+  expenseAccount: string | null;
+  bases: { bhxhBhyt: string; bhtn: string };
+  taxableIncome: string;
+  employeeInsurance: string;
+  familyDeduction: string;
+  assessableIncome: string;
+  amounts: Record<AmountKey, string>;
+  warnings: string[];
+}
+
+export interface PayrollRun {
+  status: 'preview';
+  statusNote: string;
+  country: 'VN';
+  currency: 'VND';
+  period: string;
+  payrollDate: string;
+  region: Region;
+  tradeUnionFee: boolean;
+  /** The rule rows applied, each with its legal source and review note. */
+  rules: Record<string, unknown>;
+  columns: readonly AmountKey[];
+  rows: PayrollRow[];
+  totals: Record<AmountKey, string>;
+  /** Every row: grossPay − employee contributions − pit = netPay. */
+  check: { rowsBalance: true };
+}
+
+/**
+ * The run, or the input problems (field paths as the tools take them).
+ * Every amount is a whole-đồng decimal string.
+ */
+export function calculateVnPayroll(
+  input: PayrollInput,
+  rules: PayrollRules = VN_PAYROLL_RULES
+): PayrollCalculation {
+  const issues: FieldIssue[] = [];
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.period)) {
+    issues.push({ field: 'period', message: 'must be YYYY-MM' });
+    return { ok: false, issues };
+  }
+  const date = input.payrollDate ?? lastDayOf(input.period);
+  const pick = <T>(table: Effective<T>[], what: string) => {
+    const row = inForce(table, date);
+    if (!row)
+      issues.push({
+        field: input.payrollDate ? 'payrollDate' : 'period',
+        message: `no ${what} rule in force on ${date}`,
+      });
+    return row;
+  };
+  const base = pick(rules.baseSalary, 'base salary');
+  const regional = pick(rules.regionalMinimumWage, 'regional minimum wage');
+  const rates = pick(rules.insuranceRates, 'insurance rate');
+  const deductions = pick(rules.familyDeductions, 'family deduction');
+  const brackets = pick(rules.pitBrackets, 'income tax bracket');
+  if (!base || !regional || !rates || !deductions || !brackets) {
+    return { ok: false, issues };
+  }
+
+  const r = rates.value;
+  const regionalWage = u(regional.value[input.region]);
+  const capBhxh = u(base.value) * BigInt(r.capMultiple);
+  const capBhtn = regionalWage * BigInt(r.capMultiple);
+
+  const seen = new Map<string, number>();
+  const rows: PayrollRow[] = [];
+  const totals = Object.fromEntries(
+    AMOUNT_KEYS.map((k) => [k, ZERO])
+  ) as Record<AmountKey, Units>;
+  for (const [i, e] of input.employees.entries()) {
+    const path = `employees[${i}]`;
+    const code = e.code.trim();
+    if (seen.has(code)) {
+      issues.push({
+        field: `${path}.code`,
+        message: `${code} is also employees[${String(seen.get(code))}]`,
+      });
+      continue;
+    }
+    seen.set(code, i);
+    const before = issues.length;
+    const gross = wholeDong(e.grossPay, `${path}.grossPay`, issues);
+    const insuranceSalary =
+      wholeDong(e.insuranceSalary, `${path}.insuranceSalary`, issues) ?? gross;
+    const exempt =
+      wholeDong(e.taxExemptPay, `${path}.taxExemptPay`, issues) ?? ZERO;
+    if (gross === null || insuranceSalary === null || issues.length > before)
+      continue;
+    if (exempt > gross) {
+      issues.push({
+        field: `${path}.taxExemptPay`,
+        message: `${fmt(exempt)} is more than the gross pay ${fmt(gross)}`,
+      });
+      continue;
+    }
+
+    const bhxhBase = min(insuranceSalary, capBhxh);
+    const bhtnBase = min(insuranceSalary, capBhtn);
+    const amounts = {
+      grossPay: gross,
+      employeeBhxh: dong(mul(bhxhBase, u(r.employee.bhxh))),
+      employeeBhyt: dong(mul(bhxhBase, u(r.employee.bhyt))),
+      employeeBhtn: dong(mul(bhtnBase, u(r.employee.bhtn))),
+      pit: ZERO,
+      netPay: ZERO,
+      employerBhxh: dong(mul(bhxhBase, u(r.employer.bhxh))),
+      employerBhyt: dong(mul(bhxhBase, u(r.employer.bhyt))),
+      employerBhtn: dong(mul(bhtnBase, u(r.employer.bhtn))),
+      tradeUnionFee: input.tradeUnionFee
+        ? dong(mul(bhxhBase, u(r.tradeUnionFee)))
+        : ZERO,
+    } as Record<AmountKey, Units>;
+    const employeeInsurance =
+      amounts.employeeBhxh + amounts.employeeBhyt + amounts.employeeBhtn;
+    const taxable = gross - exempt;
+    const familyDeduction =
+      u(deductions.value.personal) +
+      u(deductions.value.perDependant) * BigInt(e.dependants);
+    let assessable = taxable - employeeInsurance - familyDeduction;
+    if (assessable < ZERO) assessable = ZERO;
+    amounts.pit = dong(progressiveTax(assessable, brackets.value));
+    amounts.netPay = gross - employeeInsurance - amounts.pit;
+
+    const warnings: string[] = [];
+    if (insuranceSalary > ZERO && insuranceSalary < regionalWage)
+      warnings.push(
+        `the insurance salary ${fmt(insuranceSalary)} is below region ${
+          input.region
+        }'s minimum wage ${fmt(regionalWage)}`
+      );
+    if (insuranceSalary > capBhxh)
+      warnings.push(
+        `BHXH and BHYT are capped at ${fmt(capBhxh)} (${
+          r.capMultiple
+        } × the base salary)`
+      );
+    if (insuranceSalary > capBhtn)
+      warnings.push(
+        `BHTN is capped at ${fmt(capBhtn)} (${r.capMultiple} × region ${
+          input.region
+        }'s minimum wage)`
+      );
+    if (amounts.netPay < ZERO)
+      warnings.push(
+        'the net pay is negative: check the gross and insurance salary'
+      );
+
+    for (const k of AMOUNT_KEYS) totals[k] += amounts[k];
+    rows.push({
+      code,
+      dependants: e.dependants,
+      expenseAccount: e.expenseAccount?.trim() || null,
+      bases: { bhxhBhyt: fmt(bhxhBase), bhtn: fmt(bhtnBase) },
+      taxableIncome: fmt(taxable),
+      employeeInsurance: fmt(employeeInsurance),
+      familyDeduction: fmt(familyDeduction),
+      assessableIncome: fmt(assessable),
+      amounts: Object.fromEntries(
+        AMOUNT_KEYS.map((k) => [k, fmt(amounts[k])])
+      ) as Record<AmountKey, string>,
+      warnings,
+    });
+  }
+  if (issues.length) return { ok: false, issues };
+
+  const ruleRow = <T>(row: Effective<T>, value: unknown = row.value) => ({
+    from: row.from,
+    value,
+    source: row.source,
+    pendingReview: row.pendingReview ?? null,
+  });
+  return {
+    ok: true,
+    run: {
+      status: 'preview',
+      statusNote: VN_PAYROLL_STATUS_NOTE,
+      country: 'VN',
+      currency: 'VND',
+      period: input.period,
+      payrollDate: date,
+      region: input.region,
+      tradeUnionFee: !!input.tradeUnionFee,
+      rules: {
+        baseSalary: ruleRow(base),
+        regionalMinimumWage: ruleRow(regional, regional.value[input.region]),
+        insuranceRates: ruleRow(rates),
+        familyDeductions: ruleRow(deductions),
+        incomeTaxBrackets: ruleRow(brackets),
+        caps: { bhxhBhyt: fmt(capBhxh), bhtn: fmt(capBhtn) },
+      },
+      columns: AMOUNT_KEYS,
+      rows,
+      totals: Object.fromEntries(
+        AMOUNT_KEYS.map((k) => [k, fmt(totals[k])])
+      ) as Record<AmountKey, string>,
+      check: { rowsBalance: true },
+    },
+  };
+}

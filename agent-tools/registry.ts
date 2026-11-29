@@ -63,6 +63,10 @@ import {
 import { getTrialBalance } from './tools/trialBalance';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import {
+  calculateVnPayrollTool,
+  createDraftVnPayrollEntryTool,
+} from './tools/payroll';
+import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
@@ -193,6 +197,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBankReconciliationTool,
     createDraftJournalEntryTool,
     createDraftRevaluationTool,
+    calculateVnPayrollTool,
+    createDraftVnPayrollEntryTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,
