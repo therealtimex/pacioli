@@ -236,6 +236,16 @@ const PERIOD: FormDefinition = {
       },
     },
     {
+      code: 'EQ',
+      label: L('Profit (changes in equity)'),
+      memo: true,
+      source: {
+        kind: 'statement',
+        statement: 'changesInEquity',
+        path: 'rows[row=profit].total',
+      },
+    },
+    {
       code: 'X',
       label: L('Not available'),
       memo: true,
@@ -521,6 +531,11 @@ test('a period form: gross movements, signs, formulas, statements, comparatives'
     line('CF'),
     line('G'),
     "the cash flow's net profit (statement) = the form"
+  );
+  t.deepEqual(
+    line('EQ'),
+    line('G'),
+    "the changes in equity's profit row (statement, [row=profit]) = the form"
   );
   t.deepEqual(
     line('OC'),
