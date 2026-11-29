@@ -1,0 +1,587 @@
+/**
+ * r15 read-only reports (agent-tools/VIEW.md): cash flow (#28), changes in
+ * equity (#29) and the statutory forms (#32, #27). What the pages show, from
+ * the views only, never recomputed. No Vue, no DOM (tested in
+ * ui/tests/testApprovalUi.spec.ts).
+ */
+import { plColumns } from './statements';
+import type {
+  Period,
+  PeriodAmounts,
+  ProfitAndLoss,
+  StatementColumn,
+} from './statements';
+
+/* ------------------------------------------------------------------ */
+/* Cash flow (#28)                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface CashFlowLine extends PeriodAmounts {
+  line: string;
+  label: string;
+  accounts: (PeriodAmounts & { account: string })[];
+}
+
+export interface CashFlowBasisAccount {
+  account: string;
+  rootType: string;
+  accountType: string | null;
+  accountNumber: string | null;
+  section: string;
+  line: string | null;
+  source: string;
+}
+
+export interface CashFlow {
+  fromDate: string;
+  toDate: string;
+  periodicity: string;
+  method: string;
+  currency: string;
+  periods: Period[];
+  comparative: {
+    compare: string;
+    fromDate: string;
+    toDate: string;
+    periods: Period[];
+  } | null;
+  operating: {
+    netProfit: PeriodAmounts;
+    adjustments: CashFlowLine[];
+    workingCapital: CashFlowLine[];
+    total: PeriodAmounts;
+  };
+  investing: { lines: CashFlowLine[]; total: PeriodAmounts };
+  financing: { lines: CashFlowLine[]; total: PeriodAmounts };
+  unclassified: {
+    accounts: (PeriodAmounts & { account: string })[];
+    total: PeriodAmounts;
+  };
+  netCashFromActivities: PeriodAmounts;
+  exchangeEffect: PeriodAmounts;
+  netChange: PeriodAmounts;
+  openingCash: PeriodAmounts;
+  closingCash: PeriodAmounts;
+  reconciles: boolean;
+  basis: {
+    chart: string;
+    cashAccounts: string[];
+    accounts: CashFlowBasisAccount[];
+    unclassified: unknown[];
+    settings: unknown[];
+    closingEntries: unknown[];
+    revaluationEntries: unknown[];
+  };
+  csv?: string;
+}
+
+/** The core's line keys the UI has words for (models/statements/classification.ts). */
+export const CASH_FLOW_LINES = [
+  'depreciation',
+  'provisions',
+  'unrealisedExchange',
+  'unrealisedExchangeOnCash',
+  'receivables',
+  'otherReceivables',
+  'inventories',
+  'prepaid',
+  'payables',
+  'taxes',
+  'employees',
+  'accruals',
+  'otherPayables',
+  'temporary',
+  'fixedAssets',
+  'investments',
+  'loansGiven',
+  'borrowings',
+  'ownerContributions',
+  'distributions',
+  'otherEquity',
+] as const;
+
+export interface ReportRow {
+  kind: 'section' | 'line' | 'account' | 'total' | 'net';
+  /** An i18n key (labelKey) or the text as the view gives it. */
+  label: string;
+  labelKey: boolean;
+  level: number;
+  /** One per column (none for a section heading). */
+  values: string[];
+}
+
+/** The columns: the periods, the total, and with a comparison its own. */
+export function cfColumns(cf: CashFlow): StatementColumn[] {
+  return plColumns(cf as unknown as ProfitAndLoss);
+}
+
+function values(a: PeriodAmounts, cf: CashFlow): string[] {
+  const out = [...a.amounts, a.total];
+  if (cf.comparative) {
+    const c = a.comparative ?? { amounts: [], total: '' };
+    cf.comparative.periods.forEach((_, i) => out.push(c.amounts[i] ?? ''));
+    out.push(c.total ?? '');
+  }
+  return out;
+}
+
+/** A line's label: the UI's words for a known key, else the view's own. */
+export function cfLineLabel(line: string, label: string) {
+  return (CASH_FLOW_LINES as readonly string[]).includes(line)
+    ? { label: `cf.line.${line}`, labelKey: true }
+    : { label, labelKey: false };
+}
+
+/**
+ * Operating (net profit, adjustments, working capital, total), investing,
+ * financing, any unclassified accounts, then the cash: net from activities,
+ * exchange effect, net change, opening and closing. Each line's accounts
+ * are indented under it.
+ */
+export function cfRows(cf: CashFlow): ReportRow[] {
+  const rows: ReportRow[] = [];
+  const head = (key: string) =>
+    rows.push({
+      kind: 'section',
+      label: key,
+      labelKey: true,
+      level: 0,
+      values: [],
+    });
+  const sum = (
+    key: string,
+    a: PeriodAmounts,
+    kind: 'total' | 'net' = 'total'
+  ) =>
+    rows.push({
+      kind,
+      label: key,
+      labelKey: true,
+      level: 0,
+      values: values(a, cf),
+    });
+  const lines = (ls: CashFlowLine[]) => {
+    for (const l of ls) {
+      rows.push({
+        kind: 'line',
+        ...cfLineLabel(l.line, l.label),
+        level: 1,
+        values: values(l, cf),
+      });
+      for (const a of l.accounts)
+        rows.push({
+          kind: 'account',
+          label: a.account,
+          labelKey: false,
+          level: 2,
+          values: values(a, cf),
+        });
+    }
+  };
+  head('cf.operating');
+  rows.push({
+    kind: 'line',
+    label: 'cf.netProfit',
+    labelKey: true,
+    level: 1,
+    values: values(cf.operating.netProfit, cf),
+  });
+  lines(cf.operating.adjustments);
+  lines(cf.operating.workingCapital);
+  sum('cf.operatingTotal', cf.operating.total);
+  head('cf.investing');
+  lines(cf.investing.lines);
+  sum('cf.investingTotal', cf.investing.total);
+  head('cf.financing');
+  lines(cf.financing.lines);
+  sum('cf.financingTotal', cf.financing.total);
+  if (cf.unclassified.accounts.length) {
+    head('cf.unclassified');
+    for (const a of cf.unclassified.accounts)
+      rows.push({
+        kind: 'account',
+        label: a.account,
+        labelKey: false,
+        level: 1,
+        values: values(a, cf),
+      });
+    sum('cf.unclassifiedTotal', cf.unclassified.total);
+  }
+  sum('cf.netCashFromActivities', cf.netCashFromActivities);
+  sum('cf.exchangeEffect', cf.exchangeEffect);
+  sum('cf.netChange', cf.netChange, 'net');
+  sum('cf.openingCash', cf.openingCash);
+  sum('cf.closingCash', cf.closingCash, 'net');
+  return rows;
+}
+
+/* ------------------------------------------------------------------ */
+/* Changes in equity (#29)                                              */
+/* ------------------------------------------------------------------ */
+
+export interface EquityRow {
+  row: string;
+  label: string;
+  amounts: Record<string, string>;
+  total: string;
+}
+
+export interface ChangesInEquity {
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  columns: { key: string; label: string }[];
+  rows: EquityRow[];
+  accounts: (Record<string, string> & {
+    account: string;
+    component: string;
+    movement: string;
+  })[];
+  closingEntries: unknown[];
+  comparative: {
+    compare: string;
+    fromDate: string;
+    toDate: string;
+    rows: EquityRow[];
+    accounts: unknown[];
+    closingEntries: unknown[];
+  } | null;
+  basis: {
+    chart: string;
+    accounts: {
+      account: string;
+      component: string;
+      movement: string;
+      source: string;
+    }[];
+  };
+  csv?: string;
+}
+
+export const EQUITY_COLUMNS = [
+  'capital',
+  'sharePremium',
+  'otherEquity',
+  'retainedEarnings',
+  'unclosedProfit',
+] as const;
+export const EQUITY_ROWS = [
+  'opening',
+  'profit',
+  'contributions',
+  'distributions',
+  'other',
+  'profitClosed',
+  'closing',
+] as const;
+
+/** A column's or row's label: the UI's words for a known key, else the view's. */
+export function equityLabel(
+  kind: 'col' | 'row',
+  key: string,
+  label: string
+): { label: string; labelKey: boolean } {
+  const known = (
+    kind === 'col' ? EQUITY_COLUMNS : EQUITY_ROWS
+  ) as readonly string[];
+  // "other" is written "others": a key ending in .other reads as a plural.
+  return known.includes(key)
+    ? {
+        label: `ce.${kind}.${key === 'other' ? 'others' : key}`,
+        labelKey: true,
+      }
+    : { label, labelKey: false };
+}
+
+/** One table: a row per movement, a column per component, then the total. */
+export function ceTable(
+  columns: ChangesInEquity['columns'],
+  rows: EquityRow[]
+): { key: string; label: string; labelKey: boolean; values: string[] }[] {
+  return rows.map((r) => ({
+    key: r.row,
+    ...equityLabel('row', r.row, r.label),
+    values: [...columns.map((c) => r.amounts[c.key] ?? ''), r.total],
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Statutory forms (#32, #27)                                           */
+/* ------------------------------------------------------------------ */
+
+export interface Bilingual {
+  local: string;
+  en: string;
+}
+
+export interface FormSummary {
+  id: string;
+  country: string;
+  name: Bilingual;
+  basis: string;
+  kind: 'position' | 'period';
+  columns: { key: string; label: Bilingual }[];
+  status: 'preview' | string;
+  statusNote: string | null;
+  applies: boolean;
+}
+
+export interface FormTerm {
+  prefixes?: string[];
+  accounts?: string[];
+  rootTypes?: string[];
+  exclude?: string[];
+  measure: string;
+  side: 'net' | 'debit' | 'credit';
+  byParty?: boolean;
+  sign?: 1 | -1;
+}
+
+export interface TraceAccount {
+  account: string;
+  accountNumber: string | null;
+  party?: string | null;
+  amount: string;
+}
+
+export interface FormTrace {
+  column: string;
+  terms?: { term: FormTerm; accounts: TraceAccount[] }[];
+  formula?: string;
+  statement?: string;
+  path?: string;
+  value?: string;
+  none?: string;
+}
+
+export interface FormLine {
+  code: string;
+  label: Bilingual;
+  level: number;
+  note: string | null;
+  top?: boolean;
+  memo?: boolean;
+  source:
+    | { kind: 'accounts'; terms: FormTerm[] }
+    | { kind: 'formula'; expression: string }
+    | { kind: 'statement'; statement: string; path: string; sign?: 1 | -1 }
+    | { kind: 'none'; reason: string };
+  amounts: Record<string, string | null>;
+  trace: FormTrace[];
+}
+
+export interface StatutoryForm {
+  form: Omit<FormSummary, 'columns' | 'applies'>;
+  currency: string;
+  columns: {
+    key: string;
+    label: Bilingual;
+    date?: string;
+    fromDate?: string;
+    toDate?: string;
+  }[];
+  lines: FormLine[];
+  coverage: {
+    unmapped: { account: string; accountNumber: string | null }[];
+    overlapping: { account: string; accountNumber?: string | null }[];
+    oneSided: { account: string; accountNumber?: string | null }[];
+  };
+  leftOut: { account: string; column: string; balance: string }[];
+  csv?: string;
+}
+
+/** The view's parameters for a form: a date for a position, a range for a period. */
+export function formParams(
+  kind: 'position' | 'period',
+  from: string,
+  to: string
+): Record<string, string> {
+  return kind === 'position' ? { asOf: to } : { from, to };
+}
+
+/**
+ * A term in words, for the trace: which accounts, what is measured, which
+ * side, by party, subtracted. Returns i18n keys with their parameters, so
+ * the page writes them in its language.
+ */
+export function termParts(term: FormTerm): {
+  key: string;
+  params?: Record<string, string>;
+}[] {
+  type Part = { key: string; params?: Record<string, string> };
+  const which: Part = term.prefixes?.length
+    ? {
+        key: 'forms.term.prefixes',
+        params: { codes: term.prefixes.join(', ') },
+      }
+    : term.accounts?.length
+    ? {
+        key: 'forms.term.accounts',
+        params: { accounts: term.accounts.join(', ') },
+      }
+    : {
+        key: 'forms.term.rootTypes',
+        params: { types: (term.rootTypes ?? []).join(', ') },
+      };
+  const parts: Part[] = [which];
+  if (term.exclude?.length)
+    parts.push({
+      key: 'forms.term.exclude',
+      params: { codes: term.exclude.join(', ') },
+    });
+  parts.push({ key: `forms.measure.${term.measure}` });
+  if (term.side !== 'net') parts.push({ key: `forms.side.${term.side}` });
+  if (term.byParty) parts.push({ key: 'forms.term.byParty' });
+  if (term.sign === -1) parts.push({ key: 'forms.term.subtracted' });
+  return parts;
+}
+
+/** The trace of one column, or null. */
+export function traceFor(line: FormLine, column: string): FormTrace | null {
+  return line.trace.find((t) => t.column === column) ?? null;
+}
+
+/**
+ * Whether a line opens a trace: every line the form fills from somewhere.
+ * A line with no figures still shows its mapping (which accounts, what is
+ * measured), which is what a reviewer checks.
+ */
+export function hasTrace(line: FormLine): boolean {
+  return line.trace.length > 0;
+}
+
+/** How many coverage findings there are (unmapped, overlapping, one-sided, left out). */
+export function coverageCount(f: StatutoryForm): number {
+  return (
+    f.coverage.unmapped.length +
+    f.coverage.overlapping.length +
+    f.coverage.oneSided.length +
+    f.leftOut.length
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Tax templates (#8), contacts (#10), leads (#13)                      */
+/* ------------------------------------------------------------------ */
+
+export interface TaxTemplate {
+  name: string;
+  details: {
+    account: string;
+    accountNumber: string | null;
+    paymentAccount: string | null;
+    rate: number;
+  }[];
+  totalRate: number;
+  usedBy: { schemaName: string; name: string; status: string }[];
+  lineCount: number;
+  defaultFor: unknown[];
+  frozen: boolean;
+  reserved: boolean;
+}
+
+export interface AuditChange {
+  auditRecord: string;
+  tool: string;
+  kind: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  note: string | null;
+}
+
+export interface Address {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  postalCode: string | null;
+  country: string | null;
+  lines: string[];
+  formatted: string;
+}
+
+export interface Contact {
+  email: string | null;
+  phone: string | null;
+  address: Address | null;
+}
+
+export interface ContactsView {
+  company: Contact & { companyName: string };
+  party?: Contact & { party: string; role: string };
+}
+
+export interface Lead {
+  name: string;
+  status: string;
+  email: string | null;
+  mobile: string | null;
+  customer: string | null;
+}
+
+export const LEAD_STATUSES = [
+  'Open',
+  'Replied',
+  'Interested',
+  'Opportunity',
+  'Quotation',
+  'DonotContact',
+  'Converted',
+] as const;
+
+/** A template's rows, rates summed as given ("10%", "2.5%"). */
+export function rateText(rate: number): string {
+  return `${rate}%`;
+}
+
+/**
+ * A tax template's change in the history: what each side's rows were
+ * ("33381 2% → 33381 2.5%"), for a record with rows before and after.
+ */
+export function rowsText(side: Record<string, unknown> | null): string {
+  const d = side?.details;
+  if (!Array.isArray(d)) return '';
+  return d
+    .map(
+      (r: { accountNumber?: string | null; account?: string; rate?: number }) =>
+        `${r.accountNumber ?? r.account ?? ''} ${rateText(
+          Number(r.rate ?? 0)
+        )}`.trim()
+    )
+    .join(' + ');
+}
+
+/** An address on one line: as formatted by the core, else its fields in order. */
+export function addressText(a: Partial<Address> | null | undefined): string {
+  if (!a) return '';
+  if (a.formatted) return a.formatted;
+  return [
+    a.addressLine1,
+    a.addressLine2,
+    a.city,
+    a.state,
+    a.postalCode,
+    a.country,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** A contact change: which fields changed, before and after, in plain text. */
+export function contactChange(
+  c: AuditChange
+): { field: string; before: string; after: string }[] {
+  const out: { field: string; before: string; after: string }[] = [];
+  const text = (v: unknown) =>
+    v === null || v === undefined
+      ? ''
+      : typeof v === 'object'
+      ? addressText(v as Partial<Address>)
+      : String(v);
+  for (const field of ['email', 'phone', 'address']) {
+    const b = text(c.before?.[field]);
+    const a = text(c.after?.[field]);
+    if (b !== a) out.push({ field, before: b, after: a });
+  }
+  return out;
+}

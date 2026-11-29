@@ -53,6 +53,14 @@ type Focusable = { focus(): void } | null;
 const fieldRefs: Partial<Record<Field, Focusable>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
+/**
+ * The draft changed after the request (stale; a batch's item not current):
+ * approving would be refused, so Approve is not offered at all. Reject
+ * stays, under the line that says why.
+ */
+const staleHidesApprove = computed(() =>
+  props.blockers.some((b) => b === 'block.stale' || b === 'block.notCurrent')
+);
 
 /**
  * #11: deciding on a draft you made in the UI. Said before you decide (the
@@ -299,6 +307,7 @@ async function send() {
            inert then, and focus returns here when it closes. -->
       <div class="flex flex-wrap gap-2">
         <Button
+          v-if="!staleHidesApprove"
           data-test="approve"
           :disabled="!canApprove || sending"
           @click="ask('approve')"

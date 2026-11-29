@@ -83,6 +83,30 @@ import {
   monthEnd,
 } from '../src/lib/periodClose';
 import type { PeriodCloseCheck } from '../src/lib/periodClose';
+import {
+  addressText,
+  ceTable,
+  cfColumns,
+  cfRows,
+  contactChange,
+  coverageCount,
+  equityLabel,
+  formParams,
+  hasTrace,
+  rowsText,
+  termParts,
+  traceFor,
+} from '../src/lib/reports';
+import type {
+  CashFlow,
+  ChangesInEquity,
+  ContactsView,
+  FormLine,
+  FormSummary,
+  Lead,
+  StatutoryForm,
+  TaxTemplate,
+} from '../src/lib/reports';
 import type { LanguagePack } from '../src/locales/types';
 import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
@@ -4349,6 +4373,326 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, without a server', (t) => {
+  const pa = (a: string[], total: string, c?: [string[], string]) => ({
+    amounts: a,
+    total,
+    ...(c ? { comparative: { amounts: c[0], total: c[1] } } : {}),
+  });
+  const cf = {
+    periods: [
+      {
+        label: '2026-01..2026-12',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      },
+    ],
+    comparative: {
+      compare: 'previousYear',
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+      periods: [
+        {
+          label: '2025-01..2025-12',
+          fromDate: '2025-01-01',
+          toDate: '2025-12-31',
+        },
+      ],
+    },
+    operating: {
+      netProfit: pa(['100.00'], '100.00', [['80.00'], '80.00']),
+      adjustments: [],
+      workingCapital: [
+        {
+          line: 'receivables',
+          label: 'Trade receivables',
+          ...pa(['-30.00'], '-30.00', [['0.00'], '0.00']),
+          accounts: [
+            {
+              account: 'Debtors',
+              ...pa(['-30.00'], '-30.00', [['0.00'], '0.00']),
+            },
+          ],
+        },
+        {
+          line: 'myOwnLine',
+          label: 'A line a setting named',
+          ...pa(['5.00'], '5.00'),
+          accounts: [],
+        },
+      ],
+      total: pa(['75.00'], '75.00', [['80.00'], '80.00']),
+    },
+    investing: { lines: [], total: pa(['0.00'], '0.00') },
+    financing: { lines: [], total: pa(['0.00'], '0.00') },
+    unclassified: { accounts: [], total: pa(['0.00'], '0.00') },
+    netCashFromActivities: pa(['75.00'], '75.00'),
+    exchangeEffect: pa(['0.00'], '0.00'),
+    netChange: pa(['75.00'], '75.00'),
+    openingCash: pa(['10.00'], '10.00'),
+    closingCash: pa(['85.00'], '85.00'),
+  } as unknown as CashFlow;
+  t.deepEqual(
+    cfColumns(cf).map((c) => c.key),
+    ['p0', 'total', 'c0', 'ctotal'],
+    'cash flow columns: the periods, the total, the comparison and its total'
+  );
+  const rows = cfRows(cf);
+  t.deepEqual(
+    rows.map((r) => [r.kind, r.label, r.level]),
+    [
+      ['section', 'cf.operating', 0],
+      ['line', 'cf.netProfit', 1],
+      ['line', 'cf.line.receivables', 1],
+      ['account', 'Debtors', 2],
+      ['line', 'A line a setting named', 1],
+      ['total', 'cf.operatingTotal', 0],
+      ['section', 'cf.investing', 0],
+      ['total', 'cf.investingTotal', 0],
+      ['section', 'cf.financing', 0],
+      ['total', 'cf.financingTotal', 0],
+      ['total', 'cf.netCashFromActivities', 0],
+      ['total', 'cf.exchangeEffect', 0],
+      ['net', 'cf.netChange', 0],
+      ['total', 'cf.openingCash', 0],
+      ['net', 'cf.closingCash', 0],
+    ],
+    'operating with its accounts indented, investing, financing, then the cash; a line the UI has no words for keeps the view’s; no unclassified section when empty'
+  );
+  t.deepEqual(
+    [rows[2].values, rows[4].values, rows[0].values],
+    [['-30.00', '-30.00', '0.00', '0.00'], ['5.00', '5.00', '', ''], []],
+    'figures as the view gives them, the comparison where it has one'
+  );
+  t.ok(
+    cfRows({
+      ...cf,
+      unclassified: {
+        accounts: [{ account: 'Suspense', ...pa(['1.00'], '1.00') }],
+        total: pa(['1.00'], '1.00'),
+      },
+    } as CashFlow).some((r) => r.label === 'cf.unclassified'),
+    'unclassified accounts get their own section when there are any'
+  );
+
+  const ceCols = [
+    { key: 'capital', label: 'Capital' },
+    { key: 'unclosedProfit', label: 'Profit not yet closed' },
+  ];
+  t.deepEqual(
+    ceTable(ceCols, [
+      {
+        row: 'opening',
+        label: 'Opening balance',
+        amounts: { capital: '100.00', unclosedProfit: '0.00' },
+        total: '100.00',
+      },
+      {
+        row: 'other',
+        label: 'Other movements',
+        amounts: { capital: '1.00' },
+        total: '1.00',
+      },
+      { row: 'newRow', label: 'A new row', amounts: {}, total: '0.00' },
+    ]).map((r) => [r.label, r.labelKey, r.values]),
+    [
+      ['ce.row.opening', true, ['100.00', '0.00', '100.00']],
+      ['ce.row.others', true, ['1.00', '', '1.00']],
+      ['A new row', false, ['', '', '0.00']],
+    ],
+    'equity: a row per movement, a column per component, the total; "other" is "others" (no plural clash); an unknown row keeps its label'
+  );
+  t.deepEqual(
+    [
+      equityLabel('col', 'capital', 'x'),
+      equityLabel('col', 'reserve', 'Reserve'),
+    ],
+    [
+      { label: 'ce.col.capital', labelKey: true },
+      { label: 'Reserve', labelKey: false },
+    ],
+    'equity columns the UI knows, else the view’s label'
+  );
+
+  // Statutory forms.
+  t.deepEqual(
+    [
+      formParams('position', '2026-01-01', '2026-12-31'),
+      formParams('period', '2026-01-01', '2026-12-31'),
+    ],
+    [{ asOf: '2026-12-31' }, { from: '2026-01-01', to: '2026-12-31' }],
+    'a position form at a date, a period form over a range'
+  );
+  t.deepEqual(
+    [
+      termParts({
+        prefixes: ['131'],
+        measure: 'balance',
+        side: 'debit',
+        byParty: true,
+      }).map((p) => p.key),
+      termParts({
+        prefixes: ['511'],
+        measure: 'creditMovement',
+        side: 'net',
+      }).map((p) => p.key),
+      termParts({
+        rootTypes: ['Income'],
+        exclude: ['515'],
+        measure: 'movement',
+        side: 'net',
+        sign: -1,
+      }).map((p) => p.key),
+    ],
+    [
+      [
+        'forms.term.prefixes',
+        'forms.measure.balance',
+        'forms.side.debit',
+        'forms.term.byParty',
+      ],
+      ['forms.term.prefixes', 'forms.measure.creditMovement'],
+      [
+        'forms.term.rootTypes',
+        'forms.term.exclude',
+        'forms.measure.movement',
+        'forms.term.subtracted',
+      ],
+    ],
+    'a term in words: which accounts, the measure, the side, by party, subtracted'
+  );
+  const line = {
+    code: '131',
+    trace: [
+      {
+        column: 'current',
+        terms: [
+          {
+            term: {
+              prefixes: ['131'],
+              measure: 'balance',
+              side: 'debit',
+              byParty: true,
+            },
+            accounts: [
+              {
+                account: '131 Receivables',
+                accountNumber: '131',
+                party: 'A',
+                amount: '5.00',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        column: 'opening',
+        terms: [
+          {
+            term: { prefixes: ['131'], measure: 'balance', side: 'debit' },
+            accounts: [],
+          },
+        ],
+      },
+    ],
+  } as unknown as FormLine;
+  t.deepEqual(
+    [
+      traceFor(line, 'current')?.terms?.[0].accounts[0].party,
+      traceFor(line, 'opening')?.terms?.[0].accounts,
+      traceFor(line, 'x'),
+    ],
+    ['A', [], null],
+    'the trace per column: accounts with their party'
+  );
+  t.deepEqual(
+    [hasTrace(line), hasTrace({ ...line, trace: [] } as FormLine)],
+    [true, false],
+    'every line with a trace opens it, figures or not (the mapping is what is reviewed)'
+  );
+  t.equal(
+    coverageCount({
+      coverage: {
+        unmapped: [{ account: '611' }],
+        overlapping: [],
+        oneSided: [{ account: '331' }],
+      },
+      leftOut: [{ account: '999', column: 'current', balance: '1.00' }],
+    } as unknown as StatutoryForm),
+    3,
+    'coverage findings counted'
+  );
+
+  // Tax templates and contacts.
+  t.equal(
+    rowsText({
+      details: [
+        { accountNumber: '33381', rate: 2.5 },
+        { account: 'VAT', rate: 10 },
+      ],
+    }),
+    '33381 2.5% + VAT 10%',
+    'a template’s rows in a history entry'
+  );
+  t.equal(
+    addressText({ addressLine1: 'Số 1', city: 'Hà Nội', country: 'Vietnam' }),
+    'Số 1, Hà Nội, Vietnam',
+    'an address without the core’s formatting: its fields in order'
+  );
+  t.deepEqual(
+    contactChange({
+      auditRecord: 'x',
+      tool: 'set_party_contact',
+      kind: 'ContactChanged',
+      before: { email: null, phone: '1', address: null },
+      after: {
+        email: 'a@example.com',
+        phone: '1',
+        address: { addressLine1: 'Số 1', city: 'Hà Nội' },
+      },
+      note: null,
+    }),
+    [
+      { field: 'email', before: '', after: 'a@example.com' },
+      { field: 'address', before: '', after: 'Số 1, Hà Nội' },
+    ],
+    'a contact change: only the fields that changed'
+  );
+
+  // Wiring: Approve hidden on a stale approval; the nav's groups.
+  const src = (f: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  const decide = src('components/DecidePanel.vue');
+  t.ok(
+    /b === 'block\.stale' \|\| b === 'block\.notCurrent'/.test(decide) &&
+      /v-if="!staleHidesApprove"\s*data-test="approve"/.test(decide) &&
+      !/v-if="!staleHidesApprove"\s*variant="destructive"/.test(decide),
+    'a stale approval (or a batch with an item not current) offers Reject, not Approve'
+  );
+  const nav = src('components/NavBar.vue');
+  t.ok(
+    [
+      '/cf',
+      '/equity',
+      '/forms',
+      '/tax-templates',
+      '/contacts',
+      '/month-end',
+      '/quotes',
+      '/prices',
+    ].every((r) => nav.includes(`'${r}'`)),
+    'every page is in the navigation (Reports and Lists open their own row)'
+  );
+  t.ok(
+    /data-test="form-preview"/.test(src('pages/StatutoryForms.vue')) &&
+      /form\.status === 'preview'/.test(src('pages/StatutoryForms.vue')),
+    'a preview form says so in a banner'
+  );
+  t.end();
+});
+
 test('ui r14: month end, quotes and the entered unit, without a server', (t) => {
   // Dates, the default period, what a change does.
   t.deepEqual(
@@ -4854,6 +5198,204 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     ),
     'a new tab starts empty, never under the last tab’s rows'
   );
+  t.end();
+});
+
+test('ui r15: the report and list views through the UI client, on a real server', async (t) => {
+  // The gate on every new view.
+  for (const route of [
+    'cash-flow?from=2026-01-01&to=2026-12-31',
+    'changes-in-equity?from=2026-01-01&to=2026-12-31',
+    'statutory-forms',
+    'tax-templates',
+    'contacts',
+    'leads',
+  ]) {
+    const status = async (tk?: string) =>
+      (
+        await fetch(`${server!.url}/api/view/${route}`, {
+          headers: tk ? { authorization: `Bearer ${tk}` } : {},
+        })
+      ).status;
+    t.deepEqual(
+      [await status(), await status(AGENT_TOKEN), await status(APPROVER_TOKEN)],
+      [401, 403, 200],
+      `${
+        route.split('?')[0]
+      }: no token 401, the agent token 403, the approver 200`
+    );
+  }
+  const cf = (
+    await api.view<{ cashFlow: CashFlow }>(APPROVER_TOKEN, 'cash-flow', {
+      from: '2026-01-01',
+      to: '2026-12-31',
+      periodicity: 'quarterly',
+      compare: 'previousYear',
+    })
+  ).cashFlow;
+  const rows = cfRows(cf);
+  t.ok(
+    typeof cf.reconciles === 'boolean' &&
+      cfColumns(cf).length === 4 + 1 + cf.comparative!.periods.length + 1 &&
+      rows.every(
+        (r) => r.kind === 'section' || r.values.length === cfColumns(cf).length
+      ),
+    `cash flow: quarters, a comparison, every row one value per column (reconciles ${cf.reconciles})`
+  );
+  t.ok(
+    Array.isArray(cf.basis.cashAccounts) && cf.basis.cashAccounts.length > 0,
+    `the basis names the cash accounts (${cf.basis.cashAccounts.join(', ')})`
+  );
+  const ce = (
+    await api.view<{ changesInEquity: ChangesInEquity }>(
+      APPROVER_TOKEN,
+      'changes-in-equity',
+      {
+        from: '2026-01-01',
+        to: '2026-12-31',
+      }
+    )
+  ).changesInEquity;
+  t.deepEqual(
+    ce.rows.map((r) => r.row),
+    [
+      'opening',
+      'profit',
+      'contributions',
+      'distributions',
+      'other',
+      'profitClosed',
+      'closing',
+    ],
+    'changes in equity: the seven rows'
+  );
+  t.ok(
+    ceTable(ce.columns, ce.rows).every(
+      (r) => r.values.length === ce.columns.length + 1
+    ),
+    'a value per component and the total'
+  );
+  const csv = (
+    await api.view<{ cashFlow: { csv?: string } }>(
+      APPROVER_TOKEN,
+      'cash-flow',
+      {
+        from: '2026-01-01',
+        to: '2026-12-31',
+        format: 'csv',
+      }
+    )
+  ).cashFlow.csv;
+  t.ok(
+    typeof csv === 'string' && csv.length > 0,
+    'the cash flow CSV comes inside the payload'
+  );
+
+  const forms = (
+    await api.view<{ statutoryForms: { forms: FormSummary[] } }>(
+      APPROVER_TOKEN,
+      'statutory-forms'
+    )
+  ).statutoryForms.forms;
+  t.deepEqual(
+    forms.map((f) => [f.id, f.status, f.applies]),
+    [
+      ['VN-B01a-DNN', 'preview', false],
+      ['VN-B02-DNN', 'preview', false],
+    ],
+    'the forms list: Vietnam’s two, previews, not for this US company'
+  );
+
+  // Tax templates: one added and changed, with its history.
+  const fyo = getFyo();
+  const liab = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: {
+        isGroup: false,
+        rootType: 'Liability',
+        accountType: ['not in', ['Payable', 'Bank', 'Cash']],
+      } as never,
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  await agentTool('create_tax_template', {
+    idempotencyKey: key('r15-tax'),
+    name: 'UI Levy 2',
+    details: [{ account: liab, rate: '2' }],
+  });
+  await agentTool('update_tax_template', {
+    idempotencyKey: key('r15-tax-upd'),
+    template: 'UI Levy 2',
+    details: [{ account: liab, rate: '2.5' }],
+  });
+  const one = await api.view<{
+    taxTemplates: { templates: TaxTemplate[] };
+    history: {
+      kind: string;
+      before: Record<string, unknown> | null;
+      after: Record<string, unknown> | null;
+    }[];
+  }>(APPROVER_TOKEN, 'tax-templates', { name: 'UI Levy 2' });
+  t.deepEqual(
+    [
+      one.taxTemplates.templates[0].totalRate,
+      one.taxTemplates.templates[0].frozen,
+      one.history.map((h) => h.kind),
+      rowsText(one.history[1].before),
+      rowsText(one.history[1].after).endsWith('2.5%'),
+    ],
+    [
+      2.5,
+      false,
+      ['TaxTemplateAdded', 'TaxTemplateChanged'],
+      rowsText(one.history[0].after),
+      true,
+    ],
+    'a template: its total rate, not frozen, added then changed (2% → 2.5%)'
+  );
+
+  // Contacts and leads.
+  await agentTool('create_lead', {
+    idempotencyKey: key('r15-lead'),
+    name: 'UI Prospect',
+    email: 'prospect@example.com',
+    status: 'Interested',
+  });
+  await agentTool('convert_lead_to_customer', {
+    idempotencyKey: key('r15-conv'),
+    lead: 'UI Prospect',
+  });
+  await agentTool('set_party_contact', {
+    idempotencyKey: key('r15-contact'),
+    party: 'UI Prospect',
+    phone: '+1 555 0100',
+  });
+  const leads = (
+    await api.view<{ leads: { leads: Lead[] } }>(APPROVER_TOKEN, 'leads')
+  ).leads.leads;
+  t.deepEqual(
+    leads.find((l) => l.name === 'UI Prospect')?.customer,
+    'UI Prospect',
+    'a converted lead links to its customer'
+  );
+  const contacts = await api.view<{
+    contacts: ContactsView;
+    history: Parameters<typeof contactChange>[0][];
+  }>(APPROVER_TOKEN, 'contacts', { party: 'UI Prospect' });
+  t.deepEqual(
+    [
+      contacts.contacts.party?.phone,
+      contacts.history.flatMap((h) => contactChange(h).map((c) => c.field)),
+    ],
+    ['+1 555 0100', ['phone']],
+    'the customer’s contacts, and the change that set its phone'
+  );
+  const missing = await api
+    .view(APPROVER_TOKEN, 'contacts', { party: 'Nobody Such' })
+    .then(() => 0)
+    .catch((e: ApiError) => e.status);
+  t.equal(missing, 404, 'an unknown party: 404');
   t.end();
 });
 

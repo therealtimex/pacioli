@@ -1,51 +1,98 @@
 <script setup lang="ts">
+/**
+ * The navigation: eight top links, two of them groups (Reports, Lists)
+ * whose pages show in a second row while one of them is open. With r15's
+ * pages a single row would have 18 links. Each row scrolls sideways below
+ * 1024 px and wraps from 1024 px, so everything is in sight on a laptop.
+ */
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import { t } from '../lib/session';
 
-const LINKS = [
-  { to: '/', key: 'nav.home', exact: true },
-  { to: '/approvals', key: 'nav.approvals' },
+interface Link {
+  to: string;
+  key: string;
+  exact?: boolean;
+}
+interface Group extends Link {
+  children?: Link[];
+}
+
+const REPORTS: Link[] = [
   { to: '/tb', key: 'nav.trialBalance' },
   { to: '/pl', key: 'nav.profitAndLoss' },
   { to: '/bs', key: 'nav.balanceSheet' },
+  // r15: #28 and #29.
+  { to: '/cf', key: 'nav.cashFlow' },
+  { to: '/equity', key: 'nav.changesInEquity' },
   { to: '/gl', key: 'nav.generalLedger' },
-  { to: '/bank', key: 'nav.bank' },
+  // r15: #32, #27, the country's own forms.
+  { to: '/forms', key: 'nav.statutoryForms' },
   { to: '/vat', key: 'nav.vat' },
+];
+const LISTS: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
   { to: '/prices', key: 'nav.prices' },
+  // r15: #8, #10 and #13.
+  { to: '/tax-templates', key: 'nav.taxTemplates' },
+  { to: '/contacts', key: 'nav.contacts' },
+];
+const GROUPS: Group[] = [
+  { to: '/', key: 'nav.home', exact: true },
+  { to: '/approvals', key: 'nav.approvals' },
+  { to: '/tb', key: 'nav.reports', children: REPORTS },
+  { to: '/bank', key: 'nav.bank' },
+  { to: '/quotes', key: 'nav.lists', children: LISTS },
   { to: '/activity', key: 'nav.activity' },
   // #35: where the Human closes the month.
   { to: '/month-end', key: 'nav.monthEnd' },
   // #11: Require a second approver, and its action log.
   { to: '/settings', key: 'nav.settings' },
 ];
+
+const route = useRoute();
+const within = (l: Link) =>
+  route.path === l.to || route.path.startsWith(`${l.to}/`);
+/** The group the current page belongs to, if any. */
+const openGroup = computed(
+  () => GROUPS.find((g) => g.children?.some(within)) ?? null
+);
+const active = (g: Group) =>
+  g.children
+    ? openGroup.value === g
+    : g.exact
+    ? route.path === g.to
+    : within(g);
 </script>
 
 <template>
-  <!-- Below 1024 px the links scroll sideways in one row; from 1024 px they
-       wrap, so every page (Month end and Settings at the end too) is in
-       sight on a laptop. -->
   <nav class="bg-chrome border-b border-border" data-test="nav">
+    <div class="nav-row">
+      <router-link
+        v-for="g in GROUPS"
+        :key="g.key"
+        :to="g.to"
+        class="nav-link"
+        :class="{ 'nav-link-active': active(g) }"
+        :aria-current="active(g) && !g.children ? 'page' : undefined"
+        :data-nav="g.key"
+        >{{ t(g.key) }}</router-link
+      >
+    </div>
     <div
-      class="
-        mx-auto
-        max-w-6xl
-        px-3
-        sm:px-6
-        py-1
-        flex
-        gap-1
-        overflow-x-auto
-        whitespace-nowrap
-        lg:flex-wrap lg:overflow-visible
-      "
+      v-if="openGroup"
+      class="nav-row border-t border-border"
+      :aria-label="t(openGroup.key)"
+      role="group"
+      data-test="subnav"
     >
       <router-link
-        v-for="l in LINKS"
+        v-for="l in openGroup.children"
         :key="l.to"
         :to="l.to"
         class="nav-link"
-        :exact-active-class="l.exact ? 'nav-link-active' : ''"
-        :active-class="l.exact ? '' : 'nav-link-active'"
+        :class="{ 'nav-link-active': within(l) }"
+        :aria-current="within(l) ? 'page' : undefined"
         >{{ t(l.key) }}</router-link
       >
     </div>
@@ -53,6 +100,28 @@ const LINKS = [
 </template>
 
 <style>
+.nav-row {
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 72rem;
+  padding: 0.25rem 0.75rem;
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .nav-row {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+@media (min-width: 1024px) {
+  .nav-row {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
 .nav-link {
   border-radius: var(--radius-md);
   padding: 0.375rem 0.75rem;
