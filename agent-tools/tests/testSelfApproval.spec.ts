@@ -20,7 +20,14 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
-import { getApproval, signatureValid } from '../approvals';
+import {
+  approvalContent,
+  findCurrentApproval,
+  getApproval,
+  loadProjected,
+  signatureValid,
+} from '../approvals';
+import { principalKey, runAsApprover } from '../selfApproval';
 import { handleApprovalsRequest } from '../approverHttp';
 import { batchSignatureValid, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
@@ -505,6 +512,81 @@ test('a Delegate cannot self-approve', async (t) => {
     'a Delegate approving someone else’s UI draft is fine'
   );
   t.equal(d2.payload.approval.selfApproved, false);
+});
+
+test('names: a zero-width character or full-width letters are the same person (r18 note 1)', async (t) => {
+  t.equal(
+    principalKey('Lan Ngu\u200Byen'),
+    principalKey('lan nguyen'),
+    'a zero-width space is dropped'
+  );
+  t.equal(
+    principalKey(
+      '\uFF2C\uFF41\uFF4E\u3000\uFF2E\uFF47\uFF55\uFF59\uFF45\uFF4E'
+    ),
+    principalKey('Lan Nguyen'),
+    'full-width letters and an ideographic space fold'
+  );
+  t.notEqual(
+    principalKey('Lan Nguyen'),
+    principalKey('Lan Nguyễn'),
+    'a different letter is still a different name'
+  );
+
+  const je = await draftJE('18.00', 'zero-width delegate');
+  const id = (await requestUi(je, 'pacioli-lead')).payload.approval
+    .id as string;
+  const d = await decide(id, 'pacioli\u200B-lead', 'delegate');
+  t.equal(
+    d.payload.code,
+    'SELF_APPROVAL_REFUSED',
+    'a Delegate with a zero-width space in its name is refused'
+  );
+
+  const je2 = await draftJE('19.00', 'full-width human');
+  const id2 = (await requestUi(je2, 'Lan Nguyen')).payload.approval
+    .id as string;
+  const d2 = await decide(
+    id2,
+    '\uFF2C\uFF41\uFF4E \uFF2E\uFF47\uFF55\uFF59\uFF45\uFF4E',
+    'human'
+  );
+  t.equal(d2.status, 200, 'approved');
+  t.equal(
+    d2.payload.approval.selfApproved,
+    true,
+    'and recorded as a self-approval'
+  );
+});
+
+test('the gate words a refusal on the approver path for the person (r18 note 2)', async (t) => {
+  const je = await draftJE('20.00', 'no approval at all');
+  const doc = await loadProjected(fyo, 'JournalEntry', je);
+  const currentContent = approvalContent(doc, 'submit');
+  const asApprover = await runAsApprover(() =>
+    findCurrentApproval(fyo, {
+      schemaName: 'JournalEntry',
+      name: je,
+      action: 'submit',
+      currentContent,
+    })
+  ).catch((e: AgentToolError) => e);
+  t.equal((asApprover as AgentToolError).code, 'APPROVAL_REQUIRED', 'refused');
+  t.ok(
+    /approval UI/.test((asApprover as AgentToolError).message) &&
+      !/request_approval/.test((asApprover as AgentToolError).message),
+    'for the person: no agent tool named'
+  );
+  const asAgent = await findCurrentApproval(fyo, {
+    schemaName: 'JournalEntry',
+    name: je,
+    action: 'submit',
+    currentContent,
+  }).catch((e: AgentToolError) => e);
+  t.ok(
+    /request_approval/.test((asAgent as AgentToolError).message),
+    'an agent still gets its advice'
+  );
 });
 
 test('Require a second approver: recorded, refuses self-approval, and blocks an earlier one', async (t) => {

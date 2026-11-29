@@ -928,7 +928,11 @@ export async function findCurrentApproval(
   if (!approvals.length) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
-      `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${action === 'cancel' ? ', action: "cancel"' : ''} }; an approver must approve it before ${action === 'cancel' ? 'cancel_document' : 'submit_document'} can ${verb} it. Nothing was posted.`,
+      // #11 (verifier-2 r18 note 2): on the approver path, words for the
+      // person in the approval UI, not advice for an agent.
+      origin === 'approver'
+        ? `${schemaName} ${name} has no ${action} approval requested from the approval UI. The approval UI posts only drafts a person made and requested there; a draft an agent asked approval for, alone or in a batch, is posted by the agent. Nothing was posted.`
+        : `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${action === 'cancel' ? ', action: "cancel"' : ''} }; an approver must approve it before ${action === 'cancel' ? 'cancel_document' : 'submit_document'} can ${verb} it. Nothing was posted.`,
       base
     );
   }

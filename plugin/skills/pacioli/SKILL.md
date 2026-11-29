@@ -21,13 +21,13 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
 
 ## Finding the app
 
-This plugin installs one Local App, with the app id **`582d5dd7-9152-517a-9cfe-8c8f2d50849a`**. Use that app and no other:
+This plugin installs one Local App, with the app id **`707b1aaa-16ed-5549-a5d6-740ccaff75aa`**. Use that app and no other:
 
 ```sh
-realtimex-pp-cli get-local-app-status 582d5dd7-9152-517a-9cfe-8c8f2d50849a --agent
+realtimex-pp-cli get-local-app-status 707b1aaa-16ed-5549-a5d6-740ccaff75aa --agent
 ```
 
-Use the URL the status gives (port 7430 unless the Human changed it). Before any call, check that `GET <url>/api/health` answers `app: "pacioli"` **and** `rtx.appId: "582d5dd7-9152-517a-9cfe-8c8f2d50849a"`.
+Use the URL the status gives (port 7430 unless the Human changed it). Before any call, check that `GET <url>/api/health` answers `app: "pacioli"` **and** `rtx.appId: "707b1aaa-16ed-5549-a5d6-740ccaff75aa"`.
 
 - A computer may run other Pacioli apps, for example one a developer registered by hand for a company's real books. Their names may also contain "Pacioli". **Never pick an app by its name.** Use another app only when the Human names it to you for this task.
 - If that app id is not there, or its health names another app id, stop and ask the Human which Pacioli to use.
@@ -49,6 +49,9 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 ## The flow
 
 1. **Read** what is there: `get_company_context` (company, currency, accounts settings), `describe_schema` (the fields of a record type), `list_outstanding_invoices` / `list_outstanding_purchase_invoices`, `get_trial_balance`. Create what is missing with `create_party` and `create_item`.
+   - **The chart of accounts:** `get_chart_of_accounts` (the tree, with codes and how many ledger rows each account has), `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` (only an account nothing uses).
+   - **Number series** (how documents are named, e.g. `SINV-1001`): `get_number_series`, `set_number_series`.
+   - These are recorded configuration changes, not postings, so they need no approval. Each still needs `idempotencyKey`, `agentId` and `reason`. Change the chart or a series only when the Human asked for it, or when a document can't be drafted without the change; say what you changed.
 2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`).
 3. **Ask for approval**:
    - one document: `request_approval { schemaName, name }`;

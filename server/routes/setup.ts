@@ -104,9 +104,18 @@ function lstatOrNull(file: string): fs.Stats | null {
 
 /** The home folder as ~, so the answer does not carry the OS user name. */
 export function tildeHome(p: string, home: string = os.homedir()): string {
-  return p === home || p.startsWith(home + path.sep)
-    ? '~' + p.slice(home.length)
-    : p;
+  // HOME as given and as resolved: the data folder is a resolved path, and
+  // HOME itself may hold a symbolic link (/tmp → /private/tmp on macOS).
+  let real = home;
+  try {
+    real = fs.realpathSync.native(home);
+  } catch {
+    // HOME does not exist: compare with it as given
+  }
+  for (const h of [home, real]) {
+    if (p === h || p.startsWith(h + path.sep)) return '~' + p.slice(h.length);
+  }
+  return p;
 }
 
 export function setupPending(env: NodeJS.ProcessEnv = process.env): boolean {

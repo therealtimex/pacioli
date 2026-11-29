@@ -52,7 +52,11 @@ test('plugin manifest: version, the app, the port', (t) => {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
   );
-  t.equal(manifest.id, 'pacioli', 'plugin id pacioli');
+  t.equal(
+    manifest.id,
+    'com.realtimex.pacioli',
+    'plugin id com.realtimex.pacioli'
+  );
   t.equal(
     manifest.version,
     packageJson.pacioliVersion,
@@ -73,7 +77,7 @@ test('plugin manifest: version, the app, the port', (t) => {
   );
   t.equal(
     deriveLocalAppId(manifest.id, app.key),
-    '582d5dd7-9152-517a-9cfe-8c8f2d50849a',
+    '707b1aaa-16ed-5549-a5d6-740ccaff75aa',
     'the derived id'
   );
   t.equal(app.config.command, 'node', "the host's managed Node");
@@ -265,6 +269,12 @@ test('a data folder in ~/.pacioli or in the app folder is refused', (t) => {
 
   const ok = path.join(scratch, 'Resources', 'local-apps', 'app-1');
   t.equal(plugin.assertDataDir(ok, opts), ok, 'the host folder is accepted');
+  // r17 note 1: a folder whose name starts with ".." is still inside.
+  t.throws(
+    () => plugin.assertDataDir(path.join(home, '.pacioli', '..rta'), opts),
+    /developer install/,
+    '~/.pacioli/..rta (a name starting with "..")'
+  );
   t.ok(
     plugin.assertDataDir(path.join(home, '.pacioli-other'), opts),
     'a sibling whose name only starts with .pacioli is accepted'

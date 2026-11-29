@@ -7,17 +7,17 @@ This guide takes you from a fresh clone to a running Pacioli with a sample compa
 
 It takes about ten minutes on macOS or Linux. Pacioli is a preview, so use a sample company, not your real books.
 
-## 1. Install Node 22.16 and yarn
+## 1. Install Node 24.22.2 and yarn
 
-Pacioli's server runs on **Node 22.16**. It also works on Node 24, but 22.16 is what to use, for two reasons:
-- RealTimeX runs Local Apps on its own Node 22.16, so 22.16 is what Pacioli ships on.
+Pacioli's server runs on **Node 24.22.2**. It also works on Node 22.16, which is still tested, but 24.22.2 is what to use, for two reasons:
+- RealTimeX runs Local Apps on its own Node 24.22.2, so 24.22.2 is what Pacioli ships on.
 - Pacioli stores data with `better-sqlite3`, a native module built for one Node version. Install and run with the same Node, or it won't load.
 
 With [nvm](https://github.com/nvm-sh/nvm):
 
 ```sh
-nvm install 22.16.0
-nvm use 22.16.0
+nvm install 24.22.2
+nvm use 24.22.2
 npm install -g yarn      # yarn classic (1.x)
 ```
 
@@ -53,7 +53,7 @@ You should see:
 
 ```
 [pacioli] created approver token …/.pacioli/approver.token (mode 0600)
-[pacioli] local app: node v22.16.0 (ABI 127), port 7430, company …/.pacioli/pacioli.books.db, approver token from …/.pacioli/approver.token
+[pacioli] local app: node v24.22.2 (ABI 137), port 7430, company …/.pacioli/pacioli.books.db, approver token from …/.pacioli/approver.token
 [pacioli] created "Example Co" (us, USD) at …/.pacioli/pacioli.books.db
 [pacioli] listening on http://127.0.0.1:7430
 ```
@@ -164,28 +164,28 @@ To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
 
 ## 9. Build the Local App
 
-To run Pacioli inside [RealTimeX](https://realtimex.ai) as a Local App, build a separate app folder for the host's Node 22.16:
+To run Pacioli inside [RealTimeX](https://realtimex.ai) as a Local App, build a separate app folder for the host's Node 24.22.2:
 
 ```sh
-node local-app/build.mjs --out ~/.pacioli/app --node "$(nvm which 22.16.0)"
+node local-app/build.mjs --out ~/.pacioli/app --node "$(nvm which 24.22.2)"
 ```
 
 The build:
 1. writes the current commit to `~/.pacioli/app/<sha>/` (uncommitted changes are left out, with a warning);
 2. gives it **its own `node_modules`**, a copy-on-write clone of this checkout's;
-3. rebuilds `better-sqlite3` there for Node 22.16;
+3. rebuilds `better-sqlite3` there for Node 24.22.2;
 4. builds the approval UI;
 5. points `~/.pacioli/app/current` at the new folder.
 
-**The app folder must have a real `node_modules` directory, not a symlink** to another checkout's. Otherwise the rebuild for 22.16 would change the other checkout's modules, and a server or test run there would stop loading `better-sqlite3`. `build.mjs` refuses to finish without a directory of its own.
+**The app folder must have a real `node_modules` directory, not a symlink** to another checkout's. Otherwise the rebuild for 24.22.2 would change the other checkout's modules, and a server or test run there would stop loading `better-sqlite3`. `build.mjs` refuses to finish without a directory of its own.
 
-To check this from a checkout whose `node_modules` is a symlink, run `local-app/check-build.mjs` with a **different** Node, e.g. 24, so a rebuild in the wrong place would show. It takes a minute or two and ends with `[check-build] PASS: linked module unchanged …`:
+To check this from a checkout whose `node_modules` is a symlink, run `local-app/check-build.mjs` with a **different** Node, e.g. 22.16, so a rebuild in the wrong place would show. It takes a minute or two and ends with `[check-build] PASS: linked module unchanged …`:
 
 ```sh
-nvm exec 24 node local-app/check-build.mjs --node "$(nvm which 22.16.0)"
+nvm exec 22.16.0 node local-app/check-build.mjs --node "$(nvm which 24.22.2)"
 ```
 
-Then register `~/.pacioli/app/current` with RealTimeX, with the home URL `http://localhost:{port}/` and `PACIOLI_NODE` set to the Node 22.16 binary. The commands are in [`local-app/README.md`](../local-app/README.md).
+Then register `~/.pacioli/app/current` with RealTimeX, with the home URL `http://localhost:{port}/` and `PACIOLI_NODE` set to the Node 24.22.2 binary if the host's `npm` belongs to another Node. To install Pacioli the way a user does, use the plugin instead ([`plugin/README.md`](../plugin/README.md)). The commands are in [`local-app/README.md`](../local-app/README.md).
 
 ## Next
 

@@ -1,0 +1,105 @@
+name: Plugin
+
+# Builds the Pacioli RealTimeX plugin for every platform the host runs on
+# (plugin/README.md). It uploads the archives and the plugin ZIP as workflow
+# artifacts and stops there: it never creates a GitHub release. Making the
+# release v<version> (which the manifest's URLs point at) is a separate,
+# deliberate step, taken with the Human's go.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: archive (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin_arm64
+            runner: macos-14
+          - target: darwin_x64
+            runner: macos-13
+          - target: linux_x64
+            # The oldest supported Ubuntu: the native module then runs on
+            # newer glibc too.
+            runner: ubuntu-22.04
+          - target: win32_x64
+            runner: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node (the RealTimeX host's Node)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Build the archive
+        # local-app/build.mjs takes this Node (24.22.2) as the host's.
+        run: node plugin/build.mjs --ref HEAD --out dist --archive-only
+
+      - name: Check the target
+        shell: bash
+        run: |
+          test -f dist/artifacts/pacioli-*-$(echo '${{ matrix.target }}' | tr _ -).tar.gz.json
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.target }}
+          path: |
+            dist/artifacts/pacioli-*.tar.gz
+            dist/artifacts/pacioli-*.tar.gz.json
+          if-no-files-found: error
+
+  plugin:
+    needs: archive
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      - name: Download the archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: On a tag, the tag is v<pacioliVersion>
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').pacioliVersion")
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "tag ${GITHUB_REF_NAME} is not v${version}"; exit 1; }
+
+      - name: Assemble the plugin (release-shaped URLs, nothing published)
+        run: |
+          node plugin/assemble.mjs --ref HEAD --artifacts artifacts --out dist --release > dist/assembled.json
+          cat dist/assembled.json
+          node -e "const r=require('./dist/assembled.json'); if (r.missingTargets.length) { console.error('missing targets: ' + r.missingTargets.join(', ')); process.exit(1); }"
+
+      - name: Upload the plugin and the archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacioli-plugin
+          path: |
+            dist/pacioli-plugin-*.zip
+            dist/assembled.json
+            artifacts/pacioli-*.tar.gz
+            artifacts/pacioli-*.tar.gz.json
+          if-no-files-found: error
