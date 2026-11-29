@@ -267,7 +267,13 @@ export async function evaluateForm(
   // account under 112).
   const chart = (await ctx.fyo.db.getAllRaw('Account', {
     fields: ['name', 'accountNumber', 'parentAccount', 'rootType', 'isGroup'],
-  })) as Any[];
+  })) as {
+    name: string;
+    accountNumber: string | null;
+    parentAccount: string | null;
+    rootType: string;
+    isGroup: unknown;
+  }[];
   const formNumbers = formAccountNumbers(
     chart.map((a) => ({
       name: String(a.name),
