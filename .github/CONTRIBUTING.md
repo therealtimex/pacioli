@@ -69,6 +69,8 @@ If a change touches business logic, add tests. Tests live in `tests/` folders ne
 
 Pacioli is licensed under the [GNU Affero General Public License v3.0](../LICENSE) (`AGPL-3.0-only`), like Frappe Books. By contributing, you agree that your contribution is licensed under the same licence. Only contribute code you have the right to license this way.
 
+The fonts in `agent-tools/print/fonts/` are the exception: Noto Sans, under the SIL Open Font License 1.1 (`OFL.txt` beside them), not AGPL. Keep `OFL.txt` with them, don't rename or modify them (a modified font may not keep the name), and add a font only under a licence that allows bundling.
+
 The AGPL also covers network use: anyone who runs a modified Pacioli as a service for others must offer those users its source code.
 
 ---

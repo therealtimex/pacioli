@@ -124,6 +124,8 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_tax_templates` | read | The tax templates (or one, `name`): rows (account and code, payment account, rate), total rate, the documents whose lines name it (`usedBy`, `lineCount`), item defaults, and `frozen`. See [Tax templates](#tax-templates-8) |
 | `create_tax_template` | write | A template of one or more rows, each a `rate` (decimal string, 0–100) on an `account` (name or code); `paymentAccount` not supported yet. A name taken (letter case ignored) `CONFLICT` on `name`; a Vietnam VAT name, a bad rate or account `VALIDATION_ERROR` on that field (`details[1].account`, …). AuditRecord `TaxTemplateAdded` |
 | `update_tax_template` | write | Replace the rows of a template no document line names yet. A used one is refused, `CONFLICT` `TAX_TEMPLATE_IN_USE` on `template`, listing the documents: make a new template. AuditRecord `TaxTemplateChanged` |
+| `get_print_data` | read | What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values, the company and party with their printable addresses, and `watermark` (`DRAFT`, `CANCELLED`, or null once submitted). See [Printing](#printing-6) |
+| `print_document` | read | The PDF of the same documents, drawn from `get_print_data` only: `pdfBase64`, `fileName`, `bytes`, `pages`, `sha256`. Japanese, Chinese or Korean text needs a font in the data folder's `fonts/`, else `FONT_MISSING`. See [Printing](#printing-6) |
 | `set_number_series` | write | Create a series or move its next number (`nextNumber`, required for a new one; `padZeros` only when new), and/or make it the type's default (`setAsDefault`, required). Never renames a document; a `nextNumber` below `minimumNextNumber` is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`); another type's prefix `CONFLICT` (`SERIES_OTHER_TYPE`); a different `padZeros` on an existing series `SERIES_PAD_FIXED`. AuditRecord `NumberSeriesChanged` |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
@@ -266,7 +268,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 
 **Never someone else's address.** The party's or company's own `Address` record is updated in place. One also linked from another party, the company or a lead (the desktop UI can share one) is left alone and a new record is made (`<party> address`, `<company> company address`, numbered if taken). Clearing an address unlinks it; the record stays, since the history names it.
 
-**Printable.** Each address also comes as `lines`, in its country's postal order with the country last, and `formatted`, the same lines joined with ", " (`agent-tools/addressFormat.ts`). India gives `12 Test Road, Bengaluru 560001, Karnataka, India`; the United States `100 Example Ave, Springfield, IL 62701, United States`; Germany `Beispielstr. 1, 10115 Berlin, Germany`; Japan in Japanese script `〒100-0001, 東京都千代田区, 見本1-2-3, Japan`. `format` names the order used: the country's ISO code, `jp-local` or `cn-local`, or `default` (street, city, then state and postal code) for a country without its own. An empty part is dropped with its separator. The core's own `addressDisplay` on the record (the desktop's link label) is left as it was.
+**Printable.** Each address also comes as `lines`, in its country's postal order with the country last, and `formatted`, the same lines joined with ", " (`agent-tools/addressFormat.ts`). India gives `12 Test Road, Bengaluru 560001, Karnataka, India`; the United States `100 Example Ave, Springfield, IL 62701, United States`; Germany `Beispielstr. 1, 10115 Berlin, Germany`; Japan in Japanese script `〒100-0001, 東京都千代田区, 見本1-2-3, Japan`; Korea in Hangul `서울특별시 종로구, 견본로 1, 03000, Korea, Republic of`. `format` names the order used: the country's ISO code, `jp-local`, `cn-local` or `kr-local` (written in that country's script), or `default` (street, city, then state and postal code) for a country without its own. An empty part is dropped with its separator. The core's own `addressDisplay` on the record (the desktop's link label) is left as it was.
 
 **On invoices.** `GET /api/view/document/SalesInvoice/…` (and `PurchaseInvoice`) has `document.contacts`: `{ party, company }`, each as `get_contacts` gives it. They are the current values: an invoice keeps no copy of an address, as in Frappe Books, so a later change shows on earlier invoices too. The printed PDF (#6, next) will take them from here.
 
@@ -321,6 +323,27 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 **A recorded configuration change, no approval.** A template posts nothing by itself; the invoices that use it go through approval as always. Each change writes the `AgentToolCall` row and an `AuditRecord` (`TaxTemplateAdded` or `TaxTemplateChanged`, target `Tax`/name) with the rows before and after, in one transaction with the change; a failure part-way leaves nothing. The same rows again change nothing (`changed: false`, no record).
 
 **View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
+
+## Printing (#6)
+
+`get_print_data` and `print_document` (`agent-tools/tools/print.ts`), and `GET /api/view/print/:schemaName/:name`, for a sales invoice, purchase invoice (credit and debit notes included) or payment. Nothing is stored or posted: a PDF is made on request.
+
+**The print model** (`agent-tools/print/printModel.ts`, returned by `get_print_data`) is what the PDF shows, and the PDF shows nothing else.
+- **The posted values only.** Lines, tax rows and totals are the document's own, at its currency's minor unit, never recomputed. The spec checks them against the document view and the ledger: the grand total is the receivable's debit, and each tax row is its account's movement.
+- **Watermark by status.** A draft prints `DRAFT` and a cancelled document `CANCELLED`, across every page. A submitted one has none.
+- **Title.** Sales Invoice, Purchase Invoice, Credit Note, Debit Note, Receipt or Payment.
+- **Company and party.** Name, tax ID (India's GSTIN, the base `taxId` elsewhere), email, phone, and the address with its printable `lines` in the country's order (#10). The company's comes from Print Settings.
+- **Which address.** An invoice keeps no copy of an address yet, so the current one prints (`addressSource: "current"`). When #50 adds the address as issued, `printedAddress` uses it (`addressSource: "snapshot"`); that is the only place to change.
+- **Vietnam.** `vatInvoice` carries the VAT invoice's series, number and date when recorded.
+
+**The PDF** (`agent-tools/print/pdfEngine.ts`): A4, drawn with [pdf-lib](https://pdf-lib.js.org) and `@pdf-lib/fontkit` (MIT, pure JavaScript), behind the `PdfEngine` interface so that another engine (a browser) can be added without touching the model. `print_document` returns `pdfBase64` with `fileName` (`SINV-1001.pdf`, `…-DRAFT.pdf`), `bytes`, `pages`, `sha256`, the fonts used and the model it drew. The view route returns the same inside its JSON, as the CSV of the statements is.
+
+**Fonts and limits.**
+- Noto Sans Regular and Bold are bundled (SIL Open Font License 1.1, `agent-tools/print/fonts/OFL.txt`; not AGPL) and subset into each PDF. They cover Latin, Vietnamese (ơ, ư, ạ…), Greek and Cyrillic.
+- **Japanese, Chinese and Korean** need a TrueType font (`.ttf`) in the data folder's `fonts/` (next to the company file), such as `NotoSansJP-Regular.ttf`, `NotoSansSC-Regular.ttf` or `NotoSansKR-Regular.ttf`. The first one there (by name) that has every character of the document draws the whole document.
+- Without one, `print_document` refuses the document: `VALIDATION_ERROR`, `printCode: FONT_MISSING`, on the first field with such a character (`party.name`), naming the characters, the font to add and the folder. A PDF is never made with blank boxes.
+- **The built app ships them.** `plugin/build.mjs` renders a synthetic Vietnamese invoice in the staged app with the bundled fonts only (`agent-tools/print/selfCheck.ts`) and fails the build if a font, `OFL.txt` or a PDF package is missing; the suite runs the same check.
+- Labels are in English for now.
 
 ## Leads (#13)
 

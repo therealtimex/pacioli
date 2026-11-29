@@ -11,6 +11,13 @@ Pacioli is a fork of Frappe Books, an open-source accounting application.
 Modifications for Pacioli
   Copyright (C) 2026 RealTimeX and contributors
 
+Bundled fonts
+  agent-tools/print/fonts/NotoSans-Regular.ttf, NotoSans-Bold.ttf
+  Copyright 2022 The Noto Project Authors
+  (https://github.com/notofonts/latin-greek-cyrillic), version 2.015.
+  Licensed under the SIL Open Font License, Version 1.1, not the AGPL; the
+  licence is in agent-tools/print/fonts/OFL.txt.
+
 Both Frappe Books and Pacioli are licensed under the GNU Affero General Public
 License, version 3 only (AGPL-3.0-only). The full licence text is in the
 LICENSE file. Pacioli keeps Frappe Books' copyright and attribution notices.

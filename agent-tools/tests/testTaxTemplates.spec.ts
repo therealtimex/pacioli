@@ -607,6 +607,41 @@ test('an item default shows; a Vietnam VAT template is not changed here', async 
   t.end();
 });
 
+test('a quote line freezes a template too (#12)', async (t) => {
+  await run('create_tax_template', {
+    idempotencyKey: k('create'),
+    ...who,
+    name: 'Test Quote Tax',
+    details: [{ account: 'IGST', rate: '6' }],
+  });
+  const q = await run('create_draft_quote', {
+    idempotencyKey: k('q'),
+    ...who,
+    party: 'Tax Customer',
+    date: '2026-06-05',
+    items: [{ item: 'Tax Widget', quantity: 1, rate: '50', tax: 'Test Quote Tax' }],
+  });
+  const [tpl] = (await run('get_tax_templates', { name: 'Test Quote Tax' }))
+    .templates;
+  t.deepEqual(
+    [tpl.frozen, tpl.lineCount, tpl.usedBy],
+    [true, 1, [{ schemaName: 'SalesQuote', name: q.name, status: 'draft' }]],
+    'used by the quote'
+  );
+  const err = await fails('update_tax_template', {
+    idempotencyKey: k('upd'),
+    ...who,
+    template: 'Test Quote Tax',
+    details: [{ account: 'IGST', rate: '7' }],
+  });
+  t.deepEqual(
+    [err.code, err.details?.taxCode],
+    ['CONFLICT', 'TAX_TEMPLATE_IN_USE'],
+    'a change refused: an invoice made from the quote would take new rates'
+  );
+  t.end();
+});
+
 test('the view: tax-templates, with history', async (t) => {
   const all = await view({});
   t.equal(all.status, 200);

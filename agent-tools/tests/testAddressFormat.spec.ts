@@ -75,6 +75,40 @@ const cases: [string, Parameters<typeof formatAddress>[0], string[], string][] =
       'jp-local',
     ],
     [
+      'Korea in Latin script: street, city, province, postal code',
+      {
+        addressLine1: '1 Sample-ro',
+        city: 'Jongno-gu',
+        state: 'Seoul',
+        postalCode: '03000',
+        country: 'Korea, Republic of',
+      },
+      ['1 Sample-ro', 'Jongno-gu', 'Seoul', '03000', 'Korea, Republic of'],
+      'kr',
+    ],
+    [
+      'Korea in Hangul: province and city first, the street, then the postal code',
+      {
+        addressLine1: '견본로 1',
+        city: '종로구',
+        state: '서울특별시',
+        postalCode: '03000',
+        country: 'Korea, Republic of',
+      },
+      ['서울특별시 종로구', '견본로 1', '03000', 'Korea, Republic of'],
+      'kr-local',
+    ],
+    [
+      'Korea in Hangul without a province: no leading space',
+      {
+        addressLine1: '견본로 1',
+        city: '종로구',
+        country: 'Korea, Republic of',
+      },
+      ['종로구', '견본로 1', 'Korea, Republic of'],
+      'kr-local',
+    ],
+    [
       'Vietnam: street, district, then province and postal code',
       {
         addressLine1: 'So 1 Duong Thu Nghiem',

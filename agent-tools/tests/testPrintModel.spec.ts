@@ -1,0 +1,587 @@
+/**
+ * What a document prints (#6) on a synthetic Indian company: the print model
+ * of a draft, a posted sales invoice, a receipt, a credit note and a
+ * cancelled purchase invoice. It holds the stored values only (checked
+ * against the document view and the ledger), the watermark by status, and
+ * the party's and company's addresses with their printable lines (#10).
+ */
+import test from 'tape';
+import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { handleApprovalsRequest } from '../approverHttp';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { AGENT_TOOLS } from '../registry';
+import { handleViewRequest } from '../viewHttp';
+import { createHash } from 'crypto';
+import fs from 'fs';
+import { PDFDocument } from 'pdf-lib';
+import {
+  BUNDLED_FONT_DIR,
+  getPdfEngine,
+  pdfLibEngine,
+  setPdfEngine,
+} from '../print/pdfEngine';
+import { printModel } from '../print/printModel';
+import { printPdf } from '../tools/print';
+
+const APPROVER_TOKEN = 'test-approver-token-printmodel-01234';
+
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupTestFyo(fyo, __filename);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const who = { agentId: 'print-agent', reason: 'print test' };
+let seq = 0;
+const k = (label: string) => `print-${label}-${++seq}`;
+
+async function run(tool: string, input: Record<string, unknown>): Promise<Any> {
+  return (await invokeAgentTool(fyo, tool, input)).result;
+}
+async function fails(
+  tool: string,
+  input: Record<string, unknown>
+): Promise<AgentToolError> {
+  try {
+    await invokeAgentTool(fyo, tool, input);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error(`${tool} unexpectedly succeeded`);
+}
+const fieldOf = (err: AgentToolError) =>
+  (err.details?.field as string | undefined) ??
+  (err.details?.issues as { field: string }[] | undefined)?.[0]?.field;
+
+async function decide(id: string) {
+  const out = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+}
+
+async function approved(
+  tool: 'submit_document' | 'cancel_document',
+  schemaName: string,
+  name: string
+) {
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName,
+    name,
+    ...(tool === 'cancel_document' ? { action: 'cancel' } : {}),
+  });
+  await decide(req.approval.id);
+  return run(tool, { idempotencyKey: k('s'), ...who, schemaName, name });
+}
+
+const print = (schemaName: string, name: string) =>
+  run('get_print_data', { schemaName, name });
+
+async function documentView(schemaName: string, name: string) {
+  const out = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'document',
+      params: { schemaName, name },
+      query: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+  return out.payload.document;
+}
+
+async function ledger(name: string) {
+  return (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit'],
+    filters: { referenceName: name, reverted: false },
+  })) as { account: string; debit: string; credit: string }[];
+}
+
+const CUSTOMER_ADDRESS = {
+  addressLine1: '12 Test Road',
+  city: 'Bengaluru',
+  state: 'Karnataka',
+  postalCode: '560001',
+  country: 'India',
+};
+
+test('setup: parties with contacts, items, the company contact', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  for (const [name, role] of [
+    ['Print Customer', 'Customer'],
+    ['Print Supplier', 'Supplier'],
+  ]) {
+    await run('create_party', { idempotencyKey: k('p'), ...who, name, role });
+  }
+  for (const name of ['Print Widget', 'Print Gadget']) {
+    await run('create_item', {
+      idempotencyKey: k('i'),
+      ...who,
+      name,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: 'Sales',
+      expenseAccount: 'Cost of Goods Sold',
+      tax: null,
+      rate: '100',
+    });
+  }
+  await run('update_accounting_settings', {
+    idempotencyKey: k('s'),
+    ...who,
+    enablePartialPayment: true,
+  });
+  await run('set_party_contact', {
+    idempotencyKey: k('c'),
+    ...who,
+    party: 'Print Customer',
+    email: 'buyer@print.example',
+    phone: '+91 80 0000 0000',
+    address: CUSTOMER_ADDRESS,
+  });
+  await run('set_company_contact', {
+    idempotencyKey: k('c'),
+    ...who,
+    email: 'books@company.example',
+    address: {
+      addressLine1: '1 Sample Street',
+      city: 'Mumbai',
+      state: 'Maharashtra',
+      postalCode: '400001',
+      country: 'India',
+    },
+  });
+  t.pass('ready');
+});
+
+let invoice = '';
+
+test('a draft prints with a DRAFT watermark and its own values', async (t) => {
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Print Customer',
+    date: '2026-07-01',
+    items: [
+      { item: 'Print Widget', quantity: 3, rate: '33.33', tax: 'GST-18' },
+      { item: 'Print Gadget', quantity: 1, rate: '19.99', tax: 'GST-5' },
+    ],
+  });
+  invoice = d.name;
+  const m = await print('SalesInvoice', d.name);
+  t.deepEqual(
+    [m.title, m.status, m.watermark],
+    ['Sales Invoice', 'draft', 'DRAFT'],
+    'a draft: DRAFT'
+  );
+  t.deepEqual(
+    m.lines.map((l: Any) => [l.item, l.quantity, l.rate, l.amount, l.tax]),
+    d.items.map((l: Any) => [l.item, l.quantity, l.rate, l.amount, l.tax]),
+    'lines as drafted'
+  );
+  t.deepEqual(m.taxes, d.taxes, 'tax rows as drafted');
+  t.deepEqual(
+    [m.totals.netTotal, m.totals.grandTotal, m.totals.outstanding],
+    [d.netTotal, d.grandTotal, null],
+    'totals; nothing outstanding on a draft'
+  );
+  t.equal(m.contentHash, d.contentHash, 'the content hash approvals sign');
+  t.equal(m.currency, 'INR');
+  t.equal(m.exchangeRate, null, 'company currency: no rate');
+  t.end();
+});
+
+test('posted: no watermark, exactly the posted values and the addresses', async (t) => {
+  await approved('submit_document', 'SalesInvoice', invoice);
+  const m = await print('SalesInvoice', invoice);
+  t.deepEqual([m.status, m.watermark], ['submitted', null], 'no watermark');
+
+  const doc = await documentView('SalesInvoice', invoice);
+  t.deepEqual(
+    m.lines.map((l: Any) => [l.item, l.quantity, l.rate, l.amount, l.tax]),
+    doc.items.map((l: Any) => [l.item, l.quantity, l.rate, l.amount, l.tax]),
+    'lines = the posted document'
+  );
+  t.deepEqual(m.taxes, doc.taxes, 'tax rows = the posted document');
+  t.deepEqual(
+    [m.totals.netTotal, m.totals.grandTotal, m.totals.outstanding],
+    [doc.netTotal, doc.grandTotal, doc.outstandingAmount],
+    'totals = the posted document'
+  );
+  t.equal(m.contentHash, doc.contentHash);
+
+  // And the ledger: the receivable carries the grand total, each tax
+  // account its row.
+  const rows = await ledger(invoice);
+  const debtors = rows.filter((r) => r.account === 'Debtors');
+  t.equal(
+    Number(debtors[0].debit).toFixed(2),
+    m.totals.grandTotal,
+    'grand total = the receivable debit'
+  );
+  for (const tax of m.taxes as Any[]) {
+    const moved = rows
+      .filter((r) => r.account === tax.account)
+      .reduce((s, r) => s + Number(r.credit) - Number(r.debit), 0);
+    t.equal(moved.toFixed(2), tax.amount, `${tax.account} = the ledger`);
+  }
+
+  t.deepEqual(
+    [m.party.name, m.party.email, m.party.phone],
+    ['Print Customer', 'buyer@print.example', '+91 80 0000 0000'],
+    'the party'
+  );
+  t.deepEqual(
+    m.party.address.lines,
+    ['12 Test Road', 'Bengaluru 560001', 'Karnataka', 'India'],
+    'the party address in India’s order'
+  );
+  t.equal(m.party.addressSource, 'current', 'no snapshot yet (#50)');
+  t.deepEqual(
+    [m.company.name, m.company.email, m.company.address.formatted],
+    [
+      'Test Company',
+      'books@company.example',
+      '1 Sample Street, Mumbai 400001, Maharashtra, India',
+    ],
+    'the company, from Print Settings'
+  );
+  t.end();
+});
+
+test('a receipt, a credit note and a cancelled purchase invoice', async (t) => {
+  const inv = await print('SalesInvoice', invoice);
+  const pay = await run('create_draft_payment', {
+    idempotencyKey: k('pay'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice,
+    amount: '50.00',
+    date: '2026-07-05',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  const payName = pay.payment.name;
+  t.equal((await print('Payment', payName)).watermark, 'DRAFT');
+  await approved('submit_document', 'Payment', payName);
+  const p = await print('Payment', payName);
+  t.deepEqual(
+    [p.title, p.watermark, p.payment.paymentType, p.payment.amount],
+    ['Receipt', null, 'Receive', '50.00'],
+    'a posted receipt'
+  );
+  t.deepEqual(
+    p.payment.for,
+    [
+      {
+        referenceType: 'SalesInvoice',
+        referenceName: invoice,
+        amount: '50.00',
+      },
+    ],
+    'what it settles'
+  );
+  t.equal(p.party.name, 'Print Customer');
+  t.deepEqual([p.lines, p.taxes, p.totals], [[], [], null], 'no invoice parts');
+  const after = await print('SalesInvoice', invoice);
+  t.equal(
+    (Number(inv.totals.grandTotal) - 50).toFixed(2),
+    after.totals.outstanding,
+    'the invoice now prints what is still owed'
+  );
+
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice,
+    date: '2026-07-06',
+    lines: [{ item: 'Print Gadget', quantity: 1 }],
+  });
+  await approved('submit_document', 'SalesInvoice', cn.name);
+  const c = await print('SalesInvoice', cn.name);
+  t.deepEqual(
+    [c.title, c.returnAgainst, c.lines[0].quantity],
+    ['Credit Note', invoice, -1],
+    'a credit note names its invoice'
+  );
+  t.equal(
+    c.totals.grandTotal,
+    (await documentView('SalesInvoice', cn.name)).grandTotal
+  );
+
+  const bill = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'Print Supplier',
+    date: '2026-07-07',
+    items: [{ item: 'Print Widget', quantity: 2, rate: '41.17', tax: null }],
+  });
+  await approved('submit_document', 'PurchaseInvoice', bill.name);
+  await approved('cancel_document', 'PurchaseInvoice', bill.name);
+  const b = await print('PurchaseInvoice', bill.name);
+  t.deepEqual(
+    [b.title, b.status, b.watermark, b.totals.grandTotal],
+    ['Purchase Invoice', 'cancelled', 'CANCELLED', '82.34'],
+    'a cancelled bill: CANCELLED'
+  );
+  t.equal(b.party.address, null, 'a party without an address');
+  t.equal(b.party.addressSource, null);
+  t.end();
+});
+
+test('an address changed after posting prints as it is now (until #50)', async (t) => {
+  await run('set_party_contact', {
+    idempotencyKey: k('c'),
+    ...who,
+    party: 'Print Customer',
+    address: { ...CUSTOMER_ADDRESS, addressLine1: '14 Test Road' },
+  });
+  const m = await print('SalesInvoice', invoice);
+  t.equal(m.party.address.lines[0], '14 Test Road', 'the current address');
+  t.equal(m.party.addressSource, 'current');
+  t.end();
+});
+
+async function pdfTexts(schemaName: string, name: string) {
+  const model = await printModel(fyo, schemaName as Any, name);
+  const out = await getPdfEngine().render(model, { fontDirs: [] });
+  return { model, out };
+}
+
+test('the PDF: watermarks, and every posted value drawn', async (t) => {
+  // The posted invoice: no watermark; each line, tax row and total drawn.
+  const { model, out } = await pdfTexts('SalesInvoice', invoice);
+  t.notOk(out.texts.includes('DRAFT'), 'no DRAFT on a posted invoice');
+  for (const l of model.lines as Any[]) {
+    for (const v of [l.rate, l.amount])
+      t.ok(out.texts.includes(v), `line ${v}`);
+  }
+  for (const x of model.taxes as Any[])
+    t.ok(out.texts.includes(x.amount), `tax ${x.amount}`);
+  for (const v of [
+    model.totals!.netTotal,
+    model.totals!.grandTotal,
+    model.totals!.outstanding!,
+  ])
+    t.ok(out.texts.includes(v), `total ${v}`);
+  for (const line of model.party!.address!.lines)
+    t.ok(out.texts.includes(line), `address "${line}"`);
+  const pdf = await PDFDocument.load(out.bytes);
+  t.equal(pdf.getPageCount(), out.pages, 'a valid PDF');
+
+  // A draft and a cancelled bill carry their watermark on every page.
+  const draft = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Print Customer',
+    date: '2026-07-08',
+    items: [
+      { item: 'Print Widget', quantity: 1, rate: '10', tax: null },
+      { item: 'Print Gadget', quantity: 2, rate: '10', tax: null },
+    ],
+  });
+  const d = await pdfTexts('SalesInvoice', draft.name);
+  t.equal(
+    d.out.texts.filter((x) => x === 'DRAFT').length,
+    d.out.pages,
+    'DRAFT on each page'
+  );
+  const bills = (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name'],
+    filters: { cancelled: true },
+  })) as { name: string }[];
+  const c = await pdfTexts('PurchaseInvoice', bills[0].name);
+  t.ok(c.out.texts.includes('CANCELLED'), 'CANCELLED on a cancelled bill');
+  t.end();
+});
+
+test('a long invoice runs onto more pages', async (t) => {
+  const many = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'Print Supplier',
+    date: '2026-07-09',
+    items: [
+      {
+        item: 'Print Widget',
+        quantity: 1,
+        rate: '10',
+        tax: null,
+      },
+    ],
+  });
+  const model = await printModel(fyo, 'PurchaseInvoice', many.name);
+  // Sixty lines (the same values repeated): the layout, not the books.
+  model.lines = Array.from({ length: 60 }, () => model.lines[0]);
+  const out = await pdfLibEngine.render(model, { fontDirs: [] });
+  t.ok(out.pages >= 2, `${out.pages} pages`);
+  t.equal(
+    out.texts.filter((x) => x === 'DRAFT').length,
+    out.pages,
+    'DRAFT on each'
+  );
+  t.equal((await PDFDocument.load(out.bytes)).getPageCount(), out.pages);
+  t.end();
+});
+
+test('print_document and the view route give the PDF', async (t) => {
+  const p = await run('print_document', {
+    schemaName: 'SalesInvoice',
+    name: invoice,
+  });
+  const bytes = Buffer.from(p.pdfBase64, 'base64');
+  t.equal(bytes.subarray(0, 5).toString(), '%PDF-', 'a PDF');
+  t.deepEqual(
+    [p.contentType, p.bytes, p.watermark, p.engine, p.fileName],
+    ['application/pdf', bytes.length, null, 'pdf-lib', `${invoice}.pdf`]
+  );
+  t.equal(
+    p.sha256,
+    createHash('sha256').update(bytes).digest('hex'),
+    'its hash'
+  );
+  t.equal(p.print.name, invoice, 'with the model it drew');
+
+  const view = (params: Record<string, string>) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'print',
+        params,
+        query: {},
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    ) as Promise<Any>;
+  const ok = await view({ schemaName: 'SalesInvoice', name: invoice });
+  t.equal(ok.status, 200);
+  t.equal(
+    Buffer.from(ok.payload.print.pdfBase64, 'base64').subarray(0, 5).toString(),
+    '%PDF-'
+  );
+  t.equal(
+    (await view({ schemaName: 'JournalEntry', name: 'JV-1' })).status,
+    400
+  );
+  t.equal(
+    (await view({ schemaName: 'SalesInvoice', name: 'SINV-9999' })).status,
+    404
+  );
+  t.end();
+});
+
+test('Japanese text: refused without a font, printed with one', async (t) => {
+  await run('create_party', {
+    idempotencyKey: k('p'),
+    ...who,
+    name: '見本商事',
+    role: 'Customer',
+  });
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: '見本商事',
+    date: '2026-07-10',
+    items: [{ item: 'Print Widget', quantity: 1, rate: '10', tax: null }],
+  });
+  const refused = await fails('print_document', {
+    schemaName: 'SalesInvoice',
+    name: d.name,
+  });
+  t.deepEqual(
+    [refused.code, fieldOf(refused), refused.details?.printCode],
+    ['VALIDATION_ERROR', 'party.name', 'FONT_MISSING'],
+    'refused, naming the field'
+  );
+  t.ok(
+    String(refused.details?.suggestedFont).includes('NotoSansJP'),
+    'names the font'
+  );
+  t.ok(/never made with blank boxes/.test(refused.message), 'says why');
+  t.deepEqual(refused.details?.characters, ['見', '本', '商', '事']);
+
+  // A fonts folder whose fonts lack the characters: still refused, naming them.
+  const lacking = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [
+    BUNDLED_FONT_DIR,
+  ]).catch((e: AgentToolError) => e);
+  t.ok(
+    lacking instanceof AgentToolError &&
+      /NotoSans-Bold\.ttf, NotoSans-Regular\.ttf/.test(lacking.message),
+    'names the fonts there that lack them'
+  );
+
+  // A font that has them (macOS ships one; skipped elsewhere).
+  const unicode = '/System/Library/Fonts/Supplemental';
+  if (fs.existsSync(`${unicode}/Arial Unicode.ttf`)) {
+    const p = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [unicode]);
+    // The first .ttf there (by name) that has every character.
+    t.ok(
+      p.fonts.length === 1 && fs.existsSync(`${unicode}/${p.fonts[0]}`),
+      `a data-folder font: ${p.fonts.join(', ')}`
+    );
+    t.ok(p.print.party!.name === '見本商事' && p.bytes > 0, 'printed');
+  } else {
+    t.skip('no CJK TrueType font on this machine');
+  }
+  t.end();
+});
+
+test('the engine is an interface: another can stand in', async (t) => {
+  setPdfEngine({
+    id: 'fake',
+    render: async () => ({
+      bytes: new Uint8Array([37, 80, 68, 70]),
+      pages: 1,
+      texts: [],
+      fonts: [],
+    }),
+  });
+  try {
+    const p = await printPdf(fyo, 'SalesInvoice', invoice);
+    t.deepEqual([p.engine, p.bytes], ['fake', 4], 'printPdf used it');
+  } finally {
+    setPdfEngine(pdfLibEngine);
+  }
+  t.end();
+});
+
+test('refusals', async (t) => {
+  const missing = await fails('get_print_data', {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-9999',
+  });
+  t.deepEqual([missing.code, fieldOf(missing)], ['NOT_FOUND', 'name']);
+  const je = await fails('get_print_data', {
+    schemaName: 'JournalEntry',
+    name: 'JV-1',
+  });
+  t.deepEqual([je.code, fieldOf(je)], ['VALIDATION_ERROR', 'schemaName']);
+  t.ok(
+    AGENT_TOOLS.get_print_data && AGENT_TOOLS.print_document,
+    'in the manifest'
+  );
+  t.end();
+});
+
+closeTestFyo(fyo, __filename);
