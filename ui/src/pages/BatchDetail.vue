@@ -34,6 +34,8 @@ import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
+import SourceFiles from '../components/SourceFiles.vue';
+import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -650,6 +652,14 @@ onUnmounted(stopPolling);
                 :warning="itemWarning(warnings, item)"
                 :entered="entered.get(item.position) ?? null"
                 entered-on-approval
+              />
+              <SourceFiles
+                v-if="item.snapshot"
+                class="mt-3"
+                :schema-name="item.schemaName"
+                :name="item.name"
+                :signed="signedSources(item.snapshot)"
+                on-approval
               />
               <p v-else class="text-text-muted">{{ t('batch.noSnapshot') }}</p>
             </div>

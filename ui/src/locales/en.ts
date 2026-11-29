@@ -1007,5 +1007,27 @@ export default language({
       '{column}: line {left} is {leftAmount} and line {right} is {rightAmount}, a difference of {difference}.',
     'forms.tie.seeLeftOut': 'See the figures left out of the form ({count})',
     'forms.tie.seeCoverage': 'See the coverage report',
+    // r17: source files (#36).
+    'sources.title': 'Source files',
+    'sources.signed':
+      'These files are part of what is approved: they were signed with the request, and adding, replacing or removing one makes the approval stale.',
+    'sources.unsigned':
+      'The files attached to the draft now. This approval was requested before files were signed, so they are not part of what it approves.',
+    'sources.changedSince':
+      "The draft's files changed since the request: what is listed is what was signed.",
+    'sources.view': 'View',
+    'sources.save': 'Save',
+    'sources.close': 'Close',
+    'sources.failed': 'Not opened: {message}',
+    'sources.fileChanged':
+      'The stored file no longer matches its hash, so it is not shown. Tell whoever runs this server; do not approve on the strength of it.',
+    'sources.hashMismatch':
+      'The file received does not match its hash, so it is not shown.',
+    'sources.attached': 'Attached: {note}',
+    'sources.attachedAt': 'Attached {at}: {note}',
+    'sources.removed': 'Files removed: {count}',
+    'sources.size.b': 'bytes',
+    'sources.size.kb': 'KB',
+    'sources.size.mb': 'MB',
   },
 });

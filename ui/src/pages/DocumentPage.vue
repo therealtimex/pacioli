@@ -15,6 +15,8 @@ import Card from '../components/ui/Card.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import PrintButton from '../components/PrintButton.vue';
+import SourceFiles from '../components/SourceFiles.vue';
+import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -147,6 +149,13 @@ const tone = {
           :entered="entered"
         />
       </Card>
+
+      <SourceFiles
+        v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"
+        :schema-name="d.schemaName"
+        :name="d.name"
+        boxed
+      />
 
       <Card
         v-if="settledBy !== null || settles.length"
