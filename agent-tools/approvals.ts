@@ -19,6 +19,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
+import { getPeriodLock } from 'models/closing/periodLock';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
@@ -184,6 +185,27 @@ export function contentMatches(
   if (!legacy) return false;
   const shaped = current.action === 'cancel' ? { action: 'cancel', document: legacy } : legacy;
   return contentHashOf(shaped) === stored.contentHash;
+}
+
+/**
+ * Spike 08 r3 (#35): refuse approval content dated in a closed period
+ * (PERIOD_LOCKED): it could never post, and the core's gate would refuse it.
+ */
+export async function assertPeriodOpenFor(
+  fyo: Fyo,
+  content: Record<string, unknown>,
+  field = 'name'
+): Promise<void> {
+  const doc = (content.action === 'cancel' ? content.document : content) as Record<string, unknown>;
+  const date = typeof doc?.date === 'string' ? doc.date : null;
+  const { lockDate } = await getPeriodLock(fyo);
+  if (!lockDate || !date || date > lockDate) return;
+  const verb = content.action === 'cancel' ? 'cancelled' : 'posted';
+  throw new AgentToolError(
+    'PERIOD_LOCKED',
+    `${String(doc.schemaName)} ${String(doc.name)} is dated ${date}, and the books are closed up to ${lockDate}: it cannot be ${verb}. An approver can reopen the period, with a reason.`,
+    { field, schemaName: doc.schemaName, documentName: doc.name, date, lockDate }
+  );
 }
 
 export function approvalHash(doc: Doc, action: ApprovalAction): string {
@@ -679,6 +701,7 @@ export async function requestApproval(
   }
 
   const content = approvalContent(doc, action);
+  await assertPeriodOpenFor(fyo, content);
   if (action === 'submit') assertPostsBalanced(content, 'name');
   const contentHash = contentHashOf(content);
   // #11: an agent's request and a person's UI request never stand in for
@@ -808,6 +831,7 @@ export async function decideApproval(
   }
 
   const currentContent = approvalContent(doc, approval.action);
+  if (input.decision === 'approve') await assertPeriodOpenFor(fyo, currentContent, 'id');
   const currentHash = contentHashOf(currentContent);
   if (input.decision === 'approve' && !contentMatches(approval, currentContent)) {
     throw new AgentToolError(

@@ -1,0 +1,525 @@
+/**
+ * Pacioli (Spike 08 r3, issue #35): year-end closing entries.
+ *
+ * At the end of a fiscal year the income and expense accounts are closed:
+ * their movement for the year moves to a summary account, and the result to
+ * retained earnings. The accounts come from the regional pack:
+ *
+ * - Vietnam, TT133 (a chart with 911 and 4212): 511, 515 and 711 (with every
+ *   account under them) are closed to 911 in one entry; 632, 635, 642, 811
+ *   and 821 in a second; the balance of 911, the year's profit, goes to 4212
+ *   (Lợi nhuận sau thuế chưa phân phối năm nay) in a third. An income or
+ *   expense account outside those (611, 631 under the periodic method) with
+ *   a movement is refused: TT133 transfers those to inventory or 632 first,
+ *   not to 911.
+ * - Elsewhere: every income and expense account of the chart is closed to
+ *   its retained-earnings account in one entry ("Retained Earnings" when
+ *   the chart has it; otherwise the caller names it).
+ *
+ * The entries are journal entries of type "Closing Entry", dated on the
+ * year's last day. They are drafts: they post through an approval like any
+ * other. JournalEntry.validate holds such an entry to the rule
+ * (validateClosingEntry), and statements that report a year's activity
+ * (get_profit_and_loss, and later B02 and the cash flow statement) leave
+ * posted closing entries out (closingEntryNames).
+ *
+ * Amounts are the year's movement of each account (fromDate..toDate, live
+ * rows, closing entries already posted for the year included), so after
+ * posting, each account's movement for the year is zero and retained
+ * earnings has moved by the year's profit. Balances from before the year
+ * (an earlier year never closed in Pacioli) are not touched; the plan lists
+ * them.
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { calendarDateString } from 'models/posting/postingContent';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+
+export const CLOSING_ENTRY_TYPE = 'Closing Entry';
+
+/** TT133 (Circular 133/2016/TT-BTC): what closes to 911, and where 911 goes. */
+export const TT133_CLOSING = {
+  summary: '911',
+  retained: '4212',
+  income: ['511', '515', '711'],
+  expense: ['632', '635', '642', '811', '821'],
+} as const;
+
+export class ClosingError extends ValidationError {
+  code: string;
+  constructor(
+    code: string,
+    message: string,
+    more: Record<string, unknown> = {}
+  ) {
+    super(message);
+    this.name = 'ClosingError';
+    this.code = code;
+    this.more = { code, ...more };
+  }
+}
+
+interface AccountInfo {
+  name: string;
+  rootType: string;
+  accountType: string | null;
+  accountNumber: string | null;
+  parentAccount: string | null;
+  isGroup: boolean;
+  currency: string | null;
+}
+
+async function accountInfo(fyo: Fyo): Promise<Map<string, AccountInfo>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: [
+      'name',
+      'rootType',
+      'accountType',
+      'accountNumber',
+      'parentAccount',
+      'isGroup',
+      'currency',
+    ],
+  })) as Record<string, unknown>[];
+  return new Map(
+    rows.map((r) => [
+      String(r.name),
+      {
+        name: String(r.name),
+        rootType: String(r.rootType),
+        accountType: (r.accountType as string) || null,
+        accountNumber: (r.accountNumber as string) || null,
+        parentAccount: (r.parentAccount as string) || null,
+        isGroup: Boolean(r.isGroup),
+        currency: (r.currency as string) || null,
+      },
+    ])
+  );
+}
+
+const PL_ROOTS = ['Income', 'Expense'];
+
+/* ------------------------------------------------------------------ */
+/* Fiscal year                                                         */
+/* ------------------------------------------------------------------ */
+
+async function fiscalYearStartMonthDay(fyo: Fyo): Promise<string> {
+  const value = await fyo.getValue(
+    ModelNameEnum.AccountingSettings,
+    'fiscalYearStart'
+  );
+  return calendarDateString(value)?.slice(5) ?? '01-01';
+}
+
+const addDays = (date: string, days: number) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+/** Whether `date` is the last day of a fiscal year of the company. */
+export async function isFiscalYearEnd(
+  fyo: Fyo,
+  date: string
+): Promise<boolean> {
+  return addDays(date, 1).slice(5) === (await fiscalYearStartMonthDay(fyo));
+}
+
+/** The fiscal year that ends on `toDate`; refuses another date. */
+export async function fiscalYearEndingOn(
+  fyo: Fyo,
+  toDate: string
+): Promise<{ fromDate: string; toDate: string }> {
+  if (!(await isFiscalYearEnd(fyo, toDate))) {
+    const md = await fiscalYearStartMonthDay(fyo);
+    throw new ClosingError(
+      'CLOSING_DATE_NOT_YEAR_END',
+      `${toDate} is not the last day of a fiscal year: the company's year starts on ${md} (MM-DD), so it ends the day before.`,
+      { field: 'toDate' }
+    );
+  }
+  const next = addDays(toDate, 1);
+  const fromDate = `${Number(next.slice(0, 4)) - 1}${next.slice(4)}`;
+  return { fromDate, toDate };
+}
+
+/* ------------------------------------------------------------------ */
+/* The regional pack                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface ClosingPack {
+  kind: 'TT133' | 'generic';
+  /** The summary account (911), or null: closed straight to retained. */
+  summary: string | null;
+  /** Where the result goes. */
+  retained: string | null;
+}
+
+export async function closingPack(
+  fyo: Fyo,
+  accounts?: Map<string, AccountInfo>
+): Promise<ClosingPack> {
+  accounts ??= await accountInfo(fyo);
+  const byCode = (code: string) =>
+    [...accounts!.values()].find((a) => a.accountNumber === code);
+  const summary = byCode(TT133_CLOSING.summary);
+  const retained = byCode(TT133_CLOSING.retained);
+  if (summary && retained && !summary.isGroup && !retained.isGroup) {
+    return { kind: 'TT133', summary: summary.name, retained: retained.name };
+  }
+
+  const named = accounts.get('Retained Earnings');
+  return {
+    kind: 'generic',
+    summary: null,
+    retained: named && !named.isGroup ? named.name : null,
+  };
+}
+
+/** The listed TT133 code an account falls under (itself or an ancestor). */
+function tt133Group(
+  account: AccountInfo,
+  accounts: Map<string, AccountInfo>
+): 'income' | 'expense' | null {
+  let node: AccountInfo | undefined = account;
+  while (node) {
+    const code = node.accountNumber;
+    if (code && (TT133_CLOSING.income as readonly string[]).includes(code)) {
+      return 'income';
+    }
+    if (code && (TT133_CLOSING.expense as readonly string[]).includes(code)) {
+      return 'expense';
+    }
+    node = node.parentAccount ? accounts.get(node.parentAccount) : undefined;
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Closing entries already posted                                      */
+/* ------------------------------------------------------------------ */
+
+/** Names of posted (and not cancelled) closing entries, optionally by date. */
+export async function closingEntryNames(
+  fyo: Fyo,
+  options: { date?: string; drafts?: boolean } = {}
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+    fields: ['name', 'date', 'submitted', 'cancelled'],
+    filters: { entryType: CLOSING_ENTRY_TYPE },
+  })) as Record<string, unknown>[];
+  return rows
+    .filter((r) => !r.cancelled)
+    .filter((r) => (options.drafts ? !r.submitted : !!r.submitted))
+    .filter((r) => !options.date || calendarDateString(r.date) === options.date)
+    .map((r) => String(r.name));
+}
+
+/* ------------------------------------------------------------------ */
+/* The plan                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface ClosingLine {
+  account: string;
+  debit: Money;
+  credit: Money;
+}
+
+export interface ClosingDraftPlan {
+  purpose: 'income' | 'expense' | 'result' | 'all';
+  remark: string;
+  lines: ClosingLine[];
+}
+
+export interface ClosingPlan {
+  fromDate: string;
+  toDate: string;
+  pack: ClosingPack['kind'];
+  summaryAccount: string | null;
+  retainedEarningsAccount: string;
+  /** Income − expense for the year still to close (the result line). */
+  profit: Money;
+  drafts: ClosingDraftPlan[];
+  /** Income and expense accounts with a balance from before the year. */
+  unclosedBefore: { account: string; balance: Money }[];
+  /** Closing entries for the year already posted (counted in the amounts). */
+  alreadyPosted: string[];
+}
+
+/** Net debit − credit per account over live rows, by calendar day. */
+async function movements(
+  fyo: Fyo,
+  accounts: string[],
+  from: string | null,
+  to: string
+): Promise<Map<string, Money>> {
+  const out = new Map<string, Money>();
+  if (!accounts.length) return out;
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['account', 'date', 'debit', 'credit'],
+    filters: { account: ['in', accounts], reverted: false } as never,
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    const day = String(r.date).slice(0, 10);
+    if ((from && day < from) || day > to) continue;
+    const account = String(r.account);
+    const net = fyo
+      .pesa(String(r.debit ?? 0) || '0')
+      .sub(fyo.pesa(String(r.credit ?? 0) || '0'));
+    out.set(account, (out.get(account) ?? fyo.pesa(0)).add(net));
+  }
+  return out;
+}
+
+/**
+ * What closing the fiscal year ending `toDate` needs. Refuses when the year
+ * has nothing left to close, when a closing draft for it already exists,
+ * when an account the pack does not close has a movement (TT133), or when
+ * there is no retained-earnings account.
+ */
+export async function planYearEndClosing(
+  fyo: Fyo,
+  input: { toDate: string; retainedEarningsAccount?: string | null }
+): Promise<ClosingPlan> {
+  const { fromDate, toDate } = await fiscalYearEndingOn(fyo, input.toDate);
+  const accounts = await accountInfo(fyo);
+  const pack = await closingPack(fyo, accounts);
+
+  const retained = input.retainedEarningsAccount ?? pack.retained;
+  if (!retained) {
+    const candidates = [...accounts.values()]
+      .filter((a) => !a.isGroup && ['Equity', 'Liability'].includes(a.rootType))
+      .filter(
+        (a) => !['Receivable', 'Payable', 'Tax'].includes(a.accountType ?? '')
+      )
+      .map((a) => a.name)
+      .sort();
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_REQUIRED',
+      `This chart has no "Retained Earnings" account: name the account the year's result goes to (retainedEarningsAccount), e.g. one of ${candidates
+        .slice(0, 8)
+        .map((c) => `"${c}"`)
+        .join(', ')}.`,
+      { field: 'retainedEarningsAccount', candidates }
+    );
+  }
+  const retainedInfo = accounts.get(retained);
+  if (
+    !retainedInfo ||
+    retainedInfo.isGroup ||
+    !['Equity', 'Liability'].includes(retainedInfo.rootType) ||
+    ['Receivable', 'Payable', 'Bank', 'Cash'].includes(
+      retainedInfo.accountType ?? ''
+    )
+  ) {
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_INVALID',
+      `"${retained}" cannot take the year's result: it must be a leaf Equity or Liability account that is not a receivable, payable, bank or cash account.`,
+      { field: 'retainedEarningsAccount' }
+    );
+  }
+
+  const drafts = await closingEntryNames(fyo, { date: toDate, drafts: true });
+  if (drafts.length) {
+    throw new ClosingError(
+      'CLOSING_DRAFT_EXISTS',
+      `Closing entries for the year ending ${toDate} are already drafted (${drafts.join(
+        ', '
+      )}): post or discard them first.`,
+      { field: 'toDate', drafts }
+    );
+  }
+
+  const plAccounts = [...accounts.values()].filter((a) =>
+    PL_ROOTS.includes(a.rootType)
+  );
+  const names = plAccounts.map((a) => a.name);
+  const year = await movements(fyo, names, fromDate, toDate);
+  const before = await movements(fyo, names, null, addDays(fromDate, -1));
+  const zero = fyo.pesa(0);
+  const sorted = (m: Map<string, Money>) =>
+    [...m.entries()]
+      .filter(([, v]) => !v.isZero())
+      .sort(([a], [b]) => a.localeCompare(b));
+
+  // A line that brings the account's movement to zero.
+  const closeLine = (account: string, net: Money): ClosingLine => ({
+    account,
+    debit: net.isNegative() ? net.neg() : zero,
+    credit: net.isPositive() ? net : zero,
+  });
+  const counterLine = (account: string, lines: ClosingLine[]): ClosingLine => {
+    const net = lines.reduce((s, l) => s.add(l.debit).sub(l.credit), zero);
+    return {
+      account,
+      debit: net.isNegative() ? net.neg() : zero,
+      credit: net.isPositive() ? net : zero,
+    };
+  };
+
+  const open = sorted(year);
+  if (!open.length) {
+    throw new ClosingError(
+      'CLOSING_NOTHING_TO_CLOSE',
+      `The income and expense accounts have no movement left for the year ${fromDate}..${toDate}: it is closed already, or nothing was posted.`,
+      { field: 'toDate' }
+    );
+  }
+  // Income − expense = −(net debit of every income and expense account).
+  const profit = open.reduce((s, [, v]) => s.sub(v), zero);
+
+  const planned: ClosingDraftPlan[] = [];
+  if (pack.kind === 'TT133') {
+    const income: ClosingLine[] = [];
+    const expense: ClosingLine[] = [];
+    const unmapped: string[] = [];
+    for (const [account, net] of open) {
+      const group = tt133Group(accounts.get(account)!, accounts);
+      if (group === 'income') income.push(closeLine(account, net));
+      else if (group === 'expense') expense.push(closeLine(account, net));
+      else unmapped.push(account);
+    }
+    if (unmapped.length) {
+      throw new ClosingError(
+        'CLOSING_ACCOUNT_NOT_MAPPED',
+        `TT133 closes 511, 515 and 711, and 632, 635, 642, 811 and 821 to 911. ${unmapped.join(
+          ', '
+        )} also moved in the year; transfer it (e.g. 611 or 631 to inventory or 632) before closing.`,
+        { field: 'toDate', accounts: unmapped }
+      );
+    }
+    const summary = pack.summary!;
+    if (income.length) {
+      planned.push({
+        purpose: 'income',
+        remark: `Kết chuyển doanh thu và thu nhập ${fromDate}..${toDate} sang ${TT133_CLOSING.summary}`,
+        lines: [...income, counterLine(summary, income)],
+      });
+    }
+    if (expense.length) {
+      planned.push({
+        purpose: 'expense',
+        remark: `Kết chuyển chi phí ${fromDate}..${toDate} sang ${TT133_CLOSING.summary}`,
+        lines: [...expense, counterLine(summary, expense)],
+      });
+    }
+    if (!profit.isZero()) {
+      const toRetained: ClosingLine = {
+        account: retained,
+        debit: profit.isNegative() ? profit.neg() : zero,
+        credit: profit.isPositive() ? profit : zero,
+      };
+      planned.push({
+        purpose: 'result',
+        remark: `Kết chuyển ${
+          profit.isNegative() ? 'lỗ' : 'lãi'
+        } ${fromDate}..${toDate} từ ${TT133_CLOSING.summary} sang ${
+          TT133_CLOSING.retained
+        }`,
+        lines: [
+          {
+            account: summary,
+            debit: toRetained.credit,
+            credit: toRetained.debit,
+          },
+          toRetained,
+        ],
+      });
+    }
+  } else {
+    const lines = open.map(([account, net]) => closeLine(account, net));
+    planned.push({
+      purpose: 'all',
+      remark: `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}`,
+      lines: [...lines, counterLine(retained, lines)],
+    });
+  }
+
+  return {
+    fromDate,
+    toDate,
+    pack: pack.kind,
+    summaryAccount: pack.kind === 'TT133' ? pack.summary : null,
+    retainedEarningsAccount: retained,
+    profit,
+    drafts: planned,
+    unclosedBefore: sorted(before).map(([account, balance]) => ({
+      account,
+      balance,
+    })),
+    alreadyPosted: await closingEntryNames(fyo, { date: toDate }),
+  };
+}
+
+/** Creates the plan's journal entries as drafts; returns their names. */
+export async function draftClosingEntries(
+  fyo: Fyo,
+  plan: ClosingPlan
+): Promise<string[]> {
+  const names: string[] = [];
+  for (const d of plan.drafts) {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: CLOSING_ENTRY_TYPE,
+      date: parseCalendarDate(plan.toDate),
+      userRemark: d.remark,
+      accounts: d.lines.map((l) => ({
+        account: l.account,
+        debit: l.debit,
+        credit: l.credit,
+      })),
+    });
+    await doc.sync();
+    names.push(doc.name as string);
+  }
+  return names;
+}
+
+/* ------------------------------------------------------------------ */
+/* The rule a closing entry is held to                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A "Closing Entry" is dated on a fiscal year's last day and moves amounts
+ * only between income and expense accounts and equity or liability
+ * accounts (the summary and retained earnings): no bank, cash, receivable,
+ * payable or tax account, no party, no foreign amount. So marking an
+ * ordinary entry as a closing one, to leave it out of a P&L, is refused.
+ */
+export async function validateClosingEntry(doc: Doc): Promise<void> {
+  if (doc.entryType !== CLOSING_ENTRY_TYPE) return;
+  const fyo = doc.fyo;
+  const date = toCalendarDate(doc.date as Date | string);
+  if (!date || !(await isFiscalYearEnd(fyo, date))) {
+    throw new ClosingError(
+      'CLOSING_ENTRY_INVALID',
+      `A closing entry is dated on the last day of a fiscal year; ${String(
+        date
+      )} is not.`
+    );
+  }
+  const accounts = await accountInfo(fyo);
+  for (const row of (doc.accounts as Doc[] | undefined) ?? []) {
+    const info = accounts.get(String(row.account ?? ''));
+    const allowed =
+      !!info &&
+      !info.currency &&
+      !row.party &&
+      (PL_ROOTS.includes(info.rootType) ||
+        (['Equity', 'Liability'].includes(info.rootType) &&
+          !['Receivable', 'Payable', 'Bank', 'Cash', 'Tax'].includes(
+            info.accountType ?? ''
+          )));
+    if (!allowed) {
+      throw new ClosingError(
+        'CLOSING_ENTRY_INVALID',
+        `A closing entry moves amounts only between income and expense accounts and an equity or liability account (the summary account, retained earnings); ${String(
+          row.account
+        )} is not one of them${
+          row.party ? ' (and a closing line has no party)' : ''
+        }.`
+      );
+    }
+  }
+}

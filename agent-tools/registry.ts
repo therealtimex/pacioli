@@ -40,6 +40,10 @@ import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
 import {
+  createDraftClosingEntriesTool,
+  getPeriodCloseCheckTool,
+} from './tools/periodClose';
+import {
   describeSchema,
   getCompanyContext,
   listAgentActions,
@@ -131,6 +135,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBankReconciliationTool,
     createDraftJournalEntryTool,
     createDraftRevaluationTool,
+    createDraftClosingEntriesTool,
+    getPeriodCloseCheckTool,
     createDraftSettlementTool,
     importJournalTool,
     importChartFromTrialBalanceTool,

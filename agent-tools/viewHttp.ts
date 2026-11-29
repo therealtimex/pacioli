@@ -16,6 +16,7 @@
  *                                                get_balance_sheet
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
+ *   GET /api/view/period-close?from&to           get_period_close_check
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -93,6 +94,7 @@ export const VIEW_ROUTES = [
   'profit-and-loss',
   'balance-sheet',
   'general-ledger',
+  'period-close',
   'cash-flow',
   'changes-in-equity',
   'document',
@@ -212,6 +214,15 @@ const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
+  includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
+  format: viewFormat,
+});
+// The cash flow statement takes the P&L's periods and comparison, not
+// includeClosingEntries: its net profit always leaves closing entries out.
+const cfQuery = s.object({
+  ...periodQuery,
+  periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
 });
 const ceQuery = s.object({
@@ -236,6 +247,7 @@ const glQuery = s.object({
   offset: s.optional(s.int({ min: 0, max: 10_000_000 })),
   format: viewFormat,
 });
+const closeQuery = s.object({ ...periodQuery });
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -352,7 +364,13 @@ const ROUTES: Record<
       profitAndLoss: await read(fyo, 'get_profit_and_loss', {
         fromDate: from,
         toDate: to,
-        ...defined(rest),
+        ...defined({
+          ...rest,
+          includeClosingEntries:
+            rest.includeClosingEntries === undefined
+              ? undefined
+              : rest.includeClosingEntries === 'true',
+        }),
       }),
     };
   },
@@ -388,8 +406,19 @@ const ROUTES: Record<
     };
   },
 
+  async 'period-close'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      periodClose: await read(fyo, 'get_period_close_check', {
+        fromDate: q.from,
+        toDate: q.to,
+      }),
+    };
+  },
+
   async 'cash-flow'(fyo, query) {
-    const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
+    const q = parse<InferShape<typeof cfQuery.shape>>(cfQuery, query);
     period(q.from, q.to);
     const { from, to, ...rest } = q;
     return {

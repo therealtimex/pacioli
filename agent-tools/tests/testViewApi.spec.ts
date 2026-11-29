@@ -122,6 +122,7 @@ const ROUTES = [
   '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31',
   '/api/view/balance-sheet?date=2026-12-31',
   '/api/view/general-ledger?from=2026-01-01&to=2026-12-31',
+  '/api/view/period-close?from=2026-01-01&to=2026-12-31',
   '/api/view/cash-flow?from=2026-01-01&to=2026-12-31',
   '/api/view/changes-in-equity?from=2026-01-01&to=2026-12-31',
   '/api/view/accounts',
@@ -640,6 +641,30 @@ test('views that are the agent tools: the same answers', async (t) => {
   );
   t.equal(gl.body.generalLedger.count, 2, 'the fee entry: two lines');
 
+  // Spike 08 r3 (#35): the pre-close check and the P&L's closing entries.
+  t.deepEqual(
+    (await api('/api/view/period-close?from=2026-01-01&to=2026-12-31')).body
+      .periodClose,
+    await run('get_period_close_check', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    }),
+    'period-close = get_period_close_check'
+  );
+  t.deepEqual(
+    (
+      await api(
+        '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&includeClosingEntries=true'
+      )
+    ).body.profitAndLoss,
+    await run('get_profit_and_loss', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      includeClosingEntries: true,
+    }),
+    'profit-and-loss with includeClosingEntries'
+  );
+
   // Comparative columns (#2, #3).
   t.deepEqual(
     (
@@ -1060,7 +1085,17 @@ test('wrong input is refused with the field', async (t) => {
     ],
     ['/api/view/profit-and-loss?from=2000-01-01&to=2026-12-31', 'periodicity'],
     ['/api/view/balance-sheet', 'date'],
+    ['/api/view/period-close?from=2026-02-01&to=2026-01-01', 'to'],
+    [
+      '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&includeClosingEntries=yes',
+      'includeClosingEntries',
+    ],
     ['/api/view/cash-flow?from=2026-01-01', 'to'],
+    // The cash flow has its own query: no includeClosingEntries (merge r4).
+    [
+      '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&includeClosingEntries=true',
+      'includeClosingEntries',
+    ],
     ['/api/view/cash-flow?from=2026-02-01&to=2026-01-01', 'to'],
     [
       '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&periodicity=weekly',
