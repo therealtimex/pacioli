@@ -251,6 +251,14 @@ export async function handleApprovalsRequest(
     }
 
     if (request.id === PERIOD_LOCK_ID) {
+      // /api/approvals/period-lock only: not /period-lock/decide or /post
+      // (verifier-2, s08 r5 note 2).
+      if (request.action) {
+        throw new AgentToolError(
+          'NOT_FOUND',
+          `/api/approvals/period-lock/${request.action} does not exist; GET or POST /api/approvals/period-lock`
+        );
+      }
       return await handlePeriodLock(fyo, request);
     }
 
