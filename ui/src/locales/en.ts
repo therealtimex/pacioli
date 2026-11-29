@@ -840,6 +840,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Unrealised exchange differences',
     'cf.line.unrealisedExchangeOnCash':
       'Unrealised exchange differences on cash',
+    'cf.line.disposalGainLoss': 'Gain or loss on disposal of fixed assets',
     'cf.line.receivables': 'Trade receivables',
     'cf.line.otherReceivables': 'Other receivables, advances and deposits',
     'cf.line.inventories': 'Inventories',
@@ -851,6 +852,7 @@ export default language({
     'cf.line.otherPayables': 'Other payables',
     'cf.line.temporary': 'Opening balance (temporary) accounts',
     'cf.line.fixedAssets': 'Property, plant and equipment',
+    'cf.line.fixedAssetDisposals': 'Proceeds from disposal of fixed assets',
     'cf.line.investments': 'Investments',
     'cf.line.loansGiven': 'Loans and advances given',
     'cf.line.borrowings': 'Borrowings',
@@ -1099,5 +1101,15 @@ export default language({
     'setup.claim.browserOnly':
       'The token is shown only to this page, opened in a browser on this computer.',
     'setup.dateFormatExample': '{pattern} (e.g. {example})',
+    'sources.pdf.prev': 'Previous page',
+    'sources.pdf.next': 'Next page',
+    'sources.pdf.page': 'Page {n} of {count}',
+    'sources.pdf.zoomIn': 'Zoom in',
+    'sources.pdf.zoomOut': 'Zoom out',
+    'sources.pdf.fit': 'Fit width',
+    'sources.pdf.loading': 'Opening the PDF…',
+    'sources.pdf.failed': 'This PDF cannot be read.',
+    'sources.pdf.unreadable':
+      'This PDF cannot be shown: it may be damaged. Save it to open it elsewhere.',
   },
 });

@@ -5,9 +5,10 @@
  * Each file: name, type, size, SHA-256, and who attached it (the history's
  * note, with the time when the view gives one). "View" fetches the bytes
  * with the approver token in the header (never in a URL: a frame cannot
- * send a header), checks them against the hash, and shows a PDF or an
- * image in place from a blob URL; anything else, or bytes that are not what
- * they say, is saved instead. 409 FILE_CHANGED is a warning.
+ * send a header), checks them against the hash, and shows an image in
+ * place from a blob URL, or a PDF drawn by pdf.js in a sandboxed frame that
+ * gets the bytes (SourceViewer, PdfFrame); anything else, or bytes that are
+ * not what they say, is saved instead. 409 FILE_CHANGED is a warning.
  *
  * On an approval: files the approval signed (its snapshot's `sourceFiles`)
  * are said to be part of what is approved; a snapshot without them (made
@@ -136,11 +137,11 @@ async function open(f: SourceFile) {
       return;
     }
     close();
-    // The blob gets the type checked above, so the browser hands a PDF to
-    // its own PDF viewer and an image to <img>: never parsed as a page.
-    url.value = URL.createObjectURL(
-      new Blob([got.bytes], { type: as === 'pdf' ? 'application/pdf' : f.mediaType })
-    );
+    // An image: a blob typed as checked above, for <img> (never parsed as a
+    // page). A PDF: no URL at all; the viewer's sandboxed frame gets the
+    // bytes (PdfFrame).
+    if (as === 'image')
+      url.value = URL.createObjectURL(new Blob([got.bytes], { type: f.mediaType }));
     shownBytes.value = got.bytes;
     kind.value = as;
     viewing.value = f;
@@ -254,7 +255,11 @@ const who = (f: SourceFile) => {
       :kind="kind"
       :url="url"
       :bytes="shownBytes"
-      :labels="{ save: t('sources.save'), close: t('sources.close') }"
+      :labels="{
+        save: t('sources.save'),
+        close: t('sources.close'),
+        unreadable: t('sources.pdf.unreadable'),
+      }"
       @close="close"
     />
   </section>

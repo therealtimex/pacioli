@@ -3,6 +3,9 @@
  *
  *   GET /               ui/dist/index.html
  *   GET /assets/<file>  ui/dist/assets/<file> (hashed names; one level only)
+ *   GET /pdf-frame/<file>        the PDF viewer's frame (#36): its page,
+ *                                script and styles, under frameCsp()
+ *   GET /pdf-frame/pdfjs/<file>  pdf.js: pdf.min.mjs, pdf.worker.min.mjs
  *
  *   GET /api/sign-in-help  where the approver token is (its path, never the
  *                          token), for the sign-in page; see signInHelp
@@ -32,6 +35,7 @@ export function uiDir(env: NodeJS.ProcessEnv = process.env): string {
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -44,23 +48,59 @@ const TYPES: Record<string, string> = {
 /**
  * Scripts and styles from this server only (nothing inline, no eval), API
  * calls to this server only. Framing is left to the RealTimeX Local App panel.
- * `blob:` (#36): a source file the page fetched with the token is shown from
- * a blob URL, an image in an <img>, a PDF in a frame. Only this page's own
- * scripts make blob URLs (script-src 'self', nothing inline).
+ * `img-src blob:` (#36): a source image the page fetched with the token is
+ * shown from a blob URL (only this page's own scripts make them). A PDF is
+ * drawn in the PDF frame, this server's own page (`frame-src 'self'`).
  */
-const CSP = [
+export const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
   "img-src 'self' data: blob:",
-  'frame-src blob:',
+  "frame-src 'self'",
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",
 ].join('; ');
 
-function send(ctx: RouteContext, file: string, cache: string) {
+/**
+ * The PDF frame's own policy (#36, ui/pdf-frame/). It runs sandboxed
+ * (allow-scripts only: an opaque origin) and may load its own script and
+ * styles and pdf.js from this server, start a worker from a blob (which
+ * imports pdf.worker from this server), and draw images from blob: or data:
+ * URLs. Nothing else: no connect-src (no fetch, XHR or WebSocket), no
+ * frames, objects, fonts or media by URL (default-src 'none'), no form
+ * submission, no <base>.
+ *
+ * This server is named by its address as well as 'self': in an opaque
+ * origin, WebKit matches 'self' to nothing (it refused the frame's own
+ * script), and a blob worker's 'self' is opaque everywhere. The address is
+ * the Host the browser asked for, used only when it is a plain host[:port];
+ * otherwise 'self' alone (the frame then runs in Chrome and Firefox only).
+ */
+const HOST =
+  /^(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/;
+
+export function frameCsp(host?: string): string {
+  const self = host && HOST.test(host) ? `'self' http://${host}` : "'self'";
+  return [
+    "default-src 'none'",
+    `script-src ${self}`,
+    `worker-src blob: ${self}`,
+    `style-src ${self}`,
+    'img-src blob: data:',
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+}
+
+function send(
+  ctx: RouteContext,
+  file: string,
+  cache: string,
+  extra: Record<string, string> = {}
+) {
   const body = fs.readFileSync(file);
   ctx.res.writeHead(200, {
     'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream',
@@ -69,6 +109,7 @@ function send(ctx: RouteContext, file: string, cache: string) {
     'content-security-policy': CSP,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
+    ...extra,
   });
   ctx.res.end(ctx.method === 'HEAD' ? undefined : body);
 }
@@ -128,6 +169,56 @@ function asset(ctx: RouteContext) {
   send(ctx, file, 'public, max-age=31536000, immutable');
 }
 
+/** The PDF frame's files (ui/pdf-frame/, copied by ui/build.mjs). */
+const FRAME_FILES = new Set([
+  'pdf-frame.html',
+  'pdf-frame.js',
+  'pdf-frame.css',
+]);
+/** pdf.js, as shipped: these two only (no sandbox, viewer, maps or fonts). */
+const PDFJS_FILES = new Set(['pdf.min.mjs', 'pdf.worker.min.mjs']);
+
+function frameFile(dir: string, name: string, allowed: Set<string>) {
+  const file = path.join(uiDir(), dir, name);
+  return allowed.has(name) && fs.existsSync(file) && fs.statSync(file).isFile()
+    ? file
+    : null;
+}
+
+function noSuchFile(ctx: RouteContext) {
+  sendJson(ctx.res, 404, {
+    error: { code: 'not_found', message: 'No such file' },
+  });
+}
+
+function pdfFrame(ctx: RouteContext) {
+  const file = frameFile('pdf-frame', ctx.params.file, FRAME_FILES);
+  if (!file) return noSuchFile(ctx);
+  send(ctx, file, 'no-cache', {
+    'content-security-policy': frameCsp(ctx.req.headers.host),
+  });
+}
+
+/**
+ * pdf.js modules, imported by the sandboxed frame. Its origin is opaque, so
+ * a module import is a CORS request (Origin: null): they answer any origin.
+ * They are the published pdf.js files, the same for everyone: no token, no
+ * company data.
+ */
+function pdfjsFile(ctx: RouteContext) {
+  const file = frameFile(
+    path.join('pdf-frame', 'pdfjs'),
+    ctx.params.file,
+    PDFJS_FILES
+  );
+  if (!file) return noSuchFile(ctx);
+  send(ctx, file, 'no-cache', {
+    'content-security-policy': frameCsp(ctx.req.headers.host),
+    'access-control-allow-origin': '*',
+    'cross-origin-resource-policy': 'cross-origin',
+  });
+}
+
 /**
  * GET /api/sign-in-help: where the Human finds the approver token, for the
  * sign-in page. Read-only and unauthenticated (it is read before sign-in),
@@ -175,6 +266,8 @@ export function register(router: Router) {
   router.get('/api/sign-in-help', signInHelp, { concurrent: true });
   router.get('/', index, { concurrent: true });
   router.get('/assets/:file', asset, { concurrent: true });
+  router.get('/pdf-frame/:file', pdfFrame, { concurrent: true });
+  router.get('/pdf-frame/pdfjs/:file', pdfjsFile, { concurrent: true });
   router.route('HEAD', '/', index, { concurrent: true });
   router.route('HEAD', '/assets/:file', asset, { concurrent: true });
 }

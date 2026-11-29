@@ -870,6 +870,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Niezrealizowane różnice kursowe',
     'cf.line.unrealisedExchangeOnCash':
       'Niezrealizowane różnice kursowe od środków pieniężnych',
+    'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
     'cf.line.inventories': 'Zapasy',
@@ -881,6 +882,7 @@ export default language({
     'cf.line.otherPayables': 'Pozostałe zobowiązania',
     'cf.line.temporary': 'Konta przejściowe (bilans otwarcia)',
     'cf.line.fixedAssets': 'Rzeczowe aktywa trwałe',
+    'cf.line.fixedAssetDisposals': 'Wpływy ze zbycia środków trwałych',
     'cf.line.investments': 'Inwestycje',
     'cf.line.loansGiven': 'Udzielone pożyczki i zaliczki',
     'cf.line.borrowings': 'Kredyty i pożyczki',
@@ -1132,5 +1134,15 @@ export default language({
     'setup.claim.browserOnly':
       'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
     'setup.dateFormatExample': '{pattern} (np. {example})',
+    'sources.pdf.prev': 'Poprzednia strona',
+    'sources.pdf.next': 'Następna strona',
+    'sources.pdf.page': 'Strona {n} z {count}',
+    'sources.pdf.zoomIn': 'Powiększ',
+    'sources.pdf.zoomOut': 'Pomniejsz',
+    'sources.pdf.fit': 'Dopasuj do szerokości',
+    'sources.pdf.loading': 'Otwieranie pliku PDF…',
+    'sources.pdf.failed': 'Nie można odczytać tego pliku PDF.',
+    'sources.pdf.unreadable':
+      'Nie można wyświetlić tego pliku PDF: może być uszkodzony. Zapisz go, aby otworzyć w innym programie.',
   },
 });
