@@ -15,6 +15,8 @@
 | `GET /api/view/profit-and-loss?from&to&periodicity&compare&format` | `{ profitAndLoss }`, as `get_profit_and_loss` returns it for `from`..`to`. `periodicity` is `monthly` (the default), `quarterly` or `yearly`; `compare` is `previousPeriod` or `previousYear`. See below. |
 | `GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional; `compare` (`previousPeriodEnd`, `sameDateLastYear`) or `compareDate` adds a comparative column. See below. |
 | `GET /api/view/general-ledger?from&to&account&party&referenceType&referenceName&limit&offset&format` | `{ generalLedger }`, as `get_general_ledger` returns it: lines across accounts, paged. See below. |
+| `GET /api/view/cash-flow?from&to&periodicity&compare&format` | `{ cashFlow }`, as `get_cash_flow_statement` returns it for `from`..`to`; `periodicity` and `compare` as for the profit and loss. See below. |
+| `GET /api/view/changes-in-equity?from&to&compare&format` | `{ changesInEquity }`, as `get_changes_in_equity` returns it for `from`..`to`; `compare` is `previousPeriod` or `previousYear`. See below. |
 | `GET /api/view/document/:schemaName/:name` | `{ document, approvals, batches }`. See below. |
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
 | `GET /api/view/bank` | `{ count, accounts }`. See below. |
@@ -78,6 +80,30 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 - **Balances.** `openingBalance` covers the matching rows before `from`, `totals` every matching line in the period, and `closingBalance` = opening + debits − credits.
 - **Paged.** `limit` defaults to 500 (at most 5000) and `offset` to 0; pass `nextOffset` as `offset` for the next page (`null` on the last). `count` is all the lines. `broughtForward` and `carriedForward` are the running balance before and after the page.
 - An unknown `account` or `party` gives 404 `NOT_FOUND`.
+
+**Cash flow.** `periods` and `comparative` as the profit and loss. `operating.netProfit`, then `operating.adjustments` (non-cash items) and `operating.workingCapital`, each a list of lines; `investing.lines`, `financing.lines`; each section has a `total`. A line has `line` (its key), `label`, `amounts[i]` for `periods[i]`, `total` (and `comparative`), and its `accounts`, each with its own amounts: indent them under the line. `unclassified.accounts` is normally empty; show it when it is not, with `basis.unclassified`. Then `netCashFromActivities`, `exchangeEffect` (the effect of exchange rate changes on cash), `netChange`, `openingCash` and `closingCash` (`amounts` per period; `total` is the first opening or the last closing), and `reconciles`. `basis` is the classification behind the page: `chart`, `cashAccounts`, `accounts` (each balance-sheet account's `section`, `line` and `source`: `company`, `chart`, `accountType` or `equity`), `unclassified`, `settings`, `closingEntries` and `revaluationEntries`.
+
+```json
+{
+  "fromDate": "2026-01-01", "toDate": "2026-12-31", "periodicity": "yearly", "method": "indirect", "currency": "USD",
+  "periods": [{ "label": "2026-01..2026-12", "fromDate": "2026-01-01", "toDate": "2026-12-31" }],
+  "operating": {
+    "netProfit": { "amounts": ["795.75"], "total": "795.75" },
+    "adjustments": [{ "line": "depreciation", "label": "Depreciation and amortisation", "amounts": ["600.00"], "total": "600.00",
+                      "accounts": [{ "account": "Accumulated Depreciation", "amounts": ["600.00"], "total": "600.00" }] }],
+    "workingCapital": [{ "line": "receivables", "label": "Trade receivables", … }],
+    "total": { … }
+  },
+  "investing": { "lines": [{ "line": "fixedAssets", … }], "total": { … } },
+  "financing": { "lines": [{ "line": "borrowings", … }, { "line": "ownerContributions", … }], "total": { … } },
+  "unclassified": { "accounts": [], "total": { "amounts": ["0.00"], "total": "0.00" } },
+  "netCashFromActivities": { … }, "exchangeEffect": { … }, "netChange": { … },
+  "openingCash": { … }, "closingCash": { … }, "reconciles": true,
+  "basis": { "chart": "Standard", "cashAccounts": ["Bank", "Cash", "EUR Bank"], "accounts": [ … ], "unclassified": [], … }
+}
+```
+
+**Changes in equity.** `columns` lists the components the chart has, then `unclosedProfit` (the profit not yet closed into an equity account), each with a `label`. `rows` in order: `opening`, `profit`, `contributions`, `distributions`, `other`, `profitClosed`, `closing`; each has `label`, `amounts` by column key and `total`. `accounts` gives each equity account's component, movement and its figure on each row, and `closingEntries` the closing entries in the period. With `compare`, `comparative` has the comparison's `fromDate`, `toDate`, `rows`, `accounts` and `closingEntries`; without it, `null`. `basis.accounts` shows each equity account's `component`, `movement` and `source`.
 
 ## One document
 
