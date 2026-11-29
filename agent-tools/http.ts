@@ -172,6 +172,7 @@ export async function handleAgentToolsRequest(
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
     }
 
+    assertAgentKey(input);
     const out = await invokeAgentTool(fyo, toolName, input);
     return { status: 200, payload: { success: true, ...out } };
   } catch (err) {
@@ -186,6 +187,26 @@ export async function handleAgentToolsRequest(
         details: e.details ?? null,
       },
     };
+  }
+}
+
+/**
+ * #11 (verifier-2 via ui-dev): the approval UI stores its drafts under
+ * idempotency keys `ui:<key>` in the same key space (server/routes/
+ * uiDrafts.ts). An agent key starting with `ui:` could replay one of those
+ * drafts, or be told the key was reused; so the agent surface refuses it.
+ */
+export function assertAgentKey(input: unknown) {
+  const key = (input as { idempotencyKey?: unknown } | null)?.idempotencyKey;
+  // The write spec trims the key before storing it (spec.ts StringSpec), so
+  // test it as it will be stored: " ui:…" is "ui:…" (verifier-2 r24).
+  if (typeof key === 'string' && key.trim().startsWith('ui:')) {
+    const message =
+      'must not start with "ui:": that prefix is the approval UI\'s own key space';
+    throw new AgentToolError('VALIDATION_ERROR', `idempotencyKey: ${message}`, {
+      field: 'idempotencyKey',
+      issues: [{ field: 'idempotencyKey', message }],
+    });
   }
 }
 

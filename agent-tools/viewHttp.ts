@@ -43,6 +43,8 @@
  *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
  *   GET /api/view/price-lists/:name              get_price_list: its rates
  *   GET /api/view/units                          list_units: units, item conversions (#17)
+ *   GET /api/view/leads?status&limit             list_leads (#13)
+ *   GET /api/view/leads/:name                    get_lead: one lead, its customer
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -93,6 +95,7 @@ import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalRe
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
 import { SERIES_TYPES } from './tools/numberSeries';
+import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 
@@ -120,6 +123,8 @@ export const VIEW_ROUTES = [
   'price-lists',
   'price-list',
   'units',
+  'leads',
+  'lead',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -301,6 +306,10 @@ const priceListsQuery = s.object({
   for: s.optional(s.enum(['Sales', 'Purchases'] as const)),
   includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
 });
+const leadsQuery = s.object({
+  status: s.optional(s.enum([...LEAD_STATUSES, 'Converted'] as const)),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
+});
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
@@ -413,6 +422,18 @@ const ROUTES: Record<
   async units(fyo, query) {
     parse(noQuery, query);
     return { units: await read(fyo, 'list_units', {}) };
+  },
+
+  async leads(fyo, query) {
+    const q = parse<InferShape<typeof leadsQuery.shape>>(leadsQuery, query, [
+      'limit',
+    ]);
+    return { leads: await read(fyo, 'list_leads', defined(q)) };
+  },
+
+  async lead(fyo, query, params) {
+    parse(noQuery, query);
+    return { lead: await read(fyo, 'get_lead', { name: params.name ?? '' }) };
   },
 
   async quote(fyo, query, params) {

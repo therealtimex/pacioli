@@ -277,6 +277,45 @@ test('a line in a unit the item has no conversion to, or a fraction of a whole u
   t.deepEqual(fields(half), ['items[0].quantity'], 'Box is whole: 1.5 refused');
 });
 
+test('a quantity too large for exact conversion names items[i].quantity', async (t) => {
+  await write('create_unit', { name: 'Crate', whole: true });
+  await write('set_item_units', {
+    item: 'Napkins',
+    conversions: [{ unit: 'Crate', factor: 7 }],
+  });
+  const err = await fails('create_draft_sales_invoice', {
+    party: 'Unit Customer',
+    date: '2026-10-05',
+    items: [
+      {
+        item: 'Napkins',
+        unit: 'Crate',
+        quantity: 1000000000,
+        rate: '1.00',
+        tax: null,
+      },
+    ],
+  });
+  t.equal(
+    err.code,
+    'BUSINESS_RULE_VIOLATION',
+    'refused: rate ÷ 7 × 7e9 drifts'
+  );
+  t.equal(err.details.field, 'items[0].quantity', 'naming the line quantity');
+  t.ok(
+    /items\[0\]\.amount is/.test(err.message),
+    'with the amount it would store'
+  );
+  t.equal(
+    (await run('list_units', {})).conversions.filter(
+      (c: Any) => c.unit === 'Crate'
+    ).length,
+    1,
+    'the conversion is there; nothing else was saved'
+  );
+  await write('set_item_units', { item: 'Napkins', conversions: [] });
+});
+
 test('a bill in Pack, and update_draft_invoice changing the unit', async (t) => {
   const bill = await write('create_draft_purchase_invoice', {
     party: 'Unit Supplier',

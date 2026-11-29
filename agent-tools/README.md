@@ -94,6 +94,7 @@ any business document is touched. Query them with `list_agent_actions`.
 |---|---|
 | Same key, identical input, call completed | Original result, `idempotency.replayed: true`, nothing created |
 | Same key, different input | `409 IDEMPOTENCY_KEY_REUSED`, nothing created |
+| A key starting with `ui:`, after trimming as keys are stored | `400 VALIDATION_ERROR` on `idempotencyKey`: that prefix is the approval UI's own key space (#11), refused on the agent surface |
 | Same key while the first call still runs | `409 IDEMPOTENCY_IN_PROGRESS` |
 | Same key after the call failed and created nothing | Re-executed (attempts recorded) |
 | Same key after a crash mid-call | Resumed from the document already recorded on the row (no duplicate) |
@@ -136,6 +137,11 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_price_list` | write | Enable or disable a list, change what it is for, add or replace rates (`setPrices`), remove rates (`removePrices`); returns before and after |
 | `get_price_list` | read | One list: what it is for, enabled, its rates by item and unit |
 | `list_price_lists` | read | The lists by name, with how many rates each has; `for` (Sales or Purchases), `includeDisabled` |
+| `create_lead` | write | A lead (prospect): name, email, mobile, status (default Open). Refused if a lead or party of that name exists. See [Leads](#leads-13) |
+| `update_lead` | write | A lead's status, email or mobile (null clears); not a converted lead; returns before and after |
+| `get_lead` | read | One lead, with the customer made from it (or null) |
+| `list_leads` | read | Leads by name, with status and customer; `status`, `limit` |
+| `convert_lead_to_customer` | write | A customer Party from a lead (name, email, mobile as phone, address) with `fromLead` linking back; the core marks the lead Converted. Once per lead |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -283,6 +289,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **The agent sees the rate used.** The result has `rates`, one per line: `rate`, `source` (`stated` or `priceList`), and `priceListRate` (the list's rate, or null). The document records the list in `priceList`.
 - **Never the item master price.** A line with no rate is refused (`VALIDATION_ERROR` on `items[i].rate`) when no list is named, or when the list has no rate for the item in its unit.
 - **The list must fit.** It must exist, be enabled, and be for the document's side (a sales list for invoices to customers and quotes, a purchase list for bills; `Both` for either). A list for sales takes only items for Sales or Both, and so on.
+- **Changing what a list is for** keeps its rates, which then price the other side's drafts; `update_price_list` says so in `warnings`.
 - **Rates are fixed on the draft.** The tools set each line's rate when the draft is made or replaced; changing the list later does not change drafts. A quote converted to an invoice keeps the quote's rates. The core's own price-list setting (`AccountingSettings.enablePriceList`) is not needed and does not override a stated rate.
 
 ## Units of measure (#17)
@@ -292,6 +299,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **A draft line in another unit.** Every draft line (sales and purchase invoices, quotes, `update_draft_invoice`, `update_draft_quote`) takes an optional `unit`. Its `quantity` and `rate` are then in that unit: `{ item: "Bottled Water", unit: "Box", quantity: 2, rate: "100.00" }` is 2 Box at 100.00 a Box. Without `unit`, the line is in the stock unit, as before.
 - **Stored in the stock unit.** The core keeps a line's `quantity` and `rate` in the stock unit (`InvoiceItem`: `transferUnit`, `transferQuantity` and `unitConversionFactor` beside them). So the line above is stored as 24 Unit at 8.33333333333, with `transferUnit` Box, `transferQuantity` 2 and factor 12. The tool checks the stored amount is the rate × quantity as given (200.00), rounded to the minor unit, and refuses the draft otherwise.
 - **What the agent reads back.** A converted line keeps `quantity`, `rate` and `amount` in the stock unit (what posts, and what the approval covers), with `stockUnit` and `inUnit: { unit, quantity, rate, conversionFactor }` as given. The rate in `inUnit` is the stored rate × factor to 6 decimals, so 100.00 reads 100.00. `rates` (#14) gives each line's unit.
+- **Too large to convert exactly.** Rate ÷ factor is kept to 11 decimals, so a huge quantity in a unit whose factor does not divide the rate (a billion Crates of 7 at 1.00) can store an amount a few cents off. Such a draft is refused, nothing saved: `BUSINESS_RULE_VIOLATION` with `field: items[i].quantity`.
 - **Refused:** a unit the item has no conversion to (`items[i].unit`, naming `set_item_units`); a fraction of a whole unit, in the line's unit or in the stock unit (`items[i].quantity`); in `set_item_units`, an unknown unit, the stock unit itself, a unit twice, a factor of 0 or less, and a fractional factor when the stock unit is whole.
 - **Price lists** (#14) price an item per unit: a line in Box takes the list's Box rate.
 - **Quotes** convert line by line in the unit they were given in.
@@ -311,6 +319,17 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 **A recorded configuration change, no approval.** A template posts nothing by itself; the invoices that use it go through approval as always. Each change writes the `AgentToolCall` row and an `AuditRecord` (`TaxTemplateAdded` or `TaxTemplateChanged`, target `Tax`/name) with the rows before and after, in one transaction with the change; a failure part-way leaves nothing. The same rows again change nothing (`changed: false`, no record).
 
 **View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
+
+## Leads (#13)
+
+`create_lead`, `update_lead`, `get_lead`, `list_leads` and `convert_lead_to_customer` (`agent-tools/tools/leads.ts`). A lead is a prospect. It is master data, like a party: nothing here posts or needs an approval.
+
+- **Statuses** an agent may set: Open, Replied, Interested, Opportunity, Quotation, DonotContact. Converted is set only by converting.
+- **Email and mobile** follow the core's rules (`validateEmail`, `validatePhoneNumber`), checked before saving.
+- **Converting** uses the core's own `Lead.createCustomer` (the customer gets its own `created` and `createdBy`, not the lead's): a Party with the lead's name, role Customer (or `Both`), email, mobile as phone and address, and `fromLead` set. The core's `Party.afterSync` marks the lead Converted. The customer then works like any other: drafts, quotes, approvals.
+- **The link** shows both ways: the party's `fromLead`, and `customer` in `get_lead` and `list_leads`.
+- **Refused:** a lead whose name a lead or a party already has (the customer takes the lead's name); converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
+- **Quotes for a lead** are not made: convert the lead, then quote the customer (#12).
 
 ## Scenario driver (scenario v3)
 

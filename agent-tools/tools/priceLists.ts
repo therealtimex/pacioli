@@ -259,13 +259,29 @@ export const updatePriceListTool: WriteTool = {
   name: 'update_price_list',
   kind: 'write',
   description:
-    'Change a price list: enable or disable it, change what it is for, add or replace rates (setPrices), remove rates (removePrices). Master data: posts nothing, and drafts already made keep the rates they were given. The result lists the rates before and after.',
+    'Change a price list: enable or disable it, change what it is for, add or replace rates (setPrices), remove rates (removePrices). Master data: posts nothing, and drafts already made keep the rates they were given. The result lists the rates before and after, and `warnings` (for example when the list changes side while it holds rates).',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
     const doc = await loadDoc(fyo, PRICE_LIST, input.name, 'name');
     const before = serializePriceList(doc);
     const side = input.for ?? before.for;
+    // #14 (verifier-2 r21): a list turned to the other side keeps its rates,
+    // which then price the other side's drafts. Say so.
+    const warnings: string[] = [];
+    if (input.for && input.for !== before.for && before.prices.length) {
+      warnings.push(
+        `Price list "${input.name}" is now for ${input.for} (it was for ${
+          before.for
+        }); its ${before.prices.length} rate(s) now price ${
+          input.for === 'Both'
+            ? 'sales and purchase'
+            : input.for === 'Sales'
+            ? 'sales'
+            : 'purchase'
+        } drafts.`
+      );
+    }
 
     const rows = (doc.priceListItem as Doc[]) ?? [];
     const removeIssues: FieldIssue[] = [];
@@ -327,7 +343,7 @@ export const updatePriceListTool: WriteTool = {
       await loadDoc(fyo, PRICE_LIST, input.name, 'name')
     );
     return {
-      result: { ...after, before },
+      result: { ...after, before, warnings },
       reference: { schemaName: PRICE_LIST, name: input.name },
     };
   },
