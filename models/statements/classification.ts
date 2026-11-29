@@ -101,6 +101,12 @@ export const CASH_FLOW_LINES: {
     label: 'Unrealised exchange differences on cash',
   },
   {
+    key: 'disposalGainLoss',
+    section: 'operating',
+    kind: 'adjustment',
+    label: 'Gain or loss on disposal of fixed assets',
+  },
+  {
     key: 'receivables',
     section: 'operating',
     kind: 'workingCapital',
@@ -164,6 +170,11 @@ export const CASH_FLOW_LINES: {
     key: 'fixedAssets',
     section: 'investing',
     label: 'Property, plant and equipment',
+  },
+  {
+    key: 'fixedAssetDisposals',
+    section: 'investing',
+    label: 'Proceeds from disposal of fixed assets',
   },
   { key: 'investments', section: 'investing', label: 'Investments' },
   {

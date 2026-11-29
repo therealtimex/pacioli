@@ -18,19 +18,34 @@
       "fieldtype": "Select",
       "required": true,
       "options": [
-        { "value": "Prepaid Expense", "label": "Prepaid Expense" },
-        { "value": "Deferred Revenue", "label": "Deferred Revenue" }
+        {
+          "value": "Prepaid Expense",
+          "label": "Prepaid Expense"
+        },
+        {
+          "value": "Deferred Revenue",
+          "label": "Deferred Revenue"
+        }
       ]
     },
     {
       "fieldname": "sourceType",
       "label": "Source Type",
       "fieldtype": "Select",
-      "required": true,
+      "required": false,
       "options": [
-        { "value": "PurchaseInvoice", "label": "Purchase Invoice" },
-        { "value": "SalesInvoice", "label": "Sales Invoice" },
-        { "value": "JournalEntry", "label": "Journal Entry" }
+        {
+          "value": "PurchaseInvoice",
+          "label": "Purchase Invoice"
+        },
+        {
+          "value": "SalesInvoice",
+          "label": "Sales Invoice"
+        },
+        {
+          "value": "JournalEntry",
+          "label": "Journal Entry"
+        }
       ]
     },
     {
@@ -38,13 +53,18 @@
       "label": "Source",
       "fieldtype": "DynamicLink",
       "references": "sourceType",
-      "required": true
+      "required": false
     },
     {
       "fieldname": "total",
       "label": "Total",
       "fieldtype": "Currency",
       "required": true
+    },
+    {
+      "fieldname": "openingDate",
+      "label": "Opening Date",
+      "fieldtype": "Date"
     },
     {
       "fieldname": "startMonth",

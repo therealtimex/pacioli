@@ -8,8 +8,10 @@ import { Fyo } from 'fyo';
 import {
   AllocationError,
   allocationStates,
+  assertOpeningInLedger,
   draftMonthlyAllocations,
 } from 'models/allocations/allocations';
+import { isMonthEnd } from 'models/fixedAssets/fixedAssets';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import { AgentToolError, fieldError } from '../errors';
@@ -35,6 +37,12 @@ function toolError(e: unknown): never {
   throw e;
 }
 
+/** The month after a YYYY-MM month. */
+function nextMonth(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
 const monthSpec = (description: string) =>
   s.string({
     min: 7,
@@ -54,14 +62,23 @@ const createInput = s.object({
     ['Prepaid Expense', 'Deferred Revenue'] as const,
     'Prepaid Expense (a cost paid in advance, on an asset account such as TT133 242) or Deferred Revenue (income received in advance, on a liability account such as TT133 3387).'
   ),
-  sourceType: s.enum(
-    ['PurchaseInvoice', 'SalesInvoice', 'JournalEntry'] as const,
-    'The posted document that put the amount on the balance account.'
+  sourceType: s.optional(
+    s.enum(
+      ['PurchaseInvoice', 'SalesInvoice', 'JournalEntry'] as const,
+      'The posted document that put the amount on the balance account. Required unless openingDate is given.'
+    )
   ),
-  sourceName: s.string({
-    max: 140,
-    description: 'Its name, e.g. "PINV-1001".',
-  }),
+  sourceName: s.optional(
+    s.string({
+      max: 140,
+      description: 'Its name, e.g. "PINV-1001".',
+    })
+  ),
+  openingDate: s.optional(
+    s.date(
+      "A balance brought in part-way, its earlier months already allocated in the ledger: the month end it is as at, YYYY-MM-DD. Then total is the remaining amount and months the remaining months, from the month after (startMonth's default); the source is optional. Nothing is posted for it."
+    )
+  ),
   balanceAccount: s.string({
     max: 200,
     description:
@@ -84,7 +101,7 @@ const createInput = s.object({
     s.money({
       positive: true,
       description:
-        'The amount to spread (default: what the source posted to the balance account; at most that).',
+        'The amount to spread (default: what the source posted to the balance account; at most that). With openingDate: the remaining amount, required.',
     })
   ),
 });
@@ -102,7 +119,10 @@ function stateOut(
   return {
     schedule: sc.name,
     kind: sc.kind,
-    source: { schemaName: sc.sourceType, name: sc.sourceName },
+    source: sc.sourceName
+      ? { schemaName: sc.sourceType, name: sc.sourceName }
+      : null,
+    openingDate: sc.openingDate,
     total: moneyToString(sc.total),
     startMonth: sc.startMonth,
     months: sc.months,
@@ -120,7 +140,7 @@ export const createAllocationScheduleTool: WriteTool = {
   name: 'create_allocation_schedule',
   kind: 'write',
   description:
-    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). An existing code: CONFLICT.',
+    'Create a schedule that spreads a prepaid expense or deferred revenue over the months it covers (#38), linked to the posted document that put the amount on the balance account. Each month takes total / months rounded to the minor unit, and the last month the rest. Master data: posts nothing; create_draft_allocations drafts each month for approval. A balance whose earlier months were allocated before the schedule was registered (e.g. by hand) is brought in part-way: openingDate (a month end), total = the remaining amount, months = the remaining months; the source is then optional, nothing is posted, and it is refused (BUSINESS_RULE_VIOLATION, allocationCode OPENING_NOT_IN_LEDGER) when the balance account does not already hold it as at openingDate. Refused (VALIDATION_ERROR) for a source not posted, a total above what the source posted to the balance account, or accounts of the wrong kind (prepaid: an Asset balance account and an Expense target; deferred: a Liability balance account and an Income target). An existing code: CONFLICT.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
@@ -141,19 +161,47 @@ export const createAllocationScheduleTool: WriteTool = {
         { field: 'code' }
       );
     }
-    const source = await loadRaw(fyo, input.sourceType, input.sourceName);
-    if (!source) {
+    const opening = input.openingDate ?? null;
+    if (!opening && !(input.sourceType && input.sourceName)) {
       throw fieldError(
         'sourceName',
-        `${input.sourceType} "${input.sourceName}" does not exist`,
+        'sourceType and sourceName are required (unless openingDate brings a balance in part-way)'
+      );
+    }
+    if (Boolean(input.sourceType) !== Boolean(input.sourceName)) {
+      throw fieldError('sourceName', 'give sourceType and sourceName together');
+    }
+    const sourceName = input.sourceName ?? '';
+    const source =
+      input.sourceType && input.sourceName
+        ? await loadRaw(fyo, input.sourceType, input.sourceName)
+        : null;
+    if (input.sourceType && !source) {
+      throw fieldError(
+        'sourceName',
+        `${input.sourceType ?? ''} "${sourceName}" does not exist`,
         'NOT_FOUND'
       );
     }
-    if (!source.submitted || source.cancelled) {
+    if (source && (!source.submitted || source.cancelled)) {
       throw fieldError(
         'sourceName',
-        `${input.sourceName} is not posted; a schedule spreads a posted amount`
+        `${sourceName} is not posted; a schedule spreads a posted amount`
       );
+    }
+    if (opening) {
+      if (!isMonthEnd(opening)) {
+        throw fieldError(
+          'openingDate',
+          "must be a month's last day (the allocations booked to it are in the ledger)"
+        );
+      }
+      if (!input.total) {
+        throw fieldError(
+          'total',
+          'is required with openingDate: the remaining amount as at it'
+        );
+      }
     }
     const prepaid = input.kind === 'Prepaid Expense';
     const all = await accountRows(fyo);
@@ -174,49 +222,78 @@ export const createAllocationScheduleTool: WriteTool = {
           `"${acc.name}" is ${acc.rootType}; a ${input.kind} needs ${root}`
         );
     }
-    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-      fields: ['debit', 'credit'],
-      filters: {
-        referenceType: input.sourceType,
-        referenceName: input.sourceName,
-        account: balance.name,
-        reverted: false,
-      },
-    })) as Record<string, unknown>[];
-    const onAccount = rows.reduce(
-      (a, r) =>
-        a
-          .add(fyo.pesa(String(r.debit ?? 0)))
-          .sub(fyo.pesa(String(r.credit ?? 0))),
-      fyo.pesa(0)
-    );
-    const posted = prepaid ? onAccount : onAccount.neg();
-    if (!posted.isPositive()) {
-      throw fieldError(
-        'balanceAccount',
-        `${input.sourceName} posted nothing ${
-          prepaid ? 'to (debit)' : 'to (credit)'
-        } ${balance.name}`
+    let total = input.total ? fyo.pesa(input.total) : null;
+    if (source) {
+      const rows = (await fyo.db.getAllRaw(
+        ModelNameEnum.AccountingLedgerEntry,
+        {
+          fields: ['debit', 'credit'],
+          filters: {
+            referenceType: input.sourceType!,
+            referenceName: input.sourceName!,
+            account: balance.name,
+            reverted: false,
+          },
+        }
+      )) as Record<string, unknown>[];
+      const onAccount = rows.reduce(
+        (a, r) =>
+          a
+            .add(fyo.pesa(String(r.debit ?? 0)))
+            .sub(fyo.pesa(String(r.credit ?? 0))),
+        fyo.pesa(0)
       );
+      const posted = prepaid ? onAccount : onAccount.neg();
+      if (!posted.isPositive()) {
+        throw fieldError(
+          'balanceAccount',
+          `${sourceName} posted nothing ${
+            prepaid ? 'to (debit)' : 'to (credit)'
+          } ${balance.name}`
+        );
+      }
+      total = total ?? posted;
+      if (total.gt(posted)) {
+        throw fieldError(
+          'total',
+          `is more than ${sourceName} posted to ${
+            balance.name
+          } (${moneyToString(posted)})`
+        );
+      }
     }
-    const total = input.total ? fyo.pesa(input.total) : posted;
-    if (total.gt(posted)) {
-      throw fieldError(
-        'total',
-        `is more than ${input.sourceName} posted to ${
-          balance.name
-        } (${moneyToString(posted)})`
-      );
-    }
+    const afterOpening = opening ? nextMonth(opening.slice(0, 7)) : null;
     const startMonth =
       input.startMonth ??
-      (toCalendarDate(source.date as string) ?? '').slice(0, 7);
+      afterOpening ??
+      (toCalendarDate(source!.date as string) ?? '').slice(0, 7);
+    if (afterOpening && startMonth < afterOpening) {
+      throw fieldError(
+        'startMonth',
+        `is in or before the opening's month; the remaining months start from ${afterOpening}`
+      );
+    }
+    if (opening) {
+      try {
+        await assertOpeningInLedger(fyo, {
+          code,
+          kind: input.kind,
+          openingDate: opening,
+          total: total!,
+          balanceAccount: balance.name,
+        });
+      } catch (e) {
+        toolError(e);
+      }
+    }
     await fyo.doc
       .getNewDoc(SCHEDULE, {
         name: code,
         kind: input.kind,
-        sourceType: input.sourceType,
-        sourceName: input.sourceName,
+        ...(source
+          ? { sourceType: input.sourceType, sourceName: input.sourceName }
+          : {}),
+        ...(opening ? { openingDate: opening } : {}),
         total,
         startMonth,
         months: input.months,
