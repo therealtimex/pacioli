@@ -1,0 +1,34 @@
+{
+  "name": "SourceFileLink",
+  "label": "Source File",
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "sha256",
+      "label": "SHA-256",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "fileName",
+      "label": "File Name",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "mediaType",
+      "label": "Media Type",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "bytes",
+      "label": "Bytes",
+      "fieldtype": "Int",
+      "readOnly": true
+    }
+  ],
+  "tableFields": ["fileName", "mediaType", "bytes", "sha256"]
+}
