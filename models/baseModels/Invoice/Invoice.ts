@@ -44,6 +44,7 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
+import { toCalendarDate } from 'utils/dates';
 import { Defaults } from '../Defaults/Defaults';
 import {
   companyAddressSnapshotFormula,
@@ -1867,32 +1868,26 @@ export abstract class Invoice extends Transactional {
       this.loyaltyProgram
     )) as LoyaltyProgram;
 
-    const invoiceDate = this.date as Date;
-    const fromDate = loyaltyProgramDoc.fromDate as Date;
-    const toDate = loyaltyProgramDoc.toDate as Date;
-
-    const normalizedInvoiceDate = new Date(invoiceDate);
-    normalizedInvoiceDate.setHours(0, 0, 0, 0);
-
-    const normalizedFromDate = new Date(fromDate);
-    normalizedFromDate.setHours(0, 0, 0, 0);
-
-    const normalizedToDate = new Date(toDate);
-    normalizedToDate.setHours(0, 0, 0, 0);
-
-    if (normalizedToDate.getTime() < normalizedInvoiceDate.getTime()) {
-      return;
+    // Pacioli (#16, verifier-2 r9): the program's dates decide earning, by
+    // the invoice's calendar date. A redemption that posted is always
+    // recorded (createLoyaltyPointEntry), also when the program has ended
+    // since it was drafted: its points are spent.
+    if (!this.redeemLoyaltyPoints) {
+      const invoiceDate = toCalendarDate(this.date as Date | string);
+      const fromDate = toCalendarDate(loyaltyProgramDoc.fromDate as Date | string);
+      const toDate = toCalendarDate(loyaltyProgramDoc.toDate as Date | string);
+      if (
+        !invoiceDate ||
+        (fromDate && invoiceDate < fromDate) ||
+        (toDate && invoiceDate > toDate)
+      ) {
+        return;
+      }
     }
 
-    if (
-      normalizedInvoiceDate.getTime() >= normalizedFromDate.getTime() &&
-      normalizedInvoiceDate.getTime() <= normalizedToDate.getTime()
-    ) {
-      const party = (await this.loadAndGetLink('party')) as Party;
-
-      await createLoyaltyPointEntry(this);
-      await party.updateLoyaltyPoints();
-    }
+    const party = (await this.loadAndGetLink('party')) as Party;
+    await createLoyaltyPointEntry(this);
+    await party.updateLoyaltyPoints();
   }
 
   async _validateHasLinkedReturnInvoices() {

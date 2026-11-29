@@ -20,6 +20,7 @@ import { AppliedCouponCodes } from './baseModels/AppliedCouponCodes/AppliedCoupo
 import { CollectionRulesItems } from './baseModels/CollectionRulesItems/CollectionRulesItems';
 import { CouponCode } from './baseModels/CouponCode/CouponCode';
 import { DateTime } from 'luxon';
+import { toCalendarDate } from 'utils/dates';
 import { Doc } from 'fyo/model/doc';
 import { Invoice } from './baseModels/Invoice/Invoice';
 import { Lead } from './baseModels/Lead/Lead';
@@ -953,16 +954,23 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
     doc?.loyaltyProgram
   )) as LoyaltyProgram;
 
-  if (!loyaltyProgramDoc.isEnabled) {
-    return;
-  }
-
-  const toDate = loyaltyProgramDoc.toDate as Date;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  if (toDate && new Date(toDate).getTime() < today.getTime()) {
-    return;
+  // Pacioli (#16, verifier-2 r9): a redemption that posted is always
+  // recorded (its points are spent: SalesInvoice.getPosting has debited
+  // the program's expense account), whatever the program's state now.
+  // Frappe Books returned here first for a disabled or ended program, so a
+  // redemption posted after toDate was moved left no entry and its points
+  // could be redeemed again. Earning is judged by the invoice's calendar
+  // date, not the day it posts: an invoice dated after toDate earns
+  // nothing, one dated within the program earns even if posted later.
+  if (!doc.redeemLoyaltyPoints) {
+    if (!loyaltyProgramDoc.isEnabled) {
+      return;
+    }
+    const toDate = toCalendarDate(loyaltyProgramDoc.toDate as Date | string);
+    const invoiceDate = toCalendarDate(doc.date as Date | string);
+    if (toDate && invoiceDate && invoiceDate > toDate) {
+      return;
+    }
   }
 
   const expiryDate = new Date(Date.now());
@@ -979,8 +987,7 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
   } else {
     // Pacioli (#16): a used-up program (used >= maximumUse) awards no more
     // points. Frappe Books checked only isEnabled and toDate here, so a
-    // program used up but still enabled kept awarding them. A redemption is
-    // still recorded: it has posted (SalesInvoice.getPosting).
+    // program used up but still enabled kept awarding them.
     const maximumUse = Number(loyaltyProgramDoc.maximumUse) || 0;
     const used = Number(loyaltyProgramDoc.used) || 0;
     if (maximumUse > 0 && used >= maximumUse) {
