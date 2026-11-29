@@ -23,6 +23,7 @@
 | `GET /api/view/bank/lines?account&status&from&to&limit` | `{ count, total, truncated, lines }`. See below. |
 | `GET /api/view/accounts?account&rootType&includeDisabled` | `{ chart, history }`: `chart` as `get_chart_of_accounts` returns it (`includeDisabled` is `true` or `false`). With `account` (name or code), the tree under it, and `history`: its `AuditRecord`s oldest first (`tool`, `kind`, `before`, `after`, `note` with the agent and reason); otherwise `history` is `null`. |
 | `GET /api/view/number-series?schemaName` | `{ numberSeries }`, as `get_number_series` returns it: each document type's default prefix and series, with the next name. |
+| `GET /api/view/contacts?party` | `{ contacts, history }`: `contacts` as `get_contacts` returns it (the company's, and with `party` that party's). `history`: the `AuditRecord`s of the party's (or, without `party`, the company's) contact changes, oldest first. An unknown party is 404. |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
 
 ## The ledger
@@ -112,6 +113,7 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 - **`document`** is the document as the agent tools serialise it. It has its status (`Draft`, `Submitted`, `Cancelled`, or an invoice's payment status), its fields and lines, a journal entry's generated exchange-difference line (`isExchangeDifference`), and `ledgerEntries` for a posted document (with `reverted` on a cancelled one). A payment also gives its `for` rows.
 - **`approvals`**: the single approvals for it, with the action (`submit` or `cancel`), status and `effectiveStatus`, request, decision and `posted`. Snapshots are not included; read them at `/api/approvals/:id`.
 - **`settledBy`** (invoices only): the posted journal entries that settle it from an amount on account (`against` lines, see JOURNAL_RECIPES.md §9), by name.
+- **`contacts`** (invoices only, #10): `{ party, company }`, the party's and the company's email, phone and address as `get_contacts` gives them (`party` is `null` if the invoice names none). They are the current values: an invoice keeps no copy of an address, so a later change shows here too.
 - **`batches`**: the batches it is an item of, with the batch status, its decision, the item id and position, and `postedFromBatch`.
 
 ## The bank

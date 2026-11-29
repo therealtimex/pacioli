@@ -116,6 +116,9 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `change_account_type` | write | Change `accountType` and/or `isGroup`. An account with ledger entries, posted or cancelled, cannot change type (`ACCOUNT_HAS_ENTRIES`); drafts naming it refuse it too, a group with sub-accounts cannot become a leaf, a leaf that anything names cannot become a group. AuditRecord `AccountChanged` |
 | `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
 | `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
+| `get_contacts` | read | The company's email, phone and address as documents print them and, with `party`, that party's. An address comes as its lines plus `display`. See [Addresses and contacts](#addresses-and-contacts-10) |
+| `set_party_contact` | write | A customer's or supplier's `email`, `phone` and `address`: omit to keep, `null` to clear; an address is given whole and replaces the current one. Unknown party `NOT_FOUND` on `party`; bad email or phone, unknown `address.country` or Indian `address.state` `VALIDATION_ERROR` on that field. AuditRecord `ContactChanged` |
+| `set_company_contact` | write | The same for the company, in Print Settings (what documents print). The sign-in email in Accounting Settings is not changed. AuditRecord `ContactChanged` |
 | `set_number_series` | write | Create a series or move its next number (`nextNumber`, required for a new one; `padZeros` only when new), and/or make it the type's default (`setAsDefault`, required). Never renames a document; a `nextNumber` below `minimumNextNumber` is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`); another type's prefix `CONFLICT` (`SERIES_OTHER_TYPE`); a different `padZeros` on an existing series `SERIES_PAD_FIXED`. AuditRecord `NumberSeriesChanged` |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
@@ -225,6 +228,20 @@ The core's posting itself does not check `disabled` yet: a draft made before the
 A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`, with `minimumNextNumber`). Two series whose names can overlap can still meet later, when both run on; the core then skips a name that exists.
 
 **A recorded configuration change**, as for the chart: `AgentToolCall` and an `AuditRecord` (`NumberSeriesChanged`) with the default prefix and the series' `start`, `current` and `padZeros` before and after. The same values again change nothing (`changed: false`, no record).
+
+## Addresses and contacts (#10)
+
+`get_contacts`, `set_party_contact` and `set_company_contact` (`agent-tools/tools/contacts.ts`).
+
+**Where they live.** A party's on the Party (`email`, `phone`) and its linked `Address` record. The company's in Print Settings (`email`, `phone`, `address`), which is what printed documents show; the setup wizard fills it. Accounting Settings' `email` is the user the app signs in as, so these tools leave it alone.
+
+**Omit, null, or a whole address.** A field left out is kept, `null` clears it. An address is given whole (`addressLine1`, `city` and `country` required; `addressLine2`, `state`, `postalCode` optional) and replaces the current one: an optional line left out is cleared, not kept from before. `country` is the app's name for it (`India`, `United States`, `Japan`, `Vietnam`); a wrong case is refused with the right name suggested. For India, `state` must be one the app lists (`Karnataka`), as the core checks.
+
+**Never someone else's address.** The party's or company's own `Address` record is updated in place. One also linked from another party, the company or a lead (the desktop UI can share one) is left alone and a new record is made (`<party> address`, `<company> company address`, numbered if taken). Clearing an address unlinks it; the record stays, since the history names it.
+
+**On invoices.** `GET /api/view/document/SalesInvoice/…` (and `PurchaseInvoice`) has `document.contacts`: `{ party, company }`, each as `get_contacts` gives it. They are the current values: an invoice keeps no copy of an address, as in Frappe Books, so a later change shows on earlier invoices too. The printed PDF (#6, next) will take them from here.
+
+**A recorded configuration change, no approval.** An address reaches neither the ledger nor the posting content an approval signs. Each change writes the `AgentToolCall` row and an `AuditRecord` (`ContactChanged`, target `Party`/name or `PrintSettings`) with email, phone and address before and after, in one transaction with the change; a failure part-way leaves nothing. The same values again change nothing (`changed: []`, no record); otherwise `changed` lists the fields that changed.
 
 ## Scenario driver (scenario v3)
 

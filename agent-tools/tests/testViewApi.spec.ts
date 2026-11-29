@@ -128,6 +128,7 @@ const ROUTES = [
   '/api/view/accounts?account=1121&includeDisabled=false',
   '/api/view/number-series',
   '/api/view/number-series?schemaName=JournalEntry',
+  '/api/view/contacts',
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {
