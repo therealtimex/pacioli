@@ -29,6 +29,7 @@ import {
   serializeInvoice,
 } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import {
@@ -64,6 +65,16 @@ async function invoicesFrom(fyo: Fyo, quote: string) {
   }));
 }
 
+/**
+ * A quote's amounts at the currency's minor unit. The core rounds only
+ * invoice lines and taxes (Invoice.minorUnitDecimals), so a quote can hold
+ * 59.9994 for 18% of 333.33.
+ */
+function quoteMoney(fyo: Fyo, value: unknown): string {
+  const decimals = getCurrencyMinorUnit(companyCurrency(fyo))?.decimals ?? 2;
+  return moneyToString(roundHalfAwayFromZero(value as Money, decimals));
+}
+
 export async function serializeQuote(fyo: Fyo, doc: Doc) {
   return {
     schemaName: SALES_QUOTE,
@@ -77,16 +88,16 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
       description: (row.description as string) ?? null,
       quantity: row.quantity as number,
       rate: moneyToString(row.rate),
-      amount: moneyToString(row.amount),
+      amount: quoteMoney(fyo, row.amount),
       tax: (row.tax as string) || null,
     })),
-    netTotal: moneyToString(doc.netTotal),
+    netTotal: quoteMoney(fyo, doc.netTotal),
     taxes: ((doc.taxes as Doc[]) ?? []).map((row) => ({
       account: row.account as string,
       rate: row.rate as number,
-      amount: moneyToString(row.amount),
+      amount: quoteMoney(fyo, row.amount),
     })),
-    grandTotal: moneyToString(doc.grandTotal),
+    grandTotal: quoteMoney(fyo, doc.grandTotal),
     terms: (doc.terms as string) || null,
     postsToLedger: false,
     invoices: await invoicesFrom(fyo, doc.name as string),
@@ -362,22 +373,19 @@ export const convertQuoteToInvoice: WriteTool = {
 async function convertResult(fyo: Fyo, invoice: Doc, quote: Doc) {
   const totalsDiffer: { field: string; quote: string; invoice: string }[] = [];
   for (const field of ['netTotal', 'grandTotal']) {
-    const q = quote[field] as Money;
-    const i = invoice[field] as Money;
-    if (!q.eq(i)) {
-      totalsDiffer.push({
-        field,
-        quote: moneyToString(q),
-        invoice: moneyToString(i),
-      });
+    // The quote's total as it is shown: at the minor unit.
+    const q = quoteMoney(fyo, quote[field]);
+    const i = moneyToString(invoice[field] as Money);
+    if (q !== i) {
+      totalsDiffer.push({ field, quote: q, invoice: i });
     }
   }
   return {
     invoice: await serializeInvoice(fyo, invoice),
     quote: {
       name: quote.name as string,
-      netTotal: moneyToString(quote.netTotal),
-      grandTotal: moneyToString(quote.grandTotal),
+      netTotal: quoteMoney(fyo, quote.netTotal),
+      grandTotal: quoteMoney(fyo, quote.grandTotal),
     },
     totalsDiffer,
   };
@@ -450,7 +458,7 @@ export const listQuotesTool: ReadTool = {
         status: quoteStatus(r),
         party: r.party as string,
         date: dateToISO(r.date),
-        grandTotal: moneyToString(fyo.pesa(r.grandTotal as string)),
+        grandTotal: quoteMoney(fyo, fyo.pesa(r.grandTotal as string)),
         invoices,
       });
     }

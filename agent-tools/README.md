@@ -240,6 +240,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Converting** makes a DRAFT `SalesInvoice` with the quote's customer and lines, their stated rates, taxes and descriptions, and the invoice's `quote` field set to the quote. The item master price is never applied. The date is given, as for any invoice. The invoice then posts like any other: `request_approval` or `request_batch_approval`, the approver's decision, then `submit_document` or `submit_batch`.
 - **Once per quote.** A second conversion while a draft or posted invoice from the quote exists is refused (`CONFLICT`, `details.invoices`), unless `allowAnother: true` (a second delivery, say). A cancelled invoice does not count; a discarded draft is gone.
 - **Totals.** The invoice's taxes come from the templates as they are at conversion. If a template changed since the quote, `totalsDiffer` lists the total that differs (`netTotal`, `grandTotal`) with both values; the draft is still made, and the approver sees its own totals.
+- **Amounts at the minor unit.** The core rounds lines and taxes only on invoices, so a quote can hold 59.9994 for 18% of 333.33. The quote tools show a quote's line amounts, taxes and totals rounded half away from zero to the currency's minor unit, which is what its invoice computes; `totalsDiffer` compares those.
 - **The link** shows on both sides: `quote` in the invoice (`serializeInvoice`, every invoice read), and `invoices` (name, date, grand total, status) in `get_quote` and `list_quotes`.
 
 ## Scenario driver (scenario v3)

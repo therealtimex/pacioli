@@ -4,6 +4,7 @@
  * back to it. The invoice posts only through an approval. Synthetic company
  * (the test fixture, India: GST templates).
  */
+import { Money } from 'pesa';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
@@ -409,12 +410,45 @@ test('convert_quote_to_invoice: totalsDiffer when a tax template changed', async
   t.equal(out.invoice.status, 'Draft', 'still only a draft');
 });
 
+test("a quote's amounts at the minor unit; the invoice agrees", async (t) => {
+  const q = await write('create_draft_quote', {
+    party: 'Quote Customer',
+    date: '2026-11-01',
+    items: [
+      { item: 'Design Hour', quantity: 1, rate: '333.33', tax: 'GST-18' },
+    ],
+  });
+  const stored = (await fyo.db.get('SalesQuote', q.name, [
+    'grandTotal',
+  ])) as Any;
+  t.equal(
+    (stored.grandTotal as Money).round(4),
+    '393.3294',
+    'the core keeps the quote unrounded (18% of 333.33 = 59.9994)'
+  );
+  t.deepEqual(
+    [q.netTotal, q.taxes.map((x: Any) => x.amount), q.grandTotal],
+    ['333.33', ['30.00', '30.00'], '393.33'],
+    'shown at the minor unit'
+  );
+  const out = await write('convert_quote_to_invoice', {
+    quote: q.name,
+    date: '2026-11-03',
+  });
+  t.equal(out.invoice.grandTotal, '393.33', 'the invoice rounds its taxes');
+  t.deepEqual(out.totalsDiffer, [], 'so no total differs');
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: out.invoice.name,
+  });
+});
+
 test('list_quotes: newest first, filters', async (t) => {
   const all = await run('list_quotes', {});
-  t.equal(all.count, 3, 'three quotes');
+  t.equal(all.count, 4, 'four quotes');
   t.deepEqual(
     all.quotes.map((q: Any) => q.date),
-    ['2026-11-02', '2026-10-07', '2026-10-06'],
+    ['2026-11-02', '2026-11-01', '2026-10-07', '2026-10-06'],
     'newest first'
   );
   const invoiced = await run('list_quotes', { invoiced: true });
@@ -424,7 +458,11 @@ test('list_quotes: newest first, filters', async (t) => {
     'invoiced: true'
   );
   const open = await run('list_quotes', { invoiced: false });
-  t.deepEqual(open.quotes.length, 1, 'invoiced: false');
+  t.deepEqual(
+    open.quotes.length,
+    2,
+    'invoiced: false (one invoice was discarded)'
+  );
   const one = await run('list_quotes', { limit: 1 });
   t.equal(one.quotes.length, 1, 'limit');
   t.equal(one.truncated, true, 'truncated');
