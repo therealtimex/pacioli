@@ -13,7 +13,8 @@
  *   unit moves 20 units, and an invoice drafted from a receipt in it bills
  *   the same amount;
  * - the read-only check lists a posted line whose stored factor is not its
- *   unit's row (as the first-row factor saved it), and changes nothing.
+ *   unit's row (as the first-row factor saved it), and changes nothing;
+ * - a posted line whose unit row is deleted later still cancels.
  *
  * Gizmo: stock unit Unit; Pack = 5 (listed first), Box = 10; Crate is a
  * unit with no row on Gizmo. All names and figures are made up (rule 9).
@@ -188,6 +189,19 @@ test('the read-only check: a posted line saved with the first row', async (t) =>
     'listed: Box stored at 5, its row is 10'
   );
   t.deepEqual(await entries(receipt.name!), before, 'nothing changed');
+});
+
+test('a posted line whose unit row is later deleted still cancels (verifier-2 r27)', async (t) => {
+  const receipt = await draft('PurchaseReceipt', 'Pack', 1, '2026-05-08');
+  await receipt.sync();
+  await (receipt as Any).submit();
+  t.deepEqual(await entries(receipt.name!), [5], 'posted +5 (1 Pack)');
+  await fyo.db.deleteAll(ModelNameEnum.UOMConversionItem, { parent: 'Gizmo', uom: 'Pack' });
+  const listed = (await stockLinesWithWrongFactor(fyo)).filter((l) => l.name === receipt.name);
+  t.deepEqual(listed.map((l) => [l.transferUnit, l.factor, l.expected]), [['Pack', 5, null]], 'listed: Pack has no row now');
+  const again = (await fyo.doc.getDoc('PurchaseReceipt', receipt.name!, { skipDocumentCache: true })) as Any;
+  await again.cancel();
+  t.equal(await fyo.getValue('PurchaseReceipt', receipt.name!, 'cancelled'), true, 'cancelled: the unit check is for drafts only');
 });
 
 test('units: cleanup', async () => {
