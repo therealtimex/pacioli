@@ -1,0 +1,1221 @@
+/**
+ * #18, the agent side of the v0.4 stock core: locations, stock documents
+ * drafted and changed by field, the stock reads, and the inventory settings.
+ *
+ * Stock documents (PurchaseReceipt, Shipment, StockMovement) post like the
+ * others: draft here, request_approval, the Human approves, submit_document.
+ * Their approval signs `posting`, the accounts and amounts they will post
+ * (the core's postingPreview), so a cost or account that moves after
+ * approval makes the approval stale.
+ *
+ * Rates. A purchase receipt's and a material receipt's line rate is the
+ * value the stock comes in at, so it is required. On the other lines
+ * (shipment, issue, transfer, manufacture) the posting uses the stock's
+ * stored cost (models/inventory/valuation.ts); a rate there is only a
+ * reference price and defaults to 0.00. Nothing is taken from the item master.
+ *
+ * Units (#17): a line in another unit is stored in the stock unit
+ * (quantity × factor, rate ÷ factor), as on invoices; `inUnit` shows it as
+ * given. Batches and serial numbers are #20.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  stockBalance,
+  stockLedger,
+  stockValueTie,
+  valuationMethodOf,
+} from 'models/inventory/stockReads';
+import { Money } from 'pesa';
+import {
+  approvalContent,
+  contentMatches,
+  documentHash,
+  listApprovalRecords,
+} from '../approvals';
+import { FieldIssue, fieldError, validationError } from '../errors';
+import {
+  conflict,
+  ledgerEntriesFor,
+  lineInUnit,
+  loadDoc,
+  loadRaw,
+} from '../helpers';
+import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { resolveAccountRef } from '../imports/accounts';
+import { coreChanged } from './invoices';
+import { LineUnit, isWholeUnit, lineUnitFor } from './units';
+
+export const PURCHASE_RECEIPT = 'PurchaseReceipt';
+export const SHIPMENT = 'Shipment';
+export const STOCK_MOVEMENT = 'StockMovement';
+export const STOCK_SCHEMAS = [
+  PURCHASE_RECEIPT,
+  SHIPMENT,
+  STOCK_MOVEMENT,
+] as const;
+export type StockSchema = typeof STOCK_SCHEMAS[number];
+
+export const MOVEMENT_TYPES = [
+  'MaterialReceipt',
+  'MaterialIssue',
+  'MaterialTransfer',
+  'Manufacture',
+] as const;
+type MovementType = typeof MOVEMENT_TYPES[number];
+
+export function isStockSchema(schemaName: string): schemaName is StockSchema {
+  return (STOCK_SCHEMAS as readonly string[]).includes(schemaName);
+}
+
+/* ------------------------------------------------------------------ */
+/* Locations                                                           */
+/* ------------------------------------------------------------------ */
+
+const locationInput = s.object({
+  ...writeFields,
+  name: s.string({
+    max: 140,
+    description: 'Location name, e.g. "Main Store".',
+  }),
+});
+
+export const createLocationTool: WriteTool = {
+  name: 'create_location',
+  kind: 'write',
+  description:
+    '#18: a place stock is kept (a warehouse, a store, a van). Stock documents name one per line. Master data: posts nothing. Refuses an existing name (CONFLICT).',
+  input: locationInput,
+  async run(ctx, input: InferShape<typeof locationInput.shape>, call) {
+    const { fyo } = ctx;
+    const name = input.name.trim();
+    if (await fyo.db.exists('Location', name)) {
+      if (
+        call.reference?.schemaName === 'Location' &&
+        call.reference.name === name
+      ) {
+        return {
+          result: { schemaName: 'Location', name },
+          reference: call.reference,
+        };
+      }
+      throw conflict(`Location "${name}" already exists`, { field: 'name' });
+    }
+    const doc = fyo.doc.getNewDoc('Location', { name });
+    await doc.sync();
+    await call.attach('Location', name);
+    return {
+      result: { schemaName: 'Location', name },
+      reference: { schemaName: 'Location', name },
+    };
+  },
+};
+
+export const listLocationsTool: ReadTool = {
+  name: 'list_locations',
+  kind: 'read',
+  description:
+    '#18: the stock locations by name, and the default location (Inventory Settings).',
+  input: s.object({}),
+  async run(ctx) {
+    const { fyo } = ctx;
+    const rows = (await fyo.db.getAllRaw('Location', {
+      fields: ['name'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[];
+    return {
+      count: rows.length,
+      locations: rows.map((r) => r.name),
+      defaultLocation:
+        (fyo.singles.InventorySettings?.defaultLocation as string) || null,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Drafting                                                            */
+/* ------------------------------------------------------------------ */
+
+const lineFields = {
+  item: s.string({
+    max: 200,
+    description: 'A stock item (create_item with trackItem: true).',
+  }),
+  quantity: s.quantity('Quantity, in `unit` (default the stock unit).'),
+  unit: s.optional(
+    s.string({
+      max: 100,
+      description:
+        "Unit the quantity and rate are in (see get_item_units). Default: the item's stock unit. In another unit the line is stored in the stock unit: quantity × factor, rate ÷ factor.",
+    })
+  ),
+};
+const rateField = (required: boolean) =>
+  required
+    ? s.money({
+        description:
+          'The value one unit comes in at, in the company currency, e.g. "30.00". Required: it is what the stock is valued at.',
+      })
+    : s.optional(
+        s.money({
+          description:
+            "A reference price only (e.g. the sale price on a shipment). The posting uses the stock's stored cost. Default 0.00.",
+        })
+      );
+
+const transferLine = (rateRequired: boolean) =>
+  s.object({
+    ...lineFields,
+    location: s.string({
+      max: 140,
+      description: 'Where the stock comes in or goes out (list_locations).',
+    }),
+    rate: rateField(rateRequired),
+  });
+
+const movementLine = s.object({
+  ...lineFields,
+  fromLocation: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'Where it leaves: an issue, a transfer, a manufacture line consumed.',
+    })
+  ),
+  toLocation: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'Where it arrives: a receipt, a transfer, a manufacture line produced.',
+    })
+  ),
+  rate: s.optional(
+    s.money({
+      description:
+        "A material receipt's value per unit (required there). Elsewhere a reference price only; the posting uses the stock's stored cost. Default 0.00.",
+    })
+  ),
+  account: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "A receipt's or issue's other side, overriding Inventory Settings' stockReceiptAdjustment / stockIssueAdjustment: a leaf account, not stock in hand.",
+    })
+  ),
+});
+
+const transferFields = (rateRequired: boolean, partyNoun: string) => ({
+  party: s.string({ max: 200, description: partyNoun }),
+  date: s.date(
+    'Document date, YYYY-MM-DD. Required; there is no "today" default.'
+  ),
+  items: s.array(transferLine(rateRequired), { min: 1, max: 200 }),
+  terms: s.optional(s.string({ max: 5000 })),
+});
+const movementFields = {
+  movementType: s.enum(
+    MOVEMENT_TYPES,
+    'MaterialReceipt (stock in from elsewhere: toLocation), MaterialIssue (stock out to an account: fromLocation), MaterialTransfer (fromLocation → toLocation), Manufacture (lines consumed from fromLocation, lines produced into toLocation).'
+  ),
+  date: s.date(
+    'Document date, YYYY-MM-DD. Required; there is no "today" default.'
+  ),
+  items: s.array(movementLine, { min: 1, max: 200 }),
+};
+
+interface StockLine {
+  item: string;
+  quantity: number;
+  unit?: string;
+  rate?: string;
+  location?: string;
+  fromLocation?: string;
+  toLocation?: string;
+  account?: string;
+  conversion?: LineUnit;
+}
+interface StockContent {
+  schemaName: StockSchema;
+  party?: string;
+  date: string;
+  movementType?: MovementType;
+  terms?: string;
+  items: StockLine[];
+}
+
+const SIDE = {
+  [PURCHASE_RECEIPT]: {
+    roles: ['Supplier', 'Both'],
+    noun: 'a supplier',
+    itemFor: ['Purchases', 'Both'],
+    verb: 'bought',
+  },
+  [SHIPMENT]: {
+    roles: ['Customer', 'Both'],
+    noun: 'a customer',
+    itemFor: ['Sales', 'Both'],
+    verb: 'sold',
+  },
+} as const;
+
+async function validateStock(fyo: Fyo, content: StockContent) {
+  const issues: FieldIssue[] = [];
+  const { schemaName } = content;
+  const movement = schemaName === STOCK_MOVEMENT;
+  const settings = fyo.singles.InventorySettings;
+  if (!settings?.stockInHand) {
+    issues.push({
+      field: 'schemaName',
+      message:
+        'Inventory Settings has no stockInHand account; set it with update_inventory_settings',
+    });
+  }
+
+  if (!movement) {
+    const side = SIDE[schemaName];
+    const party = await loadRaw(fyo, 'Party', content.party ?? '');
+    if (!party) {
+      issues.push({
+        field: 'party',
+        message: `Party "${String(
+          content.party
+        )}" does not exist; create it with create_party`,
+      });
+    } else if (
+      !(side.roles as readonly string[]).includes(party.role as string)
+    ) {
+      issues.push({
+        field: 'party',
+        message: `Party "${String(content.party)}" has role ${String(
+          party.role
+        )}; a ${schemaName} needs ${side.noun}`,
+      });
+    }
+    if (
+      schemaName === PURCHASE_RECEIPT &&
+      !settings?.stockReceivedButNotBilled
+    ) {
+      issues.push({
+        field: 'schemaName',
+        message:
+          "Inventory Settings has no stockReceivedButNotBilled account (the receipt's other side until the bill); set it with update_inventory_settings",
+      });
+    }
+    if (schemaName === SHIPMENT && !settings?.costOfGoodsSold) {
+      issues.push({
+        field: 'schemaName',
+        message:
+          'Inventory Settings has no costOfGoodsSold account; set it with update_inventory_settings',
+      });
+    }
+  }
+
+  const type = content.movementType;
+  let consumed = 0;
+  let produced = 0;
+  const location = async (
+    path: string,
+    name: string | undefined,
+    needed: boolean,
+    label: string
+  ) => {
+    if (!name) {
+      if (needed) issues.push({ field: path, message: `${label} is required` });
+      return;
+    }
+    if (!(await fyo.db.exists('Location', name))) {
+      issues.push({
+        field: path,
+        message: `Location "${name}" does not exist; see list_locations or create_location`,
+      });
+    }
+  };
+
+  for (const [i, line] of content.items.entries()) {
+    const path = `items[${i}]`;
+    const item = await loadRaw(fyo, 'Item', line.item);
+    if (!item) {
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" does not exist; create it with create_item`,
+      });
+      continue;
+    }
+    if (!item.trackItem || item.itemType !== 'Product') {
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" is not a stock item; a stock document takes Products created with trackItem: true`,
+      });
+    }
+    if (!movement) {
+      const side = SIDE[schemaName];
+      if (!(side.itemFor as readonly string[]).includes(item.for as string)) {
+        issues.push({
+          field: `${path}.item`,
+          message: `Item "${line.item}" is for ${String(
+            item.for
+          )}; it cannot be ${side.verb}`,
+        });
+      }
+      await location(`${path}.location`, line.location, true, 'location');
+    } else {
+      const from = line.fromLocation;
+      const to = line.toLocation;
+      if (type === 'MaterialReceipt') {
+        if (from)
+          issues.push({
+            field: `${path}.fromLocation`,
+            message:
+              'a material receipt has no fromLocation: stock comes in to toLocation',
+          });
+        await location(`${path}.toLocation`, to, true, 'toLocation');
+      } else if (type === 'MaterialIssue') {
+        if (to)
+          issues.push({
+            field: `${path}.toLocation`,
+            message:
+              'a material issue has no toLocation: stock goes out from fromLocation',
+          });
+        await location(`${path}.fromLocation`, from, true, 'fromLocation');
+      } else if (type === 'MaterialTransfer') {
+        await location(`${path}.fromLocation`, from, true, 'fromLocation');
+        await location(`${path}.toLocation`, to, true, 'toLocation');
+        if (from && to && from === to) {
+          issues.push({
+            field: `${path}.toLocation`,
+            message:
+              'a transfer moves stock between two locations: toLocation must differ from fromLocation',
+          });
+        }
+      } else if (type === 'Manufacture') {
+        if (Boolean(from) === Boolean(to)) {
+          issues.push({
+            field: path,
+            message:
+              'a manufacture line is either consumed (fromLocation) or produced (toLocation), not both or neither',
+          });
+        }
+        if (from) {
+          consumed++;
+          await location(`${path}.fromLocation`, from, false, 'fromLocation');
+        }
+        if (to) {
+          produced++;
+          await location(`${path}.toLocation`, to, false, 'toLocation');
+        }
+      }
+      if (line.account) {
+        const acc = await loadRaw(fyo, 'Account', line.account);
+        if (type !== 'MaterialReceipt' && type !== 'MaterialIssue') {
+          issues.push({
+            field: `${path}.account`,
+            message: `a ${String(
+              type
+            )} posts nothing to the books; it takes no account`,
+          });
+        } else if (!acc) {
+          issues.push({
+            field: `${path}.account`,
+            message: `Account "${line.account}" does not exist`,
+          });
+        } else if (acc.isGroup) {
+          issues.push({
+            field: `${path}.account`,
+            message: `Account "${line.account}" is a group; give a leaf account`,
+          });
+        } else if (line.account === settings?.stockInHand) {
+          issues.push({
+            field: `${path}.account`,
+            message: `Account "${line.account}" is the stock in hand account itself; give the account the stock comes from or goes to`,
+          });
+        }
+      }
+      if (type === 'MaterialReceipt' && line.rate === undefined) {
+        issues.push({
+          field: `${path}.rate`,
+          message:
+            'a material receipt line needs its rate: the value the stock comes in at',
+        });
+      }
+    }
+
+    // #17: the line's unit.
+    const lineUnit = await lineUnitFor(fyo, line.item, line.unit);
+    if (!lineUnit) {
+      issues.push({
+        field: `${path}.unit`,
+        message: `Item "${line.item}" has no conversion to unit ${String(
+          line.unit
+        )}; add one with set_item_units (see get_item_units)`,
+      });
+      continue;
+    }
+    if (
+      (await isWholeUnit(fyo, lineUnit.unit)) &&
+      !Number.isInteger(line.quantity)
+    ) {
+      issues.push({
+        field: `${path}.quantity`,
+        message: `${lineUnit.unit} is a whole unit: the quantity must be a whole number`,
+      });
+    }
+    if (lineUnit.factor !== 1) {
+      line.conversion = lineUnit;
+      if (
+        (await isWholeUnit(fyo, lineUnit.stockUnit)) &&
+        !Number.isInteger(line.quantity * lineUnit.factor)
+      ) {
+        issues.push({
+          field: `${path}.quantity`,
+          message: `${line.quantity} ${lineUnit.unit} is ${
+            line.quantity * lineUnit.factor
+          } ${lineUnit.stockUnit}, and ${lineUnit.stockUnit} is a whole unit`,
+        });
+      }
+    }
+  }
+  if (movement && type === 'Manufacture' && (!consumed || !produced)) {
+    issues.push({
+      field: 'items',
+      message:
+        'a manufacture needs at least one line consumed (fromLocation) and one produced (toLocation)',
+    });
+  }
+  if (issues.length) throw validationError(issues);
+}
+
+const zero = '0.00';
+const stockRate = (fyo: Fyo, line: StockLine) => {
+  const rate = fyo.pesa(line.rate ?? zero);
+  return line.conversion ? rate.div(line.conversion.factor) : rate;
+};
+
+async function applyStock(fyo: Fyo, doc: Doc, content: StockContent) {
+  if (content.schemaName === STOCK_MOVEMENT) {
+    await doc.set('movementType', content.movementType);
+  } else {
+    await doc.set('party', content.party);
+    if (content.terms !== undefined) await doc.set('terms', content.terms);
+  }
+  await doc.set('date', dateFromISO(content.date));
+  for (let idx = ((doc.items as Doc[]) ?? []).length - 1; idx >= 0; idx--) {
+    await doc.remove('items', idx);
+  }
+  for (const line of content.items) {
+    await doc.append('items', {});
+    const row = (doc.items as Doc[]).at(-1)!;
+    await row.set('item', line.item);
+    const conv = line.conversion;
+    if (conv) {
+      // #17, as on invoices: the core gives quantity = transferQuantity ×
+      // factor; setting quantity itself would reset transferQuantity.
+      // The factor first: the core's own formula takes the item's first
+      // conversion row whatever the unit, and quantity is computed from
+      // transferQuantity × factor only when transferQuantity is set.
+      await row.set('transferUnit', conv.unit);
+      await row.set('unitConversionFactor', conv.factor);
+      await row.set('transferQuantity', line.quantity);
+    } else {
+      await row.set('quantity', line.quantity);
+    }
+    await row.set('rate', stockRate(fyo, line));
+    if (content.schemaName === STOCK_MOVEMENT) {
+      await row.set('fromLocation', line.fromLocation ?? null);
+      await row.set('toLocation', line.toLocation ?? null);
+      await row.set('account', line.account ?? null);
+    } else {
+      await row.set('location', line.location);
+    }
+  }
+}
+
+/** Differences between the draft as given and as the core holds it. */
+function checkStock(fyo: Fyo, doc: Doc, content: StockContent): string[] {
+  const problems: string[] = [];
+  const rows = (doc.items as Doc[]) ?? [];
+  if (rows.length !== content.items.length) {
+    problems.push(
+      `the draft has ${rows.length} lines, not ${content.items.length}`
+    );
+  }
+  for (const [i, line] of content.items.entries()) {
+    const row = rows[i];
+    if (!row) break;
+    const conv = line.conversion;
+    const quantity = conv ? line.quantity * conv.factor : line.quantity;
+    if (row.item !== line.item)
+      problems.push(`items[${i}].item is ${String(row.item)}`);
+    if (Number(row.quantity) !== quantity)
+      problems.push(
+        `items[${i}].quantity is ${String(row.quantity)}, not ${quantity}`
+      );
+    if (!(row.rate as Money)?.eq(stockRate(fyo, line)))
+      problems.push(`items[${i}].rate is ${moneyToString(row.rate)}`);
+    if (conv) {
+      if (row.transferUnit !== conv.unit)
+        problems.push(
+          `items[${i}].transferUnit is ${String(row.transferUnit)}`
+        );
+      if (Number(row.unitConversionFactor) !== conv.factor) {
+        problems.push(
+          `items[${i}].unitConversionFactor is ${String(
+            row.unitConversionFactor
+          )}, not ${conv.factor}`
+        );
+      }
+    }
+    if (content.schemaName === STOCK_MOVEMENT) {
+      for (const f of ['fromLocation', 'toLocation', 'account'] as const) {
+        if (((row[f] as string) || undefined) !== line[f])
+          problems.push(`items[${i}].${f} is ${String(row[f] ?? null)}`);
+      }
+    } else if (row.location !== line.location) {
+      problems.push(`items[${i}].location is ${String(row.location)}`);
+    }
+  }
+  return problems;
+}
+
+function contentOf(
+  schemaName: StockSchema,
+  input: Record<string, unknown>
+): StockContent {
+  return {
+    schemaName,
+    party: input.party as string | undefined,
+    date: input.date as string,
+    movementType: input.movementType as MovementType | undefined,
+    terms: input.terms as string | undefined,
+    items: (input.items as StockLine[]).map((l) => ({ ...l })),
+  };
+}
+
+/** A stock document as the tools and the view show it: no invoice fields. */
+export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
+  const movement = doc.schemaName === STOCK_MOVEMENT;
+  const submitted = Boolean(doc.submitted);
+  const name = doc.name as string;
+  const ledgerEntries = submitted
+    ? await ledgerEntriesFor(fyo, doc.schemaName, name)
+    : [];
+  const stockEntries = submitted
+    ? ((await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: [
+          'date',
+          'item',
+          'location',
+          'quantity',
+          'value',
+          'batch',
+          'serialNumber',
+        ],
+        filters: { referenceType: doc.schemaName, referenceName: name },
+        orderBy: 'name',
+        order: 'asc',
+      })) as Record<string, unknown>[])
+    : [];
+  let posting: unknown = null;
+  try {
+    posting = doc.postingPreview
+      ? (JSON.parse(String(doc.postingPreview)) as unknown)
+      : null;
+  } catch {
+    posting = null;
+  }
+  return {
+    schemaName: doc.schemaName,
+    name,
+    status: doc.cancelled ? 'Cancelled' : submitted ? 'Posted' : 'Draft',
+    submitted,
+    cancelled: Boolean(doc.cancelled),
+    date: dateToISO(doc.date),
+    ...(movement
+      ? { movementType: doc.movementType as string }
+      : {
+          party: doc.party as string,
+          ...(doc.backReference
+            ? { backReference: doc.backReference as string }
+            : {}),
+          ...(doc.returnAgainst
+            ? { isReturn: true, returnAgainst: doc.returnAgainst as string }
+            : {}),
+        }),
+    items: ((doc.items as Doc[]) ?? []).map((row) => ({
+      item: row.item as string,
+      ...(movement
+        ? {
+            fromLocation: (row.fromLocation as string) || null,
+            toLocation: (row.toLocation as string) || null,
+            account: (row.account as string) || null,
+          }
+        : { location: (row.location as string) || null }),
+      quantity: Number(row.quantity),
+      unit: (row.unit as string) || null,
+      rate: moneyToString(row.rate),
+      amount: moneyToString(row.amount),
+      ...(row.batch ? { batch: row.batch as string } : {}),
+      ...(row.serialNumber ? { serialNumber: row.serialNumber as string } : {}),
+      ...lineInUnit(row),
+    })),
+    total: moneyToString(movement ? doc.amount : doc.grandTotal),
+    // What it posts (or will post, as its approval signs it).
+    posting,
+    contentHash: documentHash(doc),
+    postedToLedger: ledgerEntries.length > 0,
+    ledgerEntries,
+    stockLedgerEntries: stockEntries.map((e) => ({
+      date: dateToISO(e.date),
+      item: e.item as string,
+      location: e.location as string,
+      quantity: Number(e.quantity),
+      value: moneyToString(fyo.pesa(String(e.value ?? 0))),
+      ...(e.batch ? { batch: e.batch as string } : {}),
+    })),
+  };
+}
+
+function createStockTool(schemaName: StockSchema): WriteTool {
+  const movement = schemaName === STOCK_MOVEMENT;
+  const receipt = schemaName === PURCHASE_RECEIPT;
+  const input = s.object({
+    ...writeFields,
+    ...(movement
+      ? movementFields
+      : transferFields(
+          receipt,
+          receipt
+            ? 'The supplier the goods come from.'
+            : 'The customer the goods go to.'
+        )),
+  });
+  const toolName = movement
+    ? 'create_draft_stock_movement'
+    : receipt
+    ? 'create_draft_purchase_receipt'
+    : 'create_draft_shipment';
+  const what = movement
+    ? 'a DRAFT stock movement: a material receipt or issue (Dr/Cr stock in hand against the adjustment account), a transfer between locations, or a manufacture (posts nothing to the books)'
+    : receipt
+    ? 'a DRAFT purchase receipt: goods in from a supplier (posts Dr stock in hand / Cr stock received but not billed)'
+    : "a DRAFT shipment: goods out to a customer (posts Dr cost of goods sold / Cr stock in hand at the stock's cost)";
+  return {
+    name: toolName,
+    kind: 'write',
+    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post. To post it: request_approval, wait for the approver, then submit_document.`,
+    input,
+    async run(ctx, raw: Record<string, unknown>, call) {
+      const { fyo } = ctx;
+      if (
+        call.reference &&
+        (await loadRaw(fyo, schemaName, call.reference.name))
+      ) {
+        const doc = await loadDoc(
+          fyo,
+          schemaName,
+          call.reference.name,
+          'idempotencyKey'
+        );
+        return {
+          result: await serializeStockDocument(fyo, doc),
+          reference: call.reference,
+        };
+      }
+      const content = contentOf(schemaName, raw);
+      await validateStock(fyo, content);
+      const doc = fyo.doc.getNewDoc(schemaName, {}, false);
+      await applyStock(fyo, doc, content);
+      const before = checkStock(fyo, doc, content);
+      if (before.length)
+        throw coreChanged(
+          before,
+          'before saving; nothing was saved',
+          'stock document'
+        );
+      const saved = await withDbTransaction(fyo, async () => {
+        await doc.sync();
+        const name = doc.name as string;
+        await call.attach(schemaName, name);
+        const stored = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
+        const after = checkStock(fyo, stored, content);
+        if (after.length)
+          throw coreChanged(
+            after,
+            'while saving; nothing was saved',
+            'stock document'
+          );
+        return stored;
+      });
+      return {
+        result: await serializeStockDocument(fyo, saved),
+        reference: { schemaName, name: saved.name as string },
+      };
+    },
+  };
+}
+
+export const createDraftPurchaseReceipt = createStockTool(PURCHASE_RECEIPT);
+export const createDraftShipment = createStockTool(SHIPMENT);
+export const createDraftStockMovement = createStockTool(STOCK_MOVEMENT);
+
+const updateInput = s.object({
+  ...writeFields,
+  schemaName: s.enum(
+    STOCK_SCHEMAS,
+    'Type of the draft stock document to change.'
+  ),
+  name: s.string({
+    max: 200,
+    description: 'Draft name, e.g. "PREC-1001", "SHPM-1001", "SMOV-1001".',
+  }),
+  party: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'PurchaseReceipt: the supplier; Shipment: the customer. Not for a StockMovement.',
+    })
+  ),
+  movementType: s.optional(s.enum(MOVEMENT_TYPES, 'StockMovement only.')),
+  date: s.date('Document date, YYYY-MM-DD.'),
+  items: s.array(
+    s.object({
+      ...lineFields,
+      location: s.optional(
+        s.string({
+          max: 140,
+          description: 'PurchaseReceipt and Shipment lines.',
+        })
+      ),
+      fromLocation: s.optional(
+        s.string({ max: 140, description: 'StockMovement lines.' })
+      ),
+      toLocation: s.optional(
+        s.string({ max: 140, description: 'StockMovement lines.' })
+      ),
+      rate: s.optional(
+        s.money({
+          description:
+            'As on create: required on purchase receipt and material receipt lines.',
+        })
+      ),
+      account: s.optional(
+        s.string({
+          max: 200,
+          description: 'StockMovement receipt or issue lines.',
+        })
+      ),
+    }),
+    { min: 1, max: 200 }
+  ),
+  terms: s.optional(s.string({ max: 5000 })),
+});
+
+export const updateDraftStockDocument: WriteTool = {
+  name: 'update_draft_stock_document',
+  kind: 'write',
+  description:
+    '#18: replace the content of a DRAFT purchase receipt, shipment or stock movement (party or movement type, date, all lines), validated as on create. Posts nothing. An approval for the previous content becomes stale (approvalsInvalidated).',
+  input: updateInput,
+  async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
+    const { fyo } = ctx;
+    const schemaName = input.schemaName;
+    const doc = await loadDoc(fyo, schemaName, input.name, 'name');
+    if (doc.submitted || doc.cancelled) {
+      throw conflict(
+        `${schemaName} ${input.name} is ${
+          doc.cancelled ? 'cancelled' : 'submitted'
+        }; only drafts can be changed`,
+        {
+          field: 'name',
+          status: doc.cancelled ? 'Cancelled' : 'Submitted',
+        }
+      );
+    }
+    if (doc.returnAgainst) {
+      throw fieldError(
+        'name',
+        `${input.name} is a return against ${String(
+          doc.returnAgainst
+        )}; it cannot be changed here`,
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
+    const issues: FieldIssue[] = [];
+    const movement = schemaName === STOCK_MOVEMENT;
+    if (movement && input.party !== undefined)
+      issues.push({ field: 'party', message: 'a stock movement has no party' });
+    if (!movement && input.movementType !== undefined)
+      issues.push({
+        field: 'movementType',
+        message: `a ${schemaName} has no movement type`,
+      });
+    if (!movement && input.party === undefined)
+      issues.push({ field: 'party', message: 'party is required' });
+    if (movement && input.movementType === undefined)
+      issues.push({
+        field: 'movementType',
+        message: 'movementType is required',
+      });
+    for (const [i, l] of input.items.entries()) {
+      if (movement && l.location !== undefined)
+        issues.push({
+          field: `items[${i}].location`,
+          message: 'a stock movement line uses fromLocation / toLocation',
+        });
+      if (
+        !movement &&
+        (l.fromLocation !== undefined ||
+          l.toLocation !== undefined ||
+          l.account !== undefined)
+      ) {
+        issues.push({
+          field: `items[${i}]`,
+          message: `a ${schemaName} line has one location and no account`,
+        });
+      }
+      if (schemaName === PURCHASE_RECEIPT && l.rate === undefined) {
+        issues.push({
+          field: `items[${i}].rate`,
+          message:
+            'a purchase receipt line needs its rate: the value the stock comes in at',
+        });
+      }
+    }
+    if (issues.length) throw validationError(issues);
+    const content = contentOf(schemaName, input as Record<string, unknown>);
+    await validateStock(fyo, content);
+    const hashBefore = documentHash(doc);
+    await applyStock(fyo, doc, content);
+    const before = checkStock(fyo, doc, content);
+    if (before.length)
+      throw coreChanged(
+        before,
+        'before saving; nothing was saved',
+        'stock document'
+      );
+    const saved = await withDbTransaction(fyo, async () => {
+      await call.attach(schemaName, input.name);
+      await doc.sync();
+      const stored = await loadDoc(fyo, schemaName, input.name, 'name');
+      const after = checkStock(fyo, stored, content);
+      if (after.length)
+        throw coreChanged(
+          after,
+          'while saving; the draft is unchanged',
+          'stock document'
+        );
+      return stored;
+    });
+    const hashAfter = documentHash(saved);
+    const approvalsInvalidated = (
+      await listApprovalRecords(fyo, { schemaName, name: input.name })
+    )
+      .filter(
+        (a) =>
+          (a.status === 'approved' || a.status === 'pending') &&
+          a.contentHash !== hashAfter &&
+          !contentMatches(a, approvalContent(saved, a.action))
+      )
+      .map((a) => a.id);
+    return {
+      result: {
+        ...(await serializeStockDocument(fyo, saved)),
+        changed: hashBefore !== hashAfter,
+        approvalsInvalidated,
+      },
+      reference: { schemaName, name: input.name },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Reads                                                               */
+/* ------------------------------------------------------------------ */
+
+const optionalItemLocation = {
+  item: s.optional(s.string({ max: 200, description: 'Only this item.' })),
+  location: s.optional(
+    s.string({ max: 140, description: 'Only this location.' })
+  ),
+};
+
+async function checkFilters(
+  fyo: Fyo,
+  input: { item?: string; location?: string }
+) {
+  const issues: FieldIssue[] = [];
+  if (input.item && !(await fyo.db.exists('Item', input.item)))
+    issues.push({
+      field: 'item',
+      message: `Item "${input.item}" does not exist`,
+    });
+  if (input.location && !(await fyo.db.exists('Location', input.location))) {
+    issues.push({
+      field: 'location',
+      message: `Location "${input.location}" does not exist`,
+    });
+  }
+  if (issues.length) throw validationError(issues);
+}
+
+const ledgerInput = s.object({
+  fromDate: s.optional(
+    s.date('First day (inclusive); default: the first entry.')
+  ),
+  toDate: s.date('Last day (inclusive).'),
+  ...optionalItemLocation,
+});
+
+export const getStockLedgerTool: ReadTool = {
+  name: 'get_stock_ledger',
+  kind: 'read',
+  description:
+    "#18: the stock ledger: every stock entry to toDate (from fromDate), in valuation order: date, item, location, quantity (+ in, − out), the value it adds, and the item's balance quantity and value at that location after it, with the document.",
+  input: ledgerInput,
+  async run(ctx, input: InferShape<typeof ledgerInput.shape>) {
+    const { fyo } = ctx;
+    await checkFilters(fyo, input);
+    if (input.fromDate && input.fromDate > input.toDate) {
+      throw validationError([
+        {
+          field: 'toDate',
+          message: `must be on or after fromDate (${input.fromDate})`,
+        },
+      ]);
+    }
+    const rows = await stockLedger(fyo, {
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      item: input.item,
+      location: input.location,
+    });
+    return {
+      fromDate: input.fromDate ?? null,
+      toDate: input.toDate,
+      count: rows.length,
+      entries: rows.map((r) => ({
+        date: r.date,
+        item: r.item,
+        location: r.location,
+        ...(r.batch ? { batch: r.batch } : {}),
+        quantity: r.quantity,
+        valueChange: moneyToString(r.valueChange),
+        balanceQuantity: r.balanceQuantity,
+        balanceValue: moneyToString(r.balanceValue),
+        referenceType: r.referenceType,
+        referenceName: r.referenceName,
+      })),
+    };
+  },
+};
+
+const balanceInput = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+  ...optionalItemLocation,
+});
+
+export const getStockBalanceTool: ReadTool = {
+  name: 'get_stock_balance',
+  kind: 'read',
+  description:
+    '#18: quantity and value of each stock item per location as at asOf, and the total value.',
+  input: balanceInput,
+  async run(ctx, input: InferShape<typeof balanceInput.shape>) {
+    const { fyo } = ctx;
+    await checkFilters(fyo, input);
+    const out = await stockBalance(fyo, input);
+    return {
+      asOf: out.asOf,
+      valuationMethod: valuationMethodOf(fyo),
+      rows: out.rows.map((r) => ({
+        item: r.item,
+        location: r.location,
+        ...(r.batch ? { batch: r.batch } : {}),
+        quantity: r.quantity,
+        value: moneyToString(r.value),
+      })),
+      total: moneyToString(out.total),
+    };
+  },
+};
+
+const tieInput = s.object({ asOf: s.date('As at, YYYY-MM-DD (inclusive).') });
+
+export const getStockValueTieTool: ReadTool = {
+  name: 'get_stock_value_tie',
+  kind: 'read',
+  description:
+    "#18: the stock's value (get_stock_balance's total) against the ledger balance of the stock in hand accounts as at asOf: `ties` true when they agree, else the difference.",
+  input: tieInput,
+  async run(ctx, input: InferShape<typeof tieInput.shape>) {
+    const tie = await stockValueTie(ctx.fyo, input.asOf);
+    return {
+      asOf: tie.asOf,
+      stockValue: moneyToString(tie.stockValue),
+      ledger: moneyToString(tie.ledger),
+      accounts: tie.accounts.map((a) => ({
+        account: a.account,
+        balance: moneyToString(a.balance),
+      })),
+      difference: moneyToString(tie.difference),
+      ties: tie.ties,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Inventory settings                                                  */
+/* ------------------------------------------------------------------ */
+
+const SETTING_ACCOUNTS = [
+  'stockInHand',
+  'stockReceivedButNotBilled',
+  'costOfGoodsSold',
+  'stockReceiptAdjustment',
+  'stockIssueAdjustment',
+] as const;
+
+async function inventorySettings(fyo: Fyo) {
+  const st = fyo.singles.InventorySettings;
+  const stockPosted = (await fyo.db.count('StockLedgerEntry')) > 0;
+  return {
+    valuationMethod: (st?.valuationMethod as string) || 'FIFO',
+    valuationMethodLocked: stockPosted,
+    defaultLocation: (st?.defaultLocation as string) || null,
+    ...Object.fromEntries(
+      SETTING_ACCOUNTS.map((k) => [k, (st?.[k] as string) || null])
+    ),
+  };
+}
+
+export const getInventorySettingsTool: ReadTool = {
+  name: 'get_inventory_settings',
+  kind: 'read',
+  description:
+    "#18: the inventory settings: valuationMethod (FIFO or MovingAverage; locked once stock has posted), the default location, and the accounts stock documents post to: stockInHand, stockReceivedButNotBilled (a receipt's other side until the bill), costOfGoodsSold (a shipment's), stockReceiptAdjustment and stockIssueAdjustment (a material receipt's and issue's).",
+  input: s.object({}),
+  async run(ctx) {
+    return inventorySettings(ctx.fyo);
+  },
+};
+
+const settingsInput = s.object({
+  ...writeFields,
+  valuationMethod: s.optional(
+    s.enum(['FIFO', 'MovingAverage'] as const, 'Refused once stock has posted.')
+  ),
+  defaultLocation: s.optional(
+    s.nullable(s.string({ max: 140 }), 'A location, or null for none.')
+  ),
+  stockInHand: s.optional(
+    s.string({
+      max: 200,
+      description: 'The stock account (TT133 code or name; a leaf account).',
+    })
+  ),
+  stockReceivedButNotBilled: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "A purchase receipt's other side until the supplier's bill (TT133 code or name; a leaf account).",
+    })
+  ),
+  costOfGoodsSold: s.optional(
+    s.string({
+      max: 200,
+      description: "A shipment's debit (TT133 code or name; a leaf account).",
+    })
+  ),
+  stockReceiptAdjustment: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "A material receipt's credit when its line names none (TT133 code or name; a leaf account).",
+    })
+  ),
+  stockIssueAdjustment: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "A material issue's debit when its line names none (TT133 code or name; a leaf account).",
+    })
+  ),
+});
+
+export const updateInventorySettingsTool: WriteTool = {
+  name: 'update_inventory_settings',
+  kind: 'write',
+  description:
+    "#18: change the inventory settings: valuationMethod (refused once stock has posted, in the core's words), the default location, and the stock accounts. Give at least one. Master data: posts nothing; a stock draft whose posting changes becomes stale. Returns before and after.",
+  input: settingsInput,
+  async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
+    const { fyo } = ctx;
+    const values: Record<string, string> = {};
+    const issues: FieldIssue[] = [];
+    for (const k of SETTING_ACCOUNTS) {
+      const ref = input[k];
+      if (ref === undefined) continue;
+      const res = await resolveAccountRef(fyo, ref);
+      if (!res.ok) {
+        issues.push({ field: k, message: res.message });
+        continue;
+      }
+      const acc = await loadRaw(fyo, 'Account', res.name);
+      if (acc?.isGroup)
+        issues.push({
+          field: k,
+          message: `Account "${res.name}" is a group; give a leaf account`,
+        });
+      else values[k] = res.name;
+    }
+    if (input.defaultLocation !== undefined) {
+      const loc = input.defaultLocation;
+      if (loc && !(await fyo.db.exists('Location', loc))) {
+        issues.push({
+          field: 'defaultLocation',
+          message: `Location "${loc}" does not exist`,
+        });
+      } else values.defaultLocation = loc ?? '';
+    }
+    if (input.valuationMethod !== undefined)
+      values.valuationMethod = input.valuationMethod;
+    if (!Object.keys(values).length && !issues.length) {
+      issues.push({
+        field: 'valuationMethod',
+        message: 'give at least one setting to change',
+      });
+    }
+    if (issues.length) throw validationError(issues);
+
+    const before = await inventorySettings(fyo);
+    const settings = await fyo.doc.getDoc('InventorySettings');
+    await call.attach('InventorySettings', 'InventorySettings');
+    try {
+      for (const [k, v] of Object.entries(values)) {
+        if ((before as Record<string, unknown>)[k] !== (v || null))
+          await settings.set(k, v);
+      }
+      await settings.sync();
+    } catch (err) {
+      // The core's refusal (the valuation method once stock has posted),
+      // in its words, on the field it is about; nothing is kept.
+      await settings.load();
+      const message = (err as Error).message;
+      throw validationError([
+        {
+          field: /valuation/i.test(message)
+            ? 'valuationMethod'
+            : Object.keys(values)[0],
+          message,
+        },
+      ]);
+    }
+    return {
+      result: { before, after: await inventorySettings(fyo) },
+      reference: { schemaName: 'InventorySettings', name: 'InventorySettings' },
+    };
+  },
+};

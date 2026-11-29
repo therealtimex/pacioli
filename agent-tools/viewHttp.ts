@@ -9,6 +9,9 @@
  *   GET /api/view/ledger?account&from&to         one account's (or group's) posted
  *                                                lines with a running balance
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
+ *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
+ *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
+ *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
  *                                                and the approvals and batches it is in
  *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
@@ -112,6 +115,7 @@ import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { printPdf } from './tools/print';
+import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { PRINTABLE, Printable } from './print/printModel';
 
 export const VIEW_ROUTES = [
@@ -149,6 +153,9 @@ export const VIEW_ROUTES = [
   'coupon-codes',
   'loyalty-programs',
   'customer-loyalty',
+  'stock-ledger',
+  'stock-balance',
+  'stock-value-tie',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -254,6 +261,20 @@ const ledgerQuery = s.object({
   ...periodQuery,
 });
 const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
+const stockLedgerQuery = s.object({
+  fromDate: s.optional(s.date('First day (inclusive).')),
+  toDate: s.date('Last day (inclusive).'),
+  item: s.optional(s.string({ max: 200 })),
+  location: s.optional(s.string({ max: 140 })),
+});
+const stockBalanceQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+  item: s.optional(s.string({ max: 200 })),
+  location: s.optional(s.string({ max: 140 })),
+});
+const stockTieQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+});
 const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
@@ -697,6 +718,33 @@ const ROUTES: Record<
     };
   },
 
+  // #18: the stock reads, as their tools give them.
+  async 'stock-ledger'(fyo, query) {
+    const q = parse<InferShape<typeof stockLedgerQuery.shape>>(
+      stockLedgerQuery,
+      query
+    );
+    return { stockLedger: await read(fyo, 'get_stock_ledger', defined(q)) };
+  },
+
+  async 'stock-balance'(fyo, query) {
+    const q = parse<InferShape<typeof stockBalanceQuery.shape>>(
+      stockBalanceQuery,
+      query
+    );
+    return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
+  },
+
+  async 'stock-value-tie'(fyo, query) {
+    const q = parse<InferShape<typeof stockTieQuery.shape>>(
+      stockTieQuery,
+      query
+    );
+    return {
+      stockValueTie: await read(fyo, 'get_stock_value_tie', defined(q)),
+    };
+  },
+
   async allocations(fyo, query) {
     const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
     return {
@@ -935,6 +983,19 @@ async function documentView(
   let document: Payload;
   if (schemaName === JOURNAL_ENTRY) {
     document = await serializeJournalEntry(fyo, doc);
+  } else if (isStockSchema(schemaName)) {
+    // #18 (agent-dev's finding 2 on 4a066538): its own serializer: status,
+    // locations, quantities, rates, amounts and the posting lines; no
+    // invoice status, totals or taxes.
+    document = {
+      ...(await serializeStockDocument(fyo, doc)),
+      contacts: {
+        party: doc.party
+          ? await partyContact(fyo, doc.party as string, 'party')
+          : null,
+        company: await companyContact(fyo),
+      },
+    };
   } else if (schemaName === PAYMENT) {
     const submitted = Boolean(doc.submitted);
     const ledgerEntries = submitted

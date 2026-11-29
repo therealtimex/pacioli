@@ -663,12 +663,12 @@ test('batch: summary from snapshots (pure)', (t) => {
   t.end();
 });
 
-// #18 (agent-dev's review of 4a066538): a stock document's snapshot names
-// items and locations, not accounts. The summary shows no account lines for
-// it, says why (partial), and neither claims nor denies that the batch
-// balances. Snapshots shaped as the core's stock content
-// (models/posting/postingContent.ts).
-test('batch: stock documents are not itemised; balanced is neither claimed nor denied', (t) => {
+// #18 (agent-dev's review of 4a066538): stock content from before it signed
+// `posting` (core-dev-2 r20) names items and locations, not accounts. The
+// summary shows no account lines for it, says why (partial), and neither
+// claims nor denies that the batch balances. Snapshots shaped as the core's
+// stock content without `posting` (models/posting/postingContent.ts).
+test('batch: stock content without posting is not itemised; balanced is neither claimed nor denied', (t) => {
   const stock = [
     {
       schemaName: 'PurchaseReceipt',
@@ -801,6 +801,142 @@ test('batch: stock documents are not itemised; balanced is neither claimed nor d
     summarizeBatch(asItems([invoice])).balanced,
     true,
     'an invoice alone: balanced true, as before'
+  );
+  t.end();
+});
+
+// #18 (lead's agent-task team-b43e2214): stock content signs `posting`, the
+// accounts and amounts it will post, so the summary itemises stock again and
+// `balanced` is true or false.
+test('batch: stock content with posting is itemised like a journal entry', (t) => {
+  const asItems = (snapshots: Record<string, unknown>[]) =>
+    snapshots.map((snapshot, i) => ({
+      id: `APB-0010-0000${i + 1}`,
+      batch: 'APB-0010',
+      position: i + 1,
+      schemaName: String(snapshot.schemaName),
+      name: String(snapshot.name),
+      contentHash: '',
+      snapshot,
+      sourceHash: null,
+      consumedAt: null,
+      consumedBy: null,
+      consumedByKey: null,
+    }));
+  const receipt = {
+    schemaName: 'PurchaseReceipt',
+    name: 'PREC-2001',
+    party: 'Stock Supplier',
+    date: '2026-03-02',
+    items: [
+      {
+        item: 'Valve',
+        location: 'Main Store',
+        quantity: '10',
+        rate: '30.00',
+        amount: '300.00',
+      },
+    ],
+    grandTotal: '300.00',
+    posting: [
+      { account: 'Stock In Hand', debit: '300.00', credit: '0.00' },
+      {
+        account: 'Stock Received But Not Billed',
+        debit: '0.00',
+        credit: '300.00',
+      },
+    ],
+  };
+  const shipment = {
+    schemaName: 'Shipment',
+    name: 'SHPM-2001',
+    party: 'Stock Customer',
+    date: '2026-03-04',
+    items: [
+      {
+        item: 'Valve',
+        location: 'Main Store',
+        quantity: '4',
+        rate: '40.00',
+        amount: '160.00',
+      },
+    ],
+    grandTotal: '160.00',
+    posting: [
+      { account: 'Cost of Goods Sold', debit: '120.00', credit: '0.00' },
+      { account: 'Stock In Hand', debit: '0.00', credit: '120.00' },
+    ],
+  };
+  const transfer = {
+    schemaName: 'StockMovement',
+    name: 'SMOV-2001',
+    movementType: 'MaterialTransfer',
+    date: '2026-03-05',
+    items: [],
+    amount: '0.00',
+    posting: [],
+  };
+  const invoice = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-2001',
+    date: '2026-03-04',
+    account: 'Debtors',
+    grandTotal: '160.00',
+    items: [{ account: 'Sales', amount: '160.00' }],
+    taxes: [],
+  };
+  t.deepEqual(
+    ledgerEffectOf(shipment).lines.map(([a, v]) => [a, String(v)]),
+    [
+      ['Cost of Goods Sold', String(120n * 10n ** 12n)],
+      ['Stock In Hand', String(-120n * 10n ** 12n)],
+    ],
+    "a shipment's posting lines, signed"
+  );
+  t.deepEqual(
+    [ledgerEffectOf(transfer).lines, ledgerEffectOf(transfer).itemised],
+    [[], true],
+    'a transfer posts nothing, and says so: itemised, no lines'
+  );
+  const sum = summarizeBatch(asItems([receipt, shipment, transfer, invoice]));
+  t.deepEqual(
+    [sum.accounts, sum.totals, sum.balanced, sum.partial],
+    [
+      [
+        { account: 'Cost of Goods Sold', debit: '120.00', credit: '0.00' },
+        { account: 'Debtors', debit: '160.00', credit: '0.00' },
+        { account: 'Sales', debit: '0.00', credit: '160.00' },
+        { account: 'Stock In Hand', debit: '300.00', credit: '120.00' },
+        {
+          account: 'Stock Received But Not Billed',
+          debit: '0.00',
+          credit: '300.00',
+        },
+      ],
+      { debit: '580.00', credit: '580.00' },
+      true,
+      [],
+    ],
+    'a receipt, a shipment, a transfer and an invoice: every line, balanced true'
+  );
+  const lopsided = {
+    ...shipment,
+    name: 'SHPM-2002',
+    posting: [
+      { account: 'Cost of Goods Sold', debit: '120.00', credit: '0.00' },
+    ],
+  };
+  t.equal(
+    summarizeBatch(asItems([lopsided])).balanced,
+    false,
+    'a posting that does not balance: balanced false'
+  );
+  const old = { ...shipment, name: 'SHPM-2003' } as Record<string, unknown>;
+  delete old.posting;
+  t.equal(
+    summarizeBatch(asItems([receipt, old])).balanced,
+    null,
+    'with content from before posting was signed: null, as before'
   );
   t.end();
 });
