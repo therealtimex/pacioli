@@ -828,7 +828,13 @@ export async function assertOpeningInLedger(
   }
 ): Promise<void> {
   const register = await fixedAssetRegister(fyo, input.openingDate);
-  const live = register.lines.filter((l) => l.status !== 'Disposed');
+  // Only what the ledger can hold at the opening date: assets in service
+  // by then (an asset bought later and registered first is not in the
+  // balance as at the opening; verifier-2 r16). Assets brought in with a
+  // later opening are not in the register at that date.
+  const live = register.lines.filter(
+    (l) => l.status !== 'Disposed' && l.inServiceDate <= input.openingDate
+  );
   const checks: [string, Money, Money, string][] = [
     [
       input.assetAccount,

@@ -442,3 +442,109 @@ const cfLine = (o: Any, line: string): Any => {
     await fyo.close();
   });
 }
+
+/* ================================================================== */
+/* United States: something later registered first (verifier-2 r16)    */
+/* ================================================================== */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const { read, write, refused, post, je } = harness(fyo, 'ob-us2');
+
+  test('United States 2: a history by hand, then a later purchase and a later source registered first', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, { country: 'United States', companyName: 'Quillmere Order Co', fiscalYearStart: '2026-01-01' });
+    await setupInstance(':memory:', options, fyo);
+    const rootType = await fyo.getValue('Account', 'Current Liabilities', 'rootType');
+    await fyo.doc.getNewDoc('Account', { name: 'Deferred Revenue', parentAccount: 'Current Liabilities', rootType, isGroup: false }).sync();
+    await je('2026-01-01', [
+      { account: 'Cash', debit: '60000' },
+      { account: 'Capital Stock', credit: '60000' },
+    ]);
+    await je('2026-01-02', [
+      { account: 'Plants and Machineries', debit: '12000' },
+      { account: 'Cash', credit: '12000' },
+    ]);
+    await je('2026-01-15', [
+      { account: 'Cash', debit: '1200' },
+      { account: 'Deferred Revenue', credit: '1200' },
+    ]);
+    for (const date of monthEnds('2026-01', 3)) {
+      await je(date, [
+        { account: 'Depreciation', debit: '500' },
+        { account: 'Accumulated Depreciation', credit: '500' },
+      ]);
+      await je(date, [
+        { account: 'Deferred Revenue', debit: '100' },
+        { account: 'Sales', credit: '100' },
+      ]);
+    }
+    // Later: a second machine, and a second advance, each registered the
+    // ordinary way before the old balances are brought in.
+    await je('2026-06-10', [
+      { account: 'Plants and Machineries', debit: '8000' },
+      { account: 'Cash', credit: '8000' },
+    ]);
+    await write('create_fixed_asset', {
+      code: 'P2', name: 'Press', inServiceDate: '2026-06-10', cost: '8000', usefulLifeMonths: 16,
+      assetAccount: 'Plants and Machineries', accumulatedDepreciationAccount: 'Accumulated Depreciation', depreciationExpenseAccount: 'Depreciation',
+    });
+    const late = await je('2026-08-01', [
+      { account: 'Cash', debit: '400' },
+      { account: 'Deferred Revenue', credit: '400' },
+    ]);
+    await write('create_allocation_schedule', {
+      code: 'DR-LATE', kind: 'Deferred Revenue', sourceType: 'JournalEntry', sourceName: late,
+      balanceAccount: 'Deferred Revenue', targetAccount: 'Sales', months: 4,
+    });
+    t.pass('P2 (10 June) and DR-LATE (1 August) registered first');
+  });
+
+  test('United States 2: the old machine and the old advance are brought in as at 31 March', async (t) => {
+    const p1 = await write('create_fixed_asset', {
+      code: 'P1', name: 'Lathe', inServiceDate: '2026-01-02', cost: '12000', usefulLifeMonths: 24,
+      assetAccount: 'Plants and Machineries', accumulatedDepreciationAccount: 'Accumulated Depreciation', depreciationExpenseAccount: 'Depreciation',
+      openingDate: '2026-03-31', openingAccumulatedDepreciation: '1500', remainingLifeMonths: 21,
+    });
+    t.deepEqual([p1.accumulatedDepreciation, p1.netBookValue], ['1500.00', '10500.00'], 'P1 brought in: P2, in service on 10 June, is not counted against the ledger at 31 March');
+    const dr = await write('create_allocation_schedule', {
+      code: 'DR-OPEN', kind: 'Deferred Revenue', balanceAccount: 'Deferred Revenue', targetAccount: 'Sales', openingDate: '2026-03-31', total: '900', months: 9,
+    });
+    t.equal(dr.remaining, '900.00', 'DR-OPEN brought in: DR-LATE, from a source of 1 August, is not counted at 31 March');
+    const march = await read('get_allocation_schedules', { asOf: '2026-03-31' });
+    t.deepEqual(
+      [march.schedules.map((s: Any) => s.schedule), march.ledger[0].ledger, march.ties],
+      [['DR-OPEN'], '900.00', true],
+      'at 31 March only DR-OPEN exists, and it ties'
+    );
+    const e1 = await refused('create_fixed_asset', {
+      code: 'P3', name: 'Spare', inServiceDate: '2026-01-02', cost: '1', usefulLifeMonths: 24,
+      assetAccount: 'Plants and Machineries', accumulatedDepreciationAccount: 'Accumulated Depreciation', depreciationExpenseAccount: 'Depreciation',
+      openingDate: '2026-03-31', openingAccumulatedDepreciation: '0', remainingLifeMonths: 21,
+    });
+    t.equal(e1.details?.assetCode, 'OPENING_NOT_IN_LEDGER', 'still: anything beyond the 12,000 held at 31 March is refused');
+    const e2 = await refused('create_allocation_schedule', {
+      code: 'DR-X', kind: 'Deferred Revenue', balanceAccount: 'Deferred Revenue', targetAccount: 'Sales', openingDate: '2026-03-31', total: '1', months: 1,
+    });
+    t.equal(e2.details?.allocationCode, 'OPENING_NOT_IN_LEDGER', 'and beyond the 900 deferred at 31 March');
+  });
+
+  test('United States 2: by 30 June both machines tie', async (t) => {
+    const june = await write('create_draft_depreciation', { month: '2026-06' });
+    t.deepEqual(
+      (june.lines as Any[]).map((l) => [l.asset, l.amount]),
+      [['P1', '1500.00']],
+      'June: P1 April to June (3 × 500); P2 (in service 10 June) nothing yet'
+    );
+    await post(june.journalEntry.name);
+    const reg = await read('get_fixed_asset_register', { asOf: '2026-06-30' });
+    t.deepEqual(
+      [reg.ledger.assetAccounts[0].ledger, reg.ledger.assetAccounts[0].register, reg.ledger.accumulatedDepreciationAccounts[0].ledger, reg.ledger.ties],
+      ['20000.00', '20000.00', '3000.00', true],
+      'Plants and Machineries 20,000 = P1 + P2; accumulated 3,000 = 1,500 by hand + 1,500; ties'
+    );
+  });
+
+  test('cleanup: United States 2', async () => {
+    await fyo.close();
+  });
+}

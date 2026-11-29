@@ -68,6 +68,8 @@ export interface ScheduleRow {
   targetAccount: string;
   /** Brought in part-way: the month end its remaining is as at, else null. */
   openingDate: string | null;
+  /** The source document's date ('' without a source). */
+  sourceDate: string;
 }
 
 const money = (fyo: Fyo, v: unknown) =>
@@ -127,6 +129,22 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
       'openingDate',
     ],
   })) as Record<string, unknown>[];
+  // The sources' dates, one query per source type.
+  const sourceDates = new Map<string, string>();
+  for (const type of new Set(rows.map((r) => r.sourceType).filter(Boolean))) {
+    const names = rows
+      .filter((r) => r.sourceType === type && r.sourceName)
+      .map((r) => String(r.sourceName));
+    for (const d of (await fyo.db.getAllRaw(String(type), {
+      fields: ['name', 'date'],
+      filters: { name: ['in', names] },
+    })) as Record<string, unknown>[]) {
+      sourceDates.set(
+        `${String(type)}|${String(d.name)}`,
+        toCalendarDate(d.date as string) ?? ''
+      );
+    }
+  }
   return rows
     .map((r) => ({
       name: String(r.name),
@@ -141,6 +159,9 @@ export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
       openingDate: r.openingDate
         ? toCalendarDate(r.openingDate as string) ?? null
         : null,
+      sourceDate:
+        sourceDates.get(`${String(r.sourceType)}|${String(r.sourceName)}`) ??
+        '',
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
@@ -312,8 +333,12 @@ export async function allocationStates(
 }> {
   const states: ScheduleState[] = [];
   for (const s of await allocationSchedules(fyo)) {
-    if (s.openingDate && asOf < s.openingDate) {
-      // Brought in part-way: registered from its opening date.
+    // A schedule exists from its opening date (brought in part-way) or
+    // its source's date: before that it is not in the states nor the tie,
+    // so an opening is checked only against what the ledger held then
+    // (verifier-2 r16).
+    const from = s.openingDate ?? s.sourceDate;
+    if (from && asOf < from) {
       continue;
     }
     const b = await bookedFor(fyo, s, asOf);

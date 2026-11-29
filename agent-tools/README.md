@@ -314,7 +314,7 @@ A company that booked depreciation or allocations by hand before it registered t
   - It runs from the month after the opening date, with the last month taking the rest.
   - The source document is optional; give it if it is in Pacioli.
   - Before the opening date the schedule isn't in `get_allocation_schedules`.
-- **The ledger must already hold it** (`OPENING_NOT_IN_LEDGER`, `BUSINESS_RULE_VIOLATION`), as at the opening date:
+- **The ledger must already hold it**, as at the opening date. Otherwise the error is `BUSINESS_RULE_VIOLATION` with `details.assetCode` (or `details.allocationCode`) `OPENING_NOT_IN_LEDGER`. Only what existed at that date counts: assets in service by then, and schedules whose source or opening is dated by then. So an asset bought later and registered first doesn't block bringing an older one in.
   - an asset's cost within its asset account's balance, and its opening accumulated depreciation within the accumulated account's credit balance, beyond what the assets already registered there hold;
   - a schedule's remaining within the balance account's balance (debit for prepaid, credit for deferred), beyond the schedules already registered there.
   - When everything on those accounts is registered, the register and the schedules tie exactly.
