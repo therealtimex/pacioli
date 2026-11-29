@@ -22,6 +22,8 @@ export interface CompanyView {
     accountType: string | null;
     parentAccount: string | null;
   }[];
+  /** Tax templates, for an invoice line's tax (#11 forms). */
+  taxTemplates?: { name: string }[];
 }
 
 export interface PlainTrialBalance {

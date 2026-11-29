@@ -1,5 +1,5 @@
 /** The API bound to the session; a refused token ends the session. */
-import { ApiError, createApi } from './api';
+import { ApiError, createApi, isTokenRefusal } from './api';
 import { session, signOut, t } from './session';
 import { router } from '../router';
 
@@ -10,10 +10,10 @@ export function token(): string {
   return session.token;
 }
 
-/** Message for an error; on 401/403 signs out and returns to sign-in. */
+/** Message for an error; a refused token (isTokenRefusal) signs out and returns to sign-in. */
 export function handleError(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 401 || err.status === 403) {
+    if (isTokenRefusal(err)) {
       signOut(t('signin.expired', { message: err.message }));
       void router.push({ name: 'signin' });
       return err.message;

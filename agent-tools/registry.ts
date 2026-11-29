@@ -40,6 +40,10 @@ import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
 import { createDraftSettlementTool } from './tools/settlement';
 import {
+  createDraftClosingEntriesTool,
+  getPeriodCloseCheckTool,
+} from './tools/periodClose';
+import {
   describeSchema,
   getCompanyContext,
   listAgentActions,
@@ -80,6 +84,25 @@ import {
   getTaxTemplatesTool,
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
+import {
+  convertQuoteToInvoice,
+  createDraftQuote,
+  getQuoteTool,
+  listQuotesTool,
+  updateDraftQuote,
+} from './tools/quotes';
+import {
+  createPriceListTool,
+  getPriceListTool,
+  listPriceListsTool,
+  updatePriceListTool,
+} from './tools/priceLists';
+import {
+  createUnitTool,
+  getItemUnitsTool,
+  listUnitsTool,
+  setItemUnitsTool,
+} from './tools/units';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -106,6 +129,19 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
+    createDraftQuote,
+    updateDraftQuote,
+    getQuoteTool,
+    listQuotesTool,
+    convertQuoteToInvoice,
+    createPriceListTool,
+    updatePriceListTool,
+    getPriceListTool,
+    listPriceListsTool,
+    createUnitTool,
+    listUnitsTool,
+    setItemUnitsTool,
+    getItemUnitsTool,
     createDraftCreditNote,
     createDraftPayment,
     discardDraft,
@@ -139,6 +175,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBankReconciliationTool,
     createDraftJournalEntryTool,
     createDraftRevaluationTool,
+    createDraftClosingEntriesTool,
+    getPeriodCloseCheckTool,
     createDraftSettlementTool,
     importJournalTool,
     importChartFromTrialBalanceTool,

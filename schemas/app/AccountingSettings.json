@@ -215,6 +215,13 @@
       "section": "Fiscal Year"
     },
     {
+      "fieldname": "lockDate",
+      "label": "Books Closed Until",
+      "fieldtype": "Date",
+      "readOnly": true,
+      "section": "Fiscal Year"
+    },
+    {
       "fieldname": "setupComplete",
       "label": "Setup Complete",
       "fieldtype": "Check",

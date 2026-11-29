@@ -27,8 +27,10 @@ const props = withDefaults(
     /** alertdialog: a decision that needs an answer. */
     role?: 'dialog' | 'alertdialog';
     id?: string;
+    /** Room for a document (#11's confirmation shows the stored content). */
+    wide?: boolean;
   }>(),
-  { dismissal: 'quick', role: 'dialog', id: 'ui-dialog' }
+  { dismissal: 'quick', role: 'dialog', id: 'ui-dialog', wide: false }
 );
 const emit = defineEmits<{ (e: 'close'): void }>();
 const slots = useSlots();
@@ -119,6 +121,7 @@ function onOverlay() {
         ref="box"
         v-bind="$attrs"
         class="ui-dialog"
+        :class="{ 'ui-dialog-wide': wide }"
         :role="role"
         aria-modal="true"
         :aria-labelledby="`${id}-title`"
@@ -174,6 +177,9 @@ function onOverlay() {
   box-shadow: var(--shadow-lg);
   font-size: 0.875rem;
   line-height: 1.25rem;
+}
+.ui-dialog-wide {
+  max-width: min(56rem, calc(100vw - 2rem));
 }
 .ui-dialog:focus {
   outline: none;

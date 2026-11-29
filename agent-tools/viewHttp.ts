@@ -16,6 +16,7 @@
  *                                                get_balance_sheet
  *   GET /api/view/general-ledger?from&to&account&party&referenceType
  *       &referenceName&limit&offset&format       get_general_ledger, paged
+ *   GET /api/view/period-close?from&to           get_period_close_check
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -37,6 +38,11 @@
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
  *                                                used, frozen), and with `name`
  *                                                its change history
+ *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
+ *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
+ *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
+ *   GET /api/view/price-lists/:name              get_price_list: its rates
+ *   GET /api/view/units                          list_units: units, item conversions (#17)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -97,6 +103,7 @@ export const VIEW_ROUTES = [
   'profit-and-loss',
   'balance-sheet',
   'general-ledger',
+  'period-close',
   'cash-flow',
   'changes-in-equity',
   'document',
@@ -108,6 +115,11 @@ export const VIEW_ROUTES = [
   'number-series',
   'contacts',
   'tax-templates',
+  'quotes',
+  'quote',
+  'price-lists',
+  'price-list',
+  'units',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -217,6 +229,15 @@ const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
+  includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
+  format: viewFormat,
+});
+// The cash flow statement takes the P&L's periods and comparison, not
+// includeClosingEntries: its net profit always leaves closing entries out.
+const cfQuery = s.object({
+  ...periodQuery,
+  periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
+  compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
 });
 const ceQuery = s.object({
@@ -241,6 +262,7 @@ const glQuery = s.object({
   offset: s.optional(s.int({ min: 0, max: 10_000_000 })),
   format: viewFormat,
 });
+const closeQuery = s.object({ ...periodQuery });
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
@@ -274,6 +296,15 @@ const taxTemplatesQuery = s.object({
 
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
+});
+const priceListsQuery = s.object({
+  for: s.optional(s.enum(['Sales', 'Purchases'] as const)),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
+const quotesQuery = s.object({
+  party: s.optional(s.string({ max: 200 })),
+  invoiced: s.optional(s.enum(['true', 'false'] as const)),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
 });
 
 const ROUTES: Record<
@@ -345,6 +376,50 @@ const ROUTES: Record<
     };
   },
 
+  async quotes(fyo, query) {
+    const q = parse<InferShape<typeof quotesQuery.shape>>(quotesQuery, query, [
+      'limit',
+    ]);
+    return {
+      quotes: await read(fyo, 'list_quotes', {
+        ...defined({ party: q.party, limit: q.limit }),
+        ...(q.invoiced ? { invoiced: q.invoiced === 'true' } : {}),
+      }),
+    };
+  },
+
+  async 'price-lists'(fyo, query) {
+    const q = parse<InferShape<typeof priceListsQuery.shape>>(
+      priceListsQuery,
+      query
+    );
+    return {
+      priceLists: await read(fyo, 'list_price_lists', {
+        ...defined({ for: q.for }),
+        ...(q.includeDisabled
+          ? { includeDisabled: q.includeDisabled === 'true' }
+          : {}),
+      }),
+    };
+  },
+
+  async 'price-list'(fyo, query, params) {
+    parse(noQuery, query);
+    return {
+      priceList: await read(fyo, 'get_price_list', { name: params.name ?? '' }),
+    };
+  },
+
+  async units(fyo, query) {
+    parse(noQuery, query);
+    return { units: await read(fyo, 'list_units', {}) };
+  },
+
+  async quote(fyo, query, params) {
+    parse(noQuery, query);
+    return { quote: await read(fyo, 'get_quote', { name: params.name ?? '' }) };
+  },
+
   async company(fyo, query) {
     parse(noQuery, query);
     return { company: await read(fyo, 'get_company_context', {}) };
@@ -380,7 +455,13 @@ const ROUTES: Record<
       profitAndLoss: await read(fyo, 'get_profit_and_loss', {
         fromDate: from,
         toDate: to,
-        ...defined(rest),
+        ...defined({
+          ...rest,
+          includeClosingEntries:
+            rest.includeClosingEntries === undefined
+              ? undefined
+              : rest.includeClosingEntries === 'true',
+        }),
       }),
     };
   },
@@ -416,8 +497,19 @@ const ROUTES: Record<
     };
   },
 
+  async 'period-close'(fyo, query) {
+    const q = parse<InferShape<typeof closeQuery.shape>>(closeQuery, query);
+    period(q.from, q.to);
+    return {
+      periodClose: await read(fyo, 'get_period_close_check', {
+        fromDate: q.from,
+        toDate: q.to,
+      }),
+    };
+  },
+
   async 'cash-flow'(fyo, query) {
-    const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
+    const q = parse<InferShape<typeof cfQuery.shape>>(cfQuery, query);
     period(q.from, q.to);
     const { from, to, ...rest } = q;
     return {

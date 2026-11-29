@@ -31,6 +31,7 @@ export function register(router: Router) {
   router.get('/api/view/profit-and-loss', respond('profit-and-loss'));
   router.get('/api/view/balance-sheet', respond('balance-sheet'));
   router.get('/api/view/general-ledger', respond('general-ledger'));
+  router.get('/api/view/period-close', respond('period-close'));
   router.get('/api/view/cash-flow', respond('cash-flow'));
   router.get('/api/view/changes-in-equity', respond('changes-in-equity'));
   router.get('/api/view/document/:schemaName/:name', respond('document'));
@@ -42,4 +43,9 @@ export function register(router: Router) {
   router.get('/api/view/number-series', respond('number-series'));
   router.get('/api/view/contacts', respond('contacts'));
   router.get('/api/view/tax-templates', respond('tax-templates'));
+  router.get('/api/view/quotes', respond('quotes'));
+  router.get('/api/view/quotes/:name', respond('quote'));
+  router.get('/api/view/price-lists', respond('price-lists'));
+  router.get('/api/view/price-lists/:name', respond('price-list'));
+  router.get('/api/view/units', respond('units'));
 }
