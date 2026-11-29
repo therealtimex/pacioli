@@ -278,6 +278,8 @@ An approval signs the invoice's posting content (`models/posting/postingContent.
 - **applied coupon codes** (`coupons`, #15) and the **loyalty redemption** (`loyaltyProgram`, `redeemLoyaltyPoints`, `loyaltyPoints`, #16); the amount redeemed lowers `grandTotal`, which is signed too;
 - **the accounts from master data it posts to**: `discountAccount` (Accounting Settings) and `loyaltyExpenseAccount` (the program's). They are kept on the invoice and posted from there, so changing either setting after an approval makes it stale instead of moving the posting.
 
+**Source files (#36, shape 4).** Invoices, journal entries and payments also carry `sourceFiles`: each file the document was recorded from (an e-invoice XML, a scan, a bank advice) as `sha256`, `fileName`, `mediaType`, `bytes`, sorted by `sha256`, `[]` when none (`models/sourceFiles.ts`; the bytes are stored by tools-dev's `attach_source`). A file added, removed or replaced on a draft after approval makes the approval stale; a posted document cannot gain or lose files (`SOURCE_FILES_POSTED`). Tested on a file made at `1d7ef9b6` (`agent-tools/tests/testSourceFiles.spec.ts`).
+
 A change to any of these after approval makes the approval stale (`APPROVAL_STALE` on submit; `update_draft_invoice` lists it in `approvalsInvalidated`). Approvals and batch items recorded before a field existed stay valid: their content is compared in the shape they were recorded in (`postingContentInShapeOf`), with only the fields they never had left out. Tested on files made at `ddaa40e0` and `c4911cea` (`agent-tools/tests/testApprovalContentDescription.spec.ts`, `testApprovalContentShapes.spec.ts`, `testPostedAccounts.spec.ts`).
 
 ## Chart of accounts (#7)

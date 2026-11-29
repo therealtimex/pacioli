@@ -105,6 +105,17 @@ async function invoiceState(schemaName: string, name: string) {
   };
 }
 
+/** get_period_close_check for 2026: the open foreign invoices not revalued. */
+async function notRevalued(): Promise<string[]> {
+  const out = await read('get_period_close_check', {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+  });
+  return ((out.yearEnd?.foreignInvoicesNotRevalued ?? []) as Any[])
+    .map((i) => `${String(i.name)} ${String(i.currency)} ${String(i.owed)}`)
+    .sort();
+}
+
 const code = new Map<string, string>();
 const acc = (c: string) => code.get(c)!;
 const docs: Record<string, string> = {};
@@ -236,6 +247,11 @@ test('stale: a revaluation drafted before a December receipt does not post', asy
 });
 
 test('the revaluation at 31 December: each invoice by its side, 4131 net to 515', async (t) => {
+  t.deepEqual(
+    await notRevalued(),
+    [`${docs.pi} USD 500.00`, `${docs.si} USD 600.00`].sort(),
+    'the year-end check lists both open invoices as not revalued yet'
+  );
   const out = await write('create_draft_revaluation', {
     date: '2026-12-31',
     invoices: true,
@@ -285,6 +301,7 @@ test('the revaluation at 31 December: each invoice by its side, 4131 net to 515'
     ],
     'owed in USD unchanged; the company outstanding at the revalued book value'
   );
+  t.deepEqual(await notRevalued(), [], 'revalued: the year-end check lists none');
 });
 
 test('guards after the revaluation', async (t) => {
@@ -434,6 +451,11 @@ test('a receipt dated after the revaluation: refused until the revaluation is po
   });
   docs.si3 = si3.name;
   await post([{ schemaName: 'SalesInvoice', name: docs.si3 }]);
+  t.deepEqual(
+    await notRevalued(),
+    [`${docs.si3} USD 300.00`],
+    'posted after the revaluation: the year-end check lists it (the other two were covered)'
+  );
   const rates = [{ currency: 'USD', receivable: '25400', payable: '25600' }];
   // The revaluation drafted and approved (SI3: 300 × 25,400 − 7,500,000 =
   // +120,000; the other two were revalued already and are 0).
@@ -488,6 +510,7 @@ test('a receipt dated after the revaluation: refused until the revaluation is po
     { base: '7620000.00', foreign: '300.00' },
     'revalued: USD 300 owed, book 7,620,000'
   );
+  t.deepEqual(await notRevalued(), [], 'and the year-end check lists none again');
   const again = await receipt('UNC-0108-B');
   await post([{ schemaName: 'JournalEntry', name: again.journalEntry.name }]);
   t.deepEqual(

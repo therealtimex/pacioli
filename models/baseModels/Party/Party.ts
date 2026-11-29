@@ -111,7 +111,10 @@ export class Party extends Doc {
     }[];
 
     const totalLoyaltyPoints = data.reduce((total, entry) => {
-      if (entry.expiryDate > entry.postingDate) {
+      // Pacioli (#16): >=, so points with an expiry of 0 days, now dated
+      // from the invoice (models/helpers.ts createLoyaltyPointEntry), count
+      // as they did when it was counted from the moment of posting.
+      if (entry.expiryDate >= entry.postingDate) {
         return total + entry.loyaltyPoints;
       }
 

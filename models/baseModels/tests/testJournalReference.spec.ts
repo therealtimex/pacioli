@@ -9,6 +9,7 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { getInvoiceStatus } from 'models/helpers';
 import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import {
+  contentHashOf,
   postingContent,
   postingContentHash,
 } from 'models/posting/postingContent';
@@ -224,12 +225,20 @@ test('approval: entries without a reference keep their hash', async (t) => {
     const stored = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, je.name!, {
       skipDocumentCache: true,
     });
-    const lines = postingContent(stored).accounts as Row[];
+    const content = postingContent(stored);
+    const lines = content.accounts as Row[];
     t.notOk(
       lines.some((l) => 'referenceType' in l || 'referenceName' in l),
       `${label}: no reference in the content`
     );
-    t.equal(postingContentHash(stored), hash, `${label} (${je.name!}): hash`);
+    // #36 (shape 4): every entry's content has `sourceFiles` ([] here), so
+    // the full hash changed; without it (the shape an approval recorded
+    // before #36 is compared in, postingContentInShapeOf) it is the pinned
+    // one. postingContentHash is kept for its pin of the current content.
+    const { sourceFiles, ...shape3 } = content;
+    t.deepEqual(sourceFiles, [], `${label}: sourceFiles [] (shape 4)`);
+    t.equal(contentHashOf(shape3), hash, `${label} (${je.name!}): hash`);
+    t.notEqual(postingContentHash(stored), hash, `${label}: the shape-4 hash differs`);
   }
 });
 

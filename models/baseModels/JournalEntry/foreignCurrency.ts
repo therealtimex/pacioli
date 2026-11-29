@@ -1202,6 +1202,114 @@ async function openForeignInvoices(
   );
 }
 
+/** When a document's ledger rows were first written (posting time). */
+async function postedAt(fyo: Fyo, name: string): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['created'],
+    filters: { referenceName: name },
+  })) as { created?: unknown }[];
+  const times = rows
+    .map((r) => (r.created ? new Date(String(r.created)).toISOString() : ''))
+    .filter(Boolean)
+    .sort();
+  return times[0] ?? null;
+}
+
+export interface UnrevaluedInvoice {
+  schemaName: string;
+  name: string;
+  party: string;
+  currency: string;
+  /** Still owed at the date, in its currency. */
+  owed: string;
+}
+
+/**
+ * Pacioli (#5, lead core2-task r4): for the year-end checklist, the open
+ * foreign-currency invoices at `date` that a revaluation of invoices dated
+ * `date` has not covered yet: no revaluation line dated `date` names it,
+ * and it posted after the last such revaluation (or there is none). An
+ * invoice a revaluation considered with no difference has no line but
+ * posted before it, so it is not listed. A reminder, not a block.
+ */
+export async function foreignInvoicesNotRevalued(
+  fyo: Fyo,
+  date: string
+): Promise<UnrevaluedInvoice[]> {
+  const base = companyCurrency(fyo);
+  const revaluations = (
+    (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['name', 'date', 'revaluationBasis'],
+      filters: { submitted: true, cancelled: false },
+    })) as { name: string; date: unknown; revaluationBasis?: string }[]
+  ).filter((e) => {
+    if (!e.revaluationBasis || toCalendarDate(e.date as string) !== date) {
+      return false;
+    }
+    try {
+      return Boolean(
+        (JSON.parse(e.revaluationBasis) as RevaluationBasis).invoices
+      );
+    } catch {
+      return false;
+    }
+  });
+  const named = new Set(
+    revaluations.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+            fields: ['referenceName'],
+            filters: {
+              parent: ['in', revaluations.map((r) => r.name)],
+              fxAdjustment: true,
+            } as never,
+          })) as { referenceName?: string }[]
+        )
+          .map((l) => l.referenceName)
+          .filter((n): n is string => Boolean(n))
+      : []
+  );
+  let lastRevaluation: string | null = null;
+  for (const r of revaluations) {
+    const at = await postedAt(fyo, r.name);
+    if (at && (!lastRevaluation || at > lastRevaluation)) {
+      lastRevaluation = at;
+    }
+  }
+
+  const out: UnrevaluedInvoice[] = [];
+  for (const invoice of await openForeignInvoices(fyo, date, base)) {
+    if (named.has(invoice.name)) {
+      continue;
+    }
+    const position = await foreignInvoicePosition(
+      fyo,
+      invoice.schemaName,
+      invoice.name,
+      undefined,
+      [],
+      date
+    );
+    if (!position || position.foreign.isZero()) {
+      continue;
+    }
+    const at = await postedAt(fyo, invoice.name);
+    if (lastRevaluation && at && at <= lastRevaluation) {
+      continue;
+    }
+    out.push({
+      schemaName: invoice.schemaName,
+      name: invoice.name,
+      party: invoice.party,
+      currency: position.currency,
+      owed: position.foreign
+        .round(currencyDecimals(position.currency))
+        .toString(),
+    });
+  }
+  return out;
+}
+
 async function buildRevaluation(
   fyo: Fyo,
   input: RevaluationInput
