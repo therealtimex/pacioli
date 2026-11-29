@@ -13,10 +13,8 @@
  * Not offered until stock exists (v0.4, lead's decision): "Product Discount"
  * rules, which add free items and need stock.
  *
- * Drafts do not apply rules yet. The approval snapshot must name the rule
- * that changed a price, and that is the core's posting content (see
- * team/agent-dev/agent-task-s08-r5-core-dependency.md). Until then the draft
- * tools keep refusing a draft a rule changed.
+ * Sales drafts apply the rules (tools/pricingApply.ts, the draft side): the
+ * core picks the rule per line, and content shape 3 signs it.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -251,7 +249,7 @@ export const createPricingRuleTool: WriteTool = {
   name: 'create_pricing_rule',
   kind: 'write',
   description:
-    'Create a pricing rule that lowers the price of named sales items: a fixed rate, a percentage off, or an amount off per unit, limited by quantity, amount, dates and priority, optionally only with a coupon code. Master data: posts nothing. Drafts do not apply rules yet (pending the approval snapshot naming the rule).',
+    'Create a pricing rule that lowers the price of named sales items: a fixed rate, a percentage off, or an amount off per unit, limited by quantity, amount, dates and priority, optionally only with a coupon code. Master data: posts nothing. Sales drafts apply enabled rules (and coupon-only rules with their code) when enablePricingRule is on; the draft and its approval name the rule per line.',
   input: createRuleInput,
   async run(ctx, input: InferShape<typeof createRuleInput.shape>, call) {
     const { fyo } = ctx;

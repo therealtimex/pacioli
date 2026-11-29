@@ -9,6 +9,7 @@
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
+import { handleViewRequest } from '../viewHttp';
 import { getApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -612,6 +613,44 @@ test('back-dated: points a later redemption used are not redeemable earlier; a d
     [100, 100, 0],
     'a back-dated 300 from the first lot posts: 100 left on 10-20, none on 11-20'
   );
+});
+
+// Lead's agent-task team-2ff3a3cb: the approver view takes ?asOf as the tool
+// does, and answers the same.
+test('the customer-loyalty view takes asOf and agrees with the tool', async (t) => {
+  const view = async (query: Record<string, string>) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'customer-loyalty',
+        params: { party: 'Backdate' },
+        query,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    );
+  for (const asOf of ['2026-10-20', '2026-11-20']) {
+    const v = await view({ asOf });
+    const tool = await run('get_customer_loyalty', { party: 'Backdate', asOf });
+    const c = (v.payload as Any).customerLoyalty;
+    t.deepEqual(
+      [v.status, c?.asOf, c?.redeemable, c?.points],
+      [200, asOf, tool.redeemable, tool.points],
+      `asOf ${asOf}: redeemable ${String(tool.redeemable)}, as the tool says`
+    );
+  }
+  const bad = await view({ asOf: '20-10-2026' });
+  t.deepEqual(
+    [
+      bad.status,
+      (bad.payload as Any).code,
+      /asOf/.test((bad.payload as Any).error),
+    ],
+    [400, 'VALIDATION_ERROR', true],
+    'a date not in YYYY-MM-DD: refused on asOf'
+  );
+  const other = await view({ asOf: '2026-10-20', limit: '5' });
+  t.equal(other.status, 400, 'any other query field is still refused');
 });
 
 closeTestFyo(fyo, __filename);

@@ -1,9 +1,7 @@
 /**
  * #15 pricing rules and coupon codes, the managing part
- * (agent-tools/tools/pricingRules.ts). Drafts do not apply rules yet: the
- * snapshot naming the rule is the core's posting content (pending lead's
- * decision). The last test pins that a draft a rule would change is still
- * refused. Synthetic company (the test fixture).
+ * (agent-tools/tools/pricingRules.ts). How drafts apply the rules is in
+ * testPricingDrafts. Synthetic company (the test fixture).
  */
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
