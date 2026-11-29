@@ -1,0 +1,55 @@
+{
+  "name": "ApproverAction",
+  "label": "Approver Action",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "action",
+      "label": "Action",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverId",
+      "label": "Approver",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approverKind",
+      "label": "Approver Kind",
+      "fieldtype": "Select",
+      "required": true,
+      "readOnly": true,
+      "options": [
+        { "value": "human", "label": "Human" },
+        { "value": "delegate", "label": "Delegate" }
+      ]
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "detail",
+      "label": "Detail (JSON)",
+      "fieldtype": "Text",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["action", "approverId", "approverKind"],
+  "keywordFields": ["name", "action", "approverId"]
+}

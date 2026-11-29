@@ -1,0 +1,78 @@
+{
+  "madeAt": "4aabfdfe",
+  "token": "fixture-approver-token-v2-master-4aabfdfe",
+  "approvals": [
+    {
+      "name": "APR-0003",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1005",
+      "action": "submit",
+      "status": "approved",
+      "contentHash": "567f9a47f1af202d6de92061c8d817b3cd0f15412fdccdd6b4f6a4920d1ba494",
+      "snapshot": "{\"schemaName\":\"JournalEntry\",\"name\":\"JV-1005\",\"entryType\":\"Journal Entry\",\"date\":\"2026-02-05\",\"referenceNumber\":null,\"referenceDate\":null,\"userRemark\":\"fixture e\",\"accounts\":[{\"account\":\"Gain/Loss on Asset Disposal\",\"debit\":\"30.00\",\"credit\":\"0.00\"},{\"account\":\"Cash\",\"debit\":\"0.00\",\"credit\":\"30.00\"}]}",
+      "requestedBy": "fixture-agent",
+      "requestReason": "v2 fixture",
+      "requestKey": "fixture-e-3",
+      "approverId": "fixture-agent",
+      "approverKind": "human",
+      "decisionReason": "fixture: approver named like the agent",
+      "decidedAt": "2026-11-28T10:48:41.307Z",
+      "signature": "4e3adda57639b7de04a3032c42a612531ae0c330f080b6fd30ec2ee5d8c659db",
+      "keyId": "4ea71d90ef8def73"
+    },
+    {
+      "name": "APR-0002",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1002",
+      "action": "submit",
+      "status": "rejected",
+      "contentHash": "6e00be0a75d5846dddcd3e0d351ba96983466d6d642083b013222facf2a25d62",
+      "snapshot": "{\"schemaName\":\"JournalEntry\",\"name\":\"JV-1002\",\"entryType\":\"Journal Entry\",\"date\":\"2026-02-02\",\"referenceNumber\":null,\"referenceDate\":null,\"userRemark\":\"fixture b\",\"accounts\":[{\"account\":\"Gain/Loss on Asset Disposal\",\"debit\":\"75.50\",\"credit\":\"0.00\"},{\"account\":\"Cash\",\"debit\":\"0.00\",\"credit\":\"75.50\"}]}",
+      "requestedBy": "fixture-agent",
+      "requestReason": "v2 fixture",
+      "requestKey": "fixture-b-2",
+      "approverId": "pacioli-lead",
+      "approverKind": "delegate",
+      "decisionReason": "fixture: rejected by a delegate",
+      "decidedAt": "2026-11-28T10:48:41.304Z",
+      "signature": "5b688929d89305ebf457883e7d33d2874e783a6d67594fd9bf3a45bb3489321c",
+      "keyId": "4ea71d90ef8def73"
+    },
+    {
+      "name": "APR-0001",
+      "referenceType": "JournalEntry",
+      "referenceName": "JV-1001",
+      "action": "submit",
+      "status": "approved",
+      "contentHash": "cf549ce1d8065a909f7265de1e844f24242ef0ca5a1483e8c244f0e07e2adff4",
+      "snapshot": "{\"schemaName\":\"JournalEntry\",\"name\":\"JV-1001\",\"entryType\":\"Journal Entry\",\"date\":\"2026-02-01\",\"referenceNumber\":null,\"referenceDate\":null,\"userRemark\":\"fixture a\",\"accounts\":[{\"account\":\"Gain/Loss on Asset Disposal\",\"debit\":\"120.00\",\"credit\":\"0.00\"},{\"account\":\"Cash\",\"debit\":\"0.00\",\"credit\":\"120.00\"}]}",
+      "requestedBy": "fixture-agent",
+      "requestReason": "v2 fixture",
+      "requestKey": "fixture-a-1",
+      "approverId": "Lan Nguyen",
+      "approverKind": "human",
+      "decisionReason": "fixture: approved by a human",
+      "decidedAt": "2026-11-28T10:48:41.300Z",
+      "signature": "b2943760a039fbf1047b8b3d170011babf73497e1c4131db1b731657cf4e605b",
+      "keyId": "4ea71d90ef8def73"
+    }
+  ],
+  "batches": [
+    {
+      "name": "APB-0001",
+      "action": "submit",
+      "status": "approved",
+      "batchHash": "4656c0dacd6838513a4240c954c798163f2264a0e1e2be398252e83e0283ec0f",
+      "itemCount": 2,
+      "requestedBy": "fixture-agent",
+      "requestReason": "v2 fixture",
+      "requestKey": "fixture-batch-4",
+      "approverId": "Lan Nguyen",
+      "approverKind": "human",
+      "decisionReason": "fixture: batch approved",
+      "decidedAt": "2026-11-28T10:48:41.319Z",
+      "signature": "4d48d4153ac5ced7e916001349411c16fbd3a69b64eaf951e58f28c7880543af",
+      "keyId": "4ea71d90ef8def73"
+    }
+  ]
+}
