@@ -13,11 +13,12 @@ import { Invoice } from '../Invoice/Invoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { DocValue } from 'fyo/core/types';
-import { Party } from '../Party/Party';
 import { ValidationError } from 'fyo/utils/errors';
 import { Money } from 'pesa';
 import { Doc } from 'fyo/model/doc';
 import { isStoredSubmitted } from '../Invoice/addressSnapshot';
+import { redeemableLoyaltyPoints } from 'models/helpers';
+import { toCalendarDate } from 'utils/dates';
 
 export class SalesInvoice extends Invoice {
   items?: SalesInvoiceItem[];
@@ -125,20 +126,21 @@ export class SalesInvoice extends Invoice {
         return;
       }
 
-      const partyDoc = (await this.fyo.doc.getDoc(
-        ModelNameEnum.Party,
-        this.party
-      )) as Party;
-
       if ((value as number) <= 0) {
         throw new ValidationError(t`Points must be greather than 0`);
       }
 
-      if ((value as number) > (partyDoc?.loyaltyPoints || 0)) {
+      // Pacioli (#16, lead r5): what can be redeemed as at the invoice's
+      // date; points expired on or before it do not count.
+      const redeemable = await redeemableLoyaltyPoints(
+        this.fyo,
+        this.party as string,
+        toCalendarDate(this.date as Date | string) ??
+          (toCalendarDate(new Date()) as string)
+      );
+      if ((value as number) > redeemable) {
         throw new ValidationError(
-          t`${this.party as string} only has ${
-            partyDoc.loyaltyPoints as number
-          } points`
+          t`${this.party as string} only has ${redeemable} points`
         );
       }
 

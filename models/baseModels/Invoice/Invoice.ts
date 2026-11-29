@@ -24,6 +24,7 @@ import {
   getPricingRulesConflicts,
   loyaltyPointsForReturn,
   reverseLoyaltyPointsOf,
+  redeemableLoyaltyPoints,
   roundFreeItemQty,
   getReturnQtyTotal,
   getReturnLoyaltyPoints,
@@ -410,7 +411,14 @@ export abstract class Invoice extends Transactional {
     )) as Party;
 
     if (this.redeemLoyaltyPoints && (this.loyaltyPoints as number) > 0) {
-      const currentPoints = partyDoc?.loyaltyPoints || 0;
+      // Pacioli (#16, lead r5): as at the invoice's date, expired points
+      // left out (redeemableLoyaltyPoints).
+      const currentPoints = await redeemableLoyaltyPoints(
+        this.fyo,
+        this.party as string,
+        toCalendarDate(this.date as Date | string) ??
+          (toCalendarDate(new Date()) as string)
+      );
 
       let pointsToBeEarned = 0;
       if (!this.isReturn && this.loyaltyProgram) {

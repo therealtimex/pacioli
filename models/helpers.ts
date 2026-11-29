@@ -1076,6 +1076,109 @@ export function getLoyaltyProgramTier(
   return loyaltyProgramTier;
 }
 
+/**
+ * Pacioli (#16, lead core2-task r5): the points a customer can redeem as
+ * at `asOf` (YYYY-MM-DD). Points expired on or before that day do not
+ * count; earned points stay recorded (LoyaltyPointEntry and
+ * Party.loyaltyPoints are unchanged).
+ *
+ * - Earning lots: a customer's entries from invoices that do not redeem,
+ *   posted on or before `asOf`, grouped by expiry date. Returns and cancels
+ *   reverse with the dates of what they reverse, so they net into the lot.
+ *   A lot whose expiry is not after its posting date (expiryDuration 0)
+ *   never expires.
+ * - Redemptions: the entries of redeeming invoices (a cancel's reversal
+ *   nets them out), in date order. Each consumes the lots still valid on
+ *   its own date, the earliest expiry first.
+ * - The balance: what remains in lots that have not expired by `asOf`.
+ */
+export async function redeemableLoyaltyPoints(
+  fyo: Fyo,
+  party: string,
+  asOf: string
+): Promise<number> {
+  const entries = (await fyo.db.getAll(ModelNameEnum.LoyaltyPointEntry, {
+    fields: ['invoice', 'loyaltyPoints', 'expiryDate', 'postingDate'],
+    filters: { customer: party },
+  })) as {
+    invoice: string;
+    loyaltyPoints: number;
+    expiryDate?: Date;
+    postingDate?: Date;
+  }[];
+  if (!entries.length) {
+    return 0;
+  }
+
+  const invoices = [...new Set(entries.map((e) => e.invoice))];
+  const redeeming = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+        fields: ['name', 'redeemLoyaltyPoints'],
+        filters: { name: ['in', invoices] },
+      })) as { name: string; redeemLoyaltyPoints?: unknown }[]
+    )
+      .filter((r) => r.redeemLoyaltyPoints)
+      .map((r) => r.name)
+  );
+
+  const day = (d: unknown) => toCalendarDate(d as Date | string) ?? '';
+  const lots = new Map<
+    string,
+    { posted: string; expiry: string | null; left: number }
+  >();
+  const used = new Map<string, { date: string; points: number }>();
+  for (const e of entries) {
+    const posted = day(e.postingDate);
+    if (!posted || posted > asOf) {
+      continue;
+    }
+    const points = Number(e.loyaltyPoints || 0);
+    if (redeeming.has(e.invoice)) {
+      const prev = used.get(e.invoice);
+      used.set(e.invoice, {
+        date: prev && prev.date < posted ? prev.date : posted,
+        points: (prev?.points ?? 0) - points,
+      });
+      continue;
+    }
+    const expiryDay = day(e.expiryDate);
+    const expiry = expiryDay && expiryDay > posted ? expiryDay : null;
+    const key = expiry ?? `never ${posted}`;
+    const lot = lots.get(key);
+    lots.set(key, {
+      posted: lot && lot.posted < posted ? lot.posted : posted,
+      expiry,
+      left: (lot?.left ?? 0) + points,
+    });
+  }
+
+  const ordered = [...lots.values()].sort((a, b) =>
+    (a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1
+  );
+  for (const r of [...used.values()].sort((a, b) =>
+    a.date < b.date ? -1 : a.date > b.date ? 1 : 0
+  )) {
+    let need = r.points;
+    for (const lot of ordered) {
+      if (need <= 0) {
+        break;
+      }
+      if (lot.posted > r.date || (lot.expiry && lot.expiry <= r.date)) {
+        continue;
+      }
+      const take = Math.min(need, Math.max(lot.left, 0));
+      lot.left -= take;
+      need -= take;
+    }
+  }
+
+  const balance = ordered
+    .filter((lot) => !lot.expiry || lot.expiry > asOf)
+    .reduce((a, lot) => a + Math.max(lot.left, 0), 0);
+  return Math.max(0, balance);
+}
+
 type PointEntryRow = {
   name: string;
   loyaltyProgram: string;
