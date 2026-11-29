@@ -2,6 +2,7 @@ import { Fyo } from 'fyo';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
+  rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
@@ -149,7 +150,7 @@ async function foreignFields(fyo: Fyo, doc: Doc, submitted: boolean) {
       ? await foreignInvoicePosition(fyo, doc.schemaName, doc.name as string)
       : null;
   return {
-    exchangeRate: String(doc.exchangeRate ?? ''),
+    exchangeRate: doc.exchangeRate ? rateString(doc.exchangeRate) : '',
     companyCurrency: companyCurrency(fyo),
     baseGrandTotal: moneyToString(doc.baseGrandTotal),
     foreignOutstanding: position ? moneyToString(position.foreign) : null,

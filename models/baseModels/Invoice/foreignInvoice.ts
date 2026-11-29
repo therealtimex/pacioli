@@ -69,10 +69,34 @@ interface InvoiceLike extends Doc {
   getPostedLineAmounts(): { lines: Money[]; discount: Money };
 }
 
-/** The rate as a decimal string for pesa (a Float field). */
+/**
+ * The rate (a Float field) as a plain decimal string, which pesa takes.
+ * `String(n)` writes a number below 1e-6 or from 1e21 in exponent form
+ * (`1e-7`), which pesa refuses: an invoice in a very weak currency in a
+ * company in a strong one.
+ */
 export function rateString(rate: unknown): string {
   const n = Number(rate ?? 0);
-  return Number.isFinite(n) ? String(n) : '0';
+  if (!Number.isFinite(n)) {
+    return '0';
+  }
+
+  const text = String(n);
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/i.exec(text);
+  if (!match) {
+    return text;
+  }
+
+  const [, minus, int, frac = '', exp] = match;
+  const digits = (int + frac).replace(/^0+(?=\d)/, '');
+  const point = int.replace(/^0+(?=\d)/, '').length + Number(exp);
+  const plain =
+    point <= 0
+      ? `0.${'0'.repeat(-point)}${digits}`
+      : point >= digits.length
+      ? digits + '0'.repeat(point - digits.length)
+      : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return minus + plain;
 }
 
 /**

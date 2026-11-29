@@ -5,6 +5,7 @@ import { Doc } from 'fyo/model/doc';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
+  rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
@@ -213,7 +214,7 @@ function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVO
         if (!position) continue;
         foreign.set(r.name as string, {
           currency: position.currency,
-          exchangeRate: String(r.exchangeRate),
+          exchangeRate: rateString(r.exchangeRate),
           grandTotal: moneyToString(r.grandTotal),
           outstanding: moneyToString(position.foreign),
         });

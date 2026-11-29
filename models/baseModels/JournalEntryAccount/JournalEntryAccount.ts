@@ -1,7 +1,10 @@
 import { Doc } from 'fyo/model/doc';
 import { FiltersMap, FormulaMap } from 'fyo/model/types';
 import { Money } from 'pesa';
-import { foreignCurrencyOf } from '../JournalEntry/foreignCurrency';
+import {
+  foreignCurrencyOf,
+  settledForeignInvoice,
+} from '../JournalEntry/foreignCurrency';
 
 export class JournalEntryAccount extends Doc {
   getAutoDebitCredit(type: 'debit' | 'credit') {
@@ -35,15 +38,30 @@ export class JournalEntryAccount extends Doc {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#5): a line settling a foreign-currency invoice is in the
+    // invoice's currency, as the entry sets it (foreignCurrency.ts
+    // applyForeignCurrency). Every save re-runs this formula, also a cancel's,
+    // when the entry no longer re-applies its rules (stored as submitted);
+    // the account's currency (none) there changed the posted content, and
+    // the cancel no longer matched its approval.
     currency: {
       formula: async () => {
         if (this.isExchangeDifference) {
           return null;
         }
 
+        const invoice = await settledForeignInvoice(this.fyo, {
+          account: this.account as string | undefined,
+          referenceType: this.referenceType,
+          referenceName: this.referenceName,
+        });
+        if (invoice) {
+          return invoice.currency;
+        }
+
         return await foreignCurrencyOf(this.fyo, this.account as string);
       },
-      dependsOn: ['account'],
+      dependsOn: ['account', 'referenceType', 'referenceName'],
     },
     // Spike 05 r3: setting the debit or credit of a foreign line without a
     // rate sets its company amount (the entry then posts it; see

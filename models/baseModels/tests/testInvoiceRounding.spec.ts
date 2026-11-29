@@ -21,6 +21,7 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
+import { rateString } from '../Invoice/foreignInvoice';
 import { Invoice } from '../Invoice/Invoice';
 
 type Line = {
@@ -715,4 +716,28 @@ companyTests('Kuwait', 'KWD', 3, (ctx) => {
     });
     t.equal(await ctx.check(t, doc, 'KWD purchase'), doc.grandTotal!.round(3));
   });
+});
+
+test('foreign invoices (#5): a rate is written as a plain decimal for pesa', (t) => {
+  const pesa = getMoneyMaker({ currency: 'USD', precision: 12 });
+  const cases: [unknown, string][] = [
+    [1e-7, '0.0000001'],
+    [1.23e-7, '0.000000123'],
+    [-2e-8, '-0.00000002'],
+    [0.000001, '0.000001'],
+    [1.1, '1.1'],
+    [25432.5, '25432.5'],
+    ['1.0875', '1.0875'],
+    [1.5e21, '1500000000000000000000'],
+    [undefined, '0'],
+  ];
+  for (const [rate, expected] of cases) {
+    t.equal(rateString(rate), expected, `${String(rate)} → ${expected}`);
+  }
+  t.equal(
+    pesa('1000000').mul(rateString(1.23e-7)).round(2),
+    '0.12',
+    'pesa takes it: 1,000,000 × 1.23e-7 = 0.123'
+  );
+  t.end();
 });

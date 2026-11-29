@@ -179,7 +179,27 @@ function harness(fyo: Fyo, prefix: string) {
       list,
     };
   };
-  return { read, write, refused, post, rowsOf, outstanding };
+  /** Request, approve and carry out the cancellation of a posted document. */
+  const cancel = async (schemaName: string, name: string) => {
+    const req = await write('request_approval', {
+      schemaName,
+      name,
+      action: 'cancel',
+    });
+    await decideApproval(
+      fyo,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'cancel checked',
+      },
+      APPROVER_TOKEN
+    );
+    return write('cancel_document', { schemaName, name });
+  };
+  return { read, write, refused, post, cancel, rowsOf, outstanding };
 }
 
 /* ================================================================== */
@@ -718,7 +738,7 @@ function harness(fyo: Fyo, prefix: string) {
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
   const h = harness(fyo, 'fx-us');
-  const { write, post, rowsOf, outstanding } = h;
+  const { write, post, cancel, rowsOf, outstanding } = h;
 
   test('United States: setup', async () => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -970,6 +990,132 @@ function harness(fyo: Fyo, prefix: string) {
         [taxAccount[0].account]: money(`-${taxUsd}`),
       },
       'receivable = line + tax, each at round(amount × rate); no round-off row'
+    );
+  });
+
+  test('United States: a foreign settlement can be cancelled, then the invoice', async (t) => {
+    const partyOutstanding = async () =>
+      moneyToString(
+        await fyo.getValue('Party', 'Loire Atelier SARL', 'outstandingAmount')
+      );
+    const before = await partyOutstanding();
+    const si = await write('create_draft_sales_invoice', {
+      party: 'Loire Atelier SARL',
+      date: '2026-07-01',
+      receivableAccount: 'Debtors',
+      exchangeRate: '1.1',
+      items: [
+        { item: 'Precision Tool', quantity: 1, rate: '250.00', tax: null },
+      ],
+    });
+    t.deepEqual(
+      [si.grandTotal, si.baseGrandTotal],
+      ['250.00', '275.00'],
+      'EUR 250 at 1.1 = USD 275'
+    );
+    await post([{ schemaName: 'SalesInvoice', name: si.name }]);
+    const part = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: si.name,
+      amount: '100.00',
+      exchangeRate: '1.2',
+      date: '2026-07-10',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post([{ schemaName: 'JournalEntry', name: part.journalEntry.name }]);
+    const rest = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: si.name,
+      amount: '150.00',
+      exchangeRate: '1.15',
+      date: '2026-07-20',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post([{ schemaName: 'JournalEntry', name: rest.journalEntry.name }]);
+    let o = await outstanding('SalesInvoice', si.name);
+    t.deepEqual([o.base, o.foreign], ['0.00', '0.00'], 'settled in full');
+
+    // The full settlement (the rest) first: back to the part's position.
+    const c1 = await cancel('JournalEntry', rest.journalEntry.name);
+    t.equal(c1.status, 'Cancelled', 'the settlement of the rest is cancelled');
+    t.deepEqual(
+      await rowsOf('JournalEntry', rest.journalEntry.name),
+      {},
+      'its rows are reverted'
+    );
+    o = await outstanding('SalesInvoice', si.name);
+    t.deepEqual(
+      [o.base, o.foreign, o.listed],
+      ['165.00', '150.00', true],
+      'EUR 150 still owed, USD 165 at book'
+    );
+
+    // Then the part settlement: back to the whole invoice.
+    const c2 = await cancel('JournalEntry', part.journalEntry.name);
+    t.equal(c2.status, 'Cancelled', 'the part settlement is cancelled');
+    o = await outstanding('SalesInvoice', si.name);
+    t.deepEqual(
+      [o.base, o.foreign],
+      ['275.00', '250.00'],
+      'the whole invoice is owed again in both currencies'
+    );
+
+    // Settled again in two parts; the earlier part cancelled while the later
+    // one is live: the later one keeps the rest of the book value.
+    const p2 = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: si.name,
+      amount: '100.00',
+      exchangeRate: '1.3',
+      date: '2026-07-25',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post([{ schemaName: 'JournalEntry', name: p2.journalEntry.name }]);
+    const r2 = await write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice: si.name,
+      amount: '150.00',
+      exchangeRate: '1.05',
+      date: '2026-07-28',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post([{ schemaName: 'JournalEntry', name: r2.journalEntry.name }]);
+    t.deepEqual(
+      await rowsOf('JournalEntry', r2.journalEntry.name),
+      { Debtors: '-165.00', Cash: '157.50', 'Exchange Loss': '7.50' },
+      'the rest takes the rest of the book value, 275 − 110'
+    );
+    await cancel('JournalEntry', p2.journalEntry.name);
+    o = await outstanding('SalesInvoice', si.name);
+    t.deepEqual(
+      [o.base, o.foreign],
+      ['110.00', '100.00'],
+      'the earlier part cancelled: EUR 100 owed, USD 110 at book'
+    );
+    await cancel('JournalEntry', r2.journalEntry.name);
+    o = await outstanding('SalesInvoice', si.name);
+    t.deepEqual(
+      [o.base, o.foreign],
+      ['275.00', '250.00'],
+      'and the later one: the whole invoice again'
+    );
+
+    // With no live settlement, the invoice itself can be cancelled.
+    const c3 = await cancel('SalesInvoice', si.name);
+    t.equal(c3.status, 'Cancelled', 'the invoice is cancelled');
+    t.deepEqual(
+      await rowsOf('SalesInvoice', si.name),
+      {},
+      'its rows are reverted'
+    );
+    t.equal(
+      await partyOutstanding(),
+      before,
+      'the customer owes what it owed before this invoice'
     );
   });
 

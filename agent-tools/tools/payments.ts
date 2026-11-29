@@ -50,6 +50,7 @@ import { disabledAccountMessage } from '../imports/accounts';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
+  rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
@@ -373,7 +374,9 @@ async function foreignDraftResult(fyo: Fyo, doc: Doc, args: Input) {
       schemaName: args.invoiceType,
       name: args.invoice,
       currency: String(invoice?.currency ?? ''),
-      exchangeRate: String(invoice?.exchangeRate ?? ''),
+      exchangeRate: invoice?.exchangeRate
+        ? rateString(invoice.exchangeRate)
+        : '',
       grandTotal: moneyToString(fyo.pesa(String(invoice?.grandTotal ?? 0))),
       baseGrandTotal: moneyToString(fyo.pesa(String(invoice?.baseGrandTotal ?? 0))),
       outstandingAmount: moneyToString(fyo.pesa(String(invoice?.outstandingAmount ?? 0))),

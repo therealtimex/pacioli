@@ -55,6 +55,7 @@ import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
   PendingSettlement,
+  rateString,
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 
@@ -439,7 +440,7 @@ async function settleTransactionAmounts(
               roundHalfAwayFromZero(
                 fyo.pesa(String(movement.amount)),
                 decimalsOf(l)
-              ).mul(String(num(l.exchangeRate)))
+              ).mul(rateString(num(l.exchangeRate)))
             )
           : (l.transactionAmount as Money);
       amount = movement.side === 'debit' ? unsigned : unsigned.neg();
@@ -653,7 +654,7 @@ export async function applyForeignCurrency(
     // credit, which hold the posted amount after the first run.
     const atRate =
       rate > 0
-        ? round(amount.mul(String(rate)))
+        ? round(amount.mul(rateString(rate)))
         : round((line.transactionAmount as Money) ?? zero);
     if (rate > 0 && hasAmount(line.transactionAmount)) {
       line.transactionAmount = null; // the rate decides
@@ -692,7 +693,9 @@ export async function applyForeignCurrency(
         );
       }
 
-      posted = atBook.add(rest.isZero() ? zero : round(rest.mul(String(rate))));
+      posted = atBook.add(
+        rest.isZero() ? zero : round(rest.mul(rateString(rate)))
+      );
       const delta = atRate.sub(posted);
       difference =
         movement.side === 'credit'
@@ -1178,7 +1181,7 @@ async function buildRevaluation(
       );
     }
 
-    const revalued = round(balance.foreign.mul(String(rate)));
+    const revalued = round(balance.foreign.mul(rateString(rate)));
     const difference = revalued.sub(balance.base);
     lines.push({
       account: account.name,
