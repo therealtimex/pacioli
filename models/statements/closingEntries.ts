@@ -11,12 +11,13 @@
  *     an account in the retained earnings equity component (models/
  *     statements/classification.ts: "Retained Earnings", TT133 421x and
  *     911), with at least one on retained earnings; and
- *   - if it posts to income or expense accounts: none of its retained
- *     earnings rows is on a draws or dividends account (movement
- *     "distributions"), and after it each income and expense account it
+ *   - if it posts to income or expense accounts: after it, each income,
+ *     expense and draws or dividends account (movement "distributions") it
  *     posts to is at zero for its fiscal year up to the entry's date (live
  *     rows from the fiscal year's first day to the entry's date, the entry
- *     included). That is what closing does to an account.
+ *     included). That is what closing does to an account; the textbook
+ *     close in one entry (revenues, expenses and dividends to retained
+ *     earnings) is one.
  *   A closing journal entry made by hand, or imported from other software,
  *   is one: TT133's three (income to 911, 911 to expenses, and 911's
  *   balance to 4212), monthly or yearly, all are. An entry with no income or
@@ -27,7 +28,7 @@
  * capital: an owner paying an expense, a revaluation); a correction that
  * moves an expense to retained earnings (IAS 8, TT133's Nợ 4211 / Có 642)
  * while the expense account keeps a balance for the year; an expense
- * reclassified as a dividend.
+ * reclassified as a dividend (the dividends account keeps a balance).
  *
  * Residual: a correction that happens to leave each income or expense
  * account it posts to at exactly zero for the year is taken for a close,
@@ -119,8 +120,8 @@ export async function closingEntriesOf(
       continue;
     }
     const profitAccounts = new Set<string>();
+    const distributionAccounts = new Set<string>();
     let retained = false;
-    let distributions = false;
     let other = false;
     for (const r of list) {
       const c = classification.accounts.get(r.account);
@@ -128,16 +129,22 @@ export async function closingEntriesOf(
         profitAccounts.add(r.account);
       } else if (c?.equity?.component === 'retainedEarnings') {
         retained = true;
-        if (c.equity.movement === 'distributions') distributions = true;
+        if (c.equity.movement === 'distributions') {
+          distributionAccounts.add(r.account);
+        }
       } else {
         other = true;
         break;
       }
     }
     if (!retained || other) continue;
-    if (profitAccounts.size) {
-      if (distributions) continue;
-      if (![...profitAccounts].every((a) => zeroForYear(a, date))) continue;
+    if (
+      profitAccounts.size &&
+      ![...profitAccounts, ...distributionAccounts].every((a) =>
+        zeroForYear(a, date)
+      )
+    ) {
+      continue;
     }
     out.push({ name, date, recognisedBy: 'accounts' });
   }

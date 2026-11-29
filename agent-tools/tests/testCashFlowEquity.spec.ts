@@ -1056,7 +1056,13 @@ for (const company of COMPANIES) {
       );
     } else {
       closing.push(
-        await je(P.toDate, 'CLOSE-1', [...all.lines, to(acc.retained, profit)])
+        // The textbook close in one entry: revenues, expenses and, for the
+        // US, the dividends paid, to retained earnings.
+        await je(P.toDate, 'CLOSE-1', [
+          ...all.lines,
+          ...(acc.dividends ? [{ account: acc.dividends, credit: '700' }] : []),
+          to(acc.retained, acc.dividends ? profit.sub(700) : profit),
+        ])
       );
     }
     const closingSet = new Set(closing);
@@ -1100,6 +1106,13 @@ for (const company of COMPANIES) {
       closing.map((name) => [name, 'accounts']),
       `the closing entries are recognised (${closing.length})`
     );
+    if (acc.dividends) {
+      t.equal(
+        cf.financing.lines.find((l: Any) => l.line === 'distributions')?.total,
+        s(m(-700)),
+        'a compound close (dividends closed too): the dividend stays in financing'
+      );
+    }
 
     // Changes in equity: the profit, then closed into retained earnings.
     const ce = await checkEquity(t, P.fromDate, P.toDate);
@@ -1108,6 +1121,11 @@ for (const company of COMPANIES) {
       row('profit').total,
       before.pl.netProfit.total,
       "profit = the year's profit"
+    );
+    t.equal(
+      row('distributions').total,
+      s(m(acc.dividends ? -700 : 0)),
+      'after the close: draws and dividends unchanged'
     );
     t.equal(
       row('profitClosed').amounts.unclosedProfit,
