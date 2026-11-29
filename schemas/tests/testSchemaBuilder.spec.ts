@@ -36,7 +36,8 @@ test('Field Counts', function (t) {
   // JournalEntryAccount + referenceType, referenceName; #36: JournalEntry
   // + sourceFiles.
   t.equal(appSchemaMap.JournalEntry.fields?.length, 12);
-  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 13);
+  // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule.
+  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 15);
   t.equal(appSchemaMap.Party.fields?.length, 9);
   t.equal(appSchemaMap.Customer.fields?.length, undefined);
   t.equal(regionalSchemaMap.Party.fields?.length, 2);

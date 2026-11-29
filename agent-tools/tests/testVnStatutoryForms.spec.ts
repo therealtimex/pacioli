@@ -282,6 +282,14 @@ test('the forms are listed for this company, as previews', async (t) => {
     ],
     'both apply to a TT133 company, both previews'
   );
+  t.deepEqual(
+    list.forms.map((f: Any) => [f.id, f.checks.map((c: Any) => c.lines)]),
+    [
+      ['VN-B01a-DNN', [['200', '500']]],
+      ['VN-B02-DNN', []],
+    ],
+    'the list says which ties each form checks'
+  );
 });
 
 test('a close made with journal entries through 911 leaves B02 unchanged', async (t) => {
@@ -408,6 +416,26 @@ test('B01a: 200 = 500 at every date; each line ties to the TT133 trial balance',
       `${asOf}: 200 = 500 (${amounts(out, '200').current})`
     );
     t.deepEqual(out.leftOut, [], `${asOf}: no account with a balance left out`);
+    t.deepEqual(
+      out.checks.map((c: Any) => [
+        c.id,
+        c.lines,
+        c.ties,
+        c.byColumn.map((x: Any) => [x.column, x.ties]),
+      ]),
+      [
+        [
+          'assets-equal-sources',
+          ['200', '500'],
+          true,
+          [
+            ['current', true],
+            ['opening', true],
+          ],
+        ],
+      ],
+      `${asOf}: the form's own check, 200 = 500, ties in both columns`
+    );
 
     const tb = await read('get_trial_balance_tt133', {
       fromDate: '2025-01-01',

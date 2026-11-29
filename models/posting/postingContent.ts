@@ -251,6 +251,14 @@ function journalEntryContent(doc: Doc): PostingContent {
       credit: money(row.credit),
       // Pacioli (Spike 04 r2): the line's party, only when set.
       ...(row.party ? { party: str(row.party) } : {}),
+      // Pacioli (#37): the fixed asset the line depreciates or disposes of,
+      // only when set (no other entry's hash changes).
+      ...(row.fixedAsset ? { fixedAsset: str(row.fixedAsset) } : {}),
+      // Pacioli (#38): the allocation schedule the line allocates, only
+      // when set.
+      ...(row.allocationSchedule
+        ? { allocationSchedule: str(row.allocationSchedule) }
+        : {}),
       // Pacioli (Spike 06 WP10): the invoice the line settles, only when set.
       ...(row.referenceName
         ? {

@@ -5,6 +5,8 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Prepaid expenses and deferred revenue** ([#38](https://github.com/therealtimex/pacioli/issues/38)). A schedule linked to its source document spreads an amount over its months (rounding in the last month); a tool drafts each month's allocations for approval (a second run drafts nothing); the remaining balances tie to the prepaid or deferred account; the source cannot be cancelled while allocations are posted.
+- **Fixed assets** ([#37](https://github.com/therealtimex/pacioli/issues/37)). An asset register (cost, in-service date, residual value, useful life, straight-line, its accounts), a tool that drafts each month's depreciation for all assets as one entry for approval (a second run drafts nothing), and disposal with the depreciation to the date and the gain or loss. The first month follows the region (by day in Vietnam, from the next month elsewhere). The register ties to the ledger, and the cash flow adds the depreciation back.
 - **Statutory forms** ([#32](https://github.com/therealtimex/pacioli/issues/32), [#27](https://github.com/therealtimex/pacioli/issues/27)).
   - **The engine:** one engine renders a country's prescribed statements from data in the regional pack (`list_statutory_forms`, `get_statutory_form`, `/api/view/statutory-form`).
   - **Sources:** line figures come from the trial balance (by party where accounts split by sign) and from the statement tools, never from the ledger directly.

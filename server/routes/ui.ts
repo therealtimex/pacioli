@@ -43,12 +43,16 @@ const TYPES: Record<string, string> = {
 /**
  * Scripts and styles from this server only (nothing inline, no eval), API
  * calls to this server only. Framing is left to the RealTimeX Local App panel.
+ * `blob:` (#36): a source file the page fetched with the token is shown from
+ * a blob URL, an image in an <img>, a PDF in a frame. Only this page's own
+ * scripts make blob URLs (script-src 'self', nothing inline).
  */
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
+  'frame-src blob:',
   "connect-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",

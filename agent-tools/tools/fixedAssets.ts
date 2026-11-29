@@ -1,0 +1,455 @@
+/**
+ * Pacioli (#37): fixed assets through the agent tools. The register and the
+ * schedule are the core's (models/fixedAssets/fixedAssets.ts). Making an
+ * asset is master data and posts nothing; depreciation and disposal are
+ * drafted as journal entries and post only through an approval.
+ */
+import { Fyo } from 'fyo';
+import {
+  FixedAssetError,
+  defaultFirstMonthRule,
+  draftDisposal,
+  draftMonthlyDepreciation,
+  fixedAssetRegister,
+  fixedAssets,
+} from 'models/fixedAssets/fixedAssets';
+import { ModelNameEnum } from 'models/types';
+import { AgentToolError, fieldError } from '../errors';
+import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
+import { accountRows, resolveAccount } from '../ledgerAccounts';
+import { moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+
+const FIXED_ASSET = ModelNameEnum.FixedAsset;
+const JOURNAL_ENTRY = ModelNameEnum.JournalEntry;
+
+function toolError(e: unknown): never {
+  if (e instanceof FixedAssetError) {
+    const code =
+      e.code === 'NOT_FOUND'
+        ? 'NOT_FOUND'
+        : e.code === 'VALIDATION_ERROR'
+        ? 'VALIDATION_ERROR'
+        : 'BUSINESS_RULE_VIOLATION';
+    throw new AgentToolError(code, e.message, { assetCode: e.code });
+  }
+  throw e;
+}
+
+const accountOf = async (
+  fyo: Fyo,
+  field: string,
+  value: string,
+  rootTypes: string[]
+) => {
+  const account = await resolveAccount(fyo, value, await accountRows(fyo));
+  if (account.isGroup) {
+    throw fieldError(
+      field,
+      `"${account.name}" is a group; give a leaf account`
+    );
+  }
+  if (!rootTypes.includes(account.rootType)) {
+    throw fieldError(
+      field,
+      `"${account.name}" is ${account.rootType}; it must be ${rootTypes.join(
+        ' or '
+      )}`
+    );
+  }
+  return account.name;
+};
+
+/* ------------------------------------------------------------------ */
+
+const createInput = s.object({
+  ...writeFields,
+  code: s.string({
+    max: 140,
+    description: 'Asset code, unique (e.g. "TSCD-001").',
+  }),
+  name: s.string({ max: 200, description: 'What the asset is.' }),
+  inServiceDate: s.date(
+    'Date the asset was put in use, YYYY-MM-DD (depreciation starts from it).'
+  ),
+  cost: s.money({ positive: true, description: 'Cost in company currency.' }),
+  residualValue: s.optional(
+    s.money({
+      description:
+        'Residual value at the end of its life (default 0), less than cost.',
+    })
+  ),
+  usefulLifeMonths: s.int({
+    min: 1,
+    max: 1200,
+    description: 'Useful life in months.',
+  }),
+  assetAccount: s.string({
+    max: 200,
+    description:
+      'The fixed asset account its cost is on (TT133 211x; Standard: e.g. "Office Equipments").',
+  }),
+  accumulatedDepreciationAccount: s.string({
+    max: 200,
+    description:
+      'Its accumulated depreciation account (TT133 214x; Standard: "Accumulated Depreciation").',
+  }),
+  depreciationExpenseAccount: s.string({
+    max: 200,
+    description:
+      'Its depreciation expense account (TT133 e.g. 6422; Standard: "Depreciation").',
+  }),
+  firstMonthRule: s.optional(
+    s.enum(
+      ['Daily', 'Next Month'] as const,
+      'The first month: "Daily" (by the days in use from the in-service date; Vietnam\'s default) or "Next Month" (whole months from the month after, or from that month when it is the 1st; the default elsewhere).'
+    )
+  ),
+});
+
+async function assetOut(fyo: Fyo, name: string, asOf?: string) {
+  const register = await fixedAssetRegister(fyo, asOf ?? '9999-12-31');
+  const line = register.lines.find((l) => l.asset === name);
+  return line ? registerLine(line) : null;
+}
+
+export const createFixedAssetTool: WriteTool = {
+  name: 'create_fixed_asset',
+  kind: 'write',
+  description:
+    'Add an asset to the fixed asset register (#37): code, name, in-service date, cost, residual value, useful life in months, straight-line, and its asset, accumulated depreciation and depreciation expense accounts. Master data: posts nothing (its purchase is posted as usual, e.g. a purchase invoice whose line is on the asset account). Depreciation is drafted by create_draft_depreciation, disposal by create_draft_asset_disposal. The first month follows the region unless firstMonthRule is given. An existing code: CONFLICT.',
+  input: createInput,
+  async run(ctx, input: InferShape<typeof createInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === FIXED_ASSET &&
+      (await loadRaw(fyo, FIXED_ASSET, call.reference.name))
+    ) {
+      return {
+        result: await assetOut(fyo, call.reference.name),
+        reference: call.reference,
+      };
+    }
+    const code = input.code.trim();
+    if (await fyo.db.exists(FIXED_ASSET, code)) {
+      throw new AgentToolError('CONFLICT', `Fixed asset "${code}" exists`, {
+        field: 'code',
+      });
+    }
+    const residual = fyo.pesa(input.residualValue ?? '0');
+    const cost = fyo.pesa(input.cost);
+    if (residual.isNegative() || residual.gte(cost)) {
+      throw fieldError(
+        'residualValue',
+        'must be at least 0 and less than cost'
+      );
+    }
+    const assetAccount = await accountOf(
+      fyo,
+      'assetAccount',
+      input.assetAccount,
+      ['Asset']
+    );
+    const accumulated = await accountOf(
+      fyo,
+      'accumulatedDepreciationAccount',
+      input.accumulatedDepreciationAccount,
+      ['Asset']
+    );
+    const expense = await accountOf(
+      fyo,
+      'depreciationExpenseAccount',
+      input.depreciationExpenseAccount,
+      ['Expense']
+    );
+    if (assetAccount === accumulated) {
+      throw fieldError(
+        'accumulatedDepreciationAccount',
+        'must differ from the asset account'
+      );
+    }
+    await fyo.doc
+      .getNewDoc(FIXED_ASSET, {
+        name: code,
+        assetName: input.name,
+        inServiceDate: input.inServiceDate,
+        cost,
+        residualValue: residual,
+        usefulLifeMonths: input.usefulLifeMonths,
+        method: 'Straight Line',
+        firstMonthRule: input.firstMonthRule ?? defaultFirstMonthRule(fyo),
+        assetAccount,
+        accumulatedDepreciationAccount: accumulated,
+        depreciationExpenseAccount: expense,
+      })
+      .sync();
+    await call.attach(FIXED_ASSET, code);
+    return {
+      result: await assetOut(fyo, code),
+      reference: { schemaName: FIXED_ASSET, name: code },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+
+function registerLine(
+  l: Awaited<ReturnType<typeof fixedAssetRegister>>['lines'][number]
+) {
+  return {
+    asset: l.asset,
+    name: l.assetName,
+    status: l.status,
+    inServiceDate: l.inServiceDate,
+    cost: moneyToString(l.cost),
+    residualValue: moneyToString(l.residualValue),
+    usefulLifeMonths: l.usefulLifeMonths,
+    firstMonthRule: l.firstMonthRule,
+    accumulatedDepreciation: moneyToString(l.accumulated),
+    netBookValue: moneyToString(l.netBookValue),
+    scheduledToDate: moneyToString(l.scheduledToDate),
+    disposal: l.disposal,
+    accounts: l.accounts,
+  };
+}
+
+const registerInput = s.object({
+  asOf: s.date('The date the register is as at, YYYY-MM-DD.'),
+});
+
+export async function registerView(fyo: Fyo, asOf: string) {
+  const r = await fixedAssetRegister(fyo, asOf);
+  const row = (x: {
+    account: string;
+    balance: import('pesa').Money;
+    register: import('pesa').Money;
+  }) => ({
+    account: x.account,
+    ledger: moneyToString(x.balance),
+    register: moneyToString(x.register),
+  });
+  return {
+    asOf,
+    assets: r.lines.map(registerLine),
+    totals: {
+      cost: moneyToString(r.totals.cost),
+      accumulatedDepreciation: moneyToString(r.totals.accumulated),
+      netBookValue: moneyToString(r.totals.netBookValue),
+    },
+    ledger: {
+      assetAccounts: r.ledger.assetAccounts.map(row),
+      accumulatedDepreciationAccounts: r.ledger.accumulatedAccounts.map(row),
+      ties: r.ledger.ties,
+    },
+  };
+}
+
+export const getFixedAssetRegisterTool: ReadTool = {
+  name: 'get_fixed_asset_register',
+  kind: 'read',
+  description:
+    "The fixed asset register as at a date (#37): each asset with its status (Not in service, In service, Fully depreciated, Disposed), cost, residual value, life, first-month rule, accumulated depreciation and net book value from the posted ledger, scheduledToDate (what the schedule reaches by the date: compare with accumulated to see depreciation not yet posted), its disposal and accounts; totals of the assets not disposed; and `ledger`: for each asset and accumulated depreciation account the register uses, the ledger balance next to the register's, and `ties` when all agree.",
+  input: registerInput,
+  async run(ctx, args: InferShape<typeof registerInput.shape>) {
+    return registerView(ctx.fyo, args.asOf);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+
+const depreciationInput = s.object({
+  ...writeFields,
+  month: s.string({
+    min: 7,
+    max: 7,
+    pattern: /^\d{4}-\d{2}$/,
+    patternHint: 'YYYY-MM',
+    description: 'The month, YYYY-MM; the entry is dated its last day.',
+  }),
+});
+
+export const createDraftDepreciationTool: WriteTool = {
+  name: 'create_draft_depreciation',
+  kind: 'write',
+  description:
+    "Draft the month's depreciation for every asset in service and not disposed (#37): one journal entry of type Depreciation Entry dated the month's last day, two lines per asset (depreciation expense debited, accumulated depreciation credited, each naming the asset). Each asset's amount is what its straight-line schedule reaches by the month's end less everything booked for it, posted or in a draft, so running it twice, or for a month already covered, drafts nothing (journalEntry null). Posts nothing: request_approval (or a batch), then submit_document.",
+  input: depreciationInput,
+  async run(ctx, args: InferShape<typeof depreciationInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: {
+          month: args.month,
+          journalEntry: await serializeJournalEntry(fyo, doc),
+          drafts: doc.submitted
+            ? []
+            : [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
+        },
+        reference: call.reference,
+      };
+    }
+    let out;
+    try {
+      out = await draftMonthlyDepreciation(fyo, args.month);
+    } catch (e) {
+      toolError(e);
+    }
+    const lines = out.lines.map((l) => ({
+      asset: l.asset,
+      name: l.assetName,
+      amount: moneyToString(l.amount),
+      scheduledToDate: moneyToString(l.toDate),
+      bookedBefore: moneyToString(l.booked),
+    }));
+    if (!out.journalEntry) {
+      return {
+        result: {
+          month: args.month,
+          date: out.date,
+          journalEntry: null,
+          lines,
+          drafts: [],
+        },
+        reference: null,
+      };
+    }
+    await call.attach(JOURNAL_ENTRY, out.journalEntry);
+    const doc = await loadDoc(
+      fyo,
+      JOURNAL_ENTRY,
+      out.journalEntry,
+      'idempotencyKey'
+    );
+    return {
+      result: {
+        month: args.month,
+        date: out.date,
+        journalEntry: await serializeJournalEntry(fyo, doc),
+        lines,
+        drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+
+const disposalInput = s.object({
+  ...writeFields,
+  asset: s.string({ max: 140, description: 'Asset code.' }),
+  date: s.date('Disposal date, YYYY-MM-DD.'),
+  proceeds: s.optional(
+    s.money({
+      description: 'Sale proceeds, company currency (default 0: a write-off).',
+    })
+  ),
+  proceedsAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Cash or bank account the proceeds came into (required with proceeds).',
+    })
+  ),
+  gainAccount: s.string({
+    max: 200,
+    description:
+      'Income account for a gain (TT133 711; Standard: an income account).',
+  }),
+  lossAccount: s.string({
+    max: 200,
+    description:
+      'Expense account for a loss (TT133 811; Standard: an expense account).',
+  }),
+});
+
+export const createDraftAssetDisposalTool: WriteTool = {
+  name: 'create_draft_asset_disposal',
+  kind: 'write',
+  description:
+    "Draft the disposal of a fixed asset (#37): one journal entry dated the disposal date with the depreciation still due to that date (by its schedule), then the asset's removal: its accumulated depreciation debited, its cost credited, the proceeds debited to proceedsAccount, and the gain credited to gainAccount or the loss debited to lossAccount (gain = proceeds − net book value). Refused (BUSINESS_RULE_VIOLATION, details.assetCode) while depreciation for it is in a draft not posted (DEPRECIATION_DRAFT_PENDING), when depreciation dated after the disposal is posted (DEPRECIATION_AFTER_DISPOSAL), or when it is disposed already (ASSET_DISPOSED). Posts nothing: approve it, then submit_document.",
+  input: disposalInput,
+  async run(ctx, args: InferShape<typeof disposalInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === JOURNAL_ENTRY &&
+      (await loadRaw(fyo, JOURNAL_ENTRY, call.reference.name))
+    ) {
+      const doc = await loadDoc(
+        fyo,
+        JOURNAL_ENTRY,
+        call.reference.name,
+        'idempotencyKey'
+      );
+      return {
+        result: {
+          journalEntry: await serializeJournalEntry(fyo, doc),
+          drafts: doc.submitted
+            ? []
+            : [{ schemaName: JOURNAL_ENTRY, name: doc.name as string }],
+        },
+        reference: call.reference,
+      };
+    }
+    if (!(await fixedAssets(fyo)).some((a) => a.name === args.asset)) {
+      throw fieldError(
+        'asset',
+        `Fixed asset "${args.asset}" does not exist`,
+        'NOT_FOUND'
+      );
+    }
+    const proceeds = fyo.pesa(args.proceeds ?? '0');
+    const proceedsAccount = args.proceedsAccount
+      ? await accountOf(fyo, 'proceedsAccount', args.proceedsAccount, ['Asset'])
+      : undefined;
+    const gainAccount = await accountOf(fyo, 'gainAccount', args.gainAccount, [
+      'Income',
+    ]);
+    const lossAccount = await accountOf(fyo, 'lossAccount', args.lossAccount, [
+      'Expense',
+    ]);
+    let out;
+    try {
+      out = await draftDisposal(fyo, {
+        asset: args.asset,
+        date: args.date,
+        proceeds,
+        proceedsAccount,
+        gainAccount,
+        lossAccount,
+      });
+    } catch (e) {
+      toolError(e);
+    }
+    await call.attach(JOURNAL_ENTRY, out.journalEntry);
+    const doc = await loadDoc(
+      fyo,
+      JOURNAL_ENTRY,
+      out.journalEntry,
+      'idempotencyKey'
+    );
+    return {
+      result: {
+        journalEntry: await serializeJournalEntry(fyo, doc),
+        cost: moneyToString(out.cost),
+        depreciationToDate: moneyToString(out.depreciationToDate),
+        accumulatedDepreciation: moneyToString(out.accumulated),
+        netBookValue: moneyToString(out.netBookValue),
+        proceeds: moneyToString(out.proceeds),
+        gain: moneyToString(out.gain),
+        drafts: [{ schemaName: JOURNAL_ENTRY, name: out.journalEntry }],
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name: out.journalEntry },
+    };
+  },
+};

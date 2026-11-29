@@ -50,7 +50,7 @@
       "fieldname": "expiryDuration",
       "label": "Expiry Duration",
       "fieldtype": "Int",
-      "default": 1,
+      "default": 0,
       "hidden": true
     },
     {

@@ -74,6 +74,14 @@ export class SetupWizard extends Doc {
             .toJSDate();
         }
 
+        // Pacioli (core-task r8, ui-verify r17 note 1): setting the end
+        // keeps a start already given. Upstream fell through to the
+        // country's default here, so a Vietnam company given 2026-04-01 …
+        // 2027-03-31 was stored from 2026-01-01: a 15-month year.
+        if (fieldname === 'fiscalYearEnd') {
+          return;
+        }
+
         if (!this.country) {
           return;
         }
@@ -87,11 +95,9 @@ export class SetupWizard extends Doc {
     },
     fiscalYearEnd: {
       formula: (fieldname?: string) => {
-        if (
-          fieldname === 'fiscalYearStart' &&
-          this.fiscalYearStart &&
-          !this.fiscalYearEnd
-        ) {
+        // Pacioli (core-task r8): the end follows a start that is set, so
+        // the year stays one year long (upstream kept an end already there).
+        if (fieldname === 'fiscalYearStart' && this.fiscalYearStart) {
           return DateTime.fromJSDate(this.fiscalYearStart)
             .plus({ years: 1 })
             .minus({ days: 1 })

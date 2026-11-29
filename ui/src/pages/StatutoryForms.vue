@@ -14,6 +14,7 @@ import {
   coverageCount,
   formParams,
   formTieProblems,
+  tieLines,
   hasTrace,
   termParts,
   traceFor,
@@ -36,6 +37,7 @@ import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import CsvButton from '../components/CsvButton.vue';
+import FormTieAlert from '../components/FormTieAlert.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -118,6 +120,9 @@ const termText = (term: Parameters<typeof termParts>[0]) =>
 /** The form's own check (B01a: 200 = 500), where it fails. */
 const ties = computed(() =>
   form.data.value ? formTieProblems(form.data.value) : []
+);
+const tieText = computed(() =>
+  tieLines(ties.value, { t, amt, columnLabel: (k) => columnLabel(k) })
 );
 const columnLabel = (key: string) => {
   const c = form.data.value?.columns.find((x) => x.key === key);
@@ -240,36 +245,20 @@ watch([chosen, period], (n, o) => {
         </p>
       </Alert>
 
-      <!-- The form's own check does not tie: said before the form. -->
-      <Alert v-if="ties.length" tone="error" data-test="form-tie">
-        <p class="font-semibold">{{ t('forms.tie.title') }}</p>
-        <p v-for="p in ties" :key="p.column" class="mt-1">
-          {{
-            t('forms.tie.line', {
-              column: columnLabel(p.column),
-              left: p.left.code,
-              leftAmount: amt(p.left.amount),
-              right: p.right.code,
-              rightAmount: amt(p.right.amount),
-              difference: amt(p.difference),
-            })
-          }}
-        </p>
-        <button
-          type="button"
-          class="link mt-1"
-          data-test="form-tie-left-out"
-          @click="showLeftOut"
-        >
-          {{
-            form.data.value.leftOut.length
-              ? t('forms.tie.seeLeftOut', {
-                  count: form.data.value.leftOut.length,
-                })
-              : t('forms.tie.seeCoverage')
-          }}
-        </button>
-      </Alert>
+      <!-- The form's own check does not tie: said before the form (shown
+           only when there is something to say: FormTieAlert). -->
+      <FormTieAlert
+        :title="t('forms.tie.title')"
+        :lines="tieText"
+        :link-text="
+          form.data.value.leftOut.length
+            ? t('forms.tie.seeLeftOut', {
+                count: form.data.value.leftOut.length,
+              })
+            : t('forms.tie.seeCoverage')
+        "
+        @show="showLeftOut"
+      />
 
       <header class="space-y-1">
         <h2 class="text-xl font-semibold" lang="vi">

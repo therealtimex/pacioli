@@ -11,12 +11,19 @@ import { readConfig } from './config';
 async function main() {
   const config = readConfig();
   const running = await startServer(config);
-  const { core } = running;
-
-  console.log(
-    `[pacioli] ${core.created ? 'created' : 'opened'} "${core.companyName}" ` +
-      `(${core.countryCode || '-'}, ${core.currency}) at ${core.dbPath}`
-  );
+  if (running.setupPending) {
+    console.log(
+      `[pacioli] no company at ${config.dbPath}: waiting for the setup page ` +
+        `(POST /api/setup/company)`
+    );
+  } else {
+    const { core } = running;
+    console.log(
+      `[pacioli] ${core.created ? 'created' : 'opened'} "${
+        core.companyName
+      }" ` + `(${core.countryCode || '-'}, ${core.currency}) at ${core.dbPath}`
+    );
+  }
   console.log(`[pacioli] listening on ${running.url}`);
 
   let stopping = false;

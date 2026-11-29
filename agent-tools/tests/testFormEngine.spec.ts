@@ -376,6 +376,10 @@ test('formulas parse; broken definitions are refused with the reason', (t) => {
       },
     ],
   };
+  broken.checks = [
+    { id: 'k1', label: L('k1'), lines: ['A', 'Z'] },
+    { id: 'k1', label: L('k1 again'), lines: ['A', 'A'] },
+  ];
   const problems = validateDefinition(broken).map(
     (p) => `${p.code ?? ''}: ${p.problem}`
   );
@@ -385,6 +389,9 @@ test('formulas parse; broken definitions are refused with the reason', (t) => {
     'C: debitMovement is gross: its side is net',
     'D: a term chooses no account (prefixes, accounts or rootTypes)',
     'C: no formula refers to it, and it is not a top total or a memo line',
+    ': check "k1" refers to line Z, which the form does not have',
+    ': check "k1" is declared twice',
+    ': check "k1" must name two different lines',
   ]) {
     t.ok(problems.includes(expected), expected);
   }
@@ -411,6 +418,41 @@ test('formulas parse; broken definitions are refused with the reason', (t) => {
     'a position form takes balances only'
   );
   t.end();
+});
+
+test('checks: a declared tie is reported per column, with its difference', async (t) => {
+  const def: FormDefinition = {
+    ...POSITION,
+    checks: [{ id: 'ta-tl', label: L('TA = TL'), lines: ['TA', 'TL'] }],
+  };
+  const out = await evaluateForm(ctx(), def, { asOf: '2026-12-31' });
+  const amount = (code: string, col: string) =>
+    Number(out.lines.find((l: Any) => l.code === code)!.amounts[col]);
+  t.equal(out.checks.length, 1, 'one check');
+  const check = out.checks[0];
+  t.deepEqual(check.lines, ['TA', 'TL'], 'its lines');
+  t.deepEqual(
+    check.byColumn.map((c: Any) => c.column),
+    out.columns.map((c: Any) => c.key),
+    'one result per column'
+  );
+  for (const c of check.byColumn) {
+    const diff = amount('TA', c.column) - amount('TL', c.column);
+    t.equal(Number(c.difference), diff, `${c.column}: difference TA − TL`);
+    t.equal(c.ties, diff === 0, `${c.column}: ties when it is 0`);
+  }
+  t.equal(
+    check.ties,
+    check.byColumn.every((c: Any) => c.ties),
+    'ties: every column'
+  );
+  t.equal(
+    check.difference,
+    check.byColumn.find((c: Any) => c.column === 'current')?.difference,
+    'difference: the current column'
+  );
+  const none = await evaluateForm(ctx(), POSITION, { asOf: '2026-12-31' });
+  t.deepEqual(none.checks, [], 'a form without checks reports none');
 });
 
 test('a position form: signs, sides by party, statement figures, three columns', async (t) => {

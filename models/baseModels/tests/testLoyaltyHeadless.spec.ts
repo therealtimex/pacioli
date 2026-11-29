@@ -18,6 +18,7 @@
  *   ended program earns, though posted later), and a redemption that
  *   posted is always recorded, also after its program ended.
  */
+import { redeemableLoyaltyPoints } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
@@ -393,6 +394,65 @@ test('loyalty: a redeeming invoice can be cancelled below its points (#16, agent
     refused = String((err as Error)?.message ?? err);
   }
   t.ok(/only has 700 points/.test(refused), `a draft redeeming 900 is still refused (${refused.slice(0, 60)})`);
+});
+
+test('loyalty: expired points cannot be redeemed; valid ones can (#16, lead r5)', async (t) => {
+  const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
+    name: 'Ten Day Program',
+    isEnabled: true,
+    expenseAccount: 'Loyalty Expense',
+    fromDate: daysFromToday(-120),
+    toDate: daysFromToday(120),
+    expiryDuration: 10,
+  });
+  await lp.append('collectionRules', { tierName: 'Silver', collectionFactor: 0.5, minimumTotalSpent: 1 });
+  await lp.sync();
+  await partyOn('Expirer', 'Ten Day Program');
+  const sale = async (days: number) => {
+    const sinv = await draftFor('Expirer');
+    await sinv.set('date', daysFromToday(days));
+    await sinv.sync();
+    await sinv.submit();
+  };
+  await sale(-60); // 2000, expired 50 days ago
+  await sale(-5); // 2000, valid for 5 more days
+  const today = toCalendarDate(new Date()) as string;
+  t.deepEqual(
+    [await redeemableLoyaltyPoints(fyo, 'Expirer', today), await partyPoints('Expirer')],
+    [2000, 4000],
+    'redeemable today: 2000 (the older 2000 expired); recorded: still 4000'
+  );
+
+  const redeem = async (days: number, points: number) => {
+    const sinv = await draftFor('Expirer');
+    await sinv.set('date', daysFromToday(days));
+    await sinv.set('redeemLoyaltyPoints', true);
+    let state = 'posted';
+    try {
+      await sinv.set('loyaltyPoints', points);
+      await sinv.sync();
+      await sinv.submit();
+    } catch (err) {
+      state = String((err as Error)?.message ?? err);
+    }
+    return state;
+  };
+  t.ok(
+    /only has 2000 points/.test(await redeem(0, 3000)),
+    'today, 3000: refused, only 2000 can be redeemed'
+  );
+  t.equal(
+    await redeem(-55, 1500),
+    'posted',
+    'dated 55 days ago, when the older 2000 were valid: 1500 redeemed'
+  );
+  t.equal(
+    await redeemableLoyaltyPoints(fyo, 'Expirer', today),
+    2000,
+    'that took from the older (now expired) points: today still 2000'
+  );
+  t.equal(await redeem(0, 2000), 'posted', 'today, 2000: redeemed');
+  t.equal(await redeemableLoyaltyPoints(fyo, 'Expirer', today), 0, 'nothing left to redeem');
 });
 
 closeTestFyo(fyo, __filename);
