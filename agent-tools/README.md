@@ -120,6 +120,9 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_contacts` | read | The company's email, phone and address as documents print them and, with `party`, that party's. An address comes as its fields plus `lines` and `formatted`, in the country's postal order. See [Addresses and contacts](#addresses-and-contacts-10) |
 | `set_party_contact` | write | A customer's or supplier's `email`, `phone` and `address`: omit to keep, `null` to clear; an address is given whole and replaces the current one. Unknown party `NOT_FOUND` on `party`; bad email or phone, unknown `address.country` or Indian `address.state` `VALIDATION_ERROR` on that field. AuditRecord `ContactChanged` |
 | `set_company_contact` | write | The same for the company, in Print Settings (what documents print). The sign-in email in Accounting Settings is not changed. AuditRecord `ContactChanged` |
+| `get_tax_templates` | read | The tax templates (or one, `name`): rows (account and code, payment account, rate), total rate, the documents whose lines name it (`usedBy`, `lineCount`), item defaults, and `frozen`. See [Tax templates](#tax-templates-8) |
+| `create_tax_template` | write | A template of one or more rows, each a `rate` (decimal string, 0–100) on an `account` (name or code); `paymentAccount` not supported yet. A name taken (letter case ignored) `CONFLICT` on `name`; a Vietnam VAT name, a bad rate or account `VALIDATION_ERROR` on that field (`details[1].account`, …). AuditRecord `TaxTemplateAdded` |
+| `update_tax_template` | write | Replace the rows of a template no document line names yet. A used one is refused, `CONFLICT` `TAX_TEMPLATE_IN_USE` on `template`, listing the documents: make a new template. AuditRecord `TaxTemplateChanged` |
 | `set_number_series` | write | Create a series or move its next number (`nextNumber`, required for a new one; `padZeros` only when new), and/or make it the type's default (`setAsDefault`, required). Never renames a document; a `nextNumber` below `minimumNextNumber` is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_ALREADY_USED`); another type's prefix `CONFLICT` (`SERIES_OTHER_TYPE`); a different `padZeros` on an existing series `SERIES_PAD_FIXED`. AuditRecord `NumberSeriesChanged` |
 | `create_draft_sales_invoice` | write | Draft sales invoice (posts nothing); result shows totals, taxes and `contentHash` |
 | `create_draft_purchase_invoice` | write | Draft supplier bill (posts nothing); lines post to the item's expense account |
@@ -294,6 +297,20 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Quotes** convert line by line in the unit they were given in.
 - **Later changes** to a conversion leave drafts as they are: each line stores its factor.
 - **Approval content** shows lines in the stock unit, since it is the core's posting content (24 Unit at 8.33333333333, amount 200.00). Showing the unit given there would change the content hash, which is the core's to decide.
+
+## Tax templates (#8)
+
+`get_tax_templates`, `create_tax_template` and `update_tax_template` (`agent-tools/tools/taxTemplates.ts`). Drafts use a template by naming it on a line (`tax` on `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `update_draft_invoice`); the core computes the invoice's tax rows from it, one per account, and posts them to the template's accounts.
+
+**Rows.** Each row is a `rate` in percent, as a decimal string from `"0"` to `"100"` with at most 4 decimals, on an `account` given by name or code. India's `GST-18` is two rows, CGST 9 and SGST 9. The account must be an enabled leaf asset or liability account in the company currency, and not a receivable, payable, bank, cash or stock account, so that the tax accounts' movement stays the invoices' tax. One row per account. `paymentAccount` is refused for now (`details[i].paymentAccount`, `taxCode: PAYMENT_ACCOUNT_UNSUPPORTED`; omit it or give `null`). In the core, a payment settling the invoice moves that tax from `account` to the payment account (`Payment.getTaxSummary`), but at the invoice's unrounded tax: 3 × 33.33 at 12% moves 11.9988, which leaves sub-cent ledger rows and a tax account that never clears. No seeded template sets one; the limit can be lifted once the core rounds that transfer to the currency's minor unit. The rows are given whole: an update replaces them all.
+
+**A used template is frozen.** The core reads an invoice's tax rows from its template whenever it syncs the invoice again, posted ones included (a payment or a return re-syncs the invoice it settles), and a payment reads a template's payment account the same way. Changing a template a document line names would make posted invoices disagree with the ledger, and a draft under approval with what was approved. So `update_tax_template` refuses it (`CONFLICT`, `taxCode: TAX_TEMPLATE_IN_USE`, field `template`, with `usedBy`): create a new template, use it on new lines, and change drafts with `update_draft_invoice`. An item's or item group's default (`defaultFor`) does not freeze a template; new lines just take the new rows.
+
+**Names.** Compared without regard to letter case (`gst-18` finds and collides with `GST-18`). The Vietnam pack's VAT templates (`VAT-10-OUT`, `VAT-KCT-IN`, …) are read by name (the VAT category and side in the VAT invoice list), so those names are reserved: no new template takes one, and the pack's own are not changed here. There is no rename or delete.
+
+**A recorded configuration change, no approval.** A template posts nothing by itself; the invoices that use it go through approval as always. Each change writes the `AgentToolCall` row and an `AuditRecord` (`TaxTemplateAdded` or `TaxTemplateChanged`, target `Tax`/name) with the rows before and after, in one transaction with the change; a failure part-way leaves nothing. The same rows again change nothing (`changed: false`, no record).
+
+**View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
 
 ## Scenario driver (scenario v3)
 

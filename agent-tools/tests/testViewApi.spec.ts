@@ -130,6 +130,7 @@ const ROUTES = [
   '/api/view/number-series',
   '/api/view/number-series?schemaName=JournalEntry',
   '/api/view/contacts',
+  '/api/view/tax-templates',
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {

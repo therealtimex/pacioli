@@ -35,6 +35,9 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
+ *                                                used, frozen), and with `name`
+ *                                                its change history
  *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
  *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
  *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
@@ -91,6 +94,7 @@ import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
+import { taxTemplateHistory } from './tools/taxTemplates';
 
 export const VIEW_ROUTES = [
   'company',
@@ -110,6 +114,7 @@ export const VIEW_ROUTES = [
   'accounts',
   'number-series',
   'contacts',
+  'tax-templates',
   'quotes',
   'quote',
   'price-lists',
@@ -285,6 +290,10 @@ const contactsQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
 });
 
+const taxTemplatesQuery = s.object({
+  name: s.optional(s.string({ max: 140 })),
+});
+
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
 });
@@ -345,6 +354,25 @@ const ROUTES: Record<
       // The AuditRecords of set_party_contact (with `party`) or
       // set_company_contact, oldest first.
       history: await serialized(() => contactHistory(fyo, q.party)),
+    };
+  },
+
+  async 'tax-templates'(fyo, query) {
+    const q = parse<InferShape<typeof taxTemplatesQuery.shape>>(
+      taxTemplatesQuery,
+      query
+    );
+    const taxTemplates = await read(fyo, 'get_tax_templates', defined(q));
+    const one = q.name
+      ? (taxTemplates.templates as { name: string }[])[0]?.name
+      : undefined;
+    return {
+      taxTemplates,
+      // With `name`: the AuditRecords of create_tax_template and
+      // update_tax_template for it, oldest first.
+      history: one
+        ? await serialized(() => taxTemplateHistory(fyo, one))
+        : null,
     };
   },
 
