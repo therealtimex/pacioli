@@ -1255,5 +1255,6 @@ export default language({
       'The customer’s balance in the books now, with entries dated later: {points}.',
     'loyalty.notRedeemable':
       '{points} of the points recorded are not redeemable as at {date}: they have expired by then, or are held for a redemption dated after it.',
+    'loyalty.badDate': 'Not a valid date.',
   },
 });

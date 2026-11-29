@@ -5603,11 +5603,11 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     ],
     [
       ['expired', 'active', 'redeemed'],
-      ['active', 'later', 'redeemed'],
+      ['active', 'later', 'later'],
       'expired',
       'active',
     ],
-    'each entry as at a date, as redemption counts it (a lot counts while its expiry is after the date)'
+    'each entry as at a date, as redemption counts it (a lot counts while its expiry is after the date; anything dated after it, a redemption too, is later)'
   );
   const c: CustomerLoyalty = {
     party: 'Sample Loyal Customer',
@@ -5728,9 +5728,9 @@ test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
       ];
     }),
     [
-      [2400, 0, ['active', 'later', 'redeemed']],
-      [2400, 2400, ['expired', 'later', 'redeemed']],
-      [2900, 2600, ['expired', 'active', 'redeemed']],
+      [2400, 0, ['active', 'later', 'later']],
+      [2400, 2400, ['expired', 'later', 'later']],
+      [2900, 2600, ['expired', 'active', 'later']],
     ],
     'before the expiry: all 2,400 redeemable; after it: none; before the 20 Nov redemption: 2,900 recorded, 300 redeemable (200 held for it, 2,400 expired)'
   );
@@ -5794,6 +5794,16 @@ test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
     [900, 600, 700],
     'recorded as at 29 Nov 900 (the 2 Dec redemption is later), redeemable 300: 600 not (400 expired, 200 held for 2 Dec); the balance now 700 is said apart'
   );
+  t.deepEqual(
+    ['2026-11-20', '2026-11-28'].map((d) =>
+      v2.entries.map((e) => entryState(e, d))
+    ),
+    [
+      ['expired', 'active', 'later', 'later', 'later'],
+      ['expired', 'active', 'active', 'redeemed', 'later'],
+    ],
+    'verifier-2 r31: a redemption dated after the date is "after the date", not "redeemed"'
+  );
   const page = fs.readFileSync(
     path.join(root, 'ui', 'src', 'pages', 'CustomerLoyalty.vue'),
     'utf8'
@@ -5804,7 +5814,13 @@ test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
         page
       ) &&
       /field === 'asOf'/.test(page) &&
-      /<FieldError v-if="dateError" field="asOf">/.test(page),
+      /<FieldError v-if="dateError" field="asOf" :title="dateError">\{\{\s*t\('loyalty\.badDate'\)/.test(
+        page
+      ) &&
+      // The balance now only when it differs from recorded as at the date.
+      /v-if="\s*recordedAsOf\(view\.data\.value\.c\) !== view\.data\.value\.c\.points\s*"\s*class="text-sm"\s*data-test="loyalty-balance-now"/.test(
+        page
+      ),
     'the date from the address (none: today), kept in the address; the view’s refusal said at the field'
   );
   t.end();

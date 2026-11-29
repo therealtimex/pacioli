@@ -50,11 +50,13 @@ export type EntryState = 'redeemed' | 'expired' | 'later' | 'active';
 /**
  * An entry as at a date, the way redemption counts it
  * (models/helpers.ts redeemableIn): a lot counts while it is posted by the
- * date and its expiry is after it.
+ * date and its expiry is after it. Anything dated after the date, a
+ * redemption too, is "after the date" (verifier-2 r31): it has not
+ * happened as at then.
  */
 export function entryState(e: LoyaltyEntry, asOf: string): EntryState {
-  if (e.points < 0) return 'redeemed';
   if (e.date && e.date > asOf) return 'later';
+  if (e.points < 0) return 'redeemed';
   if (e.expiryDate && e.expiryDate <= asOf) return 'expired';
   return 'active';
 }

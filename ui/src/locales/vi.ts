@@ -1240,5 +1240,6 @@ export default language({
       'Số dư của khách hàng trên sổ hiện nay, kể cả các bút toán ngày sau: {points}.',
     'loyalty.notRedeemable':
       '{points} điểm đã ghi nhận không thể đổi tại ngày {date}: đã hết hạn vào ngày đó, hoặc được giữ cho một lần đổi điểm ngày sau.',
+    'loyalty.badDate': 'Ngày không hợp lệ.',
   },
 });

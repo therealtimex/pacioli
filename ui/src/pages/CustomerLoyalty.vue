@@ -50,7 +50,10 @@ function apply() {
     query: { ...route.query, asOf: form.value || undefined },
   });
 }
-/** The view's refusal of the date, said at the field. */
+/**
+ * The view's refusal of the date, said at the field in the page's language;
+ * the server's own text is the field error's title.
+ */
 const dateError = ref('');
 
 const view = useLoad(async () => {
@@ -137,7 +140,9 @@ watch([asOf, () => props.party], () => void view.load());
           :aria-invalid="!!dateError"
           data-test="loyalty-as-of"
         />
-        <FieldError v-if="dateError" field="asOf">{{ dateError }}</FieldError>
+        <FieldError v-if="dateError" field="asOf" :title="dateError">{{
+          t('loyalty.badDate')
+        }}</FieldError>
       </div>
       <Button variant="outline" size="sm" type="submit">{{
         t('period.apply')

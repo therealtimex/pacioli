@@ -1286,5 +1286,6 @@ export default language({
       'Saldo klienta w księgach teraz, z późniejszymi zapisami: {points}.',
     'loyalty.notRedeemable':
       'Zapisanych punktów, których nie można wymienić na dzień {date}: {points} (do tego dnia wygasły lub są zarezerwowane na późniejszą wymianę).',
+    'loyalty.badDate': 'Nieprawidłowa data.',
   },
 });
