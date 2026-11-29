@@ -1,0 +1,110 @@
+{
+  "name": "StatementClassification",
+  "label": "Statement Classification",
+  "naming": "manual",
+  "create": false,
+  "isSingle": false,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Classification Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "required": true
+    },
+    {
+      "fieldname": "statement",
+      "label": "Statement",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "cashFlow",
+          "label": "Cash Flow"
+        },
+        {
+          "value": "equity",
+          "label": "Changes in Equity"
+        }
+      ]
+    },
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "section",
+      "label": "Cash Flow Section",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "cash",
+          "label": "Cash and cash equivalents"
+        },
+        {
+          "value": "operating",
+          "label": "Operating"
+        },
+        {
+          "value": "investing",
+          "label": "Investing"
+        },
+        {
+          "value": "financing",
+          "label": "Financing"
+        }
+      ]
+    },
+    {
+      "fieldname": "line",
+      "label": "Cash Flow Line",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "component",
+      "label": "Equity Component",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "capital",
+          "label": "Capital"
+        },
+        {
+          "value": "sharePremium",
+          "label": "Additional paid-in capital"
+        },
+        {
+          "value": "otherEquity",
+          "label": "Other equity"
+        },
+        {
+          "value": "retainedEarnings",
+          "label": "Retained earnings"
+        }
+      ]
+    },
+    {
+      "fieldname": "movement",
+      "label": "Equity Movement",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "contributions",
+          "label": "Owner contributions"
+        },
+        {
+          "value": "distributions",
+          "label": "Draws and dividends"
+        },
+        {
+          "value": "other",
+          "label": "Other movements"
+        }
+      ]
+    }
+  ]
+}
