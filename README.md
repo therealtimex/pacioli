@@ -62,7 +62,7 @@ yarn
 yarn test
 ```
 
-Start the server (Node 20 or later; tested on Node 22.16 and 24):
+Start the server (Node 24.22.2, the RealTimeX host's; Node 22.16 is tested too):
 
 ```bash
 PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server

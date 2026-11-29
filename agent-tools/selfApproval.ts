@@ -50,7 +50,14 @@ export function originOf(record: { draftedBy: string | null }): PostingOrigin {
 }
 
 export function principalKey(name: string): string {
-  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  // NFKC folds compatibility forms (full-width "Ｌａｎ" is "Lan"); format
+  // characters such as a zero-width space are dropped (verifier-2 r18 note 1).
+  return name
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 }
 
 export function samePrincipal(a: string | null, b: string | null): boolean {

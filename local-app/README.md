@@ -9,7 +9,7 @@ There are two ways to install it:
 
 | Item | Value |
 |---|---|
-| Runtime | Developer install: Node 22.16.0 (module ABI 127). If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, and it stops if `better-sqlite3` does not load. |
+| Runtime | The RealTimeX host's Node 24.22.2 (module ABI 137). Node 22.16 is still tested. If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, unless `PACIOLI_NODE` chose that Node, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
 | Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`). While the company file opens it returns 503 `{ status: "starting" }`. |
 | Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
@@ -20,6 +20,8 @@ There are two ways to install it:
 | Manifest | `rtx-manifest.json` and `rtx-local-app.example.json` at the repo root |
 
 The company file plus `approver.token` are the state to back up. Back up the whole data directory.
+
+**File modes.** The company file is readable by its owner only. The core creates it 0600 and sets it back to 0600 every time it opens it, with its `-wal`, `-shm` and `-journal` files (`backend/database/fileMode.ts`). The core's open-time backups and the repair copies are 0600 too, and it creates `backups/` 0700. A file someone made world-readable is fixed at the next start. If a mode cannot be set, the log says `[pacioli] could not make … private` and the file still opens. On Windows, chmod only sets the read-only flag, and the folder's permissions are what protect the file.
 
 ## Backup before a new build opens the company file
 
@@ -34,22 +36,32 @@ If the copy or the check fails, the launcher stops and the server does not open 
 
 The core makes its own backup on every open as well (`backend/database/manager.ts`, `backups/<file>_<version>_<time>_<sha12>.books.db`). That one runs after the launcher's backup, and it has no integrity check.
 
+### How long backups are kept
+
+The core prunes backups right after its open-time backup is written (`backend/database/backupRetention.ts`):
+
+- **Only the app's own backups:** the open-time copies (`<file>_<version>_<time>_<sha12>.books.db`) and the update backups above (`<file>-before-…`). Nothing else in `backups/` is touched, and nothing named `manual-*`, in any letter case. Keep your own copies there under `manual-…`.
+- **Kept:** for each kind and company file, the 10 newest, plus every backup younger than 30 days (by the time in its name).
+- **Logged:** each pruned file's name, as `[pacioli] pruned backup <name>`.
+- **`PACIOLI_BACKUP_KEEP`** raises the count; a value below 10 keeps 10. `0` or less turns pruning off.
+
 **The developer install too.** The next time a folder built by `local-app/build.mjs` starts, for example the Pacioli RTA app, it finds no `last-opened.json`, so it makes a backup in `<data dir>/backups/` before the server opens the file.
 
 ## Build for the host Node
 
-One `node_modules` holds `better-sqlite3` for one Node ABI. A development checkout may be built for Node 24 (for `yarn test`), but the host runs Node 22.16 (ABI 127). So build a separate folder for the app:
+One `node_modules` holds `better-sqlite3` for one Node ABI. A development checkout may be built for another Node (for example 22.16), but the host runs Node 24.22.2 (ABI 137). So build a separate folder for the app:
 
 ```sh
 node local-app/build.mjs                # or: yarn local-app:build
 #  --ref <commit>  (default HEAD)  --out <dir> (default ~/.pacioli/app)
-#  --node <path to node 22.16>     (default ~/.nvm/versions/node/v22.16.0/bin/node)
+#  --node <path to node>           (default PACIOLI_HOST_NODE, else nvm's v24.22.2,
+#                                    else this Node if it is 24.22.2)
 ```
 
 The build:
 1. Writes `git archive <ref>` to `<out>/<sha>/`.
-2. Clones this checkout's `node_modules` into it (copy-on-write). If `node_modules` is a symlink, it clones the directory the link points to, and it refuses to go on unless the app ends up with a `node_modules` directory of its own. So the rebuild never touches another checkout's modules. `node local-app/check-build.mjs`, run with a Node other than 22.16, checks this from a symlinked checkout.
-3. Runs `npm rebuild better-sqlite3` with Node 22.16.
+2. Clones this checkout's `node_modules` into it (copy-on-write). If `node_modules` is a symlink, it clones the directory the link points to, and it refuses to go on unless the app ends up with a `node_modules` directory of its own. So the rebuild never touches another checkout's modules. `node local-app/check-build.mjs`, run with a Node other than the one it builds for, checks this from a symlinked checkout.
+3. Runs `npm rebuild better-sqlite3` with that Node (through npm's own CLI script, so it also works on Windows).
 4. Checks that the module loads.
 5. Builds the approval UI (`node ui/build.mjs`) into `<out>/<sha>/ui/dist`, which the server serves at `/`.
 6. Points `<out>/current` at the new folder.
@@ -65,7 +77,7 @@ realtimex-pp-cli create-local-app --agent --display-name "Pacioli" \
   --source-type source --source-path ~/.pacioli/app/current \
   --home-url "http://localhost:{port}/" \
   --description "Agent-first accounting: agents draft, an approver approves" \
-  --env '{"PACIOLI_NODE":"<path to node 22.16>"}'
+  --env '{"PACIOLI_NODE":"<path to node 24.22.2>"}'
 realtimex-pp-cli start-local-app <appId> --agent
 realtimex-pp-cli get-local-app-status <appId> --agent
 ```

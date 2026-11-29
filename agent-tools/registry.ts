@@ -80,6 +80,11 @@ import {
   setPartyContactTool,
 } from './tools/contacts';
 import {
+  createTaxTemplateTool,
+  getTaxTemplatesTool,
+  updateTaxTemplateTool,
+} from './tools/taxTemplates';
+import {
   convertQuoteToInvoice,
   createDraftQuote,
   getQuoteTool,
@@ -118,6 +123,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getContactsTool,
     setPartyContactTool,
     setCompanyContactTool,
+    getTaxTemplatesTool,
+    createTaxTemplateTool,
+    updateTaxTemplateTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,

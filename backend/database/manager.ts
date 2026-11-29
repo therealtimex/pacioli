@@ -13,6 +13,8 @@ import {
   placeBackup,
   tempBackupPath,
 } from './backup';
+import { pruneBackups } from './backupRetention';
+import { DB_FILE_MODE, DB_FOLDER_MODE } from './fileMode';
 import patches from '../patches';
 import { BespokeQueries } from './bespoke';
 import DatabaseCore from './core';
@@ -227,7 +229,12 @@ export class DatabaseManager extends DatabaseDemuxBase {
 
     const tempPath = tempBackupPath(target.folder, target.base);
     await db.backup(tempPath).then(() => db.close());
+    // A copy of the books: owner only, like the company file (fileMode.ts).
+    // Set before placing, so the placed link or copy has it too.
+    fs.chmodSync(tempPath, DB_FILE_MODE);
     this.backupPath = placeBackup(tempPath, target.prefix);
+    // The retention rule runs only now, after this backup is in place.
+    pruneBackups(target.folder);
   }
 
   /**
@@ -246,7 +253,8 @@ export class DatabaseManager extends DatabaseDemuxBase {
     const folder = path.join(path.dirname(dbPath), 'backups');
     const version = await this.#getAppVersion();
     const stamp = backupStamp(this.openedAt ?? new Date().toISOString());
-    fs.ensureDirSync(folder);
+    // Created owner only; an existing folder keeps its mode.
+    fs.ensureDirSync(folder, DB_FOLDER_MODE);
     return {
       folder,
       base,

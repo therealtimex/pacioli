@@ -93,6 +93,14 @@
         {
           "value": "ContactChanged",
           "label": "Contact Changed"
+        },
+        {
+          "value": "TaxTemplateAdded",
+          "label": "Tax Template Added"
+        },
+        {
+          "value": "TaxTemplateChanged",
+          "label": "Tax Template Changed"
         }
       ]
     },

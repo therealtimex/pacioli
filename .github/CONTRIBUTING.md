@@ -22,9 +22,9 @@ Never post an approver token, an agent token or a file from your data directory 
 
 Follow [`docs/getting-started.md`](../docs/getting-started.md). It goes from a clone to a running server, the approval UI and an agent posting an approved batch, in about ten minutes.
 
-- **Node 22.16** for the server. It is the Node the RealTimeX host runs Local Apps on. `better-sqlite3` is a native module built for one Node version: after switching Node, run `yarn rebuild:node`.
+- **Node 24.22.2** for the server. It is the Node the RealTimeX host runs Local Apps on. Node 22.16 is still tested. `better-sqlite3` is a native module built for one Node version: after switching Node, run `yarn rebuild:node`.
 - **yarn** classic (1.x): `yarn install --frozen-lockfile`.
-- **The tests:** `yarn test`. CI runs them on Node 22.16 and 24, each under `TZ=UTC` and `TZ=Asia/Ho_Chi_Minh`, and builds the approval UI (`yarn ui:build`).
+- **The tests:** `yarn test`. CI runs them on Node 24.22.2 and 22.16, each under `TZ=UTC` and `TZ=Asia/Ho_Chi_Minh`, and builds the approval UI (`yarn ui:build`).
 
 [`META.md`](../META.md) explains how the code is laid out.
 

@@ -53,10 +53,18 @@ function env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   };
 }
 
-function launch(e: NodeJS.ProcessEnv): {
+/**
+ * Start the launcher. `exit` is its exit code, or 'timeout' after
+ * `timeoutMs`, when the child is killed: a launcher that should refuse but
+ * starts a server instead fails the test rather than hanging it (r17 note 2).
+ */
+function launch(
+  e: NodeJS.ProcessEnv,
+  timeoutMs = 60_000
+): {
   child: ChildProcess;
   output: () => string;
-  exit: Promise<number | null>;
+  exit: Promise<number | null | 'timeout'>;
 } {
   const child = spawn(process.execPath, ['local-app/start.js', '--plugin'], {
     cwd: root,
@@ -65,9 +73,16 @@ function launch(e: NodeJS.ProcessEnv): {
   let out = '';
   child.stdout?.on('data', (d: Buffer) => (out += d.toString()));
   child.stderr?.on('data', (d: Buffer) => (out += d.toString()));
-  const exit = new Promise<number | null>((resolve) =>
-    child.on('exit', (code) => resolve(code))
-  );
+  const exit = new Promise<number | null | 'timeout'>((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      resolve('timeout');
+    }, timeoutMs);
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
   return { child, output: () => out, exit };
 }
 
@@ -165,7 +180,7 @@ test('plugin start: refuses to start outside RealTimeX', async (t) => {
 
 test('plugin start: starts in the host folder; the first run shows the token once', async (t) => {
   const port = await freePort();
-  const run = launch(env({ RTX_PORT: String(port) }));
+  const run = launch(env({ RTX_PORT: String(port) }), 300_000);
   const base = `http://127.0.0.1:${port}`;
   let health: Record<string, unknown> | null = null;
   for (let i = 0; i < 240 && !health; i++) {
@@ -204,6 +219,12 @@ test('plugin start: starts in the host folder; the first run shows the token onc
   t.ok(
     fs.existsSync(path.join(hostDir, 'pacioli.books.db')),
     'company file in the host folder'
+  );
+  // r3: the company file is the owner's only, whatever the umask.
+  t.equal(
+    fs.statSync(path.join(hostDir, 'pacioli.books.db')).mode & 0o777,
+    0o600,
+    'pacioli.books.db mode 0600'
   );
   const tokenFile = path.join(hostDir, 'approver.token');
   t.equal(
@@ -252,6 +273,21 @@ test('plugin start: starts in the host folder; the first run shows the token onc
     {}
   );
   t.equal(ctx.status, 200, 'an agent tool answers');
+
+  // The sign-in page's help in plugin mode: no file path, the setup page
+  // instead (ui-dev's route); /setup itself still serves.
+  const help = (await get(`${base}/api/sign-in-help`)).json();
+  t.deepEqual(
+    [help.mode, help.tokenFile, help.fromEnv, help.setup],
+    ['plugin', null, false, 'setup'],
+    'sign-in help: plugin mode, no token file named, the setup page'
+  );
+  t.equal((await get(`${base}/setup`)).status, 200, '/setup still serves');
+  t.equal(
+    (await get(`${base}/api/setup`)).json().firstRun,
+    'shown',
+    '/api/setup: shown'
+  );
 
   run.child.kill('SIGTERM');
   await run.exit;

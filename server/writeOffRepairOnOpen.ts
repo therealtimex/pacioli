@@ -77,7 +77,7 @@ export function backupBeforeRepair(dbPath: string): string {
   }
 
   const folder = path.join(path.dirname(dbPath), 'backups');
-  fs.mkdirSync(folder, { recursive: true });
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   const target = path.join(
     folder,
     `${backupBaseName(dbPath)}_before-writeoff-repair_${backupStamp(
@@ -85,6 +85,7 @@ export function backupBeforeRepair(dbPath: string): string {
     )}.books.db`
   );
   fs.copyFileSync(dbPath, target, fs.constants.COPYFILE_EXCL);
+  fs.chmodSync(target, 0o600); // owner only, like the company file
   if (!(fs.statSync(target).size > 0)) {
     throw new Error(`the backup ${target} is empty`);
   }

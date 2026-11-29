@@ -2,48 +2,36 @@
 /**
  * Build the Pacioli RealTimeX plugin (Spike 07 WP3) from a git ref.
  *
- *   node plugin/build.mjs [--ref HEAD] [--out plugin/dist]
- *        [--node ~/.nvm/versions/node/v24.22.2/bin/node]
- *        [--artifact-base-url https://github.com/<org>/<repo>/releases/download/<tag>]
- *        [--validator <path to validate-plugin.cjs>]
- *        [--display-name "Pacioli (test)"]
+ *   node plugin/build.mjs [--ref HEAD] [--out plugin/dist] [--node <path>]
+ *        [--archive-only]
+ *        [--release | --artifact-base-url https://…]
+ *        [--display-name "Pacioli (test)"] [--port 7436] [--validator <path>]
  *
- * --node is the Node the host runs a plugin's `node` command with: RealTimeX
- * 1.2.284 uses its managed runtime, Node 24.22.2 (ABI 137). The artifact's
- * better-sqlite3 is built for it, and local-app/start.js refuses another ABI.
- * --display-name renames the Local App for a test install on a machine where
- * an app named "Pacioli" exists already (the host wants unique names).
+ * --node is the Node the host runs a plugin's `node` command with. RealTimeX
+ * uses its managed runtime, Node 24.22.2 (ABI 137): the default
+ * (local-app/build.mjs picks it). better-sqlite3 is built for it, and
+ * local-app/start.js refuses another ABI.
  *
  * 1. local-app/build.mjs builds the app folder for --node (git archive of the
- *    ref, node_modules cloned, better-sqlite3 rebuilt for --node, the UI
+ *    ref, node_modules copied, better-sqlite3 rebuilt for --node, the UI
  *    built). Nothing is forked: this script calls it.
  * 2. That folder is staged with only the packages the server runs with
- *    (runtimePackages below) and without symbolic links (the host refuses
- *    an artifact holding any; only node_modules/.bin has them, and nothing
- *    runs from there), and without the app's tests folders (specs and
- *    fixture company files). The staged app must load the server's module graph
- *    on --node. Then it is packed as
- *    pacioli-<version>-<platform>-<arch>.tar.gz, with its SHA-256. The host
- *    takes at most 500 MB extracted and 100,000 files; the build stops
- *    above 90% of either.
- * 3. The plugin folder: realtimex.plugin.json from plugin/manifest.json
- *    (whose version must be package.json pacioliVersion; the artifact map
- *    filled in),
- *    the Pacioli skill (plugin/skills/pacioli) with the agent docs of the
- *    same ref copied into references/.
- *    - Without --artifact-base-url the archive is bundled in the plugin
- *      (artifacts/…): a local test install.
- *    - With it, the manifest names <base>/<archive> and its SHA-256, and the
- *      archive is left next to the plugin for upload to that release: the
- *      Marketplace shape (a small ZIP; one archive per platform).
- * 4. pacioli-plugin-<version>.zip, then the RealTimeX plugin validator when
- *    one is found.
+ *    (runtimePackages below), without symbolic links (the host refuses an
+ *    artifact holding any; only node_modules/.bin has them, and nothing runs
+ *    from there), and without the app's tests folders (specs and fixture
+ *    company files). The staged app must load the server's module graph on
+ *    --node. It is packed as pacioli-<version>-<platform>-<arch>.tar.gz,
+ *    with <archive>.json beside it (target, file, sha256, node, abi, sha).
+ *    The host takes at most 500 MB extracted and 100,000 files; the build
+ *    stops above 90% of either.
+ * 3. Unless --archive-only: plugin/assemble.mjs makes the plugin folder and
+ *    ZIP from this archive (see there for --release, --artifact-base-url,
+ *    --display-name and --port).
  *
- * Builds for the platform it runs on: better-sqlite3 is native. Other
- * targets are built the same way on their own platform (CI), and their
- * archives are added to the artifact map with --artifact-base-url.
- *
- * Local only: nothing is uploaded, published or installed.
+ * Builds for the platform it runs on (darwin arm64/x64, linux x64, win32
+ * x64): better-sqlite3 is native. CI (.github/workflows/plugin.yml) runs
+ * this with --archive-only on each platform, then assemble.mjs once with
+ * every archive. Local only: nothing is uploaded, published or installed.
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -51,6 +39,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { archiveNameFor, assemble, releaseBaseUrl } from './assemble.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, fallback) => {
@@ -69,20 +58,9 @@ const run = (cmd, args, opts = {}) =>
 
 const ref = arg('ref', 'HEAD');
 const out = path.resolve(arg('out', path.join(root, 'plugin', 'dist')));
-const node = path.resolve(
-  arg(
-    'node',
-    process.env.PACIOLI_HOST_NODE ||
-      path.join(os.homedir(), '.nvm/versions/node/v24.22.2/bin/node')
-  )
-);
-const baseUrl = arg('artifact-base-url', '');
-if (baseUrl && !/^https:\/\/[^\s]+[^/]$/.test(baseUrl)) {
-  console.error(
-    '--artifact-base-url must be an https URL without a trailing /'
-  );
-  process.exit(2);
-}
+// --node: passed through; local-app/build.mjs defaults to the host's Node.
+const nodeArg = arg('node');
+const archiveOnly = process.argv.includes('--archive-only');
 
 const sha = run('git', ['rev-parse', '--short=8', ref]);
 const pkg = JSON.parse(run('git', ['show', `${ref}:package.json`]));
@@ -104,11 +82,14 @@ if (sourceManifest.version !== version) {
   );
   process.exit(2);
 }
-const archiveName = `pacioli-${version}-${process.platform}-${process.arch}.tar.gz`;
+const archiveName = archiveNameFor(version, target);
+const baseUrl = process.argv.includes('--release')
+  ? releaseBaseUrl(version)
+  : arg('artifact-base-url', '');
 
 /* 1. The app folder, built by local-app/build.mjs. */
 const appOut = path.join(out, 'app');
-log(`local-app/build.mjs --ref ${ref} for ${node}`);
+log(`local-app/build.mjs --ref ${ref}${nodeArg ? ` for ${nodeArg}` : ''}`);
 const built = JSON.parse(
   run(process.execPath, [
     path.join(root, 'local-app', 'build.mjs'),
@@ -116,12 +97,12 @@ const built = JSON.parse(
     ref,
     '--out',
     appOut,
-    '--node',
-    node,
+    ...(nodeArg ? ['--node', path.resolve(nodeArg)] : []),
   ])
     .split('\n')
     .pop()
 );
+const node = built.nodePath;
 
 /*
  * 2. Stage the packages the server needs at run time: the ref's
@@ -271,119 +252,84 @@ fs.writeFileSync(
 const artifacts = path.join(out, 'artifacts');
 fs.mkdirSync(artifacts, { recursive: true });
 const archive = path.join(artifacts, archiveName);
-log(`packing ${archive}`);
-// Deterministic order and owner; COPYFILE_DISABLE keeps macOS ._ files out.
-run('tar', ['-czf', archive, '--uid', '0', '--gid', '0', '-C', stage, '.'], {
-  env: { ...process.env, COPYFILE_DISABLE: '1' },
-});
-const sha256 = createHash('sha256')
-  .update(fs.readFileSync(archive))
-  .digest('hex');
+if (fs.existsSync(archive))
+  fs.renameSync(archive, `${archive}.old-${Date.now()}`);
+
+// Counted from the staged folder: tar's listing differs between GNU tar and
+// bsdtar. The host's limits (localAppsStorage.js): 500 MB, 100,000 files.
 let archiveFiles = 0;
 let extractedBytes = 0;
-for (const line of run('tar', ['-tvzf', archive]).split('\n')) {
-  archiveFiles++;
-  extractedBytes += Number(line.trim().split(/\s+/)[4]) || 0;
-}
-// The host's limits (localAppsStorage.js): 500 MB extracted, 100,000 files.
+(function count(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    archiveFiles++;
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) count(p);
+    else extractedBytes += fs.statSync(p).size;
+  }
+})(stage);
 if (extractedBytes > 0.9 * 500 * 1024 * 1024 || archiveFiles > 90000) {
   throw new Error(
     `the artifact is near the host's limits: ${extractedBytes} bytes extracted, ${archiveFiles} entries`
   );
 }
 
-/* 3. The plugin folder. */
-const pluginDir = path.join(out, `pacioli-plugin-${version}`);
-if (fs.existsSync(pluginDir))
-  fs.renameSync(pluginDir, `${pluginDir}.old-${Date.now()}`);
-fs.mkdirSync(path.join(pluginDir, 'skills'), { recursive: true });
-
-const manifest = sourceManifest;
-const app = manifest.local_apps.find((a) => a.key === 'pacioli');
-const displayName = arg('display-name');
-if (displayName) app.display_name = displayName;
-let artifactEntry;
-if (baseUrl) {
-  artifactEntry = { path: `${baseUrl}/${archiveName}`, sha256 };
-} else {
-  fs.mkdirSync(path.join(pluginDir, 'artifacts'));
-  fs.copyFileSync(archive, path.join(pluginDir, 'artifacts', archiveName));
-  artifactEntry = { path: `artifacts/${archiveName}`, sha256 };
-}
-app.artifact = { [target]: artifactEntry };
-fs.writeFileSync(
-  path.join(pluginDir, 'realtimex.plugin.json'),
-  JSON.stringify(manifest, null, 2) + '\n'
-);
-
-// The skill, and the agent docs of the same ref as its references.
-const skillDir = path.join(pluginDir, 'skills', 'pacioli');
-fs.mkdirSync(path.join(skillDir, 'references'), { recursive: true });
-fs.writeFileSync(
-  path.join(skillDir, 'SKILL.md'),
-  run('git', ['show', `${ref}:plugin/skills/pacioli/SKILL.md`]) + '\n'
-);
-for (const doc of [
-  'README.md',
-  'APPROVALS.md',
-  'VIEW.md',
-  'JOURNAL_RECIPES.md',
-]) {
-  fs.writeFileSync(
-    path.join(skillDir, 'references', doc),
-    run('git', ['show', `${ref}:agent-tools/${doc}`]) + '\n'
-  );
-}
-for (const file of ['LICENSE', 'NOTICE']) {
-  fs.writeFileSync(
-    path.join(pluginDir, file),
-    run('git', ['show', `${ref}:${file}`]) + '\n'
-  );
-}
-
-/* 4. The ZIP, and the validator. */
-const zip = path.join(out, `pacioli-plugin-${version}.zip`);
-if (fs.existsSync(zip)) fs.renameSync(zip, `${zip}.old-${Date.now()}`);
-run('zip', ['-X', '-q', '-r', zip, '.'], { cwd: pluginDir });
-
-const validator =
-  arg('validator') ||
+log(`packing ${archive}`);
+// Owner 0 for every entry: GNU tar (Linux) and bsdtar (macOS, Windows) spell
+// it differently. Paths relative to the stage: GNU tar reads "C:\\…" as a host.
+const gnuTar = run('tar', ['--version']).includes('GNU tar');
+run(
+  'tar',
   [
-    path.join(
-      root,
-      '.agents/skills/realtimex-plugin-developer/scripts/validate-plugin.cjs'
-    ),
-    path.join(
-      root,
-      '../../.agents/skills/realtimex-plugin-developer/scripts/validate-plugin.cjs'
-    ),
-  ].find((p) => fs.existsSync(p));
-let validated = null;
-if (validator) {
-  log(`validating with ${validator}`);
-  execFileSync(process.execPath, [validator, pluginDir], {
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
-  validated = true;
-} else {
-  log('no validator found (pass --validator); the plugin was not validated');
-}
+    '-czf',
+    path.relative(stage, archive),
+    ...(gnuTar
+      ? ['--owner=0', '--group=0', '--numeric-owner']
+      : ['--uid', '0', '--gid', '0']),
+    '.',
+  ],
+  { cwd: stage, env: { ...process.env, COPYFILE_DISABLE: '1' } }
+);
+const sha256 = createHash('sha256')
+  .update(fs.readFileSync(archive))
+  .digest('hex');
+const fragment = {
+  version,
+  sha,
+  target,
+  file: archiveName,
+  sha256,
+  bytes: fs.statSync(archive).size,
+  extractedBytes,
+  files: archiveFiles,
+  node: built.node,
+  abi: built.abi,
+};
+fs.writeFileSync(`${archive}.json`, JSON.stringify(fragment, null, 2) + '\n');
+
+/* 3. The plugin folder and ZIP (plugin/assemble.mjs). */
+const assembled = archiveOnly
+  ? null
+  : assemble({
+      ref,
+      out,
+      fragments: [{ ...fragment, archive }],
+      baseUrl,
+      displayName: arg('display-name'),
+      port: arg('port'),
+      validator: arg('validator'),
+    });
 
 console.log(
   JSON.stringify({
-    version,
-    sha,
-    target,
-    node: built.node,
-    abi: built.abi,
-    pluginDir,
-    zip,
+    ...fragment,
     archive,
-    archiveSha256: sha256,
-    archiveFiles,
-    extractedBytes,
-    archiveBytes: fs.statSync(archive).size,
-    bundled: !baseUrl,
-    validated,
+    ...(assembled
+      ? {
+          pluginDir: assembled.pluginDir,
+          zip: assembled.zip,
+          bundled: assembled.bundled,
+          validated: assembled.validated,
+        }
+      : { archiveOnly: true }),
   })
 );

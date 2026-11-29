@@ -15,6 +15,7 @@ import {
 } from '../../utils';
 import { DatabaseBase, GetAllOptions, QueryFilter } from '../../utils/db/types';
 import { getDefaultMetaFieldValueMap, sqliteTypeMap, SYSTEM } from '../helpers';
+import { createPrivateDbFile, restrictDbFiles } from './fileMode';
 import {
   AlterConfig,
   ColumnDiff,
@@ -93,8 +94,11 @@ export default class DatabaseCore extends DatabaseBase {
   }
 
   async connect() {
+    // Readable by its owner only, when created and when opened (fileMode.ts).
+    createPrivateDbFile(this.dbPath);
     this.knex = knex(this.connectionParams);
     await this.knex.raw('PRAGMA foreign_keys=ON');
+    restrictDbFiles(this.dbPath);
   }
 
   async close() {
