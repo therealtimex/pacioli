@@ -1081,7 +1081,7 @@ export function getLoyaltyProgramTier(
  * replaying (lead core2-task r5; back-dating fix, lead s08 loyalty-backdate).
  *
  * - Earning lots: a customer's entries from invoices that do not redeem,
- *   grouped by expiry date. Returns and cancels reverse with the dates of
+ *   grouped by the date earned and the expiry date. Returns and cancels reverse with the dates of
  *   what they reverse, so they net into the lot. A lot whose expiry is not
  *   after its posting date (expiryDuration 0) never expires. A lot can be
  *   used from its posting date until the day before its expiry date (on the
@@ -1153,18 +1153,24 @@ export async function loyaltyLotsOf(
     }
     const expiryDay = day(e.expiryDate);
     const expiry = expiryDay && expiryDay > posted ? expiryDay : null;
-    const key = expiry ?? `never ${posted}`;
+    // A lot per earning date and expiry (verifier-2 r17): two earnings
+    // expiring on the same day but earned on different days stay apart,
+    // so neither is valid before its own earning. Returns and cancels
+    // carry the dates of what they reverse, so they net into its lot.
+    const key = `${posted}|${expiry ?? 'never'}`;
     const lot = lots.get(key);
     lots.set(key, {
-      posted: lot && lot.posted < posted ? lot.posted : posted,
+      posted,
       expiry,
       points: (lot?.points ?? 0) + points,
     });
   }
   return {
-    lots: [...lots.values()].sort((a, b) =>
-      (a.expiry ?? '9999') < (b.expiry ?? '9999') ? -1 : 1
-    ),
+    lots: [...lots.values()].sort((a, b) => {
+      const ea = a.expiry ?? '9999';
+      const eb = b.expiry ?? '9999';
+      return ea < eb ? -1 : ea > eb ? 1 : a.posted < b.posted ? -1 : 1;
+    }),
     redemptions: [...used.values()].filter((r) => r.points > 0),
   };
 }

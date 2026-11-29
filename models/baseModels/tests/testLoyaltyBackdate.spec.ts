@@ -208,6 +208,37 @@ test("backdate: a return's take-back still nets into its lot", async (t) => {
   t.equal(await outcome(async () => (await redeemingDraft('Return Nets', -5, 400)).submit()), 'posted', '400 posts');
 });
 
+test('backdate: earnings expiring the same day stay apart (verifier-2 r17)', async (t) => {
+  for (const [name, days] of [['Sixty Day Program', 60], ['Twenty Day Program', 20]] as const) {
+    const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
+      name,
+      isEnabled: true,
+      expenseAccount: 'Loyalty Expense',
+      fromDate: daysFromToday(-120),
+      toDate: daysFromToday(120),
+      expiryDuration: days,
+    });
+    await lp.append('collectionRules', { tierName: 'Silver', collectionFactor: 0.5, minimumTotalSpent: 1 });
+    await lp.sync();
+  }
+  await fyo.doc.getNewDoc(ModelNameEnum.Party, { name: 'Switcher', role: 'Customer' }).sync();
+  const party = await fyo.doc.getDoc(ModelNameEnum.Party, 'Switcher');
+  await party.setAndSync('loyaltyProgram', 'Sixty Day Program');
+  await earn('Switcher', -60); // 400, expires today
+  await party.setAndSync('loyaltyProgram', 'Twenty Day Program');
+  await earn('Switcher', -20); // 400, also expires today
+  t.deepEqual(
+    [await redeemableLoyaltyPoints(fyo, 'Switcher', day(-40)), await redeemableLoyaltyPoints(fyo, 'Switcher', day(-10))],
+    [400, 800],
+    'on day −40 only the first 400 were earned; on day −10, both'
+  );
+  t.ok(
+    /only has 400 points/.test(await outcome(async () => (await redeemingDraft('Switcher', -40, 800)).submit())),
+    '800 dated day −40 (before the second earning): refused'
+  );
+  t.equal(await outcome(async () => (await redeemingDraft('Switcher', -10, 800)).submit()), 'posted', '800 on day −10: posts');
+});
+
 test('backdate: the read-only check lists books posted before this rule', async (t) => {
   await member('Old Books');
   await earn('Old Books', -50);
