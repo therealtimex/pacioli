@@ -1077,10 +1077,22 @@ for (const company of COMPANIES) {
       ...P,
       periodicity: 'yearly',
     });
+    // #49: one close rule; the P&L leaves the hand-made close out as the
+    // cash flow and the equity statement do (it netted it before #49).
     t.equal(
-      s(m(pl.netProfit.total).add(profit)),
+      pl.netProfit.total,
       before.pl.netProfit.total,
-      `the profit and loss nets the hand-made closing entry (${pl.netProfit.total})`
+      `the profit and loss leaves the hand-made close out (${pl.netProfit.total})`
+    );
+    const withClose = await read('get_profit_and_loss', {
+      ...P,
+      periodicity: 'yearly',
+      includeClosingEntries: true,
+    });
+    t.equal(
+      s(m(withClose.netProfit.total).add(profit)),
+      before.pl.netProfit.total,
+      'includeClosingEntries: it nets the close'
     );
 
     // Cash flow: the same as before the close.
@@ -1609,6 +1621,88 @@ test('the CSV columns are pinned', (t) => {
     }
   });
 
+  // Issue #49: the year closed straight into the owner's capital, the draws
+  // closed with it; no retained-earnings account.
+  test('sole proprietor: a close into capital (#49)', async (t) => {
+    const before = await read('get_changes_in_equity', P);
+    const pl = await read('get_profit_and_loss', {
+      ...P,
+      periodicity: 'yearly',
+    });
+    const close = await je(P.toDate, 'CLOSE-CAP', [
+      { account: 'Sales', debit: '900' },
+      { account: 'Office Rent', credit: '100' },
+      { account: 'Owner Drawings', credit: '300' },
+      { account: 'Owner Capital', credit: '500' },
+    ]);
+    const ce = await read('get_changes_in_equity', P);
+    const row = (r: string) => ce.rows.find((x: Any) => x.row === r);
+    t.deepEqual(
+      ce.closingEntries.map((e: Any) => [e.name, e.recognisedBy]),
+      [[close, 'accounts']],
+      'the close into capital is recognised'
+    );
+    t.equal(
+      row('profit').total,
+      pl.netProfit.total,
+      "profit: the year's (800)"
+    );
+    t.equal(
+      row('contributions').amounts.capital,
+      s(m(2100)),
+      'contributions: unchanged by the close'
+    );
+    t.equal(
+      row('distributions').amounts.capital,
+      s(m(-300)),
+      'the draw: unchanged'
+    );
+    t.deepEqual(
+      [
+        row('profitClosed').amounts.capital,
+        row('profitClosed').amounts.unclosedProfit,
+      ],
+      [s(m(800)), s(m(-800))],
+      'profit closed into capital (net of the draws closed into it: +800 −300 +300)'
+    );
+    t.equal(
+      row('closing').total,
+      before.rows.find((x: Any) => x.row === 'closing').total,
+      'total equity unchanged'
+    );
+    const bs = await read('get_balance_sheet', { date: P.toDate });
+    t.equal(
+      row('closing').total,
+      bs.equity.total,
+      "closing = the balance sheet's equity"
+    );
+    const cf = await read('get_cash_flow_statement', {
+      ...P,
+      periodicity: 'yearly',
+    });
+    t.equal(
+      cf.operating.netProfit.total,
+      s(m(800)),
+      "cash flow: the year's profit"
+    );
+    const fin = (k: string) =>
+      cf.financing.lines.find((l: Any) => l.line === k)?.total;
+    t.deepEqual(
+      [fin('ownerContributions'), fin('distributions')],
+      [s(m(2100)), s(m(-300))],
+      'financing: contributions and the draw, not the close'
+    );
+    const after = await read('get_profit_and_loss', {
+      ...P,
+      periodicity: 'yearly',
+    });
+    t.deepEqual(
+      [after.netProfit.total, cf.operating.netProfit.total, row('profit').total],
+      [s(m(800)), s(m(800)), s(m(800))],
+      'one close rule (#49): the P&L, the cash flow and the equity statement agree after the close into capital'
+    );
+  });
+
   test('cleanup: sole proprietor', async () => {
     await fyo.close();
   });
@@ -1752,6 +1846,133 @@ test('the CSV columns are pinned', (t) => {
   });
 
   test('cleanup: corrections (US)', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Corrections early in a year (verifier-2 r6, #49): the corrected row   */
+/* is the account's only one, so the account is at zero for the year     */
+/* after the correction. Dated within the month, it is not a close; the  */
+/* P&L (which uses the same rule since #49) counts it.                   */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const h = harness(fyo, 'cf-early');
+  const { read, je, m, s } = h;
+  const JAN = { fromDate: '2026-01-01', toDate: '2026-01-31' };
+  const statements = async () => {
+    const pl = await read('get_profit_and_loss', {
+      ...JAN,
+      periodicity: 'monthly',
+    });
+    const cf = await read('get_cash_flow_statement', {
+      ...JAN,
+      periodicity: 'monthly',
+    });
+    const ce = await read('get_changes_in_equity', JAN);
+    const row = (r: string) => ce.rows.find((x: Any) => x.row === r);
+    return { pl, cf, ce, row };
+  };
+
+  test('early corrections (US): books', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Alder Early Corrections Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await newAccount(fyo, 'Interest Income', 'Indirect Income');
+    await je('2026-01-03', 'SALE-1', [
+      { account: 'Cash', debit: '700' },
+      { account: 'Sales', credit: '700' },
+    ]);
+    t.pass('booked');
+  });
+
+  test('early corrections (US): an IAS 8 correction on 10 January is not a close', async (t) => {
+    // Last year's rent, found and booked in January, then corrected to
+    // opening retained earnings: Office Rent's only rows this year.
+    await je('2026-01-05', 'RENT-OLD', [
+      { account: 'Office Rent', debit: '120' },
+      { account: 'Cash', credit: '120' },
+    ]);
+    const ppa = await je('2026-01-10', 'PPA-1', [
+      { account: 'Retained Earnings', debit: '120' },
+      { account: 'Office Rent', credit: '120' },
+    ]);
+    const { pl, cf, ce, row } = await statements();
+    t.deepEqual(
+      [cf.basis.closingEntries, ce.closingEntries],
+      [[], []],
+      `${ppa} is not a closing entry`
+    );
+    t.deepEqual(
+      [pl.netProfit.total, cf.operating.netProfit.total, row('profit').total],
+      [s(m(700)), s(m(700)), s(m(700))],
+      'P&L, cash flow and equity: 700, the rows’ own sum'
+    );
+    t.equal(
+      row('other').amounts.retainedEarnings,
+      s(m(-120)),
+      'the correction is an other movement of retained earnings'
+    );
+  });
+
+  test('early corrections (US): income corrected into capital on 12 January is not a close', async (t) => {
+    // An owner's contribution booked as income, then corrected.
+    await je('2026-01-05', 'INT-X', [
+      { account: 'Cash', debit: '200' },
+      { account: 'Interest Income', credit: '200' },
+    ]);
+    const fix = await je('2026-01-12', 'FIX-CAP', [
+      { account: 'Interest Income', debit: '200' },
+      { account: 'Capital Stock', credit: '200' },
+    ]);
+    const { pl, cf, ce, row } = await statements();
+    t.deepEqual(
+      [cf.basis.closingEntries, ce.closingEntries],
+      [[], []],
+      `${fix} is not a closing entry`
+    );
+    t.deepEqual(
+      [pl.netProfit.total, cf.operating.netProfit.total, row('profit').total],
+      [s(m(700)), s(m(700)), s(m(700))],
+      'P&L, cash flow and equity: still 700 (Interest Income nets to 0)'
+    );
+    t.equal(row('profitClosed').total, '0.00', 'nothing closed');
+    t.ok(cf.reconciles, 'the cash flow reconciles');
+  });
+
+  test('early corrections (US): a close on 31 January is one', async (t) => {
+    const close = await je('2026-01-31', 'CLOSE-JAN', [
+      { account: 'Sales', debit: '700' },
+      { account: 'Retained Earnings', credit: '700' },
+    ]);
+    const { pl, cf, ce, row } = await statements();
+    t.deepEqual(
+      [
+        cf.basis.closingEntries.map((e: Any) => [e.name, e.recognisedBy]),
+        ce.closingEntries.map((e: Any) => e.name),
+      ],
+      [[[close, 'accounts']], [close]],
+      'the month-end close is recognised'
+    );
+    t.deepEqual(
+      [pl.netProfit.total, cf.operating.netProfit.total, row('profit').total],
+      [s(m(700)), s(m(700)), s(m(700))],
+      'all three: January’s profit, the close left out'
+    );
+    t.equal(
+      row('profitClosed').amounts.retainedEarnings,
+      s(m(700)),
+      'closed into retained earnings'
+    );
+  });
+
+  test('cleanup: early corrections (US)', async () => {
     await fyo.close();
   });
 }

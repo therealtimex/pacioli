@@ -175,6 +175,20 @@ The statement is imported in the account's currency: each line keeps its USD or 
 
 A general journal or trial balance kept elsewhere (an NKC, a CĐSPS) has VND only. `import_opening_balances` takes the foreign balances as `foreignBalances [{ code, currency, foreign }]` and refuses a foreign account left without one. `import_journal` refuses vouchers on foreign accounts. Both accept `foreignAccountLines: "fxAdjustment"` to post such lines in VND only (`fxAdjustment`). That **leaves the foreign balance untouched**, so use it only where the foreign balances don't matter, such as replaying a past year to check its closing. The result counts these lines (`fxAdjustmentLines`).
 
+### 8f. Settling an invoice in a foreign currency (#5)
+
+A USD invoice in a VND company (party in USD, `exchangeRate` on the invoice) is paid with `create_draft_payment`: `amount` in USD and the bank advice's `exchangeRate`. It drafts the journal entry; written by hand it is:
+
+```json
+{ "date": "2026-03-20", "entryType": "Bank Entry", "lines": [
+  { "account": "1121-02", "debit": "25600000" },
+  { "account": "131", "party": "Harbor Imports LLC", "foreignCredit": "1000.00",
+    "exchangeRate": "25600", "against": { "schemaName": "SalesInvoice", "name": "SINV-1001" } }
+] }
+```
+
+The core posts the 131 line at the invoice's book value (USD 1,000 of what it still owes, at the invoice's rate) and adds the difference to 515 (gain) or 635 (loss). The last settlement takes exactly what is left, so the invoice and the party owe nothing in VND or USD after it.
+
 ## 9. Settling invoices from an amount on account
 
 When one bank line is one document, money that came in or went out often lands on the party's account (131 or 331, with the party) rather than on the invoice it pays. The party's balance is then right, but its invoices still say Unpaid. Two common cases:

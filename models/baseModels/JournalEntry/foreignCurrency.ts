@@ -29,6 +29,16 @@
  * (revaluation, or an import whose source has no foreign amount): it posts
  * its debit or credit as given, with no foreign amount.
  *
+ * Pacioli (#5): a line on a company-currency account that settles a
+ * foreign-currency invoice (`referenceType` / `referenceName`,
+ * journalReference.ts) is a foreign line too: it takes the invoice's
+ * currency, its foreign amount is in that currency and `exchangeRate` is the
+ * payment's rate. It takes from the invoice's own position
+ * (Invoice/foreignInvoice.ts foreignInvoicePosition: what is still owed in
+ * both currencies) instead of an account's balance, so the invoice is
+ * settled at its own book value and the difference from the payment's rate
+ * is the exchange gain or loss, on the same generated line.
+ *
  * Year-end revaluation (`revalueForeignCurrencyAccounts`) restates each
  * foreign balance at the closing rate through 4131 and transfers the net of
  * 4131 to 515 / 635, as TT133 requires.
@@ -41,6 +51,12 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import {
+  foreignInvoicePosition,
+  isForeignCurrencyDoc,
+  PendingSettlement,
+  rateString,
+} from 'models/baseModels/Invoice/foreignInvoice';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 
 export class ForeignCurrencyError extends ValidationError {
@@ -114,6 +130,8 @@ export interface PendingForeignRow {
   /** Signed, company currency. */
   base: Money;
   reference: { schemaName: string; name: string };
+  /** Pacioli (#5): the foreign invoice the line settles, if any. */
+  settles?: { schemaName: string; name: string };
 }
 
 const pendingRows = new WeakMap<Fyo, PendingForeignRow[]>();
@@ -146,7 +164,89 @@ export function pendingForeignRowsOf(
       foreign: pesa(fyo, l.foreignDebit).sub(pesa(fyo, l.foreignCredit)),
       base: pesa(fyo, l.debit).sub(pesa(fyo, l.credit)),
       reference,
+      ...(l.referenceType && l.referenceName
+        ? {
+            settles: {
+              schemaName: String(l.referenceType),
+              name: String(l.referenceName),
+            },
+          }
+        : {}),
     }));
+}
+
+/**
+ * Pacioli (#5): the settlements of foreign invoices among a projection's
+ * pending rows, as amounts settled (a sales invoice's credit, a purchase
+ * invoice's debit, positive).
+ */
+export function pendingSettlements(fyo: Fyo): PendingSettlement[] {
+  return (pendingRows.get(fyo) ?? [])
+    .filter((r) => r.settles)
+    .map((r) => {
+      const sales = r.settles!.schemaName === ModelNameEnum.SalesInvoice;
+      return {
+        schemaName: r.settles!.schemaName,
+        name: r.settles!.name,
+        reference: r.reference.name,
+        foreign: sales ? r.foreign.neg() : r.foreign,
+        base: sales ? r.base.neg() : r.base,
+      };
+    });
+}
+
+/**
+ * Pacioli (#5): the foreign invoice a line on a company-currency account
+ * settles, with its currency; null otherwise.
+ */
+export async function settledForeignInvoice(
+  fyo: Fyo,
+  line: { account?: string; referenceType?: unknown; referenceName?: unknown }
+): Promise<{ schemaName: string; name: string; currency: string } | null> {
+  const schemaName = line.referenceType as string | undefined;
+  const name = line.referenceName as string | undefined;
+  if (
+    !schemaName ||
+    !name ||
+    (schemaName !== ModelNameEnum.SalesInvoice &&
+      schemaName !== ModelNameEnum.PurchaseInvoice) ||
+    (await foreignCurrencyOf(fyo, line.account))
+  ) {
+    return null;
+  }
+
+  const currency = (await fyo.getValue(schemaName, name, 'currency')) as
+    | string
+    | undefined;
+  if (!isForeignCurrencyDoc(fyo, currency)) {
+    return null;
+  }
+
+  return { schemaName, name, currency: currency! };
+}
+
+/** The invoice's position as a signed balance (debit positive). */
+async function invoiceBalance(
+  fyo: Fyo,
+  ref: { schemaName: string; name: string },
+  except: string | undefined
+): Promise<ForeignBalance> {
+  const position = await foreignInvoicePosition(
+    fyo,
+    ref.schemaName,
+    ref.name,
+    except,
+    pendingSettlements(fyo)
+  );
+  if (!position) {
+    return { foreign: fyo.pesa(0), base: fyo.pesa(0) };
+  }
+
+  const sales = ref.schemaName === ModelNameEnum.SalesInvoice;
+  return {
+    foreign: sales ? position.foreign : position.foreign.neg(),
+    base: sales ? position.base : position.base.neg(),
+  };
 }
 
 /** Runs `fn` with `rows` counted in every foreign balance of `fyo`. */
@@ -340,7 +440,7 @@ async function settleTransactionAmounts(
               roundHalfAwayFromZero(
                 fyo.pesa(String(movement.amount)),
                 decimalsOf(l)
-              ).mul(String(num(l.exchangeRate)))
+              ).mul(rateString(num(l.exchangeRate)))
             )
           : (l.transactionAmount as Money);
       amount = movement.side === 'debit' ? unsigned : unsigned.neg();
@@ -491,9 +591,16 @@ export async function applyForeignCurrency(
   const fyo = entry.fyo;
   const zero = fyo.pesa(0);
   const all = (entry.accounts ?? []) as Line[];
+  const invoiceOf = new Map<Line, { schemaName: string; name: string }>();
   for (const line of all) {
     if (!line.isExchangeDifference) {
-      line.currency = await foreignCurrencyOf(fyo, line.account);
+      const invoice = await settledForeignInvoice(fyo, line);
+      if (invoice) {
+        invoiceOf.set(line, invoice);
+      }
+      line.currency = invoice
+        ? invoice.currency
+        : await foreignCurrencyOf(fyo, line.account);
     }
   }
 
@@ -547,15 +654,23 @@ export async function applyForeignCurrency(
     // credit, which hold the posted amount after the first run.
     const atRate =
       rate > 0
-        ? round(amount.mul(String(rate)))
+        ? round(amount.mul(rateString(rate)))
         : round((line.transactionAmount as Money) ?? zero);
     if (rate > 0 && hasAmount(line.transactionAmount)) {
       line.transactionAmount = null; // the rate decides
     }
 
+    // Pacioli (#5): a line settling a foreign invoice takes from the
+    // invoice's position.
+    const invoice = invoiceOf.get(line);
+    const key = invoice
+      ? `invoice:${invoice.schemaName}:${invoice.name}`
+      : account;
     const balance =
-      running.get(account) ??
-      (await getForeignBalance(fyo, account, date, self));
+      running.get(key) ??
+      (invoice
+        ? await invoiceBalance(fyo, invoice, entry.name)
+        : await getForeignBalance(fyo, account, date, self));
     const signed = movement.side === 'debit' ? amount : amount.neg();
 
     let posted = atRate;
@@ -578,7 +693,9 @@ export async function applyForeignCurrency(
         );
       }
 
-      posted = atBook.add(rest.isZero() ? zero : round(rest.mul(String(rate))));
+      posted = atBook.add(
+        rest.isZero() ? zero : round(rest.mul(rateString(rate)))
+      );
       const delta = atRate.sub(posted);
       difference =
         movement.side === 'credit'
@@ -588,7 +705,7 @@ export async function applyForeignCurrency(
 
     line.debit = movement.side === 'debit' ? posted : zero;
     line.credit = movement.side === 'credit' ? posted : zero;
-    running.set(account, {
+    running.set(key, {
       foreign: balance.foreign.add(signed),
       base: balance.base.add(movement.side === 'debit' ? posted : posted.neg()),
     });
@@ -632,7 +749,10 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
       continue;
     }
 
-    const currency = await foreignCurrencyOf(fyo, line.account);
+    // Pacioli (#5): a line settling a foreign invoice is in its currency.
+    const invoice = await settledForeignInvoice(fyo, line);
+    const currency =
+      invoice?.currency ?? (await foreignCurrencyOf(fyo, line.account));
     const hasForeign =
       num(line.foreignDebit) !== 0 || num(line.foreignCredit) !== 0;
     const label = `${entry.name ?? 'Journal entry'} row ${
@@ -670,6 +790,13 @@ export async function validateForeignCurrency(entry: ForeignCurrencyEntry) {
         `${label}: a ${currency} account needs a positive foreignDebit or foreignCredit (one of them), or fxAdjustment for a ${companyCurrency(
           fyo
         )}-only line.`
+      );
+    }
+
+    if (invoice && !(num(line.exchangeRate) > 0)) {
+      throw new ForeignCurrencyError(
+        'EXCHANGE_RATE_REQUIRED',
+        `${label}: settling ${invoice.name} (${currency}) needs exchangeRate, the payment's rate.`
       );
     }
 
@@ -1054,7 +1181,7 @@ async function buildRevaluation(
       );
     }
 
-    const revalued = round(balance.foreign.mul(String(rate)));
+    const revalued = round(balance.foreign.mul(rateString(rate)));
     const difference = revalued.sub(balance.base);
     lines.push({
       account: account.name,

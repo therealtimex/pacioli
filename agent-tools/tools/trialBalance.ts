@@ -27,7 +27,7 @@ const input = s.object({
   ),
   excludeClosingEntries: s.optional(
     s.boolean(
-      'Leave out posted year-end closing entries (entryType "Closing Entry"), e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them).'
+      'Leave out posted closing entries, e.g. for a closed year\'s income and expense movements (default false: the trial balance counts them): those typed "Closing Entry" and the closes recognised by their accounts, the rule get_profit_and_loss and the cash flow and equity statements use (#49; a close on a month\'s or the fiscal year\'s last day, TT133\'s entries through 911 included).'
     )
   ),
   closingAccounts: s.optional(
@@ -94,7 +94,8 @@ export const getTrialBalance: ReadTool = {
 
     // Journal entries through a closing account (e.g. 911), left out with
     // excludeClosingEntries: the report leaves out those typed "Closing
-    // Entry" only.
+    // Entry" and the closes its rule recognises (#49: dated on a period's
+    // last day), so this adds a close dated within a month.
     const skipped = new Set<string>();
     if (args.excludeClosingEntries && args.closingAccounts?.length) {
       const closing = new Set(

@@ -336,10 +336,14 @@ test('a close made with journal entries through 911 leaves B02 unchanged', async
       '0.00'
     );
   };
+  // #49 (merged with the content round): the trial balance's
+  // excludeClosingEntries uses the statements' close rule, which takes
+  // these month-end entries through 911 as closes already; closingAccounts
+  // is for a close dated within a month (the last test below).
   t.deepEqual(
     [await tb(), await tb(['911'])],
-    ['20000000.00', '0.00'],
-    "5111's debits: 20M with the hand close counted; none once journal entries through 911 are left out"
+    ['0.00', '0.00'],
+    "5111's debits: none, the month-end close through 911 left out with or without closingAccounts"
   );
   const b01 = await form('VN-B01a-DNN', { asOf: '2025-12-31' });
   t.equal(
@@ -683,6 +687,38 @@ test('CSV: the form in its layout, Vietnamese headers, the line codes pinned', a
   t.ok(
     b02Lines.find((l) => /,23,/.test(l))!.endsWith(',,'),
     'line 23 is printed empty'
+  );
+});
+
+test('closingAccounts: a close through 911 dated within a month (#49 r9)', async (t) => {
+  // Not on a month's last day, so the close rule does not take it; only
+  // closingAccounts leaves it out.
+  await post([
+    await je('2027-02-03', 'BH-2027', [
+      { account: '131', debit: '1000000' },
+      { account: '5111', credit: '1000000' },
+    ]),
+    await je('2027-02-14', 'KC-GIUA-THANG', [
+      { account: '5111', debit: '1000000' },
+      { account: '911', credit: '1000000' },
+    ]),
+  ]);
+  const tb = async (closingAccounts?: string[]) => {
+    const out = await read('get_trial_balance', {
+      fromDate: '2027-01-01',
+      toDate: '2027-12-31',
+      excludeClosingEntries: true,
+      ...(closingAccounts ? { closingAccounts } : {}),
+    });
+    return (
+      (out.accounts as Any[]).find((a) => a.accountNumber === '5111')?.debit ??
+      '0.00'
+    );
+  };
+  t.deepEqual(
+    [await tb(), await tb(['911'])],
+    ['1000000.00', '0.00'],
+    "5111's debits: 1M counted (a mid-month entry is not a close by the rule); none with closingAccounts ['911']"
   );
 });
 

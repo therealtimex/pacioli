@@ -60,6 +60,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.
 6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an open approval covers it).
 
+**Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
+
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.
 
 **Price lists** hold rates per item: `create_price_list`, `update_price_list`, `get_price_list`, `list_price_lists`. Name one as `priceList` on a draft invoice or quote, and a line without a rate takes the list's. Check `rates` in the result: it says which rate each line used. Without a list, or for an item the list does not price, state the rate.

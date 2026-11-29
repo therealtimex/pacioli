@@ -21,6 +21,7 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
+import { rateString } from '../Invoice/foreignInvoice';
 import { Invoice } from '../Invoice/Invoice';
 
 type Line = {
@@ -362,7 +363,11 @@ companyTests('United States', 'USD', 2, (ctx) => {
     t.equal(await ctx.check(t, ret, 'USD purchase return'), '-11.28');
   });
 
-  test('USD: foreign-currency invoice keeps the old behaviour', async (t) => {
+  // Pacioli (#5): a foreign-currency invoice is rounded in its own currency
+  // (it was not: "multi-currency keeps the old behaviour"), and each ledger
+  // row in the company currency is round(amount × rate), their sum the
+  // receivable (models/baseModels/Invoice/foreignInvoice.ts).
+  test('USD: a foreign-currency invoice is rounded in its currency and per row', async (t) => {
     await ctx.fyo.doc
       .getNewDoc(ModelNameEnum.Party, {
         name: 'Euro GmbH',
@@ -376,9 +381,33 @@ companyTests('United States', 'USD', 2, (ctx) => {
       lines: [{ rate: '10.255', quantity: 1, tax: 'GST 10' }],
     });
     t.equal(doc.currency, 'EUR');
-    t.equal(doc.minorUnitDecimals, undefined, 'no rounding');
-    t.equal(doc.items![0].amount!.round(4), '10.2550', 'line not rounded');
-    t.equal(doc.taxes![0].amount!.round(4), '1.0255', 'tax not rounded');
+    t.equal(doc.minorUnitDecimals, 2, 'EUR cents');
+    t.equal(doc.items![0].amount!.round(4), '10.2600', 'line rounded: 10.26');
+    t.equal(
+      doc.taxes![0].amount!.round(4),
+      '1.0300',
+      'tax rounded: 1.026 → 1.03'
+    );
+    // round(10.26 × 1.1) = 11.29, round(1.03 × 1.1) = 1.13
+    t.equal(doc.baseGrandTotal!.round(4), '12.4200', 'base = Σ rounded rows');
+    const rows = (await ctx.fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: doc.name!, reverted: false },
+    })) as { account: string; debit: string; credit: string }[];
+    t.deepEqual(
+      rows
+        .map((r) => [
+          r.account,
+          ctx.fyo.pesa(r.debit).sub(ctx.fyo.pesa(r.credit)).round(2),
+        ])
+        .sort(),
+      [
+        [doc.account, '12.42'],
+        [doc.items![0].account, '-11.29'],
+        [doc.taxes![0].account, '-1.13'],
+      ].sort(),
+      'ledger rows at round(amount × rate); no round-off row'
+    );
   });
 });
 
@@ -687,4 +716,28 @@ companyTests('Kuwait', 'KWD', 3, (ctx) => {
     });
     t.equal(await ctx.check(t, doc, 'KWD purchase'), doc.grandTotal!.round(3));
   });
+});
+
+test('foreign invoices (#5): a rate is written as a plain decimal for pesa', (t) => {
+  const pesa = getMoneyMaker({ currency: 'USD', precision: 12 });
+  const cases: [unknown, string][] = [
+    [1e-7, '0.0000001'],
+    [1.23e-7, '0.000000123'],
+    [-2e-8, '-0.00000002'],
+    [0.000001, '0.000001'],
+    [1.1, '1.1'],
+    [25432.5, '25432.5'],
+    ['1.0875', '1.0875'],
+    [1.5e21, '1500000000000000000000'],
+    [undefined, '0'],
+  ];
+  for (const [rate, expected] of cases) {
+    t.equal(rateString(rate), expected, `${String(rate)} → ${expected}`);
+  }
+  t.equal(
+    pesa('1000000').mul(rateString(1.23e-7)).round(2),
+    '0.12',
+    'pesa takes it: 1,000,000 × 1.23e-7 = 0.123'
+  );
+  t.end();
 });

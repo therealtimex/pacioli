@@ -17,10 +17,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **Period close and year end** ([#35](https://github.com/therealtimex/pacioli/issues/35)).
   - **The period lock:** nothing dated on or before the lock date posts, is cancelled or is approved. Only an approver sets the lock; reopening is its own action, with a reason; every change is in the audit log.
   - **`get_period_close_check`** (and `/api/view/period-close`): what is still open in a period.
-  - **`create_draft_closing_entries`:** the year-end closing entries from the regional pack (TT133: to 911, then 4212; other charts: to retained earnings), for approval. The P&L leaves posted closing entries out.
+  - **`create_draft_closing_entries`:** the year-end closing entries from the regional pack (TT133: to 911, then 4212; other charts: to retained earnings), for approval. The P&L leaves posted closing entries out: the same ones the cash flow and equity statements recognise, a close made by hand or into a sole proprietor's capital included ([#49](https://github.com/therealtimex/pacioli/issues/49)).
 - **Invoice line descriptions** are in the approved content, so an approver sees what each line of an e-invoice is. Approvals recorded before still post.
 - **A batch of foreign-currency entries** on one account is computed in posting order, so a month's statement is approved once and posts once.
 - **Cash flow statement and statement of changes in equity** ([#28](https://github.com/therealtimex/pacioli/issues/28), [#29](https://github.com/therealtimex/pacioli/issues/29)). `get_cash_flow_statement` (indirect method: operating from net profit with non-cash adjustments and working capital, investing, financing, and the effect of exchange rate changes on foreign-currency cash; closing cash equals the balance sheet's cash and bank) and `get_changes_in_equity` (a column per equity component and the profit not yet closed; opening, profit, contributions, draws and dividends, other movements, profit closed, closing; each column ties to the balance sheet, before and after a year-end closing entry). Views `/api/view/cash-flow` and `/api/view/changes-in-equity`, JSON or CSV, with a comparative period. Which accounts are cash and where each other account falls is data, from the chart and the account type, shown with each report and overridable per company with `set_statement_classification`.
+
+- **Invoices in a foreign currency** ([#5](https://github.com/therealtimex/pacioli/issues/5)). A party's `currency` makes its sales and purchase invoices foreign-currency invoices: the caller gives the rate (`exchangeRate`, never looked up), amounts are rounded in the invoice's currency, and each ledger row is round(amount × rate) in the company currency. Payment is a journal entry at the payment's rate that settles the invoice at its book value and books the exchange gain or loss; after the last part the invoice and the party owe nothing in either currency. Credit notes at the invoice's rate. A settlement can be cancelled, which restores what the invoice owes in both currencies. The rate and currency are part of what an approval signs.
 
 ### Fixed
 - **Frappe Books' Profit and Loss, Balance Sheet and General Ledger reports.**
@@ -37,6 +39,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Changed
 - The code that creates and opens a company file moved from `src/` to `setup/`, and the regional records to `regional/`.
 - CI runs `yarn test` on Node 22.16 and 24, under UTC and Asia/Ho_Chi_Minh, and builds the approval UI.
+- A foreign-currency invoice is now rounded to its currency's minor unit (upstream left it unrounded), and its exchange rate is never fetched online (upstream looked one up when none was set).
 
 ## v0.1.0 (preview), 2026-11-27
 

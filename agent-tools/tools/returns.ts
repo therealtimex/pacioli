@@ -30,7 +30,10 @@
  * - invoice discounts given as an amount (not a percentage), on the invoice
  *   or a line: a partial return has no defined share of a fixed amount;
  * - discount after tax (core-dev: lead to decide whether it is allowed);
- * - stock-tracked items, loyalty points, pricing rules, foreign currency.
+ * - stock-tracked items, loyalty points, pricing rules.
+ *
+ * A foreign-currency invoice (#5) is returned in its currency at its rate,
+ * only while nothing has settled it (core: Invoice/foreignInvoice.ts).
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -39,7 +42,6 @@ import { AgentToolError, FieldIssue, fieldError, validationError } from '../erro
 import {
   PURCHASE_INVOICE,
   SALES_INVOICE,
-  assertCompanyCurrency,
   conflict,
   loadDoc,
   loadRaw,
@@ -235,7 +237,9 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
 
   const refusal = refusalFor(invoice);
   if (refusal) throw fieldError('invoice', refusal, 'BUSINESS_RULE_VIOLATION');
-  assertCompanyCurrency(fyo, invoice.currency, 'invoice');
+  // Issue #5: a foreign invoice's credit note is in its currency at its rate
+  // (the core copies both); the core refuses one after a settlement
+  // (FOREIGN_RETURN_AFTER_SETTLEMENT).
 
   const issues: FieldIssue[] = [];
   const invoiceDate = dateToISO(invoice.date);

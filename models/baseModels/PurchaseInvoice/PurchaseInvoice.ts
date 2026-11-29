@@ -1,6 +1,7 @@
 import { Fyo } from 'fyo';
 import { Action, ListViewSettings } from 'fyo/model/types';
 import { Money } from 'pesa';
+import { foreignBaseAmounts } from '../Invoice/foreignInvoice';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { ModelNameEnum } from 'models/types';
 import { getInvoiceActions, getTransactionStatusColumn } from '../../helpers';
@@ -59,33 +60,43 @@ export class PurchaseInvoice extends Invoice {
     // Pacioli (Spike 04 r2, lead decision 4): a Vietnam company's line
     // discounts reduce the line's amount (Invoice.getPostedLineAmounts).
     const posted = this.getPostedLineAmounts();
+    // Pacioli (#5): a foreign invoice posts each row at round(amount × rate),
+    // and baseGrandTotal is their sum (foreignInvoice.ts).
+    const fx = this.isMultiCurrency ? foreignBaseAmounts(this) : null;
+    const atRate = (amount: Money, base: Money | undefined) =>
+      fx && base ? base : amount.mul(exchangeRate);
     for (const [i, item] of this.items!.entries()) {
       const amount = posted.lines[i];
       if (this.isReturn) {
-        await posting.credit(item.account!, m(amount.mul(exchangeRate)));
+        await posting.credit(item.account!, m(atRate(amount, fx?.lines[i])));
         continue;
       }
-      await posting.debit(item.account!, amount.mul(exchangeRate));
+      await posting.debit(item.account!, atRate(amount, fx?.lines[i]));
     }
 
     if (this.taxes) {
-      for (const tax of this.taxes) {
+      for (const [j, tax] of this.taxes.entries()) {
         if (this.isReturn) {
-          await posting.credit(tax.account!, m(tax.amount!.mul(exchangeRate)));
+          await posting.credit(tax.account!, m(atRate(tax.amount!, fx?.taxes[j])));
           continue;
         }
-        await posting.debit(tax.account!, tax.amount!.mul(exchangeRate));
+        await posting.debit(tax.account!, atRate(tax.amount!, fx?.taxes[j]));
       }
     }
 
     const discountAmount = m(posted.discount);
-    const discountAccount = this.fyo.singles.AccountingSettings
-      ?.discountAccount as string | undefined;
+    // Pacioli: the account stored on the invoice (postedAccounts.ts), which
+    // the approval signed; master data for one posted before it was kept.
+    const discountAccount =
+      this.discountAccount ||
+      (this.fyo.singles.AccountingSettings?.discountAccount as
+        | string
+        | undefined);
     if (discountAccount && discountAmount.isPositive()) {
       if (this.isReturn) {
-        await posting.debit(discountAccount, discountAmount.mul(exchangeRate));
+        await posting.debit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));
       } else {
-        await posting.credit(discountAccount, discountAmount.mul(exchangeRate));
+        await posting.credit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));
       }
     }
 

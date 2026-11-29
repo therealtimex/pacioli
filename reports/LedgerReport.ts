@@ -1,6 +1,6 @@
 import { Fyo, t } from 'fyo';
 import { Action } from 'fyo/model/types';
-import { closingEntryNames } from 'models/closing/yearEnd';
+import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import { Report } from 'reports/Report';
 import { GroupedMap, LedgerEntry, RawLedgerEntry } from 'reports/types';
@@ -16,9 +16,11 @@ export abstract class LedgerReport extends Report {
   _rawData: LedgerEntry[] = [];
   shouldRefresh = false;
   /**
-   * Pacioli (Spike 08 r3, #35): leave out the rows of posted year-end
-   * closing entries (models/closing/yearEnd.ts), for statements of a year's
-   * activity over a closed year.
+   * Pacioli (Spike 08 r3, #35; #49): leave out the rows of posted closing
+   * entries, for statements of a year's activity over a closed year: #35's
+   * "Closing Entry" entries and the closes recognised by their accounts,
+   * the one rule the cash flow and equity statements use
+   * (models/statements/closingEntries.ts).
    */
   excludeClosingEntries = false;
 
@@ -107,7 +109,7 @@ export abstract class LedgerReport extends Report {
     )) as RawLedgerEntry[];
 
     const closing = this.excludeClosingEntries
-      ? new Set(await closingEntryNames(this.fyo))
+      ? await closingEntryNamesForStatements(this.fyo)
       : null;
     this._rawData = entries
       .filter(

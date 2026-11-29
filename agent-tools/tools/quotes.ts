@@ -151,6 +151,22 @@ async function saveQuote(
   content: InvoiceContent,
   beforeSync: () => Promise<void>
 ): Promise<LineRate[]> {
+  // #5 with #12 (verifier-2 r9): a quote has no exchange rate, so a quote
+  // for a party in another currency is not supported yet. Said plainly,
+  // instead of the invoice rule's "give exchangeRate", which a quote does
+  // not take.
+  const partyCurrency = (await fyo.getValue(
+    'Party',
+    content.party,
+    'currency'
+  )) as string | undefined;
+  const company = fyo.singles.SystemSettings?.currency as string;
+  if (partyCurrency && company && partyCurrency !== company) {
+    throw fieldError(
+      'party',
+      `Party "${content.party}" is in ${partyCurrency}; quotes in a currency other than ${company} are not supported yet. Draft a sales invoice for this party instead (create_draft_sales_invoice with exchangeRate).`
+    );
+  }
   // A quote is checked by the sales invoice rules (customer, sales items).
   const rates = await validateContent(fyo, SALES_INVOICE, content, 'party');
   await doc.set('referenceType', 'Party');

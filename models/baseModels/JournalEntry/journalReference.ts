@@ -13,12 +13,23 @@
  * line is held by the invoice, so `journalOutstanding` leaves it out
  * (`referencedJournalAmounts`).
  *
- * Refused, with a code (first step: company-currency invoices, no returns,
- * no Payment references):
+ * Pacioli (#5): a foreign-currency invoice is settled the same way, by a line
+ * on its (company-currency) receivable or payable account that carries the
+ * amount in the invoice's currency (`foreignCredit` for a sales invoice,
+ * `foreignDebit` for a purchase invoice) and the payment's `exchangeRate`.
+ * foreignCurrency.ts posts it at the invoice's book value and puts the
+ * difference on the exchange gain or loss line; the amounts are checked in
+ * the invoice's currency against what it still owes
+ * (Invoice/foreignInvoice.ts foreignInvoicePosition).
+ *
+ * Refused, with a code (no returns, no Payment references):
  * - `JOURNAL_REFERENCE_INCOMPLETE`: only one of the two fields is set;
  * - `JOURNAL_REFERENCE_TYPE`: not a SalesInvoice or PurchaseInvoice;
- * - `JOURNAL_REFERENCE_FOREIGN_CURRENCY`: a foreign-currency invoice, or a
- *   line on a foreign-currency account;
+ * - `JOURNAL_REFERENCE_FOREIGN_CURRENCY`: a line on a foreign-currency
+ *   account, or a line in a currency other than its invoice's;
+ * - `JOURNAL_REFERENCE_FOREIGN_AMOUNT`: a line against a foreign invoice
+ *   without its amount in that currency on the settling side, or without
+ *   the payment's rate;
  * - `JOURNAL_REFERENCE_NOT_FOUND`: no such invoice;
  * - `JOURNAL_REFERENCE_NOT_POSTED`: a draft or cancelled invoice;
  * - `JOURNAL_REFERENCE_RETURN`: a return (credit or debit note);
@@ -44,6 +55,8 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { foreignInvoicePosition } from '../Invoice/foreignInvoice';
+import { foreignCurrencyOf, pendingSettlements } from './foreignCurrency';
 
 export class JournalReferenceError extends ValidationError {
   code: string;
@@ -165,11 +178,15 @@ export async function validateJournalReferences(entry: Doc) {
       );
     }
 
-    if (line.currency || line.isExchangeDifference) {
+    if (
+      line.isExchangeDifference ||
+      (await foreignCurrencyOf(fyo, line.account as string))
+    ) {
       throw new JournalReferenceError(
         'JOURNAL_REFERENCE_FOREIGN_CURRENCY',
         `${label}: a line on a foreign-currency account cannot settle an ` +
-          `invoice yet.`
+          `invoice; settle it on the invoice's receivable or payable ` +
+          `account, with the amount in the invoice's currency.`
       );
     }
 
@@ -203,16 +220,43 @@ export async function validateJournalReferences(entry: Doc) {
       );
     }
 
-    if (
+    const foreignInvoice = Boolean(
       invoice.currency &&
-      companyCurrency &&
-      invoice.currency !== companyCurrency
+        companyCurrency &&
+        invoice.currency !== companyCurrency
+    );
+    if (
+      (line.currency || null) !== (foreignInvoice ? invoice.currency : null)
     ) {
       throw new JournalReferenceError(
         'JOURNAL_REFERENCE_FOREIGN_CURRENCY',
-        `${label}: ${name} is in ${invoice.currency}; a journal entry can ` +
-          `settle only an invoice in ${companyCurrency} yet.`
+        `${label}: ${name} is in ${String(
+          invoice.currency || companyCurrency
+        )}; the line is in ${String(line.currency || companyCurrency)}.`
       );
+    }
+
+    if (foreignInvoice) {
+      const sales = schemaName === ModelNameEnum.SalesInvoice;
+      const settling = Number(
+        (sales ? line.foreignCredit : line.foreignDebit) ?? 0
+      );
+      const opposite = Number(
+        (sales ? line.foreignDebit : line.foreignCredit) ?? 0
+      );
+      if (
+        !(settling > 0) ||
+        opposite !== 0 ||
+        !(Number(line.exchangeRate ?? 0) > 0)
+      ) {
+        throw new JournalReferenceError(
+          'JOURNAL_REFERENCE_FOREIGN_AMOUNT',
+          `${label}: ${name} is in ${String(invoice.currency)}; the line ` +
+            `settles it with ${sales ? 'foreignCredit' : 'foreignDebit'} ` +
+            `(the amount in ${String(invoice.currency)}) and exchangeRate ` +
+            `(the payment's rate).`
+        );
+      }
     }
 
     if (line.account !== invoice.account) {
@@ -246,7 +290,55 @@ export async function validateJournalReferences(entry: Doc) {
   }
 
   const partial = !!fyo.singles.AccountingSettings?.enablePartialPayment;
+  // Pacioli (#5): a foreign invoice's settlement is checked in its currency.
+  const foreignRefs = new Map<string, Money>();
+  for (const line of (entry.accounts ?? []) as Doc[]) {
+    if (!line.referenceName || !line.currency) {
+      continue;
+    }
+    const key = `${String(line.referenceType)}:${String(line.referenceName)}`;
+    const sales = line.referenceType === ModelNameEnum.SalesInvoice;
+    const amount = fyo.pesa(
+      String((sales ? line.foreignCredit : line.foreignDebit) ?? 0)
+    );
+    foreignRefs.set(key, (foreignRefs.get(key) ?? fyo.pesa(0)).add(amount));
+  }
+  for (const [key, amount] of foreignRefs) {
+    const [schemaName, name] = [
+      key.slice(0, key.indexOf(':')),
+      key.slice(key.indexOf(':') + 1),
+    ];
+    const position = await foreignInvoicePosition(
+      fyo,
+      schemaName,
+      name,
+      entry.name,
+      pendingSettlements(fyo)
+    );
+    const owed = position?.foreign ?? fyo.pesa(0);
+    const label = `${entry.name ?? 'Journal entry'}: its lines against ${name}`;
+    const currency = position?.currency ?? '';
+    if (!owed.isPositive() || amount.gt(owed)) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_EXCEEDS_OUTSTANDING',
+        `${label} settle ${currency} ${amount.round(2)}, more than its ` +
+          `outstanding ${currency} ${owed.round(2)}.`
+      );
+    }
+    if (!partial && amount.lt(owed)) {
+      throw new JournalReferenceError(
+        'JOURNAL_REFERENCE_PARTIAL',
+        `${label} settle ${currency} ${amount.round(2)}, less than its ` +
+          `outstanding ${currency} ${owed.round(2)}, and partial payments ` +
+          `are off. Settle the outstanding exactly, or enable partial payments.`
+      );
+    }
+  }
+
   for (const ref of journalReferences(entry)) {
+    if (foreignRefs.has(`${ref.schemaName}:${ref.name}`)) {
+      continue;
+    }
     const invoice = invoices.get(`${ref.schemaName}:${ref.name}`)!;
     const outstanding = fyo.pesa(invoice.outstandingAmount ?? 0);
     const amount = fyo.format(ref.amount, 'Currency');

@@ -10,11 +10,13 @@
  *
  * On submit:
  * - an expired program awards nothing (createLoyaltyPointEntry checks toDate);
- * - a used-up program (used >= maximumUse) still awards points. That is
- *   Frappe Books' behaviour, unchanged here: createLoyaltyPointEntry checks
- *   isEnabled and toDate only, and maximumUse only stops redemption
- *   (availableLoyaltyPoints is 0). Pinned so a change is deliberate;
- * - a live program awards points (the control): 0.5 x 4000 = 2000.
+ * - a used-up program (used >= maximumUse) awards nothing either (#16:
+ *   Frappe Books awarded points here, checking only isEnabled and toDate;
+ *   createLoyaltyPointEntry now checks maximumUse too);
+ * - a live program awards points (the control): 0.5 x 4000 = 2000;
+ * - #16: earning goes by the invoice's date (an invoice dated within an
+ *   ended program earns, though posted later), and a redemption that
+ *   posted is always recorded, also after its program ended.
  */
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
@@ -132,9 +134,9 @@ const CASES = [
   {
     party: 'Used Up Member',
     prog: 'Used Up Program',
-    points: 2000,
-    entries: 1,
-    why: 'a used-up program still awards points (Frappe Books behaviour)',
+    points: 0,
+    entries: 0,
+    why: 'a used-up program awards nothing (#16)',
   },
   {
     party: 'Live Member',
@@ -183,5 +185,54 @@ for (const { party, prog, points, entries, why } of CASES) {
     t.equal(pts.total, points, `${why}: ${points} points`);
   });
 }
+
+// #16 (verifier-2 r9): the invoice's date decides earning; a redemption
+// that posted is always recorded.
+test('loyalty: an invoice dated within an ended program, posted later, earns', async (t) => {
+  await partyOn('Late Poster', 'Expired Program'); // ended 10 days ago
+  const sinv = await draftFor('Late Poster');
+  await sinv.set('date', daysFromToday(-20)); // within it
+  await sinv.sync();
+  await sinv.submit();
+  const pts = await pointsOf('Late Poster');
+  t.deepEqual(
+    [pts.entries, pts.total],
+    [1, 2000],
+    'dated 20 days ago, within the program: 0.5 x 4000 = 2000, though posted after it ended'
+  );
+});
+
+test('loyalty: a redemption posted after its program ended is still recorded', async (t) => {
+  await program('Shortened Program', {
+    fromDate: daysFromToday(-40),
+    toDate: daysFromToday(30),
+  });
+  await partyOn('Redeemer', 'Shortened Program');
+  const earn = await draftFor('Redeemer');
+  await earn.sync();
+  await earn.submit();
+  t.equal((await pointsOf('Redeemer')).total, 2000, '2000 earned');
+
+  const redeem = await draftFor('Redeemer');
+  await redeem.set('redeemLoyaltyPoints', true);
+  await redeem.set('loyaltyPoints', 50);
+  await redeem.sync();
+  // The program is ended after the redemption was drafted (and approved).
+  const lp = await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, 'Shortened Program');
+  await lp.setAndSync('toDate', daysFromToday(-1));
+  let submitted = 'submitted';
+  try {
+    await redeem.submit();
+  } catch (err) {
+    submitted = `threw: ${String((err as Error)?.message ?? err).slice(0, 120)}`;
+  }
+  t.equal(submitted, 'submitted', 'the redemption posts');
+  const pts = await pointsOf('Redeemer');
+  t.deepEqual(
+    [pts.entries, pts.total],
+    [2, 1950],
+    'its -50 is recorded: 2000 - 50 (it cannot be redeemed again)'
+  );
+});
 
 closeTestFyo(fyo, __filename);
