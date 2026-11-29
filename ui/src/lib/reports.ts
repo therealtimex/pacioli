@@ -626,3 +626,27 @@ export function formTieProblems(f: StatutoryForm): TieProblem[] {
   }
   return out;
 }
+
+/**
+ * The words of a tie problem, one line per failing column: "<column>: line
+ * 200 is …, line 500 is …, a difference of …".
+ */
+export function tieLines(
+  problems: TieProblem[],
+  deps: {
+    t: (k: string, p?: Record<string, string | number>) => string;
+    amt: (v: string) => string;
+    columnLabel: (key: string) => string;
+  }
+): string[] {
+  return problems.map((p) =>
+    deps.t('forms.tie.line', {
+      column: deps.columnLabel(p.column),
+      left: p.left.code,
+      leftAmount: deps.amt(p.left.amount),
+      right: p.right.code,
+      rightAmount: deps.amt(p.right.amount),
+      difference: deps.amt(p.difference),
+    })
+  );
+}

@@ -70,6 +70,19 @@ import {
 } from '../src/lib/catalog';
 import { canPrint, fontMissing, isPdf, pdfBytes } from '../src/lib/print';
 import type { PrintResult } from '../src/lib/print';
+import {
+  attachedBy,
+  dispositionName,
+  fileChanged,
+  sameFiles,
+  showAs,
+  signedSources,
+  sizeParts,
+  sniff,
+  viewable,
+} from '../src/lib/sources';
+import type { SourceHistory } from '../src/lib/sources';
+import { renderSfc } from './sfc';
 import type {
   PriceListView,
   PriceListsView,
@@ -102,6 +115,7 @@ import {
   termParts,
   traceFor,
   formTieProblems,
+  tieLines,
 } from '../src/lib/reports';
 import type {
   CashFlow,
@@ -4379,6 +4393,270 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r17: the tie alert renders; source files, without a server', async (t) => {
+  // The tie alert, rendered from the component itself (server-side).
+  const b01 = {
+    form: { id: 'VN-B01a-DNN' },
+    columns: [{ key: 'current' }],
+    lines: [
+      { code: '200', amounts: { current: '85000000.00' } },
+      { code: '500', amounts: { current: '565000000.00' } },
+    ],
+  } as unknown as StatutoryForm;
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  const lines = tieLines(formTieProblems(b01), {
+    t: en,
+    amt: (v) => v,
+    columnLabel: () => 'End of year (2026-12-31)',
+  });
+  const file = path.join(root, 'ui', 'src', 'components', 'FormTieAlert.vue');
+  const html = await renderSfc(file, {
+    title: en('forms.tie.title'),
+    lines,
+    linkText: en('forms.tie.seeLeftOut', { count: 1 }),
+  });
+  t.ok(
+    /data-test="form-tie"/.test(html) &&
+      html.includes(
+        'line 200 is 85000000.00 and line 500 is 565000000.00, a difference of -480000000.00'
+      ) &&
+      html.includes('This form does not tie') &&
+      /data-test="form-tie-left-out"/.test(html),
+    'the alert renders, with both lines and the difference, and the way to the figures left out'
+  );
+  const none = await renderSfc(file, { title: 'x', lines: [], linkText: 'y' });
+  t.notOk(/form-tie/.test(none), 'nothing to say: nothing rendered');
+  const page = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'pages', 'StatutoryForms.vue'),
+    'utf8'
+  );
+  t.ok(
+    /<FormTieAlert\s+:title=/.test(page) &&
+      !/<FormTieAlert\s+v-if/.test(page) &&
+      /:lines="tieText"/.test(page),
+    'the page always renders it, with the form’s tie lines (the component decides when to show)'
+  );
+
+  // Source files: what can be shown, and how.
+  const bytes = (s: string, ...more: number[]) =>
+    new Uint8Array([...Buffer.from(s, 'latin1'), ...more]);
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0,
+  ]);
+  const webp = bytes('RIFF\u0000\u0000\u0000\u0000WEBP');
+  t.deepEqual(
+    [
+      sniff(bytes('%PDF-1.7')),
+      sniff(png),
+      sniff(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
+      sniff(webp),
+      sniff(bytes('<html>')),
+    ],
+    ['pdf', 'png', 'jpeg', 'webp', null],
+    'the first bytes'
+  );
+  t.deepEqual(
+    [
+      showAs('application/pdf', bytes('%PDF-1.4')),
+      showAs('image/png', png),
+      showAs('application/pdf', bytes('<html><script>')),
+      showAs('image/png', bytes('%PDF-1.4')),
+      showAs('text/xml', bytes('<?xml')),
+      showAs('image/svg+xml', bytes('<svg')),
+    ],
+    ['pdf', 'image', 'download', 'download', 'download', 'download'],
+    'shown in place only when the stated type and the bytes agree (a PDF, an image); everything else is saved'
+  );
+  t.deepEqual(
+    [
+      'application/pdf',
+      'image/jpeg',
+      'text/csv',
+      'application/vnd.ms-excel',
+    ].map(viewable),
+    [true, true, false, false],
+    '"View" for PDF and images, "Save" for the rest'
+  );
+  const apiErr = (status: number, code: string, details?: unknown) =>
+    Object.assign(new Error('x'), {
+      status,
+      code,
+      details,
+    }) as unknown as ApiError;
+  t.deepEqual(
+    [
+      fileChanged(apiErr(409, 'CONFLICT', { sourceCode: 'FILE_CHANGED' })),
+      fileChanged(apiErr(409, 'FILE_CHANGED')),
+      fileChanged(apiErr(409, 'CONFLICT', { sourceCode: 'OTHER' })),
+      fileChanged(apiErr(404, 'NOT_FOUND')),
+    ],
+    [true, true, false, false],
+    '409 FILE_CHANGED (as a source code, or a code) is a warning'
+  );
+  t.deepEqual(
+    [sizeParts(512), sizeParts(12_600), sizeParts(3_250_000)],
+    [
+      { value: '512', unit: 'sources.size.b' },
+      { value: '12.3', unit: 'sources.size.kb' },
+      { value: '3.1', unit: 'sources.size.mb' },
+    ],
+    'sizes'
+  );
+  const f = {
+    fileName: 'hoa-don.pdf',
+    mediaType: 'application/pdf',
+    bytes: 9,
+    sha256: 'a'.repeat(64),
+  };
+  const hist: SourceHistory[] = [
+    {
+      auditRecord: '1',
+      tool: 'attach_source',
+      kind: 'SourceAttached',
+      before: null,
+      after: { ...f, sha256: 'b'.repeat(64) },
+      note: 'first version',
+    },
+    {
+      auditRecord: '2',
+      tool: 'attach_source',
+      kind: 'SourceAttached',
+      before: null,
+      after: f,
+      note: 'attach_source by agent-1: the supplier PDF',
+    },
+    {
+      auditRecord: '3',
+      tool: 'detach_source',
+      kind: 'SourceRemoved',
+      before: { fileName: 'old.csv' },
+      after: null,
+      note: null,
+    },
+  ];
+  t.equal(
+    attachedBy(f, hist)?.note,
+    'attach_source by agent-1: the supplier PDF',
+    'who attached this very file (same name and hash)'
+  );
+  t.equal(
+    attachedBy({ ...f, fileName: 'other.pdf' }, hist),
+    null,
+    'no record for another file'
+  );
+  t.deepEqual(
+    [
+      signedSources({ items: [], sourceFiles: [f] }),
+      signedSources({ action: 'cancel', document: { sourceFiles: [f] } }),
+      signedSources({ items: [] }),
+      signedSources(null),
+    ],
+    [[f], [f], null, null],
+    'the files an approval signed (content shape 4), or none'
+  );
+  t.deepEqual(
+    [
+      sameFiles([f], [{ ...f }]),
+      sameFiles([f], [{ ...f, sha256: 'c'.repeat(64) }]),
+      sameFiles([f], []),
+    ],
+    [true, false, false],
+    'the same files: name and hash'
+  );
+  t.deepEqual(
+    [
+      dispositionName(
+        `inline; filename="hoa-don.pdf"; filename*=UTF-8''h%C3%B3a-%C4%91%C6%A1n.pdf`
+      ),
+      dispositionName('attachment; filename="sheet.xlsx"'),
+      dispositionName(null),
+    ],
+    ['hóa-đơn.pdf', 'sheet.xlsx', null],
+    'the file name from Content-Disposition, UTF-8 first'
+  );
+
+  // The bytes are fetched with the token in the header, never in the URL.
+  const seen: { url: string; auth: string | null }[] = [];
+  const fake = (async (url: string, init?: RequestInit) => {
+    seen.push({ url, auth: new Headers(init?.headers).get('authorization') });
+    if (url.endsWith('b'.repeat(64)))
+      return new Response(
+        JSON.stringify({
+          success: false,
+          code: 'CONFLICT',
+          error: 'changed',
+          details: { sourceCode: 'FILE_CHANGED' },
+        }),
+        { status: 409 }
+      );
+    return new Response(Buffer.from('%PDF-1.7 x'), {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-disposition': `inline; filename*=UTF-8''h%C3%B3a.pdf`,
+      },
+    });
+  }) as unknown as typeof fetch;
+  const client = createApi('', fake);
+  const got = await client.sourceFile('secret-token-0123', 'a'.repeat(64));
+  const refused = await client
+    .sourceFile('secret-token-0123', 'b'.repeat(64))
+    .catch((e: ApiError) => e);
+  t.deepEqual(
+    [
+      Buffer.from(got.bytes).toString(),
+      got.mediaType,
+      got.fileName,
+      seen.every(
+        (s) =>
+          s.auth === 'Bearer secret-token-0123' &&
+          !s.url.includes('secret-token')
+      ),
+      seen[0].url,
+      (refused as ApiError).status,
+      fileChanged(refused as ApiError),
+    ],
+    [
+      '%PDF-1.7 x',
+      'application/pdf',
+      'hóa.pdf',
+      true,
+      `api/view/source-file/${'a'.repeat(64)}`,
+      409,
+      true,
+    ],
+    'source-file: the token in the Authorization header only; FILE_CHANGED comes back as a 409'
+  );
+
+  // Wiring.
+  const src = (p: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  const comp = src('components/SourceFiles.vue');
+  t.ok(
+    /api\.sourceFile\(token\(\), f\.sha256\)/.test(comp) &&
+      /URL\.createObjectURL\(/.test(comp) &&
+      /:src="url"/.test(comp) &&
+      !/source-file\//.test(comp),
+    'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
+  );
+  t.ok(
+    /<SourceFiles[\s\S]*?:signed="signedSources\(approval\.snapshot\)"[\s\S]*?on-approval/.test(
+      src('pages/ApprovalDetail.vue')
+    ) &&
+      /<SourceFiles[\s\S]*?:signed="signedSources\(item\.snapshot\)"[\s\S]*?on-approval/.test(
+        src('pages/BatchDetail.vue')
+      ) &&
+      /<SourceFiles[\s\S]*?:schema-name="d\.schemaName"/.test(
+        src('pages/DocumentPage.vue')
+      ),
+    'the approval, each batch item and the document page list their source files'
+  );
+  t.end();
+});
+
 test('ui r16: printing, the signed entered unit and a form that does not tie, without a server', (t) => {
   // #51: the unit as entered, from a shape-3 snapshot.
   t.deepEqual(
@@ -4584,7 +4862,7 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     'the document page offers Print where it is allowed, saying when it is a draft'
   );
   t.ok(
-    /data-test="form-tie"/.test(src('pages/StatutoryForms.vue')) &&
+    /<FormTieAlert/.test(src('pages/StatutoryForms.vue')) &&
       /id="form-left-out"/.test(src('pages/StatutoryForms.vue')),
     'a form that does not tie says so first, with a way to the figures left out'
   );

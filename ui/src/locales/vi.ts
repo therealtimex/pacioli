@@ -991,5 +991,27 @@ export default language({
       '{column}: chỉ tiêu {left} là {leftAmount} và chỉ tiêu {right} là {rightAmount}, chênh lệch {difference}.',
     'forms.tie.seeLeftOut': 'Xem số liệu không được đưa vào mẫu ({count})',
     'forms.tie.seeCoverage': 'Xem báo cáo mức độ bao phủ',
+    // r17: source files (#36).
+    'sources.title': 'Tệp gốc',
+    'sources.signed':
+      'Các tệp này là một phần nội dung được duyệt: chúng được ký cùng yêu cầu; thêm, thay hoặc xóa một tệp làm yêu cầu duyệt hết hiệu lực.',
+    'sources.unsigned':
+      'Các tệp đang đính kèm bản nháp. Yêu cầu duyệt này được tạo trước khi tệp được ký, nên chúng không thuộc nội dung được duyệt.',
+    'sources.changedSince':
+      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt: danh sách dưới đây là những gì đã ký.',
+    'sources.view': 'Xem',
+    'sources.save': 'Lưu',
+    'sources.close': 'Đóng',
+    'sources.failed': 'Không mở được: {message}',
+    'sources.fileChanged':
+      'Tệp đang lưu không còn khớp mã băm, nên không hiển thị. Báo cho người quản lý máy chủ; đừng duyệt dựa vào tệp này.',
+    'sources.hashMismatch':
+      'Tệp nhận được không khớp mã băm, nên không hiển thị.',
+    'sources.attached': 'Đính kèm: {note}',
+    'sources.attachedAt': 'Đính kèm lúc {at}: {note}',
+    'sources.removed': 'Tệp đã gỡ: {count}',
+    'sources.size.b': 'byte',
+    'sources.size.kb': 'KB',
+    'sources.size.mb': 'MB',
   },
 });

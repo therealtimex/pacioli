@@ -14,6 +14,7 @@
 import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import { dispositionName } from './sources';
 
 export class ApiError extends Error {
   status: number;
@@ -110,7 +111,60 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     return json as T;
   }
 
+  /**
+   * #36: a source file's bytes (`GET /api/view/source-file/:sha256`), the
+   * token in the Authorization header, never in the URL. Errors come in the
+   * view API's JSON envelope (409 FILE_CHANGED, 404).
+   */
+  async function sourceFile(
+    token: string,
+    sha256: string
+  ): Promise<{
+    bytes: Uint8Array;
+    mediaType: string;
+    fileName: string | null;
+  }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(
+        `${base}api/view/source-file/${encodeURIComponent(sha256)}`,
+        {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          credentials: 'omit',
+        }
+      );
+    } catch (err) {
+      throw new ApiError(
+        0,
+        'NETWORK',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    if (!res.ok) {
+      let json: Record<string, unknown> = {};
+      try {
+        json = (await res.json()) as Record<string, unknown>;
+      } catch {
+        json = {};
+      }
+      throw new ApiError(
+        res.status,
+        (json.code as string | undefined) ?? String(res.status),
+        (json.error as string | undefined) ?? res.statusText ?? 'error',
+        json.details
+      );
+    }
+    return {
+      bytes: new Uint8Array(await res.arrayBuffer()),
+      mediaType: (res.headers.get('content-type') ?? '').split(';')[0].trim(),
+      fileName: dispositionName(res.headers.get('content-disposition')),
+    };
+  }
+
   return {
+    sourceFile,
     health: () => call<Health>(null, 'GET', 'api/health'),
 
     /** Where the approver token is (its file path, never the token). */
