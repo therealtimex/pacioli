@@ -6,6 +6,10 @@
  * added a line to a posted invoice or journal entry, or a source file,
  * past every guard in the parent's validate.
  *
+ * The parent is found by `parent`, as a document loads its rows, whatever
+ * `parentSchemaName` a row claims (verifier-2 r14), and a stored row's own
+ * parent is checked too.
+ *
  * The core's own paths still work: a parent's save writes its children
  * through the database layer (a payment updating a posted invoice's
  * outstanding, a cancel), and a draft's rows change freely.
@@ -118,6 +122,43 @@ test('a posted parent: a child row saved on its own is refused', async (t) => {
   );
   t.ok(/cannot be saved on its own/.test(source), `SourceFileLink: ${source.slice(0, 90)}`);
 
+  // verifier-2 r14: a document loads its rows by `parent` alone, so the
+  // schema a row claims must not decide which parent is checked.
+  for (const claimed of ['Item', ModelNameEnum.PurchaseInvoice, 'NoSuchSchema']) {
+    const msg = await refused(() =>
+      fyo.doc
+        .getNewDoc(ModelNameEnum.SalesInvoiceItem, {
+          parent: sinv.name,
+          parentSchemaName: claimed,
+          parentFieldname: 'items',
+          item: 'Guard Pen',
+          rate: 999,
+          quantity: 1,
+        })
+        .sync()
+    );
+    t.ok(
+      /cannot be saved on its own.*SalesInvoice .* is submitted/.test(msg),
+      `SalesInvoiceItem claiming parentSchemaName ${claimed}: refused`
+    );
+  }
+  const claimedPayment = await refused(() =>
+    fyo.doc
+      .getNewDoc(ModelNameEnum.SourceFileLink, {
+        parent: sinv.name,
+        parentSchemaName: ModelNameEnum.Payment,
+        parentFieldname: 'sourceFiles',
+        ...file(),
+        sha256: 'c'.repeat(64),
+        fileName: 'sneaky.pdf',
+      })
+      .sync()
+  );
+  t.ok(
+    /cannot be saved on its own.*SalesInvoice/.test(claimedPayment),
+    'SourceFileLink claiming parentSchemaName Payment: refused'
+  );
+
   const items = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
     fields: ['name'],
     filters: { parent: sinv.name! },
@@ -129,6 +170,29 @@ test('a posted parent: a child row saved on its own is refused', async (t) => {
     filters: { parent: sinv.name! },
   });
   t.deepEqual([items.length, lines, files], [1, 2, 1], 'nothing was added');
+  const reloaded = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, sinv.name!, {
+    skipDocumentCache: true,
+  });
+  t.deepEqual(
+    [
+      ((reloaded.items ?? []) as Doc[]).length,
+      ((reloaded.sourceFiles ?? []) as Doc[]).map((f) => f.fileName),
+    ],
+    [1, ['scan.pdf']],
+    'the posted invoice still loads its one line and one file'
+  );
+
+  // A stored row of a posted document cannot be moved out of it either.
+  const moved = await fyo.doc.getDoc(ModelNameEnum.SalesInvoiceItem, items[0].name);
+  moved.parent = 'SINV-ELSEWHERE';
+  const moveOut = await refused(() => moved.sync());
+  t.ok(/cannot be saved on its own.*SalesInvoice/.test(moveOut), "a posted invoice's row re-pointed to another parent: refused");
+  const stored = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoiceItem, {
+    fields: ['parent'],
+    filters: { name: items[0].name },
+  })) as { parent: string }[];
+  t.equal(stored[0]?.parent, sinv.name, 'the row stays on the posted invoice (stored)');
+  fyo.doc.removeFromCache(ModelNameEnum.SalesInvoiceItem, items[0].name);
 
   // A child doc's own delete() does nothing (upstream canDelete is false
   // for child schemas); the guard covers it too, should that change.

@@ -967,43 +967,65 @@ export class Doc extends Observable<DocValue | Doc[]> {
    * Refused when the parent is stored as submitted or cancelled. A parent's
    * own save writes its children through the database layer, not through
    * the children's sync(), so it is not affected.
+   *
+   * The parent is found the way a document loads its rows, by `parent`
+   * alone: every submittable schema with a table of this child type is
+   * checked, whatever `parentSchemaName` the row claims (verifier-2 r14: a
+   * row naming another schema was saved and then loaded into the posted
+   * document). For a stored row its stored parent is checked too, so a row
+   * of a posted document cannot be moved out of it either.
    */
   async _assertParentNotPosted(action: 'saved' | 'deleted') {
-    if (!this.schema.isChild || !this.parent) {
+    if (!this.schema.isChild) {
       return;
     }
 
-    const parentName = String(this.parent);
-    const candidates = this.parentSchemaName
-      ? [String(this.parentSchemaName)]
-      : Object.values(this.fyo.schemaMap)
-          .filter((s) =>
-            s?.fields.some(
-              (f) =>
-                f.fieldtype === 'Table' &&
-                (f as { target?: string }).target === this.schemaName
-            )
+    const parentNames = new Set<string>();
+    if (this.parent) {
+      parentNames.add(String(this.parent));
+    }
+    if (!this.notInserted && this.name) {
+      const stored = (await this.fyo.db.getAllRaw(this.schemaName, {
+        fields: ['parent'],
+        filters: { name: this.name },
+      })) as { parent?: unknown }[];
+      for (const r of stored) {
+        if (r.parent) {
+          parentNames.add(String(r.parent));
+        }
+      }
+    }
+    if (!parentNames.size) {
+      return;
+    }
+
+    const candidates = Object.values(this.fyo.schemaMap)
+      .filter(
+        (s) =>
+          s?.isSubmittable &&
+          !s.isAbstract &&
+          s.fields.some(
+            (f) =>
+              f.fieldtype === 'Table' &&
+              (f as { target?: string }).target === this.schemaName
           )
-          .map((s) => s!.name);
+      )
+      .map((s) => s!.name);
     for (const schemaName of candidates) {
-      const parentSchema = this.fyo.schemaMap[schemaName];
-      if (!parentSchema?.isSubmittable) {
-        continue;
-      }
-      if (!(await this.fyo.db.exists(schemaName, parentName))) {
-        continue;
-      }
-      const row = (await this.fyo.db.get(schemaName, parentName, [
-        'submitted',
-        'cancelled',
-      ])) as { submitted?: unknown; cancelled?: unknown } | undefined;
-      if (row?.submitted || row?.cancelled) {
-        throw new ValidationError(
-          `${this.schemaName} cannot be ${action} on its own: its parent ` +
-            `${schemaName} ${parentName} is ${
-              row.cancelled ? 'cancelled' : 'submitted'
-            }. A posted document's rows change only through the document.`
-        );
+      for (const parentName of parentNames) {
+        const rows = (await this.fyo.db.getAllRaw(schemaName, {
+          fields: ['submitted', 'cancelled'],
+          filters: { name: parentName },
+        })) as { submitted?: unknown; cancelled?: unknown }[];
+        const row = rows[0];
+        if (row?.submitted || row?.cancelled) {
+          throw new ValidationError(
+            `${this.schemaName} cannot be ${action} on its own: its parent ` +
+              `${schemaName} ${parentName} is ${
+                row.cancelled ? 'cancelled' : 'submitted'
+              }. A posted document's rows change only through the document.`
+          );
+        }
       }
     }
   }
