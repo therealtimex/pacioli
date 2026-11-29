@@ -71,6 +71,13 @@
       "fieldtype": "Currency",
       "readOnly": true,
       "section": "Items"
+    },
+    {
+      "fieldname": "postingPreview",
+      "label": "Posting",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "quickEditFields": [

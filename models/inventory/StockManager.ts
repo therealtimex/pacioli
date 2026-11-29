@@ -388,10 +388,17 @@ class StockManagerItem {
     serialNumber?: string,
     value?: Money | null
   ): StockLedgerEntry {
+    // Pacioli (#18, verifier-2 r20): an entry with a stored value carries
+    // its value per unit as its rate (not a shipment's selling rate), so
+    // Frappe Books' stock reports read the same cost.
+    const rate =
+      value && quantity !== 0
+        ? value.abs().div(String(Math.abs(quantity)))
+        : this.rate;
     return this.fyo.doc.getNewDoc(ModelNameEnum.StockLedgerEntry, {
       date: this.date,
       item: this.item,
-      rate: this.rate,
+      rate,
       ...(value ? { value } : {}),
       batch: this.batch || null,
       serialNumber: serialNumber || null,

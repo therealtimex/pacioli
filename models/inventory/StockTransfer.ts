@@ -29,7 +29,11 @@ import {
 } from './helpers';
 import { ReturnDocItem } from './types';
 import { getShipmentCOGSAmountFromSLEs } from 'reports/inventory/helpers';
-import { documentLineValues, postedEntryValues } from './valuation';
+import {
+  documentLineValues,
+  postedEntryValues,
+  postingPreviewOf,
+} from './valuation';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 
 export abstract class StockTransfer extends Transfer {
@@ -144,6 +148,17 @@ export abstract class StockTransfer extends Transfer {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#18, verifier-2 r20): what this document will post, signed by
+    // its approval (models/inventory/valuation.ts postingPreviewOf). Posted,
+    // it keeps what it posted.
+    postingPreview: {
+      formula: async () => {
+        if ((this.submitted || this.cancelled) && !this._lineValues) {
+          return this.postingPreview as string | undefined;
+        }
+        return await postingPreviewOf(this);
+      },
+    },
     grandTotal: {
       formula: async () => await this.getGrandTotal(),
       dependsOn: ['items'],

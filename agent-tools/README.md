@@ -309,6 +309,8 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **Outward** (a shipment, an issue, a transfer's "from" side, a purchase return): costed once by the company's method (`InventorySettings.valuationMethod`, FIFO or MovingAverage) as at the document's calendar date, entries of that day in posting order.
   - **Inward:** at its line's value. A transfer's "to" side takes its "from" side's cost; a shipment return takes the shipment's cost per unit; a manufacture's produced lines take the consumed cost.
   - The method can't change once stock has posted.
+  - **Posted values are never re-costed.** A receipt back-dated before a posted shipment doesn't change what that shipment posted. Under FIFO the difference stays in stock, on the first layer, and the next outward entries of that item and place take it. The tie still holds.
+- **What an approval signs:** a stock document's content carries `posting`, the accounts and amounts it will post (`postingPreview`, recomputed on every save and when an approval is requested). A cost moved by a back-dated entry, or an inventory account changed after approval, makes the approval `APPROVAL_STALE`; approve again to see the new cost.
 - **The books:**
   - a **material receipt** posts Dr stock in hand / Cr `stockReceiptAdjustment` (Vietnam 3381);
   - a **material issue** posts Dr `stockIssueAdjustment` (Vietnam 1381) / Cr stock in hand;

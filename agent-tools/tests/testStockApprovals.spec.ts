@@ -190,6 +190,70 @@ test('stock: the reads (stock ledger, stock balance, the tie)', async (t) => {
   );
 });
 
+test('stock: an approval signs what will post (verifier-2 r20)', async (t) => {
+  const settings = await fyo.doc.getDoc('InventorySettings');
+  // 1. The valuation moves after approval: a receipt back-dated before the
+  // stock the shipment would have taken.
+  const shp = await draft('Shipment', { party: 'Stock Customer', date: day('2026-03-20') }, [
+    { item: 'Valve', location: 'Main Store', quantity: 1, rate: 40 },
+  ]);
+  const signed = await approve('Shipment', shp.name!);
+  t.deepEqual(
+    (signed.snapshot?.posting ?? []).map((r: Any) => [r.account, r.debit, r.credit]),
+    [['Cost of Goods Sold', '30.00', '0.00'], [String(settings.stockInHand), '0.00', '30.00']],
+    'the approval signs the cost at approval: 30 (FIFO), Cost of Goods Sold / stock in hand'
+  );
+  const back = await draft('PurchaseReceipt', { party: 'Stock Supplier', date: day('2026-01-15') }, [
+    { item: 'Valve', location: 'Main Store', quantity: 10, rate: 50 },
+  ]);
+  await approve('PurchaseReceipt', back.name!);
+  await write('submit_document', { schemaName: 'PurchaseReceipt', name: back.name });
+  const stale = await refused(() => write('submit_document', { schemaName: 'Shipment', name: shp.name }));
+  t.equal(stale.code, 'APPROVAL_STALE', 'a receipt back-dated to 15 January moves the cost: APPROVAL_STALE');
+  // Posted outward values are not re-costed: the 5 February shipment took
+  // 5 at 30 (150), FIFO with the back-dated receipt would take 5 at 50
+  // (250); the 100 stays in stock on the first layer (5 left, 350), so the
+  // next unit out costs 70.
+  const again = await approve('Shipment', shp.name!);
+  t.equal(again.snapshot?.posting?.[0]?.debit, '70.00', 'approved again at 70 (5 left of the 15 January layer, with the 100 the posted shipment did not take)');
+  await write('submit_document', { schemaName: 'Shipment', name: shp.name });
+  t.equal(
+    (await ales(shp.name!)).reduce((a, r) => a + Number(r.debit), 0),
+    70,
+    'posted at 70, what was signed'
+  );
+  const tie = await stockValueTie(fyo, '2026-03-31');
+  t.ok(tie.ties, `the tie still holds (${tie.stockValue.round(2)})`);
+
+  // 2. An account moves after approval.
+  const shp2 = await draft('Shipment', { party: 'Stock Customer', date: day('2026-03-21') }, [
+    { item: 'Valve', location: 'Main Store', quantity: 1, rate: 40 },
+  ]);
+  await approve('Shipment', shp2.name!);
+  const cogs = settings.costOfGoodsSold as string;
+  await settings.set('costOfGoodsSold', 'Travel Expenses');
+  await settings.sync();
+  const moved = await refused(() => write('submit_document', { schemaName: 'Shipment', name: shp2.name }));
+  t.equal(moved.code, 'APPROVAL_STALE', 'Cost of Goods Sold set to Travel Expenses after approval: APPROVAL_STALE');
+  await settings.set('costOfGoodsSold', cogs);
+  await settings.sync();
+  await write('submit_document', { schemaName: 'Shipment', name: shp2.name });
+  t.ok((await ales(shp2.name!)).some((r) => r.account === cogs), 'the setting back: posts as approved');
+
+  // 3. A material issue's adjustment account moves after approval.
+  const issue = await draft('StockMovement', { movementType: 'MaterialIssue', date: day('2026-03-22') }, [
+    { item: 'Valve', fromLocation: 'Back Store', quantity: 1, rate: 30 },
+  ]);
+  await approve('StockMovement', issue.name!);
+  const adj = settings.stockIssueAdjustment as string;
+  await settings.set('stockIssueAdjustment', 'Travel Expenses');
+  await settings.sync();
+  const movedIssue = await refused(() => write('submit_document', { schemaName: 'StockMovement', name: issue.name }));
+  t.equal(movedIssue.code, 'APPROVAL_STALE', 'the issue adjustment account changed after approval: APPROVAL_STALE');
+  await settings.set('stockIssueAdjustment', adj);
+  await settings.sync();
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

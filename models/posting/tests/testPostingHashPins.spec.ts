@@ -8,7 +8,7 @@
  *
  * All names and figures are made up (shared rule 9).
  */
-import { postingContentHash } from 'models/posting/postingContent';
+import { postingContent, postingContentHash } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
@@ -94,8 +94,17 @@ test('pins: one posted document of each type', async (t) => {
 });
 
 test('pins: every existing posting hash is unchanged', (t) => {
+  // A stock document posted before #18 (r20) has no stored postingPreview;
+  // posted now it has one, so the pin is its content without it.
+  const asBefore = (d: Doc) => {
+    const preview = d.postingPreview;
+    d.postingPreview = null;
+    const hash = postingContentHash(d);
+    d.postingPreview = preview;
+    return hash;
+  };
   const now = Object.fromEntries(
-    Object.entries(posted).map(([k, d]) => [k, postingContentHash(d)])
+    Object.entries(posted).map(([k, d]) => [k, asBefore(d)])
   );
   if (process.env.PRINT_PINS) {
     console.log(`PINS ${JSON.stringify(now)}`);
@@ -103,6 +112,26 @@ test('pins: every existing posting hash is unchanged', (t) => {
   for (const schemaName of Object.keys(PINNED)) {
     t.equal(now[schemaName], PINNED[schemaName], `${schemaName}: the hash as at master 1da12d17`);
   }
+  t.end();
+});
+
+test('pins: a stock document posted now signs what it posts', (t) => {
+  t.deepEqual(
+    postingContent(posted.Shipment).posting,
+    [
+      { account: 'Cost of Goods Sold', debit: '200.00', credit: '0.00' },
+      { account: 'Stock In Hand', debit: '0.00', credit: '200.00' },
+    ],
+    'the Shipment: 2 at the receipt cost of 100, Cost of Goods Sold / Stock In Hand'
+  );
+  t.deepEqual(
+    postingContent(posted.PurchaseReceipt).posting,
+    [
+      { account: 'Stock In Hand', debit: '700.00', credit: '0.00' },
+      { account: 'Stock Received But Not Billed', debit: '0.00', credit: '700.00' },
+    ],
+    'the PurchaseReceipt: 7 × 100'
+  );
   t.end();
 });
 

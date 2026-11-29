@@ -24,7 +24,11 @@ import {
   validateSerialNumber,
 } from './helpers';
 import { MovementType, MovementTypeEnum } from './types';
-import { documentLineValues, postedEntryValues } from './valuation';
+import {
+  documentLineValues,
+  postedEntryValues,
+  postingPreviewOf,
+} from './valuation';
 
 export class StockMovement extends Transfer {
   name?: string;
@@ -186,6 +190,17 @@ export class StockMovement extends Transfer {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#18, verifier-2 r20): what this document will post, signed by
+    // its approval (models/inventory/valuation.ts postingPreviewOf). Posted,
+    // it keeps what it posted.
+    postingPreview: {
+      formula: async () => {
+        if ((this.submitted || this.cancelled) && !this._lineValues) {
+          return this.postingPreview as string | undefined;
+        }
+        return await postingPreviewOf(this);
+      },
+    },
     amount: {
       formula: () => {
         return this.items?.reduce(

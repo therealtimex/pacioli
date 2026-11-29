@@ -329,7 +329,21 @@ function stockTransferContent(doc: Doc): PostingContent {
       serialNumber: str(row.serialNumber),
     })),
     grandTotal: money(doc.grandTotal),
+    ...stockPosting(doc),
   };
+}
+
+/**
+ * Pacioli (#18, verifier-2 r20): what a stock document will post (its
+ * `postingPreview`: the accounts and amounts its valuation and inventory
+ * settings give), signed by its approval. Only when set, so the content of
+ * a stock document posted before it is unchanged.
+ */
+function stockPosting(doc: Doc): PostingContent {
+  if (!doc.postingPreview) {
+    return {};
+  }
+  return { posting: JSON.parse(String(doc.postingPreview)) as unknown };
 }
 
 /**
@@ -368,6 +382,7 @@ function stockMovementContent(doc: Doc): PostingContent {
       account: str(row.account),
     })),
     amount: minor(doc.amount),
+    ...stockPosting(doc),
   };
 }
 

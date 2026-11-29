@@ -431,3 +431,47 @@ export async function stockQuantityAround(
   }
   return { before, after };
 }
+
+/**
+ * Pacioli (#18, verifier-2 r20): what a stock document will post, as the
+ * approval signs it: the rows its getPosting() builds (account, debit,
+ * credit), merged per account and side, sorted. Kept on the document as
+ * `postingPreview` (a read-only formula, so a save and request_approval's
+ * projection both refresh it); a valuation or an account that changes after
+ * approval changes it, and the gate finds the approval stale.
+ */
+export async function postingPreviewOf(doc: {
+  getPosting(): Promise<{
+    entries: { account?: string; debit?: Money; credit?: Money }[];
+  } | null>;
+  fyo: Fyo;
+}): Promise<string> {
+  const posting = await doc.getPosting();
+  const rows = new Map<
+    string,
+    { account: string; debit: Money; credit: Money }
+  >();
+  for (const e of posting?.entries ?? []) {
+    const account = String(e.account ?? '');
+    const r = rows.get(account) ?? {
+      account,
+      debit: doc.fyo.pesa(0),
+      credit: doc.fyo.pesa(0),
+    };
+    r.debit = r.debit.add(e.debit ?? 0);
+    r.credit = r.credit.add(e.credit ?? 0);
+    rows.set(account, r);
+  }
+  const d = decimalsOf(doc.fyo);
+  return JSON.stringify(
+    [...rows.values()]
+      .sort((a, b) =>
+        a.account < b.account ? -1 : a.account > b.account ? 1 : 0
+      )
+      .map((r) => ({
+        account: r.account,
+        debit: r.debit.round(d),
+        credit: r.credit.round(d),
+      }))
+  );
+}
