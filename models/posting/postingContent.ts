@@ -41,6 +41,7 @@ import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { sourceFilesOf } from 'models/sourceFiles';
 import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 
 export type PostingContent = Record<string, unknown>;
@@ -332,6 +333,43 @@ function stockTransferContent(doc: Doc): PostingContent {
 }
 
 /**
+ * Pacioli (#18, lead core2-task r7): a stock movement (Material Receipt,
+ * Issue, Transfer, Manufacture) changes the stock ledger, so it is posted
+ * through the gate like the others. Its own content, first shape: the
+ * type, the date, and each line's item, quantity, units, rate and amount
+ * (amounts rounded to the company currency's minor unit), locations, batch
+ * and serial numbers; the total likewise.
+ */
+function stockMovementContent(doc: Doc): PostingContent {
+  const decimals =
+    getCurrencyMinorUnit(
+      (doc.fyo.singles.SystemSettings?.currency as string) || 'USD'
+    )?.decimals ?? 2;
+  const minor = (v: unknown) =>
+    isPesa(v) ? moneyString(roundHalfAwayFromZero(v, decimals)) : '0.00';
+  return {
+    schemaName: doc.schemaName,
+    name: str(doc.name),
+    movementType: str(doc.movementType),
+    date: calendarDateString(doc.date),
+    items: rows(doc.items).map((row) => ({
+      item: str(row.item),
+      fromLocation: str(row.fromLocation),
+      toLocation: str(row.toLocation),
+      quantity: str(row.quantity),
+      unit: str(row.unit),
+      transferQuantity: str(row.transferQuantity),
+      transferUnit: str(row.transferUnit),
+      rate: money(row.rate),
+      amount: minor(row.amount),
+      batch: str(row.batch),
+      serialNumber: str(row.serialNumber),
+    })),
+    amount: minor(doc.amount),
+  };
+}
+
+/**
  * The posting content of `doc`. Only meaningful for posting schemas
  * (POSTING_SCHEMAS in models/posting/gate.ts).
  */
@@ -347,6 +385,8 @@ export function postingContent(doc: Doc): PostingContent {
     case ModelNameEnum.Shipment:
     case ModelNameEnum.PurchaseReceipt:
       return stockTransferContent(doc);
+    case ModelNameEnum.StockMovement:
+      return stockMovementContent(doc);
     default:
       throw new Error(`${doc.schemaName} does not post to the ledger`);
   }
