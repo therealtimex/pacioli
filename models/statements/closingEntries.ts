@@ -9,7 +9,9 @@
  * A journal entry is a closing entry when either:
  * - its entryType is "Closing Entry" (as #35's year-end closing posts
  *   them: models/closing/yearEnd.ts closingEntryNames); or
- * - it is shaped like a close, by its accounts and their balances:
+ * - it is shaped like a close, by its accounts and their balances, and is
+ *   dated at the end of a period (#49 r6: a month's last day, or the fiscal
+ *   year's), where every close is and corrections seldom are:
  *   - every one of its live rows is on an income or expense account, or on
  *     an account in the retained earnings equity component (models/
  *     statements/classification.ts: "Retained Earnings", TT133 421x and
@@ -40,10 +42,16 @@
  * while the expense account keeps a balance for the year; an expense
  * reclassified as a dividend (the dividends account keeps a balance).
  *
- * Residual: a correction that happens to leave each income or expense
- * account it posts to at exactly zero for the year is taken for a close,
- * and an entry closing an account that later rows on the same day move
- * again is not; `basis.closingEntries` / `closingEntries` name every entry
+ * Not closes either: a correction dated within a month, even one that
+ * leaves each account it posts to at zero for the year (early in a year,
+ * when the corrected row is the account's only one), e.g. Dr Retained
+ * Earnings / Cr an expense on 10 January, or income moved into capital.
+ *
+ * Residual: a correction dated on a month's (or the fiscal year's) last day
+ * that leaves each income or expense account it posts to at exactly zero
+ * for the year is taken for a close, and an entry closing an account that
+ * later rows on the same day move again is not; a close by accounts dated
+ * within a month is not recognised (give it entryType Closing Entry); `basis.closingEntries` / `closingEntries` name every entry
  * recognised, so a reader can see it.
  */
 import type { Fyo } from 'fyo';
@@ -118,6 +126,18 @@ export async function closingEntriesOf(
     return net.isZero();
   };
 
+  /**
+   * #49 r6: a close by accounts is dated at the end of a period: a month's
+   * last day, or the fiscal year's (for a year that does not start on a
+   * month's first day).
+   */
+  const endsPeriod = (date: string) => {
+    const next = new Date(`${date}T00:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    const day = next.toISOString().slice(0, 10);
+    return day.slice(8) === '01' || day.slice(5) === monthDay;
+  };
+
   const out: ClosingEntry[] = [];
   for (const [name, list] of byEntry) {
     const date = list[0].date;
@@ -125,6 +145,7 @@ export async function closingEntriesOf(
       out.push({ name, date, recognisedBy: 'entryType' });
       continue;
     }
+    if (!endsPeriod(date)) continue;
     const profitAccounts = new Set<string>();
     const distributionAccounts = new Set<string>();
     let retained = false;
