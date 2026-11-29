@@ -91,6 +91,11 @@ const removed = computed(() =>
 const viewing = ref<SourceFile | null>(null);
 const kind = ref<'pdf' | 'image' | null>(null);
 const url = ref('');
+/**
+ * The bytes shown, kept for the viewer's Save: the blob URL cannot be read
+ * back (the page's CSP has connect-src 'self', which a blob: URL is not).
+ */
+const shownBytes = ref<Uint8Array | null>(null);
 const busy = ref('');
 const fileError = ref<{ sha: string; text: string; warn: boolean } | null>(
   null
@@ -101,6 +106,7 @@ function close() {
   kind.value = null;
   if (url.value) URL.revokeObjectURL(url.value);
   url.value = '';
+  shownBytes.value = null;
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string | null> {
@@ -135,6 +141,7 @@ async function open(f: SourceFile) {
     url.value = URL.createObjectURL(
       new Blob([got.bytes], { type: as === 'pdf' ? 'application/pdf' : f.mediaType })
     );
+    shownBytes.value = got.bytes;
     kind.value = as;
     viewing.value = f;
   } catch (err) {
@@ -154,10 +161,11 @@ async function open(f: SourceFile) {
   }
 }
 
-async function save() {
+/** Save the file shown, from the bytes already fetched and checked (no second request). */
+function save() {
   const f = viewing.value;
-  if (!f || !url.value) return;
-  const bytes = new Uint8Array(await (await fetch(url.value)).arrayBuffer());
+  const bytes = shownBytes.value;
+  if (!f || !bytes) return;
   downloadBytes(bytes, f.fileName, f.mediaType);
 }
 

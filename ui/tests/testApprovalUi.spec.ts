@@ -4650,6 +4650,14 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
   );
   t.ok(
+    !/\bfetch\(/.test(comp) &&
+      /shownBytes\.value = got\.bytes/.test(comp) &&
+      /function save\(\) \{[\s\S]*?downloadBytes\(bytes, f\.fileName/.test(
+        comp
+      ),
+    'the viewer’s Save saves the bytes already fetched and checked: no fetch of the blob URL (connect-src would refuse it)'
+  );
+  t.ok(
     /<SourceFiles[\s\S]*?:signed="signedSources\(approval\.snapshot\)"[\s\S]*?on-approval/.test(
       src('pages/ApprovalDetail.vue')
     ) &&
