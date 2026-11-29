@@ -1,0 +1,214 @@
+/**
+ * #35 month end: the pre-close check (`/api/view/period-close`) and the
+ * period lock (`/api/approvals/period-lock`, approver only). No Vue, no
+ * DOM (tested in ui/tests/testApprovalUi.spec.ts).
+ *
+ * The core decides: nothing dated on or before the lock date posts or is
+ * cancelled (PERIOD_LOCKED), moving the lock back reopens and needs
+ * `reopen: true` and a reason of 10 characters or more. The page says what
+ * a change will do before it is sent.
+ */
+
+export interface PeriodLockChange {
+  auditRecord: string;
+  action: 'lock' | 'reopen' | string;
+  before: string | null;
+  after: string | null;
+  approverId: string;
+  approverKind: 'human' | 'delegate';
+  reason: string;
+  at: string;
+}
+
+export interface PeriodLock {
+  lockDate: string | null;
+  lastChange: PeriodLockChange | null;
+  /** Oldest first, as the core returns it. */
+  history: PeriodLockChange[];
+}
+
+export interface PeriodCloseCheck {
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  /** Nothing open, and the trial balance balances. */
+  ready: boolean;
+  drafts: {
+    count: number;
+    documents: {
+      schemaName: string;
+      name: string;
+      date: string;
+      party: string | null;
+    }[];
+  };
+  openApprovals: {
+    count: number;
+    approvals: {
+      id: string;
+      action: string;
+      status: string;
+      schemaName: string;
+      name: string;
+      date: string;
+    }[];
+    batches: {
+      id: string;
+      status: string;
+      openItems: number;
+      inPeriod: number;
+      documents: { schemaName: string; name: string; date: string }[];
+    }[];
+  };
+  unreconciledBankLines: {
+    count: number;
+    lines: {
+      name: string;
+      account: string;
+      date: string;
+      status: string;
+      amount: string;
+      currency: string;
+      foreignAmount: string | null;
+      description: string | null;
+    }[];
+  };
+  trialBalance: {
+    balanced: boolean;
+    totals: Record<string, string>;
+  } | null;
+  lock: {
+    lockDate: string | null;
+    lastChange: PeriodLockChange | null;
+    periodLocked: boolean;
+  };
+  yearEnd: {
+    fiscalYearEnd: string;
+    closingEntries: unknown[];
+    closingDrafts: unknown[];
+  } | null;
+}
+
+const ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A calendar date `n` days later (UTC arithmetic, no time zone). */
+export function addDays(date: string, n: number): string {
+  const m = ISO.exec(date);
+  if (!m) return date;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
+  return d.toISOString().slice(0, 10);
+}
+
+/** The last day of the date's month. */
+export function monthEnd(date: string): string {
+  const m = ISO.exec(date);
+  if (!m) return date;
+  return new Date(Date.UTC(+m[1], +m[2], 0)).toISOString().slice(0, 10);
+}
+
+/**
+ * The period month end starts on: the month after the lock (from the day
+ * after it, to that month's end), or with no lock the month before today's.
+ */
+export function closeDefault(
+  lockDate: string | null,
+  today: string
+): { from: string; to: string } {
+  if (lockDate && ISO.test(lockDate)) {
+    const from = addDays(lockDate, 1);
+    return { from, to: monthEnd(from) };
+  }
+  const m = ISO.exec(today);
+  if (!m) return { from: today, to: today };
+  const first = `${m[1]}-${m[2]}-01`;
+  const lastOfPrevious = addDays(first, -1);
+  return { from: `${lastOfPrevious.slice(0, 8)}01`, to: lastOfPrevious };
+}
+
+/**
+ * What setting the lock to `target` does, from `current`: close (forward,
+ * or a first lock), reopen (back, or removed), or nothing.
+ */
+export type LockChangeKind = 'close' | 'reopen' | 'same';
+
+export function lockChange(
+  current: string | null,
+  target: string | null
+): LockChangeKind {
+  if (target === current) return 'same';
+  if (target === null) return 'reopen';
+  if (current === null || target > current) return 'close';
+  return 'reopen';
+}
+
+/** The core's minimum for a reopening's reason. */
+export const REOPEN_REASON_MIN = 10;
+
+/** The i18n key of what is wrong with the reason, or null. */
+export function lockReasonIssue(
+  kind: LockChangeKind,
+  reason: string
+): string | null {
+  const r = reason.trim();
+  if (!r) return 'close.issue.reason';
+  if (kind === 'reopen' && r.length < REOPEN_REASON_MIN)
+    return 'close.issue.reopenReason';
+  return null;
+}
+
+/** The body of `POST /api/approvals/period-lock`, as the Human. */
+export function lockBody(
+  current: string | null,
+  target: string | null,
+  approverId: string,
+  reason: string
+): {
+  lockDate: string | null;
+  reopen?: true;
+  approverId: string;
+  approverKind: 'human';
+  reason: string;
+} {
+  return {
+    lockDate: target,
+    ...(lockChange(current, target) === 'reopen' ? { reopen: true } : {}),
+    approverId,
+    approverKind: 'human',
+    reason: reason.trim(),
+  };
+}
+
+/** The check's items, in the order to clear them, with how many are open. */
+export function checkItems(c: PeriodCloseCheck): {
+  key: string;
+  count: number;
+  ok: boolean;
+}[] {
+  return [
+    { key: 'drafts', count: c.drafts.count, ok: c.drafts.count === 0 },
+    {
+      key: 'approvals',
+      count: c.openApprovals.count,
+      ok: c.openApprovals.count === 0,
+    },
+    {
+      key: 'bank',
+      count: c.unreconciledBankLines.count,
+      ok: c.unreconciledBankLines.count === 0,
+    },
+    {
+      key: 'trialBalance',
+      count: c.trialBalance?.balanced ? 0 : 1,
+      ok: !!c.trialBalance?.balanced,
+    },
+  ];
+}
+
+/** The lock history newest first, a page at a time (`shown` entries). */
+export function historyPage<T>(
+  history: T[],
+  shown: number
+): { rows: T[]; more: boolean } {
+  const newest = [...history].reverse();
+  return { rows: newest.slice(0, shown), more: newest.length > shown };
+}

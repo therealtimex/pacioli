@@ -1,0 +1,671 @@
+<script setup lang="ts">
+/**
+ * #35 month end: what is still open in a period (GET /api/view/period-close),
+ * then close the books up to its last day, or reopen with a reason
+ * (POST /api/approvals/period-lock, approver token only; agents cannot), and
+ * the lock's audit history.
+ *
+ * The core decides: nothing dated on or before the lock date posts or is
+ * cancelled (PERIOD_LOCKED). The page says what a change does before it is
+ * sent, as the signed-in Human, with a required reason and an explicit
+ * confirmation.
+ */
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { ApiError, isTokenRefusal } from '../lib/api';
+import {
+  checkItems,
+  closeDefault,
+  historyPage,
+  lockBody,
+  lockChange,
+  lockReasonIssue,
+  type PeriodCloseCheck,
+  type PeriodLock,
+} from '../lib/periodClose';
+import { refusalText } from '../lib/ownDraft';
+import { session, t } from '../lib/session';
+import { amt, day, today, when } from '../lib/format';
+import { api, handleError, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import Card from '../components/ui/Card.vue';
+import Dialog from '../components/ui/Dialog.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Textarea from '../components/ui/Textarea.vue';
+import PeriodPicker from '../components/PeriodPicker.vue';
+
+const route = useRoute();
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+const lock = ref<PeriodLock | null>(null);
+const lockError = ref('');
+async function loadLock() {
+  lockError.value = '';
+  try {
+    lock.value = (await api.periodLock(token())).periodLock;
+  } catch (err) {
+    lockError.value = handleError(err);
+  }
+}
+
+/** The period in the query, else the month after the lock (or last month). */
+const period = computed<{ from: string; to: string } | null>(() => {
+  const from = String(route.query.from ?? '');
+  const to = String(route.query.to ?? '');
+  if (ISO.test(from) && ISO.test(to) && from <= to) return { from, to };
+  if (!lock.value) return null;
+  return closeDefault(lock.value.lockDate, today());
+});
+
+const check = useLoad(async () => {
+  const p = period.value;
+  if (!p) return null;
+  return (
+    await api.view<{ periodClose: PeriodCloseCheck }>(token(), 'period-close', {
+      from: p.from,
+      to: p.to,
+    })
+  ).periodClose;
+});
+const items = computed(() =>
+  check.data.value ? checkItems(check.data.value) : []
+);
+const openCount = computed(() =>
+  items.value.filter((i) => !i.ok).reduce((n, i) => n + i.count, 0)
+);
+
+onMounted(async () => {
+  await loadLock();
+  await check.load();
+});
+watch(period, (p, old) => {
+  if (p && (p.from !== old?.from || p.to !== old?.to)) void check.load();
+});
+
+// ---- Changing the lock: close to the period's end, or reopen. ----
+type Mode = 'close' | 'reopen';
+const mode = ref<Mode>('close');
+const reason = ref('');
+const reopenTo = ref('');
+const removeLock = ref(false);
+const issue = ref<string | null>(null);
+const confirming = ref(false);
+const sending = ref(false);
+const sendError = ref('');
+const notice = ref('');
+const reasonBox = ref<{ focus(): void } | null>(null);
+
+const current = computed(() => lock.value?.lockDate ?? null);
+const target = computed<string | null>(() => {
+  if (mode.value === 'close') return period.value?.to ?? null;
+  return removeLock.value ? null : ISO.test(reopenTo.value) ? reopenTo.value : '';
+});
+const kind = computed(() =>
+  target.value === '' ? 'same' : lockChange(current.value, target.value)
+);
+const alreadyClosed = computed(
+  () =>
+    !!current.value && !!period.value && period.value.to <= current.value
+);
+
+async function ask(m: Mode) {
+  mode.value = m;
+  sendError.value = '';
+  notice.value = '';
+  if (m === 'reopen' && !removeLock.value && !ISO.test(reopenTo.value)) {
+    issue.value = 'close.issue.reopenDate';
+  } else if (m === 'reopen' && kind.value !== 'reopen') {
+    issue.value = 'close.issue.notEarlier';
+  } else {
+    issue.value = lockReasonIssue(kind.value, reason.value);
+  }
+  if (issue.value) {
+    await nextTick();
+    if (issue.value.includes('eason')) reasonBox.value?.focus();
+    return;
+  }
+  confirming.value = true;
+}
+
+async function send() {
+  sending.value = true;
+  sendError.value = '';
+  try {
+    const out = await api.setPeriodLock(
+      token(),
+      lockBody(current.value, target.value, session.name, reason.value)
+    );
+    lock.value = out.periodLock;
+    confirming.value = false;
+    reason.value = '';
+    removeLock.value = false;
+    reopenTo.value = '';
+    notice.value = out.changed
+      ? out.after
+        ? t(
+            out.action === 'reopen' ? 'close.done.moved' : 'close.done.closed',
+            { date: out.after }
+          )
+        : t('close.done.removed')
+      : t('close.done.unchanged');
+    await check.load();
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=close-notice]')?.focus();
+  } catch (err) {
+    sendError.value =
+      err instanceof ApiError && !isTokenRefusal(err)
+        ? refusalText(err, 'close.refused', t)
+        : handleError(err);
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=close-error]')?.focus();
+  } finally {
+    sending.value = false;
+  }
+}
+
+// ---- The history, newest first, ten at a time. ----
+const shown = ref(10);
+const history = computed(() =>
+  historyPage(lock.value?.history ?? [], shown.value)
+);
+
+function docLink(schemaName: string, name: string) {
+  return { name: 'document', params: { schemaName, name } };
+}
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="month-end">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold">{{ t('close.title') }}</h1>
+      <p class="text-text-muted">{{ t('close.intro') }}</p>
+    </div>
+    <Alert v-if="lockError" tone="error">{{ lockError }}</Alert>
+    <Alert v-if="notice" tone="ok" tabindex="-1" data-test="close-notice">{{
+      notice
+    }}</Alert>
+
+    <!-- The lock in force. -->
+    <Card v-if="lock" class="p-4 sm:p-6 space-y-1" data-test="lock-state">
+      <p class="font-semibold text-lg">
+        {{
+          lock.lockDate
+            ? t('close.lockedTo', { date: lock.lockDate })
+            : t('close.notLocked')
+        }}
+      </p>
+      <p v-if="lock.lastChange" class="text-sm text-text-muted">
+        {{
+          t('close.lastChange', {
+            who: t('decision.label', {
+              kind: t(`approverKind.${lock.lastChange.approverKind}`),
+              id: lock.lastChange.approverId,
+            }),
+            at: when(lock.lastChange.at),
+            reason: lock.lastChange.reason,
+          })
+        }}
+      </p>
+    </Card>
+    <Skeleton v-else-if="!lockError" :label="t('app.loading')" :lines="2" />
+
+    <!-- The check for a period. -->
+    <section v-if="period" class="space-y-3" aria-labelledby="check-title">
+      <h2 id="check-title" class="font-semibold text-lg">
+        {{ t('close.check.title') }}
+      </h2>
+      <PeriodPicker :from="period.from" :to="period.to" />
+      <Alert v-if="check.error.value" tone="error">{{
+        check.error.value
+      }}</Alert>
+      <Skeleton
+        v-if="check.loading.value && !check.data.value"
+        :label="t('app.loading')"
+        :lines="4"
+      />
+      <template v-if="check.data.value">
+        <Alert
+          :tone="check.data.value.ready ? 'ok' : 'warn'"
+          data-test="check-ready"
+        >
+          {{
+            check.data.value.ready
+              ? t('close.ready', {
+                  from: check.data.value.fromDate,
+                  to: check.data.value.toDate,
+                })
+              : t('close.notReady', {
+                  from: check.data.value.fromDate,
+                  to: check.data.value.toDate,
+                  count: openCount,
+                })
+          }}
+        </Alert>
+        <ul class="space-y-1" data-test="check-items">
+          <li
+            v-for="i in items"
+            :key="i.key"
+            class="flex gap-2"
+            :data-check="i.key"
+            :data-ok="i.ok"
+          >
+            <span aria-hidden="true">{{ i.ok ? '✓' : '•' }}</span>
+            <span :class="i.ok ? '' : 'font-semibold'">{{
+              t(`close.item.${i.key}${i.ok ? '.ok' : ''}`, { count: i.count })
+            }}</span>
+          </li>
+        </ul>
+
+        <!-- Drafts dated in the period. -->
+        <Card
+          v-if="check.data.value.drafts.count"
+          class="p-4 space-y-2"
+          data-test="check-drafts"
+        >
+          <h3 class="font-semibold">
+            {{ t('close.drafts', { count: check.data.value.drafts.count }) }}
+          </h3>
+          <table class="tbl tbl-cards" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('close.col.document') }}</th>
+                <th role="columnheader">{{ t('ledger.col.date') }}</th>
+                <th role="columnheader">{{ t('doc.col.party') }}</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="d in check.data.value.drafts.documents"
+                :key="`${d.schemaName}/${d.name}`"
+                role="row"
+              >
+                <td class="break-words" role="cell">
+                  <router-link :to="docLink(d.schemaName, d.name)" class="link"
+                    >{{ d.schemaName }} {{ d.name }}</router-link
+                  >
+                </td>
+                <td
+                  class="whitespace-nowrap"
+                  role="cell"
+                  :data-label="t('ledger.col.date')"
+                >
+                  {{ day(d.date) }}
+                </td>
+                <td
+                  class="break-words"
+                  :class="{ 'cell-none': !d.party }"
+                  role="cell"
+                  :data-label="t('doc.col.party')"
+                >
+                  {{ d.party ?? '' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+
+        <!-- Approvals still open for documents in the period. -->
+        <Card
+          v-if="check.data.value.openApprovals.count"
+          class="p-4 space-y-2"
+          data-test="check-approvals"
+        >
+          <h3 class="font-semibold">
+            {{
+              t('close.approvals', {
+                count: check.data.value.openApprovals.count,
+              })
+            }}
+          </h3>
+          <ul class="space-y-1">
+            <li
+              v-for="a in check.data.value.openApprovals.approvals"
+              :key="a.id"
+              class="break-words"
+            >
+              <router-link
+                :to="{ name: 'detail', params: { id: a.id } }"
+                class="link id"
+                >{{ a.id }}</router-link
+              >{{ ' ' }}{{ a.schemaName }} {{ a.name }} · {{ day(a.date) }} ·
+              {{ t(`status.${a.status}`) }}
+            </li>
+            <li
+              v-for="b in check.data.value.openApprovals.batches"
+              :key="b.id"
+              class="break-words"
+            >
+              <router-link
+                :to="{ name: 'detail', params: { id: b.id } }"
+                class="link id"
+                >{{ b.id }}</router-link
+              >{{ ' ' }}{{ t('close.batchInPeriod', { count: b.inPeriod }) }} ·
+              {{ t(`status.${b.status}`) }}
+            </li>
+          </ul>
+        </Card>
+
+        <!-- Bank statement lines not reconciled yet. -->
+        <Card
+          v-if="check.data.value.unreconciledBankLines.count"
+          class="p-4 space-y-2"
+          data-test="check-bank"
+        >
+          <h3 class="font-semibold">
+            {{
+              t('close.bank', {
+                count: check.data.value.unreconciledBankLines.count,
+              })
+            }}
+          </h3>
+          <table class="tbl tbl-cards tbl-cards-wide" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('ledger.col.date') }}</th>
+                <th role="columnheader">{{ t('doc.col.account') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('doc.col.amount') }}
+                </th>
+                <th role="columnheader">{{ t('close.col.description') }}</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="l in check.data.value.unreconciledBankLines.lines"
+                :key="l.name"
+                role="row"
+              >
+                <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
+                <td
+                  class="break-words"
+                  role="cell"
+                  :data-label="t('doc.col.account')"
+                >
+                  {{ l.account }}
+                </td>
+                <td class="num" role="cell" :data-label="t('doc.col.amount')">
+                  {{ amt(l.amount, l.currency) }}
+                </td>
+                <td
+                  class="break-words"
+                  :class="{ 'cell-none': !l.description }"
+                  role="cell"
+                  :data-label="t('close.col.description')"
+                >
+                  {{ l.description ?? '' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <router-link :to="{ name: 'bank' }" class="link">{{
+            t('close.openBank')
+          }}</router-link>
+        </Card>
+
+        <p class="text-sm" data-test="check-tb">
+          {{
+            check.data.value.trialBalance?.balanced
+              ? t('close.tbBalanced')
+              : t('close.tbNotBalanced')
+          }}
+          <router-link
+            :to="{
+              name: 'trial-balance',
+              query: {
+                from: check.data.value.fromDate,
+                to: check.data.value.toDate,
+              },
+            }"
+            class="link ml-1"
+            >{{ t('close.openTb') }}</router-link
+          >
+        </p>
+        <p
+          v-if="check.data.value.yearEnd"
+          class="text-sm"
+          data-test="check-year-end"
+        >
+          {{
+            t('close.yearEnd', {
+              date: check.data.value.yearEnd.fiscalYearEnd,
+              posted: check.data.value.yearEnd.closingEntries.length,
+              drafts: check.data.value.yearEnd.closingDrafts.length,
+            })
+          }}
+        </p>
+      </template>
+    </section>
+
+    <!-- Close, or reopen: one reason, one confirmation. -->
+    <Card
+      v-if="lock && period"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="lock-change"
+    >
+      <h2 class="font-semibold text-lg">{{ t('close.change.title') }}</h2>
+      <div class="space-y-2">
+        <Label for="close-reason">{{ t('close.reason') }}</Label>
+        <Textarea
+          id="close-reason"
+          ref="reasonBox"
+          v-model="reason"
+          rows="2"
+          maxlength="2000"
+          :aria-invalid="!!issue && issue.includes('eason')"
+          aria-describedby="close-reason-help"
+          data-test="close-reason"
+          @input="issue = null"
+        />
+        <FieldError v-if="issue" field="reason">{{ t(issue) }}</FieldError>
+        <HelpText id="close-reason-help">{{
+          t('close.reasonHelp', { name: session.name })
+        }}</HelpText>
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <Button
+          v-if="!alreadyClosed"
+          data-test="close-send-ask"
+          @click="ask('close')"
+        >
+          {{ t('close.closeTo', { date: period.to }) }}
+        </Button>
+        <p v-else class="text-sm text-text-muted" data-test="already-closed">
+          {{ t('close.alreadyClosed', { date: current ?? '' }) }}
+        </p>
+      </div>
+      <fieldset
+        v-if="current"
+        class="space-y-2 border-t border-border pt-4"
+        data-test="reopen"
+      >
+        <legend class="font-semibold">{{ t('close.reopen.title') }}</legend>
+        <p class="text-sm text-text-muted">{{ t('close.reopen.what') }}</p>
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="space-y-1">
+            <Label for="reopen-to">{{ t('close.reopen.to') }}</Label>
+            <Input
+              id="reopen-to"
+              v-model="reopenTo"
+              type="date"
+              size="sm"
+              class="tnum"
+              :max="current"
+              :disabled="removeLock"
+              data-test="reopen-to"
+            />
+          </div>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              v-model="removeLock"
+              type="checkbox"
+              data-test="reopen-remove"
+            />
+            {{ t('close.reopen.remove') }}
+          </label>
+          <Button
+            variant="outline"
+            data-test="reopen-ask"
+            @click="ask('reopen')"
+          >
+            {{ t('close.reopen.send') }}
+          </Button>
+        </div>
+      </fieldset>
+    </Card>
+
+    <!-- The audit history. -->
+    <section v-if="lock" class="space-y-2" aria-labelledby="history-title">
+      <h2 id="history-title" class="font-semibold text-lg">
+        {{ t('close.history.title') }}
+      </h2>
+      <p v-if="!lock.history.length" class="text-text-muted">
+        {{ t('close.history.empty') }}
+      </p>
+      <table
+        v-else
+        class="tbl tbl-cards tbl-cards-wide"
+        role="table"
+        data-test="lock-history"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('settings.log.at') }}</th>
+            <th role="columnheader">{{ t('close.history.change') }}</th>
+            <th role="columnheader">{{ t('settings.log.who') }}</th>
+            <th role="columnheader">{{ t('settings.log.reason') }}</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr
+            v-for="h in history.rows"
+            :key="h.auditRecord"
+            role="row"
+            :data-action="h.action"
+          >
+            <td class="whitespace-nowrap" role="cell">{{ when(h.at) }}</td>
+            <td role="cell" :data-label="t('close.history.change')">
+              {{
+                t(
+                  h.action === 'reopen'
+                    ? 'close.history.reopen'
+                    : 'close.history.lock',
+                  {
+                    before: h.before ?? t('close.history.none'),
+                    after: h.after ?? t('close.history.none'),
+                  }
+                )
+              }}
+            </td>
+            <td role="cell" :data-label="t('settings.log.who')">
+              {{
+                t('decision.label', {
+                  kind: t(`approverKind.${h.approverKind}`),
+                  id: h.approverId,
+                })
+              }}
+            </td>
+            <td
+              class="break-words"
+              role="cell"
+              :data-label="t('settings.log.reason')"
+            >
+              {{ h.reason }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <Button
+        v-if="history.more"
+        variant="outline"
+        data-test="history-more"
+        @click="shown += 10"
+      >
+        {{ t('settings.log.more') }}
+      </Button>
+    </section>
+
+    <Dialog
+      id="close-confirm"
+      :open="confirming"
+      dismissal="explicit"
+      role="alertdialog"
+      data-test="close-confirm"
+    >
+      <template #title>
+        {{
+          kind === 'close'
+            ? t('close.confirm.closeTitle', { date: target ?? '' })
+            : target
+            ? t('close.confirm.moveTitle', { date: target })
+            : t('close.confirm.removeTitle')
+        }}
+      </template>
+      <template #description>
+        <p>
+          {{
+            kind === 'close'
+              ? t('close.confirm.closeWhat', { date: target ?? '' })
+              : target
+              ? t('close.confirm.moveWhat', {
+                  date: target,
+                  lock: current ?? '',
+                })
+              : t('close.confirm.removeWhat', { lock: current ?? '' })
+          }}
+        </p>
+      </template>
+      <div class="space-y-2">
+        <Alert
+          v-if="kind === 'close' && check.data.value && !check.data.value.ready"
+          tone="warn"
+          data-test="close-confirm-open"
+        >
+          {{ t('close.confirm.stillOpen', { count: openCount }) }}
+        </Alert>
+        <p class="font-semibold">
+          {{
+            t('decide.confirmAs', {
+              label: t('decision.label', {
+                kind: t('approverKind.human'),
+                id: session.name,
+              }),
+            })
+          }}
+        </p>
+        <p class="whitespace-pre-wrap break-words">
+          {{ t('decide.confirmReason', { reason: reason.trim() }) }}
+        </p>
+        <Alert
+          v-if="sendError"
+          tone="error"
+          tabindex="-1"
+          data-test="close-error"
+          >{{ sendError }}</Alert
+        >
+      </div>
+      <template #footer>
+        <Button
+          variant="outline"
+          :disabled="sending"
+          data-test="close-cancel"
+          @click="confirming = false"
+        >
+          {{ t('decide.cancel') }}
+        </Button>
+        <Button :loading="sending" data-test="close-send" @click="send">
+          {{
+            kind === 'close'
+              ? t('close.confirm.closeSend')
+              : t('close.confirm.reopenSend')
+          }}
+        </Button>
+      </template>
+    </Dialog>
+  </main>
+</template>

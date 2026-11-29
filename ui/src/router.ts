@@ -21,6 +21,11 @@ import ProfitAndLoss from './pages/ProfitAndLoss.vue';
 import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
+import MonthEnd from './pages/MonthEnd.vue';
+import Quotes from './pages/Quotes.vue';
+import QuoteDetail from './pages/QuoteDetail.vue';
+import PricesUnits from './pages/PricesUnits.vue';
+import PriceListDetail from './pages/PriceListDetail.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -66,6 +71,23 @@ export const router = createRouter({
     { path: '/bank', name: 'bank', component: Bank },
     { path: '/vat', name: 'vat', component: Vat },
     { path: '/activity', name: 'activity', component: Activity },
+    // #35: the pre-close check, closing and reopening the books.
+    { path: '/month-end', name: 'month-end', component: MonthEnd },
+    // v0.3, read-only: #12 quotes, #14 price lists, #17 units.
+    { path: '/quotes', name: 'quotes', component: Quotes },
+    {
+      path: '/quotes/:name',
+      name: 'quote',
+      component: QuoteDetail,
+      props: true,
+    },
+    { path: '/prices', name: 'prices', component: PricesUnits },
+    {
+      path: '/prices/:name',
+      name: 'price-list',
+      component: PriceListDetail,
+      props: true,
+    },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 });

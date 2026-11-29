@@ -21,6 +21,8 @@ import Button from '../components/ui/Button.vue';
 import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
+import type { EnteredUnit } from '../lib/catalog';
+import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 
 const props = defineProps<{ id: string }>();
@@ -30,11 +32,16 @@ const error = ref('');
 const loading = ref(false);
 const notice = ref('');
 
+// #17: the lines as entered, from the live document, only while the stored
+// snapshot still describes it (useEntered); labelled "as entered, not signed".
+const entered = ref<(EnteredUnit | null)[] | null>(null);
+
 async function load() {
   loading.value = true;
   error.value = '';
   try {
     approval.value = (await api.getApproval(token(), props.id)).approval;
+    entered.value = await fetchEntered(approval.value);
   } catch (err) {
     error.value = handleError(err);
   } finally {
@@ -244,7 +251,12 @@ onMounted(load);
             </dd>
           </div>
         </dl>
-        <DocumentContent :snapshot="approval.snapshot" :warning="imbalance" />
+        <DocumentContent
+          :snapshot="approval.snapshot"
+          :warning="imbalance"
+          :entered="entered"
+          entered-on-approval
+        />
       </Card>
 
       <DecisionRecord
