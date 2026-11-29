@@ -133,6 +133,11 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_price_list` | write | Enable or disable a list, change what it is for, add or replace rates (`setPrices`), remove rates (`removePrices`); returns before and after |
 | `get_price_list` | read | One list: what it is for, enabled, its rates by item and unit |
 | `list_price_lists` | read | The lists by name, with how many rates each has; `for` (Sales or Purchases), `includeDisabled` |
+| `create_lead` | write | A lead (prospect): name, email, mobile, status (default Open). Refused if a lead or party of that name exists. See [Leads](#leads-13) |
+| `update_lead` | write | A lead's status, email or mobile (null clears); not a converted lead; returns before and after |
+| `get_lead` | read | One lead, with the customer made from it (or null) |
+| `list_leads` | read | Leads by name, with status and customer; `status`, `limit` |
+| `convert_lead_to_customer` | write | A customer Party from a lead (name, email, mobile as phone, address) with `fromLead` linking back; the core marks the lead Converted. Once per lead |
 | `create_unit` | write | A unit of measure (Box, Pack, Litre); `whole` for whole quantities only. Master data. See [Units](#units-of-measure-17) |
 | `list_units` | read | The units, whether each is whole, and every item conversion (item, stock unit, unit, factor) |
 | `set_item_units` | write | An item's conversions: how many stock units one of another unit holds (Box = 12 Unit). Replaces the list; returns before and after |
@@ -296,6 +301,17 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Quotes** convert line by line in the unit they were given in.
 - **Later changes** to a conversion leave drafts as they are: each line stores its factor.
 - **Approval content** shows lines in the stock unit, since it is the core's posting content (24 Unit at 8.33333333333, amount 200.00). Showing the unit given there would change the content hash, which is the core's to decide.
+
+## Leads (#13)
+
+`create_lead`, `update_lead`, `get_lead`, `list_leads` and `convert_lead_to_customer` (`agent-tools/tools/leads.ts`). A lead is a prospect. It is master data, like a party: nothing here posts or needs an approval.
+
+- **Statuses** an agent may set: Open, Replied, Interested, Opportunity, Quotation, DonotContact. Converted is set only by converting.
+- **Email and mobile** follow the core's rules (`validateEmail`, `validatePhoneNumber`), checked before saving.
+- **Converting** uses the core's own `Lead.createCustomer`: a Party with the lead's name, role Customer (or `Both`), email, mobile as phone and address, and `fromLead` set. The core's `Party.afterSync` marks the lead Converted. The customer then works like any other: drafts, quotes, approvals.
+- **The link** shows both ways: the party's `fromLead`, and `customer` in `get_lead` and `list_leads`.
+- **Refused:** a lead whose name a lead or a party already has (the customer takes the lead's name); converting a lead twice (`CONFLICT`, naming the customer); changing a converted lead (change its customer instead).
+- **Quotes for a lead** are not made: convert the lead, then quote the customer (#12).
 
 ## Scenario driver (scenario v3)
 
