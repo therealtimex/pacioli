@@ -827,6 +827,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Chênh lệch tỷ giá chưa thực hiện',
     'cf.line.unrealisedExchangeOnCash':
       'Chênh lệch tỷ giá chưa thực hiện của tiền',
+    'cf.line.disposalGainLoss': 'Lãi, lỗ từ hoạt động đầu tư',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',
@@ -838,6 +839,8 @@ export default language({
     'cf.line.otherPayables': 'Phải trả khác',
     'cf.line.temporary': 'Tài khoản tạm (số dư đầu kỳ)',
     'cf.line.fixedAssets': 'Tài sản cố định',
+    'cf.line.fixedAssetDisposals':
+      'Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
     'cf.line.investments': 'Đầu tư',
     'cf.line.loansGiven': 'Cho vay',
     'cf.line.borrowings': 'Vay',
@@ -1085,5 +1088,15 @@ export default language({
     'setup.claim.browserOnly':
       'Mã chỉ hiển thị cho trang này, mở trong trình duyệt trên máy này.',
     'setup.dateFormatExample': '{pattern} (ví dụ {example})',
+    'sources.pdf.prev': 'Trang trước',
+    'sources.pdf.next': 'Trang sau',
+    'sources.pdf.page': 'Trang {n} / {count}',
+    'sources.pdf.zoomIn': 'Phóng to',
+    'sources.pdf.zoomOut': 'Thu nhỏ',
+    'sources.pdf.fit': 'Vừa chiều rộng',
+    'sources.pdf.loading': 'Đang mở PDF…',
+    'sources.pdf.failed': 'Không đọc được PDF này.',
+    'sources.pdf.unreadable':
+      'Không hiển thị được PDF này: tệp có thể bị hỏng. Hãy lưu tệp để mở bằng ứng dụng khác.',
   },
 });

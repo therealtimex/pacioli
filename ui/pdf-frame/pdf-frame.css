@@ -1,0 +1,97 @@
+/*
+ * #36: the PDF frame's styles. The theme's values (ui/src/theme.css), kept
+ * here because the frame loads nothing from the app. The app sends the
+ * theme it shows (data-theme on <html>).
+ */
+:root {
+  --bg: #edf2fa;
+  --surface: #f8fafc;
+  --text: #0e0f0f;
+  --muted: #5c5f60;
+  --border: #b9c2cc;
+  --focus: #075f86;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0e0f0f;
+  --surface: #1b1b1e;
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.6);
+  --border: #3f3f42;
+  --focus: #36bffa;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+body {
+  display: flex;
+  flex-direction: column;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.bar[hidden] {
+  display: none;
+}
+.bar button {
+  min-width: 36px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bar button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.page,
+.zoom {
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gap {
+  flex: 1;
+}
+.pages {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+}
+.pages canvas {
+  display: block;
+  margin: 0 auto 12px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.status {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--muted);
+}
+.status:empty {
+  display: none;
+}
