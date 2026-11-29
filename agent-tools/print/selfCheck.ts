@@ -55,6 +55,7 @@ const MODEL: PrintModel = {
       quantity: 1,
       unit: null,
       rate: '1000000',
+      entered: null,
       discount: null,
       amount: '1000000',
       tax: 'VAT-10-OUT',

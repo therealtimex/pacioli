@@ -124,4 +124,42 @@ test('import_journal refuses a voucher on a disabled account', async (t) => {
   );
 });
 
+test('under a numbered parent, a new account needs a number extending it', async (t) => {
+  // Lead tools-task r6 (verifier-2, ui r22): TT133 charts stay numbered.
+  const base = {
+    ...who,
+    name: 'Chi phi thu nghiem danh so',
+    parentAccount: '6422',
+    isGroup: false,
+  };
+  const missing = await fails('create_account', {
+    ...base,
+    idempotencyKey: k('n1'),
+  });
+  t.deepEqual(
+    [missing.code, missing.details?.field],
+    ['VALIDATION_ERROR', 'accountNumber'],
+    'no number: refused on accountNumber'
+  );
+  t.ok(/numbered 6422/.test(missing.message), 'names the parent number');
+  const other = await fails('create_account', {
+    ...base,
+    idempotencyKey: k('n2'),
+    accountNumber: '7001',
+  });
+  t.deepEqual(
+    [other.code, other.details?.field],
+    ['VALIDATION_ERROR', 'accountNumber'],
+    'a number not starting with 6422: refused'
+  );
+  t.ok(/does not extend 6422/.test(other.message));
+  const ok = await run('create_account', {
+    ...base,
+    idempotencyKey: k('n3'),
+    accountNumber: '6422-91',
+  });
+  t.equal(ok.account.accountNumber, '6422-91', '6422-91 is accepted');
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);

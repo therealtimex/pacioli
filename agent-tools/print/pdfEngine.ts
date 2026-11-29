@@ -392,7 +392,7 @@ function draw(
         9,
         cols.qty - cols.item - 50
       );
-      l.need(11 * item.length + 4);
+      l.need(11 * item.length + 4 + (line.entered ? 10 : 0));
       if (l.y > A4[1] - MARGIN - 1) header();
       const top = l.y;
       item.forEach((part, i) => {
@@ -400,15 +400,32 @@ function draw(
         l.text(part, cols.item);
       });
       l.y = top;
+      // A line entered in another unit prints as entered (#17/#51), its
+      // stock figures (what is stored and posted) under it.
+      const e = line.entered;
       l.text(
-        line.unit ? `${line.quantity} ${line.unit}` : String(line.quantity),
+        e
+          ? `${e.quantity} ${e.unit}`
+          : line.unit
+          ? `${line.quantity} ${line.unit}`
+          : String(line.quantity),
         cols.qty,
         { right: true }
       );
-      l.text(line.rate, cols.rate, { right: true });
+      l.text(e ? e.rate : line.rate, cols.rate, { right: true });
       l.text(line.amount, cols.amount, { right: true });
       if (line.tax) l.text(line.tax, cols.tax, { color: GREY });
       l.y = top - 11 * item.length;
+      if (e) {
+        l.text(
+          `= ${line.quantity} ${line.unit ?? ''} at ${line.rate} (1 ${
+            e.unit
+          } = ${e.conversionFactor} ${line.unit ?? ''})`.replace(/ +/g, ' '),
+          cols.item,
+          { color: GREY, size: 8 }
+        );
+        l.y -= 10;
+      }
       if (line.discount) {
         l.text(`Discount ${line.discount}`, cols.item, {
           color: GREY,
@@ -447,6 +464,7 @@ function draw(
       ['Amount', `${m.payment.amount} ${m.currency}`],
       ['Method', m.payment.paymentMethod],
       ['Reference', m.payment.referenceId],
+      ['Cleared', m.payment.clearanceDate],
     ];
     for (const [label, value] of rows) {
       if (!value) continue;

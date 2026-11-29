@@ -647,7 +647,8 @@ const createInput = s.object({
   accountNumber: s.optional(
     s.string({
       max: 50,
-      description: 'Account code, unique in the chart (e.g. "6421-05").',
+      description:
+        'Account code, unique in the chart (e.g. "6421-05"). Required under a numbered parent, and must start with the parent\'s number followed by more (6421 → "6421-05").',
     })
   ),
   currency: s.optional(
@@ -663,7 +664,7 @@ export const createAccountTool: WriteTool = {
   name: 'create_account',
   kind: 'write',
   description:
-    'Add an account under a group of the chart (a recorded configuration change, no approval: it posts nothing). Root type from the parent; accountType and currency from the parent unless given. Refuses a name or code already in the chart (CONFLICT, accountCode ACCOUNT_EXISTS), a leaf or disabled parent. Leaves an AuditRecord (AccountAdded). Returns the account.',
+    'Add an account under a group of the chart (a recorded configuration change, no approval: it posts nothing). Root type from the parent; accountType and currency from the parent unless given. Refuses a name or code already in the chart (CONFLICT, accountCode ACCOUNT_EXISTS), a leaf or disabled parent, and under a numbered parent an accountNumber that is missing or does not extend the parent number (VALIDATION_ERROR on accountNumber). Leaves an AuditRecord (AccountAdded). Returns the account.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -724,6 +725,29 @@ export const createAccountTool: WriteTool = {
         accountNumber ? 'accountNumber' : 'name',
         null
       );
+    // After the clash check: a code the chart has is the first problem.
+    // Lead tools-task r6 (verifier-2, ui r22): a numbered chart stays
+    // numbered. Under a parent with an account number, the new account
+    // needs one of its own that extends the parent's (TT133: 6421 → 6421-05),
+    // so the statutory forms and the code lookups find it.
+    const parentNumber = parent.accountNumber;
+    if (parentNumber && !accountNumber) {
+      throw fieldError(
+        'accountNumber',
+        `required: "${parent.name}" is numbered ${parentNumber}, so an account under it needs a number starting with ${parentNumber} (e.g. "${parentNumber}-01")`
+      );
+    }
+    if (
+      parentNumber &&
+      accountNumber &&
+      (!accountNumber.startsWith(parentNumber) ||
+        accountNumber.length <= parentNumber.length)
+    ) {
+      throw fieldError(
+        'accountNumber',
+        `${accountNumber} does not extend ${parentNumber}, the number of "${parent.name}": an account under it is numbered ${parentNumber} followed by more (e.g. "${parentNumber}-01")`
+      );
+    }
     const currency = input.currency?.trim() || parent.currency || null;
     if (currency && !(await fyo.db.exists(ModelNameEnum.Currency, currency))) {
       throw fieldError('currency', `currency ${currency} does not exist`);
