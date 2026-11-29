@@ -1190,6 +1190,19 @@ function harness(fyo: Fyo, prefix: string) {
     );
   });
 
+  test('United States: a quote for a EUR customer is refused plainly (#12)', async (t) => {
+    const quote = await refused('create_draft_quote', {
+      party: 'Loire Atelier SARL',
+      date: '2026-06-15',
+      items: [{ item: 'Precision Tool', quantity: 1, rate: '500.00', tax: null }],
+    });
+    t.deepEqual(
+      [quote.code, quote.message.includes('not supported yet'), quote.message.includes('give exchangeRate')],
+      ['VALIDATION_ERROR', true, false],
+      `refused on party, saying quotes in another currency are not supported yet: ${quote.message.slice(0, 90)}…`
+    );
+  });
+
   test('United States: a closed period refuses a foreign invoice (#35)', async (t) => {
     const item = { item: 'Precision Tool', quantity: 1, tax: null };
     const draft = (date: string, rate: string) =>
