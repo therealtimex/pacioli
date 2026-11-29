@@ -9,10 +9,10 @@
  *   GET /api/view/ledger?account&from&to         one account's (or group's) posted
  *                                                lines with a running balance
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
+ *                                                and the approvals and batches it is in
  *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
  *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
  *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
- *                                                and the approvals and batches it is in
  *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
  *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format

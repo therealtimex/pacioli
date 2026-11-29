@@ -87,12 +87,39 @@ test('Vietnam: TT133 stock accounts; a receipt needs the unbilled account first'
         JSON.stringify(err.details).includes('stockReceivedButNotBilled'),
       'a stock item is refused, naming stockReceivedButNotBilled'
     );
-    const set = await write('update_inventory_settings', {
-      stockReceivedButNotBilled: '331',
-    });
+    // verifier-2 r41: 331 is the supplier control account (Payable), not
+    // a "Stock Received But Not Billed" account; refused on the field.
+    let wrong: Any = null;
+    try {
+      await write('update_inventory_settings', {
+        stockReceivedButNotBilled: '331',
+      });
+    } catch (e) {
+      wrong = e;
+    }
     t.ok(
+      wrong instanceof AgentToolError &&
+        JSON.stringify(wrong.details).includes(
+          'needs an account of type Stock Received But Not Billed'
+        ),
+      '331 (Payable) is refused, naming the type needed'
+    );
+    // TT133 has none of that type yet (core-dev-2's 3389 is coming): one
+    // made for the test, by create_account, under 3388.
+    const made = await write('create_account', {
+      name: 'Hàng đã nhận chưa có hóa đơn (thử nghiệm)',
+      parentAccount: '3388',
+      isGroup: false,
+      accountType: 'Stock Received But Not Billed',
+      accountNumber: '3388-90',
+    });
+    const set = await write('update_inventory_settings', {
+      stockReceivedButNotBilled: '3388-90',
+    });
+    t.equal(
       set.after.stockReceivedButNotBilled,
-      `set by its TT133 code: ${String(set.after.stockReceivedButNotBilled)}`
+      made.account?.name ?? made.name,
+      `set by its code 3388-90: ${String(set.after.stockReceivedButNotBilled)}`
     );
   } else {
     t.pass(`already set: ${String(st.stockReceivedButNotBilled)}`);

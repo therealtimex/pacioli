@@ -115,6 +115,26 @@ test('setup: a US company; inventory settings, locations, stock items', async (t
     ['valuationMethod'],
     'an empty change is refused'
   );
+  // verifier-2 r41 item 1: each stock account of the type the core requires.
+  const typed = await fails('update_inventory_settings', {
+    stockInHand: 'Cash',
+    costOfGoodsSold: 'Sales',
+    stockReceiptAdjustment: 'Debtors',
+  });
+  t.deepEqual(
+    fields(typed).sort(),
+    ['costOfGoodsSold', 'stockInHand', 'stockReceiptAdjustment'],
+    'Cash as stock in hand, Sales as COGS, Debtors as an adjustment: each refused on its field'
+  );
+  t.ok(
+    /needs an account of type Stock\b/.test(JSON.stringify(typed.details)),
+    'naming the type needed'
+  );
+  t.equal(
+    (await read('get_inventory_settings')).stockInHand,
+    settings.stockInHand,
+    'nothing changed'
+  );
 
   for (const name of ['Main Store', 'Back Store'])
     await write('create_location', { name });
@@ -443,6 +463,107 @@ test('shipment, movements (receipt, transfer, issue, manufacture), an update', a
     ['items'],
     'a manufacture needs something produced'
   );
+  const control = await fails('create_draft_stock_movement', {
+    movementType: 'MaterialIssue',
+    date: '2026-03-09',
+    items: [
+      {
+        item: 'Valve',
+        quantity: 1,
+        fromLocation: 'Back Store',
+        account: 'Debtors',
+      },
+    ],
+  });
+  t.deepEqual(
+    fields(control),
+    ['items[0].account'],
+    'a receivable control account on a movement line is refused'
+  );
+});
+
+// verifier-2 r41 item 2: exactly 1 in another unit (a new row's
+// transferQuantity is already 1, so the core never multiplied it).
+test('one Box and one Pack on each stock document', async (t) => {
+  const pr = await write('create_draft_purchase_receipt', {
+    party: 'Stock Supplier',
+    date: '2026-03-10',
+    items: [
+      {
+        item: 'Valve',
+        quantity: 1,
+        unit: 'Box',
+        location: 'Main Store',
+        rate: '300.00',
+      },
+      {
+        item: 'Valve',
+        quantity: 1,
+        unit: 'Pack',
+        location: 'Main Store',
+        rate: '150.00',
+      },
+    ],
+  });
+  t.deepEqual(
+    pr.items.map((l: Any) => [l.quantity, l.rate, l.inUnit?.unit]),
+    [
+      [10, '30.00', 'Box'],
+      [5, '30.00', 'Pack'],
+    ],
+    'a receipt: 1 Box = 10, 1 Pack = 5'
+  );
+  const shp = await write('create_draft_shipment', {
+    party: 'Stock Customer',
+    date: '2026-03-10',
+    items: [
+      { item: 'Valve', quantity: 1, unit: 'Box', location: 'Back Store' },
+    ],
+  });
+  const mv = await write('create_draft_stock_movement', {
+    movementType: 'MaterialTransfer',
+    date: '2026-03-10',
+    items: [
+      {
+        item: 'Valve',
+        quantity: 1,
+        unit: 'Pack',
+        fromLocation: 'Back Store',
+        toLocation: 'Main Store',
+      },
+    ],
+  });
+  const mr = await write('create_draft_stock_movement', {
+    movementType: 'MaterialReceipt',
+    date: '2026-03-10',
+    items: [
+      {
+        item: 'Valve',
+        quantity: 1,
+        unit: 'Box',
+        toLocation: 'Back Store',
+        rate: '250.00',
+      },
+    ],
+  });
+  t.deepEqual(
+    [
+      shp.items[0].quantity,
+      mv.items[0].quantity,
+      mr.items[0].quantity,
+      mr.items[0].rate,
+    ],
+    [10, 5, 10, '25.00'],
+    'a shipment (1 Box), a transfer (1 Pack), a material receipt (1 Box)'
+  );
+  for (const [schemaName, name] of [
+    ['PurchaseReceipt', pr.name],
+    ['Shipment', shp.name],
+    ['StockMovement', mv.name],
+    ['StockMovement', mr.name],
+  ]) {
+    await write('discard_draft', { schemaName, name });
+  }
 });
 
 test('the reads and the tie, through the tools and the views', async (t) => {

@@ -427,6 +427,13 @@ async function validateStock(fyo: Fyo, content: StockContent) {
             field: `${path}.account`,
             message: `Account "${line.account}" is a group; give a leaf account`,
           });
+        } else if (CONTROL_TYPES.includes(acc.accountType as string)) {
+          issues.push({
+            field: `${path}.account`,
+            message: `Account "${line.account}" is a ${String(
+              acc.accountType
+            )} control account; a stock movement names no party, so give the account the stock comes from or goes to`,
+          });
         } else if (line.account === settings?.stockInHand) {
           issues.push({
             field: `${path}.account`,
@@ -516,8 +523,12 @@ async function applyStock(fyo: Fyo, doc: Doc, content: StockContent) {
       // The factor first: the core's own formula takes the item's first
       // conversion row whatever the unit, and quantity is computed from
       // transferQuantity × factor only when transferQuantity is set.
+      // verifier-2 r41 item 2: the formula multiplies only on a change of
+      // transferQuantity, and a new row's is already 1; so through 0 first,
+      // or "1 Box" stays 1 unit.
       await row.set('transferUnit', conv.unit);
       await row.set('unitConversionFactor', conv.factor);
+      await row.set('transferQuantity', 0);
       await row.set('transferQuantity', line.quantity);
     } else {
       await row.set('quantity', line.quantity);
@@ -674,6 +685,7 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
       quantity: Number(e.quantity),
       value: moneyToString(fyo.pesa(String(e.value ?? 0))),
       ...(e.batch ? { batch: e.batch as string } : {}),
+      ...(e.serialNumber ? { serialNumber: e.serialNumber as string } : {}),
     })),
   };
 }
@@ -1078,6 +1090,44 @@ const SETTING_ACCOUNTS = [
   'stockIssueAdjustment',
 ] as const;
 
+/*
+ * verifier-2 r41 item 1: the account type each stock account needs, as the
+ * core's InventorySettings.filters declare it (the UI offers only those).
+ * The adjustment accounts have no core filter; a receivable, payable or
+ * stock account there would post to a control account or to the stock
+ * itself, so they are refused.
+ */
+const SETTING_TYPES: Partial<Record<typeof SETTING_ACCOUNTS[number], string>> =
+  {
+    stockInHand: 'Stock',
+    stockReceivedButNotBilled: 'Stock Received But Not Billed',
+    costOfGoodsSold: 'Cost of Goods Sold',
+  };
+const CONTROL_TYPES = ['Receivable', 'Payable'];
+
+function settingAccountProblem(
+  setting: typeof SETTING_ACCOUNTS[number],
+  name: string,
+  acc: Record<string, unknown>
+): string | null {
+  if (acc.isGroup) return `Account "${name}" is a group; give a leaf account`;
+  const type = (acc.accountType as string) || '';
+  const needed = SETTING_TYPES[setting];
+  if (needed && type !== needed) {
+    return `Account "${name}" is of type ${
+      type || '(none)'
+    }; ${setting} needs an account of type ${needed}. See get_chart_of_accounts for the types; change_account_type or create_account makes one`;
+  }
+  if (!needed && [...CONTROL_TYPES, 'Stock'].includes(type)) {
+    return `Account "${name}" is of type ${type}; ${setting} is the other side of a stock movement, not ${
+      type === 'Stock'
+        ? 'a stock account'
+        : 'a receivable or payable control account'
+    }`;
+  }
+  return null;
+}
+
 async function inventorySettings(fyo: Fyo) {
   const st = fyo.singles.InventorySettings;
   const stockPosted = (await fyo.db.count('StockLedgerEntry')) > 0;
@@ -1164,11 +1214,8 @@ export const updateInventorySettingsTool: WriteTool = {
         continue;
       }
       const acc = await loadRaw(fyo, 'Account', res.name);
-      if (acc?.isGroup)
-        issues.push({
-          field: k,
-          message: `Account "${res.name}" is a group; give a leaf account`,
-        });
+      const problem = acc ? settingAccountProblem(k, res.name, acc) : null;
+      if (problem) issues.push({ field: k, message: problem });
       else values[k] = res.name;
     }
     if (input.defaultLocation !== undefined) {

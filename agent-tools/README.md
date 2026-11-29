@@ -323,7 +323,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
 ### Stock through the tools (#18)
 
 - **Set up:**
-  - `get_inventory_settings` / `update_inventory_settings`: the valuation method (FIFO or MovingAverage, refused in the core's words once stock has posted), the default location, and the accounts. They are `stockInHand`, `stockReceivedButNotBilled` (a receipt's other side until the bill), `costOfGoodsSold`, `stockReceiptAdjustment` and `stockIssueAdjustment`, by TT133 code or name.
+  - `get_inventory_settings` / `update_inventory_settings`: the valuation method (FIFO or MovingAverage, refused in the core's words once stock has posted), the default location, and the accounts. They are `stockInHand`, `stockReceivedButNotBilled` (a receipt's other side until the bill), `costOfGoodsSold`, `stockReceiptAdjustment` and `stockIssueAdjustment`, by TT133 code or name. Each is checked as the core's filters require: `stockInHand` of type Stock, `stockReceivedButNotBilled` of type Stock Received But Not Billed, `costOfGoodsSold` of type Cost of Goods Sold, and the adjustment accounts not a receivable, payable or stock account. A wrong type is refused on its field, naming the type needed (`create_account` / `change_account_type` makes one).
   - `create_location` / `list_locations`.
   - `create_item` with `trackItem: true`: a Product only. Its purchase account is the core's, `stockReceivedButNotBilled`, so it takes no `expenseAccount`. While that setting is empty, a stock item is refused, naming it.
 - **Goods in and out**, each a draft that posts through `request_approval` → the Human → `submit_document` (or a batch):
@@ -340,7 +340,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
     - an item that isn't a stock Product, or isn't bought or sold that way;
     - a location that doesn't exist, or is missing or extra for the movement type;
     - a transfer to the same place;
-    - an account that is a group, stock in hand, or on a movement that posts nothing;
+    - an account that is a group, stock in hand, a receivable or payable control account, or on a movement that posts nothing;
     - a missing rate where it's the value;
     - the units (#17): a line in another unit is stored in the stock unit, quantity × factor and rate ÷ factor, with `inUnit` as given;
     - a missing inventory account, naming the setting.
