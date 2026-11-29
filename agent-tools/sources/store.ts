@@ -255,8 +255,8 @@ export interface SourceLink {
 /**
  * Where a document's source files are recorded. Lead (tools-task r6 add):
  * the `sourceFiles` child table on SalesInvoice, PurchaseInvoice, Payment
- * and JournalEntry, written through the model. Until core-dev-2's schema
- * lands the tools work against this interface (the tests give their own).
+ * and JournalEntry (core-dev-2, master fb25e44c), written through the
+ * model. Behind an interface so a test or another store can stand in.
  */
 export interface SourceLinks {
   /** Whether `schemaName` can record sources at all. */

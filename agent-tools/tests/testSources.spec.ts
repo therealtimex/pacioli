@@ -6,9 +6,9 @@
  * attach_source alone. Every file is made here (a PDF drawn with pdf-lib, a
  * 1×1 PNG, small XML and CSV): no real documents.
  *
- * Until core-dev-2's `sourceFiles` table is on master (lead, tools-task r6
- * add), the links are kept by an in-memory SourceLinks; the store, checks,
- * serving and tools are the real ones.
+ * The files are rows of the document's `sourceFiles` table (core-dev-2's
+ * SourceFileLink, master fb25e44c), signed in content shape 4: a source
+ * changed after the approval request makes the approval stale.
  */
 import { createHash } from 'crypto';
 import fs from 'fs';
@@ -20,14 +20,7 @@ import { getFyo } from 'server/core';
 import test from 'tape';
 import { configAuditName } from '../auditLog';
 import { invokeAgentTool } from '../invoke';
-import {
-  SOURCE_DOCUMENTS,
-  SourceLink,
-  SourceLinks,
-  childTableLinks,
-  setSourceLinks,
-  sourceFilesFor,
-} from '../sources/store';
+import { childTableLinks, sourceFilesFor } from '../sources/store';
 
 const APPROVER_TOKEN = 'test-approver-token-sources-0123456789';
 const AGENT_TOKEN = 'test-agent-token-sources-0123456789abc';
@@ -87,39 +80,6 @@ const PNG = Buffer.from(
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 const b64 = (b: Buffer) => b.toString('base64');
 
-/** sourceFiles rows, in memory, until core-dev-2's table lands. */
-const memory = new Map<string, SourceLink[]>();
-const keyOf = (schemaName: string, name: string) =>
-  `${schemaName}\u0000${name}`;
-const memoryLinks: SourceLinks = {
-  available: (_fyo, schemaName) =>
-    (SOURCE_DOCUMENTS as readonly string[]).includes(schemaName),
-  list: async (_fyo, schemaName, name) => [
-    ...(memory.get(keyOf(schemaName, name)) ?? []),
-  ],
-  put: async (_fyo, schemaName, name, link) => {
-    const rows = (memory.get(keyOf(schemaName, name)) ?? []).filter(
-      (r) => r.fileName !== link.fileName
-    );
-    memory.set(keyOf(schemaName, name), [...rows, { ...link }]);
-  },
-  remove: async (_fyo, schemaName, name, fileName) => {
-    memory.set(
-      keyOf(schemaName, name),
-      (memory.get(keyOf(schemaName, name)) ?? []).filter(
-        (r) => r.fileName !== fileName
-      )
-    );
-  },
-  withHash: async (_fyo, sha256) =>
-    [...memory.entries()].flatMap(([k, rows]) => {
-      const [schemaName, name] = k.split('\u0000');
-      return rows
-        .filter((r) => r.sha256 === sha256)
-        .map((link) => ({ schemaName, name, link }));
-    }),
-};
-
 let draft = '';
 let pdfA: Buffer;
 let pdfB: Buffer;
@@ -164,26 +124,11 @@ test('setup: a synthetic company on the headless server, a draft', async (t) => 
     items: [{ item: 'Source Service', quantity: 1, rate: '100', tax: null }],
   });
   draft = d.name;
-  // Without core-dev-2's table, the tools refuse (the real recorder).
-  t.notOk(
+  // core-dev-2's table (master fb25e44c): the real recorder.
+  t.ok(
     childTableLinks.available(getFyo(), 'PurchaseInvoice'),
-    'no sourceFiles table yet'
+    'the sourceFiles table'
   );
-  const na = await fails('attach_source', {
-    idempotencyKey: k('na'),
-    ...who,
-    schemaName: 'PurchaseInvoice',
-    name: d.name,
-    fileName: 'x.pdf',
-    mediaType: 'application/pdf',
-    contentBase64: b64(Buffer.from('%PDF-1.4')),
-  });
-  t.deepEqual(
-    [na.code, na.details?.sourceCode],
-    ['SERVICE_UNAVAILABLE', 'NOT_AVAILABLE'],
-    'refused: NOT_AVAILABLE'
-  );
-  setSourceLinks(memoryLinks);
   pdfA = await pdfBytes('Synthetic supplier invoice A');
   pdfB = await pdfBytes('Synthetic supplier invoice B');
   t.ok(draft, `draft ${draft}`);
@@ -566,6 +511,73 @@ test('the views: the document view lists them, the sources route with history', 
   t.end();
 });
 
+test('signed: a source replaced after the request makes the approval stale', async (t) => {
+  // #36 Done-when; core-dev-2's content shape 4 signs sourceFiles.
+  const d = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'Source Supplier',
+    date: '2026-06-03',
+    items: [{ item: 'Source Service', quantity: 1, rate: '100', tax: null }],
+  });
+  await run('attach_source', attach({ name: d.name, fileName: 'bill.pdf' }));
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d.name,
+  });
+  const before = await run('get_approval', { id: req.approval.id });
+  t.equal(before.current, true, 'requested with bill.pdf: current');
+  t.deepEqual(
+    (before.snapshot?.sourceFiles ?? []).map((f: Any) => f.sha256),
+    [sha(pdfA)],
+    'the signed content names the file by hash'
+  );
+  const dec = await http(`/api/approvals/${req.approval.id}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    }),
+  });
+  t.equal(dec.status, 200, 'approved');
+
+  // The supplier's file is swapped on the draft after approval.
+  await run(
+    'attach_source',
+    attach({ name: d.name, fileName: 'bill.pdf', contentBase64: b64(pdfB) })
+  );
+  const after = await run('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    [after.current, after.effectiveStatus],
+    [false, 'stale'],
+    'now stale'
+  );
+  const submit = await fails('submit_document', {
+    idempotencyKey: k('s'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d.name,
+  });
+  t.ok(submit && submit.code, `submit refused (${submit.code})`);
+  t.equal(
+    (
+      (await getFyo().db.getAllRaw('PurchaseInvoice', {
+        fields: ['submitted'],
+        filters: { name: d.name },
+      })) as Any[]
+    )[0].submitted
+      ? 1
+      : 0,
+    0,
+    'not posted'
+  );
+  t.end();
+});
+
 test('detach_source, and a posted document keeps its sources', async (t) => {
   const d = await run('detach_source', {
     idempotencyKey: k('d'),
@@ -664,7 +676,6 @@ test('attach_source takes a body over 1 MB over HTTP; other tools do not', async
 });
 
 test('teardown', async (t) => {
-  setSourceLinks(childTableLinks);
   await server.close();
   fs.rmSync(tmpDir, { recursive: true, force: true });
   t.end();
