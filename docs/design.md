@@ -149,6 +149,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
    - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.
+   - r17: a source file is fetched with the token in the header and shown from a blob URL (a PDF or an image whose bytes agree with its type), never from a URL carrying the token; on an approval, signed files are said to be part of what is approved;
    - r15: a stale approval offers Reject and the reason, never Approve; a statutory form in preview says so in a banner before anything else;
    - v0.3: a line "as entered" on an approval is labelled "not signed" and shown only while the snapshot still describes the live draft (`enteredUnits`); closing or reopening the books is the Human's, with a reason and an explicit confirmation;
    - #11: a self-approval reads "Drafted and approved by … (self-approved)", never as an approval by someone else; approving your own draft confirms against the request's stored content; a policy refusal (403) is explained and keeps you signed in.
