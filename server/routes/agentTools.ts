@@ -6,10 +6,19 @@
  * code, details }), so the handler writes the response itself.
  */
 import { handleAgentToolsRequest } from '../../agent-tools/http';
+import { companySetupPending } from '../companySetup';
 import { getFyo, isCoreReady } from '../core';
+import { setupState } from './setup';
 import { RouteContext, Router, sendJson } from '../http';
 
-const options = { getFyo: () => (isCoreReady() ? getFyo() : null) };
+const options = {
+  getFyo: () => (isCoreReady() ? getFyo() : null),
+  // #25: with no company yet, get_setup_status answers from the setup state.
+  setupStatus: () =>
+    companySetupPending()
+      ? { claimDone: setupState()?.firstRun !== 'pending' }
+      : null,
+};
 
 async function respond(ctx: RouteContext, subpath: string) {
   const out = await handleAgentToolsRequest(

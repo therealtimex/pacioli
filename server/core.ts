@@ -322,7 +322,7 @@ export async function resolveSetupWizardOptions(
   ].filter((key) => dict[key] === undefined || dict[key] === null);
 
   if (missing.length) {
-    throw new Error(
+    throw new SetupInputError(
       `Cannot create company: missing ${missing.join(', ')} ` +
         `(country "${country}"). Set the matching PACIOLI_* variables.`
     );

@@ -16,6 +16,7 @@ yarn server           # = node server/start.js
 | `PACIOLI_PORT` | `7430` | TCP port. `0` picks a free port. Always bound to `127.0.0.1` (not configurable). |
 | `PACIOLI_DB` | `./.pacioli/pacioli.books.db` | Company database file (resolved against the current directory). Missing → a new company is created there. Present → opened and pending patches/migrations run. `:memory:` works for throwaway runs. |
 | `PACIOLI_UI_DIR` | `ui/dist` | The built approval UI served at `/` (`yarn ui:build`). Missing → `/` answers 503 with a note. |
+| `PACIOLI_COMPANY_SETUP` | `env` | How a missing company is created (#25). `env`: from the variables below, at start. `page`: the server starts without one and waits for the setup page (`POST /api/setup/company`, below). |
 
 Used only when `PACIOLI_DB` does not exist yet (new company):
 
@@ -41,6 +42,31 @@ The port is bound before the company file is created or opened: if the port
 is taken (`EADDRINUSE`) the server exits and no file is created. While the
 file is opening, `/health` answers 503 and other routes answer 503
 `core_not_ready`.
+
+### Creating the company from a setup page (#25)
+
+With `PACIOLI_COMPANY_SETUP=page` and no file at `PACIOLI_DB`, the server
+starts with no company:
+
+- `/health` and `/api/health` answer 200 with `setupNeeded: true`, so a host
+  that waits on its health check sees it running;
+- the routes that need the books answer 503: `setup_required`, or in the
+  agent-tools envelope `SERVICE_UNAVAILABLE` with `details.setupRequired`;
+  the agent tool `get_setup_status` answers;
+- `GET /api/setup/company` (no credentials) gives `setupNeeded`, the claim
+  state, the fields `POST` takes, and the countries offered, each with its
+  currency, fiscal year start (MM-DD), date format, charts and default
+  chart. Once a company exists it answers `{ "setupNeeded": false }` only;
+- `POST /api/setup/company` `{ companyName, country, currency?,
+  fiscalYearStart?, fiscalYearEnd?, chartOfAccounts? }` creates it, once,
+  with the same defaults as the variables would (the `PACIOLI_*` values fill
+  what the page leaves out). It needs `Authorization: Bearer <approver
+  token>` (the agent token is refused), and in plugin mode
+  (`PACIOLI_SETUP_CLAIM_FILE` set) the approver token shown on `/setup`
+  first (`409 setup_claim_pending` before). Bad input: `400 invalid_setup`
+  with `field`. A company already there: `409 company_exists`.
+
+An existing file is opened as always, in either mode.
 
 Opening an existing file whose setup was never completed is refused (the
 server will not overwrite it). A failed creation moves the partial file to

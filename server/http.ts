@@ -25,6 +25,7 @@ import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
+import { companySetupPending } from './companySetup';
 import { getFyo, isCoreReady } from './core';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -128,6 +129,13 @@ export class Router {
           query: url.searchParams,
           body,
           get fyo() {
+            if (companySetupPending()) {
+              throw new HttpError(
+                503,
+                'setup_required',
+                'No company yet: the Human creates it on the setup page (GET /api/setup/company)'
+              );
+            }
             if (!isCoreReady()) {
               throw new HttpError(
                 503,

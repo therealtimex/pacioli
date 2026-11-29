@@ -4,6 +4,7 @@
  * See server/README.md for the full list.
  */
 import path from 'path';
+import type { CompanySetupMode } from './companySetup';
 import type { NewCompanyOptions } from './core';
 
 export const DEFAULT_PORT = 7430;
@@ -17,6 +18,11 @@ export interface ServerConfig {
   port: number;
   dbPath: string;
   newCompany: NewCompanyOptions;
+  /**
+   * #25: "env" (default) creates a missing company from PACIOLI_* at start;
+   * "page" starts without one and waits for POST /api/setup/company.
+   */
+  companySetup: CompanySetupMode;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -25,7 +31,17 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     port: parsePort(env.PACIOLI_PORT),
     dbPath: resolveDbPath(env.PACIOLI_DB),
     newCompany: readNewCompanyOptions(env),
+    companySetup: parseCompanySetup(env.PACIOLI_COMPANY_SETUP),
   };
+}
+
+function parseCompanySetup(value: string | undefined): CompanySetupMode {
+  const v = value?.trim().toLowerCase();
+  if (!v || v === 'env') return 'env';
+  if (v === 'page') return 'page';
+  throw new Error(
+    `PACIOLI_COMPANY_SETUP must be "env" or "page", got "${String(value)}"`
+  );
 }
 
 export function resolveDbPath(value: string | undefined): string {
