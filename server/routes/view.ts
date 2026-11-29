@@ -44,4 +44,5 @@ export function register(router: Router) {
   router.get('/api/view/quotes/:name', respond('quote'));
   router.get('/api/view/price-lists', respond('price-lists'));
   router.get('/api/view/price-lists/:name', respond('price-list'));
+  router.get('/api/view/units', respond('units'));
 }
