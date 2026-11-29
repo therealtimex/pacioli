@@ -200,18 +200,24 @@ test('set_party_contact: adds email, phone and address; recorded; idempotent', a
   t.equal(out.phone, '+91 80 1234 5678');
   customerAddress = out.address.name;
   t.equal(customerAddress, 'Contact Customer address');
-  t.equal(
-    out.address.display,
-    '12 Test Road, Second Floor, Bengaluru, Karnataka, India, 560001'
+  t.deepEqual(
+    out.address.lines,
+    ['12 Test Road', 'Second Floor', 'Bengaluru 560001', 'Karnataka', 'India'],
+    "India's order: city and PIN, then state"
   );
+  t.equal(
+    out.address.formatted,
+    '12 Test Road, Second Floor, Bengaluru 560001, Karnataka, India'
+  );
+  t.equal(out.address.format, 'in');
   const party = (await fyo.db.get('Party', 'Contact Customer')) as Any;
   t.equal(party.address, customerAddress, 'the party links the address');
   t.equal(party.defaultAccount, before.defaultAccount, 'default account kept');
   const address = (await fyo.db.get('Address', customerAddress)) as Any;
   t.equal(
     address.addressDisplay,
-    out.address.display,
-    "the core's addressDisplay agrees"
+    '12 Test Road, Second Floor, Bengaluru, Karnataka, India, 560001',
+    "the core's own addressDisplay (the desktop link label) is still set"
   );
 
   const records = await audits('Party', 'Contact Customer');

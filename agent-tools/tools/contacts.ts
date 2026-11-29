@@ -28,6 +28,7 @@ import {
   configAuditsFor,
   recordConfigAudit,
 } from '../auditLog';
+import { formatAddress } from '../addressFormat';
 import { fieldError } from '../errors';
 import { loadDoc } from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
@@ -57,8 +58,12 @@ export interface AddressOut {
   state: string | null;
   postalCode: string | null;
   country: string | null;
-  /** One line, as documents print it. */
-  display: string;
+  /** The lines in the country's postal order, the country last (#6 prints them). */
+  lines: string[];
+  /** The same as one string, the lines joined with ", ". */
+  formatted: string;
+  /** The order used: the country's ISO code, `jp-local`, or `default`. */
+  format: string;
 }
 
 export interface ContactOut {
@@ -69,20 +74,6 @@ export interface ContactOut {
 
 const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
 
-function displayOf(a: Record<AddressField, string | null>): string {
-  // The same order as Address.addressDisplay (models/baseModels/Address).
-  return [
-    a.addressLine1,
-    a.addressLine2,
-    a.city,
-    a.state,
-    a.country,
-    a.postalCode,
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-
 async function addressOf(
   fyo: Fyo,
   name: string | null
@@ -92,7 +83,7 @@ async function addressOf(
   const fields = Object.fromEntries(
     ADDRESS_FIELDS.map((f) => [f, str(row[f])])
   ) as Record<AddressField, string | null>;
-  return { name, ...fields, display: displayOf(fields) };
+  return { name, ...fields, ...formatAddress(fields) };
 }
 
 async function printSettings(fyo: Fyo): Promise<Record<string, string | null>> {
@@ -384,7 +375,7 @@ export const getContactsTool: ReadTool = {
   name: 'get_contacts',
   kind: 'read',
   description:
-    "Read the company's contact details as documents print them (email, phone, address) and, with `party`, a customer's or supplier's. An address comes as its lines plus `display`, the one line documents show. Unknown party: NOT_FOUND on party.",
+    "Read the company's contact details as documents print them (email, phone, address) and, with `party`, a customer's or supplier's. An address comes as its fields plus `lines` (in the country's postal order, the country last, as documents print it) and `formatted`, the same as one string. Unknown party: NOT_FOUND on party.",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return contactsView(ctx.fyo, input.party);
