@@ -343,7 +343,7 @@ test('the balance drops between approval and posting: stale; a redemption remove
   t.equal(stale.code, 'APPROVAL_STALE', 'stale');
   t.ok(
     stale.details.pricingDrift.some((d: string) =>
-      /300 loyalty points now/.test(d)
+      /300 loyalty points redeemable on 2026-10-05 now/.test(d)
     ),
     'saying the balance'
   );
@@ -411,6 +411,121 @@ test('a redeeming invoice is cancelled below its points (core-dev-2 r4): 500, th
     await points('Second'),
     500,
     'cancelling the 500 below its points gives them back'
+  );
+});
+
+// Lead r9 add (master 13045b44): the balance redeemed against is the core's
+// redeemableLoyaltyPoints as at the invoice date, which leaves out expired
+// points; Party.loyaltyPoints keeps them.
+test('expired points: refused at drafting, still-valid ones redeemed; stale once they are gone', async (t) => {
+  await write('create_loyalty_program', {
+    name: 'Short',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 30,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Brief', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Brief',
+    program: 'Short',
+  });
+  // 400 earned on 2026-10-05 (expiring 2026-11-04), 400 on 2026-11-01
+  // (expiring 2026-12-01).
+  await post((await draft('Brief', '400.00')).name);
+  const later = await draft('Brief', '400.00', { date: '2026-11-01' });
+  await post(later.name);
+
+  const at = async (asOf: string) => {
+    const l = await run('get_customer_loyalty', { party: 'Brief', asOf });
+    return [l.asOf, l.points, l.redeemable];
+  };
+  t.deepEqual(
+    [await at('2026-10-20'), await at('2026-11-10'), await at('2026-12-10')],
+    [
+      ['2026-10-20', 800, 400],
+      ['2026-11-10', 800, 400],
+      ['2026-12-10', 800, 0],
+    ],
+    'get_customer_loyalty: 800 recorded; 400 redeemable before the second lot, 400 after the first expires, none after both'
+  );
+
+  const expired = await fails('create_draft_sales_invoice', {
+    party: 'Brief',
+    date: '2026-12-10',
+    items: [{ item: 'Beans', quantity: 1, rate: '100.00', tax: null }],
+    redeemLoyaltyPoints: 100,
+  });
+  t.deepEqual(
+    fields(expired),
+    ['redeemLoyaltyPoints'],
+    'expired points refused on the field'
+  );
+  t.ok(
+    /has 0 points redeemable on 2026-12-10 \(800 recorded; the rest expired by then\)/.test(
+      JSON.stringify(expired.details)
+    ),
+    'saying the redeemable balance and the recorded one'
+  );
+  const tooMany = await fails('create_draft_sales_invoice', {
+    party: 'Brief',
+    date: '2026-11-10',
+    items: [{ item: 'Beans', quantity: 1, rate: '100.00', tax: null }],
+    redeemLoyaltyPoints: 401,
+  });
+  t.deepEqual(
+    fields(tooMany),
+    ['redeemLoyaltyPoints'],
+    '401 on 2026-11-10: the first lot has expired, 400 are redeemable'
+  );
+
+  // 400 on 2026-11-10 fit (the second lot); approved, then the invoice
+  // that earned them is cancelled: 400 are still recorded (the expired
+  // first lot), none are redeemable, and the draft is stale.
+  const a = await draft('Brief', '100.00', {
+    date: '2026-11-10',
+    redeemLoyaltyPoints: 400,
+  });
+  t.equal(a.loyaltyRedemption.points, 400, 'still-valid points drafted');
+  await approve(a.name);
+  await approve(later.name, 'cancel');
+  await write('cancel_document', {
+    schemaName: 'SalesInvoice',
+    name: later.name,
+  });
+  t.deepEqual(
+    await at('2026-11-10'),
+    ['2026-11-10', 400, 0],
+    'after the cancel: 400 recorded, none redeemable on 2026-11-10'
+  );
+  const stale = await fails('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: a.name,
+  });
+  t.equal(
+    stale.code,
+    'APPROVAL_STALE',
+    'stale, though the recorded balance covers it'
+  );
+  t.ok(
+    stale.details.pricingDrift.some((d: string) =>
+      /0 loyalty points redeemable on 2026-11-10 now, not the 400/.test(d)
+    ),
+    'saying the redeemable balance'
+  );
+
+  // A redemption within the valid points posts.
+  const b = await draft('Brief', '100.00', {
+    date: '2026-10-20',
+    redeemLoyaltyPoints: 300,
+  });
+  await post(b.name);
+  t.deepEqual(
+    [await points('Brief'), (await at('2026-10-20'))[2]],
+    [100, 100],
+    '300 of the first lot redeemed on 2026-10-20: 100 left'
   );
 });
 
