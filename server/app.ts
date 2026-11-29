@@ -3,7 +3,9 @@
  */
 import http from 'http';
 import { AddressInfo } from 'net';
-import { closeCore, CoreInfo, initCore } from './core';
+import fs from 'fs';
+import { awaitCompanySetup, resetCompanySetup } from './companySetup';
+import { closeCore, CoreInfo, getCoreInfo, initCore } from './core';
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
 import { registerRoutes } from './routes';
@@ -11,7 +13,10 @@ import { registerRoutes } from './routes';
 export interface RunningServer {
   server: http.Server;
   router: Router;
+  /** The company (throws while setup is pending: see setupPending). */
   core: CoreInfo;
+  /** #25: started without a company, waiting for POST /api/setup/company. */
+  setupPending: boolean;
   url: string;
   port: number;
   close: () => Promise<void>;
@@ -24,7 +29,8 @@ export interface RunningServer {
  * `core_not_ready`.
  */
 export async function startServer(
-  config: Pick<ServerConfig, 'port' | 'dbPath' | 'newCompany'>
+  config: Pick<ServerConfig, 'port' | 'dbPath' | 'newCompany'> &
+    Partial<Pick<ServerConfig, 'companySetup'>>
 ): Promise<RunningServer> {
   const router = new Router();
   registerRoutes(router);
@@ -41,16 +47,25 @@ export async function startServer(
     });
   });
 
-  let core: CoreInfo;
-  try {
-    core = await initCore({
-      dbPath: config.dbPath,
-      newCompany: config.newCompany,
-    });
-  } catch (error) {
-    await closeHttp(server);
-    await closeCore();
-    throw error;
+  // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
+  // setup page instead of creating one from the variables.
+  const setupPending =
+    config.companySetup === 'page' &&
+    (config.dbPath === ':memory:' || !fs.existsSync(config.dbPath));
+  if (setupPending) {
+    awaitCompanySetup(config.dbPath, config.newCompany);
+  } else {
+    resetCompanySetup();
+    try {
+      await initCore({
+        dbPath: config.dbPath,
+        newCompany: config.newCompany,
+      });
+    } catch (error) {
+      await closeHttp(server);
+      await closeCore();
+      throw error;
+    }
   }
 
   const { port } = server.address() as AddressInfo;
@@ -59,7 +74,10 @@ export async function startServer(
   return {
     server,
     router,
-    core,
+    get core() {
+      return getCoreInfo();
+    },
+    setupPending,
     port,
     url: `http://${HOST}:${port}`,
     close: async () => {
@@ -70,6 +88,7 @@ export async function startServer(
       closed = true;
       await closeHttp(server);
       await closeCore();
+      resetCompanySetup();
     },
   };
 }

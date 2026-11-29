@@ -172,6 +172,11 @@ test('B01a balances with unnumbered accounts; they map to 112 and 131', async (t
     '312: KH B paid 20M in advance'
   );
   t.deepEqual(b01.leftOut, [], 'nothing left out');
+  t.deepEqual(
+    b01.checks.map((c: Any) => [c.id, c.ties, c.difference]),
+    [['assets-equal-sources', true, '0.00']],
+    'the form reports its check: 200 = 500 ties'
+  );
   const unmapped = b01.coverage.unmapped.map((u: Any) => u.account);
   t.notOk(unmapped.includes(BANK), 'the bank is not unmapped');
   t.notOk(unmapped.includes(RECEIVABLE), 'the receivable is not unmapped');
@@ -218,6 +223,12 @@ test('a balance on an account with no numbered ancestor is left out and named', 
     Number(amounts(b01, '500').current) - Number(amounts(b01, '200').current),
     1000000,
     'and B01a is short by exactly that: the coverage report says why'
+  );
+  const [check] = b01.checks;
+  t.deepEqual(
+    [check.id, check.lines, check.ties, check.difference],
+    ['assets-equal-sources', ['200', '500'], false, '-1000000.00'],
+    'its check 200 = 500 does not tie, with the difference (200 − 500)'
   );
 });
 

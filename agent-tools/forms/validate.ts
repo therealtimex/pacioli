@@ -87,6 +87,26 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
     issues.push({ problem: 'the form has no current column' });
   }
 
+  const checkIds = new Set<string>();
+  for (const check of def.checks ?? []) {
+    if (checkIds.has(check.id)) {
+      issues.push({ problem: `check "${check.id}" is declared twice` });
+    }
+    checkIds.add(check.id);
+    if (check.lines.length !== 2 || check.lines[0] === check.lines[1]) {
+      issues.push({
+        problem: `check "${check.id}" must name two different lines`,
+      });
+    }
+    for (const code of check.lines) {
+      if (!byCode.has(code)) {
+        issues.push({
+          problem: `check "${check.id}" refers to line ${code}, which the form does not have`,
+        });
+      }
+    }
+  }
+
   const refs = new Map<string, string[]>();
   for (const line of def.lines) {
     const src = line.source;
