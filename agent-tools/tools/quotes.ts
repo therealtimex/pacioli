@@ -34,6 +34,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import {
   InvoiceContent,
+  LineRate,
   applyContent,
   checkInvoiceMatches,
   coreChanged,
@@ -99,6 +100,7 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
     })),
     grandTotal: quoteMoney(fyo, doc.grandTotal),
     terms: (doc.terms as string) || null,
+    priceList: (doc.priceList as string) || null,
     postsToLedger: false,
     invoices: await invoicesFrom(fyo, doc.name as string),
   };
@@ -119,6 +121,13 @@ const quoteFields = {
       description: 'Notes for the customer: validity, delivery, payment terms.',
     })
   ),
+  priceList: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'Sales price list (see list_price_lists) a line without a rate takes its rate from. The result says, per line, which rate was used.',
+    })
+  ),
 };
 
 const createInput = s.object({ ...writeFields, ...quoteFields });
@@ -129,6 +138,7 @@ function contentOf(input: Record<string, unknown>): InvoiceContent {
     date: input.date as string,
     items: input.items as InvoiceContent['items'],
     terms: input.terms as string | undefined,
+    priceList: input.priceList as string | undefined,
   };
 }
 
@@ -138,9 +148,9 @@ async function saveQuote(
   doc: Doc,
   content: InvoiceContent,
   beforeSync: () => Promise<void>
-) {
+): Promise<LineRate[]> {
   // A quote is checked by the sales invoice rules (customer, sales items).
-  await validateContent(fyo, SALES_INVOICE, content, 'party');
+  const rates = await validateContent(fyo, SALES_INVOICE, content, 'party');
   await doc.set('referenceType', 'Party');
   await applyContent(fyo, doc, content);
   const before = checkInvoiceMatches(fyo, doc, content);
@@ -150,6 +160,7 @@ async function saveQuote(
 
   await beforeSync();
   await doc.sync();
+  return rates;
 }
 
 export const createDraftQuote: WriteTool = {
@@ -178,7 +189,7 @@ export const createDraftQuote: WriteTool = {
 
     const content = contentOf(input as Record<string, unknown>);
     const doc = fyo.doc.getNewDoc(SALES_QUOTE, {}, false);
-    await saveQuote(fyo, doc, content, () => Promise.resolve());
+    const rates = await saveQuote(fyo, doc, content, () => Promise.resolve());
     const name = doc.name as string;
     await call.attach(SALES_QUOTE, name);
 
@@ -191,7 +202,7 @@ export const createDraftQuote: WriteTool = {
     }
 
     return {
-      result: await serializeQuote(fyo, saved),
+      result: { ...(await serializeQuote(fyo, saved)), rates },
       reference: { schemaName: SALES_QUOTE, name },
     };
   },
@@ -240,7 +251,7 @@ export const updateDraftQuote: WriteTool = {
     }
 
     const content = contentOf(input as Record<string, unknown>);
-    await saveQuote(fyo, doc, content, () =>
+    const rates = await saveQuote(fyo, doc, content, () =>
       call.attach(SALES_QUOTE, input.name)
     );
 
@@ -254,7 +265,7 @@ export const updateDraftQuote: WriteTool = {
     }
 
     return {
-      result: await serializeQuote(fyo, saved),
+      result: { ...(await serializeQuote(fyo, saved)), rates },
       reference: { schemaName: SALES_QUOTE, name: input.name },
     };
   },

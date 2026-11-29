@@ -86,6 +86,12 @@ import {
   listQuotesTool,
   updateDraftQuote,
 } from './tools/quotes';
+import {
+  createPriceListTool,
+  getPriceListTool,
+  listPriceListsTool,
+  updatePriceListTool,
+} from './tools/priceLists';
 import { AgentTool } from './types';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
@@ -114,6 +120,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getQuoteTool,
     listQuotesTool,
     convertQuoteToInvoice,
+    createPriceListTool,
+    updatePriceListTool,
+    getPriceListTool,
+    listPriceListsTool,
     createDraftCreditNote,
     createDraftPayment,
     discardDraft,

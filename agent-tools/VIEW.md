@@ -27,6 +27,8 @@
 | `GET /api/view/contacts?party` | `{ contacts, history }`: `contacts` as `get_contacts` returns it (the company's, and with `party` that party's). `history`: the `AuditRecord`s of the party's (or, without `party`, the company's) contact changes, oldest first. An unknown party is 404. |
 | `GET /api/view/quotes?party&invoiced&limit` | `{ quotes }`, as `list_quotes` returns it: the quotes, newest first, each with the invoices made from it. `invoiced` is `true` or `false`. |
 | `GET /api/view/quotes/:name` | `{ quote }`, as `get_quote` returns it: one quote's lines, totals and terms, and its invoices with their status. 404 for an unknown quote. |
+| `GET /api/view/price-lists?for&includeDisabled` | `{ priceLists }`, as `list_price_lists` returns it: each list, what it is for, enabled, and how many rates. `for` is `Sales` or `Purchases`; `includeDisabled` is `true` or `false`. |
+| `GET /api/view/price-lists/:name` | `{ priceList }`, as `get_price_list` returns it: the list's rates by item and unit. 404 for an unknown list. |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
 
 ## The ledger

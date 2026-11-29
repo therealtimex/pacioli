@@ -37,6 +37,8 @@
  *                                                the change history
  *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
  *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
+ *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
+ *   GET /api/view/price-lists/:name              get_price_list: its rates
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -109,6 +111,8 @@ export const VIEW_ROUTES = [
   'contacts',
   'quotes',
   'quote',
+  'price-lists',
+  'price-list',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -282,6 +286,10 @@ const contactsQuery = s.object({
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
 });
+const priceListsQuery = s.object({
+  for: s.optional(s.enum(['Sales', 'Purchases'] as const)),
+  includeDisabled: s.optional(s.enum(['true', 'false'] as const)),
+});
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
@@ -347,6 +355,28 @@ const ROUTES: Record<
         ...defined({ party: q.party, limit: q.limit }),
         ...(q.invoiced ? { invoiced: q.invoiced === 'true' } : {}),
       }),
+    };
+  },
+
+  async 'price-lists'(fyo, query) {
+    const q = parse<InferShape<typeof priceListsQuery.shape>>(
+      priceListsQuery,
+      query
+    );
+    return {
+      priceLists: await read(fyo, 'list_price_lists', {
+        ...defined({ for: q.for }),
+        ...(q.includeDisabled
+          ? { includeDisabled: q.includeDisabled === 'true' }
+          : {}),
+      }),
+    };
+  },
+
+  async 'price-list'(fyo, query, params) {
+    parse(noQuery, query);
+    return {
+      priceList: await read(fyo, 'get_price_list', { name: params.name ?? '' }),
     };
   },
 
