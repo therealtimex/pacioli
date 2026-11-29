@@ -84,7 +84,7 @@ import {
   getTaxTemplatesTool,
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
-import { getPrintDataTool } from './tools/print';
+import { getPrintDataTool, printDocumentTool } from './tools/print';
 import {
   convertQuoteToInvoice,
   createDraftQuote,
@@ -128,6 +128,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createTaxTemplateTool,
     updateTaxTemplateTool,
     getPrintDataTool,
+    printDocumentTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,

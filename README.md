@@ -113,3 +113,5 @@ It is built on [Frappe Books](https://github.com/frappe/books) by Frappe Technol
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE), the same licence as Frappe Books. If you run a modified Pacioli as a network service, the AGPL requires you to offer your users its source code.
+
+**Fonts are not AGPL.** The Noto Sans fonts in [`agent-tools/print/fonts/`](agent-tools/print/fonts/), which printed PDFs embed, are licensed under the [SIL Open Font License 1.1](agent-tools/print/fonts/OFL.txt), © The Noto Project Authors. They are bundled unmodified and keep their own names and licence.

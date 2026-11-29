@@ -35,10 +35,12 @@
     "format": "prettier --write ."
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
     "better-sqlite3": "^12.11.1",
     "knex": "^2.4.0",
     "lodash": "^4.18.1",
     "luxon": "^2.5.2",
+    "pdf-lib": "1.17.1",
     "pesa": "^1.1.12",
     "vue": "^3.2.40",
     "vue-router": "^4.0.12"

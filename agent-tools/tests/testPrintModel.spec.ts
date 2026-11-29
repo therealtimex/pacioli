@@ -13,6 +13,17 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { AGENT_TOOLS } from '../registry';
 import { handleViewRequest } from '../viewHttp';
+import { createHash } from 'crypto';
+import fs from 'fs';
+import { PDFDocument } from 'pdf-lib';
+import {
+  BUNDLED_FONT_DIR,
+  getPdfEngine,
+  pdfLibEngine,
+  setPdfEngine,
+} from '../print/pdfEngine';
+import { printModel } from '../print/printModel';
+import { printPdf } from '../tools/print';
 
 const APPROVER_TOKEN = 'test-approver-token-printmodel-01234';
 
@@ -352,6 +363,209 @@ test('an address changed after posting prints as it is now (until #50)', async (
   t.end();
 });
 
+async function pdfTexts(schemaName: string, name: string) {
+  const model = await printModel(fyo, schemaName as Any, name);
+  const out = await getPdfEngine().render(model, { fontDirs: [] });
+  return { model, out };
+}
+
+test('the PDF: watermarks, and every posted value drawn', async (t) => {
+  // The posted invoice: no watermark; each line, tax row and total drawn.
+  const { model, out } = await pdfTexts('SalesInvoice', invoice);
+  t.notOk(out.texts.includes('DRAFT'), 'no DRAFT on a posted invoice');
+  for (const l of model.lines as Any[]) {
+    for (const v of [l.rate, l.amount])
+      t.ok(out.texts.includes(v), `line ${v}`);
+  }
+  for (const x of model.taxes as Any[])
+    t.ok(out.texts.includes(x.amount), `tax ${x.amount}`);
+  for (const v of [
+    model.totals!.netTotal,
+    model.totals!.grandTotal,
+    model.totals!.outstanding!,
+  ])
+    t.ok(out.texts.includes(v), `total ${v}`);
+  for (const line of model.party!.address!.lines)
+    t.ok(out.texts.includes(line), `address "${line}"`);
+  const pdf = await PDFDocument.load(out.bytes);
+  t.equal(pdf.getPageCount(), out.pages, 'a valid PDF');
+
+  // A draft and a cancelled bill carry their watermark on every page.
+  const draft = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Print Customer',
+    date: '2026-07-08',
+    items: [
+      { item: 'Print Widget', quantity: 1, rate: '10', tax: null },
+      { item: 'Print Gadget', quantity: 2, rate: '10', tax: null },
+    ],
+  });
+  const d = await pdfTexts('SalesInvoice', draft.name);
+  t.equal(
+    d.out.texts.filter((x) => x === 'DRAFT').length,
+    d.out.pages,
+    'DRAFT on each page'
+  );
+  const bills = (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['name'],
+    filters: { cancelled: true },
+  })) as { name: string }[];
+  const c = await pdfTexts('PurchaseInvoice', bills[0].name);
+  t.ok(c.out.texts.includes('CANCELLED'), 'CANCELLED on a cancelled bill');
+  t.end();
+});
+
+test('a long invoice runs onto more pages', async (t) => {
+  const many = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'Print Supplier',
+    date: '2026-07-09',
+    items: [
+      {
+        item: 'Print Widget',
+        quantity: 1,
+        rate: '10',
+        tax: null,
+      },
+    ],
+  });
+  const model = await printModel(fyo, 'PurchaseInvoice', many.name);
+  // Sixty lines (the same values repeated): the layout, not the books.
+  model.lines = Array.from({ length: 60 }, () => model.lines[0]);
+  const out = await pdfLibEngine.render(model, { fontDirs: [] });
+  t.ok(out.pages >= 2, `${out.pages} pages`);
+  t.equal(
+    out.texts.filter((x) => x === 'DRAFT').length,
+    out.pages,
+    'DRAFT on each'
+  );
+  t.equal((await PDFDocument.load(out.bytes)).getPageCount(), out.pages);
+  t.end();
+});
+
+test('print_document and the view route give the PDF', async (t) => {
+  const p = await run('print_document', {
+    schemaName: 'SalesInvoice',
+    name: invoice,
+  });
+  const bytes = Buffer.from(p.pdfBase64, 'base64');
+  t.equal(bytes.subarray(0, 5).toString(), '%PDF-', 'a PDF');
+  t.deepEqual(
+    [p.contentType, p.bytes, p.watermark, p.engine, p.fileName],
+    ['application/pdf', bytes.length, null, 'pdf-lib', `${invoice}.pdf`]
+  );
+  t.equal(
+    p.sha256,
+    createHash('sha256').update(bytes).digest('hex'),
+    'its hash'
+  );
+  t.equal(p.print.name, invoice, 'with the model it drew');
+
+  const view = (params: Record<string, string>) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'print',
+        params,
+        query: {},
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    ) as Promise<Any>;
+  const ok = await view({ schemaName: 'SalesInvoice', name: invoice });
+  t.equal(ok.status, 200);
+  t.equal(
+    Buffer.from(ok.payload.print.pdfBase64, 'base64').subarray(0, 5).toString(),
+    '%PDF-'
+  );
+  t.equal(
+    (await view({ schemaName: 'JournalEntry', name: 'JV-1' })).status,
+    400
+  );
+  t.equal(
+    (await view({ schemaName: 'SalesInvoice', name: 'SINV-9999' })).status,
+    404
+  );
+  t.end();
+});
+
+test('Japanese text: refused without a font, printed with one', async (t) => {
+  await run('create_party', {
+    idempotencyKey: k('p'),
+    ...who,
+    name: '見本商事',
+    role: 'Customer',
+  });
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: '見本商事',
+    date: '2026-07-10',
+    items: [{ item: 'Print Widget', quantity: 1, rate: '10', tax: null }],
+  });
+  const refused = await fails('print_document', {
+    schemaName: 'SalesInvoice',
+    name: d.name,
+  });
+  t.deepEqual(
+    [refused.code, fieldOf(refused), refused.details?.printCode],
+    ['VALIDATION_ERROR', 'party.name', 'FONT_MISSING'],
+    'refused, naming the field'
+  );
+  t.ok(
+    String(refused.details?.suggestedFont).includes('NotoSansJP'),
+    'names the font'
+  );
+  t.ok(/never made with blank boxes/.test(refused.message), 'says why');
+  t.deepEqual(refused.details?.characters, ['見', '本', '商', '事']);
+
+  // A fonts folder whose fonts lack the characters: still refused, naming them.
+  const lacking = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [
+    BUNDLED_FONT_DIR,
+  ]).catch((e: AgentToolError) => e);
+  t.ok(
+    lacking instanceof AgentToolError &&
+      /NotoSans-Bold\.ttf, NotoSans-Regular\.ttf/.test(lacking.message),
+    'names the fonts there that lack them'
+  );
+
+  // A font that has them (macOS ships one; skipped elsewhere).
+  const unicode = '/System/Library/Fonts/Supplemental';
+  if (fs.existsSync(`${unicode}/Arial Unicode.ttf`)) {
+    const p = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [unicode]);
+    // The first .ttf there (by name) that has every character.
+    t.ok(
+      p.fonts.length === 1 && fs.existsSync(`${unicode}/${p.fonts[0]}`),
+      `a data-folder font: ${p.fonts.join(', ')}`
+    );
+    t.ok(p.print.party!.name === '見本商事' && p.bytes > 0, 'printed');
+  } else {
+    t.skip('no CJK TrueType font on this machine');
+  }
+  t.end();
+});
+
+test('the engine is an interface: another can stand in', async (t) => {
+  setPdfEngine({
+    id: 'fake',
+    render: async () => ({
+      bytes: new Uint8Array([37, 80, 68, 70]),
+      pages: 1,
+      texts: [],
+      fonts: [],
+    }),
+  });
+  try {
+    const p = await printPdf(fyo, 'SalesInvoice', invoice);
+    t.deepEqual([p.engine, p.bytes], ['fake', 4], 'printPdf used it');
+  } finally {
+    setPdfEngine(pdfLibEngine);
+  }
+  t.end();
+});
+
 test('refusals', async (t) => {
   const missing = await fails('get_print_data', {
     schemaName: 'SalesInvoice',
@@ -363,7 +577,10 @@ test('refusals', async (t) => {
     name: 'JV-1',
   });
   t.deepEqual([je.code, fieldOf(je)], ['VALIDATION_ERROR', 'schemaName']);
-  t.ok(AGENT_TOOLS.get_print_data, 'in the manifest');
+  t.ok(
+    AGENT_TOOLS.get_print_data && AGENT_TOOLS.print_document,
+    'in the manifest'
+  );
   t.end();
 });
 

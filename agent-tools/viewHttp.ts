@@ -35,6 +35,9 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/print/:schemaName/:name       print_document: the PDF of a
+ *                                                SalesInvoice, PurchaseInvoice or
+ *                                                Payment (base64 in the JSON)
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
  *                                                used, frozen), and with `name`
  *                                                its change history
@@ -64,6 +67,7 @@ import { getBatch } from './batches';
 import {
   AgentToolError,
   FieldIssue,
+  fieldError,
   httpStatusFor,
   toAgentToolError,
   validationError,
@@ -95,6 +99,8 @@ import { ROOT_TYPES } from './tools/chart';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
+import { printPdf } from './tools/print';
+import { PRINTABLE, Printable } from './print/printModel';
 
 export const VIEW_ROUTES = [
   'company',
@@ -115,6 +121,7 @@ export const VIEW_ROUTES = [
   'number-series',
   'contacts',
   'tax-templates',
+  'print',
   'quotes',
   'quote',
   'price-lists',
@@ -354,6 +361,24 @@ const ROUTES: Record<
       // The AuditRecords of set_party_contact (with `party`) or
       // set_company_contact, oldest first.
       history: await serialized(() => contactHistory(fyo, q.party)),
+    };
+  },
+
+  async print(fyo, query, params) {
+    parse(noQuery, query);
+    const schemaName = params.schemaName ?? '';
+    if (!(PRINTABLE as readonly string[]).includes(schemaName)) {
+      throw fieldError(
+        'schemaName',
+        `must be one of ${PRINTABLE.join(', ')}; got ${JSON.stringify(
+          schemaName
+        )}`
+      );
+    }
+    return {
+      print: await serialized(() =>
+        printPdf(fyo, schemaName as Printable, params.name ?? '')
+      ),
     };
   },
 
