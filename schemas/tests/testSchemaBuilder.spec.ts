@@ -33,8 +33,9 @@ test('Field Counts', function (t) {
   // fxAdjustment, isExchangeDifference; Spike 04 r2: + party, and
   // JournalEntry + revaluationBasis (item 10); Spike 05 r3:
   // JournalEntryAccount + transactionAmount; Spike 06 WP10:
-  // JournalEntryAccount + referenceType, referenceName.
-  t.equal(appSchemaMap.JournalEntry.fields?.length, 11);
+  // JournalEntryAccount + referenceType, referenceName; #36: JournalEntry
+  // + sourceFiles.
+  t.equal(appSchemaMap.JournalEntry.fields?.length, 12);
   t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 13);
   t.equal(appSchemaMap.Party.fields?.length, 9);
   t.equal(appSchemaMap.Customer.fields?.length, undefined);
