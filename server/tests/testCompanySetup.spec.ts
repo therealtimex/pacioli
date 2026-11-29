@@ -19,6 +19,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
+import { getFyo } from 'server/core';
 import test from 'tape';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,6 +34,20 @@ const saved = {
   claim: process.env.PACIOLI_SETUP_CLAIM_FILE,
 };
 let running: RunningServer | undefined;
+
+/**
+ * Start a server, closing any left open: a test that fails midway must not
+ * leave one running (the spec would never exit).
+ */
+async function restart(
+  config: Parameters<typeof startServer>[0]
+): Promise<RunningServer> {
+  if (running) {
+    await running.close();
+    running = undefined;
+  }
+  return startServer(config);
+}
 
 async function call(
   method: string,
@@ -68,7 +83,7 @@ test('setup: tokens, no claim file (a developer install)', (t) => {
 
 test('page mode, no company file: the server waits for the setup page', async (t) => {
   const dbPath = path.join(tmpDir, 'page.books.db');
-  running = await startServer({
+  running = await restart({
     port: 0,
     dbPath,
     newCompany: {},
@@ -165,13 +180,13 @@ test('page mode, no company file: the server waits for the setup page', async (t
 test('POST /api/setup/company: who may create it, and what it takes', async (t) => {
   let r = await call('POST', '/api/setup/company', VN);
   t.deepEqual(
-    [r.status, r.json.error.code],
+    [r.status, r.json.error?.code],
     [401, 'approver_token_required'],
     'no token: 401'
   );
   r = await call('POST', '/api/setup/company', VN, AGENT);
   t.deepEqual(
-    [r.status, r.json.error.code],
+    [r.status, r.json.error?.code],
     [403, 'setup_not_for_agents'],
     "the agent's token: 403"
   );
@@ -182,14 +197,14 @@ test('POST /api/setup/company: who may create it, and what it takes', async (t) 
     'not-the-approver-token-0000'
   );
   t.deepEqual(
-    [r.status, r.json.error.code],
+    [r.status, r.json.error?.code],
     [401, 'approver_token_required'],
     'a wrong token: 401'
   );
 
   const refused = async (body: unknown) => {
     const out = await call('POST', '/api/setup/company', body, APPROVER);
-    return [out.status, out.json.error.code, out.json.error.field];
+    return [out.status, out.json.error?.code, out.json.error?.field];
   };
   t.deepEqual(
     await refused({ country: 'Vietnam' }),
@@ -264,7 +279,7 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
   );
   const again = await call('POST', '/api/setup/company', VN, APPROVER);
   t.deepEqual(
-    [again.status, again.json.error.code],
+    [again.status, again.json.error?.code],
     [409, 'company_exists'],
     'a second POST: 409'
   );
@@ -307,7 +322,7 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
 });
 
 test('page mode with a company file: it is opened, no setup', async (t) => {
-  running = await startServer({
+  running = await restart({
     port: 0,
     dbPath: path.join(tmpDir, 'page.books.db'),
     newCompany: {},
@@ -317,7 +332,7 @@ test('page mode with a company file: it is opened, no setup', async (t) => {
   t.equal(running.core.companyName, VN.companyName, 'the same company');
   const r = await call('POST', '/api/setup/company', VN, APPROVER);
   t.deepEqual(
-    [r.status, r.json.error.code],
+    [r.status, r.json.error?.code],
     [409, 'company_exists'],
     'POST: 409'
   );
@@ -328,7 +343,7 @@ test('page mode with a company file: it is opened, no setup', async (t) => {
 test('plugin mode: the /setup claim comes first', async (t) => {
   const claim = path.join(tmpDir, 'approver.claimed');
   process.env.PACIOLI_SETUP_CLAIM_FILE = claim;
-  running = await startServer({
+  running = await restart({
     port: 0,
     dbPath: path.join(tmpDir, 'plugin.books.db'),
     newCompany: {},
@@ -347,7 +362,7 @@ test('plugin mode: the /setup claim comes first', async (t) => {
     APPROVER
   );
   t.deepEqual(
-    [early.status, early.json.error.code],
+    [early.status, early.json.error?.code],
     [409, 'setup_claim_pending'],
     'before the token is shown: 409, even with the token'
   );
@@ -373,7 +388,7 @@ test('plugin mode: the /setup claim comes first', async (t) => {
     APPROVER
   );
   t.deepEqual(
-    [r.status, r.json.company.currency, r.json.company.chartOfAccounts],
+    [r.status, r.json.company?.currency, r.json.company?.chartOfAccounts],
     [200, 'INR', 'India - Chart of Accounts'],
     "created with India's defaults"
   );
@@ -383,7 +398,7 @@ test('plugin mode: the /setup claim comes first', async (t) => {
 
 test('env mode (the default) creates the company at start, as before', async (t) => {
   delete process.env.PACIOLI_SETUP_CLAIM_FILE;
-  running = await startServer({
+  running = await restart({
     port: 0,
     dbPath: path.join(tmpDir, 'env.books.db'),
     newCompany: { companyName: 'Env Co', country: 'United States' },
@@ -399,6 +414,104 @@ test('env mode (the default) creates the company at start, as before', async (t)
     APPROVER
   );
   t.equal(r.status, 409, 'POST: 409');
+  await running.close();
+  running = undefined;
+});
+
+test('verifier-2 r13: PACIOLI_* of another country do not leak into the page’s choice', async (t) => {
+  // Vietnamese defaults in the variables; the Human picks the United States.
+  const vnDefaults = {
+    companyName: 'Biến môi trường',
+    country: 'Vietnam',
+    currency: 'VND',
+    chartOfAccounts: 'Vietnam - Hệ thống tài khoản TT133',
+    fiscalYearStart: '2026-04-01',
+    fiscalYearEnd: '2027-03-31',
+    fullname: 'Người Thiết Lập',
+  };
+  running = await restart({
+    port: 0,
+    dbPath: path.join(tmpDir, 'leak-us.books.db'),
+    newCompany: vnDefaults,
+    companySetup: 'page',
+  });
+  const status = await call('GET', '/api/setup/company');
+  const us = status.json.countries.find((c: Any) => c.name === 'United States');
+  const vn = status.json.countries.find((c: Any) => c.name === 'Vietnam');
+  t.deepEqual(
+    [us.dateFormat, vn.dateFormat],
+    ['MMM d, y', 'dd/MM/yyyy'],
+    'GET says the date format the company will have (note 1)'
+  );
+  const zzz = await call(
+    'POST',
+    '/api/setup/company',
+    {
+      companyName: 'Odd Currency Co',
+      country: 'United States',
+      currency: 'ZZZ',
+    },
+    APPROVER
+  );
+  t.deepEqual(
+    [zzz.status, zzz.json.error?.code, zzz.json.error?.field],
+    [400, 'invalid_setup', 'currency'],
+    'an unknown currency: 400 naming the field (item 2), not 417'
+  );
+  const r = await call(
+    'POST',
+    '/api/setup/company',
+    { companyName: 'Leak Test Inc', country: 'United States' },
+    APPROVER
+  );
+  t.equal(r.status, 200, 'created');
+  t.deepEqual(
+    [
+      r.json.company?.currency,
+      r.json.company?.chartOfAccounts,
+      r.json.company?.fiscalYearStart?.slice(5),
+      r.json.company?.dateFormat,
+    ],
+    ['USD', 'Standard Chart of Accounts', '01-01', 'MMM d, y'],
+    "the United States' own currency, chart and calendar year, not the variables' Vietnamese ones"
+  );
+  const fyo = getFyo();
+  const tt133 = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountNumber: ['in', ['111', '5111', '911']] },
+  })) as unknown[];
+  t.equal(
+    tt133.length,
+    0,
+    'no TT133 account was installed: the answer says what is in the file'
+  );
+  t.equal(fyo.singles.SystemSettings?.currency, 'USD', 'the file says USD');
+  await running.close();
+  running = undefined;
+
+  // The variables' own country: their currency, chart and year apply.
+  running = await restart({
+    port: 0,
+    dbPath: path.join(tmpDir, 'leak-vn.books.db'),
+    newCompany: vnDefaults,
+    companySetup: 'page',
+  });
+  const v = await call(
+    'POST',
+    '/api/setup/company',
+    { companyName: 'Cùng Quốc Gia', country: 'Vietnam' },
+    APPROVER
+  );
+  t.deepEqual(
+    [
+      v.json.company?.currency,
+      v.json.company?.chartOfAccounts,
+      v.json.company?.fiscalYearStart,
+      v.json.company?.fiscalYearEnd,
+    ],
+    ['VND', 'Vietnam - Hệ thống tài khoản TT133', '2026-04-01', '2027-03-31'],
+    "Vietnam chosen: the variables' currency, chart and April–March year"
+  );
   await running.close();
   running = undefined;
 });

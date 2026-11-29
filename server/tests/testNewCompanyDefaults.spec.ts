@@ -213,6 +213,23 @@ test('core-task r8: a fiscal year that is not one year, or not a date, is refuse
     'the fiscal year start "2026-02-30" is not a calendar date',
     'no 30 February'
   );
+  // verifier-2 r13 item 3: no one-year fiscal year ends on 28 February
+  // before a 29th (the year from 2027-03-01 ends 2028-02-29).
+  t.equal(
+    await refusal({ country: 'United States', fiscalYearEnd: '2028-02-28' }),
+    'No one-year fiscal year ends 2028-02-28: the year starting 2027-03-01 ends 2028-02-29. Give that end, or the start.',
+    'an end alone on 28 February of a leap year'
+  );
+  t.deepEqual(
+    await storedYear({ country: 'United States', fiscalYearEnd: '2028-02-29' }),
+    ['2027-03-01', '2028-02-29'],
+    'the 29th is that year’s end'
+  );
+  t.deepEqual(
+    await storedYear({ country: 'United States', fiscalYearEnd: '2027-02-28' }),
+    ['2026-03-01', '2027-02-28'],
+    '28 February with no 29th: accepted'
+  );
   t.equal(
     await refusal({ country: 'Vietnam', fiscalYearEnd: '31/12/2026' }),
     'Expected the fiscal year end as YYYY-MM-DD, got "31/12/2026"',

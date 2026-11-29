@@ -384,8 +384,11 @@ export function statedFiscalYear(
   const end = endIso ? parseIsoDate(endIso, 'the fiscal year end') : null;
   const endOf = (s: Date) =>
     new Date(s.getFullYear() + 1, s.getMonth(), s.getDate() - 1);
-  const startOf = (e: Date) =>
-    new Date(e.getFullYear() - 1, e.getMonth(), e.getDate() + 1);
+  // The day after the end, a year earlier (2028-02-29 → 2027-03-01).
+  const startOf = (e: Date) => {
+    const next = new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1);
+    return new Date(next.getFullYear() - 1, next.getMonth(), next.getDate());
+  };
   if (start && end) {
     const expected = endOf(start);
     if (isoOf(expected) !== isoOf(end)) {
@@ -396,9 +399,21 @@ export function statedFiscalYear(
     }
     return { start, end };
   }
-  return start
-    ? { start, end: endOf(start) }
-    : { start: startOf(end!), end: end! };
+  if (start) {
+    return { start, end: endOf(start) };
+  }
+  // verifier-2 r13 item 3: an end alone must be the end of a one-year
+  // fiscal year. 2028-02-28 is not: the year from 2027-03-01 ends
+  // 2028-02-29, so 2028-02-29 would fall in no year.
+  const derived = startOf(end!);
+  if (isoOf(endOf(derived)) !== isoOf(end!)) {
+    throw new SetupInputError(
+      `No one-year fiscal year ends ${isoOf(end!)}: the year starting ` +
+        `${isoOf(derived)} ends ${isoOf(endOf(derived))}. Give that end, ` +
+        `or the start.`
+    );
+  }
+  return { start: derived, end: end! };
 }
 
 async function moveAsideFailedDb(fyo: Fyo, dbPath: string) {

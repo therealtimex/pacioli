@@ -11,7 +11,9 @@
  * the variables at start, as before.
  */
 import { AgentToolError } from 'agent-tools/errors';
+import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
+import { VN_DATE_FORMAT } from 'regional/vn';
 import { getCountryInfo } from 'utils/misc';
 import {
   CoreInfo,
@@ -97,14 +99,29 @@ export function offeredCountries(): OfferedCountry[] {
           typeof c.fiscal_year_start === 'string' && c.fiscal_year_start
             ? c.fiscal_year_start
             : null,
-        dateFormat:
-          typeof c.date_format === 'string' && c.date_format
-            ? c.date_format
-            : null,
+        // verifier-2 r13 note 1: the format the company will have, not
+        // countryInfo's: core applies none of those; Vietnam's regional
+        // setup sets dd/MM/yyyy (regional/vn.ts).
+        dateFormat: storedDateFormat(name),
         charts: [...own.map((x) => x.name), standard],
         defaultChart: own[0]?.name ?? standard,
       };
     });
+}
+
+/** The date format a company of this country is created with. */
+export function storedDateFormat(country: string): string {
+  return country === 'Vietnam' ? VN_DATE_FORMAT : DEFAULT_DATE_FORMAT;
+}
+
+/** The currencies setup accepts: those of the countries it knows. */
+export function knownCurrencies(): Set<string> {
+  const out = new Set<string>();
+  for (const info of Object.values(getCountryInfo())) {
+    const currency = (info as { currency?: unknown } | undefined)?.currency;
+    if (typeof currency === 'string' && currency) out.add(currency);
+  }
+  return out;
 }
 
 export interface CompanySetupInput {
@@ -178,10 +195,12 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
     );
   }
   const currency = text('currency', 10);
-  if (currency && !/^[A-Z]{3}$/.test(currency)) {
+  // verifier-2 r13 item 2: a code setup does not know is refused here
+  // (core answered 417 "Invalid value … for Currency", with no field).
+  if (currency && !knownCurrencies().has(currency)) {
     throw new CompanySetupFieldError(
       'currency',
-      'must be a 3-letter ISO code, e.g. VND'
+      `"${currency}" is not a currency setup knows (a 3-letter ISO code of one of the countries offered, e.g. VND, USD)`
     );
   }
   const chart = text('chartOfAccounts', 200);
@@ -220,24 +239,64 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
  */
 export async function createCompanyFromSetup(
   options: NewCompanyOptions
-): Promise<CoreInfo> {
+): Promise<{ info: CoreInfo; created: NewCompanyOptions }> {
   if (!pending || isCoreReady()) {
     throw new CompanyExistsError();
   }
-  const { dbPath, defaults } = pending;
-  // The page's choices win; PACIOLI_* fill the rest (e.g. fullname). A
-  // stated year from the variables does not mix with the page's country.
-  const { fiscalYearStart, fiscalYearEnd, ...rest } = defaults;
-  const fromEnv =
-    options.fiscalYearStart || options.fiscalYearEnd
-      ? rest
-      : { ...rest, fiscalYearStart, fiscalYearEnd };
-  const info = await initCore({
-    dbPath,
-    newCompany: { ...fromEnv, ...options },
-  });
+  const { dbPath } = pending;
+  const created = effectiveCompanyOptions(options, pending.defaults);
+  const info = await initCore({ dbPath, newCompany: created });
   pending = null;
-  return info;
+  return { info, created };
+}
+
+/**
+ * What the company is created with: the page's choices; then PACIOLI_*
+ * values, the country-bound ones (currency, chart, fiscal year) only when
+ * the page chose the variables' own country; then the country's defaults,
+ * as GET /api/setup/company says. Currency and chart are always explicit,
+ * so the answer reports what was installed.
+ *
+ * verifier-2 r13 item 1: a United States company chosen on the page took
+ * PACIOLI_CURRENCY=VND and the TT133 chart meant for a Vietnam setup.
+ */
+export function effectiveCompanyOptions(
+  options: NewCompanyOptions,
+  defaults: NewCompanyOptions
+): NewCompanyOptions {
+  const {
+    currency: envCurrency,
+    chartOfAccounts: envChart,
+    fiscalYearStart: envStart,
+    fiscalYearEnd: envEnd,
+    country: envCountry,
+    ...personal
+  } = defaults;
+  const sameCountry = !!envCountry && envCountry === options.country;
+  const country = offeredCountries().find((c) => c.name === options.country);
+  const envChartFits = !!envChart && !!country?.charts.includes(envChart);
+  const yearGiven = !!(options.fiscalYearStart || options.fiscalYearEnd);
+  const currency =
+    options.currency ??
+    (sameCountry ? envCurrency : undefined) ??
+    country?.currency ??
+    undefined;
+  const chartOfAccounts =
+    options.chartOfAccounts ??
+    (sameCountry && envChartFits ? envChart : undefined) ??
+    country?.defaultChart;
+  return {
+    ...personal,
+    ...options,
+    ...(currency ? { currency } : {}),
+    ...(chartOfAccounts ? { chartOfAccounts } : {}),
+    ...(!yearGiven && sameCountry && (envStart || envEnd)
+      ? {
+          ...(envStart ? { fiscalYearStart: envStart } : {}),
+          ...(envEnd ? { fiscalYearEnd: envEnd } : {}),
+        }
+      : {}),
+  };
 }
 
 export class CompanyExistsError extends Error {

@@ -131,7 +131,7 @@ async function create(ctx: RouteContext) {
     throw e;
   }
   try {
-    const info = await createCompanyFromSetup(options);
+    const { info, created } = await createCompanyFromSetup(options);
     const fyo = ctx.fyo;
     const settings = fyo.singles.AccountingSettings;
     const iso = (d: unknown) =>
@@ -150,11 +150,9 @@ async function create(ctx: RouteContext) {
         currency: info.currency,
         fiscalYearStart: iso(settings?.fiscalYearStart),
         fiscalYearEnd: iso(settings?.fiscalYearEnd),
-        chartOfAccounts:
-          options.chartOfAccounts ??
-          offeredCountries().find((c) => c.name === options.country)
-            ?.defaultChart ??
-          null,
+        // The chart it was created with (always explicit: see
+        // effectiveCompanyOptions), not a guess.
+        chartOfAccounts: created.chartOfAccounts ?? null,
         dateFormat: (fyo.singles.SystemSettings?.dateFormat as string) ?? null,
       },
     };
