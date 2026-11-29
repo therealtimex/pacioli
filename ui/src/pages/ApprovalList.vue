@@ -15,7 +15,8 @@ import Button from '../components/ui/Button.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
-const FILTERS = ['all', 'pending', 'approved', 'rejected', 'superseded'] as const;
+// #11: "self-approved" lists every posting its drafter approved, for review.
+const FILTERS = ['all', 'pending', 'approved', 'rejected', 'superseded', 'self-approved'] as const;
 type Filter = typeof FILTERS[number];
 
 const route = useRoute();
@@ -29,22 +30,34 @@ const filter = computed<Filter>(() => {
   return FILTERS.includes(q as Filter) ? (q as Filter) : 'all';
 });
 
+// Only the latest request's answer is shown (as in lib/useLoad.ts): an
+// earlier filter's answer that arrives late is dropped, so a tab never shows
+// another tab's rows (#11: "Self-approved" lists self-approvals only).
+let latest = 0;
+
 async function load() {
+  const seq = ++latest;
   loading.value = true;
   error.value = '';
   try {
-    const status = filter.value === 'all' ? undefined : filter.value;
+    // #11: the core lists self-approvals (?selfApproved=1), any status.
+    const self = filter.value === 'self-approved' ? true : undefined;
+    const status =
+      filter.value === 'all' || self ? undefined : filter.value;
     const tk = token();
     // Batches have no "superseded" status.
     const [b, a] = await Promise.all([
-      status === 'superseded' ? Promise.resolve({ batches: [] }) : api.listBatches(tk, status),
-      api.listApprovals(tk, status),
+      status === 'superseded'
+        ? Promise.resolve({ batches: [] })
+        : api.listBatches(tk, status, self),
+      api.listApprovals(tk, status, self),
     ]);
-    rows.value = listRows(b.batches, a.approvals);
+    if (seq === latest) rows.value = listRows(b.batches, a.approvals);
   } catch (err) {
-    error.value = handleError(err);
+    const message = handleError(err);
+    if (seq === latest) error.value = message;
   } finally {
-    loading.value = false;
+    if (seq === latest) loading.value = false;
   }
 }
 
@@ -57,16 +70,39 @@ function what(r: ListRow) {
 }
 
 onMounted(load);
-watch(filter, load);
+// A new tab starts empty (loading), never under the last tab's rows.
+watch(filter, () => {
+  rows.value = [];
+  void load();
+});
 </script>
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
     <div class="flex flex-wrap items-center gap-3 justify-between">
       <h1 class="text-2xl font-semibold">{{ t('list.title') }}</h1>
-      <Button variant="outline" :disabled="loading" @click="load">
-        {{ t('list.refresh') }}
-      </Button>
+      <div class="flex flex-wrap gap-2" data-test="new-links">
+        <Button :to="{ name: 'new-journal-entry' }" data-test="new-je-link">
+          {{ t('new.journalEntry') }}
+        </Button>
+        <Button
+          variant="outline"
+          :to="{ name: 'new-sales-invoice' }"
+          data-test="new-sales-link"
+        >
+          {{ t('new.salesInvoice') }}
+        </Button>
+        <Button
+          variant="outline"
+          :to="{ name: 'new-purchase-invoice' }"
+          data-test="new-purchase-link"
+        >
+          {{ t('new.purchaseInvoice') }}
+        </Button>
+        <Button variant="outline" :disabled="loading" @click="load">
+          {{ t('list.refresh') }}
+        </Button>
+      </div>
     </div>
 
     <Tabs
@@ -74,7 +110,9 @@ watch(filter, load);
       :items="
         FILTERS.map((f) => ({
           value: f,
-          label: t(`filter.${f}`),
+          label: t(
+            f === 'self-approved' ? 'filter.selfApproved' : `filter.${f}`
+          ),
           attrs: { 'data-filter': f },
         }))
       "
@@ -145,6 +183,13 @@ watch(filter, load);
                 />
                 <span v-if="r.decision" class="block mt-1">
                   <DeciderLabel :decision="r.decision" />
+                  <Badge
+                    v-if="r.selfApproved"
+                    variant="outline"
+                    class="mt-1"
+                    data-test="row-self-approved"
+                    >{{ t('decision.selfBadge') }}</Badge
+                  >
                 </span>
                 <span
                   v-for="f in r.flags"
@@ -182,7 +227,15 @@ watch(filter, load);
               <td class="whitespace-nowrap">
                 {{ dateRange(r.dateFrom, r.dateTo) }}
               </td>
-              <td>{{ r.requestedBy }}</td>
+              <td>
+                {{ r.requestedBy }}
+                <span
+                  v-if="r.draftedBy"
+                  class="block text-xs text-text-muted"
+                  data-test="row-drafted-in-ui"
+                  >{{ t('own.draftedInUi') }}</span
+                >
+              </td>
               <td class="whitespace-nowrap">{{ when(r.requestedAt) }}</td>
               <td class="max-w-xs break-words">{{ r.reason }}</td>
             </tr>
@@ -205,7 +258,15 @@ watch(filter, load);
                 :effective-status="r.effectiveStatus"
               />
             </div>
-            <p v-if="r.decision"><DeciderLabel :decision="r.decision" /></p>
+            <p v-if="r.decision" class="flex flex-wrap gap-1">
+              <DeciderLabel :decision="r.decision" />
+              <Badge
+                v-if="r.selfApproved"
+                variant="outline"
+                data-test="card-self-approved"
+                >{{ t('decision.selfBadge') }}</Badge
+              >
+            </p>
             <p
               v-for="f in r.flags"
               :key="f"
@@ -232,7 +293,11 @@ watch(filter, load);
               · {{ what(r) }}
             </p>
             <p class="text-sm text-text-muted">
-              {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy }} ·
+              {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy
+              }}<template v-if="r.draftedBy">
+                ({{ t('own.draftedInUi') }})</template
+              >
+              ·
               {{ when(r.requestedAt) }}
             </p>
             <p class="text-sm text-text-muted break-words">{{ r.reason }}</p>

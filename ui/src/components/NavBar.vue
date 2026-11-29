@@ -11,6 +11,8 @@ const LINKS = [
   { to: '/bank', key: 'nav.bank' },
   { to: '/vat', key: 'nav.vat' },
   { to: '/activity', key: 'nav.activity' },
+  // #11: Require a second approver, and its action log.
+  { to: '/settings', key: 'nav.settings' },
 ];
 </script>
 

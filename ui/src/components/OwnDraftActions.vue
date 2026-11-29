@@ -1,0 +1,295 @@
+<script setup lang="ts">
+/**
+ * #11: what a person does with a draft they saved in the UI. Three calls to
+ * the approval core (agent-tools/approverHttp.ts), each with the approver
+ * token:
+ *
+ *   request  POST /api/approvals/request { draftedBy, reason, schemaName, name }
+ *   decide   POST /api/approvals/APR-…/decide (approve, as the Human)
+ *   post     POST /api/approvals/APR-…/post { postedBy }
+ *
+ * - "Approve and post" asks for approval first, so the confirmation shows
+ *   the request's stored snapshot and hash (what will be signed and posted),
+ *   never the form. It says this approves your own draft and that the
+ *   decision is recorded as self-approved. Then decide and post.
+ * - "Ask for approval" only asks: someone else approves it on its approval
+ *   page, and its drafter posts it there.
+ * - With "Require a second approver" on, only "Ask for approval" is offered.
+ * - The core's refusals (SELF_APPROVAL_REFUSED, SECOND_APPROVER_REQUIRED,
+ *   FORBIDDEN, APPROVAL_*) are said in words in the step that met them.
+ */
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { ApiError, isTokenRefusal } from '../lib/api';
+import { refusalText, requestReason } from '../lib/ownDraft';
+import { session, t } from '../lib/session';
+import {
+  approvalApproveBlockers,
+  approvalImbalance,
+  type Approval,
+} from '../lib/view';
+import { api, handleError, token } from '../lib/useApi';
+import Alert from './ui/Alert.vue';
+import Button from './ui/Button.vue';
+import Dialog from './ui/Dialog.vue';
+import Label from './ui/Label.vue';
+import Textarea from './ui/Textarea.vue';
+import DocumentContent from './DocumentContent.vue';
+
+const props = defineProps<{
+  schemaName: 'JournalEntry' | 'SalesInvoice' | 'PurchaseInvoice';
+  name: string;
+  /** What it is, for the request's reason (the remark or the party). */
+  summary: string;
+}>();
+const emit = defineEmits<{ (e: 'posted', approval: Approval): void }>();
+
+const secondRequired = ref<boolean | null>(null);
+const approval = ref<Approval | null>(null);
+const busy = ref<'' | 'request' | 'ask' | 'confirm'>('');
+const error = ref('');
+const confirming = ref(false);
+const reason = ref('');
+const confirmError = ref('');
+const asked = ref<Approval | null>(null);
+const posted = ref<Approval | null>(null);
+
+onMounted(async () => {
+  try {
+    secondRequired.value = (
+      await api.approvalSettings(token())
+    ).settings.requireSecondApprover;
+  } catch (err) {
+    error.value = handleError(err);
+  }
+});
+
+const blockers = computed(() =>
+  approval.value ? approvalApproveBlockers(approval.value) : []
+);
+
+function explain(err: unknown, fallback: string): string {
+  return err instanceof ApiError && !isTokenRefusal(err)
+    ? refusalText(err, fallback, t)
+    : handleError(err);
+}
+
+async function request(): Promise<Approval> {
+  const out = await api.requestApproval(token(), {
+    draftedBy: session.name,
+    reason: requestReason(session.name, props.summary),
+    schemaName: props.schemaName,
+    name: props.name,
+  });
+  return out.approval;
+}
+
+async function startApprove() {
+  error.value = '';
+  confirmError.value = '';
+  busy.value = 'request';
+  try {
+    approval.value = await request();
+    confirming.value = true;
+  } catch (err) {
+    error.value = explain(err, 'own.requestFailed');
+  } finally {
+    busy.value = '';
+  }
+}
+
+async function askOnly() {
+  error.value = '';
+  busy.value = 'ask';
+  try {
+    asked.value = await request();
+  } catch (err) {
+    error.value = explain(err, 'own.requestFailed');
+  } finally {
+    busy.value = '';
+  }
+}
+
+async function confirm() {
+  const a = approval.value;
+  if (!a || !reason.value.trim()) return;
+  busy.value = 'confirm';
+  confirmError.value = '';
+  try {
+    const tk = token();
+    // Already approved (a post refused earlier, then retried): post only.
+    if (a.status !== 'approved') {
+      const out = await api.decide(tk, a.id, {
+        decision: 'approve',
+        approverKind: 'human',
+        approverId: session.name,
+        reason: reason.value.trim(),
+      });
+      if (out.approval) approval.value = out.approval;
+    }
+    const done = await api.postApproval(tk, a.id, session.name);
+    posted.value = done.approval;
+    confirming.value = false;
+    emit('posted', done.approval);
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=own-posted]')?.focus();
+  } catch (err) {
+    confirmError.value = explain(err, 'own.failed');
+    // The decision may have been recorded before the post was refused.
+    try {
+      approval.value = (await api.getApproval(token(), a.id)).approval;
+    } catch {
+      /* the error above is the one to read */
+    }
+    await nextTick();
+    document.querySelector<HTMLElement>('[data-test=own-confirm-error]')?.focus();
+  } finally {
+    busy.value = '';
+  }
+}
+
+function cancel() {
+  confirming.value = false;
+  // The request stays, pending (or approved): its page lists it.
+  if (approval.value) asked.value = approval.value;
+}
+</script>
+
+<template>
+  <div class="space-y-3" data-test="own-draft">
+    <Alert v-if="posted" tone="ok" tabindex="-1" data-test="own-posted">
+      {{
+        posted.selfApproved
+          ? t('own.postedSelf', { name, id: posted.id })
+          : t('own.posted', { name, id: posted.id })
+      }}
+      <router-link
+        :to="{ name: 'detail', params: { id: posted.id } }"
+        class="link ml-1"
+        >{{ t('own.openApproval') }}</router-link
+      >
+    </Alert>
+    <template v-else>
+      <Alert v-if="secondRequired" tone="info" data-test="own-second-on">
+        {{ t('own.secondOn') }}
+      </Alert>
+      <Alert v-if="asked" tone="info" data-test="own-asked">
+        {{ t('own.asked', { id: asked.id }) }}
+        <router-link
+          :to="{ name: 'detail', params: { id: asked.id } }"
+          class="link ml-1"
+          >{{ t('own.openApproval') }}</router-link
+        >
+      </Alert>
+      <Alert v-if="error" tone="error" data-test="own-error">{{ error }}</Alert>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          v-if="secondRequired === false"
+          :loading="busy === 'request'"
+          :disabled="Boolean(busy)"
+          data-test="own-approve-post"
+          @click="startApprove"
+        >
+          {{ t('draft.approvePost') }}
+        </Button>
+        <Button
+          :variant="secondRequired ? 'primary' : 'outline'"
+          :loading="busy === 'ask'"
+          :disabled="Boolean(busy) || secondRequired === null"
+          data-test="own-ask"
+          @click="askOnly"
+        >
+          {{ t('own.ask') }}
+        </Button>
+      </div>
+    </template>
+
+    <!-- Approving your own draft: explicit dismissal. It shows what the
+         request stored (the snapshot and hash that are signed and posted)
+         and says the decision is recorded as self-approved. -->
+    <Dialog
+      id="own-confirm"
+      :open="confirming"
+      dismissal="explicit"
+      role="alertdialog"
+      wide
+      data-test="own-confirm"
+    >
+      <template #title>
+        {{ t('draft.confirm.title', { name }) }}
+      </template>
+      <template #description>
+        <p class="font-semibold" data-test="own-confirm-own">
+          {{ t('draft.confirm.own') }}
+        </p>
+      </template>
+      <div v-if="approval" class="space-y-3">
+        <p class="text-sm">
+          <span class="text-text-muted">{{ t('own.request') }}:</span>{{ ' '
+          }}<span class="id">{{ approval.id }}</span>
+        </p>
+        <p class="text-sm flex gap-2 min-w-0">
+          <span class="text-text-muted shrink-0">{{ t('single.hash') }}:</span>
+          <span class="mono min-w-0 break-all" data-test="own-confirm-hash">{{
+            approval.contentHash
+          }}</span>
+        </p>
+        <p class="font-semibold">{{ t('draft.confirm.posts') }}</p>
+        <DocumentContent
+          :snapshot="approval.snapshot"
+          :warning="approvalImbalance(approval)"
+        />
+        <Alert v-if="blockers.length" tone="error" data-test="own-blockers">
+          <p class="font-semibold">{{ t('decide.blocked') }}</p>
+          <ul class="list-disc pl-5">
+            <li v-for="b in blockers" :key="b">{{ t(b) }}</li>
+          </ul>
+        </Alert>
+        <div class="space-y-2">
+          <Label for="own-confirm-reason">{{
+            t('draft.confirm.reason')
+          }}</Label>
+          <Textarea
+            id="own-confirm-reason"
+            v-model="reason"
+            rows="2"
+            maxlength="2000"
+            autofocus
+            :disabled="busy === 'confirm'"
+            data-test="own-confirm-reason"
+          />
+        </div>
+        <Alert
+          v-if="confirmError"
+          tone="error"
+          tabindex="-1"
+          data-test="own-confirm-error"
+          >{{ confirmError }}</Alert
+        >
+      </div>
+      <template #footer>
+        <Button
+          variant="outline"
+          :disabled="busy === 'confirm'"
+          data-test="own-confirm-cancel"
+          @click="cancel"
+        >
+          {{ t('draft.confirm.cancel') }}
+        </Button>
+        <Button
+          :loading="busy === 'confirm'"
+          :disabled="!reason.trim() || blockers.length > 0"
+          data-test="own-confirm-send"
+          @click="confirm"
+        >
+          {{
+            busy === 'confirm'
+              ? t('draft.confirm.sending')
+              : approval?.status === 'approved'
+              ? t('own.postNow')
+              : t('draft.confirm.send')
+          }}
+        </Button>
+      </template>
+    </Dialog>
+  </div>
+</template>
