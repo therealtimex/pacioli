@@ -287,7 +287,7 @@ const rowInput = s.object({
       s.string({
         max: 200,
         description:
-          'Not supported yet: omit or null. (In the core, a payment settling an invoice moves the tax from `account` to this account, but it does not round that amount to the currency, so the ledger would get sub-cent rows.)',
+          'Optional: when a payment settles an invoice with this tax, the core moves the tax from `account` to this account, rounded to the currency (e.g. tax withheld). By name or code, the same rules as `account`, and not `account` itself. Omit or null for none. Settle such an invoice by a payment, not a journal entry (the core refuses that: JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX).',
       })
     )
   ),
@@ -346,20 +346,22 @@ async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
         `"${account.name}" is also details[${earlier}]'s; give one row per account with the rates added up`
       );
     }
-    // verifier-2, tools-verify2 r4: the core's Payment.getTaxSummary moves
-    // a payment-account tax at the invoice's unrounded tax (3 × 33.33 at 12%
-    // → 11.9988), leaving sub-cent ledger rows and a tax account that never
-    // clears. No seeded template sets one, so this stays closed until the
-    // core rounds that transfer to the minor unit.
+    // Open again since core-dev's fix (master a5ad6ee4): a payment's
+    // transfer of a payment-account tax is rounded to the minor unit (r4 had
+    // found 11.9988 moved, 0.0012 left; tools-verify2 r4/r5).
+    let payment: string | null = null;
     if (row.paymentAccount) {
-      throw fieldError(
-        `${path}.paymentAccount`,
-        "is not supported yet: a payment of the invoice would move this tax unrounded (below the currency's minor unit), so the tax account would never clear; omit it or give null",
-        'VALIDATION_ERROR',
-        { taxCode: 'PAYMENT_ACCOUNT_UNSUPPORTED' }
-      );
+      payment = (
+        await checkAccount(fyo, row.paymentAccount, `${path}.paymentAccount`)
+      ).name;
+      if (payment === account.name) {
+        throw fieldError(
+          `${path}.paymentAccount`,
+          `is the row's own account; a payment would move the tax onto itself`
+        );
+      }
     }
-    out.push({ account: account.name, payment_account: null, rate });
+    out.push({ account: account.name, payment_account: payment, rate });
   }
   return out;
 }
@@ -417,7 +419,7 @@ export const createTaxTemplateTool: WriteTool = {
   name: 'create_tax_template',
   kind: 'write',
   description:
-    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a rate over 100, two rows on one account, a `paymentAccount` (not supported yet), and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
+    'Add a tax template: one or more rows, each a rate on an account (a recorded configuration change, no approval: it posts nothing). Drafts then name it per line (`tax`). Refuses a name already taken, letter case ignored (CONFLICT on name), a Vietnam VAT template name, a rate over 100, two rows on one account, a paymentAccount equal to the row account, and an account that is a group, disabled, not an asset or liability, a receivable/payable/bank/cash/stock account, or in another currency; each refusal names the field (details[i].account, …). Leaves an AuditRecord (TaxTemplateAdded). Returns the template.',
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape> & Who, call) {
     const { fyo } = ctx;
