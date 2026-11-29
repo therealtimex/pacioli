@@ -17,6 +17,7 @@
  */
 import { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
+import { postingContent } from 'models/posting/postingContent';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -342,6 +343,62 @@ const vnd = (x: number) =>
     );
     const reg = await read('get_fixed_asset_register', { asOf: '2026-05-31' });
     t.deepEqual([reg.assets[0].status, reg.ledger.ties], ['Disposed', true], 'disposed, and the ledger ties');
+  });
+
+  test('United States: `fixedAsset` is signed (verifier-2 r14)', async (t) => {
+    const approve = async (name: string) => {
+      const req = await write('request_approval', { schemaName: 'JournalEntry', name });
+      await decideApproval(
+        fyo,
+        req.approval.id,
+        { decision: 'approve', approverId: 'human-1', approverKind: 'human', reason: 'checked' },
+        APPROVER_TOKEN
+      );
+      return req.approval;
+    };
+    const setLink = async (name: string, link: string | null) => {
+      const doc = await fyo.doc.getDoc('JournalEntry', name, { skipDocumentCache: true });
+      await (doc.accounts as Any[])[0].set('fixedAsset', link);
+      await doc.sync();
+      return doc;
+    };
+    const submit = async (name: string) =>
+      (await refused('submit_document', { schemaName: 'JournalEntry', name })).code;
+    const d = await write('create_draft_journal_entry', {
+      date: '2026-06-30',
+      lines: [
+        { account: 'Depreciation', debit: '1.00' },
+        { account: 'Accumulated Depreciation', credit: '1.00' },
+      ],
+    });
+    const plain = await fyo.doc.getDoc('JournalEntry', d.name, { skipDocumentCache: true });
+    t.ok(
+      (postingContent(plain).accounts as Any[]).every((l) => !('fixedAsset' in l)),
+      'a line without it: no key in the content, so the hash of every other entry stays'
+    );
+    await approve(d.name);
+    const linked = await setLink(d.name, 'EQ-001');
+    t.ok(
+      (postingContent(linked).accounts as Any[]).some((l) => l.fixedAsset === 'EQ-001'),
+      'with it: the content names it'
+    );
+    t.equal(await submit(d.name), 'APPROVAL_STALE', 'a line gaining `fixedAsset` after approval: stale');
+    await setLink(d.name, null); // back to what was approved: books nothing
+
+    // Linked before its only approval, then unlinked. (Unlinking the first
+    // draft would match its first approval again, which is right.)
+    const e = await write('create_draft_journal_entry', {
+      date: '2026-06-30',
+      lines: [
+        { account: 'Depreciation', debit: '2.00' },
+        { account: 'Accumulated Depreciation', credit: '2.00' },
+      ],
+    });
+    await setLink(e.name, 'EQ-001');
+    const signed = await approve(e.name);
+    t.ok(JSON.stringify(signed.snapshot ?? {}).includes('"fixedAsset":"EQ-001"'), 'the approval signs it');
+    await setLink(e.name, null);
+    t.equal(await submit(e.name), 'APPROVAL_STALE', 'a line losing `fixedAsset` after approval: stale');
   });
 
   test('cleanup: United States', async () => {
