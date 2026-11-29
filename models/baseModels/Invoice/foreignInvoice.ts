@@ -31,7 +31,12 @@
  *   (`FOREIGN_RETURN_AFTER_SETTLEMENT`): returning what a settlement left
  *   would leave a rounding residue in the company currency with nothing
  *   owed in the invoice currency. Settle the rest after the credit note.
- * - Loyalty points on a foreign invoice are refused (`FOREIGN_LOYALTY`).
+ * - Loyalty points on a foreign invoice are refused (`FOREIGN_LOYALTY`), and
+ *   so is a price list (`FOREIGN_PRICE_LIST`): a list has no currency, its
+ *   rates are in the company currency, and Pacioli never converts a rate.
+ * - A line in another unit (#17) is stored in the stock unit; its amount is
+ *   in the invoice currency like any line's, so it posts round(amount ×
+ *   rate) too.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -140,6 +145,17 @@ export async function validateForeignInvoice(doc: InvoiceLike) {
       `${label} is in ${String(doc.currency)}: give exchangeRate, the ` +
         `${companyCurrencyOf(fyo)} amount of one ${String(doc.currency)} ` +
         `(Pacioli never picks a rate).`
+    );
+  }
+
+  // #5 with #14: a price list's rates are in the company currency.
+  if (doc.priceList) {
+    throw new ForeignInvoiceError(
+      'FOREIGN_PRICE_LIST',
+      `${label} is in ${String(doc.currency)}; price list ` +
+        `${String(doc.priceList)} has rates in ${companyCurrencyOf(fyo)}. ` +
+        `State each line's rate in ${String(doc.currency)} (Pacioli never ` +
+        `converts a rate).`
     );
   }
 

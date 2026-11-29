@@ -257,6 +257,15 @@ export async function validateContent(
         message: `Party "${input.party}" is in ${company}, the company currency; an invoice in it takes no exchangeRate`,
       });
     }
+    // #5 with #14: a price list's rates are in the company currency (a
+    // list has no currency of its own); Pacioli never converts a rate the
+    // caller did not give, so a foreign-currency invoice states its rates.
+    if (currency !== company && input.priceList) {
+      issues.push({
+        field: 'priceList',
+        message: `Party "${input.party}" is in ${currency}, so the invoice is in ${currency}; price list "${input.priceList}" has rates in ${company}. State each line's rate in ${currency} instead (Pacioli never converts a rate).`,
+      });
+    }
   }
 
   if (input.account) {

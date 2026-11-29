@@ -1120,6 +1120,76 @@ function harness(fyo: Fyo, prefix: string) {
     );
   });
 
+  test('United States: a price list is refused on a EUR invoice; a converted unit posts round(amount × rate)', async (t) => {
+    // #14: a price list has rates in the company currency.
+    await write('create_price_list', {
+      name: 'US Retail',
+      for: 'Sales',
+      prices: [{ item: 'Precision Tool', rate: '600.00' }],
+    });
+    const listed = await refused('create_draft_sales_invoice', {
+      party: 'Loire Atelier SARL',
+      date: '2026-06-10',
+      receivableAccount: 'Debtors',
+      exchangeRate: '1.0812',
+      priceList: 'US Retail',
+      items: [{ item: 'Precision Tool', quantity: 1, rate: '500.00', tax: null }],
+    });
+    t.deepEqual(
+      [listed.code, JSON.stringify(listed.details).includes("\"priceList\"")],
+      ['VALIDATION_ERROR', true],
+      'the tool refuses a price list on a EUR invoice (its rates are in USD)'
+    );
+    // The core refuses it too, for a draft made through the models.
+    const doc = fyo.doc.getNewDoc('SalesInvoice', { date: '2026-06-10' });
+    await doc.set('party', 'Loire Atelier SARL');
+    await doc.set('account', 'Debtors');
+    await doc.set('exchangeRate', 1.0812);
+    await doc.set('priceList', 'US Retail');
+    await doc.append('items', { item: 'Precision Tool', quantity: 1, rate: fyo.pesa(500) });
+    let core = 'saved';
+    try {
+      await doc.sync();
+    } catch (e) {
+      core = (e as { code?: string }).code ?? String(e);
+    }
+    t.equal(core, 'FOREIGN_PRICE_LIST', 'the core refuses it: FOREIGN_PRICE_LIST');
+
+    // #17: 2 Box (12 each) at EUR 123.45 a box, rate 1.0812.
+    await write('create_unit', { name: 'Box', whole: true });
+    await write('set_item_units', {
+      item: 'Precision Tool',
+      conversions: [{ unit: 'Box', factor: 12 }],
+    });
+    const si = await write('create_draft_sales_invoice', {
+      party: 'Loire Atelier SARL',
+      date: '2026-06-12',
+      receivableAccount: 'Debtors',
+      exchangeRate: '1.0812',
+      items: [{ item: 'Precision Tool', quantity: 2, unit: 'Box', rate: '123.45', tax: null }],
+    });
+    const eur = mulRound('2', '123.45', 2); // 246.90
+    const usd = mulRound(eur, '1.0812', 2); // 266.95
+    t.deepEqual(
+      [si.currency, si.grandTotal, si.baseGrandTotal],
+      ['EUR', money(eur), money(usd)],
+      `EUR ${eur} (2 Box = 24 in the stock unit) = USD ${usd}`
+    );
+    await post([{ schemaName: 'SalesInvoice', name: si.name }]);
+    t.deepEqual(
+      await rowsOf('SalesInvoice', si.name),
+      { Debtors: money(usd), Sales: money(`-${usd}`) },
+      'posted at round(amount × rate): the unit changes quantity and rate, not the amount'
+    );
+    const stored = await fyo.doc.getDoc('SalesInvoice', si.name, { skipDocumentCache: true });
+    const line = (stored.items as Any[])[0];
+    t.deepEqual(
+      [line.quantity, line.transferUnit, line.transferQuantity],
+      [24, 'Box', 2],
+      'stored in the stock unit, as entered in Box'
+    );
+  });
+
   test('United States: a closed period refuses a foreign invoice (#35)', async (t) => {
     const item = { item: 'Precision Tool', quantity: 1, tax: null };
     const draft = (date: string, rate: string) =>
