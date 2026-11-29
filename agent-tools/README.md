@@ -582,11 +582,8 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
     - a product-discount (free item) rule;
     - a rule on a line in another unit (#17): give it in the stock unit;
     - coupons on purchase invoices;
-    - a coupon-only rule the core applied with none of its codes on the draft (`items[i]`). That's a core defect inherited from Frappe Books: when another rule covers the item with a higher priority and doesn't meet its conditions, the core applies the coupon-only rule anyway. Before posting it is drift too (`APPROVAL_STALE`).
-  - **Known core limits** (inherited from Frappe Books, reported for a core fix):
-    - a coupon-only rule that shares its item with another rule may have its own code refused, because the core matches a coupon only against the first rule listed for the item;
-    - the defect above.
-    - Until the fix, give a coupon-only rule an item of its own.
+    - a coupon-only rule applied with none of its codes on the draft (`items[i]`), a backstop: since core-dev-2's #15 fix the core makes a coupon-only rule a candidate only with one of its codes, and a valid code is not refused for its rule's place among the item's rules. Before posting it is drift too (`APPROVAL_STALE`).
+  - **A rule's limits are judged on the item's rate** (the price list's, else the item's own), not on the line's amount after a rate rule (`pricingRuleBasis`). An item with no rate of its own falls back to the line's rate. So a coupon refused under an amount limit on such an item says to give the item a rate.
   - **Changed after approval: stale.** The core doesn't re-apply a changed rule when a draft is saved again, and it drops an unusable coupon but keeps the price it gave. So before posting, `submit_document`, `submit_batch` and the approval UI's own post (`POST /api/approvals/:id/post`, a person's draft) check that every applied rule and coupon still holds as applied: same value, enabled, still applying, and a coupon in its dates and not used up. If not, the posting is refused as `APPROVAL_STALE` with `details.pricingDrift`, and nothing posts. `update_draft_invoice` re-applies the rules (its `approvalsInvalidated` lists the approval it replaces); then request approval again.
   - **Quotes** have no pricing rules or coupons in the core. The invoice made from a quote gets the rules, and the coupons given to `convert_quote_to_invoice`; `totalsDiffer` shows the difference.
 

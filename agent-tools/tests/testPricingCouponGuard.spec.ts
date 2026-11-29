@@ -53,13 +53,13 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   await write('create_party', { name: 'Guard Customer', role: 'Customer' });
-  for (const name of ['W1', 'W2', 'W3', 'W4']) {
+  for (const name of ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7']) {
     await write('create_item', {
       name,
       // W4 has a list price: a rule's limits are judged on the item's rate
       // before any rule, which an item without one cannot give once a rate
       // rule has replaced the line's.
-      ...(name === 'W4' ? { rate: '100.00' } : {}),
+      ...(['W4', 'W5', 'W7'].includes(name) ? { rate: '100.00' } : {}),
       for: 'Sales',
       itemType: 'Service',
       incomeAccount: 'Service',
@@ -143,6 +143,49 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
     priority: 1,
   });
   await coupon('GB4', rules.B4);
+  // W5 (verifier-2 r42/r44): the coupon rule (priority 5) needing 1000.00,
+  // and a plain 10% rule (priority 1) on W5.
+  await rule('B5', 'W5', {
+    discount: { kind: 'rate', value: '50.00' },
+    couponOnly: true,
+    priority: 5,
+    minAmount: '1000.00',
+  });
+  await rule('A5', 'W5', {
+    discount: { kind: 'percentage', value: '10' },
+    priority: 1,
+  });
+  await coupon('GB5', rules.B5);
+  // W6 (lead's item 4): an item with no rate of its own; a coupon rule at
+  // rate 30 needing 1000.00.
+  await rule('B6', 'W6', {
+    discount: { kind: 'rate', value: '30.00' },
+    couponOnly: true,
+    priority: 1,
+    minAmount: '1000.00',
+  });
+  await coupon('GB6', rules.B6);
+  // W7 (verifier-2 r44, XEXP11): a plain rule listed first (out of its
+  // dates), then the coupon rule; its code runs to 03-31.
+  await rule('A7', 'W7', {
+    discount: { kind: 'percentage', value: '10' },
+    priority: 5,
+    validFrom: '2025-01-01',
+    validTo: '2025-12-31',
+  });
+  await rule('B7', 'W7', {
+    discount: { kind: 'rate', value: '50.00' },
+    couponOnly: true,
+    priority: 1,
+  });
+  await write('create_coupon_code', {
+    code: 'GX7',
+    name: 'GX7',
+    pricingRule: rules.B7,
+    validFrom: '2026-01-01',
+    validTo: '2026-03-31',
+    maximumUse: 10,
+  });
   t.pass('ready');
 });
 
@@ -164,73 +207,82 @@ test('W1, no coupon: since the core fix the core applies no rule (B1 is coupon-o
   );
 });
 
-test('W1 WITH its code GB1: the core drops the code; the tools say so, not "none of its codes"', async (t) => {
-  const err = await fails('create_draft_sales_invoice', {
+test('W1 WITH its code GB1: the fixed core takes the code; B1 applies', async (t) => {
+  // Since core-dev-2's #15 fix a valid code is not refused for its rule's
+  // place (B1 is listed after A1).
+  const inv = await write('create_draft_sales_invoice', {
     ...line('W1'),
     coupons: ['GB1'],
   });
-  const byField = Object.fromEntries(
-    issues(err).map((i) => [i.field, i.message])
-  );
-  t.ok(
-    String(byField['coupons[0]']).startsWith(
-      `the core did not take coupon GB1: its rule ${rules.B1} shares W1 with another pricing rule`
-    ),
-    `coupons[0]: the dropped code, the defect and the workaround (${String(
-      byField['coupons[0]']
-    )})`
-  );
-  t.ok(
-    String(byField['items[0]']).startsWith(
-      'the core did not take coupon GB1 for W1'
-    ),
-    `items[0]: the rule applied without the code it was given (${String(
-      byField['items[0]']
-    )})`
-  );
-  t.notOk(
-    JSON.stringify(issues(err)).includes('none of its codes'),
-    'never "none of its codes is on this draft" when the code was sent'
-  );
-  const messages = issues(err).map((i) => i.message);
-  t.equal(
-    new Set(messages).size,
-    messages.length,
-    'each sentence once (verifier-2 r42 note 1)'
-  );
-  t.ok(
-    issues(err).every((i) =>
-      i.message.includes('give the coupon rule an item of its own')
-    ),
-    'each gives the workaround'
+  t.deepEqual(
+    [inv.coupons, inv.items[0].pricingRule, inv.items[0].rate],
+    [['GB1'], rules.B1, '50.00'],
+    'GB1 kept, B1 at 50.00'
   );
 });
 
-test('W4: the coupon rule listed first, its amount not met: the usual reasons, not the defect', async (t) => {
+test('W5: the coupon rule listed first, its amount not met: the usual reasons', async (t) => {
   const err = await fails('create_draft_sales_invoice', {
-    ...line('W4'),
-    coupons: ['GB4'],
+    ...line('W5'),
+    coupons: ['GB5'],
   });
   const byField = Object.fromEntries(
     issues(err).map((i) => [i.field, i.message])
   );
   t.equal(
     byField['coupons[0]'],
-    "coupon GB4 does not apply to this draft (its rule's items, its dates or amounts, or its use limit)",
+    "coupon GB5 does not apply to this draft (its rule's items, its dates or amounts, or its use limit)",
     `coupons[0]: the usual reasons (${String(byField['coupons[0]'])})`
   );
   t.notOk(
     JSON.stringify(issues(err)).includes('known core defect'),
-    'no defect wording: its rule is listed first'
+    'no defect wording (gone with the core fix)'
   );
   const met = await write('create_draft_sales_invoice', {
-    ...line('W4', 20),
-    coupons: ['GB4'],
+    ...line('W5', 20),
+    coupons: ['GB5'],
   });
   t.deepEqual(
-    [met.coupons, met.items[0].pricingRule],
-    [['GB4'], rules.A4],
-    'with 2000.00 the same code is taken (the amount was the reason); A4, priority 5, wins the line'
+    [met.coupons, met.items[0].pricingRule, met.items[0].rate],
+    [['GB5'], rules.B5, '50.00'],
+    'at 2000.00 the same code is taken and B5 applies: the amount was the reason'
+  );
+});
+
+test('W6: an item with no rate of its own under an amount limit: "give the item a rate"', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    ...line('W6', 20),
+    coupons: ['GB6'],
+  });
+  const msg = String(
+    issues(err).find((i) => i.field === 'coupons[0]')?.message
+  );
+  t.ok(
+    msg.includes('item W6 has no rate of its own') &&
+      msg.includes('give the item a rate'),
+    `coupons[0] says to give the item a rate (${msg})`
+  );
+});
+
+test('W7 (verifier-2 XEXP11): an expired code on a rule listed second: refused for its dates, taken in them', async (t) => {
+  const err = await fails('create_draft_sales_invoice', {
+    ...line('W7'),
+    coupons: ['GX7'],
+  });
+  const text = JSON.stringify(issues(err));
+  t.ok(
+    /dates/.test(text) && !/known core defect|first rule listed/.test(text),
+    `the reason is the date (${text})`
+  );
+  const inDates = await write('create_draft_sales_invoice', {
+    ...line('W7'),
+    date: '2026-03-01',
+    coupons: ['GX7'],
+  });
+  t.deepEqual(
+    [inDates.coupons, inDates.items[0].pricingRule],
+    [['GX7'], rules.B7],
+    'on 03-01 the same code is taken'
   );
 });
 
@@ -305,7 +357,10 @@ test('a W1 draft made in the core (no tool): no rule applied, so nothing drifts;
     { getFyo: () => fyo }
   );
   t.equal(decided.status, 200, 'approved');
-  await write('submit_document', { schemaName: 'SalesInvoice', name: doc.name });
+  await write('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: doc.name,
+  });
   t.equal(
     await fyo.getValue('SalesInvoice', doc.name!, 'submitted'),
     true,

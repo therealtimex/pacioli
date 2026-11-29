@@ -107,7 +107,6 @@ export async function readPricing(
       issues.push({
         field: `items[${i}]`,
         message: await couponOnlyLine(
-          fyo,
           requestedRules.get(name),
           name,
           row.item as string
@@ -154,60 +153,56 @@ export async function codesByRule(
   return out;
 }
 
-/**
- * The item among `items` where `rule` is listed but is NOT the first rule
- * the core lists for it, or null. The core keeps a coupon only if its rule
- * is the first PricingRuleItem row for the item and unit
- * (getPricingRulesOfCoupons, pricingRuleDocNames[0]; inherited from Frappe
- * Books, reported to core-dev-2), so only then can the defect be why a code
- * was dropped (verifier-2 r42). The same query as the core's, in its order:
- * fyo.db.getAll on PricingRuleItem by item and the item's stock unit.
- */
-export async function itemWhereRuleNotListedFirst(
-  fyo: Fyo,
-  rule: string,
-  items: string[]
-): Promise<string | null> {
-  for (const item of items) {
-    const unit = (await fyo.getValue('Item', item, 'unit')) as string;
-    const parents = (
-      (await fyo.db.getAll('PricingRuleItem', {
-        fields: ['parent'],
-        filters: { item, unit },
-      })) as { parent: string }[]
-    ).map((r) => r.parent);
-    if (parents.includes(rule) && parents[0] !== rule) return item;
-  }
-  return null;
-}
-
 /** A coupon-only rule applied without its code: why, as best known. */
 async function couponOnlyLine(
-  fyo: Fyo,
   code: string | undefined,
   rule: string,
   item: string
 ): Promise<string> {
   if (!code) return couponOnlyMessage(rule, item);
-  if (await itemWhereRuleNotListedFirst(fyo, rule, [item])) {
-    return droppedCouponOnLine(code, rule, item);
-  }
   return `pricing rule ${rule} on ${item} applies only with a coupon code; the core did not keep coupon ${code} (see the coupons refusal for why: its rule's items, its dates or amounts, or its use limit) but applied ${rule} anyway, so it is not taken`;
 }
 
-/*
- * verifier-2 r40 note 1: the agent sent the rule's code, the core dropped it
- * (the first-listed-rule defect) and applied the rule anyway.
+/**
+ * verifier-2's suggestion (lead core2 follow-up item 4): the first item of
+ * `items` the coupon's rule covers that has no rate of its own, when the
+ * rule has an amount limit. The core judges a rule's limits on the item's
+ * rate (pricingRuleBasis: the price list's, else the item's), and with
+ * neither on the line's rate, which a rate rule may have replaced; so such
+ * a code can be refused on an amount the agent never meant.
  */
-const droppedCouponOnLine = (code: string, rule: string, item: string) =>
-  `the core did not take coupon ${code} for ${item}: its rule ${rule} shares the item with another pricing rule, and the core matches a coupon only against the first rule listed for an item (a known core defect, reported). It applied ${rule} anyway, so it is not taken. Until the core is fixed, give the coupon rule an item of its own`;
-
-export const droppedCouponMessage = (
-  code: string,
+export async function itemWithoutRateUnderLimit(
+  fyo: Fyo,
   rule: string,
-  item: string
-) =>
-  `the core did not take coupon ${code}: its rule ${rule} shares ${item} with another pricing rule, and the core matches a coupon only against the first rule listed for an item (a known core defect, reported). Until the core is fixed, give the coupon rule an item of its own`;
+  items: string[]
+): Promise<string | null> {
+  const limits = (await fyo.db.getAllRaw('PricingRule', {
+    fields: ['minAmount', 'maxAmount'],
+    filters: { name: rule },
+  })) as { minAmount?: unknown; maxAmount?: unknown }[];
+  const hasLimit = limits.some(
+    (l) =>
+      !fyo.pesa(String(l.minAmount ?? 0)).isZero() ||
+      !fyo.pesa(String(l.maxAmount ?? 0)).isZero()
+  );
+  if (!hasLimit) return null;
+  const covered = new Set(
+    (
+      (await fyo.db.getAllRaw('PricingRuleItem', {
+        fields: ['item'],
+        filters: { parent: rule },
+      })) as { item: string }[]
+    ).map((r) => r.item)
+  );
+  for (const item of items) {
+    if (!covered.has(item)) continue;
+    const rate = (await fyo.getValue('Item', item, 'rate')) as
+      | Money
+      | undefined;
+    if (!rate || rate.isZero()) return item;
+  }
+  return null;
+}
 
 /** The pricing rules the draft's coupon codes name. */
 async function rulesOfCoupons(fyo: Fyo, doc: Doc): Promise<Set<string>> {
@@ -223,15 +218,13 @@ async function rulesOfCoupons(fyo: Fyo, doc: Doc): Promise<Set<string>> {
 }
 
 /*
- * A coupon-only rule the core applied with none of its coupons on the draft.
- * The core does this when another rule covers the item with a higher
- * priority but fails its conditions (Invoice.getPricingRule checks coupons
- * only when the top rule is coupon-based; inherited from Frappe Books,
- * reported to core-dev-2). The tools do not take a discount nobody gave a
- * code for.
+ * A backstop: a coupon-only rule the core applied with none of its coupons
+ * on the draft. Since core-dev-2's #15 fix a coupon-only rule is a
+ * candidate only with one of its codes, so this should not happen; the
+ * tools still never take a discount nobody gave a code for.
  */
 const couponOnlyMessage = (rule: string, item: string) =>
-  `pricing rule ${rule} on ${item} applies only with a coupon code, and none of its codes is on this draft; the core applied it anyway (a known core defect when another rule covers the item), so it is not taken. Until the core is fixed, give the coupon rule an item of its own, or disable it`;
+  `pricing rule ${rule} on ${item} applies only with a coupon code, and none of its codes is on this draft; the core applied it anyway, so it is not taken. Give its coupon code in coupons, or disable the rule`;
 
 /** The line's rate, discount percent and discount amount under `effect`. */
 export function ruleExpectation(
@@ -289,7 +282,6 @@ export async function pricingDrift(
     if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
       drift.push(
         await couponOnlyLine(
-          fyo,
           (await codesByRule(fyo, requested)).get(name),
           name,
           item
