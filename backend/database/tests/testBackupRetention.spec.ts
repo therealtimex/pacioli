@@ -59,6 +59,8 @@ test('names: only the two the app makes', (t) => {
   for (const name of [
     `manual-${openName(400)}`,
     `manual-${updateName(400)}`,
+    `Manual-${openName(400)}`,
+    `MANUAL-${updateName(400)}`,
     'manual-before-the-big-import.db',
     'rta-2025-12-31.db',
     `${updateName(400)}.failed`,

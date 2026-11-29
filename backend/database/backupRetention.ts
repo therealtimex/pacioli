@@ -10,7 +10,7 @@
  *
  * The rule (lead's decision, 2026-11-28):
  * - Only those two names are ever pruned. Anything else in the folder, and
- *   anything whose name starts with `manual-`, is never touched.
+ *   anything whose name starts with `manual-` (in any letter case), is never touched.
  * - For each kind and company file: keep the 10 newest, and every backup
  *   younger than 30 days (by the time in its name). The rest goes.
  * - It runs only right after a new backup has been written: the core calls
@@ -39,7 +39,8 @@ export interface BackupFile {
 
 /** The backup this file name says Pacioli made, or null (never prune it). */
 export function parseBackupName(name: string): BackupFile | null {
-  if (name.startsWith('manual-')) return null;
+  // Any letter case: `Manual-…` and `MANUAL-…` are the person's too (r19 note 2).
+  if (name.toLowerCase().startsWith('manual-')) return null;
   let m = OPEN.exec(name);
   if (m) {
     const [, base, , y, mo, d, h, mi, s, ms] = m;

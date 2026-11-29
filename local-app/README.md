@@ -40,7 +40,7 @@ The core makes its own backup on every open as well (`backend/database/manager.t
 
 The core prunes backups right after its open-time backup is written (`backend/database/backupRetention.ts`):
 
-- **Only the app's own backups:** the open-time copies (`<file>_<version>_<time>_<sha12>.books.db`) and the update backups above (`<file>-before-…`). Nothing else in `backups/` is touched, and nothing named `manual-*`. Keep your own copies there under `manual-…`.
+- **Only the app's own backups:** the open-time copies (`<file>_<version>_<time>_<sha12>.books.db`) and the update backups above (`<file>-before-…`). Nothing else in `backups/` is touched, and nothing named `manual-*`, in any letter case. Keep your own copies there under `manual-…`.
 - **Kept:** for each kind and company file, the 10 newest, plus every backup younger than 30 days (by the time in its name).
 - **Logged:** each pruned file's name, as `[pacioli] pruned backup <name>`.
 - **`PACIOLI_BACKUP_KEEP`** raises the count; a value below 10 keeps 10. `0` or less turns pruning off.
