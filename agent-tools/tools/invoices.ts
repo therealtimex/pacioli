@@ -312,7 +312,9 @@ export async function validateContent(
     const raw = program ? await loadRaw(fyo, 'LoyaltyProgram', program) : null;
     const date = input.date;
     // Lead r9 add: the balance an agent may redeem is the core's, as at the
-    // invoice date (expired points left out), not Party.loyaltyPoints.
+    // invoice date, not Party.loyaltyPoints: expired points left out, and
+    // (master 1da12d17) points a posted redemption uses, earlier or later
+    // dated, left out too.
     const recorded = Number(party?.loyaltyPoints ?? 0);
     const balance = program
       ? await redeemableLoyaltyPoints(fyo, input.party, date)
@@ -354,7 +356,7 @@ export async function validateContent(
     } else if (party && input.redeemLoyaltyPoints > balance) {
       const expired =
         recorded > balance
-          ? ` (${recorded} recorded; the rest expired by then)`
+          ? ` (${recorded} recorded; the rest used by other redemptions, expired, or not yet earned by then)`
           : '';
       issues.push({
         field,
