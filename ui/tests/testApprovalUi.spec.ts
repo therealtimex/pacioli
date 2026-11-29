@@ -296,6 +296,13 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
     csp.includes("script-src 'self'") && !csp.includes('unsafe'),
     `CSP: ${csp}`
   );
+  t.ok(
+    csp.includes("img-src 'self' data: blob:") &&
+      csp.includes('frame-src blob:') &&
+      !/frame-src[^;]*(\*|https?:|'self')/.test(csp) &&
+      csp.includes("object-src 'none'"),
+    '#36: blob: for images and frames (a source file shown from the bytes the page fetched), nothing wider'
+  );
   t.equal(page.headers.get('x-content-type-options'), 'nosniff');
   const html = await page.text();
   t.ok(html.includes('<div id="app">'), 'the SPA shell');
