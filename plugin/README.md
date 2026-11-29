@@ -149,7 +149,9 @@ The details are in `local-app/README.md`, "How long backups are kept".
 The approver token is what lets the Human approve. It is also the key that signs approvals, so the server must hold it. A plugin install has no person who reads `~/.pacioli/approver.token`, so the token is shown in the app, once (`server/routes/setup.ts`):
 
 1. On first start the launcher creates `approver.token` (mode 0600, 32 random bytes in hex) in the data folder. It sets `PACIOLI_SETUP_CLAIM_FILE` to `<data folder>/approver.claimed`.
-2. Until the token is shown, `GET /` redirects to `/setup`. That page is static: it holds no token and no company data. It says what the token is and asks the Human to save it in a password manager.
+2. **With no company yet** (every first run: plugin mode sets `PACIOLI_COMPANY_SETUP=page` unless the environment sets it), `GET /` serves the approval UI. Its only page is then the company setup page (`ui/README.md`), which shows the token first, through the claim below. Then the Human creates the company there with it. Agents wait on `get_setup_status` until `setupNeeded` is false. A restart after that opens the books, with no setup.
+
+   **With a company but the token not yet shown** (for example, an install pinned to `PACIOLI_COMPANY_SETUP=env`), `GET /` redirects to `/setup`. That page is static: it holds no token and no company data. It says what the token is and asks the Human to save it in a password manager.
 3. **Show my approver token** sends `POST /api/setup/claim`. The server answers only when:
    - `Sec-Fetch-Site` is `same-origin`;
    - `Origin` is this server on the loopback address, and `Host` is a loopback host;

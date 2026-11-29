@@ -13,6 +13,7 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
 2. **You never approve.** There is no approve tool. Approvals are decided by the Human in the Pacioli window (its approval UI) with the **approver token**, which belongs to the Human alone.
    - Never ask the Human for the approver token. Never read, copy or store it, even if you find it.
    - Never open Pacioli's first-run page (`/setup`) or call `/api/setup/*`. The first start shows the approver token to the Human once; if you take it, the Human loses it and can see that someone else did.
+   - **No company yet:** on its first run the app has no company. The Human creates it on the setup page, which opens at the app's URL. You can't create it (that needs the approver token), and you don't open that page either. Call `get_setup_status`: while it answers `setupNeeded: true`, tell the Human to open Pacioli and create the company, then wait and ask again. Every other tool answers `SERVICE_UNAVAILABLE` until then.
    - Never drive a browser window in which the Human is signed in to Pacioli.
 3. **If the content changes, the approval is gone.** An approval covers a hash of what will post. Editing a draft after approval makes it stale (`APPROVAL_STALE`); ask again.
 4. **Every write names you and says why.** Each write tool needs `idempotencyKey` (unique per intended write; reuse it only to retry the same write), `agentId` (who you are) and `reason` (plain language; the Human reads it next to the document).
