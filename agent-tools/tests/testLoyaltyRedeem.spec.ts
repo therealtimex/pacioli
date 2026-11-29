@@ -464,7 +464,7 @@ test('expired points: refused at drafting, still-valid ones redeemed; stale once
     'expired points refused on the field'
   );
   t.ok(
-    /has 0 points redeemable on 2026-12-10 \(800 recorded; the rest expired by then\)/.test(
+    /has 0 points redeemable on 2026-12-10 \(800 recorded; the rest used by other redemptions, expired, or not yet earned by then\)/.test(
       JSON.stringify(expired.details)
     ),
     'saying the redeemable balance and the recorded one'
@@ -526,6 +526,91 @@ test('expired points: refused at drafting, still-valid ones redeemed; stale once
     [await points('Brief'), (await at('2026-10-20'))[2]],
     [100, 100],
     '300 of the first lot redeemed on 2026-10-20: 100 left'
+  );
+});
+
+// #16, master 1da12d17 (verifier-2 r34's "Backdate"): a back-dated
+// redemption can't spend points a later-dated one has already used.
+test('back-dated: points a later redemption used are not redeemable earlier; a draft made before it is stale', async (t) => {
+  await write('create_party', { name: 'Backdate', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Backdate',
+    program: 'Short',
+  });
+  // 400 earned on 2026-10-05 (expiring 2026-11-04), 400 on 2026-11-01
+  // (expiring 2026-12-01).
+  await post((await draft('Backdate', '400.00')).name);
+  await post((await draft('Backdate', '400.00', { date: '2026-11-01' })).name);
+  const at = async (asOf: string) =>
+    (await run('get_customer_loyalty', { party: 'Backdate', asOf }))
+      .redeemable as number;
+
+  // Drafted and approved before R1 posts: 400 on 2026-11-10 (the second lot).
+  const early = await draft('Backdate', '100.00', {
+    date: '2026-11-10',
+    redeemLoyaltyPoints: 400,
+  });
+  await approve(early.name);
+
+  // R1: 400 on 2026-11-20, when only the second lot is valid.
+  const r1 = await draft('Backdate', '100.00', {
+    date: '2026-11-20',
+    redeemLoyaltyPoints: 400,
+  });
+  await post(r1.name);
+  t.deepEqual(
+    [await points('Backdate'), await at('2026-11-10'), await at('2026-11-20')],
+    [400, 0, 0],
+    'after R1: 400 recorded (the expired first lot), none redeemable on 11-10 or 11-20'
+  );
+
+  // R2: 400 on 2026-11-10 would spend the lot R1 used.
+  const r2 = await fails('create_draft_sales_invoice', {
+    party: 'Backdate',
+    date: '2026-11-10',
+    items: [{ item: 'Beans', quantity: 1, rate: '100.00', tax: null }],
+    redeemLoyaltyPoints: 400,
+  });
+  t.deepEqual(fields(r2), ['redeemLoyaltyPoints'], 'R2 refused on the field');
+  t.ok(
+    /has 0 points redeemable on 2026-11-10 \(400 recorded; the rest used by other redemptions, expired, or not yet earned by then\)/.test(
+      JSON.stringify(r2.details)
+    ),
+    'saying the redeemable and recorded balances'
+  );
+
+  // The draft approved before R1 posted is stale now.
+  const stale = await fails('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: early.name,
+  });
+  t.equal(
+    stale.code,
+    'APPROVAL_STALE',
+    'the earlier draft: stale after R1 posts'
+  );
+  t.ok(
+    stale.details.pricingDrift.some((d: string) =>
+      /0 loyalty points redeemable on 2026-11-10 now, not the 400/.test(d)
+    ),
+    'saying the redeemable balance'
+  );
+
+  // Back-dating still works within points nothing else used: 300 of the
+  // first lot on 2026-10-20.
+  t.equal(await at('2026-10-20'), 400, 'the first lot is redeemable on 10-20');
+  await post(
+    (
+      await draft('Backdate', '100.00', {
+        date: '2026-10-20',
+        redeemLoyaltyPoints: 300,
+      })
+    ).name
+  );
+  t.deepEqual(
+    [await points('Backdate'), await at('2026-10-20'), await at('2026-11-20')],
+    [100, 100, 0],
+    'a back-dated 300 from the first lot posts: 100 left on 10-20, none on 11-20'
   );
 });
 
