@@ -696,13 +696,13 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **What it prints:** agent-dev's `partyStatement()` (`tools/partyStatement.ts`), unchanged: the same opening, lines, running balances, closing and ageing that `get_party_statement` and `/api/view/party-statement` give. The print model (`print/statementPdf.ts`) holds the statement's own strings. The renderer computes nothing.
 - **The layout, A4:**
   - the title and the period, with the currency;
-  - the company (name, address, tax ID) and the party (customer or supplier, address, tax ID);
+  - the company (name, address, tax ID) and the party (customer or supplier, address, tax ID), each wrapped within its block: the company's ends before the party's, and the party's at the right margin, so a long Vietnamese name or address never runs into the other or off the page;
   - a table of date, document, type, reference (a journal line's document, a foreign document's own currency and amount), amount and balance;
   - the opening balance first, the closing balance last;
   - then the ageing as of the closing date: not due, 1–30, 31–60, 61–90, over 90, on account, total.
-  - Long statements run onto more pages, with the column header on each and the pages numbered.
+  - Long statements run onto more pages, with the column header on each and the pages numbered. Nothing but the page number is drawn in the bottom margin: the ageing table moves to the next page whole when it doesn't fit.
 - **Language and amounts:** en, vi or pl (`language`, else the company country's: Vietnam vi, Poland pl, otherwise en), in the company's number format, Latin digits. Fonts work as for every print (`FONT_MISSING`, never blank boxes).
-- **The route** returns the PDF bytes themselves: `application/pdf`, inline with a file name, `nosniff`, `no-store`. Errors are the view API's JSON envelope: 401 without the token, 400 for a period that ends before it starts, 404 for an unknown party.
+- **The route** returns the PDF bytes themselves: `application/pdf`, inline with a file name (the party's name with diacritics folded: "Khách Hàng" gives `statement-Khach-Hang-…`), `nosniff`, `no-store`. Errors are the view API's JSON envelope: 401 without the token, 400 for a period that ends before it starts, 404 for an unknown party.
 
 ## CSV import (#22)
 

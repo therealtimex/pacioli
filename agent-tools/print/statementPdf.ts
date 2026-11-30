@@ -272,6 +272,8 @@ export async function statementPrintModel(
 
 const A4: [number, number] = [595.28, 841.89];
 const MARGIN = 42;
+/** Where the party's block starts; the company's ends 10 pt before. */
+const PARTY_X = 320;
 const GREY = rgb(0.4, 0.4, 0.4);
 const LINE = rgb(0.8, 0.8, 0.8);
 /** Column x positions (left edges; amounts are right-aligned at `right`). */
@@ -289,6 +291,9 @@ class StatementLayout {
   y = 0;
   pages = 0;
   texts: string[] = [];
+  /** Where each string was drawn (for checks: nothing passes its edge). */
+  boxes: { text: string; page: number; x: number; right: number; y: number }[] =
+    [];
   constructor(
     private pdf: PDFDocument,
     private regular: PDFFont,
@@ -319,6 +324,32 @@ class StatementLayout {
   }
 
   /** Cut a string to fit `max` points (a long reference), with "…". */
+  /** Split a string into lines that fit `max` points (words, then letters). */
+  wrap(text: string, size: number, max: number, bold = false): string[] {
+    const out: string[] = [];
+    let line = '';
+    const fits = (t: string) => this.width(t, size, bold) <= max;
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (fits(next)) {
+        line = next;
+        continue;
+      }
+      if (line) out.push(line);
+      // A word longer than the line is cut into pieces that fit.
+      let rest = word;
+      while (!fits(rest)) {
+        let cut = rest.length - 1;
+        while (cut > 1 && !fits(rest.slice(0, cut))) cut--;
+        out.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+      line = rest;
+    }
+    if (line) out.push(line);
+    return out;
+  }
+
   fit(text: string, size: number, max: number) {
     if (this.width(text, size) <= max) return text;
     let t = text;
@@ -339,7 +370,15 @@ class StatementLayout {
     if (!text) return;
     this.check(text);
     const size = opts.size ?? 8.5;
-    const w = opts.right ? this.width(text, size, opts.bold) : 0;
+    const full = this.width(text, size, opts.bold);
+    const w = opts.right ? full : 0;
+    this.boxes.push({
+      text,
+      page: this.pages,
+      x: opts.right ? x - full : x,
+      right: opts.right ? x : x + full,
+      y: this.y,
+    });
     this.page.drawText(text, {
       x: opts.right ? x - w : x,
       y: this.y,
@@ -379,24 +418,36 @@ class StatementLayout {
 function lay(m: StatementPrintModel, l: StatementLayout) {
   const t = STATEMENT_LABELS[m.language];
   const amount = (v: string) => formatAmount(v, m.numberStyle);
+  // verifier-2 r22: names and address lines are wrapped within their
+  // block (the company 42–310, the party 320–553), so a long Vietnamese
+  // name or address neither runs into the other block nor off the page.
   const block = (
     heading: string,
     p: { name: string; address: string[]; taxId: string | null },
-    x: number
+    x: number,
+    width: number
   ) => {
     const top = l.y;
     l.text(heading, x, { size: 7.5, grey: true });
     l.y -= 12;
-    l.text(p.name, x, { size: 10, bold: true });
-    l.y -= 12;
-    for (const line of p.address) {
-      l.text(line, x);
-      l.y -= 10.5;
+    for (const part of l.wrap(p.name, 10, width, true)) {
+      l.text(part, x, { size: 10, bold: true });
+      l.y -= 12;
     }
-    if (p.taxId) {
-      l.text(fill(t.taxId, { taxId: p.taxId }), x);
-      l.y -= 10.5;
-    }
+    for (const line of p.address)
+      for (const part of l.wrap(line, 8.5, width)) {
+        l.text(part, x);
+        l.y -= 10.5;
+      }
+    if (p.taxId)
+      for (const part of l.wrap(
+        fill(t.taxId, { taxId: p.taxId }),
+        8.5,
+        width
+      )) {
+        l.text(part, x);
+        l.y -= 10.5;
+      }
     const bottom = l.y;
     l.y = top;
     return bottom;
@@ -411,11 +462,12 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
     { grey: true }
   );
   l.y -= 22;
-  const a = block('', m.company, MARGIN);
+  const a = block('', m.company, MARGIN, PARTY_X - 10 - MARGIN);
   const b = block(
     m.side === 'receivable' ? t.customer : t.supplier,
     m.party,
-    320
+    PARTY_X,
+    A4[0] - MARGIN - PARTY_X
   );
   l.y = Math.min(a, b) - 10;
 
@@ -527,7 +579,7 @@ function statementTexts(m: StatementPrintModel) {
 export async function renderStatement(
   m: StatementPrintModel,
   options: RenderOptions = {}
-): Promise<RenderedPdf> {
+): Promise<RenderedPdf & { boxes: StatementLayout['boxes'] }> {
   const fallback = planFontsFor(statementTexts(m), options.fontDirs ?? []);
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
@@ -555,6 +607,7 @@ export async function renderStatement(
     bytes,
     pages: layout.pages,
     texts: layout.texts,
+    boxes: layout.boxes,
     fonts: [...new Set([regularFile, boldFile])].map((f) => path.basename(f)),
   };
 }

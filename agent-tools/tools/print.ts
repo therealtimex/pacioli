@@ -219,7 +219,14 @@ export async function statementPdf(
   const model = await statementPrintModel(fyo, input);
   const out = await renderStatement(model, { fontDirs });
   const buffer = Buffer.from(out.bytes);
-  const safe = model.party.name.replace(/[^A-Za-z0-9._-]+/g, '-');
+  // verifier-2 r22 note 2: diacritics folded first ("Khách Hàng" →
+  // "Khach-Hang"), then anything else outside [A-Za-z0-9._-] → "-".
+  const safe = model.party.name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^A-Za-z0-9._-]+/g, '-');
   return {
     fileName: `statement-${safe}-${model.fromDate}-${model.toDate}.pdf`,
     contentType: 'application/pdf',

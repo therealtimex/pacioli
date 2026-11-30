@@ -357,5 +357,121 @@ async function receive(
     t.ok(texts.includes('Tuổi nợ tại ngày 2026-06-30'), 'the ageing date');
   });
 
+  test('VN: long names and addresses wrap within their blocks; the file name folds diacritics', async (t) => {
+    // verifier-2 r22: names and addresses of the length Vietnamese
+    // companies have (synthetic).
+    const out = await read('print_party_statement', {
+      party: 'Khách Hàng Thử PDF',
+      fromDate: '2026-05-01',
+      toDate: '2026-06-30',
+    });
+    t.ok(
+      /^statement-Khach-Hang-Thu-PDF-2026-05-01-2026-06-30\.pdf$/.test(
+        out.fileName
+      ),
+      `diacritics folded: ${out.fileName}`
+    );
+    const company = {
+      name: 'Công ty TNHH Thương mại và Dịch vụ Kỹ thuật Số Một Thử Nghiệm',
+      address: [
+        'Số 123 Đường Nguyễn Văn Linh, Phường Tân Phong, Quận 7, Thành phố Hồ Chí Minh',
+      ],
+      taxId: '0312345678',
+    };
+    const party = {
+      name: 'Công ty Cổ phần Đầu tư Xây dựng và Phát triển Hạ tầng Thử Nghiệm',
+      address: [
+        'Lô A2, Khu công nghiệp Thử Nghiệm, Xã Tân Phú Trung, Huyện Củ Chi, TP. Hồ Chí Minh',
+      ],
+      taxId: '0398765432',
+    };
+    const r = await renderStatement({ ...out.statement, company, party });
+    keep('statement-vn-long.pdf', Buffer.from(r.bytes).toString('base64'));
+    const page1 = r.boxes.filter((b) => b.page === 1);
+    const left = page1.filter((b) => b.x < 320 && b.y > 600);
+    const right = page1.filter((b) => b.x >= 320 && b.y > 600);
+    t.ok(
+      r.boxes.every((b) => b.right <= 553.28 + 0.01),
+      'nothing passes the right margin (553)'
+    );
+    const companyLines = left.filter(
+      (b) =>
+        company.name.includes(b.text) || company.address[0].includes(b.text)
+    );
+    t.ok(
+      companyLines.length >= 3,
+      `the company block wrapped (${companyLines.length} lines)`
+    );
+    t.ok(
+      companyLines.every((b) => b.right <= 310 + 0.01),
+      "the company block stays left of the party's (≤ 310)"
+    );
+    const partyLines = right.filter(
+      (b) => party.name.includes(b.text) || party.address[0].includes(b.text)
+    );
+    t.ok(
+      partyLines.length >= 3,
+      `the party block wrapped (${partyLines.length} lines)`
+    );
+    t.equal(
+      partyLines
+        .filter((b) => party.name.includes(b.text))
+        .map((b) => b.text)
+        .join(' '),
+      party.name,
+      "the party's whole name, in order"
+    );
+    t.equal(
+      partyLines
+        .filter((b) => party.address[0].includes(b.text))
+        .map((b) => b.text)
+        .join(' '),
+      party.address[0],
+      "the party's whole address"
+    );
+    const headerBottom = Math.min(
+      ...[...companyLines, ...partyLines].map((b) => b.y)
+    );
+    const tableTop = Math.max(
+      ...page1
+        .filter((b) => b.text === STATEMENT_LABELS.vi.date)
+        .map((b) => b.y)
+    );
+    t.ok(tableTop < headerBottom, 'the table starts below the taller block');
+  });
+
+  test('VN: the closing and the ageing never fall into the bottom margin (a sweep of lengths)', async (t) => {
+    // verifier-2 r22 note 1: a statement whose closing row lands in the
+    // last ~60 pt must move the ageing table to the next page.
+    const out = await read('print_party_statement', {
+      party: 'Khách Hàng Thử PDF',
+      fromDate: '2026-05-01',
+      toDate: '2026-06-30',
+    });
+    const line = out.statement.lines[0];
+    let low = 0;
+    let pagesSeen = new Set<number>();
+    for (let n = 1; n <= 120; n++) {
+      const r = await renderStatement({
+        ...out.statement,
+        lines: Array.from({ length: n }, () => line),
+      });
+      pagesSeen.add(r.pages);
+      low += r.boxes.filter(
+        (b) => !/^Trang \d+$/.test(b.text) && b.y < 42 - 0.01
+      ).length;
+    }
+    t.equal(
+      low,
+      0,
+      'no string but the page number below the bottom margin, for 1–120 lines'
+    );
+    t.ok(
+      pagesSeen.has(1) && pagesSeen.has(2) && pagesSeen.has(3),
+      `1, 2 and 3 pages reached (${[...pagesSeen].join(', ')})`
+    );
+    pagesSeen = new Set();
+  });
+
   closeTestFyo(fyo, `${__filename}-VN`);
 }
