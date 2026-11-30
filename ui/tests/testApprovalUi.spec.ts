@@ -10979,9 +10979,12 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [true, 5, '10.50'],
     'priced: 2 × 4.50 + the cake at 2.00 with the coupon − 5 points (0.50) = 10.50'
   );
-  // r33: the price answer's parts don't add up to its total (discountTotal
-  // reads discountAmount, loyalty.amount a field the invoice doesn't have;
-  // reported to the lead): the page shows the parts only when they do.
+  // r33: the price answer's parts didn't add up to its total (discountTotal
+  // read discountAmount, loyalty.amount a field the invoice doesn't have);
+  // agent-dev's till round (lead r46) fixed both: the discount is the
+  // invoice's getTotalDiscount and the loyalty amount the points at the
+  // program's factor, so the parts add up and the page shows them. The page
+  // still shows the parts only when they do.
   t.deepEqual(
     [
       priced.discountTotal,
@@ -10993,8 +10996,8 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         loyalty: { points: 5, amount: '0.50' },
       }),
     ],
-    ['0.00', '0.00', false, true],
-    'the price route’s parts as given today (0.00 discount and points) don’t add up: only the total is shown; parts that add up are'
+    ['0.00', '0.50', true, true],
+    'the price route’s parts add up (5 points = 0.50; no rule discount here): the parts are shown'
   );
   t.ok(
     /<template v-if="pricedAddsUp\(priced\)">/.test(
