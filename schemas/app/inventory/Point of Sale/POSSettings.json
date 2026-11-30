@@ -40,6 +40,18 @@
       "section": "Default"
     },
     {
+      "fieldname": "cashSurplusAccount",
+      "label": "Cash Surplus Account",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
+      "fieldname": "cashShortageAccount",
+      "label": "Cash Shortage Account",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
       "fieldname": "posUI",
       "label": "POS UI",
       "fieldtype": "Select",

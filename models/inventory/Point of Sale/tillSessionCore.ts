@@ -33,6 +33,7 @@ import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { toCalendarDate } from 'utils/dates';
 import type { Money } from 'pesa';
 
 export class TillSessionError extends ValidationError {
@@ -65,6 +66,7 @@ export const TILL_SESSION_SCHEMAS = [
   ModelNameEnum.SalesInvoice,
   ModelNameEnum.Shipment,
   ModelNameEnum.Payment,
+  ModelNameEnum.JournalEntry,
 ] as const;
 
 const money = (fyo: Fyo, v: unknown): Money =>
@@ -154,6 +156,89 @@ export async function ensureTillCashAccount(fyo: Fyo): Promise<string | null> {
   });
   await fyo.singles.POSSettings?.load();
   return rows[0].name;
+}
+
+export const CASH_OVER_SHORT = 'Cash Over/Short';
+
+async function leafByNumber(fyo: Fyo, n: string): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'isGroup'],
+    filters: { accountNumber: n },
+  })) as { name: string; isGroup: unknown }[];
+  const r = rows.find((x) => !Number(x.isGroup));
+  return r?.name ?? null;
+}
+
+/**
+ * Pacioli (#21, lead r11 item 5 and pos decision 4): the till's over/short
+ * accounts, `POSSettings.cashSurplusAccount` and `cashShortageAccount`.
+ * Vietnam: 3381 (a surplus pending decision) and 1381 (a shortage pending
+ * decision), as for stock; a later decision moves them by an ordinary
+ * approved entry. Other charts: one "Cash Over/Short" expense for both,
+ * created at setup if missing. On open (`atSetup` false) an empty setting
+ * is filled only where the account exists; a setting already set is never
+ * changed.
+ */
+export async function ensureTillOverShortAccounts(
+  fyo: Fyo,
+  options: { atSetup?: boolean } = {}
+): Promise<{
+  cashSurplusAccount: string | null;
+  cashShortageAccount: string | null;
+}> {
+  const pos = fyo.singles.POSSettings;
+  const current = {
+    cashSurplusAccount: (pos?.cashSurplusAccount as string) || null,
+    cashShortageAccount: (pos?.cashShortageAccount as string) || null,
+  };
+  if (current.cashSurplusAccount && current.cashShortageAccount) {
+    return current;
+  }
+  let surplus = await leafByNumber(fyo, '3381');
+  let shortage = await leafByNumber(fyo, '1381');
+  if (!surplus || !shortage) {
+    surplus = shortage = null;
+    if (await fyo.db.exists(ModelNameEnum.Account, CASH_OVER_SHORT)) {
+      surplus = shortage = CASH_OVER_SHORT;
+    } else if (options.atSetup) {
+      const groups = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'parentAccount'],
+        filters: { rootType: 'Expense', isGroup: true },
+      })) as { name: string; parentAccount: string | null }[];
+      const parent =
+        groups.find((g) => g.name === 'Indirect Expenses') ??
+        groups.find((g) => !g.parentAccount) ??
+        groups[0];
+      if (parent) {
+        await fyo.doc
+          .getNewDoc(ModelNameEnum.Account, {
+            name: CASH_OVER_SHORT,
+            rootType: 'Expense',
+            parentAccount: parent.name,
+            isGroup: false,
+          })
+          .sync();
+        surplus = shortage = CASH_OVER_SHORT;
+      }
+    }
+  }
+  const update: Record<string, string> = {};
+  if (!current.cashSurplusAccount && surplus) {
+    update.cashSurplusAccount = surplus;
+  }
+  if (!current.cashShortageAccount && shortage) {
+    update.cashShortageAccount = shortage;
+  }
+  if (Object.keys(update).length) {
+    await fyo.db.update(ModelNameEnum.POSSettings, update);
+    await fyo.singles.POSSettings?.load();
+  }
+  return {
+    cashSurplusAccount:
+      current.cashSurplusAccount ?? update.cashSurplusAccount ?? null,
+    cashShortageAccount:
+      current.cashShortageAccount ?? update.cashShortageAccount ?? null,
+  };
 }
 
 /** The ledger balance (debit − credit) of `account` from live rows. */
@@ -473,6 +558,25 @@ export async function assertTillSessionAttachable(doc: Doc): Promise<void> {
   }
   if (state.status === 'open') {
     return;
+  }
+  // The closing entry is drafted after the count (draftTillClosingEntry).
+  if (
+    doc.schemaName === ModelNameEnum.JournalEntry &&
+    (state.status === 'closingRequested' || state.status === 'rejected')
+  ) {
+    return;
+  }
+  // A saved draft keeps its session (fixing a draft of a rejected batch);
+  // moving one into a counted session is refused like a new one.
+  if (!doc.notInserted) {
+    const stored = (await doc.fyo.getValue(
+      doc.schemaName,
+      String(doc.name),
+      'tillSession'
+    )) as string | null | undefined;
+    if ((stored || null) === session) {
+      return;
+    }
   }
   throw new TillSessionError(
     'TILL_SESSION_CLOSED',
@@ -859,4 +963,191 @@ export async function recordClosingCount(
     difference,
     auditRecord,
   };
+}
+
+export interface ClosingEntry {
+  session: string;
+  /** The journal entry draft, or null when the count is even and no cash is taken out. */
+  entry: string | null;
+  difference: Money;
+  overShort: { account: string; amount: Money } | null;
+  cashOut: { account: string; amount: Money } | null;
+}
+
+/**
+ * Pacioli (#21, lead r11 item 5): the closing entry of a counted session,
+ * one journal entry draft (`tillSession` set), dated the closing count's
+ * day:
+ * - the over/short: closing count − expected cash. Over: Dr the till's
+ *   cash account, Cr `POSSettings.cashSurplusAccount`; short: Dr
+ *   `cashShortageAccount`, Cr the cash account. Refused when the setting
+ *   it needs is empty.
+ * - optionally the cash taken out to a safe or bank account: Dr that
+ *   account, Cr the cash account (not a group, not the cash account, at
+ *   most the closing count).
+ * Drafted again (the earlier draft replaced) while the session's batch
+ * hasn't been requested; none when the count is even and nothing is taken
+ * out.
+ */
+export async function draftTillClosingEntry(
+  fyo: Fyo,
+  input: {
+    session: string;
+    cashOut?: { account: string; amount: number | string | Money } | null;
+    by: string;
+  }
+): Promise<ClosingEntry> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: [
+      'status',
+      'cashAccount',
+      'closingTotal',
+      'closedAt',
+      'closingEntry',
+      'batch',
+    ],
+    filters: { name: input.session },
+  })) as Record<string, unknown>[];
+  const s = rows[0];
+  if (!s) {
+    throw new TillSessionError(
+      'TILL_SESSION_NOT_FOUND',
+      `Till session ${input.session} does not exist.`
+    );
+  }
+  if (
+    (s.status !== 'closingRequested' && s.status !== 'rejected') ||
+    !s.closedAt
+  ) {
+    throw new TillSessionError(
+      'TILL_SESSION_NOT_COUNTED',
+      `Till session ${input.session} is ${String(
+        s.status
+      )}: count it for closing first.`
+    );
+  }
+  const cashAccount = String(s.cashAccount);
+  const expected = await expectedPerMethod(fyo, input.session);
+  const expectedCash = expected[0]?.expected ?? fyo.pesa(0);
+  const difference = money(fyo, s.closingTotal).sub(expectedCash);
+
+  let overShort: ClosingEntry['overShort'] = null;
+  if (!difference.isZero()) {
+    const field = difference.isPositive()
+      ? 'cashSurplusAccount'
+      : 'cashShortageAccount';
+    const account = fyo.singles.POSSettings?.[field] as string | undefined;
+    if (!account) {
+      throw new TillSessionError(
+        'OVER_SHORT_ACCOUNT_MISSING',
+        `Till session ${input.session} is ${fyo.format(
+          difference.abs(),
+          'Currency'
+        )} ${
+          difference.isPositive() ? 'over' : 'short'
+        }, and POSSettings.${field} is empty. Set it before closing.`
+      );
+    }
+    overShort = { account, amount: difference };
+  }
+
+  let cashOut: ClosingEntry['cashOut'] = null;
+  if (input.cashOut) {
+    const amount = money(fyo, input.cashOut.amount);
+    const account = input.cashOut.account;
+    const acc = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name', 'isGroup'],
+      filters: { name: account },
+    })) as Record<string, unknown>[];
+    if (!acc.length || Number(acc[0].isGroup) || account === cashAccount) {
+      throw new TillSessionError(
+        'INVALID_CASH_OUT',
+        `Cash out: ${account} must be an account (not a group) other than the till's ${cashAccount}.`
+      );
+    }
+    if (!amount.gt(0) || amount.gt(money(fyo, s.closingTotal))) {
+      throw new TillSessionError(
+        'INVALID_CASH_OUT',
+        `Cash out: the amount must be more than 0 and at most the closing count (${fyo.format(
+          money(fyo, s.closingTotal),
+          'Currency'
+        )}).`
+      );
+    }
+    cashOut = { account, amount };
+  }
+
+  // A draft made earlier for this session is replaced (not while a batch
+  // holds it).
+  if (s.closingEntry) {
+    if (s.batch && s.status !== 'rejected') {
+      throw new TillSessionError(
+        'TILL_SESSION_LOCKED',
+        `Till session ${input.session}'s closing entry is in batch ${String(
+          s.batch
+        )}.`
+      );
+    }
+    const old = String(s.closingEntry);
+    if (await fyo.db.exists(ModelNameEnum.JournalEntry, old)) {
+      const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, old, {
+        skipDocumentCache: true,
+      });
+      if (!doc.submitted) await doc.delete();
+    }
+  }
+
+  let entry: string | null = null;
+  if (overShort || cashOut) {
+    const fmt = (m: Money) => fyo.format(m, 'Currency');
+    const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+      entryType: 'Journal Entry',
+      // The closing count's calendar day where the till is (process time
+      // zone, as every document date).
+      date: new Date(
+        `${toCalendarDate(new Date(String(s.closedAt))) ?? ''}T00:00:00`
+      ),
+      tillSession: input.session,
+      userRemark: [
+        `Till session ${input.session} closing`,
+        overShort
+          ? `${overShort.amount.isPositive() ? 'over' : 'short'} ${fmt(
+              overShort.amount.abs()
+            )}`
+          : null,
+        cashOut
+          ? `cash out ${fmt(cashOut.amount)} to ${cashOut.account}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join('; '),
+    });
+    if (overShort) {
+      const a = overShort.amount.abs();
+      if (overShort.amount.isPositive()) {
+        await je.append('accounts', { account: cashAccount, debit: a });
+        await je.append('accounts', { account: overShort.account, credit: a });
+      } else {
+        await je.append('accounts', { account: overShort.account, debit: a });
+        await je.append('accounts', { account: cashAccount, credit: a });
+      }
+    }
+    if (cashOut) {
+      await je.append('accounts', {
+        account: cashOut.account,
+        debit: cashOut.amount,
+      });
+      await je.append('accounts', {
+        account: cashAccount,
+        credit: cashOut.amount,
+      });
+    }
+    await je.sync();
+    entry = je.name!;
+  }
+  const doc = await fyo.doc.getDoc(ModelNameEnum.TillSession, input.session, {
+    skipDocumentCache: true,
+  });
+  await doc.setAndSync({ closingEntry: entry });
+  return { session: input.session, entry, difference, overShort, cashOut };
 }

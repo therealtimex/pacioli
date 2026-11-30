@@ -1,4 +1,7 @@
-import { ensureTillCashAccount } from 'models/inventory/Point of Sale/tillSessionCore';
+import {
+  ensureTillCashAccount,
+  ensureTillOverShortAccounts,
+} from 'models/inventory/Point of Sale/tillSessionCore';
 import { Fyo } from 'fyo';
 import {
   ensureChartInventoryDefaults,
@@ -429,4 +432,5 @@ async function updateInventorySettings(fyo: Fyo) {
   await ensureStockAdjustmentDefaults(fyo, { atSetup: true });
   // Pacioli (#21): the till's cash account is a non-group Cash account.
   await ensureTillCashAccount(fyo);
+  await ensureTillOverShortAccounts(fyo, { atSetup: true });
 }
