@@ -15,6 +15,7 @@ import {
   plus,
   sectionProblems,
   sign,
+  tillLabel,
   type TillSection,
 } from '../../lib/till';
 import { t, tn } from '../../lib/session';
@@ -67,7 +68,7 @@ const cashTaken = computed(() =>
         {{
           t('till.section.who', {
             session: s.session,
-            till: s.till,
+            till: tillLabel(s.till),
             cashier: s.cashier,
           })
         }}

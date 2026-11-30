@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * #21, `#/till/close?session=` (STUB routes: lib/till.ts): close a till
- * session (rule B).
+ * #21, `#/till/close?session=` (the till routes, lib/till.ts): close a
+ * till session (rule B).
  *
  * 1. Count the drawer by denomination. Expected per method (opening +
  *    taken − refunded) is the server's, from the session's drafts.
@@ -13,6 +13,10 @@
  *    drafts. The page then opens that batch's approval page, where the
  *    stored till section is shown and decided (DecidePanel), never this
  *    page's preview.
+ * 4. An empty session (nothing sold, counted even, no cash out) closes
+ *    with nothing to approve or post (`batch: null`, `closed`): said here,
+ *    with the session's page linked.
+ * The preview's warnings (expected cash below zero) are shown as given.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -21,8 +25,10 @@ import {
   countTotal,
   minus,
   sign,
+  tillLabel,
   tillStatusKey,
   type ClosePreview,
+  type TillClosed,
   type Till,
   type TillSession,
   type TillSessionRow,
@@ -41,7 +47,6 @@ import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
-import Textarea from '../components/ui/Textarea.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CountTable from '../components/till/CountTable.vue';
 import NotRecorded from '../components/till/NotRecorded.vue';
@@ -69,6 +74,8 @@ async function load() {
   sess.value = null;
   preview.value = null;
   try {
+    if (closedEmpty.value && closedEmpty.value.session !== name.value)
+      closedEmpty.value = null;
     if (!name.value) {
       openRows.value = (
         await api.view<{ sessions: TillSessionRow[] }>(token(), 'till-sessions', {
@@ -102,10 +109,10 @@ const counted = computed(() =>
 );
 const cashOutAccount = ref('');
 const cashOutAmount = ref('');
-const note = ref('');
 const preview = ref<ClosePreview | null>(null);
 const checking = ref(false);
 const error = ref('');
+const closedEmpty = ref<{ session: string; closed: TillClosed } | null>(null);
 watch([counts, cashOutAccount, cashOutAmount], () => (preview.value = null), {
   deep: true,
 });
@@ -160,13 +167,21 @@ async function close() {
       {
         ...body(),
         closedBy: session.name,
-        note: note.value.trim() || undefined,
         // The server refuses if its difference isn't the one shown here.
-        expectedDifference: preview.value.difference,
+        ...(preview.value.difference === null
+          ? {}
+          : { expectedDifference: preview.value.difference }),
       },
       'close'
     );
-    void router.push({ name: 'detail', params: { id: out.batch.id } });
+    if (out.batch) {
+      void router.push({ name: 'detail', params: { id: out.batch.id } });
+      return;
+    }
+    if (out.closed) {
+      closedEmpty.value = { session: out.session.name, closed: out.closed };
+      await load();
+    }
   } catch (err) {
     error.value = handleError(err);
   } finally {
@@ -200,7 +215,7 @@ async function close() {
           <router-link class="link" :to="{ query: { session: r.name } }">{{
             t('till.close.pick', {
               session: r.name,
-              till: r.till,
+              till: tillLabel(r.till),
               cashier: r.cashier,
             })
           }}</router-link>
@@ -224,7 +239,25 @@ async function close() {
         }}
       </p>
       <Alert
-        v-if="sess.status !== 'open'"
+        v-if="closedEmpty && closedEmpty.session === sess.name"
+        tone="ok"
+        data-test="till-close-empty"
+      >
+        {{
+          t('till.close.closedEmpty', {
+            session: sess.name,
+            amount: amt(closedEmpty.closed.closingTotal ?? '0', cur),
+          })
+        }}
+        {{ ' ' }}
+        <router-link
+          class="link"
+          :to="{ name: 'till-session', params: { name: sess.name } }"
+          >{{ t('till.close.toSession') }}</router-link
+        >
+      </Alert>
+      <Alert
+        v-else-if="sess.status !== 'open'"
         tone="info"
         data-test="till-close-not-open"
       >
@@ -371,7 +404,35 @@ async function close() {
         }}</Alert>
 
         <template v-if="preview">
-          <TillSectionCard :section="preview.section" source="preview" />
+          <Alert
+            v-if="preview.warnings && preview.warnings.length"
+            tone="warn"
+            data-test="till-close-warnings"
+          >
+            <p>{{ t('till.close.warnings') }}</p>
+            <ul class="list-disc pl-5">
+              <li v-for="(w, i) in preview.warnings" :key="i">{{ w }}</li>
+            </ul>
+          </Alert>
+          <TillSectionCard
+            v-if="preview.section"
+            :section="preview.section"
+            source="preview"
+          />
+          <Card
+            v-else
+            class="p-4 sm:p-6 space-y-2"
+            data-test="till-close-nothing"
+          >
+            <p class="font-semibold">{{ t('till.close.nothing') }}</p>
+            <p class="text-sm tnum">
+              {{
+                t('till.close.nothingCounted', {
+                  amount: amt(preview.closingTotal ?? '0', cur),
+                })
+              }}
+            </p>
+          </Card>
           <Card class="p-4 sm:p-6 space-y-3" data-test="till-close-request">
             <p
               v-if="preview.overShort"
@@ -390,18 +451,11 @@ async function close() {
                 )
               }}
             </p>
-            <div class="space-y-1">
-              <Label for="till-close-note">{{ t('till.close.note') }}</Label>
-              <Textarea
-                id="till-close-note"
-                v-model="note"
-                rows="2"
-                maxlength="1000"
-              />
-            </div>
-            <p class="text-sm">{{ t('till.close.whoApproves') }}</p>
+            <p v-if="preview.section" class="text-sm">
+              {{ t('till.close.whoApproves') }}
+            </p>
             <Button data-test="till-close-send" @click="confirming = true">{{
-              t('till.close.send')
+              t(preview.section ? 'till.close.send' : 'till.close.sendEmpty')
             }}</Button>
           </Card>
         </template>
@@ -418,7 +472,13 @@ async function close() {
       <template #title>{{
         t('till.close.confirmTitle', { session: sess?.name ?? '' })
       }}</template>
-      <template #description>{{ t('till.close.confirmBody') }}</template>
+      <template #description>{{
+        t(
+          preview && !preview.section
+            ? 'till.close.confirmBodyEmpty'
+            : 'till.close.confirmBody'
+        )
+      }}</template>
       <p v-if="preview" class="tnum font-semibold">
         {{
           t(
@@ -430,7 +490,7 @@ async function close() {
             {
               amount: amt(
                 sign(preview.difference) < 0
-                  ? minus('0', preview.difference)
+                  ? minus('0', preview.difference ?? '0')
                   : preview.difference,
                 cur
               ),

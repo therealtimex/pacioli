@@ -39,17 +39,23 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
       </thead>
       <tbody role="rowgroup">
         <tr
-          v-for="s in sales"
-          :key="s.invoice"
+          v-for="(s, i) in sales"
+          :key="`${s.discarded ? 'x' : 's'}-${s.invoice ?? i}`"
           role="row"
           :class="{ 'text-text-muted': s.discarded }"
           :data-invoice="s.invoice"
           data-test="till-sale"
         >
           <td role="cell">
+            <!-- A discarded sale's drafts are gone: its number, not a link. -->
+            <span
+              v-if="s.discarded || !s.invoice"
+              class="id whitespace-nowrap line-through"
+              >{{ s.invoice ?? '' }}</span
+            >
             <router-link
+              v-else
               class="link id whitespace-nowrap"
-              :class="{ 'line-through': s.discarded }"
               :to="{
                 name: 'document',
                 params: { schemaName: 'SalesInvoice', name: s.invoice },
@@ -90,8 +96,8 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
               data-test="till-sale-discarded"
               >{{
                 t('till.sales.discarded', {
-                  by: s.discarded.by,
-                  reason: s.discarded.reason,
+                  by: s.discarded.by ?? '',
+                  reason: s.discarded.reason ?? '',
                 })
               }}</span
             >

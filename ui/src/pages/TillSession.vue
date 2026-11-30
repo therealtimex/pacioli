@@ -1,17 +1,22 @@
 <script setup lang="ts">
 /**
- * #21, `#/till/sessions/:name` (STUB route: GET
- * api/view/till-sessions/:name): one till session. Its sales; once its
+ * #21, `#/till/sessions/:name` (GET api/view/till-sessions/:name): one
+ * till session. Its sales; once its
  * closing is requested, the till section as stored in its batch; once
  * posted, #21's "done when": the ledger (posted invoices with the session's
  * id, payments by account, the till cash account) against the approved
  * till section, equal at the minor unit or each difference shown, as the
- * stock tie is.
+ * stock tie is. An empty session closed with nothing to post says so.
+ *
+ * Asking again is the close route sent again with the recorded count (and
+ * the stored cash-out): the count stands, the closing entry is drafted
+ * anew if needed, and the batch is requested again.
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   canRequestAgain,
   sign,
+  type CloseResult,
   tillStatusKey,
   type TillSession,
 } from '../lib/till';
@@ -65,9 +70,9 @@ const again = computed(
     canRequestAgain(s.data.value, batch.data.value ?? null)
 );
 const send = useTillSend();
-const requester = send.sender<Record<string, unknown>, { batch: { id: string } }>(
+const requester = send.sender<Record<string, unknown>, CloseResult>(
   'request',
-  (body) => api.till.request(token(), props.name, body)
+  (body) => api.till.close(token(), props.name, body)
 );
 const asking = ref(false);
 const askError = ref('');
@@ -76,12 +81,17 @@ async function requestAgain() {
   asking.value = true;
   askError.value = '';
   try {
+    const sess = s.data.value;
     const out = await send.run(
       requester,
-      { draftedBy: signedIn.name },
+      {
+        closingCount: sess?.closingCount ?? [],
+        cashOut: sess?.section?.cashOut ?? null,
+        closedBy: signedIn.name,
+      },
       'close'
     );
-    asked.value = out.batch.id;
+    asked.value = out.batch?.id ?? '';
     await s.load();
   } catch (err) {
     askError.value =
@@ -150,6 +160,17 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           t('till.session.cashAccount', { account: s.data.value.cashAccount })
         }}</span>
       </p>
+
+      <Alert
+        v-if="s.data.value.status === 'closed'"
+        tone="ok"
+        data-test="till-session-closed-empty"
+        >{{
+          t('till.session.closedEmpty', {
+            amount: amt(s.data.value.closingTotal ?? '0', cur),
+          })
+        }}</Alert
+      >
 
       <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
       <Alert
@@ -250,7 +271,9 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         </Card>
       </template>
       <Alert
-        v-else-if="s.data.value.status !== 'posted'"
+        v-else-if="
+          s.data.value.status !== 'posted' && s.data.value.status !== 'closed'
+        "
         tone="info"
         data-test="till-tie-not-yet"
         >{{ t('till.tie.notYetLong') }}</Alert

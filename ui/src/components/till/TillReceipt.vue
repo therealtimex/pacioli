@@ -1,31 +1,31 @@
 <script setup lang="ts">
 /**
- * #21, lead's decision 5: the till receipt, from the sale's answer (the
- * draft's own number, the one that posts; the session; the date; the lines
- * as signed). No DRAFT watermark, and it never claims to be a tax or VAT
- * invoice: it says it isn't, and in Vietnam that the VAT invoice follows
- * separately. Printed at 80 mm (only the receipt prints, while it is on
- * screen). tools-dev's receipt template, when it lands, may replace the
- * printing; the wording stays the same.
+ * #21, lead's decision 5: the till receipt on screen, from the sale's
+ * answer, `sale.receipt`: tools-dev's receipt model (print_till_receipt),
+ * the same model its PDF is drawn from. The draft's own number (the one
+ * that posts), the session, the lines and totals as the invoice holds
+ * them, the payments (cash as tendered) and the change. No DRAFT mark, and
+ * it never claims to be a tax or VAT invoice; in Vietnam the VAT invoice
+ * follows separately (`vatInvoiceFollows`). Printing is ReceiptPrint.vue.
  */
 import { computed } from 'vue';
-import type { Receipt } from '../../lib/till';
-import { isZero } from '../../lib/till';
+import { isZero, type Receipt } from '../../lib/till';
 import { session, t } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 
 const props = defineProps<{ receipt: Receipt }>();
 const r = computed(() => props.receipt);
 const cur = computed(() => r.value.currency);
-const company = computed(() => session.company?.name ?? '');
-/** The server gives the country as a name or a code ("vn" in /api/health). */
-const vietnam = computed(() => /^(vn|vietnam)$/i.test(r.value.country.trim()));
+const company = computed(
+  () => r.value.company?.name || session.company?.name || ''
+);
 </script>
 
 <template>
   <article
     class="till-receipt"
     data-test="till-receipt"
+    :data-number="r.number"
     :aria-label="t('till.receipt.title')"
   >
     <header class="text-center space-y-1">
@@ -38,7 +38,11 @@ const vietnam = computed(() => /^(vn|vietnam)$/i.test(r.value.country.trim()));
       </p>
       <p class="text-xs text-text-muted tnum">
         {{ when(r.at) }} ·
-        {{ t('till.receipt.session', { session: r.session, till: r.till }) }}
+        {{
+          r.till
+            ? t('till.receipt.session', { session: r.session, till: r.till })
+            : t('till.receipt.sessionOnly', { session: r.session })
+        }}
       </p>
       <p class="text-xs">
         {{ t('till.receipt.customer', { customer: r.customer }) }}
@@ -71,6 +75,12 @@ const vietnam = computed(() => /^(vn|vietnam)$/i.test(r.value.country.trim()));
         <dt>{{ t('till.receipt.discount') }}</dt>
         <dd>− {{ amt(r.discountTotal, cur) }}</dd>
       </div>
+      <div v-if="r.coupon" class="flex justify-between">
+        <dt data-test="till-receipt-coupon">
+          {{ t('till.receipt.coupon', { code: r.coupon.code }) }}
+        </dt>
+        <dd></dd>
+      </div>
       <div class="flex justify-between">
         <dt>{{ t('till.receipt.tax') }}</dt>
         <dd>{{ amt(r.taxTotal, cur) }}</dd>
@@ -85,7 +95,12 @@ const vietnam = computed(() => /^(vn|vietnam)$/i.test(r.value.country.trim()));
         <dt>{{ t('till.receipt.total') }}</dt>
         <dd data-test="till-receipt-total">{{ amt(r.grandTotal, cur) }}</dd>
       </div>
-      <div v-for="p in r.payments" :key="p.method" class="flex justify-between">
+      <div
+        v-for="(p, i) in r.payments"
+        :key="i"
+        class="flex justify-between"
+        data-test="till-receipt-payment"
+      >
         <dt>{{ p.method }}</dt>
         <dd>{{ amt(p.amount, cur) }}</dd>
       </div>
@@ -98,7 +113,7 @@ const vietnam = computed(() => /^(vn|vietnam)$/i.test(r.value.country.trim()));
       <p data-test="till-receipt-not-invoice">
         {{ t('till.receipt.notInvoice') }}
       </p>
-      <p v-if="vietnam" data-test="till-receipt-vat-follows">
+      <p v-if="r.vatInvoiceFollows" data-test="till-receipt-vat-follows">
         {{ t('till.receipt.vatFollows') }}
       </p>
       <p>{{ t('till.receipt.thanks') }}</p>
@@ -113,22 +128,5 @@ const vietnam = computed(() => /^(vn|vietnam)$/i.test(r.value.country.trim()));
   padding: 0.75rem;
   border: 1px dashed var(--color-border);
   background: var(--color-bg);
-}
-@media print {
-  body.till-printing * {
-    visibility: hidden;
-  }
-  body.till-printing .till-receipt,
-  body.till-printing .till-receipt * {
-    visibility: visible;
-  }
-  body.till-printing .till-receipt {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    max-width: none;
-    border: 0;
-  }
 }
 </style>

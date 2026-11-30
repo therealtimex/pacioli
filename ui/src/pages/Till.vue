@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * #21 point of sale, `#/till` (STUB routes: lib/till.ts): open a till
+ * #21 point of sale, `#/till` (the till routes, lib/till.ts): open a till
  * session with a count of the drawer, then sell.
  *
  * - Owner-run tills only in v1 (lead's decision 3): the page says plainly
@@ -12,7 +12,9 @@
  *   code and Enter. F2 back to the scan field, F4 the total, F8 the sale,
  *   F9 the sale with its receipt printed.
  * - Every total is the server's (POST …/price saves nothing). The page
- *   adds only a count and the change.
+ *   adds only a count and the change. A total that moved since it was
+ *   shown is refused (PRICE_CHANGED): the page prices it again.
+ * - The receipt prints tools-dev's PDF (components/till/TillReceipt.vue).
  * - No answer to a send blocks the page ("Not recorded"); Try again sends
  *   the same request under the same key. Nothing is kept in storage.
  */
@@ -30,6 +32,8 @@ import {
   paymentsBody,
   paymentState,
   plus,
+  isZero,
+  pricedAddsUp,
   scanQuantity,
   sign,
   type CartIssue,
@@ -37,6 +41,7 @@ import {
   type PricedCart,
   type SaleResult,
   type Till,
+  tillLabel,
   type TillItem,
   type TillSale,
   type TillSession,
@@ -44,6 +49,7 @@ import {
 import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t, tn } from '../lib/session';
 import { amt, when } from '../lib/format';
+import { ApiError } from '../lib/api';
 import { api, handleError as baseError, token } from '../lib/useApi';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -62,6 +68,7 @@ import NotRecorded from '../components/till/NotRecorded.vue';
 import SalesList from '../components/till/SalesList.vue';
 import ReturnForm from '../components/till/ReturnForm.vue';
 import TillReceipt from '../components/till/TillReceipt.vue';
+import ReceiptPrint from '../components/till/ReceiptPrint.vue';
 
 /** The core's till refusals in words; anything else as usual. */
 const handleError = (err: unknown) => tillRefusalText(err) ?? baseError(err);
@@ -83,6 +90,7 @@ async function loadTills() {
     loadError.value = handleError(err);
   }
 }
+/** null: the company's one till (no POS profile set up). */
 const tillName = computed(() =>
   typeof route.query.till === 'string' && route.query.till
     ? route.query.till
@@ -136,9 +144,9 @@ const openTotal = computed(() =>
   till.value ? countTotal(countBody(till.value.denominations, openCounts.value)) : '0'
 );
 const openDiff = computed(() =>
-  till.value ? minus(openTotal.value, till.value.cashBalance) : '0'
+  till.value ? minus(openTotal.value, till.value.cashBalance ?? '0') : '0'
 );
-const opened = ref<TillSession | null>(null);
+const opened = ref<{ openingDifference: string } | null>(null);
 const refused = ref('');
 const sending = ref(false);
 const opener = send.sender('open', (b: Record<string, unknown>) =>
@@ -184,6 +192,10 @@ const paid = ref<Record<string, string>>({});
 const issues = ref<CartIssue[]>([]);
 const saleError = ref('');
 const lastSale = ref<SaleResult | null>(null);
+const receipt = ref<InstanceType<typeof ReceiptPrint> | null>(null);
+/** A return's refund: what its payments give back. */
+const refundOf = (s: SaleResult) =>
+  s.payments.reduce((a, p) => plus(a, p.amount), '0');
 
 watch(
   [cart, customer, coupon, points],
@@ -317,8 +329,19 @@ async function price() {
   }
 }
 
+/**
+ * The payment fields, cash first (the view lists methods by name): F4 puts
+ * the cursor in the cash field, the usual case; then card and transfer.
+ */
+const payMethods = computed(() => {
+  const all = till.value?.methods ?? [];
+  return [
+    ...all.filter((m) => m.type === 'Cash'),
+    ...all.filter((m) => m.type !== 'Cash'),
+  ];
+});
 const paidList = computed(() =>
-  (till.value?.methods ?? []).map((m) => ({
+  payMethods.value.map((m) => ({
     method: m.name,
     amount: paid.value[m.name] ?? '',
   }))
@@ -373,27 +396,22 @@ async function sell(print: boolean) {
     points.value = '';
     paid.value = {};
     paper.value = { on: false, number: '', soldAt: '' };
-    customer.value = till.value.customer;
+    customer.value = till.value.customer ?? '';
     await loadSession();
-    if (print) printReceipt();
+    if (print) {
+      await nextTick();
+      void receipt.value?.print();
+    }
     focusScan();
   } catch (err) {
     saleError.value = handleError(err);
+    // The total moved since it was shown (a price, a coupon's use, points):
+    // the customer is shown the new one before anything is recorded.
+    if (err instanceof ApiError && err.code === 'PRICE_CHANGED')
+      priced.value = null;
   } finally {
     sending.value = false;
   }
-}
-
-function printReceipt() {
-  void nextTick(() => {
-    document.body.classList.add('till-printing');
-    const done = () => {
-      document.body.classList.remove('till-printing');
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    window.print();
-  });
 }
 
 // ------------------------------------------------------------ discard
@@ -420,7 +438,7 @@ async function discard() {
   try {
     await send.run(
       discarder,
-      { invoice: sale.invoice, discardedBy: session.name, reason },
+      { invoice: sale.invoice ?? '', discardedBy: session.name, reason },
       'discard'
     );
     discardReason.value = '';
@@ -514,8 +532,8 @@ const canSell = computed(
         data-test="till-pick"
         @update:model-value="pickTill"
       >
-        <option v-for="x in tills" :key="x.name" :value="x.name">
-          {{ x.name }}
+        <option v-for="x in tills" :key="x.name ?? ''" :value="x.name ?? ''">
+          {{ tillLabel(x.name) }}
         </option>
       </Select>
     </div>
@@ -530,9 +548,15 @@ const canSell = computed(
       @submit.prevent="openTill"
     >
       <h2 class="font-semibold text-lg">
-        {{ t('till.open.title', { till: till.name }) }}
+        {{ t('till.open.title', { till: tillLabel(till.name) }) }}
       </h2>
-      <p class="text-sm">
+      <Alert
+        v-if="!till.cashAccount"
+        tone="warn"
+        data-test="till-no-cash-account"
+        >{{ t('till.refusal.CASH_ACCOUNT_MISSING') }}</Alert
+      >
+      <p v-else class="text-sm">
         {{ t('till.open.intro', { account: till.cashAccount }) }}
       </p>
       <CountTable
@@ -542,7 +566,11 @@ const canSell = computed(
         id-prefix="till-open"
         :disabled="sending"
       />
-      <dl class="text-sm tnum space-y-1" data-test="till-open-compare">
+      <dl
+        v-if="till.cashAccount"
+        class="text-sm tnum space-y-1"
+        data-test="till-open-compare"
+      >
         <div class="flex justify-between gap-4">
           <dt>{{ t('till.open.ledger', { account: till.cashAccount }) }}</dt>
           <dd>{{ amt(till.cashBalance, cur) }}</dd>
@@ -572,7 +600,7 @@ const canSell = computed(
         >{{
           t('till.open.differs', {
             amount: amt(opened.openingDifference, cur),
-            account: till.cashAccount,
+            account: till.cashAccount ?? '',
           })
         }}</Alert
       >
@@ -635,15 +663,18 @@ const canSell = computed(
               >
                 <span class="font-medium">{{ r.itemName }}</span>
                 {{ ' ' }}
-                <span class="tnum">{{ amt(r.rate, cur) }} / {{ r.unit }}</span>
+                <span class="tnum"
+                  >{{ amt(r.rate, cur)
+                  }}{{ r.unit ? ` / ${r.unit}` : '' }}</span
+                >
                 {{ ' ' }}
                 <span
                   v-if="r.available !== null"
                   class="text-xs text-text-muted tnum"
                   >{{
                     t('till.scan.available', {
-                      quantity: r.available,
-                      unit: r.unit,
+                      quantity: String(r.available),
+                      unit: r.unit ?? '',
                     })
                   }}</span
                 >
@@ -707,8 +738,8 @@ const canSell = computed(
                       class="block text-xs text-text-muted tnum"
                       >{{
                         t('till.scan.available', {
-                          quantity: l.item.available,
-                          unit: l.item.unit,
+                          quantity: String(l.item.available),
+                          unit: l.item.unit ?? '',
                         })
                       }}</span
                     >
@@ -880,25 +911,40 @@ const canSell = computed(
 
           <template v-if="priced">
             <dl class="text-sm tnum space-y-1" data-test="till-priced">
-              <div class="flex justify-between gap-4">
-                <dt>{{ t('till.receipt.net') }}</dt>
-                <dd>{{ amt(priced.netTotal, cur) }}</dd>
-              </div>
-              <div class="flex justify-between gap-4">
-                <dt>{{ t('till.receipt.discount') }}</dt>
-                <dd>− {{ amt(priced.discountTotal, cur) }}</dd>
-              </div>
-              <div class="flex justify-between gap-4">
-                <dt>{{ t('till.receipt.tax') }}</dt>
-                <dd>{{ amt(priced.taxTotal, cur) }}</dd>
-              </div>
-              <div v-if="priced.loyalty" class="flex justify-between gap-4">
-                <dt>
-                  {{
-                    t('till.receipt.loyalty', { points: priced.loyalty.points })
-                  }}
-                </dt>
-                <dd>− {{ amt(priced.loyalty.amount, cur) }}</dd>
+              <!-- The parts only when they add up to the server's total
+                   (pricedAddsUp); the total always. -->
+              <template v-if="pricedAddsUp(priced)">
+                <div class="flex justify-between gap-4">
+                  <dt>{{ t('till.receipt.net') }}</dt>
+                  <dd>{{ amt(priced.netTotal, cur) }}</dd>
+                </div>
+                <div class="flex justify-between gap-4">
+                  <dt>{{ t('till.receipt.discount') }}</dt>
+                  <dd>− {{ amt(priced.discountTotal, cur) }}</dd>
+                </div>
+                <div class="flex justify-between gap-4">
+                  <dt>{{ t('till.receipt.tax') }}</dt>
+                  <dd>{{ amt(priced.taxTotal, cur) }}</dd>
+                </div>
+                <div v-if="priced.loyalty" class="flex justify-between gap-4">
+                  <dt>
+                    {{
+                      t('till.receipt.loyalty', {
+                        points: priced.loyalty.points,
+                      })
+                    }}
+                  </dt>
+                  <dd>− {{ amt(priced.loyalty.amount, cur) }}</dd>
+                </div>
+              </template>
+              <div
+                v-else-if="priced.loyalty"
+                class="text-text-muted"
+                data-test="till-priced-points"
+              >
+                {{
+                  t('till.receipt.loyalty', { points: priced.loyalty.points })
+                }}
               </div>
               <div
                 class="
@@ -932,7 +978,7 @@ const canSell = computed(
             <fieldset class="space-y-2" :disabled="sending">
               <legend class="font-semibold">{{ t('till.pay.title') }}</legend>
               <div
-                v-for="(m, i) in till.methods"
+                v-for="(m, i) in payMethods"
                 :key="m.name"
                 class="flex flex-wrap items-end gap-2"
               >
@@ -1000,26 +1046,35 @@ const canSell = computed(
       </div>
 
       <Card v-if="lastSale" class="p-4 space-y-3" data-test="till-done">
-        <Alert tone="ok">
-          {{
-            t(lastSale.receipt.isReturn ? 'till.doneReturn' : 'till.done', {
+        <Alert tone="ok" data-test="till-done-line">
+          <template v-if="lastSale.isReturn">
+            {{
+              t('till.doneReturn', {
+                invoice: lastSale.invoice,
+                refund: amt(refundOf(lastSale), cur),
+              })
+            }}
+            <template v-if="!isZero(lastSale.creditedToAccount)">
+              {{ ' ' }}
+              <span data-test="till-done-credited">{{
+                t('till.doneReturnCredited', {
+                  amount: amt(lastSale.creditedToAccount ?? '0', cur),
+                })
+              }}</span>
+            </template>
+          </template>
+          <template v-else>{{
+            t('till.done', {
               invoice: lastSale.invoice,
-              change: amt(lastSale.change, cur),
+              change: amt(lastSale.change ?? '0', cur),
             })
-          }}
+          }}</template>
         </Alert>
         <TillReceipt :receipt="lastSale.receipt" />
-        <div class="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            data-test="till-print"
-            @click="printReceipt"
-            >{{ t('till.print') }}</Button
-          >
-          <Button variant="ghost" @click="(lastSale = null), focusScan()">{{
-            t('till.next')
-          }}</Button>
-        </div>
+        <ReceiptPrint ref="receipt" :receipt="lastSale.receipt" />
+        <Button variant="ghost" @click="(lastSale = null), focusScan()">{{
+          t('till.next')
+        }}</Button>
       </Card>
 
       <Card class="p-4 space-y-3">

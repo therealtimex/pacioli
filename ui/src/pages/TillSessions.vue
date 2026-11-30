@@ -1,13 +1,18 @@
 <script setup lang="ts">
 /**
- * #21, `#/till/sessions` (STUB route: GET api/view/till-sessions): every
+ * #21, `#/till/sessions` (GET api/view/till-sessions): every
  * till session, newest first: open, closing requested (awaiting approval),
  * approved, posted or rejected; its batch; and, once posted, whether the
  * ledger ties to what was approved (the session's page shows the tie).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { TILL_STATUSES, tillStatusKey, type TillSessionRow } from '../lib/till';
+import {
+  TILL_STATUSES,
+  tillLabel,
+  tillStatusKey,
+  type TillSessionRow,
+} from '../lib/till';
 import { t } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -47,6 +52,7 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
   approved: 'outline',
   posted: 'success',
   rejected: 'danger',
+  closed: 'success',
 };
 </script>
 
@@ -120,7 +126,9 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
                 >{{ r.name }}</router-link
               >
             </td>
-            <td role="cell" :data-label="t('till.col.till')">{{ r.till }}</td>
+            <td role="cell" :data-label="t('till.col.till')">
+              {{ tillLabel(r.till) }}
+            </td>
             <td role="cell" :data-label="t('till.col.cashier')">
               {{ r.cashier }}
             </td>

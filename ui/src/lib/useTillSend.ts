@@ -6,7 +6,13 @@
  */
 import { reactive } from 'vue';
 import { ApiError } from './api';
-import { failureKind, onceSender, tillKey, tillRefusalKey } from './till';
+import {
+  failureKind,
+  onceSender,
+  TILL_REFUSAL_DETAIL,
+  tillKey,
+  tillRefusalKey,
+} from './till';
 import type { OnceSender } from './till';
 import { t } from './session';
 
@@ -21,13 +27,20 @@ function detailOf(err: unknown): string {
 }
 
 /**
- * A refusal the core names (lib/till.ts TILL_REFUSAL_CODES) in words, with
- * its code; null for anything else (the page's usual handling then).
+ * A refusal the till routes name (lib/till.ts TILL_REFUSAL_CODES) in words,
+ * with its code; where the server's message names the particulars (which
+ * payment, which document, how much), that too. null for anything else
+ * (the page's usual handling then).
  */
 export function tillRefusalText(err: unknown): string | null {
   if (!(err instanceof ApiError)) return null;
   const k = tillRefusalKey(err.code);
-  return k ? `${t(k)} (${err.code})` : null;
+  if (!k) return null;
+  const detail =
+    TILL_REFUSAL_DETAIL.includes(err.code) && err.message
+      ? ` ${t('till.refusal.detail', { message: err.message })}`
+      : '';
+  return `${t(k)}${detail} (${err.code})`;
 }
 
 export function useTillSend() {

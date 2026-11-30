@@ -2,7 +2,7 @@
 /**
  * #21 §1: a return of an earlier, posted sale. The cashier gives the
  * original invoice's number; the server says what can still be returned
- * (GET api/view/till-return-source, a STUB). A sale of this session isn't
+ * (GET api/view/till-return-source). A sale of this session isn't
  * returned (it is discarded instead), and a sale whose session isn't
  * posted yet can't be. The refund's amount is Pacioli's, from the original
  * sale's rates and taxes: the page sends the quantities and the method.

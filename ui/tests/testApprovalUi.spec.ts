@@ -5385,9 +5385,22 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
         true,
         '%PDF-1.7 the page keeps these',
         '%PDF-1.7 the page keeps these',
-        ['data', 'labels', 'lang', 'theme', 'type'],
+        ['data', 'labels', 'lang', 'mode', 'theme', 'type'],
       ],
-      'once: a transferred copy of the bytes (the page keeps its own for Save), the words, the theme and language; no URL, no token'
+      'once: a transferred copy of the bytes (the page keeps its own for Save), the words, the theme and language, the mode; no URL, no token'
+    );
+    t.equal(sent?.msg.mode, 'view', 'the viewer’s mode: view');
+    const PNG = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0];
+    fire({
+      pacioliPdf: 1,
+      type: 'images',
+      images: [{ png: new Uint8Array(PNG).buffer, width: 226, height: 400 }],
+    });
+    await new Promise((r) => setImmediate(r));
+    t.equal(
+      iframe.props['data-state'],
+      'loading',
+      'a viewer takes no page pictures (print mode only)'
     );
     fire({ pacioliPdf: 1, type: 'error', message: 'Invalid PDF structure.' });
     await new Promise((r) => setImmediate(r));
@@ -5398,6 +5411,71 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
     );
     v.unmount();
     t.equal(listeners.length, 0, 'the listener goes with the frame');
+
+    // r33 (#21): print mode, for the till receipt. The frame draws each
+    // page as a PNG; only PNG bytes with a page size reach the page.
+    const images: { png: Uint8Array; width: number }[][] = [];
+    const printErrors: string[] = [];
+    const pv = mountSfc(
+      file,
+      {
+        bytes,
+        title: 'receipt',
+        mode: 'print',
+        onImages: (x: { png: Uint8Array; width: number }[]) => images.push(x),
+        onError: (m: string) => printErrors.push(m),
+      },
+      {
+        '../lib/session': {
+          session: { lang: 'en' },
+          t: (k: string) => k,
+        },
+      }
+    );
+    const pframe = pv.byTest('print-pdf')!;
+    t.ok(pframe, 'print mode: its own frame, out of sight (pdf-print-frame)');
+    const pposted: Record<string, unknown>[] = [];
+    const pwin = {
+      postMessage: (msg: Record<string, unknown>) => pposted.push(msg),
+    };
+    (pframe as unknown as { contentWindow: unknown }).contentWindow = pwin;
+    const pfire = (data: unknown) =>
+      listeners.forEach((fn) => fn({ data, origin: 'null', source: pwin }));
+    pfire({ pacioliPdf: 1, type: 'ready' });
+    t.equal(pposted[0]?.mode, 'print', 'the frame is told: print');
+    const png = new Uint8Array(PNG);
+    pfire({
+      pacioliPdf: 1,
+      type: 'images',
+      images: [
+        { png: png.slice().buffer, width: 226.77, height: 500 },
+        {
+          png: new Uint8Array([60, 115, 118, 103, 0, 0, 0, 0, 0, 0]).buffer,
+          width: 226,
+          height: 500,
+        },
+        { png: png.slice().buffer, width: 0, height: 500 },
+        { png: 'data:image/png;base64,AAAA', width: 226, height: 500 },
+      ],
+    });
+    await new Promise((r) => setImmediate(r));
+    t.deepEqual(
+      images.map((x) => x.map((i) => [i.png.length, i.width])),
+      [[[10, 226.77]]],
+      'one picture taken: PNG bytes with a size; SVG bytes, a zero width and a URL dropped'
+    );
+    pfire({
+      pacioliPdf: 1,
+      type: 'images',
+      images: [{ png: 'x', width: 1, height: 1 }],
+    });
+    await new Promise((r) => setImmediate(r));
+    t.deepEqual(
+      [images.length, printErrors.length, pframe.props['data-state']],
+      [1, 1, 'error'],
+      'nothing usable: an error, not an empty print'
+    );
+    pv.unmount();
   } finally {
     Object.assign(g, before);
     for (const [k, val] of Object.entries(before))
@@ -9756,7 +9834,17 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       [],
       `${lang}: each tie row in words`
     );
-  // 2. The core's refusal codes, each in words.
+  // 2. r33: the till routes' refusal codes (TILL_CODES, by the page's
+  // names), each in words; every code the core throws is mapped there.
+  const { TILL_CODES } = await import('agent-tools/till/tillWrites');
+  const pageCodes = [
+    ...new Set(Object.values(TILL_CODES).map(([code]) => code)),
+  ].sort();
+  t.deepEqual(
+    [...till.TILL_REFUSAL_CODES].sort(),
+    pageCodes,
+    `every code the till routes give (${pageCodes.length})`
+  );
   const coreCodes = [
     ...new Set(
       [
@@ -9767,9 +9855,9 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     ),
   ].sort();
   t.deepEqual(
-    [...till.TILL_REFUSAL_CODES].sort(),
-    coreCodes,
-    `every TillSessionError code the core throws (${coreCodes.length})`
+    coreCodes.filter((c) => !(c in TILL_CODES)),
+    [],
+    `and every TillSessionError code the core throws (${coreCodes.length}) is one of them`
   );
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
@@ -9781,9 +9869,20 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     );
   const { tillRefusalText } = await import('../src/lib/useTillSend');
   t.equal(
-    tillRefusalText(new ApiError(409, 'TILL_SESSION_OPEN', 'x')),
-    `${translate('en', 'till.refusal.TILL_SESSION_OPEN')} (TILL_SESSION_OPEN)`,
+    tillRefusalText(new ApiError(409, 'SESSION_OPEN', 'x')),
+    `${translate('en', 'till.refusal.SESSION_OPEN')} (SESSION_OPEN)`,
     'a known code: its words and the code'
+  );
+  t.equal(
+    tillRefusalText(
+      new ApiError(409, 'RETURN_EXCEEDS_SOLD', 'At most 1 of Tea is left')
+    ),
+    `${translate('en', 'till.refusal.RETURN_EXCEEDS_SOLD')} ${translate(
+      'en',
+      'till.refusal.detail',
+      { message: 'At most 1 of Tea is left' }
+    )} (RETURN_EXCEEDS_SOLD)`,
+    'one whose message names the particulars: the words, the message, the code'
   );
   t.equal(
     tillRefusalText(new ApiError(409, 'OTHER', 'x')),
@@ -9800,7 +9899,8 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       ),
     'the till and close pages say them'
   );
-  // 3. The weight barcode: the core's POSSettings fields.
+  // 3. The weight barcode: the core's POSSettings fields, as the tills view
+  // gives them.
   const pos = JSON.parse(
     read('schemas/app/inventory/Point of Sale/POSSettings.json')
   ) as { fields: { fieldname: string; fieldtype: string }[] };
@@ -9814,14 +9914,21 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     ['Data', 'Int', 'Int'],
     'POSSettings: a text prefix (leading zeros kept), item code digits, item weight digits'
   );
+  const views = read('agent-tools/till/tillViews.ts');
+  t.ok(
+    /prefix: String\(pos\.weightBarcodePrefix/.test(views) &&
+      /itemCodeDigits: Number\(pos\.itemCodeDigits/.test(views) &&
+      /weightDigits: Number\(pos\.itemWeightDigits/.test(views),
+    'the tills view: prefix, itemCodeDigits, weightDigits'
+  );
   t.deepEqual(
     till.parseScan('021234500125', {
       prefix: '02',
       itemCodeDigits: 5,
-      itemWeightDigits: 5,
+      weightDigits: 5,
     }),
     { code: '12345', weight: '125' },
-    'a weight barcode with a leading-zero prefix, on the core’s field names'
+    'a weight barcode with a leading-zero prefix, on the view’s field names'
   );
   // 4. Over/short: signed, as the core's tillSectionProblem.
   t.ok(
@@ -9914,9 +10021,10 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       ),
       till.canRequestAgain({ status: 'open', closedAt: null }, null),
       till.canRequestAgain({ ...counted, status: 'posted' }, null),
+      till.canRequestAgain({ ...counted, status: 'closed' }, null),
     ],
-    [true, true, true, false, false, false, false, false, false],
-    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open or a posted session'
+    [true, true, true, false, false, false, false, false, false, false],
+    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open, a posted or an empty closed session'
   );
   t.equal(
     view.postingNotice({
@@ -9942,11 +10050,13 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     /canRequestAgain\(s\.data\.value, batch\.data\.value \?\? null\)/.test(
       sess
     ) &&
-      /api\.till\.request\(token\(\), props\.name, body\)/.test(sess) &&
+      /api\.till\.close\(token\(\), props\.name, body\)/.test(sess) &&
+      /closingCount: sess\?\.closingCount \?\? \[\]/.test(sess) &&
+      /cashOut: sess\?\.section\?\.cashOut \?\? null/.test(sess) &&
       /data-test="till-session-request-again"/.test(sess) &&
       /data-test="till-session-superseded"/.test(sess) &&
       /<NotRecorded/.test(sess),
-    'the session page: ask again one click away (sent once, under its key), and a superseded batch said'
+    'the session page: ask again one click away (the close route again with the recorded count and cash-out, sent once, under its key), and a superseded batch said'
   );
   t.end();
 });
@@ -10498,6 +10608,834 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
   t.end();
 });
 
+test('ui r33 (#21): the till pages’ calls on the real routes, end to end on the suite’s server (United States)', async (t) => {
+  const till = await import('../src/lib/till');
+  type TillT = typeof import('../src/lib/till');
+  const { tillRefusalText } = await import('../src/lib/useTillSend');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Any = any;
+  const fieldsOf = (src: string, name: string) => {
+    const m = new RegExp(
+      `export interface ${name}(?: extends \\w+)? \\{([\\s\\S]*?)\\n\\}`
+    ).exec(src);
+    return [...(m?.[1] ?? '').matchAll(/^\s{2}(\w+)\??:/gm)]
+      .map((x) => x[1])
+      .sort();
+  };
+  // 1. Pinned to the routes' source.
+  const statuses = (
+    JSON.parse(
+      read('schemas/app/inventory/Point of Sale/TillSession.json')
+    ) as { fields: { fieldname: string; options?: { value: string }[] }[] }
+  ).fields
+    .find((f) => f.fieldname === 'status')!
+    .options!.map((o) => o.value)
+    .sort();
+  t.deepEqual(
+    [...till.TILL_STATUSES].sort(),
+    statuses,
+    `a session's statuses are the core's (${statuses.join(', ')})`
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      till.TILL_STATUSES.filter((s) => !(`till.status.${s}` in TABLES[lang])),
+      [],
+      `${lang}: each status in words`
+    );
+  const receiptSrc = read('agent-tools/print/receipt.ts');
+  const model = fieldsOf(receiptSrc, 'ReceiptModel');
+  t.ok(model.length > 15, `tools-dev's ReceiptModel read (${model.length})`);
+  const shown = [
+    'company',
+    'number',
+    'session',
+    'till',
+    'at',
+    'customer',
+    'currency',
+    'lines',
+    'netTotal',
+    'discountTotal',
+    'taxTotal',
+    'grandTotal',
+    'payments',
+    'change',
+    'coupon',
+    'loyaltyRedeemed',
+    'isReturn',
+    'vatInvoiceFollows',
+  ];
+  t.deepEqual(
+    shown.filter((f) => !model.includes(f)),
+    [],
+    'every field the on-screen receipt shows is in tools-dev’s model'
+  );
+  const lineFields = fieldsOf(receiptSrc, 'ReceiptLine');
+  t.deepEqual(
+    ['itemName', 'quantity', 'unit', 'rate', 'discount', 'amount'].filter(
+      (f) => !lineFields.includes(f)
+    ),
+    [],
+    'and of its lines'
+  );
+  t.ok(
+    /pdf: `\/api\/view\/till-receipt\/\$\{encodeURIComponent\(invoice\)\}\$\{q\}`/.test(
+      read('agent-tools/till/tillWrites.ts')
+    ),
+    'the sale’s receipt.pdf is the till-receipt view, which the page asks with the token'
+  );
+  t.deepEqual(
+    [
+      till.receiptRequest(
+        '/api/view/till-receipt/SINV-1001?cashTendered=20.00'
+      ),
+      till.receiptRequest('/api/view/till-receipt/SINV%2F7'),
+      till.receiptRequest('https://elsewhere.example/api/view/till-receipt/X'),
+      till.receiptRequest('/api/view/print/SalesInvoice/X'),
+    ],
+    [
+      { route: 'till-receipt/SINV-1001', query: { cashTendered: '20.00' } },
+      { route: 'till-receipt/SINV%2F7', query: {} },
+      null,
+      null,
+    ],
+    'the receipt link as a view request; any other link is not followed'
+  );
+
+  // 2. Masters on the suite's server (synthetic).
+  const fyo = getFyo();
+  const leaf = async (filters: Record<string, unknown>) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, ...filters },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  const income = await leaf({ rootType: 'Income' });
+  const expenseLeaf = await leaf({ rootType: 'Expense' });
+  const bank = await leaf({ accountType: 'Bank' });
+  const PLACE = 'R33 Counter';
+  const CUSTOMER = 'R33 Walk-in';
+  await fyo.doc.getNewDoc('Location', { name: PLACE }).sync();
+  await fyo.db.update('POSSettings', { inventory: PLACE });
+  await fyo.singles.POSSettings!.load();
+  await (
+    await fyo.doc.getDoc('PaymentMethod', 'Bank')
+  ).setAndSync('account', bank);
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'R33 Tea',
+      rate: fyo.pesa(4.5),
+      for: 'Both',
+      trackItem: true,
+      incomeAccount: income,
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'R33 Cake',
+      rate: fyo.pesa(3),
+      for: 'Both',
+      incomeAccount: income,
+    })
+    .sync();
+  await agentTool('update_accounting_settings', {
+    idempotencyKey: key('r33-settings'),
+    enablePricingRule: true,
+    enableCouponCode: true,
+    enableDiscounting: true,
+    discountAccount: expenseLeaf,
+  });
+  const rule = await agentTool('create_pricing_rule', {
+    idempotencyKey: key('r33-rule'),
+    title: 'R33 Cake at 2.00 with a coupon',
+    items: [{ item: 'R33 Cake' }],
+    discount: { kind: 'rate', value: '2' },
+    couponOnly: true,
+  });
+  await agentTool('create_coupon_code', {
+    idempotencyKey: key('r33-coupon'),
+    code: 'R33CAKE',
+    name: 'R33 Cake coupon',
+    pricingRule: rule.name,
+    validFrom: '2026-01-01',
+    validTo: '2027-12-31',
+    maximumUse: 5,
+  });
+  const lp = fyo.doc.getNewDoc('LoyaltyProgram', {
+    name: 'R33 Points',
+    isEnabled: true,
+    fromDate: new Date('2026-01-01T00:00:00'),
+    toDate: new Date('2027-12-31T00:00:00'),
+    conversionFactor: 0.1,
+    expenseAccount: expenseLeaf,
+  });
+  await lp.append('collectionRules', {
+    tierName: 'Base',
+    collectionFactor: 1,
+    minimumTotalSpent: 1,
+  });
+  await lp.sync();
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: CUSTOMER,
+      role: 'Customer',
+      defaultAccount: 'Debtors',
+    })
+    .sync();
+  await (
+    await fyo.doc.getDoc('Party', CUSTOMER)
+  ).setAndSync('loyaltyProgram', 'R33 Points');
+  await fyo.doc
+    .getNewDoc('Party', { name: 'R33 Supplier', role: 'Supplier' })
+    .sync();
+  /** Posts drafts as the books do: an agent batch, a Human's approval. */
+  const postAgent = async (docs: { schemaName: string; name?: string }[]) => {
+    const req = await agentTool('request_batch_approval', {
+      idempotencyKey: key('r33-batch'),
+      documents: docs.map((d) => ({ schemaName: d.schemaName, name: d.name })),
+    });
+    await api.decide(APPROVER_TOKEN, req.batch.id, {
+      decision: 'approve',
+      approverId: 'R33 Owner',
+      reason: 'checked (synthetic, r33)',
+    });
+    const out = await agentTool('submit_batch', {
+      idempotencyKey: key('r33-submit'),
+      batchId: req.batch.id,
+    });
+    if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
+  };
+  const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: 'R33 Supplier',
+    date: new Date('2026-11-01T00:00:00'),
+  });
+  await pr.append('items', {
+    item: 'R33 Tea',
+    location: PLACE,
+    quantity: 20,
+    rate: fyo.pesa(2),
+  });
+  await pr.sync();
+  // An earlier sale on account (2 × 4.50, unpaid): loyalty points earned,
+  // and the source of a return.
+  const earlier = fyo.doc.getNewDoc('SalesInvoice', {
+    party: CUSTOMER,
+    date: new Date('2026-11-02T00:00:00'),
+  });
+  await earlier.append('items', {
+    item: 'R33 Tea',
+    quantity: 2,
+    rate: fyo.pesa(4.5),
+  });
+  await earlier.sync();
+  const eShp = fyo.doc.getNewDoc('Shipment', {
+    party: CUSTOMER,
+    date: new Date('2026-11-02T00:00:00'),
+    backReference: earlier.name,
+  });
+  await eShp.append('items', {
+    item: 'R33 Tea',
+    location: PLACE,
+    quantity: 2,
+    rate: fyo.pesa(4.5),
+  });
+  await eShp.sync();
+  await postAgent([pr, earlier, eShp]);
+
+  // 3. The tills view: the company's one till (no POS profile).
+  const tills = (await api.view<{ tills: Any[] }>(APPROVER_TOKEN, 'tills'))
+    .tills as import('../src/lib/till').Till[];
+  const one = tills[0];
+  t.deepEqual(
+    [
+      tills.length,
+      one.name,
+      till.tillLabel(one.name),
+      one.location,
+      one.openSession,
+    ],
+    [1, null, 'Main till', PLACE, null],
+    'one till, no POS profile: name null, said as "Main till"; its location; nothing open'
+  );
+  t.ok(
+    one.cashAccount &&
+      one.denominations.length > 3 &&
+      one.methods.some((m) => m.name === 'Bank' && m.account === bank),
+    `its cash account (${
+      one.cashAccount
+    }), denominations (${one.denominations.join(
+      ', '
+    )}), the bank method on ${bank}`
+  );
+
+  // 4. Open: 150.00 counted, as the page sends it.
+  /** A count as the page sends it, by the till's own denomination strings. */
+  const counts = (o: Record<string, string>) =>
+    till.countBody(
+      one.denominations,
+      Object.fromEntries(
+        Object.entries(o).map(([k, v]) => [
+          one.denominations.find((d) => Number(d) === Number(k)) ?? k,
+          v,
+        ])
+      )
+    );
+  const opening = counts({ '50': '2', '10': '5' });
+  t.equal(till.countTotal(opening), '150.00', 'the count: 150.00');
+  const opened = await api.till.open(APPROVER_TOKEN, {
+    idempotencyKey: till.tillKey('open'),
+    till: one.name,
+    openedBy: 'R33 Cashier',
+    openingCount: opening,
+  });
+  const S = opened.session.name;
+  t.equal(opened.session.openingTotal, '150.00', `opened ${S}: 150.00`);
+  const refusal = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (err) {
+      return err as ApiError;
+    }
+    throw new Error('not refused');
+  };
+  const twice = await refusal(
+    api.till.open(APPROVER_TOKEN, {
+      idempotencyKey: till.tillKey('open'),
+      openedBy: 'R33 Cashier',
+      openingCount: opening,
+    })
+  );
+  t.deepEqual(
+    [
+      twice.status,
+      twice.code,
+      tillRefusalText(twice)?.startsWith(
+        translate('en', 'till.refusal.SESSION_OPEN')
+      ),
+    ],
+    [409, 'SESSION_OPEN', true],
+    'a second open: SESSION_OPEN, in words'
+  );
+  const agentOpen = await fetch(`${server!.url}/api/till/sessions`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${AGENT_TOKEN}`,
+    },
+    body: JSON.stringify({
+      idempotencyKey: till.tillKey('open'),
+      openedBy: 'x',
+    }),
+  });
+  const signedOut = await fetch(`${server!.url}/api/till/sessions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  t.deepEqual(
+    [agentOpen.status, signedOut.status],
+    [403, 401],
+    'the agent token: 403; no token: 401 (the page signs out)'
+  );
+
+  // 5. A sale: stock, a coupon, loyalty points, split tender.
+  const item = async (q: Record<string, string>) =>
+    (
+      await api.view<{ items: import('../src/lib/till').TillItem[] }>(
+        APPROVER_TOKEN,
+        'till-items',
+        { till: one.name, ...q }
+      )
+    ).items;
+  const [tea] = await item({ barcode: 'R33 Tea' });
+  const [cake] = await item({ search: 'r33 cake' });
+  t.deepEqual(
+    [
+      tea?.item,
+      tea?.stocked,
+      Number(tea?.available),
+      cake?.item,
+      cake?.available,
+    ],
+    ['R33 Tea', true, 18, 'R33 Cake', null],
+    'till-items: tea stocked, 18 left (20 received, 2 shipped); cake not stocked'
+  );
+  const cart = till.addToCart([], tea);
+  till.addToCart(cart, tea);
+  till.addToCart(cart, cake);
+  t.deepEqual(till.cartIssues(cart), [], 'the cart is fine');
+  const cartSale = {
+    customer: CUSTOMER,
+    coupon: 'R33CAKE',
+    redeemLoyaltyPoints: '5',
+    lines: till.cartBody(cart, one.canChangeRate),
+  };
+  const priced = (await api.till.price(APPROVER_TOKEN, S, cartSale)).priced;
+  t.deepEqual(
+    [priced.coupon?.applied, Number(priced.loyalty?.points), priced.grandTotal],
+    [true, 5, '10.50'],
+    'priced: 2 × 4.50 + the cake at 2.00 with the coupon − 5 points (0.50) = 10.50'
+  );
+  // r33: the price answer's parts don't add up to its total (discountTotal
+  // reads discountAmount, loyalty.amount a field the invoice doesn't have;
+  // reported to the lead): the page shows the parts only when they do.
+  t.deepEqual(
+    [
+      priced.discountTotal,
+      priced.loyalty?.amount,
+      till.pricedAddsUp(priced),
+      till.pricedAddsUp({
+        ...priced,
+        netTotal: '11.00',
+        loyalty: { points: 5, amount: '0.50' },
+      }),
+    ],
+    ['0.00', '0.00', false, true],
+    'the price route’s parts as given today (0.00 discount and points) don’t add up: only the total is shown; parts that add up are'
+  );
+  t.ok(
+    /<template v-if="pricedAddsUp\(priced\)">/.test(
+      read('ui/src/pages/Till.vue')
+    ),
+    'the till page shows the parts only when they add up'
+  );
+  const paid = [
+    { method: 'Bank', amount: '5' },
+    { method: 'Cash', amount: '10' },
+  ];
+  const state = till.paymentState(priced.grandTotal, paid, one.methods);
+  t.deepEqual(
+    [state.problem, state.change],
+    [null, '4.50'],
+    'card 5 + cash 10: change 4.50'
+  );
+  const saleBody = {
+    ...cartSale,
+    draftedBy: 'R33 Cashier',
+    payments: till.paymentsBody(paid, state.change, one.methods),
+    cashTendered: till.cashTendered(paid, one.methods),
+    expectedGrandTotal: priced.grandTotal,
+  };
+  const moved = await refusal(
+    api.till.sale(APPROVER_TOKEN, S, {
+      ...saleBody,
+      idempotencyKey: till.tillKey('sale'),
+      expectedGrandTotal: '11.00',
+    })
+  );
+  t.deepEqual(
+    [moved.status, moved.code],
+    [409, 'PRICE_CHANGED'],
+    'a total other than the one shown: PRICE_CHANGED, nothing recorded'
+  );
+  const mismatch = await refusal(
+    api.till.sale(APPROVER_TOKEN, S, {
+      ...saleBody,
+      idempotencyKey: till.tillKey('sale'),
+      payments: [{ method: 'Cash', amount: '1.00' }],
+      cashTendered: undefined,
+    })
+  );
+  t.deepEqual(
+    [mismatch.status, mismatch.code],
+    [400, 'PAYMENT_MISMATCH'],
+    'payments short of the total: PAYMENT_MISMATCH'
+  );
+  const saleKey = till.tillKey('sale');
+  const sale = (
+    await api.till.sale(APPROVER_TOKEN, S, {
+      ...saleBody,
+      idempotencyKey: saleKey,
+    })
+  ).sale;
+  const replay = await api.till.sale(APPROVER_TOKEN, S, {
+    ...saleBody,
+    idempotencyKey: saleKey,
+  });
+  t.deepEqual(
+    [replay.replayed, replay.sale.invoice],
+    [true, sale.invoice],
+    'the same key again (Try again): the same sale, replayed, not a second'
+  );
+  t.deepEqual(
+    [
+      sale.payments.map((p) => [p.method, p.amount]),
+      sale.change,
+      Boolean(sale.shipment),
+    ],
+    [
+      [
+        ['Bank', '5.00'],
+        ['Cash', '5.50'],
+      ],
+      '4.50',
+      true,
+    ],
+    `sale ${sale.invoice}: Bank 5.00 + Cash 5.50 (net of change), change 4.50, its shipment`
+  );
+  const r = sale.receipt;
+  t.deepEqual(
+    [
+      r.number,
+      r.grandTotal,
+      r.payments.map((p) => [p.method, p.amount]),
+      r.change,
+      r.coupon?.code,
+      r.loyaltyRedeemed?.amount,
+      r.vatInvoiceFollows,
+      r.status,
+    ],
+    [
+      sale.invoice,
+      '10.50',
+      [
+        ['Bank', '5.00'],
+        ['Cash', '10.00'],
+      ],
+      '4.50',
+      'R33CAKE',
+      '0.50',
+      false,
+      'draft',
+    ],
+    'the receipt model: the draft’s own number, cash as tendered (10.00), change 4.50, the coupon, the points; no VAT line in the US'
+  );
+  const req = till.receiptRequest(r.pdf);
+  t.deepEqual(
+    req?.query,
+    { cashTendered: '10.00' },
+    `the PDF link carries the cash handed over (${r.pdf})`
+  );
+  const printed = (
+    await api.view<{ receipt: PrintResult & { receipt: Any } }>(
+      APPROVER_TOKEN,
+      req!.route,
+      req!.query
+    )
+  ).receipt;
+  const bytes = pdfBytes(printed.pdfBase64);
+  t.ok(
+    isPdf(bytes) &&
+      bytes.length === printed.bytes &&
+      printed.receipt.change === '4.50',
+    `tools-dev's PDF, as printed (${printed.fileName}, ${printed.bytes} bytes, ${printed.pages} page)`
+  );
+  t.equal(
+    Number((await item({ barcode: 'R33 Tea' }))[0].available),
+    16,
+    'stock available net of the sale’s shipment, not yet posted: 16'
+  );
+
+  // 6. A sale discarded, who and why.
+  const extra = (
+    await api.till.sale(APPROVER_TOKEN, S, {
+      idempotencyKey: till.tillKey('sale'),
+      customer: CUSTOMER,
+      draftedBy: 'R33 Cashier',
+      lines: [{ item: 'R33 Cake', quantity: '1' }],
+      payments: [{ method: 'Cash', amount: '3.00' }],
+      expectedGrandTotal: '3.00',
+    })
+  ).sale;
+  const gone = await api.till.discard(APPROVER_TOKEN, S, extra.invoice, {
+    idempotencyKey: till.tillKey('discard'),
+    discardedBy: 'R33 Cashier',
+    reason: 'rang up twice',
+  });
+  t.equal(gone.sale.discarded?.reason, 'rang up twice', 'discarded, with why');
+
+  // 7. A return of the earlier (unpaid) sale: nothing back in cash.
+  const src = (
+    await api.view<{ source: import('../src/lib/till').ReturnSource }>(
+      APPROVER_TOKEN,
+      'till-return-source',
+      { session: S, invoice: earlier.name! }
+    )
+  ).source;
+  t.deepEqual(
+    [
+      src.posted,
+      src.sameSession,
+      src.lines.map((l) => [l.item, Number(l.returnable)]),
+    ],
+    [true, false, [['R33 Tea', 2]]],
+    'the return source: posted, another session’s, 2 returnable'
+  );
+  const tooMany = await refusal(
+    api.till.returnSale(APPROVER_TOKEN, S, {
+      idempotencyKey: till.tillKey('return'),
+      draftedBy: 'R33 Cashier',
+      returnAgainst: earlier.name,
+      lines: [{ item: 'R33 Tea', quantity: '3' }],
+      refundMethod: 'Cash',
+    })
+  );
+  t.deepEqual(
+    [tooMany.status, tooMany.code],
+    [409, 'RETURN_EXCEEDS_SOLD'],
+    'three back of two: RETURN_EXCEEDS_SOLD'
+  );
+  const ret = (
+    await api.till.returnSale(APPROVER_TOKEN, S, {
+      idempotencyKey: till.tillKey('return'),
+      draftedBy: 'R33 Cashier',
+      returnAgainst: earlier.name,
+      lines: [{ item: 'R33 Tea', quantity: '1' }],
+      refundMethod: 'Cash',
+    })
+  ).sale;
+  t.deepEqual(
+    [ret.isReturn, ret.payments, ret.creditedToAccount, ret.receipt.isReturn],
+    [true, [], '4.50', true],
+    'returned 1: the sale was unpaid, so 4.50 comes off what is owed and nothing is paid back'
+  );
+
+  // 8. The session as the page reads it.
+  const sessionOf = async (name: string) =>
+    (
+      await api.view<{ session: import('../src/lib/till').TillSession }>(
+        APPROVER_TOKEN,
+        `till-sessions/${encodeURIComponent(name)}`
+      )
+    ).session;
+  const sv = await sessionOf(S);
+  const cashLine = sv.expected?.find((e) => e.type === 'Cash');
+  t.deepEqual(
+    [
+      sv.status,
+      sv.sales.filter((x) => !x.discarded).length,
+      sv.sales.find((x) => x.discarded)?.discarded?.by,
+      cashLine?.expected,
+    ],
+    ['open', 2, 'R33 Cashier', '155.50'],
+    'open: a sale and a return kept, the discarded one with who; cash expected 150 + 5.50 = 155.50'
+  );
+
+  // 9. Closing short 0.50, 100.00 out to the bank: previewed, then closed.
+  const closingBody = {
+    closingCount: counts({ '50': '3', '5': '1' }),
+    cashOut: { account: bank, amount: '100.00' },
+  };
+  t.equal(
+    till.countTotal(closingBody.closingCount),
+    '155.00',
+    'counted 155.00'
+  );
+  const preview = (await api.till.closePreview(APPROVER_TOKEN, S, closingBody))
+    .preview;
+  t.deepEqual(
+    [
+      preview.difference,
+      preview.section && till.sectionProblems(preview.section),
+      preview.warnings,
+    ],
+    ['-0.50', [], []],
+    'the preview: 0.50 short; its section adds up; no warning'
+  );
+  const wrong = await refusal(
+    api.till.close(APPROVER_TOKEN, S, {
+      ...closingBody,
+      idempotencyKey: till.tillKey('close'),
+      closedBy: 'R33 Cashier',
+      expectedDifference: '0.00',
+    })
+  );
+  t.deepEqual(
+    [wrong.status, wrong.code],
+    [409, 'DIFFERENCE_CHANGED'],
+    'a difference other than the preview’s: DIFFERENCE_CHANGED'
+  );
+  const closed = await api.till.close(APPROVER_TOKEN, S, {
+    ...closingBody,
+    idempotencyKey: till.tillKey('close'),
+    closedBy: 'R33 Cashier',
+    expectedDifference: preview.difference,
+  });
+  t.ok(
+    closed.batch?.id && !closed.closed,
+    `closed: batch ${closed.batch?.id} requested`
+  );
+  const batchId = closed.batch!.id;
+  const batch = (await api.getBatch(APPROVER_TOKEN, batchId)).batch;
+  const section = till.tillSectionOf(batch.summary);
+  t.deepEqual(
+    [
+      section?.session,
+      section?.difference,
+      section && till.sectionProblems(section),
+    ],
+    [S, '-0.50', []],
+    'the batch carries the stored till section; it adds up'
+  );
+
+  // 10. A Delegate can't decide it; the Human approves; posted; the tie.
+  const delegate = await refusal(
+    api.decide(APPROVER_TOKEN, batchId, {
+      decision: 'approve',
+      approverId: 'Delegate',
+      approverKind: 'delegate',
+      reason: 'x',
+    })
+  );
+  t.equal(delegate.status, 403, `a Delegate: 403 (${delegate.code})`);
+  await api.decide(APPROVER_TOKEN, batchId, {
+    decision: 'approve',
+    approverId: 'R33 Owner',
+    reason: 'counted and checked (synthetic, r33)',
+  });
+  const posted = await api.postBatch(APPROVER_TOKEN, batchId, 'R33 Owner');
+  t.ok(posted.result.complete, `posted (${posted.result.posted})`);
+  const after = await sessionOf(S);
+  t.deepEqual(
+    [
+      after.status,
+      after.tie?.ties,
+      after.tie?.rows.every((x) => till.sign(x.difference) === 0),
+    ],
+    ['posted', true, true],
+    `posted; the ledger ties to the approved section (${after.tie?.rows.length} rows, each difference 0)`
+  );
+  t.deepEqual(
+    (after.tie?.rows ?? [])
+      .map((x) => x.key as string)
+      .filter((k) => !(till.TIE_ROW_KEYS as readonly string[]).includes(k)),
+    [],
+    'every tie row is one the page names'
+  );
+
+  // 11. A second session counted 1.00 over: rejected, asked again (the
+  // close route with the recorded count), approved, posted, tied.
+  const ledger = (await api.view<{ tills: Any[] }>(APPROVER_TOKEN, 'tills'))
+    .tills[0].cashBalance;
+  t.equal(
+    till.minus(ledger, one.cashBalance ?? '0'),
+    '-95.00',
+    'the till cash account moved by the session exactly: 5.50 taken − 0.50 short − 100.00 out'
+  );
+  const two = (
+    await api.till.open(APPROVER_TOKEN, {
+      idempotencyKey: till.tillKey('open'),
+      openedBy: 'R33 Cashier',
+      openingCount: counts({ '50': '1' }),
+    })
+  ).session.name;
+  const twoCount = counts({ '50': '1', '1': '1' });
+  const pv2 = (
+    await api.till.closePreview(APPROVER_TOKEN, two, {
+      closingCount: twoCount,
+      cashOut: null,
+    })
+  ).preview;
+  t.equal(pv2.difference, '1.00', 'counted 51.00 against 50.00: 1.00 over');
+  const c2 = await api.till.close(APPROVER_TOKEN, two, {
+    idempotencyKey: till.tillKey('close'),
+    closingCount: twoCount,
+    cashOut: null,
+    closedBy: 'R33 Cashier',
+    expectedDifference: pv2.difference,
+  });
+  await api.decide(APPROVER_TOKEN, c2.batch!.id, {
+    decision: 'reject',
+    approverId: 'R33 Owner',
+    reason: 'count it again (synthetic)',
+  });
+  const s2 = await sessionOf(two);
+  const b2 = (await api.getBatchItems(APPROVER_TOKEN, c2.batch!.id)).batch;
+  t.ok(
+    till.canRequestAgain(s2, b2 as Parameters<TillT['canRequestAgain']>[1]),
+    `rejected (${s2.status}): the page offers to ask again`
+  );
+  const recounted = await refusal(
+    api.till.close(APPROVER_TOKEN, two, {
+      idempotencyKey: till.tillKey('request'),
+      closingCount: counts({ '50': '1' }),
+      cashOut: null,
+      closedBy: 'R33 Cashier',
+    })
+  );
+  t.deepEqual(
+    [recounted.status, recounted.code],
+    [409, 'COUNT_RECORDED'],
+    'asked again with another count: COUNT_RECORDED'
+  );
+  const again = await api.till.close(APPROVER_TOKEN, two, {
+    idempotencyKey: till.tillKey('request'),
+    closingCount: s2.closingCount ?? [],
+    cashOut: s2.section?.cashOut ?? null,
+    closedBy: 'R33 Cashier',
+  });
+  t.ok(
+    again.batch?.id && again.batch.id !== c2.batch!.id,
+    `asked again as the session page does (the recorded count): ${again.batch?.id}`
+  );
+  await api.decide(APPROVER_TOKEN, again.batch!.id, {
+    decision: 'approve',
+    approverId: 'R33 Owner',
+    reason: 'checked (synthetic, r33)',
+  });
+  await api.postBatch(APPROVER_TOKEN, again.batch!.id, 'R33 Owner');
+  const s2p = await sessionOf(two);
+  t.deepEqual(
+    [s2p.status, s2p.tie?.ties],
+    ['posted', true],
+    'over: posted, tied'
+  );
+
+  // 12. An empty session: nothing sold, counted even: closed, nothing to post.
+  const evenCount = counts({ '50': '1', '1': '1' });
+  const three = (
+    await api.till.open(APPROVER_TOKEN, {
+      idempotencyKey: till.tillKey('open'),
+      openedBy: 'R33 Cashier',
+      openingCount: evenCount,
+    })
+  ).session.name;
+  const pv3 = (
+    await api.till.closePreview(APPROVER_TOKEN, three, {
+      closingCount: evenCount,
+      cashOut: null,
+    })
+  ).preview;
+  t.deepEqual(
+    [pv3.section, pv3.closingTotal, pv3.difference],
+    [null, '51.00', '0.00'],
+    'the preview of an empty session: no section (no batch), what was counted, even'
+  );
+  const c3 = await api.till.close(APPROVER_TOKEN, three, {
+    idempotencyKey: till.tillKey('close'),
+    closingCount: evenCount,
+    cashOut: null,
+    closedBy: 'R33 Cashier',
+    expectedDifference: pv3.difference,
+  });
+  t.deepEqual(
+    [c3.batch, c3.closed?.closingTotal, c3.session.status],
+    [null, '51.00', 'closed'],
+    'closed with nothing to approve or post'
+  );
+  const s3 = await sessionOf(three);
+  t.deepEqual(
+    [s3.status, s3.batch, till.canRequestAgain(s3, null), s3.tie?.ties],
+    ['closed', null, false, true],
+    'the session: closed, no batch, nothing to ask again, tied'
+  );
+  const list = (
+    await api.view<{ sessions: import('../src/lib/till').TillSessionRow[] }>(
+      APPROVER_TOKEN,
+      'till-sessions',
+      { status: 'closed' }
+    )
+  ).sessions;
+  t.ok(
+    list.some((x) => x.name === three),
+    'the sessions list filters by closed'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
@@ -10756,7 +11694,7 @@ test('ui r10: line descriptions on approval pages, from the stored snapshot only
   t.end();
 });
 
-test('ui r25 (#21, stubs): the till: counts, scans, the cart, payment, one key per sale, the section’s sums', async (t) => {
+test('ui r25 (#21): the till: counts, scans, the cart, payment, one key per sale, the section’s sums', async (t) => {
   const till = await import('../src/lib/till');
   // 1. A count, exactly (VND notes; cents that floats would lose).
   t.equal(
@@ -10791,7 +11729,7 @@ test('ui r25 (#21, stubs): the till: counts, scans, the cart, payment, one key p
   );
 
   // 2. A scan: a plain code, or a weight barcode.
-  const w = { prefix: '21', itemCodeDigits: 5, itemWeightDigits: 5 };
+  const w = { prefix: '21', itemCodeDigits: 5, weightDigits: 5 };
   t.deepEqual(
     till.parseScan('211234501250', w),
     { code: '12345', weight: '1250' },
@@ -11031,7 +11969,7 @@ test('ui r25 (#21, stubs): the till: counts, scans, the cart, payment, one key p
   t.end();
 });
 
-test('ui r25 (#21, stubs): owner-run said on every till page; the receipt never a tax invoice; no storage; the section on the approval', async (t) => {
+test('ui r25 (#21): owner-run said on every till page; the receipt never a tax invoice; no storage; the section on the approval', async (t) => {
   const { session } = await import('../src/lib/session');
   const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   const pages = [
@@ -11061,10 +11999,11 @@ test('ui r25 (#21, stubs): owner-run said on every till page; the receipt never 
   );
   t.ok(owner.includes('Anyone at this screen can approve.'), 'rendered');
 
-  // The receipt: rendered in each language, VN and US; outside its two
-  // disclaimers, no word of a tax or VAT invoice.
-  const receipt = (country: string, isReturn = false) => ({
+  // The receipt (tools-dev's model, r33): rendered in each language, VN and
+  // US; outside its two disclaimers, no word of a tax or VAT invoice.
+  const receipt = (vatInvoiceFollows: boolean, isReturn = false) => ({
     receipt: {
+      pdf: '/api/view/till-receipt/SINV-1042?cashTendered=50000',
       number: 'SINV-1042',
       session: 'TS-0001',
       till: 'Front counter',
@@ -11087,9 +12026,10 @@ test('ui r25 (#21, stubs): owner-run said on every till page; the receipt never 
       grandTotal: '49500',
       payments: [{ method: 'Cash', amount: '49500' }],
       change: '500',
+      coupon: null,
       loyaltyRedeemed: null,
       isReturn,
-      country,
+      vatInvoiceFollows,
     },
   });
   const INVOICE =
@@ -11103,9 +12043,8 @@ test('ui r25 (#21, stubs): owner-run said on every till page; the receipt never 
         ['Vietnam', false],
         ['United States', false],
         ['Vietnam', true],
-        ['vn', false], // as /api/health gives it
       ] as const) {
-        const html = await renderSfc(file, receipt(country, ret));
+        const html = await renderSfc(file, receipt(country === 'Vietnam', ret));
         const rest = html.replace(
           /<p[^>]*data-test="till-receipt-(not-invoice|vat-follows)"[^>]*>[\s\S]*?<\/p>/g,
           ''

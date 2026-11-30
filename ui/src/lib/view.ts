@@ -58,7 +58,7 @@ export interface BatchSummary {
    */
   settles?: Settlement[];
   /**
-   * #21 (STUB, lib/till.ts): a till session's batch: its till section,
+   * #21 (lib/till.ts): a till session's batch: its till section,
    * computed by the core from the item snapshots and the signed counts.
    */
   till?: import('./till').TillSection;

@@ -1567,7 +1567,7 @@ export default language({
     'stock.movement.Manufacture': 'Manufacture',
     'stock.valuation.FIFO': 'first in, first out (FIFO)',
     'stock.valuation.MovingAverage': 'moving average',
-    // #21: the till (STUB routes until the session core and routes exist).
+    // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
     'nav.till': 'Till',
     'nav.tillSell': 'Sell',
     'nav.tillClose': 'Close the till',
@@ -1664,7 +1664,6 @@ export default language({
     'till.draftsOnly':
       'A sale is saved as drafts. Nothing posts until the session is closed and its approval is given.',
     'till.done': 'Sale {invoice} recorded. Change: {change}.',
-    'till.doneReturn': 'Return {invoice} recorded. Refund: {change}.',
     'till.print': 'Print receipt',
     'till.next': 'Next sale',
     'till.receipt.title': 'Receipt',
@@ -1744,7 +1743,6 @@ export default language({
     'till.close.cashOutAccount': 'Choose where the cash goes.',
     'till.close.cashOutMore': 'More is taken out than was counted.',
     'till.close.check': 'Check the count',
-    'till.close.note': 'Note for the approver (optional)',
     'till.close.whoApproves':
       'Closing asks for one approval of the whole session. Anyone at this screen can give it; if the company requires a second approver, someone else must.',
     'till.close.send': 'Close and ask for approval',
@@ -1842,9 +1840,62 @@ export default language({
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
-    'till.refusal.TILL_SESSION_OPEN':
+    // #21 r33: the till routes (master b4224dc3).
+    'till.mainTill': 'Main till',
+    'till.doneReturn': 'Return {invoice} recorded. Refunded: {refund}.',
+    'till.doneReturnCredited':
+      '{amount} was taken off what the sale still owed, so that part was not paid back.',
+    'till.print.save': 'Save receipt PDF',
+    'till.print.failed':
+      'The receipt could not be printed ({message}). The sale is recorded: save the PDF and print it from there.',
+    'till.print.noLink': 'The sale’s answer has no receipt link.',
+    'till.receipt.sessionOnly': 'session {session}',
+    'till.receipt.coupon': 'Coupon {code}',
+    'till.close.warnings': 'Check before closing:',
+    'till.close.nothing':
+      'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
+    'till.close.nothingCounted': 'Counted: {amount}.',
+    'till.close.sendEmpty': 'Close the session',
+    'till.close.confirmBodyEmpty':
+      'The session ends now: a sale after this goes to the next session. Nothing was sold and the count is even, so there is nothing to approve or post; the count is recorded.',
+    'till.close.closedEmpty':
+      'Session {session} is closed. Nothing was sold and the count ({amount}) is even, so there is nothing to approve or post.',
+    'till.close.toSession': 'The session',
+    'till.session.closedEmpty':
+      'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
+    'till.status.closed': 'Closed (nothing to post)',
+    'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.BATCH_APPROVED':
+      'This session’s batch is approved: it posts as it is, and nothing in the session can change now.',
+    'till.refusal.COUNT_RECORDED':
+      'This session was counted already, with another count. The recorded count stands: ask again with it.',
+    'till.refusal.DIFFERENCE_CHANGED':
+      'The difference changed since the check (a sale or a return was recorded meanwhile). Check the count again, then close.',
+    'till.refusal.HUMAN_ONLY':
+      'A till session’s batch is decided by a person, never by a Delegate.',
+    'till.refusal.IDEMPOTENCY_CONFLICT':
+      'This request’s key was already used for another request. Nothing was recorded: send it again.',
+    'till.refusal.IDEMPOTENCY_IN_PROGRESS':
+      'The same request is still being recorded. Wait a moment, then try again.',
+    'till.refusal.OVER_SHORT_MISMATCH':
+      'The closing entry’s over or short doesn’t match the count’s difference. Close again to draft it anew.',
+    'till.refusal.PAYMENT_MISMATCH':
+      'The payments don’t add up to the total. Nothing was recorded.',
+    'till.refusal.PAYMENT_REFUSED':
+      'A payment of this session would stop its batch at posting (it was changed outside the till). Fix or discard that sale, then close again.',
+    'till.refusal.PRICE_CHANGED':
+      'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
+    'till.refusal.RETURN_EXCEEDS_SOLD':
+      'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_SOURCE_NOT_POSTED':
+      'That sale hasn’t posted yet, so it can’t be returned. A sale of this session is discarded instead.',
+    'till.refusal.SESSION_DOCUMENTS':
+      'Some of this session’s documents can’t go into its batch as they are. Look at the session’s sales.',
+    'till.refusal.SUPERSEDED':
+      'This batch was replaced by a newer request: decide that one instead.',
+    'till.refusal.SESSION_OPEN':
       'This till already has an open session: close it before opening another.',
-    'till.refusal.TILL_SESSION_CLOSED':
+    'till.refusal.SESSION_NOT_OPEN':
       'This session’s closing count is recorded: nothing more can join it.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':
       'The till’s cash account (point of sale settings) is a group account: point it at one of its accounts first.',
@@ -1867,12 +1918,12 @@ export default language({
     'till.refusal.SALE_POSTED':
       'This sale has posted: return it instead of discarding it.',
     'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
-    'till.refusal.TILL_SESSION_LOCKED':
+    'till.refusal.SESSION_LOCKED':
       'This session has been counted for closing: its sales can’t be discarded now.',
-    'till.refusal.TILL_SESSION_NOT_COUNTED':
+    'till.refusal.SESSION_NOT_COUNTED':
       'The session is still open: count the cash for closing first.',
-    'till.refusal.TILL_SESSION_NOT_FOUND': 'That till session does not exist.',
-    'till.refusal.TILL_SESSION_POSTED':
+    'till.refusal.SESSION_NOT_FOUND': 'That till session does not exist.',
+    'till.refusal.SESSION_POSTED':
       'This session has posted: its closing entry is in the books.',
     'batch.superseded':
       'A newer request replaced this batch, so it can no longer be decided. Decide the newer one:',

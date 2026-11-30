@@ -18,10 +18,10 @@ import { dispositionName, sourceState } from './sources';
 import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
 import type {
   ClosePreview,
+  CloseResult,
   PricedCart,
   SaleResult,
   TillSale,
-  TillSession,
 } from './till';
 
 export class ApiError extends Error {
@@ -227,9 +227,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   }
 
   /**
-   * #21, STUB routes (lib/till.ts): the till's writes, approver token
-   * (owner-run tills, v1). Each write carries its idempotency key; the
-   * caller resends the same body under the same key after no answer.
+   * #21, the till's writes (`POST /api/till/...`, agent-tools/till/
+   * tillHttp.ts), approver token (owner-run tills, v1; an agent token is
+   * 403). Each write carries its idempotency key; the caller resends the
+   * same body under the same key after no answer. Refusals come in the
+   * approval routes' envelope, `{ success: false, error, code, details }`.
    */
   const tillPost = <T>(token: string, path: string, body: object) =>
     call<T>(token, 'POST', `api/till/${path}`, body);
@@ -237,11 +239,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     `sessions/${encodeURIComponent(session)}${rest}`;
   const till = {
     open: (token: string, body: Record<string, unknown>) =>
-      tillPost<{ replayed: boolean; session: TillSession }>(
-        token,
-        'sessions',
-        body
-      ),
+      tillPost<{
+        replayed: boolean;
+        session: {
+          name: string;
+          cashAccount: string;
+          openingTotal: string;
+          ledgerAtOpen: string;
+          openingDifference: string;
+          message: string;
+        };
+      }>(token, 'sessions', body),
     price: (token: string, session: string, body: Record<string, unknown>) =>
       tillPost<{ priced: PricedCart }>(token, at(session, '/price'), body),
     sale: (token: string, session: string, body: Record<string, unknown>) =>
@@ -256,7 +264,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       invoice: string,
       body: Record<string, unknown>
     ) =>
-      tillPost<{ replayed: boolean; sale: TillSale }>(
+      tillPost<{
+        replayed: boolean;
+        sale: { invoice: string; discarded: TillSale['discarded'] };
+      }>(
         token,
         at(session, `/sales/${encodeURIComponent(invoice)}/discard`),
         body
@@ -282,23 +293,13 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         body
       ),
     /**
-     * r29: the session's batch asked for again (core requestTillSessionBatch,
-     * from the approver surface, `draftedBy` the cashier): a stale or
-     * rejected one, or an approved one that can no longer post. STUB route.
+     * Count, closing entry and the batch requested, in one; again with the
+     * recorded count (a stale, rejected or stuck batch), the batch is
+     * requested again. An empty session closes with nothing to post
+     * (`batch: null`, `closed`).
      */
-    request: (token: string, session: string, body: Record<string, unknown>) =>
-      tillPost<{ replayed: boolean; batch: { id: string } }>(
-        token,
-        at(session, '/request'),
-        body
-      ),
     close: (token: string, session: string, body: Record<string, unknown>) =>
-      tillPost<{
-        replayed: boolean;
-        session: TillSession;
-        batch: { id: string };
-        closingEntry: string;
-      }>(token, at(session, '/close'), body),
+      tillPost<CloseResult>(token, at(session, '/close'), body),
   };
 
   return {

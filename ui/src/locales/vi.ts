@@ -1543,7 +1543,7 @@ export default language({
     'stock.movement.Manufacture': 'Sản xuất',
     'stock.valuation.FIFO': 'nhập trước, xuất trước (FIFO)',
     'stock.valuation.MovingAverage': 'bình quân di động',
-    // #21: the till (STUB routes until the session core and routes exist).
+    // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
     'nav.till': 'Quầy bán hàng',
     'nav.tillSell': 'Bán hàng',
     'nav.tillClose': 'Đóng ca',
@@ -1639,8 +1639,6 @@ export default language({
     'till.draftsOnly':
       'Lượt bán được lưu dưới dạng bản nháp. Chưa có gì được ghi sổ cho đến khi đóng ca và được phê duyệt.',
     'till.done': 'Đã ghi nhận lượt bán {invoice}. Tiền thối: {change}.',
-    'till.doneReturn':
-      'Đã ghi nhận hàng trả lại {invoice}. Tiền hoàn: {change}.',
     'till.print': 'In biên nhận',
     'till.next': 'Lượt bán tiếp',
     'till.receipt.title': 'Biên nhận bán hàng',
@@ -1720,7 +1718,6 @@ export default language({
     'till.close.cashOutAccount': 'Hãy chọn nơi nhận tiền.',
     'till.close.cashOutMore': 'Số tiền rút nhiều hơn số đếm được.',
     'till.close.check': 'Kiểm tra số đếm',
-    'till.close.note': 'Ghi chú cho người phê duyệt (không bắt buộc)',
     'till.close.whoApproves':
       'Đóng ca sẽ yêu cầu một lần phê duyệt cho cả ca. Bất kỳ ai ở màn hình này đều có thể phê duyệt; nếu công ty yêu cầu người phê duyệt thứ hai, người khác phải phê duyệt.',
     'till.close.send': 'Đóng ca và yêu cầu phê duyệt',
@@ -1816,9 +1813,62 @@ export default language({
     'till.session.requestAgain': 'Yêu cầu duyệt lại',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi hoặc bị từ chối). Hãy yêu cầu lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
-    'till.refusal.TILL_SESSION_OPEN':
+    // #21 r33: the till routes (master b4224dc3).
+    'till.mainTill': 'Quầy chính',
+    'till.doneReturn': 'Đã ghi nhận hàng trả lại {invoice}. Đã hoàn: {refund}.',
+    'till.doneReturnCredited':
+      '{amount} được trừ vào số hóa đơn gốc còn nợ, nên phần này không hoàn tiền.',
+    'till.print.save': 'Lưu PDF biên nhận',
+    'till.print.failed':
+      'Không in được biên nhận ({message}). Giao dịch đã được ghi nhận: hãy lưu PDF và in từ đó.',
+    'till.print.noLink': 'Kết quả giao dịch không có liên kết biên nhận.',
+    'till.receipt.sessionOnly': 'ca {session}',
+    'till.receipt.coupon': 'Mã giảm giá {code}',
+    'till.close.warnings': 'Kiểm tra trước khi đóng ca:',
+    'till.close.nothing':
+      'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
+    'till.close.nothingCounted': 'Đã đếm: {amount}.',
+    'till.close.sendEmpty': 'Đóng ca',
+    'till.close.confirmBodyEmpty':
+      'Ca kết thúc ngay: giao dịch sau đó thuộc ca tiếp theo. Ca không bán gì và tiền đếm khớp, nên không có gì để phê duyệt hay ghi sổ; số đếm được lưu lại.',
+    'till.close.closedEmpty':
+      'Ca {session} đã đóng. Ca không bán gì và tiền đếm ({amount}) khớp, nên không có gì để phê duyệt hay ghi sổ.',
+    'till.close.toSession': 'Xem ca',
+    'till.session.closedEmpty':
+      'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
+    'till.status.closed': 'Đã đóng (không ghi sổ)',
+    'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.BATCH_APPROVED':
+      'Lô của ca này đã được phê duyệt và sẽ ghi sổ như hiện tại: không thể thay đổi gì trong ca nữa.',
+    'till.refusal.COUNT_RECORDED':
+      'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
+    'till.refusal.DIFFERENCE_CHANGED':
+      'Chênh lệch đã thay đổi kể từ lúc kiểm tra (có giao dịch hoặc hàng trả lại mới được ghi). Hãy kiểm tra lại số đếm rồi đóng ca.',
+    'till.refusal.HUMAN_ONLY':
+      'Lô của ca bán hàng do người quyết định, không bao giờ do Delegate.',
+    'till.refusal.IDEMPOTENCY_CONFLICT':
+      'Khóa của yêu cầu này đã được dùng cho một yêu cầu khác. Chưa ghi nhận gì: hãy gửi lại.',
+    'till.refusal.IDEMPOTENCY_IN_PROGRESS':
+      'Yêu cầu giống hệt đang được ghi nhận. Đợi một chút rồi thử lại.',
+    'till.refusal.OVER_SHORT_MISMATCH':
+      'Khoản thừa hoặc thiếu của bút toán đóng ca không khớp chênh lệch tiền đếm. Hãy đóng ca lại để lập lại bút toán.',
+    'till.refusal.PAYMENT_MISMATCH':
+      'Tổng các khoản thanh toán không bằng tổng tiền. Chưa ghi nhận gì.',
+    'till.refusal.PAYMENT_REFUSED':
+      'Một khoản thanh toán của ca sẽ khiến lô bị dừng khi ghi sổ (nó đã bị sửa ngoài quầy). Hãy sửa hoặc hủy bỏ giao dịch đó rồi đóng ca lại.',
+    'till.refusal.PRICE_CHANGED':
+      'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
+    'till.refusal.RETURN_EXCEEDS_SOLD':
+      'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_SOURCE_NOT_POSTED':
+      'Giao dịch đó chưa ghi sổ nên chưa thể trả lại. Giao dịch của ca này thì hủy bỏ thay vì trả lại.',
+    'till.refusal.SESSION_DOCUMENTS':
+      'Một số chứng từ của ca không thể đưa vào lô như hiện tại. Hãy xem các giao dịch của ca.',
+    'till.refusal.SUPERSEDED':
+      'Lô này đã được thay bằng một yêu cầu mới hơn: hãy quyết định lô đó.',
+    'till.refusal.SESSION_OPEN':
       'Quầy này đang có một ca mở: hãy đóng ca trước khi mở ca khác.',
-    'till.refusal.TILL_SESSION_CLOSED':
+    'till.refusal.SESSION_NOT_OPEN':
       'Ca này đã ghi số kiểm đếm cuối ca: không thể thêm chứng từ nào nữa.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':
       'Tài khoản tiền mặt của quầy (thiết lập bán hàng tại quầy) là tài khoản tổng hợp: hãy trỏ nó tới một tài khoản con trước.',
@@ -1840,12 +1890,12 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
     'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
-    'till.refusal.TILL_SESSION_LOCKED':
+    'till.refusal.SESSION_LOCKED':
       'Ca này đã kiểm đếm để đóng ca: không thể hủy giao dịch bán lúc này.',
-    'till.refusal.TILL_SESSION_NOT_COUNTED':
+    'till.refusal.SESSION_NOT_COUNTED':
       'Ca vẫn đang mở: hãy kiểm đếm tiền để đóng ca trước.',
-    'till.refusal.TILL_SESSION_NOT_FOUND': 'Ca bán hàng đó không tồn tại.',
-    'till.refusal.TILL_SESSION_POSTED':
+    'till.refusal.SESSION_NOT_FOUND': 'Ca bán hàng đó không tồn tại.',
+    'till.refusal.SESSION_POSTED':
       'Ca này đã ghi sổ: bút toán đóng ca đã vào sổ.',
     'batch.superseded':
       'Một yêu cầu mới hơn đã thay lô này, nên không thể duyệt nữa. Hãy duyệt lô mới:',

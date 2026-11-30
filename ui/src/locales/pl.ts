@@ -1626,7 +1626,7 @@ export default language({
     'stock.movement.Manufacture': 'Produkcja',
     'stock.valuation.FIFO': 'FIFO (pierwsze weszło, pierwsze wyszło)',
     'stock.valuation.MovingAverage': 'średnia ruchoma',
-    // #21: the till (STUB routes until the session core and routes exist).
+    // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
     'nav.till': 'Kasa',
     'nav.tillSell': 'Sprzedaż',
     'nav.tillClose': 'Zamknij kasę',
@@ -1725,7 +1725,6 @@ export default language({
     'till.draftsOnly':
       'Sprzedaż jest zapisywana jako wersje robocze. Nic nie jest księgowane, dopóki zmiana nie zostanie zamknięta i zatwierdzona.',
     'till.done': 'Zapisano sprzedaż {invoice}. Reszta: {change}.',
-    'till.doneReturn': 'Zapisano zwrot {invoice}. Do zwrotu: {change}.',
     'till.print': 'Drukuj potwierdzenie',
     'till.next': 'Następna sprzedaż',
     'till.receipt.title': 'Potwierdzenie sprzedaży',
@@ -1806,7 +1805,6 @@ export default language({
     'till.close.cashOutAccount': 'Wybierz, dokąd trafia gotówka.',
     'till.close.cashOutMore': 'Wypłacono więcej, niż policzono.',
     'till.close.check': 'Sprawdź stan',
-    'till.close.note': 'Uwaga dla zatwierdzającego (opcjonalnie)',
     'till.close.whoApproves':
       'Zamknięcie prosi o jedno zatwierdzenie całej zmiany. Może go udzielić każdy przy tym ekranie; jeśli firma wymaga drugiego zatwierdzającego, musi to zrobić ktoś inny.',
     'till.close.send': 'Zamknij i poproś o zatwierdzenie',
@@ -1908,9 +1906,63 @@ export default language({
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
-    'till.refusal.TILL_SESSION_OPEN':
+    // #21 r33: the till routes (master b4224dc3).
+    'till.mainTill': 'Kasa główna',
+    'till.doneReturn': 'Zapisano zwrot {invoice}. Zwrócono: {refund}.',
+    'till.doneReturnCredited':
+      '{amount} pomniejszyło to, co sprzedaż była jeszcze winna, więc tej części nie zwrócono.',
+    'till.print.save': 'Zapisz PDF potwierdzenia',
+    'till.print.failed':
+      'Nie udało się wydrukować potwierdzenia ({message}). Sprzedaż jest zapisana: zapisz PDF i wydrukuj go stamtąd.',
+    'till.print.noLink':
+      'Odpowiedź sprzedaży nie zawiera łącza do potwierdzenia.',
+    'till.receipt.sessionOnly': 'zmiana {session}',
+    'till.receipt.coupon': 'Kupon {code}',
+    'till.close.warnings': 'Sprawdź przed zamknięciem:',
+    'till.close.nothing':
+      'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
+    'till.close.nothingCounted': 'Policzono: {amount}.',
+    'till.close.sendEmpty': 'Zamknij zmianę',
+    'till.close.confirmBodyEmpty':
+      'Zmiana kończy się teraz: sprzedaż po tym trafi do następnej zmiany. Nic nie sprzedano, a gotówka się zgadza, więc nie ma czego zatwierdzać ani księgować; liczenie zostaje zapisane.',
+    'till.close.closedEmpty':
+      'Zmiana {session} jest zamknięta. Nic nie sprzedano, a policzona gotówka ({amount}) się zgadza, więc nie ma czego zatwierdzać ani księgować.',
+    'till.close.toSession': 'Zmiana',
+    'till.session.closedEmpty':
+      'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
+    'till.status.closed': 'Zamknięta (nic do księgowania)',
+    'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.BATCH_APPROVED':
+      'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
+    'till.refusal.COUNT_RECORDED':
+      'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
+    'till.refusal.DIFFERENCE_CHANGED':
+      'Różnica zmieniła się od sprawdzenia (w międzyczasie zapisano sprzedaż lub zwrot). Sprawdź liczenie ponownie i zamknij.',
+    'till.refusal.HUMAN_ONLY':
+      'O partii zmiany kasowej decyduje człowiek, nigdy Delegate.',
+    'till.refusal.IDEMPOTENCY_CONFLICT':
+      'Klucz tego żądania był już użyty do innego żądania. Nic nie zapisano: wyślij je ponownie.',
+    'till.refusal.IDEMPOTENCY_IN_PROGRESS':
+      'To samo żądanie jest jeszcze zapisywane. Poczekaj chwilę i spróbuj ponownie.',
+    'till.refusal.OVER_SHORT_MISMATCH':
+      'Nadwyżka lub niedobór w zapisie zamknięcia nie zgadza się z różnicą liczenia. Zamknij ponownie, aby sporządzić go od nowa.',
+    'till.refusal.PAYMENT_MISMATCH':
+      'Płatności nie sumują się do kwoty do zapłaty. Nic nie zapisano.',
+    'till.refusal.PAYMENT_REFUSED':
+      'Płatność tej zmiany zatrzymałaby jej partię przy księgowaniu (zmieniono ją poza kasą). Popraw lub odrzuć tę sprzedaż i zamknij ponownie.',
+    'till.refusal.PRICE_CHANGED':
+      'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
+    'till.refusal.RETURN_EXCEEDS_SOLD':
+      'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_SOURCE_NOT_POSTED':
+      'Ta sprzedaż nie jest jeszcze zaksięgowana, więc nie można jej zwrócić. Sprzedaż tej zmiany się odrzuca.',
+    'till.refusal.SESSION_DOCUMENTS':
+      'Niektórych dokumentów tej zmiany nie można włączyć do partii w obecnej postaci. Sprawdź sprzedaże zmiany.',
+    'till.refusal.SUPERSEDED':
+      'Tę partię zastąpiło nowsze żądanie: zdecyduj o tamtym.',
+    'till.refusal.SESSION_OPEN':
       'Ta kasa ma już otwartą zmianę: zamknij ją, zanim otworzysz kolejną.',
-    'till.refusal.TILL_SESSION_CLOSED':
+    'till.refusal.SESSION_NOT_OPEN':
       'Stan końcowy tej zmiany jest zapisany: nic więcej nie może do niej dołączyć.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':
       'Konto gotówki kasy (ustawienia sprzedaży w punkcie) jest kontem zbiorczym: najpierw wskaż jedno z jego kont.',
@@ -1932,12 +1984,12 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Ta sprzedaż jest zaksięgowana: zamiast ją odrzucać, przyjmij zwrot.',
     'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
-    'till.refusal.TILL_SESSION_LOCKED':
+    'till.refusal.SESSION_LOCKED':
       'Stan tej zmiany został policzony do zamknięcia: jej sprzedaży nie można teraz odrzucać.',
-    'till.refusal.TILL_SESSION_NOT_COUNTED':
+    'till.refusal.SESSION_NOT_COUNTED':
       'Zmiana jest wciąż otwarta: najpierw policz gotówkę do zamknięcia.',
-    'till.refusal.TILL_SESSION_NOT_FOUND': 'Taka zmiana kasowa nie istnieje.',
-    'till.refusal.TILL_SESSION_POSTED':
+    'till.refusal.SESSION_NOT_FOUND': 'Taka zmiana kasowa nie istnieje.',
+    'till.refusal.SESSION_POSTED':
       'Ta zmiana jest zaksięgowana: jej zapis zamknięcia jest w księgach.',
     'batch.superseded':
       'Nowszy wniosek zastąpił ten pakiet, więc nie można go już rozstrzygnąć. Rozstrzygnij nowszy:',

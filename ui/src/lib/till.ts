@@ -2,12 +2,10 @@
  * #21 point of sale: the till's shapes and its pure logic (no Vue, no DOM;
  * tested in ui/tests/testApprovalUi.spec.ts).
  *
- * STUBS. The routes below don't exist yet: they are shaped from
- * team/ui-dev/pos-plan.md §1–§4 and lead's decisions
- * (team/lead/handoffs/s08-pos-decisions.md), and every field the pages
- * read or send is listed in team/ui-dev/till-stub-fields.md, for
- * core-dev-2 and agent-dev. When the session core and the routes exist,
- * these shapes are re-pointed to theirs.
+ * The routes are agent-dev's (master b4224dc3; agent-tools/VIEW.md "The
+ * till"; agent-tools/till/tillViews.ts and tillWrites.ts), on the core's
+ * till session (tillSessionCore.ts). The suite pins these shapes and codes
+ * against that source.
  *
  * - `GET  api/view/tills`                               { tills }
  * - `GET  api/view/till-sessions?status=&till=`         { sessions }
@@ -20,7 +18,10 @@
  * - `POST api/till/sessions/:name/sales/:invoice/discard`
  * - `POST api/till/sessions/:name/returns`
  * - `POST api/till/sessions/:name/close-preview`        (saves nothing)
- * - `POST api/till/sessions/:name/close`                closing entry + batch request
+ * - `POST api/till/sessions/:name/close`                closing entry + batch request;
+ *                                                       again with the recorded count:
+ *                                                       the batch requested again
+ * - `GET  api/view/till-receipt/:invoice?cashTendered`  tools-dev's PDF (the sale's `receipt.pdf`)
  *
  * All take the approver token: v1 tills are owner-run (lead's decision 3),
  * so whoever is at the till can approve. Nothing the till sends is kept
@@ -30,6 +31,7 @@
  */
 import { ApiError, isTokenRefusal } from './api';
 import { toUnits, unitsToString } from './money';
+import { t } from './session';
 
 // ---------------------------------------------------------------- shapes
 
@@ -39,35 +41,46 @@ export const TILL_STATUSES = [
   'approved',
   'posted',
   'rejected',
+  /** An empty session closed with nothing to approve or post. */
+  'closed',
 ] as const;
 export type TillStatus = typeof TILL_STATUSES[number];
 
 export type MethodType = 'Cash' | 'Bank' | 'Transfer';
 
-/** A payment method the till takes (PaymentMethod: name, type, account). */
+/**
+ * A payment method the till takes (PaymentMethod: name, type, account; a
+ * cash method's account is the till cash account, null when none is set).
+ */
 export interface TillMethod {
   name: string;
   type: MethodType;
-  account: string;
+  account: string | null;
 }
 
 /**
- * A weight barcode, as the core keeps it (master 87daa889, POSSettings:
- * `weightBarcodePrefix` (Data, so leading zeros stay), `itemCodeDigits`,
- * `itemWeightDigits`): the view gives them under these names.
+ * A weight barcode: POSSettings' `weightBarcodePrefix` (Data, so leading
+ * zeros stay), `itemCodeDigits` and `itemWeightDigits`, which the tills view
+ * gives as `prefix`, `itemCodeDigits` and `weightDigits` (null when weight
+ * barcodes are off).
  */
 export interface WeightBarcode {
   prefix: string;
   itemCodeDigits: number;
-  itemWeightDigits: number;
+  weightDigits: number;
 }
 
-/** A till (POSProfile with POSSettings' accounts). */
+/**
+ * A till: a POSProfile, or (with none set up) the company's one till,
+ * `name: null`, from POSSettings.
+ */
 export interface Till {
-  name: string;
+  name: string | null;
   location: string | null;
-  customer: string;
-  cashAccount: string;
+  /** The profile's default customer; null: the cashier picks one. */
+  customer: string | null;
+  /** null: no till cash account set (opening is refused, said in words). */
+  cashAccount: string | null;
   currency: string;
   /** Notes and coins, largest first, as decimal strings. */
   denominations: string[];
@@ -76,7 +89,7 @@ export interface Till {
   canEditDiscount: boolean;
   weightBarcode: WeightBarcode | null;
   /** The till cash account's ledger balance now (the float to count). */
-  cashBalance: string;
+  cashBalance: string | null;
   /** Accounts the closing may move cash out to (a safe, the bank). */
   cashOutAccounts: string[];
   /** The till's open session, if any. */
@@ -88,20 +101,29 @@ export interface DenominationCount {
   count: number;
 }
 
-/** One sale (or return) of a session, from its drafts. */
+/**
+ * One sale (or return) of a session, from its drafts; a discarded one from
+ * its audit record (what was discarded, by whom and why).
+ */
 export interface TillSale {
-  invoice: string;
-  at: string;
-  customer: string;
-  grandTotal: string;
+  invoice: string | null;
+  at: string | null;
+  customer: string | null;
+  grandTotal: string | null;
   isReturn: boolean;
   returnAgainst: string | null;
   payments: { method: string; amount: string }[];
   shipment: string | null;
   /** A same-session sale undone: its drafts discarded (recorded). */
-  discarded: { at: string; by: string; reason: string } | null;
+  discarded: {
+    at: string | null;
+    by: string | null;
+    reason: string | null;
+  } | null;
   /** Entered later from a paper receipt (§4). */
   paperReceipt: string | null;
+  /** Its invoice posted (the session's batch posted). */
+  posted?: boolean;
 }
 
 /** Expected per method while open: opening + taken − refunded. */
@@ -121,7 +143,7 @@ export interface ExpectedLine {
  */
 export interface TillSection {
   session: string;
-  till: string;
+  till: string | null;
   cashier: string;
   openedAt: string;
   closedAt: string;
@@ -185,7 +207,7 @@ export interface TillTie {
 
 export interface TillSession {
   name: string;
-  till: string;
+  till: string | null;
   cashier: string;
   status: TillStatus;
   openedAt: string;
@@ -202,20 +224,28 @@ export interface TillSession {
   ledgerAtOpen: string;
   /** openingTotal − ledgerAtOpen. */
   openingDifference: string;
+  /** The recorded closing count (empty while open). */
+  closingCount?: DenominationCount[];
+  closingTotal?: string | null;
+  closingEntry?: string | null;
+  /** Counted less expected, from the batch's section (null until closed). */
+  difference?: string | null;
   batch: string | null;
   sales: TillSale[];
   /** While open: expected per method. */
   expected: ExpectedLine[] | null;
   /** Once closing is requested: the batch's stored till section. */
   section: TillSection | null;
-  /** Once posted: the tie. */
+  /** Once posted (or closed with nothing to post): the tie. */
   tie: TillTie | null;
+  /** How many documents the session has (0: an empty session). */
+  documents?: number;
 }
 
 /** A sessions-list row. */
 export interface TillSessionRow {
   name: string;
-  till: string;
+  till: string | null;
   cashier: string;
   status: TillStatus;
   openedAt: string;
@@ -224,7 +254,7 @@ export interface TillSessionRow {
   sales: number;
   total: string;
   batch: string | null;
-  /** null until posted. */
+  /** null until posted (or closed with nothing to post). */
   ties: boolean | null;
 }
 
@@ -233,12 +263,15 @@ export interface TillItem {
   item: string;
   itemName: string;
   barcode: string | null;
-  unit: string;
+  unit: string | null;
   rate: string;
   tax: string | null;
   stocked: boolean;
-  /** Stock balance − the open session's pending shipments; null: not stocked. */
-  available: string | null;
+  /**
+   * Stock at the till's location − the open session's shipments not yet
+   * posted, a number; null: not stocked.
+   */
+  available: number | string | null;
   trackedBy: 'batch' | 'serial' | null;
 }
 
@@ -254,7 +287,7 @@ export interface CartLine {
 export interface PricedCart {
   lines: {
     item: string;
-    quantity: string;
+    quantity: number | string;
     rate: string;
     discount: string;
     amount: string;
@@ -264,12 +297,21 @@ export interface PricedCart {
   discountTotal: string;
   taxTotal: string;
   coupon: { code: string; applied: boolean; message: string | null } | null;
-  loyalty: { points: string; amount: string; redeemable: string } | null;
+  loyalty: { points: number | string; amount: string } | null;
   grandTotal: string;
 }
 
-/** What the receipt shows: the draft's own number and lines as signed. */
+/**
+ * The till receipt's model (tools-dev's print_till_receipt, one source of
+ * truth with its PDF): the draft's own number, the lines, taxes and totals
+ * as the invoice holds them, the session's payments (cash as tendered when
+ * the sale was sent with the cash handed over), and `pdf`, the link to its
+ * PDF (`/api/view/till-receipt/<invoice>?cashTendered=…`).
+ */
 export interface Receipt {
+  pdf: string;
+  language?: string;
+  company?: { name: string; address: string[]; taxId: string | null };
   number: string;
   session: string;
   till: string;
@@ -290,17 +332,25 @@ export interface Receipt {
   grandTotal: string;
   payments: { method: string; amount: string }[];
   change: string;
+  coupon?: { code: string } | null;
   loyaltyRedeemed: { points: string; amount: string } | null;
   isReturn: boolean;
-  country: string;
+  /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
+  vatInvoiceFollows: boolean;
+  status?: 'draft' | 'submitted';
 }
 
+/** A sale's answer; a return's adds `isReturn` and `creditedToAccount`. */
 export interface SaleResult {
   invoice: string;
   payments: { name: string; method: string; amount: string }[];
   shipment: string | null;
-  change: string;
+  change?: string;
   receipt: Receipt;
+  isReturn?: boolean;
+  returnAgainst?: string;
+  /** A return: the part not refunded, which lowers the customer's balance. */
+  creditedToAccount?: string;
 }
 
 export interface ReturnSource {
@@ -313,20 +363,43 @@ export interface ReturnSource {
   lines: {
     item: string;
     itemName: string;
-    unit: string;
-    sold: string;
-    returnable: string;
+    unit: string | null;
+    sold: number | string;
+    returnable: number | string;
     rate: string;
   }[];
 }
 
 export interface ClosePreview {
   expected: ExpectedLine[];
-  closingTotal: string;
-  difference: string;
+  /** What was counted (also for an empty session, with no section). */
+  closingTotal: string | null;
+  difference: string | null;
   overShort: { account: string; amount: string } | null;
-  /** What the approval will show, computed as the core will. */
-  section: TillSection;
+  /** Expected cash below zero, said in the server's words. */
+  warnings?: string[];
+  /** What the approval will show; null for an empty session (no batch). */
+  section: TillSection | null;
+}
+
+/** An empty session closed: nothing to approve or post. */
+export interface TillClosed {
+  closedAt: string;
+  closedBy: string;
+  closingTotal: string | null;
+  auditRecord?: string;
+  message: string;
+}
+
+/** The close's answer (a re-request's too). */
+export interface CloseResult {
+  replayed: boolean;
+  session: { name: string; status: string; batch: string | null };
+  /** null: nothing to approve or post (`closed`). */
+  batch: { id: string } | null;
+  closingEntry: string | null;
+  closed: TillClosed | null;
+  preview: ClosePreview;
 }
 
 // ---------------------------------------------------------------- logic
@@ -334,6 +407,11 @@ export interface ClosePreview {
 /** An exact decimal string from units (2 places at least). */
 const str = (u: bigint) => unitsToString(u);
 const units = (v: unknown) => toUnits(v) ?? 0n;
+
+/** A till's name; the company's one till (no POS profile) in words. */
+export function tillLabel(name: string | null | undefined): string {
+  return name ?? t('till.mainTill');
+}
 
 export function tillStatusKey(s: string): string | null {
   return (TILL_STATUSES as readonly string[]).includes(s)
@@ -395,7 +473,7 @@ export function parseScan(
   const c = code.trim();
   if (weight && /^\d+$/.test(c)) {
     const len =
-      weight.prefix.length + weight.itemCodeDigits + weight.itemWeightDigits;
+      weight.prefix.length + weight.itemCodeDigits + weight.weightDigits;
     if (c.length === len && c.startsWith(weight.prefix)) {
       const from = weight.prefix.length;
       const item = c.slice(from, from + weight.itemCodeDigits);
@@ -407,9 +485,12 @@ export function parseScan(
 }
 
 /** A weight barcode's quantity: grams → kg for a kg item. */
-export function scanQuantity(weight: string | null, unit: string): string {
+export function scanQuantity(
+  weight: string | null,
+  unit: string | null
+): string {
   if (weight === null) return '1';
-  if (unit.toLowerCase() === 'kg') {
+  if ((unit ?? '').toLowerCase() === 'kg') {
     return unitsToString(units(weight) / 1000n, 0);
   }
   return weight;
@@ -470,7 +551,10 @@ export function cartIssues(cart: CartLine[]): CartIssue[] {
         line: i,
         field: 'quantity',
         key: 'till.issue.stock',
-        params: { available: l.item.available, unit: l.item.unit },
+        params: {
+          available: String(l.item.available),
+          unit: l.item.unit ?? '',
+        },
       });
   });
   return out;
@@ -488,6 +572,22 @@ export function cartBody(cart: CartLine[], canChangeRate: boolean) {
       ? {}
       : { discountPercent: l.discountPercent.trim() }),
   }));
+}
+
+/**
+ * Whether the server's price breaks down into its total: before tax −
+ * discounts + tax − the points redeemed = the total. The page shows the
+ * parts only when they do (r33: the price answer's discount and points
+ * amounts read fields that stay 0, reported), and the total always.
+ */
+export function pricedAddsUp(p: PricedCart): boolean {
+  return (
+    units(p.netTotal) -
+      units(p.discountTotal) +
+      units(p.taxTotal) -
+      units(p.loyalty?.amount ?? '0') ===
+    units(p.grandTotal)
+  );
 }
 
 /**
@@ -693,29 +793,53 @@ export function tillSectionOf(summary: unknown): TillSection | null {
 }
 
 /**
- * The core's till refusal codes (master 87daa889: every TillSessionError
- * code in tillSessionCore.ts, pinned in the suite against that file), in
- * words. Another code: as given.
+ * The till routes' refusal codes (agent-tools/till/tillWrites.ts TILL_CODES:
+ * each core TillSessionError code and each route's own, by the page's name;
+ * pinned in the suite against that list), in words. Another code: as given.
  */
 export const TILL_REFUSAL_CODES = [
+  'BATCH_APPROVED',
   'CASHIER_REQUIRED',
   'CASH_ACCOUNT_IS_GROUP',
   'CASH_ACCOUNT_MISSING',
+  'COUNT_RECORDED',
+  'DIFFERENCE_CHANGED',
+  'HUMAN_ONLY',
+  'IDEMPOTENCY_CONFLICT',
+  'IDEMPOTENCY_IN_PROGRESS',
   'INVALID_CASH_OUT',
   'INVALID_COUNT',
   'IN_APPROVAL',
   'NOT_IN_SESSION',
   'OVER_SHORT_ACCOUNT_MISSING',
+  'OVER_SHORT_MISMATCH',
+  'PAYMENT_MISMATCH',
+  'PAYMENT_REFUSED',
   'PAYMENT_SHARED',
+  'PRICE_CHANGED',
+  'RETURN_EXCEEDS_SOLD',
+  'RETURN_SOURCE_NOT_POSTED',
   'SALE_POSTED',
+  'SESSION_DOCUMENTS',
+  'SESSION_LOCKED',
+  'SESSION_NOT_COUNTED',
+  'SESSION_NOT_FOUND',
+  'SESSION_NOT_OPEN',
+  'SESSION_OPEN',
+  'SESSION_POSTED',
+  'SUPERSEDED',
   'TILL_NOT_FOUND',
-  'TILL_SESSION_CLOSED',
-  'TILL_SESSION_LOCKED',
-  'TILL_SESSION_NOT_COUNTED',
-  'TILL_SESSION_NOT_FOUND',
-  'TILL_SESSION_OPEN',
-  'TILL_SESSION_POSTED',
 ] as const;
+/** Codes whose server message names the particulars, shown with the words. */
+export const TILL_REFUSAL_DETAIL: readonly string[] = [
+  'DIFFERENCE_CHANGED',
+  'OVER_SHORT_MISMATCH',
+  'PAYMENT_MISMATCH',
+  'PAYMENT_REFUSED',
+  'PRICE_CHANGED',
+  'RETURN_EXCEEDS_SOLD',
+  'SESSION_DOCUMENTS',
+];
 export function tillRefusalKey(code: unknown): string | null {
   return typeof code === 'string' &&
     (TILL_REFUSAL_CODES as readonly string[]).includes(code)
@@ -740,11 +864,28 @@ export function canRequestAgain(
   } | null
 ): boolean {
   if (session.status === 'open' || !session.closedAt) return false;
-  if (session.status === 'posted') return false;
+  if (session.status === 'posted' || session.status === 'closed') return false;
   if (!batch) return true;
   if (batch.supersededBy || batch.effectiveStatus === 'superseded')
     return false;
   if (batch.effectiveStatus === 'stale' || batch.status === 'rejected')
     return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
+}
+
+/**
+ * The receipt's PDF link as the sale's answer gives it
+ * (`/api/view/till-receipt/<invoice>?cashTendered=…`), as a view request
+ * (the token goes in the header, never in a URL); null for any other link.
+ */
+export function receiptRequest(
+  pdf: string
+): { route: string; query: Record<string, string> } | null {
+  const m = /^\/api\/view\/(till-receipt\/[^/?#]+)(?:\?([^#]*))?$/.exec(
+    pdf.trim()
+  );
+  if (!m) return null;
+  const query: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(m[2] ?? '')) query[k] = v;
+  return { route: m[1], query };
 }

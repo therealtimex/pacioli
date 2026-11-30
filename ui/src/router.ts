@@ -47,10 +47,8 @@ import StatutoryForms from './pages/StatutoryForms.vue';
 import TaxTemplates from './pages/TaxTemplates.vue';
 import Contacts from './pages/Contacts.vue';
 import SetupCompany from './pages/SetupCompany.vue';
-import Till from './pages/Till.vue';
-import TillClose from './pages/TillClose.vue';
-import TillSessions from './pages/TillSessions.vue';
-import TillSession from './pages/TillSession.vue';
+/** #21: the till's pages, their own chunk, loaded on first use. */
+const tillPages = () => import('./pages/tillPages');
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -153,15 +151,26 @@ export const router = createRouter({
       component: PriceListDetail,
       props: true,
     },
-    // #21 point of sale (STUB routes until the session core and routes
-    // exist; lib/till.ts).
-    { path: '/till', name: 'till', component: Till },
-    { path: '/till/close', name: 'till-close', component: TillClose },
-    { path: '/till/sessions', name: 'till-sessions', component: TillSessions },
+    // #21 point of sale (lib/till.ts), lazy: tillPages.ts.
+    {
+      path: '/till',
+      name: 'till',
+      component: () => tillPages().then((m) => m.Till),
+    },
+    {
+      path: '/till/close',
+      name: 'till-close',
+      component: () => tillPages().then((m) => m.TillClose),
+    },
+    {
+      path: '/till/sessions',
+      name: 'till-sessions',
+      component: () => tillPages().then((m) => m.TillSessions),
+    },
     {
       path: '/till/sessions/:name',
       name: 'till-session',
-      component: TillSession,
+      component: () => tillPages().then((m) => m.TillSession),
       props: true,
     },
     { path: '/:rest(.*)*', redirect: '/' },
