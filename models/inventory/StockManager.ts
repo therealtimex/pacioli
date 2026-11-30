@@ -276,6 +276,8 @@ class StockManagerItem {
   serialNumber?: string;
   outValue?: Money | null;
   inValue?: Money | null;
+  /** Lead r10 item 1: a linked purchase return's receipt (outward). */
+  lot?: string | null;
 
   stockLedgerEntries?: StockLedgerEntry[];
 
@@ -294,6 +296,7 @@ class StockManagerItem {
     this.serialNumber = details.serialNumber;
     this.outValue = details.outValue ?? null;
     this.inValue = details.inValue ?? null;
+    this.lot = details.lot ?? null;
 
     this.fyo = fyo;
   }
@@ -376,14 +379,13 @@ class StockManagerItem {
     serialNumbers: string[],
     quantity: number
   ): StockLedgerEntry[] {
-    if (quantity > 0) {
-      quantity = 1;
-    }
-    if (quantity < 0) {
-      quantity = 1;
-    } else if (isOutward) {
-      quantity = -1;
-    }
+    // Pacioli (#20, verifier-2 r24): one entry per serial, signed by the
+    // side and by the line's sign, as the plain path signs it: out of the
+    // "from" side −1, into the "to" side +1; a return's negative quantity
+    // reverses it (a shipment return +1 back in, a purchase return −1 back
+    // out). Frappe Books gave any negative quantity +1, so a serial-numbered
+    // purchase return added the unit to stock instead of removing it.
+    quantity = (isOutward ? -1 : 1) * (quantity < 0 ? -1 : 1);
 
     // A line's value is split over its serial numbers, the last taking the
     // rest, so the entries add up to the line exactly.
@@ -425,6 +427,7 @@ class StockManagerItem {
       item: this.item,
       rate,
       ...(value ? { value } : {}),
+      ...(this.lot && quantity < 0 ? { lot: this.lot } : {}),
       batch: this.batch || null,
       serialNumber: serialNumber || null,
       quantity,

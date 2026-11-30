@@ -14,6 +14,7 @@ import {
   currencyDecimals,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { calendarDateToLedgerDate, toCalendarDate } from 'utils/dates';
+import { assertNoGroupAccounts } from './groupAccounts';
 import { Transactional } from './Transactional';
 import { TransactionType } from './types';
 
@@ -108,6 +109,13 @@ export class LedgerPosting {
       this.fyo,
       this.refDoc.schemaName,
       String(this.refDoc.name ?? ''),
+      this.entries.map((e) => e.account!)
+    );
+    // Pacioli (r9 item 1): never into a group account. A reversal is not
+    // refused, so an entry already on a group can be undone.
+    await assertNoGroupAccounts(
+      this.fyo,
+      this.refDoc,
       this.entries.map((e) => e.account!)
     );
     const permit = postingPermit(this.refDoc, 'submit');

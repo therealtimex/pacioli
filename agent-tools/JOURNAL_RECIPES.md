@@ -222,6 +222,7 @@ For purchase invoices the sides are reversed: the amount on account is credited,
 **Limits of the first step:**
 - company-currency invoices only;
 - no returns;
+- **no invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): a payment moves that tax when it settles the invoice, and a journal entry does not, so the core refuses it (`BUSINESS_RULE_VIOLATION`, `coreCode: JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`, on `lines`). **Settle such an invoice with a payment** (`create_draft_payment`), not a journal entry;
 - with partial payments off, each invoice is settled in full.
 - **An advance that came as a Payment** (not a journal entry) stays "unallocated" on the payment's side after a settlement uses it. The party's balance is still right, but the payment itself is not marked as used. Referencing a payment from a settlement line is planned, not yet built.
 

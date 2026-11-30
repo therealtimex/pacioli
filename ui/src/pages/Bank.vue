@@ -8,6 +8,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { lineCell, type BankLinesView, type BankView } from '../lib/views';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -44,6 +45,11 @@ onMounted(() => {
   if (account.value) void lines.load();
 });
 watch([account, status], () => account.value && void lines.load());
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -161,7 +167,7 @@ watch([account, status], () => account.value && void lines.load());
                   :to="{ name: 'document', params: lineCell(l).match! }"
                   class="link"
                   data-test="line-match"
-                  >✓&nbsp;{{ lineCell(l).match!.schemaName }}
+                  >✓&nbsp;{{ typeName(lineCell(l).match!.schemaName) }}
                   <span
                     class="whitespace-nowrap"
                     data-test="line-match-name"

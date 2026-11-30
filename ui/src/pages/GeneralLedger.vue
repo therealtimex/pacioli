@@ -10,6 +10,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { csvFileName, type GeneralLedger } from '../lib/statements';
 import { session, t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt, day, drcr } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -24,7 +25,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import CsvButton from '../components/CsvButton.vue';
 
 const PAGE = 100;
-const TYPES = ['', 'SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry', 'Shipment', 'PurchaseReceipt'] as const;
+const TYPES = ['', 'SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry', 'Shipment', 'PurchaseReceipt', 'StockMovement'] as const;
 const route = useRoute();
 const router = useRouter();
 const period = usePeriod();
@@ -93,6 +94,11 @@ const shown = computed(() => {
 });
 onMounted(gl.load);
 watch(() => route.query, () => void gl.load());
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -156,7 +162,7 @@ watch(() => route.query, () => void gl.load());
         <Label for="gl-type">{{ t('gl.documentType') }}</Label>
         <Select id="gl-type" v-model="form.referenceType" data-test="gl-type">
           <option v-for="ty in TYPES" :key="ty" :value="ty">
-            {{ ty || t('gl.anyType') }}
+            {{ ty ? typeName(ty) : t('gl.anyType') }}
           </option>
         </Select>
       </div>
@@ -302,7 +308,7 @@ watch(() => route.query, () => void gl.load());
                   }"
                   class="link"
                   data-test="gl-doc"
-                  >{{ l.referenceType }}
+                  >{{ typeName(l.referenceType) }}
                   <span class="id">{{ l.referenceName }}</span></router-link
                 >
               </td>

@@ -8,6 +8,7 @@ import {
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import { conversionFactorOf, quantityInTransferUnit } from './unitConversions';
 import { Money } from 'pesa';
 import { safeParseFloat } from 'utils/index';
 import { StockTransfer } from './StockTransfer';
@@ -115,9 +116,28 @@ export class StockTransferItem extends TransferItem {
       dependsOn: ['item', 'unit'],
     },
     transferQuantity: {
-      formula: (fieldname) => {
-        if (fieldname === 'quantity' || this.unit === this.transferUnit) {
+      formula: async (fieldname) => {
+        if (this.unit === this.transferUnit) {
           return this.quantity;
+        }
+
+        // Pacioli (lead r9 item 5a): the stock quantity entered directly on
+        // a line in another unit is converted (24 units = 2 Box at 12);
+        // Frappe Books copied it (7 units = 7 Box). One that doesn't divide
+        // is left, and the line is refused at save (validateLineUnits).
+        if (
+          fieldname === 'quantity' &&
+          typeof this.quantity === 'number' &&
+          typeof this.unitConversionFactor === 'number'
+        ) {
+          return (
+            (await quantityInTransferUnit(
+              this.fyo,
+              this.quantity,
+              this.unitConversionFactor,
+              this.transferUnit as string
+            )) ?? this.transferQuantity
+          );
         }
 
         return this.transferQuantity;
@@ -146,8 +166,30 @@ export class StockTransferItem extends TransferItem {
           quantity *= -1;
         }
 
-        if (fieldname === 'transferQuantity') {
-          quantity = this.transferQuantity! * this.unitConversionFactor!;
+        // Pacioli (#17, #18): a change of unit (or factor) moves the
+        // quantity too, as InvoiceItem does; Frappe Books recomputed it on a
+        // change of transferQuantity only, so 1 Box entered over a default
+        // quantity of 1 stayed 1 unit.
+        // This formula runs before the factor's, so on a change of unit
+        // it reads the new unit's row itself.
+        const factor =
+          fieldname === 'transferUnit'
+            ? this.unit === this.transferUnit
+              ? 1
+              : await conversionFactorOf(
+                  this.fyo,
+                  this.item,
+                  this.transferUnit as string
+                )
+            : this.unitConversionFactor;
+        if (
+          (fieldname === 'transferQuantity' ||
+            fieldname === 'transferUnit' ||
+            fieldname === 'unitConversionFactor') &&
+          typeof this.transferQuantity === 'number' &&
+          typeof factor === 'number'
+        ) {
+          quantity = this.transferQuantity * factor;
         }
 
         if (unitDoc?.isWhole) {
@@ -170,15 +212,15 @@ export class StockTransferItem extends TransferItem {
           return 1;
         }
 
-        const conversionFactor = await this.fyo.db.getAll(
-          ModelNameEnum.UOMConversionItem,
-          {
-            fields: ['conversionFactor'],
-            filters: { parent: this.item! },
-          }
+        // Pacioli (#17, #18): the row for the line's unit; Frappe Books
+        // took the item's first row whatever the unit. With none, the line
+        // is refused at save (validateLineUnits), not given the first row
+        // or 1.
+        return await conversionFactorOf(
+          this.fyo,
+          this.item!,
+          this.transferUnit as string
         );
-
-        return safeParseFloat(conversionFactor[0]?.conversionFactor ?? 1);
       },
       dependsOn: ['transferUnit'],
     },
@@ -326,6 +368,12 @@ export class StockTransferItem extends TransferItem {
   validations: ValidationMap = {
     transferUnit: async (value: DocValue) => {
       if (!this.item) {
+        return;
+      }
+
+      // Pacioli (lead r9 item 5b): the stock unit itself needs no row
+      // (factor 1), as on invoice lines.
+      if (value === this.unit) {
         return;
       }
 

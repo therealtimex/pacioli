@@ -1,4 +1,5 @@
 import { t } from 'fyo';
+import { validateLineUnits } from './unitConversions';
 import { Attachment, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
@@ -335,6 +336,7 @@ export abstract class StockTransfer extends Transfer {
 
   override async validate(): Promise<void> {
     await super.validate();
+    await validateLineUnits(this);
     await validateBatch(this);
     await validateSerialNumber(this);
     await validateSerialNumberStatus(this);
@@ -433,8 +435,10 @@ export abstract class StockTransfer extends Transfer {
       return;
     }
 
+    // Pacioli (lead core2-task r9 item 5c): a cancelled return no longer
+    // blocks the cancel; a draft or posted one still does.
     const returnDocs = await this.fyo.db.getAll(this.schemaName, {
-      filters: { returnAgainst: this.name },
+      filters: { returnAgainst: this.name, cancelled: false },
     });
 
     const hasReturnDocs = !!returnDocs.length;

@@ -91,6 +91,13 @@
       "fieldtype": "Check",
       "default": false,
       "section": "Features"
+    },
+    {
+      "fieldname": "stockAccountNotice",
+      "label": "Stock Account Notice",
+      "fieldtype": "Text",
+      "hidden": true,
+      "readOnly": true
     }
   ]
 }

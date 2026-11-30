@@ -11,6 +11,7 @@
 import { computed } from 'vue';
 import { settlesRows, type Settlement } from '../lib/view';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt } from '../lib/format';
 
 const props = withDefaults(
@@ -26,6 +27,11 @@ const props = withDefaults(
 const view = computed(() =>
   settlesRows(props.settles, props.entryParty, props.partyShown)
 );
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -51,7 +57,7 @@ const view = computed(() =>
         }"
         class="link font-medium"
         data-test="settles-invoice"
-        >{{ s.invoice.schemaName }}
+        >{{ typeName(s.invoice.schemaName) }}
         <span class="id">{{ s.invoice.name }}</span></router-link
       >
       <span v-if="s.party && s.showParty" data-test="settles-party">{{

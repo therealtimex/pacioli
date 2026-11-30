@@ -8,6 +8,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { groupOwnAccounts, ledgerProblems, type LedgerView } from '../lib/views';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt, day, drcr, nonZero } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -29,7 +30,7 @@ const ledger = useLoad(async () =>
     })
   ).ledger
 );
-const problems = computed(() => (ledger.data.value ? ledgerProblems(ledger.data.value) : []));
+const problems = computed(() => (ledger.data.value ? ledgerProblems(ledger.data.value, (s) => typeName(s)) : []));
 const fx = computed(() => ledger.data.value?.foreignCurrency ?? null);
 const group = computed(() => Boolean(ledger.data.value?.isGroup));
 const own = computed(() => (ledger.data.value ? groupOwnAccounts(ledger.data.value) : []));
@@ -39,6 +40,11 @@ const width = computed(() => lead.value + 3 + (fx.value ? 2 : 0));
 
 onMounted(() => account.value && void ledger.load());
 watch([account, period], () => account.value && void ledger.load());
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -167,7 +173,7 @@ watch([account, period], () => account.value && void ledger.load());
                 }"
                 class="link"
                 data-test="ledger-doc"
-                >{{ l.referenceType }}
+                >{{ typeName(l.referenceType) }}
                 <span class="id">{{ l.referenceName }}</span></router-link
               >
             </td>

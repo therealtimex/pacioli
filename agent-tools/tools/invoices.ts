@@ -51,12 +51,16 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
+import {
+  assertNoPostedInvoiceFrom,
+  assertTransferWithinInvoice,
+} from '../stockLinkView';
+import { recordSubmitRefusal } from '../lapse';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
   codesByRule,
-  droppedCouponMessage,
-  itemWhereRuleNotListedFirst,
+  amountLimitOnLineRate,
   PricingRead,
   pricingDrift,
   readPricing,
@@ -422,12 +426,27 @@ export async function validateContent(
     }
 
     if (!(side.itemFor as readonly string[]).includes(item.for as string)) {
-      issues.push({ field: `${path}.item`, message: `Item "${line.item}" is for ${String(item.for)}; it cannot be ${side.itemVerb}` });
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" is for ${String(
+          item.for
+        )}; it cannot be ${side.itemVerb}`,
+      });
     }
 
-    if (item.trackItem) {
-      issues.push({ field: `${path}.item`, message: `Item "${line.item}" is stock-tracked; inventory items are not supported by agent tools yet` });
+    // #20: the core requires a batched item's invoice line to name its
+    // batch, which these tools don't take: draft its invoice from its
+    // receipt or shipment, which carries the batch.
+    if (item.hasBatch) {
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" is batched: its invoice line needs the batch, so draft the invoice from its receipt or shipment (draft_invoice_from_receipt / draft_invoice_from_shipment)`,
+      });
     }
+
+    // #19: a stock item's invoice posts no stock (the tools keep
+    // makeAutoStockTransfer off, and the gate refuses it); its goods move on
+    // the receipt or shipment (draft_receipt_from_invoice ...).
 
     if (seen.has(line.item)) {
       issues.push({ field: `${path}.item`, message: `Item "${line.item}" appears more than once; combine the lines` });
@@ -681,24 +700,27 @@ export async function checkInvoice(
   const rules = await codesByRule(fyo, input.coupons ?? []);
   for (const [j, code] of (input.coupons ?? []).entries()) {
     if (read.coupons.includes(code)) continue;
-    // verifier-2 r40 note 1 / r42: a code dropped by the core's
-    // first-listed-rule defect says so, with the workaround, only when its
-    // rule is not the first the core lists for an item; otherwise the usual
-    // reasons.
+    // verifier-2's suggestion (narrowed in r48): an item with no rate of
+    // its own, whose stated amount meets the rule's limits but whose amount
+    // at the replacing rate does not (pricingRuleBasis).
     const rule = [...rules].find(([, c]) => c === code)?.[0];
-    const shared = rule
-      ? await itemWhereRuleNotListedFirst(
+    const noRate = rule
+      ? await amountLimitOnLineRate(
           fyo,
+          doc,
           rule,
-          input.items.map((l) => l.item)
+          input.items.map((l) => ({
+            item: l.item,
+            quantity: Number(l.quantity),
+            rate: l.rate === undefined ? undefined : String(l.rate),
+          }))
         )
       : null;
     issues.push({
       field: `coupons[${j}]`,
       message:
-        rule && shared
-          ? droppedCouponMessage(code, rule, shared)
-          : `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
+        `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)` +
+        (noRate ? `; ${noRate}` : ''),
     });
   }
   if (issues.length) throw validationError(issues);
@@ -1163,10 +1185,22 @@ export const submitDocument: WriteTool = {
     // the core asks it inside submit(), with the content it is about to
     // write, and writes nothing if it refuses.
     // A settlement must still be covered by the amount on account.
-    await assertSettlementCovered(fyo, doc);
-    await assertPricingCurrent(fyo, doc);
-    await call.attach(input.schemaName, input.name);
-    await postOrRefuse(doc, () => doc.submit());
+    try {
+      await assertSettlementCovered(fyo, doc);
+      await assertPricingCurrent(fyo, doc);
+      // #19: a receipt or shipment made from an invoice stays within it.
+      await assertTransferWithinInvoice(fyo, doc);
+      await call.attach(input.schemaName, input.name);
+      await postOrRefuse(doc, () => doc.submit());
+    } catch (error) {
+      // Lead's discard rule: a core or tool refusal under a current approval
+      // or batch is recorded on it, so the draft can be discarded (lapse.ts).
+      await recordSubmitRefusal(fyo, doc, error, {
+        agentId: input.agentId,
+        key: call.key,
+      });
+      throw error;
+    }
 
     const approvalId = approvalRefFor(doc, 'submit');
     if (!approvalId) {
@@ -1224,6 +1258,8 @@ export const cancelDocument: WriteTool = {
       );
     }
 
+    // verifier-2 r51: not a receipt or shipment a posted invoice was made from.
+    await assertNoPostedInvoiceFrom(fyo, doc);
     // The approval check is the posting gate, asked by the core inside
     // cancel() before the cancellation is written.
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);

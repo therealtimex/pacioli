@@ -16,11 +16,12 @@
  *
  * Units (#17): a line in another unit is stored in the stock unit
  * (quantity × factor, rate ÷ factor), as on invoices; `inUnit` shows it as
- * given. Batches and serial numbers are #20.
+ * given. Batches and serial numbers (#20): stockTrace.ts.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
+import { inventorySettingsNotices } from 'models/inventory/stockAccounts';
 import {
   stockBalance,
   stockLedger,
@@ -34,7 +35,13 @@ import {
   documentHash,
   listApprovalRecords,
 } from '../approvals';
-import { FieldIssue, fieldError, validationError } from '../errors';
+import {
+  FieldIssue,
+  fieldError,
+  toAgentToolError,
+  validationError,
+} from '../errors';
+import { isRawDatabaseError } from 'utils/sqlError';
 import {
   conflict,
   ledgerEntriesFor,
@@ -46,9 +53,11 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
+import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
 import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
+import { traceIssues } from './stockTrace';
 
 export const PURCHASE_RECEIPT = 'PurchaseReceipt';
 export const SHIPMENT = 'Shipment';
@@ -154,6 +163,29 @@ const lineFields = {
         "Unit the quantity and rate are in (see get_item_units). Default: the item's stock unit. In another unit the line is stored in the stock unit: quantity × factor, rate ÷ factor.",
     })
   ),
+  // #20.
+  batch: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "A batched item's batch (required for one, refused for any other). Coming in, a new name creates the batch; going out, it must be in stock at the line's location (batches_of).",
+    })
+  ),
+  serialNumbers: s.optional(
+    s.array(
+      s.string({
+        max: 140,
+        pattern: /^[^\n\r]+$/,
+        description: 'One serial number.',
+      }),
+      {
+        min: 1,
+        max: 1000,
+        description:
+          "A serialised item's serial numbers, one per unit in the stock unit (required for one, refused for any other). Coming in, new ones (created when it posts); going out, ones the ledger has at the line's location (serials_of).",
+      }
+    )
+  ),
 };
 const rateField = (required: boolean) =>
   required
@@ -228,10 +260,12 @@ const movementFields = {
   items: s.array(movementLine, { min: 1, max: 200 }),
 };
 
-interface StockLine {
+export interface StockLine {
   item: string;
   quantity: number;
   unit?: string;
+  batch?: string;
+  serialNumbers?: string[];
   rate?: string;
   location?: string;
   fromLocation?: string;
@@ -239,7 +273,7 @@ interface StockLine {
   account?: string;
   conversion?: LineUnit;
 }
-interface StockContent {
+export interface StockContent {
   schemaName: StockSchema;
   party?: string;
   date: string;
@@ -502,6 +536,8 @@ async function validateStock(fyo: Fyo, content: StockContent) {
         'a manufacture needs at least one line consumed (fromLocation) and one produced (toLocation)',
     });
   }
+  // #20: batches and serial numbers (stockTrace.ts).
+  issues.push(...(await traceIssues(fyo, content)));
   if (issues.length) throw validationError(issues);
 }
 
@@ -526,6 +562,9 @@ async function applyStock(fyo: Fyo, doc: Doc, content: StockContent) {
     await doc.append('items', {});
     const row = (doc.items as Doc[]).at(-1)!;
     await row.set('item', line.item);
+    // #20: the batch as given (none for an item without), set over any the
+    // core suggests.
+    await row.set('batch', line.batch ?? null);
     const conv = line.conversion;
     if (conv) {
       // #17, as on invoices: the core gives quantity = transferQuantity ×
@@ -544,6 +583,7 @@ async function applyStock(fyo: Fyo, doc: Doc, content: StockContent) {
       await row.set('quantity', line.quantity);
     }
     await row.set('rate', stockRate(fyo, line));
+    await row.set('serialNumber', (line.serialNumbers ?? []).join('\n'));
     if (content.schemaName === STOCK_MOVEMENT) {
       await row.set('fromLocation', line.fromLocation ?? null);
       await row.set('toLocation', line.toLocation ?? null);
@@ -589,6 +629,15 @@ function checkStock(fyo: Fyo, doc: Doc, content: StockContent): string[] {
         );
       }
     }
+    if (((row.batch as string) || undefined) !== line.batch)
+      problems.push(`items[${i}].batch is ${String(row.batch || null)}`);
+    const serials = String(row.serialNumber ?? '');
+    if (serials !== (line.serialNumbers ?? []).join('\n'))
+      problems.push(
+        `items[${i}].serialNumbers are ${JSON.stringify(
+          serials.split('\n').filter(Boolean)
+        )}`
+      );
     if (content.schemaName === STOCK_MOVEMENT) {
       for (const f of ['fromLocation', 'toLocation', 'account'] as const) {
         if (((row[f] as string) || undefined) !== line[f])
@@ -664,6 +713,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
           ...(doc.returnAgainst
             ? { isReturn: true, returnAgainst: doc.returnAgainst as string }
             : {}),
+          // #19: its invoice (madeFrom), or the invoices made from it.
+          ...(await stockLinksOf(fyo, doc)),
         }),
     items: ((doc.items as Doc[]) ?? []).map((row) => ({
       item: row.item as string,
@@ -679,7 +730,15 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
       rate: moneyToString(row.rate),
       amount: moneyToString(row.amount),
       ...(row.batch ? { batch: row.batch as string } : {}),
-      ...(row.serialNumber ? { serialNumber: row.serialNumber as string } : {}),
+      // #20: one per unit, as given.
+      ...(row.serialNumber
+        ? {
+            serialNumbers: String(row.serialNumber)
+              .split('\n')
+              .map((x) => x.trim())
+              .filter(Boolean),
+          }
+        : {}),
       ...lineInUnit(row),
     })),
     total: moneyToString(movement ? doc.amount : doc.grandTotal),
@@ -911,6 +970,9 @@ export const updateDraftStockDocument: WriteTool = {
     await validateStock(fyo, content);
     const hashBefore = documentHash(doc);
     await applyStock(fyo, doc, content);
+    // #19: a receipt or shipment made from an invoice stays within it.
+    const past = await transferPastInvoice(fyo, doc);
+    if (past.length) throw validationError(past);
     const before = checkStock(fyo, doc, content);
     if (before.length)
       throw coreChanged(
@@ -1149,9 +1211,15 @@ async function inventorySettings(fyo: Fyo) {
     valuationMethod: (st?.valuationMethod as string) || 'FIFO',
     valuationMethodLocked: stockPosted,
     defaultLocation: (st?.defaultLocation as string) || null,
+    // #20.
+    enableBatches: Boolean(st?.enableBatches),
+    enableSerialNumber: Boolean(st?.enableSerialNumber),
     ...Object.fromEntries(
       SETTING_ACCOUNTS.map((k) => [k, (st?.[k] as string) || null])
     ),
+    // core-dev-2 (lead r9 item 2): a stock in hand or cost of goods sold
+    // that is a group, and what happens to it (the core's read).
+    groupSettings: await inventorySettingsNotices(fyo),
   };
 }
 
@@ -1159,7 +1227,7 @@ export const getInventorySettingsTool: ReadTool = {
   name: 'get_inventory_settings',
   kind: 'read',
   description:
-    "#18: the inventory settings: valuationMethod (FIFO or MovingAverage; locked once stock has posted), the default location, and the accounts stock documents post to: stockInHand, stockReceivedButNotBilled (a receipt's other side until the bill), costOfGoodsSold (a shipment's), stockReceiptAdjustment and stockIssueAdjustment (a material receipt's and issue's).",
+    "#18: the inventory settings: valuationMethod (FIFO or MovingAverage; locked once stock has posted), the default location, and the accounts stock documents post to: stockInHand, stockReceivedButNotBilled (a receipt's other side until the bill), costOfGoodsSold (a shipment's), stockReceiptAdjustment and stockIssueAdjustment (a material receipt's and issue's). groupSettings lists a stockInHand or costOfGoodsSold that is a group account: state locked (stock has posted; set it to one of its accounts, the only change allowed), choose (none or several accounts under it) or moves (its one account is used on the next open), with the accounts under it.",
   input: s.object({}),
   async run(ctx) {
     return inventorySettings(ctx.fyo);
@@ -1173,6 +1241,16 @@ const settingsInput = s.object({
   ),
   defaultLocation: s.optional(
     s.nullable(s.string({ max: 140 }), 'A location, or null for none.')
+  ),
+  enableBatches: s.optional(
+    s.boolean(
+      '#20: batches on stock lines (create_item hasBatch). Turning it off is refused while an item is batched.'
+    )
+  ),
+  enableSerialNumber: s.optional(
+    s.boolean(
+      '#20: serial numbers on stock lines (create_item hasSerialNumber). Turning it off is refused while an item has serial numbers.'
+    )
   ),
   stockInHand: s.optional(
     s.string({
@@ -1217,7 +1295,7 @@ export const updateInventorySettingsTool: WriteTool = {
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
-    const values: Record<string, string> = {};
+    const values: Record<string, string | boolean> = {};
     const issues: FieldIssue[] = [];
     for (const k of SETTING_ACCOUNTS) {
       const ref = input[k];
@@ -1243,6 +1321,29 @@ export const updateInventorySettingsTool: WriteTool = {
     }
     if (input.valuationMethod !== undefined)
       values.valuationMethod = input.valuationMethod;
+    // #20: off only while no item uses it.
+    for (const [k, flag] of [
+      ['enableBatches', 'hasBatch'],
+      ['enableSerialNumber', 'hasSerialNumber'],
+    ] as const) {
+      const on = input[k];
+      if (on === undefined) continue;
+      const users = on
+        ? []
+        : ((await fyo.db.getAllRaw('Item', {
+            fields: ['name'],
+            filters: { [flag]: true },
+            limit: 3,
+          })) as { name: string }[]);
+      if (users.length) {
+        issues.push({
+          field: k,
+          message: `items use it (${users
+            .map((u) => u.name)
+            .join(', ')}); it can't be turned off while one does`,
+        });
+      } else values[k] = on;
+    }
     if (!Object.keys(values).length && !issues.length) {
       issues.push({
         field: 'valuationMethod',
@@ -1254,13 +1355,27 @@ export const updateInventorySettingsTool: WriteTool = {
     const before = await inventorySettings(fyo);
     const settings = await fyo.doc.getDoc('InventorySettings');
     await call.attach('InventorySettings', 'InventorySettings');
+    // A single can't store an empty value (SingleValue.value is NOT NULL):
+    // no default location is its row deleted.
+    const clearLocation =
+      values.defaultLocation === '' && before.defaultLocation !== null;
+    if (values.defaultLocation === '') delete values.defaultLocation;
     try {
       for (const [k, v] of Object.entries(values)) {
         if ((before as Record<string, unknown>)[k] !== (v || null))
           await settings.set(k, v);
       }
       await settings.sync();
+      if (clearLocation) {
+        await fyo.db.delete('InventorySettings', 'defaultLocation');
+        await settings.load();
+      }
     } catch (err) {
+      // Spike 04 r2: raw SQL text is logged, never returned.
+      if (isRawDatabaseError(err)) {
+        await settings.load();
+        throw toAgentToolError(err);
+      }
       // The core's refusal (the valuation method once stock has posted),
       // in its words, on the field it is about; nothing is kept.
       await settings.load();

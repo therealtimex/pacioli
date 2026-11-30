@@ -14,7 +14,6 @@ import { ValidationError } from 'fyo/utils/errors';
 import { Transactional } from 'models/Transactional/Transactional';
 import {
   addItem,
-  canApplyCouponCode,
   canApplyPricingRule,
   createLoyaltyPointEntry,
   filterPricingRules,
@@ -23,6 +22,8 @@ import {
   getNumberSeries,
   removeUnusedCoupons,
   getPricingRulesConflicts,
+  pricingRuleBasis,
+  pricingRuleCandidates,
   loyaltyPointsForReturn,
   reverseLoyaltyPointsOf,
   assertLoyaltyRedemptionCovered,
@@ -80,7 +81,6 @@ import {
 import { PricingRuleDetail } from '../PricingRuleDetail/PricingRuleDetail';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { AppliedCouponCodes } from '../AppliedCouponCodes/AppliedCouponCodes';
-import { CouponCode } from '../CouponCode/CouponCode';
 import { SalesInvoice } from '../SalesInvoice/SalesInvoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
@@ -437,6 +437,16 @@ export abstract class Invoice extends Transactional {
 
     if (this.loyaltyProgram) {
       await validateLoyaltyProgram(this, this.loyaltyProgram);
+    }
+
+    // Pacioli (r9 item 1): Frappe Books' Invoice.beforeSubmit doesn't call
+    // Transactional's, so the group-account check runs here, on the
+    // amounts the posting will use.
+    try {
+      await this.assertPostsToNoGroup();
+    } catch (error) {
+      this._submitting = false;
+      throw error;
     }
   }
 
@@ -2184,6 +2194,7 @@ export abstract class Invoice extends Transactional {
         }
 
         const pricingRule = await this.getPricingRule();
+        await this.clearReplacedRuleDiscounts(pricingRule ?? []);
 
         if (pricingRule) {
           await this.appendPricingRuleDetail(pricingRule);
@@ -2547,7 +2558,16 @@ export abstract class Invoice extends Transactional {
       this.clearFreeItems();
     }
 
+    // Pacioli (#15, verifier-2 r25 item 2): a code dropped here (its own
+    // limits no longer met, say a minimum on the grand total its rule just
+    // lowered) takes its rule with it. The rule was chosen before the drop
+    // and the pre-sync formulas skip a set isPricingRuleApplied, so Frappe
+    // Books saved the coupon-only rule with none of its codes. Drafts only.
+    const codes = this.coupons?.length ?? 0;
     await removeUnusedCoupons(this as SalesInvoice);
+    if (!this.submitted && (this.coupons?.length ?? 0) !== codes) {
+      await this._applyFormula('coupons');
+    }
   }
 
   async beforeCancel(): Promise<void> {
@@ -2737,6 +2757,54 @@ export abstract class Invoice extends Transactional {
     }
   }
 
+  /**
+   * Pacioli (#15, verifier-2 W5 and r25 item 1): a line whose rule is
+   * replaced (a coupon added after it) or dropped loses the discount the old
+   * rule put on it, an amount off or a percentage, while the line still
+   * carries that rule's figure. Frappe Books left it, so a line whose rule
+   * became a rate rule kept the old rule's 10 % or 5.00 off. Judged from the
+   * stored rule rows, so it holds after a reload too; a discount that
+   * differs from the old rule's (entered by hand) is left. Assigned, not
+   * set(): set() would run these formulas again from inside this one.
+   */
+  async clearReplacedRuleDiscounts(next: ApplicablePricingRules[]) {
+    for (const line of this.items ?? []) {
+      if (line.isFreeItem || !line.item) {
+        continue;
+      }
+      const old = this.pricingRuleDetail?.find(
+        (d) => d.referenceItem === line.item
+      )?.referenceName;
+      const now = next.find((r) => r.applyOnItem === line.item)?.pricingRule
+        .name;
+      if (!old || old === now) {
+        continue;
+      }
+      const rule = (await this.fyo.doc.getDoc(
+        ModelNameEnum.PricingRule,
+        old
+      )) as PricingRule;
+      if (rule.discountType !== 'Price Discount') {
+        continue;
+      }
+      if (
+        rule.priceDiscountType === 'percentage' &&
+        (line.itemDiscountPercent ?? 0) !== 0 &&
+        line.itemDiscountPercent === rule.discountPercentage
+      ) {
+        line.itemDiscountPercent = 0;
+      }
+      if (
+        rule.priceDiscountType === 'amount' &&
+        !(line.itemDiscountAmount ?? this.fyo.pesa(0)).isZero() &&
+        rule.discountAmount &&
+        line.itemDiscountAmount!.eq(rule.discountAmount)
+      ) {
+        line.itemDiscountAmount = this.fyo.pesa(0);
+      }
+    }
+  }
+
   clearFreeItems() {
     if (this.pricingRuleDetail?.length || !this.items || this.isReturn) {
       return;
@@ -2900,110 +2968,25 @@ export abstract class Invoice extends Transactional {
         continue;
       }
 
-      if (this.coupons?.length) {
-        for (const coupon of this.coupons) {
-          const couponCodeDatas = await this.fyo.db.getAll(
-            ModelNameEnum.CouponCode,
-            {
-              fields: ['*'],
-              filters: {
-                name: coupon?.coupons as string,
-                isEnabled: true,
-              },
-            }
-          );
+      // Pacioli (#15, lead core2-task r8 add): the candidates are decided
+      // once (pricingRuleCandidates): a coupon-only rule only with one of
+      // its own codes on the invoice. Frappe Books checked a coupon only
+      // when the top-priority rule was coupon-based, so a coupon-only rule
+      // applied with no code once a higher rule failed its conditions, and a
+      // coupon-only top rule without its code blocked every lower rule.
+      const pricingRuleDocsForItem = await pricingRuleCandidates(
+        this,
+        pricingRuleDocNames
+      );
 
-          const couponPricingRuleDocNames = couponCodeDatas
-            .map((doc) => doc.pricingRule)
-            .filter((val) =>
-              pricingRuleDocNames.includes(val as string)
-            ) as string[];
-
-          if (!couponPricingRuleDocNames.length) {
-            continue;
-          }
-
-          const filtered = canApplyCouponCode(
-            couponCodeDatas[0] as CouponCode,
-            this.grandTotal as Money,
-            this.date as Date
-          );
-
-          if (filtered) {
-            pricingRuleDocNames.push(...couponPricingRuleDocNames);
-          }
-        }
-      }
-
-      const pricingRuleDocsForItem = (await this.fyo.db.getAll(
-        ModelNameEnum.PricingRule,
-        {
-          fields: ['*'],
-          filters: {
-            name: ['in', pricingRuleDocNames],
-            isEnabled: true,
-          },
-          orderBy: 'priority',
-          order: 'desc',
-        }
-      )) as PricingRule[];
-
-      if (
-        pricingRuleDocsForItem.length &&
-        pricingRuleDocsForItem[0].isCouponCodeBased
-      ) {
-        if (!this.coupons?.length) {
-          continue;
-        }
-
-        const data = await Promise.allSettled(
-          this.coupons?.map(async (val) => {
-            if (!val.coupons) {
-              return false;
-            }
-
-            const [pricingRule] = (
-              await this.fyo.db.getAll(ModelNameEnum.CouponCode, {
-                fields: ['pricingRule'],
-                filters: {
-                  name: val?.coupons,
-                },
-              })
-            ).map((doc) => doc.pricingRule);
-
-            if (!pricingRule) {
-              return false;
-            }
-
-            if (pricingRuleDocsForItem[0].name === pricingRule) {
-              return pricingRule;
-            }
-
-            return false;
-          })
-        );
-
-        const fulfilledData = data
-          .filter(
-            (result): result is PromiseFulfilledResult<string | false> =>
-              result.status === 'fulfilled'
-          )
-          .map((result) => result.value as string);
-
-        if (!fulfilledData[0] && !fulfilledData.filter((val) => val).length) {
-          continue;
-        }
-      }
-
-      const docItem = await this.fyo.doc.getDoc(ModelNameEnum.Item, item.item);
-
-      const totalAmount = (docItem.rate as Money).mul(item.quantity as number);
+      // The same basis as the line's rule (pricingRuleBasis).
+      const basis = await pricingRuleBasis(this, item);
 
       const filtered = filterPricingRules(
         this as SalesInvoice,
         pricingRuleDocsForItem,
-        item.quantity as number,
-        totalAmount
+        basis.quantity,
+        basis.amount
       );
 
       if (!filtered || !filtered.length) {

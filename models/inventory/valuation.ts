@@ -7,7 +7,7 @@
  * the stock ledger, the stock balance and the tie all read it:
  *
  * - **An outward entry** (a shipment, a material issue, the "from" side of
- *   a transfer, a manufacture's consumed lines, a purchase return) costs
+ *   a transfer, a manufacture's consumed lines) costs
  *   what the company's method (`InventorySettings.valuationMethod`, FIFO or
  *   MovingAverage) gives from the stock ledger as at the document's
  *   calendar date (in the company's time zone), entries of the same date in
@@ -20,12 +20,20 @@
  *   the consumed lines' cost (split by their amounts, the last line taking
  *   the rest), so it nets to 0.
  *
+ * - **A purchase return** (lead r10 item 1) reverses its receipt: at the
+ *   receipt's rate × the quantity returned, rounded per line, out of that
+ *   receipt's lot (the entry's `lot`); under moving average the rest's
+ *   average follows from what's left. Refused when the lot has fewer units
+ *   left than are returned. Returns posted before keep their stored value
+ *   (no `lot`: they were taken from the head).
+ *
  * Entries posted before this rule have no stored value; they are valued as
  * Frappe Books did (inward at their rate, outward by the method at replay)
  * so the reads go on working for them.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -56,16 +64,28 @@ export interface ValuedEntry {
   value: Money;
   referenceType: string;
   referenceName: string;
+  /** A linked purchase return's receipt: the lot its units come out of. */
+  lot: string;
   /** Balance of this item, location and batch after the entry. */
   balanceQuantity: number;
   balanceValue: Money;
 }
 
+interface Layer {
+  quantity: number;
+  value: Money;
+  /** The document that brought it in (`PurchaseReceipt:PREC-1001`). */
+  source?: string;
+}
+
 interface KeyState {
   quantity: number;
   value: Money;
-  layers: { quantity: number; value: Money }[];
+  layers: Layer[];
 }
+
+const sourceOf = (referenceType: string, referenceName: string) =>
+  `${referenceType}:${referenceName}`;
 
 const keyOf = (item: string, location: string, batch?: string | null) =>
   `${item}\u0000${location}\u0000${batch ?? ''}`;
@@ -85,6 +105,7 @@ async function rawEntries(fyo: Fyo) {
       'value',
       'referenceType',
       'referenceName',
+      'lot',
       'created',
     ],
     orderBy: ['date', 'created', 'name'],
@@ -157,16 +178,39 @@ class Valuer {
     return this.round(total);
   }
 
-  /** Apply an entry with its (signed) value. */
-  apply(key: string, quantity: number, value: Money) {
+  /** The units left in a lot (a receipt's layer) of this key. */
+  lotLeft(key: string, lot: string): number {
+    return this.state(key)
+      .layers.filter((l) => l.source === lot)
+      .reduce((a, l) => a + l.quantity, 0);
+  }
+
+  /**
+   * Apply an entry with its (signed) value. An inward entry is a layer
+   * from `source`; an outward one takes from the head, or from `lot`'s
+   * layers first (a linked purchase return, lead r10 item 1).
+   */
+  apply(
+    key: string,
+    quantity: number,
+    value: Money,
+    opts: { source?: string; lot?: string } = {}
+  ) {
     const s = this.state(key);
     if (quantity > 0) {
-      s.layers.push({ quantity, value });
+      s.layers.push({ quantity, value, source: opts.source });
     } else if (quantity < 0) {
       let left = -quantity;
       let removed = this.fyo.pesa(0);
-      while (left > 0 && s.layers.length) {
-        const l = s.layers[0];
+      const order = opts.lot
+        ? [
+            ...s.layers.filter((l) => l.source === opts.lot),
+            ...s.layers.filter((l) => l.source !== opts.lot),
+          ]
+        : [...s.layers];
+      let last: Layer | undefined;
+      for (const l of order) {
+        if (left <= 0) break;
         const take = Math.min(left, l.quantity);
         const part =
           take === l.quantity
@@ -176,14 +220,18 @@ class Valuer {
         l.value = l.value.sub(part);
         removed = removed.add(part);
         left -= take;
-        if (l.quantity <= 0) s.layers.shift();
+        last = l;
       }
       // The layers carry what the stored value took, so they keep adding
-      // up to the balance value.
+      // up to the balance value: the difference stays with the layer taken
+      // from (the head, or the lot) while it has units, else the head.
+      const kept = s.layers.filter((l) => l.quantity > 0);
       const diff = removed.add(value);
-      if (!diff.isZero() && s.layers.length) {
-        s.layers[0].value = s.layers[0].value.add(diff);
+      if (!diff.isZero() && kept.length) {
+        const to = last && last.quantity > 0 ? last : kept[0];
+        to.value = to.value.add(diff);
       }
+      s.layers = kept;
     }
     s.quantity += quantity;
     s.value = s.value.add(value);
@@ -218,7 +266,11 @@ export async function valuedEntries(
     } else {
       value = v.cost(key, -quantity).neg();
     }
-    v.apply(key, quantity, value);
+    const lot = (r.lot as string) || '';
+    v.apply(key, quantity, value, {
+      source: sourceOf(String(r.referenceType), String(r.referenceName)),
+      lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
+    });
     const s = v.state(key);
     out.push({
       name: String(r.name),
@@ -231,6 +283,7 @@ export async function valuedEntries(
       value,
       referenceType: String(r.referenceType),
       referenceName: String(r.referenceName),
+      lot,
       balanceQuantity: s.quantity,
       balanceValue: s.value,
     });
@@ -253,6 +306,8 @@ export interface TransferLine {
 export interface LineValues {
   out: Money | null;
   in: Money | null;
+  /** A linked purchase return's receipt (stored on its entry as `lot`). */
+  lot?: string | null;
 }
 
 /**
@@ -273,14 +328,19 @@ export async function documentLineValues(
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
       continue;
     }
-    v.apply(keyOf(e.item, e.location, e.batch), e.quantity, e.value);
+    v.apply(keyOf(e.item, e.location, e.batch), e.quantity, e.value, {
+      source: sourceOf(e.referenceType, e.referenceName),
+      lot: e.lot ? sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) : undefined,
+    });
   }
 
   const returnedCost = await returnedUnitCosts(doc);
+  const receiptRates = await returnedReceiptRates(doc);
+  const ownSource = sourceOf(doc.schemaName, String(doc.name ?? ''));
   const zero = fyo.pesa(0);
   const manufacture = doc.movementType === 'Manufacture';
   const out: LineValues[] = [];
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const q = Number(line.quantity ?? 0);
     const value: LineValues = { out: null, in: null };
     // A side's entry quantity: −q from, +q to (a return's q is negative).
@@ -293,18 +353,36 @@ export async function documentLineValues(
         value.out = cost;
       } else if (qty > 0) {
         const inValue = inwardValue(line, qty);
-        v.apply(key, qty, inValue);
+        v.apply(key, qty, inValue, { source: ownSource });
         value.in = inValue;
       }
     }
     if (line.toLocation) {
       const qty = q;
       const key = keyOf(line.item, line.toLocation, line.batch);
+      const rate = receiptRates.get(`${line.item}\u0000${line.batch ?? ''}`);
       if (qty > 0) {
         const inValue =
           line.fromLocation && value.out ? value.out : inwardValue(line, qty);
-        v.apply(key, qty, inValue);
+        v.apply(key, qty, inValue, { source: ownSource });
         value.in = inValue;
+      } else if (qty < 0 && rate) {
+        // Pacioli (lead r10 item 1): a purchase return linked to its
+        // receipt reverses it, at the receipt's rate, out of that
+        // receipt's lot; refused when the lot has fewer units left.
+        const lot = sourceOf(ModelNameEnum.PurchaseReceipt, rate.receipt);
+        const left = v.lotLeft(key, lot);
+        if (left < -qty) {
+          throw new ValidationError(
+            `Row ${index + 1}: ${rate.receipt} has ${left} of ${
+              line.item
+            } left to return (${-qty} returned); the rest has been issued or returned already.`
+          );
+        }
+        const cost = v.round(rate.rate.mul(String(-qty)));
+        v.apply(key, qty, cost.neg(), { lot });
+        value.out = cost;
+        value.lot = rate.receipt;
       } else if (qty < 0) {
         const cost = v.cost(key, -qty);
         v.apply(key, qty, cost.neg());
@@ -347,6 +425,56 @@ export async function documentLineValues(
     }
     return v.round((line.rate ?? zero).mul(String(qty)));
   }
+}
+
+/**
+ * Pacioli (lead r10 item 1): a purchase return linked to its receipt goes
+ * out at that receipt's rate per item (and batch): its lines' rate when
+ * they agree, else their value over their quantity. From the receipt's
+ * stored entries (inward), their rate for one posted before values were
+ * stored.
+ */
+async function returnedReceiptRates(
+  doc: Doc
+): Promise<Map<string, { receipt: string; rate: Money }>> {
+  const out = new Map<string, { receipt: string; rate: Money }>();
+  if (
+    doc.schemaName !== ModelNameEnum.PurchaseReceipt ||
+    !doc.isReturn ||
+    !doc.returnAgainst
+  ) {
+    return out;
+  }
+  const receipt = String(doc.returnAgainst);
+  const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'quantity', 'rate', 'value'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseReceipt,
+      referenceName: receipt,
+    },
+  })) as Record<string, unknown>[];
+  const by = new Map<string, { q: number; v: Money; rates: Set<string> }>();
+  for (const r of rows) {
+    const q = Number(r.quantity);
+    if (!(q > 0)) continue;
+    const k = `${String(r.item)}\u0000${(r.batch as string) || ''}`;
+    const rate = doc.fyo.pesa(String(r.rate ?? 0));
+    const value =
+      r.value === null || r.value === undefined || r.value === ''
+        ? rate.mul(String(q))
+        : doc.fyo.pesa(String(r.value));
+    const s = by.get(k) ?? { q: 0, v: doc.fyo.pesa(0), rates: new Set() };
+    s.q += q;
+    s.v = s.v.add(value);
+    s.rates.add(rate.store);
+    by.set(k, s);
+  }
+  for (const [k, s] of by) {
+    const rate =
+      s.rates.size === 1 ? doc.fyo.pesa([...s.rates][0]) : s.v.div(String(s.q));
+    out.set(k, { receipt, rate });
+  }
+  return out;
 }
 
 /**

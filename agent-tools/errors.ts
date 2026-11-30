@@ -23,6 +23,7 @@ import { BankError } from 'models/bank/errors';
 import { PostingRefusedError } from 'models/posting/gate';
 import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
+import { GroupAccountError } from 'models/Transactional/groupAccounts';
 
 export type AgentToolErrorCode =
   | 'BAD_REQUEST'
@@ -316,6 +317,18 @@ export function toAgentToolError(err: unknown): AgentToolError {
         field:
           err.code === 'INVOICE_SETTLED_BY_JOURNAL_ENTRY' ? 'name' : 'lines',
       }
+    );
+  }
+
+  // lead (core2 r9): a posting into a group account. The core names the
+  // account and where the document took it (a line, a field, or a
+  // setting); the agent is told how to point it at one of the group's
+  // accounts.
+  if (err instanceof GroupAccountError) {
+    return new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${message} To fix it: a line's or field's own account, in the draft (update_draft_invoice, update_draft_stock_document, …); an item's account, with update_item (incomeAccount / expenseAccount); a stock setting, with update_inventory_settings. list_group_account_references lists every setting and master that names a group.`,
+      { ...core, field: 'name', groupAccounts: err.accounts }
     );
   }
 

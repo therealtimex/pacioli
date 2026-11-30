@@ -1,0 +1,68 @@
+{
+  "name": "AgentApprovalEvent",
+  "label": "Agent Approval Event",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "approval",
+      "label": "Approval or Batch",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceType",
+      "label": "Document Type",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "referenceName",
+      "label": "Document",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "code",
+      "label": "Refusal Code",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "message",
+      "label": "Message",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "agentId",
+      "label": "Agent",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "callKey",
+      "label": "Idempotency Key",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["name", "approval", "referenceName"]
+}
