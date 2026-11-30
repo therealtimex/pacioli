@@ -205,6 +205,88 @@ export default language({
     'rnb.unattributedHelp':
       'Entries on the account that no receipt explains: an invoice billed without a receipt, or a journal entry.',
     'rnb.toStockTie': 'Stock and the ledger',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Overdue',
+    'contacts.statement': 'Statement',
+    'statement.title': 'Statement',
+    'statement.titleOf': 'Statement: {party}',
+    'statement.intro':
+      'What a customer or supplier owes, or is owed, from the ledger: the opening balance, each document with a running balance, the closing balance, and the ageing.',
+    'statement.party': 'Customer or supplier',
+    'statement.show': 'Show',
+    'statement.ask': 'Enter a customer or supplier.',
+    'statement.side.label': 'Side',
+    'statement.side.receivable': 'As a customer (receivable)',
+    'statement.side.payable': 'As a supplier (payable)',
+    'statement.sideLine.receivable': 'Receivable, {from} – {to}',
+    'statement.sideLine.payable': 'Payable, {from} – {to}',
+    'statement.col.date': 'Date',
+    'statement.col.document': 'Document',
+    'statement.col.kind': 'Kind',
+    'statement.col.amount': 'Amount',
+    'statement.col.balance': 'Balance',
+    'statement.opening': 'Opening balance',
+    'statement.closing': 'Closing balance',
+    'statement.none': 'No documents in this period.',
+    'statement.against': 'against {document}',
+    'statement.kind.Invoice': 'Invoice',
+    'statement.kind.CreditNote': 'Credit note',
+    'statement.kind.DebitNote': 'Debit note',
+    'statement.kind.Receive': 'Payment received',
+    'statement.kind.Pay': 'Payment made',
+    'statement.kind.Payment': 'Payment',
+    'statement.kind.Journal': 'Journal entry',
+    'statement.ageing': 'Ageing as at {date}',
+    'statement.ageingHelp':
+      'Open documents by days overdue (counted from the invoice date: invoices have no due date yet). "On account" is what settles no document.',
+    'statement.bucket.notDue': 'Not due',
+    'statement.bucket.1-30': '1–30 days',
+    'statement.bucket.31-60': '31–60 days',
+    'statement.bucket.61-90': '61–90 days',
+    'statement.bucket.over90': 'Over 90 days',
+    'statement.bucket.onAccount': 'On account',
+    'statement.bucket.total': 'Total',
+    'statement.daysOverdue.one': '{count} day overdue',
+    'statement.daysOverdue.other': '{count} days overdue',
+    'statement.problem.title':
+      'This statement does not add up. Do not send it until it is checked:',
+    'statement.problem.difference':
+      'The ageing does not add up to the closing balance (the server says so too).',
+    'statement.problem.running':
+      'A running balance is not the one before it plus its line.',
+    'statement.problem.closing':
+      'The opening balance plus the lines is not the closing balance.',
+    'statement.problem.ageing':
+      'The ageing buckets and on account do not add up to the total and the closing balance.',
+    'overdue.title': 'Overdue',
+    'overdue.intro':
+      'Open invoices past due as at a date, by customer or supplier, with days overdue and what is outstanding. Sending a reminder is outside Pacioli.',
+    'overdue.side.label': 'Whose',
+    'overdue.side.receivable': 'Customers',
+    'overdue.side.payable': 'Suppliers',
+    'overdue.minDays': 'At least this many days overdue',
+    'overdue.dueHelp':
+      'Invoices have no due date yet, so days overdue count from the invoice date: set the minimum to your payment terms (for example 30).',
+    'overdue.none.receivable.one':
+      'No customer has an invoice at least {count} day overdue on {date}.',
+    'overdue.none.receivable.other':
+      'No customer has an invoice at least {count} days overdue on {date}.',
+    'overdue.none.payable.one':
+      'No supplier has an invoice at least {count} day overdue on {date}.',
+    'overdue.none.payable.other':
+      'No supplier has an invoice at least {count} days overdue on {date}.',
+    'overdue.summary.receivable.one':
+      '{count} customer with overdue invoices on {date}: {total} outstanding.',
+    'overdue.summary.receivable.other':
+      '{count} customers with overdue invoices on {date}: {total} outstanding.',
+    'overdue.summary.payable.one':
+      '{count} supplier with overdue invoices on {date}: {total} outstanding.',
+    'overdue.summary.payable.other':
+      '{count} suppliers with overdue invoices on {date}: {total} outstanding.',
+    'overdue.col.document': 'Document',
+    'overdue.col.date': 'Date',
+    'overdue.col.days': 'Days overdue',
+    'overdue.col.outstanding': 'Outstanding',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Receipts, shipments and invoices',
     'links.madeFrom': 'Made from',

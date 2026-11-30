@@ -10012,6 +10012,247 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
   t.end();
 });
 
+test('ui r30 (#45): a party’s statement and the overdue list, on a real server', async (t) => {
+  const st = await import('../src/lib/statement');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to agent-dev's source: the buckets and the line kinds.
+  const core = read('agent-tools/tools/partyStatement.ts');
+  const coreBuckets = [
+    ...(/export const BUCKETS = \[([^\]]*)\]/.exec(core)?.[1] ?? '').matchAll(
+      /'([^']+)'/g
+    ),
+  ].map((m) => m[1]);
+  t.deepEqual(
+    [...st.BUCKETS],
+    coreBuckets,
+    `the ageing's buckets, in the core's order (${coreBuckets.join(', ')})`
+  );
+  const kindExpr = /const kind =([\s\S]*?);/.exec(core)?.[1] ?? '';
+  const literal = [
+    ...[...kindExpr.matchAll(/'([A-Z][^']*)'/g)].map((m) => m[1]),
+    ...[...core.matchAll(/kind: '([A-Z][^']*)'/g)].map((m) => m[1]),
+  ];
+  t.ok(
+    literal.length >= 4,
+    `the core's kinds read (${[...new Set(literal)].join(', ')})`
+  );
+  t.deepEqual(
+    [...new Set(literal)].filter((k) => !st.lineKindKey(k)),
+    [],
+    'every kind the core names has words (plus Receive and Pay, a payment’s type)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        ...st.LINE_KINDS.map((k) => st.lineKindKey(k) as string),
+        ...st.BUCKETS.map((b) => `statement.bucket.${b}`),
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: each kind and bucket in words`
+    );
+  t.deepEqual(
+    [
+      st.thisMonth('2026-02-15'),
+      st.thisMonth('2028-02-03'),
+      st.thisMonth('2026-12-31'),
+    ],
+    [
+      { from: '2026-02-01', to: '2026-02-28' },
+      { from: '2028-02-01', to: '2028-02-29' },
+      { from: '2026-12-01', to: '2026-12-31' },
+    ],
+    'the default period: this month'
+  );
+
+  // 2. On the suite's server: a customer, two posted invoices.
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('r30-party'),
+    name: 'R30 Statement Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r30-item'),
+    name: 'R30 Advice',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  const post = async (date: string, rate: string) => {
+    const inv = await agentTool('create_draft_sales_invoice', {
+      idempotencyKey: key('r30-inv'),
+      party: 'R30 Statement Customer',
+      date,
+      items: [{ item: 'R30 Advice', quantity: 1, rate, tax: null }],
+    });
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r30-req'),
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    await api.decide(APPROVER_TOKEN, String(req.approval.id), {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r30)',
+    });
+    await agentTool('submit_document', {
+      idempotencyKey: key('r30-post'),
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    return inv.name as string;
+  };
+  const jan = await post('2026-01-10', '100.00');
+  const mar = await post('2026-03-05', '250.00');
+  const view = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
+  ).partyStatement;
+  t.deepEqual(
+    [
+      view.side,
+      view.opening,
+      view.lines?.map((l) => [l.name, l.kind, l.amount, l.balance]),
+      view.closing,
+    ],
+    ['receivable', '100.00', [[mar, 'Invoice', '250.00', '350.00']], '350.00'],
+    'March: opening 100 (January’s invoice), the March invoice, closing 350'
+  );
+  t.deepEqual(
+    [
+      view.ageing.buckets['61-90'],
+      view.ageing.buckets['1-30'],
+      view.ageing.onAccount,
+      view.ageing.total,
+      view.ageing.difference,
+    ],
+    ['100.00', '250.00', '0.00', '350.00', '0.00'],
+    'the ageing at 31 March: 100 in 61–90, 250 in 1–30, difference 0'
+  );
+  t.deepEqual(st.statementProblems(view), [], 'the page’s own sums agree');
+  const csv = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+      format: 'csv',
+    })
+  ).partyStatement;
+  t.ok(
+    typeof csv.csv === 'string' && csv.csv.includes(mar) && !csv.lines,
+    'format=csv: the CSV the Download button saves'
+  );
+  const overdue = async (min: number) =>
+    (
+      await api.view<{ overdue: import('../src/lib/statement').OverdueView }>(
+        APPROVER_TOKEN,
+        'overdue',
+        { asOf: '2026-03-31', minDaysOverdue: String(min) }
+      )
+    ).overdue;
+  const o30 = await overdue(30);
+  const mine30 = o30.parties.find((p) => p.party === 'R30 Statement Customer');
+  t.deepEqual(
+    [
+      mine30?.items.map((i) => [i.name, i.daysOverdue, i.outstanding]),
+      mine30?.total,
+    ],
+    [[[jan, 80, '100.00']], '100.00'],
+    'overdue at 30 days: only January’s invoice, 80 days, 100'
+  );
+  t.equal(
+    (await overdue(1)).parties.find((p) => p.party === 'R30 Statement Customer')
+      ?.items.length,
+    2,
+    'at 1 day: both'
+  );
+  t.equal(
+    st.overdueTotal(o30),
+    o30.parties.reduce((a, p) => a + Number(p.total), 0).toFixed(2),
+    'the list’s total, exact'
+  );
+
+  // 3. The page's checks, on a statement that doesn't add up.
+  t.deepEqual(
+    st.statementProblems({
+      ...view,
+      ageing: { ...view.ageing, difference: '1.00' },
+    }),
+    ['statement.problem.difference'],
+    'a non-zero difference, said plainly'
+  );
+  t.deepEqual(
+    st.statementProblems({ ...view, closing: '351.00' }),
+    ['statement.problem.closing', 'statement.problem.ageing'],
+    'a closing that isn’t opening + lines, nor the ageing'
+  );
+  t.deepEqual(
+    st.statementProblems({
+      ...view,
+      lines: view.lines!.map((l) => ({ ...l, balance: '349.00' })),
+    }),
+    ['statement.problem.running'],
+    'a running balance that isn’t the one before plus its line'
+  );
+  const bad = await (async () => {
+    try {
+      await api.view(APPROVER_TOKEN, 'party-statement', {
+        party: 'No Such Party',
+        from: '2026-03-01',
+        to: '2026-03-31',
+      });
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  })();
+  t.ok(bad && bad.status === 404, 'an unknown party: 404 (said on the page)');
+
+  // 4. Wiring.
+  const page = read('ui/src/pages/PartyStatement.vue');
+  t.ok(
+    /'party-statement'/.test(page) &&
+      /v-if="both"/.test(page) &&
+      /role\.data\.value === 'Both'/.test(page) &&
+      /<CsvButton/.test(page) &&
+      /statementProblems\(st\.data\.value\)/.test(page) &&
+      /thisMonth\(today\(\)\)/.test(page),
+    'the statement page: the view; the side switch for a party in both roles only; the CSV (no second renderer); its own checks; this month by default'
+  );
+  t.ok(
+    /path: '\/statement',\s*name: 'party-statement'/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /path: '\/overdue', name: 'overdue'/.test(read('ui/src/router.ts')) &&
+      /to: '\/overdue', key: 'nav\.overdue', also: \['\/statement'\]/.test(
+        read('ui/src/components/NavBar.vue')
+      ) &&
+      /name: 'party-statement', query: \{ party: c!\.title \}/.test(
+        read('ui/src/pages/Contacts.vue')
+      ) &&
+      /statementTo\(p\.party\)/.test(read('ui/src/pages/Overdue.vue')),
+    'routed; Overdue in Lists; the statement linked from the party and from the overdue list'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

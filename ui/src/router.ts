@@ -35,6 +35,8 @@ import StockTie from './pages/StockTie.vue';
 import StockTrace from './pages/StockTrace.vue';
 import ReceivedNotBilled from './pages/ReceivedNotBilled.vue';
 import GroupAccounts from './pages/GroupAccounts.vue';
+import PartyStatement from './pages/PartyStatement.vue';
+import Overdue from './pages/Overdue.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
@@ -98,6 +100,9 @@ export const router = createRouter({
     { path: '/forms', name: 'statutory-forms', component: StatutoryForms },
     { path: '/tax-templates', name: 'tax-templates', component: TaxTemplates },
     { path: '/contacts', name: 'contacts', component: Contacts },
+    // r30 (#45): a party's statement; what is overdue.
+    { path: '/statement', name: 'party-statement', component: PartyStatement },
+    { path: '/overdue', name: 'overdue', component: Overdue },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.
