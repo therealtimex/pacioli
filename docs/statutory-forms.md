@@ -177,7 +177,9 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **Choices the chart cannot make, for the local review** (each is a line note):
   - every loan account but "Bank Overdraft Account" is a long-term borrowing; "Securities and Deposits" are long-term loans and advances;
   - finance costs are accounts named "Interest Expense" or "Finance Costs", current tax "Income Tax Expense" or "Current Tax", deferred tax "Deferred Tax" (the chart has none: create them under Indirect Expenses and Duties and Taxes);
-  - cost of goods sold (perpetual inventory) is shown as purchases of stock-in-trade, with no separate change in inventories.
+  - cost of goods sold (perpetual inventory) is shown as purchases of stock-in-trade, with no separate change in inventories;
+  - trade payables are every account under "Accounts Payable" but "Payroll Payable", per party, so a payable account a company adds there is a trade payable and its debit side an advance to the supplier (Payroll Payable is an other current liability);
+  - "Exchange Gain/Loss" and "Gain/Loss on Asset Disposal", which the chart puts under Indirect Expenses, count by the side of the period's movement: a net gain is other income (II), a net loss other expenses (IV.g).
 - **Not built:** the notes, Division II (Ind AS), earnings per share (the number of shares is not in the books), XBRL filing.
 - **Status: preview, needs local review** (an Indian accountant, through the Human).
 

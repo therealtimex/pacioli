@@ -130,8 +130,13 @@ import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
-import { csvMappingHistory, pastCsvImports } from './tools/csvImport';
-import { printPdf, tillReceiptPdf } from './tools/print';
+import {
+  csvMappingHistory,
+  importSourceOf,
+  pastCsvImports,
+} from './tools/csvImport';
+import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
+import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
   SOURCE_DOCUMENTS,
@@ -143,6 +148,16 @@ import {
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
 import { PRINTABLE, Printable } from './print/printModel';
+import {
+  tillItemsView,
+  tillReturnSourceView,
+  tillSessionView,
+  tillSessionsView,
+  tillsView,
+} from './till/tillViews';
+
+/** #21: the till views read in the tools' queue (no half-applied write). */
+const serializedRead = <T>(fn: () => Promise<T>) => serialized(fn);
 
 export const VIEW_ROUTES = [
   'company',
@@ -196,6 +211,11 @@ export const VIEW_ROUTES = [
   'item-serials',
   'group-account-references',
   'received-not-billed',
+  'tills',
+  'till-sessions',
+  'till-session',
+  'till-items',
+  'till-return-source',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -338,6 +358,29 @@ const batchQuery = s.object({
 const serialQuery = s.object({
   serialNumber: s.string({ max: 200 }),
   asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+// #21: the till's views (till/tillViews.ts).
+const tillSessionsQuery = s.object({
+  status: s.optional(
+    s.enum([
+      'open',
+      'closingRequested',
+      'approved',
+      'posted',
+      'rejected',
+      'closed',
+    ] as const)
+  ),
+  till: s.optional(s.string({ max: 140 })),
+});
+const tillItemsQuery = s.object({
+  till: s.optional(s.string({ max: 140 })),
+  search: s.optional(s.string({ max: 200 })),
+  barcode: s.optional(s.string({ max: 200 })),
+});
+const tillReturnQuery = s.object({
+  session: s.string({ max: 140 }),
+  invoice: s.string({ max: 200 }),
 });
 const rnbQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
@@ -966,6 +1009,40 @@ const ROUTES: Record<
     return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
   },
 
+  async tills(fyo, query) {
+    parse(noQuery, query);
+    return serializedRead(() => tillsView(fyo));
+  },
+
+  async 'till-sessions'(fyo, query) {
+    const q = parse<InferShape<typeof tillSessionsQuery.shape>>(
+      tillSessionsQuery,
+      query
+    );
+    return serializedRead(() => tillSessionsView(fyo, q));
+  },
+
+  async 'till-session'(fyo, query, params) {
+    parse(noQuery, query);
+    return serializedRead(() => tillSessionView(fyo, params.name ?? ''));
+  },
+
+  async 'till-items'(fyo, query) {
+    const q = parse<InferShape<typeof tillItemsQuery.shape>>(
+      tillItemsQuery,
+      query
+    );
+    return serializedRead(() => tillItemsView(fyo, q));
+  },
+
+  async 'till-return-source'(fyo, query) {
+    const q = parse<InferShape<typeof tillReturnQuery.shape>>(
+      tillReturnQuery,
+      query
+    );
+    return serializedRead(() => tillReturnSourceView(fyo, q));
+  },
+
   async 'stock-value-tie'(fyo, query) {
     const q = parse<InferShape<typeof stockTieQuery.shape>>(
       stockTieQuery,
@@ -1342,6 +1419,9 @@ async function documentView(
   // #36: the source files attached to it, sorted by file name; each is
   // served at /api/view/source-file/:sha256.
   document.sources = await sourceFilesFor(fyo, schemaName, name);
+  // #22, lead tools-task r12: where import_csv made it from (mapping,
+  // source number, when); read-only, outside the signed content.
+  document.importSource = await importSourceOf(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {
@@ -1598,5 +1678,96 @@ export async function handleSourceFileRequest(
       code: e.code,
       details: e.details ?? null,
     });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* #45: a party's statement as a PDF (the bytes)                       */
+/* ------------------------------------------------------------------ */
+
+const statementPdfQuery = s.object({
+  party: s.string({ max: 200 }),
+  from: s.date('First day (inclusive).'),
+  to: s.date('Last day (inclusive).'),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+  language: s.optional(s.enum(STATEMENT_LANGUAGES)),
+});
+
+/**
+ * GET /api/view/party-statement.pdf?party&from&to[&side&language]: the
+ * statement as a PDF (print_party_statement), approver token only, served
+ * as application/pdf (inline, never cached). Errors are the view API's
+ * JSON envelope.
+ */
+export async function handlePartyStatementPdfRequest(
+  request: {
+    method: string;
+    query: Record<string, string | undefined>;
+    headers: ViewRequest['headers'];
+  },
+  options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
+): Promise<SourceFileResponse> {
+  try {
+    authorizeApprover(request.headers);
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'The view API is read-only: use GET'
+      );
+    }
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
+    }
+    const q = parse<InferShape<typeof statementPdfQuery.shape>>(
+      statementPdfQuery,
+      request.query
+    );
+    period(q.from, q.to);
+    const out = await serialized(() =>
+      statementPdf(fyo, {
+        party: q.party,
+        fromDate: q.from,
+        toDate: q.to,
+        side: q.side,
+        language: q.language,
+      })
+    );
+    const body = Buffer.from(out.pdfBase64, 'base64');
+    return {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-length': String(body.length),
+        'content-disposition': `inline; filename="${out.fileName.replace(
+          /["\\]/g,
+          '_'
+        )}"`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+        'cross-origin-resource-policy': 'same-origin',
+      },
+      body,
+    };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return {
+      status: httpStatusFor(e.code),
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+      body: Buffer.from(
+        JSON.stringify({
+          success: false,
+          error: e.message,
+          code: e.code,
+          details: e.details ?? null,
+        })
+      ),
+    };
   }
 }

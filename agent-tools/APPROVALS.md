@@ -201,6 +201,10 @@ Each account's movement for the year is closed (closing entries already posted f
       - `submit_document` and `submit_batch` record such a refusal as a **`submitRefused` event** on the approval or batch, with its code and message. They record it only while it covers the draft's current content, so the approval's own refusals (pending, stale, invalid, a self-approval refused) never count.
       - The discard appends a **`lapsed` event**, in the delete's transaction, and the result lists it (`lapsed`: id, kind, code).
       - **A lapsed batch lapses whole:** `submit_batch` refuses it (`APPROVAL_REQUIRED`, `details.lapsed`), and the gate won't post its other drafts under it. They need a new batch or a single approval.
+      - **A batch item that wasn't edited but posts differently now** (agent-dev's review of the batch previews, N1–N3): either its preview no longer matches (master data moved, `posts differently`), or its content moved while its stored rows didn't (`sourceHash`; a stock cost after an earlier document of the batch, or another posting of the item).
+        - **The refusal:** `APPROVAL_STALE` says the draft wasn't edited, names the first differing line, approved vs now, and ends "Post the batch in order, or request it again" (`details.unedited`).
+        - **Recorded and lapsed:** the refusal is recorded under the batch, and a discard then lapses it.
+        - **`get_batch_approval`** says why a batch is stale (`staleBecause`: `posts differently`, `changed`, `missing`, …).
     - **Approved for other content (stale):** it can never post the draft, so it doesn't stop it, and nothing lapses.
     - A rejected, superseded or lapsed approval or batch does not stop it.
   - **The decision is never rewritten.** Events live in `AgentApprovalEvent` (`APE-0001`…), append-only. `get_approval` / `get_batch_approval` show `submitRefusals` and `lapsed`, with `effectiveStatus: "lapsed"`. `status`, the approver, the reason, the signature and #11's `selfApproved` stay as they were. A lapse is not an approval: it writes no approver action.

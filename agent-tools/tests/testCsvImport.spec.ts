@@ -21,6 +21,7 @@ import { AgentToolError } from '../errors';
 import { approvalsPostingGate } from '../postingGate';
 import { invokeAgentTool } from '../invoke';
 import { csvMappingHistory } from '../tools/csvImport';
+import { handleApprovalsRequest } from '../approverHttp';
 import { handleViewRequest } from '../viewHttp';
 
 const APPROVER_TOKEN = 'test-approver-token-csvimport-0123456789';
@@ -564,6 +565,44 @@ test('import_csv: sales invoices, rows grouped by invoice number, as drafts', as
   );
   const posted = await write('submit_batch', { batchId: req.batch.id });
   t.equal(posted.posted, 2, 'posted through the approved batch');
+
+  // Lead tools-task r12: a posted invoice's number, with other content.
+  const correctedA1 = SALES.replace(',2,100.00,', ',5,100.00,');
+  const afterPost = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content: correctedA1,
+  });
+  const p = (afterPost.details?.rows as Any[])[0];
+  t.ok(
+    /A-1 was imported as SINV-\d+ \(mapping "Old system sales"\), now posted, with other content; correct it with a credit note, or give this invoice another number/.test(
+      p.issues[0].message
+    ),
+    'posted: correct it with a credit note (not discard)'
+  );
+  t.equal(p.document.name, out.drafts[0].name);
+
+  // verifier-2 r21: a cancelled invoice's number, with other content: no
+  // credit note, no discard; another number. (The state is set directly:
+  // the wording is what is pinned.)
+  await fyo.db.update('SalesInvoice', {
+    name: out.drafts[1].name,
+    cancelled: 1,
+  });
+  const afterCancel = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content: SALES.replace('"1,250.00"', '"1,300.00"'),
+  });
+  const c = (afterCancel.details?.rows as Any[]).find((r) => r.line === 4);
+  t.ok(
+    /A-2 was imported as SINV-\d+ \(mapping "Old system sales"\), now cancelled, with other content; give this invoice another number$/.test(
+      c.issues[0].message
+    ),
+    'cancelled: give it another number (not a credit note, not discard)'
+  );
+  await fyo.db.update('SalesInvoice', {
+    name: out.drafts[1].name,
+    cancelled: 0,
+  });
 });
 
 test('import_csv: invoices refused by line (header differs, unknown party and item, closed period)', async (t) => {
@@ -669,9 +708,9 @@ test('import_csv: one source number, one draft: corrected refused, reordered exi
     'the same number with other content: refused, naming the draft'
   );
   t.ok(
-    new RegExp(`V-1 was imported as ${v1} with other content`).test(
-      r.issues[0].message
-    ),
+    new RegExp(
+      `V-1 was imported as ${v1} \\(mapping "Old system sales"\\) with other content; discard that draft first`
+    ).test(r.issues[0].message),
     'saying why'
   );
   const reordered = await write('import_csv', {
@@ -729,8 +768,93 @@ test('import_csv: two invoices alike but for their numbers are two invoices', as
   );
 });
 
+test('import_csv: the source number per document type; the source in the views, outside the hash', async (t) => {
+  // verifier-2 r20: a supplier's bill numbered like an earlier sale (A-1,
+  // posted above) is its own number.
+  await write('set_csv_mapping', {
+    name: 'Numbered bills',
+    documentType: 'PurchaseInvoice',
+    fields: [
+      { field: 'invoice', column: 'No' },
+      { field: 'party', constant: 'Test Supplier Co' },
+      { field: 'date', column: 'Date' },
+      { field: 'item', column: 'Item' },
+      { field: 'quantity', column: 'Qty' },
+      { field: 'rate', column: 'Rate' },
+      { field: 'tax', constant: '' },
+    ],
+  });
+  await write('create_party', {
+    name: 'Test Supplier Co',
+    role: 'Supplier',
+  }).catch(() => null);
+  const bill = await write('import_csv', {
+    mapping: 'Numbered bills',
+    content: 'No,Date,Item,Qty,Rate\nA-1,2026-03-10,Test Widget,1,40.00',
+  });
+  t.equal(bill.totals.created, 1, 'a bill A-1 next to the sale A-1');
+  const billName = bill.drafts[0].name as string;
+
+  // The source, read-only, in the document view and the batch item.
+  const view = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'document',
+      params: { schemaName: 'PurchaseInvoice', name: billName },
+      query: {},
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  const src = view.payload.document.importSource;
+  t.notOk(
+    'source' in view.payload.document,
+    'not `source` (lead r12: it sits next to `sources`)'
+  );
+  t.deepEqual(
+    [src.mapping, src.number, typeof src.importedAt],
+    ['Numbered bills', 'A-1', 'string'],
+    'document view: importSource { mapping, number, importedAt }'
+  );
+  const req = await write('request_batch_approval', {
+    documents: [{ schemaName: 'PurchaseInvoice', name: billName }],
+  });
+  const batch = (await handleApprovalsRequest(
+    {
+      method: 'GET',
+      id: req.batch.id,
+      query: { items: '1' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    batch.payload.batch.items[0].importSource,
+    src,
+    'the batch item carries the same importSource'
+  );
+  // Outside the signed content: the snapshot has no source, the request
+  // stays current.
+  const single = await write('request_approval', {
+    schemaName: 'PurchaseInvoice',
+    name: billName,
+  });
+  const approval = await read('get_approval', { id: single.approval.id });
+  t.equal(approval.current, true, 'the approval is current');
+  t.notOk(
+    JSON.stringify(approval.snapshot).includes('Numbered bills'),
+    'the signed snapshot holds no import source'
+  );
+  t.equal(
+    approval.contentHash,
+    approval.currentContentHash,
+    "the content hash is the document's own"
+  );
+});
+
 test('import_csv: a purchase bill, each row its own invoice when no number is mapped', async (t) => {
-  await write('create_party', { name: 'Test Supplier Co', role: 'Supplier' });
+  // Made in the test above.
+  t.ok(await fyo.db.exists('Party', 'Test Supplier Co'));
   await write('set_csv_mapping', {
     name: 'Supplier bills',
     documentType: 'PurchaseInvoice',
@@ -757,6 +881,7 @@ test('import_csv: a purchase bill, each row its own invoice when no number is ma
   t.equal(out.totals.created, 2, 'two bills, one per row');
   const bills = (await fyo.db.getAllRaw('PurchaseInvoice', {
     fields: ['party', 'grandTotal'],
+    filters: { name: ['in', out.drafts.map((d: Any) => d.name)] },
     orderBy: 'name',
     order: 'asc',
   })) as Any[];

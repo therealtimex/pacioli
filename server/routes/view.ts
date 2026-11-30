@@ -3,6 +3,7 @@
  * the approver token as Bearer, agent credentials refused.
  */
 import {
+  handlePartyStatementPdfRequest,
   handleSourceFileRequest,
   handleViewRequest,
   ViewRoute,
@@ -50,6 +51,18 @@ export function register(router: Router) {
   router.get('/api/view/stock-ledger', respond('stock-ledger'));
   router.get('/api/view/stock-balance', respond('stock-balance'));
   router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+  router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
+    const out = await handlePartyStatementPdfRequest(
+      {
+        method: ctx.method,
+        query: Object.fromEntries(ctx.query),
+        headers: ctx.req.headers,
+      },
+      options
+    );
+    ctx.res.writeHead(out.status, out.headers);
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
+  });
   router.get('/api/view/party-statement', respond('party-statement'));
   router.get('/api/view/overdue', respond('overdue'));
   router.get('/api/view/batch', respond('batch'));
@@ -61,6 +74,11 @@ export function register(router: Router) {
     respond('group-account-references')
   );
   router.get('/api/view/received-not-billed', respond('received-not-billed'));
+  router.get('/api/view/tills', respond('tills'));
+  router.get('/api/view/till-sessions', respond('till-sessions'));
+  router.get('/api/view/till-sessions/:name', respond('till-session'));
+  router.get('/api/view/till-items', respond('till-items'));
+  router.get('/api/view/till-return-source', respond('till-return-source'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/gst-register', respond('gst-register'));
   router.get('/api/view/gstr-1', respond('gstr-1'));

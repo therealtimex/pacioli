@@ -36,6 +36,7 @@
 | `GET /api/view/csv-imports?mapping&limit` | `{ mappings, fields, imports, history }`: the CSV import mappings and each document type's fields (as `get_csv_mappings`); `imports`, the completed `import_csv` calls, newest first (at most `limit`, default 100): the mapping, document type, `dryRun`, the file as `{ sha256, characters, lines }`, the totals and the documents made. `history`: with `mapping`, its `AuditRecord`s; otherwise `null`. |
 | `GET /api/view/print/:schemaName/:name` | `{ print }`, as `print_document` returns it: the PDF of a `SalesInvoice`, `PurchaseInvoice` or `Payment` as `pdfBase64`, with `fileName`, `bytes`, `pages`, `sha256` and the print model. Another `schemaName` is 400, an unknown document 404, and text without a font `FONT_MISSING` (400). |
 | `GET /api/view/till-receipt/:invoice?language&cashTendered` | `{ receipt }`, as `print_till_receipt` returns it: a till sale's 80 mm receipt as `pdfBase64`, with `fileName`, `bytes`, `sha256` and the receipt model (number, session, lines, totals, coupon, loyalty, payments, change). `language` is `en`, `vi` or `pl`; `cashTendered` shows cash as tendered with the change. A sale without a till session is 400 (`NOT_A_TILL_SALE`), an unknown one 404. |
+| `GET /api/view/party-statement.pdf?party&from&to&side&language` | The statement of account (`print_party_statement`, #45) as a PDF, **the bytes, not JSON**: `application/pdf`, `Content-Disposition: inline; filename="statement-<party>-<from>-<to>.pdf"`, `nosniff`, `no-store`. `language` is `en`, `vi` or `pl`. Errors are the JSON envelope: an unknown party 404, `to` before `from` 400. |
 | `GET /api/view/sources/:schemaName/:name` | `{ sources, history }`: the source files attached to a `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry` (#36), as `list_sources` gives them, and the `AuditRecord`s of their changes. Another `schemaName` is 400, an unknown document 404. |
 | `GET /api/view/source-file/:sha256` | The bytes of an attached source file, not JSON: PDF and images inline as their type, XML, CSV and Excel as an `application/octet-stream` download; always `nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `no-store`. Only a hash some document's `sourceFiles` row names, or one the signed snapshot of a live request names (a pending or approved `AgentApproval` or batch item, not consumed, its document still a draft, and verified by the approval core: not `invalid`, posted or lapsed; the version approved before the file was replaced); 404 otherwise, including after that request is rejected or superseded. Only while the stored file has that hash (409 `FILE_CHANGED`). `X-Source-State` says `attached` (on the document now) or `approved` (only in what the request signed), so a page can show the approved file and the current one side by side. Errors are the JSON envelope. |
 | `GET /api/view/quotes?party&invoiced&limit` | `{ quotes }`, as `list_quotes` returns it: the quotes, newest first, each with the invoices made from it. `invoiced` is `true` or `false`. |
@@ -60,6 +61,11 @@
 | `GET /api/view/group-account-references` | `{ groupAccountReferences }`, as `list_group_account_references` returns it: the settings and masters that name a group account, each with its fix, and the entries already on groups. |
 | `GET /api/view/received-not-billed?asOf` | `{ receivedNotBilled }`, as `get_received_not_billed` returns it: goods received not yet invoiced by receipt as at `asOf`, the price differences, the unattributed, the balance and `ties`. |
 | `GET /api/view/stock-value-tie?asOf` | `{ stockValueTie }`, as `get_stock_value_tie` returns it: the stock's value against the stock in hand accounts' ledger balance as at `asOf`, each account's balance, the `difference`, and `ties`. |
+| `GET /api/view/tills` | `{ tills }` (#21): each till (a `POSProfile`; with none, one till with `name: null`), its cash account, location, customer, denominations of the company currency, payment methods with their accounts and types, weight-barcode settings, and its `openSession`. See "The till" below. |
+| `GET /api/view/till-sessions?status&till` | `{ sessions }`, as `list_till_sessions` returns it, newest first. `status`: `open`, `closingRequested`, `approved`, `posted`, `rejected`, or `closed` (nothing to post). |
+| `GET /api/view/till-sessions/:name` | `{ session }`, as `get_till_session` returns it: counts, sales (returns and discarded ones with who and why), expected cash per method while open, `closingTotal`, `difference`, the batch's till `section`, and the `tie` once posted (or closed with nothing to post). 404 `TILL_SESSION_NOT_FOUND`. |
+| `GET /api/view/till-items?till&search&barcode` | `{ items }`: sellable items whose name contains `search`, or whose barcode, item code or name is `barcode` exactly (the page splits a weight barcode by the till's `weightBarcode` first), at most 200, with rate, unit, tax, `stocked`, `trackedBy` and, for a stocked item, `available` at the till's location net of the open session's shipments not yet posted. |
+| `GET /api/view/till-return-source?session&invoice` | `{ source }`: a sale to return: `posted`, `sameSession`, its customer, and its lines with `sold` and `returnable` quantities (less earlier returns) and rate. A sale of this session not yet posted is discarded instead. 404 for an unknown invoice. |
 
 ## The ledger
 
@@ -157,6 +163,7 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 - **`settledBy`** (invoices only): the posted journal entries that settle it from an amount on account (`against` lines, see JOURNAL_RECIPES.md §9), by name.
 - **`contacts`** (invoices only, #10): `{ party, company }`, the party's and the company's email, phone and address as `get_contacts` gives them (`party` is `null` if the invoice names none). They are the current values. **`document.addresses`** (#50) is what the invoice itself shows: `{ source, party, company }`, the addresses it was posted with (`source: "posted"`, kept on the invoice and unchanged by a later change to the party's or company's address), or for a draft (or an invoice posted before #50) the live ones (`source: "live"`); each with its postal fields, `lines` and `formatted`.
 - **`sources`** (#36): the source files attached to it, `[{ fileName, mediaType, bytes, sha256 }]` sorted by file name; each is at `/api/view/source-file/:sha256`.
+- **`importSource`** (#22): where `import_csv` made it from, `{ mapping, number, importedAt }` (`number` is the source invoice number, or null without one), or `null` for a document not imported. It's read from the import record, outside the document's content, so it is never signed and never makes an approval stale. The approver batch detail (`GET /api/approvals/APB-…?items=1`) carries the same `importSource` on each item.
 - **`batches`**: the batches it is an item of, with the batch status, its decision, the item id and position, and `postedFromBatch`.
 
 **A foreign-currency invoice** (#5) also gives `exchangeRate`, `companyCurrency`, `baseGrandTotal` (the company amount) and `foreignOutstanding` (still owed in its currency); its other amounts are in its `currency`, except `outstandingAmount` (company currency). A page shows both currencies and the rate.
@@ -182,3 +189,42 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 - `status` is `unreconciled` (`Unreconciled` or `Drafted`), `reconciled`, or `all` (the default).
 - `from` and `to` are optional, and inclusive.
 - `limit` defaults to 500 (at most 5000). `total` is the number of lines matching, and `truncated` says when there are more than `limit`.
+
+## The till (#21)
+
+The till's pages write through `POST /api/till/...` on the approver token, as the approval routes do (pos decision 3: a till is the Human's). No token is 401; the agent token is 403. Agents only read: `list_till_sessions`, `get_till_session`. Every write takes an `idempotencyKey` and runs in the tools' queue. A repeat with the same key and body (two at once included) answers what the first did with `replayed: true`. The same key with another body is 409 `IDEMPOTENCY_CONFLICT`. Each write runs in one transaction: a refusal records nothing.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/till/sessions` | `openedBy`, `openingCount: {denomination, count}[]`, `till?` | `{ replayed, session: { name, cashAccount, openingTotal, ledgerAtOpen, openingDifference, message } }` |
+| `POST /api/till/sessions/:name/price` | `customer`, `lines: {item, quantity, rate?}[]`, `coupon?`, `redeemLoyaltyPoints?` | `{ priced }`: lines, totals, coupon, loyalty and `grandTotal` as core prices them; nothing saved |
+| `POST /api/till/sessions/:name/sales` | as `price`, plus `draftedBy`, `payments: {method, amount}[]` (cash net of change; they sum to the total), `cashTendered?` (the cash handed over: only with a cash payment, and at least it; else 400), `expectedGrandTotal?` | `{ replayed, sale: { invoice, payments, shipment, change, receipt } }`. The invoice, its payments and its shipment (stock lines, at the till's location) are drafted together. `receipt` is the till receipt's model (`print_till_receipt`) plus `pdf`, the link the page prints: `/api/view/till-receipt/<invoice>?cashTendered=<as sent>` (the cash handed over isn't stored, so a reprint without it shows no change) |
+| `POST /api/till/sessions/:name/sales/:invoice/discard` | `discardedBy`, `reason` | `{ replayed, sale: { discarded } }`: the sale's drafts deleted, an `AuditRecord` keeps them with who and why |
+| `POST /api/till/sessions/:name/returns` | `draftedBy`, `returnAgainst` (a posted sale), `lines: {item, quantity}[]`, `refundMethod` | `{ replayed, sale: { invoice, isReturn, payments, creditedToAccount, shipment, receipt } }`: the credit note, the goods back, and the refund. As the core applies a return when it posts, a return first lowers what the sale still owes (its outstanding, less what this session's earlier returns of it apply first), and only the rest is refunded. The part not refunded is `creditedToAccount`. So a sale paid half and returned in parts refunds no more than was paid. At most what is left to return (`till-return-source`'s `returnable`); more is `RETURN_EXCEEDS_SOLD` |
+| `POST /api/till/sessions/:name/close-preview` | `closingCount`, `cashOut?: {account, amount}` | `{ preview: { expected, closingTotal, difference, overShort, warnings, section } }`; nothing saved. `warnings` says when expected cash is below zero (refunds above what was taken plus the float) |
+| `POST /api/till/sessions/:name/close` | as the preview, plus `closedBy`, `expectedDifference?` (as previewed) | `{ replayed, session, batch: { id } | null, closingEntry, closed, preview }`: the count, the closing entry (over/short and cash out), and the session's batch, requested. Again after a rejected or stale batch, with the same count, requests it again. **An empty session** (nothing sold, counted even, no cash out) closes with nothing to post: `batch: null`, `closed: { closedAt, closedBy, closingTotal, auditRecord, message }`, status `closed`; closing it again is `SESSION_POSTED` |
+
+The batch is decided and posted through the approval routes (`POST /api/approvals/batches/:id/decide`, `…/post`). A till batch is a Human's: a Delegate is 403.
+
+**Refusals** use the approval routes' envelope, `{ success: false, error, code, details }`, with the core's code in `details.coreCode`. The till codes the page names:
+
+| Code | Status | When |
+|---|---|---|
+| `SESSION_OPEN` | 409 | The till already has an open session |
+| `SESSION_NOT_OPEN` | 409 | A sale, return or discard on a session that is not open |
+| `SESSION_NOT_FOUND`, `TILL_NOT_FOUND` | 404 | |
+| `PRICE_CHANGED` | 409 | The total is not `expectedGrandTotal` (what the customer was shown) |
+| `PAYMENT_MISMATCH` | 400 | The payments don't sum to the total |
+| `PAYMENT_REFUSED` | 409 | At the close: a payment would stop the batch at posting. A sale's payments are judged together, so a split tender that settles the sale passes with partial payments off; short (or a refund above what the return leaves owed, as posting applies it) is refused, naming the amounts. Through the routes payments always add up to the sale, so this comes from a payment changed outside them. Fix or discard the sale |
+| `DIFFERENCE_CHANGED` | 409 | The close's difference is not `expectedDifference`: preview again |
+| `COUNT_RECORDED` | 409 | A re-request with another count: the recorded count stands |
+| `RETURN_SOURCE_NOT_POSTED` | 409 | A return of a sale not posted: discard it instead |
+| `RETURN_EXCEEDS_SOLD` | 409 | More asked back than is left to return (`details.returnable`) |
+| `HUMAN_ONLY` | 403 | A Delegate deciding a till batch |
+| `IDEMPOTENCY_CONFLICT`, `IDEMPOTENCY_IN_PROGRESS` | 409 | |
+| `CASHIER_REQUIRED`, `INVALID_COUNT`, `INVALID_CASH_OUT` | 400 | |
+| `CASH_ACCOUNT_MISSING`, `CASH_ACCOUNT_IS_GROUP`, `OVER_SHORT_ACCOUNT_MISSING`, `SESSION_LOCKED`, `SESSION_NOT_COUNTED`, `SESSION_POSTED`, `SESSION_DOCUMENTS`, `BATCH_APPROVED`, `OVER_SHORT_MISMATCH`, `SUPERSEDED`, `IN_APPROVAL`, `NOT_IN_SESSION`, `PAYMENT_SHARED`, `SALE_POSTED` | 409 | The core's till refusals, by name |
+
+**The wall.** A session's documents are the till's: `discard_draft`, `update_draft_invoice` and `update_draft_stock_document` refuse them (`CONFLICT`, `details.reason: TILL_SESSION_DOCUMENTS`, `draftCode: DRAFT_IN_TILL_SESSION`). The draft tools take no `tillSession`.
+
+**The receipt** (`GET /api/view/till-receipt/:invoice?language&cashTendered`, tools-dev's) refuses a sale that is not a till sale (`receiptCode: NOT_A_TILL_SALE`), a cancelled one (`CANCELLED`), a bad `cashTendered` (`VALIDATION_ERROR` on the field) and a payment shared with another sale (`PAYMENT_SHARED`), in `details.receiptCode`.
