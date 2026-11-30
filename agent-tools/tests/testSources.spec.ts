@@ -523,6 +523,32 @@ test('attach_source: refusals', async (t) => {
         'contentBase64',
         'TYPE_REFUSED',
       ],
+      [
+        'an ATTLIST behind a > in a quoted SYSTEM literal (r11 note 1)',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              '<!DOCTYPE s:svg SYSTEM "a>b" [<!ATTLIST s:svg xmlns:s CDATA #FIXED "http://www.w3.org/2000/svg">]><s:svg><s:script>x</s:script></s:svg>'
+            )
+          ),
+        },
+        'contentBase64',
+        'XML_DTD_REFUSED',
+      ],
+      [
+        'a bare ENTITY declaration (lead r9)',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from('<?xml version="1.0"?><!ENTITY ns "x"><r/>')
+          ),
+        },
+        'contentBase64',
+        'XML_DTD_REFUSED',
+      ],
     ];
   for (const [label, input, field, code] of cases) {
     const err = await fails('attach_source', attach(input));
@@ -588,6 +614,22 @@ test('attach_source: refusals', async (t) => {
       fileName,
     });
   }
+  // r11 note 2: a URN with &amp; in a namespace value is refused, and the
+  // reason says why.
+  const urn = await fails(
+    'attach_source',
+    attach({
+      fileName: 'urn.xml',
+      mediaType: 'application/xml',
+      contentBase64: b64(Buffer.from('<r xmlns:q="urn:a&amp;b"><q:x/></r>')),
+    })
+  );
+  t.equal(urn.details?.sourceCode, 'TYPE_REFUSED', 'a URN with &amp;: refused');
+  t.ok(
+    /namespace declared with a reference/.test(urn.message) &&
+      /URN with &amp;/.test(urn.message),
+    'saying why'
+  );
   const big = Buffer.alloc(10 * 1024 * 1024 + 1, 0x20);
   big.write('%PDF-1.4');
   const tooBig = await fails(
@@ -980,6 +1022,114 @@ test('the approved version of a replaced file stays open while its request is li
     'what was approved: 200'
   );
   t.equal((await file(fileD)).status, 200, 'what replaced it: 200');
+  t.end();
+});
+
+test('only approvals the core verifies serve, and a lapsed one serves nothing', async (t) => {
+  // Lead tools-task r9, verifier-2 r11 notes 3 and 4.
+  const decide = (id: string, decision: 'approve' | 'reject') =>
+    http(`/api/approvals/${id}/decide`, {
+      method: 'POST',
+      body: JSON.stringify({
+        decision,
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: decision === 'approve' ? 'checked' : 'not this one',
+      }),
+    });
+  const file = (bytes: Buffer) => http(`/api/view/source-file/${sha(bytes)}`);
+  const draftWith = async (bytes: Buffer, date: string) => {
+    const d = await run('create_draft_purchase_invoice', {
+      idempotencyKey: k('pi'),
+      ...who,
+      party: 'Source Supplier',
+      date,
+      items: [{ item: 'Source Service', quantity: 1, rate: '100', tax: null }],
+    });
+    await run(
+      'attach_source',
+      attach({ name: d.name, fileName: 'bill.pdf', contentBase64: b64(bytes) })
+    );
+    return d.name as string;
+  };
+  const replace = (name: string, bytes: Buffer) =>
+    run(
+      'attach_source',
+      attach({ name, fileName: 'bill.pdf', contentBase64: b64(bytes) })
+    );
+  const tamper = (schema: string, name: string, status: string) =>
+    getFyo().db.update(schema, { name, status });
+
+  // A rejected approval whose status is rewritten to "approved" by hand.
+  const a1 = await pdfBytes('Synthetic tampered bill A r9');
+  const a2 = await pdfBytes('Synthetic tampered bill B r9');
+  const d1 = await draftWith(a1, '2026-06-05');
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d1,
+  });
+  t.equal((await decide(req.approval.id, 'reject')).status, 200, 'rejected');
+  await replace(d1, a2);
+  t.equal((await file(a1)).status, 404, 'rejected: the old version 404');
+  await tamper('AgentApproval', req.approval.id, 'approved');
+  t.equal(
+    (await run('get_approval', { id: req.approval.id })).effectiveStatus,
+    'invalid',
+    'the core reads the tampered row as invalid'
+  );
+  t.equal((await file(a1)).status, 404, 'so it serves nothing: 404');
+
+  // The same with a batch.
+  const b1 = await pdfBytes('Synthetic tampered batch bill A r9');
+  const b2 = await pdfBytes('Synthetic tampered batch bill B r9');
+  const d2 = await draftWith(b1, '2026-06-06');
+  const batch = await run('request_batch_approval', {
+    idempotencyKey: k('b'),
+    ...who,
+    documents: [{ schemaName: 'PurchaseInvoice', name: d2 }],
+  });
+  t.equal(
+    (await decide(batch.batch.id, 'reject')).status,
+    200,
+    'batch rejected'
+  );
+  await replace(d2, b2);
+  t.equal((await file(b1)).status, 404, 'rejected batch: 404');
+  await tamper('AgentApprovalBatch', batch.batch.id, 'approved');
+  t.equal(
+    (await run('get_batch_approval', { id: batch.batch.id })).effectiveStatus,
+    'invalid',
+    'the core reads the tampered batch as invalid'
+  );
+  t.equal((await file(b1)).status, 404, 'so it serves nothing: 404');
+
+  // Lapsed: approved, the file replaced, the draft discarded (r52's rule).
+  const c1 = await pdfBytes('Synthetic lapsed bill A r9');
+  const c2 = await pdfBytes('Synthetic lapsed bill B r9');
+  const d3 = await draftWith(c1, '2026-06-07');
+  const req3 = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d3,
+  });
+  t.equal((await decide(req3.approval.id, 'approve')).status, 200, 'approved');
+  await replace(d3, c2);
+  t.equal(
+    (await file(c1)).status,
+    200,
+    'approved, replaced: the old version 200'
+  );
+  await run('discard_draft', {
+    idempotencyKey: k('x'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d3,
+  });
+  t.equal((await file(c1)).status, 404, 'discarded: the old version 404');
+  t.equal((await file(c2)).status, 404, 'and the last one too');
   t.end();
 });
 
