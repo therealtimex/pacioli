@@ -23,6 +23,14 @@
  *   none: create them under Indirect Expenses);
  * - cost of goods sold (perpetual inventory) is shown as purchases of
  *   stock-in-trade, with no separate change in inventories.
+ *
+ * verifier-2 r16 notes, lead r11: trade payables are every account under
+ * "Accounts Payable" but "Payroll Payable", per party (a payable account a
+ * company adds there is a trade payable, its debit side an advance to the
+ * supplier), as trade receivables are; and "Exchange Gain/Loss" and
+ * "Gain/Loss on Asset Disposal", which the chart puts under Indirect
+ * Expenses, count by the side of the period's movement: a net gain is other
+ * income (II), a net loss other expenses (IV.g).
  */
 import type { AccountTerm, FormDefinition, FormLine } from './types';
 
@@ -75,11 +83,22 @@ const none = (
   ...extra,
 });
 
+/**
+ * Trade payables: every account under "Accounts Payable" but "Payroll
+ * Payable" (verifier-2 r16 note 1), per party.
+ */
+const TRADE_PAYABLES = {
+  groups: ['Accounts Payable'],
+  excludeAccounts: ['Payroll Payable'],
+  byParty: true,
+};
 /** The current-liability accounts that are neither trade payables nor loans. */
 const OTHER_CURRENT = {
   groups: ['Current Liabilities'],
-  excludeAccounts: ['Creditors', 'Loans (Liabilities)'],
+  excludeAccounts: ['Accounts Payable', 'Loans (Liabilities)'],
 };
+/** Payroll Payable, under Accounts Payable but not a trade payable. */
+const PAYROLL = { accounts: ['Payroll Payable'] };
 /** Current assets other than the groups with lines of their own. */
 const OTHER_CURRENT_ASSETS = {
   groups: ['Current Assets'],
@@ -175,14 +194,20 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
       balance({ accounts: ['Bank Overdraft Account'], sign: -1 }),
       balance({ groups: ['Bank Accounts', 'Cash In Hand'], side: 'credit' }),
     ]),
-    acc('I.4.b', 'Trade payables', [
-      balance({ accounts: ['Creditors'], side: 'credit', byParty: true }),
-    ]),
+    acc(
+      'I.4.b',
+      'Trade payables',
+      [balance({ ...TRADE_PAYABLES, side: 'credit' })],
+      {
+        note: 'Every account under "Accounts Payable" but "Payroll Payable", per party, in credit.',
+      }
+    ),
     acc(
       'I.4.c',
       'Other current liabilities',
       [
         balance({ ...OTHER_CURRENT, side: 'credit' }),
+        balance({ ...PAYROLL, side: 'credit' }),
         balance({
           groups: ['Accounts Receivable'],
           side: 'credit',
@@ -264,7 +289,7 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
       'Short-term loans and advances',
       [
         balance({ groups: ['Loans and Advances (Assets)'], side: 'debit' }),
-        balance({ accounts: ['Creditors'], side: 'debit', byParty: true }),
+        balance({ ...TRADE_PAYABLES, side: 'debit' }),
       ],
       { note: 'Includes advances to suppliers.' }
     ),
@@ -274,6 +299,7 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
       [
         balance({ ...OTHER_CURRENT_ASSETS, side: 'debit' }),
         balance({ ...OTHER_CURRENT, side: 'debit' }),
+        balance({ ...PAYROLL, side: 'debit' }),
         balance({ groups: ['Temporary Accounts'], side: 'debit' }),
       ],
       { note: 'Includes GST input credit (tax accounts in debit).' }
@@ -294,8 +320,16 @@ export const IN_SCHEDULE_III_BS: FormDefinition = {
   ],
 };
 
+/**
+ * Accounts the chart puts under Indirect Expenses that hold gains as well as
+ * losses (verifier-2 r16 note 2): by the side of the period's movement, a
+ * gain is other income (II), a loss other expenses (IV.g).
+ */
+const GAIN_LOSS = ['Exchange Gain/Loss', 'Gain/Loss on Asset Disposal'];
+
 const OTHER_EXPENSE_EXCLUDES = [
   'Direct Expenses',
+  ...GAIN_LOSS,
   'Salary',
   'Depreciation',
   'Interest Expense',
@@ -346,8 +380,12 @@ export const IN_SCHEDULE_III_PL: FormDefinition = {
           excludeAccounts: ['Direct Income'],
           sign: -1,
         }),
+        moved({ accounts: GAIN_LOSS, side: 'credit' }),
       ],
-      { level: 1 }
+      {
+        level: 1,
+        note: 'Includes a net gain on "Exchange Gain/Loss" and "Gain/Loss on Asset Disposal".',
+      }
     ),
     sum('III', 'Total Income (I + II)', 'I + II', { level: 0 }),
     none(
@@ -378,9 +416,20 @@ export const IN_SCHEDULE_III_PL: FormDefinition = {
     acc('IV.f', 'Depreciation and amortization expense', [
       moved({ accounts: ['Depreciation'] }),
     ]),
-    acc('IV.g', 'Other expenses', [
-      moved({ groups: ['Expenses'], excludeAccounts: OTHER_EXPENSE_EXCLUDES }),
-    ]),
+    acc(
+      'IV.g',
+      'Other expenses',
+      [
+        moved({
+          groups: ['Expenses'],
+          excludeAccounts: OTHER_EXPENSE_EXCLUDES,
+        }),
+        moved({ accounts: GAIN_LOSS, side: 'debit' }),
+      ],
+      {
+        note: 'Includes a net loss on "Exchange Gain/Loss" and "Gain/Loss on Asset Disposal".',
+      }
+    ),
     sum(
       'IV',
       'Total expenses (IV)',

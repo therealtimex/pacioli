@@ -93,6 +93,19 @@ async function account(
     .sync();
 }
 
+/** The accounts (and parties) a line took in the current column. */
+const taken = (out: Any, code: string) =>
+  out.lines
+    .find((l: Any) => l.code === code)
+    .trace.filter((c: Any) => c.column === 'current')
+    .flatMap((c: Any) => c.terms ?? [])
+    .flatMap((t: Any) =>
+      t.accounts.map((a: Any) =>
+        a.party ? `${a.account}|${a.party}` : a.account
+      )
+    )
+    .sort();
+
 test('setup: an India company, April–March', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
@@ -402,6 +415,110 @@ test('after the year is closed: the balance sheet and the profit are unchanged',
     'the profit: closing entries left out'
   );
   t.ok(pl.checks[0].ties, 'and its check still ties');
+});
+
+test('verifier-2 r16 notes: a payable a company adds is a trade payable; gains are other income', async (t) => {
+  // 2027-28, after 2026-27 was closed: a payable account under Accounts
+  // Payable (rent owed to the supplier on it, and an advance paid to another
+  // supplier on it), an exchange gain and a loss on an asset's disposal.
+  await account(
+    'Sch3 Import Creditors',
+    'Accounts Payable',
+    'Liability',
+    'Payable'
+  );
+  await write('create_party', { name: 'Sch3 Supplier B', role: 'Supplier' });
+  await post([
+    await je('2027-05-10', 'RENT-2', [
+      { account: 'Office Rent', debit: '4000' },
+      {
+        account: 'Sch3 Import Creditors',
+        party: 'Sch3 Supplier',
+        credit: '4000',
+      },
+    ]),
+    await je('2027-05-12', 'ADV-S', [
+      {
+        account: 'Sch3 Import Creditors',
+        party: 'Sch3 Supplier B',
+        debit: '1500',
+      },
+      { account: 'Bank', credit: '1500' },
+    ]),
+    await je('2027-06-30', 'FX-1', [
+      { account: 'Bank', debit: '3000' },
+      { account: 'Exchange Gain/Loss', credit: '3000' },
+    ]),
+    await je('2027-07-31', 'DISP-1', [
+      { account: 'Gain/Loss on Asset Disposal', debit: '1200' },
+      { account: 'Bank', credit: '1200' },
+    ]),
+  ]);
+
+  const pl = await form('IN-SCH3-PL', {
+    fromDate: '2027-04-01',
+    toDate: '2028-03-31',
+  });
+  const cur = (code: string) => n(amounts(pl, code).current);
+  t.equal(cur('II'), 3000, 'II: the net exchange gain is other income');
+  t.equal(
+    cur('IV.g'),
+    5200,
+    'IV.g: the rent 4,000 and the net loss on disposal 1,200'
+  );
+  t.equal(cur('XV'), 3000 - 5200, 'XV');
+  t.ok(
+    pl.checks.every((c: Any) => c.ties),
+    'XV = get_profit_and_loss'
+  );
+  t.deepEqual(
+    [pl.coverage.unmapped, pl.coverage.overlapping, pl.coverage.oneSided],
+    [[], [], []],
+    'P&L coverage still clean'
+  );
+  t.deepEqual(
+    taken(pl, 'II').filter((a: string) => a.includes('Gain/Loss')),
+    ['Exchange Gain/Loss'],
+    'II takes the gain, not the loss'
+  );
+  t.deepEqual(
+    taken(pl, 'IV.g').filter((a: string) => a.includes('Gain/Loss')),
+    ['Gain/Loss on Asset Disposal'],
+    'IV.g takes the loss, not the gain'
+  );
+
+  const bs = await form('IN-SCH3-BS', { asOf: '2028-03-31' });
+  const bsCur = (code: string) => n(amounts(bs, code).current);
+  t.deepEqual(
+    taken(bs, 'I.4.b').filter((a: string) => a.includes('Import')),
+    ['Sch3 Import Creditors|Sch3 Supplier'],
+    'I.4.b: the added payable account, per party'
+  );
+  t.deepEqual(
+    taken(bs, 'II.2.e').filter((a: string) => a.includes('Import')),
+    ['Sch3 Import Creditors|Sch3 Supplier B'],
+    'II.2.e: the advance to the other supplier on it'
+  );
+  t.deepEqual(
+    [...taken(bs, 'I.4.c'), ...taken(bs, 'II.2.f')].filter((a: string) =>
+      a.includes('Import')
+    ),
+    [],
+    'not in other current liabilities or assets'
+  );
+  const moved = (code: string) =>
+    n(amounts(bs, code).current) - n(amounts(bs, code).opening);
+  t.deepEqual(
+    [moved('I.4.b'), moved('II.2.e'), moved('I.4.c')],
+    [4000, 1500, 0],
+    'since 2027-03-31: trade payables +4,000, advances +1,500, other current liabilities unchanged'
+  );
+  t.equal(bsCur('I.T'), bsCur('II.T'), 'I.T = II.T');
+  t.deepEqual(
+    [bs.coverage.unmapped, bs.coverage.overlapping, bs.coverage.oneSided],
+    [[], [], []],
+    'BS coverage still clean'
+  );
 });
 
 test('list, applies, and the CSV', async (t) => {
