@@ -36,6 +36,8 @@ import {
   tillSectionOfBatch,
 } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
+import { tillReceiptModel } from '../print/tillReceiptModel';
+import { tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
@@ -80,6 +82,7 @@ export const TILL_CODES: Record<string, [string, number]> = {
   PAYMENT_SHARED: ['PAYMENT_SHARED', 409],
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
+  RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -96,6 +99,8 @@ export function tillError(err: unknown): {
   const mapped = TILL_CODES[key] ?? TILL_CODES[e.code];
   const status = mapped
     ? mapped[1]
+    : e.code === 'UNAUTHORIZED'
+    ? 401
     : e.code === 'NOT_FOUND'
     ? 404
     : e.code === 'FORBIDDEN'
@@ -496,6 +501,33 @@ export async function recordSale(
       const payments = (
         (body.payments as { method: string; amount: string }[]) ?? []
       ).map((p) => ({ method: String(p.method), amount: String(p.amount) }));
+      // The cash handed over: with a cash payment only, and at least it
+      // (the change is given from it).
+      let cashPaid = fyo.pesa(0);
+      for (const p of payments) {
+        if ((await methodRow(fyo, p.method)).type === 'Cash')
+          cashPaid = cashPaid.add(units(fyo, p.amount));
+      }
+      const given =
+        body.cashTendered === undefined || body.cashTendered === null
+          ? null
+          : String(body.cashTendered);
+      if (
+        given !== null &&
+        (cashPaid.isZero() || units(fyo, given).lt(cashPaid))
+      ) {
+        throw new AgentToolError(
+          'VALIDATION_ERROR',
+          cashPaid.isZero()
+            ? 'cashTendered: the sale has no cash payment'
+            : `cashTendered: ${given} is less than the ${moneyToString(
+                cashPaid
+              )} paid in cash`,
+          { field: 'cashTendered' }
+        );
+      }
+      const tendered = given !== null ? units(fyo, given) : cashPaid;
+      const change = tendered.sub(cashPaid);
       const out = await withDbTransaction(fyo, async () => {
         const inv = await draftSaleInvoice(fyo, s, body);
         const total = inv.grandTotal as Money;
@@ -530,21 +562,15 @@ export async function recordSale(
         const pays: Doc[] = [];
         for (const [i, p] of payments.entries())
           pays.push(await draftTillPayment(fyo, s, inv, p, 'Receive', i));
-        return { inv, shp, pays };
+        // The receipt in the same transaction: if it can't be made, nothing
+        // is recorded.
+        const receipt = await receiptFor(
+          fyo,
+          String(inv.name),
+          given ?? undefined
+        );
+        return { inv, shp, pays, receipt };
       });
-      const cashPaid = (
-        await Promise.all(
-          out.pays.map(async (p) =>
-            (await methodRow(fyo, p.paymentMethod as string)).type === 'Cash'
-              ? (p.amount as Money)
-              : fyo.pesa(0)
-          )
-        )
-      ).reduce((a, m) => a.add(m), fyo.pesa(0));
-      const tendered = body.cashTendered
-        ? units(fyo, String(body.cashTendered))
-        : cashPaid;
-      const change = tendered.sub(cashPaid);
       await call.attach(ModelNameEnum.SalesInvoice, out.inv.name as string);
       const sale = {
         invoice: out.inv.name,
@@ -555,7 +581,7 @@ export async function recordSale(
         })),
         shipment: out.shp?.name ?? null,
         change: moneyToString(change),
-        receipt: receiptOf(fyo, s, out.inv, out.pays, tendered, change, false),
+        receipt: out.receipt,
         ...(body.paperReceipt
           ? { paperReceipt: String(body.paperReceipt) }
           : {}),
@@ -571,44 +597,22 @@ export async function recordSale(
   );
 }
 
-function receiptOf(
-  fyo: Fyo,
-  session: Row,
-  inv: Doc,
-  pays: Doc[],
-  tendered: ReturnType<Fyo['pesa']>,
-  change: ReturnType<Fyo['pesa']>,
-  isReturn: boolean
-) {
-  const priced = pricedOf(fyo, inv, null);
+/**
+ * The receipt (lead r37): tools-dev's model (one source of truth with the
+ * PDF), and the link the page prints, with the cash handed over (not
+ * stored: a reprint without it shows no change).
+ */
+async function receiptFor(fyo: Fyo, invoice: string, cashTendered?: string) {
+  const q = cashTendered
+    ? `?cashTendered=${encodeURIComponent(cashTendered)}`
+    : '';
   return {
-    number: inv.name,
-    session: session.name,
-    till: session.till ?? null,
-    at: new Date().toISOString(),
-    customer: inv.party,
-    currency: (fyo.singles.SystemSettings?.currency as string) ?? '',
-    lines: (inv.items as Doc[]).map((r) => ({
-      itemName: r.item,
-      quantity: Number(r.quantity),
-      unit: (r.unit as string) || null,
-      rate: moneyToString(r.rate),
-      discount: moneyToString(r.itemDiscountAmount ?? fyo.pesa(0)),
-      amount: moneyToString(r.amount),
-    })),
-    netTotal: priced.netTotal,
-    discountTotal: priced.discountTotal,
-    taxTotal: priced.taxTotal,
-    grandTotal: priced.grandTotal,
-    payments: pays.map((p) => ({
-      method: p.paymentMethod,
-      amount: moneyToString(p.amount),
-    })),
-    cashTendered: moneyToString(tendered),
-    change: moneyToString(change),
-    loyaltyRedeemed: priced.loyalty,
-    isReturn,
-    country: (fyo.singles.SystemSettings?.countryCode as string) ?? null,
+    pdf: `/api/view/till-receipt/${encodeURIComponent(invoice)}${q}`,
+    ...(await tillReceiptModel(
+      fyo,
+      invoice,
+      cashTendered ? { cashTendered } : {}
+    )),
   };
 }
 
@@ -684,6 +688,24 @@ export async function recordReturn(
           );
         }
         const asked = new Map(lines.map((l) => [l.item, Number(l.quantity)]));
+        // verifier-2 r58: no more than is left to return (posted and draft
+        // returns counted, as till-return-source shows it).
+        const { source: left } = await tillReturnSourceView(fyo, {
+          session,
+          invoice: source,
+        });
+        for (const [item, q] of asked) {
+          const line = left.lines.find((l) => l.item === item);
+          if (!line || Math.abs(q) > line.returnable) {
+            throw refuse(
+              'RETURN_EXCEEDS_SOLD',
+              `${source}: ${Math.abs(q)} × ${item} asked back, ${
+                line ? line.returnable : 0
+              } left to return. Nothing was recorded.`,
+              { field: 'lines', item, returnable: line?.returnable ?? 0 }
+            );
+          }
+        }
         const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
         await ret.set('date', dateFromISO(today()));
         const rows = ret.items as Doc[];
@@ -718,11 +740,32 @@ export async function recordReturn(
           if ((back.items as Doc[]).length) await back.sync();
           else back = null;
         }
-        // Refund what was paid for these lines; the rest of the return
-        // lowers what the customer still owes (core's refundable bound).
-        const refundable = (
-          (ret.outstandingAmount as Money | undefined) ?? fyo.pesa(0)
-        ).abs();
+        // verifier-2 r58: as the core applies a return when it posts
+        // (_applyReturnToOriginal), a return first lowers what the sale still
+        // owes; only the rest is refunded. What it still owes: its stored
+        // outstanding, less what this session's earlier returns of it apply
+        // first (they post before this one).
+        const value = (ret.grandTotal as Money).abs();
+        const stored =
+          (orig.outstandingAmount as Money | undefined) ?? fyo.pesa(0);
+        let owed = stored.isNegative() ? fyo.pesa(0) : stored;
+        const earlier = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+          fields: ['name', 'grandTotal'],
+          filters: {
+            returnAgainst: source,
+            tillSession: String(s.name),
+            submitted: false,
+            cancelled: false,
+          },
+          orderBy: 'created',
+          order: 'asc',
+        })) as Row[];
+        for (const e of earlier) {
+          if (e.name === ret.name) continue;
+          const v = fyo.pesa(e.grandTotal as string).abs();
+          owed = owed.sub(owed.lt(v) ? owed : v);
+        }
+        const refundable = value.sub(owed.lt(value) ? owed : value);
         const refund = refundable.isZero()
           ? null
           : await draftTillPayment(
@@ -736,11 +779,11 @@ export async function recordReturn(
               'Pay',
               0
             );
-        const credited = (ret.grandTotal as Money).abs().sub(refundable);
-        return { ret, back, refund, credited };
+        const credited = value.sub(refundable);
+        const receipt = await receiptFor(fyo, String(ret.name));
+        return { ret, back, refund, credited, receipt };
       });
       await call.attach(ModelNameEnum.SalesInvoice, out.ret.name as string);
-      const zero = fyo.pesa(0);
       return {
         result: {
           sale: {
@@ -759,15 +802,7 @@ export async function recordReturn(
             // The part not refunded: it lowers the customer's balance.
             creditedToAccount: moneyToString(out.credited),
             shipment: out.back?.name ?? null,
-            receipt: receiptOf(
-              fyo,
-              s,
-              out.ret,
-              out.refund ? [out.refund] : [],
-              zero,
-              zero,
-              true
-            ),
+            receipt: out.receipt,
           },
         },
         reference: {
@@ -863,6 +898,15 @@ function previewOf(
     closingTotal: moneyOrNull(fyo, section?.closingTotal),
     difference: moneyOrNull(fyo, section?.difference),
     overShort: section?.overShort ?? null,
+    // verifier-2 r58 note 2: say it rather than book it as a surplus.
+    warnings: out.expected
+      .filter((r) => r.type === 'Cash' && r.expected.isNegative())
+      .map(
+        (r) =>
+          `Expected cash (${r.method}) is ${moneyToString(
+            r.expected
+          )}, below zero: refunds exceed what was taken plus the float. Check the returns before closing.`
+      ),
     section,
   };
 }

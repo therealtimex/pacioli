@@ -375,10 +375,18 @@ function harness(fyo: Fyo) {
       [
         a.payload.sale.change,
         a.payload.sale.receipt.grandTotal,
+        a.payload.sale.receipt.change,
+        a.payload.sale.receipt.pdf,
         Boolean(a.payload.sale.shipment),
       ],
-      ['19000.00', '81000.00', true],
-      'change 19,000; the receipt; a shipment for the stock line'
+      [
+        '19000.00',
+        '81000',
+        '19000',
+        `/api/view/till-receipt/${a.payload.sale.invoice}?cashTendered=100000`,
+        true,
+      ],
+      'change 19,000; the receipt (tools-dev model, VND minor unit) and its PDF link with the cash handed over; a shipment for the stock line'
     );
     t.equal(
       (
@@ -438,6 +446,44 @@ function harness(fyo: Fyo) {
       [400, 'PAYMENT_MISMATCH'],
       'payments short of the total: 400 PAYMENT_MISMATCH'
     );
+    const before = (
+      await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name'],
+        filters: { tillSession: s },
+      })
+    ).length;
+    const noCash = await h.till([s, 'sales'], {
+      idempotencyKey: h.key(),
+      customer: CUSTOMER,
+      draftedBy: 'Lan',
+      lines: [{ item: 'Bánh Quầy', quantity: 1 }],
+      payments: [{ method: 'Bank', amount: '20000' }],
+      cashTendered: '50000',
+    });
+    const tooLittle = await h.till([s, 'sales'], {
+      idempotencyKey: h.key(),
+      customer: CUSTOMER,
+      draftedBy: 'Lan',
+      lines: [{ item: 'Bánh Quầy', quantity: 1 }],
+      payments: [{ method: 'Cash', amount: '20000' }],
+      cashTendered: '10000',
+    });
+    t.deepEqual(
+      [
+        noCash.status,
+        noCash.payload.details?.field,
+        tooLittle.status,
+        tooLittle.payload.details?.field,
+        (
+          await fyo.db.getAllRaw('SalesInvoice', {
+            fields: ['name'],
+            filters: { tillSession: s },
+          })
+        ).length,
+      ],
+      [400, 'cashTendered', 400, 'cashTendered', before],
+      'cashTendered with no cash payment, or less than the cash paid: 400, nothing recorded'
+    );
 
     const s2 = await h.till([s, 'sales'], {
       idempotencyKey: h.key(),
@@ -455,7 +501,7 @@ function harness(fyo: Fyo) {
         s2.payload.sale?.receipt?.grandTotal,
         s2.payload.sale?.shipment,
       ],
-      [200, '14000.00', null],
+      [200, '14000', null],
       `a coupon (15,000) and 1,000 points: 14,000 by bank, no shipment (${JSON.stringify(
         s2.payload
       ).slice(0, 300)})`
@@ -508,7 +554,7 @@ function harness(fyo: Fyo) {
         ret.payload.sale?.payments?.[0]?.amount,
         Boolean(ret.payload.sale?.shipment),
       ],
-      [200, '-27000.00', '27000.00', true],
+      [200, '-27000', '27000.00', true],
       `the return −27,000, refunded 27,000, the goods back (${JSON.stringify(
         ret.payload
       ).slice(0, 300)})`
@@ -712,6 +758,189 @@ function harness(fyo: Fyo) {
       [404, 'SESSION_NOT_FOUND'],
       '404 SESSION_NOT_FOUND'
     );
+  });
+
+  test('VN (verifier-2 r58): partly paid sales returned in parts refund only what was paid; no more than sold', async (t) => {
+    // Two earlier sales, posted with partial payments on, then off again:
+    // P1 4 × 20,000 = 80,000 paid 40,000; P2 4 × 20,000 = 80,000 paid 60,000.
+    await fyo.singles.AccountingSettings!.setAndSync({
+      enablePartialPayment: true,
+    });
+    const posted: Record<string, string> = {};
+    for (const [label, paid] of [
+      ['p1', 40000],
+      ['p2', 60000],
+    ] as [string, number][]) {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: CUSTOMER,
+        date: day('2026-11-03'),
+      });
+      await inv.append('items', {
+        item: 'Bánh Quầy',
+        quantity: 4,
+        rate: fyo.pesa(20000),
+      });
+      await inv.sync();
+      const pay = fyo.doc.getNewDoc('Payment', {
+        party: CUSTOMER,
+        date: day('2026-11-03'),
+        paymentType: 'Receive',
+        paymentMethod: 'Cash',
+        account: inv.account as string,
+        paymentAccount: n.cash,
+        amount: fyo.pesa(paid),
+      });
+      await pay.append('for', {
+        referenceType: 'SalesInvoice',
+        referenceName: inv.name,
+        amount: fyo.pesa(paid),
+      });
+      await pay.sync();
+      await h.postAgent([inv, pay]);
+      posted[label] = inv.name!;
+    }
+    await fyo.singles.AccountingSettings!.setAndSync({
+      enablePartialPayment: false,
+    });
+    const opened = await h.till([], {
+      idempotencyKey: h.key(),
+      openedBy: 'Lan',
+      openingCount: [{ denomination: '10000', count: 3 }],
+    });
+    const s2 = opened.payload.session.name;
+    const back = (invoice: string, quantity: number) =>
+      h.till([s2, 'returns'], {
+        idempotencyKey: h.key(),
+        draftedBy: 'Lan',
+        returnAgainst: invoice,
+        lines: [{ item: 'Bánh Quầy', quantity }],
+        refundMethod: 'Cash',
+      });
+    const shape = (r: Any) => [
+      r.status,
+      (r.payload.sale?.payments ?? []).map((p: Any) => p.amount),
+      r.payload.sale?.creditedToAccount,
+    ];
+    t.deepEqual(
+      shape(await back(posted.p1, 2)),
+      [200, [], '40000.00'],
+      'P1, 2 back: it still owed 40,000, so all credited, nothing refunded'
+    );
+    t.deepEqual(
+      shape(await back(posted.p1, 1)),
+      [200, ['20000.00'], '0.00'],
+      'P1, 1 more: nothing owed now, 20,000 refunded'
+    );
+    t.deepEqual(
+      shape(await back(posted.p1, 1)),
+      [200, ['20000.00'], '0.00'],
+      'P1, the last: 20,000 refunded (40,000 in all = what was paid)'
+    );
+    const over = await back(posted.p1, 1);
+    t.deepEqual(
+      [over.status, over.payload.code, over.payload.details?.returnable],
+      [409, 'RETURN_EXCEEDS_SOLD', 0],
+      'P1, one more: nothing left to return, refused'
+    );
+    const p2 = await back(posted.p2, 2);
+    t.deepEqual(
+      shape(p2),
+      [200, ['20000.00'], '20000.00'],
+      'P2 (owes 20,000), 2 back (40,000): 20,000 credited, 20,000 refunded (as the core applies it at posting)'
+    );
+    // KNOWN DEFECT, core-dev-2's (team/agent-dev/core-till-return-projection.md):
+    // the request's payment check (tillPaymentProblems) takes a draft
+    // return's outstanding from the draft formula (min(its total, what was
+    // paid) = 40,000), not as _applyReturnToOriginal applies it when it
+    // posts (40,000 − the 20,000 still owed = 20,000), so the right refund
+    // is refused as short. Pinned as it is; flip when the core projects it.
+    const refused = await h.till([s2, 'close-preview'], {
+      closingCount: [],
+      cashOut: null,
+    });
+    t.deepEqual(
+      [
+        refused.status,
+        refused.payload.code,
+        /less than the .*40[.,]000/.test(String(refused.payload.error)),
+      ],
+      [409, 'PAYMENT_REFUSED', true],
+      `KNOWN DEFECT: the P2 refund refused at request (${String(
+        refused.payload.error
+      ).slice(0, 160)})`
+    );
+    const gone = await h.till(
+      [s2, 'sales', p2.payload.sale.invoice, 'discard'],
+      {
+        idempotencyKey: h.key(),
+        discardedBy: 'Lan',
+        reason: 'core refuses the refund at request (known defect)',
+      }
+    );
+    t.equal(gone.status, 200, 'the P2 return discarded');
+    const preview = await h.till([s2, 'close-preview'], {
+      closingCount: [],
+      cashOut: null,
+    });
+    t.deepEqual(
+      [
+        preview.payload.preview?.expected?.[0]?.expected,
+        preview.payload.preview?.warnings?.length,
+      ],
+      ['-10000.00', 1],
+      `expected cash 30,000 − 40,000 refunded: a warning, not just a surplus (${preview.payload.preview?.warnings?.[0]})`
+    );
+    const closed = await h.till([s2, 'close'], {
+      idempotencyKey: h.key(),
+      closingCount: [],
+      cashOut: null,
+      closedBy: 'Lan',
+    });
+    t.equal(
+      closed.status,
+      200,
+      `the core accepts the refunds at request (${JSON.stringify(
+        closed.payload
+      ).slice(0, 300)})`
+    );
+    t.equal(
+      (await h.decide(closed.payload.batch.id, 'human', 'Lan')).status,
+      200,
+      'approved'
+    );
+    const p = await h.postBatch(closed.payload.batch.id, 'Lan');
+    t.equal(
+      p.status,
+      200,
+      `posted (${JSON.stringify(p.payload).slice(0, 300)})`
+    );
+    const v = await h.view('till-session', {}, { name: s2 });
+    t.deepEqual(
+      [v.payload.session.status, v.payload.session.tie?.ties],
+      ['posted', true],
+      'posted; the tie equal'
+    );
+    const owed = async (inv: string) =>
+      ((await fyo.getValue('SalesInvoice', inv, 'outstandingAmount')) as Any)
+        .float;
+    t.deepEqual(
+      [await owed(posted.p1), await owed(posted.p2)],
+      [0, 20000],
+      'P1 owes nothing (40,000 credited, 40,000 refunded = what was paid); P2 untouched'
+    );
+  });
+
+  test('VN: a till write without a token is 401', async (t) => {
+    const r = await handleTillRequest(
+      {
+        method: 'POST',
+        parts: [],
+        body: { idempotencyKey: h.key(), openedBy: 'X', openingCount: [] },
+        headers: {},
+      },
+      { getFyo: () => fyo }
+    );
+    t.equal(r.status, 401, '401');
   });
 
   test('cleanup VN', async () => {

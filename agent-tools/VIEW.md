@@ -185,16 +185,16 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 
 ## The till (#21)
 
-The till's pages write through `POST /api/till/...` on the approver token, as the approval routes do (pos decision 3: a till is the Human's). Agents only read: `list_till_sessions`, `get_till_session`. Every write takes an `idempotencyKey` and runs in the tools' queue. A repeat with the same key and body (two at once included) answers what the first did with `replayed: true`. The same key with another body is 409 `IDEMPOTENCY_CONFLICT`. Each write runs in one transaction: a refusal records nothing.
+The till's pages write through `POST /api/till/...` on the approver token, as the approval routes do (pos decision 3: a till is the Human's). No token is 401; the agent token is 403. Agents only read: `list_till_sessions`, `get_till_session`. Every write takes an `idempotencyKey` and runs in the tools' queue. A repeat with the same key and body (two at once included) answers what the first did with `replayed: true`. The same key with another body is 409 `IDEMPOTENCY_CONFLICT`. Each write runs in one transaction: a refusal records nothing.
 
 | Route | Body | Answer |
 |---|---|---|
 | `POST /api/till/sessions` | `openedBy`, `openingCount: {denomination, count}[]`, `till?` | `{ replayed, session: { name, cashAccount, openingTotal, ledgerAtOpen, openingDifference, message } }` |
 | `POST /api/till/sessions/:name/price` | `customer`, `lines: {item, quantity, rate?}[]`, `coupon?`, `redeemLoyaltyPoints?` | `{ priced }`: lines, totals, coupon, loyalty and `grandTotal` as core prices them; nothing saved |
-| `POST /api/till/sessions/:name/sales` | as `price`, plus `draftedBy`, `payments: {method, amount}[]` (cash net of change; they sum to the total), `cashTendered?`, `expectedGrandTotal?` | `{ replayed, sale: { invoice, payments, shipment, change, receipt } }`. The invoice, its payments and its shipment (stock lines, at the till's location) are drafted together |
+| `POST /api/till/sessions/:name/sales` | as `price`, plus `draftedBy`, `payments: {method, amount}[]` (cash net of change; they sum to the total), `cashTendered?` (the cash handed over: only with a cash payment, and at least it; else 400), `expectedGrandTotal?` | `{ replayed, sale: { invoice, payments, shipment, change, receipt } }`. The invoice, its payments and its shipment (stock lines, at the till's location) are drafted together. `receipt` is the till receipt's model (`print_till_receipt`) plus `pdf`, the link the page prints: `/api/view/till-receipt/<invoice>?cashTendered=<as sent>` (the cash handed over isn't stored, so a reprint without it shows no change) |
 | `POST /api/till/sessions/:name/sales/:invoice/discard` | `discardedBy`, `reason` | `{ replayed, sale: { discarded } }`: the sale's drafts deleted, an `AuditRecord` keeps them with who and why |
-| `POST /api/till/sessions/:name/returns` | `draftedBy`, `returnAgainst` (a posted sale), `lines: {item, quantity}[]`, `refundMethod` | `{ replayed, sale: { invoice, isReturn, payments, creditedToAccount, shipment, receipt } }`: the credit note, the goods back, and a refund of what was paid for those lines. What was not paid lowers the customer's balance instead (`creditedToAccount`) |
-| `POST /api/till/sessions/:name/close-preview` | `closingCount`, `cashOut?: {account, amount}` | `{ preview: { expected, closingTotal, difference, overShort, section } }`; nothing saved |
+| `POST /api/till/sessions/:name/returns` | `draftedBy`, `returnAgainst` (a posted sale), `lines: {item, quantity}[]`, `refundMethod` | `{ replayed, sale: { invoice, isReturn, payments, creditedToAccount, shipment, receipt } }`: the credit note, the goods back, and the refund. As the core applies a return when it posts, a return first lowers what the sale still owes (its outstanding, less what this session's earlier returns of it apply first), and only the rest is refunded. The part not refunded is `creditedToAccount`. So a sale paid half and returned in parts refunds no more than was paid. At most what is left to return (`till-return-source`'s `returnable`); more is `RETURN_EXCEEDS_SOLD` |
+| `POST /api/till/sessions/:name/close-preview` | `closingCount`, `cashOut?: {account, amount}` | `{ preview: { expected, closingTotal, difference, overShort, warnings, section } }`; nothing saved. `warnings` says when expected cash is below zero (refunds above what was taken plus the float) |
 | `POST /api/till/sessions/:name/close` | as the preview, plus `closedBy`, `expectedDifference?` (as previewed) | `{ replayed, session, batch: { id }, closingEntry, preview }`: the count, the closing entry (over/short and cash out), and the session's batch, requested. Again after a rejected or stale batch, with the same count, requests it again |
 
 The batch is decided and posted through the approval routes (`POST /api/approvals/batches/:id/decide`, `…/post`). A till batch is a Human's: a Delegate is 403.
@@ -212,6 +212,7 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 | `DIFFERENCE_CHANGED` | 409 | The close's difference is not `expectedDifference`: preview again |
 | `COUNT_RECORDED` | 409 | A re-request with another count: the recorded count stands |
 | `RETURN_SOURCE_NOT_POSTED` | 409 | A return of a sale not posted: discard it instead |
+| `RETURN_EXCEEDS_SOLD` | 409 | More asked back than is left to return (`details.returnable`) |
 | `HUMAN_ONLY` | 403 | A Delegate deciding a till batch |
 | `IDEMPOTENCY_CONFLICT`, `IDEMPOTENCY_IN_PROGRESS` | 409 | |
 | `CASHIER_REQUIRED`, `INVALID_COUNT`, `INVALID_CASH_OUT` | 400 | |
@@ -219,3 +220,4 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 
 **The wall.** A session's documents are the till's: `discard_draft`, `update_draft_invoice` and `update_draft_stock_document` refuse them (`CONFLICT`, `details.reason: TILL_SESSION_DOCUMENTS`, `draftCode: DRAFT_IN_TILL_SESSION`). The draft tools take no `tillSession`.
 
+**The receipt** (`GET /api/view/till-receipt/:invoice?language&cashTendered`, tools-dev's) refuses a sale that is not a till sale (`receiptCode: NOT_A_TILL_SALE`), a cancelled one (`CANCELLED`), a bad `cashTendered` (`VALIDATION_ERROR` on the field) and a payment shared with another sale (`PAYMENT_SHARED`), in `details.receiptCode`.
