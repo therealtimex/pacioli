@@ -3454,6 +3454,21 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
     'the wide rule is the phone rule word for word, only the width and class differ'
   );
+  // r29: and the 767 px rule (the received-not-invoiced receipts).
+  const md = [...css.matchAll(/@media \(max-width: 767px\) \{[\s\S]*?\n\}/g)]
+    .map((m) => m[0])
+    .find((b) => b.includes('.tbl-cards-md'));
+  t.equal(
+    (md ?? '').replace('767px', 'W').replace(/\.tbl-cards-md/g, 'T'),
+    (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
+    'the 767 px rule too, word for word'
+  );
+  t.ok(
+    /class="tbl tbl-cards tbl-cards-md"\s+role="table"\s+data-test="rnb-receipts"/.test(
+      src('pages/ReceivedNotBilled.vue')
+    ),
+    'r29: the received-not-invoiced receipts are cards below 768 px (verifier-2 r40 note 1)'
+  );
 
   // A foreign line's facts are all labelled in its card.
   const lines = /data-test="lines"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
