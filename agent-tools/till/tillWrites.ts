@@ -84,6 +84,9 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
+  // Core's posting check (8220d3d2): a document of the session, or the
+  // closing entry's cash out, posts to a disabled account.
+  ACCOUNT_DISABLED: ['ACCOUNT_DISABLED', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
