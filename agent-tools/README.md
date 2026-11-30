@@ -496,13 +496,13 @@ Read-only. Everything comes from the ledger: the live rows (cancelled documents 
   - **A foreign document** shows its own currency and amount beside the company amount.
   - **No revaluation of its own.** The statement doesn't restate foreign documents at a rate. A posted year-end revaluation line is on the party's account, so it's a journal line like any other.
 - **`ageing`, as at `toDate`:**
-  - **Replayed in date and posting order:** the documents are replayed in that order, each settling what it names. A payment settles through its `for` rows. A credit note applies to its invoice up to what that invoice still owes, as the core applies it. A journal line settles through its reference.
+  - **Replayed in date and posting order:** the documents are replayed in that order, each settling what it names. A payment settles through its `for` rows. A credit note applies to its invoice up to what that invoice still owes, as the core applies it. A journal line settles through its reference; a revaluation line moves its invoice's book value the same way. A payment or journal line dated before the document it names (a deposit) is on account until that document's date, then settles it.
   - **As at that day:** each open invoice's outstanding is as at `toDate`, not today's `outstandingAmount`. A payment dated after `toDate` doesn't count.
   - **Buckets** by days overdue: `notDue`, `1-30`, `31-60`, `61-90`, `over90`.
-  - **No due date yet:** invoices have no due date field, so they age by posting date.
+  - **No due date yet:** invoices have no due date field, so they age by posting date: "days overdue" is days since the invoice, and an invoice counts as overdue from the day after it's issued.
   - **`onAccount`:** what settles nothing. That is an unallocated payment, a credit note's rest, or a journal line naming no open document.
   - **The total:** the buckets plus `onAccount` add up to the closing balance; `difference` is 0.
-- **`list_overdue { asOf, minDaysOverdue?, side? }`:** open documents past due as at `asOf`, by party (customers by default), with date, due date, days overdue and outstanding as at `asOf`, and each party's total. **Lists only:** sending a reminder is outside Pacioli.
+- **`list_overdue { asOf, minDaysOverdue?, side? }`:** open documents past due as at `asOf` (until invoices have a due date: days since the invoice, so give `minDaysOverdue` your payment terms, e.g. 30), by party (customers by default), with date, due date, days overdue and outstanding as at `asOf`, and each party's total. **Lists only:** sending a reminder is outside Pacioli.
 - **Views:** `GET /api/view/party-statement?party&from&to&side&format` and `GET /api/view/overdue?asOf&minDaysOverdue&side` (VIEW.md). `format=csv` gives the lines and the ageing as CSV in the JSON.
 - **The print seam:** `agent-tools/tools/partyStatement.ts`. `partyStatement()` builds the model, and `statementJson()` / `statementCsv()` serialise it. A printed statement takes the same model.
 

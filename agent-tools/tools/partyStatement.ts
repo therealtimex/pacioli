@@ -17,7 +17,9 @@
  * - **Ageing as at `toDate`:** the documents are replayed in that order,
  *   each settling what it names: a payment through its `for` rows, a credit
  *   note against its invoice (as the core applies it: up to that invoice's
- *   outstanding), a journal line through its reference. So each invoice's
+ *   outstanding), a journal line through its reference. A payment or line
+ *   dated before the document it names (a deposit) is on account until that
+ *   document's date, then settles it (verifier-2 r57). So each invoice's
  *   outstanding is as at `toDate`, not today's `outstandingAmount`. What
  *   settles nothing (an unallocated payment, a credit note's rest, a journal
  *   line naming no document) is "on account". Invoices age by due date; the
@@ -289,9 +291,9 @@ export async function partyStatement(
   const onAccount: AgedItem[] = [];
   const keyOf = (schemaName: string, name: string) =>
     `${schemaName}\u0000${name}`;
-  const putOnAccount = (row: Row, amount: Money) => {
-    if (amount.isZero()) return;
-    onAccount.push({
+  const putOnAccount = (row: Row, amount: Money): AgedItem | null => {
+    if (amount.isZero()) return null;
+    const item: AgedItem = {
       schemaName: row.schemaName,
       name: row.name,
       date: row.date,
@@ -299,7 +301,20 @@ export async function partyStatement(
       daysOverdue: 0,
       outstanding: amount,
       bucket: 'onAccount',
-    });
+    };
+    onAccount.push(item);
+    return item;
+  };
+  // verifier-2 r57 F2: a payment (or journal line) can be dated before the
+  // document it settles (a deposit). Until that document opens its amount
+  // is on account; when it opens (on or before toDate), the allocation moves
+  // to it.
+  const pending = new Map<string, { delta: Money; from: AgedItem }[]>();
+  const keep = (key: string, delta: Money, from: AgedItem | null) => {
+    if (!from) return;
+    const list = pending.get(key) ?? [];
+    list.push({ delta, from });
+    pending.set(key, list);
   };
 
   for (const row of rows) {
@@ -341,18 +356,21 @@ export async function partyStatement(
           foreign: null,
         });
       }
-      // Ageing: each line settles what it names, if open; else on account.
+      // Ageing: each line settles what it names, if open; one not open yet
+      // waits on account for it; else on account.
       let unplaced = row.amount;
+      const later: { key: string; delta: Money }[] = [];
       for (const l of jl) {
-        const target =
-          l.referenceName &&
-          open.get(keyOf(String(l.referenceType), l.referenceName));
+        if (!l.referenceName) continue;
+        const key = keyOf(String(l.referenceType), l.referenceName);
+        const target = open.get(key);
         if (target) {
           target.outstanding = target.outstanding.add(l.amount);
           unplaced = unplaced.sub(l.amount);
-        }
+        } else later.push({ key, delta: l.amount });
       }
-      putOnAccount(row, unplaced);
+      const held = putOnAccount(row, unplaced);
+      for (const w of later) keep(w.key, w.delta, held);
       continue;
     }
 
@@ -387,7 +405,8 @@ export async function partyStatement(
 
     // Ageing.
     if (row.schemaName === INVOICE[side] && !doc.returnAgainst) {
-      open.set(keyOf(row.schemaName, row.name), {
+      const key = keyOf(row.schemaName, row.name);
+      const item: AgedItem = {
         schemaName: row.schemaName,
         name: row.name,
         date: row.date,
@@ -395,7 +414,14 @@ export async function partyStatement(
         daysOverdue: 0,
         outstanding: row.amount,
         bucket: 'notDue',
-      });
+      };
+      open.set(key, item);
+      // What was paid for it before it was issued moves to it now.
+      for (const w of pending.get(key) ?? []) {
+        item.outstanding = item.outstanding.add(w.delta);
+        w.from.outstanding = w.from.outstanding.sub(w.delta);
+      }
+      pending.delete(key);
     } else if (row.schemaName === INVOICE[side] && doc.returnAgainst) {
       // A credit (debit) note: applied to its invoice up to what it still
       // owes, as the core applies it; the rest is on account, and refunds
@@ -426,17 +452,21 @@ export async function partyStatement(
         filters: { parent: row.name },
       })) as Record<string, unknown>[];
       let rest = row.amount;
+      const later: { key: string; delta: Money }[] = [];
       for (const f of fors) {
-        const target = open.get(
-          keyOf(String(f.referenceType), String(f.referenceName))
-        );
-        if (!target) continue;
+        const key = keyOf(String(f.referenceType), String(f.referenceName));
+        const target = open.get(key);
         const amount = m(fyo, f.amount).abs();
         const delta = row.amount.isNegative() ? amount.neg() : amount;
+        if (!target) {
+          later.push({ key, delta });
+          continue;
+        }
         target.outstanding = target.outstanding.add(delta);
         rest = rest.sub(delta);
       }
-      putOnAccount(row, rest);
+      const held = putOnAccount(row, rest);
+      for (const w of later) keep(w.key, w.delta, held);
     } else {
       putOnAccount(row, row.amount);
     }
@@ -604,7 +634,7 @@ export const getPartyStatementTool: ReadTool = {
   name: 'get_party_statement',
   kind: 'read',
   description:
-    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (by due date; invoices have no due date yet, so by posting date): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines); buckets + onAccount = the closing balance. Read-only.",
+    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (by due date; invoices have no due date yet, so days since the invoice): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
   input: statementInput,
   async run(ctx, input: InferShape<typeof statementInput.shape>) {
     const st = await partyStatement(
@@ -642,7 +672,7 @@ export const listOverdueTool: ReadTool = {
   name: 'list_overdue',
   kind: 'read',
   description:
-    '#45: open documents past due as at asOf, by party: each with its date, due date (the posting date until invoices have one), days overdue and outstanding as at asOf (from the ledger and the allocations dated on or before it), and each party\'s total. Customers by default; side "payable" for suppliers. Read-only: it only lists. Sending a reminder is outside Pacioli.',
+    '#45: open documents past due as at asOf, by party: each with its date, due date (the posting date until invoices have one, so days overdue is days since the invoice: pass minDaysOverdue as your payment terms, e.g. 30), days overdue and outstanding as at asOf (from the ledger and the allocations dated on or before it), and each party\'s total. Customers by default; side "payable" for suppliers. Read-only: it only lists. Sending a reminder is outside Pacioli.',
   input: overdueInput,
   async run(ctx, input: InferShape<typeof overdueInput.shape>) {
     const { fyo } = ctx;

@@ -387,6 +387,139 @@ test('list_overdue, the views and the CSV', async (t) => {
   );
 });
 
+test('verifier-2 r57: a deposit before its invoice; one journal entry settling two; a revaluation moving a foreign invoice', async (t) => {
+  // F2: paid on 03-22 for an invoice issued 03-25.
+  await fyo.doc
+    .getNewDoc('Party', { name: 'Deposit Co', role: 'Customer' })
+    .sync();
+  const invD = await invoice('SalesInvoice', 'Deposit Co', '2026-03-25', 0.7);
+  const payD = await payment('Deposit Co', 'Receive', '2026-03-22', 70, invD);
+  const items = async (party: string, toDate: string) =>
+    (
+      await read('get_party_statement', {
+        party,
+        fromDate: '2026-03-01',
+        toDate,
+      })
+    ).ageing.items.map((i: Any) => [i.name, i.bucket, i.outstanding]);
+  t.deepEqual(
+    await items('Deposit Co', '2026-03-23'),
+    [[payD.name, 'onAccount', '-70.00']],
+    'before the invoice: the deposit is on account'
+  );
+  t.deepEqual(
+    await items('Deposit Co', '2026-03-31'),
+    [],
+    'once the invoice is issued, the deposit settles it: nothing open'
+  );
+  const overdue = await read('list_overdue', { asOf: '2026-04-30' });
+  t.notOk(
+    overdue.parties.some((p: Any) => p.party === 'Deposit Co'),
+    'not in the overdue list'
+  );
+
+  // F3: one journal entry settling two invoices.
+  await fyo.doc
+    .getNewDoc('Party', { name: 'Two Bills Co', role: 'Customer' })
+    .sync();
+  const a = await invoice('SalesInvoice', 'Two Bills Co', '2026-03-01', 1.5);
+  const b = await invoice('SalesInvoice', 'Two Bills Co', '2026-03-02', 3);
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: day('2026-03-28'),
+  });
+  await je.append('accounts', { account: 'Cash', debit: fyo.pesa(450) });
+  for (const [inv, amount] of [
+    [a, 150],
+    [b, 300],
+  ] as [Doc, number][]) {
+    await je.append('accounts', {
+      account: 'Debtors',
+      party: 'Two Bills Co',
+      credit: fyo.pesa(amount),
+      referenceType: 'SalesInvoice',
+      referenceName: inv.name,
+    });
+  }
+  await je.sync();
+  await je.submit();
+  const two = await read('get_party_statement', {
+    party: 'Two Bills Co',
+    fromDate: '2026-03-01',
+    toDate: '2026-03-31',
+  });
+  t.deepEqual(
+    [
+      two.lines
+        .filter((l: Any) => l.kind === 'Journal')
+        .map((l: Any) => [l.name, l.against, l.amount]),
+      two.ageing.items,
+      two.closing,
+    ],
+    [
+      [
+        [je.name, a.name, '-150.00'],
+        [je.name, b.name, '-300.00'],
+      ],
+      [],
+      '0.00',
+    ],
+    'one line per invoice settled; both leave the ageing'
+  );
+
+  // A revaluation at 04-30: EuroCo's EUR 100 at 1.20 → 120.00.
+  for (const [name, parent] of [
+    ['Exchange Gain', 'Indirect Income'],
+    ['Exchange Loss', 'Indirect Expenses'],
+    ['Exchange Revaluation', 'Equity'],
+  ]) {
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount: parent,
+        rootType: await fyo.getValue('Account', parent, 'rootType'),
+        isGroup: false,
+      })
+      .sync();
+  }
+  await fyo.singles.AccountingSettings!.setAndSync({
+    exchangeGainAccount: 'Exchange Gain',
+    exchangeLossAccount: 'Exchange Loss',
+    exchangeRevaluationAccount: 'Exchange Revaluation',
+  });
+  const { revalueForeignCurrencyAccounts } = await import(
+    'models/baseModels/JournalEntry/foreignCurrency'
+  );
+  const reval = await revalueForeignCurrencyAccounts(fyo, {
+    date: '2026-04-30',
+    rates: { EUR: '1.2' },
+    invoices: true,
+  });
+  t.ok(reval.journalEntry, `drafted ${String(reval.journalEntry)}`);
+  const rj = await fyo.doc.getDoc('JournalEntry', reval.journalEntry!);
+  await rj.submit();
+  const eur = await read('get_party_statement', {
+    party: 'EuroCo',
+    fromDate: '2026-03-01',
+    toDate: '2026-04-30',
+  });
+  t.deepEqual(
+    [
+      eur.ageing.items.map((i: Any) => [i.name, i.outstanding]),
+      eur.closing,
+      eur.ageing.difference,
+    ],
+    [[[docs.EUR.name, '120.00']], '120.00', '0.00'],
+    'the revaluation line moves the invoice to 120.00; nothing on account'
+  );
+  t.ok(
+    (await ledgerBalance('EuroCo', 'Receivable', '2026-04-30')).eq(
+      fyo.pesa(eur.closing)
+    ),
+    'closing = the ledger'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
