@@ -128,6 +128,101 @@ export default language({
     'lapsed.refused': '{at}, {document}: {code}: {message}',
     'lapsed.short':
       'Szkic usunięty po odmowie zaksięgowania: nie zaksięguje się',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'reguła ksiąg odrzuciła go przy księgowaniu',
+    'refusal.VALIDATION_ERROR':
+      'jego treść odrzucono przy księgowaniu jako niepełną lub błędną',
+    'refusal.PERIOD_LOCKED':
+      'jego data przypada w zamkniętym okresie, więc nie można go było zaksięgować',
+    'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
+    'refusal.APPROVAL_STALE':
+      'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Słowa serwera',
+    'nav.groupRefs': 'Konta zbiorcze',
+    'nav.rnb': 'Przyjęte, niezafakturowane',
+    'groupRefs.title': 'Odwołania do kont zbiorczych',
+    'groupRefs.intro':
+      'Konto zbiorcze grupuje konta, a nie zapisy: księgowanie na nie jest odrzucane. Te ustawienia i kartoteki wskazują konto zbiorcze, więc każde musi wskazywać jedno z jego kont.',
+    'groupRefs.none':
+      'Żadne ustawienie ani kartoteka nie wskazuje konta zbiorczego.',
+    'groupRefs.some.one':
+      '{count} ustawienie lub kartoteka wskazuje konto zbiorcze. Wskaż w nim jedno z kont grupy, zanim trafi do księgowania.',
+    'groupRefs.some.few':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.many':
+      '{count} ustawień lub kartotek wskazuje konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.other':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.col.where': 'Gdzie',
+    'groupRefs.col.field': 'Pole',
+    'groupRefs.col.group': 'Konto zbiorcze',
+    'groupRefs.col.fix': 'Jak poprawić',
+    'groupRefs.col.document': 'Dokument',
+    'groupRefs.fix.tool': 'Agent może to poprawić narzędziem',
+    'groupRefs.fix.tax':
+      'Agent może zmienić wiersz narzędziem update_tax_template; szablon użyty w zaksięgowanych dokumentach jest zamrożony, więc tworzy nowy narzędziem create_tax_template.',
+    'groupRefs.fix.none':
+      'Żadne narzędzie agenta jeszcze tego nie zmienia: zmień to sam w ustawieniach firmy lub w kartotece.',
+    'groupRefs.entriesTitle': 'Zapisy już na kontach zbiorczych',
+    'groupRefs.entriesNone':
+      'Żaden zapis nie jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.one':
+      '{count} zapis jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.few':
+      '{count} zapisy są na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.many':
+      '{count} zapisów jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.other':
+      '{count} zapisu jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesHelp':
+      'Nic ich nie zmienia: zaksięgowano je, zanim konto stało się zbiorcze. Anulowanie dokumentu wciąż może je cofnąć.',
+    'groupRefs.schema.AccountingSettings': 'Ustawienia księgowe',
+    'groupRefs.schema.InventorySettings': 'Ustawienia magazynu',
+    'groupRefs.schema.POSSettings': 'Ustawienia sprzedaży w punkcie',
+    'groupRefs.schema.Defaults': 'Ustawienia domyślne',
+    'groupRefs.schema.Item': 'Pozycja',
+    'groupRefs.schema.PaymentMethod': 'Metoda płatności',
+    'groupRefs.schema.Party': 'Kontrahent',
+    'groupRefs.schema.Tax': 'Szablon podatku',
+    'groupRefs.schema.LoyaltyProgram': 'Program lojalnościowy',
+    'groupRefs.schema.FixedAsset': 'Środek trwały',
+    'groupRefs.schema.AllocationSchedule': 'Harmonogram',
+    'rnb.title': 'Towary przyjęte, jeszcze niezafakturowane',
+    'rnb.intro':
+      'Według przyjęć, na dany dzień: co przyjęto, co zafakturowano i co pozostaje otwarte, wobec salda konta towarów przyjętych, niezafakturowanych.',
+    'rnb.ties':
+      'Na {date} otwarte przyjęcia i zapisy bez przyjęcia sumują się do salda {account}.',
+    'rnb.noTie':
+      'Na {date} nie sumują się do salda {account}: różnica {difference}.',
+    'rnb.noTieHelp': 'Zobacz poniżej zapisy bez przyjęcia i różnice cen.',
+    'rnb.disagree':
+      'Serwer i własne sumy tej strony nie zgadzają się co do uzgodnienia. Nie polegaj na tej stronie, dopóki nie zostanie sprawdzona.',
+    'rnb.openTotal': 'Otwarte na przyjęciach',
+    'rnb.unattributedTotal': 'Bez przyjęcia',
+    'rnb.explained': 'Razem',
+    'rnb.balance': 'Saldo {account}',
+    'rnb.difference': 'Różnica (razem − saldo)',
+    'rnb.receipts': 'Przyjęcia',
+    'rnb.receiptsNone': 'Na {date} żadne przyjęcie nie jest otwarte.',
+    'rnb.col.receipt': 'Przyjęcie',
+    'rnb.col.party': 'Dostawca',
+    'rnb.col.invoices': 'Faktury',
+    'rnb.col.received': 'Przyjęto',
+    'rnb.col.billed': 'Zafakturowano',
+    'rnb.col.open': 'Otwarte',
+    'rnb.col.document': 'Dokument',
+    'rnb.col.amount': 'Kwota',
+    'rnb.noInvoice': 'Jeszcze brak',
+    'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.unattributed': 'Bez przyjęcia',
+    'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
+    'rnb.unattributedHelp':
+      'Zapisy na koncie, których nie wyjaśnia żadne przyjęcie: faktura bez przyjęcia albo polecenie księgowania.',
+    'rnb.toStockTie': 'Magazyn a księga',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Przyjęcia, wydania i faktury',
     'links.madeFrom': 'Utworzono z',

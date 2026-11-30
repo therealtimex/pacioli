@@ -318,3 +318,67 @@ export function serialStatusKey(s: string | null): string | null {
 /** What the trace page looks up: one of item, batch or serial number. */
 export const TRACE_KINDS = ['item', 'batch', 'serial'] as const;
 export type TraceKind = typeof TRACE_KINDS[number];
+
+/**
+ * r28 (agent-dev r55, GET /api/view/received-not-billed?asOf,
+ * get_received_not_billed): goods received not yet invoiced (Inventory
+ * Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt, as at a
+ * date. `ties` is the server's: the open amounts and the unattributed add
+ * up to the account's balance (credit − debit).
+ */
+export interface RnbPriceDifference {
+  item: string;
+  invoice: string;
+  receiptRate: string;
+  invoiceRate: string;
+  quantity: number;
+  difference: string;
+}
+export interface RnbReceipt {
+  receipt: string;
+  date: string;
+  party: string;
+  invoices: string[];
+  received: string;
+  billed: string;
+  open: string;
+  priceDifferences: RnbPriceDifference[];
+}
+export interface ReceivedNotBilledView {
+  asOf: string;
+  account: string;
+  receipts: RnbReceipt[];
+  unattributed: {
+    referenceType: string;
+    referenceName: string;
+    amount: string;
+  }[];
+  balance: string;
+  ties: boolean;
+}
+
+/**
+ * The page's own sums of the view's figures, exact (minor units): the open
+ * amounts, the unattributed, what they explain together, and the
+ * difference from the balance (explained − balance; zero when it ties). The
+ * alert follows the server's `ties`; these are shown beside it, and a
+ * disagreement between the two is said, never hidden.
+ */
+export function rnbSums(v: ReceivedNotBilledView): {
+  open: string;
+  unattributed: string;
+  explained: string;
+  difference: string;
+  zero: boolean;
+} {
+  const open = sumUnits(v.receipts.map((r) => r.open));
+  const un = sumUnits(v.unattributed.map((u) => u.amount));
+  const diff = open + un - (toUnits(v.balance) ?? 0n);
+  return {
+    open: unitsToString(open),
+    unattributed: unitsToString(un),
+    explained: unitsToString(open + un),
+    difference: unitsToString(diff),
+    zero: diff === 0n,
+  };
+}
