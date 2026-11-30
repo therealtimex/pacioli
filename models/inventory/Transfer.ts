@@ -38,6 +38,7 @@ export abstract class Transfer extends Transactional {
       ...d,
       outValue: values[i]?.out ?? null,
       inValue: values[i]?.in ?? null,
+      lot: values[i]?.lot ?? null,
     }));
     await this._getStockManager().createTransfers(transferDetails);
     this._lineValues = undefined;
