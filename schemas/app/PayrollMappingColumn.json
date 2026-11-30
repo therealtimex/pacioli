@@ -1,0 +1,39 @@
+{
+  "name": "PayrollMappingColumn",
+  "label": "Payroll Mapping Column",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "column",
+      "label": "Sheet Column",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "gross", "label": "Gross pay" },
+        { "value": "deduction", "label": "Deduction withheld" },
+        { "value": "employer", "label": "Employer contribution" },
+        { "value": "net", "label": "Net pay" }
+      ],
+      "required": true
+    },
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
+      "fieldname": "expenseAccount",
+      "label": "Expense Account",
+      "fieldtype": "Link",
+      "target": "Account"
+    }
+  ],
+  "tableFields": ["column", "kind", "account", "expenseAccount"]
+}

@@ -56,6 +56,8 @@
  *   GET /api/view/print/:schemaName/:name       print_document: the PDF of a
  *                                                SalesInvoice, PurchaseInvoice or
  *                                                Payment (base64 in the JSON)
+ *   GET /api/view/payroll-mappings?name         get_payroll_mappings, with the
+ *                                               mapping's history
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
  *                                                used, frozen), and with `name`
  *                                                its change history
@@ -125,6 +127,7 @@ import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
+import { payrollMappingHistory } from './tools/payrollImport';
 import { printPdf } from './tools/print';
 import {
   SOURCE_DOCUMENTS,
@@ -160,6 +163,7 @@ export const VIEW_ROUTES = [
   'number-series',
   'contacts',
   'tax-templates',
+  'payroll-mappings',
   'print',
   'sources',
   'quotes',
@@ -403,6 +407,10 @@ const taxTemplatesQuery = s.object({
   name: s.optional(s.string({ max: 140 })),
 });
 
+const payrollMappingsQuery = s.object({
+  name: s.optional(s.string({ max: 60 })),
+});
+
 const seriesQuery = s.object({
   schemaName: s.optional(s.enum(SERIES_TYPES)),
 });
@@ -538,6 +546,21 @@ const ROUTES: Record<
       // update_tax_template for it, oldest first.
       history: one
         ? await serialized(() => taxTemplateHistory(fyo, one))
+        : null,
+    };
+  },
+
+  async 'payroll-mappings'(fyo, query) {
+    const q = parse<InferShape<typeof payrollMappingsQuery.shape>>(
+      payrollMappingsQuery,
+      query
+    );
+    const payrollMappings = await read(fyo, 'get_payroll_mappings', defined(q));
+    return {
+      payrollMappings,
+      // With `name`: the AuditRecords of set_payroll_mapping for it.
+      history: q.name
+        ? await serialized(() => payrollMappingHistory(fyo, q.name!.trim()))
         : null,
     };
   },
