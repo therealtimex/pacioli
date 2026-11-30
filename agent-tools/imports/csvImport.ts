@@ -12,7 +12,16 @@ import { createHash } from 'crypto';
 import { FieldIssue } from '../errors';
 import { parseCsv } from 'models/bank/csv';
 
-export const CSV_DOCUMENT_TYPES = ['Party', 'Item'] as const;
+export const CSV_DOCUMENT_TYPES = [
+  'Party',
+  'Item',
+  'SalesInvoice',
+  'PurchaseInvoice',
+] as const;
+export const INVOICE_TYPES: readonly CsvDocumentType[] = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+];
 export type CsvDocumentType = typeof CSV_DOCUMENT_TYPES[number];
 
 export const DATE_FORMATS = [
@@ -23,18 +32,29 @@ export const DATE_FORMATS = [
 ] as const;
 export type DateFormat = typeof DATE_FORMATS[number];
 
-type FieldType = 'string' | 'money' | 'date' | 'boolean' | 'nullable';
+type FieldType =
+  | 'string'
+  | 'money'
+  | 'quantity'
+  | 'date'
+  | 'boolean'
+  | 'nullable';
 
 interface FieldDef {
   type: FieldType;
   required: boolean;
+  /**
+   * Invoices: a header field is the invoice's (the same on every row of
+   * one invoice), a line field each row's. `invoice` groups the rows.
+   */
+  level?: 'header' | 'line' | 'key';
   /** The values the tool accepts, when it takes one of a few. */
   values?: readonly string[];
   description: string;
 }
 
 /** What each document type's tool takes, and how a cell becomes it. */
-export const CSV_FIELDS: Record<CsvDocumentType, Record<string, FieldDef>> = {
+export const CSV_FIELDS = {
   Party: {
     name: { type: 'string', required: true, description: 'Unique party name.' },
     role: {
@@ -103,12 +123,103 @@ export const CSV_FIELDS: Record<CsvDocumentType, Record<string, FieldDef>> = {
       description: 'A stock item (yes/no).',
     },
   },
-};
+} as unknown as Record<CsvDocumentType, Record<string, FieldDef>>;
+
+function invoiceFields(side: 'sales' | 'purchase'): Record<string, FieldDef> {
+  const account = side === 'sales' ? 'receivableAccount' : 'payableAccount';
+  return {
+    invoice: {
+      type: 'string',
+      required: false,
+      level: 'key',
+      description:
+        "The source's invoice number: rows with the same one make one invoice (its lines). Without it, each row is an invoice.",
+    },
+    party: {
+      type: 'string',
+      required: true,
+      level: 'header',
+      description: side === 'sales' ? 'Customer name.' : 'Supplier name.',
+    },
+    date: {
+      type: 'date',
+      required: true,
+      level: 'header',
+      description: 'Invoice date.',
+    },
+    [account]: {
+      type: 'string',
+      required: false,
+      level: 'header',
+      description: `${
+        side === 'sales' ? 'Receivable' : 'Payable'
+      } account; default the party's.`,
+    },
+    exchangeRate: {
+      type: 'money',
+      required: false,
+      level: 'header',
+      description: "A foreign-currency party's rate to the company currency.",
+    },
+    terms: {
+      type: 'string',
+      required: false,
+      level: 'header',
+      description: 'Terms.',
+    },
+    priceList: {
+      type: 'string',
+      required: false,
+      level: 'header',
+      description: 'Price list a line without a rate takes its rate from.',
+    },
+    item: {
+      type: 'string',
+      required: true,
+      level: 'line',
+      description: 'Item name.',
+    },
+    quantity: {
+      type: 'quantity',
+      required: true,
+      level: 'line',
+      description: 'Quantity, > 0.',
+    },
+    rate: {
+      type: 'money',
+      required: false,
+      level: 'line',
+      description: 'Unit price or cost before tax.',
+    },
+    tax: {
+      type: 'nullable',
+      required: true,
+      level: 'line',
+      description: 'Tax template, or empty for none.',
+    },
+    description: {
+      type: 'string',
+      required: false,
+      level: 'line',
+      description: 'Line description.',
+    },
+    unit: {
+      type: 'string',
+      required: false,
+      level: 'line',
+      description: 'Unit; default the stock unit.',
+    },
+  };
+}
+CSV_FIELDS.SalesInvoice = invoiceFields('sales');
+CSV_FIELDS.PurchaseInvoice = invoiceFields('purchase');
 
 /** The tool that makes each document type. */
 export const CSV_TOOL: Record<CsvDocumentType, string> = {
   Party: 'create_party',
   Item: 'create_item',
+  SalesInvoice: 'create_draft_sales_invoice',
+  PurchaseInvoice: 'create_draft_purchase_invoice',
 };
 
 export interface FieldMapping {
@@ -339,6 +450,16 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
           else input[f.field] = match;
         } else input[f.field] = raw;
         break;
+      case 'quantity': {
+        const v = parseAmount(raw, m.decimalSeparator);
+        if (v === null || v.startsWith('-') || Number(v) === 0)
+          issues.push({
+            field: f.field,
+            message: `${where}: is not a quantity above 0 with "${m.decimalSeparator}" for decimals`,
+          });
+        else input[f.field] = Number(v);
+        break;
+      }
       case 'money': {
         const v = parseAmount(raw, m.decimalSeparator);
         if (v === null)
@@ -389,4 +510,80 @@ export function rowKey(type: CsvDocumentType, input: Record<string, unknown>) {
   return createHash('sha256')
     .update(JSON.stringify([type, keys.map((k) => [k, input[k]])]))
     .digest('hex');
+}
+
+/* ------------------------------------------------------------------ */
+/* Invoices: rows grouped into documents                               */
+/* ------------------------------------------------------------------ */
+
+export interface BuiltUnit {
+  /** The first line of the unit, and all its lines. */
+  line: number;
+  lines: number[];
+  /** The source's own key (an invoice number), when mapped. */
+  key: string | null;
+  /** The tool input. */
+  input: Record<string, unknown>;
+  issues: FieldIssue[];
+}
+
+/**
+ * Rows to documents. For a master, each row is one. For an invoice, rows
+ * with the same `invoice` are one invoice: its header fields must be the
+ * same on each of them (the lines that differ are named), its line fields
+ * make one line each.
+ */
+export function buildUnits(m: CsvMapping, rows: CsvRow[]): BuiltUnit[] {
+  const built = rows.map((r) => buildRow(m, r));
+  if (!INVOICE_TYPES.includes(m.documentType))
+    return built.map((b) => ({
+      line: b.line,
+      lines: [b.line],
+      key: null,
+      input: b.input,
+      issues: b.issues,
+    }));
+  const catalog = CSV_FIELDS[m.documentType];
+  const levelOf = (f: string) => catalog[f]?.level ?? 'header';
+  const groups = new Map<string, BuiltRow[]>();
+  for (const b of built) {
+    const k =
+      typeof b.input.invoice === 'string' && b.input.invoice
+        ? `key:${b.input.invoice}`
+        : `line:${b.line}`;
+    groups.set(k, [...(groups.get(k) ?? []), b]);
+  }
+  const units: BuiltUnit[] = [];
+  for (const [k, group] of groups) {
+    const first = group[0];
+    const header: Record<string, unknown> = {};
+    const issues: FieldIssue[] = group.flatMap((b) => b.issues);
+    for (const [f, v] of Object.entries(first.input))
+      if (levelOf(f) === 'header') header[f] = v;
+    for (const b of group.slice(1))
+      for (const f of Object.keys(catalog).filter(
+        (x) => levelOf(x) === 'header'
+      )) {
+        if (JSON.stringify(b.input[f]) !== JSON.stringify(first.input[f]))
+          issues.push({
+            field: f,
+            message: `line ${b.line}, ${f}: differs from line ${first.line} of the same invoice`,
+          });
+      }
+    const items = group.map((b) => {
+      const line: Record<string, unknown> = {};
+      for (const [f, v] of Object.entries(b.input))
+        if (levelOf(f) === 'line') line[f] = v;
+      if (!('tax' in line)) line.tax = null;
+      return line;
+    });
+    units.push({
+      line: first.line,
+      lines: group.map((b) => b.line),
+      key: k.startsWith('key:') ? k.slice(4) : null,
+      input: { ...header, items },
+      issues,
+    });
+  }
+  return units;
 }

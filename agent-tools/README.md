@@ -669,7 +669,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 
 ## CSV import (#22)
 
-A generic CSV import: a saved mapping, a dry run, and idempotency by content. **Part A covers parties and items.** Sales and purchase invoices (drafts) follow in part B.
+A generic CSV import: a saved mapping, a dry run, and idempotency by content, for parties, items, and sales and purchase invoices (drafts).
 
 **The mapping** (`set_csv_mapping`) is saved once per kind of file, by name, for one document type:
 - **Each field** comes from a `column` (by its header, letter case ignored) or a `constant`.
@@ -678,16 +678,20 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content. **
 - **The fields:**
   - **Party:** `name`, `role`, `email`, `phone`, `taxId`, `currency`.
   - **Item:** `name`, `for`, `itemType`, `incomeAccount`, `expenseAccount`, `tax` (empty: none), `rate`, `unit`, `description`, `hsnCode`, `trackItem` (yes/no).
+  - **SalesInvoice / PurchaseInvoice:**
+    - **The key:** `invoice`, the source's invoice number. Rows with the same one are one invoice; without it, each row is an invoice.
+    - **Header fields** (the same on each row of one invoice): `party`, `date`, `receivableAccount` / `payableAccount`, `exchangeRate`, `terms`, `priceList`.
+    - **Line fields** (one line per row): `item`, `quantity`, `rate`, `tax` (empty: none), `description`, `unit`.
   - `get_csv_mappings` lists them, with which are required and the values a field takes (matched without letter case).
 - **Refused:** an unknown field, a field twice, a required field missing, a column and a constant together or neither, a constant not among a field's values.
 - **It's audited:** `CsvMappingAdded` / `CsvMappingChanged`, with before and after. The same mapping again is `changed: false`.
 
 **The import** (`import_csv`, with `mapping`, `content` and `dryRun`):
-- **Each row makes one document through the tool that makes it:** `create_party` or `create_item`, with the row as its input. A row is held to that tool's rules, and the refusal is the tool's own (a name taken is its `CONFLICT`, an account that doesn't exist or is a group is its account check).
-- **Masters are created as those tools create them,** with no approval. Documents that post (part B) are drafts, posted later through an approved batch.
+- **Each row makes one document through the tool that makes it:** `create_party`, `create_item`, `create_draft_sales_invoice` or `create_draft_purchase_invoice`, with the row (or an invoice's rows) as its input. An invoice whose header fields differ between its rows is refused, naming the lines, and so is one dated in a closed period (`PERIOD_LOCKED`; a draft of it could never post). Invoices are **drafts**: the result lists them in `drafts`, for one `request_batch_approval` and then `submit_batch`. A row is held to that tool's rules, and the refusal is the tool's own (a name taken is its `CONFLICT`, an account that doesn't exist or is a group is its account check).
+- **Masters are created as those tools create them,** with no approval. Invoices are drafts, posted later through an approved batch.
 - **All or nothing.** Every row is made in its own savepoint inside one transaction. If any row is refused, nothing is kept, and the `VALIDATION_ERROR` carries `rows`: each refused line with its issues, as "line 4, rate (column "Price"): is not an amount with "," for decimals". A refusal names the line and field, never the cell.
 - **`dryRun`** runs every row the same way and rolls it all back. The result carries `rows` (`wouldCreate`, `existing`, `repeated`, `refused`, each with its document or issues) and `totals`.
-- **Once only.** Each row is recorded by its content: the document type and the tool input it makes (`AgentImportRecord`, source `csv:<type>`). The same row again creates nothing, in any file, order or spacing, under any mapping (`existing`, with the document). A row repeated in the file is `repeated`. The same idempotency key with another file is `IDEMPOTENCY_KEY_REUSED`.
+- **Once only.** Each row (or invoice) is recorded by its content: the document type and the tool input it makes, with the invoice's source number (`AgentImportRecord`, source `csv:<type>`). The same row again creates nothing, in any file, order or spacing, under any mapping (`existing`, with the document). A row repeated in the file is `repeated`. The same idempotency key with another file is `IDEMPOTENCY_KEY_REUSED`.
 - **Refused before any row:** an unknown mapping (`NOT_FOUND`), an empty file, a column the mapping reads that the header lacks, more than 2,000 rows, more than 1,000,000 characters.
 - **Personal data.** The tool-call log keeps the file as `{ sha256, characters, lines }`, never its text, as the payroll import does. Columns the mapping doesn't read are listed by name in `unreadColumns`, and their cells are kept nowhere. What a row makes is what its tool keeps: a party's email, phone and tax ID are master data.
 

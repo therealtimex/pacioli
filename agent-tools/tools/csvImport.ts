@@ -45,7 +45,8 @@ import {
   CsvDocumentType,
   CsvMapping,
   DATE_FORMATS,
-  buildRow,
+  buildUnits,
+  INVOICE_TYPES,
   missingColumns,
   readCsv,
   rowKey,
@@ -55,7 +56,12 @@ import { findImportRecord, writeImportRecord } from '../imports/records';
 import { CallHandle } from '../store';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import {
+  createDraftPurchaseInvoice,
+  createDraftSalesInvoice,
+} from './invoices';
 import { createItem, createParty } from './masters';
+import { getPeriodLock } from 'models/closing/periodLock';
 
 export const CSV_IMPORT_MAPPING = 'CsvImportMapping';
 export const MAX_CSV_CHARS = 1_000_000;
@@ -64,6 +70,8 @@ export const MAX_CSV_ROWS = 2000;
 const TOOLS: Record<CsvDocumentType, WriteTool> = {
   Party: createParty,
   Item: createItem,
+  SalesInvoice: createDraftSalesInvoice,
+  PurchaseInvoice: createDraftPurchaseInvoice,
 };
 
 type Who = { agentId: string; reason: string };
@@ -115,6 +123,7 @@ const fieldInput = s.object({
   ),
   constant: s.optional(
     s.string({
+      min: 0,
       max: 200,
       description: 'A value for every row, instead of a column.',
     })
@@ -132,7 +141,7 @@ const setInput = s.object({
   }),
   documentType: s.enum(
     CSV_DOCUMENT_TYPES,
-    'What each row makes: Party or Item.'
+    'What each row makes: Party, Item, SalesInvoice or PurchaseInvoice (a draft; rows with the same `invoice` are its lines).'
   ),
   delimiter: s.optional(s.enum([',', ';', '\t'] as const, 'Default ",".')),
   dateFormat: s.optional(s.enum(DATE_FORMATS, 'Default YYYY-MM-DD.')),
@@ -150,7 +159,7 @@ export const setCsvMappingTool: WriteTool = {
   name: 'set_csv_mapping',
   kind: 'write',
   description:
-    'Save a CSV import mapping (#22), named, for one document type: which column (or constant) feeds each field of the document, with the date format, the decimal sign and, for amounts, an inverted sign. Party: name, role, email, phone, taxId, currency. Item: name, for, itemType, incomeAccount, expenseAccount, tax (empty: none), rate, unit, description, hsnCode, trackItem (yes/no). A recorded configuration change (AuditRecord CsvMappingAdded / CsvMappingChanged), no approval: it posts nothing. A name that exists is replaced. Refused: an unknown field, a field twice, a required field missing, a field with both a column and a constant or neither, a constant not among a field’s values. The same mapping again: changed false.',
+    'Save a CSV import mapping (#22), named, for one document type: which column (or constant) feeds each field of the document, with the date format, the decimal sign and, for amounts, an inverted sign. Party: name, role, email, phone, taxId, currency. Item: name, for, itemType, incomeAccount, expenseAccount, tax (empty: none), rate, unit, description, hsnCode, trackItem (yes/no). SalesInvoice / PurchaseInvoice: invoice (the source number, grouping rows), party, date, receivableAccount / payableAccount, exchangeRate, terms, priceList (header); item, quantity, rate, tax, description, unit (line). A recorded configuration change (AuditRecord CsvMappingAdded / CsvMappingChanged), no approval: it posts nothing. A name that exists is replaced. Refused: an unknown field, a field twice, a required field missing, a field with both a column and a constant or neither, a constant not among a field’s values. The same mapping again: changed false.',
   input: setInput,
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
@@ -351,6 +360,8 @@ function rowCall(key: string): CallHandle {
 
 type RowReport = {
   line: number;
+  /** An invoice's rows. */
+  lines?: number[];
   status: 'created' | 'wouldCreate' | 'existing' | 'repeated' | 'refused';
   document?: { schemaName: string; name: string };
   issues?: FieldIssue[];
@@ -363,7 +374,7 @@ export const importCsvTool: WriteTool = {
   kind: 'write',
   logRequest: logCsvRequest,
   description:
-    'Import a CSV file (#22) with a saved mapping (set_csv_mapping): each row makes one document of the mapping’s type through the tool that makes it (Party: create_party; Item: create_item), so a row is held to the same rules. All or nothing: if any row is refused, nothing is kept and the refusals come back by line (`rows`, each with its issues). dryRun runs every row and rolls it all back. The same row again (in any file) creates nothing (`existing`); a row repeated in the file is `repeated`. Refused before any row: an unknown mapping (NOT_FOUND), an empty file, a mapped column the header lacks, more than 2,000 rows. The log keeps the file as its SHA-256; columns the mapping does not read are listed in `unreadColumns` and kept nowhere.',
+    'Import a CSV file (#22) with a saved mapping (set_csv_mapping): each row makes one document of the mapping’s type through the tool that makes it (Party: create_party; Item: create_item; SalesInvoice / PurchaseInvoice: the draft tools, rows with the same `invoice` making one invoice), so a row is held to the same rules. Invoices are drafts, listed in `drafts` for request_batch_approval; one whose header fields differ between rows, or dated in a closed period (PERIOD_LOCKED), is refused. All or nothing: if any row is refused, nothing is kept and the refusals come back by line (`rows`, each with its issues). dryRun runs every row and rolls it all back. The same row again (in any file) creates nothing (`existing`); a row repeated in the file is `repeated`. Refused before any row: an unknown mapping (NOT_FOUND), an empty file, a mapped column the header lacks, more than 2,000 rows. The log keeps the file as its SHA-256; columns the mapping does not read are listed in `unreadColumns` and kept nowhere.',
   input: importInput,
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;
@@ -400,28 +411,50 @@ export const importCsvTool: WriteTool = {
 
     try {
       await withDbTransaction(fyo, async () => {
-        for (const r of rows) {
-          const built = buildRow(mapping, r);
-          if (built.issues.length) {
-            report.push({
-              line: r.line,
-              status: 'refused',
-              issues: built.issues,
-            });
+        const lock = INVOICE_TYPES.includes(type)
+          ? (await getPeriodLock(fyo)).lockDate
+          : null;
+        for (const u of buildUnits(mapping, rows)) {
+          const at = {
+            line: u.line,
+            ...(u.lines.length > 1 ? { lines: u.lines } : {}),
+          };
+          if (u.issues.length) {
+            report.push({ ...at, status: 'refused', issues: u.issues });
             continue;
           }
-          const key = rowKey(type, built.input);
+          const key = rowKey(
+            type,
+            u.key ? { ...u.input, invoice: u.key } : u.input
+          );
           if (seen.has(key)) {
-            report.push({ line: r.line, status: 'repeated' });
+            report.push({ ...at, status: 'repeated' });
             continue;
           }
           seen.add(key);
           const done = await findImportRecord(fyo, source, key);
           if (done && (await fyo.db.exists(done.schemaName, done.name))) {
             report.push({
-              line: r.line,
+              ...at,
               status: 'existing',
               document: { schemaName: done.schemaName, name: done.name },
+            });
+            continue;
+          }
+          // Lead tools-task r11: an invoice in a closed period is refused
+          // here (a draft of it could never post).
+          const date = typeof u.input.date === 'string' ? u.input.date : null;
+          if (lock && date && date <= lock) {
+            report.push({
+              ...at,
+              status: 'refused',
+              issues: [
+                {
+                  field: 'date',
+                  message: `line ${u.line}, date: ${date} is in the closed period (the books are closed up to ${lock})`,
+                  code: 'PERIOD_LOCKED',
+                } as FieldIssue,
+              ],
             });
             continue;
           }
@@ -430,8 +463,8 @@ export const importCsvTool: WriteTool = {
               const issues: FieldIssue[] = [];
               const parsed = tool.input.parse(
                 {
-                  ...built.input,
-                  idempotencyKey: `${call.key}:line-${r.line}`.slice(0, 200),
+                  ...u.input,
+                  idempotencyKey: `${call.key}:line-${u.line}`.slice(0, 200),
                   agentId: input.agentId,
                   reason: input.reason,
                 },
@@ -442,7 +475,7 @@ export const importCsvTool: WriteTool = {
               const out = await tool.run(
                 ctx,
                 parsed,
-                rowCall(`${call.key}:line-${r.line}`)
+                rowCall(`${call.key}:line-${u.line}`)
               );
               const ref = out.reference as { schemaName: string; name: string };
               await writeImportRecord(fyo, {
@@ -456,7 +489,7 @@ export const importCsvTool: WriteTool = {
               return ref;
             });
             report.push({
-              line: r.line,
+              ...at,
               status: dryRun ? 'wouldCreate' : 'created',
               document,
             });
@@ -466,13 +499,13 @@ export const importCsvTool: WriteTool = {
               { field: (e.details?.field as string) ?? '', message: e.message },
             ];
             report.push({
-              line: r.line,
+              ...at,
               status: 'refused',
               issues: issues.map((i) => ({
                 field: i.field,
                 message: i.message.startsWith('line ')
                   ? i.message
-                  : `line ${r.line}, ${i.field || type}: ${i.message.replace(
+                  : `line ${u.line}, ${i.field || type}: ${i.message.replace(
                       /^[\w.[\]]+: /,
                       ''
                     )}`,
@@ -526,6 +559,11 @@ export const importCsvTool: WriteTool = {
         documents: report
           .filter((x) => x.status === 'created')
           .map((x) => x.document),
+        // Invoices are drafts: request_batch_approval for them, then
+        // submit_batch.
+        drafts: INVOICE_TYPES.includes(type)
+          ? report.filter((x) => x.status === 'created').map((x) => x.document)
+          : [],
         unreadColumns: unreadColumns(mapping, header),
       },
     };

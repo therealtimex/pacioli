@@ -2,7 +2,8 @@
  * #22 CSV import, part A: parties and items, on a synthetic US company.
  *
  * Done when (#22): a generic CSV import tool with a mapping, a dry run and
- * idempotency, tested on parties, items (here) and invoices (part B).
+ * idempotency, tested on parties, items and invoices (sales and purchase
+ * drafts, grouped by the source's invoice number).
  * Lead tools-task r11: a named saved mapping with transforms; a dry run with
  * the drafts, each row's refusals and the totals; idempotency by content;
  * masters made through their own tools; refusals naming the row; the
@@ -14,13 +15,16 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { setPeriodLock } from 'models/closing/periodLock';
+import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
+import { approvalsPostingGate } from '../postingGate';
 import { invokeAgentTool } from '../invoke';
 import { csvMappingHistory } from '../tools/csvImport';
 import { handleViewRequest } from '../viewHttp';
 
 const APPROVER_TOKEN = 'test-approver-token-csvimport-0123456789';
-const fyo = getTestFyo();
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 let seq = 0;
@@ -420,6 +424,216 @@ test('GET /api/view/csv-imports: the mappings and past imports', async (t) => {
     one.payload.history.map((h: Any) => h.kind),
     ['CsvMappingAdded', 'CsvMappingChanged'],
     "the mapping's history"
+  );
+});
+
+const salesMapping = {
+  name: 'Old system sales',
+  documentType: 'SalesInvoice',
+  dateFormat: 'MM/DD/YYYY',
+  fields: [
+    { field: 'invoice', column: 'Inv No' },
+    { field: 'party', column: 'Customer' },
+    { field: 'date', column: 'Date' },
+    { field: 'item', column: 'Article' },
+    { field: 'quantity', column: 'Qty' },
+    { field: 'rate', column: 'Price' },
+    { field: 'tax', column: 'Tax' },
+  ],
+};
+const SALES = [
+  'Inv No,Customer,Date,Article,Qty,Price,Tax',
+  'A-1,Acme Test Stores,02/15/2026,Test Widget,2,100.00,',
+  'A-1,Acme Test Stores,02/15/2026,Test Service Hour,3,85.00,',
+  'A-2,Coastal Test Traders,02/20/2026,Test Widget,1,"1,250.00",',
+].join('\n');
+
+test('import_csv: sales invoices, rows grouped by invoice number, as drafts', async (t) => {
+  await write('set_csv_mapping', salesMapping);
+  const before = await count('SalesInvoice');
+  const dry = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: SALES,
+    dryRun: true,
+  });
+  t.equal(dry.totals.wouldCreate, 2, 'dry run: two invoices');
+  t.deepEqual(dry.rows[0].lines, [2, 3], 'A-1 from lines 2 and 3');
+  t.equal(await count('SalesInvoice'), before, 'the dry run made none');
+
+  const out = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: SALES,
+  });
+  t.equal(out.totals.created, 2);
+  t.equal(out.drafts.length, 2, 'two drafts, for one batch');
+  const inv = (name: string) =>
+    fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['party', 'date', 'grandTotal', 'submitted'],
+      filters: { name },
+    }) as Promise<Any[]>;
+  const [a1] = await inv(out.drafts[0].name);
+  const [a2] = await inv(out.drafts[1].name);
+  t.deepEqual(
+    [a1.party, Number(a1.grandTotal), Number(a1.submitted)],
+    ['Acme Test Stores', 2 * 100 + 3 * 85, 0],
+    'A-1: two lines, 455.00, a draft'
+  );
+  t.deepEqual(
+    [a2.party, Number(a2.grandTotal)],
+    ['Coastal Test Traders', 1250],
+    'A-2: "1,250.00" read as 1250'
+  );
+  const lines = await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['item', 'quantity'],
+    filters: { parent: out.drafts[0].name },
+  });
+  t.equal(lines.length, 2, 'A-1 has its two lines');
+
+  const again = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: SALES,
+  });
+  t.deepEqual(
+    [again.totals.existing, again.totals.created],
+    [2, 0],
+    'the same file again: nothing'
+  );
+
+  // Every draft posts through an approved batch.
+  const req = await write('request_batch_approval', {
+    documents: out.drafts,
+  });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const posted = await write('submit_batch', { batchId: req.batch.id });
+  t.equal(posted.posted, 2, 'posted through the approved batch');
+});
+
+test('import_csv: invoices refused by line (header differs, unknown party and item, closed period)', async (t) => {
+  const before = await count('SalesInvoice');
+  const content = [
+    'Inv No,Customer,Date,Article,Qty,Price,Tax',
+    'B-1,Acme Test Stores,02/25/2026,Test Widget,1,100.00,',
+    'B-1,Acme Test Stores,02/26/2026,Test Widget,1,100.00,',
+    'B-2,No Such Customer,02/25/2026,Test Widget,1,100.00,',
+    'B-3,Acme Test Stores,02/25/2026,No Such Item,1,100.00,',
+    'B-4,Acme Test Stores,02/25/2026,Test Widget,0,100.00,',
+    'B-5,Acme Test Stores,02/25/2026,Test Widget,1,100.00,',
+  ].join('\n');
+  const e = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content,
+  });
+  const rows = e.details?.rows as Any[];
+  const msg = (line: number) =>
+    (rows.find((r) => r.line === line)?.issues ?? [])
+      .map((i: Any) => i.message)
+      .join(' | ');
+  t.ok(
+    /line 3, date: differs from line 2/.test(msg(2)),
+    'B-1: its date differs between lines'
+  );
+  t.ok(
+    /line 4, party: Party "No Such Customer" does not exist/.test(msg(4)),
+    "B-2: an unknown customer, by line (the draft tool's refusal)"
+  );
+  t.ok(
+    /line 5, items\[0\]\.item: Item "No Such Item" does not exist/.test(msg(5)),
+    'B-3: an unknown item, by line'
+  );
+  t.ok(/line 6, quantity .*above 0/.test(msg(6)), 'B-4: a quantity of 0');
+  t.notOk(
+    rows.some((r) => r.line === 7),
+    'B-5 is fine'
+  );
+  t.equal(await count('SalesInvoice'), before, 'nothing kept');
+
+  await setPeriodLock(fyo, {
+    lockDate: '2026-02-28',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'February closed for the test',
+  });
+  const closed = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content: [content.split('\n')[0], content.split('\n')[6]].join('\n'),
+  });
+  const r = (closed.details?.rows as Any[])[0];
+  t.deepEqual(
+    [r.line, r.issues[0].code, /closed period/.test(r.issues[0].message)],
+    [2, 'PERIOD_LOCKED', true],
+    'an invoice dated in a closed period: refused'
+  );
+  t.equal(await count('SalesInvoice'), before, 'nothing kept');
+});
+
+test('import_csv: two invoices alike but for their numbers are two invoices', async (t) => {
+  await setPeriodLock(fyo, {
+    lockDate: null,
+    reopen: true,
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'reopening February for the next test',
+  });
+  const out = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: [
+      'Inv No,Customer,Date,Article,Qty,Price,Tax',
+      'C-1,Acme Test Stores,03/02/2026,Test Widget,1,100.00,',
+      'C-2,Acme Test Stores,03/02/2026,Test Widget,1,100.00,',
+    ].join('\n'),
+  });
+  t.deepEqual(
+    [out.totals.created, out.totals.repeated],
+    [2, 0],
+    "the source number is part of an invoice's identity"
+  );
+});
+
+test('import_csv: a purchase bill, each row its own invoice when no number is mapped', async (t) => {
+  await write('create_party', { name: 'Test Supplier Co', role: 'Supplier' });
+  await write('set_csv_mapping', {
+    name: 'Supplier bills',
+    documentType: 'PurchaseInvoice',
+    delimiter: ';',
+    decimalSeparator: ',',
+    dateFormat: 'DD.MM.YYYY',
+    fields: [
+      { field: 'party', constant: 'Test Supplier Co' },
+      { field: 'date', column: 'Datum' },
+      { field: 'item', column: 'Artikel' },
+      { field: 'quantity', column: 'Menge' },
+      { field: 'rate', column: 'Preis' },
+      { field: 'tax', constant: '' },
+    ],
+  });
+  const out = await write('import_csv', {
+    mapping: 'Supplier bills',
+    content: [
+      'Datum;Artikel;Menge;Preis',
+      '05.03.2026;Test Widget;2;40,50',
+      '06.03.2026;Test Widget;1;41,00',
+    ].join('\n'),
+  });
+  t.equal(out.totals.created, 2, 'two bills, one per row');
+  const bills = (await fyo.db.getAllRaw('PurchaseInvoice', {
+    fields: ['party', 'grandTotal'],
+    orderBy: 'name',
+    order: 'asc',
+  })) as Any[];
+  t.deepEqual(
+    bills.map((b) => Number(b.grandTotal)),
+    [81, 41],
+    '2 × 40,50 and 1 × 41,00'
   );
 });
 
