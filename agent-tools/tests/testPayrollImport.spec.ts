@@ -339,6 +339,25 @@ test('import_payroll_run: the same run again creates nothing', async (t) => {
   t.equal(out.journalEntry.name, accrual, 'the same entry');
   t.equal(out.netPayment.name, netPay, 'the same transfer');
   t.equal(await journalCount(), before, 'nothing created');
+  t.deepEqual(out.optionsIgnored, [], 'nothing asked differently');
+
+  // verifier-2 r13 note 1: options that differ from the first import are
+  // named, not silently dropped.
+  const redated = await write('import_payroll_run', {
+    mapping: 'Default',
+    period: '2026-07',
+    content: sheet,
+    date: '2026-08-05',
+    netPayment: false,
+    referenceNumber: 'BL-2026-07B',
+  });
+  t.equal(redated.duplicate, true);
+  t.deepEqual(
+    redated.optionsIgnored,
+    ['date', 'referenceNumber', 'netPayment'],
+    'the date, voucher and netPayment it ignored'
+  );
+  t.equal(redated.date, '2026-07-31', "the first import's date");
 
   // A different sheet for the same mapping, period and label conflicts.
   const changed = sheet
@@ -355,6 +374,26 @@ test('import_payroll_run: the same run again creates nothing', async (t) => {
     schemaName: 'JournalEntry',
     name: accrual,
   });
+
+  // verifier-2 r13: the same amounts with a row moved to another expense
+  // account is another run (a corrected sheet), not a duplicate.
+  const moved = sheet
+    .split('\n')
+    .map((l) =>
+      l.startsWith('NV001,,') ? l.replace('NV001,,', 'NV001,64221,') : l
+    )
+    .join('\n');
+  t.notEqual(moved, sheet, 'NV001 moved to 64221');
+  const m = await refusal('import_payroll_run', {
+    mapping: 'Default',
+    period: '2026-07',
+    content: moved,
+  });
+  t.deepEqual(
+    [m.code, m.details?.payrollCode],
+    ['CONFLICT', 'PAYROLL_RUN_CONFLICT'],
+    'a different run: a conflict, not a duplicate'
+  );
   t.equal(await journalCount(), before, 'nothing created');
 });
 
@@ -403,6 +442,13 @@ test('import_payroll_run: names, IDs and bank details never reach a document or 
       'grouped amounts',
       `${header}\n${row('NV001').replace('20000000', '"20,000,000"')}`,
     ],
+    // verifier-2 r13 V1: names the list does not know, numbers without a
+    // leading zero. Refused against the mapping, after the log; the log
+    // keeps the sheet as its hash, so they are not in it.
+    ['sotaikhoan', `${header},sotaikhoan\n${row('NV001')},19036789012345`],
+    ['nganhang', `${header},nganhang\n${row('NV001')},9704229912345678`],
+    ['dienthoai', `${header},dienthoai\n${row('NV001')},912345678`],
+    ['ref', `${header},ref\n${row('NV001')},1234567890123`],
   ];
   const secrets = [
     'Synthetic Person',
@@ -410,6 +456,13 @@ test('import_payroll_run: names, IDs and bank details never reach a document or 
     '079555000111',
     '079555000222',
     '0071000555333',
+    '19036789012345',
+    '9704229912345678',
+    '912345678',
+    '1234567890123',
+    'NGUYEN VAN',
+    '9704001234568',
+    '0071000555334',
   ];
   for (const [label, content] of cases) {
     const e = await refusal('import_payroll_run', {
@@ -427,6 +480,32 @@ test('import_payroll_run: names, IDs and bank details never reach a document or 
       `${label}: the refusal does not repeat it`
     );
   }
+  // verifier-2 r13 V2: the voucher goes on the entries and in the log, so
+  // a transfer memo or an account number is refused as the request is read.
+  for (const [label, referenceNumber] of [
+    ['a transfer memo as the voucher', 'CK 9704001234568 NGUYEN VAN AN'],
+    ['an account number as the voucher', '0071000555334'],
+  ]) {
+    const e = await refusal('import_payroll_run', {
+      mapping: 'Default',
+      period: '2026-09',
+      content: `${header}\n${row('NV001')}`,
+      referenceNumber,
+      dryRun: true,
+    });
+    t.deepEqual(
+      [e.code, fieldsOf(e)],
+      ['VALIDATION_ERROR', ['referenceNumber']],
+      label
+    );
+  }
+  const label = await refusal('import_payroll_run', {
+    mapping: 'Default',
+    period: '2026-09',
+    content: `${header}\n${row('NV001')}`,
+    runLabel: 'r1234567890',
+  });
+  t.deepEqual(fieldsOf(label), ['runLabel'], 'an ID-like run label');
   t.equal(await journalCount(), before, 'nothing created');
 
   // Nothing of it was recorded anywhere: the tool-call log, the audit
@@ -445,6 +524,23 @@ test('import_payroll_run: names, IDs and bank details never reach a document or 
     )
   );
   t.ok(dump.includes('NV001'), 'the dump holds the log (the codes are in it)');
+  // The log keeps each import's sheet as its hash, never its text.
+  const logged = (
+    (await fyo.db.getAllRaw('AgentToolCall', {
+      fields: ['request'],
+      filters: { tool: 'import_payroll_run' },
+    })) as { request: string }[]
+  ).map((r) => JSON.parse(r.request) as Any);
+  t.ok(logged.length > 0, `${logged.length} import calls logged`);
+  t.ok(
+    logged.every(
+      (r) =>
+        typeof r.content === 'object' &&
+        /^[0-9a-f]{64}$/.test(r.content.sha256) &&
+        typeof r.content.characters === 'number'
+    ),
+    'each keeps its sheet as { sha256, characters, rows, columns }'
+  );
   t.notOk(
     secrets.some((x) => dump.includes(x)),
     'no name, ID or bank detail in any table'

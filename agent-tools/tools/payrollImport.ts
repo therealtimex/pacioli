@@ -14,6 +14,7 @@
  * agent-tools/payroll/sheet.ts), so no name, ID or bank detail reaches a
  * document, a view or the tool-call log.
  */
+import { createHash } from 'crypto';
 import { Doc } from 'fyo/model/doc';
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -508,6 +509,14 @@ export const getPayrollMappingsTool: ReadTool = {
 /* ------------------------------------------------------------------ */
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+/**
+ * verifier-2 r13: the run label and the voucher go into the log and the
+ * entries, so they are checked as the request is read, like an employee
+ * code: no spaces (so no name or memo), no run of 9 or more digits (so no
+ * ID or account number).
+ */
+const RUN_LABEL = /^(?!.*\d{9})[A-Za-z][A-Za-z0-9_]{0,39}$/;
+const VOUCHER = /^(?!.*\d{9})[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
 
 const importInput = s.object({
   ...writeFields,
@@ -534,17 +543,21 @@ const importInput = s.object({
     s.string({
       min: 1,
       max: 40,
-      pattern: COLUMN_NAME,
+      pattern: RUN_LABEL,
       patternHint:
-        'must be a short label of letters, digits and "_", e.g. "bonus"',
+        'must be a short label of letters, digits and "_", e.g. "bonus", with no run of 9 or more digits (never a name, ID or account number)',
       description:
         'A second run in the same period (e.g. "bonus"); default "main". A different sheet under the same mapping, period and label is refused as a conflict.',
     })
   ),
   referenceNumber: s.optional(
     s.string({
-      max: 140,
-      description: 'The payroll voucher, e.g. "BL-2026-07".',
+      max: 40,
+      pattern: VOUCHER,
+      patternHint:
+        'must be a voucher number such as "BL-2026-07": letters, digits, "-", "_", "/" and ".", no spaces and no run of 9 or more digits (never a transfer memo, a name, an ID or an account number)',
+      description:
+        'The payroll voucher, e.g. "BL-2026-07". It goes on both drafts, so it is checked like an employee code: no spaces, no run of 9+ digits.',
     })
   ),
   netPayment: s.optional(
@@ -625,11 +638,31 @@ async function documentsOut(fyo: Fyo, names: (string | null)[]) {
   return { out, drafts };
 }
 
+/**
+ * verifier-2 r13: the tool-call log keeps the sheet as its SHA-256 with its
+ * size, never its text, so nothing in it (a column the mapping refuses
+ * later, a number the parse cannot tell from an amount) is recorded.
+ */
+function logPayrollRequest(input: Record<string, unknown>) {
+  const content = String(input.content ?? '');
+  const parsed = parsePayrollSheet(content);
+  return {
+    ...input,
+    content: {
+      sha256: createHash('sha256').update(content).digest('hex'),
+      characters: content.length,
+      rows: parsed.ok ? parsed.sheet.rows.length : null,
+      columns: parsed.ok ? parsed.sheet.columns.length : null,
+    },
+  };
+}
+
 export const importPayrollRunTool: WriteTool = {
   name: 'import_payroll_run',
   kind: 'write',
+  logRequest: logPayrollRequest,
   description:
-    "Import a payroll run (#39) from a CSV sheet, one row per anonymous employee code, read with a payroll mapping (set_payroll_mapping), and DRAFT its journal entry per account, never per employee (per-employee posting is not offered: it would put employees in the ledger): Dr expense / Cr payable the gross pay; Dr expense / Cr each liability the employer contributions; Dr payable / Cr each liability the deductions withheld. The payable is left with the net pay, and a second DRAFT journal entry pays it (Dr payable / Cr bank) unless netPayment is false. Every row must add up (gross − deductions = net); the rows that do not are refused by line and code. The entry equals the run's totals by column (returned). The same sheet again creates nothing (duplicate true, the same drafts), whatever the idempotency key; a different sheet for the same mapping, period and runLabel is a CONFLICT (PAYROLL_RUN_CONFLICT) while the first draft exists. Names, IDs and bank details are refused before anything is recorded. Posts nothing: request_batch_approval for the drafts, then submit_document.",
+    "Import a payroll run (#39) from a CSV sheet, one row per anonymous employee code, read with a payroll mapping (set_payroll_mapping), and DRAFT its journal entry per account, never per employee (per-employee posting is not offered: it would put employees in the ledger): Dr expense / Cr payable the gross pay; Dr expense / Cr each liability the employer contributions; Dr payable / Cr each liability the deductions withheld. The payable is left with the net pay, and a second DRAFT journal entry pays it (Dr payable / Cr bank) unless netPayment is false. Every row must add up (gross − deductions = net); the rows that do not are refused by line and code. The entry equals the run's totals by column (returned). The same sheet again creates nothing (duplicate true, the same drafts, and `optionsIgnored` naming any date, referenceNumber, netPayment, paymentDate or bankAccount that differs from the first import), whatever the idempotency key; a different sheet for the same mapping, period and runLabel is a CONFLICT (PAYROLL_RUN_CONFLICT) while the first draft exists. Names, IDs and bank details are refused before anything is recorded, and the tool-call log keeps the sheet only as its SHA-256. Employee codes are payroll codes such as NV001, never names. Posts nothing: request_batch_approval for the drafts, then submit_document.",
   input: importInput,
   async run(ctx, input: ImportArgs, call) {
     const { fyo } = ctx;
@@ -716,14 +749,43 @@ export const importPayrollRunTool: WriteTool = {
     if (done) {
       const net = await existing(fyo, SOURCE_NET, hash);
       const docs = await documentsOut(fyo, [done.name, net?.name ?? null]);
+      // verifier-2 r13 note 1: what this call asked for differently from
+      // the first import is said, not silently dropped.
+      const first = docs.out[0] as {
+        date?: string;
+        referenceNumber?: string | null;
+      };
+      const firstNet = docs.out[1] as {
+        date?: string;
+        accounts?: { account: string }[];
+      };
+      const optionsIgnored: string[] = [];
+      if (input.date && input.date !== first.date) optionsIgnored.push('date');
+      if (
+        input.referenceNumber !== undefined &&
+        input.referenceNumber !== (first.referenceNumber ?? null)
+      )
+        optionsIgnored.push('referenceNumber');
+      if (Boolean(net) !== wantsNet) optionsIgnored.push('netPayment');
+      if (net && input.paymentDate && input.paymentDate !== firstNet.date)
+        optionsIgnored.push('paymentDate');
+      if (
+        net &&
+        bank &&
+        input.bankAccount &&
+        !(firstNet.accounts ?? []).some((a) => a.account === bank)
+      )
+        optionsIgnored.push('bankAccount');
       return {
         result: {
           ...summary,
+          date: first.date ?? summary.date,
           journalEntry: docs.out[0],
           netPayment: net ? docs.out[1] : null,
           drafts: docs.drafts,
           created: false,
           duplicate: true,
+          optionsIgnored,
         },
         reference: { schemaName: JOURNAL_ENTRY, name: done.name },
       };
