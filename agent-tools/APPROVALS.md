@@ -133,6 +133,16 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
 
+## A till session's batch (#21, rule B)
+
+A till session (`models/inventory/Point of Sale/tillSessionCore.ts`) posts nothing during the day: its sales, payments, shipments, returns and refunds are drafts carrying the session id. At closing, after the count and the closing entry, **one batch** is requested from the approver surface (`requestTillSessionBatch`, `draftedBy` the cashier):
+
+- **What it holds:** every draft of the session, in posting order (sales invoices, their shipments, payments received, returns, return shipments, refunds, the closing entry), and nothing else. A session document missing from it, another document in it, or a session document requested in any other batch is refused (`VALIDATION_ERROR`, `reason: TILL_SESSION_DOCUMENTS`).
+- **What it signs:** the till header (session, till, cashier, the cash and over/short accounts, the closing entry, the times, and the opening and closing counts by denomination) with the decision, as `batch-3` (batch-2's fields plus the header). batch-1 and batch-2 signatures are unchanged.
+- **The till section** of its summary is computed from the header and the items' snapshots and stored postings alone (`tillSectionOf`): sales and returns, discounts, taxes, loyalty redeemed, per method taken and refunded, the counts, expected cash (opening + cash taken − cash refunded), the difference, the over/short and the cash out. At request, the closing entry's over/short must equal closing − expected cash, or the request is refused (`reason: TILL_OVER_SHORT_MISMATCH`).
+- **Who decides:** a Human only (a Delegate is refused, `FORBIDDEN`, `reason: TILL_HUMAN_ONLY`); self-approval and **Require a second approver** as for any UI batch (#11). It is posted from the approver surface; an agent's `submit_batch` can't post it (the approver origin).
+- **After posting**, `tillSessionTie` compares the ledger with the approved section: sales, returns, each method's account, the till cash account's movement, the over/short, the cash out and each tax account, equal at the minor unit or each difference shown. The session's status follows its batch (closing requested, approved, rejected, posted).
+
 ## Closing a period (Spike 08 r3, issue #35)
 
 ### The period lock
