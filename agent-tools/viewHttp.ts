@@ -148,6 +148,16 @@ import {
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
 import { PRINTABLE, Printable } from './print/printModel';
+import {
+  tillItemsView,
+  tillReturnSourceView,
+  tillSessionView,
+  tillSessionsView,
+  tillsView,
+} from './till/tillViews';
+
+/** #21: the till views read in the tools' queue (no half-applied write). */
+const serializedRead = <T>(fn: () => Promise<T>) => serialized(fn);
 
 export const VIEW_ROUTES = [
   'company',
@@ -199,6 +209,11 @@ export const VIEW_ROUTES = [
   'item-serials',
   'group-account-references',
   'received-not-billed',
+  'tills',
+  'till-sessions',
+  'till-session',
+  'till-items',
+  'till-return-source',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -341,6 +356,29 @@ const batchQuery = s.object({
 const serialQuery = s.object({
   serialNumber: s.string({ max: 200 }),
   asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+// #21: the till's views (till/tillViews.ts).
+const tillSessionsQuery = s.object({
+  status: s.optional(
+    s.enum([
+      'open',
+      'closingRequested',
+      'approved',
+      'posted',
+      'rejected',
+      'closed',
+    ] as const)
+  ),
+  till: s.optional(s.string({ max: 140 })),
+});
+const tillItemsQuery = s.object({
+  till: s.optional(s.string({ max: 140 })),
+  search: s.optional(s.string({ max: 200 })),
+  barcode: s.optional(s.string({ max: 200 })),
+});
+const tillReturnQuery = s.object({
+  session: s.string({ max: 140 }),
+  invoice: s.string({ max: 200 }),
 });
 const rnbQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
@@ -956,6 +994,40 @@ const ROUTES: Record<
     return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
   },
 
+  async tills(fyo, query) {
+    parse(noQuery, query);
+    return serializedRead(() => tillsView(fyo));
+  },
+
+  async 'till-sessions'(fyo, query) {
+    const q = parse<InferShape<typeof tillSessionsQuery.shape>>(
+      tillSessionsQuery,
+      query
+    );
+    return serializedRead(() => tillSessionsView(fyo, q));
+  },
+
+  async 'till-session'(fyo, query, params) {
+    parse(noQuery, query);
+    return serializedRead(() => tillSessionView(fyo, params.name ?? ''));
+  },
+
+  async 'till-items'(fyo, query) {
+    const q = parse<InferShape<typeof tillItemsQuery.shape>>(
+      tillItemsQuery,
+      query
+    );
+    return serializedRead(() => tillItemsView(fyo, q));
+  },
+
+  async 'till-return-source'(fyo, query) {
+    const q = parse<InferShape<typeof tillReturnQuery.shape>>(
+      tillReturnQuery,
+      query
+    );
+    return serializedRead(() => tillReturnSourceView(fyo, q));
+  },
+
   async 'stock-value-tie'(fyo, query) {
     const q = parse<InferShape<typeof stockTieQuery.shape>>(
       stockTieQuery,
@@ -1297,7 +1369,7 @@ async function documentView(
   document.sources = await sourceFilesFor(fyo, schemaName, name);
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
-  document.source = await importSourceOf(fyo, schemaName, name);
+  document.importSource = await importSourceOf(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {

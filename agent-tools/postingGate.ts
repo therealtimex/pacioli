@@ -344,6 +344,15 @@ function batchRefusal(
     invalid: string[];
     stale: string[];
     lapsed: string[];
+    unedited?: {
+      batchId: string;
+      difference: {
+        account: string;
+        party: string | null;
+        approved: string;
+        now: string;
+      } | null;
+    }[];
   },
   currentHash: string
 ): AgentToolError {
@@ -375,6 +384,33 @@ function batchRefusal(
         ', '
       )}, which lapsed when one of its drafts was discarded after a refused submit; it posts nothing. Request a new batch (request_batch_approval) or a single approval. Nothing was posted.`,
       { ...details, batchIds: batch.lapsed, lapsed: true }
+    );
+  }
+  // agent-dev N1: the draft wasn't edited; what it posts moved (a stock
+  // cost: an earlier document of the batch not posted yet, or another
+  // posting of the item first).
+  const unedited = batch.unedited?.[0];
+  if (batch.stale.length && unedited) {
+    const d = unedited.difference;
+    return new AgentToolError(
+      'APPROVAL_STALE',
+      `${label} wasn't edited, but it posts differently than approved in batch ${
+        unedited.batchId
+      }${
+        d
+          ? `: ${d.account}${d.party ? ` (${d.party})` : ''} ${
+              d.approved
+            } approved, ${d.now} now`
+          : ''
+      }. Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again. Nothing was posted.`,
+      {
+        ...details,
+        field: 'name',
+        batchIds: batch.stale,
+        unedited: true,
+        ...(d ? { difference: d } : {}),
+        currentContentHash: currentHash,
+      }
     );
   }
   if (batch.stale.length) {

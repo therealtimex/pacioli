@@ -61,7 +61,10 @@ A statement line in a position column reads its statement for the fiscal year up
 - **`accounts`:** the sum of its terms. A term chooses accounts by any of the following, with `exclude` code prefixes left out:
   - `prefixes`: codes starting with them (`accountNumber`; `112` takes `1121`, `1122-07`, …). An account with no `accountNumber` (e.g. a bank account created under 112 without a code) is matched by its **nearest numbered ancestor's** code, so it counts where its parent does; its trace shows `accountNumber: null` and `mappedAs: "112"`. Only an account with no numbered ancestor at all is unmapped;
   - `accounts`: exact names, for charts without codes;
+  - `groups`: accounts under these groups (by name), at any depth, the group itself included. For charts without codes (India), where a company adds its own accounts under the chart's groups: a bank under "Bank Accounts" lands on the bank line;
   - `rootTypes`.
+
+  `excludeAccounts` leaves out accounts by name, with everything under them (as `exclude` does by code).
 
   Then it takes:
 
@@ -128,7 +131,7 @@ The result also gives:
 ## Adding a country's form
 
 1. **Write the definition** in `regional/forms/<country>.ts` (types from `regional/forms/types.ts`). Take each line's code and label from the official form, and its accounts from the official instructions for that code. Keep `status: 'preview'` and a `statusNote` until someone who practises in that country has reviewed it.
-2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and account codes the chart must have), so `list_statutory_forms` says when it applies.
+2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies.
 3. **Test it on a synthetic company** with that chart (see `agent-tools/tests/testVnStatutoryForms.spec.ts`):
    - `validateDefinition` returns no issue;
    - the coverage lists only the accounts you expect;
@@ -157,3 +160,22 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - B02 leaves 611 and 631 (periodic inventory) unmapped: TT133 transfers them to inventory or 632 at the period end, rather than reporting them.
 - **Not built yet:** the signature block, the notes (B09-DNN), F01-DNN beyond `get_trial_balance_tt133`, the HTKK/eTax XML, and B03-DNN (it can read #28's cash flow lines through `statement` sources).
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
+
+## India: Schedule III, Division I (#33), preview
+
+`regional/forms/inScheduleIII.ts`, for the India chart of accounts (its root groups "Application of Funds (Assets)" and "Source of Funds (Liabilities)"). The chart has no codes, so every line chooses accounts by **group**; line codes follow the schedule's numbering (`I.1.a` is I (1)(a)).
+
+- **`IN-SCH3-BS`, the balance sheet** (at a date: the current and the previous reporting period's end):
+  - I. Equity and liabilities: shareholders' funds (share capital from "Shareholders Funds"; reserves and surplus from the rest of "Capital Account", any Equity account and the profit not yet closed), non-current liabilities, current liabilities;
+  - II. Assets: non-current (property, plant and equipment net of accumulated depreciation, investments, long-term loans and advances), current (inventories, trade receivables, cash and cash equivalents, short-term loans and advances, other current assets);
+  - accounts that can be on either side are split by side: receivables and payables per party (advances from customers and to suppliers move across), tax accounts (GST, TDS) in credit are other current liabilities and in debit other current assets, a bank in credit is a short-term borrowing;
+  - **its check:** `I.T = II.T`.
+- **`IN-SCH3-PL`, the statement of profit and loss** (for a period, with the previous period): revenue from operations ("Direct Income"), other income, the expense lines, profit before tax, tax expense, profit for the period; closing entries left out;
+  - **its check:** `XV` (profit for the period) = `PL`, a memo line read from `get_profit_and_loss`.
+- **Coverage on the India chart:** both forms take every account.
+- **Choices the chart cannot make, for the local review** (each is a line note):
+  - every loan account but "Bank Overdraft Account" is a long-term borrowing; "Securities and Deposits" are long-term loans and advances;
+  - finance costs are accounts named "Interest Expense" or "Finance Costs", current tax "Income Tax Expense" or "Current Tax", deferred tax "Deferred Tax" (the chart has none: create them under Indirect Expenses and Duties and Taxes);
+  - cost of goods sold (perpetual inventory) is shown as purchases of stock-in-trade, with no separate change in inventories.
+- **Not built:** the notes, Division II (Ind AS), earnings per share (the number of shares is not in the books), XBRL filing.
+- **Status: preview, needs local review** (an Indian accountant, through the Human).

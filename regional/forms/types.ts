@@ -65,10 +65,18 @@ export interface AccountTerm {
   prefixes?: string[];
   /** Accounts by exact name (charts without codes). */
   accounts?: string[];
+  /**
+   * Accounts under these groups (by name), at any depth, the group itself
+   * included: charts without codes (India), where a company adds its own
+   * accounts under the chart's groups (a bank under "Bank Accounts").
+   */
+  groups?: string[];
   /** Every account of these root types. */
   rootTypes?: string[];
   /** Codes (prefixes) left out of the term. */
   exclude?: string[];
+  /** Accounts left out by name, with everything under them. */
+  excludeAccounts?: string[];
   measure: Measure;
   side: Side;
   /** Split the side by party (rows of the trial balance by party). */
@@ -158,7 +166,12 @@ export interface FormDefinition {
    */
   coverage: { rootTypes: string[]; exclude?: string[] };
   /** When this form applies to a company (e.g. its chart has 911 and 4212). */
-  appliesTo: { country?: string; accountCodes?: string[] };
+  appliesTo: {
+    country?: string;
+    accountCodes?: string[];
+    /** Accounts (by name) the chart must have, for charts without codes. */
+    accountNames?: string[];
+  };
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */
   checks?: FormCheck[];

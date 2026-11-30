@@ -74,6 +74,11 @@ export function register(router: Router) {
     respond('group-account-references')
   );
   router.get('/api/view/received-not-billed', respond('received-not-billed'));
+  router.get('/api/view/tills', respond('tills'));
+  router.get('/api/view/till-sessions', respond('till-sessions'));
+  router.get('/api/view/till-sessions/:name', respond('till-session'));
+  router.get('/api/view/till-items', respond('till-items'));
+  router.get('/api/view/till-return-source', respond('till-return-source'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));
