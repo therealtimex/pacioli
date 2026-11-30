@@ -31,6 +31,7 @@ import {
   POSTABLE_SCHEMAS,
   approvalContent,
   approverToken,
+  assertAccountsEnabledFor,
   assertPeriodOpenFor,
   markConsumed,
   contentHashOf,
@@ -858,6 +859,7 @@ export async function requestBatchApproval(
     }
     const content = approvalContent(doc, 'submit');
     await assertPeriodOpenFor(fyo, content, `documents[${i}].name`);
+    await assertAccountsEnabledFor(doc, `documents[${i}].name`);
     const off = journalImbalance(content);
     if (off) {
       unbalancedDrafts.push({
@@ -1663,6 +1665,12 @@ export async function decideBatch(
   if (target === 'approved') {
     // Spike 08 r3 (#35): nothing dated in a closed period can be approved.
     for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
+    // Core-task r9: nor anything posting to a disabled account.
+    for (const i of items) {
+      const doc = await loadProjected(fyo, i.schemaName, i.name, 'id');
+      if (!doc.submitted && !doc.cancelled)
+        await assertAccountsEnabledFor(doc, 'id');
+    }
     const notCurrent: { schemaName: string; name: string; status: string }[] =
       [];
     const projection: Projection = { foreign: [], stock: [] };
