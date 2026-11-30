@@ -2,7 +2,7 @@
  * #41 recurring documents: the tools (see agent-tools/recurring/recurring.ts
  * and README "Recurring documents").
  */
-import { toCalendarDate } from 'utils/dates';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import {
   bodyFromDocument,
@@ -186,13 +186,13 @@ export const createRecurringTemplateTool: WriteTool = {
       frequency: schedule.frequency,
       interval: schedule.interval,
       dayOfMonth: schedule.dayOfMonth,
-      startDate: new Date(`${schedule.startDate}T00:00:00`),
+      startDate: parseCalendarDate(schedule.startDate),
       endDate: schedule.endDate
-        ? new Date(`${schedule.endDate}T00:00:00`)
+        ? parseCalendarDate(schedule.endDate)
         : null,
       count: schedule.count,
       disabled: false,
-      madeBy: input.agentId,
+      agentId: input.agentId,
     });
     await doc.sync();
     return {
@@ -246,7 +246,7 @@ export const updateRecurringTemplateTool: WriteTool = {
     });
     await doc.setAndSync({
       body: JSON.stringify(body),
-      endDate: next.endDate ? new Date(`${next.endDate}T00:00:00`) : null,
+      endDate: next.endDate ? parseCalendarDate(next.endDate) : null,
       count: next.count,
     });
     return {

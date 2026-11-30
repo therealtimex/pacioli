@@ -19,6 +19,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { getPeriodLock } from 'models/closing/periodLock';
 import { withDbTransaction } from 'models/dbTransaction';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
 import {
   AgentToolError,
@@ -104,7 +105,7 @@ export interface Template extends Schedule {
   documentType: RecurringType;
   body: Record<string, unknown>;
   disabled: boolean;
-  madeBy: string | null;
+  agentId: string | null;
   runs: Run[];
 }
 
@@ -120,16 +121,8 @@ export interface Run {
 }
 
 const str = (v: unknown) => (v == null || v === '' ? null : String(v));
-const dateOf = (v: unknown): string | null => {
-  if (!v) return null;
-  if (v instanceof Date) {
-    const y = v.getFullYear();
-    const m = String(v.getMonth() + 1).padStart(2, '0');
-    const d = String(v.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-  return String(v).slice(0, 10);
-};
+const dateOf = (v: unknown): string | null =>
+  toCalendarDate(v as Date | string | null);
 const num = (v: unknown): number | null =>
   v === null || v === undefined || v === '' ? null : Number(v);
 
@@ -148,7 +141,7 @@ export async function loadTemplate(
       fields: [
         'period',
         'outcome',
-        'documentType',
+        'referenceType',
         'document',
         'code',
         'reason',
@@ -163,7 +156,7 @@ export async function loadTemplate(
   ).map((r) => ({
     period: dateOf(r.period) ?? '',
     outcome: r.outcome as Run['outcome'],
-    schemaName: str(r.documentType),
+    schemaName: str(r.referenceType),
     document: str(r.document),
     code: str(r.code),
     reason: str(r.reason),
@@ -182,7 +175,7 @@ export async function loadTemplate(
     endDate: dateOf(row.endDate),
     count: num(row.count) || null,
     disabled: Boolean(Number(row.disabled)),
-    madeBy: str(row.madeBy),
+    agentId: str(row.agentId),
     runs,
   };
 }
@@ -458,20 +451,30 @@ export function nextDue(t: Template): string | null {
   return null;
 }
 
-async function appendRun(fyo: Fyo, name: string, run: Run): Promise<void> {
+/**
+ * The period's run (core-dev-2's review): one row per period, written as a
+ * day (parseCalendarDate: local midnight, read back by its day in any
+ * zone). A redraft updates the row in place; what it was goes in the reason.
+ */
+async function writeRun(fyo: Fyo, name: string, run: Run): Promise<void> {
   const doc = await fyo.doc.getDoc(RECURRING_TEMPLATE, name, {
     skipDocumentCache: true,
   });
-  await doc.append('runs', {
-    period: new Date(`${run.period}T00:00:00`),
+  const values = {
+    period: parseCalendarDate(run.period),
     outcome: run.outcome,
-    documentType: run.schemaName,
+    referenceType: run.schemaName,
     document: run.document,
     code: run.code,
     reason: run.reason,
     by: run.by,
     at: new Date(),
-  });
+  };
+  const row = ((doc.runs as Doc[] | undefined) ?? []).find(
+    (r) => dateOf(r.period) === run.period
+  );
+  if (row) await row.set(values);
+  else await doc.append('runs', values);
   await doc.sync();
 }
 
@@ -501,15 +504,25 @@ export async function draftPeriod(
   return withDbTransaction(fyo, async () => {
     const fresh = await loadTemplate(fyo, t.name);
     if (!fresh) return null;
-    if (!options.again && lastRuns(fresh).has(period)) return null;
+    const before = lastRuns(fresh).get(period);
+    if (!options.again && before) return null;
+    // A redraft keeps what the period's run was, in its reason.
+    const was =
+      options.again && before
+        ? ` (before: ${before.outcome}${
+            before.document ? ` ${before.document}` : ''
+          }${before.code ? ` ${before.code}` : ''}${
+            before.by ? ` by ${before.by}` : ''
+          })`
+        : '';
     const skip = async (code: string, message: string) => {
-      await appendRun(fyo, t.name, {
+      await writeRun(fyo, t.name, {
         period,
         outcome: 'skipped',
         schemaName: null,
         document: null,
         code,
-        reason: message,
+        reason: `${message}${was}`,
         by: who.agentId,
         at: null,
       });
@@ -549,13 +562,13 @@ export async function draftPeriod(
         : (e.details?.draftCode as string) || e.code;
       return skip(code, e.message);
     }
-    await appendRun(fyo, t.name, {
+    await writeRun(fyo, t.name, {
       period,
       outcome: 'drafted',
       schemaName: ref.schemaName,
       document: ref.name,
       code: null,
-      reason: options.again ? who.reason : null,
+      reason: options.again ? `${who.reason}${was}` : null,
       by: who.agentId,
       at: null,
     });
@@ -629,7 +642,7 @@ export async function templateView(
           status: await documentStatus(fyo, last.schemaName, last.document),
         }
       : null,
-    madeBy: t.madeBy,
+    agentId: t.agentId,
     ...(withRuns
       ? {
           body,

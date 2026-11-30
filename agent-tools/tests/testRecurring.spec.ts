@@ -385,12 +385,15 @@ test('a discarded period stays done; redraft redoes it (audited); refused while 
     await read('get_recurring_template', { name: 'Retainer' })
   ).template.runs.filter((r: Any) => r.period === '2026-06-30');
   t.deepEqual(
-    runs.map((r: Any) => [r.outcome, r.status, r.by, r.reason]),
-    [
-      ['drafted', 'discarded', 'recurring-agent', null],
-      ['drafted', 'draft', 'clerk-2', 'June retainer was discarded by mistake'],
-    ],
-    'both runs kept: the redraft with who and why'
+    runs.map((r: Any) => [r.outcome, r.status, r.by]),
+    [['drafted', 'draft', 'clerk-2']],
+    'one run for the period, updated by the redraft: who'
+  );
+  t.ok(
+    /^June retainer was discarded by mistake \(before: drafted SINV-\d+ by recurring-agent\)$/.test(
+      runs[0].reason
+    ),
+    `and why, with what it was (${runs[0].reason})`
   );
 });
 
@@ -582,6 +585,107 @@ test('disabled drafts nothing; resumed, the missed periods are due; update chang
   t.equal(bad.code, 'VALIDATION_ERROR', 'an end before the start: refused');
 });
 
+test("core-dev-2's bounds: refused at save by the tools, and by the model for any path", async (t) => {
+  const base = {
+    name: 'Bounds',
+    documentType: 'SalesInvoice',
+    body: salesBody(),
+    frequency: 'monthly',
+    startDate: '2026-01-31',
+  };
+  for (const [label, extra] of [
+    ['interval 0', { interval: 0 }],
+    ['count 0', { count: 0 }],
+    ['dayOfMonth 0', { dayOfMonth: 0 }],
+    ['dayOfMonth -2', { dayOfMonth: -2 }],
+    ['dayOfMonth 32', { dayOfMonth: 32 }],
+    ['endDate before startDate', { endDate: '2026-01-30' }],
+    ['a body that is a list', { body: [salesBody()] }],
+  ] as [string, Record<string, unknown>][]) {
+    const e = await fails('create_recurring_template', { ...base, ...extra });
+    t.equal(
+      e.code,
+      'VALIDATION_ERROR',
+      `${label}: refused (${e.message.slice(0, 80)})`
+    );
+  }
+  t.notOk(await fyo.db.exists('RecurringTemplate', 'Bounds'), 'none saved');
+  // The model, for a path that bypasses the tools.
+  const doc = await fyo.doc.getDoc('RecurringTemplate', 'Retainer', {
+    skipDocumentCache: true,
+  });
+  for (const [label, field, value] of [
+    ['interval 0', 'interval', 0],
+    ['count -1', 'count', -1],
+    ['dayOfMonth -3', 'dayOfMonth', -3],
+    ['body not JSON', 'body', 'not json'],
+  ] as [string, string, unknown][]) {
+    const copy = await fyo.doc.getDoc('RecurringTemplate', 'Retainer', {
+      skipDocumentCache: true,
+    });
+    await copy.set(field, value as never);
+    let err = '';
+    try {
+      await copy.sync();
+    } catch (e) {
+      err = (e as Error).message;
+    }
+    t.ok(err.startsWith(field), `the model refuses ${label} (${err})`);
+  }
+  const period = (doc.runs as Any[])[0].period;
+  await doc.append('runs', {
+    period,
+    outcome: 'skipped',
+    code: 'TEST',
+    by: 'x',
+    at: new Date(),
+  });
+  let dup = '';
+  try {
+    await doc.sync();
+  } catch (e) {
+    dup = (e as Error).message;
+  }
+  t.ok(
+    /has two runs/.test(dup),
+    `the model refuses a second run for one period (${dup})`
+  );
+});
+
+test('two calls at once for one due period draft one document; the period is stored as its day', async (t) => {
+  await write('create_recurring_template', {
+    name: 'Once',
+    documentType: 'SalesInvoice',
+    body: salesBody('7.00'),
+    frequency: 'monthly',
+    startDate: '2026-03-31',
+    count: 1,
+  });
+  const [a, b] = await Promise.all([
+    write('draft_due_recurring', { asOf: '2026-03-31', templates: ['Once'] }),
+    write('draft_due_recurring', { asOf: '2026-03-31', templates: ['Once'] }),
+  ]);
+  t.deepEqual(
+    [a.drafted.length + b.drafted.length, a.skipped.length + b.skipped.length],
+    [1, 0],
+    'one draft between them'
+  );
+  const raw = (await fyo.db.getAllRaw('RecurringRun', {
+    fields: ['period'],
+    filters: { parent: 'Once' },
+  })) as Any[];
+  t.deepEqual(
+    [raw.length, String(raw[0].period).slice(0, 10)],
+    [1, '2026-03-31'],
+    `one run, its period stored as 2026-03-31 (TZ ${
+      process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    })`
+  );
+  const shown = (await read('get_recurring_template', { name: 'Once' }))
+    .template.runs[0].period;
+  t.equal(shown, '2026-03-31', 'and read back as that day');
+});
+
 test('the view: /api/view/recurring and ?template=', async (t) => {
   const view = (query: Record<string, string>) =>
     handleViewRequest(
@@ -598,7 +702,10 @@ test('the view: /api/view/recurring and ?template=', async (t) => {
   const names = all.payload.recurring.templates.map((x: Any) => x.name);
   t.deepEqual(
     [all.status, names],
-    [200, ['Consult', 'Old fee', 'Rent', 'Retainer', 'Supplies', 'Weekly']],
+    [
+      200,
+      ['Consult', 'Old fee', 'Once', 'Rent', 'Retainer', 'Supplies', 'Weekly'],
+    ],
     'every template, by name'
   );
   const retainer = all.payload.recurring.templates.find(
@@ -619,16 +726,15 @@ test('the view: /api/view/recurring and ?template=', async (t) => {
       one.status,
       one.payload.recurring.template.runs
         .filter((r: Any) => r.period === '2026-07-31')
-        .map((r: Any) => [r.outcome, r.code, r.status]),
+        .map((r: Any) => [
+          r.outcome,
+          r.code,
+          r.status,
+          /before: skipped ACCOUNT_DISABLED/.test(r.reason),
+        ]),
     ],
-    [
-      200,
-      [
-        ['skipped', 'ACCOUNT_DISABLED', null],
-        ['drafted', null, 'draft'],
-      ],
-    ],
-    'one template with its runs: July skipped, then redrafted'
+    [200, [['drafted', null, 'draft', true]]],
+    'one template with its runs: July redrafted, its run saying it was skipped (ACCOUNT_DISABLED)'
   );
 });
 
