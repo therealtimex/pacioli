@@ -53,7 +53,7 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
    - **The chart of accounts:** `get_chart_of_accounts` (the tree, with codes and how many ledger rows each account has), `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` (only an account nothing uses).
    - **Number series** (how documents are named, e.g. `SINV-1001`): `get_number_series`, `set_number_series`.
    - These are recorded configuration changes, not postings, so they need no approval. Each still needs `idempotencyKey`, `agentId` and `reason`. Change the chart or a series only when the Human asked for it, or when a document can't be drafted without the change; say what you changed.
-2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`).
+2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`), or from a payroll sheet (`import_payroll_run`, after `set_payroll_mapping` once; anonymous employee codes only, never names, IDs or bank details).
 3. **Ask for approval**:
    - one document: `request_approval { schemaName, name }`;
    - many at once: `request_batch_approval { documents: [...] }`. The Human sees a summary per account and decides once.

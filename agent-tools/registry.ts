@@ -87,6 +87,11 @@ import {
   createDraftVnPayrollEntryTool,
 } from './tools/payroll';
 import {
+  getPayrollMappingsTool,
+  importPayrollRunTool,
+  setPayrollMappingTool,
+} from './tools/payrollImport';
+import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
@@ -315,6 +320,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftRevaluationTool,
     calculateVnPayrollTool,
     createDraftVnPayrollEntryTool,
+    setPayrollMappingTool,
+    getPayrollMappingsTool,
+    importPayrollRunTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,

@@ -117,13 +117,13 @@ The draft goes through approval like any journal entry: `request_approval`
 
 ## With the payroll import (#39)
 
-A run is shaped as a payroll sheet #39's import can read: one row per
-employee code, with the columns in `columns` (`grossPay`, `employeeBhxh`,
-`employeeBhyt`, `employeeBhtn`, `pit`, `netPay`, `employerBhxh`,
-`employerBhyt`, `employerBhtn`, `tradeUnionFee`) and gross − deductions = net
-on every row. The mapping of those columns to accounts is
-`VN_PAYROLL_ACCOUNTS`. Once #39 lands, a run can be imported through it
-instead of `create_draft_vn_payroll_entry`, and both give the same entry.
+A run is shaped as a payroll sheet the import reads: one row per employee code, with the columns in `columns` and gross − deductions = net on every row.
+
+1. Once: `set_payroll_mapping` with `preset: "vn-tt133"`, the expense account (e.g. `6421`) and the bank account for the net pay (e.g. `1121-01`).
+2. Write the run's rows as CSV: `code`, optionally `expenseAccount` (e.g. `64221` for a manager), then the run's ten columns.
+3. `import_payroll_run` with that sheet and the period.
+
+It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on every account; the spec compares them), plus the net pay transfer (Dr 3341 / Cr the bank). Unlike `create_draft_vn_payroll_entry` it takes the amounts from the sheet, so a sheet from a payroll provider or the BHXH notice goes through the same path. See [the README](../agent-tools/README.md#payroll-import-39).
 
 ## Not handled
 

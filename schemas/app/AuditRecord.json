@@ -109,7 +109,9 @@
         {
           "value": "SourceRemoved",
           "label": "Source Removed"
-        }
+        },
+        { "value": "PayrollMappingAdded", "label": "Payroll Mapping Added" },
+        { "value": "PayrollMappingChanged", "label": "Payroll Mapping Changed" }
       ]
     },
     {
