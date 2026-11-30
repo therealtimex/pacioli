@@ -217,6 +217,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     });
     await e.sync();
     await post([e]);
+    n.earlier = e.name!;
     await post([
       await payment(fyo, e, { method: 'Cash', account: n.cash, amount: 54000 }),
     ]);
@@ -328,6 +329,54 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       [{ method: 'Cash', amount: '50000' }, '0'],
       'without cashTendered: cash as recorded, no change'
     );
+  });
+
+  test('VN: a refund in the session: its payment line', async (t) => {
+    // lead tools-task r11: a return of the earlier posted sale, drafted in
+    // the session, with its refund paid in cash, as core-dev-2's VN session
+    // does it (the return synced into the session before the payment).
+    const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
+    const ret = (await (e as Any).getReturnDoc()) as Doc;
+    await ret.set('date', day('2026-11-30'));
+    await (ret.items as Doc[])[0].set('quantity', -1);
+    await ret.set('tillSession', n.session);
+    await ret.set('isPOS', true);
+    await ret.sync();
+    const refund = (ret.grandTotal as Any).float as number;
+    const pay = fyo.doc.getNewDoc('Payment', {
+      party: CUSTOMER,
+      date: ret.date as Date,
+      paymentType: 'Pay',
+      paymentMethod: 'Cash',
+      account: n.cash,
+      paymentAccount: ret.account as string,
+      amount: fyo.pesa(-refund),
+      tillSession: n.session,
+    });
+    await pay.append('for', {
+      referenceType: 'SalesInvoice',
+      referenceName: ret.name,
+      amount: fyo.pesa(-refund),
+    });
+    await pay.sync();
+    const out = await read('print_till_receipt', { invoice: ret.name });
+    keep('till-receipt-vn-refund.pdf', out.pdfBase64);
+    const r = out.receipt;
+    t.equal(r.isReturn, true, 'a refund');
+    t.equal(r.grandTotal, String(refund), `the refund total ${refund}`);
+    t.deepEqual(
+      r.payments,
+      [{ method: 'Cash', amount: String(refund) }],
+      'the refund paid in cash, shown negative like the total'
+    );
+    t.equal(r.change, '0', 'no change on a refund');
+    const texts = await drawn(fyo, ret.name!);
+    t.ok(texts.includes('Biên nhận hoàn tiền'), 'titled a refund receipt');
+    t.ok(
+      texts.filter((x) => x === '-27.000').length >= 2,
+      'the total and the cash line, both −27.000'
+    );
+    t.deepEqual(claims(texts, 'vi'), [], 'no invoice claim');
   });
 
   test('VN: refusals', async (t) => {
@@ -561,6 +610,61 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     t.ok(
       shared.message.includes(pay.name!) && shared.message.includes(c.name!),
       'naming the payment and the other sale'
+    );
+
+    // verifier-2 r16 case E: a shared BANK payment does not block the
+    // tender; only a shared cash payment does (the change is from cash).
+    const e = await sale();
+    await e.append('items', {
+      item: 'Corner Coffee',
+      quantity: 1,
+      rate: fyo.pesa(1250),
+    });
+    await e.sync();
+    const f = await sale();
+    await payment(fyo, e, {
+      method: 'Cash',
+      account: 'Cash',
+      amount: 500,
+      session: u.session,
+    });
+    const bank = fyo.doc.getNewDoc('Payment', {
+      party: 'Walk-in Ada',
+      date: e.date as Date,
+      paymentType: 'Receive',
+      paymentMethod: 'Bank',
+      account: e.account as string,
+      paymentAccount: 'Cash',
+      amount: fyo.pesa(3250),
+      referenceId: 'CARD-E',
+      clearanceDate: e.date as Date,
+      tillSession: u.session,
+    });
+    await bank.append('for', {
+      referenceType: 'SalesInvoice',
+      referenceName: e.name,
+      amount: fyo.pesa(2000),
+    });
+    await bank.append('for', {
+      referenceType: 'SalesInvoice',
+      referenceName: f.name,
+      amount: fyo.pesa(1250),
+    });
+    await bank.sync();
+    const ofE = await read('print_till_receipt', {
+      invoice: e.name,
+      cashTendered: '600.00',
+    });
+    t.deepEqual(
+      [ofE.receipt.payments, ofE.receipt.change],
+      [
+        [
+          { method: 'Cash', amount: '600.00' },
+          { method: 'Bank', amount: '2000.00' },
+        ],
+        '100.00',
+      ],
+      "case E: the bank payment is shared, the cash isn't: tender accepted, change 100.00"
     );
 
     // A payment against the sale made outside the session is not its
