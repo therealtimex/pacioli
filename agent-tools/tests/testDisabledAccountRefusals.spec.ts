@@ -18,6 +18,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -101,6 +102,28 @@ test('a batch approved, then its income account disabled: named before Post, sto
       [{ schemaName: 'SalesInvoice', name: inv, accounts: ['Service'] }],
     ],
     'checkCurrent names the disabled account; the batch is still approved (not stale)'
+  );
+  const ui = (await handleApprovalsRequest(
+    {
+      method: 'GET',
+      id,
+      query: {},
+      headers: { authorization: `Bearer ${TOKEN}` },
+    } as Any,
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [
+      ui.status,
+      ui.payload.batch.effectiveStatus,
+      ui.payload.batch.postsToDisabled,
+    ],
+    [
+      200,
+      'approved',
+      [{ schemaName: 'SalesInvoice', name: inv, accounts: ['Service'] }],
+    ],
+    "the UI's batch detail (approved, before Post) names it too (lead r42)"
   );
   const out = await write('submit_batch', { batchId: id });
   t.deepEqual(

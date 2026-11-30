@@ -1165,6 +1165,12 @@ export async function describeBatch(
      * untouched); the detail, the decision and posting still catch it.
      */
     checkCurrent?: boolean | 'quick';
+    /**
+     * Name unposted items that post to a disabled account (postsToDisabled).
+     * Default: with a full checkCurrent. The UI's batch detail asks for it
+     * on an approved batch too, before Post.
+     */
+    checkDisabled?: boolean;
   } = {}
 ) {
   const items = await getBatchItems(fyo, batch.id);
@@ -1184,7 +1190,7 @@ export async function describeBatch(
     name: string;
     accounts: string[];
   }[] = [];
-  if (options.checkCurrent === true) {
+  if (options.checkDisabled ?? options.checkCurrent === true) {
     for (const i of items) {
       if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
         continue;

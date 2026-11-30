@@ -503,6 +503,10 @@ async function handleBatch(
             items: snapshots || flag(request.query?.items),
             snapshots,
             checkCurrent: batch.status === 'pending',
+            // agent-dev's 8220d3d2 review (lead r42): an approved batch is
+            // where Post would stop at a disabled account; name it first.
+            checkDisabled:
+              batch.status === 'pending' || batch.status === 'approved',
           })
         )
       ),
