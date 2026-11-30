@@ -26,6 +26,7 @@ import {
   BUNDLED_FONT_DIR,
   fontkitFont,
   FontkitFont,
+  nfc,
   planFontsFor,
   REGULAR,
   RenderedPdf,
@@ -216,7 +217,7 @@ class ReceiptLayout {
   ) {}
 
   width(text: string, size: number, bold = false) {
-    return (bold ? this.bold : this.regular).widthOfTextAtSize(text, size);
+    return (bold ? this.bold : this.regular).widthOfTextAtSize(nfc(text), size);
   }
 
   private check(text: string) {
@@ -237,6 +238,7 @@ class ReceiptLayout {
   }
 
   wrap(text: string, size: number, max: number, bold = false): string[] {
+    text = nfc(text);
     const out: string[] = [];
     let line = '';
     for (const word of text.split(/(\s+)/)) {
@@ -257,6 +259,7 @@ class ReceiptLayout {
     bold: boolean,
     grey = false
   ) {
+    text = nfc(text);
     this.check(text);
     this.ops.push({ kind: 'text', text, x, y: this.y, size, bold, grey });
     this.texts.push(text);
