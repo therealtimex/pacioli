@@ -428,6 +428,91 @@ test('going out: the batch and serial numbers where the ledger has them', async 
   );
 });
 
+test('verifier-2 r53 (T5): a line in another unit counts serial numbers and batches in the stock unit', async (t) => {
+  await write('create_unit', { name: 'Case4', whole: true });
+  for (const item of ['Meter', 'Bolt'])
+    await write('set_item_units', {
+      item,
+      conversions: [{ unit: 'Case4', factor: 4 }],
+    });
+  const one = await fails('create_draft_purchase_receipt', {
+    party: 'Trace Supplier',
+    date: '2026-03-18',
+    items: [
+      {
+        item: 'Meter',
+        quantity: 1,
+        unit: 'Case4',
+        location: 'Dock',
+        rate: '200.00',
+        serialNumbers: ['M-10'],
+      },
+    ],
+  });
+  t.deepEqual(
+    [fields(one), /1 serial numbers for 4 units/.test(one.message)],
+    [['items[0].serialNumbers'], true],
+    `1 Case4 with one serial number: refused, one per stock unit (${one.message})`
+  );
+  const four = await write('create_draft_purchase_receipt', {
+    party: 'Trace Supplier',
+    date: '2026-03-18',
+    items: [
+      {
+        item: 'Meter',
+        quantity: 1,
+        unit: 'Case4',
+        location: 'Dock',
+        rate: '200.00',
+        serialNumbers: ['M-10', 'M-11', 'M-12', 'M-13'],
+      },
+    ],
+  });
+  t.deepEqual(
+    [four.items[0].quantity, four.items[0].serialNumbers.length],
+    [4, 4],
+    'with four: 4 in the stock unit, four serial numbers'
+  );
+  // B-1 has 4 at Dock (after the transfer).
+  const many = await fails('create_draft_shipment', {
+    party: 'Trace Customer',
+    date: '2026-03-18',
+    items: [
+      {
+        item: 'Bolt',
+        quantity: 2,
+        unit: 'Case4',
+        location: 'Dock',
+        batch: 'B-1',
+      },
+    ],
+  });
+  t.ok(
+    fields(many).includes('items[0].batch') &&
+      /has 4 at Dock on 2026-03-18; the document takes 8/.test(many.message),
+    `2 Case4 of B-1 is 8: refused (${many.message})`
+  );
+  const ok = await write('create_draft_shipment', {
+    party: 'Trace Customer',
+    date: '2026-03-18',
+    items: [
+      {
+        item: 'Bolt',
+        quantity: 1,
+        unit: 'Case4',
+        location: 'Dock',
+        batch: 'B-1',
+      },
+    ],
+  });
+  t.equal(ok.items[0].quantity, 4, '1 Case4 of B-1 is 4: drafted');
+  for (const d of [
+    ['PurchaseReceipt', four.name],
+    ['Shipment', ok.name],
+  ])
+    await write('discard_draft', { schemaName: d[0], name: d[1] });
+});
+
 test('invoices: a batched item comes from its receipt, with its batch', async (t) => {
   const direct = await fails('create_draft_purchase_invoice', {
     party: 'Trace Supplier',
