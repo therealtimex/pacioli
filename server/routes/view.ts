@@ -68,6 +68,7 @@ export function register(router: Router) {
   router.get('/api/view/contacts', respond('contacts'));
   router.get('/api/view/tax-templates', respond('tax-templates'));
   router.get('/api/view/payroll-mappings', respond('payroll-mappings'));
+  router.get('/api/view/csv-imports', respond('csv-imports'));
   router.get('/api/view/print/:schemaName/:name', respond('print'));
   router.get('/api/view/till-receipt/:invoice', respond('till-receipt'));
   router.get('/api/view/sources/:schemaName/:name', respond('sources'));

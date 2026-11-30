@@ -88,6 +88,11 @@ import {
   createDraftVnPayrollEntryTool,
 } from './tools/payroll';
 import {
+  getCsvMappingsTool,
+  importCsvTool,
+  setCsvMappingTool,
+} from './tools/csvImport';
+import {
   getPayrollMappingsTool,
   importPayrollRunTool,
   setPayrollMappingTool,
@@ -337,6 +342,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setPayrollMappingTool,
     getPayrollMappingsTool,
     importPayrollRunTool,
+    setCsvMappingTool,
+    getCsvMappingsTool,
+    importCsvTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,

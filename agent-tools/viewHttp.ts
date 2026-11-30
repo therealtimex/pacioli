@@ -128,6 +128,7 @@ import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
+import { csvMappingHistory, pastCsvImports } from './tools/csvImport';
 import { printPdf, tillReceiptPdf } from './tools/print';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
@@ -165,6 +166,7 @@ export const VIEW_ROUTES = [
   'contacts',
   'tax-templates',
   'payroll-mappings',
+  'csv-imports',
   'print',
   'till-receipt',
   'sources',
@@ -414,6 +416,11 @@ const taxTemplatesQuery = s.object({
   name: s.optional(s.string({ max: 140 })),
 });
 
+const csvImportsQuery = s.object({
+  mapping: s.optional(s.string({ max: 60 })),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
+});
+
 const payrollMappingsQuery = s.object({
   name: s.optional(s.string({ max: 60 })),
 });
@@ -570,6 +577,30 @@ const ROUTES: Record<
       // update_tax_template for it, oldest first.
       history: one
         ? await serialized(() => taxTemplateHistory(fyo, one))
+        : null,
+    };
+  },
+
+  async 'csv-imports'(fyo, query) {
+    // #22: the CSV mappings, and past imports (mapping, counts, documents
+    // made) from the tool-call log, which keeps each file as its hash.
+    const q = parse<InferShape<typeof csvImportsQuery.shape>>(
+      csvImportsQuery,
+      query,
+      ['limit']
+    );
+    const mappings = await read(
+      fyo,
+      'get_csv_mappings',
+      q.mapping ? { name: q.mapping } : {}
+    );
+    return {
+      ...mappings,
+      imports: await serialized(() =>
+        pastCsvImports(fyo, { mapping: q.mapping, limit: q.limit })
+      ),
+      history: q.mapping
+        ? await serialized(() => csvMappingHistory(fyo, q.mapping!))
         : null,
     };
   },
