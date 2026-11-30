@@ -142,3 +142,36 @@ export function storedCalendarDateToDate(raw: string): Date | undefined {
 
   return parseCalendarDate(match[1]);
 }
+
+/**
+ * Pacioli (lead r11 add-on, agent-dev's find): the calendar day of a date
+ * as stored or as held by a document, in any timezone.
+ * - The stored form of a calendar date (`YYYY-MM-DD`, or UTC midnight
+ *   `YYYY-MM-DDT00:00:00.000Z`, as a string or a `Date` at that instant)
+ *   names its day: read with UTC getters, as the trial balance does.
+ *   `toCalendarDate` on it reads local time, a day early west of UTC.
+ * - A `Date` at local midnight (fyo's in-memory form) gives its local day.
+ * - Any other value is an instant, read in local time.
+ */
+export function storedCalendarDate(
+  value: Date | DateTime | string | null | undefined
+): string | null {
+  if (typeof value === 'string') {
+    const match = STORED_CALENDAR_DATE.exec(value);
+    if (match) {
+      return match[1];
+    }
+  }
+  if (
+    value instanceof Date &&
+    !Number.isNaN(+value) &&
+    value.getUTCHours() === 0 &&
+    value.getUTCMinutes() === 0 &&
+    value.getUTCSeconds() === 0 &&
+    value.getUTCMilliseconds() === 0 &&
+    !isLocalMidnight(value)
+  ) {
+    return value.toISOString().slice(0, 10);
+  }
+  return toCalendarDate(value);
+}

@@ -8,7 +8,7 @@ import { getSerialNumbers } from './helpers';
 import { getItemVisibility } from 'models/helpers';
 import { roundHalfAwayFromZero } from 'utils/currency';
 import { decimalsOf, stockQuantityAround } from './valuation';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate } from 'utils/dates';
 
 export class StockManager {
   /**
@@ -167,7 +167,7 @@ export class StockManager {
     // zone, entries of the same day in posting order (upstream compared
     // UTC datetimes strictly, so a receipt posted earlier the same day did
     // not count). Serial numbers keep upstream's per-serial check.
-    const day = toCalendarDate(details.date) ?? '';
+    const day = storedCalendarDate(details.date) ?? '';
     const around = serialNumbers.length
       ? null
       : await stockQuantityAround(this.fyo, {

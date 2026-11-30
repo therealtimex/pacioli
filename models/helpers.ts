@@ -20,7 +20,11 @@ import { AppliedCouponCodes } from './baseModels/AppliedCouponCodes/AppliedCoupo
 import { CollectionRulesItems } from './baseModels/CollectionRulesItems/CollectionRulesItems';
 import { CouponCode } from './baseModels/CouponCode/CouponCode';
 import { DateTime } from 'luxon';
-import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  parseCalendarDate,
+  storedCalendarDate,
+  toCalendarDate,
+} from 'utils/dates';
 import { Doc } from 'fyo/model/doc';
 import { Invoice } from './baseModels/Invoice/Invoice';
 import { Lead } from './baseModels/Lead/Lead';
@@ -966,7 +970,7 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
       return;
     }
     const toDate = toCalendarDate(loyaltyProgramDoc.toDate as Date | string);
-    const invoiceDate = toCalendarDate(doc.date as Date | string);
+    const invoiceDate = storedCalendarDate(doc.date as Date | string);
     if (toDate && invoiceDate && invoiceDate > toDate) {
       return;
     }
@@ -976,7 +980,7 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
   // expire expiryDuration days after the invoice's date, not after the day
   // it is posted (an old invoice posted late keeps the old schedule).
   const expiryDate = parseCalendarDate(
-    toCalendarDate(doc.date as Date | string) ??
+    storedCalendarDate(doc.date as Date | string) ??
       (toCalendarDate(new Date()) as string)
   );
   expiryDate.setDate(
@@ -1133,7 +1137,7 @@ export async function loyaltyLotsOf(
       .map((r) => r.name)
   );
 
-  const day = (d: unknown) => toCalendarDate(d as Date | string) ?? '';
+  const day = (d: unknown) => storedCalendarDate(d as Date | string) ?? '';
   const lots = new Map<string, LoyaltyLot>();
   const used = new Map<string, LoyaltyRedemption>();
   for (const e of entries) {
@@ -1285,7 +1289,7 @@ export async function pendingSessionRedemptions(
     )
     .map((r) => ({
       invoice: String(r.name),
-      date: toCalendarDate(r.date as string) ?? '',
+      date: storedCalendarDate(r.date as string) ?? '',
       points: Number(r.loyaltyPoints),
     }));
 }

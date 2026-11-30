@@ -13,7 +13,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate } from 'utils/dates';
 import { valuedEntries as storedValues } from './valuation';
 
 export interface StockLedgerRow {
@@ -247,7 +247,7 @@ export async function stockValueTie(
       filters: { account, reverted: false },
     })) as { debit: unknown; credit: unknown; date: string }[];
     const balance = rows
-      .filter((r) => (toCalendarDate(r.date) ?? '') <= asOf)
+      .filter((r) => (storedCalendarDate(r.date) ?? '') <= asOf)
       .reduce(
         (a, r) =>
           a

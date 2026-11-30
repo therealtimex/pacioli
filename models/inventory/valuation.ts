@@ -39,7 +39,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { ValuationMethod } from './types';
 
 export const decimalsOf = (fyo: Fyo) =>
@@ -160,7 +160,7 @@ export async function pendingStockEntriesOf(
   const lines = getLines.call(doc);
   const values = await documentLineValues(doc, lines);
   const date =
-    toCalendarDate(doc.date as Date | string) ??
+    storedCalendarDate(doc.date as Date | string) ??
     (toCalendarDate(new Date()) as string);
   const out: PendingStockEntry[] = [];
   const zero = doc.fyo.pesa(0);
@@ -236,7 +236,7 @@ async function rawEntries(fyo: Fyo) {
       lot: e.lot,
     });
   }
-  const day = (d: unknown) => toCalendarDate(d as string) ?? '';
+  const day = (d: unknown) => storedCalendarDate(d as string) ?? '';
   return rows
     .map((r, i) => ({ r, i, d: day(r.date) }))
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i))
@@ -447,7 +447,7 @@ export async function documentLineValues(
   const fyo = doc.fyo;
   const v = new Valuer(fyo);
   const date =
-    toCalendarDate(doc.date as Date | string) ??
+    storedCalendarDate(doc.date as Date | string) ??
     (toCalendarDate(new Date()) as string);
   for (const e of await valuedEntries(fyo, date)) {
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
@@ -790,7 +790,7 @@ export async function stockQuantityAround(
   const later: (LaterEntry & { i: number })[] = [];
   rows.forEach((r, i) => {
     if (input.batch && (r.batch || '') !== input.batch) return;
-    const d = toCalendarDate(r.date) ?? '';
+    const d = storedCalendarDate(r.date) ?? '';
     if (d <= input.date) {
       before += Number(r.quantity);
     } else {
