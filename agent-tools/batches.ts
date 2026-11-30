@@ -53,6 +53,13 @@ import {
   pendingForeignRowsOf,
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
+import type { Doc } from 'fyo/model/doc';
+import {
+  decimalsOf,
+  pendingStockEntriesOf,
+  PendingStockEntry,
+  withPendingStockEntries,
+} from 'models/inventory/valuation';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
@@ -97,6 +104,13 @@ export interface BatchItem {
   snapshot: Record<string, unknown>;
   /** Hash of the draft's stored rows at request (null on older items). */
   sourceHash: string | null;
+  /**
+   * #21 (lead r11 item 7): what the document posts, as previewed at the
+   * request in the batch's posting order (postingOf); signed through the
+   * batch hash (v: 2) and checked at posting. Null on items of batches
+   * requested before (v: 1).
+   */
+  posting?: PostingLine[] | null;
   consumedAt: string | null;
   consumedBy: string | null;
   consumedByKey: string | null;
@@ -106,23 +120,152 @@ export interface BatchItem {
 /* Hashes and signature                                                */
 /* ------------------------------------------------------------------ */
 
-type HashedItem = Pick<BatchItem, 'schemaName' | 'name' | 'contentHash'>;
+type HashedItem = Pick<BatchItem, 'schemaName' | 'name' | 'contentHash'> & {
+  posting?: PostingLine[] | null;
+};
 
+/**
+ * `v: 1`, exactly as before, for a batch whose items carry no posting
+ * preview (requested before #21 r11 item 7); `v: 2` adds each item's
+ * posting hash, so the previews are signed with the batch.
+ */
 export function batchHashOf(items: HashedItem[]): string {
+  const v2 = items.some((i) => Array.isArray(i.posting));
   return createHash('sha256')
     .update(
       canonical({
-        v: 1,
+        v: v2 ? 2 : 1,
         action: 'submit',
         items: items.map((i) => ({
           schemaName: i.schemaName,
           name: i.name,
           contentHash: i.contentHash,
+          ...(v2 ? { postingHash: postingHashOf(i.posting ?? null) } : {}),
         })),
       })
     )
     .digest('hex');
 }
+
+/* ------------------------------------------------------------------ */
+/* Posting preview (#21, lead r11 item 7)                              */
+/* ------------------------------------------------------------------ */
+
+/** A normalised ledger line: amounts at the minor unit, as strings. */
+export interface PostingLine {
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+}
+
+export function postingHashOf(posting: PostingLine[] | null): string | null {
+  if (!posting) return null;
+  return createHash('sha256').update(canonical(posting)).digest('hex');
+}
+
+/**
+ * What a document posts now: its getPosting() entries per account and
+ * party, debit and credit summed apart, at the company currency's minor
+ * unit, zero lines dropped, sorted. The same function previews at the
+ * request and checks at posting, so equal means exactly equal.
+ */
+export async function postingOf(doc: Doc): Promise<PostingLine[]> {
+  const fyo = doc.fyo;
+  const posting = (await (
+    doc as unknown as {
+      getPosting(): Promise<{
+        entries: {
+          account?: string;
+          party?: string;
+          debit?: unknown;
+          credit?: unknown;
+        }[];
+      } | null>;
+    }
+  ).getPosting()) ?? { entries: [] };
+  const d = decimalsOf(fyo);
+  const rows = new Map<
+    string,
+    { account: string; party: string | null; debit: Units; credit: Units }
+  >();
+  const units = (v: unknown) =>
+    parseUnits(
+      fyo
+        .pesa((isPesa(v) ? v.store : (v as string | number | undefined)) ?? 0)
+        .round(d)
+    ) ?? ZERO;
+  for (const e of posting.entries) {
+    const account = String(e.account ?? '');
+    const party = e.party ? String(e.party) : null;
+    const key = `${account}\u0000${party ?? ''}`;
+    const r = rows.get(key) ?? { account, party, debit: ZERO, credit: ZERO };
+    r.debit += units(e.debit);
+    r.credit += units(e.credit);
+    rows.set(key, r);
+  }
+  return [...rows.values()]
+    .filter((r) => r.debit !== ZERO || r.credit !== ZERO)
+    .sort((a, b) =>
+      a.account === b.account
+        ? (a.party ?? '').localeCompare(b.party ?? '')
+        : a.account.localeCompare(b.account)
+    )
+    .map((r) => ({
+      account: r.account,
+      party: r.party,
+      debit: formatUnits(r.debit),
+      credit: formatUnits(r.credit),
+    }));
+}
+
+/**
+ * The first line (by account and party) where `now` differs from
+ * `approved`, or null when they are equal.
+ */
+export function postingDifference(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string = (a) => a
+): {
+  account: string;
+  party: string | null;
+  approved: string;
+  now: string;
+} | null {
+  const key = (l: PostingLine) => `${l.account}\u0000${l.party ?? ''}`;
+  const a = new Map(approved.map((l) => [key(l), l]));
+  const b = new Map(now.map((l) => [key(l), l]));
+  const side = (l?: PostingLine) =>
+    !l
+      ? 'nothing'
+      : u(l.debit) !== ZERO && u(l.credit) !== ZERO
+      ? `Dr ${format(l.debit)} / Cr ${format(l.credit)}`
+      : u(l.debit) !== ZERO
+      ? `Dr ${format(l.debit)}`
+      : `Cr ${format(l.credit)}`;
+  for (const k of [...new Set([...a.keys(), ...b.keys()])].sort()) {
+    const x = a.get(k);
+    const y = b.get(k);
+    if (x && y && x.debit === y.debit && x.credit === y.credit) continue;
+    const l = (x ?? y)!;
+    return {
+      account: l.account,
+      party: l.party,
+      approved: side(x),
+      now: side(y),
+    };
+  }
+  return null;
+}
+
+/** The batch's earlier drafts counted as posted (posting order). */
+type Projection = { foreign: PendingForeignRow[]; stock: PendingStockEntry[] };
+
+const projected = <T>(fyo: Fyo, p: Projection, fn: () => Promise<T>) =>
+  withPendingForeignRows(fyo, p.foreign, () =>
+    withPendingStockEntries(fyo, p.stock, fn)
+  );
 
 /**
  * `batch-1` for every agent batch, exactly as before #11; `batch-2` for a
@@ -206,6 +349,16 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
   };
 }
 
+function parsePosting(value: unknown): PostingLine[] | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value as string) as unknown;
+    return Array.isArray(parsed) ? (parsed as PostingLine[]) : null;
+  } catch {
+    return null;
+  }
+}
+
 function rowToItem(row: Record<string, unknown>): BatchItem {
   let snapshot: Record<string, unknown> = {};
   try {
@@ -222,6 +375,7 @@ function rowToItem(row: Record<string, unknown>): BatchItem {
     contentHash: row.contentHash as string,
     snapshot,
     sourceHash: (row.sourceHash as string) || null,
+    posting: parsePosting(row.posting),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -237,6 +391,7 @@ const ITEM_FIELDS = [
   'contentHash',
   'snapshot',
   'sourceHash',
+  'posting',
   'consumedAt',
   'consumedBy',
   'consumedByKey',
@@ -462,7 +617,16 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     const off = journalImbalance(item.snapshot);
     if (off)
       unbalanced.push({ schemaName: item.schemaName, name: item.name, ...off });
-    const effect = ledgerEffectOf(item.snapshot);
+    // #21 (lead r11 item 7): a stored posting is exact, for every type.
+    const effect: Effect = item.posting
+      ? {
+          lines: item.posting.map(
+            (l) => [l.account, u(l.debit) - u(l.credit)] as [string, Units]
+          ),
+          partial: null,
+          itemised: true,
+        }
+      : ledgerEffectOf(item.snapshot);
     if (!effect.itemised) unitemised = true;
     if (effect.partial)
       partial.push({
@@ -603,6 +767,8 @@ export async function requestBatchApproval(
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
   const pending: PendingForeignRow[] = [];
+  const pendingStock: PendingStockEntry[] = [];
+  const projection: Projection = { foreign: pending, stock: pendingStock };
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
   for (const [i, d] of documents.entries()) {
@@ -616,7 +782,8 @@ export async function requestBatchApproval(
     // In posting order: the entries before it in this batch count as
     // posted (a foreign account's book rate), so its content is what it
     // will post when submit_batch reaches it.
-    const doc = await withPendingForeignRows(fyo, pending, () =>
+    // #21 (lead r11 item 7): and their stock entries (a shipment's cost).
+    const doc = await projected(fyo, projection, () =>
       loadProjected(fyo, d.schemaName, d.name, `documents[${i}].name`)
     );
     if (doc.submitted || doc.cancelled) {
@@ -648,8 +815,12 @@ export async function requestBatchApproval(
       contentHash: contentHashOf(content),
       snapshot: content,
       sourceHash: await sourceHashOf(fyo, d.schemaName, d.name),
+      posting: await projected(fyo, projection, () => postingOf(doc)),
     });
     pending.push(...pendingForeignRowsOf(fyo, content));
+    pendingStock.push(
+      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
+    );
   }
   if (notDrafts.length) {
     const missing = notDrafts.some((n) => n.message.endsWith('does not exist'));
@@ -740,6 +911,7 @@ type PlannedItem = {
   contentHash: string;
   snapshot: Record<string, unknown>;
   sourceHash: string | null;
+  posting: PostingLine[];
 };
 
 /** A stored value as plain JSON: money exactly, dates as ISO strings. */
@@ -800,6 +972,7 @@ async function writeMissingItems(
           contentHash: p.contentHash,
           snapshot: JSON.stringify(p.snapshot),
           ...(p.sourceHash ? { sourceHash: p.sourceHash } : {}),
+          posting: JSON.stringify(p.posting),
         },
         false
       )
@@ -863,7 +1036,7 @@ export async function describeBatch(
     null;
   if (options.checkCurrent) {
     stale = [];
-    const pending: PendingForeignRow[] = [];
+    const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
       if (i.consumedAt) continue;
       // Spike 08 r3: a draft with foreign-account lines can go stale with
@@ -873,13 +1046,15 @@ export async function describeBatch(
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         !pendingForeignRowsOf(fyo, i.snapshot).length &&
+        // #21: a stock document's cost depends on the ledger too.
+        !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
-        pending.push(...pendingForeignRowsOf(fyo, i.snapshot));
+        projection.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
         continue;
       }
-      const state = await itemState(fyo, i, pending);
+      const state = await itemState(fyo, i, projection);
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
     }
@@ -955,18 +1130,30 @@ export async function describeBatch(
 async function itemState(
   fyo: Fyo,
   item: BatchItem,
-  pending: PendingForeignRow[]
+  projection: Projection
 ): Promise<string> {
   if (!(await fyo.db.exists(item.schemaName, item.name))) return 'missing';
-  const doc = await withPendingForeignRows(fyo, pending, () =>
+  const doc = await projected(fyo, projection, () =>
     loadProjected(fyo, item.schemaName, item.name)
   );
   if (doc.cancelled) return 'cancelled';
   if (doc.submitted) return 'submitted';
-  pending.push(...pendingForeignRowsOf(fyo, item.snapshot));
-  return contentMatches(item, approvalContent(doc, 'submit'))
-    ? 'current'
-    : 'changed';
+  projection.foreign.push(...pendingForeignRowsOf(fyo, item.snapshot));
+  if (!contentMatches(item, approvalContent(doc, 'submit'))) return 'changed';
+  if (item.posting) {
+    // #21: and it posts what was previewed (master data outside the
+    // content, a stock cost).
+    const now = await projected(fyo, projection, () => postingOf(doc));
+    projection.stock.push(
+      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
+    );
+    if (postingDifference(item.posting, now)) return 'posts differently';
+  } else {
+    projection.stock.push(
+      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
+    );
+  }
+  return 'current';
 }
 
 /* ------------------------------------------------------------------ */
@@ -1029,9 +1216,9 @@ export async function decideBatch(
     for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     const notCurrent: { schemaName: string; name: string; status: string }[] =
       [];
-    const pending: PendingForeignRow[] = [];
+    const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
-      const state = await itemState(fyo, i, pending);
+      const state = await itemState(fyo, i, projection);
       if (state !== 'current')
         notCurrent.push({
           schemaName: i.schemaName,
@@ -1098,12 +1285,22 @@ export async function findBatchItemFor(
     name: string;
     /** The draft's approval content as it would post now. */
     currentContent: Record<string, unknown>;
+    /**
+     * #21 (lead r11 item 7): what the draft posts now (postingOf). An item
+     * with a preview (v: 2) is used only if they are equal; one that
+     * differs is skipped and reported in `postsDifferently`.
+     */
+    postingNow?: () => Promise<PostingLine[]>;
   }
 ): Promise<{
   item: BatchItem | null;
   pending: string[];
   invalid: string[];
   stale: string[];
+  postsDifferently: {
+    batchId: string;
+    difference: NonNullable<ReturnType<typeof postingDifference>>;
+  }[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ITEM_FIELDS,
@@ -1112,7 +1309,13 @@ export async function findBatchItemFor(
   const pending: string[] = [];
   const invalid: string[] = [];
   const stale: string[] = [];
-  if (!rows.length) return { item: null, pending, invalid, stale };
+  const postsDifferently: {
+    batchId: string;
+    difference: NonNullable<ReturnType<typeof postingDifference>>;
+  }[] = [];
+  let now: PostingLine[] | null = null;
+  if (!rows.length)
+    return { item: null, pending, invalid, stale, postsDifferently };
 
   const token = requireApproverToken();
   // #11: only batches of this posting's origin (selfApproval.ts).
@@ -1146,9 +1349,19 @@ export async function findBatchItemFor(
       documentName: args.name,
       batchId: batch.id,
     });
-    return { item, pending, invalid, stale };
+    if (item.posting && args.postingNow) {
+      now ??= await args.postingNow();
+      const difference = postingDifference(item.posting, now, (a) =>
+        fyo.format(fyo.pesa(a), 'Currency')
+      );
+      if (difference) {
+        postsDifferently.push({ batchId: batch.id, difference });
+        continue;
+      }
+    }
+    return { item, pending, invalid, stale, postsDifferently };
   }
-  return { item: null, pending, invalid, stale };
+  return { item: null, pending, invalid, stale, postsDifferently };
 }
 
 export async function getBatchItem(

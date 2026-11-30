@@ -51,7 +51,7 @@ import {
   livePaymentsError,
   livePaymentsOf,
 } from './approvals';
-import { findBatchItemFor } from './batches';
+import { findBatchItemFor, postingOf } from './batches';
 import { AgentToolError } from './errors';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
@@ -173,6 +173,7 @@ export const approvalsPostingGate: PostingGate = {
           schemaName: request.schemaName,
           name: request.name,
           currentContent,
+          postingNow: () => postingOf(request.doc as Doc),
         });
       } catch (batchError) {
         // #11: a self-approved batch while a second approver is required.
@@ -181,6 +182,33 @@ export const approvalsPostingGate: PostingGate = {
         throw batchError;
       }
       if (batch.item) return { allow: true, ref: batch.item.id };
+      // #21 (lead r11 item 7): what is approved is what posts, to the
+      // account. An approved batch whose preview this document no longer
+      // posts (findBatchItemFor, postingNow) is refused, naming the first
+      // differing account.
+      const off = batch.postsDifferently[0];
+      if (off) {
+        const d = off.difference;
+        return deny(
+          request,
+          new AgentToolError(
+            'APPROVAL_STALE',
+            `${request.schemaName} ${
+              request.name
+            } posts differently than approved in batch ${off.batchId}: ${
+              d.account
+            }${d.party ? ` (${d.party})` : ''} ${d.approved} approved, ${
+              d.now
+            } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; request the batch again: a new request takes fresh previews.`,
+            {
+              schemaName: request.schemaName,
+              documentName: request.name,
+              batchIds: batch.postsDifferently.map((p) => p.batchId),
+              difference: d,
+            }
+          )
+        );
+      }
       return deny(request, batchRefusal(error, batch, currentHash));
     }
   },

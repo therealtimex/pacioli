@@ -92,6 +92,111 @@ const sourceOf = (referenceType: string, referenceName: string) =>
 const keyOf = (item: string, location: string, batch?: string | null) =>
   `${item}\u0000${location}\u0000${batch ?? ''}`;
 
+/**
+ * Pacioli (#21, lead r11 item 7 condition 1): a batch is projected in
+ * posting order. While `withPendingStockEntries` runs, the stock entries of
+ * the batch's earlier drafts count as posted (after every posted entry of
+ * their date), so a later item's cost is what it will be when the batch
+ * reaches it: two shipments of one item crossing a FIFO lot, or a till's
+ * tenth sale of an item. Nothing is written. As withPendingForeignRows
+ * (models/baseModels/JournalEntry/foreignCurrency.ts) for book rates.
+ */
+export interface PendingStockEntry {
+  date: string;
+  item: string;
+  location: string;
+  batch: string;
+  serialNumber: string;
+  quantity: number;
+  /** Signed like the quantity. */
+  value: Money;
+  referenceType: string;
+  referenceName: string;
+  lot: string;
+}
+
+const pendingStock = new WeakMap<Fyo, PendingStockEntry[]>();
+
+/** Runs `fn` with `entries` counted in every stock read of `fyo`. */
+export async function withPendingStockEntries<T>(
+  fyo: Fyo,
+  entries: PendingStockEntry[],
+  fn: () => Promise<T>
+): Promise<T> {
+  const before = pendingStock.get(fyo);
+  pendingStock.set(fyo, entries);
+  try {
+    return await fn();
+  } finally {
+    if (before) {
+      pendingStock.set(fyo, before);
+    } else {
+      pendingStock.delete(fyo);
+    }
+  }
+}
+
+/**
+ * The stock entries a stock draft would write (Shipment, PurchaseReceipt,
+ * StockMovement), valued as it would post now (within any projection);
+ * none for another document.
+ */
+export async function pendingStockEntriesOf(
+  doc: Doc
+): Promise<PendingStockEntry[]> {
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  if (
+    ![
+      ModelNameEnum.Shipment,
+      ModelNameEnum.PurchaseReceipt,
+      ModelNameEnum.StockMovement,
+    ].includes(doc.schemaName as ModelNameEnum) ||
+    typeof getLines !== 'function'
+  ) {
+    return [];
+  }
+  const lines = getLines.call(doc);
+  const values = await documentLineValues(doc, lines);
+  const date =
+    toCalendarDate(doc.date as Date | string) ??
+    (toCalendarDate(new Date()) as string);
+  const out: PendingStockEntry[] = [];
+  const zero = doc.fyo.pesa(0);
+  for (const [i, line] of lines.entries()) {
+    const v = values[i];
+    const q = Number(line.quantity ?? 0);
+    const base = {
+      date,
+      item: line.item,
+      batch: line.batch ?? '',
+      serialNumber: line.serialNumber ?? '',
+      referenceType: doc.schemaName,
+      referenceName: String(doc.name ?? ''),
+    };
+    if (line.fromLocation && q) {
+      out.push({
+        ...base,
+        location: line.fromLocation,
+        quantity: -q,
+        value: -q < 0 ? (v.out ?? zero).neg() : v.in ?? zero,
+        lot: '',
+      });
+    }
+    if (line.toLocation && q) {
+      out.push({
+        ...base,
+        location: line.toLocation,
+        quantity: q,
+        value: q > 0 ? v.in ?? zero : (v.out ?? zero).neg(),
+        lot: q < 0 ? v.lot ?? '' : '',
+      });
+    }
+  }
+  return out;
+}
+
 /** The live stock ledger entries, in valuation order. */
 async function rawEntries(fyo: Fyo) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
@@ -113,6 +218,24 @@ async function rawEntries(fyo: Fyo) {
     orderBy: ['date', 'created', 'name'],
     order: 'asc',
   })) as Record<string, unknown>[];
+  // A batch's earlier drafts (withPendingStockEntries), after the posted
+  // entries of their date.
+  for (const [n, e] of (pendingStock.get(fyo) ?? []).entries()) {
+    rows.push({
+      name: `pending:${e.referenceType}:${e.referenceName}:${n}`,
+      date: e.date,
+      item: e.item,
+      location: e.location,
+      batch: e.batch,
+      serialNumber: e.serialNumber,
+      quantity: e.quantity,
+      rate: null,
+      value: e.value.store,
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+      lot: e.lot,
+    });
+  }
   const day = (d: unknown) => toCalendarDate(d as string) ?? '';
   return rows
     .map((r, i) => ({ r, i, d: day(r.date) }))

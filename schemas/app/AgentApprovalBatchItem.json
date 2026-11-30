@@ -60,6 +60,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "posting",
+      "label": "Posting Preview",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
       "fieldname": "consumedAt",
       "label": "Posted At",
       "fieldtype": "Datetime",
