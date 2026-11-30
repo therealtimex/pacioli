@@ -6,6 +6,8 @@
  *   base64 with its size, page count and SHA-256, and the model it drew.
  * - `print_till_receipt` (#21): a till sale's 80 mm receipt
  *   (print/tillReceiptModel.ts, print/receipt.ts).
+ * - `print_party_statement` (#45): a party's statement as an A4 PDF
+ *   (print/statementPdf.ts).
  * Nothing is written: a PDF is made on request and not stored.
  */
 import { createHash } from 'crypto';
@@ -24,6 +26,14 @@ import {
   TillReceiptOptions,
   tillReceiptModel,
 } from '../print/tillReceiptModel';
+import {
+  STATEMENT_LANGUAGES,
+  StatementLanguage,
+  StatementPrintModel,
+  renderStatement,
+  statementPrintModel,
+} from '../print/statementPdf';
+import { fieldError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 
@@ -172,5 +182,90 @@ export const printTillReceiptTool: ReadTool = {
       language: i.language,
       cashTendered: i.cashTendered,
     });
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* #45: a party's statement as a PDF                                   */
+/* ------------------------------------------------------------------ */
+
+export interface PrintedStatement {
+  fileName: string;
+  contentType: 'application/pdf';
+  bytes: number;
+  pages: number;
+  sha256: string;
+  fonts: string[];
+  pdfBase64: string;
+  statement: StatementPrintModel;
+}
+
+export async function statementPdf(
+  fyo: Fyo,
+  input: {
+    party: string;
+    fromDate: string;
+    toDate: string;
+    side?: 'receivable' | 'payable';
+    language?: StatementLanguage;
+  },
+  fontDirs = dataFontDirs(fyo)
+): Promise<PrintedStatement> {
+  if (input.toDate < input.fromDate)
+    throw fieldError(
+      'toDate',
+      `must be on or after fromDate (${input.fromDate})`
+    );
+  const model = await statementPrintModel(fyo, input);
+  const out = await renderStatement(model, { fontDirs });
+  const buffer = Buffer.from(out.bytes);
+  // verifier-2 r22 note 2: diacritics folded first ("Khách Hàng" →
+  // "Khach-Hang"), then anything else outside [A-Za-z0-9._-] → "-".
+  const safe = model.party.name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .replace(/[^A-Za-z0-9._-]+/g, '-');
+  return {
+    fileName: `statement-${safe}-${model.fromDate}-${model.toDate}.pdf`,
+    contentType: 'application/pdf',
+    bytes: buffer.length,
+    pages: out.pages,
+    sha256: createHash('sha256').update(buffer).digest('hex'),
+    fonts: out.fonts,
+    pdfBase64: buffer.toString('base64'),
+    statement: model,
+  };
+}
+
+const statementInput = s.object({
+  party: s.string({ max: 200, description: 'The customer or supplier.' }),
+  fromDate: s.date('First day (inclusive).'),
+  toDate: s.date(
+    'Last day (inclusive): the closing balance and the ageing date.'
+  ),
+  side: s.optional(
+    s.enum(
+      ['receivable', 'payable'] as const,
+      "Which side, for a party that is both; default the party's role."
+    )
+  ),
+  language: s.optional(
+    s.enum(
+      STATEMENT_LANGUAGES,
+      "en, vi or pl; default the company country's (Vietnam vi, Poland pl, else en)."
+    )
+  ),
+});
+
+export const printPartyStatementTool: ReadTool = {
+  name: 'print_party_statement',
+  kind: 'read',
+  description:
+    "A customer's or supplier's statement of account (#45) as an A4 PDF: the statement get_party_statement gives (unchanged), drawn with the company and the party, the period, the opening balance, each line with its running balance, the closing balance and the ageing table. en/vi/pl, in the company's number format. Returns pdfBase64 with fileName, bytes, pages and sha256, and the print model. Nothing is stored or posted. Refusals as get_party_statement's (an unknown party NOT_FOUND), and FONT_MISSING for text the fonts cannot draw.",
+  input: statementInput,
+  async run(ctx, i: InferShape<typeof statementInput.shape>) {
+    return statementPdf(ctx.fyo, i);
   },
 };

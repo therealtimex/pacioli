@@ -3,6 +3,7 @@
  * the approver token as Bearer, agent credentials refused.
  */
 import {
+  handlePartyStatementPdfRequest,
   handleSourceFileRequest,
   handleViewRequest,
   ViewRoute,
@@ -50,6 +51,18 @@ export function register(router: Router) {
   router.get('/api/view/stock-ledger', respond('stock-ledger'));
   router.get('/api/view/stock-balance', respond('stock-balance'));
   router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+  router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
+    const out = await handlePartyStatementPdfRequest(
+      {
+        method: ctx.method,
+        query: Object.fromEntries(ctx.query),
+        headers: ctx.req.headers,
+      },
+      options
+    );
+    ctx.res.writeHead(out.status, out.headers);
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
+  });
   router.get('/api/view/party-statement', respond('party-statement'));
   router.get('/api/view/overdue', respond('overdue'));
   router.get('/api/view/batch', respond('batch'));

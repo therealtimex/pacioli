@@ -124,6 +124,7 @@ import {
 import {
   getPrintDataTool,
   printDocumentTool,
+  printPartyStatementTool,
   printTillReceiptTool,
 } from './tools/print';
 import {
@@ -235,6 +236,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,
+    printPartyStatementTool,
     attachSourceTool,
     detachSourceTool,
     listSourcesTool,
