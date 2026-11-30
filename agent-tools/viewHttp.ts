@@ -359,6 +359,7 @@ const tillSessionsQuery = s.object({
       'approved',
       'posted',
       'rejected',
+      'closed',
     ] as const)
   ),
   till: s.optional(s.string({ max: 140 })),

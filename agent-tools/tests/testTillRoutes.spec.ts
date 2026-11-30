@@ -708,10 +708,16 @@ function harness(fyo: Fyo) {
       `closed (${JSON.stringify(closed.payload).slice(0, 300)})`
     );
     const batch = closed.payload.batch.id;
+    // A restart between the close and the approval: nothing cached.
+    fyo.doc.docs = new Observable();
     const delegate = await h.decide(batch, 'delegate', 'delegate-1');
     t.equal(delegate.status, 403, 'a Delegate may not decide a till batch');
     const human = await h.decide(batch, 'human', 'Lan');
-    t.equal(human.status, 200, 'approved by a Human (self-approved, recorded)');
+    t.equal(
+      human.status,
+      200,
+      'after a restart: approved by a Human (self-approved, recorded)'
+    );
     const posted = await h.postBatch(batch, 'Lan');
     t.equal(
       posted.status,
@@ -848,12 +854,20 @@ function harness(fyo: Fyo) {
       [200, ['20000.00'], '20000.00'],
       'P2 (owes 20,000), 2 back (40,000): 20,000 credited, 20,000 refunded (as the core applies it at posting)'
     );
-    // KNOWN DEFECT, core-dev-2's (team/agent-dev/core-till-return-projection.md):
-    // the request's payment check (tillPaymentProblems) takes a draft
-    // return's outstanding from the draft formula (min(its total, what was
-    // paid) = 40,000), not as _applyReturnToOriginal applies it when it
-    // posts (40,000 − the 20,000 still owed = 20,000), so the right refund
-    // is refused as short. Pinned as it is; flip when the core projects it.
+    // Was a KNOWN DEFECT (team/agent-dev/core-till-return-projection.md),
+    // fixed by core-dev-2 r12: the request projects a draft return as
+    // posting applies it. A refund changed outside the routes to 40,000 is
+    // refused naming the 20,000 left; put back to 20,000 it requests.
+    const refund = await fyo.doc.getDoc(
+      'Payment',
+      p2.payload.sale.payments[0].name
+    );
+    const setRefund = async (amount: number) => {
+      await refund.set('amount', fyo.pesa(amount));
+      await (refund.for as Any[])[0].set('amount', fyo.pesa(amount));
+      await refund.sync();
+    };
+    await setRefund(40000);
     const refused = await h.till([s2, 'close-preview'], {
       closingCount: [],
       cashOut: null,
@@ -862,22 +876,14 @@ function harness(fyo: Fyo) {
       [
         refused.status,
         refused.payload.code,
-        /less than the .*40[.,]000/.test(String(refused.payload.error)),
+        /20[.,]000/.test(String(refused.payload.error)),
       ],
       [409, 'PAYMENT_REFUSED', true],
-      `KNOWN DEFECT: the P2 refund refused at request (${String(
+      `a 40,000 refund refused at request, naming the 20,000 left (${String(
         refused.payload.error
-      ).slice(0, 160)})`
+      ).slice(0, 200)})`
     );
-    const gone = await h.till(
-      [s2, 'sales', p2.payload.sale.invoice, 'discard'],
-      {
-        idempotencyKey: h.key(),
-        discardedBy: 'Lan',
-        reason: 'core refuses the refund at request (known defect)',
-      }
-    );
-    t.equal(gone.status, 200, 'the P2 return discarded');
+    await setRefund(20000);
     const preview = await h.till([s2, 'close-preview'], {
       closingCount: [],
       cashOut: null,
@@ -887,8 +893,8 @@ function harness(fyo: Fyo) {
         preview.payload.preview?.expected?.[0]?.expected,
         preview.payload.preview?.warnings?.length,
       ],
-      ['-10000.00', 1],
-      `expected cash 30,000 − 40,000 refunded: a warning, not just a surplus (${preview.payload.preview?.warnings?.[0]})`
+      ['-30000.00', 1],
+      `expected cash 30,000 − 60,000 refunded: a warning, not just a surplus (${preview.payload.preview?.warnings?.[0]})`
     );
     const closed = await h.till([s2, 'close'], {
       idempotencyKey: h.key(),
@@ -925,8 +931,8 @@ function harness(fyo: Fyo) {
         .float;
     t.deepEqual(
       [await owed(posted.p1), await owed(posted.p2)],
-      [0, 20000],
-      'P1 owes nothing (40,000 credited, 40,000 refunded = what was paid); P2 untouched'
+      [0, 0],
+      'both owe nothing: P1 40,000 credited + 40,000 refunded (what was paid); P2 20,000 credited + 20,000 refunded'
     );
   });
 
@@ -1118,43 +1124,22 @@ function harness(fyo: Fyo) {
     );
   });
 
-  test('US: the split sale is refused at the closing request (PAYMENT_REFUSED), discarded; closed 2.00 over; approved; posted; the tie', async (t) => {
-    // Expected cash: 150.00 + 9.00 + 10.00 = 169.00.
+  // The cache a fresh process starts with (a restart): nothing loaded.
+  const restart = () => {
+    fyo.doc.docs = new Observable();
+  };
+
+  test('US: the split tender requested (core-dev-2 r12); closed 2.00 over; rejected, re-requested; a restart; approved by a Human; posted; settled; the tie', async (t) => {
+    // Expected cash: 150.00 + 9.00 + 10.00 (the split's cash) = 169.00;
+    // counted 171.00: 2.00 over.
     const count = [
       { denomination: '50', count: 3 },
       { denomination: '10', count: 2 },
       { denomination: '1', count: 1 },
     ];
-    const refused = await h.till([n.session, 'close'], {
-      idempotencyKey: h.key(),
-      closingCount: count,
-      cashOut: null,
-      closedBy: 'Bo',
-    });
-    t.deepEqual(
-      [refused.status, refused.payload.code],
-      [409, 'PAYMENT_REFUSED'],
-      `split tender with partial payments off: refused at the request (${refused.payload.error})`
-    );
-    t.equal(
-      (await h.view('till-session', {}, { name: n.session })).payload.session
-        .status,
-      'open',
-      'nothing recorded (one transaction)'
-    );
-    await h.till([n.session, 'sales', n.split, 'discard'], {
-      idempotencyKey: h.key(),
-      discardedBy: 'Bo',
-      reason: 'customer left',
-    });
-    // Expected now 150.00 + 9.00 = 159.00; counted 161.00: 2.00 over.
     const closed = await h.till([n.session, 'close'], {
       idempotencyKey: h.key(),
-      closingCount: [
-        { denomination: '50', count: 3 },
-        { denomination: '10', count: 1 },
-        { denomination: '1', count: 1 },
-      ],
+      closingCount: count,
       cashOut: null,
       closedBy: 'Bo',
       expectedDifference: '2.00',
@@ -1162,7 +1147,9 @@ function harness(fyo: Fyo) {
     t.equal(
       closed.status,
       200,
-      `closed 2.00 over (${JSON.stringify(closed.payload).slice(0, 300)})`
+      `the split (cash 10.00 + bank 8.00) requested with partial payments off; closed 2.00 over (${JSON.stringify(
+        closed.payload
+      ).slice(0, 300)})`
     );
     const first = closed.payload.batch.id;
     t.equal(
@@ -1172,11 +1159,7 @@ function harness(fyo: Fyo) {
     );
     const again = await h.till([n.session, 'close'], {
       idempotencyKey: h.key(),
-      closingCount: [
-        { denomination: '50', count: 3 },
-        { denomination: '10', count: 1 },
-        { denomination: '1', count: 1 },
-      ],
+      closingCount: count,
       cashOut: null,
       closedBy: 'Bo',
       expectedDifference: '2.00',
@@ -1188,12 +1171,29 @@ function harness(fyo: Fyo) {
       ).slice(0, 200)})`
     );
     const batch = again.payload.batch.id;
+    restart();
     t.equal(
       (await h.decide(batch, 'human', 'Bo')).status,
       200,
-      'approved by a Human'
+      'after a restart: approved by a Human'
     );
-    t.equal((await h.postBatch(batch, 'Bo')).status, 200, 'posted');
+    const posted = await h.postBatch(batch, 'Bo');
+    t.equal(
+      posted.status,
+      200,
+      `posted (${JSON.stringify(posted.payload).slice(0, 200)})`
+    );
+    t.equal(
+      (
+        (await fyo.getValue(
+          'SalesInvoice',
+          n.split,
+          'outstandingAmount'
+        )) as Any
+      ).float,
+      0,
+      'the split sale settled by its two payments'
+    );
     const v = await h.view('till-session', {}, { name: n.session });
     t.deepEqual(
       [
@@ -1206,7 +1206,7 @@ function harness(fyo: Fyo) {
     );
   });
 
-  test('US: a second session, one sale, counted even (no closing entry); rejected; another count refused (COUNT_RECORDED); the same count re-requested', async (t) => {
+  test('US: a second session: a payment changed outside the routes refused (PAYMENT_REFUSED); counted even; rejected; another count refused (COUNT_RECORDED); requested again; posted', async (t) => {
     const opened = await h.till([], {
       idempotencyKey: h.key(),
       openedBy: 'Bo',
@@ -1226,6 +1226,37 @@ function harness(fyo: Fyo) {
       { denomination: '50', count: 3 },
       { denomination: '1', count: 9 },
     ];
+    // The payment changed outside the routes (not something a page can do).
+    const setPaid = async (amount: number) => {
+      const pay = await fyo.doc.getDoc(
+        'Payment',
+        sale.payload.sale.payments[0].name
+      );
+      await pay.set('amount', fyo.pesa(amount));
+      await (pay.for as Any[])[0].set('amount', fyo.pesa(amount));
+      await pay.sync();
+    };
+    await setPaid(8);
+    const short = await h.till([n.second, 'close'], {
+      idempotencyKey: h.key(),
+      closingCount: count,
+      cashOut: null,
+      closedBy: 'Bo',
+    });
+    t.deepEqual(
+      [short.status, short.payload.code],
+      [409, 'PAYMENT_REFUSED'],
+      `a sale paid 8.00 of 9.00 with partial payments off: refused at the request (${String(
+        short.payload.error
+      ).slice(0, 160)})`
+    );
+    t.equal(
+      (await h.view('till-session', {}, { name: n.second })).payload.session
+        .status,
+      'open',
+      'nothing recorded'
+    );
+    await setPaid(9);
     const closed = await h.till([n.second, 'close'], {
       idempotencyKey: h.key(),
       closingCount: count,
@@ -1269,38 +1300,119 @@ function harness(fyo: Fyo) {
         again.payload.batch.id !== closed.payload.batch.id,
       'the same count: requested again'
     );
+    t.equal(
+      (await h.decide(again.payload.batch.id, 'human', 'Bo')).status,
+      200,
+      'approved'
+    );
+    t.equal(
+      (await h.postBatch(again.payload.batch.id, 'Bo')).status,
+      200,
+      'posted'
+    );
   });
 
-  // KNOWN DEFECT, core-dev-2's (write-up team/agent-dev/core-till-link-cycle.md):
-  // TillSession.closingEntry and JournalEntry.tillSession link each other,
-  // and Doc.load loads links before it caches, so from an empty cache (a
-  // fresh process, or after a rolled-back transaction) a session with a
-  // closing entry never loads. Pinned as it is, capped so it stops instead
-  // of running out of memory: when the core fix lands this fails; flip it
-  // to "loads".
-  test('KNOWN DEFECT: a session with a closing entry does not load from an empty cache', async (t) => {
-    fyo.doc.docs = new Observable();
-    const get = fyo.db.get.bind(fyo.db);
-    let calls = 0;
-    (fyo.db as Any).get = async (...a: Any[]) => {
-      if (++calls > 200)
-        throw new Error(`db.get called ${calls} times: ${a[0]} ${a[1]}`);
-      return get(...(a as [Any, Any]));
-    };
-    let error = '';
-    try {
-      await fyo.doc.getDoc('TillSession', n.session);
-    } catch (e) {
-      error = (e as Error).message;
-    } finally {
-      (fyo.db as Any).get = get;
-    }
-    t.ok(
-      /db.get called 201 times: (JournalEntry|TillSession) /.test(error),
-      `the link cycle, still there (${
-        error || 'it loaded: the core fix landed, flip this pin'
-      })`
+  test('US: an empty session (nothing sold, counted even) closes with nothing to post; then it refuses more; the next opens', async (t) => {
+    const opened = await h.till([], {
+      idempotencyKey: h.key(),
+      openedBy: 'Bo',
+      openingCount: [{ denomination: '50', count: 3 }],
+    });
+    const s3 = opened.payload.session.name;
+    const closed = await h.till([s3, 'close'], {
+      idempotencyKey: h.key(),
+      closingCount: [{ denomination: '50', count: 3 }],
+      cashOut: null,
+      closedBy: 'Bo',
+      expectedDifference: '0',
+    });
+    t.deepEqual(
+      [
+        closed.status,
+        closed.payload.batch,
+        closed.payload.session?.status,
+        closed.payload.closed?.closingTotal,
+        Boolean(closed.payload.closed?.auditRecord),
+      ],
+      [200, null, 'closed', '150.00', true],
+      `closed, nothing to approve or post (${JSON.stringify(
+        closed.payload.closed
+      )})`
     );
+    const v = await h.view('till-session', {}, { name: s3 });
+    t.deepEqual(
+      [
+        v.payload.session.status,
+        v.payload.session.tie?.ties,
+        v.payload.session.batch,
+      ],
+      ['closed', true, null],
+      'the view: closed, the tie equal, no batch'
+    );
+    const again = await h.till([s3, 'close'], {
+      idempotencyKey: h.key(),
+      closingCount: [{ denomination: '50', count: 3 }],
+      cashOut: null,
+      closedBy: 'Bo',
+    });
+    t.deepEqual(
+      [again.status, again.payload.code],
+      [409, 'SESSION_POSTED'],
+      `closing it again: 409 SESSION_POSTED (${again.payload.error})`
+    );
+    const sale = await h.till([s3, 'sales'], {
+      idempotencyKey: h.key(),
+      customer: 'Walk-in Bo',
+      draftedBy: 'Bo',
+      lines: [{ item: 'Corner Tea', quantity: 1 }],
+      payments: [{ method: 'Cash', amount: '4.50' }],
+    });
+    t.deepEqual(
+      [sale.status, sale.payload.code],
+      [409, 'SESSION_NOT_OPEN'],
+      'a sale on it: 409 SESSION_NOT_OPEN'
+    );
+    const next = await h.till([], {
+      idempotencyKey: h.key(),
+      openedBy: 'Bo',
+      openingCount: [{ denomination: '50', count: 3 }],
+    });
+    t.equal(next.status, 200, 'the till opens its next session');
+  });
+
+  // Was a KNOWN DEFECT (team/agent-dev/core-till-link-cycle.md), fixed by
+  // core-dev-2 r12 (TillSession.closingEntry is Data). The cap stays as the
+  // bound: a new Link cycle fails here instead of running out of memory.
+  test('a session with a closing entry loads from an empty cache (at most 200 reads)', async (t) => {
+    const loads = async (schemaName: string, name: string) => {
+      restart();
+      const get = fyo.db.get.bind(fyo.db);
+      let calls = 0;
+      (fyo.db as Any).get = async (...a: Any[]) => {
+        if (++calls > 200)
+          throw new Error(`db.get called ${calls} times: ${a[0]} ${a[1]}`);
+        return get(...(a as [Any, Any]));
+      };
+      try {
+        await fyo.doc.getDoc(schemaName, name);
+        return `loaded in ${calls}`;
+      } catch (e) {
+        return (e as Error).message;
+      } finally {
+        (fyo.db as Any).get = get;
+      }
+    };
+    const entry = (await h.view('till-session', {}, { name: n.session }))
+      .payload.session.closingEntry as string;
+    t.ok(entry, `the first session's closing entry: ${entry}`);
+    for (const [schemaName, name] of [
+      ['TillSession', n.session],
+      ['JournalEntry', entry],
+      ['SalesInvoice', n.split],
+    ]) {
+      const out = await loads(schemaName, name);
+      t.ok(/^loaded in \d+$/.test(out), `${schemaName} ${name}: ${out}`);
+    }
   });
 
   test('cleanup US', async () => {

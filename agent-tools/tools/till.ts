@@ -11,7 +11,14 @@ import { ReadTool } from '../types';
 const listInput = s.object({
   status: s.optional(
     s.enum(
-      ['open', 'closingRequested', 'approved', 'posted', 'rejected'] as const,
+      [
+        'open',
+        'closingRequested',
+        'approved',
+        'posted',
+        'rejected',
+        'closed',
+      ] as const,
       'Only sessions in this state.'
     )
   ),
@@ -22,7 +29,7 @@ export const listTillSessionsTool: ReadTool = {
   name: 'list_till_sessions',
   kind: 'read',
   description:
-    "#21: the till sessions, newest first: till, cashier, status (open, closingRequested, approved, posted, rejected), opened and closed, the count of sales kept (returns and discarded ones apart), their total, the session's batch, and whether the ledger ties (once posted). Read-only: agents don't sell, open or close a till.",
+    "#21: the till sessions, newest first: till, cashier, status (open, closingRequested, approved, posted, rejected, closed: nothing to post), opened and closed, the count of sales kept (returns and discarded ones apart), their total, the session's batch, and whether the ledger ties (once posted). Read-only: agents don't sell, open or close a till.",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return tillSessionsView(ctx.fyo, input);

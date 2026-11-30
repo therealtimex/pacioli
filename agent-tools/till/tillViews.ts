@@ -285,7 +285,7 @@ export async function tillSessionsView(
       fyo.pesa(0)
     );
     let ties: boolean | null = null;
-    if (s.status === 'posted')
+    if (s.status === 'posted' || s.status === 'closed')
       ties = (await tillSessionTie(fyo, String(s.name))).ties;
     sessions.push({
       name: s.name as string,
@@ -374,7 +374,10 @@ export async function tillSessionView(fyo: Fyo, name: string) {
             }))
           : null,
       section,
-      tie: status === 'posted' ? tieOut(await tillSessionTie(fyo, name)) : null,
+      tie:
+        status === 'posted' || status === 'closed'
+          ? tieOut(await tillSessionTie(fyo, name))
+          : null,
       documents: (await sessionDocuments(fyo, name)).length,
     },
   };

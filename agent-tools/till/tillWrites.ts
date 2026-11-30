@@ -16,6 +16,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { isPesa } from 'fyo/utils';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -218,8 +219,8 @@ async function dryRun<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
 /* Sessions                                                            */
 /* ------------------------------------------------------------------ */
 
-const money = (fyo: Fyo, v: unknown) =>
-  fyo.pesa((v as string | number | undefined) ?? 0);
+const money = (fyo: Fyo, v: unknown): Money =>
+  isPesa(v) ? v : fyo.pesa((v as string | number | undefined) ?? 0);
 
 async function sessionRow(fyo: Fyo, session: string) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
@@ -867,6 +868,11 @@ async function closeInTransaction(
     draftedBy: by,
     key,
   });
+  // core-dev-2 r12: an empty session (no documents, counted even, no cash
+  // out) closes with nothing to post: no batch.
+  if (!out.batch) {
+    return { entry, expected, batch: null, section: null, closed: out.closed };
+  }
   const batch = (await getBatch(fyo, out.batch.id))!;
   const shown = await describeBatch(fyo, batch);
   return {
@@ -874,11 +880,12 @@ async function closeInTransaction(
     expected,
     batch: out.batch,
     section: (shown.summary as { till?: TillSection }).till ?? null,
+    closed: null,
   };
 }
 
 const moneyOrNull = (fyo: Fyo, v: unknown) =>
-  v == null ? null : moneyToString(fyo.pesa(v as string));
+  v == null ? null : moneyToString(isPesa(v) ? v : fyo.pesa(v as string));
 
 function previewOf(
   fyo: Fyo,
@@ -896,7 +903,7 @@ function previewOf(
       expected: moneyToString(r.expected),
     })),
     closingTotal: moneyOrNull(fyo, section?.closingTotal),
-    difference: moneyOrNull(fyo, section?.difference),
+    difference: moneyOrNull(fyo, section?.difference ?? out.entry.difference),
     overShort: section?.overShort ?? null,
     // verifier-2 r58 note 2: say it rather than book it as a surplus.
     warnings: out.expected
@@ -939,16 +946,18 @@ export async function closeSession(
       const key = String(body.idempotencyKey);
       const out = await withDbTransaction(fyo, async () => {
         const o = await closeInTransaction(fyo, session, body, key);
+        const difference = o.section?.difference ?? o.entry.difference;
         if (
           body.expectedDifference !== undefined &&
-          o.section?.difference !== undefined &&
-          !money(fyo, o.section.difference).eq(
+          !money(fyo, difference).eq(
             money(fyo, String(body.expectedDifference))
           )
         ) {
           throw refuse(
             'DIFFERENCE_CHANGED',
-            `The difference is ${String(o.section.difference)}, not ${String(
+            `The difference is ${moneyToString(
+              money(fyo, difference)
+            )}, not ${String(
               body.expectedDifference
             )} as previewed: preview the closing again. Nothing was recorded.`
           );
@@ -960,8 +969,18 @@ export async function closeSession(
       return {
         result: {
           session: { name: session, status: s.status, batch: s.batch },
-          batch: { id: out.batch.id },
+          batch: out.batch ? { id: out.batch.id } : null,
           closingEntry: out.entry.entry,
+          // Nothing sold, counted even, no cash out: closed, nothing to post.
+          closed: out.closed
+            ? {
+                closedAt: out.closed.closedAt,
+                closedBy: out.closed.closedBy,
+                closingTotal: moneyOrNull(fyo, out.closed.closingTotal),
+                auditRecord: out.closed.auditRecord,
+                message: `Till session ${session} is closed: nothing was sold and the count is even, so there is nothing to approve or post.`,
+              }
+            : null,
           preview: previewOf(fyo, out),
         },
         reference: { schemaName: ModelNameEnum.TillSession, name: session },
