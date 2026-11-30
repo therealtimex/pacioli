@@ -351,6 +351,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **`draftInvoiceFromStockTransfer`:** a posted receipt or shipment not made from an invoice gives the invoice for its lines, at its rates, linked to it. It's refused when an invoice made from it already exists, draft or posted (`ALREADY_LINKED`).
   - **Other refusals:** `NOT_POSTED`, `NOTHING_TO_TRANSFER`, `LOCATION_REQUIRED`, and a party with no default account.
   - **Values agree:** a tracked item's purchases go to "Stock Received But Not Billed" (3389 in Vietnam), so the receipt's credit and the purchase invoice's debit clear it, whichever comes first.
+  - **What's left on it** (lead r9 item 4): `receivedNotBilled(fyo, asOf)` (`models/inventory/receivedNotBilled.ts`, read-only) gives the account's open amount by receipt at a date. Each entry goes to a receipt through the receipt, its returns, the invoices linked to it (made from it, or the one it was made from) and their returns. A receipt invoiced before its goods came is listed even if dated later. `priceDifferences` names the items whose invoice was at another rate. Anything else on the account is `unattributed`, and the two add up to the balance (`ties`). It's for the agent and the approver at period close, like `foreignInvoicesNotRevalued`; a variance is booked by a draft through approval. Note: a purchase return goes out at the stock's cost by the valuation method (FIFO), not at its receipt's rate, so a partial return can leave its receipt open by the difference.
 
 ### Stock through the tools (#18)
 
