@@ -132,6 +132,12 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 `schemaName` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment`, `PurchaseReceipt` or `StockMovement` (#18).
 
 - **A stock document** (Shipment, PurchaseReceipt, StockMovement, #18) has its own shape: `status` (`Draft`, `Posted`, `Cancelled`; no payment status), `date`, the party (a receipt or shipment) or `movementType`, each line's `item`, `location` (or `fromLocation` / `toLocation` and `account` on a movement), `quantity` and `unit` (and `inUnit` for a line given in another unit), `rate` and `amount`, the `total`, `posting` (the accounts and amounts it posts or will post, as its approval signs them: amounts rounded to the currency's minor unit, as the core keeps them), `ledgerEntries` and `stockLedgerEntries` (each entry's quantity and value). No taxes, net total or outstanding amount.
+- **The links between invoices and receipts or shipments** (#19), present only when there are any:
+  - **An invoice:**
+    - `madeFrom`: the receipt or shipment it was drafted from (`{ schemaName, name }`);
+    - `stockTransfers`: those drafted from it, each `{ schemaName, name, status }` with status `Draft`, `Posted` or `Cancelled`;
+    - once posted, `notTransferred`: per item, `{ item, quantity }`, the quantity not yet received or shipped, in the stock unit (`[]` once all of it has).
+  - **A receipt or shipment:** `madeFrom` (its invoice), else `invoices` (the invoices drafted from it, with status).
 - **`document`** is the document as the agent tools serialise it. It has its status (`Draft`, `Submitted`, `Cancelled`, or an invoice's payment status), its fields and lines, a journal entry's generated exchange-difference line (`isExchangeDifference`), and `ledgerEntries` for a posted document (with `reverted` on a cancelled one). A payment also gives its `for` rows.
 - **`approvals`**: the single approvals for it, with the action (`submit` or `cancel`), status and `effectiveStatus`, request, decision and `posted`. Snapshots are not included; read them at `/api/approvals/:id`.
 - **`settledBy`** (invoices only): the posted journal entries that settle it from an amount on account (`against` lines, see JOURNAL_RECIPES.md §9), by name.

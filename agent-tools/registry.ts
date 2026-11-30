@@ -161,6 +161,12 @@ import {
   updateDraftStockDocument,
   updateInventorySettingsTool,
 } from './tools/stock';
+import {
+  draftInvoiceFromReceipt,
+  draftInvoiceFromShipment,
+  draftReceiptFromInvoice,
+  draftShipmentFromInvoice,
+} from './tools/stockLinks';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
@@ -198,6 +204,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftShipment,
     createDraftStockMovement,
     updateDraftStockDocument,
+    // #19: receipts and shipments from invoices, and the reverse.
+    draftReceiptFromInvoice,
+    draftShipmentFromInvoice,
+    draftInvoiceFromReceipt,
+    draftInvoiceFromShipment,
     getStockLedgerTool,
     getStockBalanceTool,
     getStockValueTieTool,

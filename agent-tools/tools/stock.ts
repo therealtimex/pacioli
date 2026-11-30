@@ -46,6 +46,7 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
+import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
 import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
@@ -664,6 +665,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
           ...(doc.returnAgainst
             ? { isReturn: true, returnAgainst: doc.returnAgainst as string }
             : {}),
+          // #19: its invoice (madeFrom), or the invoices made from it.
+          ...(await stockLinksOf(fyo, doc)),
         }),
     items: ((doc.items as Doc[]) ?? []).map((row) => ({
       item: row.item as string,
@@ -911,6 +914,9 @@ export const updateDraftStockDocument: WriteTool = {
     await validateStock(fyo, content);
     const hashBefore = documentHash(doc);
     await applyStock(fyo, doc, content);
+    // #19: a receipt or shipment made from an invoice stays within it.
+    const past = await transferPastInvoice(fyo, doc);
+    if (past.length) throw validationError(past);
     const before = checkStock(fyo, doc, content);
     if (before.length)
       throw coreChanged(

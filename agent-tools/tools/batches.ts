@@ -36,6 +36,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { assertPricingCurrent, postOrRefuse } from './invoices';
 import { assertSettlementCovered } from './settlement';
+import { assertTransferWithinInvoice } from '../stockLinkView';
 
 const documentRef = s.object({
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft.'),
@@ -293,6 +294,8 @@ export async function postApprovedBatch(
       await assertSettlementCovered(fyo, doc);
       // #15: a rule or coupon changed since the draft: stale, not posted.
       await assertPricingCurrent(fyo, doc);
+      // #19: a linked receipt or shipment stays within its invoice.
+      await assertTransferWithinInvoice(fyo, doc);
       await postOrRefuse(doc, () => doc.submit());
     } catch (error) {
       stoppedAt = stop(item, error);

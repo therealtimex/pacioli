@@ -14,6 +14,7 @@ import { Money } from 'pesa';
 import { AgentToolError, fieldError } from './errors';
 import { documentHash } from './approvals';
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
+import { stockLinksOf } from './stockLinkView';
 
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
@@ -207,6 +208,9 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
     // #12: an invoice made from a quote names it.
     ...(doc.quote ? { quote: doc.quote as string } : {}),
+    // #19: the receipt or shipment it was made from, those made from it,
+    // and once posted what is still to receive or ship.
+    ...(await stockLinksOf(fyo, doc)),
     // #14: the price list the draft was made with.
     ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
     ...docCoupons(doc),

@@ -77,6 +77,7 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 - **Goods in:** `create_draft_purchase_receipt`, with a supplier, each line's stock item, quantity, location and the `rate` it comes in at.
 - **Goods out:** `create_draft_shipment`, which posts at the stock's cost, not the line's rate.
 - **Within the company:** `create_draft_stock_movement`: a material receipt or issue against an adjustment account, a transfer between locations, or a manufacture.
+- **With an invoice** (#19): an invoice may name a stock item; it moves no stock. For the goods, `draft_receipt_from_invoice` / `draft_shipment_from_invoice` drafts what a posted invoice hasn't received or shipped yet. Goods that came first get their bill from `draft_invoice_from_receipt` / `draft_invoice_from_shipment`. Either way the two are linked, and stock received but not billed clears. A refusal names the core's reason in `details.linkCode`.
 - **Before the first one:** set the accounts with `update_inventory_settings`, the places with `create_location`, and the items with `create_item` `trackItem: true`.
 - **Posting:** each is a draft that posts like an invoice, through `request_approval` and `submit_document`, and its result shows `posting`.
 - **Checking:** `get_stock_balance`, `get_stock_ledger`, and `get_stock_value_tie`. At a month end, `ties` must be true; if not, report the `difference`, don't adjust.

@@ -51,6 +51,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
+import { assertTransferWithinInvoice } from '../stockLinkView';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
@@ -424,9 +425,9 @@ export async function validateContent(
       issues.push({ field: `${path}.item`, message: `Item "${line.item}" is for ${String(item.for)}; it cannot be ${side.itemVerb}` });
     }
 
-    if (item.trackItem) {
-      issues.push({ field: `${path}.item`, message: `Item "${line.item}" is stock-tracked; inventory items are not supported by agent tools yet` });
-    }
+    // #19: a stock item's invoice posts no stock (the tools keep
+    // makeAutoStockTransfer off, and the gate refuses it); its goods move on
+    // the receipt or shipment (draft_receipt_from_invoice ...).
 
     if (seen.has(line.item)) {
       issues.push({ field: `${path}.item`, message: `Item "${line.item}" appears more than once; combine the lines` });
@@ -1164,6 +1165,8 @@ export const submitDocument: WriteTool = {
     // A settlement must still be covered by the amount on account.
     await assertSettlementCovered(fyo, doc);
     await assertPricingCurrent(fyo, doc);
+    // #19: a receipt or shipment made from an invoice stays within it.
+    await assertTransferWithinInvoice(fyo, doc);
     await call.attach(input.schemaName, input.name);
     await postOrRefuse(doc, () => doc.submit());
 

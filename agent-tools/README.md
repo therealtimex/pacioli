@@ -377,6 +377,29 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - `get_stock_value_tie` (asOf): the stock's value against stock in hand's ledger balance; `ties` true when they agree, else the `difference`.
   - The views: `/api/view/stock-balance`, `/stock-ledger`, `/stock-value-tie`, and the stock document view (VIEW.md).
 - **Batches:** a stock document's content signs its `posting`, so a batch summary itemises it like a journal entry, and `balanced` is true or false. Stock content from before that (no `posting`) is listed in `partial`, and `balanced` is then `null`.
+
+### Receipts and shipments from invoices, and the reverse (#19)
+
+- **Invoices for stock items:** `create_draft_sales_invoice` / `create_draft_purchase_invoice` take a stock item. The invoice moves no stock (automatic transfer is kept off, and the gate refuses it). A purchase line goes to stock received but not billed. The goods move on a receipt or shipment. A credit or debit note for a stock item is still refused.
+- **From a posted invoice:**
+  - `draft_receipt_from_invoice { invoice, date?, location? }` and `draft_shipment_from_invoice` (same fields).
+  - The draft covers what the invoice hasn't received or shipped yet, linked to it, dated the invoice's day unless `date` is given. Its location is `location`, else the invoice's automatic-transfer location, else Inventory Settings' default.
+  - **One open draft per invoice:** a second while one is a draft is refused (`CONFLICT`, naming it). Two drafts would post more than the invoice, and the core would only clamp the invoice's remaining quantity at 0.
+- **From a posted receipt or shipment** not made from an invoice: `draft_invoice_from_receipt { receipt, date? }` and `draft_invoice_from_shipment { shipment, date? }`. The invoice has its lines at its rates, posting to the party's default account.
+- **Refusals:** the core's code is in `details.linkCode`:
+  - `NOT_FOUND`: `NOT_FOUND`;
+  - `NOT_POSTED` (a draft or cancelled source): `CONFLICT`;
+  - `ALREADY_LINKED` (a receipt or shipment made from an invoice, or already invoiced, draft or posted): `CONFLICT`;
+  - `NOTHING_TO_TRANSFER` / `NOTHING_TO_INVOICE`: `BUSINESS_RULE_VIOLATION`;
+  - `LOCATION_REQUIRED`: `VALIDATION_ERROR` on `location`;
+  - `VALIDATION_ERROR` (a return, or a party with no default account): `BUSINESS_RULE_VIOLATION`.
+- **Posting:** the usual `request_approval` → the Human → `submit_document` (or a batch).
+- **A linked receipt or shipment stays within its invoice:**
+  - `update_draft_stock_document` refuses a line past what the invoice has left (`items[i].quantity`), or an item not on it (`items[i].item`).
+  - `submit_document` and a batch check again, since another receipt may have posted after approval (`BUSINESS_RULE_VIOLATION`; nothing posts).
+- **The links in the views** (`/api/view/document` and the write tools' results):
+  - an invoice shows `madeFrom` (the receipt or shipment it came from), `stockTransfers` (those made from it, with status) and, once posted, `notTransferred` (per item, in the stock unit);
+  - a receipt or shipment shows `madeFrom` (its invoice), else `invoices` (those made from it).
 - **Not yet:** invoices of stock items, and receipts or shipments made from an invoice (#19); batches and serial numbers (#20).
 
 ## Bringing in existing assets and schedules
