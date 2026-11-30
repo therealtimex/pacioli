@@ -13,6 +13,8 @@
  * Amounts are decimal strings at the currency's minor unit.
  */
 import { Fyo } from 'fyo';
+import type { RawValueMap } from 'fyo/core/types';
+import type { QueryFilter } from 'utils/db/types';
 import { Doc } from 'fyo/model/doc';
 import {
   expectedPerMethod,
@@ -29,9 +31,8 @@ import { getBatch, tillSectionOfBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
-type Row = Record<string, Any>;
+type Row = RawValueMap;
+type PosSettings = Record<string, unknown> | undefined;
 
 const m = (fyo: Fyo, v: unknown) =>
   moneyToString(fyo.pesa((v as string | number | undefined) ?? 0));
@@ -39,39 +40,47 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 const today = () => toCalendarDate(new Date()) ?? '';
 
 async function balanceOf(fyo: Fyo, account: string) {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+  const rows = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],
     filters: { account, reverted: false },
-  })) as Row[];
+  });
   return rows.reduce(
-    (a, r) => a.add(fyo.pesa(r.debit ?? 0)).sub(fyo.pesa(r.credit ?? 0)),
+    (a, r) =>
+      a
+        .add(fyo.pesa((r.debit as string | undefined) ?? 0))
+        .sub(fyo.pesa((r.credit as string | undefined) ?? 0)),
     fyo.pesa(0)
   );
 }
 
 export async function tillsView(fyo: Fyo) {
-  const pos = fyo.singles.POSSettings as Any;
-  const profiles = (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
-    fields: ['name', 'posCustomer', 'inventory', 'canChangeRate', 'canEditDiscount'],
+  const pos = fyo.singles.POSSettings as PosSettings;
+  const profiles = await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
+    fields: [
+      'name',
+      'posCustomer',
+      'inventory',
+      'canChangeRate',
+      'canEditDiscount',
+    ],
     orderBy: 'name',
     order: 'asc',
-  })) as Row[];
+  });
   const list: (Row | null)[] = profiles.length ? profiles : [null];
   const cashAccount = await tillCashAccount(fyo).catch(() => null);
   const methods = (
-    (await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
+    await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
       fields: ['name', 'type', 'account'],
       orderBy: 'name',
       order: 'asc',
-    })) as Row[]
+    })
   ).map((r) => ({
     name: r.name as string,
     type: r.type as string,
-    account:
-      r.type === 'Cash' ? cashAccount : ((r.account as string) || null),
+    account: r.type === 'Cash' ? cashAccount : (r.account as string) || null,
   }));
   const cashOutAccounts = (
-    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    await fyo.db.getAllRaw(ModelNameEnum.Account, {
       fields: ['name'],
       filters: {
         isGroup: false,
@@ -80,7 +89,7 @@ export async function tillsView(fyo: Fyo) {
       },
       orderBy: 'name',
       order: 'asc',
-    })) as Row[]
+    })
   )
     .map((r) => r.name as string)
     .filter((n) => n !== cashAccount);
@@ -132,38 +141,60 @@ const SESSION_FIELDS = [
   'openingTotal',
   'ledgerAtOpen',
   'openingDifference',
+  'closingTotal',
+  'closingEntry',
 ];
 
 async function salesOf(fyo: Fyo, session: string) {
-  const invoices = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name', 'created', 'party', 'grandTotal', 'returnAgainst', 'submitted', 'cancelled'],
+  const invoices = await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: [
+      'name',
+      'created',
+      'party',
+      'grandTotal',
+      'returnAgainst',
+      'submitted',
+      'cancelled',
+    ],
     filters: { tillSession: session },
     orderBy: 'created',
     order: 'asc',
-  })) as Row[];
+  });
   const out = [];
   for (const inv of invoices) {
     if (Number(inv.cancelled)) continue;
-    const pays = (await fyo.db.getAllRaw('PaymentFor', {
+    const pays = await fyo.db.getAllRaw('PaymentFor', {
       fields: ['parent'],
-      filters: { referenceName: inv.name, referenceType: ModelNameEnum.SalesInvoice },
-    })) as Row[];
+      filters: {
+        referenceName: String(inv.name),
+        referenceType: ModelNameEnum.SalesInvoice,
+      },
+    });
     const payments = [];
     for (const p of pays) {
       const row = (
-        (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
-          fields: ['name', 'paymentMethod', 'amount', 'tillSession', 'cancelled'],
-          filters: { name: p.parent },
-        })) as Row[]
+        await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+          fields: [
+            'name',
+            'paymentMethod',
+            'amount',
+            'tillSession',
+            'cancelled',
+          ],
+          filters: { name: String(p.parent) },
+        })
       )[0];
       if (row && row.tillSession === session && !Number(row.cancelled))
-        payments.push({ method: row.paymentMethod as string, amount: m(fyo, row.amount) });
+        payments.push({
+          method: row.paymentMethod as string,
+          amount: m(fyo, row.amount),
+        });
     }
     const shp = (
-      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
         fields: ['name'],
-        filters: { tillSession: session, backReference: inv.name },
-      })) as Row[]
+        filters: { tillSession: session, backReference: String(inv.name) },
+      })
     )[0];
     out.push({
       invoice: inv.name as string,
@@ -180,7 +211,7 @@ async function salesOf(fyo: Fyo, session: string) {
     });
   }
   // Discarded sales: the core's TillSaleDiscarded records.
-  const records = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+  const records = await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
     fields: ['created', 'before', 'note'],
     filters: {
       targetType: ModelNameEnum.TillSession,
@@ -189,7 +220,7 @@ async function salesOf(fyo: Fyo, session: string) {
     },
     orderBy: 'created',
     order: 'asc',
-  })) as Row[];
+  });
   for (const r of records) {
     let before: Row[] = [];
     let note: Row = {};
@@ -233,15 +264,15 @@ export async function tillSessionsView(
   fyo: Fyo,
   query: { status?: string; till?: string }
 ) {
-  const filters: Row = {};
+  const filters: QueryFilter = {};
   if (query.status) filters.status = query.status;
   if (query.till) filters.till = query.till;
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+  const rows = await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
     fields: SESSION_FIELDS,
     filters,
     orderBy: 'openedAt',
     order: 'desc',
-  })) as Row[];
+  });
   const currency = (fyo.singles.SystemSettings?.currency as string) ?? '';
   const sessions = [];
   for (const s of rows) {
@@ -254,7 +285,8 @@ export async function tillSessionsView(
       fyo.pesa(0)
     );
     let ties: boolean | null = null;
-    if (s.status === 'posted') ties = (await tillSessionTie(fyo, s.name)).ties;
+    if (s.status === 'posted')
+      ties = (await tillSessionTie(fyo, String(s.name))).ties;
     sessions.push({
       name: s.name as string,
       till: (s.till as string) || null,
@@ -274,26 +306,33 @@ export async function tillSessionsView(
 
 export async function tillSessionView(fyo: Fyo, name: string) {
   const s = (
-    (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
       fields: SESSION_FIELDS,
       filters: { name },
-    })) as Row[]
+    })
   )[0];
   if (!s) {
-    throw new AgentToolError('NOT_FOUND', `Till session "${name}" does not exist`, {
-      field: 'name',
-      reason: 'TILL_SESSION_NOT_FOUND',
-    });
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Till session "${name}" does not exist`,
+      {
+        field: 'name',
+        reason: 'TILL_SESSION_NOT_FOUND',
+      }
+    );
   }
   const counts = async (schemaName: string) =>
     (
-      (await fyo.db.getAllRaw(schemaName, {
+      await fyo.db.getAllRaw(schemaName, {
         fields: ['denomination', 'count', 'idx'],
         filters: { parent: name, parentSchemaName: ModelNameEnum.TillSession },
         orderBy: 'idx',
         order: 'asc',
-      })) as Row[]
-    ).map((r) => ({ denomination: m(fyo, r.denomination), count: Number(r.count) }));
+      })
+    ).map((r) => ({
+      denomination: m(fyo, r.denomination),
+      count: Number(r.count),
+    }));
   const status = s.status as string;
   const batch = s.batch ? await getBatch(fyo, s.batch as string) : null;
   const section =
@@ -316,6 +355,11 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       ledgerAtOpen: m(fyo, s.ledgerAtOpen),
       openingDifference: m(fyo, s.openingDifference),
       closingCount: await counts('ClosingCash'),
+      closingTotal: s.closingTotal == null ? null : m(fyo, s.closingTotal),
+      closingEntry: (s.closingEntry as string) || null,
+      // Counted less expected, from the batch's section (null until closed).
+      difference:
+        section?.difference == null ? null : m(fyo, section.difference),
       sales: await salesOf(fyo, name),
       expected:
         status === 'open'
@@ -340,26 +384,46 @@ export async function tillItemsView(
   fyo: Fyo,
   query: { till?: string; search?: string; barcode?: string }
 ) {
-  const filters: Row = { for: ['in', ['Sales', 'Both']] };
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
-    fields: ['name', 'barcode', 'unit', 'rate', 'tax', 'trackItem', 'hasBatch', 'hasSerialNumber', 'itemCode'],
+  const filters: QueryFilter = { for: ['in', ['Sales', 'Both']] };
+  const rows = await fyo.db.getAllRaw(ModelNameEnum.Item, {
+    fields: [
+      'name',
+      'barcode',
+      'unit',
+      'rate',
+      'tax',
+      'trackItem',
+      'hasBatch',
+      'hasSerialNumber',
+      'itemCode',
+    ],
     filters,
     orderBy: 'name',
     order: 'asc',
-  })) as Row[];
+  });
   const want = (r: Row) => {
     if (query.barcode)
-      return r.barcode === query.barcode || r.itemCode === query.barcode || r.name === query.barcode;
+      return (
+        r.barcode === query.barcode ||
+        r.itemCode === query.barcode ||
+        r.name === query.barcode
+      );
     if (query.search)
       return String(r.name).toLowerCase().includes(query.search.toLowerCase());
     return true;
   };
   const till = query.till || null;
-  const open = (await unpostedSessionsOf(fyo, till)).find((x) => x.status === 'open');
+  const open = (await unpostedSessionsOf(fyo, till)).find(
+    (x) => x.status === 'open'
+  );
   const location = till
-    ? ((await fyo.getValue(ModelNameEnum.POSProfile, till, 'inventory')) as string) ||
-      ((fyo.singles.POSSettings as Any)?.inventory as string)
-    : ((fyo.singles.POSSettings as Any)?.inventory as string);
+    ? ((await fyo.getValue(
+        ModelNameEnum.POSProfile,
+        till,
+        'inventory'
+      )) as string) ||
+      ((fyo.singles.POSSettings as PosSettings)?.inventory as string)
+    : ((fyo.singles.POSSettings as PosSettings)?.inventory as string);
   const items = [];
   for (const r of rows.filter(want).slice(0, 200)) {
     let available: number | null = null;
@@ -381,7 +445,11 @@ export async function tillItemsView(
       tax: (r.tax as string) || null,
       stocked: Boolean(Number(r.trackItem)),
       available,
-      trackedBy: Number(r.hasBatch) ? 'batch' : Number(r.hasSerialNumber) ? 'serial' : null,
+      trackedBy: Number(r.hasBatch)
+        ? 'batch'
+        : Number(r.hasSerialNumber)
+        ? 'serial'
+        : null,
     });
   }
   return { items };
@@ -392,20 +460,30 @@ export async function tillReturnSourceView(
   query: { session: string; invoice: string }
 ) {
   if (!(await fyo.db.exists(ModelNameEnum.SalesInvoice, query.invoice))) {
-    throw new AgentToolError('NOT_FOUND', `Sales invoice "${query.invoice}" does not exist`, {
-      field: 'invoice',
-    });
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Sales invoice "${query.invoice}" does not exist`,
+      {
+        field: 'invoice',
+      }
+    );
   }
   const inv = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, query.invoice);
-  const returns = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+  const returns = await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
     fields: ['name'],
     filters: { returnAgainst: query.invoice, cancelled: false },
-  })) as Row[];
+  });
   const returned = new Map<string, number>();
   for (const r of returns) {
-    const ret = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, r.name as string);
+    const ret = await fyo.doc.getDoc(
+      ModelNameEnum.SalesInvoice,
+      r.name as string
+    );
     for (const l of (ret.items as Doc[]) ?? [])
-      returned.set(l.item as string, (returned.get(l.item as string) ?? 0) + Math.abs(Number(l.quantity)));
+      returned.set(
+        l.item as string,
+        (returned.get(l.item as string) ?? 0) + Math.abs(Number(l.quantity))
+      );
   }
   return {
     source: {

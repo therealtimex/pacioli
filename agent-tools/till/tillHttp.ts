@@ -45,14 +45,24 @@ export async function handleTillRequest(
     if (request.method !== 'POST') {
       return {
         status: 405,
-        payload: { success: false, error: 'Use POST', code: 'METHOD_NOT_ALLOWED', details: null },
+        payload: {
+          success: false,
+          error: 'Use POST',
+          code: 'METHOD_NOT_ALLOWED',
+          details: null,
+        },
       };
     }
     const fyo = options.getFyo();
     if (!fyo) {
       return {
         status: 503,
-        payload: { success: false, error: 'No company is open', code: 'SERVICE_UNAVAILABLE', details: null },
+        payload: {
+          success: false,
+          error: 'No company is open',
+          code: 'SERVICE_UNAVAILABLE',
+          details: null,
+        },
       };
     }
     const body = (request.body ?? {}) as Record<string, unknown>;
@@ -60,23 +70,35 @@ export async function handleTillRequest(
     let out: Record<string, unknown>;
     if (!name) out = await openSession(fyo, body);
     else if (what === 'price') out = await priceSale(fyo, name, body);
-    else if (what === 'sales' && !invoice) out = await recordSale(fyo, name, body);
+    else if (what === 'sales' && !invoice)
+      out = await recordSale(fyo, name, body);
     else if (what === 'sales' && invoice && action === 'discard')
       out = await discardSale(fyo, name, invoice, body);
     else if (what === 'returns') out = await recordReturn(fyo, name, body);
-    else if (what === 'close-preview') out = await previewClose(fyo, name, body);
+    else if (what === 'close-preview')
+      out = await previewClose(fyo, name, body);
     else if (what === 'close') out = await closeSession(fyo, name, body);
     else
       return {
         status: 404,
-        payload: { success: false, error: 'No such till route', code: 'NOT_FOUND', details: null },
+        payload: {
+          success: false,
+          error: 'No such till route',
+          code: 'NOT_FOUND',
+          details: null,
+        },
       };
     return { status: 200, payload: { success: true, ...out } };
   } catch (err) {
     const e = tillError(err);
     return {
       status: e.status,
-      payload: { success: false, error: e.message, code: e.code, details: e.details },
+      payload: {
+        success: false,
+        error: e.message,
+        code: e.code,
+        details: e.details,
+      },
     };
   }
 }

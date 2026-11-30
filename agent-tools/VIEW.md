@@ -53,6 +53,11 @@
 | `GET /api/view/group-account-references` | `{ groupAccountReferences }`, as `list_group_account_references` returns it: the settings and masters that name a group account, each with its fix, and the entries already on groups. |
 | `GET /api/view/received-not-billed?asOf` | `{ receivedNotBilled }`, as `get_received_not_billed` returns it: goods received not yet invoiced by receipt as at `asOf`, the price differences, the unattributed, the balance and `ties`. |
 | `GET /api/view/stock-value-tie?asOf` | `{ stockValueTie }`, as `get_stock_value_tie` returns it: the stock's value against the stock in hand accounts' ledger balance as at `asOf`, each account's balance, the `difference`, and `ties`. |
+| `GET /api/view/tills` | `{ tills }` (#21): each till (a `POSProfile`; with none, one till with `name: null`), its cash account, location, customer, denominations of the company currency, payment methods with their accounts and types, weight-barcode settings, and its `openSession`. See "The till" below. |
+| `GET /api/view/till-sessions?status&till` | `{ sessions }`, as `list_till_sessions` returns it, newest first. |
+| `GET /api/view/till-sessions/:name` | `{ session }`, as `get_till_session` returns it: counts, sales (returns and discarded ones with who and why), expected cash per method while open, `closingTotal`, `difference`, the batch's till `section`, and the `tie` once posted. 404 `TILL_SESSION_NOT_FOUND`. |
+| `GET /api/view/till-items?till&search&barcode` | `{ items }`: sellable items whose name contains `search`, or whose barcode, item code or name is `barcode` exactly (the page splits a weight barcode by the till's `weightBarcode` first), at most 200, with rate, unit, tax, `stocked`, `trackedBy` and, for a stocked item, `available` at the till's location net of the open session's shipments not yet posted. |
+| `GET /api/view/till-return-source?session&invoice` | `{ source }`: a sale to return: `posted`, `sameSession`, its customer, and its lines with `sold` and `returnable` quantities (less earlier returns) and rate. A sale of this session not yet posted is discarded instead. 404 for an unknown invoice. |
 
 ## The ledger
 
@@ -175,3 +180,40 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 - `status` is `unreconciled` (`Unreconciled` or `Drafted`), `reconciled`, or `all` (the default).
 - `from` and `to` are optional, and inclusive.
 - `limit` defaults to 500 (at most 5000). `total` is the number of lines matching, and `truncated` says when there are more than `limit`.
+
+## The till (#21)
+
+The till's pages write through `POST /api/till/...` on the approver token, as the approval routes do (pos decision 3: a till is the Human's). Agents only read: `list_till_sessions`, `get_till_session`. Every write takes an `idempotencyKey` and runs in the tools' queue. A repeat with the same key and body (two at once included) answers what the first did with `replayed: true`. The same key with another body is 409 `IDEMPOTENCY_CONFLICT`. Each write runs in one transaction: a refusal records nothing.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/till/sessions` | `openedBy`, `openingCount: {denomination, count}[]`, `till?` | `{ replayed, session: { name, cashAccount, openingTotal, ledgerAtOpen, openingDifference, message } }` |
+| `POST /api/till/sessions/:name/price` | `customer`, `lines: {item, quantity, rate?}[]`, `coupon?`, `redeemLoyaltyPoints?` | `{ priced }`: lines, totals, coupon, loyalty and `grandTotal` as core prices them; nothing saved |
+| `POST /api/till/sessions/:name/sales` | as `price`, plus `draftedBy`, `payments: {method, amount}[]` (cash net of change; they sum to the total), `cashTendered?`, `expectedGrandTotal?` | `{ replayed, sale: { invoice, payments, shipment, change, receipt } }`. The invoice, its payments and its shipment (stock lines, at the till's location) are drafted together |
+| `POST /api/till/sessions/:name/sales/:invoice/discard` | `discardedBy`, `reason` | `{ replayed, sale: { discarded } }`: the sale's drafts deleted, an `AuditRecord` keeps them with who and why |
+| `POST /api/till/sessions/:name/returns` | `draftedBy`, `returnAgainst` (a posted sale), `lines: {item, quantity}[]`, `refundMethod` | `{ replayed, sale: { invoice, isReturn, payments, creditedToAccount, shipment, receipt } }`: the credit note, the goods back, and a refund of what was paid for those lines. What was not paid lowers the customer's balance instead (`creditedToAccount`) |
+| `POST /api/till/sessions/:name/close-preview` | `closingCount`, `cashOut?: {account, amount}` | `{ preview: { expected, closingTotal, difference, overShort, section } }`; nothing saved |
+| `POST /api/till/sessions/:name/close` | as the preview, plus `closedBy`, `expectedDifference?` (as previewed) | `{ replayed, session, batch: { id }, closingEntry, preview }`: the count, the closing entry (over/short and cash out), and the session's batch, requested. Again after a rejected or stale batch, with the same count, requests it again |
+
+The batch is decided and posted through the approval routes (`POST /api/approvals/batches/:id/decide`, `…/post`). A till batch is a Human's: a Delegate is 403.
+
+**Refusals** use the approval routes' envelope, `{ success: false, error, code, details }`, with the core's code in `details.coreCode`. The till codes the page names:
+
+| Code | Status | When |
+|---|---|---|
+| `SESSION_OPEN` | 409 | The till already has an open session |
+| `SESSION_NOT_OPEN` | 409 | A sale, return or discard on a session that is not open |
+| `SESSION_NOT_FOUND`, `TILL_NOT_FOUND` | 404 | |
+| `PRICE_CHANGED` | 409 | The total is not `expectedGrandTotal` (what the customer was shown) |
+| `PAYMENT_MISMATCH` | 400 | The payments don't sum to the total |
+| `PAYMENT_REFUSED` | 409 | At the close: a payment would stop the batch at posting (e.g. split tender with partial payments off). Fix or discard the sale; there is no workaround |
+| `DIFFERENCE_CHANGED` | 409 | The close's difference is not `expectedDifference`: preview again |
+| `COUNT_RECORDED` | 409 | A re-request with another count: the recorded count stands |
+| `RETURN_SOURCE_NOT_POSTED` | 409 | A return of a sale not posted: discard it instead |
+| `HUMAN_ONLY` | 403 | A Delegate deciding a till batch |
+| `IDEMPOTENCY_CONFLICT`, `IDEMPOTENCY_IN_PROGRESS` | 409 | |
+| `CASHIER_REQUIRED`, `INVALID_COUNT`, `INVALID_CASH_OUT` | 400 | |
+| `CASH_ACCOUNT_MISSING`, `CASH_ACCOUNT_IS_GROUP`, `OVER_SHORT_ACCOUNT_MISSING`, `SESSION_LOCKED`, `SESSION_NOT_COUNTED`, `SESSION_POSTED`, `SESSION_DOCUMENTS`, `BATCH_APPROVED`, `OVER_SHORT_MISMATCH`, `SUPERSEDED`, `IN_APPROVAL`, `NOT_IN_SESSION`, `PAYMENT_SHARED`, `SALE_POSTED` | 409 | The core's till refusals, by name |
+
+**The wall.** A session's documents are the till's: `discard_draft`, `update_draft_invoice` and `update_draft_stock_document` refuse them (`CONFLICT`, `details.reason: TILL_SESSION_DOCUMENTS`, `draftCode: DRAFT_IN_TILL_SESSION`). The draft tools take no `tillSession`.
+

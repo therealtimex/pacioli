@@ -16,6 +16,8 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { StockTransfer } from 'models/inventory/StockTransfer';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   CountRow,
@@ -27,14 +29,20 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
-import { describeBatch, getBatch, requestTillSessionBatch } from '../batches';
+import {
+  describeBatch,
+  getBatch,
+  requestTillSessionBatch,
+  tillSectionOfBatch,
+} from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
+type Money = ReturnType<Fyo['pesa']>;
+type Row = Record<string, unknown>;
+type TillSection = Awaited<ReturnType<typeof tillSectionOfBatch>>;
 
 /* ------------------------------------------------------------------ */
 /* Codes: the core's reasons, by the page's names                      */
@@ -63,6 +71,15 @@ export const TILL_CODES: Record<string, [string, number]> = {
   COUNT_RECORDED: ['COUNT_RECORDED', 409],
   IDEMPOTENCY_KEY_REUSED: ['IDEMPOTENCY_CONFLICT', 409],
   IDEMPOTENCY_IN_PROGRESS: ['IDEMPOTENCY_IN_PROGRESS', 409],
+  CASH_ACCOUNT_MISSING: ['CASH_ACCOUNT_MISSING', 409],
+  OVER_SHORT_ACCOUNT_MISSING: ['OVER_SHORT_ACCOUNT_MISSING', 409],
+  INVALID_COUNT: ['INVALID_COUNT', 400],
+  INVALID_CASH_OUT: ['INVALID_CASH_OUT', 400],
+  IN_APPROVAL: ['IN_APPROVAL', 409],
+  NOT_IN_SESSION: ['NOT_IN_SESSION', 409],
+  PAYMENT_SHARED: ['PAYMENT_SHARED', 409],
+  SALE_POSTED: ['SALE_POSTED', 409],
+  RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -73,7 +90,7 @@ export function tillError(err: unknown): {
   details: Record<string, unknown>;
 } {
   const e = toAgentToolError(err);
-  const details = (e.details ?? {}) as Record<string, unknown>;
+  const details = e.details ?? {};
   const key =
     (details.reason as string) || (details.coreCode as string) || e.code;
   const mapped = TILL_CODES[key] ?? TILL_CODES[e.code];
@@ -213,7 +230,7 @@ async function sessionRow(fyo: Fyo, session: string) {
       'batch',
     ],
     filters: { name: session },
-  })) as Record<string, Any>[];
+  })) as Row[];
   if (!rows[0]) {
     throw refuse(
       'TILL_SESSION_NOT_FOUND',
@@ -259,7 +276,10 @@ export async function openSession(
             message: opened.message,
           },
         },
-        reference: { schemaName: ModelNameEnum.TillSession, name: opened.session },
+        reference: {
+          schemaName: ModelNameEnum.TillSession,
+          name: opened.session,
+        },
       };
     }
   );
@@ -291,16 +311,14 @@ const today = () => toCalendarDate(new Date()) ?? '';
 /** The invoice of a sale, saved (in the caller's transaction). */
 async function draftSaleInvoice(
   fyo: Fyo,
-  session: Record<string, Any>,
+  session: Row,
   body: Record<string, unknown>
 ): Promise<Doc> {
-  const date = body.soldAt
-    ? String(body.soldAt).slice(0, 10)
-    : today();
+  const date = body.soldAt ? String(body.soldAt).slice(0, 10) : today();
   const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
     party: String(body.customer ?? ''),
     date: dateFromISO(date),
-    tillSession: session.name,
+    tillSession: String(session.name),
     isPOS: true,
   });
   await inv.set('party', String(body.customer ?? ''));
@@ -340,7 +358,7 @@ function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
     discountTotal: moneyToString(inv.discountAmount ?? fyo.pesa(0)),
     taxTotal: moneyToString(
       ((inv.taxes as Doc[]) ?? []).reduce(
-        (a, t) => a.add(t.amount as Any),
+        (a, t) => a.add(t.amount as Money),
         fyo.pesa(0)
       )
     ),
@@ -396,7 +414,7 @@ async function methodRow(fyo: Fyo, method: string) {
 /** A Receive (sale) or Pay (refund) payment of the session. */
 async function draftTillPayment(
   fyo: Fyo,
-  session: Record<string, Any>,
+  session: Row,
   inv: Doc,
   p: { method: string; amount: string },
   type: 'Receive' | 'Pay',
@@ -414,7 +432,7 @@ async function draftTillPayment(
       ? { account: inv.account as string, paymentAccount: till }
       : { account: till, paymentAccount: inv.account as string }),
     amount: fyo.pesa(p.amount),
-    tillSession: session.name,
+    tillSession: String(session.name),
     ...(m.type === 'Cash'
       ? {}
       : {
@@ -434,7 +452,7 @@ async function draftTillPayment(
 /** The session's shipment of a sale's stock lines (none if none). */
 async function draftSaleShipment(
   fyo: Fyo,
-  session: Record<string, Any>,
+  session: Row,
   inv: Doc
 ): Promise<Doc | null> {
   const stocked: Doc[] = [];
@@ -447,14 +465,14 @@ async function draftSaleShipment(
     party: inv.party as string,
     date: inv.date as Date,
     backReference: inv.name,
-    tillSession: session.name,
+    tillSession: String(session.name),
   });
   for (const r of stocked) {
     await shp.append('items', {
       item: r.item as string,
       location: session.location as string,
       quantity: r.quantity as number,
-      rate: r.rate as Any,
+      rate: r.rate as Money,
     });
   }
   await shp.sync();
@@ -480,7 +498,7 @@ export async function recordSale(
       ).map((p) => ({ method: String(p.method), amount: String(p.amount) }));
       const out = await withDbTransaction(fyo, async () => {
         const inv = await draftSaleInvoice(fyo, s, body);
-        const total = inv.grandTotal as Any;
+        const total = inv.grandTotal as Money;
         if (
           body.expectedGrandTotal !== undefined &&
           !total.eq(units(fyo, String(body.expectedGrandTotal)))
@@ -500,7 +518,9 @@ export async function recordSale(
         if (!paid.eq(total)) {
           throw refuse(
             'PAYMENT_MISMATCH',
-            `The payments add up to ${moneyToString(paid)}, not the total ${moneyToString(
+            `The payments add up to ${moneyToString(
+              paid
+            )}, not the total ${moneyToString(
               total
             )} (cash net of change). Nothing was recorded.`,
             { field: 'payments' }
@@ -516,7 +536,7 @@ export async function recordSale(
         await Promise.all(
           out.pays.map(async (p) =>
             (await methodRow(fyo, p.paymentMethod as string)).type === 'Cash'
-              ? (p.amount as Any)
+              ? (p.amount as Money)
               : fyo.pesa(0)
           )
         )
@@ -536,7 +556,9 @@ export async function recordSale(
         shipment: out.shp?.name ?? null,
         change: moneyToString(change),
         receipt: receiptOf(fyo, s, out.inv, out.pays, tendered, change, false),
-        ...(body.paperReceipt ? { paperReceipt: String(body.paperReceipt) } : {}),
+        ...(body.paperReceipt
+          ? { paperReceipt: String(body.paperReceipt) }
+          : {}),
       };
       return {
         result: { sale },
@@ -551,7 +573,7 @@ export async function recordSale(
 
 function receiptOf(
   fyo: Fyo,
-  session: Record<string, Any>,
+  session: Row,
   inv: Doc,
   pays: Doc[],
   tendered: ReturnType<Fyo['pesa']>,
@@ -623,7 +645,7 @@ export async function discardSale(
               by: String(body.discardedBy ?? ''),
               reason: String(body.reason ?? ''),
             },
-            documents: (out as Any).discarded ?? [],
+            documents: out.discarded ?? [],
           },
         },
       };
@@ -662,7 +684,7 @@ export async function recordReturn(
           );
         }
         const asked = new Map(lines.map((l) => [l.item, Number(l.quantity)]));
-        const ret = (await (orig as Any).getReturnDoc()) as Doc;
+        const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
         await ret.set('date', dateFromISO(today()));
         const rows = ret.items as Doc[];
         for (let i = rows.length - 1; i >= 0; i--) {
@@ -670,7 +692,7 @@ export async function recordReturn(
           if (!q) await ret.remove('items', i);
           else await rows[i].set('quantity', -Math.abs(q));
         }
-        await ret.set('tillSession', s.name);
+        await ret.set('tillSession', String(s.name));
         await ret.set('isPOS', true);
         await ret.sync();
         // The goods back: the shipment's return, for the stock lines.
@@ -680,8 +702,11 @@ export async function recordReturn(
           filters: { backReference: source, submitted: true, cancelled: false },
         })) as { name: string }[];
         if (shipped[0]) {
-          const shp = await fyo.doc.getDoc(ModelNameEnum.Shipment, shipped[0].name);
-          back = (await (shp as Any).getReturnDoc()) as Doc;
+          const shp = await fyo.doc.getDoc(
+            ModelNameEnum.Shipment,
+            shipped[0].name
+          );
+          back = (await (shp as StockTransfer).getReturnDoc()) as Doc;
           await back.set('date', dateFromISO(today()));
           const br = back.items as Doc[];
           for (let i = br.length - 1; i >= 0; i--) {
@@ -689,22 +714,30 @@ export async function recordReturn(
             if (!q) await back.remove('items', i);
             else await br[i].set('quantity', -Math.abs(q));
           }
-          await back.set('tillSession', s.name);
+          await back.set('tillSession', String(s.name));
           if ((back.items as Doc[]).length) await back.sync();
           else back = null;
         }
-        const refund = await draftTillPayment(
-          fyo,
-          s,
-          ret,
-          {
-            method: String(body.refundMethod ?? 'Cash'),
-            amount: moneyToString((ret.grandTotal as Any).neg()),
-          },
-          'Pay',
-          0
-        );
-        return { ret, back, refund };
+        // Refund what was paid for these lines; the rest of the return
+        // lowers what the customer still owes (core's refundable bound).
+        const refundable = (
+          (ret.outstandingAmount as Money | undefined) ?? fyo.pesa(0)
+        ).abs();
+        const refund = refundable.isZero()
+          ? null
+          : await draftTillPayment(
+              fyo,
+              s,
+              ret,
+              {
+                method: String(body.refundMethod ?? 'Cash'),
+                amount: moneyToString(refundable),
+              },
+              'Pay',
+              0
+            );
+        const credited = (ret.grandTotal as Money).abs().sub(refundable);
+        return { ret, back, refund, credited };
       });
       await call.attach(ModelNameEnum.SalesInvoice, out.ret.name as string);
       const zero = fyo.pesa(0);
@@ -714,15 +747,27 @@ export async function recordReturn(
             invoice: out.ret.name,
             isReturn: true,
             returnAgainst: source,
-            payments: [
-              {
-                name: out.refund.name,
-                method: out.refund.paymentMethod,
-                amount: moneyToString(out.refund.amount),
-              },
-            ],
+            payments: out.refund
+              ? [
+                  {
+                    name: out.refund.name,
+                    method: out.refund.paymentMethod,
+                    amount: moneyToString(out.refund.amount),
+                  },
+                ]
+              : [],
+            // The part not refunded: it lowers the customer's balance.
+            creditedToAccount: moneyToString(out.credited),
             shipment: out.back?.name ?? null,
-            receipt: receiptOf(fyo, s, out.ret, [out.refund], zero, zero, true),
+            receipt: receiptOf(
+              fyo,
+              s,
+              out.ret,
+              out.refund ? [out.refund] : [],
+              zero,
+              zero,
+              true
+            ),
           },
         },
         reference: {
@@ -759,10 +804,13 @@ async function closeInTransaction(
     const same = (rows: { denomination: unknown; count: unknown }[]) =>
       rows
         .filter((r) => Number(r.count))
-        .map((r) => `${fyo.pesa(r.denomination as Any).float}×${Number(r.count)}`)
+        .map(
+          (r) =>
+            `${fyo.pesa(r.denomination as string).float}×${Number(r.count)}`
+        )
         .sort()
         .join(',');
-    if (same(stored) !== same(count as Any)) {
+    if (same(stored) !== same(count)) {
       throw refuse(
         'COUNT_RECORDED',
         `Till session ${session} was counted already, with another count; the batch is requested again with that count. Nothing was changed.`
@@ -771,7 +819,11 @@ async function closeInTransaction(
   }
   const entry = await draftTillClosingEntry(fyo, {
     session,
-    cashOut: (body.cashOut as Any) ?? null,
+    cashOut:
+      (body.cashOut as
+        | { account: string; amount: string }
+        | null
+        | undefined) ?? null,
     by,
   });
   const expected = await expectedPerMethod(fyo, session);
@@ -782,10 +834,21 @@ async function closeInTransaction(
   });
   const batch = (await getBatch(fyo, out.batch.id))!;
   const shown = await describeBatch(fyo, batch);
-  return { entry, expected, batch: out.batch, section: (shown.summary as Any).till };
+  return {
+    entry,
+    expected,
+    batch: out.batch,
+    section: (shown.summary as { till?: TillSection }).till ?? null,
+  };
 }
 
-function previewOf(fyo: Fyo, out: Awaited<ReturnType<typeof closeInTransaction>>) {
+const moneyOrNull = (fyo: Fyo, v: unknown) =>
+  v == null ? null : moneyToString(fyo.pesa(v as string));
+
+function previewOf(
+  fyo: Fyo,
+  out: Awaited<ReturnType<typeof closeInTransaction>>
+) {
   const section = out.section ?? null;
   return {
     expected: out.expected.map((r) => ({
@@ -797,8 +860,8 @@ function previewOf(fyo: Fyo, out: Awaited<ReturnType<typeof closeInTransaction>>
       refunded: moneyToString(r.refunded),
       expected: moneyToString(r.expected),
     })),
-    closingTotal: section?.closingTotal ?? null,
-    difference: section?.difference ?? null,
+    closingTotal: moneyOrNull(fyo, section?.closingTotal),
+    difference: moneyOrNull(fyo, section?.difference),
     overShort: section?.overShort ?? null,
     section,
   };
@@ -854,7 +917,7 @@ export async function closeSession(
         result: {
           session: { name: session, status: s.status, batch: s.batch },
           batch: { id: out.batch.id },
-          closingEntry: (out.entry as Any).name ?? (out.entry as Any).entry ?? null,
+          closingEntry: out.entry.entry,
           preview: previewOf(fyo, out),
         },
         reference: { schemaName: ModelNameEnum.TillSession, name: session },
