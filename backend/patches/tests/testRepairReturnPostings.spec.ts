@@ -16,6 +16,8 @@ import {
   planReturnRepairOnConnection,
 } from 'models/posting/returnRepair';
 import { registerPostingGate } from 'models/posting/gate';
+import { postingContentHash } from 'models/posting/postingContent';
+import { stockValueTie } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
 import os from 'os';
 import path from 'path';
@@ -50,6 +52,19 @@ const RETURNS = [
 ];
 
 type Row = Record<string, unknown>;
+
+// Every database this spec opens, closed again in cleanup: a test that
+// throws before its own close would leave a knex pool open, and tape would
+// never exit (lead r10 follow-up: a failing spec hung the matrix).
+const opened = new Set<DatabaseManager>();
+const connect = DatabaseManager.prototype._connect;
+DatabaseManager.prototype._connect = function (
+  this: DatabaseManager,
+  ...args: Parameters<typeof connect>
+) {
+  opened.add(this);
+  return connect.apply(this, args);
+};
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-repair-'));
 let copies = 0;
 
@@ -722,13 +737,48 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     return ret;
   };
 
+  // core2 r10 item 1 refuses a purchase return of more than its receipt's
+  // lot has left; a posted one can still be over it, and repair and reads
+  // must not re-run the rule. The receipt's 4 are returned while its lot
+  // has them all; another receipt (06-17) lets a shipment of 2 be
+  // back-dated to 06-16, which takes them from the receipt's lot (FIFO),
+  // so at 06-18 the lot has 2 and the posted return took 4.
   const prec = await transfer(ModelNameEnum.PurchaseReceipt, 4, '2026-06-15');
+  const precReturn = await returnOf(prec, '2026-06-18');
+  await transfer(ModelNameEnum.PurchaseReceipt, 2, '2026-06-17');
   const shpm = await transfer(ModelNameEnum.Shipment, 2, '2026-06-16');
   const shpmReturn = await returnOf(shpm, '2026-06-17');
-  const precReturn = await returnOf(prec, '2026-06-18');
   const returns = [shpmReturn.name!, precReturn.name!];
 
+  let over = '';
+  try {
+    const draft = await prec.getReturnDoc();
+    draft.date = parseCalendarDate('2026-06-17');
+    await (draft.items as Doc[])[0].set('quantity', -3);
+    await draft.sync();
+  } catch (e) {
+    over = String((e as Error).message);
+  }
+  t.ok(
+    over.includes(`${prec.name!} has 2 of Pen left to return (3 returned)`),
+    `the lot has 2 before the posted return of 4: ${over}`
+  );
+
   const knex = dm!.db!.knex!;
+  // As the code before the rule stored it: no lot on the return's entry.
+  await knex('StockLedgerEntry')
+    .where({ referenceName: precReturn.name! })
+    .update({ lot: null });
+  const readPosted = async () => {
+    const doc = (await fyo.doc.getDoc(
+      ModelNameEnum.PurchaseReceipt,
+      precReturn.name!,
+      { skipDocumentCache: true }
+    )) as Doc & { getPostingAmount(): Promise<{ float: number }> };
+    return [postingContentHash(doc), (await doc.getPostingAmount()).float];
+  };
+  const postedBefore = await readPosted();
+  t.equal(postedBefore[1], 200, 'the posted return reads its stored 200');
   const fixed = (await knex('AccountingLedgerEntry')
     .whereIn('referenceName', returns)
     .orderBy('name')) as Row[];
@@ -772,6 +822,17 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
     kind: 'LedgerEntryChanged',
   })) as Row[];
   t.equal(records.length, 4, 'four changed rows recorded');
+  t.deepEqual(
+    await readPosted(),
+    postedBefore,
+    'after the repair the return over its lot still reads, unchanged'
+  );
+  const tie = await stockValueTie(fyo, '2026-06-30');
+  t.deepEqual(
+    [tie.ties, tie.stockValue.float],
+    [true, 100],
+    'the ledger replays past it (2 left at 50) and the tie holds'
+  );
   await fyo.close();
 });
 
@@ -987,7 +1048,9 @@ test('repair: a journal entry that settles the returned invoice is kept', async 
   await fyo.close();
 });
 
-test('cleanup', (t) => {
+test('cleanup', async () => {
+  for (const dm of opened) {
+    await dm.db?.knex?.destroy();
+  }
   fs.removeSync(tmp);
-  t.end();
 });

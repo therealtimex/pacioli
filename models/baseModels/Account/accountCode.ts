@@ -9,6 +9,10 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import {
+  Repointed,
+  repointReferences,
+} from 'models/Transactional/groupAccounts';
 
 export class AccountError extends ValidationError {
   code: string;
@@ -98,6 +102,13 @@ export interface SubAccountResult {
   created: boolean;
   /** The parent was a leaf without postings and is now a group. */
   parentMadeGroup: boolean;
+  /**
+   * Pacioli (lead r10 item 2): when the parent was made a group, what named
+   * it: settings and masters moved to the new sub-account (`moved`), a tax
+   * template a posted invoice uses left (`kept`), drafts listed and not
+   * touched (`drafts`; refused at submit until changed).
+   */
+  repointed?: Repointed;
 }
 
 /**
@@ -208,11 +219,16 @@ export async function createSubAccount(
   });
   await doc.sync();
 
+  const repointed = parentMadeGroup
+    ? await repointReferences(fyo, parent.name, name)
+    : undefined;
+
   return {
     name,
     accountNumber: code,
     parentAccount: parent.name,
     created: true,
     parentMadeGroup,
+    ...(repointed ? { repointed } : {}),
   };
 }

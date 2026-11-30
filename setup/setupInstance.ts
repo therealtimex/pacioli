@@ -425,5 +425,5 @@ async function updateInventorySettings(fyo: Fyo) {
   // Pacioli (#18): the chart's own inventory accounts (r8), then the
   // receipt and issue adjustment accounts (r7 item 3).
   await ensureChartInventoryDefaults(fyo, undefined, { atSetup: true });
-  await ensureStockAdjustmentDefaults(fyo);
+  await ensureStockAdjustmentDefaults(fyo, { atSetup: true });
 }
