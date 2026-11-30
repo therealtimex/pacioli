@@ -1075,15 +1075,22 @@ export default language({
       'Các tệp này là một phần nội dung được duyệt: chúng được ký cùng yêu cầu; thêm, thay hoặc xóa một tệp làm yêu cầu duyệt hết hiệu lực.',
     'sources.unsigned':
       'Các tệp đang đính kèm bản nháp. Yêu cầu duyệt này được tạo trước khi tệp được ký, nên chúng không thuộc nội dung được duyệt.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt, nên yêu cầu này đã hết hiệu lực. Dưới đây: những tệp đã ký, rồi những tệp đang ở bản nháp mà chưa ký.',
-    // r26: a stale approval's two lists.
-    'sources.signedList': 'Đã ký cùng yêu cầu',
-    'sources.draftList': 'Đang ở bản nháp, chưa ký',
-    'sources.gone': 'Không còn trên bản nháp',
-    'sources.new': 'Thêm hoặc thay sau khi yêu cầu duyệt',
+      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt, nên yêu cầu này đã hết hiệu lực. Mỗi tệp thay đổi hiện hai lần: tệp đã duyệt, như khi ký cùng yêu cầu, và tệp hiện tại trên bản nháp.',
+    'sources.unchanged': 'Không đổi kể từ khi yêu cầu duyệt',
+    'sources.changedFiles': 'Đã thay đổi kể từ khi yêu cầu duyệt',
+    'sources.approvedFile': 'Tệp đã duyệt',
+    'sources.currentFile': 'Tệp hiện tại',
+    'sources.noneApproved': 'Không có: thêm sau khi yêu cầu duyệt.',
+    'sources.noneCurrent':
+      'Không có: đã xóa khỏi bản nháp sau khi yêu cầu duyệt.',
+    'sources.notSigned': 'Chưa ký',
     'sources.notServed':
-      'Phiên bản này đã bị thay hoặc xóa khỏi bản nháp sau khi yêu cầu duyệt, nên máy chủ không còn cung cấp tệp này.',
+      'Phiên bản này không còn trên bản nháp, và yêu cầu đã ký nó không thể ghi sổ nữa (bị từ chối, bị thay thế hoặc mất hiệu lực), nên máy chủ không còn cung cấp tệp này.',
+    'sources.state.approved':
+      'Tệp đã duyệt: phiên bản đã ký cùng yêu cầu, được giữ khi yêu cầu còn có thể ghi sổ.',
+    'sources.state.attached': 'Tệp hiện tại: phiên bản đang ở bản nháp.',
     'sources.view': 'Xem',
     'sources.save': 'Lưu',
     'sources.close': 'Đóng',

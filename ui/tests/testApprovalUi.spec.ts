@@ -79,6 +79,8 @@ import {
   fileChanged,
   filesDiff,
   sameFiles,
+  sourcePairs,
+  sourceState,
   showAs,
   signedSources,
   sizeParts,
@@ -9098,7 +9100,9 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     );
   }
 
-  // Batch B: replaced after the request, so stale; the two lists.
+  // Batch B: replaced after the request, so stale. r27 (master 373aa914):
+  // the approved version and the current one side by side, both served
+  // while the batch can still post; once rejected, the approved one is not.
   const b = (await api.getBatch(APPROVER_TOKEN, batchB.id)).batch;
   t.equal(
     b.effectiveStatus,
@@ -9116,21 +9120,78 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
   t.deepEqual(
     [d.gone.map((f) => f.sha256), d.added.map((f) => f.sha256)],
     [[sha(FILES.b1)], [sha(FILES.b2)]],
-    'the page’s two lists: the signed version not on the draft now; the draft’s version not signed'
+    'the signed version is not on the draft now; the draft’s version is not signed'
   );
+  const paired = sourcePairs(signed, live);
+  t.deepEqual(
+    [
+      paired.unchanged,
+      paired.pairs.map((p) => [
+        p.fileName,
+        p.approved?.sha256,
+        p.current?.sha256,
+      ]),
+    ],
+    [[], [['sample-B-001.pdf', sha(FILES.b1), sha(FILES.b2)]]],
+    'one pair: the approved file and the current one, by name'
+  );
+  const f = (fileName: string, h: string): SourceFile => ({
+    fileName,
+    mediaType: 'application/pdf',
+    bytes: 1,
+    sha256: h.repeat(64),
+  });
+  t.deepEqual(
+    sourcePairs(
+      [f('kept.pdf', 'a'), f('gone.pdf', 'b')],
+      [f('kept.pdf', 'a'), f('added.pdf', 'c')]
+    ).pairs.map((p) => [p.fileName, !!p.approved, !!p.current]),
+    [
+      ['added.pdf', false, true],
+      ['gone.pdf', true, false],
+    ],
+    'a file added since: current only; removed since: approved only; the unchanged one not paired'
+  );
+  t.deepEqual(
+    [
+      sourceState('approved'),
+      sourceState(' Attached '),
+      sourceState('x'),
+      sourceState(null),
+    ],
+    ['approved', 'attached', null, null],
+    'X-Source-State read as given; anything else is null'
+  );
+  const approvedNow = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
+  const now = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2));
+  t.deepEqual(
+    [
+      Buffer.from(approvedNow.bytes).equals(FILES.b1),
+      approvedNow.state,
+      Buffer.from(now.bytes).equals(FILES.b2),
+      now.state,
+    ],
+    [true, 'approved', true, 'attached'],
+    'while the batch is pending: the approved version served (X-Source-State: approved), and the current one (attached)'
+  );
+  await api.decide(APPROVER_TOKEN, batchB.id, {
+    decision: 'reject',
+    approverId: 'Demo Approver',
+    reason: 'the file changed after the request (r27 test)',
+  });
   try {
     await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
-    t.fail('the replaced version is not served');
+    t.fail('the approved version of a rejected batch is not served');
   } catch (err) {
     t.ok(
       err instanceof ApiError && err.status === 404,
-      'the replaced version: 404 (the page says it is not served)'
+      'rejected: the approved version is 404 (the page says it is not served)'
     );
   }
-  const now = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2));
-  t.ok(
-    Buffer.from(now.bytes).equals(FILES.b2),
-    'the draft’s version is served'
+  t.equal(
+    (await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2))).state,
+    'attached',
+    'the current one still served'
   );
 
   // Markup is refused at attach, whatever it is called.
@@ -9181,13 +9242,19 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     )
     .replace(/<!--[\s\S]*?-->/g, '');
   t.ok(
-    /filesDiff\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(comp) &&
+    /sourcePairs\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(
+      comp
+    ) &&
       /err\.status === 404 && isGone\(f\)[\s\S]{0,80}t\('sources\.notServed'\)/.test(
         comp
       ) &&
-      /data-test="source-gone"/.test(comp) &&
-      /g\.key === 'draft'[\s\S]{0,120}data-test="source-new"/.test(comp),
-    'SourceFiles: two lists once changed; a signed file not on the draft is marked, and its 404 said as not served'
+      /data-test="pair-approved"[\s\S]{0,400}:file="p\.approved"/.test(comp) &&
+      /data-test="pair-current"[\s\S]{0,400}:file="p\.current"/.test(comp) &&
+      /shownState\.value = got\.state/.test(comp) &&
+      /changedSince && shownState \? t\(`sources\.state\.\$\{shownState\}`\)/.test(
+        comp
+      ),
+    'SourceFiles: once changed, each changed file as a pair (approved, current); the viewer says which, from X-Source-State; a 404 said as not served'
   );
   t.end();
 });

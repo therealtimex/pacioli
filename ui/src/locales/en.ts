@@ -1089,15 +1089,21 @@ export default language({
       'These files are part of what is approved: they were signed with the request, and adding, replacing or removing one makes the approval stale.',
     'sources.unsigned':
       'The files attached to the draft now. This approval was requested before files were signed, so they are not part of what it approves.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      "The draft's files changed since the request, so this approval is stale. Below: what was signed, then the draft's files that were not.",
-    // r26: a stale approval's two lists.
-    'sources.signedList': 'Signed with the request',
-    'sources.draftList': 'On the draft now, not signed',
-    'sources.gone': 'Not on the draft now',
-    'sources.new': 'Added or replaced since the request',
+      "The draft's files changed since the request, so this approval is stale. Each changed file is shown twice: the approved file, as signed with the request, and the current one on the draft.",
+    'sources.unchanged': 'Unchanged since the request',
+    'sources.changedFiles': 'Changed since the request',
+    'sources.approvedFile': 'Approved file',
+    'sources.currentFile': 'Current file',
+    'sources.noneApproved': 'None: added since the request.',
+    'sources.noneCurrent': 'None: removed from the draft since the request.',
+    'sources.notSigned': 'Not signed',
     'sources.notServed':
-      'This version was replaced or removed on the draft after the request, so the server no longer serves it.',
+      'This version is no longer on the draft, and the request that signed it can no longer post (rejected, superseded or lapsed), so the server no longer serves it.',
+    'sources.state.approved':
+      'The approved file: the version signed with the request, kept while the request can still post.',
+    'sources.state.attached': 'The current file: the version on the draft now.',
     'sources.view': 'View',
     'sources.save': 'Save',
     'sources.close': 'Close',

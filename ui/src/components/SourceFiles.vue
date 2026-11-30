@@ -21,11 +21,10 @@ import { downloadBytes } from '../lib/download';
 import {
   attachedBy,
   fileChanged,
-  filesDiff,
   sameFiles,
   showAs,
   sizeParts,
-  viewable,
+  sourcePairs,
   type SourceFile,
   type SourceHistory,
 } from '../lib/sources';
@@ -33,8 +32,7 @@ import { t } from '../lib/session';
 import { num, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
-import Badge from './ui/Badge.vue';
-import Button from './ui/Button.vue';
+import SourceFileCard from './SourceFileCard.vue';
 import SourceViewer from './SourceViewer.vue';
 
 const props = withDefaults(
@@ -90,26 +88,25 @@ const removed = computed(() =>
   history.value.filter((h) => h.kind === 'SourceRemoved')
 );
 /**
- * r26: once the draft's files changed, two lists: what was signed (a file
- * since replaced or removed is marked, and is not served), then the draft's
- * files that were not signed. Room for tools-dev's next round, which serves
- * a signed version while its approval is pending or approved.
+ * r27 (master 373aa914): once the draft's files changed, the files that did
+ * not change, then each changed name as a pair side by side: the approved
+ * file (what the request signed) and the current one (on the draft now).
+ * The route serves the approved version while the request can still post
+ * (X-Source-State: approved); after it is rejected, superseded or lapsed it
+ * is 404, said as not served.
  */
-const diff = computed(() =>
+const split = computed(() =>
   changedSince.value
-    ? filesDiff(props.signed ?? [], live.value ?? [])
-    : { gone: [], added: [] }
+    ? sourcePairs(props.signed ?? [], live.value ?? [])
+    : { unchanged: files.value, pairs: [] }
 );
-const groups = computed<{ key: string; title: string; files: SourceFile[] }[]>(
+const gone = computed(
   () =>
-    changedSince.value
-      ? [
-          { key: 'signed', title: t('sources.signedList'), files: files.value },
-          { key: 'draft', title: t('sources.draftList'), files: diff.value.added },
-        ]
-      : [{ key: 'files', title: '', files: files.value }]
+    new Set(
+      split.value.pairs.flatMap((p) => (p.approved ? [p.approved] : []))
+    )
 );
-const isGone = (f: SourceFile) => diff.value.gone.includes(f);
+const isGone = (f: SourceFile) => gone.value.has(f);
 
 // ---- Viewing one file ----
 const viewing = ref<SourceFile | null>(null);
@@ -120,6 +117,8 @@ const url = ref('');
  * back (the page's CSP has connect-src 'self', which a blob: URL is not).
  */
 const shownBytes = ref<Uint8Array | null>(null);
+/** The route's X-Source-State for the file shown (said once files changed). */
+const shownState = ref<'attached' | 'approved' | null>(null);
 const busy = ref('');
 const fileError = ref<{ sha: string; text: string; warn: boolean } | null>(
   null
@@ -131,6 +130,7 @@ function close() {
   if (url.value) URL.revokeObjectURL(url.value);
   url.value = '';
   shownBytes.value = null;
+  shownState.value = null;
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string | null> {
@@ -166,6 +166,7 @@ async function open(f: SourceFile) {
     if (as === 'image')
       url.value = URL.createObjectURL(new Blob([got.bytes], { type: f.mediaType }));
     shownBytes.value = got.bytes;
+    shownState.value = got.state;
     kind.value = as;
     viewing.value = f;
   } catch (err) {
@@ -192,6 +193,8 @@ const size = (bytes: number) => {
   const p = sizeParts(bytes);
   return `${num(p.value)} ${t(p.unit)}`;
 };
+const errorOf = (f: SourceFile) =>
+  fileError.value && fileError.value.sha === f.sha256 ? fileError.value : null;
 const who = (f: SourceFile) => {
   const h = attachedBy(f, history.value);
   if (!h) return '';
@@ -224,71 +227,69 @@ const who = (f: SourceFile) => {
       t('sources.changedSince')
     }}</Alert>
 
-    <div
-      v-for="g in groups"
-      :key="g.key"
-      class="space-y-2"
-      :data-test="`sources-group-${g.key}`"
-    >
-      <h3 v-if="g.title" class="font-semibold">{{ g.title }}</h3>
-      <ul class="space-y-2">
+    <h3 v-if="changedSince && split.unchanged.length" class="font-semibold">
+      {{ t('sources.unchanged') }}
+    </h3>
+    <ul class="space-y-2" data-test="sources-list">
+      <li v-for="f in split.unchanged" :key="f.sha256 + f.fileName">
+        <SourceFileCard
+          :file="f"
+          :size="size(f.bytes)"
+          :who="who(f)"
+          :busy="busy === f.sha256"
+          :error="errorOf(f)"
+          @open="open"
+        />
+      </li>
+    </ul>
+    <template v-if="split.pairs.length">
+      <h3 class="font-semibold">{{ t('sources.changedFiles') }}</h3>
+      <ul class="space-y-3" data-test="sources-pairs">
         <li
-          v-for="f in g.files"
-          :key="f.sha256 + f.fileName"
-          class="rounded-md border border-border p-3 space-y-1"
-          :data-source="f.fileName"
+          v-for="p in split.pairs"
+          :key="p.fileName"
+          class="grid gap-2 sm:grid-cols-2"
+          :data-pair="p.fileName"
+          data-test="source-pair"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-semibold break-all"
-              >{{ f.fileName }}{{ ' '
-              }}<Badge
-                v-if="isGone(f)"
-                variant="warning"
-                class="ml-1"
-                data-test="source-gone"
-                >{{ t('sources.gone') }}</Badge
-              >{{ ' '
-              }}<Badge
-                v-if="g.key === 'draft'"
-                variant="warning"
-                class="ml-1"
-                data-test="source-new"
-                >{{ t('sources.new') }}</Badge
-              ></span
-            >
-            <Button
-              variant="outline"
-              size="sm"
-              :loading="busy === f.sha256"
-              :data-test="viewable(f.mediaType) ? 'source-view' : 'source-save'"
-              @click="open(f)"
-            >
-              {{
-                viewable(f.mediaType) ? t('sources.view') : t('sources.save')
-              }}
-            </Button>
+          <div class="space-y-1 min-w-0" data-test="pair-approved">
+            <p class="text-sm font-semibold">
+              {{ t('sources.approvedFile') }}
+            </p>
+            <SourceFileCard
+              v-if="p.approved"
+              :file="p.approved"
+              :size="size(p.approved.bytes)"
+              :who="who(p.approved)"
+              :busy="busy === p.approved.sha256"
+              :error="errorOf(p.approved)"
+              @open="open"
+            />
+            <p v-else class="text-sm text-text-muted" data-test="pair-none">
+              {{ t('sources.noneApproved') }}
+            </p>
           </div>
-          <p class="text-sm text-text-muted">
-            {{ f.mediaType }} · {{ size(f.bytes) }}
-          </p>
-          <p class="text-xs">
-            <span class="text-text-muted">SHA-256:</span>{{ ' '
-            }}<span class="mono break-all" data-test="source-hash">{{
-              f.sha256
-            }}</span>
-          </p>
-          <p v-if="who(f)" class="text-sm text-text-muted break-words">
-            {{ who(f) }}
-          </p>
-          <Alert
-            v-if="fileError && fileError.sha === f.sha256"
-            :tone="fileError.warn ? 'warn' : 'error'"
-            data-test="source-error"
-            >{{ fileError.text }}</Alert
-          >
+          <div class="space-y-1 min-w-0" data-test="pair-current">
+            <p class="text-sm font-semibold">
+              {{ t('sources.currentFile') }}
+            </p>
+            <SourceFileCard
+              v-if="p.current"
+              :file="p.current"
+              :size="size(p.current.bytes)"
+              :who="who(p.current)"
+              :busy="busy === p.current.sha256"
+              :error="errorOf(p.current)"
+              :badge="{ text: t('sources.notSigned'), test: 'source-new' }"
+              @open="open"
+            />
+            <p v-else class="text-sm text-text-muted" data-test="pair-none">
+              {{ t('sources.noneCurrent') }}
+            </p>
+          </div>
         </li>
       </ul>
-    </div>
+    </template>
     <details v-if="removed.length" class="text-sm">
       <summary class="cursor-pointer link">
         {{ t('sources.removed', { count: removed.length }) }}
@@ -306,6 +307,7 @@ const who = (f: SourceFile) => {
       :kind="kind"
       :url="url"
       :bytes="shownBytes"
+      :note="changedSince && shownState ? t(`sources.state.${shownState}`) : ''"
       :labels="{
         save: t('sources.save'),
         close: t('sources.close'),

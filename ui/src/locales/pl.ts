@@ -1121,15 +1121,21 @@ export default language({
       'Te pliki są częścią tego, co zatwierdzasz: podpisano je z wnioskiem, a dodanie, zamiana lub usunięcie pliku unieważnia zatwierdzenie.',
     'sources.unsigned':
       'Pliki dołączone teraz do szkicu. Ten wniosek powstał, zanim pliki były podpisywane, więc nie są częścią tego, co zatwierdza.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      'Pliki szkicu zmieniły się od wniosku, więc to zatwierdzenie jest nieaktualne. Poniżej: to, co podpisano, a potem pliki szkicu, których nie podpisano.',
-    // r26: a stale approval's two lists.
-    'sources.signedList': 'Podpisane z wnioskiem',
-    'sources.draftList': 'Teraz w szkicu, niepodpisane',
-    'sources.gone': 'Nie ma go już w szkicu',
-    'sources.new': 'Dodany lub zamieniony po wniosku',
+      'Pliki szkicu zmieniły się od wniosku, więc to zatwierdzenie jest nieaktualne. Każdy zmieniony plik jest pokazany dwa razy: plik zatwierdzony, podpisany z wnioskiem, i bieżący, ze szkicu.',
+    'sources.unchanged': 'Bez zmian od wniosku',
+    'sources.changedFiles': 'Zmienione od wniosku',
+    'sources.approvedFile': 'Plik zatwierdzony',
+    'sources.currentFile': 'Plik bieżący',
+    'sources.noneApproved': 'Brak: dodany po wniosku.',
+    'sources.noneCurrent': 'Brak: usunięty ze szkicu po wniosku.',
+    'sources.notSigned': 'Niepodpisany',
     'sources.notServed':
-      'Ta wersja została zamieniona lub usunięta ze szkicu po wniosku, więc serwer już jej nie udostępnia.',
+      'Tej wersji nie ma już w szkicu, a wniosek, który ją podpisał, nie może już zaksięgować (odrzucony, zastąpiony lub wygasły), więc serwer już jej nie udostępnia.',
+    'sources.state.approved':
+      'Plik zatwierdzony: wersja podpisana z wnioskiem, przechowywana, dopóki wniosek może zaksięgować.',
+    'sources.state.attached': 'Plik bieżący: wersja obecnie w szkicu.',
     'sources.view': 'Pokaż',
     'sources.save': 'Zapisz',
     'sources.close': 'Zamknij',
