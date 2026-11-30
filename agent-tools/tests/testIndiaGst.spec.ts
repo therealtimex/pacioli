@@ -1111,6 +1111,162 @@ test('GSTR-3B warns of journal entries on the GST accounts', async (t) => {
   t.deepEqual(sch3.warnings, [], 'a form without such statements: none');
 });
 
+test('verifier-2 r18: the taxable value is what the tax was charged on', async (t) => {
+  const OCT = { fromDate: '2026-10-01', toDate: '2026-10-31' };
+  const expense = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      orderBy: 'name',
+    })) as { name: string }[]
+  ).find((a) => a.name === 'Sales Expenses')?.name;
+  t.ok(expense, 'the India chart has Sales Expenses');
+
+  // Loyalty points redeemed: a settlement after tax.
+  await write('create_loyalty_program', {
+    name: 'Gst Points',
+    fromDate: '2026-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'Gst Buyer Mumbai',
+    program: 'Gst Points',
+  });
+  const earn = await sale('Gst Buyer Mumbai', '2026-09-10', [
+    ['Gst Widget', 1, '1000.00', 'IGST-18'],
+  ]);
+  await post([{ schemaName: 'SalesInvoice', name: earn }]);
+  const redeem = (
+    await write('create_draft_sales_invoice', {
+      party: 'Gst Buyer Mumbai',
+      date: '2026-10-05',
+      items: [
+        { item: 'Gst Widget', quantity: 1, rate: '1000.00', tax: 'IGST-18' },
+      ],
+      redeemLoyaltyPoints: 100,
+    })
+  ).name as string;
+  await post([{ schemaName: 'SalesInvoice', name: redeem }]);
+
+  // An invoice-level discount (not after tax): the core still taxes the
+  // lines in full.
+  await write('update_accounting_settings', {
+    enableDiscounting: true,
+    discountAccount: expense,
+  });
+  const disc = await sale('Gst Buyer Local', '2026-10-06', [
+    ['Gst Widget', 1, '1000.00', 'GST-18'],
+    ['Gst Paper', 1, '500.00', 'GST-12'],
+  ]);
+  const doc = await fyo.doc.getDoc('SalesInvoice', disc);
+  await doc.set('setDiscountAmount', true);
+  await doc.set('discountAfterTax', false);
+  await doc.set('discountAmount', fyo.pesa('150.00'));
+  await doc.sync();
+  await post([{ schemaName: 'SalesInvoice', name: disc }]);
+
+  const reg = await read('get_gst_register', { kind: 'sales', ...OCT });
+  const pick = (invoice: string) =>
+    reg.rows
+      .filter((r: Any) => r.invoice === invoice)
+      .map((r: Any) => [
+        r.rate,
+        r.taxableValue,
+        r.igst,
+        r.cgst,
+        r.sgst,
+        r.afterTaxAdjustment,
+        r.invoiceValue,
+      ]);
+  t.deepEqual(
+    pick(redeem),
+    [[18, '1000.00', '180.00', '0.00', '0.00', '-100.00', '1080.00']],
+    'points redeemed: value 1,000 (taxed), IGST 180, -100 apart; 1,080 owed'
+  );
+  t.deepEqual(
+    pick(disc),
+    [
+      [18, '1000.00', '0.00', '90.00', '90.00', '-150.00', '1590.00'],
+      [12, '500.00', '0.00', '30.00', '30.00', '0.00', '1590.00'],
+    ],
+    'an invoice-level discount: each rate at the value taxed, -150 apart'
+  );
+  t.deepEqual(
+    reg.issues
+      .filter((i: Any) => i.code === 'AFTER_TAX_REDUCTION')
+      .map((i: Any) => i.invoice)
+      .sort(),
+    [redeem, disc].sort(),
+    'both named in issues'
+  );
+
+  // Every taxable row, July to October: its tax is its rate × its value.
+  const all = await read('get_gst_register', {
+    kind: 'sales',
+    fromDate: '2026-07-01',
+    toDate: '2026-10-31',
+  });
+  const off = all.rows
+    .filter((r: Any) => r.supply === 'taxable')
+    .filter(
+      (r: Any) =>
+        Math.abs(
+          n(r.igst) + n(r.cgst) + n(r.sgst) - (n(r.taxableValue) * r.rate) / 100
+        ) > 0.015
+    )
+    .map((r: Any) => r.invoice);
+  t.deepEqual(off, [], 'tax = rate × value on every taxable row (to a cent)');
+  const byInvoice = new Map<string, number>();
+  for (const r of all.rows) {
+    byInvoice.set(
+      r.invoice,
+      (byInvoice.get(r.invoice) ?? 0) +
+        n(r.taxableValue) +
+        n(r.igst) +
+        n(r.cgst) +
+        n(r.sgst) +
+        n(r.cess) +
+        n(r.otherTax) +
+        n(r.afterTaxAdjustment)
+    );
+  }
+  const unequal = all.rows
+    .filter(
+      (r: Any) =>
+        Math.abs((byInvoice.get(r.invoice) ?? 0) - n(r.invoiceValue)) > 0.001
+    )
+    .map((r: Any) => r.invoice);
+  t.deepEqual(
+    unequal,
+    [],
+    'per invoice: values + tax + afterTaxAdjustment = the invoice value'
+  );
+
+  const g1 = await read('get_gstr1', OCT);
+  t.deepEqual(
+    g1.b2b
+      .map((r: Any) => [r.invoice, r.rate, r.taxableValue])
+      .sort((a: Any, b: Any) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1)),
+    [
+      [redeem, 18, '1000.00'],
+      [disc, 12, '500.00'],
+      [disc, 18, '1000.00'],
+    ].sort((a: Any, b: Any) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1)),
+    'GSTR-1 B2B: the values taxed'
+  );
+  const g3 = await read('get_statutory_form', { form: 'IN-GSTR-3B', ...OCT });
+  t.equal(
+    g3.lines.find((l: Any) => l.code === '3.1.a.tv').amounts.current,
+    '2500.00',
+    'GSTR-3B 3.1(a): 2,500, the values taxed'
+  );
+  await write('update_accounting_settings', { enableDiscounting: false });
+});
+
 test('the views: the tools, behind the approver token', async (t) => {
   const view = (
     route: ViewRoute,

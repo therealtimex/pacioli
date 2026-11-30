@@ -109,6 +109,7 @@ export const REGISTER_CSV_COLUMNS = [
   'State/UT tax',
   'Cess',
   'Other tax',
+  'After-tax adjustment',
 ];
 
 function registerCsv(rows: GstRegisterRow[]): string {
@@ -134,6 +135,7 @@ function registerCsv(rows: GstRegisterRow[]): string {
         r.sgst,
         r.cess,
         r.otherTax,
+        r.afterTaxAdjustment,
       ])
     );
   }
@@ -282,7 +284,7 @@ export const getGstRegisterTool: ReadTool = {
   name: 'get_gst_register',
   kind: 'read',
   description:
-    "India (#24, preview): the GST register for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled sales invoice (kind \"sales\") or purchase invoice (\"purchase\") and GST category on it: `supply` taxable (at `rate`, the template's total GST rate), nil, exempt (an Exempt template) or nonGst (no tax template). Each tax head (igst, cgst, sgst, cess) is the invoice's movement on that head's accounts (found by name: IGST, CGST, SGST/UTGST, Cess, or under a group so named) and `taxableValue` its movement on the party account less every tax account's, so the totals equal the ledger exactly; an invoice with several rates has its posted tax split by category from its lines, each row's `hsn` split further by HSN code and unit. Credit and debit notes count negative (isReturn, returnAgainst). `interState` by the tax charged (IGST or CGST/SGST), else by the party's and the company's states; `placeOfSupply` (sales) is the party's state (its address, else its GSTIN), else the company's for an intra-state supply. `issues` lists what a return would need fixed (PLACE_OF_SUPPLY_UNKNOWN, IGST_ON_INTRA_STATE_SUPPLY, CGST_ON_INTER_STATE_SUPPLY, MIXED_TAX_HEADS, COMPANY_STATE_UNKNOWN). India companies only (BUSINESS_RULE_VIOLATION otherwise). format \"csv\" gives the rows in `csv`.",
+    "India (#24, preview): the GST register for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled sales invoice (kind \"sales\") or purchase invoice (\"purchase\") and GST category on it: `supply` taxable (at `rate`, the template's total GST rate), nil, exempt (an Exempt template) or nonGst (no tax template). Each tax head (igst, cgst, sgst, cess) is the invoice's movement on that head's accounts (found by name: IGST, CGST, SGST/UTGST, Cess, or under a group so named) and `taxableValue` the value the tax was computed on (the invoice's lines), so a row's tax is its rate × its value, and `afterTaxAdjustment` (on the invoice's largest row) what is left of the invoice value: loyalty points redeemed, an invoice-level discount the tax was not reduced by, the round-off (AFTER_TAX_REDUCTION in issues when it is a rupee or more); values + tax + afterTaxAdjustment = the invoice value, the party's movement, and the tax heads equal the ledger exactly; an invoice with several rates has its posted tax split by category from its lines, each row's `hsn` split further by HSN code and unit. Credit and debit notes count negative (isReturn, returnAgainst). `interState` by the tax charged (IGST or CGST/SGST), else by the party's and the company's states; `placeOfSupply` (sales) is the party's state (its address, else its GSTIN), else the company's for an intra-state supply. `issues` lists what a return would need fixed (PLACE_OF_SUPPLY_UNKNOWN, IGST_ON_INTRA_STATE_SUPPLY, CGST_ON_INTER_STATE_SUPPLY, MIXED_TAX_HEADS, COMPANY_STATE_UNKNOWN, AFTER_TAX_REDUCTION). India companies only (BUSINESS_RULE_VIOLATION otherwise). format \"csv\" gives the rows in `csv`.",
   input: registerInput,
   async run(ctx, args: InferShape<typeof registerInput.shape>) {
     await requireIndia(ctx.fyo);

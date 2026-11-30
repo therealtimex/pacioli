@@ -19,9 +19,13 @@
  * **The figures come from the ledger**, as Vietnam's VAT list does
  * (reports/vn/vatInvoiceList.ts). For each invoice, each tax head's amount
  * is its movement on the accounts of that head (sales: credit − debit;
- * purchases: debit − credit), and the taxable value is its movement on the
- * party account less every tax account's. So the register's totals equal
- * the ledger's tax movement exactly. The India chart has one IGST, one
+ * purchases: debit − credit), so the register's tax equals the ledger's tax
+ * movement exactly. The taxable value is the value the tax was computed on
+ * (the invoice's lines), so a row's tax is its rate × its value
+ * (verifier-2 r18); what else the invoice value holds (its movement on the
+ * party account, less the values and every tax account's) is
+ * `afterTaxAdjustment`: loyalty points redeemed, an invoice-level discount,
+ * which the core does not take off the tax base, or the round-off. The India chart has one IGST, one
  * CGST and one SGST account for both output tax and input credit, so the
  * register tells them apart by the invoice: sales invoices are output tax,
  * purchase invoices input tax.
@@ -30,8 +34,7 @@
  * invoice with 5% and 18% items posts one CGST amount. It is split by
  * category from the items (taxable value and tax per category, rounded),
  * and any rounding left goes to the category with the largest amount, so
- * the categories still add up to the ledger. An invoice-level discount is
- * first spread over the categories by taxable value.
+ * the categories still add up to the ledger.
  *
  * A tax head is found by the account's name or its ancestors': `IGST`,
  * `CGST`, `SGST` or `UTGST`, `Cess` (as words), so a company may split them
@@ -102,12 +105,26 @@ export interface GstRegisterRow {
   supply: GstSupply;
   /** Total GST rate of the category (0 for nil, exempt and non-GST). */
   rate: number;
+  /**
+   * The value the category's tax was computed on (the invoice's lines,
+   * Invoice.getTaxItems), in the company currency: so its tax is its rate
+   * × this value.
+   */
   taxableValue: string;
   igst: string;
   cgst: string;
   sgst: string;
   cess: string;
   otherTax: string;
+  /**
+   * verifier-2 r18: what is left of the invoice value beyond the taxable
+   * values and the tax: a reduction posted after tax (loyalty points
+   * redeemed, an invoice-level discount, which the core does not take off
+   * the tax base) or the round-off. On the invoice's largest row, so
+   * taxableValue + the tax + afterTaxAdjustment = invoiceValue, over the
+   * invoice's rows.
+   */
+  afterTaxAdjustment: string;
   /** The category's items by HSN code and unit, adding up to the row. */
   hsn: GstHsnPart[];
 }
@@ -120,6 +137,7 @@ export interface GstIssue {
     | 'CGST_ON_INTER_STATE_SUPPLY'
     | 'MIXED_TAX_HEADS'
     | 'COMPANY_STATE_UNKNOWN'
+    | 'AFTER_TAX_REDUCTION'
     | 'HSN_MISSING';
   message: string;
 }
@@ -131,6 +149,7 @@ export interface GstAmounts {
   sgst: string;
   cess: string;
   otherTax: string;
+  afterTaxAdjustment: string;
 }
 
 export interface GstRegisterResult {
@@ -178,6 +197,8 @@ interface Part {
   base: Money;
   heads: HeadMoney;
   other: Money;
+  /** The invoice value beyond values and tax (on the largest part only). */
+  adjustment: Money;
   items: ItemPart[];
 }
 
@@ -365,7 +386,12 @@ export async function getGstRegister(
 
   const rows: GstRegisterRow[] = [];
   const issues: GstIssue[] = [];
-  const total = { base: zero(), heads: zeroHeads(), other: zero() };
+  const total = {
+    base: zero(),
+    heads: zeroHeads(),
+    other: zero(),
+    adjustment: zero(),
+  };
   if (!company.state && invoices.length) {
     issues.push({
       invoice: '',
@@ -478,6 +504,7 @@ export async function getGstRegister(
         sgst: out(part.heads.sgst),
         cess: out(part.heads.cess),
         otherTax: out(part.other),
+        afterTaxAdjustment: out(part.adjustment),
         hsn: hsnParts(fyo, part, round).map((h) => ({
           hsnCode: h.hsnCode,
           unit: h.unit,
@@ -493,6 +520,22 @@ export async function getGstRegister(
       for (const h of GST_HEADS)
         total.heads[h] = total.heads[h].add(part.heads[h]);
       total.other = total.other.add(part.other);
+      total.adjustment = total.adjustment.add(part.adjustment);
+    }
+
+    // More than a round-off (at most half a rupee each way) is a reduction
+    // posted after tax: the preparer should know the value differs.
+    const adjustment = split.reduce((a, p) => a.add(p.adjustment), zero());
+    if (adjustment.abs().gte(1)) {
+      issues.push({
+        invoice: record.name,
+        code: 'AFTER_TAX_REDUCTION',
+        message: `${record.name}: ${out(
+          adjustment.neg()
+        )} of the invoice value is neither taxable value nor GST (loyalty points redeemed, an invoice-level discount, which the tax was not reduced by): the taxable value is what the tax was charged on, ${out(
+          split.reduce((a, p) => a.add(p.base), zero())
+        )}.`,
+      });
     }
 
     const mixed = split.find(
@@ -528,6 +571,7 @@ export async function getGstRegister(
       sgst: out(total.heads.sgst),
       cess: out(total.heads.cess),
       otherTax: out(total.other),
+      afterTaxAdjustment: out(total.adjustment),
     },
   };
 }
@@ -594,6 +638,7 @@ async function categoryParts(
       base: fyo.pesa(0),
       heads: zeroHeads(),
       other: fyo.pesa(0),
+      adjustment: fyo.pesa(0),
       items: [],
     };
     const b = base.mul(rate);
@@ -634,9 +679,9 @@ export function hsnCodeOf(value: unknown): string | null {
 
 /**
  * Rounds each part and puts what is left of the ledger's figures on the part
- * with the largest amount, so the parts add up to them. What is left of the
- * taxable value beyond rounding (an invoice-level discount) is first spread
- * over the parts in proportion to their value.
+ * with the largest amount, so the parts add up to them. The values stay
+ * as taxed: what the ledger's net has beyond them is the largest part's
+ * `adjustment` (verifier-2 r18).
  */
 function allocate(
   fyo: Fyo,
@@ -655,6 +700,7 @@ function allocate(
         base: net,
         heads,
         other,
+        adjustment: fyo.pesa(0),
         items: [],
       },
     ];
@@ -671,19 +717,13 @@ function allocate(
   const largest = (get: (p: Part) => Money) =>
     rounded.reduce((best, p) => (get(p).abs().gt(get(best).abs()) ? p : best));
 
-  const totalBase = rounded.reduce((a, p) => a.add(p.base), fyo.pesa(0));
-  let netLeft = rounded.reduce((a, p) => a.sub(p.base), net);
-  if (!netLeft.isZero() && !totalBase.isZero() && rounded.length > 1) {
-    const share = netLeft;
-    for (const p of rounded) {
-      const part = round(share.mul(p.base).div(totalBase));
-      p.base = p.base.add(part);
-      netLeft = netLeft.sub(part);
-    }
-  }
+  // verifier-2 r18: a value stays what the tax was computed on. What the
+  // ledger's net (the invoice value less every tax) has beyond the values
+  // is an after-tax reduction or the round-off, kept apart.
+  const netLeft = rounded.reduce((a, p) => a.sub(p.base), net);
   if (!netLeft.isZero()) {
     const p = largest((x) => x.base);
-    p.base = p.base.add(netLeft);
+    p.adjustment = netLeft;
   }
   for (const h of GST_HEADS) {
     const left = rounded.reduce((a, p) => a.sub(p.heads[h]), heads[h]);
