@@ -190,6 +190,8 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 
 ## The till (#21)
 
+**Setting up a till** is done through agent tools (README): `set_till_settings` (default customer, location, weight barcode, payment methods' accounts, cash and over/short accounts), `update_party_account` (a customer's receivable account), and `create_item` / `update_item` (`barcode`). A sale's lines may be in a fractional unit (a Kg item at 1.25): its shipment takes the stock unit, or the unit it was sold in when that is a conversion. The price answer's parts add up: lines = `netTotal`; `netTotal` − `discountTotal` + `taxTotal` − `loyalty.amount` = `grandTotal`.
+
 The till's pages write through `POST /api/till/...` on the approver token, as the approval routes do (pos decision 3: a till is the Human's). No token is 401; the agent token is 403. Agents only read: `list_till_sessions`, `get_till_session`. Every write takes an `idempotencyKey` and runs in the tools' queue. A repeat with the same key and body (two at once included) answers what the first did with `replayed: true`. The same key with another body is 409 `IDEMPOTENCY_CONFLICT`. Each write runs in one transaction: a refusal records nothing.
 
 | Route | Body | Answer |
