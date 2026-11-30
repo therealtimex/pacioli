@@ -162,6 +162,12 @@ import {
   updateInventorySettingsTool,
 } from './tools/stock';
 import {
+  batchesOfTool,
+  serialsOfTool,
+  whereIsBatchTool,
+  whereIsSerialTool,
+} from './tools/stockTrace';
+import {
   draftInvoiceFromReceipt,
   draftInvoiceFromShipment,
   draftReceiptFromInvoice,
@@ -209,6 +215,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     draftShipmentFromInvoice,
     draftInvoiceFromReceipt,
     draftInvoiceFromShipment,
+    // #20: where each batch and serial number is.
+    whereIsBatchTool,
+    whereIsSerialTool,
+    batchesOfTool,
+    serialsOfTool,
     getStockLedgerTool,
     getStockBalanceTool,
     getStockValueTieTool,

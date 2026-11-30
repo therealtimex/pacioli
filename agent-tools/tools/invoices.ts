@@ -422,7 +422,22 @@ export async function validateContent(
     }
 
     if (!(side.itemFor as readonly string[]).includes(item.for as string)) {
-      issues.push({ field: `${path}.item`, message: `Item "${line.item}" is for ${String(item.for)}; it cannot be ${side.itemVerb}` });
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" is for ${String(
+          item.for
+        )}; it cannot be ${side.itemVerb}`,
+      });
+    }
+
+    // #20: the core requires a batched item's invoice line to name its
+    // batch, which these tools don't take: draft its invoice from its
+    // receipt or shipment, which carries the batch.
+    if (item.hasBatch) {
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" is batched: its invoice line needs the batch, so draft the invoice from its receipt or shipment (draft_invoice_from_receipt / draft_invoice_from_shipment)`,
+      });
     }
 
     // #19: a stock item's invoice posts no stock (the tools keep

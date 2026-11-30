@@ -126,9 +126,19 @@ const itemInput = s.object({
   hsnCode: s.optional(
     s.string({ max: 20, description: 'HSN/SAC code (India).' })
   ),
+  hasBatch: s.optional(
+    s.boolean(
+      "#20: a stock item kept by batch: each stock line names its batch. Needs trackItem and Inventory Settings' enableBatches. Its invoices are drafted from its receipts or shipments (draft_invoice_from_receipt / _shipment), which carry the batch."
+    )
+  ),
+  hasSerialNumber: s.optional(
+    s.boolean(
+      "#20: a stock item kept by serial number: each stock line names one per unit. Needs trackItem and Inventory Settings' enableSerialNumber."
+    )
+  ),
   trackItem: s.optional(
     s.boolean(
-      '#18: a stock item (a Product only): its quantity and value are kept per location by receipts, shipments and stock movements. Default false. Invoices do not take stock items yet (#19).'
+      '#18: a stock item (a Product only): its quantity and value are kept per location by receipts, shipments and stock movements. Default false. Its invoices move no stock: the goods move on a receipt or shipment (#19).'
     )
   ),
 });
@@ -164,6 +174,8 @@ function serializeItem(doc: Doc) {
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
     trackItem: Boolean(doc.trackItem),
+    hasBatch: Boolean(doc.hasBatch),
+    hasSerialNumber: Boolean(doc.hasSerialNumber),
   };
 }
 
@@ -233,6 +245,24 @@ export const createItem: WriteTool = {
     if (input.unit && !(await fyo.db.exists('UOM', input.unit))) {
       issues.push({ field: 'unit', message: `Unit "${input.unit}" does not exist` });
     }
+    // #20.
+    for (const [flag, setting, noun] of [
+      ['hasBatch', 'enableBatches', 'batches'],
+      ['hasSerialNumber', 'enableSerialNumber', 'serial numbers'],
+    ] as const) {
+      if (!input[flag]) continue;
+      if (!input.trackItem) {
+        issues.push({
+          field: flag,
+          message: `only a stock item (trackItem: true) is kept by ${noun}`,
+        });
+      } else if (!fyo.singles.InventorySettings?.[setting]) {
+        issues.push({
+          field: flag,
+          message: `${noun} are off in Inventory Settings; turn them on with update_inventory_settings ${setting}`,
+        });
+      }
+    }
     if (input.trackItem && input.itemType !== 'Product') {
       issues.push({
         field: 'trackItem',
@@ -251,6 +281,8 @@ export const createItem: WriteTool = {
     if (!input.trackItem) await doc.set('expenseAccount', input.expenseAccount);
     await doc.set('tax', input.tax ?? '');
     await doc.set('trackItem', Boolean(input.trackItem));
+    if (input.hasBatch) await doc.set('hasBatch', true);
+    if (input.hasSerialNumber) await doc.set('hasSerialNumber', true);
     if (input.trackItem) {
       await doc.set(
         'expenseAccount',

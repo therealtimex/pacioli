@@ -177,6 +177,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     amount: moneyToString(row.amount),
     tax: (row.tax as string) || null,
     account: row.account as string,
+    // #20: a batched item's line (drafted from its receipt or shipment).
+    ...(row.batch ? { batch: row.batch as string } : {}),
     ...lineInUnit(row),
     ...linePricing(doc, row),
   }));

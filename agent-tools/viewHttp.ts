@@ -13,6 +13,10 @@
  *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
  *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
  *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
+ *   GET /api/view/batch?batch=…[&asOf]                              where_is_batch (#20)
+ *   GET /api/view/serial?serialNumber=…[&asOf]                      where_is_serial
+ *   GET /api/view/item-batches?item=…[&asOf]                        batches_of
+ *   GET /api/view/item-serials?item=…[&asOf]                        serials_of
  *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
  *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format
@@ -157,6 +161,10 @@ export const VIEW_ROUTES = [
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
+  'batch',
+  'serial',
+  'item-batches',
+  'item-serials',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -272,6 +280,19 @@ const stockBalanceQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
   item: s.optional(s.string({ max: 200 })),
   location: s.optional(s.string({ max: 140 })),
+});
+// #20.
+const batchQuery = s.object({
+  batch: s.string({ max: 200 }),
+  asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+const serialQuery = s.object({
+  serialNumber: s.string({ max: 200 }),
+  asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+const itemTraceQuery = s.object({
+  item: s.string({ max: 200 }),
+  asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
 });
 const stockTieQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
@@ -753,6 +774,32 @@ const ROUTES: Record<
     return {
       stockValueTie: await read(fyo, 'get_stock_value_tie', defined(q)),
     };
+  },
+
+  async batch(fyo, query) {
+    const q = parse<InferShape<typeof batchQuery.shape>>(batchQuery, query);
+    return { batch: await read(fyo, 'where_is_batch', defined(q)) };
+  },
+
+  async serial(fyo, query) {
+    const q = parse<InferShape<typeof serialQuery.shape>>(serialQuery, query);
+    return { serial: await read(fyo, 'where_is_serial', defined(q)) };
+  },
+
+  async 'item-batches'(fyo, query) {
+    const q = parse<InferShape<typeof itemTraceQuery.shape>>(
+      itemTraceQuery,
+      query
+    );
+    return { itemBatches: await read(fyo, 'batches_of', defined(q)) };
+  },
+
+  async 'item-serials'(fyo, query) {
+    const q = parse<InferShape<typeof itemTraceQuery.shape>>(
+      itemTraceQuery,
+      query
+    );
+    return { itemSerials: await read(fyo, 'serials_of', defined(q)) };
   },
 
   async allocations(fyo, query) {

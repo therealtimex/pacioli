@@ -400,7 +400,37 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
 - **The links in the views** (`/api/view/document` and the write tools' results):
   - an invoice shows `madeFrom` (the receipt or shipment it came from), `stockTransfers` (those made from it, with status) and, once posted, `notTransferred` (per item, in the stock unit);
   - a receipt or shipment shows `madeFrom` (its invoice), else `invoices` (those made from it).
-- **Not yet:** invoices of stock items, and receipts or shipments made from an invoice (#19); batches and serial numbers (#20).
+
+### Batches and serial numbers (#20)
+
+- **Turning them on:**
+  - `update_inventory_settings` `enableBatches` / `enableSerialNumber`. Turning one off is refused while an item uses it.
+  - `create_item` `hasBatch` / `hasSerialNumber`, for a stock item, once its setting is on.
+  - `get_inventory_settings` and the item show them.
+- **On a stock line:** `batch` and `serialNumbers` (one per unit in the stock unit) on `create_draft_purchase_receipt`, `create_draft_shipment`, `create_draft_stock_movement` and `update_draft_stock_document`. The results show them. Each check is refused on its own path:
+  - `items[i].batch`:
+    - the setting off;
+    - a batched item without a batch, or another item with one;
+    - a batch of another item;
+    - **going out** (a shipment, an issue, a transfer's or manufacture's line consumed): a batch that doesn't exist, or one with less at that location as at the document's date than the document takes, summed over its lines.
+  - **Coming in**, a new batch name creates the batch (the core does so when the draft is saved).
+  - `items[i].serialNumbers` / `items[i].serialNumbers[j]`:
+    - the setting off;
+    - missing, or given for an item without serial numbers;
+    - not one per unit;
+    - one given twice in the document;
+    - one of another item;
+    - **going out:** one that doesn't exist, or that the ledger doesn't have at the line's location as at the document's date;
+    - **coming in:** one already in stock.
+  - Serial numbers coming in are created when the document posts.
+- **Invoices:** the core requires a batched item's invoice line to name its batch, which the invoice tools don't take. So an invoice line of a batched item is refused, pointing to `draft_invoice_from_receipt` / `draft_invoice_from_shipment`, whose lines carry the batch (shown on the invoice's line). Such an invoice can't then be changed with `update_draft_invoice`: post it as drafted, or discard it.
+- **Where each is** (`models/inventory/traceReads.ts`, from the stock ledger as at `asOf`, default every posted entry):
+  - `where_is_batch { batch, asOf? }`: the item, expiry and manufacture dates, quantity and value per location, the totals, and the movements (date, document, location, quantity, value).
+  - `where_is_serial { serialNumber, asOf? }`: the `location` (`null` when not in stock), `inStock`, the stored `status` (Active, Inactive, Delivered), and `consistent`: without `asOf`, whether Active and in stock agree. Also the movements.
+  - `batches_of { item, asOf? }` and `serials_of { item, asOf? }`: each of an item's batches or serial numbers as above (`serials_of` counts `inStock`).
+  - An unknown batch, serial number or item is `NOT_FOUND`.
+  - **The views:** `/api/view/batch`, `/serial`, `/item-batches` and `/item-serials` (VIEW.md).
+- **No default location:** `update_inventory_settings` `defaultLocation: null` now clears it. The settings can't store an empty value, so the stored value is deleted. Before this, it was refused with the database's own message.
 
 ## Bringing in existing assets and schedules
 
