@@ -95,6 +95,7 @@ export function register(router: Router) {
   router.get('/api/view/units', respond('units'));
   router.get('/api/view/leads', respond('leads'));
   router.get('/api/view/leads/:name', respond('lead'));
+  router.get('/api/view/recurring', respond('recurring'));
   router.get('/api/view/pricing-rules', respond('pricing-rules'));
   router.get('/api/view/coupon-codes', respond('coupon-codes'));
   router.get('/api/view/loyalty-programs', respond('loyalty-programs'));

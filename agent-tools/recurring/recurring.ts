@@ -1,0 +1,660 @@
+/**
+ * #41 recurring documents (lead's OK team-a7b536fa): a template is a
+ * document body (the draft tool's input, without `date` and the call
+ * fields), a schedule and a name. Drafting what is due runs the document
+ * type's own draft tool for each scheduled date with no run yet, dated on
+ * that date, and records the run in the same transaction. Nothing posts by
+ * itself: the drafts go through the normal batch approval.
+ *
+ * - The body is checked on save (a rolled-back draft) and on every draft, by
+ *   the draft tool's own checks: a disabled or group account, a disabled
+ *   item, an unknown party skips that period with the tool's code; an
+ *   account the posting would write that is disabled (one the body doesn't
+ *   name, e.g. an item's income account) is ACCOUNT_DISABLED too.
+ * - A template in a foreign currency is refused at save (lead point 3).
+ * - A period with a run (drafted or skipped) is never drafted again by
+ *   draft_due_recurring; redraft_recurring_period redoes one, audited.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { getPeriodLock } from 'models/closing/periodLock';
+import { withDbTransaction } from 'models/dbTransaction';
+import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
+import {
+  AgentToolError,
+  FieldIssue,
+  toAgentToolError,
+  validationError,
+} from '../errors';
+import { loadRaw } from '../helpers';
+import { disabledAccountMessage } from '../imports/accounts';
+import { moneyToString } from '../money';
+import { CallHandle } from '../store';
+import {
+  createDraftPurchaseInvoice,
+  createDraftSalesInvoice,
+} from '../tools/invoices';
+import { createDraftJournalEntryTool } from '../tools/journal';
+import { ToolContext, WriteTool } from '../types';
+import {
+  describeSchedule,
+  Frequency,
+  isScheduled,
+  nextAfter,
+  periodsThrough,
+  Schedule,
+} from './schedule';
+
+export const RECURRING_TEMPLATE = 'RecurringTemplate';
+export const RECURRING_RUN = 'RecurringRun';
+export const DOCUMENT_TYPES = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'JournalEntry',
+] as const;
+export type RecurringType = typeof DOCUMENT_TYPES[number];
+/** At most this many periods per template per call (lead point 4). */
+export const MAX_PER_CALL = 12;
+
+/** The draft tools' disabled-account refusal, without the account's name. */
+const DISABLED_MARK = disabledAccountMessage('\u0000')
+  .split('\u0000')[1]
+  .split(';')[0];
+
+export const FOREIGN_REFUSAL =
+  "recurring documents in a foreign currency aren't supported yet; each needs the day's exchange rate";
+
+const TOOLS: Record<RecurringType, WriteTool> = {
+  SalesInvoice: createDraftSalesInvoice,
+  PurchaseInvoice: createDraftPurchaseInvoice,
+  JournalEntry: createDraftJournalEntryTool,
+};
+
+/** Body fields a recurring document can't carry (one-off, or a rate). */
+const NOT_RECURRING: Record<RecurringType, Record<string, string>> = {
+  SalesInvoice: {
+    date: 'each document is dated on its period',
+    exchangeRate: FOREIGN_REFUSAL,
+    coupons: 'a coupon is used once; not on a recurring document',
+    redeemLoyaltyPoints:
+      'points are redeemed once; not on a recurring document',
+  },
+  PurchaseInvoice: {
+    date: 'each document is dated on its period',
+    exchangeRate: FOREIGN_REFUSAL,
+  },
+  JournalEntry: {
+    date: 'each document is dated on its period',
+  },
+};
+const NOT_RECURRING_LINE: Record<string, string> = {
+  foreignDebit: FOREIGN_REFUSAL,
+  foreignCredit: FOREIGN_REFUSAL,
+  exchangeRate: FOREIGN_REFUSAL,
+  fxAdjustment: FOREIGN_REFUSAL,
+  against:
+    'a line settling a named invoice is a one-off; not on a recurring entry',
+};
+const CALL_FIELDS = ['idempotencyKey', 'agentId', 'reason'];
+
+class RollBack extends Error {}
+
+export interface Template extends Schedule {
+  name: string;
+  documentType: RecurringType;
+  body: Record<string, unknown>;
+  disabled: boolean;
+  madeBy: string | null;
+  runs: Run[];
+}
+
+export interface Run {
+  period: string;
+  outcome: 'drafted' | 'skipped';
+  schemaName: string | null;
+  document: string | null;
+  code: string | null;
+  reason: string | null;
+  by: string | null;
+  at: string | null;
+}
+
+const str = (v: unknown) => (v == null || v === '' ? null : String(v));
+const dateOf = (v: unknown): string | null => {
+  if (!v) return null;
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, '0');
+    const d = String(v.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(v).slice(0, 10);
+};
+const num = (v: unknown): number | null =>
+  v === null || v === undefined || v === '' ? null : Number(v);
+
+/** A stored template, or null. */
+export async function loadTemplate(
+  fyo: Fyo,
+  name: string
+): Promise<Template | null> {
+  if (!(await fyo.db.exists(RECURRING_TEMPLATE, name))) return null;
+  const row = (await fyo.db.get(RECURRING_TEMPLATE, name)) as Record<
+    string,
+    unknown
+  >;
+  const runs = (
+    (await fyo.db.getAllRaw(RECURRING_RUN, {
+      fields: [
+        'period',
+        'outcome',
+        'documentType',
+        'document',
+        'code',
+        'reason',
+        'by',
+        'at',
+        'idx',
+      ],
+      filters: { parent: name, parentSchemaName: RECURRING_TEMPLATE },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as Record<string, unknown>[]
+  ).map((r) => ({
+    period: dateOf(r.period) ?? '',
+    outcome: r.outcome as Run['outcome'],
+    schemaName: str(r.documentType),
+    document: str(r.document),
+    code: str(r.code),
+    reason: str(r.reason),
+    by: str(r.by),
+    at: r.at ? new Date(String(r.at)).toISOString() : null,
+  }));
+  return {
+    name,
+    documentType: row.documentType as RecurringType,
+    body: JSON.parse(String(row.body ?? '{}')) as Record<string, unknown>,
+    frequency: row.frequency as Frequency,
+    // An empty Int is stored as 0: 0 is "not set" (none is valid as 0).
+    interval: num(row.interval) || 1,
+    dayOfMonth: num(row.dayOfMonth) || null,
+    startDate: dateOf(row.startDate) ?? '',
+    endDate: dateOf(row.endDate),
+    count: num(row.count) || null,
+    disabled: Boolean(Number(row.disabled)),
+    madeBy: str(row.madeBy),
+    runs,
+  };
+}
+
+/** Body fields a recurring document can't carry, as issues. */
+export function bodyIssues(
+  type: RecurringType,
+  body: Record<string, unknown>
+): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  for (const f of CALL_FIELDS)
+    if (f in body)
+      issues.push({
+        field: `body.${f}`,
+        message: 'not part of a body: each draft gets its own',
+      });
+  for (const [f, why] of Object.entries(NOT_RECURRING[type]))
+    if (body[f] !== undefined && body[f] !== null)
+      issues.push({ field: `body.${f}`, message: why });
+  if (type === 'JournalEntry' && Array.isArray(body.lines)) {
+    (body.lines as Record<string, unknown>[]).forEach((l, i) => {
+      for (const [f, why] of Object.entries(NOT_RECURRING_LINE))
+        if (l && typeof l === 'object' && l[f] !== undefined && l[f] !== null)
+          issues.push({ field: `body.lines[${i}].${f}`, message: why });
+    });
+  }
+  return issues;
+}
+
+const stubCall = (key: string): CallHandle =>
+  ({
+    key,
+    reference: null,
+    attach: () => Promise.resolve(),
+    detach: () => Promise.resolve(),
+    checkpointed: null,
+    checkpoint: () => Promise.resolve(),
+    clearCheckpoint: () => Promise.resolve(),
+  } as unknown as CallHandle);
+
+/** Drafts the body on `date` through the type's draft tool (no transaction). */
+async function draftThroughTool(
+  ctx: ToolContext,
+  type: RecurringType,
+  body: Record<string, unknown>,
+  date: string,
+  who: { agentId: string; reason: string; key: string }
+): Promise<{ schemaName: string; name: string }> {
+  const tool = TOOLS[type];
+  const issues: FieldIssue[] = [];
+  const parsed = tool.input.parse(
+    {
+      ...body,
+      date,
+      idempotencyKey: who.key.slice(0, 200),
+      agentId: who.agentId,
+      reason: who.reason,
+    },
+    '',
+    issues
+  );
+  if (!parsed || issues.length)
+    throw validationError(
+      issues.map((i) => ({ ...i, field: i.field ? `body.${i.field}` : 'body' }))
+    );
+  const out = await tool.run(ctx, parsed, stubCall(who.key));
+  return out.reference as { schemaName: string; name: string };
+}
+
+/** Whether a drafted document is in a currency other than the company's. */
+async function isForeign(
+  fyo: Fyo,
+  ref: { schemaName: string; name: string }
+): Promise<boolean> {
+  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  if (ref.schemaName === 'JournalEntry') {
+    const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['account'],
+      filters: { parent: ref.name },
+    })) as { account: string }[];
+    for (const r of rows) {
+      const c = (await fyo.getValue('Account', r.account, 'currency')) as
+        | string
+        | undefined;
+      if (c && company && c !== company) return true;
+    }
+    return false;
+  }
+  const doc = await loadRaw(fyo, ref.schemaName, ref.name);
+  const c = doc?.currency as string | undefined;
+  return Boolean(c && company && c !== company);
+}
+
+/**
+ * An invoice to or from a party in another currency (lead point 3): refused
+ * before the draft tool, which would ask for an exchange rate.
+ */
+async function assertCompanyCurrencyParty(
+  fyo: Fyo,
+  type: RecurringType,
+  body: Record<string, unknown>
+): Promise<void> {
+  if (type === 'JournalEntry' || typeof body.party !== 'string') return;
+  if (!(await fyo.db.exists('Party', body.party))) return;
+  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const c = (await fyo.getValue('Party', body.party, 'currency')) as
+    | string
+    | undefined;
+  if (c && company && c !== company)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `body.party: "${body.party}" is in ${c}: ${FOREIGN_REFUSAL}`,
+      { field: 'body.party', reason: 'FOREIGN_CURRENCY' }
+    );
+}
+
+/**
+ * What the draft tool doesn't refuse but posting would: a foreign-currency
+ * document (lead point 3) and an account disabled (core's ACCOUNT_DISABLED,
+ * 8220d3d2), on the drafted document. Throws; the caller rolls back.
+ */
+async function assertRecurrable(
+  fyo: Fyo,
+  ref: { schemaName: string; name: string }
+): Promise<void> {
+  if (await isForeign(fyo, ref))
+    throw new AgentToolError('VALIDATION_ERROR', `body: ${FOREIGN_REFUSAL}`, {
+      field: 'body',
+      reason: 'FOREIGN_CURRENCY',
+    });
+  const doc = await fyo.doc.getDoc(ref.schemaName, ref.name);
+  const disabled = await disabledPostingAccounts(doc);
+  if (disabled.length)
+    throw new AgentToolError(
+      'ACCOUNT_DISABLED',
+      `body: posts to the disabled ${
+        disabled.length === 1 ? 'account' : 'accounts'
+      } ${disabled
+        .map((a) => `"${a}"`)
+        .join(', ')}: enable it, or change the template's body`,
+      { field: 'body', accounts: disabled }
+    );
+}
+
+/**
+ * The body checked as the draft tool checks it, on `date`, rolled back:
+ * nothing is kept. Refuses a foreign-currency document (lead point 3).
+ */
+export async function checkBody(
+  ctx: ToolContext,
+  type: RecurringType,
+  body: Record<string, unknown>,
+  date: string,
+  who: { agentId: string; reason: string; key: string }
+): Promise<void> {
+  const issues = bodyIssues(type, body);
+  if (issues.length) throw validationError(issues);
+  await assertCompanyCurrencyParty(ctx.fyo, type, body);
+  try {
+    await withDbTransaction(ctx.fyo, async () => {
+      const ref = await draftThroughTool(ctx, type, body, date, who);
+      await assertRecurrable(ctx.fyo, ref);
+      throw new RollBack();
+    });
+  } catch (err) {
+    if (err instanceof RollBack) return;
+    throw err;
+  }
+}
+
+/** A posted or draft document's body, as its draft tool takes it. */
+export async function bodyFromDocument(
+  fyo: Fyo,
+  type: RecurringType,
+  name: string
+): Promise<Record<string, unknown>> {
+  if (!(await fyo.db.exists(type, name)))
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `fromDocument: ${type} "${name}" does not exist`,
+      { field: 'fromDocument.name' }
+    );
+  const doc = (await fyo.doc.getDoc(type, name, {
+    skipDocumentCache: true,
+  })) as Doc;
+  if (doc.cancelled)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `fromDocument: ${type} "${name}" is cancelled`,
+      { field: 'fromDocument.name' }
+    );
+  if (type === 'JournalEntry') {
+    const lines = ((doc.accounts as Doc[]) ?? []).map((r) => {
+      const debit = r.debit as { isZero(): boolean } | undefined;
+      const credit = r.credit as { isZero(): boolean } | undefined;
+      return {
+        account: String(r.account),
+        ...(debit && !debit.isZero() ? { debit: moneyToString(debit) } : {}),
+        ...(credit && !credit.isZero()
+          ? { credit: moneyToString(credit) }
+          : {}),
+        ...(r.party ? { party: String(r.party) } : {}),
+        ...(r.referenceName
+          ? {
+              against: {
+                schemaName: String(r.referenceType),
+                name: String(r.referenceName),
+              },
+            }
+          : {}),
+      };
+    });
+    return {
+      ...(doc.entryType ? { entryType: String(doc.entryType) } : {}),
+      ...(doc.userRemark ? { userRemark: String(doc.userRemark) } : {}),
+      lines,
+    };
+  }
+  if (doc.returnAgainst)
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `fromDocument: ${type} "${name}" is a return; a recurring document is an invoice`,
+      { field: 'fromDocument.name' }
+    );
+  const items = ((doc.items as Doc[]) ?? []).map((r) => ({
+    item: String(r.item),
+    quantity: Number(r.quantity),
+    rate: moneyToString(r.rate),
+    tax: r.tax ? String(r.tax) : null,
+    ...(r.description ? { description: String(r.description) } : {}),
+  }));
+  const accountField =
+    type === 'SalesInvoice' ? 'receivableAccount' : 'payableAccount';
+  return {
+    party: String(doc.party),
+    items,
+    ...(doc.account ? { [accountField]: String(doc.account) } : {}),
+    ...(doc.terms ? { terms: String(doc.terms) } : {}),
+    ...(doc.currency &&
+    doc.currency !== (fyo.singles.SystemSettings?.currency as string)
+      ? { exchangeRate: moneyToString(doc.exchangeRate ?? 1) }
+      : {}),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Due periods and drafting                                            */
+/* ------------------------------------------------------------------ */
+
+/** The latest run of each period (a redraft adds a run after the first). */
+export function lastRuns(t: Template): Map<string, Run> {
+  const m = new Map<string, Run>();
+  for (const r of t.runs) m.set(r.period, r);
+  return m;
+}
+
+/** The scheduled dates on or before `asOf` with no run, oldest first. */
+export function duePeriods(t: Template, asOf: string): string[] {
+  const done = lastRuns(t);
+  return periodsThrough(t, asOf).filter((p) => !done.has(p));
+}
+
+/** The first scheduled date with no run (overdue or next), or null. */
+export function nextDue(t: Template): string | null {
+  const done = lastRuns(t);
+  let after: string | null = null;
+  for (let i = 0; i < 10_000; i++) {
+    const d = nextAfter(t, after);
+    if (!d) return null;
+    if (!done.has(d)) return d;
+    after = d;
+  }
+  return null;
+}
+
+async function appendRun(fyo: Fyo, name: string, run: Run): Promise<void> {
+  const doc = await fyo.doc.getDoc(RECURRING_TEMPLATE, name, {
+    skipDocumentCache: true,
+  });
+  await doc.append('runs', {
+    period: new Date(`${run.period}T00:00:00`),
+    outcome: run.outcome,
+    documentType: run.schemaName,
+    document: run.document,
+    code: run.code,
+    reason: run.reason,
+    by: run.by,
+    at: new Date(),
+  });
+  await doc.sync();
+}
+
+export interface PeriodOutcome {
+  template: string;
+  period: string;
+  outcome: 'drafted' | 'skipped';
+  schemaName?: string;
+  name?: string;
+  code?: string;
+  message?: string;
+}
+
+/**
+ * Drafts one period (or records it skipped), with its run, in one
+ * transaction. The run is checked inside it: a period that already has a
+ * run (unless `again`) is left as it is (null).
+ */
+export async function draftPeriod(
+  ctx: ToolContext,
+  t: Template,
+  period: string,
+  who: { agentId: string; reason: string; key: string },
+  options: { again?: boolean; lockDate: string | null }
+): Promise<PeriodOutcome | null> {
+  const { fyo } = ctx;
+  return withDbTransaction(fyo, async () => {
+    const fresh = await loadTemplate(fyo, t.name);
+    if (!fresh) return null;
+    if (!options.again && lastRuns(fresh).has(period)) return null;
+    const skip = async (code: string, message: string) => {
+      await appendRun(fyo, t.name, {
+        period,
+        outcome: 'skipped',
+        schemaName: null,
+        document: null,
+        code,
+        reason: message,
+        by: who.agentId,
+        at: null,
+      });
+      return {
+        template: t.name,
+        period,
+        outcome: 'skipped' as const,
+        code,
+        message,
+      };
+    };
+    if (options.lockDate && period <= options.lockDate)
+      return skip(
+        'PERIOD_LOCKED',
+        `${period} is in the closed period (the books are closed up to ${options.lockDate})`
+      );
+    let ref: { schemaName: string; name: string };
+    try {
+      ref = await withDbTransaction(fyo, async () => {
+        await assertCompanyCurrencyParty(fyo, t.documentType, t.body);
+        const r = await draftThroughTool(
+          ctx,
+          t.documentType,
+          t.body,
+          period,
+          who
+        );
+        await assertRecurrable(fyo, r);
+        return r;
+      });
+    } catch (err) {
+      const e = toAgentToolError(err);
+      // Lead r43: a disabled account skips with ACCOUNT_DISABLED, whether the
+      // draft tool refuses it (its shared message) or core's check does.
+      const code = e.message.includes(DISABLED_MARK)
+        ? 'ACCOUNT_DISABLED'
+        : (e.details?.draftCode as string) || e.code;
+      return skip(code, e.message);
+    }
+    await appendRun(fyo, t.name, {
+      period,
+      outcome: 'drafted',
+      schemaName: ref.schemaName,
+      document: ref.name,
+      code: null,
+      reason: options.again ? who.reason : null,
+      by: who.agentId,
+      at: null,
+    });
+    return {
+      template: t.name,
+      period,
+      outcome: 'drafted' as const,
+      schemaName: ref.schemaName,
+      name: ref.name,
+    };
+  });
+}
+
+/** The lock date in force (nothing dated on or before it posts). */
+export async function lockDateOf(fyo: Fyo): Promise<string | null> {
+  return (await getPeriodLock(fyo)).lockDate;
+}
+
+/* ------------------------------------------------------------------ */
+/* What a page or agent reads                                          */
+/* ------------------------------------------------------------------ */
+
+async function documentStatus(
+  fyo: Fyo,
+  schemaName: string | null,
+  name: string | null
+): Promise<'draft' | 'posted' | 'cancelled' | 'discarded' | null> {
+  if (!schemaName || !name) return null;
+  const row = await loadRaw(fyo, schemaName, name);
+  if (!row) return 'discarded';
+  if (Number(row.cancelled)) return 'cancelled';
+  return Number(row.submitted) ? 'posted' : 'draft';
+}
+
+export async function templateView(
+  fyo: Fyo,
+  t: Template,
+  asOf: string,
+  withRuns: boolean
+) {
+  const last = [...t.runs].reverse().find((r) => r.outcome === 'drafted');
+  const body = t.body;
+  const lines = (body.items ?? body.lines) as
+    | Record<string, unknown>[]
+    | undefined;
+  return {
+    name: t.name,
+    documentType: t.documentType,
+    party: str(body.party),
+    firstAccount:
+      t.documentType === 'JournalEntry' ? str(lines?.[0]?.account) : null,
+    lines: lines?.length ?? 0,
+    schedule: {
+      frequency: t.frequency,
+      interval: t.interval,
+      dayOfMonth: t.dayOfMonth,
+      startDate: t.startDate,
+      endDate: t.endDate,
+      count: t.count,
+      inWords: describeSchedule(t),
+    },
+    disabled: t.disabled,
+    ended: nextDue(t) === null,
+    nextDue: t.disabled ? null : nextDue(t),
+    dueAsOf: t.disabled ? [] : duePeriods(t, asOf),
+    lastDrafted: last
+      ? {
+          period: last.period,
+          schemaName: last.schemaName,
+          name: last.document,
+          status: await documentStatus(fyo, last.schemaName, last.document),
+        }
+      : null,
+    madeBy: t.madeBy,
+    ...(withRuns
+      ? {
+          body,
+          runs: await Promise.all(
+            t.runs.map(async (r) => ({
+              ...r,
+              status:
+                r.outcome === 'drafted'
+                  ? await documentStatus(fyo, r.schemaName, r.document)
+                  : null,
+            }))
+          ),
+        }
+      : {}),
+  };
+}
+
+export async function listTemplates(fyo: Fyo): Promise<string[]> {
+  return (
+    (await fyo.db.getAllRaw(RECURRING_TEMPLATE, {
+      fields: ['name'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+}
+
+export { isScheduled };

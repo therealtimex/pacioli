@@ -193,6 +193,7 @@ export const VIEW_ROUTES = [
   'units',
   'leads',
   'lead',
+  'recurring',
   'pricing-rules',
   'coupon-codes',
   'loyalty-programs',
@@ -511,6 +512,11 @@ const leadsQuery = s.object({
   status: s.optional(s.enum([...LEAD_STATUSES, 'Converted'] as const)),
   limit: s.optional(s.int({ min: 1, max: 500 })),
 });
+// #41: recurring templates.
+const recurringQuery = s.object({
+  asOf: s.optional(s.date('Due as at this date. Default today.')),
+  template: s.optional(s.string({ max: 140 })),
+});
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
@@ -782,6 +788,27 @@ const ROUTES: Record<
   async lead(fyo, query, params) {
     parse(noQuery, query);
     return { lead: await read(fyo, 'get_lead', { name: params.name ?? '' }) };
+  },
+
+  async recurring(fyo, query) {
+    const q = parse<InferShape<typeof recurringQuery.shape>>(
+      recurringQuery,
+      query
+    );
+    return q.template
+      ? {
+          recurring: await read(fyo, 'get_recurring_template', {
+            name: q.template,
+            ...(q.asOf ? { asOf: q.asOf } : {}),
+          }),
+        }
+      : {
+          recurring: await read(
+            fyo,
+            'list_recurring_templates',
+            q.asOf ? { asOf: q.asOf } : {}
+          ),
+        };
   },
 
   async quote(fyo, query, params) {

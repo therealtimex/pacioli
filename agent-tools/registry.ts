@@ -93,6 +93,15 @@ import {
   setCsvMappingTool,
 } from './tools/csvImport';
 import {
+  createRecurringTemplateTool,
+  draftDueRecurringTool,
+  getRecurringTemplateTool,
+  listRecurringTemplatesTool,
+  redraftRecurringPeriodTool,
+  setRecurringTemplateDisabledTool,
+  updateRecurringTemplateTool,
+} from './tools/recurring';
+import {
   getPayrollMappingsTool,
   importPayrollRunTool,
   setPayrollMappingTool,
@@ -354,6 +363,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setCsvMappingTool,
     getCsvMappingsTool,
     importCsvTool,
+    createRecurringTemplateTool,
+    updateRecurringTemplateTool,
+    setRecurringTemplateDisabledTool,
+    draftDueRecurringTool,
+    redraftRecurringPeriodTool,
+    listRecurringTemplatesTool,
+    getRecurringTemplateTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,

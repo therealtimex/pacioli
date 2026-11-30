@@ -1,0 +1,481 @@
+/**
+ * #41 recurring documents: the tools (see agent-tools/recurring/recurring.ts
+ * and README "Recurring documents").
+ */
+import { toCalendarDate } from 'utils/dates';
+import { AgentToolError, FieldIssue, validationError } from '../errors';
+import {
+  bodyFromDocument,
+  checkBody,
+  DOCUMENT_TYPES,
+  draftPeriod,
+  duePeriods,
+  isScheduled,
+  lastRuns,
+  listTemplates,
+  loadTemplate,
+  lockDateOf,
+  MAX_PER_CALL,
+  PeriodOutcome,
+  RECURRING_TEMPLATE,
+  RecurringType,
+  Template,
+  templateView,
+} from '../recurring/recurring';
+import { nextAfter, Schedule } from '../recurring/schedule';
+import { InferShape, s, Spec, writeFields } from '../spec';
+import { ReadTool, ToolContext, WriteTool } from '../types';
+
+const today = () => toCalendarDate(new Date()) ?? '';
+/** A template name as an idempotency key part (letters, digits, . _ : - /). */
+const keyPart = (name: string) => name.replace(/[^A-Za-z0-9._:/-]+/g, '-');
+
+/** A JSON object, parsed later by the document type's own draft tool. */
+class BodySpec implements Spec<Record<string, unknown>> {
+  readonly optional = false;
+  parse(value: unknown, path: string, issues: FieldIssue[]) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      issues.push({ field: path, message: 'must be an object' });
+      return undefined;
+    }
+    return value as Record<string, unknown>;
+  }
+  schema() {
+    return {
+      type: 'object',
+      description:
+        "The document as its draft tool takes it, without date and the call fields: create_draft_sales_invoice / create_draft_purchase_invoice (party, items, …) or create_draft_journal_entry (lines, …). Checked by that tool's own rules.",
+    };
+  }
+}
+
+const scheduleFields = {
+  frequency: s.enum(
+    ['weekly', 'monthly', 'quarterly', 'yearly'] as const,
+    'How often.'
+  ),
+  interval: s.optional(
+    s.int({
+      min: 1,
+      max: 52,
+      description: 'Every n weeks / months / quarters / years. Default 1.',
+    })
+  ),
+  dayOfMonth: s.optional(
+    s.int({
+      min: -1,
+      max: 31,
+      description:
+        "Monthly, quarterly, yearly: the day, 1 to 31 (clamped to a shorter month's last day: 31 → 30 Apr, 28/29 Feb, back to 31 in March), or -1 for the last day. Default: the start date's day.",
+    })
+  ),
+  startDate: s.date('The first scheduled date (or the schedule starts here).'),
+  endDate: s.optional(s.date('No period after this date (inclusive).')),
+  count: s.optional(
+    s.int({ min: 1, max: 1000, description: 'At most this many periods.' })
+  ),
+};
+
+const createInput = s.object({
+  ...writeFields,
+  name: s.string({
+    max: 140,
+    description: 'The template\'s name, e.g. "Office rent".',
+  }),
+  documentType: s.enum(DOCUMENT_TYPES, 'What it drafts.'),
+  body: s.optional(new BodySpec()),
+  fromDocument: s.optional(
+    s.object({
+      name: s.string({
+        max: 200,
+        description: 'A document of documentType to copy (posted or draft).',
+      }),
+    })
+  ),
+  ...scheduleFields,
+});
+
+function scheduleOf(input: {
+  frequency: Schedule['frequency'];
+  interval?: number;
+  dayOfMonth?: number;
+  startDate: string;
+  endDate?: string;
+  count?: number;
+}): Schedule {
+  return {
+    frequency: input.frequency,
+    interval: input.interval ?? 1,
+    dayOfMonth: input.dayOfMonth ?? null,
+    startDate: input.startDate,
+    endDate: input.endDate ?? null,
+    count: input.count ?? null,
+  };
+}
+
+function scheduleIssues(s: Schedule): FieldIssue[] {
+  const issues: FieldIssue[] = [];
+  if (s.frequency === 'weekly' && s.dayOfMonth !== null)
+    issues.push({ field: 'dayOfMonth', message: 'not for a weekly schedule' });
+  if (s.dayOfMonth === 0)
+    issues.push({ field: 'dayOfMonth', message: 'must be 1 to 31, or -1' });
+  if (s.endDate && s.endDate < s.startDate)
+    issues.push({ field: 'endDate', message: 'is before startDate' });
+  if (!nextAfter(s, null))
+    issues.push({ field: 'startDate', message: 'the schedule has no period' });
+  return issues;
+}
+
+async function viewOf(ctx: ToolContext, name: string, withRuns = true) {
+  const t = (await loadTemplate(ctx.fyo, name))!;
+  return templateView(ctx.fyo, t, today(), withRuns);
+}
+
+async function mustLoad(
+  ctx: ToolContext,
+  name: string,
+  field = 'name'
+): Promise<Template> {
+  const t = await loadTemplate(ctx.fyo, name);
+  if (!t)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Recurring template "${name}" does not exist`,
+      {
+        field,
+      }
+    );
+  return t;
+}
+
+export const createRecurringTemplateTool: WriteTool = {
+  name: 'create_recurring_template',
+  kind: 'write',
+  description:
+    "#41: a recurring template: what to draft (documentType SalesInvoice, PurchaseInvoice or JournalEntry; `body` as that draft tool takes it, without date, or `fromDocument` to copy one), and when (weekly; monthly, quarterly or yearly on dayOfMonth, clamped to month end, -1 for the last day; from startDate, to endDate or for count periods). The body is checked by the draft tool's own rules on save (a draft made and rolled back) and again on every draft. Refused: a foreign-currency document (\"recurring documents in a foreign currency aren't supported yet; each needs the day's exchange rate\"), coupons, loyalty redemption, a journal line settling a named invoice. Nothing is drafted here: draft_due_recurring drafts what is due.",
+  input: createInput,
+  async run(ctx, input: InferShape<typeof createInput.shape>, call) {
+    const { fyo } = ctx;
+    const type = input.documentType as RecurringType;
+    const schedule = scheduleOf(input);
+    const issues = scheduleIssues(schedule);
+    if (!input.body === !input.fromDocument)
+      issues.push({
+        field: 'body',
+        message: 'give body or fromDocument (one of them)',
+      });
+    if (issues.length) throw validationError(issues);
+    if (await fyo.db.exists(RECURRING_TEMPLATE, input.name))
+      throw new AgentToolError(
+        'CONFLICT',
+        `Recurring template "${input.name}" exists; change it with update_recurring_template`,
+        { field: 'name' }
+      );
+    const body =
+      input.body ??
+      (await bodyFromDocument(fyo, type, input.fromDocument!.name));
+    await checkBody(ctx, type, body, nextAfter(schedule, null)!, {
+      agentId: input.agentId,
+      reason: input.reason,
+      key: `${call.key}:check`,
+    });
+    const doc = fyo.doc.getNewDoc(RECURRING_TEMPLATE, {
+      name: input.name,
+      documentType: type,
+      body: JSON.stringify(body),
+      frequency: schedule.frequency,
+      interval: schedule.interval,
+      dayOfMonth: schedule.dayOfMonth,
+      startDate: new Date(`${schedule.startDate}T00:00:00`),
+      endDate: schedule.endDate
+        ? new Date(`${schedule.endDate}T00:00:00`)
+        : null,
+      count: schedule.count,
+      disabled: false,
+      madeBy: input.agentId,
+    });
+    await doc.sync();
+    return {
+      result: { template: await viewOf(ctx, input.name) },
+      reference: { schemaName: RECURRING_TEMPLATE, name: input.name },
+    };
+  },
+};
+
+const updateInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 140 }),
+  body: s.optional(new BodySpec()),
+  endDate: s.optional(
+    s.nullable(s.date(), 'A new end date, or null for none.')
+  ),
+  count: s.optional(
+    s.nullable(s.int({ min: 1, max: 1000 }), 'A new count, or null for none.')
+  ),
+});
+
+export const updateRecurringTemplateTool: WriteTool = {
+  name: 'update_recurring_template',
+  kind: 'write',
+  description:
+    "#41: change a template's body, endDate or count, for the periods not drafted yet (runs made stay). The body is checked again as on create. The schedule itself (frequency, interval, day, start) is not changed: disable this template and create another.",
+  input: updateInput,
+  async run(ctx, input: InferShape<typeof updateInput.shape>) {
+    const { fyo } = ctx;
+    const t = await mustLoad(ctx, input.name);
+    const next: Schedule = {
+      ...t,
+      endDate: input.endDate === undefined ? t.endDate : input.endDate,
+      count: input.count === undefined ? t.count : input.count,
+    };
+    const issues = scheduleIssues(next);
+    if (issues.length) throw validationError(issues);
+    const body = input.body ?? t.body;
+    if (input.body) {
+      const at =
+        nextAfter(next, [...lastRuns(t).keys()].sort().at(-1) ?? null) ??
+        t.startDate;
+      await checkBody(ctx, t.documentType, body, at, {
+        agentId: input.agentId,
+        reason: input.reason,
+        key: `${input.idempotencyKey}:check`,
+      });
+    }
+    const doc = await fyo.doc.getDoc(RECURRING_TEMPLATE, input.name, {
+      skipDocumentCache: true,
+    });
+    await doc.setAndSync({
+      body: JSON.stringify(body),
+      endDate: next.endDate ? new Date(`${next.endDate}T00:00:00`) : null,
+      count: next.count,
+    });
+    return {
+      result: { template: await viewOf(ctx, input.name) },
+      reference: { schemaName: RECURRING_TEMPLATE, name: input.name },
+    };
+  },
+};
+
+const disableInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 140 }),
+  disabled: s.boolean('true: draft nothing from it; false: draft again.'),
+});
+
+export const setRecurringTemplateDisabledTool: WriteTool = {
+  name: 'set_recurring_template_disabled',
+  kind: 'write',
+  description:
+    '#41: stop (or resume) drafting from a template. Its runs stay. Resumed, the periods missed while disabled are due (draft_due_recurring drafts them, capped per call).',
+  input: disableInput,
+  async run(ctx, input: InferShape<typeof disableInput.shape>) {
+    await mustLoad(ctx, input.name);
+    const doc = await ctx.fyo.doc.getDoc(RECURRING_TEMPLATE, input.name, {
+      skipDocumentCache: true,
+    });
+    await doc.setAndSync({ disabled: input.disabled });
+    return {
+      result: { template: await viewOf(ctx, input.name, false) },
+      reference: { schemaName: RECURRING_TEMPLATE, name: input.name },
+    };
+  },
+};
+
+const dueInput = s.object({
+  ...writeFields,
+  asOf: s.date('Draft the periods scheduled on or before this date.'),
+  templates: s.optional(
+    s.array(s.string({ max: 140 }), {
+      min: 1,
+      max: 200,
+      description: 'Only these templates.',
+    })
+  ),
+});
+
+export const draftDueRecurringTool: WriteTool = {
+  name: 'draft_due_recurring',
+  kind: 'write',
+  description: `#41: draft every recurring document due as at asOf: for each enabled template, each scheduled date on or before asOf with no run yet, through the document type's own draft tool, dated on that date (oldest first, at most ${MAX_PER_CALL} per template per call: \`more\` gives the next date). Each period is drafted at most once: a period with a run (drafted, or skipped) is never drafted again here, even if its draft is discarded or its document cancelled (redraft_recurring_period redoes one). A period the draft tool refuses (a disabled or group account, a disabled item, an unknown party: its code), or in a closed period (PERIOD_LOCKED), is skipped and recorded. Nothing posts: \`documents\` is ready for request_batch_approval.`,
+  input: dueInput,
+  async run(ctx, input: InferShape<typeof dueInput.shape>, call) {
+    const { fyo } = ctx;
+    const names = input.templates ?? (await listTemplates(fyo));
+    for (const [i, n] of names.entries())
+      if (!(await fyo.db.exists(RECURRING_TEMPLATE, n)))
+        throw new AgentToolError(
+          'NOT_FOUND',
+          `templates[${i}]: recurring template "${n}" does not exist`,
+          {
+            field: `templates[${i}]`,
+          }
+        );
+    const lockDate = await lockDateOf(fyo);
+    const drafted: PeriodOutcome[] = [];
+    const skipped: PeriodOutcome[] = [];
+    const more: { template: string; next: string; due: number }[] = [];
+    for (const n of names) {
+      const t = (await loadTemplate(fyo, n))!;
+      if (t.disabled) continue;
+      const due = duePeriods(t, input.asOf);
+      for (const period of due.slice(0, MAX_PER_CALL)) {
+        const out = await draftPeriod(
+          ctx,
+          t,
+          period,
+          {
+            agentId: input.agentId,
+            reason: input.reason,
+            key: `${call.key}:${keyPart(n)}:${period}`,
+          },
+          { lockDate }
+        );
+        if (!out) continue;
+        (out.outcome === 'drafted' ? drafted : skipped).push(out);
+      }
+      if (due.length > MAX_PER_CALL)
+        more.push({
+          template: n,
+          next: due[MAX_PER_CALL],
+          due: due.length - MAX_PER_CALL,
+        });
+    }
+    return {
+      result: {
+        asOf: input.asOf,
+        drafted,
+        skipped,
+        more,
+        documents: drafted.map((d) => ({
+          schemaName: d.schemaName,
+          name: d.name,
+        })),
+      },
+      reference: null,
+    };
+  },
+};
+
+const redraftInput = s.object({
+  ...writeFields,
+  template: s.string({ max: 140 }),
+  period: s.date('The scheduled date to draft again.'),
+});
+
+export const redraftRecurringPeriodTool: WriteTool = {
+  name: 'redraft_recurring_period',
+  kind: 'write',
+  description:
+    "#41: draft one period again: one that was skipped, or whose draft was discarded or document cancelled. Refused while the period's document still exists as a draft or posted (CONFLICT), and for a period never drafted (draft_due_recurring drafts it). Recorded as a new run with who (agentId) and why (reason).",
+  input: redraftInput,
+  async run(ctx, input: InferShape<typeof redraftInput.shape>, call) {
+    const { fyo } = ctx;
+    const t = await mustLoad(ctx, input.template, 'template');
+    if (!isScheduled(t, input.period))
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `period: ${input.period} is not one of ${t.name}'s scheduled dates`,
+        {
+          field: 'period',
+        }
+      );
+    const run = lastRuns(t).get(input.period);
+    if (!run)
+      throw new AgentToolError(
+        'CONFLICT',
+        `period: ${input.period} has not been drafted yet; draft_due_recurring drafts it`,
+        { field: 'period', reason: 'NOT_DRAFTED' }
+      );
+    if (run.outcome === 'drafted' && run.schemaName && run.document) {
+      const row = (await fyo.db.exists(run.schemaName, run.document))
+        ? ((await fyo.db.get(run.schemaName, run.document)) as Record<
+            string,
+            unknown
+          >)
+        : null;
+      if (row && !Number(row.cancelled))
+        throw new AgentToolError(
+          'CONFLICT',
+          `period: ${input.period}'s ${run.schemaName} ${
+            run.document
+          } is still ${
+            Number(row.submitted) ? 'posted' : 'a draft'
+          }; discard (or cancel) it first`,
+          {
+            field: 'period',
+            reason: 'PERIOD_DOCUMENT_EXISTS',
+            schemaName: run.schemaName,
+            name: run.document,
+          }
+        );
+    }
+    const out = await draftPeriod(
+      ctx,
+      t,
+      input.period,
+      {
+        agentId: input.agentId,
+        reason: input.reason,
+        key: `${call.key}:redraft`,
+      },
+      { again: true, lockDate: await lockDateOf(fyo) }
+    );
+    return {
+      result: {
+        ...out,
+        documents:
+          out?.outcome === 'drafted'
+            ? [{ schemaName: out.schemaName, name: out.name }]
+            : [],
+      },
+      reference:
+        out?.outcome === 'drafted'
+          ? { schemaName: out.schemaName!, name: out.name! }
+          : null,
+    };
+  },
+};
+
+const listInput = s.object({
+  asOf: s.optional(s.date('Due as at this date. Default today.')),
+  includeDisabled: s.optional(
+    s.boolean('Include disabled templates. Default true.')
+  ),
+});
+
+export const listRecurringTemplatesTool: ReadTool = {
+  name: 'list_recurring_templates',
+  kind: 'read',
+  description:
+    "#41: the recurring templates by name: type, party or first account, schedule (and in words), disabled, ended, next due date, the periods due as at asOf, and the last drafted period with its document's status (draft, posted, cancelled, discarded).",
+  input: listInput,
+  async run(ctx, input: InferShape<typeof listInput.shape>) {
+    const asOf = input.asOf ?? today();
+    const out = [];
+    for (const n of await listTemplates(ctx.fyo)) {
+      const t = (await loadTemplate(ctx.fyo, n))!;
+      if (t.disabled && input.includeDisabled === false) continue;
+      out.push(await templateView(ctx.fyo, t, asOf, false));
+    }
+    return { asOf, templates: out };
+  },
+};
+
+const getInput = s.object({
+  name: s.string({ max: 140 }),
+  asOf: s.optional(s.date('Due as at this date. Default today.')),
+});
+
+export const getRecurringTemplateTool: ReadTool = {
+  name: 'get_recurring_template',
+  kind: 'read',
+  description:
+    '#41: one recurring template, as list_recurring_templates gives it, plus its body and every run (period, drafted or skipped, the document and its status, the code, who, why).',
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    const t = await mustLoad(ctx, input.name);
+    return {
+      template: await templateView(ctx.fyo, t, input.asOf ?? today(), true),
+    };
+  },
+};
