@@ -216,6 +216,23 @@ async function pluginDataDir({
   return assertDataDir(dataDir, { appRoot, home });
 }
 
+/**
+ * #25: a plugin install creates its company on the setup page
+ * (PACIOLI_COMPANY_SETUP=page): the Human picks the country, name and year
+ * there, and agents wait on get_setup_status. A value already in the
+ * environment wins, so an install can still pin "env". Returns the mode in
+ * effect, and sets it on `env`.
+ */
+function applyCompanySetupDefault(env = process.env) {
+  if (
+    env.PACIOLI_COMPANY_SETUP === undefined ||
+    env.PACIOLI_COMPANY_SETUP.trim() === ''
+  ) {
+    env.PACIOLI_COMPANY_SETUP = 'page';
+  }
+  return env.PACIOLI_COMPANY_SETUP;
+}
+
 /** The module ABI the artifact's better-sqlite3 was built for. */
 function assertAbi(
   record,
@@ -237,6 +254,7 @@ module.exports = {
   FORBIDDEN_ENV,
   PLUGIN_RECORD,
   PluginModeError,
+  applyCompanySetupDefault,
   assertAbi,
   assertDataDir,
   assertNoOverrides,

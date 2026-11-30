@@ -1,0 +1,493 @@
+/**
+ * Pacioli (#38): prepaid expenses and deferred revenue, spread over the
+ * months they cover.
+ *
+ * A schedule (schema AllocationSchedule) is linked to the posted document
+ * that put the amount on the balance account: a purchase invoice (or a
+ * journal entry) whose line is on the prepaid account (TT133 242; e.g.
+ * Prepaid Expenses), or a sales invoice (or journal entry) on the deferred
+ * revenue account (TT133 3387; e.g. Deferred Revenue). It has a total, a
+ * first month, a number of months, and the target account (the expense,
+ * or the income). It never posts: it drafts what is due, for approval.
+ *
+ * - **The schedule:** each month takes round(total / months) to the
+ *   company currency's minor unit, and the last month takes the rest, so
+ *   rounding lands in the last month. Allocated to a date = the months
+ *   ended by then (from the first month), at most all of them.
+ * - **What is booked** is read from journal lines naming the schedule
+ *   (`JournalEntryAccount.allocationSchedule`, signed in the content when
+ *   set) on its target account: a prepaid expense's debits, deferred
+ *   revenue's credits; posted or in a draft not cancelled.
+ * - **The monthly draft** (draftMonthlyAllocations): one journal entry
+ *   dated the month's end, two lines per schedule (prepaid: Dr expense / Cr
+ *   prepaid; deferred: Dr deferred / Cr income), each naming the schedule.
+ *   Due = allocated to the month's end − everything booked, so running it
+ *   twice drafts nothing new.
+ * - **Remaining** = total − posted allocations; the remaining of all the
+ *   schedules on an account equal its balance when the account holds only
+ *   scheduled amounts (allocationSchedules' `ledger.ties`).
+ * - **The source** cannot be cancelled while allocations of its schedules
+ *   are posted (ALLOCATIONS_POSTED): cancel the allocations first.
+ * - **Brought in part-way** (r6: a balance whose earlier months were booked
+ *   before the schedule was registered, e.g. by hand): `openingDate` (a
+ *   month's last day) with the remaining amount as `total` and the
+ *   remaining months as `months`, from the month after; the source is
+ *   optional. Nothing is posted for the opening: the balance is in the
+ *   ledger already (assertOpeningInLedger). Before its opening date the
+ *   schedule is not in the states, nor in the tie.
+ */
+import type { Fyo } from 'fyo';
+import type { DocValueMap } from 'fyo/core/types';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+import type { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+
+export class AllocationError extends ValidationError {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'AllocationError';
+    this.code = code;
+  }
+}
+
+export type AllocationKind = 'Prepaid Expense' | 'Deferred Revenue';
+
+export interface ScheduleRow {
+  name: string;
+  kind: AllocationKind;
+  sourceType: string;
+  sourceName: string;
+  total: Money;
+  startMonth: string;
+  months: number;
+  balanceAccount: string;
+  targetAccount: string;
+  /** Brought in part-way: the month end its remaining is as at, else null. */
+  openingDate: string | null;
+  /** The source document's date ('' without a source). */
+  sourceDate: string;
+}
+
+const money = (fyo: Fyo, v: unknown) =>
+  fyo.pesa(v === null || v === undefined || v === '' ? 0 : String(v));
+const decimals = (fyo: Fyo) =>
+  getCurrencyMinorUnit(
+    (fyo.singles.SystemSettings?.currency as string) || 'USD'
+  )?.decimals ?? 2;
+const daysIn = (y: number, m: number) =>
+  new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** The last day of a month given as YYYY-MM. */
+export function monthEndOf(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${String(daysIn(y, m)).padStart(2, '0')}`;
+}
+
+/** Months of the schedule ended by `date` (0..months). */
+export function monthsEnded(
+  startMonth: string,
+  months: number,
+  date: string
+): number {
+  const [sy, sm] = startMonth.split('-').map(Number);
+  const [y, m, d] = date.split('-').map(Number);
+  const ended =
+    y * 12 + (m - 1) - (sy * 12 + (sm - 1)) + (d === daysIn(y, m) ? 1 : 0);
+  return Math.max(0, Math.min(months, ended));
+}
+
+/** The monthly amount; the last month takes the rest. */
+export function monthlyAmount(fyo: Fyo, s: ScheduleRow): Money {
+  return roundHalfAwayFromZero(s.total.div(String(s.months)), decimals(fyo));
+}
+
+/** Allocated by the schedule to `date`. */
+export function allocatedTo(fyo: Fyo, s: ScheduleRow, date: string): Money {
+  const k = monthsEnded(s.startMonth, s.months, date);
+  if (k >= s.months) {
+    return s.total;
+  }
+  return monthlyAmount(fyo, s).mul(String(k));
+}
+
+export async function allocationSchedules(fyo: Fyo): Promise<ScheduleRow[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AllocationSchedule, {
+    fields: [
+      'name',
+      'kind',
+      'sourceType',
+      'sourceName',
+      'total',
+      'startMonth',
+      'months',
+      'balanceAccount',
+      'targetAccount',
+      'openingDate',
+    ],
+  })) as Record<string, unknown>[];
+  // The sources' dates, one query per source type.
+  const sourceDates = new Map<string, string>();
+  for (const type of new Set(rows.map((r) => r.sourceType).filter(Boolean))) {
+    const names = rows
+      .filter((r) => r.sourceType === type && r.sourceName)
+      .map((r) => String(r.sourceName));
+    for (const d of (await fyo.db.getAllRaw(String(type), {
+      fields: ['name', 'date'],
+      filters: { name: ['in', names] },
+    })) as Record<string, unknown>[]) {
+      sourceDates.set(
+        `${String(type)}|${String(d.name)}`,
+        toCalendarDate(d.date as string) ?? ''
+      );
+    }
+  }
+  return rows
+    .map((r) => ({
+      name: String(r.name),
+      kind: r.kind as AllocationKind,
+      sourceType: r.sourceType ? String(r.sourceType) : '',
+      sourceName: r.sourceName ? String(r.sourceName) : '',
+      total: money(fyo, r.total),
+      startMonth: String(r.startMonth),
+      months: Number(r.months ?? 0),
+      balanceAccount: String(r.balanceAccount),
+      targetAccount: String(r.targetAccount),
+      openingDate: r.openingDate
+        ? toCalendarDate(r.openingDate as string) ?? null
+        : null,
+      sourceDate:
+        sourceDates.get(`${String(r.sourceType)}|${String(r.sourceName)}`) ??
+        '',
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+interface Booked {
+  /** Posted and drafted (on the target account). */
+  booked: Money;
+  /** Posted to `asOf`. */
+  posted: Money;
+  draftEntries: string[];
+  postedEntries: string[];
+}
+
+/** What has been booked for a schedule. */
+export async function bookedFor(
+  fyo: Fyo,
+  s: ScheduleRow,
+  asOf = '9999-12-31'
+): Promise<Booked> {
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account', 'debit', 'credit'],
+    filters: { allocationSchedule: s.name, account: s.targetAccount },
+  })) as Record<string, unknown>[];
+  const zero = fyo.pesa(0);
+  if (!lines.length) {
+    return { booked: zero, posted: zero, draftEntries: [], postedEntries: [] };
+  }
+  const entries = new Map(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name', 'date', 'submitted', 'cancelled'],
+        filters: {
+          name: ['in', [...new Set(lines.map((l) => String(l.parent)))]],
+        },
+      })) as Record<string, unknown>[]
+    )
+      .filter((e) => !e.cancelled)
+      .map((e) => [String(e.name), e])
+  );
+  let booked = zero;
+  let posted = zero;
+  const drafts = new Set<string>();
+  const postedEntries = new Set<string>();
+  const prepaid = s.kind === 'Prepaid Expense';
+  for (const l of lines) {
+    const e = entries.get(String(l.parent));
+    if (!e) continue;
+    const amount = prepaid
+      ? money(fyo, l.debit).sub(money(fyo, l.credit))
+      : money(fyo, l.credit).sub(money(fyo, l.debit));
+    booked = booked.add(amount);
+    if (!e.submitted) {
+      drafts.add(String(e.name));
+    } else {
+      postedEntries.add(String(e.name));
+      if ((toCalendarDate(e.date as string) ?? '') <= asOf) {
+        posted = posted.add(amount);
+      }
+    }
+  }
+  return {
+    booked,
+    posted,
+    draftEntries: [...drafts].sort(),
+    postedEntries: [...postedEntries].sort(),
+  };
+}
+
+export interface AllocationLine {
+  schedule: string;
+  kind: AllocationKind;
+  amount: Money;
+  allocatedToDate: Money;
+  bookedBefore: Money;
+}
+
+/**
+ * Drafts the month's allocations of every schedule as one journal entry
+ * dated the month's end; null when nothing is due.
+ */
+export async function draftMonthlyAllocations(
+  fyo: Fyo,
+  month: string
+): Promise<{
+  month: string;
+  date: string;
+  lines: AllocationLine[];
+  journalEntry: string | null;
+}> {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    throw new AllocationError(
+      'VALIDATION_ERROR',
+      `month "${month}" is not YYYY-MM`
+    );
+  }
+  const date = monthEndOf(month);
+  const schedules = await allocationSchedules(fyo);
+  const lines: AllocationLine[] = [];
+  for (const s of schedules) {
+    const toDate = allocatedTo(fyo, s, date);
+    const { booked } = await bookedFor(fyo, s);
+    const amount = toDate.sub(booked);
+    if (amount.isPositive()) {
+      lines.push({
+        schedule: s.name,
+        kind: s.kind,
+        amount,
+        allocatedToDate: toDate,
+        bookedBefore: booked,
+      });
+    }
+  }
+  if (!lines.length) {
+    return { month, date, lines, journalEntry: null };
+  }
+  const byName = new Map(schedules.map((s) => [s.name, s]));
+  const zero = fyo.pesa(0);
+  const rows: DocValueMap[] = [];
+  for (const l of lines) {
+    const s = byName.get(l.schedule)!;
+    const [debit, credit] =
+      s.kind === 'Prepaid Expense'
+        ? [s.targetAccount, s.balanceAccount]
+        : [s.balanceAccount, s.targetAccount];
+    rows.push(
+      {
+        account: debit,
+        debit: l.amount,
+        credit: zero,
+        allocationSchedule: s.name,
+      },
+      {
+        account: credit,
+        debit: zero,
+        credit: l.amount,
+        allocationSchedule: s.name,
+      }
+    );
+  }
+  const entry = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: parseCalendarDate(date),
+    userRemark: `Allocations for ${month} (${lines.length} schedule${
+      lines.length === 1 ? '' : 's'
+    })`,
+    accounts: rows,
+  } as DocValueMap);
+  await entry.sync();
+  return { month, date, lines, journalEntry: entry.name! };
+}
+
+export interface ScheduleState {
+  schedule: ScheduleRow;
+  monthly: Money;
+  allocatedToDate: Money;
+  posted: Money;
+  remaining: Money;
+  monthsEnded: number;
+}
+
+/** Each schedule as at `asOf`, and how they tie to the ledger. */
+export async function allocationStates(
+  fyo: Fyo,
+  asOf: string
+): Promise<{
+  schedules: ScheduleState[];
+  ledger: { account: string; balance: Money; remaining: Money }[];
+  ties: boolean;
+}> {
+  const states: ScheduleState[] = [];
+  for (const s of await allocationSchedules(fyo)) {
+    // A schedule exists from its opening date (brought in part-way) or
+    // its source's date: before that it is not in the states nor the tie,
+    // so an opening is checked only against what the ledger held then
+    // (verifier-2 r16).
+    const from = s.openingDate ?? s.sourceDate;
+    if (from && asOf < from) {
+      continue;
+    }
+    const b = await bookedFor(fyo, s, asOf);
+    states.push({
+      schedule: s,
+      monthly: monthlyAmount(fyo, s),
+      allocatedToDate: allocatedTo(fyo, s, asOf),
+      posted: b.posted,
+      remaining: s.total.sub(b.posted),
+      monthsEnded: monthsEnded(s.startMonth, s.months, asOf),
+    });
+  }
+  const accounts = [
+    ...new Set(states.map((s) => s.schedule.balanceAccount)),
+  ].sort();
+  const ledger = [];
+  for (const account of accounts) {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['debit', 'credit', 'date'],
+      filters: { account, reverted: false },
+    })) as Record<string, unknown>[];
+    const net = rows
+      .filter((r) => (toCalendarDate(r.date as string) ?? '') <= asOf)
+      .reduce(
+        (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
+        fyo.pesa(0)
+      );
+    const on = states.filter((s) => s.schedule.balanceAccount === account);
+    // A prepaid account is debit-normal, a deferred one credit-normal.
+    const balance =
+      on[0]?.schedule.kind === 'Deferred Revenue' ? net.neg() : net;
+    const remaining = on.reduce((a, s) => a.add(s.remaining), fyo.pesa(0));
+    ledger.push({ account, balance, remaining });
+  }
+  return {
+    schedules: states,
+    ledger,
+    ties: ledger.every((l) => l.balance.eq(l.remaining)),
+  };
+}
+
+/**
+ * A schedule brought in part-way must already be in the ledger as at its
+ * opening date (OPENING_NOT_IN_LEDGER): its remaining within the balance
+ * account's balance (debit for a prepaid account, credit for a deferred
+ * one), beyond what the schedules registered there as at that date
+ * still hold. Nothing is posted for it.
+ */
+export async function assertOpeningInLedger(
+  fyo: Fyo,
+  input: {
+    code: string;
+    kind: AllocationKind;
+    openingDate: string;
+    total: Money;
+    balanceAccount: string;
+  }
+): Promise<void> {
+  const states = await allocationStates(fyo, input.openingDate);
+  const registered = states.schedules
+    .filter((s) => s.schedule.balanceAccount === input.balanceAccount)
+    .reduce((a, s) => a.add(s.remaining), fyo.pesa(0))
+    .add(input.total);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+    fields: ['debit', 'credit', 'date'],
+    filters: { account: input.balanceAccount, reverted: false },
+  })) as Record<string, unknown>[];
+  const net = rows
+    .filter(
+      (r) => (toCalendarDate(r.date as string) ?? '') <= input.openingDate
+    )
+    .reduce(
+      (a, r) => a.add(money(fyo, r.debit)).sub(money(fyo, r.credit)),
+      fyo.pesa(0)
+    );
+  const balance = input.kind === 'Deferred Revenue' ? net.neg() : net;
+  if (registered.gt(balance)) {
+    throw new AllocationError(
+      'OPENING_NOT_IN_LEDGER',
+      `${input.code}: as at ${input.openingDate}, ${input.balanceAccount} ` +
+        `holds ${balance.round(decimals(fyo))}, less than the schedules ` +
+        `registered on it would hold with this one (${registered.round(
+          decimals(fyo)
+        )}). Bring in only what the ledger already has; nothing is posted ` +
+        'for an opening.'
+    );
+  }
+}
+
+/** A line naming a schedule is on its balance or target account. */
+export async function validateAllocationLines(entry: {
+  fyo: Fyo;
+  name?: string | null;
+  accounts?: unknown;
+}): Promise<void> {
+  const lines = ((entry.accounts as Record<string, unknown>[]) ?? []).filter(
+    (l) => l.allocationSchedule
+  );
+  if (!lines.length) {
+    return;
+  }
+  const byName = new Map(
+    (await allocationSchedules(entry.fyo)).map((s) => [s.name, s])
+  );
+  for (const l of lines) {
+    const s = byName.get(String(l.allocationSchedule));
+    if (!s) {
+      throw new AllocationError(
+        'NOT_FOUND',
+        `${entry.name ?? 'Journal entry'}: allocation schedule "${String(
+          l.allocationSchedule
+        )}" does not exist`
+      );
+    }
+    if (![s.balanceAccount, s.targetAccount].includes(String(l.account))) {
+      throw new AllocationError(
+        'ALLOCATION_ACCOUNT',
+        `${entry.name ?? 'Journal entry'}: a line naming ${
+          s.name
+        } is on ${String(l.account)}; it must be on ${s.balanceAccount} or ${
+          s.targetAccount
+        }`
+      );
+    }
+  }
+}
+
+/**
+ * Refuses cancelling a document that a schedule spreads while allocations
+ * of that schedule are posted (ALLOCATIONS_POSTED).
+ */
+export async function assertNoPostedAllocations(doc: Doc): Promise<void> {
+  if (!doc.name) {
+    return;
+  }
+  const schedules = (await allocationSchedules(doc.fyo)).filter(
+    (s) => s.sourceType === doc.schemaName && s.sourceName === doc.name
+  );
+  for (const s of schedules) {
+    const b = await bookedFor(doc.fyo, s);
+    if (b.postedEntries.length) {
+      throw new AllocationError(
+        'ALLOCATIONS_POSTED',
+        `${doc.schemaName} ${doc.name} is spread by schedule ${
+          s.name
+        }, whose allocations ${b.postedEntries.join(
+          ', '
+        )} are posted: cancel them first.`
+      );
+    }
+  }
+}

@@ -10,6 +10,9 @@
  *                                                lines with a running balance
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
  *                                                and the approvals and batches it is in
+ *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
+ *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
+ *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
  *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
  *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format
@@ -23,6 +26,8 @@
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
+ *   GET /api/view/fixed-assets?asOf
+ *   GET /api/view/allocations?asOf
  *                                                get_changes_in_equity
  *   GET /api/view/vat-invoices?kind&from&to      get_vat_invoice_list
  *   GET /api/view/bank                           each bank account: balances, latest
@@ -59,6 +64,7 @@
  *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
+ *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -121,6 +127,7 @@ import {
   linksWithHash,
   sourceFilesFor,
 } from './sources/store';
+import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { PRINTABLE, Printable } from './print/printModel';
 
 export const VIEW_ROUTES = [
@@ -135,6 +142,8 @@ export const VIEW_ROUTES = [
   'statutory-form',
   'cash-flow',
   'changes-in-equity',
+  'fixed-assets',
+  'allocations',
   'document',
   'vat-invoices',
   'bank',
@@ -157,6 +166,9 @@ export const VIEW_ROUTES = [
   'coupon-codes',
   'loyalty-programs',
   'customer-loyalty',
+  'stock-ledger',
+  'stock-balance',
+  'stock-value-tie',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -262,6 +274,20 @@ const ledgerQuery = s.object({
   ...periodQuery,
 });
 const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
+const stockLedgerQuery = s.object({
+  fromDate: s.optional(s.date('First day (inclusive).')),
+  toDate: s.date('Last day (inclusive).'),
+  item: s.optional(s.string({ max: 200 })),
+  location: s.optional(s.string({ max: 140 })),
+});
+const stockBalanceQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+  item: s.optional(s.string({ max: 200 })),
+  location: s.optional(s.string({ max: 140 })),
+});
+const stockTieQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+});
 const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
@@ -276,6 +302,16 @@ const cfQuery = s.object({
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
+});
+const loyaltyQuery = s.object({
+  asOf: s.optional(
+    s.date(
+      'The day redeemable points are counted at, YYYY-MM-DD (give the invoice date); default today on this machine.'
+    )
+  ),
+});
+const faQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
 });
 const ceQuery = s.object({
   ...periodQuery,
@@ -555,10 +591,12 @@ const ROUTES: Record<
   },
 
   async 'customer-loyalty'(fyo, query, params) {
-    parse(noQuery, query);
+    // #16: the day the redeemable points are counted at, as the tool takes it.
+    const q = parse<InferShape<typeof loyaltyQuery.shape>>(loyaltyQuery, query);
     return {
       customerLoyalty: await read(fyo, 'get_customer_loyalty', {
         party: params.party ?? '',
+        ...defined(q),
       }),
     };
   },
@@ -713,6 +751,51 @@ const ROUTES: Record<
         fromDate: from,
         toDate: to,
         ...defined(rest),
+      }),
+    };
+  },
+
+  async 'fixed-assets'(fyo, query) {
+    const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
+    return {
+      fixedAssets: await read(fyo, 'get_fixed_asset_register', {
+        asOf: q.asOf,
+      }),
+    };
+  },
+
+  // #18: the stock reads, as their tools give them.
+  async 'stock-ledger'(fyo, query) {
+    const q = parse<InferShape<typeof stockLedgerQuery.shape>>(
+      stockLedgerQuery,
+      query
+    );
+    return { stockLedger: await read(fyo, 'get_stock_ledger', defined(q)) };
+  },
+
+  async 'stock-balance'(fyo, query) {
+    const q = parse<InferShape<typeof stockBalanceQuery.shape>>(
+      stockBalanceQuery,
+      query
+    );
+    return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
+  },
+
+  async 'stock-value-tie'(fyo, query) {
+    const q = parse<InferShape<typeof stockTieQuery.shape>>(
+      stockTieQuery,
+      query
+    );
+    return {
+      stockValueTie: await read(fyo, 'get_stock_value_tie', defined(q)),
+    };
+  },
+
+  async allocations(fyo, query) {
+    const q = parse<InferShape<typeof faQuery.shape>>(faQuery, query);
+    return {
+      allocations: await read(fyo, 'get_allocation_schedules', {
+        asOf: q.asOf,
       }),
     };
   },
@@ -946,6 +1029,19 @@ async function documentView(
   let document: Payload;
   if (schemaName === JOURNAL_ENTRY) {
     document = await serializeJournalEntry(fyo, doc);
+  } else if (isStockSchema(schemaName)) {
+    // #18 (agent-dev's finding 2 on 4a066538): its own serializer: status,
+    // locations, quantities, rates, amounts and the posting lines; no
+    // invoice status, totals or taxes.
+    document = {
+      ...(await serializeStockDocument(fyo, doc)),
+      contacts: {
+        party: doc.party
+          ? await partyContact(fyo, doc.party as string, 'party')
+          : null,
+        company: await companyContact(fyo),
+      },
+    };
   } else if (schemaName === PAYMENT) {
     const submitted = Boolean(doc.submitted);
     const ledgerEntries = submitted

@@ -113,6 +113,19 @@ export interface FormLine {
   source: LineSource;
 }
 
+/**
+ * A tie the form must hold, e.g. B01a's 200 = 500 (total assets = total
+ * sources). The engine reports each one per column (`checks` in the result),
+ * so a page shows any form's checks without a rule of its own.
+ */
+export interface FormCheck {
+  /** Stable id, e.g. "assets-equal-sources". */
+  id: string;
+  label: Label;
+  /** Two line codes whose amounts must be equal in every column. */
+  lines: [string, string];
+}
+
 export interface FormDefinition {
   /** Stable id, e.g. "VN-B01a-DNN". */
   id: string;
@@ -147,4 +160,6 @@ export interface FormDefinition {
   /** When this form applies to a company (e.g. its chart has 911 and 4212). */
   appliesTo: { country?: string; accountCodes?: string[] };
   lines: FormLine[];
+  /** Ties the form must hold (see FormCheck). */
+  checks?: FormCheck[];
 }

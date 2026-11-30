@@ -18,6 +18,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { redeemableLoyaltyPoints } from 'models/helpers';
 import { FieldIssue, validationError } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
@@ -333,13 +334,19 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: the balance the core keeps (Party.loyaltyPoints) and each entry (invoice, date, points earned or redeemed, tier, expiry).",
+    "A customer's loyalty program and points: `redeemable`, the points that can be redeemed as at `asOf` (expired points left out; this is the balance redemption checks use), `points`, the balance the core records (Party.loyaltyPoints, which keeps expired points), and each entry (invoice, date, points earned or redeemed, tier, expiry).",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
+    asOf: s.optional(
+      s.date(
+        'The day the redeemable balance is counted at, YYYY-MM-DD: give the invoice date. Default: today on this machine.'
+      )
+    ),
   }),
-  async run(ctx, input: { party: string }) {
+  async run(ctx, input: { party: string; asOf?: string }) {
     const { fyo } = ctx;
     const party = await loadDoc(fyo, 'Party', input.party, 'party');
+    const asOf = input.asOf ?? (dateToISO(new Date()) as string);
     const entries = (await fyo.db.getAllRaw('LoyaltyPointEntry', {
       fields: [
         'invoice',
@@ -358,6 +365,10 @@ export const getCustomerLoyaltyTool: ReadTool = {
       party: input.party,
       program: (party.loyaltyProgram as string) || null,
       points: Number(party.loyaltyPoints ?? 0),
+      asOf,
+      redeemable: party.loyaltyProgram
+        ? await redeemableLoyaltyPoints(fyo, input.party, asOf)
+        : 0,
       entries: entries.map((e) => ({
         invoice: e.invoice as string,
         date: dateToISO(e.postingDate),

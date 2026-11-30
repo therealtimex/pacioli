@@ -1,10 +1,16 @@
 <script setup lang="ts">
 /** One document, read-only: status, content, ledger entries, and the approvals it went through. */
 import { computed, onMounted, watch } from 'vue';
-import { documentState, type DocumentViewPayload } from '../lib/views';
+import {
+  documentState,
+  documentStatusKey,
+  type DocumentViewPayload,
+} from '../lib/views';
 import { journalParty, journalSettles } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
+import { usePageTitle } from '../lib/usePageTitle';
 import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -15,7 +21,10 @@ import Card from '../components/ui/Card.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import PrintButton from '../components/PrintButton.vue';
+import SourceFiles from '../components/SourceFiles.vue';
+import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
+import { isStockSchema } from '../lib/stock';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -74,6 +83,19 @@ const tone = {
   posted: 'success',
   cancelled: 'default',
 } as const;
+/** A document's status in words; one the views don't list, as given. */
+const statusWords = (s: string) => {
+  const k = documentStatusKey(s);
+  return k ? t(k) : s;
+};
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
+usePageTitle(() =>
+  d.value ? `${typeName(d.value.schemaName, d.value)} ${d.value.name}` : null
+);
 </script>
 
 <template>
@@ -91,10 +113,11 @@ const tone = {
     <template v-if="doc.data.value && d && state">
       <header class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold break-words">
-          {{ d.schemaName }} <span class="id">{{ d.name }}</span>
+          {{ typeName(d.schemaName, d) }}
+          <span class="id whitespace-nowrap">{{ d.name }}</span>
         </h1>
         <Badge :variant="tone[state]" data-test="doc-status">{{
-          t(`docStatus.${d.status}`)
+          statusWords(d.status)
         }}</Badge>
       </header>
       <PrintButton
@@ -143,10 +166,20 @@ const tone = {
         </p>
         <DocumentContent
           :snapshot="d"
-          :lines="d.schemaName === 'JournalEntry'"
+          :lines="
+            d.schemaName === 'JournalEntry' ||
+            (isStockSchema(d.schemaName) && !d.submitted)
+          "
           :entered="entered"
         />
       </Card>
+
+      <SourceFiles
+        v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"
+        :schema-name="d.schemaName"
+        :name="d.name"
+        boxed
+      />
 
       <Card
         v-if="settledBy !== null || settles.length"

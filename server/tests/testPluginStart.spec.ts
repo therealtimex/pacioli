@@ -180,7 +180,14 @@ test('plugin start: refuses to start outside RealTimeX', async (t) => {
 
 test('plugin start: starts in the host folder; the first run shows the token once', async (t) => {
   const port = await freePort();
-  const run = launch(env({ RTX_PORT: String(port) }), 300_000);
+  // #25 follow-up: plugin mode defaults to the setup page; this install pins
+  // "env" (the environment wins), so the company is created at start from
+  // PACIOLI_COMPANY_NAME and PACIOLI_COUNTRY, as before #25. The default
+  // page flow is the next test.
+  const run = launch(
+    env({ RTX_PORT: String(port), PACIOLI_COMPANY_SETUP: 'env' }),
+    300_000
+  );
   const base = `http://127.0.0.1:${port}`;
   let health: Record<string, unknown> | null = null;
   for (let i = 0; i < 240 && !health; i++) {
@@ -301,6 +308,138 @@ test('plugin start: starts in the host folder; the first run shows the token onc
     /no backup: development checkout/,
     'a checkout has no build record: no backup'
   );
+});
+
+async function healthy(base: string): Promise<Record<string, unknown> | null> {
+  for (let i = 0; i < 240; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      const r = await get(`${base}/api/health`);
+      if (r.status === 200) return r.json();
+    } catch {
+      // not listening yet
+    }
+  }
+  return null;
+}
+
+// #25 follow-up: by default a plugin install's first run waits for the
+// Human to create the company on the setup page (PACIOLI_COMPANY_SETUP=page,
+// set by the launcher). No PACIOLI_COMPANY_* variables are used.
+test('plugin start: the first run creates the company on the setup page; a restart opens it', async (t) => {
+  const pageDir = path.join(scratch, 'Resources', 'local-apps', 'app-page');
+  answer = pageDir;
+  const fresh = env();
+  delete fresh.PACIOLI_COMPANY_NAME;
+  delete fresh.PACIOLI_COUNTRY;
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  let run = launch({ ...fresh, RTX_PORT: String(port) }, 300_000);
+  const health = await healthy(base);
+  t.ok(health, 'healthy');
+  if (!health) {
+    t.comment(run.output());
+    run.child.kill('SIGTERM');
+    return;
+  }
+  t.deepEqual(
+    [health.company, health.setup],
+    [null, { firstRun: 'pending', shownAt: null }],
+    'no company yet; token not shown'
+  );
+  t.notOk(
+    fs.existsSync(path.join(pageDir, 'pacioli.books.db')),
+    'no company file yet'
+  );
+  const homePage = await get(`${base}/`);
+  t.notEqual(homePage.status, 302, '/ serves the UI, not a redirect to /setup');
+  const setup = (await get(`${base}/api/setup/company`)).json();
+  t.deepEqual(
+    [setup.setupNeeded, setup.mode, setup.claim],
+    [true, 'page', { required: true, done: false }],
+    'GET /api/setup/company: page mode, the claim first'
+  );
+  const status = async () =>
+    (
+      (
+        await get(`${base}/api/agent-tools/get_setup_status`, {}, 'POST', {})
+      ).json() as { result: Record<string, unknown> }
+    ).result;
+  t.deepEqual(
+    [(await status()).setupNeeded, (await status()).claimDone],
+    [true, false],
+    'get_setup_status: setup needed'
+  );
+
+  const browser = {
+    origin: `http://127.0.0.1:${port}`,
+    'sec-fetch-site': 'same-origin',
+  };
+  const claim = await get(`${base}/api/setup/claim`, browser, 'POST', {
+    confirm: 'show-once',
+  });
+  const token = fs
+    .readFileSync(path.join(pageDir, 'approver.token'), 'utf8')
+    .trim();
+  t.deepEqual([claim.status, claim.json().token], [200, token], 'claimed once');
+  t.equal(
+    fs.statSync(path.join(pageDir, 'approver.claimed')).mode & 0o777,
+    0o600,
+    'approver.claimed mode 0600'
+  );
+  t.equal(
+    (
+      await get(`${base}/api/setup/claim`, browser, 'POST', {
+        confirm: 'show-once',
+      })
+    ).status,
+    410,
+    'not twice'
+  );
+
+  const created = await get(
+    `${base}/api/setup/company`,
+    { ...browser, authorization: `Bearer ${token}` },
+    'POST',
+    { companyName: 'Page Test Co', country: 'United States' }
+  );
+  t.equal(created.status, 200, 'the company is created with the token');
+  t.deepEqual(
+    [
+      (await status()).setupNeeded,
+      ((await status()).company as { name: string }).name,
+    ],
+    [false, 'Page Test Co'],
+    'get_setup_status: ready'
+  );
+  t.equal(
+    fs.statSync(path.join(pageDir, 'pacioli.books.db')).mode & 0o777,
+    0o600,
+    'company file in the host folder, mode 0600'
+  );
+  run.child.kill('SIGTERM');
+  await run.exit;
+
+  run = launch({ ...fresh, RTX_PORT: String(port) }, 300_000);
+  const again = await healthy(base);
+  t.equal(
+    (again?.company as { name: string } | undefined)?.name,
+    'Page Test Co',
+    'restart: the books open'
+  );
+  t.deepEqual(
+    (await get(`${base}/api/setup/company`)).json(),
+    { setupNeeded: false },
+    'restart: no setup again'
+  );
+  t.notEqual(
+    (await get(`${base}/`)).status,
+    302,
+    'restart: / is not sent to /setup'
+  );
+  run.child.kill('SIGTERM');
+  await run.exit;
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
 });
 
 test('plugin start: close', async (t) => {

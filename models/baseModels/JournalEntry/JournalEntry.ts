@@ -1,3 +1,8 @@
+import {
+  validateAllocationLines,
+  assertNoPostedAllocations,
+} from 'models/allocations/allocations';
+import { validateFixedAssetLines } from 'models/fixedAssets/fixedAssets';
 import { Fyo, t } from 'fyo';
 import { validateClosingEntry } from 'models/closing/yearEnd';
 import { Doc } from 'fyo/model/doc';
@@ -109,6 +114,10 @@ export class JournalEntry extends Transactional {
     // Spike 08 r3 (#35): a closing entry is held to its rule.
     await validateClosingEntry(this);
     if (!(await this.isStoredAsSubmitted())) {
+      // Pacioli (#37): a line naming a fixed asset is on its accounts.
+      await validateFixedAssetLines(this);
+      // Pacioli (#38): a line naming an allocation schedule is on its accounts.
+      await validateAllocationLines(this);
       await assertTransactionAmountsKept(this);
       await assertForeignLinesInDateOrder(this);
       // Spike 06 WP10: lines against an invoice, checked against its live
@@ -134,6 +143,12 @@ export class JournalEntry extends Transactional {
     // Spike 06 WP10: before the parties, whose outstanding sums the invoices.
     await updateReferencedInvoices(this, -1);
     await updateJournalParties(this);
+  }
+
+  // Pacioli (#38): not while a schedule spreading it has posted allocations.
+  async beforeCancel() {
+    await super.beforeCancel();
+    await assertNoPostedAllocations(this);
   }
 
   async afterCancel() {

@@ -17,10 +17,12 @@
  * case a matching `Authorization: Bearer <token>` is also accepted.
  */
 import { IncomingMessage, ServerResponse } from 'http';
+import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { approverToken, tokensEqual } from './approvals';
 import { invokeAgentTool } from './invoke';
+import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
 
 export const AGENT_TOOLS_PREFIX = '/api/agent-tools';
@@ -30,6 +32,12 @@ export interface AgentToolsHandlerOptions {
   /** Returns the initialised fyo, or null while the company DB is not open. */
   getFyo: () => Fyo | null | Promise<Fyo | null>;
   token?: string;
+  /**
+   * #25: while the server waits for the setup page, the setup state (null
+   * otherwise): get_setup_status answers from it, other tools say why they
+   * are unavailable.
+   */
+  setupStatus?: () => { claimDone: boolean } | null;
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -169,6 +177,18 @@ export async function handleAgentToolsRequest(
 
     const fyo = await options.getFyo();
     if (!fyo) {
+      const setup = options.setupStatus?.() ?? null;
+      if (setup) {
+        if (toolName === SETUP_STATUS_TOOL) {
+          const result = SETUP_PENDING_STATUS(setup.claimDone);
+          return { status: 200, payload: { success: true, tool: toolName, result } };
+        }
+        throw new AgentToolError(
+          'SERVICE_UNAVAILABLE',
+          'No company yet: the Human creates it on the setup page. Agents cannot; call get_setup_status to see when it exists.',
+          { setupRequired: true }
+        );
+      }
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
     }
 
@@ -216,10 +236,23 @@ export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
     req: IncomingMessage,
     res: ServerResponse
   ): Promise<boolean> {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const path = url.pathname.replace(/\/+$/, '');
+    // Read as a path on this server (utils/requestTarget): `//host/…` is not ours.
+    const target = parseRequestTarget(req.url);
+    if (!target.ok) return false;
+    const path = target.pathname.replace(/\/+$/, '');
     if (path !== AGENT_TOOLS_PREFIX && !path.startsWith(`${AGENT_TOOLS_PREFIX}/`)) {
       return false;
+    }
+
+    const subpath = decodePathPart(path.slice(AGENT_TOOLS_PREFIX.length + 1));
+    if (subpath === null) {
+      send(res, 400, {
+        success: false,
+        error: 'The tool name is not valid percent-encoding',
+        code: 'VALIDATION_ERROR',
+        details: null,
+      });
+      return true;
     }
 
     let body: unknown;
@@ -234,7 +267,7 @@ export function createAgentToolsHandler(options: AgentToolsHandlerOptions) {
     const out = await handleAgentToolsRequest(
       {
         method: req.method ?? 'GET',
-        subpath: decodeURIComponent(path.slice(AGENT_TOOLS_PREFIX.length + 1)),
+        subpath,
         body,
         headers: req.headers,
       },

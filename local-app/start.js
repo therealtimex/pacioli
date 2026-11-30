@@ -19,8 +19,13 @@
  * Approver token: PACIOLI_APPROVER_TOKEN if set, else the contents of
  * PACIOLI_APPROVER_TOKEN_FILE (default <data dir>/approver.token), created
  * with mode 0600 on first start. `yarn approvals` reads the same file. A
- * plugin install shows it to the Human once, at /setup
- * (server/routes/setup.ts), and takes it from the data folder only.
+ * plugin install shows it to the Human once (the setup page claims it,
+ * server/routes/setup.ts), and takes it from the data folder only.
+ *
+ * Company setup: a plugin install sets PACIOLI_COMPANY_SETUP=page unless the
+ * environment sets it, so its first run waits for the Human to create the
+ * company on the setup page (server/README.md). A developer install keeps
+ * the server's default ("env").
  *
  * Before the server opens the company file, a build (local-app/build.mjs or
  * the plugin) that did not open it last backs it up (local-app/backup.js).
@@ -57,6 +62,9 @@ if (pluginMode) {
   } catch (err) {
     fail(err.message);
   }
+  // #25: the Human creates the company on the setup page; an
+  // environment value (e.g. "env") wins.
+  plugin.applyCompanySetupDefault();
 }
 
 /*

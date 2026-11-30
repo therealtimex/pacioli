@@ -13,6 +13,7 @@ import {
   batchHashOf,
   getBatchItems,
   ledgerEffectOf,
+  STOCK_NOT_ITEMISED,
   summarizeBatch,
 } from '../batches';
 import { AgentToolError } from '../errors';
@@ -659,6 +660,284 @@ test('batch: summary from snapshots (pure)', (t) => {
     'a return lands on the other side'
   );
   t.equal(sum.totals.debit, sum.totals.credit, 'balanced');
+  t.end();
+});
+
+// #18 (agent-dev's review of 4a066538): stock content from before it signed
+// `posting` (core-dev-2 r20) names items and locations, not accounts. The
+// summary shows no account lines for it, says why (partial), and neither
+// claims nor denies that the batch balances. Snapshots shaped as the core's
+// stock content without `posting` (models/posting/postingContent.ts).
+test('batch: stock content without posting is not itemised; balanced is neither claimed nor denied', (t) => {
+  const stock = [
+    {
+      schemaName: 'PurchaseReceipt',
+      name: 'PREC-1001',
+      party: 'Stock Supplier',
+      date: '2026-03-02',
+      items: [
+        {
+          item: 'Valve',
+          location: 'Main Store',
+          quantity: '10',
+          rate: '30.00',
+          amount: '300.00',
+        },
+      ],
+      grandTotal: '300.00',
+    },
+    {
+      schemaName: 'StockMovement',
+      name: 'SMOV-1001',
+      movementType: 'MaterialReceipt',
+      date: '2026-03-03',
+      items: [
+        {
+          item: 'Valve',
+          fromLocation: null,
+          toLocation: 'Back Store',
+          quantity: '3',
+          rate: '30.00',
+          amount: '90.00',
+        },
+      ],
+      amount: '90.00',
+    },
+    {
+      schemaName: 'Shipment',
+      name: 'SHPM-1001',
+      party: 'Stock Customer',
+      date: '2026-03-04',
+      items: [
+        {
+          item: 'Valve',
+          location: 'Main Store',
+          quantity: '4',
+          rate: '40.00',
+          amount: '160.00',
+        },
+      ],
+      grandTotal: '160.00',
+    },
+  ];
+  const asItems = (snapshots: Record<string, unknown>[]) =>
+    snapshots.map((snapshot, i) => ({
+      id: `APB-0009-0000${i + 1}`,
+      batch: 'APB-0009',
+      position: i + 1,
+      schemaName: String(snapshot.schemaName),
+      name: String(snapshot.name),
+      contentHash: '',
+      snapshot,
+      sourceHash: null,
+      consumedAt: null,
+      consumedBy: null,
+      consumedByKey: null,
+    }));
+  for (const s of stock) {
+    const effect = ledgerEffectOf(s);
+    t.deepEqual(
+      [effect.lines, effect.partial, effect.itemised],
+      [[], STOCK_NOT_ITEMISED, false],
+      `${String(s.schemaName)}: no account lines, partial, not itemised`
+    );
+  }
+  const sum = summarizeBatch(asItems(stock));
+  t.deepEqual(
+    [sum.accounts, sum.totals, sum.balanced, sum.bySchema],
+    [
+      [],
+      { debit: '0.00', credit: '0.00' },
+      null,
+      { PurchaseReceipt: 1, StockMovement: 1, Shipment: 1 },
+    ],
+    'three stock documents: no "undefined" account, no totals, balanced null'
+  );
+  t.deepEqual(
+    sum.partial.map((p) => [
+      p.schemaName,
+      p.name,
+      p.note === STOCK_NOT_ITEMISED,
+    ]),
+    [
+      ['PurchaseReceipt', 'PREC-1001', true],
+      ['StockMovement', 'SMOV-1001', true],
+      ['Shipment', 'SHPM-1001', true],
+    ],
+    'each says why it is not itemised'
+  );
+  t.deepEqual(
+    sum.dateRange,
+    { from: '2026-03-02', to: '2026-03-04' },
+    'the date range still counts them'
+  );
+
+  const invoice = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1001',
+    date: '2026-03-05',
+    account: 'Debtors',
+    grandTotal: '110.00',
+    items: [{ account: 'Sales', amount: '100.00' }],
+    taxes: [{ account: 'Output VAT', amount: '10.00' }],
+  };
+  const mixed = summarizeBatch(asItems([invoice, stock[2]]));
+  t.deepEqual(
+    [
+      mixed.accounts.map((a) => a.account),
+      mixed.totals,
+      mixed.balanced,
+      mixed.partial.length,
+    ],
+    [
+      ['Debtors', 'Output VAT', 'Sales'],
+      { debit: '110.00', credit: '110.00' },
+      null,
+      1,
+    ],
+    "an invoice and a shipment: the invoice's lines only, balanced null, one partial"
+  );
+  t.equal(
+    summarizeBatch(asItems([invoice])).balanced,
+    true,
+    'an invoice alone: balanced true, as before'
+  );
+  t.end();
+});
+
+// #18 (lead's agent-task team-b43e2214): stock content signs `posting`, the
+// accounts and amounts it will post, so the summary itemises stock again and
+// `balanced` is true or false.
+test('batch: stock content with posting is itemised like a journal entry', (t) => {
+  const asItems = (snapshots: Record<string, unknown>[]) =>
+    snapshots.map((snapshot, i) => ({
+      id: `APB-0010-0000${i + 1}`,
+      batch: 'APB-0010',
+      position: i + 1,
+      schemaName: String(snapshot.schemaName),
+      name: String(snapshot.name),
+      contentHash: '',
+      snapshot,
+      sourceHash: null,
+      consumedAt: null,
+      consumedBy: null,
+      consumedByKey: null,
+    }));
+  const receipt = {
+    schemaName: 'PurchaseReceipt',
+    name: 'PREC-2001',
+    party: 'Stock Supplier',
+    date: '2026-03-02',
+    items: [
+      {
+        item: 'Valve',
+        location: 'Main Store',
+        quantity: '10',
+        rate: '30.00',
+        amount: '300.00',
+      },
+    ],
+    grandTotal: '300.00',
+    posting: [
+      { account: 'Stock In Hand', debit: '300.00', credit: '0.00' },
+      {
+        account: 'Stock Received But Not Billed',
+        debit: '0.00',
+        credit: '300.00',
+      },
+    ],
+  };
+  const shipment = {
+    schemaName: 'Shipment',
+    name: 'SHPM-2001',
+    party: 'Stock Customer',
+    date: '2026-03-04',
+    items: [
+      {
+        item: 'Valve',
+        location: 'Main Store',
+        quantity: '4',
+        rate: '40.00',
+        amount: '160.00',
+      },
+    ],
+    grandTotal: '160.00',
+    posting: [
+      { account: 'Cost of Goods Sold', debit: '120.00', credit: '0.00' },
+      { account: 'Stock In Hand', debit: '0.00', credit: '120.00' },
+    ],
+  };
+  const transfer = {
+    schemaName: 'StockMovement',
+    name: 'SMOV-2001',
+    movementType: 'MaterialTransfer',
+    date: '2026-03-05',
+    items: [],
+    amount: '0.00',
+    posting: [],
+  };
+  const invoice = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-2001',
+    date: '2026-03-04',
+    account: 'Debtors',
+    grandTotal: '160.00',
+    items: [{ account: 'Sales', amount: '160.00' }],
+    taxes: [],
+  };
+  t.deepEqual(
+    ledgerEffectOf(shipment).lines.map(([a, v]) => [a, String(v)]),
+    [
+      ['Cost of Goods Sold', String(120n * 10n ** 12n)],
+      ['Stock In Hand', String(-120n * 10n ** 12n)],
+    ],
+    "a shipment's posting lines, signed"
+  );
+  t.deepEqual(
+    [ledgerEffectOf(transfer).lines, ledgerEffectOf(transfer).itemised],
+    [[], true],
+    'a transfer posts nothing, and says so: itemised, no lines'
+  );
+  const sum = summarizeBatch(asItems([receipt, shipment, transfer, invoice]));
+  t.deepEqual(
+    [sum.accounts, sum.totals, sum.balanced, sum.partial],
+    [
+      [
+        { account: 'Cost of Goods Sold', debit: '120.00', credit: '0.00' },
+        { account: 'Debtors', debit: '160.00', credit: '0.00' },
+        { account: 'Sales', debit: '0.00', credit: '160.00' },
+        { account: 'Stock In Hand', debit: '300.00', credit: '120.00' },
+        {
+          account: 'Stock Received But Not Billed',
+          debit: '0.00',
+          credit: '300.00',
+        },
+      ],
+      { debit: '580.00', credit: '580.00' },
+      true,
+      [],
+    ],
+    'a receipt, a shipment, a transfer and an invoice: every line, balanced true'
+  );
+  const lopsided = {
+    ...shipment,
+    name: 'SHPM-2002',
+    posting: [
+      { account: 'Cost of Goods Sold', debit: '120.00', credit: '0.00' },
+    ],
+  };
+  t.equal(
+    summarizeBatch(asItems([lopsided])).balanced,
+    false,
+    'a posting that does not balance: balanced false'
+  );
+  const old = { ...shipment, name: 'SHPM-2003' } as Record<string, unknown>;
+  delete old.posting;
+  t.equal(
+    summarizeBatch(asItems([receipt, old])).balanced,
+    null,
+    'with content from before posting was signed: null, as before'
+  );
   t.end();
 });
 

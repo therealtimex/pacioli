@@ -21,10 +21,12 @@
  *   and docs are multi-step async; serialising keeps a submit from
  *   interleaving with another write or a report read.
  */
+import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
+import { companySetupPending } from './companySetup';
 import { getFyo, isCoreReady } from './core';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -106,7 +108,13 @@ export class Router {
 
   async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     try {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      // The path as a path on this server, never a URL naming another host
+      // (`//`, `//host/x`, `/\host`): a 4xx, not a 500 (utils/requestTarget).
+      const target = parseRequestTarget(req.url);
+      if (!target.ok) {
+        throw new HttpError(target.status, target.code, target.message);
+      }
+      const url = { pathname: target.pathname, searchParams: target.query };
       const method = (req.method ?? 'GET').toUpperCase();
       const match = this.#match(method, url.pathname);
 
@@ -133,6 +141,13 @@ export class Router {
           query: url.searchParams,
           body,
           get fyo() {
+            if (companySetupPending()) {
+              throw new HttpError(
+                503,
+                'setup_required',
+                'No company yet: the Human creates it on the setup page (GET /api/setup/company)'
+              );
+            }
             if (!isCoreReady()) {
               throw new HttpError(
                 503,
@@ -186,9 +201,17 @@ export class Router {
       }
 
       const params: Record<string, string> = {};
-      route.keys.forEach((key, i) => {
-        params[key] = decodeURIComponent(m[i + 1]);
-      });
+      for (const [i, key] of route.keys.entries()) {
+        const value = decodePathPart(m[i + 1]);
+        if (value === null) {
+          throw new HttpError(
+            400,
+            'bad_request',
+            `The path's ${key} is not valid percent-encoding`
+          );
+        }
+        params[key] = value;
+      }
       return { route, params };
     }
 
@@ -300,7 +323,13 @@ function sendError(res: http.ServerResponse, error: unknown) {
     return;
   }
 
-  const message = error instanceof Error ? error.message : String(error);
+  // The exception's text and stack stay in the server log: an unexpected
+  // error's words can name files, values or internals.
   console.error('[pacioli] unhandled error', error);
-  sendJson(res, 500, { error: { code: 'internal_error', message } });
+  sendJson(res, 500, {
+    error: {
+      code: 'internal_error',
+      message: 'Internal error; the server log has the details',
+    },
+  });
 }

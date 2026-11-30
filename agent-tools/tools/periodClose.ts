@@ -52,7 +52,10 @@ type DocRef = { schemaName: string; name: string; date: string };
 async function draftsIn(fyo: Fyo, from: string, to: string) {
   const out: (DocRef & { party: string | null })[] = [];
   for (const schemaName of POSTABLE_SCHEMAS) {
-    const hasParty = schemaName !== JOURNAL_ENTRY;
+    // A stock movement has no party (#18: stock drafts count here too).
+    const hasParty = fyo.schemaMap[schemaName]?.fields.some(
+      (f) => f.fieldname === 'party'
+    );
     const rows = (await fyo.db.getAllRaw(schemaName, {
       fields: ['name', 'date', ...(hasParty ? ['party'] : [])],
       filters: { submitted: false, cancelled: false },

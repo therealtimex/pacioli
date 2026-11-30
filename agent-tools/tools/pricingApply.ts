@@ -24,11 +24,18 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { CouponCode } from 'models/baseModels/CouponCode/CouponCode';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { PricingRule } from 'models/baseModels/PricingRule/PricingRule';
-import { canApplyCouponCode, canApplyPricingRule } from 'models/helpers';
+import {
+  canApplyCouponCode,
+  canApplyPricingRule,
+  pricingRuleBasis,
+  redeemableLoyaltyPoints,
+} from 'models/helpers';
 import { Money } from 'pesa';
 import { FieldIssue } from '../errors';
-import { moneyToString } from '../money';
+import { dateToISO, moneyToString } from '../money';
 
 export type RuleKind = 'rate' | 'percentage' | 'amount';
 
@@ -61,7 +68,8 @@ function effectOf(rule: Doc | Record<string, unknown>): RuleEffect | null {
 export async function readPricing(
   fyo: Fyo,
   doc: Doc,
-  conversions: boolean[]
+  conversions: boolean[],
+  requested: string[] = []
 ): Promise<{ read: PricingRead; issues: FieldIssue[] }> {
   const issues: FieldIssue[] = [];
   const details = (doc.pricingRuleDetail as Doc[]) ?? [];
@@ -75,6 +83,8 @@ export async function readPricing(
   const discounting = Boolean(
     fyo.singles.AccountingSettings?.enableDiscounting
   );
+  const couponRules = await rulesOfCoupons(fyo, doc);
+  const requestedRules = await codesByRule(fyo, requested);
   for (const [i, row] of rows.entries()) {
     if (row.isFreeItem) {
       issues.push({
@@ -93,7 +103,16 @@ export async function readPricing(
     const rule = (await fyo.doc.getDoc('PricingRule', name)) as PricingRule;
     const effect = effectOf(rule);
     effects.push(effect);
-    if (!effect) {
+    if (rule.isCouponCodeBased && !couponRules.has(name)) {
+      issues.push({
+        field: `items[${i}]`,
+        message: couponOnlyLine(
+          requestedRules.get(name),
+          name,
+          row.item as string
+        ),
+      });
+    } else if (!effect) {
       issues.push({
         field: `items[${i}]`,
         message: `pricing rule ${name} is a product discount (free items), not supported until stock exists (v0.4)`,
@@ -115,6 +134,147 @@ export async function readPricing(
     .filter(Boolean);
   return { read: { effects, coupons }, issues };
 }
+
+/** The first requested code for each pricing rule (rule → code). */
+export async function codesByRule(
+  fyo: Fyo,
+  codes: string[]
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!codes.length) return out;
+  const rows = (await fyo.db.getAllRaw('CouponCode', {
+    fields: ['name', 'pricingRule'],
+    filters: { name: ['in', codes] },
+  })) as { name: string; pricingRule?: string }[];
+  for (const code of codes) {
+    const rule = rows.find((r) => r.name === code)?.pricingRule;
+    if (rule && !out.has(rule)) out.set(rule, code);
+  }
+  return out;
+}
+
+/** A coupon-only rule applied without its code: why, as best known. */
+function couponOnlyLine(
+  code: string | undefined,
+  rule: string,
+  item: string
+): string {
+  if (!code) return couponOnlyMessage(rule, item);
+  return `pricing rule ${rule} on ${item} applies only with a coupon code; the core did not keep coupon ${code} (see the coupons refusal for why: its rule's items, its dates or amounts, or its use limit) but applied ${rule} anyway, so it is not taken`;
+}
+
+/**
+ * verifier-2's suggestion (lead core2 follow-up item 4; narrowed in r48):
+ * why a coupon was refused when the amount was the reason only because the
+ * item has no rate of its own. The core judges a rule's amount limits on
+ * pricingRuleBasis: the price list's rate (with the core's price list on),
+ * else the item's own rate, else the line's rate, which a rate rule may have
+ * replaced. So for an item the coupon's rule covers, with no rate of its own
+ * and no core price list, the hint is given only when the amount as stated
+ * meets the rule's limits and the amount at the replacing rate does not.
+ */
+export async function amountLimitOnLineRate(
+  fyo: Fyo,
+  doc: Doc,
+  rule: string,
+  lines: { item: string; quantity: number; rate?: string }[]
+): Promise<string | null> {
+  const row = (
+    (await fyo.db.getAllRaw('PricingRule', {
+      fields: [
+        'minAmount',
+        'maxAmount',
+        'discountType',
+        'priceDiscountType',
+        'discountRate',
+      ],
+      filters: { name: rule },
+    })) as Record<string, unknown>[]
+  )[0];
+  if (!row) return null;
+  const min = fyo.pesa(String(row.minAmount ?? 0));
+  const max = fyo.pesa(String(row.maxAmount ?? 0));
+  if (min.isZero() && max.isZero()) return null;
+  if (fyo.singles.AccountingSettings?.enablePriceList && doc.priceList) {
+    return null;
+  }
+  const within = (amount: Money) =>
+    (min.isZero() || amount.gte(min)) && (max.isZero() || amount.lte(max));
+  const covered = new Set(
+    (
+      (await fyo.db.getAllRaw('PricingRuleItem', {
+        fields: ['item'],
+        filters: { parent: rule },
+      })) as { item: string }[]
+    ).map((r) => r.item)
+  );
+  const ruleRate =
+    row.discountType === 'Price Discount' && row.priceDiscountType === 'rate'
+      ? fyo.pesa(String(row.discountRate ?? 0))
+      : null;
+  const rows = ((doc.items as Doc[]) ?? []).filter((r) => !r.isFreeItem);
+  for (const item of new Set(lines.map((l) => l.item))) {
+    if (!covered.has(item)) continue;
+    const own = (await fyo.getValue('Item', item, 'rate')) as Money | undefined;
+    if (own && !own.isZero()) continue;
+    const stated = lines
+      .filter((l) => l.item === item && l.rate !== undefined)
+      .reduce(
+        (sum, l) => sum.add(fyo.pesa(String(l.rate)).mul(l.quantity)),
+        fyo.pesa(0)
+      );
+    if (!within(stated)) continue;
+    const quantity = rows
+      .filter((r) => r.item === item)
+      .reduce((sum, r) => sum + Number(r.quantity ?? 0), 0);
+    // The rates the core may have judged on: the rule's own, and the
+    // line's as the core left it (another rate rule).
+    const rates = [
+      ...(ruleRate && !ruleRate.isZero() ? [ruleRate] : []),
+      ...rows
+        .filter((r) => r.item === item && r.rate)
+        .map((r) => r.rate as Money),
+    ];
+    const judged = rates
+      .map((r) => r.mul(quantity))
+      .find((amount) => !within(amount));
+    if (!judged) continue;
+    const limit =
+      !min.isZero() && judged.lt(min)
+        ? `under its minimum ${moneyToString(min)}`
+        : `over its maximum ${moneyToString(max)}`;
+    return (
+      `item ${item} has no rate of its own, so the core judged the rule's amount limits on the line's rate after the rule ` +
+      `(${moneyToString(judged)}, ${limit}), not on ${moneyToString(
+        stated
+      )} as stated. ` +
+      `An item's rate can't be set through the tools: a new item can be created with one (create_item rate); otherwise tell the person why the code was refused`
+    );
+  }
+  return null;
+}
+
+/** The pricing rules the draft's coupon codes name. */
+async function rulesOfCoupons(fyo: Fyo, doc: Doc): Promise<Set<string>> {
+  const codes = ((doc.coupons as Doc[]) ?? [])
+    .map((c) => c.coupons as string)
+    .filter(Boolean);
+  if (!codes.length) return new Set();
+  const rows = (await fyo.db.getAllRaw('CouponCode', {
+    fields: ['pricingRule'],
+    filters: { name: ['in', codes] },
+  })) as { pricingRule?: string }[];
+  return new Set(rows.map((r) => r.pricingRule).filter(Boolean) as string[]);
+}
+
+/*
+ * A backstop: a coupon-only rule the core applied with none of its coupons
+ * on the draft. Since core-dev-2's #15 fix a coupon-only rule is a
+ * candidate only with one of its codes, so this should not happen; the
+ * tools still never take a discount nobody gave a code for.
+ */
+const couponOnlyMessage = (rule: string, item: string) =>
+  `pricing rule ${rule} on ${item} applies only with a coupon code, and none of its codes is on this draft; the core applied it anyway, so it is not taken. Give its coupon code in coupons, or disable the rule`;
 
 /** The line's rate, discount percent and discount amount under `effect`. */
 export function ruleExpectation(
@@ -138,12 +298,16 @@ export function ruleExpectation(
  * applied rule changed, was disabled or no longer applies to the line; a
  * coupon is gone, disabled, out of its dates or amounts, or used up.
  */
-export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
+export async function pricingDrift(
+  fyo: Fyo,
+  doc: Doc,
+  requested: string[] = []
+): Promise<string[]> {
   const details = (doc.pricingRuleDetail as Doc[]) ?? [];
   const coupons = ((doc.coupons as Doc[]) ?? [])
     .map((c) => c.coupons as string)
     .filter(Boolean);
-  if (!details.length && !coupons.length) return [];
+  if (!details.length && !coupons.length) return loyaltyDrift(fyo, doc);
   const drift: string[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   const seen = new Set<string>();
@@ -165,6 +329,16 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
       drift.push(`pricing rule ${name} on ${item} is disabled`);
       continue;
     }
+    if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
+      drift.push(
+        couponOnlyLine(
+          (await codesByRule(fyo, requested)).get(name),
+          name,
+          item
+        )
+      );
+      continue;
+    }
     const effect = effectOf(rule);
     const now =
       effect?.kind === 'rate'
@@ -184,13 +358,14 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
       );
       continue;
     }
+    // The core's basis (pricingRuleBasis): the item's quantity at its rate
+    // before any rule, not the line's amount after this rule's own rate.
+    const basis = await pricingRuleBasis(
+      doc as unknown as Invoice,
+      row as unknown as InvoiceItem
+    );
     if (
-      !canApplyPricingRule(
-        rule,
-        doc.date as Date,
-        row.quantity as number,
-        row.amount as Money
-      )
+      !canApplyPricingRule(rule, doc.date as Date, basis.quantity, basis.amount)
     ) {
       drift.push(
         `pricing rule ${name} no longer applies to ${item} (dates, quantity or amount)`
@@ -214,5 +389,40 @@ export async function pricingDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
     )
       drift.push(`coupon ${code} no longer applies (dates or amounts)`);
   }
+  return [...drift, ...(await loyaltyDrift(fyo, doc))];
+}
+
+/**
+ * #16: why a draft's loyalty redemption no longer holds, or []: the
+ * customer no longer has the points redeemable as at the invoice date
+ * (another redemption posted since, or points expired), or the program was
+ * disabled.
+ */
+export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
+  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
+  const drift: string[] = [];
+  const program = doc.loyaltyProgram as string;
+  const points = Number(doc.loyaltyPoints ?? 0);
+  // Lead r9 add: the core's redeemable balance as at the invoice date, so
+  // points that expired since the draft (or by its date) count as drift.
+  const date = dateToISO(doc.date) ?? '';
+  const balance = await redeemableLoyaltyPoints(fyo, doc.party as string, date);
+  if (points > balance) {
+    drift.push(
+      `the customer has ${balance} loyalty points redeemable on ${date} now, not the ${points} this draft redeems`
+    );
+  }
+  if (!(await fyo.db.exists('LoyaltyProgram', program))) {
+    drift.push(`loyalty program ${program} no longer exists`);
+    return drift;
+  }
+  const raw = (await fyo.db.get('LoyaltyProgram', program, ['isEnabled'])) as {
+    isEnabled?: boolean;
+  };
+  if (!raw.isEnabled) drift.push(`loyalty program ${program} is disabled`);
+  // A changed expense account is not drift: the core re-reads it on the
+  // posting save and the approval signs it (loyaltyExpenseAccount, shape 3),
+  // so the gate refuses an approval for the old one and posts to the new one
+  // once approved again.
   return drift;
 }

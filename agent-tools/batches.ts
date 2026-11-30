@@ -319,8 +319,12 @@ export interface BatchSummary {
   dateRange: { from: string | null; to: string | null };
   accounts: { account: string; debit: string; credit: string }[];
   totals: { debit: string; credit: string };
-  /** Whether the totals' debit equals their credit. */
-  balanced: boolean;
+  /**
+   * Whether the totals' debit equals their credit; null when a document's
+   * ledger effect is not itemised (a stock document: see ledgerEffectOf),
+   * so the summary neither claims nor denies that the batch balances.
+   */
+  balanced: boolean | null;
   /**
    * Journal entries whose content, as it would post, does not balance; the
    * core refuses to post them (see journalImbalance in approvals.ts).
@@ -347,7 +351,21 @@ export interface BatchSummary {
   }[];
 }
 
-type Effect = { lines: [string, Units][]; partial: string | null };
+type Effect = {
+  lines: [string, Units][];
+  partial: string | null;
+  /** False when none of the document's ledger effect is in `lines`. */
+  itemised: boolean;
+};
+
+/** #18: the stock documents (Shipment, PurchaseReceipt, StockMovement). */
+const STOCK_SCHEMAS: readonly string[] = [
+  'Shipment',
+  'PurchaseReceipt',
+  'StockMovement',
+];
+export const STOCK_NOT_ITEMISED =
+  'a stock document approved before its content signed its posting: what it posts is worked out by the core at posting, not from the snapshot, so it is not in these totals and the summary does not say whether the batch balances';
 
 const u = (v: unknown) => parseUnits(v ?? '0') ?? ZERO;
 const nonZero = (v: unknown) => u(v) !== ZERO;
@@ -369,10 +387,25 @@ export function ledgerEffectOf(content: Record<string, unknown>): Effect {
   const rows = (v: unknown) =>
     Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
 
+  // #18: a stock document's snapshot names its items and locations, not
+  // accounts; reading it as an invoice made up an account "undefined".
+  if (STOCK_SCHEMAS.includes(schemaName)) {
+    // #18: since core-dev-2's r20 a stock document's content signs
+    // `posting`, the accounts and amounts it will post (its postingPreview),
+    // so its effect is read like a journal entry's. Content from before
+    // that has no `posting` and stays not itemised.
+    if (!Array.isArray(content.posting)) {
+      return { lines, partial: STOCK_NOT_ITEMISED, itemised: false };
+    }
+    for (const r of rows(content.posting))
+      add(r.account, u(r.debit) - u(r.credit));
+    return { lines, partial: null, itemised: true };
+  }
+
   if (schemaName === 'JournalEntry') {
     for (const r of rows(content.accounts))
       add(r.account, u(r.debit) - u(r.credit));
-    return { lines, partial: null };
+    return { lines, partial: null, itemised: true };
   }
 
   if (schemaName === 'Payment') {
@@ -382,7 +415,7 @@ export function ledgerEffectOf(content: Record<string, unknown>): Effect {
       nonZero(content.writeoff) || rows(content.taxes).length
         ? 'write-off or payment taxes are not itemised'
         : null;
-    return { lines, partial };
+    return { lines, partial, itemised: true };
   }
 
   // Sales: Dr party, Cr income and tax. Purchase: the reverse. Returns carry
@@ -406,7 +439,7 @@ export function ledgerEffectOf(content: Record<string, unknown>): Effect {
     : foreign
     ? 'foreign-currency lines are shown in the document currency'
     : null;
-  return { lines, partial };
+  return { lines, partial, itemised: true };
 }
 
 export function summarizeBatch(items: BatchItem[]): BatchSummary {
@@ -417,6 +450,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
   const settles: NonNullable<BatchSummary['settles']> = [];
   let from: string | null = null;
   let to: string | null = null;
+  let unitemised = false;
 
   for (const item of items) {
     bySchema[item.schemaName] = (bySchema[item.schemaName] ?? 0) + 1;
@@ -429,6 +463,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     if (off)
       unbalanced.push({ schemaName: item.schemaName, name: item.name, ...off });
     const effect = ledgerEffectOf(item.snapshot);
+    if (!effect.itemised) unitemised = true;
     if (effect.partial)
       partial.push({
         schemaName: item.schemaName,
@@ -482,7 +517,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     dateRange: { from, to },
     accounts,
     totals: { debit: formatUnits(debit), credit: formatUnits(credit) },
-    balanced: debit === credit,
+    balanced: unitemised ? null : debit === credit,
     unbalanced,
     partial,
     ...(settles.length ? { settles } : {}),

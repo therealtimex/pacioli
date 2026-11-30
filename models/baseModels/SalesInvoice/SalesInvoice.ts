@@ -13,11 +13,12 @@ import { Invoice } from '../Invoice/Invoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { LoyaltyProgram } from '../LoyaltyProgram/LoyaltyProgram';
 import { DocValue } from 'fyo/core/types';
-import { Party } from '../Party/Party';
 import { ValidationError } from 'fyo/utils/errors';
 import { Money } from 'pesa';
 import { Doc } from 'fyo/model/doc';
 import { isStoredSubmitted } from '../Invoice/addressSnapshot';
+import { assertLoyaltyRedemptionCovered } from 'models/helpers';
+import { toCalendarDate } from 'utils/dates';
 
 export class SalesInvoice extends Invoice {
   items?: SalesInvoiceItem[];
@@ -125,22 +126,21 @@ export class SalesInvoice extends Invoice {
         return;
       }
 
-      const partyDoc = (await this.fyo.doc.getDoc(
-        ModelNameEnum.Party,
-        this.party
-      )) as Party;
-
       if ((value as number) <= 0) {
         throw new ValidationError(t`Points must be greather than 0`);
       }
 
-      if ((value as number) > (partyDoc?.loyaltyPoints || 0)) {
-        throw new ValidationError(
-          t`${this.party as string} only has ${
-            partyDoc.loyaltyPoints as number
-          } points`
-        );
-      }
+      // Pacioli (#16): covered on the invoice's date once every posted
+      // redemption, earlier or later, is replayed with it; points expired
+      // on or before that date do not count.
+      await assertLoyaltyRedemptionCovered(this.fyo, {
+        party: this.party as string,
+        invoice: (this.name as string) ?? '',
+        date:
+          toCalendarDate(this.date as Date | string) ??
+          (toCalendarDate(new Date()) as string),
+        points: value as number,
+      });
 
       const loyaltyProgramDoc = (await this.fyo.doc.getDoc(
         ModelNameEnum.LoyaltyProgram,

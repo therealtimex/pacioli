@@ -1,4 +1,8 @@
 import { Fyo } from 'fyo';
+import {
+  ensureChartInventoryDefaults,
+  ensureStockAdjustmentDefaults,
+} from 'models/inventory/stockAccounts';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { createNumberSeries } from 'fyo/model/naming';
@@ -378,4 +382,8 @@ async function updateInventorySettings(fyo: Fyo) {
   }
 
   await inventorySettings.sync();
+  // Pacioli (#18): the chart's own inventory accounts (r8), then the
+  // receipt and issue adjustment accounts (r7 item 3).
+  await ensureChartInventoryDefaults(fyo);
+  await ensureStockAdjustmentDefaults(fyo);
 }

@@ -19,6 +19,8 @@
 | `GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format` | `{ balanceSheet }`, as `get_balance_sheet` returns it as at `date`; `periodStart` is optional; `compare` (`previousPeriodEnd`, `sameDateLastYear`) or `compareDate` adds a comparative column. See below. |
 | `GET /api/view/general-ledger?from&to&account&party&referenceType&referenceName&limit&offset&format` | `{ generalLedger }`, as `get_general_ledger` returns it: lines across accounts, paged. See below. |
 | `GET /api/view/cash-flow?from&to&periodicity&compare&format` | `{ cashFlow }`, as `get_cash_flow_statement` returns it for `from`..`to`; `periodicity` and `compare` as for the profit and loss. See below. |
+| `GET /api/view/allocations?asOf` | `{ allocations }`, as `get_allocation_schedules` returns it as at `asOf`: each prepaid or deferred schedule's monthly amount, posted and remaining, and how the balance accounts tie. |
+| `GET /api/view/fixed-assets?asOf` | `{ fixedAssets }`, as `get_fixed_asset_register` returns it as at `asOf`: each asset's cost, accumulated depreciation, net book value and status, the totals, and how the register ties to the ledger. |
 | `GET /api/view/changes-in-equity?from&to&compare&format` | `{ changesInEquity }`, as `get_changes_in_equity` returns it for `from`..`to`; `compare` is `previousPeriod` or `previousYear`. See below. |
 | `GET /api/view/document/:schemaName/:name` | `{ document, approvals, batches }`. See below. |
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
@@ -41,8 +43,11 @@
 | `GET /api/view/pricing-rules?item&includeDisabled` | `{ pricingRules }`, as `list_pricing_rules` returns it. |
 | `GET /api/view/coupon-codes?pricingRule&includeDisabled` | `{ couponCodes }`, as `list_coupon_codes` returns it: each code with its rule, dates, use limit, uses and remaining. |
 | `GET /api/view/loyalty-programs?includeDisabled` | `{ loyaltyPrograms }`, as `list_loyalty_programs` returns it. |
-| `GET /api/view/customer-loyalty/:party` | `{ customerLoyalty }`, as `get_customer_loyalty` returns it: the customer's program, points and entries. |
+| `GET /api/view/customer-loyalty/:party` | `{ customerLoyalty }`, as `get_customer_loyalty` returns it: the customer's program, `redeemable` points as at `asOf`, the recorded `points`, and the entries. `?asOf=YYYY-MM-DD` is the day redeemable points are counted at (give the invoice date: expired points and points other posted redemptions use don't count); it defaults to today on the server, and the answer says which day it used (`asOf`). |
 | `GET /api/view/agent-actions?limit&before&referenceType&referenceName` | `{ count, actions, nextBefore }`, as `list_agent_actions` returns them, newest first (calls in the same millisecond by key, in code-unit order), without request or response bodies. `limit` defaults to 50 (at most 1000). For the next page, pass `nextBefore` as `before`; it is `null` on the last page. `referenceType` and `referenceName` (either or both) keep only the calls on that document, e.g. `?referenceType=JournalEntry&referenceName=JV-1004` for the draft and the posting of one entry, with their `reason`; paging works the same under them. A name with no calls gives an empty list, not an error. |
+| `GET /api/view/stock-ledger?toDate&fromDate&item&location` | `{ stockLedger }`, as `get_stock_ledger` returns it (#18): every stock entry to `toDate` (from `fromDate`), in valuation order, with the value it adds and the item's balance quantity and value at that location after it, and its document. `item` and `location` narrow it. |
+| `GET /api/view/stock-balance?asOf&item&location` | `{ stockBalance }`, as `get_stock_balance` returns it: quantity and value per item and location as at `asOf`, the `total`, and the `valuationMethod`. |
+| `GET /api/view/stock-value-tie?asOf` | `{ stockValueTie }`, as `get_stock_value_tie` returns it: the stock's value against the stock in hand accounts' ledger balance as at `asOf`, each account's balance, the `difference`, and `ties`. |
 
 ## The ledger
 
@@ -126,8 +131,9 @@ The three routes return the agent tools' results as they are; `format=csv` (defa
 
 ## One document
 
-`schemaName` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment` or `JournalEntry`.
+`schemaName` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment`, `PurchaseReceipt` or `StockMovement` (#18).
 
+- **A stock document** (Shipment, PurchaseReceipt, StockMovement, #18) has its own shape: `status` (`Draft`, `Posted`, `Cancelled`; no payment status), `date`, the party (a receipt or shipment) or `movementType`, each line's `item`, `location` (or `fromLocation` / `toLocation` and `account` on a movement), `quantity` and `unit` (and `inUnit` for a line given in another unit), `rate` and `amount`, the `total`, `posting` (the accounts and amounts it posts or will post, as its approval signs them: amounts rounded to the currency's minor unit, as the core keeps them), `ledgerEntries` and `stockLedgerEntries` (each entry's quantity and value). No taxes, net total or outstanding amount.
 - **`document`** is the document as the agent tools serialise it. It has its status (`Draft`, `Submitted`, `Cancelled`, or an invoice's payment status), its fields and lines, a journal entry's generated exchange-difference line (`isExchangeDifference`), and `ledgerEntries` for a posted document (with `reverted` on a cancelled one). A payment also gives its `for` rows.
 - **`approvals`**: the single approvals for it, with the action (`submit` or `cancel`), status and `effectiveStatus`, request, decision and `posted`. Snapshots are not included; read them at `/api/approvals/:id`.
 - **`settledBy`** (invoices only): the posted journal entries that settle it from an amount on account (`against` lines, see JOURNAL_RECIPES.md §9), by name.

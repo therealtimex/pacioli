@@ -6,10 +6,12 @@
  * - R1: Vietnam's fiscal year is the calendar year (upstream's getFiscalYear
  *   turned 01-01 … 12-31 into two years).
  * - R2: Vietnam's date format is dd/MM/yyyy.
+ * - core-task r8: a stated fiscal year is kept as given (Vietnam stored a
+ *   15-month year); one that is not one year, or not a date, is refused.
  */
 import { DateTime } from 'luxon';
 import { ModelNameEnum } from 'models/types';
-import { resolveSetupWizardOptions } from 'server/core';
+import { resolveSetupWizardOptions, SetupInputError } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
@@ -130,4 +132,107 @@ test('a US company keeps its defaults', async (t) => {
     'date format unchanged (MMM d, y)'
   );
   await fyo.close();
+});
+
+/** The fiscal year a company created with these options stores. */
+async function storedYear(options: Record<string, string>) {
+  const fyo = getTestFyo();
+  const resolved = await resolveSetupWizardOptions(fyo, options);
+  await setupInstance(':memory:', resolved, fyo);
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const out = [
+    toCalendarDate(settings.fiscalYearStart as Date),
+    toCalendarDate(settings.fiscalYearEnd as Date),
+  ];
+  await fyo.close();
+  return out;
+}
+
+async function refusal(options: Record<string, string>): Promise<string> {
+  try {
+    await resolveSetupWizardOptions(getTestFyo(), options);
+  } catch (e) {
+    if (e instanceof SetupInputError) return e.message;
+    throw e;
+  }
+  return 'accepted';
+}
+
+test('core-task r8: a stated fiscal year is kept (Vietnam, India, the US)', async (t) => {
+  // ui-verify r17 note 1: Vietnam stored 2026-01-01 … 2027-03-31.
+  for (const country of ['Vietnam', 'India', 'United States']) {
+    t.deepEqual(
+      await storedYear({
+        country,
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      }),
+      ['2026-04-01', '2027-03-31'],
+      `${country}: April to March, as stated`
+    );
+    t.deepEqual(
+      await storedYear({ country, fiscalYearStart: '2026-07-01' }),
+      ['2026-07-01', '2027-06-30'],
+      `${country}: a start alone gives the end`
+    );
+    t.deepEqual(
+      await storedYear({ country, fiscalYearEnd: '2026-09-30' }),
+      ['2025-10-01', '2026-09-30'],
+      `${country}: an end alone gives the start`
+    );
+  }
+  t.deepEqual(
+    await storedYear({ country: 'Vietnam', fiscalYearStart: '2024-03-01' }),
+    ['2024-03-01', '2025-02-28'],
+    'a March start ends on the last day of February'
+  );
+});
+
+test('core-task r8: a fiscal year that is not one year, or not a date, is refused', async (t) => {
+  t.equal(
+    await refusal({
+      country: 'Vietnam',
+      fiscalYearStart: '2026-01-01',
+      fiscalYearEnd: '2027-03-31',
+    }),
+    'The fiscal year 2026-01-01 … 2027-03-31 is not one year: a fiscal year starting 2026-01-01 ends 2026-12-31.',
+    'fifteen months'
+  );
+  t.ok(
+    /not one year/.test(
+      await refusal({
+        country: 'India',
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2026-12-31',
+      })
+    ),
+    'nine months'
+  );
+  t.equal(
+    await refusal({ country: 'United States', fiscalYearStart: '2026-02-30' }),
+    'the fiscal year start "2026-02-30" is not a calendar date',
+    'no 30 February'
+  );
+  // verifier-2 r13 item 3: no one-year fiscal year ends on 28 February
+  // before a 29th (the year from 2027-03-01 ends 2028-02-29).
+  t.equal(
+    await refusal({ country: 'United States', fiscalYearEnd: '2028-02-28' }),
+    'No one-year fiscal year ends 2028-02-28: the year starting 2027-03-01 ends 2028-02-29. Give that end, or the start.',
+    'an end alone on 28 February of a leap year'
+  );
+  t.deepEqual(
+    await storedYear({ country: 'United States', fiscalYearEnd: '2028-02-29' }),
+    ['2027-03-01', '2028-02-29'],
+    'the 29th is that year’s end'
+  );
+  t.deepEqual(
+    await storedYear({ country: 'United States', fiscalYearEnd: '2027-02-28' }),
+    ['2026-03-01', '2027-02-28'],
+    '28 February with no 29th: accepted'
+  );
+  t.equal(
+    await refusal({ country: 'Vietnam', fiscalYearEnd: '31/12/2026' }),
+    'Expected the fiscal year end as YYYY-MM-DD, got "31/12/2026"',
+    'a date in another format'
+  );
 });

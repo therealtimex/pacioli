@@ -7,10 +7,14 @@ import {
   handleViewRequest,
   ViewRoute,
 } from '../../agent-tools/viewHttp';
+import { fyoOrSetupRequired } from '../companySetup';
 import { getFyo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
 
-const options = { getFyo: () => (isCoreReady() ? getFyo() : null) };
+// #25: while no company exists, say so (setupRequired), not just "not open".
+const options = {
+  getFyo: () => fyoOrSetupRequired(() => (isCoreReady() ? getFyo() : null)),
+};
 
 function respond(route: ViewRoute) {
   return async (ctx: RouteContext) => {
@@ -40,7 +44,12 @@ export function register(router: Router) {
   router.get('/api/view/statutory-form', respond('statutory-form'));
   router.get('/api/view/cash-flow', respond('cash-flow'));
   router.get('/api/view/changes-in-equity', respond('changes-in-equity'));
+  router.get('/api/view/fixed-assets', respond('fixed-assets'));
+  router.get('/api/view/allocations', respond('allocations'));
   router.get('/api/view/document/:schemaName/:name', respond('document'));
+  router.get('/api/view/stock-ledger', respond('stock-ledger'));
+  router.get('/api/view/stock-balance', respond('stock-balance'));
+  router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));

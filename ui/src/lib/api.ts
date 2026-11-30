@@ -14,6 +14,8 @@
 import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import { dispositionName } from './sources';
+import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
 
 export class ApiError extends Error {
   status: number;
@@ -110,7 +112,135 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     return json as T;
   }
 
+  /**
+   * #36: a source file's bytes (`GET /api/view/source-file/:sha256`), the
+   * token in the Authorization header, never in the URL. Errors come in the
+   * view API's JSON envelope (409 FILE_CHANGED, 404).
+   */
+  async function sourceFile(
+    token: string,
+    sha256: string
+  ): Promise<{
+    bytes: Uint8Array;
+    mediaType: string;
+    fileName: string | null;
+  }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(
+        `${base}api/view/source-file/${encodeURIComponent(sha256)}`,
+        {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          credentials: 'omit',
+        }
+      );
+    } catch (err) {
+      throw new ApiError(
+        0,
+        'NETWORK',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    if (!res.ok) {
+      let json: Record<string, unknown> = {};
+      try {
+        json = (await res.json()) as Record<string, unknown>;
+      } catch {
+        json = {};
+      }
+      throw new ApiError(
+        res.status,
+        (json.code as string | undefined) ?? String(res.status),
+        (json.error as string | undefined) ?? res.statusText ?? 'error',
+        json.details
+      );
+    }
+    return {
+      bytes: new Uint8Array(await res.arrayBuffer()),
+      mediaType: (res.headers.get('content-type') ?? '').split(';')[0].trim(),
+      fileName: dispositionName(res.headers.get('content-disposition')),
+    };
+  }
+
+  /**
+   * #25: create the company (`POST /api/setup/company`) with the approver
+   * token. The server's errors come as `{ error: { code, message, field } }`:
+   * the field goes in the ApiError's details.
+   */
+  async function createCompany(
+    token: string,
+    body: Record<string, unknown>
+  ): Promise<{ created: boolean; company: CreatedCompany }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}api/setup/company`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        credentials: 'omit',
+      });
+    } catch (err) {
+      throw new ApiError(
+        0,
+        'NETWORK',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    let json: Record<string, unknown> = {};
+    try {
+      json = (await res.json()) as Record<string, unknown>;
+    } catch {
+      json = {};
+    }
+    if (!res.ok) {
+      const e = (json.error ?? {}) as {
+        code?: string;
+        message?: string;
+        field?: string;
+      };
+      throw new ApiError(
+        res.status,
+        e.code ?? String(res.status),
+        e.message ?? res.statusText ?? 'error',
+        e.field ? { field: e.field } : undefined
+      );
+    }
+    return json as { created: boolean; company: CreatedCompany };
+  }
+
   return {
+    sourceFile,
+    createCompany,
+    /**
+     * #25, plugin mode: the approver token, shown once (`POST
+     * /api/setup/claim`, server/routes/setup.ts). No credentials: the server
+     * takes it only from this page in a browser (same origin). A second call
+     * answers 410 already_shown. The caller keeps the token in memory only.
+     */
+    claimToken: () =>
+      call<ClaimedToken>(null, 'POST', 'api/setup/claim', {
+        confirm: 'show-once',
+      }),
+    /**
+     * #25: whether the company still has to be created, and the countries
+     * offered (no credentials). A server without the route answers 404:
+     * nothing to set up.
+     */
+    setupStatus: async (): Promise<SetupStatus> => {
+      try {
+        return await call<SetupStatus>(null, 'GET', 'api/setup/company');
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404)
+          return { setupNeeded: false };
+        throw err;
+      }
+    },
     health: () => call<Health>(null, 'GET', 'api/health'),
 
     /** Where the approver token is (its file path, never the token). */

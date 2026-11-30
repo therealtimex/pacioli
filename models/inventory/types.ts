@@ -38,6 +38,13 @@ export interface SMTransferDetails {
   fromLocation?: string;
   toLocation?: string;
   isReturn?: boolean;
+  /**
+   * Pacioli (#18, r7 item 4): the values stored on the entries, computed
+   * once (models/inventory/valuation.ts): out of the "from" side and into
+   * the "to" side.
+   */
+  outValue?: Money | null;
+  inValue?: Money | null;
 }
 
 export interface ReturnBalanceItemQty {

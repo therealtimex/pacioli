@@ -69,7 +69,19 @@ import {
   setStatementClassificationTool,
 } from './tools/cashFlowEquity';
 import { getTrialBalance } from './tools/trialBalance';
+import {
+  createDraftAssetDisposalTool,
+  createDraftDepreciationTool,
+  createFixedAssetTool,
+  getFixedAssetRegisterTool,
+} from './tools/fixedAssets';
+import {
+  createAllocationScheduleTool,
+  createDraftAllocationsTool,
+  getAllocationSchedulesTool,
+} from './tools/allocations';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
+import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
   createDraftVnPayrollEntryTool,
@@ -85,6 +97,7 @@ import {
   getChartOfAccountsTool,
   renameAccountTool,
   setAccountDisabledTool,
+  listAccountTypeMismatchesTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
 import {
@@ -148,6 +161,20 @@ import {
 } from './tools/loyalty';
 import { AgentTool } from './types';
 
+import {
+  createDraftPurchaseReceipt,
+  createDraftShipment,
+  createDraftStockMovement,
+  createLocationTool,
+  getInventorySettingsTool,
+  getStockBalanceTool,
+  getStockLedgerTool,
+  getStockValueTieTool,
+  listLocationsTool,
+  updateDraftStockDocument,
+  updateInventorySettingsTool,
+} from './tools/stock';
+
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
     describeSchema,
@@ -156,6 +183,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createItem,
     updateAccountingSettings,
     getChartOfAccountsTool,
+    listAccountTypeMismatchesTool,
     createAccountTool,
     renameAccountTool,
     setAccountDisabledTool,
@@ -177,6 +205,18 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
+    // #18: stock.
+    createLocationTool,
+    listLocationsTool,
+    getInventorySettingsTool,
+    updateInventorySettingsTool,
+    createDraftPurchaseReceipt,
+    createDraftShipment,
+    createDraftStockMovement,
+    updateDraftStockDocument,
+    getStockLedgerTool,
+    getStockBalanceTool,
+    getStockValueTieTool,
     createDraftQuote,
     updateDraftQuote,
     getQuoteTool,
@@ -222,6 +262,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     submitBatchTool,
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
+    getSetupStatusTool,
     getTrialBalance,
     getProfitAndLossTool,
     getBalanceSheetTool,
@@ -229,6 +270,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCashFlowStatementTool,
     getChangesInEquityTool,
     setStatementClassificationTool,
+    createFixedAssetTool,
+    getFixedAssetRegisterTool,
+    createDraftDepreciationTool,
+    createDraftAssetDisposalTool,
+    createAllocationScheduleTool,
+    getAllocationSchedulesTool,
+    createDraftAllocationsTool,
     getTrialBalanceTT133Tool,
     listStatutoryFormsTool,
     getStatutoryFormTool,

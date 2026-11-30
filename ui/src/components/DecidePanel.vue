@@ -7,6 +7,7 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { session, t, tn } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt } from '../lib/format';
 import {
   decisionInput,
@@ -33,7 +34,13 @@ const props = defineProps<{
   blockers: string[];
   confirm:
     | { kind: 'batch'; documents: number; debit: string; credit: string }
-    | { kind: 'single'; schemaName: string; name: string };
+    | {
+        kind: 'single';
+        schemaName: string;
+        name: string;
+        /** The stored snapshot's content: names the type (r23). */
+        content?: Record<string, unknown> | null;
+      };
   /** #11: who drafted it in the approval UI; null for an agent's request. */
   draftedBy?: string | null;
 }>();
@@ -358,7 +365,11 @@ async function send() {
           <p v-else>
             {{
               t('decide.confirmSingle', {
-                schemaName: confirm.schemaName,
+                schemaName: documentTypeName(
+                  t,
+                  confirm.schemaName,
+                  confirm.content
+                ),
                 name: confirm.name,
               })
             }}

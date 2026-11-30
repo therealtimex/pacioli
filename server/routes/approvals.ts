@@ -4,10 +4,14 @@
  * credentials.
  */
 import { handleApprovalsRequest } from '../../agent-tools/approverHttp';
+import { fyoOrSetupRequired } from '../companySetup';
 import { getFyo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
 
-const options = { getFyo: () => (isCoreReady() ? getFyo() : null) };
+// #25: while no company exists, say so (setupRequired), not just "not open".
+const options = {
+  getFyo: () => fyoOrSetupRequired(() => (isCoreReady() ? getFyo() : null)),
+};
 
 async function respond(
   ctx: RouteContext,

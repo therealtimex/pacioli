@@ -33,6 +33,7 @@ import {
   validationError,
 } from '../../agent-tools/errors';
 import { invokeAgentTool } from '../../agent-tools/invoke';
+import { companySetupPending, setupRequiredError } from '../companySetup';
 import { getFyo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
 
@@ -95,6 +96,7 @@ function draftRoute(kind: UiDraftKind) {
   return async (ctx: RouteContext) => {
     try {
       authorizeApprover(ctx.req.headers);
+      if (companySetupPending()) throw setupRequiredError();
       if (!isCoreReady())
         throw new AgentToolError(
           'SERVICE_UNAVAILABLE',
