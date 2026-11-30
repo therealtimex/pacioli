@@ -55,8 +55,7 @@ import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
   codesByRule,
-  droppedCouponMessage,
-  itemWhereRuleNotListedFirst,
+  amountLimitOnLineRate,
   PricingRead,
   pricingDrift,
   readPricing,
@@ -681,24 +680,27 @@ export async function checkInvoice(
   const rules = await codesByRule(fyo, input.coupons ?? []);
   for (const [j, code] of (input.coupons ?? []).entries()) {
     if (read.coupons.includes(code)) continue;
-    // verifier-2 r40 note 1 / r42: a code dropped by the core's
-    // first-listed-rule defect says so, with the workaround, only when its
-    // rule is not the first the core lists for an item; otherwise the usual
-    // reasons.
+    // verifier-2's suggestion (narrowed in r48): an item with no rate of
+    // its own, whose stated amount meets the rule's limits but whose amount
+    // at the replacing rate does not (pricingRuleBasis).
     const rule = [...rules].find(([, c]) => c === code)?.[0];
-    const shared = rule
-      ? await itemWhereRuleNotListedFirst(
+    const noRate = rule
+      ? await amountLimitOnLineRate(
           fyo,
+          doc,
           rule,
-          input.items.map((l) => l.item)
+          input.items.map((l) => ({
+            item: l.item,
+            quantity: Number(l.quantity),
+            rate: l.rate === undefined ? undefined : String(l.rate),
+          }))
         )
       : null;
     issues.push({
       field: `coupons[${j}]`,
       message:
-        rule && shared
-          ? droppedCouponMessage(code, rule, shared)
-          : `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)`,
+        `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)` +
+        (noRate ? `; ${noRate}` : ''),
     });
   }
   if (issues.length) throw validationError(issues);

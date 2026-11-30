@@ -1,4 +1,5 @@
 import { t } from 'fyo';
+import { validateLineUnits } from './unitConversions';
 import { Attachment, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
@@ -335,6 +336,7 @@ export abstract class StockTransfer extends Transfer {
 
   override async validate(): Promise<void> {
     await super.validate();
+    await validateLineUnits(this);
     await validateBatch(this);
     await validateSerialNumber(this);
     await validateSerialNumberStatus(this);

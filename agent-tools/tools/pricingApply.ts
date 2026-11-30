@@ -24,10 +24,13 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { CouponCode } from 'models/baseModels/CouponCode/CouponCode';
+import { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { PricingRule } from 'models/baseModels/PricingRule/PricingRule';
 import {
   canApplyCouponCode,
   canApplyPricingRule,
+  pricingRuleBasis,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
 import { Money } from 'pesa';
@@ -103,8 +106,7 @@ export async function readPricing(
     if (rule.isCouponCodeBased && !couponRules.has(name)) {
       issues.push({
         field: `items[${i}]`,
-        message: await couponOnlyLine(
-          fyo,
+        message: couponOnlyLine(
           requestedRules.get(name),
           name,
           row.item as string
@@ -151,60 +153,106 @@ export async function codesByRule(
   return out;
 }
 
-/**
- * The item among `items` where `rule` is listed but is NOT the first rule
- * the core lists for it, or null. The core keeps a coupon only if its rule
- * is the first PricingRuleItem row for the item and unit
- * (getPricingRulesOfCoupons, pricingRuleDocNames[0]; inherited from Frappe
- * Books, reported to core-dev-2), so only then can the defect be why a code
- * was dropped (verifier-2 r42). The same query as the core's, in its order:
- * fyo.db.getAll on PricingRuleItem by item and the item's stock unit.
- */
-export async function itemWhereRuleNotListedFirst(
-  fyo: Fyo,
-  rule: string,
-  items: string[]
-): Promise<string | null> {
-  for (const item of items) {
-    const unit = (await fyo.getValue('Item', item, 'unit')) as string;
-    const parents = (
-      (await fyo.db.getAll('PricingRuleItem', {
-        fields: ['parent'],
-        filters: { item, unit },
-      })) as { parent: string }[]
-    ).map((r) => r.parent);
-    if (parents.includes(rule) && parents[0] !== rule) return item;
-  }
-  return null;
-}
-
 /** A coupon-only rule applied without its code: why, as best known. */
-async function couponOnlyLine(
-  fyo: Fyo,
+function couponOnlyLine(
   code: string | undefined,
   rule: string,
   item: string
-): Promise<string> {
+): string {
   if (!code) return couponOnlyMessage(rule, item);
-  if (await itemWhereRuleNotListedFirst(fyo, rule, [item])) {
-    return droppedCouponOnLine(code, rule, item);
-  }
   return `pricing rule ${rule} on ${item} applies only with a coupon code; the core did not keep coupon ${code} (see the coupons refusal for why: its rule's items, its dates or amounts, or its use limit) but applied ${rule} anyway, so it is not taken`;
 }
 
-/*
- * verifier-2 r40 note 1: the agent sent the rule's code, the core dropped it
- * (the first-listed-rule defect) and applied the rule anyway.
+/**
+ * verifier-2's suggestion (lead core2 follow-up item 4; narrowed in r48):
+ * why a coupon was refused when the amount was the reason only because the
+ * item has no rate of its own. The core judges a rule's amount limits on
+ * pricingRuleBasis: the price list's rate (with the core's price list on),
+ * else the item's own rate, else the line's rate, which a rate rule may have
+ * replaced. So for an item the coupon's rule covers, with no rate of its own
+ * and no core price list, the hint is given only when the amount as stated
+ * meets the rule's limits and the amount at the replacing rate does not.
  */
-const droppedCouponOnLine = (code: string, rule: string, item: string) =>
-  `the core did not take coupon ${code} for ${item}: its rule ${rule} shares the item with another pricing rule, and the core matches a coupon only against the first rule listed for an item (a known core defect, reported). It applied ${rule} anyway, so it is not taken. Until the core is fixed, give the coupon rule an item of its own`;
-
-export const droppedCouponMessage = (
-  code: string,
+export async function amountLimitOnLineRate(
+  fyo: Fyo,
+  doc: Doc,
   rule: string,
-  item: string
-) =>
-  `the core did not take coupon ${code}: its rule ${rule} shares ${item} with another pricing rule, and the core matches a coupon only against the first rule listed for an item (a known core defect, reported). Until the core is fixed, give the coupon rule an item of its own`;
+  lines: { item: string; quantity: number; rate?: string }[]
+): Promise<string | null> {
+  const row = (
+    (await fyo.db.getAllRaw('PricingRule', {
+      fields: [
+        'minAmount',
+        'maxAmount',
+        'discountType',
+        'priceDiscountType',
+        'discountRate',
+      ],
+      filters: { name: rule },
+    })) as Record<string, unknown>[]
+  )[0];
+  if (!row) return null;
+  const min = fyo.pesa(String(row.minAmount ?? 0));
+  const max = fyo.pesa(String(row.maxAmount ?? 0));
+  if (min.isZero() && max.isZero()) return null;
+  if (fyo.singles.AccountingSettings?.enablePriceList && doc.priceList) {
+    return null;
+  }
+  const within = (amount: Money) =>
+    (min.isZero() || amount.gte(min)) && (max.isZero() || amount.lte(max));
+  const covered = new Set(
+    (
+      (await fyo.db.getAllRaw('PricingRuleItem', {
+        fields: ['item'],
+        filters: { parent: rule },
+      })) as { item: string }[]
+    ).map((r) => r.item)
+  );
+  const ruleRate =
+    row.discountType === 'Price Discount' && row.priceDiscountType === 'rate'
+      ? fyo.pesa(String(row.discountRate ?? 0))
+      : null;
+  const rows = ((doc.items as Doc[]) ?? []).filter((r) => !r.isFreeItem);
+  for (const item of new Set(lines.map((l) => l.item))) {
+    if (!covered.has(item)) continue;
+    const own = (await fyo.getValue('Item', item, 'rate')) as Money | undefined;
+    if (own && !own.isZero()) continue;
+    const stated = lines
+      .filter((l) => l.item === item && l.rate !== undefined)
+      .reduce(
+        (sum, l) => sum.add(fyo.pesa(String(l.rate)).mul(l.quantity)),
+        fyo.pesa(0)
+      );
+    if (!within(stated)) continue;
+    const quantity = rows
+      .filter((r) => r.item === item)
+      .reduce((sum, r) => sum + Number(r.quantity ?? 0), 0);
+    // The rates the core may have judged on: the rule's own, and the
+    // line's as the core left it (another rate rule).
+    const rates = [
+      ...(ruleRate && !ruleRate.isZero() ? [ruleRate] : []),
+      ...rows
+        .filter((r) => r.item === item && r.rate)
+        .map((r) => r.rate as Money),
+    ];
+    const judged = rates
+      .map((r) => r.mul(quantity))
+      .find((amount) => !within(amount));
+    if (!judged) continue;
+    const limit =
+      !min.isZero() && judged.lt(min)
+        ? `under its minimum ${moneyToString(min)}`
+        : `over its maximum ${moneyToString(max)}`;
+    return (
+      `item ${item} has no rate of its own, so the core judged the rule's amount limits on the line's rate after the rule ` +
+      `(${moneyToString(judged)}, ${limit}), not on ${moneyToString(
+        stated
+      )} as stated. ` +
+      `An item's rate can't be set through the tools: a new item can be created with one (create_item rate); otherwise tell the person why the code was refused`
+    );
+  }
+  return null;
+}
 
 /** The pricing rules the draft's coupon codes name. */
 async function rulesOfCoupons(fyo: Fyo, doc: Doc): Promise<Set<string>> {
@@ -220,15 +268,13 @@ async function rulesOfCoupons(fyo: Fyo, doc: Doc): Promise<Set<string>> {
 }
 
 /*
- * A coupon-only rule the core applied with none of its coupons on the draft.
- * The core does this when another rule covers the item with a higher
- * priority but fails its conditions (Invoice.getPricingRule checks coupons
- * only when the top rule is coupon-based; inherited from Frappe Books,
- * reported to core-dev-2). The tools do not take a discount nobody gave a
- * code for.
+ * A backstop: a coupon-only rule the core applied with none of its coupons
+ * on the draft. Since core-dev-2's #15 fix a coupon-only rule is a
+ * candidate only with one of its codes, so this should not happen; the
+ * tools still never take a discount nobody gave a code for.
  */
 const couponOnlyMessage = (rule: string, item: string) =>
-  `pricing rule ${rule} on ${item} applies only with a coupon code, and none of its codes is on this draft; the core applied it anyway (a known core defect when another rule covers the item), so it is not taken. Until the core is fixed, give the coupon rule an item of its own, or disable it`;
+  `pricing rule ${rule} on ${item} applies only with a coupon code, and none of its codes is on this draft; the core applied it anyway, so it is not taken. Give its coupon code in coupons, or disable the rule`;
 
 /** The line's rate, discount percent and discount amount under `effect`. */
 export function ruleExpectation(
@@ -285,8 +331,7 @@ export async function pricingDrift(
     }
     if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
       drift.push(
-        await couponOnlyLine(
-          fyo,
+        couponOnlyLine(
           (await codesByRule(fyo, requested)).get(name),
           name,
           item
@@ -313,13 +358,14 @@ export async function pricingDrift(
       );
       continue;
     }
+    // The core's basis (pricingRuleBasis): the item's quantity at its rate
+    // before any rule, not the line's amount after this rule's own rate.
+    const basis = await pricingRuleBasis(
+      doc as unknown as Invoice,
+      row as unknown as InvoiceItem
+    );
     if (
-      !canApplyPricingRule(
-        rule,
-        doc.date as Date,
-        row.quantity as number,
-        row.amount as Money
-      )
+      !canApplyPricingRule(rule, doc.date as Date, basis.quantity, basis.amount)
     ) {
       drift.push(
         `pricing rule ${name} no longer applies to ${item} (dates, quantity or amount)`

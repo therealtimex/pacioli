@@ -1603,51 +1603,144 @@ export async function validateQty(
   return;
 }
 
+/**
+ * Pacioli (#15, lead core2-task r8 add; agent-dev's write-up): the
+ * coupon-only rules a line can take: those among `pricingRuleDocNames`
+ * (every rule covering the item) one of whose own codes is on the document
+ * (or is `couponName`, the code being validated), enabled and within its
+ * limits (canApplyCouponCode). Frappe Books kept a coupon only when its rule
+ * was pricingRuleDocNames[0], the first rule listed for the item (creation
+ * order), and then returned every coupon-only rule of the item.
+ */
 export async function getPricingRulesOfCoupons(
   doc: SalesInvoice,
   couponName?: string,
   pricingRuleDocNames?: string[]
 ): Promise<PricingRule[] | undefined> {
-  if (!doc?.coupons?.length && !couponName) {
+  const codes = [
+    ...new Set(
+      [
+        ...(doc?.coupons?.map((coupon) => coupon.coupons as string) ?? []),
+        couponName,
+      ].filter((c): c is string => !!c)
+    ),
+  ];
+  if (!codes.length || !pricingRuleDocNames?.length) {
     return;
   }
 
-  let appliedCoupons: CouponCode[] = [];
+  const appliedCoupons = (await doc.fyo.db.getAll(ModelNameEnum.CouponCode, {
+    fields: ['*'],
+    filters: { name: ['in', codes], isEnabled: true },
+  })) as CouponCode[];
 
-  const couponsToFetch = couponName
-    ? [couponName]
-    : (doc?.coupons?.map((coupon) => coupon.coupons) as string[] | []);
+  const ruleNames = appliedCoupons
+    .filter(
+      (c) =>
+        pricingRuleDocNames.includes(c.pricingRule as string) &&
+        canApplyCouponCode(
+          c,
+          doc.grandTotal ?? doc.fyo.pesa(0),
+          doc.date as Date
+        )
+    )
+    .map((c) => c.pricingRule as string);
 
-  if (couponsToFetch?.length) {
-    appliedCoupons = (await doc.fyo.db.getAll(ModelNameEnum.CouponCode, {
-      fields: ['*'],
-      filters: { name: ['in', couponsToFetch] },
-    })) as CouponCode[];
+  if (!ruleNames.length) {
+    return;
   }
 
-  const filteredPricingRuleNames = appliedCoupons.filter(
-    (val) => val.pricingRule === pricingRuleDocNames![0]
+  return (await doc.fyo.db.getAll(ModelNameEnum.PricingRule, {
+    fields: ['*'],
+    filters: {
+      name: ['in', ruleNames],
+      isEnabled: true,
+      isCouponCodeBased: true,
+    },
+    orderBy: 'priority',
+    order: 'desc',
+  })) as PricingRule[];
+}
+
+/**
+ * Pacioli (#15, lead core2-task r8 add): the rules a line can take, decided
+ * once for the invoice's rule (Invoice.getPricingRule) and the line's rate
+ * and discount (getPricingRule): every enabled rule covering the item that
+ * is not coupon-only, and the coupon-only rules whose own code is on the
+ * document (getPricingRulesOfCoupons), highest priority first (then by
+ * name). The callers then keep those whose conditions hold
+ * (filterPricingRules) and take the first; two at the top priority are a
+ * conflict, and no rule applies (getPricingRulesConflicts, as upstream).
+ *
+ * So a coupon-only rule without its code never applies and never blocks a
+ * lower rule whose conditions hold; with its code it competes on priority.
+ */
+export async function pricingRuleCandidates(
+  doc: Invoice,
+  pricingRuleDocNames: string[],
+  couponName?: string
+): Promise<PricingRule[]> {
+  if (!pricingRuleDocNames.length) {
+    return [];
+  }
+  const plain = (await doc.fyo.db.getAll(ModelNameEnum.PricingRule, {
+    fields: ['*'],
+    filters: {
+      name: ['in', pricingRuleDocNames],
+      isEnabled: true,
+      isCouponCodeBased: false,
+    },
+  })) as PricingRule[];
+  const couponRules =
+    (await getPricingRulesOfCoupons(
+      doc as SalesInvoice,
+      couponName,
+      pricingRuleDocNames
+    )) ?? [];
+  return [...plain, ...couponRules].sort(
+    (a, b) =>
+      Number(b.priority ?? 0) - Number(a.priority ?? 0) ||
+      String(a.name).localeCompare(String(b.name))
   );
+}
 
-  if (!filteredPricingRuleNames.length) {
-    return;
+/**
+ * Pacioli (#15, verifier-2 r25 item 2): what a rule's conditions are judged
+ * on, the same for the invoice's rule (Invoice.getPricingRule) and the
+ * line's (getPricingRule, which also decides whether a coupon code is kept):
+ * the item's quantity on the invoice (its lines summed) and that quantity at
+ * the item's rate before any rule (the price list's, else the item
+ * master's, else the line's). Frappe Books judged the invoice's rule on the
+ * master rate times the line's quantity and the line's rule on the line's
+ * amount after the rule's own rate, so a coupon-only rule whose rate took
+ * the line under its minimum lost its code and stayed the invoice's rule.
+ * An item with no rate of its own (no price list or master rate) is judged
+ * on the line's rate, which a rate rule has replaced: give such items one.
+ */
+export async function pricingRuleBasis(
+  doc: Invoice,
+  line: InvoiceItem
+): Promise<{ quantity: number; amount: Money }> {
+  const quantity = (doc.items ?? [])
+    .filter((i) => !i.isFreeItem && i.item === line.item)
+    .reduce((sum, i) => sum + (i.quantity ?? 0), 0);
+
+  let rate: Money | undefined;
+  if (doc.fyo.singles.AccountingSettings?.enablePriceList && doc.priceList) {
+    rate = await getItemRateFromPriceList(line, doc.priceList);
   }
-
-  const pricingRuleDocsForItem = (await doc.fyo.db.getAll(
-    ModelNameEnum.PricingRule,
-    {
-      fields: ['*'],
-      filters: {
-        name: ['in', pricingRuleDocNames as string[]],
-        isEnabled: true,
-        isCouponCodeBased: true,
-      },
-      orderBy: 'priority',
-      order: 'desc',
-    }
-  )) as PricingRule[];
-
-  return pricingRuleDocsForItem;
+  if (!rate?.float && line.item) {
+    const master = await doc.fyo.getValue(
+      ModelNameEnum.Item,
+      line.item,
+      'rate'
+    );
+    rate = isPesa(master) ? master : undefined;
+  }
+  if (!rate?.float) {
+    rate = line.rate ?? doc.fyo.pesa(0);
+  }
+  return { quantity, amount: rate.mul(quantity) };
 }
 
 export async function getPricingRule(
@@ -1679,58 +1772,27 @@ export async function getPricingRule(
       })
     ).map((doc) => doc.parent) as string[];
 
-    let pricingRuleDocsForItem;
+    // Pacioli (#15): the same candidates as the invoice's rule
+    // (pricingRuleCandidates), so a line's rate and discount come from the
+    // rule the invoice records (verifier-2 W5: a line whose rule is a
+    // coupon-only C took another rule's discount).
+    const pricingRuleDocsForItem = await pricingRuleCandidates(
+      doc,
+      pricingRuleDocNames,
+      couponName
+    );
 
-    const pricingRuleDocs = (await doc.fyo.db.getAll(
-      ModelNameEnum.PricingRule,
-      {
-        fields: ['*'],
-        filters: {
-          name: ['in', pricingRuleDocNames],
-          isEnabled: true,
-          isCouponCodeBased: false,
-        },
-        orderBy: 'priority',
-        order: 'desc',
-      }
-    )) as PricingRule[];
-
-    if (pricingRuleDocs.length) {
-      pricingRuleDocsForItem = pricingRuleDocs;
-    }
-
-    if (!pricingRuleDocs.length || couponName) {
-      const couponPricingRules: PricingRule[] | undefined =
-        await getPricingRulesOfCoupons(
-          doc as SalesInvoice,
-          couponName,
-          pricingRuleDocNames
-        );
-
-      pricingRuleDocsForItem = couponPricingRules as PricingRule[];
-    }
-
-    if (!pricingRuleDocsForItem) {
+    if (!pricingRuleDocsForItem.length) {
       continue;
     }
 
-    const itemQuantity: Record<string, number> = {};
-
-    for (const item of doc.items) {
-      if (!item?.item) continue;
-
-      if (!itemQuantity[item.item]) {
-        itemQuantity[item.item] = item.quantity ?? 0;
-      } else {
-        itemQuantity[item.item] += item.quantity ?? 0;
-      }
-    }
+    const basis = await pricingRuleBasis(doc, item);
 
     const filtered = filterPricingRules(
       doc as SalesInvoice,
       pricingRuleDocsForItem,
-      itemQuantity[item.item as string],
-      item.amount as Money
+      basis.quantity,
+      basis.amount
     );
 
     if (!filtered.length) {
@@ -2199,4 +2261,64 @@ export async function isLoyaltyProgramExpiredAndMaxed(
 
   const result = isExpired || isMaxed;
   return result;
+}
+
+/**
+ * Pacioli (#15, lead core2-task r8 add): a read-only check of the books:
+ * posted sales invoices whose applied rule (PricingRuleDetail) is a
+ * coupon-only rule with none of its codes on the invoice (applied with no
+ * code, as Frappe Books' selection allowed). Changes nothing.
+ */
+export async function couponRulesWithoutCode(
+  fyo: Fyo
+): Promise<{ invoice: string; rule: string; item: string }[]> {
+  const couponRules = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.PricingRule, {
+        fields: ['name'],
+        filters: { isCouponCodeBased: true },
+      })) as { name: string }[]
+    ).map((r) => r.name)
+  );
+  if (!couponRules.size) {
+    return [];
+  }
+  const posted = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+        fields: ['name'],
+        filters: { submitted: true, cancelled: false },
+      })) as { name: string }[]
+    ).map((r) => r.name)
+  );
+  const details = (
+    (await fyo.db.getAllRaw(ModelNameEnum.PricingRuleDetail, {
+      fields: ['parent', 'referenceName', 'referenceItem'],
+    })) as { parent: string; referenceName: string; referenceItem: string }[]
+  ).filter((d) => posted.has(d.parent) && couponRules.has(d.referenceName));
+  const out: { invoice: string; rule: string; item: string }[] = [];
+  for (const d of details) {
+    const codes = (
+      (await fyo.db.getAllRaw(ModelNameEnum.AppliedCouponCodes, {
+        fields: ['coupons'],
+        filters: { parent: d.parent },
+      })) as { coupons: string }[]
+    ).map((c) => c.coupons);
+    const rulesOfCodes = codes.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.CouponCode, {
+            fields: ['pricingRule'],
+            filters: { name: ['in', codes] },
+          })) as { pricingRule: string }[]
+        ).map((c) => c.pricingRule)
+      : [];
+    if (!rulesOfCodes.includes(d.referenceName)) {
+      out.push({
+        invoice: d.parent,
+        rule: d.referenceName,
+        item: d.referenceItem,
+      });
+    }
+  }
+  return out.sort((a, b) => a.invoice.localeCompare(b.invoice));
 }

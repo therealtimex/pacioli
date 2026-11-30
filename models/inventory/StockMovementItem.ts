@@ -11,6 +11,7 @@ import {
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import { conversionFactorOf } from './unitConversions';
 import { Money } from 'pesa';
 import { safeParseFloat } from 'utils/index';
 import { generateSerialNumbersForItem, getSuggestedBatchName } from './helpers';
@@ -236,8 +237,30 @@ export class StockMovementItem extends TransferItem {
         const unitDoc = itemDoc.getLink('uom');
 
         let quantity: number = this.quantity ?? 1;
-        if (fieldname === 'transferQuantity') {
-          quantity = this.transferQuantity! * this.unitConversionFactor!;
+        // Pacioli (#17, #18): a change of unit (or factor) moves the
+        // quantity too, as InvoiceItem does; Frappe Books recomputed it on a
+        // change of transferQuantity only, so 1 Box entered over a default
+        // quantity of 1 stayed 1 unit.
+        // This formula runs before the factor's, so on a change of unit
+        // it reads the new unit's row itself.
+        const factor =
+          fieldname === 'transferUnit'
+            ? this.unit === this.transferUnit
+              ? 1
+              : await conversionFactorOf(
+                  this.fyo,
+                  this.item,
+                  this.transferUnit as string
+                )
+            : this.unitConversionFactor;
+        if (
+          (fieldname === 'transferQuantity' ||
+            fieldname === 'transferUnit' ||
+            fieldname === 'unitConversionFactor') &&
+          typeof this.transferQuantity === 'number' &&
+          typeof factor === 'number'
+        ) {
+          quantity = this.transferQuantity * factor;
         }
 
         if (unitDoc?.isWhole) {
@@ -259,15 +282,15 @@ export class StockMovementItem extends TransferItem {
           return 1;
         }
 
-        const conversionFactor = await this.fyo.db.getAll(
-          ModelNameEnum.UOMConversionItem,
-          {
-            fields: ['conversionFactor'],
-            filters: { parent: this.item! },
-          }
+        // Pacioli (#17, #18): the row for the line's unit; Frappe Books
+        // took the item's first row whatever the unit. With none, the line
+        // is refused at save (validateLineUnits), not given the first row
+        // or 1.
+        return await conversionFactorOf(
+          this.fyo,
+          this.item!,
+          this.transferUnit as string
         );
-
-        return safeParseFloat(conversionFactor[0]?.conversionFactor ?? 1);
       },
       dependsOn: ['transferUnit'],
     },

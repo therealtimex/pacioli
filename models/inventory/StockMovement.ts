@@ -1,4 +1,5 @@
 import { Fyo, t } from 'fyo';
+import { validateLineUnits } from './unitConversions';
 import {
   Action,
   DefaultMap,
@@ -214,6 +215,7 @@ export class StockMovement extends Transfer {
 
   async validate() {
     await super.validate();
+    await validateLineUnits(this);
     this.validateManufacture();
     await validateBatch(this);
     await validateSerialNumber(this);

@@ -310,8 +310,23 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **Outward** (a shipment, an issue, a transfer's "from" side, a purchase return): costed once by the company's method (`InventorySettings.valuationMethod`, FIFO or MovingAverage) as at the document's calendar date, entries of that day in posting order.
   - **Inward:** at its line's value. A transfer's "to" side takes its "from" side's cost; a shipment return takes the shipment's cost per unit; a manufacture's produced lines take the consumed cost.
   - The method can't change once stock has posted.
-  - **Posted values are never re-costed.** A receipt back-dated before a posted shipment doesn't change what that shipment posted. Under FIFO the difference stays in stock, on the first layer, and the next outward entries of that item and place take it. The tie still holds.
+  - **Posted values are never re-costed** (lead r8: re-costing, a reposting step, is on the backlog). A receipt back-dated before a posted shipment doesn't change what that shipment posted. Under FIFO the difference stays in stock, on the first layer, and the next outward entries of that item and place take it. The tie still holds. **Worked example**, at one location under FIFO:
+    1. **2 February:** 10 come in at 30.
+    2. **5 February:** a shipment of 5 posts. Its cost is 5 × 30 = 150, and stock holds 5 × 30.
+    3. **Later**, a receipt of 10 at 50 is posted, back-dated to 15 January. Replayed, FIFO puts that lot first, so the shipment "should" have taken 5 × 50 = 250. But it keeps its 150.
+    4. **The difference:** the 100 it didn't take stays in stock, on the first layer. That layer is 5 units worth 350.
+    5. **The next shipment of 1** costs 70. Stock in hand and the stock's value still agree (`stockValueTie`).
 - **What an approval signs:** a stock document's content carries `posting`, the accounts and amounts it will post (`postingPreview`, recomputed on every save and when an approval is requested). A cost moved by a back-dated entry, or an inventory account changed after approval, makes the approval `APPROVAL_STALE`; approve again to see the new cost.
+- **The chart's inventory accounts** (lead r8): named per chart, not taken from the first account of a type.
+  - **Vietnam:**
+    - stock in hand is **1561** "Giá mua hàng hóa", not 1562 or 1567, which the chart also types Stock;
+    - cost of goods sold is **632**;
+    - goods received not yet invoiced is **3389** "Hàng đã nhận chưa có hóa đơn". It's a non-party leaf created under 338, and B01a puts it on 315 (other payables). The purchase invoice then moves the amount to 331 with the supplier. A company that books provisional receipts straight to 331 per supplier can set `stockReceivedButNotBilled` itself.
+  - **Guatemala:** stock in hand is 1.7.2 "Mercadería".
+  - **New companies** get these at setup.
+  - **Existing companies** get them on open, and only while no stock has posted. An empty setting is filled. A stock in hand the old rule picked (another Stock leaf of the same chart) is corrected, and the change is logged. Where 338 isn't a group, or another 3389 exists, the setting stays empty, and a receipt is refused naming it.
+  - **An imported chart that holds 1561 (or 632) as a group** (1561-01…): its one non-group descendant of type Stock (Cost of Goods Sold for 632) is used, under the same conditions. With none, or more than one, the setting is left as it is and the open logs why ("1561 is a group with 2 Stock leaves; set stock in hand yourself"). A setting already under the group is someone's choice and is kept. A setting that **is** the group (1561 became a group after it was set) would post into the group: with no stock posted and one Stock account under it (at any depth), that account is used and logged; otherwise the open logs it on every open ("set it to one of its accounts", or, once stock has posted to it, that it's locked). Cost of goods sold the same, except that it is never locked, so it moves even after stock has posted. This check runs for every company, whatever its chart (a US company's "Stock In Hand" made a group too).
+  - **Once stock has posted,** stock in hand can't change.
 - **The books:**
   - a **material receipt** posts Dr stock in hand / Cr `stockReceiptAdjustment` (Vietnam 3381);
   - a **material issue** posts Dr `stockIssueAdjustment` (Vietnam 1381) / Cr stock in hand;
@@ -320,6 +335,15 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - with no account and no default, the movement is refused, naming the setting;
   - transfers and manufacture post nothing.
 - **Reads** (`models/inventory/stockReads.ts`): `stockLedger`, `stockBalance` and `stockValueTie`. The tie compares stock in hand's balance with the stock's value, and holds exactly.
+- **Where each batch and serial number is (#20, `models/inventory/traceReads.ts`):** read from the stock ledger as at a date.
+  - `batchWhere`: a batch's quantity and value per location, and its movements.
+  - `serialWhere`: the location a serial number is at by the ledger, its stored status, whether the two agree (Active ⇔ in stock), and its movements.
+  - `batchesOf` / `serialsOf`: every batch or serial number of an item.
+- **From an invoice, and the reverse (#19, `models/inventory/stockLinks.ts`).** Both draft only; the draft goes through approval like any stock document.
+  - **`draftStockTransferFromInvoice`:** a posted sales invoice gives a Shipment, and a posted purchase invoice a PurchaseReceipt, for what isn't transferred yet. The draft is linked to the invoice and dated the invoice's day (or a given date). Its location is the given one, else the invoice's automatic-transfer location, else the default.
+  - **`draftInvoiceFromStockTransfer`:** a posted receipt or shipment not made from an invoice gives the invoice for its lines, at its rates, linked to it. It's refused when an invoice made from it already exists, draft or posted (`ALREADY_LINKED`).
+  - **Other refusals:** `NOT_POSTED`, `NOTHING_TO_TRANSFER`, `LOCATION_REQUIRED`, and a party with no default account.
+  - **Values agree:** a tracked item's purchases go to "Stock Received But Not Billed" (3389 in Vietnam), so the receipt's credit and the purchase invoice's debit clear it, whichever comes first.
 
 ### Stock through the tools (#18)
 
@@ -558,11 +582,8 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
     - a product-discount (free item) rule;
     - a rule on a line in another unit (#17): give it in the stock unit;
     - coupons on purchase invoices;
-    - a coupon-only rule the core applied with none of its codes on the draft (`items[i]`). That's a core defect inherited from Frappe Books: when another rule covers the item with a higher priority and doesn't meet its conditions, the core applies the coupon-only rule anyway. Before posting it is drift too (`APPROVAL_STALE`).
-  - **Known core limits** (inherited from Frappe Books, reported for a core fix):
-    - a coupon-only rule that shares its item with another rule may have its own code refused, because the core matches a coupon only against the first rule listed for the item;
-    - the defect above.
-    - Until the fix, give a coupon-only rule an item of its own.
+    - a coupon-only rule applied with none of its codes on the draft (`items[i]`), a backstop: since core-dev-2's #15 fix the core makes a coupon-only rule a candidate only with one of its codes, and a valid code is not refused for its rule's place among the item's rules. Before posting it is drift too (`APPROVAL_STALE`).
+  - **A rule's limits are judged on the item's rate** (the price list's, else the item's own), not on the line's amount after a rate rule (`pricingRuleBasis`). An item with no rate of its own falls back to the line's rate. So when a coupon is refused, and its rule covers such an item whose amount as stated meets the rule's limits but whose amount at the rule's (or another rate rule's) rate doesn't, the refusal says so, with both amounts. With the core's own price list on it never does (the list's rate is the basis). An item's rate can't be set through the tools or the UI: a new item can be created with one (`create_item` `rate`); otherwise the person is told why the code was refused.
   - **Changed after approval: stale.** The core doesn't re-apply a changed rule when a draft is saved again, and it drops an unusable coupon but keeps the price it gave. So before posting, `submit_document`, `submit_batch` and the approval UI's own post (`POST /api/approvals/:id/post`, a person's draft) check that every applied rule and coupon still holds as applied: same value, enabled, still applying, and a coupon in its dates and not used up. If not, the posting is refused as `APPROVAL_STALE` with `details.pricingDrift`, and nothing posts. `update_draft_invoice` re-applies the rules (its `approvalsInvalidated` lists the approval it replaces); then request approval again.
   - **Quotes** have no pricing rules or coupons in the core. The invoice made from a quote gets the rules, and the coupons given to `convert_quote_to_invoice`; `totalsDiffer` shows the difference.
 

@@ -26,22 +26,26 @@ export class InventorySettings extends Doc {
    */
   async validate(): Promise<void> {
     await super.validate();
-    const stored = (await this.fyo.db.getAllRaw('SingleValue', {
-      fields: ['value'],
-      filters: {
-        parent: ModelNameEnum.InventorySettings,
-        fieldname: 'valuationMethod',
-      },
-    })) as { value?: string }[];
-    const before = stored[0]?.value;
-    const now = this.valuationMethod;
-    if (!before || !now || before === now) {
-      return;
-    }
-    if ((await this.fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0) {
-      throw new ValidationError(
-        `The valuation method is ${before}: it cannot change to ${now} once stock has been posted (each stock ledger entry keeps the value it was posted at).`
-      );
+    // Pacioli (#18, r7 item 5; r8): the valuation method and the stock in
+    // hand account are fixed once stock has posted.
+    for (const [fieldname, what] of [
+      ['valuationMethod', 'The valuation method'],
+      ['stockInHand', 'The stock in hand account'],
+    ] as const) {
+      const stored = (await this.fyo.db.getAllRaw('SingleValue', {
+        fields: ['value'],
+        filters: { parent: ModelNameEnum.InventorySettings, fieldname },
+      })) as { value?: string }[];
+      const before = stored[0]?.value;
+      const now = this[fieldname];
+      if (!before || !now || before === now) {
+        continue;
+      }
+      if ((await this.fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0) {
+        throw new ValidationError(
+          `${what} is ${before}: it cannot change to ${now} once stock has been posted (each stock ledger entry keeps the value it was posted at).`
+        );
+      }
     }
   }
 
