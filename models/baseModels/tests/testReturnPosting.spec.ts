@@ -871,7 +871,7 @@ test('a return that redeems loyalty points is refused (not supported yet)', asyn
   t.equal((await rows()).length, before, 'nothing posted');
 });
 
-test('stock: receipt, shipment and their returns net to 0', async (t) => {
+test("stock: receipt, shipment and their returns; the receipt's return is what its lot has left", async (t) => {
   const inv = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
   t.ok(
     inv.stockInHand && inv.stockReceivedButNotBilled && inv.costOfGoodsSold,
@@ -909,10 +909,28 @@ test('stock: receipt, shipment and their returns net to 0', async (t) => {
   shpmReturn.date = parseCalendarDate('2026-06-17');
   await shpmReturn.sync();
   await shpmReturn.submit();
-  const precReturn = await prec.getReturnDoc();
-  precReturn.date = parseCalendarDate('2026-06-18');
-  await precReturn.sync();
-  await precReturn.submit();
+  // core2 r10 item 1: a purchase return comes out of its receipt's lot. The
+  // shipment took 2 of the receipt's 4, and the 2 the customer sent back are
+  // the shipment return's layer, so the receipt has 2 left to return.
+  const returnOfPrec = async (quantity: number) => {
+    const ret = await prec.getReturnDoc();
+    ret.date = parseCalendarDate('2026-06-18');
+    await (ret.items as Doc[])[0].set('quantity', -quantity);
+    await ret.sync();
+    await ret.submit();
+    return ret;
+  };
+  let refused = '';
+  try {
+    await returnOfPrec(4);
+  } catch (e) {
+    refused = String((e as Error).message);
+  }
+  t.ok(
+    /PREC-\d+ has 2 of Pen left to return \(4 returned\)/.test(refused),
+    `all 4 refused: ${refused}`
+  );
+  const precReturn = await returnOfPrec(2);
 
   t.deepEqual(
     await ledgerOf(shpmReturn),
@@ -925,18 +943,19 @@ test('stock: receipt, shipment and their returns net to 0', async (t) => {
   t.deepEqual(
     await ledgerOf(precReturn),
     [
-      `${inv.stockInHand as string} Dr 0.00 Cr 200.00`,
-      `${inv.stockReceivedButNotBilled as string} Dr 200.00 Cr 0.00`,
+      `${inv.stockInHand as string} Dr 0.00 Cr 100.00`,
+      `${inv.stockReceivedButNotBilled as string} Dr 100.00 Cr 0.00`,
     ].sort(),
     'purchase receipt return: stock out, received-not-billed reversed'
   );
   const refs = [prec.name!, shpm.name!, shpmReturn.name!, precReturn.name!];
-  for (const account of [
-    inv.stockInHand,
-    inv.costOfGoodsSold,
-    inv.stockReceivedButNotBilled,
-  ] as string[]) {
-    eq(t, await balance(account, refs), 0, account);
+  // What's left: the 2 the customer sent back, in stock and not yet billed.
+  for (const [account, left] of [
+    [inv.stockInHand, 100],
+    [inv.costOfGoodsSold, 0],
+    [inv.stockReceivedButNotBilled, -100],
+  ] as [string, number][]) {
+    eq(t, await balance(account, refs), left, account);
   }
   await noNegatives(t, refs, 'stock');
 });

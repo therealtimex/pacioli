@@ -15,7 +15,10 @@
  */
 import { accountTypeMismatches } from 'agent-tools/accountTypeRoots';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
-import { ensureChartInventoryDefaults } from 'models/inventory/stockAccounts';
+import {
+  ensureChartInventoryDefaults,
+  ensureStockAdjustmentDefaults,
+} from 'models/inventory/stockAccounts';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -233,6 +236,61 @@ test('France, an existing company (371 not typed Stock, 38 and 6068 picked): lef
     [after.stockInHand, after.costOfGoodsSold, logged],
     [transit, '6068-Autres matières et fournitures', []],
     'unchanged, nothing logged'
+  );
+  await fyo.close();
+});
+
+test('France: the stock adjustment defaults are 6037 (goods), not 6031 (raw materials); an existing company keeps its own', async (t) => {
+  const fyo = getTestFyo();
+  await company(fyo, 'France - Plan Comptable General');
+  const goods = '6037-Variation des stocks de marchandises';
+  t.deepEqual(
+    [
+      await stored(fyo, 'stockReceiptAdjustment'),
+      await stored(fyo, 'stockIssueAdjustment'),
+    ],
+    [goods, goods],
+    'receipt and issue: 6037'
+  );
+  // An existing company with 6031 (set up before), opened: kept.
+  const raw =
+    '6031-Variation des stocks de matières premières (et fournitures)';
+  const s = await fyo.doc.getDoc('InventorySettings');
+  await s.set('stockReceiptAdjustment', raw);
+  await s.set('stockIssueAdjustment', raw);
+  await s.sync();
+  await ensureStockAdjustmentDefaults(fyo);
+  t.deepEqual(
+    [
+      await stored(fyo, 'stockReceiptAdjustment'),
+      await stored(fyo, 'stockIssueAdjustment'),
+    ],
+    [raw, raw],
+    'an existing company keeps 6031 on open'
+  );
+  await fyo.close();
+});
+
+test('a pack copy without 6037 falls back to the first adjustment leaf (6031)', async (t) => {
+  const fyo = getTestFyo();
+  await company(fyo, 'France - Plan Comptable General');
+  await fyo.db.update('Account', {
+    name: '6037-Variation des stocks de marchandises',
+    accountType: null,
+  });
+  await fyo.db.delete('InventorySettings', 'stockReceiptAdjustment');
+  await fyo.db.delete('InventorySettings', 'stockIssueAdjustment');
+  fyo.doc.removeFromCache('InventorySettings', 'InventorySettings');
+  await ensureStockAdjustmentDefaults(fyo, { atSetup: true });
+  const raw =
+    '6031-Variation des stocks de matières premières (et fournitures)';
+  t.deepEqual(
+    [
+      await stored(fyo, 'stockReceiptAdjustment'),
+      await stored(fyo, 'stockIssueAdjustment'),
+    ],
+    [raw, raw],
+    '6031'
   );
   await fyo.close();
 });

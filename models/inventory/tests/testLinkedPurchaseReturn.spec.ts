@@ -1,0 +1,370 @@
+/**
+ * Pacioli (lead core2-task r10 item 1): a purchase return linked to its
+ * receipt reverses it at that receipt's rate, out of that receipt's lot
+ * (FIFO), or recomputing the average from what's left (moving average). A
+ * return of more than the lot has left is refused, naming the receipt and
+ * what's left. Posted returns keep what they stored.
+ *
+ * FIFO (Vietnam, 3389): Hàng Ba received 10 @ 100,000 (R1), 5 @ 50,000
+ * (R2), 4 @ 20,000 (R3), 2 @ 30,000 (R4), as in r9's probe.
+ * Moving average (US): 10 @ 100 (A), 10 @ 200 (B).
+ *
+ * All names and figures are made up (rule 9).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { Money } from 'pesa';
+import { postingContentHash } from 'models/posting/postingContent';
+import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
+import { StockTransfer } from 'models/inventory/StockTransfer';
+import { stockValueTie } from 'models/inventory/stockReads';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+
+const day = (d: string) => new Date(`${d}T00:00:00`);
+const ITEM = 'Hàng Ba';
+const PLACE = 'Kho Ba';
+
+async function accountNamed(fyo: Fyo, number: string) {
+  return (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountNumber: number },
+    })) as { name: string }[]
+  )[0].name;
+}
+
+async function receipt(
+  fyo: Fyo,
+  date: string,
+  quantity: number,
+  rate: number,
+  party: string
+) {
+  const pr = fyo.doc.getNewDoc('PurchaseReceipt', { party, date: day(date) });
+  await pr.append('items', { item: ITEM, location: PLACE, quantity, rate });
+  await pr.sync();
+  await pr.submit();
+  return pr as StockTransfer;
+}
+
+async function returnOf(
+  fyo: Fyo,
+  r: StockTransfer,
+  date: string,
+  quantity: number
+) {
+  const ret = (await r.getReturnDoc()) as StockTransfer;
+  await ret.set('date', day(date));
+  await (ret.items as Doc[])[0].set('quantity', -quantity);
+  await ret.sync();
+  await ret.submit();
+  return ret;
+}
+
+async function refusal(fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (e) {
+    return String((e as Error).message);
+  }
+  return '';
+}
+
+async function issue(fyo: Fyo, date: string, quantity: number) {
+  const mi = fyo.doc.getNewDoc('StockMovement', {
+    movementType: 'MaterialIssue',
+    date: day(date),
+  });
+  await mi.append('items', {
+    item: ITEM,
+    fromLocation: PLACE,
+    quantity,
+    rate: fyo.pesa(1),
+  });
+  await mi.sync();
+  await mi.submit();
+  return mi;
+}
+
+const entries = async (fyo: Fyo, name: string) =>
+  (
+    (await fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['quantity', 'value', 'lot'],
+      filters: { referenceName: name },
+    })) as { quantity: number; value: string; lot: string | null }[]
+  ).map((e) => [Number(e.quantity), Number(e.value), e.lot ?? null]);
+
+const ledger = async (fyo: Fyo, name: string) =>
+  (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: name, reverted: false },
+    })) as { account: string; debit: string; credit: string }[]
+  )
+    .map((e) => [e.account.split(' ')[0], Number(e.debit), Number(e.credit)])
+    .sort();
+
+{
+  const fyo = getTestFyo();
+  const n: Record<string, StockTransfer> = {};
+
+  test('FIFO: setup, Vietnam, four receipts', async (t) => {
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'Vietnam',
+      companyName: 'Công ty TNHH Trả Hàng',
+      currency: 'VND',
+      chartOfAccounts: VN_CHART,
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        rate: 100000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    await fyo.doc.getNewDoc('Location', { name: PLACE }).sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'NCC Trả',
+        role: 'Supplier',
+        defaultAccount: await accountNamed(fyo, '331'),
+      })
+      .sync();
+    n.r1 = await receipt(fyo, '2026-03-03', 10, 100000, 'NCC Trả');
+    n.r2 = await receipt(fyo, '2026-03-05', 5, 50000, 'NCC Trả');
+    n.r3 = await receipt(fyo, '2026-03-08', 4, 20000, 'NCC Trả');
+    n.r4 = await receipt(fyo, '2026-03-22', 2, 30000, 'NCC Trả');
+    t.equal(fyo.singles.InventorySettings?.valuationMethod, 'FIFO', 'FIFO');
+  });
+
+  test("r9's probe: one unit of the 30,000 receipt goes out at 30,000, from its lot; 3389 for it is 30,000 (the unit kept)", async (t) => {
+    const ret = await returnOf(fyo, n.r4, '2026-03-25', 1);
+    t.deepEqual(
+      await entries(fyo, ret.name!),
+      [[-1, -30000, n.r4.name!]],
+      'the entry: −1, −30,000, its lot the receipt'
+    );
+    t.deepEqual(
+      await ledger(fyo, ret.name!),
+      [
+        ['1561', 0, 30000],
+        ['3389', 30000, 0],
+      ],
+      'Nợ 3389 / Có 1561 30,000 (was 100,000, the head of the queue)'
+    );
+    const r = await receivedNotBilled(fyo, '2026-03-31');
+    const row = r.receipts.find((x) => x.receipt === n.r4.name);
+    t.deepEqual(
+      [row?.received.float, row?.billed.float, row?.open.float, r.ties],
+      [30000, 0, 30000, true],
+      'receivedNotBilled: received 60,000 − 30,000, open 30,000 (was −40,000)'
+    );
+    n.ret1 = ret;
+  });
+
+  test('the other unit back too: the receipt is 0 on 3389 and not listed', async (t) => {
+    await returnOf(fyo, n.r4, '2026-03-26', 1);
+    const r = await receivedNotBilled(fyo, '2026-03-31');
+    t.notOk(
+      r.receipts.some((x) => x.receipt === n.r4.name),
+      'R4 not listed (open 0)'
+    );
+    t.ok(r.ties, 'ties');
+    t.ok(
+      /has 0 of Hàng Ba left to return \(1 returned\)/.test(
+        await refusal(() => returnOf(fyo, n.r4, '2026-03-27', 1))
+      ),
+      'a third unit: refused, the lot has 0 left'
+    );
+  });
+
+  test("the head of the queue is untouched: an issue of 1 costs R1's 100,000", async (t) => {
+    const mi = await issue(fyo, '2026-03-28', 1);
+    t.deepEqual(await entries(fyo, mi.name!), [[-1, -100000, null]], '100,000');
+  });
+
+  test('a lot partly issued: refused beyond what it has left, allowed within', async (t) => {
+    // 9 of R1, 5 of R2 and 2 of R3 left after this issue of 16.
+    await issue(fyo, '2026-03-29', 16);
+    const over = await refusal(() => returnOf(fyo, n.r3, '2026-03-30', 3));
+    t.ok(
+      over.includes(
+        `${n.r3.name!} has 2 of Hàng Ba left to return (3 returned)`
+      ),
+      `3 refused: ${over}`
+    );
+    const ret = await returnOf(fyo, n.r3, '2026-03-30', 2);
+    t.deepEqual(
+      await entries(fyo, ret.name!),
+      [[-2, -40000, n.r3.name!]],
+      '2 at 20,000'
+    );
+    const tie = await stockValueTie(fyo, '2026-03-31');
+    t.deepEqual(
+      [tie.ties, tie.stockValue.float],
+      [true, 0],
+      'nothing left; the tie holds'
+    );
+  });
+
+  test("a posted return keeps what it stored: its hash and amount don't move with later postings", async (t) => {
+    const ret = (await fyo.doc.getDoc(
+      'PurchaseReceipt',
+      n.ret1.name!
+    )) as StockTransfer;
+    const before = [
+      postingContentHash(ret),
+      (await ret.getPostingAmount()).float,
+    ];
+    await receipt(fyo, '2026-04-02', 3, 70000, 'NCC Trả');
+    await issue(fyo, '2026-04-03', 1);
+    fyo.doc.removeFromCache('PurchaseReceipt', n.ret1.name!);
+    const again = (await fyo.doc.getDoc(
+      'PurchaseReceipt',
+      n.ret1.name!
+    )) as StockTransfer;
+    t.deepEqual(
+      [postingContentHash(again), (await again.getPostingAmount()).float],
+      before,
+      `the same (${String(before[1])})`
+    );
+  });
+
+  test("a receipt with one item at two rates: a return goes out at the receipt's average for the item (verifier-2 r33 note 1)", async (t) => {
+    // getReturnDoc (upstream) merges an item's lines into one after the
+    // first return, at the first line's rate, so a return can't name the
+    // receipt line it reverses: the receipt's value over its quantity.
+    const MIX = 'Hàng Hai Giá';
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: MIX,
+        rate: 10000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Trả',
+      date: day('2026-04-10'),
+    });
+    await pr.append('items', {
+      item: MIX,
+      location: PLACE,
+      quantity: 2,
+      rate: 10000,
+    });
+    await pr.append('items', {
+      item: MIX,
+      location: PLACE,
+      quantity: 2,
+      rate: 30000,
+    });
+    await pr.sync();
+    await pr.submit();
+    const back = async (d: string) => {
+      const ret = (await (pr as StockTransfer).getReturnDoc()) as StockTransfer;
+      await ret.set('date', day(d));
+      const items = ret.items as Doc[];
+      for (let i = items.length - 1; i > 0; i--) {
+        await ret.remove('items', i);
+      }
+      await (ret.items as Doc[])[0].set('quantity', -1);
+      await ret.sync();
+      await ret.submit();
+      return [
+        ((ret.items as Doc[])[0].rate as Money).float,
+        ...(await entries(fyo, ret.name!))[0],
+      ];
+    };
+    t.deepEqual(
+      await back('2026-04-11'),
+      [10000, -1, -20000, pr.name!],
+      "1 back, its line reading 10,000: 20,000, the receipt's 80,000 / 4"
+    );
+    t.deepEqual(
+      await back('2026-04-12'),
+      [10000, -1, -20000, pr.name!],
+      'another, from the merged line: 20,000'
+    );
+    const tie = await stockValueTie(fyo, '2026-04-30');
+    t.ok(tie.ties, 'the tie holds');
+  });
+
+  test('cleanup FIFO', async () => {
+    await fyo.close();
+  });
+}
+
+{
+  const fyo = getTestFyo();
+  const n: Record<string, StockTransfer> = {};
+
+  test('moving average: setup, US, two receipts (10 @ 100, 10 @ 200)', async (t) => {
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Average Returns Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.singles.InventorySettings!.setAndSync({
+      valuationMethod: 'MovingAverage',
+    });
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        rate: 100,
+        for: 'Both',
+        trackItem: true,
+      })
+      .sync();
+    await fyo.doc.getNewDoc('Location', { name: PLACE }).sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Average Supplier',
+        role: 'Supplier',
+        defaultAccount: 'Creditors',
+      })
+      .sync();
+    n.a = await receipt(fyo, '2026-03-02', 10, 100, 'Average Supplier');
+    n.b = await receipt(fyo, '2026-03-03', 10, 200, 'Average Supplier');
+    t.equal(
+      fyo.singles.InventorySettings?.valuationMethod,
+      'MovingAverage',
+      'moving average'
+    );
+  });
+
+  test("5 of A back at A's 100 (not the 150 average); the rest averages 2,500 / 15", async (t) => {
+    const ret = await returnOf(fyo, n.a, '2026-03-04', 5);
+    t.deepEqual(
+      await entries(fyo, ret.name!),
+      [[-5, -500, n.a.name!]],
+      '500, not 750'
+    );
+    const mi = await issue(fyo, '2026-03-05', 3);
+    t.deepEqual(
+      await entries(fyo, mi.name!),
+      [[-3, -500, null]],
+      '3 of 15 at 2,500: 500'
+    );
+    const tie = await stockValueTie(fyo, '2026-03-31');
+    t.deepEqual(
+      [tie.ties, tie.stockValue.float],
+      [true, 2000],
+      'the tie: 2,000'
+    );
+  });
+
+  test('cleanup moving average', async () => {
+    await fyo.close();
+  });
+}
