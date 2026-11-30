@@ -93,6 +93,11 @@ export interface BatchItem {
   /** A per-document flag, if the API adds one. */
   balanced?: boolean;
   snapshot?: Snapshot;
+  /**
+   * #22: where import_csv made it from, read from the import record (not
+   * signed, not part of what is approved), or null.
+   */
+  importSource?: import('./imports').ImportSource | null;
 }
 
 /**
