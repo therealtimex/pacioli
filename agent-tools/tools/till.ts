@@ -1,0 +1,45 @@
+/**
+ * #21: agents read till sessions (lead team-250d18e0): the list and one
+ * session with its sales, totals, the batch's section and the tie. Nothing
+ * that opens, sells, closes or posts: those are the till's routes, on the
+ * approver token (pos decision 3).
+ */
+import { InferShape, s } from '../spec';
+import { tillSessionView, tillSessionsView } from '../till/tillViews';
+import { ReadTool } from '../types';
+
+const listInput = s.object({
+  status: s.optional(
+    s.enum(
+      ['open', 'closingRequested', 'approved', 'posted', 'rejected'] as const,
+      'Only sessions in this state.'
+    )
+  ),
+  till: s.optional(s.string({ max: 140, description: 'Only this till.' })),
+});
+
+export const listTillSessionsTool: ReadTool = {
+  name: 'list_till_sessions',
+  kind: 'read',
+  description:
+    "#21: the till sessions, newest first: till, cashier, status (open, closingRequested, approved, posted, rejected), opened and closed, the count of sales kept (returns and discarded ones apart), their total, the session's batch, and whether the ledger ties (once posted). Read-only: agents don't sell, open or close a till.",
+  input: listInput,
+  async run(ctx, input: InferShape<typeof listInput.shape>) {
+    return tillSessionsView(ctx.fyo, input);
+  },
+};
+
+const getInput = s.object({
+  name: s.string({ max: 140, description: 'The session, e.g. "TILL-0001".' }),
+});
+
+export const getTillSessionTool: ReadTool = {
+  name: 'get_till_session',
+  kind: 'read',
+  description:
+    "#21: one till session: the counts, every sale (with its payments and shipment, returns, and discarded sales with who and why), expected cash per method while open, the batch's till section once requested, and the tie once posted. Read-only.",
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    return tillSessionView(ctx.fyo, input.name);
+  },
+};

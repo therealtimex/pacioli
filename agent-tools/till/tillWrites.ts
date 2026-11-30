@@ -1,0 +1,864 @@
+/**
+ * #21, the till's writes (lead team-250d18e0), for the approval UI's till
+ * pages (owner-run tills, the approver token; pos decision 3). Agents get
+ * read-only till tools only.
+ *
+ * Every write runs in the tools' serialized queue (invoke.ts), through the
+ * same call store (store.ts) under the page's `idempotencyKey`:
+ * - the same key with the same body answers what it answered the first
+ *   time, with `replayed: true`, concurrent repeats included (they wait in
+ *   the queue, then replay);
+ * - the same key with another body is refused (IDEMPOTENCY_CONFLICT);
+ * - each write is one database transaction: all of it or nothing.
+ * `price` and `close-preview` save nothing: they run the real write in a
+ * transaction that is rolled back, so what they show is what the write
+ * would do.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  CountRow,
+  discardTillSale,
+  draftTillClosingEntry,
+  expectedPerMethod,
+  openTillSession,
+  recordClosingCount,
+} from 'models/inventory/Point of Sale/tillSessionCore';
+import { ModelNameEnum } from 'models/types';
+import { toCalendarDate } from 'utils/dates';
+import { describeBatch, getBatch, requestTillSessionBatch } from '../batches';
+import { AgentToolError, toAgentToolError } from '../errors';
+import { serialized } from '../invoke';
+import { dateFromISO, moneyToString } from '../money';
+import { AgentCallStore, CallHandle, hashRequest } from '../store';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+/* ------------------------------------------------------------------ */
+/* Codes: the core's reasons, by the page's names                      */
+/* ------------------------------------------------------------------ */
+
+/** core code or reason → [page code, HTTP status]. */
+export const TILL_CODES: Record<string, [string, number]> = {
+  CASHIER_REQUIRED: ['CASHIER_REQUIRED', 400],
+  TILL_NOT_FOUND: ['TILL_NOT_FOUND', 404],
+  TILL_SESSION_NOT_FOUND: ['SESSION_NOT_FOUND', 404],
+  TILL_SESSION_OPEN: ['SESSION_OPEN', 409],
+  TILL_SESSION_CLOSED: ['SESSION_NOT_OPEN', 409],
+  TILL_SESSION_LOCKED: ['SESSION_LOCKED', 409],
+  TILL_SESSION_NOT_COUNTED: ['SESSION_NOT_COUNTED', 409],
+  TILL_SESSION_POSTED: ['SESSION_POSTED', 409],
+  TILL_BATCH_APPROVED: ['BATCH_APPROVED', 409],
+  CASH_ACCOUNT_IS_GROUP: ['CASH_ACCOUNT_IS_GROUP', 409],
+  TILL_SESSION_DOCUMENTS: ['SESSION_DOCUMENTS', 409],
+  TILL_OVER_SHORT_MISMATCH: ['OVER_SHORT_MISMATCH', 409],
+  TILL_HUMAN_ONLY: ['HUMAN_ONLY', 403],
+  SUPERSEDED: ['SUPERSEDED', 409],
+  TILL_PAYMENT_REFUSED: ['PAYMENT_REFUSED', 409],
+  PRICE_CHANGED: ['PRICE_CHANGED', 409],
+  PAYMENT_MISMATCH: ['PAYMENT_MISMATCH', 400],
+  DIFFERENCE_CHANGED: ['DIFFERENCE_CHANGED', 409],
+  COUNT_RECORDED: ['COUNT_RECORDED', 409],
+  IDEMPOTENCY_KEY_REUSED: ['IDEMPOTENCY_CONFLICT', 409],
+  IDEMPOTENCY_IN_PROGRESS: ['IDEMPOTENCY_IN_PROGRESS', 409],
+};
+
+/** A till refusal: the page's code, its status, the core's code kept. */
+export function tillError(err: unknown): {
+  status: number;
+  code: string;
+  message: string;
+  details: Record<string, unknown>;
+} {
+  const e = toAgentToolError(err);
+  const details = (e.details ?? {}) as Record<string, unknown>;
+  const key =
+    (details.reason as string) || (details.coreCode as string) || e.code;
+  const mapped = TILL_CODES[key] ?? TILL_CODES[e.code];
+  const status = mapped
+    ? mapped[1]
+    : e.code === 'NOT_FOUND'
+    ? 404
+    : e.code === 'FORBIDDEN'
+    ? 403
+    : e.code === 'CONFLICT' || e.code.startsWith('APPROVAL_')
+    ? 409
+    : e.code === 'EXECUTION_ERROR'
+    ? 500
+    : 400;
+  return {
+    status,
+    code: mapped ? mapped[0] : e.code,
+    message: e.message,
+    details: { ...details, coreCode: key },
+  };
+}
+
+const refuse = (code: string, message: string, extra = {}) =>
+  new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+    reason: code,
+    ...extra,
+  });
+
+/* ------------------------------------------------------------------ */
+/* The idempotent write                                                 */
+/* ------------------------------------------------------------------ */
+
+const stores = new WeakMap<Fyo, AgentCallStore>();
+const storeOf = (fyo: Fyo) => {
+  let s = stores.get(fyo);
+  if (!s) {
+    s = new AgentCallStore(fyo);
+    stores.set(fyo, s);
+  }
+  return s;
+};
+
+/**
+ * Runs `fn` once per idempotency key, in the serialized queue: a repeat
+ * (even a concurrent one) replays the stored answer with `replayed: true`.
+ */
+export function idempotentTillWrite(
+  fyo: Fyo,
+  op: string,
+  who: string,
+  body: Record<string, unknown>,
+  fn: (call: CallHandle) => Promise<{
+    result: Record<string, unknown>;
+    reference?: { schemaName: string; name: string } | null;
+  }>
+): Promise<Record<string, unknown>> {
+  const key = body.idempotencyKey;
+  if (typeof key !== 'string' || key.length < 8 || key.length > 200) {
+    return Promise.reject(
+      new AgentToolError(
+        'VALIDATION_ERROR',
+        'idempotencyKey: required, 8 to 200 characters (made by the page, kept for its retries)',
+        { field: 'idempotencyKey' }
+      )
+    );
+  }
+  const tool = `till_${op}`;
+  return serialized(async () => {
+    const store = storeOf(fyo);
+    const begun = await store.begin({
+      key,
+      tool,
+      agentId: `till:${who}`,
+      reason: `till ${op}`,
+      requestHash: hashRequest(tool, body),
+      request: body,
+    });
+    if (begun.kind === 'replay') {
+      return {
+        replayed: true,
+        ...(begun.record.response as Record<string, unknown>),
+      };
+    }
+    try {
+      const out = await fn(begun.handle);
+      await store.complete(key, out.result, out.reference ?? null);
+      return { replayed: false, ...out.result };
+    } catch (err) {
+      const e = toAgentToolError(err);
+      try {
+        await store.fail(key, e);
+      } catch {
+        // keep the original error
+      }
+      throw e;
+    }
+  });
+}
+
+class Rollback extends Error {
+  constructor(public value: unknown) {
+    super('rollback');
+  }
+}
+
+/** Runs `fn` in a transaction that is always rolled back; returns its value. */
+async function dryRun<T>(fyo: Fyo, fn: () => Promise<T>): Promise<T> {
+  try {
+    await withDbTransaction(fyo, async () => {
+      throw new Rollback(await fn());
+    });
+  } catch (e) {
+    if (e instanceof Rollback) return e.value as T;
+    throw e;
+  }
+  throw new Error('unreachable');
+}
+
+/* ------------------------------------------------------------------ */
+/* Sessions                                                            */
+/* ------------------------------------------------------------------ */
+
+const money = (fyo: Fyo, v: unknown) =>
+  fyo.pesa((v as string | number | undefined) ?? 0);
+
+async function sessionRow(fyo: Fyo, session: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: [
+      'name',
+      'till',
+      'cashier',
+      'status',
+      'location',
+      'cashAccount',
+      'openedAt',
+      'closedAt',
+      'batch',
+    ],
+    filters: { name: session },
+  })) as Record<string, Any>[];
+  if (!rows[0]) {
+    throw refuse(
+      'TILL_SESSION_NOT_FOUND',
+      `Till session ${session} does not exist.`
+    );
+  }
+  return rows[0];
+}
+
+function countRows(v: unknown): CountRow[] {
+  return ((v as Record<string, unknown>[]) ?? []).map((r) => ({
+    denomination: String(r.denomination),
+    count: Number(r.count),
+  })) as unknown as CountRow[];
+}
+
+export async function openSession(
+  fyo: Fyo,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  return idempotentTillWrite(
+    fyo,
+    'open',
+    String(body.openedBy ?? ''),
+    body,
+    async (call) => {
+      const opened = await withDbTransaction(fyo, () =>
+        openTillSession(fyo, {
+          till: (body.till as string) || null,
+          cashier: String(body.openedBy ?? ''),
+          openingCount: countRows(body.openingCount),
+        })
+      );
+      await call.attach(ModelNameEnum.TillSession, opened.session);
+      return {
+        result: {
+          session: {
+            name: opened.session,
+            cashAccount: opened.cashAccount,
+            openingTotal: moneyToString(opened.openingTotal),
+            ledgerAtOpen: moneyToString(opened.ledgerAtOpen),
+            openingDifference: moneyToString(opened.difference),
+            message: opened.message,
+          },
+        },
+        reference: { schemaName: ModelNameEnum.TillSession, name: opened.session },
+      };
+    }
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* A sale                                                              */
+/* ------------------------------------------------------------------ */
+
+interface SaleLine {
+  item: string;
+  quantity: number;
+  rate?: string;
+  discountPercent?: number;
+}
+
+function saleLines(v: unknown): SaleLine[] {
+  const lines = (v as SaleLine[]) ?? [];
+  if (!Array.isArray(lines) || !lines.length) {
+    throw new AgentToolError('VALIDATION_ERROR', 'lines: at least one line', {
+      field: 'lines',
+    });
+  }
+  return lines;
+}
+
+const today = () => toCalendarDate(new Date()) ?? '';
+
+/** The invoice of a sale, saved (in the caller's transaction). */
+async function draftSaleInvoice(
+  fyo: Fyo,
+  session: Record<string, Any>,
+  body: Record<string, unknown>
+): Promise<Doc> {
+  const date = body.soldAt
+    ? String(body.soldAt).slice(0, 10)
+    : today();
+  const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+    party: String(body.customer ?? ''),
+    date: dateFromISO(date),
+    tillSession: session.name,
+    isPOS: true,
+  });
+  await inv.set('party', String(body.customer ?? ''));
+  for (const l of saleLines(body.lines)) {
+    await inv.append('items', { item: l.item });
+    const row = (inv.items as Doc[]).at(-1)!;
+    await row.set('quantity', Number(l.quantity));
+    if (l.rate !== undefined) await row.set('rate', fyo.pesa(l.rate));
+    if (l.discountPercent !== undefined)
+      await row.set('itemDiscountPercent', Number(l.discountPercent));
+  }
+  if (body.coupon)
+    await inv.append('coupons', { coupons: String(body.coupon) });
+  if (body.redeemLoyaltyPoints) {
+    await inv.set('redeemLoyaltyPoints', true);
+    await inv.set('loyaltyPoints', Number(body.redeemLoyaltyPoints));
+  }
+  await inv.sync();
+  return inv;
+}
+
+function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
+  const lines = (inv.items as Doc[]).map((r) => ({
+    item: r.item as string,
+    quantity: Number(r.quantity),
+    rate: moneyToString(r.rate),
+    discount: moneyToString(r.itemDiscountAmount ?? fyo.pesa(0)),
+    amount: moneyToString(r.amount),
+    pricingRule: (r.pricingRule as string) || null,
+  }));
+  const applied = ((inv.coupons as Doc[]) ?? []).map(
+    (c) => c.coupons as string
+  );
+  return {
+    lines,
+    netTotal: moneyToString(inv.netTotal),
+    discountTotal: moneyToString(inv.discountAmount ?? fyo.pesa(0)),
+    taxTotal: moneyToString(
+      ((inv.taxes as Doc[]) ?? []).reduce(
+        (a, t) => a.add(t.amount as Any),
+        fyo.pesa(0)
+      )
+    ),
+    coupon: coupon
+      ? {
+          code: String(coupon),
+          applied: applied.includes(String(coupon)),
+          message: applied.includes(String(coupon))
+            ? null
+            : 'not applied (its rule, dates, amount or use limit)',
+        }
+      : null,
+    loyalty: inv.redeemLoyaltyPoints
+      ? {
+          points: Number(inv.loyaltyPoints ?? 0),
+          amount: moneyToString(inv.loyaltyProgramAmount ?? fyo.pesa(0)),
+        }
+      : null,
+    grandTotal: moneyToString(inv.grandTotal),
+  };
+}
+
+/** `price`: what the sale would be, nothing saved. */
+export async function priceSale(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>
+) {
+  return serialized(async () => {
+    const s = await sessionRow(fyo, session);
+    const priced = await dryRun(fyo, async () =>
+      pricedOf(fyo, await draftSaleInvoice(fyo, s, body), body.coupon)
+    );
+    return { priced };
+  });
+}
+
+async function methodRow(fyo: Fyo, method: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
+    fields: ['name', 'type', 'account'],
+    filters: { name: method },
+  })) as { name: string; type: string; account: string | null }[];
+  if (!rows[0]) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `payments: method "${method}" does not exist`,
+      { field: 'payments' }
+    );
+  }
+  return rows[0];
+}
+
+/** A Receive (sale) or Pay (refund) payment of the session. */
+async function draftTillPayment(
+  fyo: Fyo,
+  session: Record<string, Any>,
+  inv: Doc,
+  p: { method: string; amount: string },
+  type: 'Receive' | 'Pay',
+  i: number
+): Promise<Doc> {
+  const m = await methodRow(fyo, p.method);
+  const till =
+    m.type === 'Cash' ? String(session.cashAccount) : String(m.account ?? '');
+  const pay = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: inv.party as string,
+    date: inv.date as Date,
+    paymentType: type,
+    paymentMethod: m.name,
+    ...(type === 'Receive'
+      ? { account: inv.account as string, paymentAccount: till }
+      : { account: till, paymentAccount: inv.account as string }),
+    amount: fyo.pesa(p.amount),
+    tillSession: session.name,
+    ...(m.type === 'Cash'
+      ? {}
+      : {
+          referenceId: `${String(inv.name)}-${i + 1}`,
+          clearanceDate: inv.date as Date,
+        }),
+  });
+  await pay.append('for', {
+    referenceType: ModelNameEnum.SalesInvoice,
+    referenceName: inv.name,
+    amount: fyo.pesa(p.amount),
+  });
+  await pay.sync();
+  return pay;
+}
+
+/** The session's shipment of a sale's stock lines (none if none). */
+async function draftSaleShipment(
+  fyo: Fyo,
+  session: Record<string, Any>,
+  inv: Doc
+): Promise<Doc | null> {
+  const stocked: Doc[] = [];
+  for (const r of inv.items as Doc[]) {
+    if (await fyo.getValue(ModelNameEnum.Item, r.item as string, 'trackItem'))
+      stocked.push(r);
+  }
+  if (!stocked.length) return null;
+  const shp = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
+    party: inv.party as string,
+    date: inv.date as Date,
+    backReference: inv.name,
+    tillSession: session.name,
+  });
+  for (const r of stocked) {
+    await shp.append('items', {
+      item: r.item as string,
+      location: session.location as string,
+      quantity: r.quantity as number,
+      rate: r.rate as Any,
+    });
+  }
+  await shp.sync();
+  return shp;
+}
+
+const units = (fyo: Fyo, v: string) => fyo.pesa(v);
+
+export async function recordSale(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>
+) {
+  return idempotentTillWrite(
+    fyo,
+    'sale',
+    String(body.draftedBy ?? ''),
+    body,
+    async (call) => {
+      const s = await sessionRow(fyo, session);
+      const payments = (
+        (body.payments as { method: string; amount: string }[]) ?? []
+      ).map((p) => ({ method: String(p.method), amount: String(p.amount) }));
+      const out = await withDbTransaction(fyo, async () => {
+        const inv = await draftSaleInvoice(fyo, s, body);
+        const total = inv.grandTotal as Any;
+        if (
+          body.expectedGrandTotal !== undefined &&
+          !total.eq(units(fyo, String(body.expectedGrandTotal)))
+        ) {
+          throw refuse(
+            'PRICE_CHANGED',
+            `The total is ${moneyToString(total)}, not ${String(
+              body.expectedGrandTotal
+            )} as shown: price the sale again. Nothing was recorded.`,
+            { grandTotal: moneyToString(total) }
+          );
+        }
+        const paid = payments.reduce(
+          (a, p) => a.add(units(fyo, p.amount)),
+          fyo.pesa(0)
+        );
+        if (!paid.eq(total)) {
+          throw refuse(
+            'PAYMENT_MISMATCH',
+            `The payments add up to ${moneyToString(paid)}, not the total ${moneyToString(
+              total
+            )} (cash net of change). Nothing was recorded.`,
+            { field: 'payments' }
+          );
+        }
+        const shp = await draftSaleShipment(fyo, s, inv);
+        const pays: Doc[] = [];
+        for (const [i, p] of payments.entries())
+          pays.push(await draftTillPayment(fyo, s, inv, p, 'Receive', i));
+        return { inv, shp, pays };
+      });
+      const cashPaid = (
+        await Promise.all(
+          out.pays.map(async (p) =>
+            (await methodRow(fyo, p.paymentMethod as string)).type === 'Cash'
+              ? (p.amount as Any)
+              : fyo.pesa(0)
+          )
+        )
+      ).reduce((a, m) => a.add(m), fyo.pesa(0));
+      const tendered = body.cashTendered
+        ? units(fyo, String(body.cashTendered))
+        : cashPaid;
+      const change = tendered.sub(cashPaid);
+      await call.attach(ModelNameEnum.SalesInvoice, out.inv.name as string);
+      const sale = {
+        invoice: out.inv.name,
+        payments: out.pays.map((p) => ({
+          name: p.name,
+          method: p.paymentMethod,
+          amount: moneyToString(p.amount),
+        })),
+        shipment: out.shp?.name ?? null,
+        change: moneyToString(change),
+        receipt: receiptOf(fyo, s, out.inv, out.pays, tendered, change, false),
+        ...(body.paperReceipt ? { paperReceipt: String(body.paperReceipt) } : {}),
+      };
+      return {
+        result: { sale },
+        reference: {
+          schemaName: ModelNameEnum.SalesInvoice,
+          name: out.inv.name as string,
+        },
+      };
+    }
+  );
+}
+
+function receiptOf(
+  fyo: Fyo,
+  session: Record<string, Any>,
+  inv: Doc,
+  pays: Doc[],
+  tendered: ReturnType<Fyo['pesa']>,
+  change: ReturnType<Fyo['pesa']>,
+  isReturn: boolean
+) {
+  const priced = pricedOf(fyo, inv, null);
+  return {
+    number: inv.name,
+    session: session.name,
+    till: session.till ?? null,
+    at: new Date().toISOString(),
+    customer: inv.party,
+    currency: (fyo.singles.SystemSettings?.currency as string) ?? '',
+    lines: (inv.items as Doc[]).map((r) => ({
+      itemName: r.item,
+      quantity: Number(r.quantity),
+      unit: (r.unit as string) || null,
+      rate: moneyToString(r.rate),
+      discount: moneyToString(r.itemDiscountAmount ?? fyo.pesa(0)),
+      amount: moneyToString(r.amount),
+    })),
+    netTotal: priced.netTotal,
+    discountTotal: priced.discountTotal,
+    taxTotal: priced.taxTotal,
+    grandTotal: priced.grandTotal,
+    payments: pays.map((p) => ({
+      method: p.paymentMethod,
+      amount: moneyToString(p.amount),
+    })),
+    cashTendered: moneyToString(tendered),
+    change: moneyToString(change),
+    loyaltyRedeemed: priced.loyalty,
+    isReturn,
+    country: (fyo.singles.SystemSettings?.countryCode as string) ?? null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Discard, return                                                     */
+/* ------------------------------------------------------------------ */
+
+export async function discardSale(
+  fyo: Fyo,
+  session: string,
+  invoice: string,
+  body: Record<string, unknown>
+) {
+  return idempotentTillWrite(
+    fyo,
+    'discard',
+    String(body.discardedBy ?? ''),
+    { ...body, session, invoice },
+    async () => {
+      const out = await withDbTransaction(fyo, () =>
+        discardTillSale(fyo, {
+          session,
+          invoice,
+          by: String(body.discardedBy ?? ''),
+          reason: String(body.reason ?? ''),
+        })
+      );
+      return {
+        result: {
+          sale: {
+            invoice,
+            discarded: {
+              at: new Date().toISOString(),
+              by: String(body.discardedBy ?? ''),
+              reason: String(body.reason ?? ''),
+            },
+            documents: (out as Any).discarded ?? [],
+          },
+        },
+      };
+    }
+  );
+}
+
+export async function recordReturn(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>
+) {
+  return idempotentTillWrite(
+    fyo,
+    'return',
+    String(body.draftedBy ?? ''),
+    body,
+    async (call) => {
+      const s = await sessionRow(fyo, session);
+      const source = String(body.returnAgainst ?? '');
+      const lines = saleLines(body.lines);
+      const out = await withDbTransaction(fyo, async () => {
+        if (!(await fyo.db.exists(ModelNameEnum.SalesInvoice, source))) {
+          throw new AgentToolError(
+            'NOT_FOUND',
+            `returnAgainst: sales invoice ${source} does not exist`,
+            { field: 'returnAgainst' }
+          );
+        }
+        const orig = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, source);
+        if (!orig.submitted || orig.cancelled) {
+          throw refuse(
+            'RETURN_SOURCE_NOT_POSTED',
+            `${source} is not posted: a sale of this session is discarded instead, and an unposted one is returned once posted.`,
+            { field: 'returnAgainst' }
+          );
+        }
+        const asked = new Map(lines.map((l) => [l.item, Number(l.quantity)]));
+        const ret = (await (orig as Any).getReturnDoc()) as Doc;
+        await ret.set('date', dateFromISO(today()));
+        const rows = ret.items as Doc[];
+        for (let i = rows.length - 1; i >= 0; i--) {
+          const q = asked.get(rows[i].item as string);
+          if (!q) await ret.remove('items', i);
+          else await rows[i].set('quantity', -Math.abs(q));
+        }
+        await ret.set('tillSession', s.name);
+        await ret.set('isPOS', true);
+        await ret.sync();
+        // The goods back: the shipment's return, for the stock lines.
+        let back: Doc | null = null;
+        const shipped = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+          fields: ['name'],
+          filters: { backReference: source, submitted: true, cancelled: false },
+        })) as { name: string }[];
+        if (shipped[0]) {
+          const shp = await fyo.doc.getDoc(ModelNameEnum.Shipment, shipped[0].name);
+          back = (await (shp as Any).getReturnDoc()) as Doc;
+          await back.set('date', dateFromISO(today()));
+          const br = back.items as Doc[];
+          for (let i = br.length - 1; i >= 0; i--) {
+            const q = asked.get(br[i].item as string);
+            if (!q) await back.remove('items', i);
+            else await br[i].set('quantity', -Math.abs(q));
+          }
+          await back.set('tillSession', s.name);
+          if ((back.items as Doc[]).length) await back.sync();
+          else back = null;
+        }
+        const refund = await draftTillPayment(
+          fyo,
+          s,
+          ret,
+          {
+            method: String(body.refundMethod ?? 'Cash'),
+            amount: moneyToString((ret.grandTotal as Any).neg()),
+          },
+          'Pay',
+          0
+        );
+        return { ret, back, refund };
+      });
+      await call.attach(ModelNameEnum.SalesInvoice, out.ret.name as string);
+      const zero = fyo.pesa(0);
+      return {
+        result: {
+          sale: {
+            invoice: out.ret.name,
+            isReturn: true,
+            returnAgainst: source,
+            payments: [
+              {
+                name: out.refund.name,
+                method: out.refund.paymentMethod,
+                amount: moneyToString(out.refund.amount),
+              },
+            ],
+            shipment: out.back?.name ?? null,
+            receipt: receiptOf(fyo, s, out.ret, [out.refund], zero, zero, true),
+          },
+        },
+        reference: {
+          schemaName: ModelNameEnum.SalesInvoice,
+          name: out.ret.name as string,
+        },
+      };
+    }
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Closing                                                             */
+/* ------------------------------------------------------------------ */
+
+/** Count (unless already counted the same), the closing entry, the batch. */
+async function closeInTransaction(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>,
+  key: string
+) {
+  const s = await sessionRow(fyo, session);
+  const count = countRows(body.closingCount);
+  const by = String(body.closedBy ?? '');
+  if (!s.closedAt) {
+    await recordClosingCount(fyo, { session, closingCount: count, by });
+  } else {
+    // A re-request (a stale, rejected or stuck batch): the count stands.
+    const stored = (await fyo.db.getAllRaw('ClosingCash', {
+      fields: ['denomination', 'count'],
+      filters: { parent: session, parentSchemaName: 'TillSession' },
+    })) as { denomination: unknown; count: unknown }[];
+    const same = (rows: { denomination: unknown; count: unknown }[]) =>
+      rows
+        .filter((r) => Number(r.count))
+        .map((r) => `${fyo.pesa(r.denomination as Any).float}×${Number(r.count)}`)
+        .sort()
+        .join(',');
+    if (same(stored) !== same(count as Any)) {
+      throw refuse(
+        'COUNT_RECORDED',
+        `Till session ${session} was counted already, with another count; the batch is requested again with that count. Nothing was changed.`
+      );
+    }
+  }
+  const entry = await draftTillClosingEntry(fyo, {
+    session,
+    cashOut: (body.cashOut as Any) ?? null,
+    by,
+  });
+  const expected = await expectedPerMethod(fyo, session);
+  const out = await requestTillSessionBatch(fyo, {
+    session,
+    draftedBy: by,
+    key,
+  });
+  const batch = (await getBatch(fyo, out.batch.id))!;
+  const shown = await describeBatch(fyo, batch);
+  return { entry, expected, batch: out.batch, section: (shown.summary as Any).till };
+}
+
+function previewOf(fyo: Fyo, out: Awaited<ReturnType<typeof closeInTransaction>>) {
+  const section = out.section ?? null;
+  return {
+    expected: out.expected.map((r) => ({
+      method: r.method,
+      type: r.type,
+      account: r.account,
+      opening: moneyToString(r.opening),
+      taken: moneyToString(r.taken),
+      refunded: moneyToString(r.refunded),
+      expected: moneyToString(r.expected),
+    })),
+    closingTotal: section?.closingTotal ?? null,
+    difference: section?.difference ?? null,
+    overShort: section?.overShort ?? null,
+    section,
+  };
+}
+
+/** `close-preview`: what closing would do, nothing saved. */
+export async function previewClose(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>
+) {
+  return serialized(async () => {
+    const out = await dryRun(fyo, () =>
+      closeInTransaction(fyo, session, body, `till-preview-${session}`)
+    );
+    return { preview: previewOf(fyo, out) };
+  });
+}
+
+export async function closeSession(
+  fyo: Fyo,
+  session: string,
+  body: Record<string, unknown>
+) {
+  return idempotentTillWrite(
+    fyo,
+    'close',
+    String(body.closedBy ?? ''),
+    { ...body, session },
+    async (call) => {
+      const key = String(body.idempotencyKey);
+      const out = await withDbTransaction(fyo, async () => {
+        const o = await closeInTransaction(fyo, session, body, key);
+        if (
+          body.expectedDifference !== undefined &&
+          o.section?.difference !== undefined &&
+          !money(fyo, o.section.difference).eq(
+            money(fyo, String(body.expectedDifference))
+          )
+        ) {
+          throw refuse(
+            'DIFFERENCE_CHANGED',
+            `The difference is ${String(o.section.difference)}, not ${String(
+              body.expectedDifference
+            )} as previewed: preview the closing again. Nothing was recorded.`
+          );
+        }
+        return o;
+      });
+      await call.attach(ModelNameEnum.TillSession, session);
+      const s = await sessionRow(fyo, session);
+      return {
+        result: {
+          session: { name: session, status: s.status, batch: s.batch },
+          batch: { id: out.batch.id },
+          closingEntry: (out.entry as Any).name ?? (out.entry as Any).entry ?? null,
+          preview: previewOf(fyo, out),
+        },
+        reference: { schemaName: ModelNameEnum.TillSession, name: session },
+      };
+    }
+  );
+}

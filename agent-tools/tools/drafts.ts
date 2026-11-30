@@ -40,6 +40,7 @@ import {
 } from '../approvals';
 import { sourceHashOf } from '../batches';
 import { discardCovers, recordLapses } from '../lapse';
+import { assertNotTillDocument } from '../till/tillWall';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -146,6 +147,13 @@ export const discardDraft: WriteTool = {
       );
     }
 
+    // #21: a till session's document is discarded by the till (who, why).
+    await assertNotTillDocument(
+      fyo,
+      schemaName,
+      name,
+      "it's discarded (discard a sale, with who and why)"
+    );
     const state = (await fyo.db.get(schemaName, name, [
       'submitted',
       'cancelled',

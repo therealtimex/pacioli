@@ -175,6 +175,7 @@ import {
   updateDraftStockDocument,
   updateInventorySettingsTool,
 } from './tools/stock';
+import { getTillSessionTool, listTillSessionsTool } from './tools/till';
 import {
   getReceivedNotBilledTool,
   listGroupAccountReferencesTool,
@@ -245,6 +246,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // lead (core2 r9): group accounts and goods received not billed.
     listGroupAccountReferencesTool,
     getReceivedNotBilledTool,
+    // #21: till sessions, read-only.
+    listTillSessionsTool,
+    getTillSessionTool,
     getStockLedgerTool,
     getStockBalanceTool,
     getStockValueTieTool,
