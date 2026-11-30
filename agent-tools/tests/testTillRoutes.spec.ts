@@ -1319,6 +1319,36 @@ function harness(fyo: Fyo) {
       openingCount: [{ denomination: '50', count: 3 }],
     });
     const s3 = opened.payload.session.name;
+    const preview = await h.till([s3, 'close-preview'], {
+      closingCount: [{ denomination: '50', count: 3 }],
+      cashOut: null,
+    });
+    t.deepEqual(
+      [
+        preview.status,
+        preview.payload.preview?.closingTotal,
+        preview.payload.preview?.difference,
+        preview.payload.preview?.section,
+      ],
+      [200, '150.00', '0.00', null],
+      'the preview: counted 150.00, difference 0.00, no batch section (verifier-2 r61 note 1)'
+    );
+    const wrong = await h.till([s3, 'close'], {
+      idempotencyKey: h.key(),
+      closingCount: [{ denomination: '50', count: 3 }],
+      cashOut: null,
+      closedBy: 'Bo',
+      expectedDifference: '5.00',
+    });
+    t.deepEqual(
+      [
+        wrong.status,
+        wrong.payload.code,
+        (await h.view('till-session', {}, { name: s3 })).payload.session.status,
+      ],
+      [409, 'DIFFERENCE_CHANGED', 'open'],
+      'an empty close still checks expectedDifference: 5.00 previewed, 0.00 now: refused, still open (verifier-2 r61)'
+    );
     const closed = await h.till([s3, 'close'], {
       idempotencyKey: h.key(),
       closingCount: [{ denomination: '50', count: 3 }],

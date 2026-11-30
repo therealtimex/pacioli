@@ -870,8 +870,22 @@ async function closeInTransaction(
   });
   // core-dev-2 r12: an empty session (no documents, counted even, no cash
   // out) closes with nothing to post: no batch.
+  // What was counted (verifier-2 r61 note 1: the preview shows it even
+  // when there is no batch section).
+  const [countRow] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['closingTotal'],
+    filters: { name: session },
+  })) as Row[];
+  const counted = countRow?.closingTotal ?? null;
   if (!out.batch) {
-    return { entry, expected, batch: null, section: null, closed: out.closed };
+    return {
+      entry,
+      expected,
+      counted,
+      batch: null,
+      section: null,
+      closed: out.closed,
+    };
   }
   const batch = (await getBatch(fyo, out.batch.id))!;
   const shown = await describeBatch(fyo, batch);
@@ -880,6 +894,7 @@ async function closeInTransaction(
     expected,
     batch: out.batch,
     section: (shown.summary as { till?: TillSection }).till ?? null,
+    counted,
     closed: null,
   };
 }
@@ -902,7 +917,7 @@ function previewOf(
       refunded: moneyToString(r.refunded),
       expected: moneyToString(r.expected),
     })),
-    closingTotal: moneyOrNull(fyo, section?.closingTotal),
+    closingTotal: moneyOrNull(fyo, section?.closingTotal ?? out.counted),
     difference: moneyOrNull(fyo, section?.difference ?? out.entry.difference),
     overShort: section?.overShort ?? null,
     // verifier-2 r58 note 2: say it rather than book it as a surplus.
