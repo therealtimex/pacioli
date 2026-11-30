@@ -1,0 +1,208 @@
+/**
+ * Lead's discard rule (after #19): decisions stay final; what changes is
+ * what "would post it" means for discard_draft.
+ *
+ * An approval or batch covers a draft only while it can still post it:
+ * pending, or approved, unused, not lapsed, and holding the draft's current
+ * content. Then:
+ * - **stale** (the content differs): it can never post the draft, so it
+ *   doesn't block the discard;
+ * - **current, and a submit under it was refused** by a core or tool rule
+ *   (recorded at submit: `submitRefused`, approvalEvents.ts): the discard is
+ *   allowed, and appends `lapsed` to it. A lapsed batch posts none of its
+ *   other drafts either;
+ * - **current, never refused:** it still blocks, as before.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import {
+  SUBMIT_REFUSAL_CODES,
+  lapseOf,
+  recordApprovalEvent,
+  refusalOf,
+} from './approvalEvents';
+import {
+  approvalContent,
+  contentMatches,
+  listApprovalRecords,
+  loadProjected,
+} from './approvals';
+import {
+  AGENT_APPROVAL_BATCH_ITEM,
+  batchItemStates,
+  getBatch,
+  getBatchItem,
+} from './batches';
+import { AgentToolError, toAgentToolError } from './errors';
+import { currentOrigin, originOf } from './selfApproval';
+
+/** The draft's submit content as it would post now, or null if it can't. */
+async function currentContent(fyo: Fyo, schemaName: string, name: string) {
+  try {
+    return approvalContent(
+      await loadProjected(fyo, schemaName, name),
+      'submit'
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The approval or batch under which a submit of the draft would post now
+ * (approved, unused, not lapsed, current content, this posting's origin).
+ */
+async function coverOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<{ id: string; kind: 'approval' | 'batch' } | null> {
+  const content = await currentContent(fyo, schemaName, name);
+  if (!content) return null;
+  const origin = currentOrigin();
+  for (const a of await listApprovalRecords(fyo, {
+    schemaName,
+    name,
+    action: 'submit',
+  })) {
+    if (a.status !== 'approved' || a.consumedAt) continue;
+    if (originOf(a) !== origin || !contentMatches(a, content)) continue;
+    if (await lapseOf(fyo, a.id)) continue;
+    return { id: a.id, kind: 'approval' };
+  }
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['name'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { name: string }[];
+  for (const { name: itemId } of rows) {
+    const item = await getBatchItem(fyo, itemId);
+    if (!item || item.consumedAt || !contentMatches(item, content)) continue;
+    const batch = await getBatch(fyo, item.batch);
+    if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
+      continue;
+    if (await lapseOf(fyo, batch.id)) continue;
+    return { id: batch.id, kind: 'batch' };
+  }
+  return null;
+}
+
+/**
+ * At submit (submit_document, a batch): a refusal by a core or tool rule,
+ * recorded on the approval or batch that covers the draft's current
+ * content. Approval refusals (required, pending, stale, …) are not
+ * recorded: the approval didn't cover it.
+ */
+export async function recordSubmitRefusal(
+  fyo: Fyo,
+  doc: Doc,
+  error: unknown,
+  by: { agentId?: string | null; key?: string | null }
+): Promise<void> {
+  const e = error instanceof AgentToolError ? error : toAgentToolError(error);
+  if (!SUBMIT_REFUSAL_CODES.includes(e.code)) return;
+  const schemaName = doc.schemaName;
+  const name = doc.name as string;
+  if (!(await fyo.db.exists(schemaName, name))) return;
+  const submitted = await fyo.db.get(schemaName, name, ['submitted']);
+  if (submitted?.submitted) return;
+  const cover = await coverOf(fyo, schemaName, name);
+  if (!cover) return;
+  await recordApprovalEvent(fyo, {
+    approval: cover.id,
+    kind: 'submitRefused',
+    schemaName,
+    name,
+    code: e.code,
+    message: e.message,
+    agentId: by.agentId ?? null,
+    callKey: by.key ?? null,
+  });
+}
+
+export interface DiscardCovers {
+  /** What still blocks the discard. */
+  approvals: { id: string; action: string; status: string }[];
+  batches: { id: string; status: string; item: string }[];
+  /** Approved and current, but a submit under it was refused: they lapse. */
+  lapsing: { id: string; kind: 'approval' | 'batch'; code: string | null }[];
+}
+
+/** The approvals and batches that would still post this draft. */
+export async function discardCovers(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<DiscardCovers> {
+  const out: DiscardCovers = { approvals: [], batches: [], lapsing: [] };
+  const contentNow = await currentContent(fyo, schemaName, name);
+
+  for (const a of await listApprovalRecords(fyo, { schemaName, name })) {
+    if (a.status === 'pending') {
+      out.approvals.push({ id: a.id, action: a.action, status: a.status });
+      continue;
+    }
+    if (a.status !== 'approved' || a.consumedAt) continue;
+    if (await lapseOf(fyo, a.id)) continue;
+    // Stale: it can never post this draft.
+    const content =
+      a.action === 'submit'
+        ? contentNow
+        : await loadProjected(fyo, schemaName, name)
+            .then((d) => approvalContent(d, a.action))
+            .catch(() => null);
+    if (!content || !contentMatches(a, content)) continue;
+    const refusal = await refusalOf(fyo, a.id, schemaName, name);
+    if (refusal) {
+      out.lapsing.push({ id: a.id, kind: 'approval', code: refusal.code });
+    } else {
+      out.approvals.push({ id: a.id, action: a.action, status: a.status });
+    }
+  }
+
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['name', 'batch', 'consumedAt'],
+    filters: { referenceType: schemaName, referenceName: name },
+  })) as { name: string; batch: string; consumedAt: string | null }[];
+  for (const i of rows) {
+    if (i.consumedAt) continue;
+    const batch = await getBatch(fyo, i.batch);
+    if (!batch) continue;
+    if (batch.status === 'pending') {
+      out.batches.push({ id: batch.id, status: batch.status, item: i.name });
+      continue;
+    }
+    if (batch.status !== 'approved') continue;
+    if (await lapseOf(fyo, batch.id)) continue;
+    // As the batch would post it: projected in its order.
+    const state = (await batchItemStates(fyo, batch.id)).get(i.name);
+    if (state !== 'current') continue;
+    const refusal = await refusalOf(fyo, batch.id, schemaName, name);
+    if (refusal) {
+      out.lapsing.push({ id: batch.id, kind: 'batch', code: refusal.code });
+    } else {
+      out.batches.push({ id: batch.id, status: batch.status, item: i.name });
+    }
+  }
+  return out;
+}
+
+/** At the discard, in its transaction: each lapsing approval or batch lapses. */
+export async function recordLapses(
+  fyo: Fyo,
+  lapsing: DiscardCovers['lapsing'],
+  draft: { schemaName: string; name: string },
+  by: { agentId?: string | null; key?: string | null }
+) {
+  for (const l of lapsing) {
+    await recordApprovalEvent(fyo, {
+      approval: l.id,
+      kind: 'lapsed',
+      schemaName: draft.schemaName,
+      name: draft.name,
+      code: l.code,
+      message: `discarded after its submit was refused (${String(l.code)})`,
+      agentId: by.agentId ?? null,
+      callKey: by.key ?? null,
+    });
+  }
+}

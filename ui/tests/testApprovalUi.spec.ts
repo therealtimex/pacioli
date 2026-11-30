@@ -228,10 +228,20 @@ import {
   defaultPeriod,
   documentState,
   documentStatusKey,
+  DOCUMENT_SCHEMAS,
   fetchCreatingReason,
   ledgerProblems,
+  referenceLink,
   trialBalanceRows,
 } from '../src/lib/views';
+import {
+  documentTypeKey,
+  documentTypeKeys,
+  documentTypeName,
+  NAMED_TYPES,
+  paymentTypeKey,
+} from '../src/lib/docTypes';
+import { titleHold } from '../src/lib/usePageTitle';
 import {
   Approval,
   Batch,
@@ -240,6 +250,7 @@ import {
   approvalImbalance,
   batchApproveBlockers,
   batchRow,
+  contentOf,
   decisionInput,
   decisionLabel,
   documentSummary,
@@ -2740,8 +2751,8 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   );
   t.deepEqual(
     [ret.total, ret.currency, ret.tag],
-    ['-20.00', null, 'summary.return'],
-    'a return says so; the company currency is not named'
+    ['-20.00', null, null],
+    'a return: no tag (r24: its name says "Debit note"); the company currency is not named'
   );
   const pay = documentSummary(
     {
@@ -2756,8 +2767,8 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   );
   t.deepEqual(
     [pay.what, pay.total, pay.tag],
-    ['Demo Customer', '50.00', 'summary.receive'],
-    'a payment: party, amount, direction'
+    ['Demo Customer', '50.00', null],
+    'a payment: party, amount; no tag (r24: its name says the direction)'
   );
   const je = documentSummary(
     {
@@ -4559,7 +4570,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
         stopped.result.stoppedAt,
         tEn
       ).startsWith(
-        `Not all posted. Documents posted: 0. Stopped at JournalEntry ${batchDocs[0]}: The books are closed until 2026-03-31`
+        `Not all posted. Documents posted: 0. Stopped at Journal entry ${batchDocs[0]}: The books are closed until 2026-03-31`
       ),
     '#35: the batch page says how far it got and why, never "posted"'
   );
@@ -6014,9 +6025,9 @@ test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
       0,
       'partial.stockNoPosting',
       ['250000.00', null, null],
-      ['250000.00', 'stock.movement.MaterialTransfer', 'Nước mắm (mẫu)'],
+      ['250000.00', null, 'Nước mắm (mẫu)'],
     ],
-    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its type and item'
+    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its item (r24: its type is in its name, no tag)'
   );
   t.deepEqual(
     [
@@ -7463,7 +7474,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       },
       tr('en')
     ),
-    'Not all posted. Documents posted: 1. Stopped at JournalEntry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted. (APPROVAL_STALE)',
+    'Not all posted. Documents posted: 1. Stopped at Journal entry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted. (APPROVAL_STALE)',
     'a stopped batch: how far, where and why'
   );
   t.equal(
@@ -7478,7 +7489,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       },
       tr('en')
     ),
-    'Not all posted. Documents posted: 0. Stopped at JournalEntry JV-0010: SOMETHING_ELSE: the core said no',
+    'Not all posted. Documents posted: 0. Stopped at Journal entry JV-0010: SOMETHING_ELSE: the core said no',
     "a stop the pages don't explain: the core's own words"
   );
   t.ok(
@@ -8365,6 +8376,429 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
     await loyaltyAt('29-11-2026'),
     [400, 'VALIDATION_ERROR', true],
     'and a date not in YYYY-MM-DD is refused on asOf'
+  );
+  t.end();
+});
+
+test('ui r23: every document type in words, en/vi/pl; nothing shows a schema name raw (#1)', (t) => {
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  // The document route's types, read from source (agent-tools/approvals.ts
+  // POSTABLE_SCHEMAS, what GET /api/view/document/:schemaName accepts), and
+  // the quote's (agent-tools/tools/quotes.ts SALES_QUOTE).
+  const postable = [
+    ...(
+      /export const POSTABLE_SCHEMAS = \[([^\]]*)\]/.exec(
+        src('agent-tools/approvals.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)'/g),
+  ].map((m) => m[1]);
+  const quote = /export const SALES_QUOTE = '(\w+)'/.exec(
+    src('agent-tools/tools/quotes.ts')
+  )?.[1];
+  t.ok(
+    postable.length >= 7 && quote,
+    'the route types and the quote were read'
+  );
+  t.deepEqual(
+    [...DOCUMENT_SCHEMAS],
+    postable,
+    'the UI links every type the document route serves (stock documents too)'
+  );
+  t.deepEqual(
+    [...NAMED_TYPES],
+    [...postable, quote],
+    'every one of them, and the quote, has a name'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      documentTypeKeys()
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'every name, return, direction and movement type has words in en, vi and pl'
+  );
+
+  // Refined by the document's own fields; unknown: as given.
+  const en = (k: string) => translate('en', k);
+  const vi = (k: string) => translate('vi', k);
+  t.deepEqual(
+    [
+      documentTypeName(en, 'SalesInvoice', {}),
+      documentTypeName(en, 'SalesInvoice', { isReturn: true }),
+      documentTypeName(en, 'PurchaseInvoice', { returnAgainst: 'PINV-1001' }),
+      documentTypeName(en, 'Payment', { paymentType: 'Receive' }),
+      documentTypeName(en, 'Payment', { paymentType: 'Pay' }),
+      documentTypeName(en, 'Payment'),
+      documentTypeName(en, 'JournalEntry'),
+      documentTypeName(en, 'StockMovement', {
+        movementType: 'MaterialReceipt',
+      }),
+      documentTypeName(en, 'StockMovement', { movementType: 'Repack' }),
+      documentTypeName(en, 'Shipment'),
+      documentTypeName(en, 'PurchaseReceipt'),
+      documentTypeName(en, 'SalesQuote'),
+    ],
+    [
+      'Sales invoice',
+      'Credit note',
+      'Debit note',
+      'Payment received',
+      'Payment made',
+      'Payment',
+      'Journal entry',
+      'Material receipt',
+      'Stock movement',
+      'Shipment',
+      'Purchase receipt',
+      'Quote',
+    ],
+    'en: by type, return, direction and movement type'
+  );
+  t.deepEqual(
+    [
+      documentTypeName(vi, 'SalesInvoice', {}),
+      documentTypeName(vi, 'Payment', { paymentType: 'Receive' }),
+      documentTypeName(vi, 'Payment', { paymentType: 'Pay' }),
+      documentTypeName(vi, 'JournalEntry'),
+      documentTypeName(vi, 'PurchaseReceipt'),
+      documentTypeName(vi, 'StockMovement', { movementType: 'MaterialIssue' }),
+    ],
+    [
+      'Hóa đơn bán hàng',
+      'Phiếu thu',
+      'Phiếu chi',
+      'Bút toán',
+      'Phiếu nhập kho mua hàng',
+      'Phiếu xuất kho',
+    ],
+    'vi: the usual accounting names'
+  );
+  t.deepEqual(
+    [
+      documentTypeKey('Lead'),
+      documentTypeName(en, 'Lead'),
+      documentTypeName(en, null),
+    ],
+    [null, 'Lead', ''],
+    'a type without a name keeps its schema name'
+  );
+  t.deepEqual(
+    referenceLink('Shipment', 'SHPM-1001'),
+    { name: 'document', params: { schemaName: 'Shipment', name: 'SHPM-1001' } },
+    'a reference to a stock document links to its page'
+  );
+  t.ok(
+    ledgerProblems(
+      {
+        account: 'x',
+        openingBalance: '0.00',
+        closingBalance: '0.00',
+        totals: { debit: '0.00', credit: '0.00' },
+        lines: [
+          {
+            date: '2026-04-01',
+            referenceType: 'StockMovement',
+            referenceName: 'SMOV-1001',
+            debit: '1.00',
+            credit: '0.00',
+            balance: '5.00',
+          },
+        ],
+      } as unknown as Parameters<typeof ledgerProblems>[0],
+      (s) => documentTypeName(en, s)
+    ).some((p) => p.params.doc === 'Stock movement SMOV-1001'),
+    'a ledger problem names its document in words'
+  );
+
+  // Nothing shows a schema name raw: every {{ … }} in ui/src that reads a
+  // schemaName or referenceType does so through typeName(…), and no text is
+  // built as `${x.schemaName} ${x.name}` (keys and addresses apart).
+  const files: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(vue|ts)$/.test(e.name)) files.push(f);
+    }
+  };
+  walk(path.join(root, 'ui', 'src'));
+  const raw: string[] = [];
+  for (const f of files) {
+    const s = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(root, f);
+    for (const m of s.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
+      // A comparison (`x.schemaName === 'Shipment'`) shows nothing.
+      const shown = m[1].replace(
+        /\.(schemaName|referenceType)\s*[!=]==/g,
+        ' compared'
+      );
+      if (
+        /\b(schemaName|referenceType)\b/.test(shown) &&
+        !/[tT]ypeName\(/.test(shown)
+      )
+        raw.push(`${rel}: {{${m[1].trim()}}}`);
+    }
+    for (const line of s.split('\n'))
+      if (
+        /\$\{[\w.!()?]*\.(schemaName|referenceType)\} \$\{/.test(line) &&
+        !/:key=|encodeURIComponent/.test(line)
+      )
+        raw.push(`${rel}: ${line.trim()}`);
+  }
+  t.deepEqual(raw, [], 'no page shows a document type by its schema name');
+  const glTypes = (s2: string, re: RegExp) =>
+    [...(re.exec(s2)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const glPage = glTypes(
+    src('ui/src/pages/GeneralLedger.vue'),
+    /const TYPES = \[([^\]]*)\]/
+  );
+  t.deepEqual(
+    glPage,
+    glTypes(
+      src('agent-tools/tools/statements.ts'),
+      /export const GL_REFERENCE_TYPES = \[([^\]]*)\]/
+    ),
+    'the general ledger filter offers the types the view accepts'
+  );
+  t.ok(
+    glPage.every((ty) => documentTypeKey(ty)) &&
+      /\{\{ ty \? typeName\(ty\)/.test(src('ui/src/pages/GeneralLedger.vue')),
+    'each in words'
+  );
+  t.ok(
+    /bySchema[\s\S]{0,80}typeName\(k\)/.test(
+      src('ui/src/pages/BatchDetail.vue')
+    ),
+    "a batch's count by type names each type in words"
+  );
+  t.ok(
+    ['DocumentPage.vue', 'ApprovalDetail.vue'].every((f) =>
+      /usePageTitle\(\(\) =>[\s\S]*?typeName\(/.test(src(`ui/src/pages/${f}`))
+    ),
+    'the document and approval pages title the tab with the type in words'
+  );
+  t.end();
+});
+
+test('ui r24: no tag the name already says; a payment type in words, rendered; the tab owned by a token (#1)', async (t) => {
+  const en = (k: string) => translate('en', k);
+  // 1. The batch line's tag: only what the document's name doesn't say.
+  const line = (c: Record<string, unknown>) => {
+    const sum = documentSummary(c as unknown as Snapshot, 'VND');
+    const content = contentOf(c as unknown as Snapshot);
+    return [documentTypeName(en, content.schemaName, content), sum.tag];
+  };
+  t.deepEqual(
+    [
+      line({
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2',
+        isReturn: true,
+        returnAgainst: 'SINV-1',
+        grandTotal: '-5.00',
+      }),
+      line({
+        schemaName: 'PurchaseInvoice',
+        name: 'PINV-2',
+        isReturn: true,
+        grandTotal: '-5.00',
+      }),
+      line({
+        schemaName: 'Payment',
+        name: 'PAY-1',
+        paymentType: 'Receive',
+        amount: '5.00',
+      }),
+      line({
+        schemaName: 'Payment',
+        name: 'PAY-2',
+        paymentType: 'Pay',
+        amount: '5.00',
+      }),
+      line({
+        schemaName: 'StockMovement',
+        name: 'SMOV-1',
+        movementType: 'MaterialIssue',
+        items: [],
+      }),
+    ],
+    [
+      ['Credit note', null],
+      ['Debit note', null],
+      ['Payment received', null],
+      ['Payment made', null],
+      ['Material issue', null],
+    ],
+    'a return, a direction, a movement type: said by the name, no tag'
+  );
+  t.deepEqual(
+    line({
+      action: 'cancel',
+      document: {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2',
+        isReturn: true,
+        grandTotal: '-5.00',
+      },
+    }),
+    ['Credit note', 'summary.cancel'],
+    'a cancellation, which the name does not say, keeps its tag'
+  );
+  t.deepEqual(
+    (['summary.return', 'summary.receive', 'summary.pay'] as const).filter(
+      (k) => k in TABLES.en || k in TABLES.vi || k in TABLES.pl
+    ),
+    [],
+    'the dropped tags’ words are gone in every language'
+  );
+
+  // 2. A payment's type in words, on the rendered document.
+  const html = await renderSfc(
+    path.join(root, 'ui/src/components/DocumentContent.vue'),
+    {
+      snapshot: {
+        schemaName: 'Payment',
+        name: 'PAY-9',
+        paymentType: 'Receive',
+        party: 'Demo Customer',
+        amount: '5.00',
+        date: '2026-05-01',
+      },
+    }
+  );
+  const fields = html.replace(/<[^>]+>/g, '|');
+  t.ok(
+    fields.includes(en('paymentType.Receive')) &&
+      !/\|\s*Receive\s*\|/.test(fields),
+    'the payment type reads "Money in", not "Receive"'
+  );
+
+  // 3. The tab: two pages with the same title can't release each other's.
+  const doc = { title: 'Pacioli Approvals' };
+  const a = titleHold(doc, 'Pacioli Approvals');
+  const b = titleHold(doc, 'Pacioli Approvals');
+  a.set('Journal entry JV-1001');
+  b.set('Journal entry JV-1001'); // the next page titles the tab at once
+  a.release(); // the first page unmounts after
+  t.equal(
+    doc.title,
+    'Journal entry JV-1001 · Pacioli',
+    'the old page leaves the new page’s title (same text)'
+  );
+  b.release();
+  t.equal(doc.title, 'Pacioli Approvals', 'the owner gives it back');
+  a.release();
+  t.equal(doc.title, 'Pacioli Approvals', 'a released page does nothing more');
+  t.end();
+});
+
+test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', (t) => {
+  // 1. A document page, then straight to an approval page (the new page
+  // sets up before the old unmounts), then the list: the app's title.
+  const doc = { title: 'Pacioli Approvals' };
+  const app = doc.title;
+  const a = titleHold(doc, app);
+  a.set('Credit note SINV-1005');
+  t.equal(
+    doc.title,
+    'Credit note SINV-1005 · Pacioli',
+    'the document page titles the tab'
+  );
+  const b = titleHold(doc, app);
+  b.set(null); // the approval page, still loading
+  a.release(); // the document page unmounts after
+  t.equal(
+    doc.title,
+    app,
+    'the old page gives the tab back while the new one loads'
+  );
+  b.set('Credit note SINV-1005');
+  t.equal(
+    doc.title,
+    'Credit note SINV-1005 · Pacioli',
+    'the approval page titles it'
+  );
+  const c = titleHold(doc, app);
+  c.set('Journal entry JV-1001'); // a third page loads before b unmounts
+  b.release();
+  t.equal(
+    doc.title,
+    'Journal entry JV-1001 · Pacioli',
+    "an old page never wipes a newer page's title"
+  );
+  c.release();
+  t.equal(doc.title, app, 'leaving the last titled page: the app’s title');
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  t.ok(
+    /export const APP_TITLE =[\s\S]{0,80}document\.title/.test(
+      src('ui/src/lib/usePageTitle.ts')
+    ) &&
+      /titleHold\(document, APP_TITLE\)/.test(
+        src('ui/src/lib/usePageTitle.ts')
+      ),
+    "the app's title is read once, at load, never from the page before"
+  );
+
+  // 2. The approvals list names a single document as its page does.
+  const credit = {
+    id: 'APR-0003',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1005',
+    action: 'submit',
+    snapshot: {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1005',
+      isReturn: true,
+      returnAgainst: 'SINV-1001',
+      date: '2026-05-02',
+    },
+    requestedBy: 'seed-agent',
+    requestedAt: '2026-05-02T00:00:00Z',
+    requestReason: 'x',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    decision: null,
+    contentHash: 'x',
+  } as unknown as Parameters<typeof listRows>[1][number];
+  const w = listRows([], [credit])[0].what[0];
+  const en = (k: string) => translate('en', k);
+  t.equal(
+    documentTypeName(en, w.schemaName, w.content),
+    'Credit note',
+    'the list: Credit note, as its page'
+  );
+  t.ok(
+    /typeName\(w\.schemaName, w\.content\)/.test(
+      src('ui/src/pages/ApprovalList.vue')
+    ),
+    'the list names it from the row’s content'
+  );
+
+  // 3. A returned shipment or purchase receipt has its own name.
+  t.deepEqual(
+    [
+      documentTypeName(en, 'Shipment', { isReturn: true }),
+      documentTypeName(en, 'PurchaseReceipt', { returnAgainst: 'PREC-1001' }),
+      documentTypeName((k) => translate('vi', k), 'Shipment', {
+        isReturn: true,
+      }),
+    ],
+    ['Sales return', 'Purchase return', 'Phiếu nhập kho hàng bán trả lại'],
+    'a stock return: a sales or purchase return'
+  );
+
+  // 4. A payment's type field in words; an unknown value as given.
+  t.deepEqual(
+    [paymentTypeKey('Receive'), paymentTypeKey('Pay'), paymentTypeKey('Other')],
+    ['paymentType.Receive', 'paymentType.Pay', null],
+    'payment type: Receive and Pay have words'
+  );
+  t.ok(
+    /key === 'field\.paymentType'[\s\S]{0,80}paymentTypeKey\(value\)/.test(
+      src('ui/src/components/DocumentContent.vue')
+    ),
+    'the document shows the payment type in words'
   );
   t.end();
 });

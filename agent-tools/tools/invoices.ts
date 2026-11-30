@@ -52,6 +52,7 @@ import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
 import { assertTransferWithinInvoice } from '../stockLinkView';
+import { recordSubmitRefusal } from '../lapse';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
@@ -1181,12 +1182,22 @@ export const submitDocument: WriteTool = {
     // the core asks it inside submit(), with the content it is about to
     // write, and writes nothing if it refuses.
     // A settlement must still be covered by the amount on account.
-    await assertSettlementCovered(fyo, doc);
-    await assertPricingCurrent(fyo, doc);
-    // #19: a receipt or shipment made from an invoice stays within it.
-    await assertTransferWithinInvoice(fyo, doc);
-    await call.attach(input.schemaName, input.name);
-    await postOrRefuse(doc, () => doc.submit());
+    try {
+      await assertSettlementCovered(fyo, doc);
+      await assertPricingCurrent(fyo, doc);
+      // #19: a receipt or shipment made from an invoice stays within it.
+      await assertTransferWithinInvoice(fyo, doc);
+      await call.attach(input.schemaName, input.name);
+      await postOrRefuse(doc, () => doc.submit());
+    } catch (error) {
+      // Lead's discard rule: a core or tool refusal under a current approval
+      // or batch is recorded on it, so the draft can be discarded (lapse.ts).
+      await recordSubmitRefusal(fyo, doc, error, {
+        agentId: input.agentId,
+        key: call.key,
+      });
+      throw error;
+    }
 
     const approvalId = approvalRefFor(doc, 'submit');
     if (!approvalId) {
