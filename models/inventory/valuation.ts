@@ -514,6 +514,23 @@ export async function documentLineValues(
               } returned already.`
             );
           }
+          // verifier-2 r35 item 1: at the receipt's rate it must not take
+          // more value than the location holds, or the stock goes negative
+          // (a credit at zero quantity) and the next issue breaks the tie.
+          const returned = v.round(rate.rate.mul(String(-qty)));
+          const onHand = v.state(key).value;
+          if (returned.gt(onHand)) {
+            const fmt = (m: Money) => fyo.format(m, 'Currency');
+            throw new ValidationError(
+              `Row ${index + 1}: ${-qty} of ${line.item} at ${
+                rate.receipt
+              }'s rate is ${fmt(returned)}, more than the ${fmt(
+                onHand
+              )} of stock at ${
+                line.toLocation
+              } on ${date} (moving average): the stock left was issued at a lower average. Return fewer, or record the difference with the supplier's debit note.`
+            );
+          }
         } else {
           const left = v.lotLeft(key, lot);
           if (left < -qty) {

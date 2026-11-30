@@ -447,6 +447,70 @@ const ledger = async (fyo: Fyo, name: string) =>
     t.ok(tie.ties, 'the tie holds');
   });
 
+  test("moving average: a return worth more at its receipt's rate than the stock on hand is refused (verifier-2 r35 item 1)", async (t) => {
+    // Hàng Đắt: A 10 @ 1,000, B 10 @ 10; 18 issued at the 505 average
+    // (9,090), 2 left worth 1,010. Returning 2 of A at 1,000 would take
+    // 2,000: stock −990 at zero quantity, and the next issue breaks the tie.
+    const DAT = 'Hàng Đắt';
+    await fyo.doc
+      .getNewDoc('Item', { name: DAT, rate: 10, for: 'Both', trackItem: true })
+      .sync();
+    const inn = async (date: string, q: number, rate: number) => {
+      const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+        party: 'Average Supplier',
+        date: day(date),
+      });
+      await pr.append('items', {
+        item: DAT,
+        location: PLACE,
+        quantity: q,
+        rate,
+      });
+      await pr.sync();
+      await pr.submit();
+      return pr as StockTransfer;
+    };
+    const out = async (date: string, q: number) => {
+      const mi = fyo.doc.getNewDoc('StockMovement', {
+        movementType: 'MaterialIssue',
+        date: day(date),
+      });
+      await mi.append('items', {
+        item: DAT,
+        fromLocation: PLACE,
+        quantity: q,
+        rate: fyo.pesa(1),
+      });
+      await mi.sync();
+      await mi.submit();
+      return mi;
+    };
+    const a = await inn('2026-04-01', 10, 1000);
+    await inn('2026-04-02', 10, 10);
+    const first = await out('2026-04-03', 18);
+    t.deepEqual(
+      await entries(fyo, first.name!),
+      [[-18, -9090, null]],
+      '18 at the 505 average: 9,090; 2 left worth 1,010'
+    );
+    const refused = await refusal(() => returnOf(fyo, a, '2026-04-04', 2));
+    t.ok(
+      /2 of Hàng Đắt at PREC-\d+'s rate is \$ 2,000\.00, more than the \$ 1,010\.00 of stock at Kho Ba on 2026-04-04/.test(
+        refused
+      ),
+      `refused, naming both amounts: ${refused}`
+    );
+    await inn('2026-04-05', 1, 10);
+    const next = await out('2026-04-06', 1);
+    t.deepEqual(
+      await entries(fyo, next.name!),
+      [[-1, -340, null]],
+      'the next receipt and issue: 3 units worth 1,020, one out at 340'
+    );
+    const tie = await stockValueTie(fyo, '2026-04-30');
+    t.ok(tie.ties, 'the tie holds');
+  });
+
   test('cleanup moving average', async () => {
     await fyo.close();
   });
