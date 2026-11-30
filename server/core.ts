@@ -20,6 +20,7 @@
  *   - getCoreInfo()      dbPath, company, country, currency, versions
  *   - closeCore()        close the database
  */
+import { ensureTillOverShortAccounts } from 'models/inventory/Point of Sale/tillSessionCore';
 import { DatabaseManager } from 'backend/database/manager';
 import {
   ensureChartInventoryDefaults,
@@ -250,6 +251,8 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   // issue adjustment accounts where they are empty and the account exists.
   await ensureChartInventoryDefaults(fyo);
   await ensureStockAdjustmentDefaults(fyo);
+  // Pacioli (#21): the till's over/short accounts where empty and present.
+  await ensureTillOverShortAccounts(fyo);
 
   // Spike 05 / WP1.2: payments with a write-off posted the upstream way.
   try {

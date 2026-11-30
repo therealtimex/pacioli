@@ -146,6 +146,14 @@
       "readOnly": true,
       "hidden": true,
       "description": "Set by revalueForeignCurrencyAccounts: the date, rates and accounts the draft was built from (JSON). At submit the revaluation is recomputed from it; a draft that no longer matches is refused (REVALUATION_STALE)."
+    },
+    {
+      "fieldname": "tillSession",
+      "label": "Till Session",
+      "fieldtype": "Link",
+      "target": "TillSession",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "keywordFields": ["name", "entryType"]
