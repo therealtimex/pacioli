@@ -1646,5 +1646,50 @@ export default language({
     'till.tie.row.returns': 'Hàng trả lại',
     'till.tie.row.method': '{method} ({account})',
     'till.tie.row.cashAccount': 'Tài khoản tiền mặt của quầy {account}',
+    // r29: the core's shapes (master 87daa889).
+    'till.tie.row.overShort': 'Thừa/thiếu tiền mặt {account}',
+    'till.tie.row.cashOut': 'Tiền mặt chuyển ra {account}',
+    'till.tie.row.tax': 'Thuế {account}',
+    'till.session.closedBy': '{name} đã kiểm đếm và đóng ca, {at}.',
+    'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
+    'till.session.superseded':
+      'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
+    'till.session.asked': 'Đã yêu cầu duyệt lại:',
+    'till.session.requestAgain': 'Yêu cầu duyệt lại',
+    'till.session.againHelp':
+      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi hoặc bị từ chối). Hãy yêu cầu lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
+    'till.refusal.TILL_SESSION_OPEN':
+      'Quầy này đang có một ca mở: hãy đóng ca trước khi mở ca khác.',
+    'till.refusal.TILL_SESSION_CLOSED':
+      'Ca này đã ghi số kiểm đếm cuối ca: không thể thêm chứng từ nào nữa.',
+    'till.refusal.CASH_ACCOUNT_IS_GROUP':
+      'Tài khoản tiền mặt của quầy (thiết lập bán hàng tại quầy) là tài khoản tổng hợp: hãy trỏ nó tới một tài khoản con trước.',
+    'till.refusal.CASHIER_REQUIRED':
+      'Ca bán hàng cần tên thu ngân: hãy đăng nhập bằng tên của bạn.',
+    'till.refusal.CASH_ACCOUNT_MISSING':
+      'Chưa đặt tài khoản tiền mặt của quầy và công ty không có tài khoản tiền mặt: hãy đặt trong thiết lập bán hàng tại quầy trước.',
+    'till.refusal.INVALID_CASH_OUT':
+      'Chỉ được chuyển tiền mặt ra một tài khoản (không phải tài khoản tổng hợp) khác tài khoản tiền mặt của quầy.',
+    'till.refusal.INVALID_COUNT': 'Mỗi số đếm phải là số nguyên từ 0 trở lên.',
+    'till.refusal.IN_APPROVAL':
+      'Giao dịch bán này đang nằm trong một yêu cầu duyệt, nên không thể hủy lúc này.',
+    'till.refusal.NOT_IN_SESSION':
+      'Hóa đơn đó không phải giao dịch bán của ca này.',
+    'till.refusal.OVER_SHORT_ACCOUNT_MISSING':
+      'Số đếm bị thừa hoặc thiếu, và thiết lập bán hàng tại quầy chưa có tài khoản cho khoản này: hãy đặt tài khoản thừa và thiếu trước khi đóng ca.',
+    'till.refusal.PAYMENT_SHARED':
+      'Một khoản thanh toán của giao dịch này cũng trả cho hóa đơn khác, nên không thể hủy riêng giao dịch này.',
+    'till.refusal.SALE_POSTED':
+      'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
+    'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
+    'till.refusal.TILL_SESSION_LOCKED':
+      'Ca này đã kiểm đếm để đóng ca: không thể hủy giao dịch bán lúc này.',
+    'till.refusal.TILL_SESSION_NOT_COUNTED':
+      'Ca vẫn đang mở: hãy kiểm đếm tiền để đóng ca trước.',
+    'till.refusal.TILL_SESSION_NOT_FOUND': 'Ca bán hàng đó không tồn tại.',
+    'till.refusal.TILL_SESSION_POSTED':
+      'Ca này đã ghi sổ: bút toán đóng ca đã vào sổ.',
+    'batch.superseded':
+      'Một yêu cầu mới hơn đã thay lô này, nên không thể duyệt nữa. Hãy duyệt lô mới:',
   },
 });

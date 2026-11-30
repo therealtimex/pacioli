@@ -437,8 +437,13 @@ const typeName = (
           t('batch.integrityBad', { problem: batch.integrity.problem ?? '' })
         }}</strong>
       </Alert>
+      <!-- r29: not on a superseded batch: it was asked again already. -->
       <Alert
-        v-if="batch.notCurrent?.length"
+        v-if="
+          batch.notCurrent?.length &&
+          !batch.supersededBy &&
+          batch.effectiveStatus !== 'superseded'
+        "
         tone="warn"
         data-test="not-current"
       >
@@ -575,8 +580,24 @@ const typeName = (
         :drafted-by="batch.draftedBy"
       />
 
+      <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
+      <Alert
+        v-if="batch.supersededBy || batch.effectiveStatus === 'superseded'"
+        tone="info"
+        data-test="superseded"
+      >
+        {{ t('batch.superseded') }}
+        <template v-if="batch.supersededBy"
+          >{{ ' '
+          }}<router-link
+            class="link id"
+            :to="{ name: 'detail', params: { id: batch.supersededBy } }"
+            >{{ batch.supersededBy }}</router-link
+          ></template
+        >
+      </Alert>
       <DecidePanel
-        v-if="batch.status === 'pending' || !batch.decision"
+        v-else-if="batch.status === 'pending' || !batch.decision"
         :id="batch.id"
         :status="batch.status"
         :blockers="blockers"

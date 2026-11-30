@@ -8,11 +8,20 @@
  * till section, equal at the minor unit or each difference shown, as the
  * stock tie is.
  */
-import { computed, onMounted, watch } from 'vue';
-import { sign, tillStatusKey, type TillSession } from '../lib/till';
-import { t } from '../lib/session';
+import { computed, onMounted, ref, watch } from 'vue';
+import {
+  canRequestAgain,
+  sign,
+  tillStatusKey,
+  type TillSession,
+} from '../lib/till';
+import { session as signedIn, t } from '../lib/session';
+import { tillRefusalText, useTillSend } from '../lib/useTillSend';
+import { ApiError } from '../lib/api';
+import Button from '../components/ui/Button.vue';
+import NotRecorded from '../components/till/NotRecorded.vue';
 import { amt, when } from '../lib/format';
-import { api, token } from '../lib/useApi';
+import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -37,11 +46,59 @@ const s = useLoad(
 onMounted(s.load);
 watch(() => props.name, () => void s.load());
 const cur = computed(() => s.data.value?.currency ?? null);
+
+// r29: the session's batch, to know whether it can be asked for again
+// (stale, rejected, or approved but no longer able to post) and whether it
+// was superseded (then it offers nothing: its replacement is decided).
+const batch = useLoad(async () => {
+  const id = s.data.value?.batch;
+  return id ? (await api.getBatchItems(token(), id)).batch : null;
+});
+watch(
+  () => s.data.value?.batch,
+  () => void batch.load()
+);
+const again = computed(
+  () =>
+    !!s.data.value &&
+    !batch.loading.value &&
+    canRequestAgain(s.data.value, batch.data.value ?? null)
+);
+const send = useTillSend();
+const requester = send.sender<Record<string, unknown>, { batch: { id: string } }>(
+  'request',
+  (body) => api.till.request(token(), props.name, body)
+);
+const asking = ref(false);
+const askError = ref('');
+const asked = ref('');
+async function requestAgain() {
+  asking.value = true;
+  askError.value = '';
+  try {
+    const out = await send.run(
+      requester,
+      { draftedBy: signedIn.name },
+      'close'
+    );
+    asked.value = out.batch.id;
+    await s.load();
+  } catch (err) {
+    askError.value =
+      tillRefusalText(err) ??
+      (err instanceof ApiError ? `${err.code}: ${err.message}` : handleError(err));
+  } finally {
+    asking.value = false;
+  }
+}
 const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
   r.key === 'method'
     ? t('till.tie.row.method', { method: r.method ?? '', account: r.account ?? '' })
-    : r.key === 'cashAccount'
-    ? t('till.tie.row.cashAccount', { account: r.account ?? '' })
+    : r.key === 'cashAccount' ||
+      r.key === 'overShort' ||
+      r.key === 'cashOut' ||
+      r.key === 'tax'
+    ? t(`till.tie.row.${r.key}`, { account: r.account ?? '' })
     : t(`till.tie.row.${r.key}`);
 </script>
 
@@ -77,6 +134,63 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           >{{ s.data.value.batch }}</router-link
         >
       </p>
+      <p
+        v-if="s.data.value.closedBy || s.data.value.cashAccount"
+        class="text-sm text-text-muted"
+        data-test="till-session-closed-by"
+      >
+        <span v-if="s.data.value.closedBy">{{
+          t('till.session.closedBy', {
+            name: s.data.value.closedBy,
+            at: when(s.data.value.closedAt),
+          })
+        }}</span
+        >{{ ' '
+        }}<span v-if="s.data.value.cashAccount">{{
+          t('till.session.cashAccount', { account: s.data.value.cashAccount })
+        }}</span>
+      </p>
+
+      <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
+      <Alert
+        v-if="batch.data.value?.supersededBy"
+        tone="info"
+        data-test="till-session-superseded"
+      >
+        {{ t('till.session.superseded', { batch: batch.data.value.id }) }}
+        {{ ' '
+        }}<router-link
+          class="link id"
+          :to="{
+            name: 'detail',
+            params: { id: batch.data.value.supersededBy },
+          }"
+          >{{ batch.data.value.supersededBy }}</router-link
+        >
+      </Alert>
+      <Alert v-if="asked" tone="ok" data-test="till-session-asked">
+        {{ t('till.session.asked') }}{{ ' '
+        }}<router-link
+          class="link id"
+          :to="{ name: 'detail', params: { id: asked } }"
+          >{{ asked }}</router-link
+        >
+      </Alert>
+      <Card v-if="again" class="p-4 space-y-2" data-test="till-session-again">
+        <p>{{ t('till.session.againHelp') }}</p>
+        <Button
+          :loading="asking"
+          data-test="till-session-request-again"
+          @click="requestAgain"
+          >{{ t('till.session.requestAgain') }}</Button
+        >
+        <Alert
+          v-if="askError"
+          tone="error"
+          data-test="till-session-ask-error"
+          >{{ askError }}</Alert
+        >
+      </Card>
 
       <template v-if="s.data.value.tie">
         <Alert v-if="s.data.value.tie.ties" tone="ok" data-test="till-ties">{{
@@ -157,5 +271,13 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         />
       </Card>
     </template>
+    <NotRecorded
+      :open="send.blocked.open"
+      :what="send.blocked.what"
+      :trying="send.blocked.trying"
+      :detail="send.blocked.detail"
+      :request-key="send.blocked.key"
+      @retry="send.retry"
+    />
   </main>
 </template>

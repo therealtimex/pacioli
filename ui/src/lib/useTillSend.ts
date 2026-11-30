@@ -6,7 +6,7 @@
  */
 import { reactive } from 'vue';
 import { ApiError } from './api';
-import { failureKind, onceSender, tillKey } from './till';
+import { failureKind, onceSender, tillKey, tillRefusalKey } from './till';
 import type { OnceSender } from './till';
 import { t } from './session';
 
@@ -18,6 +18,16 @@ function detailOf(err: unknown): string {
       ? t('app.unreachable')
       : `${err.code}: ${err.message}`;
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * A refusal the core names (lib/till.ts TILL_REFUSAL_CODES) in words, with
+ * its code; null for anything else (the page's usual handling then).
+ */
+export function tillRefusalText(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null;
+  const k = tillRefusalKey(err.code);
+  return k ? `${t(k)} (${err.code})` : null;
 }
 
 export function useTillSend() {

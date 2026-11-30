@@ -133,6 +133,16 @@ const cashTaken = computed(() =>
         <dt class="text-text-muted">{{ t('till.section.taxes') }}</dt>
         <dd class="tnum">{{ amt(s.taxes, cur) }}</dd>
       </div>
+      <!-- r29: the taxes per tax account (the tie's tax rows). -->
+      <div
+        v-for="tx in s.taxesByAccount ?? []"
+        :key="tx.account"
+        class="flex justify-between gap-4 pl-4 text-text-muted"
+        data-test="till-section-tax-account"
+      >
+        <dt class="break-words">{{ tx.account }}</dt>
+        <dd class="tnum">{{ amt(tx.amount, cur) }}</dd>
+      </div>
       <div class="flex justify-between gap-4">
         <dt class="text-text-muted">{{ t('till.section.loyalty') }}</dt>
         <dd class="tnum">

@@ -281,6 +281,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         at(session, '/close-preview'),
         body
       ),
+    /**
+     * r29: the session's batch asked for again (core requestTillSessionBatch,
+     * from the approver surface, `draftedBy` the cashier): a stale or
+     * rejected one, or an approved one that can no longer post. STUB route.
+     */
+    request: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<{ replayed: boolean; batch: { id: string } }>(
+        token,
+        at(session, '/request'),
+        body
+      ),
     close: (token: string, session: string, body: Record<string, unknown>) =>
       tillPost<{
         replayed: boolean;

@@ -1701,5 +1701,50 @@ export default language({
     'till.tie.row.returns': 'Zwroty',
     'till.tie.row.method': '{method} ({account})',
     'till.tie.row.cashAccount': 'Konto gotówkowe kasy {account}',
+    // r29: the core's shapes (master 87daa889).
+    'till.tie.row.overShort': 'Nadwyżka/niedobór gotówki {account}',
+    'till.tie.row.cashOut': 'Gotówka wypłacona na {account}',
+    'till.tie.row.tax': 'Podatek {account}',
+    'till.session.closedBy': 'Policzył i zamknął: {name}, {at}.',
+    'till.session.cashAccount': 'Konto gotówki: {account}.',
+    'till.session.superseded':
+      'Pakiet {batch} zastąpiono nowszym wnioskiem i nie można go już rozstrzygnąć. Do rozstrzygnięcia:',
+    'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
+    'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'till.session.againHelp':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+    'till.refusal.TILL_SESSION_OPEN':
+      'Ta kasa ma już otwartą zmianę: zamknij ją, zanim otworzysz kolejną.',
+    'till.refusal.TILL_SESSION_CLOSED':
+      'Stan końcowy tej zmiany jest zapisany: nic więcej nie może do niej dołączyć.',
+    'till.refusal.CASH_ACCOUNT_IS_GROUP':
+      'Konto gotówki kasy (ustawienia sprzedaży w punkcie) jest kontem zbiorczym: najpierw wskaż jedno z jego kont.',
+    'till.refusal.CASHIER_REQUIRED':
+      'Zmiana kasowa wymaga imienia kasjera: zaloguj się swoim imieniem.',
+    'till.refusal.CASH_ACCOUNT_MISSING':
+      'Nie ustawiono konta gotówki kasy, a firma nie ma konta gotówki: najpierw ustaw je w ustawieniach sprzedaży w punkcie.',
+    'till.refusal.INVALID_CASH_OUT':
+      'Gotówkę można wypłacić tylko na konto (nie zbiorcze) inne niż konto gotówki kasy.',
+    'till.refusal.INVALID_COUNT':
+      'Każda liczba musi być liczbą całkowitą, 0 lub więcej.',
+    'till.refusal.IN_APPROVAL':
+      'Ta sprzedaż jest we wniosku o zatwierdzenie, więc nie można jej teraz odrzucić.',
+    'till.refusal.NOT_IN_SESSION': 'Ta faktura nie jest sprzedażą tej zmiany.',
+    'till.refusal.OVER_SHORT_ACCOUNT_MISSING':
+      'Stan ma nadwyżkę lub niedobór, a ustawienia sprzedaży w punkcie nie mają na to konta: ustaw konta nadwyżki i niedoboru przed zamknięciem.',
+    'till.refusal.PAYMENT_SHARED':
+      'Płatność tej sprzedaży opłaca też inne faktury, więc nie można jej odrzucić osobno.',
+    'till.refusal.SALE_POSTED':
+      'Ta sprzedaż jest zaksięgowana: zamiast ją odrzucać, przyjmij zwrot.',
+    'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
+    'till.refusal.TILL_SESSION_LOCKED':
+      'Stan tej zmiany został policzony do zamknięcia: jej sprzedaży nie można teraz odrzucać.',
+    'till.refusal.TILL_SESSION_NOT_COUNTED':
+      'Zmiana jest wciąż otwarta: najpierw policz gotówkę do zamknięcia.',
+    'till.refusal.TILL_SESSION_NOT_FOUND': 'Taka zmiana kasowa nie istnieje.',
+    'till.refusal.TILL_SESSION_POSTED':
+      'Ta zmiana jest zaksięgowana: jej zapis zamknięcia jest w księgach.',
+    'batch.superseded':
+      'Nowszy wniosek zastąpił ten pakiet, więc nie można go już rozstrzygnąć. Rozstrzygnij nowszy:',
   },
 });

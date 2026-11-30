@@ -9683,6 +9683,249 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
   t.end();
 });
 
+test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pinned to its source; split tender; a stale or superseded batch', async (t) => {
+  const till = await import('../src/lib/till');
+  const view = await import('../src/lib/view');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const core = read('models/inventory/Point of Sale/tillSection.ts');
+  const mine = read('ui/src/lib/till.ts');
+  const fieldsOf = (src: string, name: string) => {
+    const m = new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`).exec(
+      src
+    );
+    return [...(m?.[1] ?? '').matchAll(/^\s{2}(\w+)\??:/gm)]
+      .map((x) => x[1])
+      .sort();
+  };
+  // 1. The till section and the tie: every field the core gives, the page types.
+  const coreSection = fieldsOf(core, 'TillSection');
+  t.ok(
+    coreSection.length > 15,
+    `the core's TillSection read (${coreSection.length} fields)`
+  );
+  t.deepEqual(
+    coreSection.filter((f) => !fieldsOf(mine, 'TillSection').includes(f)),
+    [],
+    'every field of the core’s TillSection is in the page’s (taxesByAccount added)'
+  );
+  t.deepEqual(
+    fieldsOf(core, 'TillTie').filter(
+      (f) => !fieldsOf(mine, 'TillTie').includes(f)
+    ),
+    [],
+    'and of its TillTie (session, batch, posted)'
+  );
+  const keys =
+    /key:\s*([\s\S]*?);/.exec(
+      /export interface TillTieRow \{[\s\S]*?\n\}/.exec(core)?.[0] ?? ''
+    )?.[1] ?? '';
+  const coreKeys = [...keys.matchAll(/'(\w+)'/g)].map((x) => x[1]).sort();
+  t.deepEqual(
+    [...till.TIE_ROW_KEYS].sort(),
+    coreKeys,
+    `the tie's rows are the core's (${coreKeys.join(', ')})`
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      till.TIE_ROW_KEYS.filter((k) => !(`till.tie.row.${k}` in TABLES[lang])),
+      [],
+      `${lang}: each tie row in words`
+    );
+  // 2. The core's refusal codes, each in words.
+  const coreCodes = [
+    ...new Set(
+      [
+        ...read('models/inventory/Point of Sale/tillSessionCore.ts').matchAll(
+          /new TillSessionError\(\s*'([A-Z_]+)'/g
+        ),
+      ].map((x) => x[1])
+    ),
+  ].sort();
+  t.deepEqual(
+    [...till.TILL_REFUSAL_CODES].sort(),
+    coreCodes,
+    `every TillSessionError code the core throws (${coreCodes.length})`
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      till.TILL_REFUSAL_CODES.filter(
+        (c) => !(`till.refusal.${c}` in TABLES[lang])
+      ),
+      [],
+      `${lang}: each in words`
+    );
+  const { tillRefusalText } = await import('../src/lib/useTillSend');
+  t.equal(
+    tillRefusalText(new ApiError(409, 'TILL_SESSION_OPEN', 'x')),
+    `${translate('en', 'till.refusal.TILL_SESSION_OPEN')} (TILL_SESSION_OPEN)`,
+    'a known code: its words and the code'
+  );
+  t.equal(
+    tillRefusalText(new ApiError(409, 'OTHER', 'x')),
+    null,
+    'another: the page’s usual text'
+  );
+  t.ok(
+    /handleError as baseError/.test(read('ui/src/pages/Till.vue')) &&
+      /const handleError = \(err: unknown\) => tillRefusalText\(err\) \?\? baseError\(err\)/.test(
+        read('ui/src/pages/Till.vue')
+      ) &&
+      /const handleError = \(err: unknown\) => tillRefusalText\(err\) \?\? baseError\(err\)/.test(
+        read('ui/src/pages/TillClose.vue')
+      ),
+    'the till and close pages say them'
+  );
+  // 3. The weight barcode: the core's POSSettings fields.
+  const pos = JSON.parse(
+    read('schemas/app/inventory/Point of Sale/POSSettings.json')
+  ) as { fields: { fieldname: string; fieldtype: string }[] };
+  const f = (n: string) => pos.fields.find((x) => x.fieldname === n);
+  t.deepEqual(
+    [
+      f('weightBarcodePrefix')?.fieldtype,
+      f('itemCodeDigits')?.fieldtype,
+      f('itemWeightDigits')?.fieldtype,
+    ],
+    ['Data', 'Int', 'Int'],
+    'POSSettings: a text prefix (leading zeros kept), item code digits, item weight digits'
+  );
+  t.deepEqual(
+    till.parseScan('021234500125', {
+      prefix: '02',
+      itemCodeDigits: 5,
+      itemWeightDigits: 5,
+    }),
+    { code: '12345', weight: '125' },
+    'a weight barcode with a leading-zero prefix, on the core’s field names'
+  );
+  // 4. Over/short: signed, as the core's tillSectionProblem.
+  t.ok(
+    /if \(!diff\.eq\(os\)\)/.test(core),
+    'the core requires over/short = difference, signed (the page checks the same)'
+  );
+  // 5. Split tender: cash + card on one sale, change from cash only.
+  const methods = [
+    { name: 'Cash', type: 'Cash' as const, account: 'C' },
+    { name: 'Card', type: 'Bank' as const, account: 'B' },
+  ];
+  const paid = [
+    { method: 'Card', amount: '27500' },
+    { method: 'Cash', amount: '100000' },
+  ];
+  const ps = till.paymentState('93500.00', paid, methods);
+  t.deepEqual(
+    [ps.problem, ps.change],
+    [null, '34000.00'],
+    'card 27,500 + cash 100,000 for 93,500: change 34,000, from the cash'
+  );
+  t.deepEqual(
+    till.paymentsBody(paid, ps.change, methods),
+    [
+      { method: 'Card', amount: '27500.00' },
+      { method: 'Cash', amount: '66000.00' },
+    ].map((x) => ({
+      ...x,
+      amount: till.paymentsBody([x], '0', methods)[0].amount,
+    })),
+    'the payments sent: the card as given, the cash net of change (they add up to the total)'
+  );
+  t.equal(
+    till
+      .paymentsBody(paid, ps.change, methods)
+      .reduce((a, x) => a + Number(x.amount), 0),
+    93500,
+    'and they add up to the total'
+  );
+  t.equal(
+    till.paymentState(
+      '93500.00',
+      [
+        { method: 'Card', amount: '95000' },
+        { method: 'Cash', amount: '1000' },
+      ],
+      methods
+    ).problem,
+    'nonCashOver',
+    'a card paying over the total: refused (change comes from cash only)'
+  );
+  // 6. Asked again; superseded.
+  const counted = {
+    status: 'closingRequested',
+    closedAt: '2026-11-29T21:00:00Z',
+  };
+  const b = (o: Record<string, unknown>) => ({
+    status: 'pending',
+    effectiveStatus: 'pending',
+    ...o,
+  });
+  t.deepEqual(
+    [
+      till.canRequestAgain(counted, b({ effectiveStatus: 'stale' })),
+      till.canRequestAgain(
+        counted,
+        b({ status: 'rejected', effectiveStatus: 'rejected' })
+      ),
+      till.canRequestAgain(
+        counted,
+        b({ status: 'approved', effectiveStatus: 'approved', notCurrent: [{}] })
+      ),
+      till.canRequestAgain(counted, b({})),
+      till.canRequestAgain(
+        counted,
+        b({ status: 'approved', effectiveStatus: 'approved' })
+      ),
+      till.canRequestAgain(
+        counted,
+        b({ effectiveStatus: 'superseded', supersededBy: 'APB-2' })
+      ),
+      till.canRequestAgain(
+        counted,
+        b({
+          status: 'approved',
+          effectiveStatus: 'superseded',
+          supersededBy: 'APB-3',
+          notCurrent: [{}],
+        })
+      ),
+      till.canRequestAgain({ status: 'open', closedAt: null }, null),
+      till.canRequestAgain({ ...counted, status: 'posted' }, null),
+    ],
+    [true, true, true, false, false, false, false, false, false],
+    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open or a posted session'
+  );
+  t.equal(
+    view.postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 3,
+      effectiveStatus: 'superseded',
+    }),
+    null,
+    'a superseded batch offers no posting'
+  );
+  const detail = read('ui/src/pages/BatchDetail.vue');
+  t.ok(
+    /v-if="batch\.supersededBy \|\| batch\.effectiveStatus === 'superseded'"[\s\S]{0,120}data-test="superseded"/.test(
+      detail
+    ) &&
+      /<DecidePanel\s+v-else-if=/.test(detail) &&
+      /batch\.notCurrent\?\.length &&\s*!batch\.supersededBy/.test(detail),
+    'the batch page: a superseded batch says so, links its replacement, offers no decision, and no longer says "ask the agent to request again"'
+  );
+  const sess = read('ui/src/pages/TillSession.vue');
+  t.ok(
+    /canRequestAgain\(s\.data\.value, batch\.data\.value \?\? null\)/.test(
+      sess
+    ) &&
+      /api\.till\.request\(token\(\), props\.name, body\)/.test(sess) &&
+      /data-test="till-session-request-again"/.test(sess) &&
+      /data-test="till-session-superseded"/.test(sess) &&
+      /<NotRecorded/.test(sess),
+    'the session page: ask again one click away (sent once, under its key), and a superseded batch said'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
@@ -9976,7 +10219,7 @@ test('ui r25 (#21, stubs): the till: counts, scans, the cart, payment, one key p
   );
 
   // 2. A scan: a plain code, or a weight barcode.
-  const w = { prefix: '21', itemCodeDigits: 5, weightDigits: 5 };
+  const w = { prefix: '21', itemCodeDigits: 5, itemWeightDigits: 5 };
   t.deepEqual(
     till.parseScan('211234501250', w),
     { code: '12345', weight: '1250' },
@@ -10168,10 +10411,25 @@ test('ui r25 (#21, stubs): the till: counts, scans, the cart, payment, one key p
     ],
     closingTotal: '660000.00',
     difference: '-5000.00',
-    overShort: { account: '1381 - Tài sản thiếu chờ xử lý', amount: '5000.00' },
+    // r29: signed as the core keeps it (tillSectionOf): a shortage negative.
+    overShort: {
+      account: '1381 - Tài sản thiếu chờ xử lý',
+      amount: '-5000.00',
+    },
     cashOut: { account: '1121', amount: '600000.00' },
   };
   t.deepEqual(till.sectionProblems(section), [], 'a section that adds up');
+  t.deepEqual(
+    till.sectionProblems({
+      ...section,
+      overShort: {
+        account: '1381 - Tài sản thiếu chờ xử lý',
+        amount: '5000.00',
+      },
+    }),
+    ['till.problem.overShort'],
+    'r29: the over/short is signed as the difference (the core’s rule): a shortage given as +5,000 is flagged'
+  );
   t.deepEqual(
     till.sectionProblems({ ...section, expectedCash: '670000.00' }),
     ['till.problem.expected', 'till.problem.difference'],

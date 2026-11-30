@@ -41,10 +41,10 @@ import {
   type TillSale,
   type TillSession,
 } from '../lib/till';
-import { useTillSend } from '../lib/useTillSend';
+import { tillRefusalText, useTillSend } from '../lib/useTillSend';
 import { session, t, tn } from '../lib/session';
 import { amt, when } from '../lib/format';
-import { api, handleError, token } from '../lib/useApi';
+import { api, handleError as baseError, token } from '../lib/useApi';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
@@ -62,6 +62,9 @@ import NotRecorded from '../components/till/NotRecorded.vue';
 import SalesList from '../components/till/SalesList.vue';
 import ReturnForm from '../components/till/ReturnForm.vue';
 import TillReceipt from '../components/till/TillReceipt.vue';
+
+/** The core's till refusals in words; anything else as usual. */
+const handleError = (err: unknown) => tillRefusalText(err) ?? baseError(err);
 
 usePageTitle(() => t('till.title'));
 

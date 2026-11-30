@@ -1661,5 +1661,51 @@ export default language({
     'till.tie.row.returns': 'Returns',
     'till.tie.row.method': '{method} ({account})',
     'till.tie.row.cashAccount': 'Till cash account {account}',
+    // r29: the core's shapes (master 87daa889).
+    'till.tie.row.overShort': 'Cash over/short {account}',
+    'till.tie.row.cashOut': 'Cash taken out to {account}',
+    'till.tie.row.tax': 'Tax {account}',
+    'till.session.closedBy': 'Counted and closed by {name}, {at}.',
+    'till.session.cashAccount': 'Cash account: {account}.',
+    'till.session.superseded':
+      'Batch {batch} was replaced by a newer request and can no longer be decided. The one to decide:',
+    'till.session.asked': 'Asked for approval again:',
+    'till.session.requestAgain': 'Ask for approval again',
+    'till.session.againHelp':
+      'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+    'till.refusal.TILL_SESSION_OPEN':
+      'This till already has an open session: close it before opening another.',
+    'till.refusal.TILL_SESSION_CLOSED':
+      'This session’s closing count is recorded: nothing more can join it.',
+    'till.refusal.CASH_ACCOUNT_IS_GROUP':
+      'The till’s cash account (point of sale settings) is a group account: point it at one of its accounts first.',
+    'till.refusal.CASHIER_REQUIRED':
+      'A till session needs the cashier’s name: sign in with your name.',
+    'till.refusal.CASH_ACCOUNT_MISSING':
+      'No till cash account is set, and the company has no cash account: set one in the point of sale settings first.',
+    'till.refusal.INVALID_CASH_OUT':
+      'Cash can be taken out only to an account (not a group) other than the till’s cash account.',
+    'till.refusal.INVALID_COUNT':
+      'Each count must be a whole number, 0 or more.',
+    'till.refusal.IN_APPROVAL':
+      'This sale is in a request for approval, so it can’t be discarded now.',
+    'till.refusal.NOT_IN_SESSION':
+      'That invoice is not a sale of this session.',
+    'till.refusal.OVER_SHORT_ACCOUNT_MISSING':
+      'The count is over or short, and the point of sale settings have no account for it: set the over and short accounts before closing.',
+    'till.refusal.PAYMENT_SHARED':
+      'A payment of this sale also pays other invoices, so it can’t be discarded on its own.',
+    'till.refusal.SALE_POSTED':
+      'This sale has posted: return it instead of discarding it.',
+    'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
+    'till.refusal.TILL_SESSION_LOCKED':
+      'This session has been counted for closing: its sales can’t be discarded now.',
+    'till.refusal.TILL_SESSION_NOT_COUNTED':
+      'The session is still open: count the cash for closing first.',
+    'till.refusal.TILL_SESSION_NOT_FOUND': 'That till session does not exist.',
+    'till.refusal.TILL_SESSION_POSTED':
+      'This session has posted: its closing entry is in the books.',
+    'batch.superseded':
+      'A newer request replaced this batch, so it can no longer be decided. Decide the newer one:',
   },
 });

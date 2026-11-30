@@ -51,11 +51,15 @@ export interface TillMethod {
   account: string;
 }
 
-/** A weight barcode (POSSettings): prefix, item code digits, weight digits. */
+/**
+ * A weight barcode, as the core keeps it (master 87daa889, POSSettings:
+ * `weightBarcodePrefix` (Data, so leading zeros stay), `itemCodeDigits`,
+ * `itemWeightDigits`): the view gives them under these names.
+ */
 export interface WeightBarcode {
   prefix: string;
   itemCodeDigits: number;
-  weightDigits: number;
+  itemWeightDigits: number;
 }
 
 /** A till (POSProfile with POSSettings' accounts). */
@@ -126,7 +130,9 @@ export interface TillSection {
   returns: { count: number; total: string };
   discounts: string;
   taxes: string;
-  loyaltyRedeemed: { points: string; amount: string };
+  /** The invoices' tax rows per tax account, signed (master 87daa889). */
+  taxesByAccount?: { account: string; amount: string }[];
+  loyaltyRedeemed: { points: number | string; amount: string };
   byMethod: {
     method: string;
     type: MethodType;
@@ -141,15 +147,34 @@ export interface TillSection {
   closingTotal: string;
   /** closingTotal − expectedCash: positive over, negative short. */
   difference: string;
+  /** The closing entry's over/short, signed as the difference (+ over). */
   overShort: { account: string; amount: string } | null;
   cashOut: { account: string; amount: string } | null;
 }
 
-/** After posting: the ledger against the approved till section. */
+/**
+ * After posting: the ledger against the approved till section, at the minor
+ * unit (core `tillSessionTie`, master 87daa889). Rows: sales, returns, each
+ * method's account, the till cash account, the closing entry's over/short
+ * and cash-out, and each tax account.
+ */
+export const TIE_ROW_KEYS = [
+  'sales',
+  'returns',
+  'method',
+  'cashAccount',
+  'overShort',
+  'cashOut',
+  'tax',
+] as const;
 export interface TillTie {
+  session?: string;
+  batch?: string | null;
+  /** Every item of the batch posted. */
+  posted?: boolean;
   ties: boolean;
   rows: {
-    key: 'sales' | 'returns' | 'method' | 'cashAccount';
+    key: typeof TIE_ROW_KEYS[number];
     method?: string;
     account?: string;
     approved: string;
@@ -165,6 +190,11 @@ export interface TillSession {
   status: TillStatus;
   openedAt: string;
   closedAt: string | null;
+  /** Master 87daa889: who recorded the closing count. */
+  closedBy?: string | null;
+  /** The till cash account (POSSettings.cashAccount) the session counts. */
+  cashAccount?: string;
+  location?: string | null;
   currency: string;
   openingCount: DenominationCount[];
   openingTotal: string;
@@ -365,7 +395,7 @@ export function parseScan(
   const c = code.trim();
   if (weight && /^\d+$/.test(c)) {
     const len =
-      weight.prefix.length + weight.itemCodeDigits + weight.weightDigits;
+      weight.prefix.length + weight.itemCodeDigits + weight.itemWeightDigits;
     if (c.length === len && c.startsWith(weight.prefix)) {
       const from = weight.prefix.length;
       const item = c.slice(from, from + weight.itemCodeDigits);
@@ -649,9 +679,10 @@ export function sectionProblems(s: TillSection): string[] {
     out.push('till.problem.expected');
   if (units(s.closingTotal) - units(s.expectedCash) !== units(s.difference))
     out.push('till.problem.difference');
+  // The core's own rule (tillSectionProblem): the over/short line equals
+  // the difference, signed (+ over, − short); none when even.
   const os = s.overShort ? units(s.overShort.amount) : 0n;
-  const d = units(s.difference);
-  if ((d < 0n ? -d : d) !== os) out.push('till.problem.overShort');
+  if (units(s.difference) !== os) out.push('till.problem.overShort');
   return out;
 }
 
@@ -659,4 +690,61 @@ export function sectionProblems(s: TillSection): string[] {
 export function tillSectionOf(summary: unknown): TillSection | null {
   const s = (summary as { till?: unknown } | null)?.till;
   return s && typeof s === 'object' ? (s as TillSection) : null;
+}
+
+/**
+ * The core's till refusal codes (master 87daa889: every TillSessionError
+ * code in tillSessionCore.ts, pinned in the suite against that file), in
+ * words. Another code: as given.
+ */
+export const TILL_REFUSAL_CODES = [
+  'CASHIER_REQUIRED',
+  'CASH_ACCOUNT_IS_GROUP',
+  'CASH_ACCOUNT_MISSING',
+  'INVALID_CASH_OUT',
+  'INVALID_COUNT',
+  'IN_APPROVAL',
+  'NOT_IN_SESSION',
+  'OVER_SHORT_ACCOUNT_MISSING',
+  'PAYMENT_SHARED',
+  'SALE_POSTED',
+  'TILL_NOT_FOUND',
+  'TILL_SESSION_CLOSED',
+  'TILL_SESSION_LOCKED',
+  'TILL_SESSION_NOT_COUNTED',
+  'TILL_SESSION_NOT_FOUND',
+  'TILL_SESSION_OPEN',
+  'TILL_SESSION_POSTED',
+] as const;
+export function tillRefusalKey(code: unknown): string | null {
+  return typeof code === 'string' &&
+    (TILL_REFUSAL_CODES as readonly string[]).includes(code)
+    ? `till.refusal.${code}`
+    : null;
+}
+
+/**
+ * Whether a session's batch can be asked for again (core
+ * requestTillSessionBatch): a pending one that changed (stale), a rejected
+ * one, or an approved one that can no longer post (some drafts changed);
+ * a superseded one never (its replacement is the one to decide), and a
+ * current pending or approved one isn't asked again.
+ */
+export function canRequestAgain(
+  session: { status: string; closedAt: string | null },
+  batch: {
+    status: string;
+    effectiveStatus: string;
+    supersededBy?: string | null;
+    notCurrent?: unknown[];
+  } | null
+): boolean {
+  if (session.status === 'open' || !session.closedAt) return false;
+  if (session.status === 'posted') return false;
+  if (!batch) return true;
+  if (batch.supersededBy || batch.effectiveStatus === 'superseded')
+    return false;
+  if (batch.effectiveStatus === 'stale' || batch.status === 'rejected')
+    return true;
+  return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
