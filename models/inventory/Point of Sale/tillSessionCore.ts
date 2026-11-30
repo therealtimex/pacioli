@@ -31,6 +31,7 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
+import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 
@@ -422,13 +423,44 @@ async function sessionStatus(
 }
 
 /**
- * A document is attached to a till session only while it is open: a sale
- * drafted after the closing count belongs to the next session. Called by
- * Transactional.validate; a document already saved with the session keeps
- * it (fixing a draft of a rejected batch is allowed).
+ * A document joins or leaves a till session only while it is open: a sale
+ * drafted (or moved) after the closing count belongs to the next session,
+ * and a session's draft can't be taken out of a counted session. Compared
+ * with the stored row (verifier-2 r35 item 2): a document whose session
+ * doesn't change keeps it (fixing a draft of a rejected batch is allowed).
+ * Called by Transactional.validate.
  */
 export async function assertTillSessionAttachable(doc: Doc): Promise<void> {
-  const session = doc.tillSession as string | undefined;
+  if (!doc.fyo.getField(doc.schemaName, 'tillSession')) {
+    return;
+  }
+  const session = (doc.tillSession as string | undefined) || null;
+  // The stored row, not fyo.getValue (it reads the cached document, which
+  // already holds the new value).
+  const stored = doc.notInserted
+    ? null
+    : (
+        (await doc.fyo.db.getAllRaw(doc.schemaName, {
+          fields: ['tillSession'],
+          filters: { name: String(doc.name) },
+        })) as { tillSession: string | null }[]
+      )[0]?.tillSession || null;
+  if (session === stored) {
+    return;
+  }
+  if (stored) {
+    const was = await sessionStatus(doc.fyo, stored);
+    if (was && was.status !== 'open') {
+      throw new TillSessionError(
+        'TILL_SESSION_CLOSED',
+        `${doc.schemaName} ${String(
+          doc.name
+        )} belongs to till session ${stored}, which has been counted for closing (${
+          was.status
+        }); it can't be taken out of it now.`
+      );
+    }
+  }
   if (!session) {
     return;
   }
@@ -439,12 +471,12 @@ export async function assertTillSessionAttachable(doc: Doc): Promise<void> {
       `Till session ${session} does not exist.`
     );
   }
-  if (!doc.notInserted || state.status === 'open') {
+  if (state.status === 'open') {
     return;
   }
   throw new TillSessionError(
     'TILL_SESSION_CLOSED',
-    `Till session ${session} has been counted for closing (${state.status}); a document drafted now belongs to the next session.`
+    `Till session ${session} has been counted for closing (${state.status}); a document drafted or moved into it now belongs to the next session.`
   );
 }
 
@@ -537,6 +569,28 @@ export async function discardTillSale(
       filters: { name },
     })) as Record<string, unknown>[];
     if (p[0]?.tillSession === input.session && !Number(p[0].submitted)) {
+      // verifier-2 r35 item 3: a payment that also pays another sale isn't
+      // deleted with this one.
+      const others = (
+        (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+          fields: ['referenceName'],
+          filters: { parent: name },
+        })) as { referenceName: string }[]
+      )
+        .map((r) => r.referenceName)
+        .filter((r) => r !== input.invoice);
+      if (others.length) {
+        throw new TillSessionError(
+          'PAYMENT_SHARED',
+          `${
+            input.invoice
+          } can't be discarded on its own: its payment ${name} also pays ${[
+            ...new Set(others),
+          ].join(
+            ', '
+          )}. Change or discard that payment first (or discard those sales too).`
+        );
+      }
       linked.push({ schemaName: ModelNameEnum.Payment, name });
     }
   }
@@ -553,6 +607,20 @@ export async function discardTillSale(
     ...linked,
     { schemaName: ModelNameEnum.SalesInvoice, name: input.invoice },
   ];
+  // verifier-2 r35 note 3: not while one of them is in an approval or a
+  // batch that can still post it (it is decided there, or lapses there).
+  const inApproval = await approvalsHolding(
+    fyo,
+    discarded.map((d) => d.name)
+  );
+  if (inApproval.length) {
+    throw new TillSessionError(
+      'IN_APPROVAL',
+      `${input.invoice} can't be discarded while ${inApproval.join(
+        ', '
+      )} holds it. Nothing was discarded.`
+    );
+  }
   const before: Record<string, unknown>[] = [];
   for (const d of discarded) {
     const doc = await fyo.doc.getDoc(d.schemaName, d.name, {
@@ -567,22 +635,57 @@ export async function discardTillSale(
       amount: (doc.amount as Money | undefined)?.store ?? null,
     });
   }
-  for (const d of discarded) {
-    const doc = await fyo.doc.getDoc(d.schemaName, d.name, {
-      skipDocumentCache: true,
+  // verifier-2 r35 note 2: all of it or nothing, the record included.
+  const auditRecord = await withDbTransaction(fyo, async () => {
+    for (const d of discarded) {
+      const doc = await fyo.doc.getDoc(d.schemaName, d.name, {
+        skipDocumentCache: true,
+      });
+      await doc.delete();
+    }
+    return await audit(fyo, {
+      at: new Date().toISOString(),
+      session: input.session,
+      kind: 'TillSaleDiscarded',
+      tag: `discard-${input.invoice}`,
+      before,
+      note: { by: input.by, reason: input.reason ?? null },
     });
-    await doc.delete();
-  }
-  const at = new Date().toISOString();
-  const auditRecord = await audit(fyo, {
-    at,
-    session: input.session,
-    kind: 'TillSaleDiscarded',
-    tag: `discard-${input.invoice}`,
-    before,
-    note: { by: input.by, reason: input.reason ?? null },
   });
   return { discarded, auditRecord };
+}
+
+/**
+ * Approvals and batch items that can still post one of `names`: a single
+ * approval pending or approved and not consumed, a batch item not consumed
+ * in a pending or approved batch.
+ */
+async function approvalsHolding(fyo: Fyo, names: string[]): Promise<string[]> {
+  const out: string[] = [];
+  const singles = (await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['name', 'status', 'consumedAt'],
+    filters: { referenceName: ['in', names] },
+  })) as Record<string, unknown>[];
+  for (const a of singles) {
+    if (!a.consumedAt && (a.status === 'pending' || a.status === 'approved')) {
+      out.push(`approval ${String(a.name)}`);
+    }
+  }
+  const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+    fields: ['batch', 'consumedAt'],
+    filters: { referenceName: ['in', names] },
+  })) as Record<string, unknown>[];
+  for (const i of items) {
+    if (i.consumedAt) continue;
+    const b = (await fyo.db.getAllRaw('AgentApprovalBatch', {
+      fields: ['status'],
+      filters: { name: String(i.batch) },
+    })) as Record<string, unknown>[];
+    if (b[0] && (b[0].status === 'pending' || b[0].status === 'approved')) {
+      out.push(`batch ${String(i.batch)}`);
+    }
+  }
+  return [...new Set(out)];
 }
 
 export interface ExpectedRow {

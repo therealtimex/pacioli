@@ -384,6 +384,109 @@ const meta = () => ({
     t.equal(rows[0].expected.float, 74, 'expected cash: 50 + 36 − 12 = 74');
   });
 
+  test("a payment for two sales: discarding one is refused, naming the other; a cancelled payment isn't expected; a draft in an approval isn't discarded (verifier-2 r35 item 3, notes 2–3)", async (t) => {
+    const expectedCash = async () =>
+      (await expectedPerMethod(fyo, s.one))[0].expected.float;
+    const e0 = await expectedCash();
+    const inv = async () => {
+      const d = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+        party: CUSTOMER,
+        date: day('2026-05-04'),
+        isPOS: true,
+        tillSession: s.one,
+      });
+      await d.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(12) });
+      await d.sync();
+      return d;
+    };
+    const a = await inv();
+    const b = await inv();
+    const shared = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+      paymentType: 'Receive',
+      paymentMethod: 'Cash',
+      account: 'Debtors',
+      paymentAccount: 'Cash',
+      amount: fyo.pesa(24),
+      tillSession: s.one,
+    });
+    for (const x of [a, b]) {
+      await shared.append('for', {
+        referenceType: ModelNameEnum.SalesInvoice,
+        referenceName: x.name,
+        amount: fyo.pesa(12),
+      });
+    }
+    await shared.sync();
+    t.equal(
+      await expectedCash(),
+      e0 + 24,
+      `expected cash with the basket: ${e0 + 24}`
+    );
+    const refused = await refusal(() =>
+      discardTillSale(fyo, { session: s.one, invoice: a.name!, by: 'Kim' })
+    );
+    t.ok(
+      refused.startsWith('PAYMENT_SHARED') &&
+        refused.includes(`its payment ${shared.name} also pays ${b.name}`),
+      `refused: ${refused}`
+    );
+    t.deepEqual(
+      [
+        await expectedCash(),
+        await fyo.db.exists(ModelNameEnum.Payment, shared.name!),
+        await fyo.db.exists(ModelNameEnum.SalesInvoice, a.name!),
+      ],
+      [e0 + 24, true, true],
+      'nothing discarded; expected cash unchanged'
+    );
+    // A cancelled payment of the session (as a posted one cancelled later).
+    await fyo.db.update(ModelNameEnum.Payment, {
+      name: shared.name!,
+      cancelled: true,
+    } as Any);
+    t.equal(await expectedCash(), e0, 'a cancelled payment is not expected');
+    await fyo.db.update(ModelNameEnum.Payment, {
+      name: shared.name!,
+      cancelled: false,
+    } as Any);
+    // A draft held by an approval that can still post it isn't discarded
+    // (b, once the shared payment is gone).
+    await (
+      await fyo.doc.getDoc(ModelNameEnum.Payment, shared.name!, {
+        skipDocumentCache: true,
+      })
+    ).delete();
+    await fyo.db.insert('AgentApproval', {
+      ...meta(),
+      name: 'APR-9001',
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: b.name,
+      action: 'submit',
+      status: 'pending',
+      contentHash: 'x',
+      snapshot: '{}',
+      requestedBy: 'agent',
+      requestReason: 'test',
+    } as Any);
+    const held = await refusal(() =>
+      discardTillSale(fyo, { session: s.one, invoice: b.name!, by: 'Kim' })
+    );
+    t.ok(
+      held.startsWith('IN_APPROVAL') && held.includes('approval APR-9001'),
+      `in an approval: ${held}`
+    );
+    await fyo.db.delete('AgentApproval', 'APR-9001');
+    // Out of the way of the closing figures below.
+    for (const d of [a, b]) {
+      await (
+        await fyo.doc.getDoc(d.schemaName, d.name!, { skipDocumentCache: true })
+      ).delete();
+    }
+    t.equal(await expectedCash(), e0, 'back as before');
+  });
+
   test('closing count: expected and the difference; a new draft then belongs to the next session', async (t) => {
     const closing = await recordClosingCount(fyo, {
       session: s.one,
@@ -427,6 +530,59 @@ const meta = () => ({
       discardTillSale(fyo, { session: s.one, invoice: s.saleA, by: 'Kim' })
     );
     t.ok(/^TILL_SESSION_LOCKED/.test(discard), `no discard now: ${discard}`);
+  });
+
+  test("a saved draft can't be moved into or out of a counted session (verifier-2 r35 item 2)", async (t) => {
+    const expectedCash = async () =>
+      (await expectedPerMethod(fyo, s.one))[0].expected.float;
+    const e0 = await expectedCash();
+    const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+    });
+    await inv.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(12) });
+    await inv.sync();
+    const pay = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+      paymentType: 'Receive',
+      paymentMethod: 'Cash',
+      account: 'Debtors',
+      paymentAccount: 'Cash',
+      amount: fyo.pesa(12),
+    });
+    await pay.append('for', {
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: inv.name,
+      amount: fyo.pesa(12),
+    });
+    await pay.sync();
+    for (const d of [inv, pay]) {
+      const moved = await refusal(async () => {
+        await d.set('tillSession', s.one);
+        await d.sync();
+      });
+      t.ok(
+        /^TILL_SESSION_CLOSED Till session TILL-0001 has been counted for closing/.test(
+          moved
+        ),
+        `${d.schemaName} saved without a session, moved in: ${moved}`
+      );
+    }
+    t.equal(await expectedCash(), e0, `expected cash unchanged: ${e0}`);
+    const a = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, s.saleA, {
+      skipDocumentCache: true,
+    });
+    const out = await refusal(async () => {
+      await a.set('tillSession', null);
+      await a.sync();
+    });
+    t.ok(
+      /^TILL_SESSION_CLOSED .* belongs to till session TILL-0001, which has been counted for closing/.test(
+        out
+      ),
+      `a session draft taken out: ${out}`
+    );
   });
 
   test('a coupon at its limit is refused on a second pending draft of the session', async (t) => {

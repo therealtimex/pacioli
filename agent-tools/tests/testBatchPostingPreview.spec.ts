@@ -18,6 +18,8 @@ import { getTestFyo } from 'tests/helpers';
 import {
   batchHashOf,
   decideBatch,
+  describeBatch,
+  getBatch,
   getBatchItems,
   PostingLine,
 } from '../batches';
@@ -418,6 +420,34 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
         [shown.effectiveStatus, shown.integrity.ok],
         ['invalid', false],
         'its documents no longer hash to the batch hash: invalid'
+      );
+    });
+
+    test("the list's quick check shows a stock document stale after a back-dated posting (verifier-2 r35, B1)", async (t) => {
+      const r = await draftStock(
+        fyo,
+        'PurchaseReceipt',
+        '2026-10-10',
+        4,
+        50000
+      );
+      await post([r]);
+      const shp = await draftStock(fyo, 'Shipment', '2026-10-12', 2, 300000);
+      const req = await request([shp]);
+      const quick = async () =>
+        (
+          await describeBatch(fyo, (await getBatch(fyo, req.batch.id))!, {
+            checkCurrent: 'quick',
+          })
+        ).notCurrent ?? [];
+      t.deepEqual(await quick(), [], 'current at first (its rows unchanged)');
+      // Outside the batch: a shipment dated before it takes the head lot (B1).
+      const back = await draftStock(fyo, 'Shipment', '2026-10-11', 2, 300000);
+      await post([back]);
+      t.deepEqual(
+        (await quick()).map((x: Any) => x.name),
+        [shp.name],
+        'the quick list check re-applies it and flags it, its rows untouched'
       );
     });
 
