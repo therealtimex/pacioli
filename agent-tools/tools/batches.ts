@@ -29,6 +29,8 @@ import {
   requestBatchApproval,
 } from '../batches';
 import { approverToken } from '../approvals';
+import { lapseOf } from '../approvalEvents';
+import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
 import { approvalRefFor } from '../postingGate';
@@ -36,6 +38,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { assertPricingCurrent, postOrRefuse } from './invoices';
 import { assertSettlementCovered } from './settlement';
+import { assertTransferWithinInvoice } from '../stockLinkView';
 
 const documentRef = s.object({
   schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft.'),
@@ -102,7 +105,7 @@ export const getBatchApprovalTool: ReadTool = {
   name: 'get_batch_approval',
   kind: 'read',
   description:
-    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision, and how many documents are posted.',
+    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision, how many documents are posted, `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch).',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const batch = await getBatch(ctx.fyo, input.id);
@@ -224,6 +227,19 @@ export async function postApprovedBatch(
       { field: 'batchId', batchId: batch.id, status: batch.status }
     );
   }
+  // Lead's discard rule: a lapsed batch posts nothing.
+  const lapse = await lapseOf(fyo, batch.id);
+  if (lapse) {
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `Approval batch ${batch.id} lapsed when ${lapse.schemaName} ${
+        lapse.name
+      } was discarded after a refused submit (${String(
+        lapse.code
+      )}); it posts nothing. Request a new batch for its other drafts. Nothing was posted.`,
+      { field: 'batchId', batchId: batch.id, lapsed: true }
+    );
+  }
   const items = await getBatchItems(fyo, batch.id);
   const token = approverToken();
   const problem =
@@ -293,9 +309,17 @@ export async function postApprovedBatch(
       await assertSettlementCovered(fyo, doc);
       // #15: a rule or coupon changed since the draft: stale, not posted.
       await assertPricingCurrent(fyo, doc);
+      // #19: a linked receipt or shipment stays within its invoice.
+      await assertTransferWithinInvoice(fyo, doc);
       await postOrRefuse(doc, () => doc.submit());
     } catch (error) {
       stoppedAt = stop(item, error);
+      // Lead's discard rule: a core or tool refusal under the batch is
+      // recorded on it, so the draft can be discarded (lapse.ts).
+      await recordSubmitRefusal(fyo, doc, error, {
+        agentId: by.agentId,
+        key: by.key,
+      });
       break;
     }
     const ref = approvalRefFor(doc, 'submit');

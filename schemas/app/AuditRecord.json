@@ -103,6 +103,14 @@
           "label": "Tax Template Changed"
         },
         {
+          "value": "SourceAttached",
+          "label": "Source Attached"
+        },
+        {
+          "value": "SourceRemoved",
+          "label": "Source Removed"
+        },
+        {
           "value": "TillSessionOpened",
           "label": "Till Session Opened"
         },

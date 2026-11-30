@@ -130,13 +130,18 @@ test('a posted Vietnamese invoice prints with the bundled font', async (t) => {
     t.ok(shown.includes(s), `shows "${s}"`);
   }
   for (const ch of ['ơ', 'ư', 'ạ']) t.ok(shown.includes(ch), `draws ${ch}`);
-  for (const v of [
-    model.totals!.netTotal,
-    model.totals!.grandTotal,
-    ...model.taxes.map((x) => x.amount),
-  ]) {
-    t.ok(out.texts.includes(v), `the posted ${v}`);
+  // The model keeps the stored strings; the PDF prints them grouped the
+  // Vietnamese way, without decimals for VND (lead tools-task r7).
+  t.deepEqual(
+    [model.totals!.netTotal, model.totals!.grandTotal, model.taxes[0].amount],
+    ['3750000.00', '4125000.00', '375000.00'],
+    'the model: stored values'
+  );
+  t.deepEqual(model.numberStyle, { locale: 'vi-VN', decimals: 0 });
+  for (const shown of ['3.750.000', '4.125.000', '375.000', '1.250.000']) {
+    t.ok(out.texts.includes(shown), `the PDF: ${shown}`);
   }
+  t.notOk(out.texts.includes('3750000.00'), 'not the raw string');
   t.equal(model.currency, 'VND');
   t.notOk(out.texts.includes('DRAFT'), 'posted: no watermark');
 

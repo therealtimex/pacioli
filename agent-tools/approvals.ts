@@ -35,6 +35,7 @@ import {
   samePrincipal,
   selfApprovalOf,
 } from './selfApproval';
+import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
 
@@ -514,11 +515,15 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
   const token = approverToken();
   const signature = a.decidedAt && token ? signatureValid(token, a) : null;
   const snapshotOk = snapshotValid(a);
+  // Lead's discard rule: what happened after the decision (approvalEvents).
+  const events = await eventsView(fyo, a.id);
   let effectiveStatus: string = a.status;
   if (!snapshotOk || signature === false) {
     effectiveStatus = 'invalid';
   } else if (a.consumedAt) {
     effectiveStatus = 'posted';
+  } else if (events.lapsed) {
+    effectiveStatus = 'lapsed';
   } else if ((a.status === 'approved' || a.status === 'pending') && !current) {
     effectiveStatus = 'stale';
   }
@@ -556,6 +561,8 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     posted: a.consumedAt
       ? { at: a.consumedAt, by: a.consumedBy, idempotencyKey: a.consumedByKey }
       : null,
+    lapsed: events.lapsed,
+    submitRefusals: events.submitRefusals,
     snapshot: a.snapshot,
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: journalImbalance(
@@ -962,7 +969,23 @@ export async function findCurrentApproval(
   }
 
   const matching = approvals.filter((a) => contentMatches(a, currentContent));
-  const approved = matching.find((a) => a.status === 'approved');
+  // Lead's discard rule: a lapsed approval posts nothing.
+  const lapsed = new Set<string>();
+  for (const a of matching) {
+    if (a.status === 'approved' && (await lapseOf(fyo, a.id))) lapsed.add(a.id);
+  }
+  const approved = matching.find(
+    (a) => a.status === 'approved' && !lapsed.has(a.id)
+  );
+  if (!approved && lapsed.size) {
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `${schemaName} ${name}: approval ${[...lapsed].join(
+        ', '
+      )} lapsed when its draft was discarded after a refused submit; it posts nothing. Request a new approval. Nothing was posted.`,
+      { ...base, approvalIds: [...lapsed], lapsed: true }
+    );
+  }
   if (approved) {
     const token = requireApproverToken();
     if (!signatureValid(token, approved) || !snapshotValid(approved)) {
