@@ -32,6 +32,7 @@ import {
   batchItemStates,
   getBatch,
   getBatchItem,
+  rowsUnchanged,
 } from './batches';
 import { AgentToolError, toAgentToolError } from './errors';
 import { currentOrigin, originOf } from './selfApproval';
@@ -76,7 +77,11 @@ async function coverOf(
   })) as { name: string }[];
   for (const { name: itemId } of rows) {
     const item = await getBatchItem(fyo, itemId);
-    if (!item || item.consumedAt || !contentMatches(item, content)) continue;
+    if (!item || item.consumedAt) continue;
+    // agent-dev N3: content that moved while the draft's rows didn't (a
+    // stock cost) still counts as the batch's: the draft wasn't edited.
+    if (!contentMatches(item, content) && !(await rowsUnchanged(fyo, item)))
+      continue;
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status !== 'approved' || originOf(batch) !== origin)
       continue;
@@ -175,13 +180,24 @@ export async function discardCovers(
     if (await lapseOf(fyo, batch.id)) continue;
     // As the batch would post it: projected in its order.
     const state = (await batchItemStates(fyo, batch.id)).get(i.name);
-    if (state !== 'current') continue;
+    // agent-dev N2/N3: an item that posts differently, or whose content
+    // moved while its rows didn't (the draft wasn't edited), was refused
+    // under the batch when a submit was; the discard lapses it then.
+    const item = await getBatchItem(fyo, i.name);
+    const moved =
+      state === 'posts differently' ||
+      (state === 'changed' &&
+        item !== null &&
+        (await rowsUnchanged(fyo, item)));
+    if (state !== 'current' && !moved) continue;
     const refusal = await refusalOf(fyo, batch.id, schemaName, name);
     if (refusal) {
       out.lapsing.push({ id: batch.id, kind: 'batch', code: refusal.code });
-    } else {
+    } else if (state === 'current') {
       out.batches.push({ id: batch.id, status: batch.status, item: i.name });
     }
+    // Moved and never refused: it can't post as approved, so it doesn't
+    // block (as a stale one).
   }
   return out;
 }

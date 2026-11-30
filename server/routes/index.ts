@@ -11,6 +11,7 @@ import * as companySetup from './companySetup';
 import * as health from './health';
 import * as localApp from './localApp';
 import * as setup from './setup';
+import * as till from './till';
 import * as ui from './ui';
 import * as uiDrafts from './uiDrafts';
 import * as view from './view';
@@ -20,6 +21,7 @@ export function registerRoutes(router: Router) {
   localApp.register(router);
   agentTools.register(router);
   approvals.register(router);
+  till.register(router);
   view.register(router);
   setup.register(router);
   companySetup.register(router);
