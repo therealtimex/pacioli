@@ -325,7 +325,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **Guatemala:** stock in hand is 1.7.2 "Mercadería" (a leaf now; it was an empty group, so the default never took).
   - **The other packs (#1):** each names its goods accounts where the chart's meaning is clear.
     - **France:** stock in hand is **371** "Marchandises", cost of goods sold **6071** "Marchandises" (purchases of goods). The first-of-type picks were 38 (goods in transit) and 6068 (other supplies).
-    - **Netherlands:** "Goederen 1" and "Kostprijs omzet handelsgoederen". The pack typed neither, so there was none.
+    - **Netherlands:** "Goederen 1" and "Kostprijs omzet handelsgoederen". The pack typed INVENTARIS (fixtures and fittings) Stock and the cost of raw materials Cost of Goods Sold.
     - **Nicaragua:** "Todos los Almacenes" (a leaf now, as Guatemala) and "Costo de Bienes".
     - **U.A.E.:** "Stock in Hand" and "Cost of Goods Sold in Trading".
     - **Canada (the francophone pack):** both left empty. Its Stock and Cost of Goods Sold accounts are a manufacturer's (work in progress, finished goods, direct labour), so a stock document is refused, naming the setting, until someone sets them.
