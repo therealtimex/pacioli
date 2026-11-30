@@ -1,5 +1,10 @@
 import { Fyo } from 'fyo';
-import { AgentToolError, FieldIssue, toAgentToolError, validationError } from './errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  toAgentToolError,
+  validationError,
+} from './errors';
 import { AGENT_TOOLS, RETIRED_TOOLS } from './registry';
 import { AgentCallStore, hashRequest } from './store';
 import { ToolContext } from './types';
@@ -81,7 +86,7 @@ export async function invokeAgentTool(
       agentId: input.agentId as string,
       reason: input.reason as string,
       requestHash: hashRequest(tool.name, input),
-      request: input,
+      request: tool.logRequest ? tool.logRequest(input) : input,
     });
 
     if (begun.kind === 'replay') {

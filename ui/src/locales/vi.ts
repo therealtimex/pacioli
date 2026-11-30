@@ -117,6 +117,91 @@ export default language({
     'lapsed.refused': '{at}, {document}: {code}: {message}',
     'lapsed.short':
       'Bản nháp đã hủy sau khi ghi sổ bị từ chối: không thể ghi sổ',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'một quy tắc sổ sách đã từ chối khi ghi sổ',
+    'refusal.VALIDATION_ERROR':
+      'nội dung bị từ chối vì thiếu hoặc không hợp lệ khi ghi sổ',
+    'refusal.PERIOD_LOCKED':
+      'ngày chứng từ thuộc kỳ đã khóa sổ, nên không ghi sổ được',
+    'refusal.POSTING_REFUSED': 'cổng ghi sổ đã từ chối ghi sổ',
+    'refusal.APPROVAL_STALE':
+      'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Nguyên văn của máy chủ',
+    'nav.groupRefs': 'Tài khoản tổng hợp',
+    'nav.rnb': 'Đã nhận, chưa có hóa đơn',
+    'groupRefs.title': 'Nơi trỏ tới tài khoản tổng hợp',
+    'groupRefs.intro':
+      'Tài khoản tổng hợp chứa các tài khoản con, không chứa bút toán: ghi sổ vào đó sẽ bị từ chối. Các thiết lập và danh mục dưới đây đang trỏ tới một tài khoản tổng hợp, nên mỗi mục phải trỏ tới một tài khoản con của nó.',
+    'groupRefs.none':
+      'Không có thiết lập hay danh mục nào trỏ tới tài khoản tổng hợp.',
+    'groupRefs.some.other':
+      '{count} thiết lập hoặc danh mục đang trỏ tới tài khoản tổng hợp. Hãy trỏ từng mục tới một tài khoản con trước khi có chứng từ ghi sổ vào đó.',
+    'groupRefs.col.where': 'Ở đâu',
+    'groupRefs.col.field': 'Trường',
+    'groupRefs.col.group': 'Tài khoản tổng hợp',
+    'groupRefs.col.fix': 'Cách sửa',
+    'groupRefs.col.document': 'Chứng từ',
+    'groupRefs.fix.tool': 'Agent có thể sửa bằng',
+    'groupRefs.fix.tax':
+      'Agent có thể đổi dòng thuế bằng update_tax_template; mẫu thuế đã dùng cho chứng từ đã ghi sổ thì bị khóa, nên phải tạo mẫu mới bằng create_tax_template.',
+    'groupRefs.fix.none':
+      'Chưa có công cụ agent nào sửa được mục này: hãy tự sửa trong thiết lập công ty hoặc danh mục.',
+    'groupRefs.entriesTitle': 'Bút toán đã nằm trên tài khoản tổng hợp',
+    'groupRefs.entriesNone':
+      'Không có bút toán nào trên tài khoản hiện là tài khoản tổng hợp.',
+    'groupRefs.entriesCount.other':
+      '{count} bút toán nằm trên tài khoản hiện là tài khoản tổng hợp.',
+    'groupRefs.entriesHelp':
+      'Không có gì thay đổi chúng: chúng được ghi sổ trước khi tài khoản trở thành tài khoản tổng hợp. Vẫn có thể hủy chứng từ để đảo bút toán.',
+    'groupRefs.schema.AccountingSettings': 'Thiết lập kế toán',
+    'groupRefs.schema.InventorySettings': 'Thiết lập kho',
+    'groupRefs.schema.POSSettings': 'Thiết lập bán hàng tại quầy',
+    'groupRefs.schema.Defaults': 'Thiết lập mặc định',
+    'groupRefs.schema.Item': 'Mặt hàng',
+    'groupRefs.schema.PaymentMethod': 'Phương thức thanh toán',
+    'groupRefs.schema.Party': 'Đối tác',
+    'groupRefs.schema.Tax': 'Mẫu thuế',
+    'groupRefs.schema.LoyaltyProgram': 'Chương trình khách hàng thân thiết',
+    'groupRefs.schema.FixedAsset': 'Tài sản cố định',
+    'groupRefs.schema.AllocationSchedule': 'Lịch phân bổ',
+    'rnb.title': 'Hàng đã nhận, chưa có hóa đơn',
+    'rnb.intro':
+      'Theo phiếu nhập, tại một ngày: đã nhận bao nhiêu, hóa đơn đã ghi bao nhiêu và còn mở bao nhiêu, đối chiếu với số dư tài khoản hàng đã nhận chưa có hóa đơn.',
+    'rnb.ties':
+      'Ngày {date}, các phiếu nhập còn mở và các bút toán không thuộc phiếu nào cộng lại bằng số dư {account}.',
+    'rnb.noTie':
+      'Ngày {date}, chúng không khớp với số dư {account}: chênh lệch {difference}.',
+    'rnb.noTieHelp':
+      'Xem các bút toán không thuộc phiếu nhập nào và chênh lệch giá bên dưới.',
+    'rnb.disagree':
+      'Máy chủ và phép cộng của trang này không thống nhất về việc có khớp hay không. Đừng dựa vào trang này cho đến khi được kiểm tra.',
+    'rnb.openTotal': 'Còn mở trên phiếu nhập',
+    'rnb.unattributedTotal': 'Không thuộc phiếu nhập nào',
+    'rnb.explained': 'Cộng',
+    'rnb.balance': 'Số dư {account}',
+    'rnb.difference': 'Chênh lệch (cộng − số dư)',
+    'rnb.receipts': 'Phiếu nhập',
+    'rnb.receiptsNone': 'Không có phiếu nhập nào còn mở ngày {date}.',
+    'rnb.col.receipt': 'Phiếu nhập',
+    'rnb.col.party': 'Nhà cung cấp',
+    'rnb.col.invoices': 'Hóa đơn',
+    'rnb.col.received': 'Đã nhận',
+    'rnb.col.billed': 'Đã ghi hóa đơn',
+    'rnb.col.open': 'Còn mở',
+    'rnb.col.document': 'Chứng từ',
+    'rnb.col.amount': 'Số tiền',
+    'rnb.noInvoice': 'Chưa có',
+    'rnb.priceDifferences': 'Ghi hóa đơn theo giá khác:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
+    'rnb.unattributed': 'Không thuộc phiếu nhập nào',
+    'rnb.unattributedNone':
+      'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',
+    'rnb.unattributedHelp':
+      'Các bút toán trên tài khoản không thuộc phiếu nhập nào: hóa đơn ghi mà không có phiếu nhập, hoặc bút toán.',
+    'rnb.toStockTie': 'Kho và sổ cái',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Phiếu nhập, phiếu xuất và hóa đơn',
     'links.madeFrom': 'Lập từ',
