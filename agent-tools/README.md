@@ -130,6 +130,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_tax_template` | write | Replace the rows of a template no document line names yet. A used one is refused, `CONFLICT` `TAX_TEMPLATE_IN_USE` on `template`, listing the documents: make a new template. AuditRecord `TaxTemplateChanged` |
 | `get_print_data` | read | What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values, the company and party with their printable addresses, and `watermark` (`DRAFT`, `CANCELLED`, or null once submitted). See [Printing](#printing-6) |
 | `print_document` | read | The PDF of the same documents, drawn from `get_print_data` only: `pdfBase64`, `fileName`, `bytes`, `pages`, `sha256`. Japanese, Chinese or Korean text needs a font in the data folder's `fonts/`, else `FONT_MISSING`. See [Printing](#printing-6) |
+| `print_till_receipt` | read | The 80 mm receipt of a till sale (#21): a PDF and its model, from the sale's invoice (draft or posted), its `TillSession` and the session's payments against it. No DRAFT mark; never called a tax or VAT invoice. `cashTendered` (optional) shows cash as tendered with the change. See [The till receipt](#the-till-receipt-21) |
 | `attach_source` | write | Attach a source file (PDF, image, XML, CSV, Excel; at most 10 MB) to a draft invoice, payment or journal entry, base64 in `contentBase64`, its type in `mediaType`. Kept in the data folder by SHA-256; the same name replaces. HTML and SVG refused. AuditRecord `SourceAttached`. See [Source files](#source-files-36) |
 | `detach_source` | write | Remove a source file from a draft. AuditRecord `SourceRemoved` |
 | `list_sources` | read | The source files of a document: `fileName`, `mediaType`, `bytes`, `sha256`, sorted by name |
@@ -630,7 +631,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 
 **The sheet** (`import_payroll_run`, `content`): CSV (comma, semicolon or tab), header first: `code`, optionally `expenseAccount` (an account code for that row's cost), then every mapping column and nothing else. Amounts are plain digits with `.` for decimals: no thousands separators, no leading zero, not negative; an empty cell is 0. Convert an `.xlsx` with `yarn xlsx:csv`.
 
-**What it refuses, as the request is read** (before the tool-call log records it, so nothing of it is kept anywhere): a code that is not anonymous (spaces, so a name; a run of 9 or more digits, so an ID or account number), a cell in an amount column that is not an amount (a name, an IBAN, a grouped or zero-padded number such as an account number), a column whose name says name, bank, ID, phone, email or address, a code twice, a row with the wrong number of cells. The refusal names lines and columns and never repeats a refused cell. The tool-call log keeps the sheet only as `{ sha256, characters, rows, columns }`, never its text, so a column the mapping refuses later, or a number the parse cannot tell from an amount, is not recorded either (verifier-2 r13). `referenceNumber` (a voucher such as `BL-2026-07`) and `runLabel` are checked like a code: no spaces, no run of 9 or more digits. Employee codes are payroll codes such as `NV001`, **never names**: a name written without spaces cannot be told from a code, so the agent must not send one.
+**What it refuses, as the request is read** (before the tool-call log records it, so nothing of it is kept anywhere): a code that is not anonymous (spaces, so a name; a run of 9 or more digits, so an ID or account number), a cell in an amount column that is not an amount (a name, an IBAN, a grouped or zero-padded number such as an account number), a column whose name says name, bank, ID, phone, email or address, a code twice, a row with the wrong number of cells. The refusal names lines and columns and never repeats a refused cell. The tool-call log keeps the sheet only as `{ sha256, characters, rows, columns }`, never its text, so a column the mapping refuses later, or a number the parse cannot tell from an amount, is not recorded either (verifier-2 r13). `referenceNumber` (a voucher such as `BL-2026-07`) and `runLabel` are checked like a code: no spaces, no run of 9 or more digits. Employee codes are payroll codes such as `NV001`, and run labels short words such as `bonus`, **never names**: a name written without spaces cannot be told from a code or a label, so the agent must not send one.
 
 **Then, against the mapping:** a column the mapping does not have, or a mapping column the sheet lacks; an amount finer than the currency's minor unit; and **rows that do not add up** (Σ gross − Σ deductions ≠ net), each named by line and code with its figures. A row's `expenseAccount` must be an expense leaf.
 
@@ -662,6 +663,30 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - Without one, `print_document` refuses the document: `VALIDATION_ERROR`, `printCode: FONT_MISSING`, on the first field with such a character (`party.name`), naming the characters, the font to add and the folder. A PDF is never made with blank boxes.
 - **The built app ships them.** `plugin/build.mjs` renders a synthetic Vietnamese invoice in the staged app with the bundled fonts only (`agent-tools/print/selfCheck.ts`) and fails the build if a font, `OFL.txt` or a PDF package is missing; the suite runs the same check.
 - Labels are in English for now.
+
+## The till receipt (#21)
+
+`print_till_receipt` (`agent-tools/tools/print.ts`) and `GET /api/view/till-receipt/:invoice?language&cashTendered` (approver token, `{ receipt }`), for a till sale or a till return: a sales invoice with `tillSession`. The model is `print/tillReceiptModel.ts`, the PDF `print/receipt.ts`.
+
+- **One continuous 80 mm page**, as tall as the receipt.
+- **What it shows, as stored** (the session's batch signs the same):
+  - the company (name, address, tax ID);
+  - the title ("Receipt", or "Refund receipt" for a return);
+  - **the invoice's own number**, the one that posts (a till sale is a draft until its session's batch posts);
+  - the time it was made, and the session (and till, when named);
+  - the customer;
+  - each line: quantity × rate, its amount and its discount (the stored amount less the stored discounted total, so a pricing rule's percentage shows too);
+  - before tax, the discount, the coupon codes, the tax, the loyalty points redeemed and their amount (at the program's conversion factor), and the grand total (stored, after both);
+  - the payments: the session's Payment documents against the invoice, one per method (split tender), cancelled ones left out.
+- **Cash tendered** isn't stored by the core. With `cashTendered` (the sale's answer gives it), the cash payments show as tendered and the change is tendered − cash. Change comes from cash only. Without it, cash shows as recorded and there's no change line.
+- **Never an invoice.** No DRAFT mark. The title is a receipt, and a line says "This receipt is not a tax invoice." (vi: "Biên nhận này không phải là hóa đơn.", pl: "To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym."). In Vietnam a line adds "The VAT invoice (e-invoice) is issued separately." That is ui-dev's agreed wording, and the spec checks invoice wording appears nowhere else.
+- **Language:** `language` (en, vi, pl), else the company's country (Vietnam vi, Poland pl, otherwise en).
+- **Amounts** are in the company's number format (#6), in Latin digits. Fonts work as for every print: Noto Sans, a fallback from `<data>/fonts`, otherwise `FONT_MISSING`.
+- **Refused:**
+  - a sales invoice without `tillSession` (`receiptCode: NOT_A_TILL_SALE`; use `print_document`);
+  - a cancelled one (`CONFLICT`);
+  - `cashTendered` on a refund, without cash, below the cash paid, or finer than the currency's minor unit.
+  - `cashTendered` when the sale's cash payment also pays another sale (`receiptCode: PAYMENT_SHARED`, naming the payment and the other sale). The tendered amount belongs to the whole payment, so neither sale's receipt can show the change. Without `cashTendered`, each receipt shows its own share of the payment.
 
 ## Source files (#36)
 

@@ -1,0 +1,286 @@
+/**
+ * The till receipt's model (#21, lead tools-task r10): a till sale's
+ * invoice draft (or a return), its `TillSession` and its payments, read as
+ * stored. The renderer is receipt.ts.
+ *
+ * - The number is the invoice's own name, the one that posts.
+ * - The lines, taxes and totals are the invoice's (the print model's), as
+ *   the session's batch signs them: nothing is recomputed. The discount
+ *   total is the invoice's own (`getTotalDiscount`); the loyalty amount is
+ *   the redeemed points at the program's conversion factor, as the core
+ *   values them; the grand total, stored, is after both.
+ * - The payments are the session's Payment documents against this invoice
+ *   (split tender: one per method), cancelled ones left out.
+ * - Cash tendered is not stored by the core: when the caller gives it (the
+ *   sale's answer), the cash payments show as tendered and the change is
+ *   tendered − cash. Without it, cash shows as recorded and no change line.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { getAddedLPWithGrandTotal } from 'models/helpers';
+import { formatUnits, parseUnits, SCALE, Units, ZERO } from '../decimal';
+import { AgentToolError, fieldError } from '../errors';
+import { loadDoc } from '../helpers';
+import { moneyToString } from '../money';
+import { printModel } from './printModel';
+import { ReceiptLanguage, ReceiptModel, receiptLanguage } from './receipt';
+
+const SALES_INVOICE = 'SalesInvoice';
+
+export interface TillReceiptOptions {
+  language?: ReceiptLanguage;
+  /** The cash the customer handed over (all cash methods together). */
+  cashTendered?: string;
+}
+
+export interface TillReceipt extends ReceiptModel {
+  /** The invoice's state: a till sale is a draft until its session posts. */
+  status: 'draft' | 'submitted';
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** The local date and time a Date stands for, as ISO without a zone. */
+function localIso(d: Date): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function units(v: string): Units {
+  return parseUnits(v) ?? ZERO;
+}
+
+export async function tillReceiptModel(
+  fyo: Fyo,
+  invoice: string,
+  options: TillReceiptOptions = {}
+): Promise<TillReceipt> {
+  const doc = await loadDoc(fyo, SALES_INVOICE, invoice, 'invoice');
+  const session = (doc.tillSession as string | undefined) || null;
+  if (!session) {
+    throw fieldError(
+      'invoice',
+      `SalesInvoice "${invoice}" is not a till sale (it has no tillSession); print it with print_document`,
+      'VALIDATION_ERROR',
+      { receiptCode: 'NOT_A_TILL_SALE' }
+    );
+  }
+  if (doc.cancelled) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `invoice: SalesInvoice "${invoice}" is cancelled; a cancelled sale has no receipt`,
+      {
+        field: 'invoice',
+        issues: [{ field: 'invoice', message: 'is cancelled' }],
+        receiptCode: 'CANCELLED',
+      }
+    );
+  }
+  const pm = await printModel(fyo, SALES_INVOICE, invoice, 'invoice');
+  const decimals = pm.numberStyle.decimals;
+  const show = (u: Units) => formatUnits(u, decimals);
+  /** A stored amount at the currency's minor unit (more places kept). */
+  const norm = (v: string) => show(units(v));
+
+  const [till] = (await fyo.db.getAllRaw('TillSession', {
+    fields: ['name', 'till', 'cashier'],
+    filters: { name: session },
+  })) as { name: string; till: string | null; cashier: string | null }[];
+
+  const isReturn = Boolean(doc.returnAgainst);
+  const sign = isReturn ? -1n : 1n;
+
+  // Taxes: the stored rows, added.
+  const taxTotal = pm.taxes.reduce((t, x) => t + units(x.amount), ZERO);
+  const discount = (
+    doc as Doc & { getTotalDiscount(): { abs(): unknown } }
+  ).getTotalDiscount();
+
+  // Loyalty: the points redeemed, at the program's conversion factor.
+  let loyaltyRedeemed: ReceiptModel['loyaltyRedeemed'] = null;
+  const points = Number(doc.loyaltyPoints ?? 0);
+  if (
+    !isReturn &&
+    doc.redeemLoyaltyPoints &&
+    points > 0 &&
+    doc.loyaltyProgram
+  ) {
+    const amount = await getAddedLPWithGrandTotal(
+      fyo,
+      doc.loyaltyProgram as string,
+      points
+    );
+    loyaltyRedeemed = {
+      points: String(points),
+      amount: norm(moneyToString(amount)),
+    };
+  }
+
+  const codes = ((doc.coupons as Doc[] | undefined) ?? [])
+    .map((r) => (r.coupons as string) || '')
+    .filter(Boolean);
+
+  // The session's payments against this invoice.
+  const rows = (await fyo.db.getAllRaw('PaymentFor', {
+    fields: ['parent', 'amount'],
+    filters: { referenceType: SALES_INVOICE, referenceName: invoice },
+  })) as { parent: string; amount: unknown }[];
+  const byPayment = new Map<string, Units>();
+  for (const r of rows)
+    byPayment.set(
+      r.parent,
+      (byPayment.get(r.parent) ?? ZERO) + units(String(r.amount ?? '0'))
+    );
+  const payDocs = byPayment.size
+    ? ((await fyo.db.getAllRaw('Payment', {
+        fields: ['name', 'paymentMethod', 'cancelled', 'tillSession'],
+        filters: { name: ['in', [...byPayment.keys()]] },
+        orderBy: 'name',
+        order: 'asc',
+      })) as {
+        name: string;
+        paymentMethod: string | null;
+        cancelled: unknown;
+        tillSession: string | null;
+      }[])
+    : [];
+  const methodTypes = new Map(
+    (
+      (await fyo.db.getAllRaw('PaymentMethod', {
+        fields: ['name', 'type'],
+      })) as { name: string; type: string }[]
+    ).map((m) => [m.name, m.type])
+  );
+  const live = payDocs.filter((p) => !p.cancelled && p.tillSession === session);
+  const isCash = (p: { paymentMethod: string | null }) =>
+    methodTypes.get(p.paymentMethod ?? '') === 'Cash';
+  const abs = (u: Units) => (u < ZERO ? -u : u);
+  const cash = live
+    .filter(isCash)
+    .reduce((t, p) => t + abs(byPayment.get(p.name) ?? ZERO), ZERO);
+
+  let tendered: Units | null = null;
+  if (options.cashTendered !== undefined) {
+    const given = parseUnits(options.cashTendered);
+    if (isReturn || cash === ZERO) {
+      throw fieldError(
+        'cashTendered',
+        isReturn
+          ? 'a refund has no cash tendered'
+          : `SalesInvoice "${invoice}" has no cash payment in its session`
+      );
+    }
+    // verifier-2 r15: a cash payment that also pays another sale (one
+    // handover for a basket rung up as two sales): the tendered amount
+    // belongs to the whole payment, so this sale's receipt cannot show the
+    // change. Refused, naming the payment and the other sale.
+    const cashNames = live.filter(isCash).map((p) => p.name);
+    const shared = (
+      (await fyo.db.getAllRaw('PaymentFor', {
+        fields: ['parent', 'referenceName'],
+        filters: { parent: ['in', cashNames] },
+      })) as { parent: string; referenceName: string }[]
+    ).filter((r) => r.referenceName !== invoice);
+    if (shared.length) {
+      const pay = shared[0].parent;
+      const others = [
+        ...new Set(
+          shared.filter((r) => r.parent === pay).map((r) => r.referenceName)
+        ),
+      ];
+      throw fieldError(
+        'cashTendered',
+        `the cash tendered belongs to ${pay}, which also pays ${others.join(
+          ', '
+        )}; this receipt cannot show the change for it. Print without cashTendered (the change is the tendered amount less ${pay}'s whole amount)`,
+        'VALIDATION_ERROR',
+        { receiptCode: 'PAYMENT_SHARED', payment: pay, alsoPays: others }
+      );
+    }
+    if (given === null || given < cash) {
+      throw fieldError(
+        'cashTendered',
+        `is less than the ${show(cash)} paid in cash`
+      );
+    }
+    const unit = 10n ** BigInt(SCALE - decimals);
+    if (given % unit !== ZERO)
+      throw fieldError(
+        'cashTendered',
+        `has more than the currency's ${decimals} decimal place(s)`
+      );
+    tendered = given;
+  }
+
+  const payments: ReceiptModel['payments'] = [];
+  let cashShown = false;
+  for (const p of live) {
+    const method = p.paymentMethod || 'Payment';
+    const amount = abs(byPayment.get(p.name) ?? ZERO) * sign;
+    if (tendered !== null && isCash(p)) {
+      // Cash as tendered, once for all cash payments.
+      if (!cashShown) payments.push({ method, amount: show(tendered) });
+      cashShown = true;
+      continue;
+    }
+    payments.push({ method, amount: show(amount) });
+  }
+
+  // A line's discount, stored: its amount less its discounted total (a
+  // pricing rule's percentage too, which leaves itemDiscountAmount at 0).
+  const items = (doc.items as Doc[] | undefined) ?? [];
+  const lineDiscount = (i: number, stored: string | null) => {
+    const row = items[i];
+    const after = row?.itemDiscountedTotal;
+    if (row && after !== undefined && after !== null) {
+      const d = units(moneyToString(row.amount)) - units(moneyToString(after));
+      if (d !== ZERO) return show(d < ZERO ? -d : d);
+    }
+    return norm(stored ?? '0');
+  };
+
+  const country = (fyo.singles.AccountingSettings?.country as string) ?? null;
+  const created = doc.created as Date | string | undefined;
+  const at =
+    created instanceof Date
+      ? localIso(created)
+      : typeof created === 'string' && created
+      ? localIso(new Date(created))
+      : pm.date ?? '';
+
+  return {
+    status: pm.status === 'submitted' ? 'submitted' : 'draft',
+    language: receiptLanguage(country, options.language),
+    company: {
+      name: pm.company.name,
+      address: pm.company.address?.lines ?? [],
+      taxId: pm.company.taxId,
+    },
+    number: pm.name,
+    session,
+    till: till?.till ?? '',
+    at,
+    customer: pm.party?.name ?? '',
+    currency: pm.currency,
+    lines: pm.lines.map((l, i) => ({
+      itemName: l.item,
+      quantity: String(l.entered?.quantity ?? l.quantity),
+      unit: l.entered?.unit ?? l.unit ?? '',
+      rate: norm(l.entered?.rate ?? l.rate),
+      discount: lineDiscount(i, l.discount),
+      amount: norm(l.amount),
+    })),
+    netTotal: norm(pm.totals?.netTotal ?? '0'),
+    discountTotal: norm(moneyToString(discount.abs())),
+    taxTotal: show(taxTotal),
+    grandTotal: norm(pm.totals?.grandTotal ?? '0'),
+    payments,
+    change: tendered !== null ? show(tendered - cash) : '0',
+    coupon: codes.length ? { code: codes.join(', ') } : null,
+    loyaltyRedeemed,
+    isReturn,
+    vatInvoiceFollows: (country ?? '').toLowerCase() === 'vietnam',
+    numberStyle: pm.numberStyle,
+  };
+}

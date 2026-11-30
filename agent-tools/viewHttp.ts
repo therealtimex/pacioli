@@ -128,7 +128,8 @@ import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
-import { printPdf } from './tools/print';
+import { printPdf, tillReceiptPdf } from './tools/print';
+import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
   SOURCE_DOCUMENTS,
   isInline,
@@ -165,6 +166,7 @@ export const VIEW_ROUTES = [
   'tax-templates',
   'payroll-mappings',
   'print',
+  'till-receipt',
   'sources',
   'quotes',
   'quote',
@@ -403,6 +405,11 @@ const contactsQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
 });
 
+const tillReceiptQuery = s.object({
+  language: s.optional(s.enum(RECEIPT_LANGUAGES)),
+  cashTendered: s.optional(s.money()),
+});
+
 const taxTemplatesQuery = s.object({
   name: s.optional(s.string({ max: 140 })),
 });
@@ -509,6 +516,23 @@ const ROUTES: Record<
         await serialized(() => configAuditsFor(fyo, schemaName, name))
       ).filter(
         (h) => h.kind === 'SourceAttached' || h.kind === 'SourceRemoved'
+      ),
+    };
+  },
+
+  async 'till-receipt'(fyo, query, params) {
+    // #21: a till sale's receipt (print_till_receipt), approver token only,
+    // as the other prints. `cashTendered` is the sale's answer, not stored.
+    const q = parse<InferShape<typeof tillReceiptQuery.shape>>(
+      tillReceiptQuery,
+      query
+    );
+    return {
+      receipt: await serialized(() =>
+        tillReceiptPdf(fyo, params.invoice ?? '', {
+          language: q.language,
+          cashTendered: q.cashTendered,
+        })
       ),
     };
   },

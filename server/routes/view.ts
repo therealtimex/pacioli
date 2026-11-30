@@ -69,6 +69,7 @@ export function register(router: Router) {
   router.get('/api/view/tax-templates', respond('tax-templates'));
   router.get('/api/view/payroll-mappings', respond('payroll-mappings'));
   router.get('/api/view/print/:schemaName/:name', respond('print'));
+  router.get('/api/view/till-receipt/:invoice', respond('till-receipt'));
   router.get('/api/view/sources/:schemaName/:name', respond('sources'));
   // #36: raw bytes, not the JSON envelope.
   router.get('/api/view/source-file/:sha256', async (ctx: RouteContext) => {
