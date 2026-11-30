@@ -457,7 +457,14 @@
         "accountNumber": "5300.000"
       },
       "accountNumber": "5000.000",
-      "rootType": "Expense"
+      "rootType": "Expense",
+      "Harga Pokok Pembelian": {
+        "HPP Pembelian": {
+          "accountNumber": "4210.000",
+          "accountType": "Cost of Goods Sold"
+        },
+        "accountNumber": "4200.000"
+      }
     },
     "Modal": {
       "Laba": {
@@ -498,8 +505,7 @@
           },
           "Biaya Yang Akan di Bayar - Freight": {
             "Biaya Yang Akan di Bayar - Freight": {
-              "accountNumber": "2132.001",
-              "accountType": "Expenses Included In Valuation"
+              "accountNumber": "2132.001"
             },
             "accountNumber": "2132.000"
           },
@@ -564,8 +570,7 @@
         "Pendapatan di Terima di Muka": {
           "Pendapatan di Terima di Muka": {
             "Dp Penjualan": {
-              "accountNumber": "2121.001",
-              "accountType": "Bank"
+              "accountNumber": "2121.001"
             },
             "accountNumber": "2121.000"
           },
@@ -628,13 +633,6 @@
       "rootType": "Liability"
     },
     "Penjualan": {
-      "Harga Pokok Pembelian": {
-        "HPP Pembelian": {
-          "accountNumber": "4210.000",
-          "accountType": "Cost of Goods Sold"
-        },
-        "accountNumber": "4200.000"
-      },
       "Pendapatan Lain lain": {
         "Pendapatan Bunga Bank": {
           "accountNumber": "4410.000"
