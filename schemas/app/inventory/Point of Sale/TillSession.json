@@ -34,6 +34,7 @@
         { "value": "closingRequested", "label": "Closing requested" },
         { "value": "approved", "label": "Approved" },
         { "value": "posted", "label": "Posted" },
+        { "value": "closed", "label": "Closed (nothing to post)" },
         { "value": "rejected", "label": "Rejected" }
       ],
       "default": "open",
@@ -115,8 +116,7 @@
     {
       "fieldname": "closingEntry",
       "label": "Closing Entry",
-      "fieldtype": "Link",
-      "target": "JournalEntry",
+      "fieldtype": "Data",
       "readOnly": true
     },
     {

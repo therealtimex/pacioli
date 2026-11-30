@@ -59,6 +59,7 @@ export type TillSessionStatus =
   | 'closingRequested'
   | 'approved'
   | 'posted'
+  | 'closed'
   | 'rejected';
 
 /** The schemas whose drafts a session holds. */
@@ -269,7 +270,11 @@ async function audit(
   input: {
     at: string;
     session: string;
-    kind: 'TillSessionOpened' | 'TillSessionCounted' | 'TillSaleDiscarded';
+    kind:
+      | 'TillSessionOpened'
+      | 'TillSessionCounted'
+      | 'TillSessionClosed'
+      | 'TillSaleDiscarded';
     tag: string;
     before?: unknown;
     after?: unknown;
@@ -294,7 +299,10 @@ async function audit(
   return name;
 }
 
-/** The till's sessions that haven't posted (at most one, by the rule). */
+/**
+ * The till's sessions that haven't posted (at most one, by the rule). A
+ * session closed with nothing to post (lead r12) is done, like a posted one.
+ */
 export async function unpostedSessionsOf(
   fyo: Fyo,
   till: string | null
@@ -303,7 +311,12 @@ export async function unpostedSessionsOf(
     fields: ['name', 'till', 'status'],
   })) as { name: string; till: string | null; status: TillSessionStatus }[];
   return rows
-    .filter((r) => (r.till || null) === till && r.status !== 'posted')
+    .filter(
+      (r) =>
+        (r.till || null) === till &&
+        r.status !== 'posted' &&
+        r.status !== 'closed'
+    )
     .map((r) => ({ name: r.name, status: r.status }));
 }
 
@@ -1022,6 +1035,12 @@ export async function draftTillClosingEntry(
       `Till session ${input.session} is posted; its closing entry has posted.`
     );
   }
+  if (s.status === 'closed') {
+    throw new TillSessionError(
+      'TILL_SESSION_POSTED',
+      `Till session ${input.session} is closed with nothing to post.`
+    );
+  }
   const cashAccount = String(s.cashAccount);
   const expected = await expectedPerMethod(fyo, input.session);
   const expectedCash = expected[0]?.expected ?? fyo.pesa(0);
@@ -1153,6 +1172,66 @@ export async function draftTillClosingEntry(
   return { session: input.session, entry, difference, overShort, cashOut };
 }
 
+export interface ClosedTillSession {
+  session: string;
+  closedAt: string;
+  closedBy: string;
+  closingTotal: Money;
+  auditRecord: string;
+}
+
+/**
+ * Lead r12 (agent-dev's finding 2): a counted session with no documents
+ * and no closing entry (no sales, the count equal to the expected float,
+ * no cash taken out) closes with nothing to approve and nothing posted:
+ * status `closed`, and a `TillSessionClosed` audit record of who and when.
+ * Returns null when the session isn't that (it has documents or a closing
+ * entry: its batch is requested as usual). Called by
+ * requestTillSessionBatch (agent-tools/batches.ts).
+ */
+export async function closeEmptyTillSession(
+  fyo: Fyo,
+  input: { session: string; by: string; at?: Date }
+): Promise<ClosedTillSession | null> {
+  const [s] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['status', 'closedAt', 'closingTotal', 'closingEntry', 'batch'],
+    filters: { name: input.session },
+  })) as Record<string, unknown>[];
+  if (!s || s.status !== 'closingRequested' || !s.closedAt) return null;
+  if (s.closingEntry || s.batch) return null;
+  if ((await sessionDocuments(fyo, input.session)).length) return null;
+  const expected = await expectedPerMethod(fyo, input.session);
+  const expectedCash = expected[0]?.expected ?? fyo.pesa(0);
+  const closingTotal = money(fyo, s.closingTotal);
+  if (!closingTotal.eq(expectedCash)) return null;
+
+  const at = (input.at ?? new Date()).toISOString();
+  await fyo.db.update(ModelNameEnum.TillSession, {
+    name: input.session,
+    status: 'closed',
+  } as Record<string, unknown> as never);
+  fyo.doc.removeFromCache(ModelNameEnum.TillSession, input.session);
+  const auditRecord = await audit(fyo, {
+    at,
+    session: input.session,
+    kind: 'TillSessionClosed',
+    tag: 'closed',
+    before: { status: 'closingRequested' },
+    after: { status: 'closed', closingTotal: closingTotal.store },
+    note: {
+      by: input.by,
+      message: `No documents and the count equals the expected cash: closed with nothing to approve.`,
+    },
+  });
+  return {
+    session: input.session,
+    closedAt: at,
+    closedBy: input.by,
+    closingTotal,
+    auditRecord,
+  };
+}
+
 /**
  * verifier-2 r36, lead r12 item 1 (split tender): the payment check the
  * gate runs at posting, projected at request over a till batch's
@@ -1271,6 +1350,8 @@ export async function tillBatchSettles(
   input: {
     payment: string;
     session: string;
+    /** The invoice's schema (agent-dev's review: matched with its name). */
+    invoiceType: string;
     invoice: string;
     amount: Money;
     outstanding: Money;
@@ -1293,7 +1374,11 @@ export async function tillBatchSettles(
   if (others.length) {
     const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
       fields: ['parent', 'referenceName', 'amount'],
-      filters: { parent: ['in', others], referenceName: input.invoice },
+      filters: {
+        parent: ['in', others],
+        referenceType: input.invoiceType,
+        referenceName: input.invoice,
+      },
     })) as Record<string, unknown>[];
     for (const r of rows) sum = sum.add(money(fyo, r.amount).abs());
   }

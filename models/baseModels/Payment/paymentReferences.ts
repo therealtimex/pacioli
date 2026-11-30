@@ -133,6 +133,7 @@ export async function assertReferencesWithinOutstanding(payment: Doc) {
         (await tillBatchSettles(fyo, {
           payment: String(payment.name),
           session: String(payment.tillSession),
+          invoiceType: ref.schemaName,
           invoice: ref.name,
           amount: ref.amount,
           outstanding,

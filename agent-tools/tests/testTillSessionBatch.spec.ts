@@ -21,7 +21,9 @@ import {
   draftTillClosingEntry,
   openTillSession,
   recordClosingCount,
+  tillBatchSettles,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import Observable from 'fyo/utils/observable';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -34,7 +36,7 @@ import {
   getBatch,
   getBatchItems,
   requestBatchApproval,
-  requestTillSessionBatch,
+  requestTillSessionBatch as requestOrClose,
 } from '../batches';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
@@ -42,6 +44,17 @@ import { toCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { approvalsPostingGate } from '../postingGate';
 import { accountName, setupVnTestFyo } from './vnFixture';
+
+/** A session with documents: its batch (lead r12: an empty one closes). */
+async function requestTillSessionBatch(
+  ...args: Parameters<typeof requestOrClose>
+) {
+  const out = await requestOrClose(...args);
+  if (!out.batch) {
+    throw new Error(`Till session ${args[1].session} closed with no batch`);
+  }
+  return out;
+}
 
 const APPROVER_TOKEN = 'test-approver-token-till-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1506,6 +1519,373 @@ async function paymentFor(
 }
 
 /* ------------------------------------------------------------------ */
+/* Lead r12 (agent-dev's till findings): the closing entry loads from   */
+/* an empty cache; an empty session closes (US)                         */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const n: Record<string, string> = {};
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Eli',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const count = (total: number) => [{ denomination: 1, count: total }];
+  /** Loads with fyo.db.get capped (a link cycle throws, not runs out of heap). */
+  const loadCold = async (schemaName: string, name: string) => {
+    fyo.doc.docs = new Observable();
+    const get = fyo.db.get.bind(fyo.db);
+    let calls = 0;
+    (fyo.db as Any).get = async (...a: Any[]) => {
+      if (++calls > 200) {
+        throw new Error(`db.get called ${calls} times: ${a[0]} ${a[1]}`);
+      }
+      return get(...(a as [Any, Any]));
+    };
+    try {
+      const doc = await fyo.doc.getDoc(schemaName, name);
+      return { doc, calls, error: '' };
+    } catch (e) {
+      return { doc: null, calls, error: (e as Error).message };
+    } finally {
+      (fyo.db as Any).get = get;
+    }
+  };
+  const rows = async (schemaName: string, filters: Record<string, Any>) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name'],
+      filters,
+    })) as Any[];
+
+  test('E: a session with a sale counted 1.00 over: its closing entry drafted', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Cycle Till Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Cycle Tea',
+        rate: fyo.pesa(9),
+        for: 'Both',
+        incomeAccount: (
+          (await fyo.db.getAllRaw('Account', {
+            fields: ['name'],
+            filters: { rootType: 'Income', isGroup: false },
+          })) as Any[]
+        )[0].name,
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Eli',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    n.cash = fyo.singles.POSSettings!.cashAccount as string;
+    n.session = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
+    ).session;
+    const inv = await sale(
+      fyo,
+      'Walk-in Eli',
+      toCalendarDate(new Date())!,
+      'Cycle Tea',
+      1,
+      9,
+      n.session
+    );
+    n.inv = inv.name!;
+    n.pay = (
+      await paymentFor(fyo, inv, {
+        type: 'Receive',
+        method: 'Cash',
+        cash: n.cash,
+        party: 'Walk-in Eli',
+        amount: 9,
+        session: n.session,
+      })
+    ).name!;
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: count(20),
+      by: 'Eli',
+    });
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      by: 'Eli',
+    });
+    n.entry = entry.entry!;
+    t.ok(
+      n.entry && entry.difference.float === 1,
+      `expected 19.00, counted 20.00: 1.00 over, entry ${n.entry}`
+    );
+    t.equal(
+      fyo.getField('TillSession', 'closingEntry')?.fieldtype,
+      'Data',
+      'TillSession.closingEntry is a Data field (the entry links the session)'
+    );
+  });
+
+  test("E: from an empty cache (agent-dev's probe) the session, its closing entry and its sale load, with few reads", async (t) => {
+    for (const [schemaName, name] of [
+      ['TillSession', n.session],
+      ['JournalEntry', n.entry],
+      ['SalesInvoice', n.inv],
+      ['Payment', n.pay],
+    ]) {
+      const cold = await loadCold(schemaName, name);
+      t.ok(
+        cold.doc?.name === name && cold.calls < 50,
+        `${schemaName} ${name}: loaded with ${cold.calls} db.get${
+          cold.error ? ` (${cold.error})` : ''
+        }`
+      );
+    }
+    const s = await loadCold('TillSession', n.session);
+    t.equal(
+      s.doc?.closingEntry,
+      n.entry,
+      'the session holds its closing entry by name'
+    );
+  });
+
+  test('E: the close route after a refused call rolls back (the cache emptied): requested, approved, posted; the tie equal', async (t) => {
+    const refused = await codeOf(() =>
+      withDbTransaction(fyo, () =>
+        recordClosingCount(fyo, {
+          session: n.session,
+          closingCount: count(21),
+          by: 'Eli',
+        })
+      )
+    );
+    t.ok(
+      /TILL_SESSION_LOCKED/.test(refused),
+      `a second count refused and rolled back: ${refused}`
+    );
+    const out = await withDbTransaction(fyo, async () => {
+      const entry = await draftTillClosingEntry(fyo, {
+        session: n.session,
+        by: 'Eli',
+      });
+      const req = await requestTillSessionBatch(fyo, {
+        session: n.session,
+        draftedBy: 'Eli',
+        key: 'cycle-1',
+      });
+      return { entry, req };
+    });
+    n.entry = out.entry.entry!;
+    t.deepEqual(
+      out.req.items.map((i) => i.schemaName),
+      ['SalesInvoice', 'Payment', 'JournalEntry'],
+      `the closing entry drafted again (${n.entry}) and the batch requested`
+    );
+    await human(out.req.batch.id);
+    fyo.doc.docs = new Observable();
+    const posted = await postUiBatch(fyo, out.req.batch.id, 'Eli');
+    t.deepEqual(
+      [posted.result.posted, posted.result.complete],
+      [3, true],
+      'posted from an empty cache'
+    );
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test("E: closingEntry is refused unless it is the session's own journal entry", async (t) => {
+    const other = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: new Date(),
+    });
+    await other.append('accounts', { account: n.cash, debit: fyo.pesa(1) });
+    await other.append('accounts', {
+      account: fyo.singles.POSSettings!.cashSurplusAccount as string,
+      credit: fyo.pesa(1),
+    });
+    await other.sync();
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    for (const [value, why] of [
+      [other.name!, 'belongs to no till session'],
+      ['JV-NONE', 'is not a journal entry'],
+    ]) {
+      const refused = await codeOf(() =>
+        session.setAndSync({ closingEntry: value })
+      );
+      t.ok(
+        refused.includes(`closing entry ${value} ${why}`),
+        `${value}: ${refused}`
+      );
+    }
+    const stored = await fyo.db.getAllRaw('TillSession', {
+      fields: ['closingEntry'],
+      filters: { name: n.session },
+    });
+    t.equal(stored[0].closingEntry, n.entry, 'the stored value unchanged');
+  });
+
+  test('E: no sales, counted even: closed with nothing to approve and nothing posted; recorded; the tie equal; the next session opens', async (t) => {
+    const batches = (await rows('AgentApprovalBatch', {})).length;
+    const ledger = (await rows('AccountingLedgerEntry', {})).length;
+    const session = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
+    ).session;
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: count(10),
+      by: 'Eli',
+    });
+    const entry = await draftTillClosingEntry(fyo, { session, by: 'Eli' });
+    t.equal(entry.entry, null, 'no closing entry (the count is even)');
+    const out = await requestOrClose(fyo, {
+      session,
+      draftedBy: 'Eli',
+      key: 'empty-1',
+    });
+    t.deepEqual(
+      [out.batch, out.closed?.session, out.closed?.closedBy],
+      [null, session, 'Eli'],
+      'closed, no batch'
+    );
+    const [stored] = await fyo.db.getAllRaw('TillSession', {
+      fields: ['status', 'batch'],
+      filters: { name: session },
+    });
+    t.deepEqual(
+      [stored.status, stored.batch ?? null],
+      ['closed', null],
+      'status closed'
+    );
+    const [audit] = (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['name', 'kind', 'note'],
+      filters: { targetName: session, kind: 'TillSessionClosed' },
+    })) as Any[];
+    t.ok(
+      audit?.name === out.closed?.auditRecord &&
+        JSON.parse(String(audit.note)).by === 'Eli',
+      `recorded: ${String(audit?.name)}`
+    );
+    t.deepEqual(
+      [
+        (await rows('AgentApprovalBatch', {})).length,
+        (await rows('AccountingLedgerEntry', {})).length,
+      ],
+      [batches, ledger],
+      'no batch requested, nothing posted'
+    );
+    const tie = await tillSessionTie(fyo, session);
+    t.deepEqual([tie.ties, tie.rows.length], [true, 0], 'the tie: equal');
+    const again = await codeOf(() =>
+      requestOrClose(fyo, { session, draftedBy: 'Eli', key: 'empty-2' })
+    );
+    t.ok(
+      /TILL_SESSION_POSTED .*closed with nothing to post/.test(again),
+      `requested again: ${again}`
+    );
+    const redraft = await codeOf(() =>
+      draftTillClosingEntry(fyo, { session, by: 'Eli' })
+    );
+    t.ok(/TILL_SESSION_POSTED/.test(redraft), `redrafted: ${redraft}`);
+    n.next = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
+    ).session;
+    t.ok(n.next && n.next !== session, `the next session opens: ${n.next}`);
+  });
+
+  test('E: no sales, counted short: the batch holds only the closing entry, a Human approves, it posts; the tie equal', async (t) => {
+    await recordClosingCount(fyo, {
+      session: n.next,
+      closingCount: count(9),
+      by: 'Eli',
+    });
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.next,
+      by: 'Eli',
+    });
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.next,
+      draftedBy: 'Eli',
+      key: 'empty-3',
+    });
+    t.deepEqual(
+      req.items.map((i) => `${i.schemaName} ${i.name}`),
+      [`JournalEntry ${entry.entry!}`],
+      '1.00 short: the closing entry alone'
+    );
+    await human(req.batch.id);
+    const posted = await postUiBatch(fyo, req.batch.id, 'Eli');
+    t.ok(posted.result.complete, 'posted');
+    const tie = await tillSessionTie(fyo, n.next);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test('E: no sales, counted even with cash taken out: the closing entry alone, posted', async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(9) })
+    ).session;
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: count(9),
+      by: 'Eli',
+    });
+    const bank = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType: 'Bank', isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+    const entry = await draftTillClosingEntry(fyo, {
+      session,
+      by: 'Eli',
+      cashOut: { account: bank, amount: 5 },
+    });
+    const req = await requestTillSessionBatch(fyo, {
+      session,
+      draftedBy: 'Eli',
+      key: 'empty-4',
+    });
+    t.deepEqual(
+      req.items.map((i) => `${i.schemaName} ${i.name}`),
+      [`JournalEntry ${entry.entry!}`],
+      '5.00 out to the bank: the closing entry alone'
+    );
+    await human(req.batch.id);
+    t.ok(
+      (await postUiBatch(fyo, req.batch.id, 'Eli')).result.complete,
+      'posted'
+    );
+    t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
+  });
+
+  test('cleanup E', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Lead r12 item 1: split tender at a till (VN and US)                 */
 /* ------------------------------------------------------------------ */
 for (const country of ['Vietnam', 'United States'] as const) {
@@ -1642,6 +2022,22 @@ for (const country of ['Vietnam', 'United States'] as const) {
       key: `split-${country}-1`,
     });
     await human(req.batch.id);
+    // agent-dev's nit: the batch's other payments are matched by the
+    // invoice's schema and name.
+    const settles = (invoiceType: string) =>
+      tillBatchSettles(fyo, {
+        payment: pays[0],
+        session: n.session,
+        invoiceType,
+        invoice: inv.name!,
+        amount: fyo.pesa(cashPart),
+        outstanding: fyo.pesa(price),
+      });
+    t.deepEqual(
+      [await settles('SalesInvoice'), await settles('PurchaseInvoice')],
+      [true, false],
+      'the split settles the sales invoice; not a purchase invoice of that name'
+    );
     const out = await postUiBatch(fyo, req.batch.id, 'Sam');
     t.deepEqual(
       [out.result.posted, out.result.complete],
