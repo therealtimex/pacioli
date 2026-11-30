@@ -142,12 +142,13 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
         if (
           !term.prefixes?.length &&
           !term.accounts?.length &&
+          !term.groups?.length &&
           !term.rootTypes?.length
         ) {
           issues.push({
             code: line.code,
             problem:
-              'a term chooses no account (prefixes, accounts or rootTypes)',
+              'a term chooses no account (prefixes, accounts, groups or rootTypes)',
           });
         }
         if (GROSS.includes(term.measure) && term.side !== 'net') {
@@ -214,6 +215,26 @@ export interface ChartAccount {
   accountNumber: string | null;
   rootType: string;
   isGroup: boolean;
+  /** Its own name, then its parent's, up to the root (for `groups`). */
+  lineage?: string[];
+}
+
+/** Each account's lineage: its name, its parent's, … up to the root. */
+export function accountLineages(
+  chart: { name: string; parentAccount: string | null }[]
+): Map<string, string[]> {
+  const parent = new Map(chart.map((a) => [a.name, a.parentAccount]));
+  const out = new Map<string, string[]>();
+  for (const a of chart) {
+    const line: string[] = [];
+    let cur: string | null | undefined = a.name;
+    while (cur && !line.includes(cur)) {
+      line.push(cur);
+      cur = parent.get(cur);
+    }
+    out.set(a.name, line);
+  }
+  return out;
 }
 
 /**
@@ -258,10 +279,13 @@ export function formAccountNumbers(
 
 export function termTakes(term: AccountTerm, a: ChartAccount): boolean {
   const code = a.accountNumber ?? '';
+  const lineage = a.lineage ?? [a.name];
   if (code && term.exclude?.some((p) => code.startsWith(p))) return false;
+  if (term.excludeAccounts?.some((n) => lineage.includes(n))) return false;
   return (
     (!!code && !!term.prefixes?.some((p) => code.startsWith(p))) ||
     !!term.accounts?.includes(a.name) ||
+    !!term.groups?.some((g) => lineage.includes(g)) ||
     !!term.rootTypes?.includes(a.rootType)
   );
 }

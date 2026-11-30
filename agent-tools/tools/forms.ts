@@ -27,6 +27,9 @@ async function applies(fyo: Fyo, def: FormDefinition): Promise<boolean> {
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  for (const name of def.appliesTo.accountNames ?? []) {
+    if (!(await fyo.db.exists('Account', name))) return false;
+  }
   for (const code of def.appliesTo.accountCodes ?? []) {
     const rows = await fyo.db.getAllRaw('Account', {
       fields: ['name'],
@@ -41,7 +44,7 @@ export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN and B02-DNN under Circular 133): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart). Read one with get_statutory_form.',
+    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN and B02-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart). Read one with get_statutory_form.',
   input: s.object({}),
   async run(ctx) {
     const forms = [];
