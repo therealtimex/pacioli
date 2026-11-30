@@ -158,6 +158,14 @@ export const approvalsPostingGate: PostingGate = {
     // session's current batch: no single approval (even one granted before
     // this check), no other batch.
     const session = (request.doc as Doc).tillSession as string | undefined;
+    // n1: nor cancelled on its own (a posted till sale is corrected by a
+    // return in a session); no cancel approval of one can exist.
+    if (action === 'cancel' && session) {
+      return deny(
+        request,
+        tillSessionDocumentError(request.schemaName, request.name, session)
+      );
+    }
     if (action === 'submit' && session) {
       const current = (await fyo.getValue('TillSession', session, 'batch')) as
         | string

@@ -1164,6 +1164,25 @@ async function paymentFor(
       })
     );
     t.ok(/is posted \(batch/.test(posted), `C4: says the state: ${posted}`);
+    // n1: a posted session document isn't cancelled on its own either.
+    const [pay] = (await fyo.db.getAllRaw('Payment', {
+      fields: ['name'],
+      filters: { tillSession: n.session, submitted: true },
+    })) as Any[];
+    const cancel = await write('cancel_document', {
+      schemaName: 'Payment',
+      name: pay.name,
+    }).then(
+      () => 'cancelled',
+      (e: Any) =>
+        `${String(e.code)}/${String(e.details?.reason)} ${String(e.message)}`
+    );
+    t.ok(
+      /TILL_SESSION_DOCUMENTS/.test(cancel) &&
+        cancel.includes(`till session ${n.session}`) &&
+        !/request_approval/.test(cancel),
+      `cancel_document refused, naming the session: ${cancel}`
+    );
   });
 
   test('cleanup C', async () => {
