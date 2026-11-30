@@ -327,7 +327,7 @@ export function toAgentToolError(err: unknown): AgentToolError {
   if (err instanceof GroupAccountError) {
     return new AgentToolError(
       'BUSINESS_RULE_VIOLATION',
-      `${message} To fix it: a line's or field's own account, in the draft (update_draft_invoice, update_draft_stock_document, …); an item's account, with update_item (incomeAccount / expenseAccount); a stock setting, with update_inventory_settings. list_group_account_references lists every setting and master that names a group.`,
+      `${message} To fix it, point what names the group at one of its accounts: an item's account with update_item (incomeAccount / expenseAccount), then send the draft's lines again (update_draft_invoice / update_draft_stock_document re-derive each line's account from its item; the tools take no line account); a stock setting with update_inventory_settings; a movement line's own account in update_draft_stock_document. list_group_account_references lists every setting and master that names a group. The draft's approval named the group, so request approval again after the fix.`,
       { ...core, field: 'name', groupAccounts: err.accounts }
     );
   }

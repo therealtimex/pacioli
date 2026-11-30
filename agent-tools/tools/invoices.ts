@@ -440,7 +440,7 @@ export async function validateContent(
     if (item.hasBatch) {
       issues.push({
         field: `${path}.item`,
-        message: `Item "${line.item}" is batched: its invoice line needs the batch, so draft the invoice from its receipt or shipment (draft_invoice_from_receipt / draft_invoice_from_shipment)`,
+        message: `Item "${line.item}" is batched: its invoice line needs the batch, which these tools don't take. Draft the invoice from its receipt or shipment (draft_invoice_from_receipt / draft_invoice_from_shipment); an invoice drafted that way can't be changed here: discard it (discard_draft) and draft it again`,
       });
     }
 
