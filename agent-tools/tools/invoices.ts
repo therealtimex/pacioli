@@ -56,7 +56,7 @@ import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
   codesByRule,
-  itemWithoutRateUnderLimit,
+  amountLimitOnLineRate,
   PricingRead,
   pricingDrift,
   readPricing,
@@ -681,24 +681,27 @@ export async function checkInvoice(
   const rules = await codesByRule(fyo, input.coupons ?? []);
   for (const [j, code] of (input.coupons ?? []).entries()) {
     if (read.coupons.includes(code)) continue;
-    // verifier-2's suggestion: a rule with an amount limit on an item with
-    // no rate of its own is judged on the line's rate (pricingRuleBasis),
-    // which a rate rule may have replaced: say to give the item a rate.
+    // verifier-2's suggestion (narrowed in r48): an item with no rate of
+    // its own, whose stated amount meets the rule's limits but whose amount
+    // at the replacing rate does not (pricingRuleBasis).
     const rule = [...rules].find(([, c]) => c === code)?.[0];
     const noRate = rule
-      ? await itemWithoutRateUnderLimit(
+      ? await amountLimitOnLineRate(
           fyo,
+          doc,
           rule,
-          input.items.map((l) => l.item)
+          input.items.map((l) => ({
+            item: l.item,
+            quantity: Number(l.quantity),
+            rate: l.rate === undefined ? undefined : String(l.rate),
+          }))
         )
       : null;
     issues.push({
       field: `coupons[${j}]`,
       message:
         `coupon ${code} does not apply to this draft (its rule's items, its dates or amounts, or its use limit)` +
-        (noRate
-          ? `; item ${noRate} has no rate of its own, so the core judges the rule's amount limits on the line's rate (after any rate rule): give the item a rate (create_item rate)`
-          : ''),
+        (noRate ? `; ${noRate}` : ''),
     });
   }
   if (issues.length) throw validationError(issues);
