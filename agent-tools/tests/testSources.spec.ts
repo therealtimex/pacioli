@@ -471,6 +471,58 @@ test('attach_source: refusals', async (t) => {
         'contentBase64',
         'TYPE_REFUSED',
       ],
+      [
+        'XML with an internal DTD entity (lead r8)',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              '<!DOCTYPE r [<!ENTITY ns "http://www.w3.org/1999/xhtml">]><r xmlns:h="&ns;"><h:script>x</h:script></r>'
+            )
+          ),
+        },
+        'contentBase64',
+        'XML_DTD_REFUSED',
+      ],
+      [
+        'XML with an ATTLIST default (lead r8)',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              '<!DOCTYPE r [<!ATTLIST h:p xmlns:h CDATA #FIXED "http://www.w3.org/1999/xhtml">]><r><h:p/></r>'
+            )
+          ),
+        },
+        'contentBase64',
+        'XML_DTD_REFUSED',
+      ],
+      [
+        'XML with a character reference in the namespace (r10 note 1)',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              '<r xmlns:s="http&#58;//www.w3.org/2000/svg"><s:svg><s:script>x</s:script></s:svg></r>'
+            )
+          ),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
+      [
+        'CSV with an oncommand handler (r10 note 2)',
+        {
+          fileName: 'x.csv',
+          mediaType: 'text/csv',
+          contentBase64: b64(Buffer.from('a,<button oncommand="x">\n')),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
     ];
   for (const [label, input, field, code] of cases) {
     const err = await fails('attach_source', attach(input));
@@ -494,6 +546,15 @@ test('attach_source: refusals', async (t) => {
       'application/xml',
       Buffer.from(
         '<?xml version="1.0"?><HDon><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></HDon>'
+      ),
+    ],
+    // verifier-2 r10 note 3 and lead r8: a namespace URI in capitals is no
+    // XHTML; a DOCTYPE without an internal subset; business attributes.
+    [
+      'caps.xml',
+      'application/xml',
+      Buffer.from(
+        '<?xml version="1.0"?><!DOCTYPE Invoice SYSTEM "invoice.dtd"><Invoice xmlns:h="HTTP://WWW.W3.ORG/1999/xhtml" onContentType="a" onDevice="b"/>'
       ),
     ],
     // verifier-2 r9 note 1: attributes that start with "on" but name no
@@ -537,6 +598,23 @@ test('attach_source: refusals', async (t) => {
     [fieldOf(tooBig), tooBig.details?.sourceCode],
     ['contentBase64', 'TOO_LARGE'],
     'over 10 MB'
+  );
+  // verifier-2 r10 note 4: the size is checked before the scan, so a file
+  // over the limit is refused as too large, never scanned.
+  const bigCsv = Buffer.alloc(10 * 1024 * 1024 + 1, 0x61);
+  bigCsv.write('<script>x</script>,');
+  const tooBigCsv = await fails(
+    'attach_source',
+    attach({
+      fileName: 'big.csv',
+      mediaType: 'text/csv',
+      contentBase64: b64(bigCsv),
+    })
+  );
+  t.equal(
+    tooBigCsv.details?.sourceCode,
+    'TOO_LARGE',
+    'over 10 MB with markup: TOO_LARGE'
   );
   const missing = await fails('attach_source', attach({ name: 'PINV-9999' }));
   t.deepEqual([missing.code, fieldOf(missing)], ['NOT_FOUND', 'name']);
@@ -771,6 +849,137 @@ test('signed: a source replaced after the request makes the approval stale', asy
     0,
     'not posted'
   );
+  t.end();
+});
+
+test('the approved version of a replaced file stays open while its request is live', async (t) => {
+  // Lead tools-task r8 item 1: the approver opens what they approved and
+  // what replaced it; once the request is rejected, superseded or lapsed,
+  // the old version is no longer served.
+  const fileA = await pdfBytes('Synthetic approved bill r8');
+  const fileB = await pdfBytes('Synthetic replacement bill r8');
+  const fileC = await pdfBytes('Synthetic third bill r8');
+  const fileD = await pdfBytes('Synthetic fourth bill r8');
+  const d = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'Source Supplier',
+    date: '2026-06-04',
+    items: [{ item: 'Source Service', quantity: 1, rate: '100', tax: null }],
+  });
+  const put = (bytes: Buffer) =>
+    run(
+      'attach_source',
+      attach({ name: d.name, fileName: 'bill.pdf', contentBase64: b64(bytes) })
+    );
+  const file = (bytes: Buffer) => http(`/api/view/source-file/${sha(bytes)}`);
+  await put(fileA);
+  const batch = await run('request_batch_approval', {
+    idempotencyKey: k('b'),
+    ...who,
+    documents: [{ schemaName: 'PurchaseInvoice', name: d.name }],
+  });
+  await put(fileB);
+
+  const old = await file(fileA);
+  t.equal(old.status, 200, 'the version the batch signed: 200');
+  t.ok(old.buf.equals(fileA), 'its bytes');
+  t.equal(old.headers.get('x-source-state'), 'approved');
+  t.match(
+    old.headers.get('content-disposition') ?? '',
+    /^inline; filename="bill\.pdf"/,
+    'under its signed name'
+  );
+  t.deepEqual(
+    [
+      old.headers.get('x-content-type-options'),
+      old.headers.get('content-security-policy'),
+      old.headers.get('cross-origin-resource-policy'),
+      old.headers.get('cache-control'),
+    ],
+    ['nosniff', "sandbox; default-src 'none'", 'same-origin', 'no-store'],
+    'the same headers'
+  );
+  const now = await file(fileB);
+  t.deepEqual(
+    [now.status, now.headers.get('x-source-state')],
+    [200, 'attached'],
+    'the current file: 200'
+  );
+  t.equal(
+    (await http(`/api/view/source-file/${sha(fileA)}`, { token: AGENT_TOKEN }))
+      .status,
+    403,
+    'the agent token: 403'
+  );
+
+  const rejected = await http(`/api/approvals/${batch.batch.id}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'the bill changed',
+    }),
+  });
+  t.equal(rejected.status, 200, 'the batch is rejected');
+  t.equal((await file(fileA)).status, 404, 'then the old version: 404');
+  t.equal((await file(fileB)).status, 200, 'the current one still 200');
+
+  // A single request, superseded by a new one.
+  const first = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d.name,
+  });
+  await put(fileC);
+  t.equal(
+    (await file(fileB)).status,
+    200,
+    'pending request, file replaced: 200'
+  );
+  const second = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'PurchaseInvoice',
+    name: d.name,
+  });
+  t.notEqual(second.approval.id, first.approval.id, 'a new request');
+  t.equal(
+    (await run('get_approval', { id: first.approval.id })).status,
+    'superseded',
+    'the first is superseded'
+  );
+  t.equal((await file(fileB)).status, 404, 'its version: 404');
+
+  // Approved, then the file replaced: the approval is stale, and the
+  // approver opens both. (A draft cannot be discarded while a request is
+  // pending or approved, so a lapsed approval is not reachable here; the
+  // route still requires the document to be a draft.)
+  const ok = await http(`/api/approvals/${second.approval.id}/decide`, {
+    method: 'POST',
+    body: JSON.stringify({
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    }),
+  });
+  t.equal(ok.status, 200, 'the second request is approved');
+  await put(fileD);
+  t.equal(
+    (await run('get_approval', { id: second.approval.id })).effectiveStatus,
+    'stale',
+    'stale'
+  );
+  const approvedC = await file(fileC);
+  t.deepEqual(
+    [approvedC.status, approvedC.headers.get('x-source-state')],
+    [200, 'approved'],
+    'what was approved: 200'
+  );
+  t.equal((await file(fileD)).status, 200, 'what replaced it: 200');
   t.end();
 });
 
