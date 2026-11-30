@@ -16,7 +16,15 @@ import { ModelNameEnum } from 'models/types';
 
 export const ACCOUNT_DISABLED = 'ACCOUNT_DISABLED';
 
-/** The accounts `doc`'s posting would write to (empty if it has none). */
+/**
+ * The accounts `doc`'s posting would write to (empty if it has none).
+ *
+ * This calls `getPosting()` once more at submit, besides the posting itself
+ * (and the approval requests call it too). That is safe only because every
+ * model's `getPosting()` builds a `LedgerPosting` in memory and has no side
+ * effect: it must stay free of side effects (no sync, no insert, no change
+ * to the document or to another one), or this check would run it twice.
+ */
 export async function postingAccountsOf(doc: Doc): Promise<string[]> {
   const getPosting = (
     doc as unknown as {
