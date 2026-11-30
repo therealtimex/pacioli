@@ -250,6 +250,7 @@ import {
   approvalImbalance,
   batchApproveBlockers,
   batchRow,
+  contentOf,
   decisionInput,
   decisionLabel,
   documentSummary,
@@ -2750,8 +2751,8 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   );
   t.deepEqual(
     [ret.total, ret.currency, ret.tag],
-    ['-20.00', null, 'summary.return'],
-    'a return says so; the company currency is not named'
+    ['-20.00', null, null],
+    'a return: no tag (r24: its name says "Debit note"); the company currency is not named'
   );
   const pay = documentSummary(
     {
@@ -2766,8 +2767,8 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   );
   t.deepEqual(
     [pay.what, pay.total, pay.tag],
-    ['Demo Customer', '50.00', 'summary.receive'],
-    'a payment: party, amount, direction'
+    ['Demo Customer', '50.00', null],
+    'a payment: party, amount; no tag (r24: its name says the direction)'
   );
   const je = documentSummary(
     {
@@ -6024,9 +6025,9 @@ test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
       0,
       'partial.stockNoPosting',
       ['250000.00', null, null],
-      ['250000.00', 'stock.movement.MaterialTransfer', 'Nước mắm (mẫu)'],
+      ['250000.00', null, 'Nước mắm (mẫu)'],
     ],
-    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its type and item'
+    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its item (r24: its type is in its name, no tag)'
   );
   t.deepEqual(
     [
@@ -8577,6 +8578,118 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
     ),
     'the document and approval pages title the tab with the type in words'
   );
+  t.end();
+});
+
+test('ui r24: no tag the name already says; a payment type in words, rendered; the tab owned by a token (#1)', async (t) => {
+  const en = (k: string) => translate('en', k);
+  // 1. The batch line's tag: only what the document's name doesn't say.
+  const line = (c: Record<string, unknown>) => {
+    const sum = documentSummary(c as unknown as Snapshot, 'VND');
+    const content = contentOf(c as unknown as Snapshot);
+    return [documentTypeName(en, content.schemaName, content), sum.tag];
+  };
+  t.deepEqual(
+    [
+      line({
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2',
+        isReturn: true,
+        returnAgainst: 'SINV-1',
+        grandTotal: '-5.00',
+      }),
+      line({
+        schemaName: 'PurchaseInvoice',
+        name: 'PINV-2',
+        isReturn: true,
+        grandTotal: '-5.00',
+      }),
+      line({
+        schemaName: 'Payment',
+        name: 'PAY-1',
+        paymentType: 'Receive',
+        amount: '5.00',
+      }),
+      line({
+        schemaName: 'Payment',
+        name: 'PAY-2',
+        paymentType: 'Pay',
+        amount: '5.00',
+      }),
+      line({
+        schemaName: 'StockMovement',
+        name: 'SMOV-1',
+        movementType: 'MaterialIssue',
+        items: [],
+      }),
+    ],
+    [
+      ['Credit note', null],
+      ['Debit note', null],
+      ['Payment received', null],
+      ['Payment made', null],
+      ['Material issue', null],
+    ],
+    'a return, a direction, a movement type: said by the name, no tag'
+  );
+  t.deepEqual(
+    line({
+      action: 'cancel',
+      document: {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2',
+        isReturn: true,
+        grandTotal: '-5.00',
+      },
+    }),
+    ['Credit note', 'summary.cancel'],
+    'a cancellation, which the name does not say, keeps its tag'
+  );
+  t.deepEqual(
+    (['summary.return', 'summary.receive', 'summary.pay'] as const).filter(
+      (k) => k in TABLES.en || k in TABLES.vi || k in TABLES.pl
+    ),
+    [],
+    'the dropped tags’ words are gone in every language'
+  );
+
+  // 2. A payment's type in words, on the rendered document.
+  const html = await renderSfc(
+    path.join(root, 'ui/src/components/DocumentContent.vue'),
+    {
+      snapshot: {
+        schemaName: 'Payment',
+        name: 'PAY-9',
+        paymentType: 'Receive',
+        party: 'Demo Customer',
+        amount: '5.00',
+        date: '2026-05-01',
+      },
+    }
+  );
+  const fields = html.replace(/<[^>]+>/g, '|');
+  t.ok(
+    fields.includes(en('paymentType.Receive')) &&
+      !/\|\s*Receive\s*\|/.test(fields),
+    'the payment type reads "Money in", not "Receive"'
+  );
+
+  // 3. The tab: two pages with the same title can't release each other's.
+  const doc = { title: 'Pacioli Approvals' };
+  const a = titleHold(doc, 'Pacioli Approvals');
+  const b = titleHold(doc, 'Pacioli Approvals');
+  a.set('Journal entry JV-1001');
+  b.set('Journal entry JV-1001'); // the next page titles the tab at once
+  a.release(); // the first page unmounts after
+  t.equal(
+    doc.title,
+    'Journal entry JV-1001 · Pacioli',
+    'the old page leaves the new page’s title (same text)'
+  );
+  b.release();
+  t.equal(doc.title, 'Pacioli Approvals', 'the owner gives it back');
+  a.release();
+  t.equal(doc.title, 'Pacioli Approvals', 'a released page does nothing more');
   t.end();
 });
 

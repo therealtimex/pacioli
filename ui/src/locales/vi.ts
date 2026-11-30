@@ -388,9 +388,6 @@ export default language({
     'posting.advancing':
       'Đã ghi sổ {posted}/{documents}. Agent ghi sổ phần còn lại ({tool}).',
     'posting.check': 'Kiểm tra lại',
-    'summary.return': 'hàng trả lại',
-    'summary.receive': 'thu',
-    'summary.pay': 'chi',
     'summary.cancel': 'hủy',
     'summary.agentReason': 'Agent: {reason}',
     'summary.agentReasonHint':
