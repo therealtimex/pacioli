@@ -2,7 +2,11 @@
  * Read-only view API for the Human (see agent-tools/viewHttp.ts): GET only,
  * the approver token as Bearer, agent credentials refused.
  */
-import { handleViewRequest, ViewRoute } from '../../agent-tools/viewHttp';
+import {
+  handleSourceFileRequest,
+  handleViewRequest,
+  ViewRoute,
+} from '../../agent-tools/viewHttp';
 import { fyoOrSetupRequired } from '../companySetup';
 import { getFyo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
@@ -46,6 +50,15 @@ export function register(router: Router) {
   router.get('/api/view/stock-ledger', respond('stock-ledger'));
   router.get('/api/view/stock-balance', respond('stock-balance'));
   router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+  router.get('/api/view/batch', respond('batch'));
+  router.get('/api/view/serial', respond('serial'));
+  router.get('/api/view/item-batches', respond('item-batches'));
+  router.get('/api/view/item-serials', respond('item-serials'));
+  router.get(
+    '/api/view/group-account-references',
+    respond('group-account-references')
+  );
+  router.get('/api/view/received-not-billed', respond('received-not-billed'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));
@@ -55,6 +68,16 @@ export function register(router: Router) {
   router.get('/api/view/contacts', respond('contacts'));
   router.get('/api/view/tax-templates', respond('tax-templates'));
   router.get('/api/view/print/:schemaName/:name', respond('print'));
+  router.get('/api/view/sources/:schemaName/:name', respond('sources'));
+  // #36: raw bytes, not the JSON envelope.
+  router.get('/api/view/source-file/:sha256', async (ctx: RouteContext) => {
+    const out = await handleSourceFileRequest(
+      { method: ctx.method, params: ctx.params, headers: ctx.req.headers },
+      options
+    );
+    ctx.res.writeHead(out.status, out.headers);
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
+  });
   router.get('/api/view/quotes', respond('quotes'));
   router.get('/api/view/quotes/:name', respond('quote'));
   router.get('/api/view/price-lists', respond('price-lists'));

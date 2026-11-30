@@ -59,7 +59,9 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
    - many at once: `request_batch_approval { documents: [...] }`. The Human sees a summary per account and decides once.
 4. **Tell the Human** what you drafted and that it waits in Pacioli's approval list. Give the approval or batch id (`APR-…`, `APB-…`). Do not say it is booked.
 5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.
-6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an open approval covers it).
+6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an approval could still post it; one refused at submit can be discarded, and its approval lapses).
+
+**An invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): settle it with a payment (`create_draft_payment`), not a journal entry. A payment moves that tax; a journal line `against` the invoice is refused (`JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`).
 
 **Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
 
@@ -77,6 +79,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 - **Goods in:** `create_draft_purchase_receipt`, with a supplier, each line's stock item, quantity, location and the `rate` it comes in at.
 - **Goods out:** `create_draft_shipment`, which posts at the stock's cost, not the line's rate.
 - **Within the company:** `create_draft_stock_movement`: a material receipt or issue against an adjustment account, a transfer between locations, or a manufacture.
+- **With an invoice** (#19): an invoice may name a stock item; it moves no stock. For the goods, `draft_receipt_from_invoice` / `draft_shipment_from_invoice` drafts what a posted invoice hasn't received or shipped yet. Goods that came first get their bill from `draft_invoice_from_receipt` / `draft_invoice_from_shipment`. Either way the two are linked, and stock received but not billed clears. A refusal names the core's reason in `details.linkCode`.
+- **Batches and serial numbers** (#20): turn them on with `update_inventory_settings` (`enableBatches`, `enableSerialNumber`), then `create_item` `hasBatch` / `hasSerialNumber`. Each stock line of such an item gives its `batch` or its `serialNumbers` (one per unit). Going out, they must be where the ledger has them. Find them with `where_is_batch`, `where_is_serial`, `batches_of` and `serials_of`. A batched item's invoice comes from its receipt or shipment.
 - **Before the first one:** set the accounts with `update_inventory_settings`, the places with `create_location`, and the items with `create_item` `trackItem: true`.
 - **Posting:** each is a draft that posts like an invoice, through `request_approval` and `submit_document`, and its result shows `posting`.
 - **Checking:** `get_stock_balance`, `get_stock_ledger`, and `get_stock_value_tie`. At a month end, `ties` must be true; if not, report the `difference`, don't adjust.

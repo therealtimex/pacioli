@@ -14,7 +14,11 @@ import {
   suggestMatchesTool,
   unreconcileBankLineTool,
 } from './tools/bank';
-import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
+import {
+  getApprovalTool,
+  listApprovals,
+  requestApproval,
+} from './tools/approvals';
 import {
   getBatchApprovalTool,
   listBatchApprovalsTool,
@@ -34,7 +38,12 @@ import {
   importPurchaseInvoicesTool,
   importSalesInvoicesTool,
 } from './tools/vatInvoiceImports';
-import { createItem, createParty, updateAccountingSettings } from './tools/masters';
+import {
+  createItem,
+  createParty,
+  updateAccountingSettings,
+  updateItem,
+} from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
@@ -104,6 +113,11 @@ import {
 } from './tools/taxTemplates';
 import { getPrintDataTool, printDocumentTool } from './tools/print';
 import {
+  attachSourceTool,
+  detachSourceTool,
+  listSourcesTool,
+} from './tools/sources';
+import {
   convertQuoteToInvoice,
   createDraftQuote,
   getQuoteTool,
@@ -161,6 +175,22 @@ import {
   updateDraftStockDocument,
   updateInventorySettingsTool,
 } from './tools/stock';
+import {
+  getReceivedNotBilledTool,
+  listGroupAccountReferencesTool,
+} from './tools/groupAccounts';
+import {
+  batchesOfTool,
+  serialsOfTool,
+  whereIsBatchTool,
+  whereIsSerialTool,
+} from './tools/stockTrace';
+import {
+  draftInvoiceFromReceipt,
+  draftInvoiceFromShipment,
+  draftReceiptFromInvoice,
+  draftShipmentFromInvoice,
+} from './tools/stockLinks';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
@@ -168,6 +198,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     createItem,
+    updateItem,
     updateAccountingSettings,
     getChartOfAccountsTool,
     listAccountTypeMismatchesTool,
@@ -186,6 +217,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updateTaxTemplateTool,
     getPrintDataTool,
     printDocumentTool,
+    attachSourceTool,
+    detachSourceTool,
+    listSourcesTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
@@ -198,6 +232,19 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftShipment,
     createDraftStockMovement,
     updateDraftStockDocument,
+    // #19: receipts and shipments from invoices, and the reverse.
+    draftReceiptFromInvoice,
+    draftShipmentFromInvoice,
+    draftInvoiceFromReceipt,
+    draftInvoiceFromShipment,
+    // #20: where each batch and serial number is.
+    whereIsBatchTool,
+    whereIsSerialTool,
+    batchesOfTool,
+    serialsOfTool,
+    // lead (core2 r9): group accounts and goods received not billed.
+    listGroupAccountReferencesTool,
+    getReceivedNotBilledTool,
     getStockLedgerTool,
     getStockBalanceTool,
     getStockValueTieTool,

@@ -1,3 +1,4 @@
+import { assertTillSessionAttachable } from 'models/inventory/Point of Sale/tillSessionCore';
 import { Doc } from 'fyo/model/doc';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
 import {
@@ -40,6 +41,9 @@ export abstract class Transactional extends Doc {
     // Pacioli (#36): a posted document keeps the source files it was
     // approved with (models/sourceFiles.ts).
     await assertSourceFilesKept(this);
+    // Pacioli (#21): a document joins a till session only while it is
+    // open; after the closing count it belongs to the next session.
+    await assertTillSessionAttachable(this);
     if (!this.isTransactional) {
       return;
     }

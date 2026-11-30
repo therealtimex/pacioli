@@ -32,6 +32,8 @@ import {
 } from '../helpers';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
+import { AmountStyle, amountStyle } from './numberFormat';
+import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
 import {
   AddressOut,
@@ -123,6 +125,12 @@ export interface PrintModel {
   terms: string | null;
   /** The document's content hash, as approvals sign it. */
   contentHash: string;
+  /**
+   * How the PDF shows amounts (lead tools-task r7): the company country's
+   * locale and the document currency's minor unit. The strings above stay
+   * the stored values; only the PDF formats them.
+   */
+  numberStyle: AmountStyle;
 }
 
 /**
@@ -232,6 +240,13 @@ export async function printModel(
 ): Promise<PrintModel> {
   const doc = await loadDoc(fyo, schemaName, name, field);
   const status = statusOf(doc);
+  // The company's locale (from its country) and the document currency.
+  const country = str(fyo.singles.AccountingSettings?.country);
+  const locale = (country && getCountryInfo()[country]?.locale) || 'en-US';
+  const numberStyle = amountStyle(
+    locale,
+    str(doc.currency) ?? companyCurrency(fyo)
+  );
   const base = {
     schemaName,
     name: doc.name as string,
@@ -248,6 +263,7 @@ export async function printModel(
     party: await partyOf(fyo, doc),
     terms: str(doc.terms),
     contentHash: documentHash(doc),
+    numberStyle,
   };
 
   if (schemaName === PAYMENT) {

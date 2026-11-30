@@ -1,0 +1,110 @@
+/**
+ * lead (core2 r9 follow-ups): two read-only tools over core-dev-2's r9.
+ *
+ * - list_group_account_references: the settings and masters that name a
+ *   group account (models/Transactional/groupAccounts.ts
+ *   groupAccountReferences). A posting that takes one is refused
+ *   (GROUP_ACCOUNT_POSTING), so these are what to point at one of the
+ *   group's accounts. With the count of live ledger entries already on a
+ *   group (entriesOnGroupAccounts), which nothing changes.
+ * - get_received_not_billed: goods received not yet invoiced (Inventory
+ *   Settings' stockReceivedButNotBilled; Vietnam 3389) by receipt as at a
+ *   date (models/inventory/receivedNotBilled.ts), with the price
+ *   differences, what isn't put to a receipt, and whether they tie to the
+ *   account's balance.
+ *
+ * Amounts are decimal strings at the currency's minor unit.
+ */
+import {
+  entriesOnGroupAccounts,
+  groupAccountReferences,
+} from 'models/Transactional/groupAccounts';
+import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
+import { moneyToString } from '../money';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+
+/** How each kind of reference is pointed at a leaf through the tools. */
+function fixFor(schemaName: string, fieldname: string): string {
+  if (schemaName === 'Item') return `update_item ${fieldname}`;
+  if (schemaName === 'InventorySettings')
+    return `update_inventory_settings ${fieldname}`;
+  if (schemaName === 'AccountingSettings' || schemaName === 'Party')
+    return 'not through the tools yet: tell the person';
+  if (schemaName === 'Tax')
+    return "update_tax_template (the row's account); a template posted documents used is frozen: create_tax_template a new one";
+  return 'not through the tools yet: tell the person';
+}
+
+export const listGroupAccountReferencesTool: ReadTool = {
+  name: 'list_group_account_references',
+  kind: 'read',
+  description:
+    "The settings and masters that name a group account (a group holds accounts, not entries; a posting that takes one is refused with details.coreCode GROUP_ACCOUNT_POSTING): each with schemaName, name, fieldname, the account, and `fix` (the tool that points it at one of the group's accounts, where there is one). `entriesOnGroups` counts the live ledger entries already on accounts that are groups now (nothing changes them; `entries` lists them by document). Read-only.",
+  input: s.object({}),
+  async run(ctx) {
+    const refs = await groupAccountReferences(ctx.fyo);
+    const entries = await entriesOnGroupAccounts(ctx.fyo);
+    return {
+      references: refs.map((r) => ({
+        schemaName: r.schemaName,
+        name: r.name,
+        fieldname: r.fieldname,
+        account: r.account,
+        fix: fixFor(r.schemaName, r.fieldname),
+      })),
+      entriesOnGroups: entries.length,
+      entries: entries.map((e) => ({
+        account: e.account,
+        referenceType: e.referenceType,
+        referenceName: e.referenceName,
+        debit: moneyToString(ctx.fyo.pesa(e.debit)),
+        credit: moneyToString(ctx.fyo.pesa(e.credit)),
+      })),
+    };
+  },
+};
+
+const rnbInput = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+});
+
+export const getReceivedNotBilledTool: ReadTool = {
+  name: 'get_received_not_billed',
+  kind: 'read',
+  description:
+    "Goods received not yet invoiced as at asOf (Inventory Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt: each receipt's date, party, linked invoices, received, billed and `open` (received − billed), and `priceDifferences` (items its invoice billed at another rate: receiptRate, invoiceRate, quantity, difference). `unattributed` lists entries on the account no receipt explains (an invoice with no receipt, a journal entry). `balance` is the account's balance (credit − debit), and `ties` is true when the open amounts and the unattributed add up to it. Read-only.",
+  input: rnbInput,
+  async run(ctx, input: InferShape<typeof rnbInput.shape>) {
+    const r = await receivedNotBilled(ctx.fyo, input.asOf);
+    const m = moneyToString;
+    return {
+      asOf: r.asOf,
+      account: r.account,
+      receipts: r.receipts.map((x) => ({
+        receipt: x.receipt,
+        date: x.date,
+        party: x.party,
+        invoices: x.invoices,
+        received: m(x.received),
+        billed: m(x.billed),
+        open: m(x.open),
+        priceDifferences: x.priceDifferences.map((p) => ({
+          item: p.item,
+          invoice: p.invoice,
+          receiptRate: m(p.receiptRate),
+          invoiceRate: m(p.invoiceRate),
+          quantity: p.quantity,
+          difference: m(p.difference),
+        })),
+      })),
+      unattributed: r.unattributed.map((u) => ({
+        referenceType: u.referenceType,
+        referenceName: u.referenceName,
+        amount: m(u.amount),
+      })),
+      balance: m(r.balance),
+      ties: r.ties,
+    };
+  },
+};

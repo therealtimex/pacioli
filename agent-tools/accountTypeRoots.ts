@@ -43,7 +43,9 @@ export const ACCOUNT_TYPE_ROOTS: Record<typeof ACCOUNT_TYPES[number], Root[]> =
     'Income Account': ['Income'],
     Equity: ['Equity'],
     Chargeable: ['Expense'],
-    'Stock Adjustment': ['Expense'],
+    // lead (core2 r9): also a contra-inventory account under Asset, as the
+    // ae, gt and ni packs keep it.
+    'Stock Adjustment': ['Expense', 'Asset'],
     'Expenses Included In Valuation': ['Expense'],
     'Round Off': ['Expense', 'Income'],
     Temporary: ['Asset', 'Liability'],

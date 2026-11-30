@@ -1,0 +1,131 @@
+{
+  "name": "TillSession",
+  "label": "Till Session",
+  "naming": "manual",
+  "isSubmittable": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Session",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "till",
+      "label": "Till",
+      "fieldtype": "Link",
+      "target": "POSProfile",
+      "readOnly": true
+    },
+    {
+      "fieldname": "cashier",
+      "label": "Cashier",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "open", "label": "Open" },
+        { "value": "closingRequested", "label": "Closing requested" },
+        { "value": "approved", "label": "Approved" },
+        { "value": "posted", "label": "Posted" },
+        { "value": "rejected", "label": "Rejected" }
+      ],
+      "default": "open",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "location",
+      "label": "Location",
+      "fieldtype": "Link",
+      "target": "Location",
+      "readOnly": true
+    },
+    {
+      "fieldname": "cashAccount",
+      "label": "Cash Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "openedAt",
+      "label": "Opened At",
+      "fieldtype": "Datetime",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "openingCount",
+      "label": "Opening Count",
+      "fieldtype": "Table",
+      "target": "OpeningCash",
+      "readOnly": true
+    },
+    {
+      "fieldname": "openingTotal",
+      "label": "Opening Total",
+      "fieldtype": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "ledgerAtOpen",
+      "label": "Cash Account Balance at Opening",
+      "fieldtype": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "openingDifference",
+      "label": "Opening Difference",
+      "fieldtype": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedAt",
+      "label": "Closed At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedBy",
+      "label": "Closed By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closingCount",
+      "label": "Closing Count",
+      "fieldtype": "Table",
+      "target": "ClosingCash",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closingTotal",
+      "label": "Closing Total",
+      "fieldtype": "Currency",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closingEntry",
+      "label": "Closing Entry",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "readOnly": true
+    },
+    {
+      "fieldname": "batch",
+      "label": "Approval Batch",
+      "fieldtype": "Data",
+      "readOnly": true
+    }
+  ],
+  "quickEditFields": ["till", "cashier", "status", "openedAt", "closedAt"],
+  "keywordFields": ["name", "cashier", "status"]
+}

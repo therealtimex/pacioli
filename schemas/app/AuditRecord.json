@@ -101,6 +101,30 @@
         {
           "value": "TaxTemplateChanged",
           "label": "Tax Template Changed"
+        },
+        {
+          "value": "ItemChanged",
+          "label": "Item Changed"
+        },
+        {
+          "value": "SourceAttached",
+          "label": "Source Attached"
+        },
+        {
+          "value": "SourceRemoved",
+          "label": "Source Removed"
+        },
+        {
+          "value": "TillSessionOpened",
+          "label": "Till Session Opened"
+        },
+        {
+          "value": "TillSessionCounted",
+          "label": "Till Session Counted"
+        },
+        {
+          "value": "TillSaleDiscarded",
+          "label": "Till Sale Discarded"
         }
       ]
     },

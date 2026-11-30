@@ -287,7 +287,13 @@ test('discard_draft: a pending or approved batch stops it; a rejected one does n
     ['DRAFT_IN_APPROVAL', [[pid, 'approved']]],
     'approved, not yet posted: refused (the decision was to post it)'
   );
-  t.ok(approved.message.includes('cannot be discarded'));
+  // Lead's discard rule: the message says when it can be (lapse.ts).
+  t.ok(
+    approved.message.includes(
+      'can be discarded only once a submit under it was refused'
+    ),
+    approved.message
+  );
   const posted = await run('submit_batch', {
     idempotencyKey: k('sb'),
     ...who,

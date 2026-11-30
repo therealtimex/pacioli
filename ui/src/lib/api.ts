@@ -14,7 +14,7 @@
 import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
-import { dispositionName } from './sources';
+import { dispositionName, sourceState } from './sources';
 import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
 import type {
   ClosePreview,
@@ -122,7 +122,10 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   /**
    * #36: a source file's bytes (`GET /api/view/source-file/:sha256`), the
    * token in the Authorization header, never in the URL. Errors come in the
-   * view API's JSON envelope (409 FILE_CHANGED, 404).
+   * view API's JSON envelope (409 FILE_CHANGED, 404). `state` is the
+   * route's X-Source-State (master 373aa914): `attached` (on the document
+   * now) or `approved` (only in what a live request signed: the version
+   * approved before the draft's file was replaced); null if not given.
    */
   async function sourceFile(
     token: string,
@@ -131,6 +134,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     bytes: Uint8Array;
     mediaType: string;
     fileName: string | null;
+    state: 'attached' | 'approved' | null;
   }> {
     let res: Response;
     try {
@@ -168,6 +172,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       bytes: new Uint8Array(await res.arrayBuffer()),
       mediaType: (res.headers.get('content-type') ?? '').split(';')[0].trim(),
       fileName: dispositionName(res.headers.get('content-disposition')),
+      state: sourceState(res.headers.get('x-source-state')),
     };
   }
 

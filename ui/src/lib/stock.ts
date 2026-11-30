@@ -188,3 +188,133 @@ export function viewFieldIssues(err: unknown): Record<string, string> | null {
   for (const i of issues) if (i.field) out[i.field] = String(i.message ?? '');
   return Object.keys(out).length ? out : null;
 }
+
+/**
+ * #19 (master c7f83aff, agent-tools/stockLinkView.ts): the links a
+ * document's view gives between invoices and receipts or shipments, each
+ * present only when there is one:
+ * - an invoice: `madeFrom` (the receipt or shipment it was drafted from),
+ *   `stockTransfers` (those drafted from it, with status) and, once posted,
+ *   `notTransferred` (per item, the quantity not yet received or shipped, in
+ *   the stock unit; `[]` once all of it has);
+ * - a receipt or shipment: `madeFrom` (its invoice), else `invoices`.
+ * Read as given; anything malformed is left out.
+ */
+export interface LinkedDocument {
+  schemaName: string;
+  name: string;
+  status: string | null;
+}
+export interface StockLinks {
+  madeFrom: LinkedDocument | null;
+  stockTransfers: LinkedDocument[];
+  invoices: LinkedDocument[];
+  notTransferred: { item: string; quantity: number }[] | null;
+}
+
+function linked(v: unknown): LinkedDocument | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object') return null;
+  if (typeof o.schemaName !== 'string' || typeof o.name !== 'string')
+    return null;
+  return {
+    schemaName: o.schemaName,
+    name: o.name,
+    status: typeof o.status === 'string' ? o.status : null,
+  };
+}
+
+const linkedList = (v: unknown): LinkedDocument[] =>
+  Array.isArray(v)
+    ? v.map(linked).filter((x): x is LinkedDocument => x !== null)
+    : [];
+
+export function stockLinks(
+  doc: Record<string, unknown> | null | undefined
+): StockLinks | null {
+  if (!doc) return null;
+  const out: StockLinks = {
+    madeFrom: linked(doc.madeFrom),
+    stockTransfers: linkedList(doc.stockTransfers),
+    invoices: linkedList(doc.invoices),
+    notTransferred: Array.isArray(doc.notTransferred)
+      ? (doc.notTransferred as Record<string, unknown>[])
+          .filter(
+            (r) =>
+              r &&
+              typeof r.item === 'string' &&
+              Number.isFinite(Number(r.quantity))
+          )
+          .map((r) => ({
+            item: r.item as string,
+            quantity: Number(r.quantity),
+          }))
+      : null,
+  };
+  const any =
+    out.madeFrom ||
+    out.stockTransfers.length ||
+    out.invoices.length ||
+    out.notTransferred !== null;
+  return any ? out : null;
+}
+
+/**
+ * #20 (master c7f83aff, agent-tools/tools/stockTrace.ts): where a batch or
+ * a serial number is as at a date, from the stock ledger
+ * (GET /api/view/batch, /serial, /item-batches, /item-serials).
+ */
+export interface TraceMovement {
+  date: string;
+  referenceType: string;
+  referenceName: string;
+  location: string;
+  /** + in, − out. */
+  quantity: number;
+  value: string;
+}
+export interface BatchWhereView {
+  batch: string;
+  item: string | null;
+  expiryDate: string | null;
+  manufactureDate: string | null;
+  asOf: string;
+  locations: { location: string; quantity: number; value: string }[];
+  quantity: number;
+  value: string;
+  movements: TraceMovement[];
+}
+export interface SerialWhereView {
+  serialNumber: string;
+  item: string | null;
+  /** The stored status: Active, Inactive or Delivered. */
+  status: string | null;
+  /** Where the ledger has it, or null when it is not in stock. */
+  location: string | null;
+  inStock: boolean;
+  /** false: the stored status and the ledger disagree. */
+  consistent: boolean;
+  asOf: string;
+  movements: TraceMovement[];
+}
+export interface ItemBatchesView {
+  item: string;
+  batches: BatchWhereView[];
+}
+export interface ItemSerialsView {
+  item: string;
+  inStock: number;
+  serialNumbers: SerialWhereView[];
+}
+
+export const SERIAL_STATUSES = ['Active', 'Inactive', 'Delivered'] as const;
+/** A serial number's stored status in words; one not listed, as given. */
+export function serialStatusKey(s: string | null): string | null {
+  return s && (SERIAL_STATUSES as readonly string[]).includes(s)
+    ? `stock.serialStatus.${s}`
+    : null;
+}
+
+/** What the trace page looks up: one of item, batch or serial number. */
+export const TRACE_KINDS = ['item', 'batch', 'serial'] as const;
+export type TraceKind = typeof TRACE_KINDS[number];

@@ -55,6 +55,8 @@ const STOCK: Link[] = [
   { to: '/stock/balance', key: 'nav.stockBalance' },
   { to: '/stock/ledger', key: 'nav.stockLedger' },
   { to: '/stock/tie', key: 'nav.stockTie' },
+  // r27 (#20): where a batch or serial number is.
+  { to: '/stock/trace', key: 'nav.stockTrace' },
 ];
 // #21: the till, its closing and its sessions (the till page itself is
 // exact: its closing and sessions are pages of their own).

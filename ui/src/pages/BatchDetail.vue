@@ -41,6 +41,7 @@ import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import LapsedNote from '../components/LapsedNote.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
 
@@ -254,6 +255,8 @@ async function checkPosting() {
       effectiveStatus: fresh.effectiveStatus,
       posted: fresh.posted,
       decision: fresh.decision,
+      lapsed: fresh.lapsed,
+      submitRefusals: fresh.submitRefusals,
       items: batch.value.items?.map((i) => ({
         ...i,
         posted: posted.get(i.position) ?? i.posted,
@@ -338,6 +341,12 @@ const typeName = (
           {{ batch.requestReason }}
         </p>
       </header>
+
+      <LapsedNote
+        :lapsed="batch.lapsed"
+        :refusals="batch.submitRefusals ?? []"
+        batch
+      />
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice

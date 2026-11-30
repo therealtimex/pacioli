@@ -25,7 +25,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import CsvButton from '../components/CsvButton.vue';
 
 const PAGE = 100;
-const TYPES = ['', 'SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry', 'Shipment', 'PurchaseReceipt'] as const;
+const TYPES = ['', 'SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry', 'Shipment', 'PurchaseReceipt', 'StockMovement'] as const;
 const route = useRoute();
 const router = useRouter();
 const period = usePeriod();

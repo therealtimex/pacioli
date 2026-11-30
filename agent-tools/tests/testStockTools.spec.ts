@@ -15,6 +15,8 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest, ViewRoute } from '../viewHttp';
+import { POSTING_SCHEMAS } from 'models/posting/gate';
+import { GL_REFERENCE_TYPES } from '../tools/statements';
 
 const APPROVER_TOKEN = 'test-approver-token-stock-tools-0001';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -424,6 +426,28 @@ test('shipment, movements (receipt, transfer, issue, manufacture), an update', a
     'a material receipt: Dr stock in hand / Cr stock receipt adjustment'
   );
   await post('StockMovement', mr.name);
+  // lead (ui-dev r23): the general ledger view selects a material
+  // receipt's rows by its type, and takes every type that posts.
+  const gl = (await view('general-ledger', {
+    from: '2026-03-01',
+    to: '2026-03-31',
+    referenceType: 'StockMovement',
+  })) as Any;
+  t.deepEqual(
+    [
+      gl.status,
+      gl.payload.generalLedger.lines.map(
+        (l: Any) => `${l.referenceName} ${l.debit}/${l.credit}`
+      ),
+    ],
+    [200, [`${mr.name} 75.00/0.00`, `${mr.name} 0.00/75.00`]],
+    "the general ledger view's referenceType=StockMovement: the material receipt's two rows"
+  );
+  t.deepEqual(
+    [...GL_REFERENCE_TYPES].sort(),
+    [...POSTING_SCHEMAS].sort(),
+    "the general ledger's types are the posting gate's (POSTING_SCHEMAS)"
+  );
   const tr = await write('create_draft_stock_movement', {
     movementType: 'MaterialTransfer',
     date: '2026-03-07',

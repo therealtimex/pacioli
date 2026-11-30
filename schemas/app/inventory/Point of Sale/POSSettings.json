@@ -26,7 +26,6 @@
       "label": "Counter Cash Account",
       "fieldtype": "Link",
       "target": "Account",
-      "default": "Cash In Hand",
       "required": true,
       "create": true,
       "section": "Default"
@@ -39,6 +38,18 @@
       "create": true,
       "default": "Write Off",
       "section": "Default"
+    },
+    {
+      "fieldname": "cashSurplusAccount",
+      "label": "Cash Surplus Account",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
+      "fieldname": "cashShortageAccount",
+      "label": "Cash Shortage Account",
+      "fieldtype": "Link",
+      "target": "Account"
     },
     {
       "fieldname": "posUI",
@@ -95,6 +106,17 @@
       "fieldtype": "Int",
       "default": 0,
       "section": "Barcode"
+    },
+    {
+      "fieldname": "itemWeightDigits",
+      "label": "Item Weight Digits",
+      "fieldtype": "Int",
+      "default": 0
+    },
+    {
+      "fieldname": "weightBarcodePrefix",
+      "label": "Weight Barcode Prefix",
+      "fieldtype": "Data"
     },
     {
       "fieldname": "itemVisibility",

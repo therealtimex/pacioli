@@ -140,6 +140,8 @@ export class SalesInvoice extends Invoice {
           toCalendarDate(this.date as Date | string) ??
           (toCalendarDate(new Date()) as string),
         points: value as number,
+        // Pacioli (#21): the session's other pending redemptions count.
+        pendingSession: (this.tillSession as string | undefined) || undefined,
       });
 
       const loyaltyProgramDoc = (await this.fyo.doc.getDoc(

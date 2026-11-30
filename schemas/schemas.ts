@@ -75,6 +75,7 @@ import OpeningCash from './app/inventory/Point of Sale/OpeningCash.json';
 import POSSettings from './app/inventory/Point of Sale/POSSettings.json';
 import POSProfile from './app/POSProfile.json';
 import POSOpeningShift from './app/inventory/Point of Sale/POSOpeningShift.json';
+import TillSession from './app/inventory/Point of Sale/TillSession.json';
 import POSClosingShift from './app/inventory/Point of Sale/POSClosingShift.json';
 import POSShiftAmounts from './app/inventory/Point of Sale/POSShiftAmounts.json';
 import ERPNextSyncSettings from './app/ERPNextSyncSettings.json';
@@ -90,6 +91,7 @@ import AgentApprovalBatch from './app/AgentApprovalBatch.json';
 import AgentApprovalBatchItem from './app/AgentApprovalBatchItem.json';
 import AgentImportRecord from './app/AgentImportRecord.json';
 import ApproverAction from './app/ApproverAction.json';
+import AgentApprovalEvent from './app/AgentApprovalEvent.json';
 import AuditRecord from './app/AuditRecord.json';
 import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
@@ -201,6 +203,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   POSSettings as Schema,
   POSProfile as Schema,
   POSOpeningShift as Schema,
+  TillSession as Schema,
   POSClosingShift as Schema,
   POSShiftAmounts as Schema,
 
@@ -216,6 +219,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentApprovalBatchItem as Schema,
   AgentImportRecord as Schema,
   ApproverAction as Schema,
+  AgentApprovalEvent as Schema,
 
   AuditRecord as Schema,
 

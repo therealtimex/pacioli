@@ -139,6 +139,62 @@ export function sameFiles(a: SourceFile[], b: SourceFile[]): boolean {
   return x.length === y.length && x.every((k, i) => k === y[i]);
 }
 
+/**
+ * r26: how the draft's files differ from the signed ones (name and hash):
+ * the signed files no longer on the draft (replaced or removed after the
+ * request; the server does not serve a hash no document names), and the
+ * draft's files that were not signed (added, or a replacement).
+ */
+export function filesDiff(
+  signed: SourceFile[],
+  live: SourceFile[]
+): { gone: SourceFile[]; added: SourceFile[] } {
+  const key = (f: SourceFile) => `${f.fileName}\u0000${f.sha256}`;
+  const onDraft = new Set(live.map(key));
+  const wasSigned = new Set(signed.map(key));
+  return {
+    gone: signed.filter((f) => !onDraft.has(key(f))),
+    added: live.filter((f) => !wasSigned.has(key(f))),
+  };
+}
+
+/** The route's X-Source-State, or null when absent or unknown. */
+export function sourceState(
+  header: string | null
+): 'attached' | 'approved' | null {
+  const v = (header ?? '').trim().toLowerCase();
+  return v === 'attached' || v === 'approved' ? v : null;
+}
+
+/**
+ * r27 (master 373aa914): once a draft's files changed after the request,
+ * each name that changed as a pair: the approved file (what the request
+ * signed) and the current one (on the draft now); either may be missing (a
+ * file added, or removed, since). Files with the same name and hash on both
+ * sides are unchanged and not paired. Sorted by name.
+ */
+export interface SourcePair {
+  fileName: string;
+  approved: SourceFile | null;
+  current: SourceFile | null;
+}
+export function sourcePairs(
+  signed: SourceFile[],
+  live: SourceFile[]
+): { unchanged: SourceFile[]; pairs: SourcePair[] } {
+  const { gone, added } = filesDiff(signed, live);
+  const names = [...new Set([...gone, ...added].map((f) => f.fileName))].sort();
+  const goneSet = new Set(gone);
+  return {
+    unchanged: signed.filter((f) => !goneSet.has(f)),
+    pairs: names.map((fileName) => ({
+      fileName,
+      approved: gone.find((f) => f.fileName === fileName) ?? null,
+      current: added.find((f) => f.fileName === fileName) ?? null,
+    })),
+  };
+}
+
 /** A file name from a Content-Disposition header (RFC 5987 first). */
 export function dispositionName(header: string | null): string | null {
   if (!header) return null;

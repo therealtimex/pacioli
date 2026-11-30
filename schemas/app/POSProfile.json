@@ -29,6 +29,12 @@
       "section": "Default"
     },
     {
+      "fieldname": "denominations",
+      "label": "Cash Denominations",
+      "fieldtype": "Table",
+      "target": "DefaultCashDenominations"
+    },
+    {
       "fieldname": "posPrintTemplate",
       "label": "POS Print Template",
       "fieldtype": "Link",
