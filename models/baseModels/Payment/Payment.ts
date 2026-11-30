@@ -146,6 +146,60 @@ export class Payment extends Transactional {
     this.validateTotalReferenceAmount();
     await this.validateReferences();
     await this.validateReferencesAreSet();
+    await this.validateCashTendered();
+  }
+
+  /**
+   * Pacioli (#21, lead r13 item 2): the cash a customer handed over at a
+   * till, stored on the session's cash payment so a reprinted receipt shows
+   * the change. Not in the posting content and never posted: the payment
+   * posts its amount (the cash kept), and the change is `cashChange`,
+   * computed. Set by the one-sale route; a value is refused on anything but
+   * a till session's cash receipt, and below the payment's amount.
+   */
+  async validateCashTendered() {
+    const tendered = this.cashTendered as Money | undefined;
+    if (!tendered || tendered.isZero()) {
+      return;
+    }
+
+    const name = this.name ?? 'The payment';
+    if (!this.tillSession) {
+      throw new ValidationError(
+        t`${name}: cash tendered is recorded on a till session's cash payment only.`
+      );
+    }
+
+    if (this.paymentType !== PaymentTypeEnum.Receive) {
+      throw new ValidationError(t`${name}: a refund has no cash tendered.`);
+    }
+
+    const type = this.paymentMethod
+      ? await this.fyo.getValue(
+          ModelNameEnum.PaymentMethod,
+          this.paymentMethod,
+          'type'
+        )
+      : null;
+    if (type !== 'Cash') {
+      throw new ValidationError(
+        t`${name}: cash tendered is recorded on a cash payment only; ${
+          this.paymentMethod ?? 'no payment method'
+        } is not cash.`
+      );
+    }
+
+    if (tendered.lt(this.amount as Money)) {
+      throw new ValidationError(
+        t`${name}: the cash tendered, ${this.fyo.format(
+          tendered,
+          'Currency'
+        )}, is less than the payment's ${this.fyo.format(
+          this.amount as Money,
+          'Currency'
+        )}.`
+      );
+    }
   }
 
   async validateFor() {
@@ -873,6 +927,18 @@ export class Payment extends Transactional {
     amountPaid: {
       formula: () => this.amount!.sub(this.writeoff!),
       dependsOn: ['amount', 'writeoff', 'for'],
+    },
+    // Pacioli (#21, lead r13 item 2): the change given at the till, never
+    // stored or posted.
+    cashChange: {
+      formula: () => {
+        const tendered = this.cashTendered as Money | undefined;
+        if (!tendered || tendered.isZero() || !this.amount) {
+          return undefined;
+        }
+        return tendered.sub(this.amount);
+      },
+      dependsOn: ['cashTendered', 'amount'],
     },
     referenceType: {
       formula: () => {
