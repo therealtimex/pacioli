@@ -209,6 +209,12 @@ export default language({
     'nav.overdue': 'Overdue',
     'contacts.statement': 'Statement',
     'statement.title': 'Statement',
+    'statement.pdf.view': 'View PDF',
+    'statement.pdf.hide': 'Hide PDF',
+    'statement.pdf.print': 'Print',
+    'statement.pdf.save': 'Save PDF',
+    'statement.pdf.failed': 'The statement PDF was not made ({message}).',
+    'statement.pdf.frameTitle': 'Statement PDF: {party}',
     'statement.titleOf': 'Statement: {party}',
     'statement.intro':
       'What a customer or supplier owes, or is owed, from the ledger: the opening balance, each document with a running balance, the closing balance, and the ageing.',

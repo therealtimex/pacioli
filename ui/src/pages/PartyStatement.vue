@@ -5,11 +5,14 @@
  * running balance (linked), the closing balance, and the ageing as at the
  * period's last day. The party, the period (this month by default) and, for
  * a party in both roles only, the side are in the address. "Download CSV"
- * is the view's own CSV (there is no printed statement yet: no second
- * renderer). The page checks the statement's own sums and says plainly if
- * the ageing doesn't add up (it always should).
+ * is the view's own CSV. The printed statement is tools-dev's PDF (GET
+ * /api/view/party-statement.pdf, r35): fetched with the token, shown in
+ * the sandboxed pdf.js viewer, saved as a file, or printed (PdfPrint); the
+ * page draws no statement of its own. Its language is the server's default
+ * (the company's). The page checks the statement's own sums and says
+ * plainly if the ageing doesn't add up (it always should).
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   BUCKETS,
@@ -26,7 +29,10 @@ import { viewFieldIssues } from '../lib/stock';
 import { documentTypeName } from '../lib/docTypes';
 import { t, tn } from '../lib/session';
 import { amt, day, today } from '../lib/format';
-import { api, token } from '../lib/useApi';
+import { ApiError, isTokenRefusal } from '../lib/api';
+import { downloadBytes } from '../lib/download';
+import { isPdf } from '../lib/print';
+import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -38,6 +44,8 @@ import Label from '../components/ui/Label.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
+import PdfFrame from '../components/PdfFrame.vue';
+import PdfPrint from '../components/PdfPrint.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 
 const route = useRoute();
@@ -118,7 +126,12 @@ async function loadAll() {
 onMounted(loadAll);
 watch(
   () => route.query,
-  () => void loadAll()
+  () => {
+    // Another party, period or side: the PDF held is not this one.
+    pdf.value = null;
+    showPdf.value = false;
+    void loadAll();
+  }
 );
 
 const problems = computed(() =>
@@ -134,6 +147,58 @@ const docTo = (schemaName: string, name: string) => ({
   name: 'document',
   params: { schemaName, name },
 });
+// ------------------------------------------------------------ the PDF
+/** tools-dev's PDF of the statement shown, fetched once for view/save/print. */
+const pdf = shallowRef<{ bytes: Uint8Array; fileName: string | null } | null>(
+  null
+);
+const pdfBusy = ref(false);
+const pdfError = ref('');
+const showPdf = ref(false);
+const printBytes = shallowRef<Uint8Array | null>(null);
+async function getPdf() {
+  if (pdf.value) return pdf.value;
+  const out = await api.statementPdf(token(), query());
+  if (!isPdf(out.bytes)) throw new Error(t('print.bad'));
+  pdf.value = out;
+  return out;
+}
+function pdfFailed(err: unknown) {
+  pdfError.value =
+    err instanceof ApiError && isTokenRefusal(err)
+      ? handleError(err)
+      : t('statement.pdf.failed', {
+          message:
+            err instanceof ApiError
+              ? `${err.code}: ${err.message}`
+              : err instanceof Error
+              ? err.message
+              : String(err),
+        });
+  pdfBusy.value = false;
+}
+/** The frame could not draw the PDF. */
+const frameFailed = (message: string) => pdfFailed(new Error(message));
+async function pdfAction(kind: 'view' | 'save' | 'print') {
+  if (kind === 'view' && showPdf.value) {
+    showPdf.value = false;
+    return;
+  }
+  pdfBusy.value = true;
+  pdfError.value = '';
+  try {
+    const p = await getPdf();
+    if (kind === 'view') showPdf.value = true;
+    else if (kind === 'save')
+      downloadBytes(p.bytes, p.fileName ?? 'statement.pdf', 'application/pdf');
+    // A copy each time: PdfPrint prints when it is given new bytes.
+    else printBytes.value = p.bytes.slice();
+    if (kind !== 'print') pdfBusy.value = false;
+  } catch (err) {
+    pdfFailed(err);
+  }
+}
+
 const csv = async () =>
   (
     await api.view<{ partyStatement: PartyStatementView }>(
@@ -240,18 +305,65 @@ const csv = async () =>
             })
           }}
         </p>
-        <CsvButton
-          :fetch-csv="csv"
-          :file-name="
-            csvFileName(
-              'statement',
-              st.data.value.party,
-              st.data.value.fromDate,
-              st.data.value.toDate
-            )
-          "
-        />
+        <div
+          class="flex flex-wrap items-center gap-2"
+          data-test="statement-pdf"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            :aria-expanded="showPdf"
+            :disabled="pdfBusy"
+            data-test="statement-pdf-view"
+            @click="pdfAction('view')"
+            >{{
+              t(showPdf ? 'statement.pdf.hide' : 'statement.pdf.view')
+            }}</Button
+          >
+          <Button
+            variant="outline"
+            size="sm"
+            :loading="pdfBusy"
+            data-test="statement-pdf-print"
+            @click="pdfAction('print')"
+            >{{ t('statement.pdf.print') }}</Button
+          >
+          <Button
+            variant="ghost"
+            size="sm"
+            :disabled="pdfBusy"
+            data-test="statement-pdf-save"
+            @click="pdfAction('save')"
+            >{{ t('statement.pdf.save') }}</Button
+          >
+          <CsvButton
+            :fetch-csv="csv"
+            :file-name="
+              csvFileName(
+                'statement',
+                st.data.value.party,
+                st.data.value.fromDate,
+                st.data.value.toDate
+              )
+            "
+          />
+        </div>
       </div>
+      <Alert v-if="pdfError" tone="error" data-test="statement-pdf-error">{{
+        pdfError
+      }}</Alert>
+      <PdfFrame
+        v-if="showPdf && pdf"
+        :key="pdf.fileName ?? ''"
+        :bytes="pdf.bytes"
+        :title="t('statement.pdf.frameTitle', { party: st.data.value.party })"
+      />
+      <PdfPrint
+        :bytes="printBytes"
+        :title="t('statement.pdf.frameTitle', { party: st.data.value.party })"
+        @printed="pdfBusy = false"
+        @error="frameFailed"
+      />
 
       <Card as="div" class="overflow-x-auto">
         <table
