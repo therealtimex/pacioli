@@ -203,7 +203,7 @@ export function gstHeadOf(
 /** The state a GSTIN's first two digits name, if any. */
 export function stateOfGstin(gstin: string | null | undefined): string | null {
   const code = (gstin ?? '').trim().slice(0, 2);
-  return (codeStateMap as Record<string, string>)[code] ?? null;
+  return codeStateMap[code] ?? null;
 }
 
 /**
@@ -403,15 +403,14 @@ export async function getGstRegister(
     const isReturn = Boolean(record.returnAgainst);
 
     for (const part of split) {
-        let interState = part.interState;
+      let interState = part.interState;
       if (interState === null && party.state && company.state) {
         interState = party.state !== company.state;
       }
       let placeOfSupply: string | null = null;
       if (sales) {
         placeOfSupply =
-          party.state ??
-          (interState === false ? company.state ?? null : null);
+          party.state ?? (interState === false ? company.state ?? null : null);
         if (!placeOfSupply) {
           issues.push({
             invoice: record.name,
@@ -478,12 +477,15 @@ export async function getGstRegister(
         })),
       });
       total.base = total.base.add(part.base);
-      for (const h of GST_HEADS) total.heads[h] = total.heads[h].add(part.heads[h]);
+      for (const h of GST_HEADS)
+        total.heads[h] = total.heads[h].add(part.heads[h]);
       total.other = total.other.add(part.other);
     }
 
     const mixed = split.find(
-      (p) => !p.heads.igst.isZero() && !(p.heads.cgst.isZero() && p.heads.sgst.isZero())
+      (p) =>
+        !p.heads.igst.isZero() &&
+        !(p.heads.cgst.isZero() && p.heads.sgst.isZero())
     );
     if (mixed) {
       issues.push({
@@ -548,8 +550,7 @@ async function categoryParts(
     let gstRate = 0;
     let interState: boolean | null = null;
     if (template) {
-      const details = ((await invoice.getTax(template)).details ??
-        []) as Doc[];
+      const details = ((await invoice.getTax(template)).details ?? []) as Doc[];
       let onHead = false;
       for (let i = 0; i < details.length; i++) {
         const taxItem = taxItems[next++];

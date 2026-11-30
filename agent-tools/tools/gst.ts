@@ -65,7 +65,9 @@ async function requireIndia(fyo: Fyo) {
   if (country !== 'India') {
     throw fieldError(
       'region',
-      `GST returns are India's; this company is in ${country ?? 'an unknown country'}`,
+      `GST returns are India's; this company is in ${
+        country ?? 'an unknown country'
+      }`,
       'BUSINESS_RULE_VIOLATION'
     );
   }
@@ -233,7 +235,12 @@ function gstr1Csv(g: Gstr1Result, table: typeof GSTR1_TABLES[number]): string {
           ...tax(r),
         ])
       : table === 'b2cs'
-      ? g.b2cs.map((r) => [r.placeOfSupply, yn(r.interState), r.rate, ...tax(r)])
+      ? g.b2cs.map((r) => [
+          r.placeOfSupply,
+          yn(r.interState),
+          r.rate,
+          ...tax(r),
+        ])
       : table === 'cdnr'
       ? g.cdnr.map((r) => [
           r.gstin,
@@ -297,7 +304,7 @@ export const getGstr1Tool: ReadTool = {
   name: 'get_gstr1',
   kind: 'read',
   description:
-    "India (#24, preview): GSTR-1, the outward supplies of fromDate..toDate, from the GST register (get_gst_register kind sales), so every table adds up to the ledger. Tables: b2b (4A, to a party with a GSTIN; per invoice and rate), b2cl (5, unregistered, inter-state, invoice value above ₹1,00,000, or ₹2,50,000 before 2024-08-01), b2cs (7, the other unregistered supplies with their credit notes, per place of supply, rate and inter/intra-state), cdnr / cdnur (9B, credit notes to registered persons / against a B2CL invoice; noteType C), nil (8, nil rated, exempted and non-GST, inter/intra-state × registered/unregistered), hsn (12, per HSN code, unit and rate). Credit notes count negative. `totals` per table, `total` = the register's; `notFilled` names the tables Pacioli has nothing for (zero-rated, advances, amendments, documents issued, e-commerce); `issues` as get_gst_register's, plus HSN_MISSING. GSTR-3B: get_statutory_form with form \"IN-GSTR-3B\". format \"csv\" with `table` gives that table in `csv`, in the portal's column order.",
+    'India (#24, preview): GSTR-1, the outward supplies of fromDate..toDate, from the GST register (get_gst_register kind sales), so every table adds up to the ledger. Tables: b2b (4A, to a party with a GSTIN; per invoice and rate), b2cl (5, unregistered, inter-state, invoice value above ₹1,00,000, or ₹2,50,000 before 2024-08-01), b2cs (7, the other unregistered supplies with their credit notes, per place of supply, rate and inter/intra-state), cdnr / cdnur (9B, credit notes to registered persons / against a B2CL invoice; noteType C), nil (8, nil rated, exempted and non-GST, inter/intra-state × registered/unregistered), hsn (12, per HSN code, unit and rate). Credit notes count negative. `totals` per table, `total` = the register\'s; `notFilled` names the tables Pacioli has nothing for (zero-rated, advances, amendments, documents issued, e-commerce); `issues` as get_gst_register\'s, plus HSN_MISSING. GSTR-3B: get_statutory_form with form "IN-GSTR-3B". format "csv" with `table` gives that table in `csv`, in the portal\'s column order.',
   input: gstr1Input,
   async run(ctx, args: InferShape<typeof gstr1Input.shape>) {
     await requireIndia(ctx.fyo);

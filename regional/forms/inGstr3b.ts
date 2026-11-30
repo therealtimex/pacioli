@@ -19,7 +19,7 @@
 import type { FormDefinition, FormLine } from './types';
 
 const PREVIEW_NOTE =
-  'Preview, needs local review: built from the GST law\'s published tables and the India chart, not yet reviewed by an Indian tax practitioner. The figures come from posted invoices only; journal entries on the GST accounts are not in the return.';
+  "Preview, needs local review: built from the GST law's published tables and the India chart, not yet reviewed by an Indian tax practitioner. The figures come from posted invoices only; journal entries on the GST accounts are not in the return.";
 
 const L = (en: string) => ({ local: en, en });
 
@@ -67,7 +67,13 @@ const taxRow = (
   withValue = true
 ): FormLine[] => [
   ...(withValue
-    ? [fig(`${code}.tv`, `${label}: total taxable value`, `${path}.taxableValue`)]
+    ? [
+        fig(
+          `${code}.tv`,
+          `${label}: total taxable value`,
+          `${path}.taxableValue`
+        ),
+      ]
     : []),
   ...HEADS.map(([h, name]) =>
     fig(`${code}.${h}`, `${label}: ${name.toLowerCase()}`, `${path}.${h}`)
@@ -151,10 +157,7 @@ export const IN_GSTR_3B: FormDefinition = {
       source: { kind: 'formula' as const, expression: `4.A.5.${h}` },
     })),
     none('4.D', '(D) Other details', 'ineligible ITC is not computed'),
-    heading(
-      '5',
-      '5. Values of exempt, nil-rated and non-GST inward supplies'
-    ),
+    heading('5', '5. Values of exempt, nil-rated and non-GST inward supplies'),
     fig(
       '5.a.inter',
       'From a supplier under composition scheme, exempt and nil rated supply: inter-state',

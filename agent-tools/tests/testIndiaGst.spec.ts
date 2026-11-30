@@ -120,8 +120,14 @@ const note = async (
   date: string,
   lines: { item: string; quantity: number }[]
 ) =>
-  (await write('create_draft_credit_note', { invoiceType, invoice, date, lines }))
-    .name as string;
+  (
+    await write('create_draft_credit_note', {
+      invoiceType,
+      invoice,
+      date,
+      lines,
+    })
+  ).name as string;
 
 const S: Record<string, string> = {};
 const P: Record<string, string> = {};
@@ -222,10 +228,7 @@ test('setup: an India company in Karnataka, April–March', async (t) => {
     ['VALIDATION_ERROR', 'VALIDATION_ERROR', 'VALIDATION_ERROR'],
     'refused'
   );
-  t.ok(
-    refused[1].message.includes('no state code'),
-    'the state code is named'
-  );
+  t.ok(refused[1].message.includes('no state code'), 'the state code is named');
 
   const item = (
     name: string,
@@ -375,7 +378,11 @@ test('the register equals the ledger', async (t) => {
     kind: 'purchase',
     ...JULY,
   });
-  t.equal(sales.companyState, 'Karnataka', "the company's state, from its GSTIN");
+  t.equal(
+    sales.companyState,
+    'Karnataka',
+    "the company's state, from its GSTIN"
+  );
   t.deepEqual(
     [sales.headAccounts.igst, sales.headAccounts.cgst, sales.headAccounts.sgst],
     [['IGST'], ['CGST'], ['SGST']],
@@ -414,7 +421,8 @@ test('the register equals the ledger', async (t) => {
     'by hand'
   );
   const debtors = -(out.Debtors ?? 0);
-  const salesTax = n(sales.total.igst) + n(sales.total.cgst) + n(sales.total.sgst);
+  const salesTax =
+    n(sales.total.igst) + n(sales.total.cgst) + n(sales.total.sgst);
   t.equal(
     Math.round((n(sales.total.taxableValue) + salesTax) * 100) / 100,
     debtors,
@@ -496,12 +504,7 @@ test('the register equals the ledger', async (t) => {
 
 test('GSTR-1 by hand, and its tables add up to the register', async (t) => {
   const g = await read('get_gstr1', { ...JULY });
-  const tax = (r: Any) => [
-    r.taxableValue,
-    r.igst,
-    r.cgst,
-    r.sgst,
-  ];
+  const tax = (r: Any) => [r.taxableValue, r.igst, r.cgst, r.sgst];
   t.deepEqual(
     g.b2b.map((r: Any) => [r.invoice, r.rate, ...tax(r)]),
     [
@@ -514,13 +517,30 @@ test('GSTR-1 by hand, and its tables add up to the register', async (t) => {
     '4A B2B'
   );
   t.deepEqual(
-    g.b2b.slice(0, 1).map((r: Any) => [r.gstin, r.placeOfSupply, r.invoiceValue]),
+    g.b2b
+      .slice(0, 1)
+      .map((r: Any) => [r.gstin, r.placeOfSupply, r.invoiceValue]),
     [[gstin('29', 'BBBCG0002B'), 'Karnataka', '4040.00']],
     'B2B: the GSTIN, the place of supply, the whole invoice value'
   );
   t.deepEqual(
-    g.b2cl.map((r: Any) => [r.invoice, r.placeOfSupply, r.invoiceValue, ...tax(r)]),
-    [[S.s3, 'Tamil Nadu', '177000.00', '150000.00', '27000.00', '0.00', '0.00']],
+    g.b2cl.map((r: Any) => [
+      r.invoice,
+      r.placeOfSupply,
+      r.invoiceValue,
+      ...tax(r),
+    ]),
+    [
+      [
+        S.s3,
+        'Tamil Nadu',
+        '177000.00',
+        '150000.00',
+        '27000.00',
+        '0.00',
+        '0.00',
+      ],
+    ],
     '5 B2CL: unregistered, inter-state, over ₹1,00,000'
   );
   t.deepEqual(
@@ -543,7 +563,13 @@ test('GSTR-1 by hand, and its tables add up to the register', async (t) => {
     '9B CDNUR: against the B2CL invoice'
   );
   t.deepEqual(
-    g.nil.map((r: Any) => [r.interState, r.registered, r.nil, r.exempt, r.nonGst]),
+    g.nil.map((r: Any) => [
+      r.interState,
+      r.registered,
+      r.nil,
+      r.exempt,
+      r.nonGst,
+    ]),
     [[false, false, '300.00', '200.00', '50.00']],
     '8: nil, exempt and non-GST'
   );
@@ -626,7 +652,14 @@ test('GSTR-3B (IN-GSTR-3B) by hand', async (t) => {
     '3.1(c) nil and exempt, 3.1(e) non-GST'
   );
   t.deepEqual(
-    ['4.A.5.igst', '4.A.5.cgst', '4.A.5.sgst', '4.C.igst', '4.C.cgst', '4.C.sgst'].map(v),
+    [
+      '4.A.5.igst',
+      '4.A.5.cgst',
+      '4.A.5.sgst',
+      '4.C.igst',
+      '4.C.cgst',
+      '4.C.sgst',
+    ].map(v),
     ['576.00', '192.00', '192.00', '576.00', '192.00', '192.00'],
     '4(A)(5) all other ITC = 4(C) net'
   );
@@ -644,7 +677,10 @@ test('GSTR-3B (IN-GSTR-3B) by hand', async (t) => {
   const none = out.lines
     .filter((l: Any) => l.source?.kind === 'none' || l.kind === 'none')
     .map((l: Any) => l.code);
-  t.ok(none.includes('6.1') && none.includes('4.B'), '6.1 and 4(B) are left empty, with why');
+  t.ok(
+    none.includes('6.1') && none.includes('4.B'),
+    '6.1 and 4(B) are left empty, with why'
+  );
   t.equal(out.form.status, 'preview', 'preview');
 
   const list = await read('list_statutory_forms', {});

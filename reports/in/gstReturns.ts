@@ -107,7 +107,10 @@ export interface Gstr1Result {
   cdnur: Gstr1Note[];
   nil: Gstr1Nil[];
   hsn: Gstr1Hsn[];
-  totals: Record<'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'cdnur' | 'hsn', SectionTotal> & {
+  totals: Record<
+    'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'cdnur' | 'hsn',
+    SectionTotal
+  > & {
     nil: { nil: string; exempt: string; nonGst: string };
   };
   /** Every table together = the register's sales total. */
@@ -119,15 +122,23 @@ export interface Gstr1Result {
 const NOT_FILLED = [
   {
     table: '6A/6B/6C',
-    reason: 'zero-rated supplies (exports, SEZ) and deemed exports: Pacioli has no export supply type',
+    reason:
+      'zero-rated supplies (exports, SEZ) and deemed exports: Pacioli has no export supply type',
   },
   {
     table: '11',
     reason: 'advances received and adjusted: GST on advances is not recorded',
   },
-  { table: '9A/10', reason: 'amendments: a posted invoice is changed only by a credit or debit note' },
+  {
+    table: '9A/10',
+    reason:
+      'amendments: a posted invoice is changed only by a credit or debit note',
+  },
   { table: '13', reason: 'documents issued: not yet counted' },
-  { table: '14/15', reason: 'supplies through e-commerce operators: not recorded' },
+  {
+    table: '14/15',
+    reason: 'supplies through e-commerce operators: not recorded',
+  },
 ];
 
 export async function getGstr1(
@@ -200,7 +211,7 @@ export async function getGstr1(
   for (const r of reg.rows) {
     if (r.supply !== 'taxable') {
       const interState = r.interState === true;
-      const key = `${interState}|${r.registered}`;
+      const key = `${String(interState)}|${String(r.registered)}`;
       const e = nilMap.get(key) ?? {
         interState,
         registered: r.registered,
@@ -427,8 +438,10 @@ export async function getGstr3bFigures(
     (r) => r.supply === 'nil' || r.supply === 'exempt'
   );
   const inNon = purchases.rows.filter((r) => r.supply === 'nonGst');
-  const inter = (rows: GstRegisterRow[]) => rows.filter((r) => r.interState === true);
-  const intra = (rows: GstRegisterRow[]) => rows.filter((r) => r.interState !== true);
+  const inter = (rows: GstRegisterRow[]) =>
+    rows.filter((r) => r.interState === true);
+  const intra = (rows: GstRegisterRow[]) =>
+    rows.filter((r) => r.interState !== true);
 
   return {
     outward: {

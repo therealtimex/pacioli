@@ -779,13 +779,14 @@ export const updateAccountingSettings: WriteTool = {
       }
     }
     for (const [f, name] of Object.entries(accounts)) {
-      if ((before as Record<string, unknown>)[f] !== name) {
+      if (before[f] !== name) {
         await settings.set(f, name);
         changed = true;
       }
     }
     if (input.gstin !== undefined) {
-      const gstin = input.gstin === null ? null : input.gstin.trim().toUpperCase();
+      const gstin =
+        input.gstin === null ? null : input.gstin.trim().toUpperCase();
       if ((before.gstin ?? null) !== gstin) {
         await settings.set('gstin', gstin);
         changed = true;
