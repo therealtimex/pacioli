@@ -418,8 +418,9 @@ test('list, applies, and the CSV', async (t) => {
     [
       ['IN-SCH3-BS', true, 'preview', [['I.T', 'II.T']]],
       ['IN-SCH3-PL', true, 'preview', [['XV', 'PL']]],
+      ['IN-GSTR-3B', true, 'preview', []],
     ],
-    'both apply to an India company, both previews, with their checks'
+    'all three apply to an India company (GSTR-3B since #24), previews, with their checks'
   );
   t.deepEqual(
     list.forms

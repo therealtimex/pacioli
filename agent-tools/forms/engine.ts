@@ -37,6 +37,7 @@ import {
   getBalanceSheetTool,
   getProfitAndLossTool,
 } from '../tools/statements';
+import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { getTrialBalance } from '../tools/trialBalance';
 import { ToolContext } from '../types';
 import {
@@ -249,7 +250,9 @@ export async function evaluateForm(
       periodicity: 'yearly',
     };
     const result =
-      name === 'balanceSheet'
+      name === 'gstr3b'
+        ? await getGstr3bFigures(ctx.fyo, from, span.toDate)
+        : name === 'balanceSheet'
         ? await getBalanceSheetTool.run(ctx, { date: span.toDate })
         : name === 'profitAndLoss'
         ? await getProfitAndLossTool.run(ctx, range)
