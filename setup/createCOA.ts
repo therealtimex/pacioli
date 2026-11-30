@@ -64,8 +64,13 @@ export class CreateCOA {
 
       const accountType = (child as COAChildAccount).accountType ?? '';
       const accountNumber = (child as COAChildAccount).accountNumber;
+      // Pacioli (#1, verifier-2 r31 note 2): some packs' names have leading
+      // or trailing whitespace (ca " Escomptes de volume sur ventes", hu
+      // "454. Szállítók ", an ae name ending in a newline). The tools trim a
+      // name, so no agent could name such an account; a new company gets
+      // them trimmed (no pack has two names that differ only so).
       const accountName = getAccountName(
-        rootName,
+        rootName.trim(),
         accountNumber,
         this.numberFirst
       );

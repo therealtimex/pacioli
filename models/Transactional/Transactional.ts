@@ -5,6 +5,7 @@ import {
   deleteLedgerRowsOfDeleted,
 } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
+import { assertNoGroupAccounts } from './groupAccounts';
 import { LedgerPosting } from './LedgerPosting';
 import { assertSourceFilesKept } from 'models/sourceFiles';
 
@@ -49,6 +50,31 @@ export abstract class Transactional extends Doc {
     }
 
     posting.validate();
+  }
+
+  /**
+   * Pacioli (lead core2-task r9 item 1): nothing posts into a group account.
+   * Checked before submit writes anything (the document stays a draft), and
+   * again by LedgerPosting.post().
+   */
+  async assertPostsToNoGroup(): Promise<void> {
+    if (!this.isTransactional) {
+      return;
+    }
+    const posting = await this.getPosting();
+    if (posting === null) {
+      return;
+    }
+    await assertNoGroupAccounts(
+      this.fyo,
+      this,
+      posting.entries.map((e) => e.account!)
+    );
+  }
+
+  async beforeSubmit(): Promise<void> {
+    await super.beforeSubmit();
+    await this.assertPostsToNoGroup();
   }
 
   async afterSubmit(): Promise<void> {
