@@ -80,14 +80,48 @@ export interface StockBalanceRow {
   value: Money;
 }
 
-/** Quantity and value per item, location and batch as at `asOf`. */
+/**
+ * Quantity and value per item, location and batch as at `asOf`.
+ *
+ * Pacioli (#21, lead r11 item 6): with `pendingSession`, the quantity is
+ * what a till of that session has available: the stock balance less the
+ * session's pending shipment drafts (a return's adds back). Their value
+ * isn't known until they post, so `value` stays the posted stock's.
+ */
 export async function stockBalance(
   fyo: Fyo,
-  filters: { asOf: string; item?: string; location?: string }
+  filters: {
+    asOf: string;
+    item?: string;
+    location?: string;
+    pendingSession?: string;
+  }
 ): Promise<{ asOf: string; rows: StockBalanceRow[]; total: Money }> {
-  const last = new Map<string, StockLedgerRow>();
+  const last = new Map<
+    string,
+    Pick<StockLedgerRow, 'item' | 'location' | 'batch'> & {
+      balanceQuantity: number;
+      balanceValue: Money;
+    }
+  >();
   for (const r of await valuedEntries(fyo, filters.asOf)) {
     last.set(`${r.item}\u0000${r.location}\u0000${r.batch}`, r);
+  }
+  if (filters.pendingSession) {
+    for (const p of await pendingShipmentQuantities(
+      fyo,
+      filters.pendingSession
+    )) {
+      const k = `${p.item}\u0000${p.location}\u0000${p.batch}`;
+      const r = last.get(k) ?? {
+        item: p.item,
+        location: p.location,
+        batch: p.batch,
+        balanceQuantity: 0,
+        balanceValue: fyo.pesa(0),
+      };
+      last.set(k, { ...r, balanceQuantity: r.balanceQuantity - p.quantity });
+    }
   }
   const rows = [...last.values()]
     .filter(
@@ -114,6 +148,36 @@ export async function stockBalance(
     rows,
     total: rows.reduce((a, r) => a.add(r.value), fyo.pesa(0)),
   };
+}
+
+/**
+ * The quantities a till session's pending shipment drafts take out, per
+ * item, location and batch (a return shipment's are negative: it brings
+ * stock back).
+ */
+async function pendingShipmentQuantities(
+  fyo: Fyo,
+  session: string
+): Promise<
+  { item: string; location: string; batch: string; quantity: number }[]
+> {
+  const drafts = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      fields: ['name'],
+      filters: { tillSession: session, submitted: false, cancelled: false },
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  if (!drafts.length) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.ShipmentItem, {
+    fields: ['item', 'location', 'batch', 'quantity'],
+    filters: { parent: ['in', drafts] },
+  })) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    item: String(r.item),
+    location: String(r.location ?? ''),
+    batch: String(r.batch ?? ''),
+    quantity: Number(r.quantity ?? 0),
+  }));
 }
 
 /**

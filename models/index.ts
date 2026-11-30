@@ -53,6 +53,7 @@ import { OpeningCash } from './inventory/Point of Sale/OpeningCash';
 import { POSSettings } from './inventory/Point of Sale/POSSettings';
 import { POSProfile } from './baseModels/POSProfile/PosProfile';
 import { POSOpeningShift } from './inventory/Point of Sale/POSOpeningShift';
+import { TillSession } from './inventory/Point of Sale/TillSession';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
 import { ERPNextSyncSettings } from './baseModels/ERPNextSyncSettings/ERPNextSyncSettings';
 import { ERPNextSyncQueue } from './baseModels/ERPNextSyncQueue/ERPNextSyncQueue';
@@ -118,6 +119,7 @@ export const models = {
   POSSettings,
   POSProfile,
   POSOpeningShift,
+  TillSession,
   POSClosingShift,
   // ERPNext Sync
   ERPNextSyncSettings,
