@@ -356,7 +356,8 @@ export async function handleApprovalsRequest(
         limit: filters.limit ?? 100,
       });
       const out = [];
-      for (const r of records) out.push(await describeApproval(fyo, r));
+      // agent-dev r13 note 1: the list skips the posting check (the detail does it).
+      for (const r of records) out.push(await describeApproval(fyo, r, { checkPosting: false }));
       return out;
     });
     return { status: 200, payload: { success: true, count: approvals.length, approvals } };
