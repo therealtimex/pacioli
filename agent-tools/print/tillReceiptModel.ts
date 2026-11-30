@@ -171,6 +171,33 @@ export async function tillReceiptModel(
           : `SalesInvoice "${invoice}" has no cash payment in its session`
       );
     }
+    // verifier-2 r15: a cash payment that also pays another sale (one
+    // handover for a basket rung up as two sales): the tendered amount
+    // belongs to the whole payment, so this sale's receipt cannot show the
+    // change. Refused, naming the payment and the other sale.
+    const cashNames = live.filter(isCash).map((p) => p.name);
+    const shared = (
+      (await fyo.db.getAllRaw('PaymentFor', {
+        fields: ['parent', 'referenceName'],
+        filters: { parent: ['in', cashNames] },
+      })) as { parent: string; referenceName: string }[]
+    ).filter((r) => r.referenceName !== invoice);
+    if (shared.length) {
+      const pay = shared[0].parent;
+      const others = [
+        ...new Set(
+          shared.filter((r) => r.parent === pay).map((r) => r.referenceName)
+        ),
+      ];
+      throw fieldError(
+        'cashTendered',
+        `the cash tendered belongs to ${pay}, which also pays ${others.join(
+          ', '
+        )}; this receipt cannot show the change for it. Print without cashTendered (the change is the tendered amount less ${pay}'s whole amount)`,
+        'VALIDATION_ERROR',
+        { receiptCode: 'PAYMENT_SHARED', payment: pay, alsoPays: others }
+      );
+    }
     if (given === null || given < cash) {
       throw fieldError(
         'cashTendered',

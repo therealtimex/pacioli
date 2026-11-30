@@ -396,7 +396,8 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
 /* ------------------------------------------------------------------ */
 {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
-  const { read } = tools(fyo);
+  const { read, refusal } = tools(fyo);
+  const u: Record<string, string> = {};
 
   test('US: a sale split between card and cash', async (t) => {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -437,6 +438,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       cashier: 'Ada',
       openingCount: [{ denomination: 50, count: 2 }],
     });
+    u.session = opened.session;
     const inv = fyo.doc.getNewDoc('SalesInvoice', {
       party: 'Walk-in Ada',
       date: new Date(),
@@ -488,6 +490,95 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     );
     t.deepEqual(claims(texts, 'en'), [], 'no invoice claim');
     t.notOk(/draft/i.test(texts.join(' ')), 'no DRAFT');
+  });
+
+  test('US: one cash payment for two sales; a payment outside the session', async (t) => {
+    // verifier-2 r15: a basket rung up as two sales, paid with one cash
+    // payment (3,000.00 handed over for 2,500.00).
+    const sale = async () => {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Ada',
+        date: new Date(),
+        tillSession: u.session,
+        isPOS: true,
+      });
+      await inv.append('items', {
+        item: 'Corner Coffee',
+        quantity: 1,
+        rate: fyo.pesa(1250),
+      });
+      await inv.sync();
+      return inv;
+    };
+    const b = await sale();
+    const c = await sale();
+    const pay = fyo.doc.getNewDoc('Payment', {
+      party: 'Walk-in Ada',
+      date: b.date as Date,
+      paymentType: 'Receive',
+      paymentMethod: 'Cash',
+      account: b.account as string,
+      paymentAccount: 'Cash',
+      amount: fyo.pesa(2500),
+      tillSession: u.session,
+    });
+    for (const inv of [b, c])
+      await pay.append('for', {
+        referenceType: 'SalesInvoice',
+        referenceName: inv.name,
+        amount: fyo.pesa(1250),
+      });
+    await pay.sync();
+
+    const own = await read('print_till_receipt', { invoice: b.name });
+    t.deepEqual(
+      [own.receipt.payments, own.receipt.change],
+      [[{ method: 'Cash', amount: '1250.00' }], '0'],
+      "without cashTendered: the sale's own share, no change"
+    );
+    const shared = await refusal('print_till_receipt', {
+      invoice: b.name,
+      cashTendered: '3000.00',
+    });
+    t.deepEqual(
+      [
+        shared.code,
+        (shared.details as Any)?.field ??
+          (shared.details as Any)?.issues?.[0]?.field,
+        shared.details?.receiptCode,
+        shared.details?.payment,
+        shared.details?.alsoPays,
+      ],
+      [
+        'VALIDATION_ERROR',
+        'cashTendered',
+        'PAYMENT_SHARED',
+        pay.name,
+        [c.name],
+      ],
+      'cashTendered refused: the payment also pays the other sale'
+    );
+    t.ok(
+      shared.message.includes(pay.name!) && shared.message.includes(c.name!),
+      'naming the payment and the other sale'
+    );
+
+    // A payment against the sale made outside the session is not its
+    // receipt's (verifier-2 r15's mutation).
+    const d = await sale();
+    await payment(fyo, d, {
+      method: 'Cash',
+      account: 'Cash',
+      amount: 1000,
+      session: u.session,
+    });
+    await payment(fyo, d, { method: 'Bank', account: 'Cash', amount: 250 });
+    const outside = await read('print_till_receipt', { invoice: d.name });
+    t.deepEqual(
+      outside.receipt.payments,
+      [{ method: 'Cash', amount: '1000.00' }],
+      "only the session's payments: the one made outside it is left out"
+    );
   });
 
   closeTestFyo(fyo, `${__filename}-US`);
