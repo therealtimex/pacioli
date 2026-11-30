@@ -418,6 +418,37 @@ test('verifier-2 r57: a deposit before its invoice; one journal entry settling t
     'not in the overdue list'
   );
 
+  // verifier-2 r59: a settlement journal entry dated before the invoice
+  // it names waits on account the same way.
+  await fyo.doc
+    .getNewDoc('Party', { name: 'Early JE Co', role: 'Customer' })
+    .sync();
+  const invE = await invoice('SalesInvoice', 'Early JE Co', '2026-03-26', 0.5);
+  const jeE = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: day('2026-03-24'),
+  });
+  await jeE.append('accounts', { account: 'Cash', debit: fyo.pesa(50) });
+  await jeE.append('accounts', {
+    account: 'Debtors',
+    party: 'Early JE Co',
+    credit: fyo.pesa(50),
+    referenceType: 'SalesInvoice',
+    referenceName: invE.name,
+  });
+  await jeE.sync();
+  await jeE.submit();
+  t.deepEqual(
+    await items('Early JE Co', '2026-03-25'),
+    [[jeE.name, 'onAccount', '-50.00']],
+    'a JE dated before its invoice: on account until the invoice'
+  );
+  t.deepEqual(
+    await items('Early JE Co', '2026-03-31'),
+    [],
+    'then it settles the invoice: nothing open'
+  );
+
   // F3: one journal entry settling two invoices.
   await fyo.doc
     .getNewDoc('Party', { name: 'Two Bills Co', role: 'Customer' })
