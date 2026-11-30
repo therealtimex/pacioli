@@ -225,31 +225,84 @@ function leavesOf(
  * group. Unless `locked` (stock in hand once stock has posted), its one
  * `type` account under it is used, logged; otherwise every open logs it.
  */
-function groupSetting(
+/** A stock in hand or cost of goods sold setting that is a group. */
+export interface GroupSettingNotice {
+  field: 'stockInHand' | 'costOfGoodsSold';
+  /** The group the setting names. */
+  account: string;
+  /**
+   * `locked`: stock in hand, and stock has posted (only an explicit change
+   * to an account under the group is allowed); `choose`: none or several
+   * accounts of the type under it; `moves`: its one account is used on the
+   * next open.
+   */
+  state: 'locked' | 'choose' | 'moves';
+  /** The non-group accounts of the setting's type under the group. */
+  accounts: string[];
+  message: string;
+}
+
+const GROUP_SETTINGS = [
+  ['stockInHand', 'Stock', 'stock in hand'],
+  ['costOfGoodsSold', 'Cost of Goods Sold', 'cost of goods sold'],
+] as const;
+
+/**
+ * The settings that are groups, and what happens to them. Stock in hand is
+ * locked once stock has posted (InventorySettings); cost of goods sold is
+ * not.
+ */
+function groupNotices(
   accounts: AccountRow[],
-  current: AccountRow,
-  type: string,
-  label: string,
-  locked: boolean,
-  log: (message: string) => void
-): AccountRow | undefined {
-  const leaves = leavesOf(accounts, current.name, type);
-  if (locked) {
-    log(
-      `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked now, so correcting it is a decision for whoever keeps these books`
-    );
-    return undefined;
+  values: Record<string, unknown>,
+  stockPosted: boolean
+): GroupSettingNotice[] {
+  const notices: GroupSettingNotice[] = [];
+  for (const [field, type, label] of GROUP_SETTINGS) {
+    const current = accounts.find((a) => a.name === values[field]);
+    if (!current?.isGroup) {
+      continue;
+    }
+    const leaves = leavesOf(accounts, current.name, type).map((a) => a.name);
+    const locked = field === 'stockInHand' && stockPosted;
+    const state = locked ? 'locked' : leaves.length === 1 ? 'moves' : 'choose';
+    const message =
+      state === 'locked'
+        ? `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked, so it isn't moved for you: set it to one of the ${leaves.length} ${type} accounts under it yourself (the only change allowed now)`
+        : state === 'moves'
+        ? `Inventory Settings: ${label} is the group ${current.name}; its one ${type} account ${leaves[0]} is used on the next open`
+        : `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`;
+    notices.push({
+      field,
+      account: current.name,
+      state,
+      accounts: leaves,
+      message,
+    });
   }
-  if (leaves.length === 1) {
-    log(
-      `Inventory Settings: ${label} ${current.name} → ${leaves[0].name} (${current.name} is a group; its one ${type} account)`
-    );
-    return leaves[0];
-  }
-  log(
-    `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`
+  return notices;
+}
+
+/**
+ * Pacioli (lead core2-task r9 item 2): the group settings as they stand, for
+ * the settings read (get_inventory_settings). Read-only.
+ */
+export async function inventorySettingsNotices(
+  fyo: Fyo
+): Promise<GroupSettingNotice[]> {
+  const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountType', 'isGroup', 'parentAccount'],
+  })) as AccountRow[];
+  const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
+  const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
+  return groupNotices(
+    accounts,
+    {
+      stockInHand: settings.stockInHand,
+      costOfGoodsSold: settings.costOfGoodsSold,
+    },
+    stockPosted
   );
-  return undefined;
 }
 
 function isUnder(
@@ -293,21 +346,34 @@ export async function ensureChartInventoryDefaults(
   const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
   let changed = false;
 
-  // Any chart (verifier-2 r29): a setting that is itself a group. Stock in
-  // hand is locked once stock has posted (InventorySettings); cost of goods
-  // sold is not.
-  for (const [field, type, label, locked] of [
-    ['stockInHand', 'Stock', 'stock in hand', stockPosted],
-    ['costOfGoodsSold', 'Cost of Goods Sold', 'cost of goods sold', false],
-  ] as const) {
-    const current = accounts.find((a) => a.name === settings[field]);
-    if (!current?.isGroup) {
-      continue;
-    }
-    const leaf = groupSetting(accounts, current, type, label, locked, log);
-    if (leaf) {
-      await settings.set(field, leaf.name);
+  // Any chart (verifier-2 r29): a setting that is itself a group, with one
+  // account of its type under it, is moved to it (stock in hand only before
+  // stock has posted). What is left is logged once per change of state
+  // (lead r9 item 2), and shown by inventorySettingsNotices.
+  for (const notice of groupNotices(accounts, settings, stockPosted)) {
+    if (notice.state === 'moves') {
+      const label = GROUP_SETTINGS.find(([f]) => f === notice.field)![2];
+      const type = GROUP_SETTINGS.find(([f]) => f === notice.field)![1];
+      log(
+        `Inventory Settings: ${label} ${notice.account} → ${notice.accounts[0]} (${notice.account} is a group; its one ${type} account)`
+      );
+      await settings.set(notice.field, notice.accounts[0]);
       changed = true;
+    }
+  }
+  const left = groupNotices(accounts, settings, stockPosted);
+  const state = left.map((n) => n.message).join('\n');
+  if (state !== String(settings.stockAccountNotice ?? '')) {
+    left.forEach((n) => log(n.message));
+    await settings.set('stockAccountNotice', state || null);
+    if (state) {
+      changed = true;
+    } else {
+      // A null isn't written to a single's stored value on sync.
+      await fyo.db.delete(
+        ModelNameEnum.InventorySettings,
+        'stockAccountNotice'
+      );
     }
   }
 
