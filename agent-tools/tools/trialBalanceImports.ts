@@ -171,7 +171,7 @@ export const importChartFromTrialBalanceTool: WriteTool = {
   name: 'import_chart_from_trial_balance',
   kind: 'write',
   description:
-    "Create the sub-accounts a trial balance (CĐSPS layout) uses that the company does not have yet, each under its parent in the chart: `X-NN` under X, otherwise under the longest code that prefixes it, checked against the file's parent totals (a code that only adds up under a shorter prefix goes there; listed in `moved`). Names come from the file. Existing accounts are never changed, except that a leaf parent with no ledger rows becomes a group when it gets its first sub-account (listed in `parentsMadeGroups`). Codes that cannot be placed are listed in `unplaced`, never guessed. Idempotent: a second run creates nothing. Accounts are not postings, so no approval is needed; use dryRun to review first.",
+    "Create the sub-accounts a trial balance (CĐSPS layout) uses that the company does not have yet, each under its parent in the chart: `X-NN` under X, otherwise under the longest code that prefixes it, checked against the file's parent totals (a code that only adds up under a shorter prefix goes there; listed in `moved`). Names come from the file. Existing accounts are never changed, except that a leaf parent with no ledger rows becomes a group when it gets its first sub-account (listed in `parentsMadeGroups`); what named that parent (settings such as write-off and round-off, item, party, payment method, tax row, loyalty, fixed asset and allocation accounts) then names the new sub-account, listed in `repointed` (moved; kept: a tax template posted invoices use; drafts: not touched, refused at submit until changed) with a one-line `summary` each. Codes that cannot be placed are listed in `unplaced`, never guessed. Idempotent: a second run creates nothing. Accounts are not postings, so no approval is needed; use dryRun to review first.",
   input: chartInput,
   async run(ctx, input: InferShape<typeof chartInput.shape>) {
     const { fyo } = ctx;
@@ -305,6 +305,16 @@ export const importChartFromTrialBalanceTool: WriteTool = {
       currency: string | null;
     }[] = [];
     const parentsMadeGroups: string[] = [];
+    // lead (core2 r10): what named a parent that became a group names its
+    // new sub-account now (createSubAccount's `repointed`).
+    const repointed: {
+      parent: string;
+      account: string;
+      moved: { schemaName: string; name: string; fieldname: string }[];
+      kept: { schemaName: string; name: string; fieldname: string }[];
+      drafts: { schemaName: string; name: string; fieldname: string }[];
+      summary: string;
+    }[] = [];
     const failed: {
       code: string;
       parent: string;
@@ -338,6 +348,53 @@ export const importChartFromTrialBalanceTool: WriteTool = {
           ...(currency ? { currency } : {}),
         });
         if (out.parentMadeGroup) parentsMadeGroups.push(out.parentAccount);
+        const r = out.repointed;
+        if (r && (r.moved.length || r.kept.length || r.drafts.length)) {
+          const ref = (x: {
+            schemaName: string;
+            name: string;
+            fieldname: string;
+          }) => ({
+            schemaName: x.schemaName,
+            name: x.name,
+            fieldname: x.fieldname,
+          });
+          const label = (x: {
+            schemaName: string;
+            name: string;
+            fieldname: string;
+          }) =>
+            x.schemaName === x.name
+              ? `${x.schemaName}.${x.fieldname}`
+              : `${x.schemaName} ${x.name} (${x.fieldname})`;
+          const parts = [
+            r.moved.length
+              ? `${r.moved.map(label).join(', ')} now name ${out.name}`
+              : '',
+            r.kept.length
+              ? `kept on ${out.parentAccount}: ${r.kept
+                  .map(label)
+                  .join(
+                    ', '
+                  )} (a tax template posted invoices use is frozen: make a new one)`
+              : '',
+            r.drafts.length
+              ? `drafts still naming ${
+                  out.parentAccount
+                }, refused at submit until changed: ${r.drafts
+                  .map(label)
+                  .join(', ')}`
+              : '',
+          ].filter(Boolean);
+          repointed.push({
+            parent: out.parentAccount,
+            account: out.name,
+            moved: r.moved.map(ref),
+            kept: r.kept.map(ref),
+            drafts: r.drafts.map(ref),
+            summary: `${out.parentAccount} became a group: ${parts.join('; ')}`,
+          });
+        }
         if (out.created) {
           created.push({
             code: row.code,
@@ -370,6 +427,7 @@ export const importChartFromTrialBalanceTool: WriteTool = {
         currencyChecked,
         planned: input.dryRun ? planned : undefined,
         parentsMadeGroups,
+        repointed,
         skippedUnused: parsed.rows
           .filter(
             (r) =>

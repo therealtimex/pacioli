@@ -35,17 +35,27 @@ import {
   samePrincipal,
   selfApprovalOf,
 } from './selfApproval';
+import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
  * Document types an agent can ask approval for, and post or cancel through
- * submit_document / cancel_document. Shipment and PurchaseReceipt also pass
- * the posting gate (models/posting/gate.ts POSTING_SCHEMAS); agent tools
- * never create them, and the gate refuses them (agent-tools/postingGate.ts).
+ * submit_document / cancel_document: the posting gate's types
+ * (models/posting/gate.ts POSTING_SCHEMAS). Pacioli (#18, lead core2-task
+ * r7): the stock documents (Shipment, PurchaseReceipt, StockMovement) with
+ * the same approval, hash, stale and self-approval rules as the others.
  */
-export const POSTABLE_SCHEMAS = ['SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry'] as const;
+export const POSTABLE_SCHEMAS = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+  'Shipment',
+  'PurchaseReceipt',
+  'StockMovement',
+] as const;
 export type PostableSchema = (typeof POSTABLE_SCHEMAS)[number];
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
@@ -505,11 +515,15 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
   const token = approverToken();
   const signature = a.decidedAt && token ? signatureValid(token, a) : null;
   const snapshotOk = snapshotValid(a);
+  // Lead's discard rule: what happened after the decision (approvalEvents).
+  const events = await eventsView(fyo, a.id);
   let effectiveStatus: string = a.status;
   if (!snapshotOk || signature === false) {
     effectiveStatus = 'invalid';
   } else if (a.consumedAt) {
     effectiveStatus = 'posted';
+  } else if (events.lapsed) {
+    effectiveStatus = 'lapsed';
   } else if ((a.status === 'approved' || a.status === 'pending') && !current) {
     effectiveStatus = 'stale';
   }
@@ -547,6 +561,8 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     posted: a.consumedAt
       ? { at: a.consumedAt, by: a.consumedBy, idempotencyKey: a.consumedByKey }
       : null,
+    lapsed: events.lapsed,
+    submitRefusals: events.submitRefusals,
     snapshot: a.snapshot,
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: journalImbalance(
@@ -662,6 +678,19 @@ export function assertPostsBalanced(
 /* Request                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * #21 (lead r11 C1): a document of a till session goes through that
+ * session's batch, requested at closing from the approval UI and decided by
+ * a Human; never a single approval, nor another batch.
+ */
+export function tillSessionDocumentError(schemaName: string, name: string, session: string): AgentToolError {
+  return new AgentToolError(
+    'VALIDATION_ERROR',
+    `name: ${schemaName} ${name} belongs to till session ${session}; it is approved and posted with that session's batch, requested at closing from the approval UI (the cashier closes the session). It has no approval of its own. Nothing was requested or posted.`,
+    { field: 'name', reason: 'TILL_SESSION_DOCUMENTS', schemaName, documentName: name, tillSession: session }
+  );
+}
+
 export async function requestApproval(
   fyo: Fyo,
   args: {
@@ -681,6 +710,9 @@ export async function requestApproval(
   const action: ApprovalAction = args.action ?? 'submit';
   const draftedBy = args.draftedBy?.trim() || null;
   const doc = await loadProjected(fyo, args.schemaName, args.name);
+  // #21 (lead r11 C1): a till session's document is approved and posted
+  // with its session's batch only (Human only, the till header signed).
+  if (doc.tillSession) throw tillSessionDocumentError(args.schemaName, args.name, String(doc.tillSession));
   const mismatch = actionMismatch(doc, action);
   if (mismatch) {
     throw new AgentToolError(
@@ -937,7 +969,23 @@ export async function findCurrentApproval(
   }
 
   const matching = approvals.filter((a) => contentMatches(a, currentContent));
-  const approved = matching.find((a) => a.status === 'approved');
+  // Lead's discard rule: a lapsed approval posts nothing.
+  const lapsed = new Set<string>();
+  for (const a of matching) {
+    if (a.status === 'approved' && (await lapseOf(fyo, a.id))) lapsed.add(a.id);
+  }
+  const approved = matching.find(
+    (a) => a.status === 'approved' && !lapsed.has(a.id)
+  );
+  if (!approved && lapsed.size) {
+    throw new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `${schemaName} ${name}: approval ${[...lapsed].join(
+        ', '
+      )} lapsed when its draft was discarded after a refused submit; it posts nothing. Request a new approval. Nothing was posted.`,
+      { ...base, approvalIds: [...lapsed], lapsed: true }
+    );
+  }
   if (approved) {
     const token = requireApproverToken();
     if (!signatureValid(token, approved) || !snapshotValid(approved)) {

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter, RouterLink } from 'vue-router';
 import { listRows, type ListRow } from '../lib/view';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
@@ -66,7 +67,7 @@ function setFilter(f: Filter) {
 }
 
 function what(r: ListRow) {
-  return r.what.map((w) => (w.name ? `${w.schemaName} ${w.name}` : `${w.count} ${w.schemaName}`)).join(', ');
+  return r.what.map((w) => (w.name ? `${typeName(w.schemaName, w.content)} ${w.name}` : `${typeName(w.schemaName)} × ${w.count}`)).join(', ');
 }
 
 onMounted(load);
@@ -75,6 +76,11 @@ watch(filter, () => {
   rows.value = [];
   void load();
 });
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -211,6 +217,19 @@ watch(filter, () => {
                   data-test="row-not-current"
                   >⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}</span
                 >
+                <span
+                  v-if="r.lapsed"
+                  class="
+                    block
+                    mt-1
+                    text-xs
+                    font-semibold
+                    text-status-danger-fg
+                    max-w-xs
+                  "
+                  data-test="row-lapsed"
+                  >⚠ {{ t('lapsed.short') }}</span
+                >
               </td>
               <td>
                 <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>
@@ -280,6 +299,13 @@ watch(filter, () => {
               data-test="card-not-current"
             >
               ⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}
+            </p>
+            <p
+              v-if="r.lapsed"
+              class="text-sm font-semibold text-status-danger-fg"
+              data-test="card-lapsed"
+            >
+              ⚠ {{ t('lapsed.short') }}
             </p>
             <p>
               <span class="font-medium">{{ t(`kind.${r.kind}`) }}</span>

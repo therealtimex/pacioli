@@ -207,6 +207,43 @@ a {
   }
 }
 
+/* r29 (verifier-2 r40 note 1): the same cards up to 767 px, for a table
+   with many columns that scrolls below that even at tablet widths: the
+   goods received not invoiced receipts (seven columns and a sentence row).
+   The rules are those above, word for word (a UI test checks). */
+@media (max-width: 767px) {
+  .tbl-cards-md thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .tbl-cards-md,
+  .tbl-cards-md tbody,
+  .tbl-cards-md tfoot,
+  .tbl-cards-md tr,
+  .tbl-cards-md td {
+    display: block;
+  }
+  .tbl-cards-md tr {
+    @apply border-b border-border-subtle py-2;
+  }
+  .tbl-cards-md td {
+    @apply border-0 py-0.5 text-left;
+    min-width: 0;
+    max-width: none;
+  }
+  .tbl-cards-md td.cell-none {
+    display: none;
+  }
+  .tbl-cards-md td[data-label]::before {
+    content: attr(data-label) ': ';
+    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

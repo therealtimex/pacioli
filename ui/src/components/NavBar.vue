@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * The navigation: eight top links, two of them groups (Reports, Lists)
+ * The navigation: nine top links, four of them groups (Reports, Stock,
+ * Lists, Month end)
  * whose pages show in a second row while one of them is open. With r15's
  * pages a single row would have 18 links. Each row scrolls sideways below
  * 1024 px and wraps from 1024 px, so everything is in sight on a laptop.
@@ -13,6 +14,8 @@ interface Link {
   to: string;
   key: string;
   exact?: boolean;
+  /** Other pages that belong to this link (a lead's page to Contacts). */
+  also?: string[];
 }
 interface Group extends Link {
   children?: Link[];
@@ -33,26 +36,52 @@ const REPORTS: Link[] = [
 const LISTS: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
   { to: '/prices', key: 'nav.prices' },
-  // r15: #8, #10 and #13.
+  // r20: #15 pricing rules and coupons, #16 loyalty.
+  { to: '/pricing', key: 'nav.pricing' },
+  { to: '/loyalty', key: 'nav.loyalty' },
+  // r15: #8, #10 and #13 (r20: a lead's own page).
   { to: '/tax-templates', key: 'nav.taxTemplates' },
-  { to: '/contacts', key: 'nav.contacts' },
+  { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
+  // r28: settings and masters that name a group account.
+  { to: '/group-accounts', key: 'nav.groupRefs' },
+  // r30 (#45): what is overdue, by party (a party's statement from there).
+  { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
+];
+// r20: the month's closing, and what it posts each month: depreciation of
+// the fixed assets (#37) and the prepaid and deferred schedules (#38).
+const MONTH_END: Link[] = [
+  { to: '/month-end', key: 'nav.closing' },
+  { to: '/assets', key: 'nav.assets' },
+  { to: '/schedules', key: 'nav.schedules' },
+];
+// r22 (#18): the stock balance, its ledger and its tie to the accounts.
+const STOCK: Link[] = [
+  { to: '/stock/balance', key: 'nav.stockBalance' },
+  { to: '/stock/ledger', key: 'nav.stockLedger' },
+  { to: '/stock/tie', key: 'nav.stockTie' },
+  // r27 (#20): where a batch or serial number is.
+  { to: '/stock/trace', key: 'nav.stockTrace' },
+  // r28: goods received, not yet invoiced (3389), tied to the account.
+  { to: '/stock/received-not-billed', key: 'nav.rnb' },
 ];
 const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
   { to: '/approvals', key: 'nav.approvals' },
   { to: '/tb', key: 'nav.reports', children: REPORTS },
   { to: '/bank', key: 'nav.bank' },
+  { to: '/stock/balance', key: 'nav.stock', children: STOCK },
   { to: '/quotes', key: 'nav.lists', children: LISTS },
   { to: '/activity', key: 'nav.activity' },
-  // #35: where the Human closes the month.
-  { to: '/month-end', key: 'nav.monthEnd' },
+  // #35: where the Human closes the month; r20: with its registers.
+  { to: '/month-end', key: 'nav.monthEnd', children: MONTH_END },
   // #11: Require a second approver, and its action log.
   { to: '/settings', key: 'nav.settings' },
 ];
 
 const route = useRoute();
-const within = (l: Link) =>
-  route.path === l.to || route.path.startsWith(`${l.to}/`);
+const under = (to: string) =>
+  route.path === to || route.path.startsWith(`${to}/`);
+const within = (l: Link) => under(l.to) || (l.also ?? []).some(under);
 /** The group the current page belongs to, if any. */
 const openGroup = computed(
   () => GROUPS.find((g) => g.children?.some(within)) ?? null

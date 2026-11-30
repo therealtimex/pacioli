@@ -83,6 +83,7 @@ export enum ModelNameEnum {
   POSSettings = 'POSSettings',
   POSProfile = 'POSProfile',
   POSOpeningShift = 'POSOpeningShift',
+  TillSession = 'TillSession',
   POSClosingShift = 'POSClosingShift',
 
   ERPNextSyncSettings = 'ERPNextSyncSettings',

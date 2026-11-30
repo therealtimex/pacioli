@@ -76,6 +76,13 @@
       "abstract": true,
       "fieldname": "returnAgainst",
       "section": "References"
+    },
+    {
+      "fieldname": "postingPreview",
+      "label": "Posting",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "keywordFields": ["name", "party"]

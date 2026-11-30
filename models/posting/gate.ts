@@ -42,6 +42,9 @@ export const POSTING_SCHEMAS: readonly string[] = [
   ModelNameEnum.JournalEntry,
   ModelNameEnum.Shipment,
   ModelNameEnum.PurchaseReceipt,
+  // Pacioli (#18, lead core2-task r7): a stock movement changes the stock
+  // ledger (and, for a receipt or an issue, the books), so it is gated too.
+  ModelNameEnum.StockMovement,
 ];
 
 export type PostingAction = 'submit' | 'cancel';

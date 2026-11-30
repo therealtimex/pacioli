@@ -47,7 +47,12 @@
       "label": "Method",
       "fieldtype": "Select",
       "default": "Straight Line",
-      "options": [{ "value": "Straight Line", "label": "Straight Line" }],
+      "options": [
+        {
+          "value": "Straight Line",
+          "label": "Straight Line"
+        }
+      ],
       "required": true
     },
     {
@@ -56,9 +61,31 @@
       "fieldtype": "Select",
       "required": true,
       "options": [
-        { "value": "Daily", "label": "By day from the in-service date" },
-        { "value": "Next Month", "label": "From the month after (the same month from the 1st)" }
+        {
+          "value": "Daily",
+          "label": "By day from the in-service date"
+        },
+        {
+          "value": "Next Month",
+          "label": "From the month after (the same month from the 1st)"
+        }
       ]
+    },
+    {
+      "fieldname": "openingDate",
+      "label": "Opening Date",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "openingAccumulatedDepreciation",
+      "label": "Opening Accumulated Depreciation",
+      "fieldtype": "Currency",
+      "default": 0
+    },
+    {
+      "fieldname": "remainingLifeMonths",
+      "label": "Remaining Life at Opening (Months)",
+      "fieldtype": "Int"
     },
     {
       "fieldname": "assetAccount",

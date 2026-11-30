@@ -17,7 +17,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { Money } from 'pesa';
 import { Doc } from 'fyo/model/doc';
 import { isStoredSubmitted } from '../Invoice/addressSnapshot';
-import { redeemableLoyaltyPoints } from 'models/helpers';
+import { assertLoyaltyRedemptionCovered } from 'models/helpers';
 import { toCalendarDate } from 'utils/dates';
 
 export class SalesInvoice extends Invoice {
@@ -130,19 +130,19 @@ export class SalesInvoice extends Invoice {
         throw new ValidationError(t`Points must be greather than 0`);
       }
 
-      // Pacioli (#16, lead r5): what can be redeemed as at the invoice's
-      // date; points expired on or before it do not count.
-      const redeemable = await redeemableLoyaltyPoints(
-        this.fyo,
-        this.party as string,
-        toCalendarDate(this.date as Date | string) ??
-          (toCalendarDate(new Date()) as string)
-      );
-      if ((value as number) > redeemable) {
-        throw new ValidationError(
-          t`${this.party as string} only has ${redeemable} points`
-        );
-      }
+      // Pacioli (#16): covered on the invoice's date once every posted
+      // redemption, earlier or later, is replayed with it; points expired
+      // on or before that date do not count.
+      await assertLoyaltyRedemptionCovered(this.fyo, {
+        party: this.party as string,
+        invoice: (this.name as string) ?? '',
+        date:
+          toCalendarDate(this.date as Date | string) ??
+          (toCalendarDate(new Date()) as string),
+        points: value as number,
+        // Pacioli (#21): the session's other pending redemptions count.
+        pendingSession: (this.tillSession as string | undefined) || undefined,
+      });
 
       const loyaltyProgramDoc = (await this.fyo.doc.getDoc(
         ModelNameEnum.LoyaltyProgram,

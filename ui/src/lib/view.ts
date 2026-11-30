@@ -6,6 +6,13 @@
  * Kept free of Vue and the DOM so `yarn test` can check it under Node.
  */
 import { sumUnits, toUnits, unitsToString } from './money';
+import {
+  isStockSchema,
+  stockLines,
+  stockPosting,
+  stockPostedTotal,
+} from './stock';
+import type { StockLine } from './stock';
 
 /* ------------------------------------------------------------------ */
 /* API shapes (as returned by agent-tools/approverHttp.ts)            */
@@ -83,6 +90,29 @@ export interface BatchItem {
   snapshot?: Snapshot;
 }
 
+/**
+ * Lead's discard rule (agent-tools/approvalEvents.ts, master c7f83aff): an
+ * approved draft whose submit was refused was then discarded, so the
+ * approval (or the whole batch) lapsed: it posts nothing. Recorded as an
+ * event after the decision; the decision and signature are not rewritten.
+ */
+export interface Lapse {
+  at: string;
+  code: string | null;
+  discarded: { schemaName: string; name: string };
+  /** Who discarded the draft (the agent's id). */
+  by: string | null;
+}
+
+/** A submit under the approval that a core or tool rule refused. */
+export interface SubmitRefusal {
+  at: string;
+  schemaName: string;
+  name: string;
+  code: string | null;
+  message: string | null;
+}
+
 export interface Batch {
   id: string;
   kind: 'batch';
@@ -107,6 +137,8 @@ export interface Batch {
   decision: Decision | null;
   notCurrent?: { schemaName: string; name: string; status: string }[];
   items?: BatchItem[];
+  lapsed?: Lapse | null;
+  submitRefusals?: SubmitRefusal[];
 }
 
 export interface Approval {
@@ -136,6 +168,8 @@ export interface Approval {
   snapshot: Snapshot;
   /** Set when the content, as it would post, does not balance (agent r5). */
   imbalance: Imbalance | null;
+  lapsed?: Lapse | null;
+  submitRefusals?: SubmitRefusal[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -364,7 +398,13 @@ export interface ListRow {
   id: string;
   kind: 'batch' | 'single';
   /** e.g. "3 JournalEntry, 1 Payment" or "JournalEntry JV-0001". */
-  what: { schemaName: string; count: number; name?: string }[];
+  what: {
+    schemaName: string;
+    count: number;
+    name?: string;
+    /** A single document's snapshot content: names its type (r23). */
+    content?: Record<string, unknown>;
+  }[];
   action: string;
   documents: number;
   dateFrom: string | null;
@@ -386,6 +426,8 @@ export interface ListRow {
    * list's cheap check, the same as the detail's), so approving would be refused.
    */
   notCurrent: number;
+  /** Its draft was discarded after a refused submit: it posts nothing. */
+  lapsed: boolean;
 }
 
 export function batchRow(b: Batch): ListRow {
@@ -413,6 +455,7 @@ export function batchRow(b: Batch): ListRow {
     decision: b.decision,
     flags,
     notCurrent: b.status === 'pending' ? b.notCurrent?.length ?? 0 : 0,
+    lapsed: isLapsed(b),
   };
 }
 
@@ -424,7 +467,14 @@ export function approvalRow(a: Approval): ListRow {
   return {
     id: a.id,
     kind: 'single',
-    what: [{ schemaName: a.schemaName, count: 1, name: a.name }],
+    what: [
+      {
+        schemaName: a.schemaName,
+        count: 1,
+        name: a.name,
+        content: contentOf(a.snapshot),
+      },
+    ],
     action: a.action,
     documents: 1,
     dateFrom: date,
@@ -439,7 +489,20 @@ export function approvalRow(a: Approval): ListRow {
     decision: a.decision,
     flags,
     notCurrent: 0,
+    lapsed: isLapsed(a),
   };
+}
+
+/**
+ * Lapsed (lead's discard rule): by the view's effective status or its lapse
+ * event, either one (an effective status of invalid or posted wins in the
+ * view, and a lapse never makes a decision postable).
+ */
+export function isLapsed(r: {
+  effectiveStatus?: string;
+  lapsed?: Lapse | null;
+}): boolean {
+  return r.effectiveStatus === 'lapsed' || !!r.lapsed;
 }
 
 /** Pending first, then the rest; newest request first within each. */
@@ -507,6 +570,14 @@ export interface DocumentView {
   references: Record<string, unknown>[];
   /** i18n key when the lines are not the complete ledger effect. */
   partial: string | null;
+  /**
+   * r22 (#18): a stock document's lines (item, places, quantity and unit,
+   * rate, amount, a movement line's account); empty for any other document.
+   * Its ledger lines are its signed `posting`.
+   */
+  stock: StockLine[];
+  /** r22: a posted stock document's stock ledger entries (document view only). */
+  stockEntries: Record<string, unknown>[];
 }
 
 const str = (v: unknown) =>
@@ -553,6 +624,8 @@ export function documentView(
   let items: Record<string, unknown>[] = [];
   let taxes: Record<string, unknown>[] = [];
   let references: Record<string, unknown>[] = [];
+  let stock: StockLine[] = [];
+  let stockEntries: Record<string, unknown>[] = [];
 
   field('field.date', c.date);
 
@@ -675,8 +748,35 @@ export function documentView(
       : isForeign
       ? 'partial.foreign'
       : null;
+  } else if (isStockSchema(schemaName)) {
+    // r22 (#18): a stock document. Its lines are its own (places, units);
+    // its ledger lines are what it posts, as its approval signs them
+    // (`posting`, the accounts and amounts its valuation gives). A movement
+    // that posts nothing (a transfer) has none.
+    if (schemaName === 'StockMovement') {
+      field('field.movementType', c.movementType);
+    } else {
+      field('field.party', c.party);
+      if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
+      field('field.backReference', c.backReference);
+    }
+    stock = stockLines(c);
+    stockEntries = rowsOf(c.stockLedgerEntries);
+    const posting = stockPosting(c);
+    if (posting === null) partial = 'partial.stockNoPosting';
+    for (const r of posting ?? [])
+      lines.push({
+        account: r.account,
+        party: null,
+        debit: r.debit,
+        credit: r.credit,
+        currency: null,
+        foreignAmount: null,
+        rate: null,
+        note: null,
+        reference: null,
+      });
   } else {
-    // Shipment / PurchaseReceipt: stock moves, shown as their items.
     field('field.party', c.party);
     field('field.grandTotal', c.grandTotal);
     items = rowsOf(c.items);
@@ -697,6 +797,8 @@ export function documentView(
     taxes,
     references,
     partial,
+    stock,
+    stockEntries,
   };
 }
 
@@ -718,7 +820,11 @@ export interface DocumentSummaryLine {
   total: string | null;
   /** Set when the total is in a currency other than the company's. */
   currency: string | null;
-  /** i18n key of a qualifier: a return, a payment's direction. */
+  /**
+   * i18n key of a qualifier the document's name doesn't already say: a
+   * cancellation. r24: a return, a payment's direction and a movement's
+   * type are in the name (lib/docTypes), so they are no tag.
+   */
   tag: string | null;
   cancel: boolean;
   /**
@@ -774,13 +880,10 @@ export function documentSummary(
     case 'PurchaseInvoice':
       out.total = str(c.grandTotal);
       out.currency = ownCurrency(c.currency, c.exchangeRate);
-      if (c.isReturn) out.tag = 'summary.return';
       break;
     case 'Payment':
       out.total = str(c.amount);
       out.currency = ownCurrency(c.currency, c.exchangeRate);
-      if (c.paymentType === 'Receive') out.tag = 'summary.receive';
-      else if (c.paymentType === 'Pay') out.tag = 'summary.pay';
       break;
     case 'JournalEntry': {
       const rows = rowsOf(c.accounts);
@@ -790,6 +893,18 @@ export function documentSummary(
         str(rows.find((r) => str(r.party))?.party) ??
         str(rows[0]?.account);
       out.total = unitsToString(sumUnits(rows.map((r) => r.debit)));
+      break;
+    }
+    case 'Shipment':
+    case 'PurchaseReceipt':
+    case 'StockMovement': {
+      // r22: the value it posts (a shipment's lines carry only a reference
+      // price); a movement's line names its first item (its type is in
+      // its name, r24).
+      out.total = stockPostedTotal(c);
+      if (c.schemaName === 'StockMovement') {
+        out.what = str(stockLines(c)[0]?.item);
+      }
       break;
     }
     default:
@@ -882,8 +997,12 @@ export function postingNotice(r: {
   decision: { decision: string } | null;
   posted: number;
   documents: number;
+  effectiveStatus?: string;
+  lapsed?: Lapse | null;
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
+  // A lapsed approval or batch posts nothing: no next step to offer.
+  if (isLapsed(r)) return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',

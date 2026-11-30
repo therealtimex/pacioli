@@ -3,22 +3,46 @@ import { StockManager } from './StockManager';
 import type { SMTransferDetails } from './types';
 import type { TransferItem } from './TransferItem';
 import { createSerialNumbers } from './helpers';
+import { documentLineValues, LineValues } from './valuation';
 
 export abstract class Transfer extends Transactional {
   date?: Date;
   items?: TransferItem[];
+  /** Pacioli (#18, r7 item 4): the line values, computed once on submit. */
+  _lineValues?: LineValues[];
+
+  /** The values each line posts and stores (computed once per submit). */
+  async lineValues(): Promise<LineValues[]> {
+    if (!this._lineValues) {
+      this._lineValues = await documentLineValues(
+        this,
+        this._getTransferDetails()
+      );
+    }
+    return this._lineValues;
+  }
 
   async beforeSubmit(): Promise<void> {
     await super.beforeSubmit();
     const transferDetails = this._getTransferDetails();
     await this._getStockManager().validateTransfers(transferDetails);
+    this._lineValues = undefined;
+    await this.lineValues();
   }
 
   async afterSubmit(): Promise<void> {
     await super.afterSubmit();
     await createSerialNumbers(this);
-    const transferDetails = this._getTransferDetails();
+    const values = await this.lineValues();
+    const transferDetails = this._getTransferDetails().map((d, i) => ({
+      ...d,
+      outValue: values[i]?.out ?? null,
+      inValue: values[i]?.in ?? null,
+      lot: values[i]?.lot ?? null,
+      lots: values[i]?.lots ?? null,
+    }));
     await this._getStockManager().createTransfers(transferDetails);
+    this._lineValues = undefined;
   }
 
   async beforeCancel(): Promise<void> {

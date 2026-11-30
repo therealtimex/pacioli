@@ -157,6 +157,43 @@ test('plugin mode refuses the variables that point elsewhere', (t) => {
   t.end();
 });
 
+// #25 follow-up: a plugin install creates its company on the setup page.
+test('plugin mode: company setup on the page unless the environment says otherwise', (t) => {
+  const cases: [Record<string, string>, string][] = [
+    [{}, 'page'],
+    [{ PACIOLI_COMPANY_SETUP: '' }, 'page'],
+    [{ PACIOLI_COMPANY_SETUP: '  ' }, 'page'],
+    [{ PACIOLI_COMPANY_SETUP: 'env' }, 'env'],
+    [{ PACIOLI_COMPANY_SETUP: 'page' }, 'page'],
+  ];
+  for (const [env, mode] of cases) {
+    const given = JSON.stringify(env);
+    t.equal(plugin.applyCompanySetupDefault(env), mode, `${given} → ${mode}`);
+    t.equal(
+      env.PACIOLI_COMPANY_SETUP,
+      mode,
+      `${given}: set on the environment`
+    );
+  }
+  // The launcher applies it in plugin mode only: a developer install keeps
+  // the server's default ("env").
+  const start = fs.readFileSync(
+    path.join(root, 'local-app', 'start.js'),
+    'utf8'
+  );
+  const block = /\nif \(pluginMode\) \{\n([\s\S]*?)\n\}\n/.exec(start);
+  t.ok(
+    block && /^\s*plugin\.applyCompanySetupDefault\(\);/m.test(block[1]),
+    'start.js applies it inside its plugin-mode block (an uncommented call: verifier-2 r35)'
+  );
+  t.equal(
+    start.match(/applyCompanySetupDefault/g)?.length,
+    1,
+    'and nowhere else'
+  );
+  t.end();
+});
+
 test('a data folder in ~/.pacioli or in the app folder is refused', (t) => {
   const opts = { appRoot, home };
   t.throws(

@@ -230,12 +230,16 @@ export function groupOwnAccounts(l: LedgerView): string[] {
  * closing, in the company currency and (for a foreign account) in its own.
  * Empty when consistent. Keys are i18n keys with params.
  */
-export function ledgerProblems(l: LedgerView): Problem[] {
+export function ledgerProblems(
+  l: LedgerView,
+  /** A document type in words (r23); the schema name if not given. */
+  typeName: (schemaName: string) => string = (s) => s
+): Problem[] {
   const out: Problem[] = [];
   const lineProblem = (suffix: string) => (line: LedgerLine) => ({
     key: `ledger.problemRunning${suffix}`,
     params: {
-      doc: `${line.referenceType} ${line.referenceName}`,
+      doc: `${typeName(line.referenceType)} ${line.referenceName}`,
       date: line.date,
     },
   });
@@ -284,12 +288,19 @@ export interface DocumentLedgerEntry {
   reverted: boolean;
 }
 
-/** The posting types the document route serves. */
+/**
+ * The posting types the document route serves (agent-tools/approvals.ts
+ * POSTABLE_SCHEMAS; a test compares the two): since #18 the stock
+ * documents too, so a reference to one links to its page.
+ */
 export const DOCUMENT_SCHEMAS = [
   'SalesInvoice',
   'PurchaseInvoice',
   'Payment',
   'JournalEntry',
+  'Shipment',
+  'PurchaseReceipt',
+  'StockMovement',
 ] as const;
 
 /** GET /api/view/document/:schemaName/:name (agent-tools/VIEW.md, "One document"). */
@@ -328,6 +339,30 @@ export function documentState(
   if (status === 'Draft') return 'draft';
   if (status === 'Cancelled') return 'cancelled';
   return 'posted';
+}
+
+/**
+ * The statuses a document view gives, with their words (docStatus.*). The
+ * stock documents' view (#18) says `Posted` where the others say
+ * `Submitted`: the same state, the same words. A status not listed is shown
+ * as the view gives it (a test reads the views' sources for every one).
+ */
+export const DOCUMENT_STATUSES = [
+  'Draft',
+  'Submitted',
+  'Cancelled',
+  'Paid',
+  'Unpaid',
+  'PartlyPaid',
+  'Applied',
+  'RefundDue',
+] as const;
+const STATUS_ALIASES: Record<string, string> = { Posted: 'Submitted' };
+export function documentStatusKey(status: string): string | null {
+  const s = STATUS_ALIASES[status] ?? status;
+  return (DOCUMENT_STATUSES as readonly string[]).includes(s)
+    ? `docStatus.${s}`
+    : null;
 }
 
 export interface BankStatementView {

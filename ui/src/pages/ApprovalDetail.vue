@@ -4,11 +4,15 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   approvalApproveBlockers,
   approvalImbalance,
+  contentOf,
   decisionLabel,
+  isLapsed,
   postingNotice,
   type Approval,
 } from '../lib/view';
 import { session, t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
+import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
@@ -26,6 +30,7 @@ import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
+import LapsedNote from '../components/LapsedNote.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -80,7 +85,8 @@ const ownPost = computed(() => {
     a?.draftedBy &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
-      !a.posted
+      !a.posted &&
+      !isLapsed(a)
   );
 });
 const postingOwn = ref(false);
@@ -111,7 +117,13 @@ async function postOwn() {
 const posting = computed(() => {
   const a = approval.value;
   if (a?.draftedBy) return null;
-  const n = a && postingNotice({ decision: a.decision, posted: a.posted ? 1 : 0, documents: 1 });
+  const n = a && postingNotice({
+      decision: a.decision,
+      posted: a.posted ? 1 : 0,
+      documents: 1,
+      effectiveStatus: a.effectiveStatus,
+      lapsed: a.lapsed,
+    });
   if (!a || !n) return null;
   return a.action === 'cancel'
     ? { key: 'posting.nextCancel', tool: 'cancel_document' }
@@ -119,6 +131,16 @@ const posting = computed(() => {
 });
 
 onMounted(load);
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
+usePageTitle(() =>
+  approval.value
+    ? `${typeName(approval.value.schemaName, contentOf(approval.value.snapshot))} ${approval.value.name}`
+    : null
+);
 </script>
 
 <template>
@@ -148,8 +170,8 @@ onMounted(load);
           </Badge>
         </div>
         <p class="text-lg font-medium">
-          {{ approval.schemaName }}
-          <span class="id">{{ approval.name }}</span>
+          {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
+          <span class="id whitespace-nowrap">{{ approval.name }}</span>
         </p>
         <p class="font-medium">
           {{ approval.action === 'cancel' ? t('doc.cancel') : t('doc.post') }}
@@ -174,6 +196,11 @@ onMounted(load);
           {{ approval.requestReason }}
         </p>
       </header>
+
+      <LapsedNote
+        :lapsed="approval.lapsed"
+        :refusals="approval.submitRefusals ?? []"
+      />
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice
@@ -289,6 +316,7 @@ onMounted(load);
           kind: 'single',
           schemaName: approval.schemaName,
           name: approval.name,
+          content: contentOf(approval.snapshot),
         }"
         @decided="decided"
       />

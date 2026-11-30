@@ -5,7 +5,7 @@ Pacioli runs as a RealTimeX Local App, using its startup contract: a health endp
 There are two ways to install it:
 
 - **The developer install** (this page): a folder built from a checkout and registered by hand, with its data in `~/.pacioli/` or `PACIOLI_DATA_DIR`.
-- **The plugin install** (`plugin/README.md`): the Pacioli RealTimeX plugin, which registers the Local App itself. `local-app/start.js` runs it in **plugin mode**. Its data is in the host's per-app folder and nowhere else, and the Human sees the approver token once, at `/setup`.
+- **The plugin install** (`plugin/README.md`): the Pacioli RealTimeX plugin, which registers the Local App itself. `local-app/start.js` runs it in **plugin mode**. Its data is in the host's per-app folder and nowhere else. On the first run there is no company: plugin mode sets `PACIOLI_COMPANY_SETUP=page` unless the environment sets it, so the Human creates the company on the setup page at `/`, which also shows the approver token once. Agents wait on `get_setup_status` until it answers `setupNeeded: false` (`server/README.md`, "Creating the company from a setup page").
 
 | Item | Value |
 |---|---|

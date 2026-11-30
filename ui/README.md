@@ -62,7 +62,7 @@ All read-only, from the views on master. The navigation groups them: **Reports**
 - **Tax templates** (`#/tax-templates`, #8): rows, total rate, frozen (used on a posted document) and reserved, the documents that use it, and its change history.
 - **Contacts and leads** (`#/contacts`, #10 and #13): the company's contacts as documents print them, a party's by name (an invoice's page links there), each with its change history; leads with their status and the customer made from each (linked to its contacts).
 - **A stale approval** (the draft changed after the request; a batch with an item not current) offers Reject and the line saying why, never Approve.
-- **A form that does not tie** (r16): B01a's total assets (200) must equal its total sources of funds (500) in each column. When they differ, the page says so first, with both figures, the difference, and a way to the figures left out of the form. The rule is kept per form in `FORM_TIES` (`lib/reports.ts`): the engine marks those lines as the form's totals but does not say they must tie.
+- **A form that does not tie** (r16, r18): a form's own checks come from the engine (`result.checks`: two lines that must be equal, B01a's total assets 200 and total sources of funds 500). When a check fails in a column (`byColumn`), the page says so first, with both figures, the difference and the column, and a way to the figures left out of the form (or the coverage report). The UI keeps no rule of its own.
 - **Print** (r16, #6): a sales or purchase invoice or a payment, posted or draft (watermarked DRAFT), prints as a PDF from its document page (`GET /api/view/print/…`). The file is saved in the browser; nothing is stored. Text the bundled font cannot show (Japanese, Chinese, Korean) is refused with `FONT_MISSING`, and the page names the characters, the font to add and the folder.
 
 ## Source files (#36)
@@ -70,10 +70,82 @@ All read-only, from the views on master. The navigation groups them: **Reports**
 What a draft was made from (a supplier's PDF, a photo of a receipt, an e-invoice XML), listed on its document page, on its approval, and on each opened batch item (`components/SourceFiles.vue`, `lib/sources.ts`).
 
 - **Each file:** name, type, size, SHA-256, and who attached it (the history's note; the time when the view gives one). Files removed are listed under a summary.
-- **View** fetches the bytes (`GET /api/view/source-file/:sha256`) with the approver token in the Authorization header: never in a URL, so never in a frame's address. The page checks them against the hash, then shows a **PDF or an image in place from a blob URL** when the stated type and the first bytes agree. Anything else (XML, CSV, Excel), or bytes that are not what they say, is **saved**. A 409 `FILE_CHANGED` (the stored file no longer has its hash) is a warning, and nothing is shown.
-- **A PDF's frame has no `sandbox` attribute.** Chrome shows a PDF only in an unsandboxed frame: any sandbox gives its error page. The blob is typed `application/pdf` only after its bytes are checked as a PDF, so the browser's own PDF viewer opens it and never parses it as a page. The page's CSP allows `blob:` for images and frames only (`server/routes/ui.ts`).
+- **View** fetches the bytes (`GET /api/view/source-file/:sha256`) with the approver token in the Authorization header: never in a URL, so never in a frame's address. The page checks them against the hash, then shows a **PDF or an image in place** when the stated type and the first bytes agree: an image from a blob URL, a PDF in the PDF frame (below). Anything else (XML, CSV, Excel), or bytes that are not what they say, is **saved**. A 409 `FILE_CHANGED` (the stored file no longer has its hash) is a warning, and nothing is shown.
+- **A PDF is drawn by pdf.js in a sandboxed frame** (r19; `components/PdfFrame.vue`, `ui/pdf-frame/`).
+  - The frame is `sandbox="allow-scripts"` only: an opaque origin, with no access to the page, its storage or the token. It loads our own `pdf-frame/pdf-frame.html` under its own CSP (`frameCsp`, `server/routes/ui.ts`): `default-src 'none'`, scripts, styles and the worker from this server only, images from `blob:`/`data:`, no `connect-src`, no frames, objects or form submission. The app's CSP has `frame-src 'self'` and keeps `blob:` for images only.
+  - The page sends the frame a **copy of the checked bytes** as a transferred `ArrayBuffer` (`postMessage`, only to that frame's window and only while its origin is opaque): never a URL or the token. Save stays outside the frame, from the page's own bytes.
+  - pdf.js draws each page to a **canvas** only: no annotation, form, text or XFA layer, no scripting (`pdf.sandbox` is not shipped, `enableScripting` is never set), and no font, CMap or wasm URL, so it fetches nothing. Links and form fields are drawn as pictures. A PDF it cannot read says so and offers Save.
+  - **pdf.js** is `pdfjs-dist` 6.5.438 (Apache-2.0), its **legacy build**: two files, `pdf.min.mjs` (538 KB) and `pdf.worker.min.mjs` (1.33 MB), copied by `ui/build.mjs` to `dist/pdf-frame/pdfjs/` and loaded only when a PDF is opened. The legacy build carries core-js polyfills; the modern build needs `Map.getOrInsertComputed`, which Firefox ESR 140 lacks.
+  - **The worker:** a classic worker started from a blob that `import()`s pdf.worker (an opaque origin cannot start one from a URL, and Chrome will not start a module worker from a blob there). Where it does not start, pdf.js runs on the frame's own thread.
+  - **Browsers:** checked in Chromium 151, Firefox 141 and WebKit 26. In an opaque origin WebKit matches `'self'` to nothing, so the frame's CSP also names this server's address (the request's `Host`, when it is a plain host and port).
+  - `yarn ui:dev` (Vite) does not serve the frame: open PDFs on a built UI.
 - **On an approval:** files its snapshot signed (`sourceFiles`, content shape 4) are **part of what is approved**: adding, replacing or removing one makes it stale, and the page warns when the draft's files differ from the signed ones. An approval from before files were signed lists the draft's files, labelled as not part of what it approves.
 - Built against tools-dev's routes (`spike/tools`, `document.sources`, `/api/view/sources/…`, `/api/view/source-file/…`) before they are on master; the browser check stubs them from their documented shapes.
+
+## Fixed assets and prepaid and deferred schedules (r20)
+
+Under **Month end**, with the month's closing: what each month posts.
+
+- **Fixed assets** (`#/assets`, #37, `GET /api/view/fixed-assets?asOf`): the register as at a date. **Whether it ties to the ledger comes first**; when it does not, each asset and accumulated depreciation account shows its ledger and register balances and the difference (usually an entry posted to the account by hand). Then each asset: status, in-service date and life, cost, accumulated depreciation, net book value; one **brought in part-way** shows its opening date, the depreciation before it and the months left; a **disposed** one its date and entry (a link). Depreciation the schedule has reached but not posted is said under the asset. The totals are of the assets not disposed of.
+- **Prepaid and deferred** (`#/schedules`, #38, `GET /api/view/allocations?asOf`): each schedule's kind, accounts, source document (or the opening it was brought in at), months, months ended, monthly amount, posted and remaining, and what it has reached but not posted; then the tie of each balance account's ledger balance to the schedules' remaining, the same way.
+- The statuses and kinds the UI has words for are compared with the models' own lists in the suite (`lib/assets.ts`): a new one fails it until it has words.
+
+## Loyalty, pricing rules and coupons, leads (r20)
+
+Under **Lists**, with quotes, prices and contacts.
+
+- **Loyalty** (`#/loyalty`, #16, `GET /api/view/loyalty-programs`): each program's dates, tiers (points per unit of the invoice total, from a minimum spent), what a point is worth, how long points last, the customers enrolled and its uses. A customer's points (`#/loyalty/customer/:party`, `GET /api/view/customer-loyalty/:party`), reached from the contact page, show, **as at a date** (`?asOf=` in the address, default today; r21), **the points redeemable then and the points recorded then** (the entries to that date) apart, what is not redeemable and why (expired, or held for a redemption dated later), the customer's balance now when later entries make it differ, and each entry (its invoice a link) as redeemable, expired, redeemed or after the date, counted as redemption counts them. A date the view refuses is said at the field.
+- **Pricing rules and coupons** (`#/pricing`, #15, `GET /api/view/pricing-rules`, `/api/view/coupon-codes`): a rule's items, discount (a rate, a percentage off, an amount off per unit), priority, whether it needs a coupon, its quantity and amount limits and dates, and whether it is in effect today; a coupon's rule, dates, uses (of its limit) and what remains. Disabled ones on request.
+- **A lead** (`#/leads/:name`, #13, `GET /api/view/leads/:name`), from the leads list: its status, email, mobile, address and the customer made from it (a link to the contact).
+- The discount kinds and lead statuses the UI has words for are compared with the tools' own lists in the suite (`lib/lists.ts`, `lib/reports.ts`).
+
+## Document type names (r23, #1)
+
+No page shows a schema name. `lib/docTypes.ts` names every document type in words (en/vi/pl), from its own fields where it says more:
+
+- **A return invoice** is a credit note (sales) or a debit note (purchase).
+- **A payment** is named by its direction (`paymentType`): "Phiếu thu" / "Phiếu chi".
+- **A stock movement** is named by its movement type ("Material receipt", "Phiếu nhập kho").
+- **A type without a name** keeps its schema name.
+
+The names show in:
+- the document and approval pages' headings and the browser tab;
+- the approvals and batch lists, and a batch's count by type;
+- the decide panel's confirmation;
+- the ledgers and stock ledger;
+- the month-end, bank, settles lists, and a batch's stop text.
+
+A ledger row carries only its type, so a movement reads "Stock movement" there.
+
+**The browser tab** shows a document or approval page's name. The app's own title is read once, at load. A page gives it back on leaving only while it still owns the tab (a token per page since r24, not the title text), because the next page sets up before the last one unmounts (ui-verify2 r35).
+
+**The batch line** carries no tag the name already says (r24): a return, a payment's direction and a movement's type are in the name. Only "(cancellation)" is left.
+
+**Other names:**
+- a returned shipment or purchase receipt is a sales or purchase return;
+- a payment's type field reads "Money in" / "Thu tiền".
+
+**The test** ("ui r23") reads the document route's types (`POSTABLE_SCHEMAS`) and the general ledger filter's (`GL_REFERENCE_TYPES`) from source. It fails on a type without words, and on any `{{ … }}` in `ui/src` that shows a `schemaName` or `referenceType` outside `typeName(…)`.
+
+## Stock (r22, #18)
+
+A **Stock** group: the balance, its ledger, and its tie to the accounts. The dates and filters are in the address; the figures are the views' own (`lib/stock.ts` only reads and labels them).
+
+- **Balance** (`#/stock/balance`, `GET /api/view/stock-balance?asOf&item&location`): each item at each place, quantity and value, the total, and the valuation method in words.
+- **Stock ledger** (`#/stock/ledger`, `GET /api/view/stock-ledger?toDate&fromDate&item&location`): every entry in valuation order, the quantity in or out, the value it adds, the quantity and value after it, and its document (a link).
+- **Tie to the ledger** (`#/stock/tie`, `GET /api/view/stock-value-tie?asOf`): whether the stock's value equals the stock in hand accounts' balance comes first. A difference is shown as the view gives it (stock value − ledger), in the alert and the figures, with each account's balance. A balance brought in without stock entries shows one: information, not an error.
+- **A stock document** (receipt, shipment, movement) on an approval, in a batch and on its own page: its party or movement type, its lines with their places (from → to), quantity and unit, rate (a shipment's is a reference price only), amount and account, and **what it posts, from the signed `posting`**, not the invoice table. A posted one also lists its stock entries. A batch line shows the cost a shipment posts, not its 0.00 reference price.
+- A filter or date a view refuses is said at its field. The movement types and valuation methods the UI has words for are compared with the model's own in the suite.
+
+## Creating the company (#25)
+
+With `PACIOLI_COMPANY_SETUP=page` and no company yet (`server/README.md`, "Creating the company from a setup page"), every page is the setup page (`#/setup-company`, `pages/SetupCompany.vue`, `lib/setup.ts`), and `/` serves the UI instead of sending a plugin's first run to `/setup`.
+
+- **The approver token, in plugin mode** (a claim file): the page shows it once, as `/setup` does (`POST /api/setup/claim`, no credentials, same origin), says to save it and never to give it to an agent, and keeps it **in memory only**: never in a URL, a cookie or storage. It fills the token field from it; the person ticks that they saved it before creating. Shown already (on `/setup`, in another tab, before a reload): the page asks for the saved one. On a developer install (no claim file) the person types the token from `approver.token`.
+- **The form:** the country proposes its currency, chart of accounts and fiscal year, each changeable; the fiscal year's first and last day are both editable, each filling the other (one year, the server's rule; a last day that ends no one-year year is refused at its field). The date format is the country's, shown with an example; the route takes no other. Errors are shown at their fields, the server's too (`invalid_setup` with `field`).
+- **The confirmation** says that this creates the company's books, and what it creates. On 200 the page signs in with the token (the sign-in page's session: `sessionStorage`, this tab only) and opens Home.
+- **Polling:** the page reads `GET /api/setup/company` every 5 seconds. A company created elsewhere ends setup (to sign in); a claim done elsewhere asks for the saved token.
+- The server refuses the agent's token (`setup_not_for_agents`) and creates the company once (`company_exists`).
 
 ## How to add a language
 

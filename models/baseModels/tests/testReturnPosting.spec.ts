@@ -909,10 +909,18 @@ test('stock: receipt, shipment and their returns net to 0', async (t) => {
   shpmReturn.date = parseCalendarDate('2026-06-17');
   await shpmReturn.sync();
   await shpmReturn.submit();
-  const precReturn = await prec.getReturnDoc();
-  precReturn.date = parseCalendarDate('2026-06-18');
-  await precReturn.sync();
-  await precReturn.submit();
+  // Lead r12 item 2: the 2 the customer sent back went back into the
+  // receipt's lot (the shipment recorded the lot it took), so all 4 go back
+  // to the supplier against the receipt.
+  const returnOfPrec = async (quantity: number) => {
+    const ret = await prec.getReturnDoc();
+    ret.date = parseCalendarDate('2026-06-18');
+    await (ret.items as Doc[])[0].set('quantity', -quantity);
+    await ret.sync();
+    await ret.submit();
+    return ret;
+  };
+  const precReturn = await returnOfPrec(4);
 
   t.deepEqual(
     await ledgerOf(shpmReturn),

@@ -5,7 +5,6 @@
  * ui/tests/testApprovalUi.spec.ts).
  */
 import { plColumns } from './statements';
-import { toUnits, unitsToString } from './money';
 import type {
   Period,
   PeriodAmounts,
@@ -82,6 +81,7 @@ export const CASH_FLOW_LINES = [
   'provisions',
   'unrealisedExchange',
   'unrealisedExchangeOnCash',
+  'disposalGainLoss',
   'receivables',
   'otherReceivables',
   'inventories',
@@ -93,6 +93,7 @@ export const CASH_FLOW_LINES = [
   'otherPayables',
   'temporary',
   'fixedAssets',
+  'fixedAssetDisposals',
   'investments',
   'loansGiven',
   'borrowings',
@@ -388,6 +389,18 @@ export interface StatutoryForm {
     oneSided: { account: string; accountNumber?: string | null }[];
   };
   leftOut: { account: string; column: string; balance: string }[];
+  /**
+   * The form's own checks, from the engine (core-dev's r8: two lines that
+   * must be equal in every column). Absent from an engine before them.
+   */
+  checks?: {
+    id: string;
+    label: unknown;
+    lines: [string, string];
+    ties: boolean;
+    difference: string;
+    byColumn: { column: string; ties: boolean; difference: string }[];
+  }[];
   csv?: string;
 }
 
@@ -530,6 +543,13 @@ export const LEAD_STATUSES = [
   'Converted',
 ] as const;
 
+/** A lead status's words key (lead.status.*); null for one the UI does not know. */
+export function leadStatusKey(status: string): string | null {
+  return (LEAD_STATUSES as readonly string[]).includes(status)
+    ? `lead.status.${status}`
+    : null;
+}
+
 /** A template's rows, rates summed as given ("10%", "2.5%"). */
 export function rateText(rate: number): string {
   return `${rate}%`;
@@ -587,16 +607,6 @@ export function contactChange(
   return out;
 }
 
-/**
- * A form's own check: lines that must be equal in every column, by form
- * (B01a: total assets 200 = total sources of funds 500). The engine marks
- * them as the form's tops but does not say they must tie, so the rule is
- * kept here, per form.
- */
-export const FORM_TIES: Record<string, [string, string][]> = {
-  'VN-B01a-DNN': [['200', '500']],
-};
-
 export interface TieProblem {
   column: string;
   left: { code: string; amount: string };
@@ -605,25 +615,25 @@ export interface TieProblem {
   difference: string;
 }
 
-/** Where a form's check fails: each column whose two lines differ. */
+/**
+ * Where a form's own checks fail (the engine's `checks`, core-dev's r8: two
+ * lines that must be equal, e.g. B01a 200 = 500): each column whose
+ * `byColumn` entry does not tie. The page keeps no rule of its own; an
+ * engine without checks gives none.
+ */
 export function formTieProblems(f: StatutoryForm): TieProblem[] {
+  const amount = (code: string, column: string) =>
+    f.lines.find((l) => l.code === code)?.amounts[column] ?? '0';
   const out: TieProblem[] = [];
-  for (const [a, b] of FORM_TIES[f.form.id] ?? []) {
-    const la = f.lines.find((l) => l.code === a);
-    const lb = f.lines.find((l) => l.code === b);
-    if (!la || !lb) continue;
-    for (const c of f.columns) {
-      const x = toUnits(la.amounts[c.key] ?? '0');
-      const y = toUnits(lb.amounts[c.key] ?? '0');
-      if (x === null || y === null || x === y) continue;
-      out.push({
-        column: c.key,
-        left: { code: a, amount: la.amounts[c.key] ?? '0' },
-        right: { code: b, amount: lb.amounts[c.key] ?? '0' },
-        difference: unitsToString(x - y),
-      });
-    }
-  }
+  for (const c of f.checks ?? [])
+    for (const col of c.byColumn)
+      if (!col.ties)
+        out.push({
+          column: col.column,
+          left: { code: c.lines[0], amount: amount(c.lines[0], col.column) },
+          right: { code: c.lines[1], amount: amount(c.lines[1], col.column) },
+          difference: col.difference,
+        });
   return out;
 }
 

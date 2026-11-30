@@ -14,7 +14,10 @@
  * Result: <out>/<short-sha>/ (git archive of the commit + node_modules
  * cloned from this checkout, better-sqlite3 rebuilt for --node, the approval
  * UI built into ui/dist, which the server serves at /) and the
- * symlink <out>/current → <short-sha>. Point the Local App's source folder
+ * symlink <out>/current → <short-sha>. Packages the app is built with but
+ * does not run with are left out (#36, local-app/buildPrune.js):
+ * @napi-rs/canvas, and pdfjs-dist once the UI build has copied its files.
+ * Point the Local App's source folder
  * at <out>/current; a later build only moves the symlink.
  *
  * Local only: nothing is published or uploaded.
@@ -23,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -131,6 +135,10 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
     console.error(`${sqlite} resolves outside ${dest} (${fs.realpathSync(sqlite)}); refusing to rebuild it`);
     process.exit(1);
   }
+  const prune = createRequire(import.meta.url)('./buildPrune.js');
+  const leftOut = prune.pruneAfterClone(dest);
+  if (leftOut.length)
+    log(`left out ${leftOut.join(', ')} (not used by the app, #36)`);
 
   log(`rebuilding better-sqlite3 for Node ${nodeVersion} (ABI ${nodeAbi})`);
   const env = {
@@ -172,10 +180,29 @@ if (fs.existsSync(marker) && JSON.parse(fs.readFileSync(marker, 'utf8')).abi ===
     console.error('the UI build produced no ui/dist/index.html');
     process.exit(1);
   }
+  // #36: the pdf.js files are in ui/dist now; the app never requires pdfjs-dist.
+  leftOut.push(...prune.pruneAfterUiBuild(dest));
+  log(
+    `left out pdfjs-dist after the UI build copied ${prune.PDFJS_FILES.join(
+      ', '
+    )} into ${prune.PDFJS_DIR}`
+  );
 
   fs.writeFileSync(
     marker,
-    JSON.stringify({ sha, ref, node: nodeVersion, abi: nodeAbi, ui: 'ui/dist', builtAt: new Date().toISOString() }, null, 2) + '\n'
+    JSON.stringify(
+      {
+        sha,
+        ref,
+        node: nodeVersion,
+        abi: nodeAbi,
+        ui: 'ui/dist',
+        leftOut,
+        builtAt: new Date().toISOString(),
+      },
+      null,
+      2
+    ) + '\n'
   );
 }
 

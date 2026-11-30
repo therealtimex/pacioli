@@ -182,7 +182,13 @@ test('update_accounting_settings: the exchange accounts', async (t) => {
     exchangeGainAccount: '515-08',
     exchangeLossAccount: '635-08',
   });
-  t.equal(out.before.exchangeGainAccount, await nameOf('515'), 'before');
+  // The fixture's 515-05 made 515 a group, and the setting moved to 515-05
+  // with it (core2 r10 item 2).
+  t.equal(
+    out.before.exchangeGainAccount,
+    await nameOf('515-05'),
+    'before: 515-05, which took over from 515'
+  );
   t.deepEqual(
     [
       out.after.exchangeGainAccount,

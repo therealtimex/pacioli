@@ -38,6 +38,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { archiveNameFor, assemble, releaseBaseUrl } from './assemble.mjs';
 
@@ -164,7 +165,17 @@ function runtimePackages(appDir, roots) {
   return { keep, missing };
 }
 
-const roots = [...Object.keys(pkg.dependencies ?? {}), ...RUNTIME_DEV];
+/*
+ * #36: dependencies the app is built with, not run with. local-app/build.mjs
+ * removes them from the app folder (local-app/buildPrune.js): pdfjs-dist,
+ * whose two files the UI build copies into ui/dist (and with it its optional
+ * @napi-rs/canvas).
+ */
+const BUILD_ONLY = ['pdfjs-dist'];
+const roots = [
+  ...Object.keys(pkg.dependencies ?? {}).filter((d) => !BUILD_ONLY.includes(d)),
+  ...RUNTIME_DEV,
+];
 const { keep, missing } = runtimePackages(built.dir, roots);
 if (missing.length) {
   throw new Error(
@@ -225,6 +236,15 @@ function copyTree(from, to) {
 }
 log(`staging ${built.dir} → ${stage}`);
 copyTree(built.dir, stage);
+// #36: nothing the app only builds with, and the pdf.js files the UI serves.
+const pruned = createRequire(import.meta.url)(
+  '../local-app/buildPrune.js'
+).prunedProblems(stage);
+if (pruned.length) {
+  throw new Error(
+    `the staged app is not as built for running: ${pruned.join('; ')}`
+  );
+}
 log(
   `left out ${skipped.size} entries of node_modules (dev tools, leftovers, .bin links) and ${testDirs} tests folders`
 );

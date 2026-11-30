@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!--
+  #36: the PDF viewer's frame (pdf-frame.js). Loaded in
+  <iframe sandbox="allow-scripts"> (no allow-same-origin: an opaque origin)
+  with its own CSP (server/routes/ui.ts): no connect-src, so it makes no
+  request beyond its own scripts and pdf.js.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>PDF</title>
+    <link rel="stylesheet" href="pdf-frame.css" />
+    <script src="pdf-frame.js" defer></script>
+  </head>
+  <body>
+    <div class="bar" role="toolbar" hidden>
+      <button type="button" id="prev" data-test="pdf-prev">‹</button>
+      <span id="page" class="page" role="status" data-test="pdf-page"></span>
+      <button type="button" id="next" data-test="pdf-next">›</button>
+      <span class="gap"></span>
+      <button type="button" id="out" data-test="pdf-zoom-out">−</button>
+      <span id="zoom" class="zoom" data-test="pdf-zoom"></span>
+      <button type="button" id="in" data-test="pdf-zoom-in">+</button>
+      <button type="button" id="fit" data-test="pdf-fit"></button>
+    </div>
+    <main id="pages" class="pages" data-test="pdf-pages"></main>
+    <p id="status" class="status" role="status"></p>
+  </body>
+</html>

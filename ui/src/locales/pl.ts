@@ -112,6 +112,259 @@ export default language({
     'status.posted': 'Zaksięgowane',
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
+    // r27: lapsed (lead's discard rule, master c7f83aff).
+    'status.lapsed': 'Wygasłe',
+    'lapsed.title':
+      'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',
+    'lapsed.batchTitle':
+      'Ten pakiet nie może już zaksięgować: jeden z jego szkiców usunięto po odmowie zaksięgowania.',
+    'lapsed.what': '{document}: usunięty {at} przez {by}.',
+    'lapsed.whatAt': '{document}: usunięty {at}.',
+    'lapsed.batchWhole':
+      'Pakiet wygasa w całości: pozostałe szkice zaksięgują się tylko w nowym pakiecie lub z nowym zatwierdzeniem.',
+    'lapsed.next':
+      'Decyzja i jej podpis pozostają bez zmian. Aby zaksięgować, potrzebne jest nowe zatwierdzenie.',
+    'lapsed.refusals': 'Odmowy zaksięgowania:',
+    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.short':
+      'Szkic usunięty po odmowie zaksięgowania: nie zaksięguje się',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'reguła ksiąg odrzuciła go przy księgowaniu',
+    'refusal.VALIDATION_ERROR':
+      'jego treść odrzucono przy księgowaniu jako niepełną lub błędną',
+    'refusal.PERIOD_LOCKED':
+      'jego data przypada w zamkniętym okresie, więc nie można go było zaksięgować',
+    'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
+    'refusal.APPROVAL_STALE':
+      'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Słowa serwera',
+    'nav.groupRefs': 'Konta zbiorcze',
+    'nav.rnb': 'Przyjęte, niezafakturowane',
+    'groupRefs.title': 'Odwołania do kont zbiorczych',
+    'groupRefs.intro':
+      'Konto zbiorcze grupuje konta, a nie zapisy: księgowanie na nie jest odrzucane. Te ustawienia i kartoteki wskazują konto zbiorcze, więc każde musi wskazywać jedno z jego kont.',
+    'groupRefs.none':
+      'Żadne ustawienie ani kartoteka nie wskazuje konta zbiorczego.',
+    'groupRefs.some.one':
+      '{count} ustawienie lub kartoteka wskazuje konto zbiorcze. Wskaż w nim jedno z kont grupy, zanim trafi do księgowania.',
+    'groupRefs.some.few':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.many':
+      '{count} ustawień lub kartotek wskazuje konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.other':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.col.where': 'Gdzie',
+    'groupRefs.col.field': 'Pole',
+    'groupRefs.col.group': 'Konto zbiorcze',
+    'groupRefs.col.fix': 'Jak poprawić',
+    'groupRefs.col.document': 'Dokument',
+    'groupRefs.fix.tool': 'Agent może to poprawić narzędziem',
+    'groupRefs.fix.tax':
+      'Agent może zmienić wiersz narzędziem update_tax_template; szablon użyty w zaksięgowanych dokumentach jest zamrożony, więc tworzy nowy narzędziem create_tax_template.',
+    'groupRefs.fix.none':
+      'Żadne narzędzie agenta jeszcze tego nie zmienia: zmień to sam w ustawieniach firmy lub w kartotece.',
+    'groupRefs.entriesTitle': 'Zapisy już na kontach zbiorczych',
+    'groupRefs.entriesNone':
+      'Żaden zapis nie jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.one':
+      '{count} zapis jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.few':
+      '{count} zapisy są na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.many':
+      '{count} zapisów jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.other':
+      '{count} zapisu jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesHelp':
+      'Nic ich nie zmienia: zaksięgowano je, zanim konto stało się zbiorcze. Anulowanie dokumentu wciąż może je cofnąć.',
+    'groupRefs.schema.AccountingSettings': 'Ustawienia księgowe',
+    'groupRefs.schema.InventorySettings': 'Ustawienia magazynu',
+    'groupRefs.schema.POSSettings': 'Ustawienia sprzedaży w punkcie',
+    'groupRefs.schema.Defaults': 'Ustawienia domyślne',
+    'groupRefs.schema.Item': 'Pozycja',
+    'groupRefs.schema.PaymentMethod': 'Metoda płatności',
+    'groupRefs.schema.Party': 'Kontrahent',
+    'groupRefs.schema.Tax': 'Szablon podatku',
+    'groupRefs.schema.LoyaltyProgram': 'Program lojalnościowy',
+    'groupRefs.schema.FixedAsset': 'Środek trwały',
+    'groupRefs.schema.AllocationSchedule': 'Harmonogram',
+    'rnb.title': 'Towary przyjęte, jeszcze niezafakturowane',
+    'rnb.intro':
+      'Według przyjęć, na dany dzień: co przyjęto, co zafakturowano i co pozostaje otwarte, wobec salda konta towarów przyjętych, niezafakturowanych.',
+    'rnb.ties':
+      'Na {date} otwarte przyjęcia i zapisy bez przyjęcia sumują się do salda {account}.',
+    'rnb.noTie':
+      'Na {date} nie sumują się do salda {account}: różnica {difference}.',
+    'rnb.noTieHelp': 'Zobacz poniżej zapisy bez przyjęcia i różnice cen.',
+    'rnb.disagree':
+      'Serwer i własne sumy tej strony nie zgadzają się co do uzgodnienia. Nie polegaj na tej stronie, dopóki nie zostanie sprawdzona.',
+    'rnb.openTotal': 'Otwarte na przyjęciach',
+    'rnb.unattributedTotal': 'Bez przyjęcia',
+    'rnb.explained': 'Razem',
+    'rnb.balance': 'Saldo {account}',
+    'rnb.difference': 'Różnica (razem − saldo)',
+    'rnb.receipts': 'Przyjęcia',
+    'rnb.receiptsNone': 'Na {date} żadne przyjęcie nie jest otwarte.',
+    'rnb.col.receipt': 'Przyjęcie',
+    'rnb.col.party': 'Dostawca',
+    'rnb.col.invoices': 'Faktury',
+    'rnb.col.received': 'Przyjęto',
+    'rnb.col.billed': 'Zafakturowano',
+    'rnb.col.open': 'Otwarte',
+    'rnb.col.document': 'Dokument',
+    'rnb.col.amount': 'Kwota',
+    'rnb.noInvoice': 'Jeszcze brak',
+    'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.unattributed': 'Bez przyjęcia',
+    'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
+    'rnb.unattributedHelp':
+      'Zapisy na koncie, których nie wyjaśnia żadne przyjęcie: faktura bez przyjęcia albo polecenie księgowania.',
+    'rnb.toStockTie': 'Magazyn a księga',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Zaległości',
+    'contacts.statement': 'Wyciąg rozrachunków',
+    'statement.title': 'Wyciąg rozrachunków',
+    'statement.titleOf': 'Wyciąg rozrachunków: {party}',
+    'statement.intro':
+      'Ile klient lub dostawca jest winien albo ile jest mu się winnym, według księgi: saldo otwarcia, każdy dokument z saldem narastającym, saldo zamknięcia i wiekowanie.',
+    'statement.party': 'Klient lub dostawca',
+    'statement.show': 'Pokaż',
+    'statement.ask': 'Podaj klienta lub dostawcę.',
+    'statement.side.label': 'Strona',
+    'statement.side.receivable': 'Jako klient (należności)',
+    'statement.side.payable': 'Jako dostawca (zobowiązania)',
+    'statement.sideLine.receivable': 'Należności, {from} – {to}',
+    'statement.sideLine.payable': 'Zobowiązania, {from} – {to}',
+    'statement.col.date': 'Data',
+    'statement.col.document': 'Dokument',
+    'statement.col.kind': 'Rodzaj',
+    'statement.col.amount': 'Kwota',
+    'statement.col.balance': 'Saldo',
+    'statement.opening': 'Saldo otwarcia',
+    'statement.closing': 'Saldo zamknięcia',
+    'statement.none': 'Brak dokumentów w tym okresie.',
+    'statement.against': 'do {document}',
+    'statement.kind.Invoice': 'Faktura',
+    'statement.kind.CreditNote': 'Faktura korygująca',
+    'statement.kind.DebitNote': 'Nota obciążeniowa',
+    'statement.kind.Receive': 'Wpłata',
+    'statement.kind.Pay': 'Wypłata',
+    'statement.kind.Payment': 'Płatność',
+    'statement.kind.Journal': 'Polecenie księgowania',
+    'statement.ageing': 'Wiekowanie na {date}',
+    'statement.ageingHelp':
+      'Otwarte dokumenty według dni po terminie (liczonych od daty faktury, bo faktury nie mają jeszcze terminu płatności). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+    'statement.bucket.notDue': 'Przed terminem',
+    'statement.bucket.1-30': '1–30 dni',
+    'statement.bucket.31-60': '31–60 dni',
+    'statement.bucket.61-90': '61–90 dni',
+    'statement.bucket.over90': 'Ponad 90 dni',
+    'statement.bucket.onAccount': 'Nierozliczone',
+    'statement.bucket.total': 'Razem',
+    'statement.daysOverdue.one': '{count} dzień po terminie',
+    'statement.daysOverdue.few': '{count} dni po terminie',
+    'statement.daysOverdue.many': '{count} dni po terminie',
+    'statement.daysOverdue.other': '{count} dnia po terminie',
+    'statement.problem.title':
+      'Ten wyciąg się nie sumuje. Nie wysyłaj go, dopóki nie zostanie sprawdzony:',
+    'statement.problem.difference':
+      'Wiekowanie nie sumuje się do salda zamknięcia (serwer też to zgłasza).',
+    'statement.problem.running':
+      'Któreś saldo narastające nie jest sumą poprzedniego i swojego wiersza.',
+    'statement.problem.closing':
+      'Saldo otwarcia plus wiersze nie daje salda zamknięcia.',
+    'statement.problem.ageing':
+      'Przedziały wiekowania i kwoty nierozliczone nie sumują się do sumy i salda zamknięcia.',
+    'overdue.title': 'Zaległości',
+    'overdue.intro':
+      'Otwarte faktury po terminie na dany dzień, według klienta lub dostawcy, z liczbą dni po terminie i kwotą do zapłaty. Wysyłanie przypomnień odbywa się poza Pacioli.',
+    'overdue.side.label': 'Czyje',
+    'overdue.side.receivable': 'Klienci',
+    'overdue.side.payable': 'Dostawcy',
+    'overdue.minDays': 'Co najmniej tyle dni po terminie',
+    'overdue.dueHelp':
+      'Faktury nie mają jeszcze terminu płatności, więc dni po terminie liczą się od daty faktury: ustaw minimum na swój termin płatności (np. 30).',
+    'overdue.none.receivable.one':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dzień po terminie.',
+    'overdue.none.receivable.few':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.receivable.many':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.receivable.other':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dnia po terminie.',
+    'overdue.none.payable.one':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dzień po terminie.',
+    'overdue.none.payable.few':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.payable.many':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.payable.other':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dnia po terminie.',
+    'overdue.summary.receivable.one':
+      '{count} klient z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.few':
+      '{count} klientów z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.many':
+      '{count} klientów z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.other':
+      '{count} klienta z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.one':
+      '{count} dostawca z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.few':
+      '{count} dostawców z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.many':
+      '{count} dostawców z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.other':
+      '{count} dostawcy z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.col.document': 'Dokument',
+    'overdue.col.date': 'Data',
+    'overdue.col.days': 'Dni po terminie',
+    'overdue.col.outstanding': 'Do zapłaty',
+    // r27: #19, links between invoices and receipts or shipments.
+    'links.title': 'Przyjęcia, wydania i faktury',
+    'links.madeFrom': 'Utworzono z',
+    'links.transfers': 'Przyjęto lub wydano na jej podstawie:',
+    'links.invoices': 'Faktury utworzone z tego dokumentu:',
+    'links.notReceived': 'Jeszcze nieprzyjęte (w jednostce magazynowej)',
+    'links.notShipped': 'Jeszcze niewydane (w jednostce magazynowej)',
+    'links.allReceived': 'Przyjęto całość.',
+    'links.allShipped': 'Wydano całość.',
+    'links.col.item': 'Pozycja',
+    'links.col.quantity': 'Ilość',
+    // r27: #20, where a batch or serial number is.
+    'nav.stockTrace': 'Partie i numery seryjne',
+    'stock.trace.title': 'Partie i numery seryjne',
+    'stock.trace.intro':
+      'Gdzie jest partia lub numer seryjny na dany dzień, według księgi magazynowej, i jak się przemieszczały. Wyszukaj pozycję, aby zobaczyć jej partie i numery seryjne.',
+    'stock.trace.kind': 'Szukaj',
+    'stock.trace.kind.item': 'Pozycja',
+    'stock.trace.kind.batch': 'Partia',
+    'stock.trace.kind.serial': 'Numer seryjny',
+    'stock.trace.find': 'Znajdź',
+    'stock.trace.ask': 'Podaj pozycję, partię lub numer seryjny.',
+    'stock.trace.notFound': 'Nie znaleziono: {value}',
+    'stock.trace.made': 'Wyprodukowano',
+    'stock.trace.expires': 'Ważne do',
+    'stock.trace.where': 'Gdzie jest {date}',
+    'stock.trace.noneHere': 'Brak na stanie {date}.',
+    'stock.trace.notInStock': 'Nie ma na stanie',
+    'stock.trace.status': 'Status',
+    'stock.trace.inconsistent':
+      'Zapisany status ({status}) i księga magazynowa się nie zgadzają. Powiadom osobę prowadzącą magazyn.',
+    'stock.trace.disagree': 'status i księga się nie zgadzają',
+    'stock.trace.movements': 'Ruchy',
+    'stock.trace.noMovements': 'Brak ruchów do tego dnia.',
+    'stock.trace.document': 'Dokument',
+    'stock.trace.batches': 'Partie',
+    'stock.trace.serials': 'Numery seryjne ({inStock} na stanie)',
+    'stock.trace.noBatches': 'Ta pozycja nie ma partii.',
+    'stock.trace.noSerials': 'Ta pozycja nie ma numerów seryjnych.',
+    'stock.serialStatus.Active': 'Aktywny (na stanie)',
+    'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
+    'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
@@ -416,9 +669,6 @@ export default language({
     'posting.advancing':
       'Zaksięgowano {posted} z {documents}. Agent zaksięguje resztę ({tool}).',
     'posting.check': 'Sprawdź ponownie',
-    'summary.return': 'zwrot',
-    'summary.receive': 'otrzymano',
-    'summary.pay': 'zapłacono',
     'summary.cancel': 'anulowanie',
     'summary.agentReason': 'Agent: {reason}',
     'summary.agentReasonHint':
@@ -473,6 +723,27 @@ export default language({
     'docStatus.PartlyPaid': 'Zaksięgowany · częściowo zapłacony',
     'docStatus.Applied': 'Zaksięgowany · rozliczony',
     'docStatus.RefundDue': 'Zaksięgowany · do zwrotu',
+    'docType.SalesInvoice': 'Faktura sprzedaży',
+    'docType.SalesInvoice.return': 'Faktura korygująca sprzedaży',
+    'docType.PurchaseInvoice': 'Faktura zakupu',
+    'docType.PurchaseInvoice.return': 'Faktura korygująca zakupu',
+    'docType.Payment': 'Płatność',
+    'docType.Payment.Receive': 'Płatność przychodząca',
+    'docType.Payment.Pay': 'Płatność wychodząca',
+    'docType.JournalEntry': 'Polecenie księgowania',
+    'docType.Shipment': 'Wydanie zewnętrzne (WZ)',
+    'docType.PurchaseReceipt': 'Przyjęcie zewnętrzne (PZ)',
+    'docType.StockMovement': 'Dokument magazynowy',
+    'docType.StockMovement.MaterialReceipt': 'Przychód wewnętrzny (PW)',
+    'docType.StockMovement.MaterialIssue': 'Rozchód wewnętrzny (RW)',
+    'docType.StockMovement.MaterialTransfer':
+      'Przesunięcie międzymagazynowe (MM)',
+    'docType.StockMovement.Manufacture': 'Produkcja',
+    'docType.SalesQuote': 'Oferta',
+    'docType.Shipment.return': 'Zwrot od odbiorcy',
+    'docType.PurchaseReceipt.return': 'Zwrot do dostawcy',
+    'paymentType.Receive': 'Wpływ',
+    'paymentType.Pay': 'Wypływ',
     'docPage.draft': 'Szkic: niczego nie zaksięgował.',
     'docPage.cancelled':
       'Anulowany: jego zapisy wystornowano (przekreślone poniżej).',
@@ -870,6 +1141,7 @@ export default language({
     'cf.line.unrealisedExchange': 'Niezrealizowane różnice kursowe',
     'cf.line.unrealisedExchangeOnCash':
       'Niezrealizowane różnice kursowe od środków pieniężnych',
+    'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
     'cf.line.inventories': 'Zapasy',
@@ -881,6 +1153,7 @@ export default language({
     'cf.line.otherPayables': 'Pozostałe zobowiązania',
     'cf.line.temporary': 'Konta przejściowe (bilans otwarcia)',
     'cf.line.fixedAssets': 'Rzeczowe aktywa trwałe',
+    'cf.line.fixedAssetDisposals': 'Wpływy ze zbycia środków trwałych',
     'cf.line.investments': 'Inwestycje',
     'cf.line.loansGiven': 'Udzielone pożyczki i zaliczki',
     'cf.line.borrowings': 'Kredyty i pożyczki',
@@ -1043,8 +1316,21 @@ export default language({
       'Te pliki są częścią tego, co zatwierdzasz: podpisano je z wnioskiem, a dodanie, zamiana lub usunięcie pliku unieważnia zatwierdzenie.',
     'sources.unsigned':
       'Pliki dołączone teraz do szkicu. Ten wniosek powstał, zanim pliki były podpisywane, więc nie są częścią tego, co zatwierdza.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      'Pliki szkicu zmieniły się od wniosku: lista pokazuje to, co podpisano.',
+      'Pliki szkicu zmieniły się od wniosku, więc to zatwierdzenie jest nieaktualne. Każdy zmieniony plik jest pokazany dwa razy: plik zatwierdzony, podpisany z wnioskiem, i bieżący, ze szkicu.',
+    'sources.unchanged': 'Bez zmian od wniosku',
+    'sources.changedFiles': 'Zmienione od wniosku',
+    'sources.approvedFile': 'Plik zatwierdzony',
+    'sources.currentFile': 'Plik bieżący',
+    'sources.noneApproved': 'Brak: dodany po wniosku.',
+    'sources.noneCurrent': 'Brak: usunięty ze szkicu po wniosku.',
+    'sources.notSigned': 'Niepodpisany',
+    'sources.notServed':
+      'Tej wersji nie ma już w szkicu, a wniosek, który ją podpisał, nie może już zaksięgować (odrzucony, zastąpiony lub wygasły), więc serwer już jej nie udostępnia.',
+    'sources.state.approved':
+      'Plik zatwierdzony: wersja podpisana z wnioskiem, przechowywana, dopóki wniosek może zaksięgować.',
+    'sources.state.attached': 'Plik bieżący: wersja obecnie w szkicu.',
     'sources.view': 'Pokaż',
     'sources.save': 'Zapisz',
     'sources.close': 'Zamknij',
@@ -1059,5 +1345,286 @@ export default language({
     'sources.size.b': 'bajtów',
     'sources.size.kb': 'KB',
     'sources.size.mb': 'MB',
+    // r18: the company setup page (#25).
+    'setup.title': 'Załóż firmę',
+    'setup.intro':
+      'Pacioli nie ma jeszcze firmy. Załóż ją tutaj, jeden raz: kraj ustala walutę, plan kont i rok obrotowy, które możesz zmienić przed potwierdzeniem.',
+    'setup.companyName': 'Nazwa firmy',
+    'setup.country': 'Kraj',
+    'setup.currency': 'Waluta',
+    'setup.chart': 'Plan kont',
+    'setup.fiscalYear': 'Rok obrotowy',
+    'setup.who': 'Kto zakłada',
+    'setup.token': 'Token zatwierdzającego',
+    'setup.create': 'Załóż firmę…',
+    'setup.confirm.title': 'Założyć tę firmę?',
+    'setup.confirm.send': 'Tak, załóż',
+    'setup.failed': 'Nie założono: {message}',
+    'setup.noCurrency':
+      'Ten kraj nie ma domyślnej waluty: podaj jej trzyliterowy kod.',
+    'setup.issue.name': 'Podaj nazwę firmy.',
+    'setup.issue.country': 'Wybierz kraj.',
+    'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
+    'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
+    'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
+    'setup.issue.token': 'Podaj token zatwierdzającego.',
+    'setup.refused.token': 'To nie jest token zatwierdzającego.',
+    'setup.refused.agent': 'To token agenta: agenci nie zakładają firmy.',
+    'setup.refused.exists':
+      'Firma już istnieje: zakłada się ją raz. Zaloguj się.',
+    'setup.refused.notConfigured':
+      'Serwer nie ma skonfigurowanego tokenu zatwierdzającego; powiadom osobę, która go prowadzi.',
+    'setup.refused.invalid': 'Serwer odrzucił pole.',
+    'setup.countryHelp':
+      'Kraj proponuje poniżej walutę, plan kont, rok obrotowy i format daty; trzy pierwsze można zmienić.',
+    'setup.fiscalYearStart': 'Pierwszy dzień',
+    'setup.fiscalYearEnd': 'Ostatni dzień',
+    'setup.fiscalYearHelp':
+      'Podaj jeden z dni: drugi uzupełni się sam, rok później.',
+    'setup.dateFormat': 'Format daty',
+    'setup.dateFormatHelp': 'Ustala go kraj; nie można go tu zmienić.',
+    'setup.tokenHelp':
+      'Zapisany token zatwierdzającego (jest też w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
+    'setup.tokenFromAbove':
+      'Uzupełniony tokenem pokazanym powyżej. Pozostaje tylko w tej karcie przeglądarki.',
+    'setup.tokenShownElsewhere':
+      'Token został już pokazany (na /setup lub przed przeładowaniem): podaj zapisany token.',
+    'setup.confirm.what':
+      'To tworzy księgi firmy: firmę, jej plan kont i rok obrotowy, jak poniżej. Robi się to raz.',
+    'setup.issue.end':
+      'Żaden roczny rok obrotowy nie kończy się tego dnia; podaj pierwszy dzień.',
+    'setup.issue.saved':
+      'Najpierw zapisz token zatwierdzającego, potem zaznacz pole.',
+    'setup.refused.claim':
+      'Najpierw pokaż token zatwierdzającego powyżej i zapisz go.',
+    'setup.claim.title': 'Twój token zatwierdzającego',
+    'setup.claim.once': 'Pacioli pokazuje go tylko raz.',
+    'setup.claim.save':
+      'Zapisz go w menedżerze haseł, zanim przejdziesz dalej.',
+    'setup.claim.use':
+      'Tworzysz nim firmę, a potem logujesz się i zatwierdzasz.',
+    'setup.claim.never':
+      'Nigdy nie dawaj go agentowi, nie wklejaj do czatu ani nie zapisuj tam, gdzie agent może go odczytać. Agent, który go ma, może zatwierdzić własną pracę.',
+    'setup.claim.show': 'Pokaż mój token zatwierdzającego',
+    'setup.claim.copy': 'Kopiuj',
+    'setup.claim.copied': 'Skopiowano.',
+    'setup.claim.copyFailed':
+      'Nie udało się skopiować: zaznacz go i skopiuj samodzielnie.',
+    'setup.claim.notAgain':
+      'Ta strona nie pokaże go ponownie. Po przeładowaniu zniknie: podasz zapisany token.',
+    'setup.claim.saved': 'Token jest zapisany w menedżerze haseł.',
+    'setup.claim.shown':
+      'Token zatwierdzającego został już pokazany. Podaj poniżej zapisany token.',
+    'setup.claim.browserOnly':
+      'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+    'setup.dateFormatExample': '{pattern} (np. {example})',
+    'sources.pdf.prev': 'Poprzednia strona',
+    'sources.pdf.next': 'Następna strona',
+    'sources.pdf.page': 'Strona {n} z {count}',
+    'sources.pdf.zoomIn': 'Powiększ',
+    'sources.pdf.zoomOut': 'Pomniejsz',
+    'sources.pdf.fit': 'Dopasuj do szerokości',
+    'sources.pdf.loading': 'Otwieranie pliku PDF…',
+    'sources.pdf.failed': 'Nie można odczytać tego pliku PDF.',
+    'sources.pdf.unreadable':
+      'Nie można wyświetlić tego pliku PDF: może być uszkodzony. Zapisz go, aby otworzyć w innym programie.',
+    // r20: fixed assets (#37) and prepaid and deferred schedules (#38).
+    'nav.closing': 'Zamknięcie',
+    'nav.assets': 'Środki trwałe',
+    'nav.schedules': 'Rozliczenia międzyokresowe',
+    'tie.account': 'Konto',
+    'tie.ledger': 'Księga główna',
+    'tie.difference': 'Różnica',
+    'assets.title': 'Ewidencja środków trwałych',
+    'assets.intro':
+      'Środki trwałe na dzień: wartość początkowa, umorzenie, wartość netto i uzgodnienie z księgą główną.',
+    'assets.asOf': 'Na dzień',
+    'assets.none': 'Brak środków trwałych w ewidencji na dzień {date}.',
+    'assets.ties': 'Ewidencja zgadza się z księgą główną na dzień {date}.',
+    'assets.noTie': 'Ewidencja nie zgadza się z księgą główną na dzień {date}.',
+    'assets.noTieHelp':
+      'Poniżej saldo każdego konta w księdze i w ewidencji oraz różnica: zwykle to zapis na koncie wprowadzony ręcznie, nie przez ewidencję.',
+    'assets.asset': 'Środek trwały',
+    'assets.inService': 'Przyjęty do używania',
+    'assets.cost': 'Wartość początkowa',
+    'assets.accumulated': 'Umorzenie',
+    'assets.nbv': 'Wartość netto',
+    'assets.life': 'Okres używania (mies.): {months}',
+    'assets.opening':
+      'Wprowadzony na dzień {date} z dotychczasowym umorzeniem {amount}; pozostało miesięcy: {months}.',
+    'assets.disposed': 'Zbyty dnia {date}:',
+    'assets.unposted': 'Amortyzacja do tego dnia niezaksięgowana: {amount}',
+    'assets.totals': 'Razem',
+    'assets.totalsHelp': 'Środki niezbyte',
+    'assets.tie.title': 'Uzgodnienie z księgą główną',
+    'assets.tie.register': 'Ewidencja',
+    'assets.tie.asset': 'Konto wartości początkowej',
+    'assets.tie.accumulated': 'Konto umorzenia',
+    'assets.status.notInService': 'Nieprzyjęty do używania',
+    'assets.status.inService': 'W użyciu',
+    'assets.status.fullyDepreciated': 'W pełni umorzony',
+    'assets.status.disposed': 'Zbyty',
+    'schedules.title': 'Rozliczenia międzyokresowe',
+    'schedules.intro':
+      'Harmonogramy kosztów i przychodów przyszłych okresów na dzień: kwota miesięczna, zaksięgowane i pozostałe kwoty oraz uzgodnienie z księgą główną.',
+    'schedules.none': 'Brak harmonogramów na dzień {date}.',
+    'schedules.ties':
+      'Pozostałe kwoty harmonogramów zgadzają się z księgą główną na dzień {date}.',
+    'schedules.noTie':
+      'Pozostałe kwoty harmonogramów nie zgadzają się z księgą główną na dzień {date}.',
+    'schedules.noTieHelp':
+      'Poniżej saldo każdego konta w księdze, pozostała kwota i różnica: zwykle to zapis wprowadzony ręcznie, nie przez harmonogram.',
+    'schedules.schedule': 'Harmonogram',
+    'schedules.months': 'Miesiące',
+    'schedules.total': 'Kwota',
+    'schedules.monthly': 'Miesięcznie',
+    'schedules.posted': 'Zaksięgowano',
+    'schedules.remaining': 'Pozostało',
+    'schedules.source': 'Dokument źródłowy:',
+    'schedules.opening': 'Wprowadzony na dzień {date} z pozostałą kwotą.',
+    'schedules.unposted': 'Należne do tego dnia, niezaksięgowane: {amount}',
+    'schedules.monthsEnded': 'Minęło miesięcy: {ended} z {months}',
+    'schedules.tie.title': 'Uzgodnienie z księgą główną',
+    'schedules.tie.balance': 'Konto rozliczeń',
+    'schedules.kind.prepaid': 'Koszty przyszłych okresów',
+    'schedules.kind.deferred': 'Przychody przyszłych okresów',
+    // r20: loyalty (#16), pricing rules and coupons (#15), a lead (#13).
+    'nav.pricing': 'Reguły cenowe',
+    'nav.loyalty': 'Program lojalnościowy',
+    'lists.showDisabled': 'Pokaż też wyłączone',
+    'lists.enabled': 'Włączona',
+    'lists.disabled': 'Wyłączona',
+    'lists.usedOf': 'Użyto {used} z {max}',
+    'lists.usedNoLimit': 'Użyto {used}, bez limitu',
+    'loyalty.title': 'Programy lojalnościowe',
+    'loyalty.intro':
+      'Co klienci zbierają na fakturach i ile jest wart punkt. Punkty klienta są na jego stronie kontaktu.',
+    'loyalty.none': 'Brak programów lojalnościowych.',
+    'loyalty.dates': 'Zbieranie od–do',
+    'loyalty.pointValue': 'Wartość punktu',
+    'loyalty.expiry': 'Ważność punktów',
+    'loyalty.expiryDays': 'Dni od zebrania: {days}',
+    'loyalty.noExpiry': 'Bez terminu',
+    'loyalty.customers': 'Zapisani klienci',
+    'loyalty.uses': 'Użycia',
+    'loyalty.expenseAccount': 'Wymiana księgowana na',
+    'loyalty.tiers': 'Poziomy',
+    'loyalty.tierUnnamed': '(bez nazwy)',
+    'loyalty.tier': 'Punkty za 1,00 wartości faktury: {points}, od {from}',
+    'loyalty.customerTitle': 'Punkty lojalnościowe: {party}',
+    'loyalty.contact': 'Dane kontaktowe',
+    'loyalty.notEnrolled':
+      'Ten klient nie należy do żadnego programu i nie ma punktów.',
+    'loyalty.program': 'Program',
+    'loyalty.noProgram': 'obecnie brak',
+    'loyalty.redeemable': 'Do wymiany na dzień {date}',
+    'loyalty.worth': 'Wartość {amount}',
+    'loyalty.invoice': 'Faktura',
+    'loyalty.date': 'Data',
+    'loyalty.points': 'Punkty',
+    'loyalty.tierName': 'Poziom',
+    'loyalty.expires': 'Wygasa',
+    'loyalty.invoiceTotal': 'Wartość faktury',
+    'loyalty.state.active': 'Do wymiany',
+    'loyalty.state.expired': 'Wygasłe',
+    'loyalty.state.redeemed': 'Wymienione',
+    'loyalty.state.later': 'Po tej dacie',
+    'loyalty.pointsLink': 'Punkty lojalnościowe',
+    'pricing.title': 'Reguły cenowe i kody rabatowe',
+    'pricing.intro':
+      'Rabaty stosowane na fakturach: towary, rabat, priorytet i daty każdej reguły oraz kody rabatowe, które ją włączają, z liczbą użyć.',
+    'pricing.tab.rules': 'Reguły cenowe',
+    'pricing.tab.coupons': 'Kody rabatowe',
+    'pricing.noRules': 'Brak reguł cenowych.',
+    'pricing.noCoupons': 'Brak kodów rabatowych.',
+    'pricing.rule': 'Reguła',
+    'pricing.items': 'Towary',
+    'pricing.discount': 'Rabat',
+    'pricing.priority': 'Priorytet',
+    'pricing.valid': 'Ważność',
+    'pricing.couponOnly': 'Wymaga kodu',
+    'pricing.quantity': 'Ilość {from} – {to}',
+    'pricing.amount': 'Kwota {from} – {to}',
+    'pricing.discount.rate': 'Cena {value}',
+    'pricing.discount.percentage': '{value}% rabatu',
+    'pricing.discount.amount': '{value} mniej za jednostkę',
+    'pricing.validity.always': 'Zawsze',
+    'pricing.validity.valid': 'Obowiązuje',
+    'pricing.validity.notYet': 'Jeszcze nie',
+    'pricing.validity.ended': 'Zakończona',
+    'pricing.coupon': 'Kod',
+    'pricing.uses': 'Użycia',
+    'pricing.remaining': 'Pozostało',
+    'pricing.usedUp': 'Wykorzystany',
+    'pricing.noLimit': 'Bez limitu',
+    'lead.customer': 'Klient utworzony z leada',
+    'lead.notConverted': 'Jeszcze nie klient',
+    'pricing.quantityFrom': 'Ilość od {from}',
+    'pricing.quantityTo': 'Ilość do {to}',
+    'pricing.amountFrom': 'Kwota od {from}',
+    'pricing.amountTo': 'Kwota do {to}',
+    // r21 add: loyalty as at a date (#16).
+    'loyalty.recordedAsOf': 'Zapisane na dzień {date}',
+    'loyalty.recordedHelp': 'Zapisy do tego dnia, z wygasłymi punktami.',
+    'loyalty.balanceNow':
+      'Saldo klienta w księgach teraz, z późniejszymi zapisami: {points}.',
+    'loyalty.notRedeemable':
+      'Zapisanych punktów, których nie można wymienić na dzień {date}: {points} (do tego dnia wygasły lub są zarezerwowane na późniejszą wymianę).',
+    'loyalty.badDate': 'Nieprawidłowa data.',
+    // r22: stock (#18).
+    'nav.stock': 'Magazyn',
+    'nav.stockBalance': 'Stan',
+    'nav.stockLedger': 'Kartoteka',
+    'nav.stockTie': 'Uzgodnienie z księgą',
+    'field.movementType': 'Ruch',
+    'field.backReference': 'Z dokumentu',
+    'partial.stockNoPosting':
+      'Ten dokument magazynowy zapisano przed podpisaniem jego księgowania; nie widać, co księguje.',
+    'stock.balance.title': 'Stan magazynu',
+    'stock.balance.intro':
+      'Ilość i wartość każdego towaru w każdym miejscu na dzień.',
+    'stock.balance.none': 'Brak zapasów na dzień {date}.',
+    'stock.ledger.title': 'Kartoteka magazynowa',
+    'stock.ledger.intro':
+      'Wszystkie zapisy magazynowe w kolejności wyceny: przyjęcie lub wydanie, zmiana wartości i stan po nim.',
+    'stock.ledger.none': 'Brak zapisów magazynowych.',
+    'stock.ledger.range': '{from} – {to}: zapisów {count}',
+    'stock.ledger.toOnly': 'Do {to}: zapisów {count}',
+    'stock.tie.title': 'Magazyn a księga główna',
+    'stock.tie.intro':
+      'Wartość zapasów wobec salda kont zapasów w księdze głównej, na dzień.',
+    'stock.tie.ties':
+      'Wartość zapasów równa się saldu kont zapasów na dzień {date}.',
+    'stock.tie.noTie':
+      'Wartość zapasów i saldo kont zapasów różnią się o {difference} na dzień {date}.',
+    'stock.tie.noTieHelp':
+      'Zwykle to ręczny zapis na koncie zapasów albo saldo wprowadzone bez zapisów magazynowych.',
+    'stock.tie.stockValue': 'Wartość zapasów',
+    'stock.tie.ledger': 'Konta zapasów (księga główna)',
+    'stock.tie.difference': 'Różnica (wartość zapasów − księga)',
+    'stock.tie.accounts': 'Konta zapasów',
+    'stock.col.location': 'Miejsce',
+    'stock.col.value': 'Wartość',
+    'stock.col.date': 'Data',
+    'stock.col.valueChange': 'Zmiana wartości',
+    'stock.col.balanceQuantity': 'Ilość po',
+    'stock.col.balanceValue': 'Wartość po',
+    'stock.col.document': 'Dokument',
+    'stock.col.refPrice': 'Cena referencyjna',
+    'stock.total': 'Razem',
+    'stock.asAtMethod': 'Na dzień {date}; wycena: {method}.',
+    'stock.toTie': 'Porównaj z księgą',
+    'stock.toBalance': 'Stan magazynu',
+    'stock.fromDate': 'Od',
+    'stock.toDate': 'Do',
+    'stock.entries': 'Zapisy magazynowe',
+    'stock.refPriceHelp':
+      'Cena na wydaniu jest tylko referencyjna: księguje się koszt zapasów, widoczny w liniach księgowych.',
+    'stock.movement.MaterialIssue': 'Rozchód wewnętrzny',
+    'stock.movement.MaterialReceipt': 'Przychód wewnętrzny',
+    'stock.movement.MaterialTransfer': 'Przesunięcie',
+    'stock.movement.Manufacture': 'Produkcja',
+    'stock.valuation.FIFO': 'FIFO (pierwsze weszło, pierwsze wyszło)',
+    'stock.valuation.MovingAverage': 'średnia ruchoma',
   },
 });

@@ -5,6 +5,7 @@
  */
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { session } from './lib/session';
+import { setupNeeded } from './lib/setupGate';
 import Activity from './pages/Activity.vue';
 import ApprovalList from './pages/ApprovalList.vue';
 import NewInvoice from './pages/NewInvoice.vue';
@@ -22,6 +23,20 @@ import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import MonthEnd from './pages/MonthEnd.vue';
+import FixedAssets from './pages/FixedAssets.vue';
+import Schedules from './pages/Schedules.vue';
+import Loyalty from './pages/Loyalty.vue';
+import CustomerLoyalty from './pages/CustomerLoyalty.vue';
+import Pricing from './pages/Pricing.vue';
+import LeadDetail from './pages/LeadDetail.vue';
+import StockBalance from './pages/StockBalance.vue';
+import StockLedger from './pages/StockLedger.vue';
+import StockTie from './pages/StockTie.vue';
+import StockTrace from './pages/StockTrace.vue';
+import ReceivedNotBilled from './pages/ReceivedNotBilled.vue';
+import GroupAccounts from './pages/GroupAccounts.vue';
+import PartyStatement from './pages/PartyStatement.vue';
+import Overdue from './pages/Overdue.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
@@ -31,11 +46,14 @@ import ChangesInEquity from './pages/ChangesInEquity.vue';
 import StatutoryForms from './pages/StatutoryForms.vue';
 import TaxTemplates from './pages/TaxTemplates.vue';
 import Contacts from './pages/Contacts.vue';
+import SetupCompany from './pages/SetupCompany.vue';
 
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/signin', name: 'signin', component: SignIn },
+    // #25: the company, created once, while the server has none.
+    { path: '/setup-company', name: 'setup-company', component: SetupCompany },
     { path: '/', name: 'home', component: Home },
     { path: '/approvals', name: 'list', component: ApprovalList },
     // #11: a person drafts a journal entry or an invoice, and may approve
@@ -82,8 +100,40 @@ export const router = createRouter({
     { path: '/forms', name: 'statutory-forms', component: StatutoryForms },
     { path: '/tax-templates', name: 'tax-templates', component: TaxTemplates },
     { path: '/contacts', name: 'contacts', component: Contacts },
+    // r30 (#45): a party's statement; what is overdue.
+    { path: '/statement', name: 'party-statement', component: PartyStatement },
+    { path: '/overdue', name: 'overdue', component: Overdue },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
+    // r20: #37 and #38.
+    { path: '/assets', name: 'fixed-assets', component: FixedAssets },
+    { path: '/schedules', name: 'schedules', component: Schedules },
+    // r20: #16, #15 and #13.
+    { path: '/loyalty', name: 'loyalty', component: Loyalty },
+    {
+      path: '/loyalty/customer/:party',
+      name: 'customer-loyalty',
+      component: CustomerLoyalty,
+      props: true,
+    },
+    { path: '/pricing', name: 'pricing', component: Pricing },
+    { path: '/leads/:name', name: 'lead', component: LeadDetail, props: true },
+    // r22: #18.
+    { path: '/stock/balance', name: 'stock-balance', component: StockBalance },
+    { path: '/stock/ledger', name: 'stock-ledger', component: StockLedger },
+    { path: '/stock/tie', name: 'stock-tie', component: StockTie },
+    { path: '/stock/trace', name: 'stock-trace', component: StockTrace },
+    // r28 (agent-dev r55): goods received not yet invoiced; accounts on groups.
+    {
+      path: '/stock/received-not-billed',
+      name: 'received-not-billed',
+      component: ReceivedNotBilled,
+    },
+    {
+      path: '/group-accounts',
+      name: 'group-accounts',
+      component: GroupAccounts,
+    },
     // v0.3, read-only: #12 quotes, #14 price lists, #17 units.
     { path: '/quotes', name: 'quotes', component: Quotes },
     {
@@ -103,7 +153,14 @@ export const router = createRouter({
   ],
 });
 
-router.beforeEach((to) => {
+// #25: while the server has no company yet, every page is the setup page.
+router.beforeEach(async (to) => {
+  if (await setupNeeded()) {
+    return to.name === 'setup-company' ? true : { name: 'setup-company' };
+  }
+  if (to.name === 'setup-company') {
+    return { name: session.token ? 'home' : 'signin' };
+  }
   if (!session.token && to.name !== 'signin') {
     return {
       name: 'signin',

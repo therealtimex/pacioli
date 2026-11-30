@@ -625,6 +625,16 @@ export class Payment extends Transactional {
     if (this.submitted) {
       return;
     }
+    // Pacioli (#21, lead r12; verifier-2 r39 note 1): a till session's
+    // payment is judged at its session's batch request (tillPaymentProblems,
+    // with draft returns applied as posting applies them, and split tender
+    // judged together) and again at posting (the gate). This rule compares
+    // with the referenced document's stored outstanding, which for a draft
+    // return is the draft formula's, so it refused correcting a refund to
+    // what the return will owe.
+    if (this.tillSession) {
+      return;
+    }
 
     for (const row of this.for ?? []) {
       if (!this.fyo.singles.AccountingSettings?.enablePartialPayment) {
@@ -710,6 +720,11 @@ export class Payment extends Transactional {
             AccountTypeEnum.Receivable,
           ],
         ],
+        // Pacioli (lead r9 item 1): a default is never a group. Frappe
+        // Books took the first account of the type, so a cash payment
+        // defaulted to the group "Cash In Hand" (Vietnam: 111), which
+        // nothing may post into now.
+        isGroup: false,
       },
     })) as { name: string; accountType: AccountTypeEnum }[];
 

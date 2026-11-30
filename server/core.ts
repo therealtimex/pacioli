@@ -20,7 +20,12 @@
  *   - getCoreInfo()      dbPath, company, country, currency, versions
  *   - closeCore()        close the database
  */
+import { ensureTillOverShortAccounts } from 'models/inventory/Point of Sale/tillSessionCore';
 import { DatabaseManager } from 'backend/database/manager';
+import {
+  ensureChartInventoryDefaults,
+  ensureStockAdjustmentDefaults,
+} from 'models/inventory/stockAccounts';
 import fs from 'fs';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
@@ -242,6 +247,12 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   }
 
   await initializeInstance(dbPath, false, countryCode, fyo);
+  // Pacioli (#18, r7 item 3): an existing company gets the receipt and
+  // issue adjustment accounts where they are empty and the account exists.
+  await ensureChartInventoryDefaults(fyo);
+  await ensureStockAdjustmentDefaults(fyo);
+  // Pacioli (#21): the till's over/short accounts where empty and present.
+  await ensureTillOverShortAccounts(fyo);
 
   // Spike 05 / WP1.2: payments with a write-off posted the upstream way.
   try {

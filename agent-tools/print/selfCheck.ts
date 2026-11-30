@@ -73,6 +73,7 @@ const MODEL: PrintModel = {
   payment: null,
   terms: null,
   contentHash: 'self-check',
+  numberStyle: { locale: 'vi-VN', decimals: 0 },
 };
 
 export async function printSelfCheck() {

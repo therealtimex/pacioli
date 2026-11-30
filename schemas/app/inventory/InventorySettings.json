@@ -34,6 +34,34 @@
       "section": "Accounts"
     },
     {
+      "fieldname": "stockReceiptAdjustment",
+      "label": "Stock Receipt Adjustment",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
+      "fieldname": "stockIssueAdjustment",
+      "label": "Stock Issue Adjustment",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
+      "fieldname": "valuationMethod",
+      "label": "Valuation Method",
+      "fieldtype": "Select",
+      "default": "FIFO",
+      "options": [
+        {
+          "value": "FIFO",
+          "label": "FIFO"
+        },
+        {
+          "value": "MovingAverage",
+          "label": "Moving Average"
+        }
+      ]
+    },
+    {
       "fieldname": "enableBarcodes",
       "label": "Enable Barcodes",
       "fieldtype": "Check",
@@ -63,6 +91,13 @@
       "fieldtype": "Check",
       "default": false,
       "section": "Features"
+    },
+    {
+      "fieldname": "stockAccountNotice",
+      "label": "Stock Account Notice",
+      "fieldtype": "Text",
+      "hidden": true,
+      "readOnly": true
     }
   ]
 }

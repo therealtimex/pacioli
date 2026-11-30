@@ -1,0 +1,45 @@
+{
+  "name": "PayrollMapping",
+  "label": "Payroll Mapping",
+  "naming": "manual",
+  "isSingle": false,
+  "isChild": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "payableAccount",
+      "label": "Payroll Payable Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "expenseAccount",
+      "label": "Payroll Expense Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "bankAccount",
+      "label": "Net Pay Bank Account",
+      "fieldtype": "Link",
+      "target": "Account"
+    },
+    {
+      "fieldname": "columns",
+      "label": "Columns",
+      "fieldtype": "Table",
+      "target": "PayrollMappingColumn",
+      "required": true
+    }
+  ],
+  "keywordFields": ["name"],
+  "quickEditFields": ["payableAccount", "expenseAccount", "bankAccount"]
+}

@@ -1,3 +1,4 @@
+import { assertTillSessionAttachable } from 'models/inventory/Point of Sale/tillSessionCore';
 import { Doc } from 'fyo/model/doc';
 import { assertNotClearedByBankLine } from 'models/bank/errors';
 import {
@@ -5,6 +6,7 @@ import {
   deleteLedgerRowsOfDeleted,
 } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
+import { assertNoGroupAccounts } from './groupAccounts';
 import { LedgerPosting } from './LedgerPosting';
 import { assertSourceFilesKept } from 'models/sourceFiles';
 
@@ -39,6 +41,9 @@ export abstract class Transactional extends Doc {
     // Pacioli (#36): a posted document keeps the source files it was
     // approved with (models/sourceFiles.ts).
     await assertSourceFilesKept(this);
+    // Pacioli (#21): a document joins a till session only while it is
+    // open; after the closing count it belongs to the next session.
+    await assertTillSessionAttachable(this);
     if (!this.isTransactional) {
       return;
     }
@@ -49,6 +54,31 @@ export abstract class Transactional extends Doc {
     }
 
     posting.validate();
+  }
+
+  /**
+   * Pacioli (lead core2-task r9 item 1): nothing posts into a group account.
+   * Checked before submit writes anything (the document stays a draft), and
+   * again by LedgerPosting.post().
+   */
+  async assertPostsToNoGroup(): Promise<void> {
+    if (!this.isTransactional) {
+      return;
+    }
+    const posting = await this.getPosting();
+    if (posting === null) {
+      return;
+    }
+    await assertNoGroupAccounts(
+      this.fyo,
+      this,
+      posting.entries.map((e) => e.account!)
+    );
+  }
+
+  async beforeSubmit(): Promise<void> {
+    await super.beforeSubmit();
+    await this.assertPostsToNoGroup();
   }
 
   async afterSubmit(): Promise<void> {

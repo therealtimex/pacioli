@@ -16,11 +16,14 @@
  * - money is shown exactly, in the currency's decimals.
  */
 import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import net from 'net';
 import os from 'os';
 import path from 'path';
 import { startServer, RunningServer } from 'server/app';
+import { frameCsp } from 'server/routes/ui';
+import { CASH_FLOW_LINES as MODEL_CASH_FLOW_LINES } from 'models/statements/classification';
 import { ApprovalRecord, describeApproval } from 'agent-tools/approvals';
 import {
   BatchItem as ServerBatchItem,
@@ -74,15 +77,89 @@ import {
   attachedBy,
   dispositionName,
   fileChanged,
+  filesDiff,
   sameFiles,
+  sourcePairs,
+  sourceState,
   showAs,
   signedSources,
   sizeParts,
   sniff,
   viewable,
 } from '../src/lib/sources';
-import type { SourceHistory } from '../src/lib/sources';
-import { renderSfc } from './sfc';
+import type { SourceFile, SourceHistory } from '../src/lib/sources';
+import {
+  GROUP_REFERENCE_SCHEMAS,
+  groupFix,
+  referenceSchemaKey,
+} from '../src/lib/groupAccounts';
+import type { GroupAccountReferencesView } from '../src/lib/groupAccounts';
+import {
+  dateExample,
+  fiscalYearEnd,
+  fiscalYearFor,
+  fiscalYearStartFrom,
+  formFor,
+  isDate,
+  SETUP_REFUSALS,
+  setupBody,
+  setupField,
+  setupIssues,
+} from '../src/lib/setup';
+import type { SetupCountry, SetupStatus } from '../src/lib/setup';
+import {
+  MOVEMENT_TYPES,
+  movementTypeKey,
+  rnbSums,
+  serialStatusKey,
+  stockLinks,
+  stockPostedTotal,
+  VALUATION_METHODS,
+  valuationKey,
+  viewFieldIssues,
+} from '../src/lib/stock';
+import type {
+  ReceivedNotBilledView,
+  StockBalanceView,
+  StockLedgerView,
+  StockValueTie,
+} from '../src/lib/stock';
+import {
+  ALLOCATION_KIND_KEY,
+  ALLOCATION_KINDS,
+  ASSET_STATUS,
+  ASSET_STATUSES,
+  assetStatus,
+  lastMonth,
+  registerTie,
+  scheduleTie,
+  unpostedAllocation,
+  unpostedDepreciation,
+} from '../src/lib/assets';
+import {
+  DISCOUNT_KIND_KEY,
+  DISCOUNT_KINDS,
+  entryState,
+  hasAmount,
+  notRedeemable,
+  pointsWorth,
+  recordedAsOf,
+  usedUp,
+  validity,
+} from '../src/lib/lists';
+import type {
+  CouponCode,
+  CustomerLoyalty,
+  LoyaltyEntry,
+} from '../src/lib/lists';
+import type {
+  AllocationSchedule,
+  AllocationsView,
+  FixedAssetRegister,
+  RegisterAsset,
+} from '../src/lib/assets';
+import { allNodes, mountSfc, renderSfc, textOf } from './sfc';
+import { h } from 'vue';
 import type {
   PriceListView,
   PriceListsView,
@@ -104,6 +181,9 @@ import type { PeriodCloseCheck } from '../src/lib/periodClose';
 import {
   addressText,
   ceTable,
+  CASH_FLOW_LINES,
+  LEAD_STATUSES,
+  leadStatusKey,
   cfColumns,
   cfRows,
   contactChange,
@@ -161,10 +241,21 @@ import {
   creatingReason,
   defaultPeriod,
   documentState,
+  documentStatusKey,
+  DOCUMENT_SCHEMAS,
   fetchCreatingReason,
   ledgerProblems,
+  referenceLink,
   trialBalanceRows,
 } from '../src/lib/views';
+import {
+  documentTypeKey,
+  documentTypeKeys,
+  documentTypeName,
+  NAMED_TYPES,
+  paymentTypeKey,
+} from '../src/lib/docTypes';
+import { titleHold } from '../src/lib/usePageTitle';
 import {
   Approval,
   Batch,
@@ -172,12 +263,15 @@ import {
   approvalApproveBlockers,
   approvalImbalance,
   batchApproveBlockers,
+  approvalRow,
   batchRow,
+  contentOf,
   decisionInput,
   decisionLabel,
   documentSummary,
   documentView,
   isDecidable,
+  isLapsed,
   listRows,
   looksLikeAgentId,
   missingFields,
@@ -296,12 +390,24 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
     csp.includes("script-src 'self'") && !csp.includes('unsafe'),
     `CSP: ${csp}`
   );
-  t.ok(
-    csp.includes("img-src 'self' data: blob:") &&
-      csp.includes('frame-src blob:') &&
-      !/frame-src[^;]*(\*|https?:|'self')/.test(csp) &&
-      csp.includes("object-src 'none'"),
-    '#36: blob: for images and frames (a source file shown from the bytes the page fetched), nothing wider'
+  t.equal(
+    csp,
+    [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self'",
+      "img-src 'self' data: blob:",
+      "frame-src 'self'",
+      "connect-src 'self'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      "object-src 'none'",
+    ].join('; '),
+    '#36 r19: frames from this server only (the PDF frame); blob: for images only; object-src none'
+  );
+  t.notOk(
+    /frame-src[^;]*blob:/.test(csp),
+    'no PDF in a blob frame any more: blob: is out of frame-src'
   );
   t.equal(page.headers.get('x-content-type-options'), 'nosniff');
   const html = await page.text();
@@ -328,6 +434,116 @@ test('ui: / serves the page, /api stays JSON, /api/health unchanged', async (t) 
   t.equal(h.status, 'ok', 'Local App health check unchanged');
   t.equal(h.app, 'pacioli');
   t.equal((await get('/health')).status, 200, '/health unchanged');
+});
+
+test('ui r19: the PDF frame (#36): its files, its CSP, and pdf.js as shipped', async (t) => {
+  const host = new URL(server!.url).host;
+  const frame = await get('/pdf-frame/pdf-frame.html');
+  const fcsp = frame.headers.get('content-security-policy') ?? '';
+  t.equal(frame.status, 200, 'the frame page is served');
+  t.equal(
+    fcsp,
+    [
+      "default-src 'none'",
+      `script-src 'self' http://${host}`,
+      `worker-src blob: 'self' http://${host}`,
+      `style-src 'self' http://${host}`,
+      'img-src blob: data:',
+      "base-uri 'none'",
+      "form-action 'none'",
+    ].join('; '),
+    'its own CSP: default none; this server for its scripts, styles and the worker; images from blob:/data:'
+  );
+  t.ok(
+    !/connect-src|frame-src|object-src|unsafe|\*/.test(fcsp),
+    'no connect-src (no fetch, XHR or WebSocket), no frames or objects, nothing unsafe, no wildcard'
+  );
+  const html = await frame.text();
+  t.ok(
+    /<script src="pdf-frame\.js" defer><\/script>/.test(html) &&
+      !/<script(?![^>]*\bsrc=)[^>]*>|<style|\sstyle=/.test(html),
+    'its script and styles are files (nothing inline)'
+  );
+  const pdfjsDir = path.join(
+    root,
+    'node_modules',
+    'pdfjs-dist',
+    'legacy',
+    'build'
+  );
+  for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+    const res = await get(`/pdf-frame/pdfjs/${f}`);
+    const body = Buffer.from(await res.arrayBuffer());
+    t.deepEqual(
+      [
+        res.status,
+        res.headers.get('content-type'),
+        res.headers.get('access-control-allow-origin'),
+        res.headers.get('content-security-policy') === fcsp,
+        body.equals(fs.readFileSync(path.join(pdfjsDir, f))),
+      ],
+      [200, 'text/javascript; charset=utf-8', '*', true, true],
+      `${f}: pdfjs-dist's own file, as a module any origin may import (the frame's origin is opaque)`
+    );
+  }
+  for (const p of [
+    '/pdf-frame/pdfjs/pdf.sandbox.min.mjs',
+    '/pdf-frame/pdfjs/pdf.mjs',
+    '/pdf-frame/index.html',
+    '/pdf-frame/%2E%2E%2Findex.html',
+    '/pdf-frame/pdfjs/..%2F..%2Findex.html',
+  ]) {
+    const res = await get(p);
+    t.equal(res.status, 404, `${p}: 404`);
+    await res.arrayBuffer();
+  }
+  const sandboxFiles = (dir: string): string[] =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) =>
+        d.isDirectory()
+          ? sandboxFiles(path.join(dir, d.name))
+          : /sandbox|viewer|\.map$|cmaps|standard_fonts|\.wasm$/.test(d.name)
+          ? [d.name]
+          : []
+      );
+  t.deepEqual(
+    [
+      fs.readdirSync(path.join(uiDist, 'pdf-frame')).sort(),
+      fs.readdirSync(path.join(uiDist, 'pdf-frame', 'pdfjs')).sort(),
+      sandboxFiles(uiDist),
+    ],
+    [
+      ['pdf-frame.css', 'pdf-frame.html', 'pdf-frame.js', 'pdfjs'],
+      ['pdf.min.mjs', 'pdf.worker.min.mjs'],
+      [],
+    ],
+    'the build ships the frame and two pdf.js files: no pdf.sandbox, viewer, maps, CMaps, fonts or wasm'
+  );
+  t.deepEqual(
+    [
+      '127.0.0.1:7430',
+      'localhost',
+      '[::1]:7430',
+      'a b',
+      'x"y',
+      'e.example/p',
+      "x';",
+      '',
+    ].map((h) => frameCsp(h).split('; ')[1]),
+    [
+      "script-src 'self' http://127.0.0.1:7430",
+      "script-src 'self' http://localhost",
+      "script-src 'self' http://[::1]:7430",
+      "script-src 'self'",
+      "script-src 'self'",
+      "script-src 'self'",
+      "script-src 'self'",
+      "script-src 'self'",
+    ],
+    "the server's address only when Host is a plain host[:port]; otherwise 'self' alone"
+  );
+  t.end();
 });
 
 test('ui: every built asset is served with its own type (the font as font/ttf)', async (t) => {
@@ -2551,8 +2767,8 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   );
   t.deepEqual(
     [ret.total, ret.currency, ret.tag],
-    ['-20.00', null, 'summary.return'],
-    'a return says so; the company currency is not named'
+    ['-20.00', null, null],
+    'a return: no tag (r24: its name says "Debit note"); the company currency is not named'
   );
   const pay = documentSummary(
     {
@@ -2567,8 +2783,8 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
   );
   t.deepEqual(
     [pay.what, pay.total, pay.tag],
-    ['Demo Customer', '50.00', 'summary.receive'],
-    'a payment: party, amount, direction'
+    ['Demo Customer', '50.00', null],
+    'a payment: party, amount; no tag (r24: its name says the direction)'
   );
   const je = documentSummary(
     {
@@ -3237,6 +3453,21 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
     (wide ?? '').replace('639px', 'W').replace(/\.tbl-cards-wide/g, 'T'),
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
     'the wide rule is the phone rule word for word, only the width and class differ'
+  );
+  // r29: and the 767 px rule (the received-not-invoiced receipts).
+  const md = [...css.matchAll(/@media \(max-width: 767px\) \{[\s\S]*?\n\}/g)]
+    .map((m) => m[0])
+    .find((b) => b.includes('.tbl-cards-md'));
+  t.equal(
+    (md ?? '').replace('767px', 'W').replace(/\.tbl-cards-md/g, 'T'),
+    (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
+    'the 767 px rule too, word for word'
+  );
+  t.ok(
+    /class="tbl tbl-cards tbl-cards-md"\s+role="table"\s+data-test="rnb-receipts"/.test(
+      src('pages/ReceivedNotBilled.vue')
+    ),
+    'r29: the received-not-invoiced receipts are cards below 768 px (verifier-2 r40 note 1)'
   );
 
   // A foreign line's facts are all labelled in its card.
@@ -4370,7 +4601,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
         stopped.result.stoppedAt,
         tEn
       ).startsWith(
-        `Not all posted. Documents posted: 0. Stopped at JournalEntry ${batchDocs[0]}: The books are closed until 2026-03-31`
+        `Not all posted. Documents posted: 0. Stopped at Journal entry ${batchDocs[0]}: The books are closed until 2026-03-31`
       ),
     '#35: the batch page says how far it got and why, never "posted"'
   );
@@ -4400,6 +4631,1557 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
   t.end();
 });
 
+test('ui r18: the company setup page (#25), without a server', async (t) => {
+  t.deepEqual(
+    ['2026-04-01', '2026-02-30', '2028-02-29', '2026-13-01', '26-01-01'].map(
+      isDate
+    ),
+    [true, false, true, false, false],
+    'calendar dates only'
+  );
+  t.deepEqual(
+    ['2026-04-01', '2026-01-01', '2026-03-01', '2028-02-29', 'x'].map(
+      fiscalYearEnd
+    ),
+    ['2027-03-31', '2026-12-31', '2027-02-28', '2029-02-28', ''],
+    'a fiscal year ends a year later, less a day (29 Feb starts end on 28 Feb)'
+  );
+  t.deepEqual(
+    [
+      '2027-03-31',
+      '2026-12-31',
+      '2027-02-28',
+      '2028-02-29',
+      '2029-02-28',
+      '2028-02-28',
+      '2026-02-30',
+      '',
+    ].map(fiscalYearStartFrom),
+    [
+      '2026-04-01',
+      '2026-01-01',
+      '2026-03-01',
+      '2027-03-01',
+      '2028-03-01',
+      '',
+      '',
+      '',
+    ],
+    'r18: the start from the end, the server’s rule (2028-02-28 ends no one-year fiscal year)'
+  );
+  t.deepEqual(
+    [
+      dateExample('MMM d, y', '2026-04-01'),
+      dateExample('dd/MM/yyyy', '2026-04-01'),
+      dateExample('d.M.yyyy', '2026-12-09'),
+      dateExample('MMM d, y', '2026-02-30'),
+    ],
+    ['Apr 1, 2026', '01/04/2026', '9.12.2026', ''],
+    'r18: a date format shown by an example (the countries use MMM d, y and dd/MM/yyyy)'
+  );
+  for (const start of ['2026-04-01', '2027-03-01', '2028-02-29', '2026-07-15'])
+    t.equal(
+      fiscalYearStartFrom(fiscalYearEnd(start)) || start,
+      fiscalYearEnd(start) === '2029-02-28' ? '2028-03-01' : start,
+      `${start}: end and back`
+    );
+  t.deepEqual(
+    [
+      fiscalYearFor('04-01', '2026-11-29'),
+      fiscalYearFor('04-01', '2026-02-10'),
+      fiscalYearFor(null, '2026-11-29'),
+      fiscalYearFor('01-01', '2026-01-01'),
+    ],
+    [
+      { start: '2026-04-01', end: '2027-03-31' },
+      { start: '2025-04-01', end: '2026-03-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+      { start: '2026-01-01', end: '2026-12-31' },
+    ],
+    'the fiscal year that contains today, from the country’s start (the calendar year without one)'
+  );
+  const vn: SetupCountry = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: '01-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: ['TT133', 'TT200'],
+    defaultChart: 'TT133',
+  };
+  const india: SetupCountry = {
+    name: 'India',
+    code: 'in',
+    currency: 'INR',
+    fiscalYearStart: '04-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: [],
+    defaultChart: null,
+  };
+  t.deepEqual(
+    [formFor(vn, '2026-11-29', 'Công ty Mẫu'), formFor(india, '2026-11-29')],
+    [
+      {
+        companyName: 'Công ty Mẫu',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: 'TT133',
+      },
+      {
+        companyName: '',
+        country: 'India',
+        currency: 'INR',
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+        chartOfAccounts: '',
+      },
+    ],
+    'a country’s defaults: currency, chart, fiscal year'
+  );
+  t.equal(
+    formFor({ ...vn, name: 'Åland Islands', currency: null }, '2026-11-29')
+      .currency,
+    '',
+    'a country with no currency: the person types it (none proposed)'
+  );
+  t.deepEqual(
+    setupIssues(
+      {
+        companyName: ' ',
+        country: 'Atlantis',
+        currency: 'vn',
+        fiscalYearStart: '2026-02-30',
+        fiscalYearEnd: '',
+        chartOfAccounts: 'X',
+      },
+      [vn, india]
+    ).map((i) => i.field),
+    ['companyName', 'country', 'currency', 'fiscalYearStart'],
+    'what the page refuses before sending'
+  );
+  t.deepEqual(
+    [
+      { ...formFor(vn, '2026-11-29', 'A'), fiscalYearEnd: '2027-01-01' },
+      { ...formFor(vn, '2026-11-29', 'A'), fiscalYearEnd: '' },
+      {
+        ...formFor(vn, '2026-11-29', 'A'),
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      },
+    ].map((f) => setupIssues(f, [vn]).map((i) => `${i.field} ${i.key}`)),
+    [['fiscalYearEnd setup.issue.end'], ['fiscalYearEnd setup.issue.end'], []],
+    'r18: an end that is not a year from the start is refused at the end; a stated year of its own is kept'
+  );
+  t.deepEqual(
+    setupIssues(
+      { ...formFor(vn, '2026-11-29', 'A'), chartOfAccounts: 'IFRS' },
+      [vn]
+    ).map((i) => i.key),
+    ['setup.issue.chart'],
+    'a chart the country does not have'
+  );
+  t.deepEqual(
+    [
+      setupBody({
+        ...formFor(vn, '2026-11-29', ' Công ty Mẫu '),
+        currency: ' VND ',
+      }),
+      setupBody(formFor(india, '2026-11-29', 'I')),
+      setupBody({
+        ...formFor(vn, '2026-11-29', 'V'),
+        fiscalYearStart: '2026-07-01',
+        fiscalYearEnd: '2027-06-30',
+      }),
+    ],
+    [
+      {
+        companyName: 'Công ty Mẫu',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-01-01',
+        fiscalYearEnd: '2026-12-31',
+        chartOfAccounts: 'TT133',
+      },
+      {
+        companyName: 'I',
+        country: 'India',
+        currency: 'INR',
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      },
+      {
+        companyName: 'V',
+        country: 'Vietnam',
+        currency: 'VND',
+        fiscalYearStart: '2026-07-01',
+        fiscalYearEnd: '2027-06-30',
+        chartOfAccounts: 'TT133',
+      },
+    ],
+    'the POST body: trimmed, the end with the start, no chart when the country has none; the year as stated'
+  );
+  t.deepEqual(
+    ['currency', 'fiscalYearEnd', 'somethingElse', undefined].map((f) =>
+      setupField(f)
+    ),
+    ['currency', 'fiscalYearEnd', null, null],
+    'a server field shown at the page’s field (r18: the end has its own)'
+  );
+  t.deepEqual(
+    Object.keys(SETUP_REFUSALS).sort(),
+    [
+      'already_shown',
+      'approver_not_configured',
+      'approver_token_required',
+      'company_exists',
+      'invalid_setup',
+      'setup_browser_only',
+      'setup_claim_pending',
+      'setup_not_for_agents',
+    ],
+    'every refusal the server gives is said in words'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    for (const k of Object.values(SETUP_REFUSALS))
+      t.ok(TABLES[lang][k], `${lang}: ${k}`);
+
+  // The client: no credentials to ask; the token in the header to create.
+  const seen: {
+    url: string;
+    method: string;
+    auth: string | null;
+    body: string | null;
+  }[] = [];
+  const fake = (async (url: string, init?: RequestInit) => {
+    seen.push({
+      url,
+      method: init?.method ?? 'GET',
+      auth: new Headers(init?.headers).get('authorization'),
+      body: (init?.body as string) ?? null,
+    });
+    if (url.endsWith('missing/api/setup/company'))
+      return new Response('{"error":{"code":"not_found"}}', { status: 404 });
+    if (
+      init?.method === 'POST' &&
+      JSON.parse(String(init.body)).currency === 'XX'
+    )
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'invalid_setup',
+            message: 'currency: not a code',
+            field: 'currency',
+          },
+        }),
+        { status: 400 }
+      );
+    if (init?.method === 'POST')
+      return new Response(
+        JSON.stringify({
+          created: true,
+          company: { name: 'A', country: 'Vietnam' },
+        }),
+        { status: 200 }
+      );
+    return new Response(
+      JSON.stringify({
+        setupNeeded: true,
+        mode: 'page',
+        claim: { required: false, done: true },
+        countries: [vn],
+      }),
+      { status: 200 }
+    );
+  }) as unknown as typeof fetch;
+  const c = createApi('', fake);
+  const st = await c.setupStatus();
+  const none = await createApi('missing/', fake).setupStatus();
+  const made = await c.createCompany(
+    'approver-token-0123',
+    setupBody(formFor(vn, '2026-11-29', 'A'))
+  );
+  const bad = await c
+    .createCompany('approver-token-0123', {
+      ...setupBody(formFor(vn, '2026-11-29', 'A')),
+      currency: 'XX',
+    })
+    .catch((e: ApiError) => e);
+  t.deepEqual(
+    [
+      st.setupNeeded,
+      st.countries?.[0].name,
+      none.setupNeeded,
+      seen[0].auth,
+      made.created,
+      seen[2].auth,
+      seen[2].url.includes('approver-token'),
+      (bad as ApiError).code,
+      ((bad as ApiError).details as { field?: string }).field,
+    ],
+    [
+      true,
+      'Vietnam',
+      false,
+      null,
+      true,
+      'Bearer approver-token-0123',
+      false,
+      'invalid_setup',
+      'currency',
+    ],
+    'GET without credentials (404: nothing to set up); POST with the token in the header; a field refusal names the field'
+  );
+
+  // Wiring.
+  const src = (f: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
+  t.ok(
+    /if \(await setupNeeded\(\)\) \{\s*return to\.name === 'setup-company' \? true : \{ name: 'setup-company' \};/.test(
+      src('router.ts')
+    ),
+    'while the server has no company, every page is the setup page'
+  );
+  const page = src('pages/SetupCompany.vue');
+  t.ok(
+    /type="password"[\s\S]*?data-test="setup-token"/.test(page) &&
+      /dismissal="explicit"/.test(page) &&
+      /api\.createCompany\(token, setupBody\(form\.value\)\)/.test(page) &&
+      /setupFinished\(\);[\s\S]*?signIn\(token, name\.value\.trim\(\)\)/.test(
+        page
+      ) &&
+      !/localStorage/.test(page),
+    'the token typed as a password, an explicit confirmation, then created and signed in (sessionStorage, as sign-in)'
+  );
+  t.end();
+});
+
+test('ui r18 add: the setup page shows the token once, keeps it in memory, polls', async (t) => {
+  const file = path.join(root, 'ui', 'src', 'pages', 'SetupCompany.vue');
+  const TOKEN = 'approver-token-shown-once-0123456789';
+  const vn = {
+    name: 'Vietnam',
+    code: 'vn',
+    currency: 'VND',
+    fiscalYearStart: '01-01',
+    dateFormat: 'dd/MM/yyyy',
+    charts: ['TT133', 'TT200'],
+    defaultChart: 'TT133',
+  };
+  const status: SetupStatus = {
+    setupNeeded: true,
+    mode: 'page',
+    claim: { required: true, done: false },
+    countries: [vn],
+  };
+  const calls: string[] = [];
+  const created: { token: string; body: Record<string, unknown> }[] = [];
+  const signedIn: string[][] = [];
+  const routes: unknown[] = [];
+  let claimAnswer: () => Promise<unknown> = async () => ({
+    token: TOKEN,
+    shownAt: '2026-11-29T00:00:00.000Z',
+  });
+  const api = {
+    setupStatus: async () => {
+      calls.push('status');
+      return JSON.parse(JSON.stringify(status));
+    },
+    claimToken: async (...args: unknown[]) => {
+      calls.push(`claim ${args.length}`);
+      return claimAnswer();
+    },
+    createCompany: async (token: string, body: Record<string, unknown>) => {
+      created.push({ token, body });
+      return { created: true, company: {} };
+    },
+  };
+  // Dialog shows its slots when open (no document for its focus handling).
+  const DialogStub = {
+    default: {
+      props: ['open'],
+      setup(
+        p: { open: boolean },
+        {
+          slots,
+          attrs,
+        }: {
+          slots: Record<string, (() => unknown) | undefined>;
+          attrs: Record<string, unknown>;
+        }
+      ) {
+        return () =>
+          p.open
+            ? h('div', { 'data-test': attrs['data-test'] }, [
+                slots.title?.(),
+                slots.description?.(),
+                slots.default?.(),
+                slots.footer?.(),
+              ] as never)
+            : null;
+      },
+    },
+  };
+  const mocks = {
+    'vue-router': {
+      useRouter: () => ({
+        replace: async (to: unknown) => {
+          routes.push(to);
+        },
+      }),
+    },
+    '../lib/useApi': { api },
+    '../lib/session': {
+      session: { token: '', name: '' },
+      signIn: (token: string, name: string) => signedIn.push([token, name]),
+      t: (k: string) => k,
+    },
+    '../lib/setupGate': { setupFinished: () => calls.push('finished') },
+    '../components/ui/Dialog.vue': DialogStub,
+  };
+  // Storage and the address bar, watched: the token must reach neither.
+  const g = globalThis as Record<string, unknown>;
+  const before = {
+    document: g.document,
+    sessionStorage: g.sessionStorage,
+    localStorage: g.localStorage,
+    setInterval: g.setInterval,
+    clearInterval: g.clearInterval,
+  };
+  const stored: string[] = [];
+  const storage = {
+    getItem: () => null,
+    setItem: (k: string, v: string) => stored.push(`${k}=${v}`),
+    removeItem: () => undefined,
+  };
+  const ticks: (() => Promise<void>)[] = [];
+  let cleared = 0;
+  Object.assign(g, {
+    document: { querySelector: () => null },
+    sessionStorage: storage,
+    localStorage: storage,
+    setInterval: (fn: () => Promise<void>) => {
+      ticks.push(fn);
+      return 1;
+    },
+    clearInterval: () => {
+      cleared++;
+    },
+  });
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  };
+  const type = (v: ReturnType<typeof mountSfc>, id: string, value: string) =>
+    (v.byTest(id)!.props.onInput as (e: unknown) => void)({
+      target: { value },
+    });
+  const submit = (v: ReturnType<typeof mountSfc>) =>
+    (
+      allNodes(v.root).find((n) => n.tag === 'form')!.props.onSubmit as (
+        e: unknown
+      ) => void
+    )({ preventDefault() {} });
+  try {
+    const v = mountSfc(file, {}, mocks);
+    await flush();
+    t.deepEqual(
+      [
+        !!v.byTest('setup-show-token'),
+        v.byTest('setup-ask')?.props.disabled,
+        v.byTest('setup-token')?.props.value,
+        ticks.length,
+      ],
+      [true, true, '', 1],
+      'plugin mode, the claim pending: the token is offered, nothing can be created yet, and the page polls'
+    );
+    t.ok(
+      textOf(v.root).includes('setup.claim.once') &&
+        textOf(v.root).includes('setup.claim.never'),
+      'it says the token is shown once, and never to give it to an agent'
+    );
+
+    v.click('setup-show-token');
+    await flush();
+    t.deepEqual(
+      [
+        calls.filter((c) => c.startsWith('claim')),
+        v.byTest('setup-shown-token')?.props.value,
+        v.byTest('setup-token')?.props.value,
+        v.byTest('setup-ask')?.props.disabled,
+        !!v.byTest('setup-show-token'),
+      ],
+      [['claim 0'], TOKEN, TOKEN, false, false],
+      'shown once (POST /api/setup/claim, no credentials), and the token field filled from it'
+    );
+
+    type(v, 'setup-company-name', 'Công ty TNHH Mẫu');
+    type(v, 'setup-person', 'Demo Approver');
+    // The end edited: the start follows.
+    (v.byTest('setup-fy-end')!.props.onInput as (e: unknown) => void)({
+      target: { value: '2027-03-31' },
+    });
+    await flush();
+    t.deepEqual(
+      [
+        v.byTest('setup-fy-start')?.props.value,
+        v.byTest('setup-fy-end')?.props.value,
+        textOf(v.byTest('setup-date-format')!).trim(),
+      ],
+      ['2026-04-01', '2027-03-31', 'setup.dateFormatExample'],
+      'the last day given, the first follows; the country’s date format shown'
+    );
+
+    submit(v);
+    await flush();
+    t.ok(
+      !v.byTest('setup-confirm') &&
+        textOf(v.root).includes('setup.issue.saved'),
+      'not before the person says they saved the token'
+    );
+    (v.byTest('setup-saved')!.props.onChange as (e: unknown) => void)({
+      target: { checked: true },
+    });
+    submit(v);
+    await flush();
+    t.ok(
+      textOf(v.byTest('setup-confirm')!).includes('setup.confirm.what'),
+      'then the confirmation (that this creates the company’s books)'
+    );
+    t.deepEqual(stored, [], 'nothing stored before the company is created');
+
+    v.click('setup-send');
+    await flush();
+    t.deepEqual(
+      [
+        created.map((c) => [
+          c.token,
+          c.body.fiscalYearStart,
+          c.body.fiscalYearEnd,
+        ]),
+        signedIn,
+        routes,
+        cleared > 0,
+      ],
+      [
+        [[TOKEN, '2026-04-01', '2027-03-31']],
+        [[TOKEN, 'Demo Approver']],
+        [{ name: 'home' }],
+        true,
+      ],
+      'created with the shown token and the stated year; signed in (the sign-in page’s session); Home; polling stopped'
+    );
+    t.notOk(
+      routes.some((r) => JSON.stringify(r).includes(TOKEN)),
+      'the token is in no route'
+    );
+    v.unmount();
+
+    // The token already shown (/setup, another tab, a reload): said; the
+    // person gives the one they saved.
+    ticks.length = 0;
+    routes.length = 0;
+    claimAnswer = async () => {
+      status.claim = { required: true, done: true };
+      throw new ApiError(410, 'already_shown', 'already shown');
+    };
+    status.claim = { required: true, done: false };
+    const w = mountSfc(file, {}, mocks);
+    await flush();
+    w.click('setup-show-token');
+    await flush();
+    t.deepEqual(
+      [
+        textOf(w.byTest('setup-claim-error') ?? w.root).includes(
+          'setup.claim.shown'
+        ),
+        w.byTest('setup-token')?.props.value,
+        w.byTest('setup-ask')?.props.disabled,
+        textOf(w.root).includes('setup.tokenShownElsewhere'),
+      ],
+      [false, '', false, true],
+      '410 already_shown: the claim card gives way, the token field asks for the saved one'
+    );
+
+    // Created elsewhere (another tab): the next poll leaves the page.
+    status.setupNeeded = false;
+    await ticks[0]();
+    await flush();
+    t.deepEqual(
+      routes,
+      [{ name: 'signin' }],
+      'the poll sees the company created: setup is over, to sign in'
+    );
+    w.unmount();
+  } finally {
+    Object.assign(g, before);
+    for (const [k, val] of Object.entries(before))
+      if (val === undefined) delete g[k];
+  }
+
+  // The code, not its comments (which say where the session lives).
+  const code = fs
+    .readFileSync(file, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+  t.notOk(
+    /sessionStorage|localStorage|location\.|query:|params:|indexedDB|document\.cookie/.test(
+      code
+    ),
+    'the page writes the token to no storage, cookie or address'
+  );
+  t.ok(
+    /if \(!companySetupPending\(\) && redirectToSetup\(ctx\)\)/.test(
+      fs.readFileSync(path.join(root, 'server', 'routes', 'ui.ts'), 'utf8')
+    ),
+    '"/" serves the UI while the company is to be created (no redirect to /setup)'
+  );
+  t.end();
+});
+
+test('ui r19: the PDF frame is sandboxed, gets bytes only, and draws a canvas only (#36)', (t) => {
+  const read = (...p: string[]) =>
+    fs.readFileSync(path.join(root, ...p), 'utf8');
+  // The code, not its comments (which name what is NOT used).
+  const code = (src: string) =>
+    src
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+  const pdfFrameVue = read('ui', 'src', 'components', 'PdfFrame.vue');
+  const frameJs = code(read('ui', 'pdf-frame', 'pdf-frame.js'));
+  const everywhere = (dir: string): string[] =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .flatMap((d) =>
+        d.isDirectory()
+          ? everywhere(path.join(dir, d.name))
+          : /\.(vue|ts|js|html)$/.test(d.name)
+          ? [fs.readFileSync(path.join(dir, d.name), 'utf8')]
+          : []
+      );
+  const sources = [
+    ...everywhere(path.join(root, 'ui', 'src')),
+    ...everywhere(path.join(root, 'ui', 'pdf-frame')),
+  ];
+  t.ok(
+    /<iframe[\s\S]*?:src="FRAME_SRC"[\s\S]*?\ssandbox="allow-scripts"\s/.test(
+      pdfFrameVue
+    ) &&
+      /const FRAME_SRC = 'pdf-frame\/pdf-frame\.html';/.test(pdfFrameVue) &&
+      !sources.some((s) =>
+        /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(
+          code(s)
+        )
+      ),
+    'the frame: sandbox="allow-scripts" only (an opaque origin), our own page; nothing in the UI grants more'
+  );
+  t.ok(
+    !/<iframe/.test(read('ui', 'src', 'components', 'SourceViewer.vue')) &&
+      /if \(as === 'image'\)\s*url\.value = URL\.createObjectURL/.test(
+        read('ui', 'src', 'components', 'SourceFiles.vue')
+      ),
+    'no PDF in a blob frame: a blob URL is made for an image only'
+  );
+  t.ok(
+    /enableXfa: false/.test(frameJs) &&
+      /isOffscreenCanvasSupported: false/.test(frameJs) &&
+      /annotationMode: pdfjs\.AnnotationMode\.ENABLE,/.test(frameJs) &&
+      !/enableScripting|AnnotationLayer|TextLayer|XfaLayer|ENABLE_FORMS|ENABLE_STORAGE|pdf\.sandbox|renderer|cMapUrl|standardFontDataUrl|wasmUrl|iccUrl|fetch\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|document\.cookie|window\.open|location\s*=|\.href\s*=/.test(
+        frameJs
+      ),
+    'pdf.js: canvas only (annotations drawn as pictures, no annotation, form, text or XFA layer), no scripting, no URLs it could fetch; the frame opens nothing'
+  );
+  t.ok(
+    !sources.some((s) => /enableScripting/.test(code(s))),
+    'enableScripting is used nowhere'
+  );
+  t.end();
+});
+
+test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#36)', async (t) => {
+  const file = path.join(root, 'ui', 'src', 'components', 'PdfFrame.vue');
+  const g = globalThis as Record<string, unknown>;
+  const before = { window: g.window, document: g.document };
+  const listeners: ((e: unknown) => void)[] = [];
+  Object.assign(g, {
+    window: {
+      addEventListener: (_: string, fn: (e: unknown) => void) =>
+        listeners.push(fn),
+      removeEventListener: (_: string, fn: (e: unknown) => void) =>
+        listeners.splice(listeners.indexOf(fn), 1),
+      matchMedia: () => ({ matches: true }),
+    },
+    document: { documentElement: { getAttribute: () => null } },
+  });
+  try {
+    const bytes = new Uint8Array(Buffer.from('%PDF-1.7 the page keeps these'));
+    const errors: string[] = [];
+    const v = mountSfc(
+      file,
+      { bytes, title: 'hoa-don.pdf', onError: (m: string) => errors.push(m) },
+      {
+        '../lib/session': {
+          session: { lang: 'vi' },
+          t: (k: string) => k,
+        },
+      }
+    );
+    const iframe = v.byTest('source-pdf')!;
+    const posted: {
+      msg: Record<string, unknown>;
+      target: string;
+      transfer: unknown[];
+    }[] = [];
+    const win = {
+      postMessage: (
+        msg: Record<string, unknown>,
+        target: string,
+        transfer: unknown[]
+      ) => posted.push({ msg, target, transfer }),
+    };
+    // The renderer's node stands for the element; its window is ours.
+    (iframe as unknown as { contentWindow: unknown }).contentWindow = win;
+    const fire = (data: unknown, origin = 'null', source: unknown = win) =>
+      listeners.forEach((fn) => fn({ data, origin, source }));
+    t.deepEqual(
+      [iframe.props.sandbox, iframe.props.src, iframe.props.referrerpolicy],
+      ['allow-scripts', 'pdf-frame/pdf-frame.html', 'no-referrer'],
+      'sandboxed, our own frame page, no referrer'
+    );
+    fire({ pacioliPdf: 1, type: 'ready' }, 'http://127.0.0.1:7430');
+    fire({ pacioliPdf: 1, type: 'ready' }, 'null', {});
+    t.equal(
+      posted.length,
+      0,
+      'not to a frame that is not sandboxed (a real origin), nor to another window'
+    );
+    fire({ pacioliPdf: 1, type: 'ready' });
+    fire({ pacioliPdf: 1, type: 'ready' });
+    const sent = posted[0];
+    t.deepEqual(
+      [
+        posted.length,
+        sent?.target,
+        sent?.msg.type,
+        sent?.msg.lang,
+        sent?.msg.theme,
+        sent?.transfer.length === 1 && sent?.transfer[0] === sent?.msg.data,
+        sent?.msg.data instanceof ArrayBuffer,
+        sent?.msg.data !== bytes.buffer,
+        Buffer.from(sent?.msg.data as ArrayBuffer).toString(),
+        Buffer.from(bytes).toString(),
+        Object.keys(sent?.msg ?? {}).sort(),
+      ],
+      [
+        1,
+        '*',
+        'pdf',
+        'vi',
+        'dark',
+        true,
+        true,
+        true,
+        '%PDF-1.7 the page keeps these',
+        '%PDF-1.7 the page keeps these',
+        ['data', 'labels', 'lang', 'theme', 'type'],
+      ],
+      'once: a transferred copy of the bytes (the page keeps its own for Save), the words, the theme and language; no URL, no token'
+    );
+    fire({ pacioliPdf: 1, type: 'error', message: 'Invalid PDF structure.' });
+    await new Promise((r) => setImmediate(r));
+    t.deepEqual(
+      [errors, iframe.props['data-state']],
+      [['Invalid PDF structure.'], 'error'],
+      'a PDF pdf.js cannot read: the viewer is told'
+    );
+    v.unmount();
+    t.equal(listeners.length, 0, 'the listener goes with the frame');
+  } finally {
+    Object.assign(g, before);
+    for (const [k, val] of Object.entries(before))
+      if (val === undefined) delete g[k];
+  }
+  t.end();
+});
+
+test('ui r20: the fixed asset register and the schedules (#37 #38), without a server', (t) => {
+  // The words the UI keeps for the views' own values, against the models.
+  const literals = (file: string, re: RegExp) => {
+    const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
+    return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+  };
+  t.deepEqual(
+    [...ASSET_STATUSES],
+    literals(
+      'models/fixedAssets/fixedAssets.ts',
+      /export interface RegisterLine \{[\s\S]*?\bstatus:\s*([^;]+);/
+    ),
+    'the UI knows every status the register gives (models/fixedAssets RegisterLine.status), in its order'
+  );
+  t.deepEqual(
+    [...ALLOCATION_KINDS],
+    literals(
+      'models/allocations/allocations.ts',
+      /export type AllocationKind =\s*([^;]+);/
+    ),
+    'the UI knows every schedule kind (models/allocations AllocationKind)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...Object.values(ASSET_STATUS).map((s) => s.key),
+        ...Object.values(ALLOCATION_KIND_KEY),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each status and kind has words in en, vi and pl'
+  );
+  t.deepEqual(
+    [assetStatus('Disposed'), assetStatus('Written off')],
+    [
+      { label: 'assets.status.disposed', labelKey: true, variant: 'outline' },
+      { label: 'Written off', labelKey: false, variant: 'outline' },
+    ],
+    'a status the UI does not know keeps the view’s own text'
+  );
+
+  // The register on 30 June of the r20 company (seed-r20a.py): 2141 has
+  // 500,000 booked by hand, so it does not tie.
+  const reg = {
+    asOf: '2026-06-30',
+    assets: [],
+    totals: {
+      cost: '50000000.00',
+      accumulatedDepreciation: '30555557.00',
+      netBookValue: '19444443.00',
+    },
+    ledger: {
+      assetAccounts: [
+        {
+          account: '2111 - TSCĐ hữu hình',
+          ledger: '50000000.00',
+          register: '50000000.00',
+        },
+      ],
+      accumulatedDepreciationAccounts: [
+        {
+          account: '2141 - Hao mòn TSCĐ hữu hình',
+          ledger: '31055557.00',
+          register: '30555557.00',
+        },
+      ],
+      ties: false,
+    },
+  } as unknown as FixedAssetRegister;
+  t.deepEqual(
+    registerTie(reg).map((r) => [
+      r.account.slice(0, 4),
+      r.kindKey,
+      r.difference,
+      r.ties,
+    ]),
+    [
+      ['2111', 'assets.tie.asset', '0.00', true],
+      ['2141', 'assets.tie.accumulated', '500000.00', false],
+    ],
+    'the tie, account by account: ledger − register, exactly'
+  );
+  const al = {
+    asOf: '2026-06-30',
+    schedules: [],
+    ledger: [
+      {
+        account: '242 - Chi phí trả trước',
+        ledger: '7900000.00',
+        remaining: '8000000.00',
+      },
+      {
+        account: '3387 - Doanh thu chưa thực hiện',
+        ledger: '18000000.00',
+        remaining: '18000000.00',
+      },
+    ],
+    ties: false,
+  } as unknown as AllocationsView;
+  t.deepEqual(
+    scheduleTie(al).map((r) => [r.account.slice(0, 4), r.difference, r.ties]),
+    [
+      ['242 ', '-100000.00', false],
+      ['3387', '0.00', true],
+    ],
+    'the schedules’ tie: ledger − remaining (242 is 100,000 short)'
+  );
+  const asset = (over: Partial<RegisterAsset>) =>
+    ({
+      status: 'In service',
+      accumulatedDepreciation: '1000.00',
+      scheduledToDate: '1000.00',
+      ...over,
+    } as RegisterAsset);
+  t.deepEqual(
+    [
+      unpostedDepreciation(asset({ scheduledToDate: '1250.50' })),
+      unpostedDepreciation(asset({})),
+      unpostedDepreciation(
+        asset({
+          status: 'Disposed',
+          accumulatedDepreciation: '0.00',
+          scheduledToDate: '4322581.00',
+        })
+      ),
+      unpostedAllocation({
+        scheduledToDate: '6000000.00',
+        posted: '4000000.00',
+      } as AllocationSchedule),
+      unpostedAllocation({
+        scheduledToDate: '6000000.00',
+        posted: '6000000.00',
+      } as AllocationSchedule),
+    ],
+    ['250.50', null, null, '2000000.00', null],
+    'not yet posted: what the schedule reached less what is posted; nothing for a disposed asset'
+  );
+  t.deepEqual(
+    [
+      lastMonth('2026-04', 12),
+      lastMonth('2026-11', 3),
+      lastMonth('2026-02', 1),
+      lastMonth('x', 3),
+    ],
+    ['2027-03', '2027-01', '2026-02', ''],
+    'a schedule’s last month'
+  );
+  const nav = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
+    'utf8'
+  );
+  const router = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'router.ts'),
+    'utf8'
+  );
+  t.ok(
+    /const MONTH_END: Link\[\] = \[\s*\{ to: '\/month-end'[^\]]*'\/assets'[^\]]*'\/schedules'/.test(
+      nav
+    ) &&
+      /key: 'nav\.monthEnd', children: MONTH_END/.test(nav) &&
+      /path: '\/assets', name: 'fixed-assets', component: FixedAssets/.test(
+        router
+      ) &&
+      /path: '\/schedules', name: 'schedules', component: Schedules/.test(
+        router
+      ),
+    'Month end is a group: closing, fixed assets, prepaid and deferred'
+  );
+  t.end();
+});
+
+test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a server', (t) => {
+  const literals = (file: string, re: RegExp) => {
+    const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
+    return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
+  };
+  t.deepEqual(
+    [...DISCOUNT_KINDS],
+    literals(
+      'agent-tools/tools/pricingRules.ts',
+      /export const DISCOUNT_KINDS = \[([^\]]*)\]/
+    ),
+    'the UI knows every discount kind (agent-tools/tools/pricingRules.ts DISCOUNT_KINDS)'
+  );
+  const toolStatuses = literals(
+    'agent-tools/tools/leads.ts',
+    /export const LEAD_STATUSES = \[([^\]]*)\]/
+  );
+  t.deepEqual(
+    [...LEAD_STATUSES],
+    toolStatuses ? [...toolStatuses, 'Converted'] : null,
+    'the UI knows every lead status (agent-tools/tools/leads.ts LEAD_STATUSES, and Converted)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...Object.values(DISCOUNT_KIND_KEY),
+        ...LEAD_STATUSES.map((s) => leadStatusKey(s) as string),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each kind and status has words in en, vi and pl'
+  );
+  t.deepEqual(
+    [leadStatusKey('Interested'), leadStatusKey('Lost')],
+    ['lead.status.Interested', null],
+    'a lead status the UI does not know keeps the view’s text'
+  );
+
+  // The r20 company's customer (seed-r20b.py): a Gold lot of 2,400 earned
+  // 10 Jan expiring 9 Feb; 500 on 1 Nov; 200 redeemed on 20 Nov.
+  const entries: LoyaltyEntry[] = [
+    {
+      invoice: 'SINV-1001',
+      date: '2026-01-10',
+      points: 2400,
+      program: 'Sample Club',
+      tier: 'Gold',
+      expiryDate: '2026-02-09',
+      invoiceTotal: '1200.00',
+    },
+    {
+      invoice: 'SINV-1002',
+      date: '2026-11-01',
+      points: 500,
+      program: 'Sample Club',
+      tier: 'Member',
+      expiryDate: '2026-12-01',
+      invoiceTotal: '500.00',
+    },
+    {
+      invoice: 'SINV-1003',
+      date: '2026-11-20',
+      points: -200,
+      program: 'Sample Club',
+      tier: null,
+      expiryDate: '2026-12-20',
+      invoiceTotal: '298.00',
+    },
+  ];
+  t.deepEqual(
+    [
+      entries.map((e) => entryState(e, '2026-11-29')),
+      entries.map((e) => entryState(e, '2026-01-31')),
+      entryState(entries[0], '2026-02-09'),
+      entryState(entries[0], '2026-02-08'),
+    ],
+    [
+      ['expired', 'active', 'redeemed'],
+      ['active', 'later', 'later'],
+      'expired',
+      'active',
+    ],
+    'each entry as at a date, as redemption counts it (a lot counts while its expiry is after the date; anything dated after it, a redemption too, is later)'
+  );
+  const c: CustomerLoyalty = {
+    party: 'Sample Loyal Customer',
+    program: 'Sample Club',
+    points: 2700,
+    asOf: '2026-11-29',
+    redeemable: 300,
+    entries,
+  };
+  t.deepEqual(
+    [notRedeemable(c), pointsWorth(300, '0.01'), recordedAsOf(c)],
+    [2400, '3.00', 2700],
+    'recorded 2,700 as at 29 Nov, redeemable 300: 2,400 not redeemable; 300 points worth 3.00'
+  );
+  t.deepEqual(
+    [
+      validity(null, null, '2026-11-29'),
+      validity('2026-12-01', null, '2026-11-29'),
+      validity('2026-10-01', '2026-11-29', '2026-11-29'),
+      validity('2026-03-01', '2026-05-31', '2026-11-29'),
+      validity(null, '2026-11-30', '2026-11-29'),
+    ],
+    ['always', 'notYet', 'valid', 'ended', 'valid'],
+    'a rule’s or coupon’s validity today (either end may be open; the last day counts)'
+  );
+  const coupon = (over: Partial<CouponCode>) =>
+    ({ maximumUse: 3, used: 1, remaining: 2, ...over } as CouponCode);
+  t.deepEqual(
+    [
+      usedUp(coupon({})),
+      usedUp(coupon({ used: 3, remaining: 0 })),
+      usedUp(coupon({ maximumUse: null, remaining: null })),
+      hasAmount(null),
+      hasAmount('0.00'),
+      hasAmount('10.00'),
+    ],
+    [false, true, false, false, false, true],
+    'used up only with a limit reached; an amount limit only when set'
+  );
+  const nav = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
+    'utf8'
+  );
+  const router = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'router.ts'),
+    'utf8'
+  );
+  t.ok(
+    /\{ to: '\/pricing', key: 'nav\.pricing' \}/.test(nav) &&
+      /\{ to: '\/loyalty', key: 'nav\.loyalty' \}/.test(nav) &&
+      /to: '\/contacts',\s*key: 'nav\.contacts',\s*also: \['\/leads'\]/.test(
+        nav
+      ) &&
+      /path: '\/loyalty\/customer\/:party'/.test(router) &&
+      /path: '\/leads\/:name', name: 'lead'/.test(router) &&
+      /data-test="contact-loyalty"/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'pages', 'Contacts.vue'),
+          'utf8'
+        )
+      ),
+    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points from the contact page'
+  );
+  t.end();
+});
+
+test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
+  // seed-r20b.py: 2,400 earned 10 Jan (expires 9 Feb), 500 on 1 Nov, 200
+  // redeemed 20 Nov. The view's figures for three dates (the core's).
+  const entries: LoyaltyEntry[] = [
+    {
+      invoice: 'SINV-1001',
+      date: '2026-01-10',
+      points: 2400,
+      program: 'Sample Club',
+      tier: 'Gold',
+      expiryDate: '2026-02-09',
+      invoiceTotal: '1200.00',
+    },
+    {
+      invoice: 'SINV-1002',
+      date: '2026-11-01',
+      points: 500,
+      program: 'Sample Club',
+      tier: 'Member',
+      expiryDate: '2026-12-01',
+      invoiceTotal: '500.00',
+    },
+    {
+      invoice: 'SINV-1003',
+      date: '2026-11-20',
+      points: -200,
+      program: 'Sample Club',
+      tier: null,
+      expiryDate: '2026-12-20',
+      invoiceTotal: '298.00',
+    },
+  ];
+  const at = (asOf: string, redeemable: number): CustomerLoyalty => ({
+    party: 'Sample Loyal Customer',
+    program: 'Sample Club',
+    points: 2700,
+    asOf,
+    redeemable,
+    entries,
+  });
+  t.deepEqual(
+    [
+      ['2026-02-01', 2400],
+      ['2026-03-01', 0],
+      ['2026-11-10', 300],
+    ].map(([d, r]) => {
+      const c = at(d as string, r as number);
+      return [
+        recordedAsOf(c),
+        notRedeemable(c),
+        entries.map((e) => entryState(e, c.asOf)),
+      ];
+    }),
+    [
+      [2400, 0, ['active', 'later', 'later']],
+      [2400, 2400, ['expired', 'later', 'later']],
+      [2900, 2600, ['expired', 'active', 'later']],
+    ],
+    'before the expiry: all 2,400 redeemable; after it: none; before the 20 Nov redemption: 2,900 recorded, 300 redeemable (200 held for it, 2,400 expired)'
+  );
+  // verifier-2's r30 shape: a redemption dated after the date.
+  const v2: CustomerLoyalty = {
+    party: 'V2 Member',
+    program: 'V2 Club',
+    points: 700,
+    asOf: '2026-11-29',
+    redeemable: 300,
+    entries: [
+      {
+        invoice: 'A',
+        date: '2026-10-20',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-11-19',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'B',
+        date: '2026-11-10',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-12-10',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'C',
+        date: '2026-11-25',
+        points: 400,
+        program: 'V2 Club',
+        tier: 'Base',
+        expiryDate: '2026-12-25',
+        invoiceTotal: '400.00',
+      },
+      {
+        invoice: 'D',
+        date: '2026-11-27',
+        points: -300,
+        program: 'V2 Club',
+        tier: null,
+        expiryDate: null,
+        invoiceTotal: '100.00',
+      },
+      {
+        invoice: 'E',
+        date: '2026-12-02',
+        points: -200,
+        program: 'V2 Club',
+        tier: null,
+        expiryDate: null,
+        invoiceTotal: '100.00',
+      },
+    ],
+  };
+  t.deepEqual(
+    [recordedAsOf(v2), notRedeemable(v2), v2.points],
+    [900, 600, 700],
+    'recorded as at 29 Nov 900 (the 2 Dec redemption is later), redeemable 300: 600 not (400 expired, 200 held for 2 Dec); the balance now 700 is said apart'
+  );
+  t.deepEqual(
+    ['2026-11-20', '2026-11-28'].map((d) =>
+      v2.entries.map((e) => entryState(e, d))
+    ),
+    [
+      ['expired', 'active', 'later', 'later', 'later'],
+      ['expired', 'active', 'active', 'redeemed', 'later'],
+    ],
+    'verifier-2 r31: a redemption dated after the date is "after the date", not "redeemed"'
+  );
+  const page = fs.readFileSync(
+    path.join(root, 'ui', 'src', 'pages', 'CustomerLoyalty.vue'),
+    'utf8'
+  );
+  t.ok(
+    /\{ asOf: asOf\.value \|\| undefined \}/.test(page) &&
+      /query: \{ \.\.\.route\.query, asOf: form\.value \|\| undefined \}/.test(
+        page
+      ) &&
+      /field === 'asOf'/.test(page) &&
+      /<FieldError v-if="dateError" field="asOf" :title="dateError">\{\{\s*t\('loyalty\.badDate'\)/.test(
+        page
+      ) &&
+      // The balance now only when it differs from recorded as at the date.
+      /v-if="\s*recordedAsOf\(view\.data\.value\.c\) !== view\.data\.value\.c\.points\s*"\s*class="text-sm"\s*data-test="loyalty-balance-now"/.test(
+        page
+      ),
+    'the date from the address (none: today), kept in the address; the view’s refusal said at the field'
+  );
+  t.end();
+});
+
+test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
+  // The words the UI keeps for the views' own values, against the models.
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const enumValues = [
+    ...(
+      /export enum MovementTypeEnum \{([^}]*)\}/.exec(
+        src('models/inventory/types.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)' = '\w+'/g),
+  ].map((m) => m[1]);
+  const valuation = (
+    JSON.parse(src('schemas/app/inventory/InventorySettings.json')) as {
+      fields: { fieldname: string; options?: { value: string }[] }[];
+    }
+  ).fields
+    .find((f) => f.fieldname === 'valuationMethod')
+    ?.options?.map((o) => o.value);
+  t.deepEqual(
+    [[...MOVEMENT_TYPES], [...VALUATION_METHODS]],
+    [enumValues, valuation],
+    'the UI knows every movement type (MovementTypeEnum) and valuation method (InventorySettings), in order'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [
+        ...MOVEMENT_TYPES.map((m) => movementTypeKey(m) as string),
+        ...VALUATION_METHODS.map((m) => valuationKey(m) as string),
+      ]
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'each has words in en, vi and pl; an unknown one keeps the view’s text'
+  );
+  t.deepEqual(
+    [movementTypeKey('Repack'), valuationKey('LIFO')],
+    [null, null],
+    'unknown: no key'
+  );
+
+  // The pending shipment's approval snapshot (seed-r22.py, APR-0007): its
+  // lines carry a reference price of 0.00; its cost is what it posts.
+  const shipment = {
+    schemaName: 'Shipment',
+    name: 'SHPM-1002',
+    party: 'Khách Hàng Lẻ (mẫu)',
+    date: '2026-05-20',
+    backReference: null,
+    isReturn: false,
+    returnAgainst: null,
+    items: [
+      {
+        item: 'Gạo ST25 (mẫu)',
+        location: 'Kho Chính (mẫu)',
+        quantity: '10',
+        rate: '0.00',
+        amount: '0.00',
+        batch: null,
+        serialNumber: null,
+      },
+    ],
+    grandTotal: '0.00',
+    posting: [
+      { account: '1561 - Giá mua hàng hóa', debit: '0', credit: '250000' },
+      { account: '632 - Giá vốn hàng bán', debit: '250000', credit: '0' },
+    ],
+  };
+  const v = documentView(shipment as unknown as Snapshot, 'VND');
+  t.deepEqual(
+    [
+      v.fields,
+      v.items.length,
+      v.stock.map((l) => [l.item, l.location, l.quantity, l.rate]),
+      v.lines.map((l) => [l.account.slice(0, 4), l.debit, l.credit]),
+      v.balanced,
+      v.partial,
+    ],
+    [
+      [
+        ['field.date', '2026-05-20'],
+        ['field.party', 'Khách Hàng Lẻ (mẫu)'],
+      ],
+      0,
+      [['Gạo ST25 (mẫu)', 'Kho Chính (mẫu)', '10', '0.00']],
+      [
+        ['1561', '0', '250000'],
+        ['632 ', '250000', '0'],
+      ],
+      true,
+      null,
+    ],
+    'a shipment on its approval: its party, its stock lines (not the invoice table), and what it posts from the signed posting'
+  );
+  // A posted issue as the document view gives it (SMOV-1002).
+  const issue = {
+    schemaName: 'StockMovement',
+    name: 'SMOV-1002',
+    status: 'Posted',
+    submitted: true,
+    date: '2026-04-15',
+    movementType: 'MaterialIssue',
+    items: [
+      {
+        item: 'Nước mắm (mẫu)',
+        fromLocation: 'Kho Chính (mẫu)',
+        toLocation: null,
+        account: null,
+        quantity: 5,
+        unit: 'Unit',
+        rate: '0.00',
+        amount: '0.00',
+      },
+    ],
+    total: '0.00',
+    posting: [
+      {
+        account: '1381 - Tài sản thiếu chờ xử lý',
+        debit: '200000',
+        credit: '0',
+      },
+      { account: '1561 - Giá mua hàng hóa', debit: '0', credit: '200000' },
+    ],
+    stockLedgerEntries: [
+      {
+        date: '2026-04-15',
+        item: 'Nước mắm (mẫu)',
+        location: 'Kho Chính (mẫu)',
+        quantity: -5,
+        value: '-200000.00',
+      },
+    ],
+  };
+  const vi = documentView(issue as unknown as Snapshot, 'VND');
+  t.deepEqual(
+    [
+      vi.fields.find(([k]) => k === 'field.movementType'),
+      vi.stock.map((l) => [l.fromLocation, l.toLocation, l.quantity, l.unit]),
+      vi.lines.map((l) => l.account.slice(0, 4)),
+      vi.stockEntries.length,
+    ],
+    [
+      ['field.movementType', 'MaterialIssue'],
+      [['Kho Chính (mẫu)', null, '5', 'Unit']],
+      ['1381', '1561'],
+      1,
+    ],
+    'a movement: its type, its places and unit, what it posts, and (document view) its stock entries'
+  );
+  const transfer = {
+    ...issue,
+    movementType: 'MaterialTransfer',
+    posting: [],
+    stockLedgerEntries: [],
+  };
+  const old = { ...shipment, posting: undefined };
+  t.deepEqual(
+    [
+      documentView(transfer as unknown as Snapshot, 'VND').lines.length,
+      documentView(old as unknown as Snapshot, 'VND').partial,
+      [
+        stockPostedTotal(shipment),
+        stockPostedTotal(transfer),
+        stockPostedTotal(old),
+      ],
+      [
+        documentSummary(shipment as unknown as Snapshot, 'VND').total,
+        documentSummary(transfer as unknown as Snapshot, 'VND').tag,
+        documentSummary(transfer as unknown as Snapshot, 'VND').what,
+      ],
+    ],
+    [
+      0,
+      'partial.stockNoPosting',
+      ['250000.00', null, null],
+      ['250000.00', null, 'Nước mắm (mẫu)'],
+    ],
+    'a transfer posts nothing; a snapshot without posting says so; a batch line shows the cost a shipment posts (not its 0.00 reference price), a movement its item (r24: its type is in its name, no tag)'
+  );
+  t.deepEqual(
+    [
+      viewFieldIssues(
+        new ApiError(400, 'VALIDATION_ERROR', 'x', {
+          field: 'item',
+          issues: [{ field: 'item', message: 'Item "Nope" does not exist' }],
+        })
+      ),
+      viewFieldIssues(new ApiError(500, 'EXECUTION_ERROR', 'x')),
+      viewFieldIssues(new Error('x')),
+    ],
+    [{ item: 'Item "Nope" does not exist' }, null, null],
+    'a view’s refusal by field is said at the field; anything else is the page’s error'
+  );
+  const nav = src('ui/src/components/NavBar.vue');
+  const router = src('ui/src/router.ts');
+  t.ok(
+    /const STOCK: Link\[\] = \[\s*\{ to: '\/stock\/balance'[^\]]*'\/stock\/ledger'[^\]]*'\/stock\/tie'/.test(
+      nav
+    ) &&
+      /key: 'nav\.stock', children: STOCK/.test(nav) &&
+      /path: '\/stock\/balance', name: 'stock-balance'/.test(router) &&
+      /path: '\/stock\/ledger', name: 'stock-ledger'/.test(router) &&
+      /path: '\/stock\/tie', name: 'stock-tie'/.test(router),
+    'a Stock group: balance, ledger, tie'
+  );
+  t.end();
+});
+
+test('ui r18: the source viewer’s Save, clicked', (t) => {
+  const file = path.join(root, 'ui', 'src', 'components', 'SourceViewer.vue');
+  const saved: { bytes: Uint8Array; name: string; type: string }[] = [];
+  // Dialog shows its slots (no focus handling without a document); the
+  // download is recorded instead of saved.
+  const DialogStub = {
+    default: {
+      props: ['open'],
+      setup(
+        _: unknown,
+        { slots }: { slots: Record<string, (() => unknown) | undefined> }
+      ) {
+        return () =>
+          h('div', { 'data-test': 'dialog' }, [
+            slots.title?.(),
+            slots.default?.(),
+            slots.footer?.(),
+          ] as never);
+      },
+    },
+  };
+  const mocks = {
+    './ui/Dialog.vue': DialogStub,
+    // r19: the PDF frame itself is tested on its own (no window here).
+    './PdfFrame.vue': {
+      default: { render: () => h('iframe', { 'data-test': 'source-pdf' }) },
+    },
+    '../lib/download': {
+      downloadBytes: (bytes: Uint8Array, name: string, type: string) =>
+        saved.push({ bytes, name, type }),
+    },
+  };
+  const pdf = new Uint8Array(Buffer.from('%PDF-1.7 shown bytes'));
+  const shown = {
+    fileName: 'hoa-don.pdf',
+    mediaType: 'application/pdf',
+    bytes: pdf.length,
+    sha256: 'a'.repeat(64),
+  };
+  const v = mountSfc(
+    file,
+    {
+      file: shown,
+      kind: 'pdf',
+      url: 'blob:x',
+      bytes: pdf,
+      labels: { save: 'Save', close: 'Close', unreadable: 'Unreadable' },
+    },
+    mocks
+  );
+  t.ok(
+    v.byTest('source-pdf') &&
+      textOf(v.byTest('source-save-shown')!).includes('Save'),
+    'the PDF frame and Save are there'
+  );
+  v.click('source-save-shown');
+  t.deepEqual(
+    saved.map((s) => [Buffer.from(s.bytes).toString(), s.name, s.type]),
+    [['%PDF-1.7 shown bytes', 'hoa-don.pdf', 'application/pdf']],
+    'Save hands the bytes shown to the download, under the file’s name and type'
+  );
+  v.unmount();
+  const empty = mountSfc(
+    file,
+    {
+      file: shown,
+      kind: 'pdf',
+      url: 'blob:x',
+      bytes: null,
+      labels: { save: 'Save', close: 'Close', unreadable: 'Unreadable' },
+    },
+    mocks
+  );
+  empty.click('source-save-shown');
+  t.equal(
+    saved.length,
+    1,
+    'with no bytes kept, Save saves nothing (no second request either)'
+  );
+  empty.unmount();
+  t.notOk(
+    /\bfetch\(/.test(fs.readFileSync(file, 'utf8')) ||
+      /\bfetch\(/.test(
+        fs.readFileSync(
+          path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
+          'utf8'
+        )
+      ),
+    'neither the viewer nor the list reads a blob URL back'
+  );
+  t.end();
+});
+
 test('ui r17: the tie alert renders; source files, without a server', async (t) => {
   // The tie alert, rendered from the component itself (server-side).
   const b01 = {
@@ -4408,6 +6190,19 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     lines: [
       { code: '200', amounts: { current: '85000000.00' } },
       { code: '500', amounts: { current: '565000000.00' } },
+    ],
+    // r18: the engine's own check, which now drives the alert.
+    checks: [
+      {
+        id: 'assets-equal-sources',
+        label: 'x',
+        lines: ['200', '500'],
+        ties: false,
+        difference: '-480000000.00',
+        byColumn: [
+          { column: 'current', ties: false, difference: '-480000000.00' },
+        ],
+      },
     ],
   } as unknown as StatutoryForm;
   const en = (k: string, p?: Record<string, string | number>) =>
@@ -4645,16 +6440,15 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   t.ok(
     /api\.sourceFile\(token\(\), f\.sha256\)/.test(comp) &&
       /URL\.createObjectURL\(/.test(comp) &&
-      /:src="url"/.test(comp) &&
-      !/source-file\//.test(comp),
+      /:url="url"/.test(comp) &&
+      /:src="url"/.test(src('components/SourceViewer.vue')) &&
+      !/source-file\//.test(comp + src('components/SourceViewer.vue')),
     'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
   );
   t.ok(
     !/\bfetch\(/.test(comp) &&
       /shownBytes\.value = got\.bytes/.test(comp) &&
-      /function save\(\) \{[\s\S]*?downloadBytes\(bytes, f\.fileName/.test(
-        comp
-      ),
+      /:bytes="shownBytes"/.test(comp),
     'the viewer’s Save saves the bytes already fetched and checked: no fetch of the blob URL (connect-src would refuse it)'
   );
   t.ok(
@@ -4832,8 +6626,9 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     'FONT_MISSING (as a print code or a code): the characters, the font and the folder'
   );
 
-  // A form whose own check does not tie.
-  const b01 = (a200: string, a500: string) =>
+  // A form whose own check does not tie (r18: the engine's checks decide;
+  // the page has no rule of its own).
+  const b01 = (a200: string, a500: string, checks?: unknown) =>
     ({
       form: { id: 'VN-B01a-DNN' },
       columns: [{ key: 'current' }, { key: 'opening' }],
@@ -4841,9 +6636,23 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
         { code: '200', amounts: { current: a200, opening: '0.00' } },
         { code: '500', amounts: { current: a500, opening: '0.00' } },
       ],
+      ...(checks === undefined ? {} : { checks }),
     } as unknown as StatutoryForm);
+  const check = (current: string, opening = '0.00') => [
+    {
+      id: 'assets-equal-sources',
+      label: 'x',
+      lines: ['200', '500'],
+      ties: current === '0.00' && opening === '0.00',
+      difference: current,
+      byColumn: [
+        { column: 'current', ties: current === '0.00', difference: current },
+        { column: 'opening', ties: opening === '0.00', difference: opening },
+      ],
+    },
+  ];
   t.deepEqual(
-    formTieProblems(b01('85000000.00', '565000000.00')),
+    formTieProblems(b01('85000000.00', '565000000.00', check('-480000000.00'))),
     [
       {
         column: 'current',
@@ -4852,18 +6661,32 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
         difference: '-480000000.00',
       },
     ],
-    'B01a: 200 ≠ 500 in a column, with the difference'
+    'B01a: the engine says 200 ≠ 500 in a column: that column, both lines and its difference'
+  );
+  t.deepEqual(
+    formTieProblems(
+      b01('85000000.00', '565000000.00', check('-480000000.00', '-3.00'))
+    ).map((p) => [p.column, p.difference]),
+    [
+      ['current', '-480000000.00'],
+      ['opening', '-3.00'],
+    ],
+    'each column that does not tie, by byColumn, with its own difference'
   );
   t.deepEqual(
     [
-      formTieProblems(b01('10.00', '10.00')),
-      formTieProblems({
-        ...b01('1.00', '2.00'),
-        form: { id: 'VN-B02-DNN' },
-      } as unknown as StatutoryForm),
+      formTieProblems(b01('10.00', '10.00', check('0.00'))),
+      formTieProblems(b01('85000000.00', '565000000.00', [])),
+      formTieProblems(b01('85000000.00', '565000000.00')),
     ],
-    [[], []],
-    'ties, or a form with no such check: nothing to say'
+    [[], [], []],
+    'ties; a form with no checks; an engine without checks: the page has no rule of its own (FORM_TIES dropped)'
+  );
+  t.notOk(
+    /FORM_TIES/.test(
+      fs.readFileSync(path.join(root, 'ui', 'src', 'lib', 'reports.ts'), 'utf8')
+    ),
+    'no tie rule kept in the UI'
   );
 
   const src = (f: string) =>
@@ -4989,6 +6812,64 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
       },
     } as CashFlow).some((r) => r.label === 'cf.unclassified'),
     'unclassified accounts get their own section when there are any'
+  );
+
+  // r19 add: every line key the view can give has the UI's words, in the
+  // view's order. The view's keys are models/statements/classification.ts
+  // CASH_FLOW_LINES: a new one there fails this until it is added here.
+  t.deepEqual(
+    [...CASH_FLOW_LINES],
+    MODEL_CASH_FLOW_LINES.map((l) => l.key),
+    'the UI knows every cash flow line the view gives, in its order (fixedAssetDisposals, disposalGainLoss included)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      CASH_FLOW_LINES.filter((k) => !TABLES[lang][`cf.line.${k}`]).map(
+        (k) => `${lang}: ${k}`
+      )
+    ),
+    [],
+    'each has words in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      TABLES.vi['cf.line.disposalGainLoss'],
+      TABLES.vi['cf.line.fixedAssetDisposals'],
+      TABLES.en['cf.line.disposalGainLoss'],
+      TABLES.en['cf.line.fixedAssetDisposals'],
+    ],
+    [
+      'Lãi, lỗ từ hoạt động đầu tư',
+      'Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
+      MODEL_CASH_FLOW_LINES.find((l) => l.key === 'disposalGainLoss')?.label,
+      MODEL_CASH_FLOW_LINES.find((l) => l.key === 'fixedAssetDisposals')?.label,
+    ],
+    'Vietnamese: TT133 B03 codes 05 and 22; English: the view’s own labels'
+  );
+  t.deepEqual(
+    cfRows({
+      ...cf,
+      investing: {
+        lines: [
+          {
+            line: 'fixedAssetDisposals',
+            label: 'Proceeds from disposal of fixed assets',
+            accounts: [],
+            ...pa(['40.00'], '40.00'),
+          },
+        ],
+        total: pa(['40.00'], '40.00'),
+      },
+    } as unknown as CashFlow)
+      .filter((r) => r.kind === 'line')
+      .map((r) => [r.label, r.labelKey]),
+    [
+      ['cf.netProfit', true],
+      ['cf.line.receivables', true],
+      ['A line a setting named', false],
+      ['cf.line.fixedAssetDisposals', true],
+    ],
+    'a disposal’s proceeds in investing: the UI’s own words'
   );
 
   const ceCols = [
@@ -5624,7 +7505,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       },
       tr('en')
     ),
-    'Not all posted. Documents posted: 1. Stopped at JournalEntry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted. (APPROVAL_STALE)',
+    'Not all posted. Documents posted: 1. Stopped at Journal entry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted. (APPROVAL_STALE)',
     'a stopped batch: how far, where and why'
   );
   t.equal(
@@ -5639,7 +7520,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       },
       tr('en')
     ),
-    'Not all posted. Documents posted: 0. Stopped at JournalEntry JV-0010: SOMETHING_ELSE: the core said no',
+    'Not all posted. Documents posted: 0. Stopped at Journal entry JV-0010: SOMETHING_ELSE: the core said no',
     "a stop the pages don't explain: the core's own words"
   );
   t.ok(
@@ -6437,12 +8318,2076 @@ test('ui #26: the chart figures equal the views on a real server', async (t) => 
   t.end();
 });
 
+test('ui r20: the register and schedules views answer in the shape the pages read (#37 #38)', async (t) => {
+  const fa = await api.view<{ fixedAssets: FixedAssetRegister }>(
+    APPROVER_TOKEN,
+    'fixed-assets',
+    { asOf: '2026-06-30' }
+  );
+  const al = await api.view<{ allocations: AllocationsView }>(
+    APPROVER_TOKEN,
+    'allocations',
+    { asOf: '2026-06-30' }
+  );
+  t.deepEqual(
+    [
+      Object.keys(fa.fixedAssets).sort(),
+      Object.keys(fa.fixedAssets.totals).sort(),
+      Object.keys(fa.fixedAssets.ledger).sort(),
+      Object.keys(al.allocations).sort(),
+    ],
+    [
+      ['asOf', 'assets', 'ledger', 'totals'],
+      ['accumulatedDepreciation', 'cost', 'netBookValue'],
+      ['accumulatedDepreciationAccounts', 'assetAccounts', 'ties'],
+      ['asOf', 'ledger', 'schedules', 'ties'],
+    ],
+    'the real views: the fields the pages read'
+  );
+  const agent = await fetch(
+    `${server!.url}/api/view/fixed-assets?asOf=2026-06-30`,
+    {
+      headers: { authorization: `Bearer ${AGENT_TOKEN}` },
+    }
+  );
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
+  t.end();
+});
+
+test('ui r20: the loyalty, pricing and lead views answer in the shape the pages read (#13 #15 #16)', async (t) => {
+  const lp = await api.view<Record<string, Record<string, unknown>>>(
+    APPROVER_TOKEN,
+    'loyalty-programs',
+    { includeDisabled: 'true' }
+  );
+  const pr = await api.view<Record<string, Record<string, unknown>>>(
+    APPROVER_TOKEN,
+    'pricing-rules',
+    { includeDisabled: 'true' }
+  );
+  const cc = await api.view<Record<string, Record<string, unknown>>>(
+    APPROVER_TOKEN,
+    'coupon-codes',
+    { includeDisabled: 'true' }
+  );
+  t.deepEqual(
+    [
+      Object.keys(lp.loyaltyPrograms).sort(),
+      Object.keys(pr.pricingRules).sort(),
+      Object.keys(cc.couponCodes).sort(),
+    ],
+    [
+      ['count', 'loyaltyPrograms'],
+      ['count', 'pricingRules'],
+      ['count', 'couponCodes'],
+    ],
+    'each list as { count, <list> }, as the pages read it'
+  );
+  const lead = await api
+    .view(APPROVER_TOKEN, 'leads/No such lead (sample)')
+    .catch((e) => e);
+  t.equal((lead as ApiError).status, 404, 'an unknown lead: 404');
+  // agent-dev (lead's agent-task team-2ff3a3cb): the view takes ?asOf now,
+  // as get_customer_loyalty does. The page can give it a date field.
+  const loyaltyAt = async (asOf: string) => {
+    const res = await fetch(
+      `${server!.url}/api/view/customer-loyalty/${encodeURIComponent(
+        'Anyone'
+      )}?asOf=${asOf}`,
+      { headers: { authorization: `Bearer ${APPROVER_TOKEN}` } }
+    );
+    const body = (await res.json()) as { code?: string; error?: string };
+    return [res.status, body.code, /asOf/.test(body.error ?? '')];
+  };
+  t.deepEqual(
+    await loyaltyAt('2026-11-29'),
+    [404, 'NOT_FOUND', false],
+    'customer-loyalty takes ?asOf: past the query, an unknown customer is a 404'
+  );
+  t.deepEqual(
+    await loyaltyAt('29-11-2026'),
+    [400, 'VALIDATION_ERROR', true],
+    'and a date not in YYYY-MM-DD is refused on asOf'
+  );
+  t.end();
+});
+
+test('ui r23: every document type in words, en/vi/pl; nothing shows a schema name raw (#1)', (t) => {
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  // The document route's types, read from source (agent-tools/approvals.ts
+  // POSTABLE_SCHEMAS, what GET /api/view/document/:schemaName accepts), and
+  // the quote's (agent-tools/tools/quotes.ts SALES_QUOTE).
+  const postable = [
+    ...(
+      /export const POSTABLE_SCHEMAS = \[([^\]]*)\]/.exec(
+        src('agent-tools/approvals.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)'/g),
+  ].map((m) => m[1]);
+  const quote = /export const SALES_QUOTE = '(\w+)'/.exec(
+    src('agent-tools/tools/quotes.ts')
+  )?.[1];
+  t.ok(
+    postable.length >= 7 && quote,
+    'the route types and the quote were read'
+  );
+  t.deepEqual(
+    [...DOCUMENT_SCHEMAS],
+    postable,
+    'the UI links every type the document route serves (stock documents too)'
+  );
+  t.deepEqual(
+    [...NAMED_TYPES],
+    [...postable, quote],
+    'every one of them, and the quote, has a name'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      documentTypeKeys()
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'every name, return, direction and movement type has words in en, vi and pl'
+  );
+
+  // Refined by the document's own fields; unknown: as given.
+  const en = (k: string) => translate('en', k);
+  const vi = (k: string) => translate('vi', k);
+  t.deepEqual(
+    [
+      documentTypeName(en, 'SalesInvoice', {}),
+      documentTypeName(en, 'SalesInvoice', { isReturn: true }),
+      documentTypeName(en, 'PurchaseInvoice', { returnAgainst: 'PINV-1001' }),
+      documentTypeName(en, 'Payment', { paymentType: 'Receive' }),
+      documentTypeName(en, 'Payment', { paymentType: 'Pay' }),
+      documentTypeName(en, 'Payment'),
+      documentTypeName(en, 'JournalEntry'),
+      documentTypeName(en, 'StockMovement', {
+        movementType: 'MaterialReceipt',
+      }),
+      documentTypeName(en, 'StockMovement', { movementType: 'Repack' }),
+      documentTypeName(en, 'Shipment'),
+      documentTypeName(en, 'PurchaseReceipt'),
+      documentTypeName(en, 'SalesQuote'),
+    ],
+    [
+      'Sales invoice',
+      'Credit note',
+      'Debit note',
+      'Payment received',
+      'Payment made',
+      'Payment',
+      'Journal entry',
+      'Material receipt',
+      'Stock movement',
+      'Shipment',
+      'Purchase receipt',
+      'Quote',
+    ],
+    'en: by type, return, direction and movement type'
+  );
+  t.deepEqual(
+    [
+      documentTypeName(vi, 'SalesInvoice', {}),
+      documentTypeName(vi, 'Payment', { paymentType: 'Receive' }),
+      documentTypeName(vi, 'Payment', { paymentType: 'Pay' }),
+      documentTypeName(vi, 'JournalEntry'),
+      documentTypeName(vi, 'PurchaseReceipt'),
+      documentTypeName(vi, 'StockMovement', { movementType: 'MaterialIssue' }),
+    ],
+    [
+      'Hóa đơn bán hàng',
+      'Phiếu thu',
+      'Phiếu chi',
+      'Bút toán',
+      'Phiếu nhập kho mua hàng',
+      'Phiếu xuất kho',
+    ],
+    'vi: the usual accounting names'
+  );
+  t.deepEqual(
+    [
+      documentTypeKey('Lead'),
+      documentTypeName(en, 'Lead'),
+      documentTypeName(en, null),
+    ],
+    [null, 'Lead', ''],
+    'a type without a name keeps its schema name'
+  );
+  t.deepEqual(
+    referenceLink('Shipment', 'SHPM-1001'),
+    { name: 'document', params: { schemaName: 'Shipment', name: 'SHPM-1001' } },
+    'a reference to a stock document links to its page'
+  );
+  t.ok(
+    ledgerProblems(
+      {
+        account: 'x',
+        openingBalance: '0.00',
+        closingBalance: '0.00',
+        totals: { debit: '0.00', credit: '0.00' },
+        lines: [
+          {
+            date: '2026-04-01',
+            referenceType: 'StockMovement',
+            referenceName: 'SMOV-1001',
+            debit: '1.00',
+            credit: '0.00',
+            balance: '5.00',
+          },
+        ],
+      } as unknown as Parameters<typeof ledgerProblems>[0],
+      (s) => documentTypeName(en, s)
+    ).some((p) => p.params.doc === 'Stock movement SMOV-1001'),
+    'a ledger problem names its document in words'
+  );
+
+  // Nothing shows a schema name raw: every {{ … }} in ui/src that reads a
+  // schemaName or referenceType does so through typeName(…), and no text is
+  // built as `${x.schemaName} ${x.name}` (keys and addresses apart).
+  const files: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(vue|ts)$/.test(e.name)) files.push(f);
+    }
+  };
+  walk(path.join(root, 'ui', 'src'));
+  const raw: string[] = [];
+  for (const f of files) {
+    const s = fs.readFileSync(f, 'utf8');
+    const rel = path.relative(root, f);
+    for (const m of s.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
+      // A comparison (`x.schemaName === 'Shipment'`) shows nothing.
+      const shown = m[1].replace(
+        /\.(schemaName|referenceType)\s*[!=]==/g,
+        ' compared'
+      );
+      if (
+        /\b(schemaName|referenceType)\b/.test(shown) &&
+        !/[tT]ypeName\(/.test(shown)
+      )
+        raw.push(`${rel}: {{${m[1].trim()}}}`);
+    }
+    for (const line of s.split('\n'))
+      if (
+        /\$\{[\w.!()?]*\.(schemaName|referenceType)\} \$\{/.test(line) &&
+        !/:key=|encodeURIComponent/.test(line)
+      )
+        raw.push(`${rel}: ${line.trim()}`);
+  }
+  t.deepEqual(raw, [], 'no page shows a document type by its schema name');
+  const glTypes = (s2: string, re: RegExp) =>
+    [...(re.exec(s2)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  const glPage = glTypes(
+    src('ui/src/pages/GeneralLedger.vue'),
+    /const TYPES = \[([^\]]*)\]/
+  );
+  t.deepEqual(
+    glPage,
+    glTypes(
+      src('agent-tools/tools/statements.ts'),
+      /export const GL_REFERENCE_TYPES = \[([^\]]*)\]/
+    ),
+    'the general ledger filter offers the types the view accepts'
+  );
+  t.ok(
+    glPage.every((ty) => documentTypeKey(ty)) &&
+      /\{\{ ty \? typeName\(ty\)/.test(src('ui/src/pages/GeneralLedger.vue')),
+    'each in words'
+  );
+  t.ok(
+    /bySchema[\s\S]{0,80}typeName\(k\)/.test(
+      src('ui/src/pages/BatchDetail.vue')
+    ),
+    "a batch's count by type names each type in words"
+  );
+  t.ok(
+    ['DocumentPage.vue', 'ApprovalDetail.vue'].every((f) =>
+      /usePageTitle\(\(\) =>[\s\S]*?typeName\(/.test(src(`ui/src/pages/${f}`))
+    ),
+    'the document and approval pages title the tab with the type in words'
+  );
+  t.end();
+});
+
+test('ui r24: no tag the name already says; a payment type in words, rendered; the tab owned by a token (#1)', async (t) => {
+  const en = (k: string) => translate('en', k);
+  // 1. The batch line's tag: only what the document's name doesn't say.
+  const line = (c: Record<string, unknown>) => {
+    const sum = documentSummary(c as unknown as Snapshot, 'VND');
+    const content = contentOf(c as unknown as Snapshot);
+    return [documentTypeName(en, content.schemaName, content), sum.tag];
+  };
+  t.deepEqual(
+    [
+      line({
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2',
+        isReturn: true,
+        returnAgainst: 'SINV-1',
+        grandTotal: '-5.00',
+      }),
+      line({
+        schemaName: 'PurchaseInvoice',
+        name: 'PINV-2',
+        isReturn: true,
+        grandTotal: '-5.00',
+      }),
+      line({
+        schemaName: 'Payment',
+        name: 'PAY-1',
+        paymentType: 'Receive',
+        amount: '5.00',
+      }),
+      line({
+        schemaName: 'Payment',
+        name: 'PAY-2',
+        paymentType: 'Pay',
+        amount: '5.00',
+      }),
+      line({
+        schemaName: 'StockMovement',
+        name: 'SMOV-1',
+        movementType: 'MaterialIssue',
+        items: [],
+      }),
+    ],
+    [
+      ['Credit note', null],
+      ['Debit note', null],
+      ['Payment received', null],
+      ['Payment made', null],
+      ['Material issue', null],
+    ],
+    'a return, a direction, a movement type: said by the name, no tag'
+  );
+  t.deepEqual(
+    line({
+      action: 'cancel',
+      document: {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-2',
+        isReturn: true,
+        grandTotal: '-5.00',
+      },
+    }),
+    ['Credit note', 'summary.cancel'],
+    'a cancellation, which the name does not say, keeps its tag'
+  );
+  t.deepEqual(
+    (['summary.return', 'summary.receive', 'summary.pay'] as const).filter(
+      (k) => k in TABLES.en || k in TABLES.vi || k in TABLES.pl
+    ),
+    [],
+    'the dropped tags’ words are gone in every language'
+  );
+
+  // 2. A payment's type in words, on the rendered document.
+  const html = await renderSfc(
+    path.join(root, 'ui/src/components/DocumentContent.vue'),
+    {
+      snapshot: {
+        schemaName: 'Payment',
+        name: 'PAY-9',
+        paymentType: 'Receive',
+        party: 'Demo Customer',
+        amount: '5.00',
+        date: '2026-05-01',
+      },
+    }
+  );
+  const fields = html.replace(/<[^>]+>/g, '|');
+  t.ok(
+    fields.includes(en('paymentType.Receive')) &&
+      !/\|\s*Receive\s*\|/.test(fields),
+    'the payment type reads "Money in", not "Receive"'
+  );
+
+  // 3. The tab: two pages with the same title can't release each other's.
+  const doc = { title: 'Pacioli Approvals' };
+  const a = titleHold(doc, 'Pacioli Approvals');
+  const b = titleHold(doc, 'Pacioli Approvals');
+  a.set('Journal entry JV-1001');
+  b.set('Journal entry JV-1001'); // the next page titles the tab at once
+  a.release(); // the first page unmounts after
+  t.equal(
+    doc.title,
+    'Journal entry JV-1001 · Pacioli',
+    'the old page leaves the new page’s title (same text)'
+  );
+  b.release();
+  t.equal(doc.title, 'Pacioli Approvals', 'the owner gives it back');
+  a.release();
+  t.equal(doc.title, 'Pacioli Approvals', 'a released page does nothing more');
+  t.end();
+});
+
+test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', (t) => {
+  // 1. A document page, then straight to an approval page (the new page
+  // sets up before the old unmounts), then the list: the app's title.
+  const doc = { title: 'Pacioli Approvals' };
+  const app = doc.title;
+  const a = titleHold(doc, app);
+  a.set('Credit note SINV-1005');
+  t.equal(
+    doc.title,
+    'Credit note SINV-1005 · Pacioli',
+    'the document page titles the tab'
+  );
+  const b = titleHold(doc, app);
+  b.set(null); // the approval page, still loading
+  a.release(); // the document page unmounts after
+  t.equal(
+    doc.title,
+    app,
+    'the old page gives the tab back while the new one loads'
+  );
+  b.set('Credit note SINV-1005');
+  t.equal(
+    doc.title,
+    'Credit note SINV-1005 · Pacioli',
+    'the approval page titles it'
+  );
+  const c = titleHold(doc, app);
+  c.set('Journal entry JV-1001'); // a third page loads before b unmounts
+  b.release();
+  t.equal(
+    doc.title,
+    'Journal entry JV-1001 · Pacioli',
+    "an old page never wipes a newer page's title"
+  );
+  c.release();
+  t.equal(doc.title, app, 'leaving the last titled page: the app’s title');
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  t.ok(
+    /export const APP_TITLE =[\s\S]{0,80}document\.title/.test(
+      src('ui/src/lib/usePageTitle.ts')
+    ) &&
+      /titleHold\(document, APP_TITLE\)/.test(
+        src('ui/src/lib/usePageTitle.ts')
+      ),
+    "the app's title is read once, at load, never from the page before"
+  );
+
+  // 2. The approvals list names a single document as its page does.
+  const credit = {
+    id: 'APR-0003',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1005',
+    action: 'submit',
+    snapshot: {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1005',
+      isReturn: true,
+      returnAgainst: 'SINV-1001',
+      date: '2026-05-02',
+    },
+    requestedBy: 'seed-agent',
+    requestedAt: '2026-05-02T00:00:00Z',
+    requestReason: 'x',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    decision: null,
+    contentHash: 'x',
+  } as unknown as Parameters<typeof listRows>[1][number];
+  const w = listRows([], [credit])[0].what[0];
+  const en = (k: string) => translate('en', k);
+  t.equal(
+    documentTypeName(en, w.schemaName, w.content),
+    'Credit note',
+    'the list: Credit note, as its page'
+  );
+  t.ok(
+    /typeName\(w\.schemaName, w\.content\)/.test(
+      src('ui/src/pages/ApprovalList.vue')
+    ),
+    'the list names it from the row’s content'
+  );
+
+  // 3. A returned shipment or purchase receipt has its own name.
+  t.deepEqual(
+    [
+      documentTypeName(en, 'Shipment', { isReturn: true }),
+      documentTypeName(en, 'PurchaseReceipt', { returnAgainst: 'PREC-1001' }),
+      documentTypeName((k) => translate('vi', k), 'Shipment', {
+        isReturn: true,
+      }),
+    ],
+    ['Sales return', 'Purchase return', 'Phiếu nhập kho hàng bán trả lại'],
+    'a stock return: a sales or purchase return'
+  );
+
+  // 4. A payment's type field in words; an unknown value as given.
+  t.deepEqual(
+    [paymentTypeKey('Receive'), paymentTypeKey('Pay'), paymentTypeKey('Other')],
+    ['paymentType.Receive', 'paymentType.Pay', null],
+    'payment type: Receive and Pay have words'
+  );
+  t.ok(
+    /key === 'field\.paymentType'[\s\S]{0,80}paymentTypeKey\(value\)/.test(
+      src('ui/src/components/DocumentContent.vue')
+    ),
+    'the document shows the payment type in words'
+  );
+  t.end();
+});
+
+test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', (t) => {
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const body = (f: string, fn: string) => {
+    const s = src(f);
+    const i = s.indexOf(`function ${fn}(`);
+    return i < 0 ? '' : s.slice(i, s.indexOf('\n}\n', i));
+  };
+  // The statuses the document view's serializers give (viewHttp.ts
+  // /api/view/document): the `status:` line of each, and docStatus's returns.
+  const fromStatusLine = (code: string) =>
+    [
+      ...(/\n\s*status: ([^\n]*)/.exec(code)?.[1] ?? '').matchAll(/'(\w+)'/g),
+    ].map((m) => m[1]);
+  const given = new Set([
+    ...fromStatusLine(
+      body('agent-tools/tools/stock.ts', 'serializeStockDocument')
+    ),
+    ...fromStatusLine(body('agent-tools/helpers.ts', 'serializeJournalEntry')),
+    ...fromStatusLine(
+      body('agent-tools/tools/payments.ts', 'serializePaymentDoc')
+    ),
+    ...[
+      ...body('agent-tools/helpers.ts', 'docStatus').matchAll(/return [^;]*/g),
+    ].flatMap((m) => [...m[0].matchAll(/'(\w+)'/g)].map((x) => x[1])),
+  ]);
+  t.ok(given.has('Posted') && given.has('Paid'), 'the serializers were read');
+  t.deepEqual(
+    [...given].filter((s) => !documentStatusKey(s)).sort(),
+    [],
+    'every status a document view gives has a key (the stock view says Posted)'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).flatMap((lang) =>
+      [...given]
+        .map((s) => documentStatusKey(s) as string)
+        .filter((k) => !TABLES[lang][k])
+        .map((k) => `${lang}: ${k}`)
+    ),
+    [],
+    'and words in en, vi and pl'
+  );
+  t.deepEqual(
+    [
+      documentStatusKey('Posted'),
+      documentStatusKey('Submitted'),
+      documentStatusKey('Saved'),
+    ],
+    ['docStatus.Submitted', 'docStatus.Submitted', null],
+    'Posted reads as posted; an unknown status has no key (shown as given)'
+  );
+  t.equal(TABLES.en['docStatus.Submitted'], 'Posted', 'en: Posted');
+
+  // The pages read a status through its key, never `docStatus.${…}` raw.
+  const page = src('ui/src/pages/DocumentPage.vue');
+  const quote = src('ui/src/pages/QuoteDetail.vue');
+  t.ok(
+    [page, quote].every(
+      (v) => !v.includes('`docStatus.${') && v.includes('documentStatusKey(')
+    ),
+    'the document page and the quote page read the status through documentStatusKey'
+  );
+  // A stock draft shows what it would post as lines (verifier-2's r33 note).
+  t.ok(
+    /:lines="[^"]*isStockSchema\(d\.schemaName\) && !d\.submitted/.test(page),
+    'the document page shows a stock draft its posting as lines'
+  );
+  t.end();
+});
+
+test('ui r22: the stock views answer in the shape the pages read (#18)', async (t) => {
+  const asOf = { asOf: '2026-06-30' };
+  const bal = await api.view<{ stockBalance: StockBalanceView }>(
+    APPROVER_TOKEN,
+    'stock-balance',
+    asOf
+  );
+  const led = await api.view<{ stockLedger: StockLedgerView }>(
+    APPROVER_TOKEN,
+    'stock-ledger',
+    { toDate: '2026-06-30' }
+  );
+  const tie = await api.view<{ stockValueTie: StockValueTie }>(
+    APPROVER_TOKEN,
+    'stock-value-tie',
+    asOf
+  );
+  t.deepEqual(
+    [
+      Object.keys(bal.stockBalance).sort(),
+      Object.keys(led.stockLedger).sort(),
+      Object.keys(tie.stockValueTie).sort(),
+    ],
+    [
+      ['asOf', 'rows', 'total', 'valuationMethod'],
+      ['count', 'entries', 'fromDate', 'toDate'],
+      ['accounts', 'asOf', 'difference', 'ledger', 'stockValue', 'ties'],
+    ],
+    'the real views: the fields the pages read'
+  );
+  const bad = await api
+    .view(APPROVER_TOKEN, 'stock-balance', {
+      asOf: '2026-06-30',
+      item: 'No such item (sample)',
+    })
+    .catch((e) => e);
+  t.deepEqual(
+    Object.keys(viewFieldIssues(bad) ?? {}),
+    ['item'],
+    'an unknown item is refused on its field, as the page says it'
+  );
+  const agent = await fetch(
+    `${server!.url}/api/view/stock-value-tie?asOf=2026-06-30`,
+    {
+      headers: { authorization: `Bearer ${AGENT_TOKEN}` },
+    }
+  );
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
+  t.end();
+});
+
+test('ui r26 (#36): source files on a real server: shown with the token only, stale once replaced, markup refused, XML and CSV saved', async (t) => {
+  // tools-dev's routes (master 08fddae1), as the page calls them. Every file
+  // is made up here (shared rule 9).
+  const pdf = (text: string) =>
+    Buffer.from(
+      `%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% ${text}\ntrailer << /Root 1 0 R >>\n%%EOF\n`
+    );
+  const FILES = {
+    a: pdf('sample A (made up)'),
+    b1: pdf('sample B, version 1 (made up)'),
+    b2: pdf('sample B, version 2 (made up)'),
+    xml: Buffer.from(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<Invoice><Number>SAMPLE-2</Number><Total>2200</Total></Invoice>\n'
+    ),
+    csv: Buffer.from('line,item,amount\n1,Sample service,2200\n'),
+  };
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  async function attachRaw(
+    name: string,
+    fileName: string,
+    mediaType: string,
+    bytes: Buffer
+  ) {
+    const res = await fetch(`${server!.url}/api/agent-tools/attach_source`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify({
+        idempotencyKey: key('attach'),
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        schemaName: 'JournalEntry',
+        name,
+        fileName,
+        mediaType,
+        contentBase64: bytes.toString('base64'),
+      }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, body: (await res.json()) as any };
+  }
+  const attach = async (...a: Parameters<typeof attachRaw>) => {
+    const r = await attachRaw(...a);
+    if (r.status !== 200) throw new Error(JSON.stringify(r.body));
+    return r.body.result as { changed: boolean; sources: SourceFile[] };
+  };
+
+  const je1 = await draftJE('2026-03-10', '165.00', 'r26 source A');
+  const je2 = await draftJE('2026-03-11', '2200.00', 'r26 source A-2');
+  const je3 = await draftJE('2026-03-12', '88.00', 'r26 source B');
+  await attach(je1, 'sample-A-001.pdf', 'application/pdf', FILES.a);
+  await attach(je2, 'sample-A-002.xml', 'application/xml', FILES.xml);
+  await attach(je2, 'sample-A-002.csv', 'text/csv', FILES.csv);
+  await attach(je3, 'sample-B-001.pdf', 'application/pdf', FILES.b1);
+  const batchA = await requestBatch([je1, je2]);
+  const batchB = await requestBatch([je3]);
+  const replaced = await attach(
+    je3,
+    'sample-B-001.pdf',
+    'application/pdf',
+    FILES.b2
+  );
+  t.ok(
+    replaced.changed,
+    'the PDF replaced under the same name after the request'
+  );
+
+  // The list the page reads.
+  const listed = await api.view<{
+    sources: SourceFile[];
+    history: SourceHistory[];
+  }>(APPROVER_TOKEN, `sources/JournalEntry/${encodeURIComponent(je2)}`);
+  t.deepEqual(
+    listed.sources.map((f) => [f.fileName, f.mediaType, f.bytes, f.sha256]),
+    [
+      ['sample-A-002.csv', 'text/csv', FILES.csv.length, sha(FILES.csv)],
+      ['sample-A-002.xml', 'application/xml', FILES.xml.length, sha(FILES.xml)],
+    ],
+    'GET api/view/sources: { fileName, mediaType, bytes, sha256 } as the page types them'
+  );
+  t.ok(
+    listed.history.length === 2 &&
+      listed.history.every(
+        (h) =>
+          h.kind === 'SourceAttached' &&
+          /^attach_source by ui-test-agent/.test(h.note ?? '')
+      ) &&
+      listed.sources.every((f) => attachedBy(f, listed.history) !== null),
+    'its history names who attached each file (the page’s "Attached: …")'
+  );
+
+  // Batch A: current, its files signed; the PDF shown with the token.
+  const a = (await api.getBatch(APPROVER_TOKEN, batchA.id)).batch;
+  const item1 = a.items!.find((i) => i.name === je1)!;
+  t.equal(a.effectiveStatus, 'pending', 'batch A: pending, not stale');
+  t.deepEqual(
+    signedSources(item1.snapshot)?.map((f) => f.sha256),
+    [sha(FILES.a)],
+    'batch A: the item’s snapshot signed the PDF (what the page lists as approved)'
+  );
+  const got = await api.sourceFile(APPROVER_TOKEN, sha(FILES.a));
+  t.ok(
+    Buffer.from(got.bytes).equals(FILES.a) &&
+      got.mediaType === 'application/pdf' &&
+      showAs('application/pdf', got.bytes) === 'pdf',
+    'the PDF’s bytes with the token in the header, shown as a PDF'
+  );
+  const head = await get(`/api/view/source-file/${sha(FILES.a)}`, {
+    authorization: `Bearer ${APPROVER_TOKEN}`,
+  });
+  t.ok(
+    /^inline/.test(head.headers.get('content-disposition') ?? '') &&
+      head.headers.get('x-content-type-options') === 'nosniff' &&
+      /sandbox/.test(head.headers.get('content-security-policy') ?? '') &&
+      head.headers.get('cache-control') === 'no-store',
+    'served inline, nosniff, sandboxed, not cached'
+  );
+  await head.arrayBuffer();
+
+  // XML and CSV: a download, never in place.
+  for (const [f, mediaType] of [
+    [FILES.xml, 'application/xml'],
+    [FILES.csv, 'text/csv'],
+  ] as const) {
+    const r = await get(`/api/view/source-file/${sha(f)}`, {
+      authorization: `Bearer ${APPROVER_TOKEN}`,
+    });
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    t.ok(
+      r.status === 200 &&
+        r.headers.get('content-type') === 'application/octet-stream' &&
+        /^attachment/.test(r.headers.get('content-disposition') ?? '') &&
+        !viewable(mediaType) &&
+        showAs(mediaType, bytes) === 'download',
+      `${mediaType}: octet-stream as an attachment; the page offers Save and saves it`
+    );
+  }
+
+  // No token, no file.
+  const none = await get(`/api/view/source-file/${sha(FILES.a)}`);
+  t.equal(none.status, 401, 'without the header: 401');
+  t.ok(
+    /json/.test(none.headers.get('content-type') ?? ''),
+    'and JSON, not the file'
+  );
+  await none.arrayBuffer();
+  const agent = await get(`/api/view/source-file/${sha(FILES.a)}`, {
+    authorization: `Bearer ${AGENT_TOKEN}`,
+  });
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
+  const inUrl = await get(
+    `/api/view/source-file/${sha(FILES.a)}?token=${APPROVER_TOKEN}`
+  );
+  t.equal(inUrl.status, 401, 'the token in the URL counts for nothing: 401');
+  await inUrl.arrayBuffer();
+  try {
+    await api.sourceFile('', sha(FILES.a));
+    t.fail('no token, no bytes');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError && err.status === 401 && isTokenRefusal(err),
+      'the page’s client without a token: 401, read as signed out'
+    );
+  }
+
+  // Batch B: replaced after the request, so stale. r27 (master 373aa914):
+  // the approved version and the current one side by side, both served
+  // while the batch can still post; once rejected, the approved one is not.
+  const b = (await api.getBatch(APPROVER_TOKEN, batchB.id)).batch;
+  t.equal(
+    b.effectiveStatus,
+    'stale',
+    'batch B: stale once the PDF was replaced'
+  );
+  const live = (
+    await api.view<{ sources: SourceFile[] }>(
+      APPROVER_TOKEN,
+      `sources/JournalEntry/${encodeURIComponent(je3)}`
+    )
+  ).sources;
+  const signed = signedSources(b.items![0].snapshot)!;
+  const d = filesDiff(signed, live);
+  t.deepEqual(
+    [d.gone.map((f) => f.sha256), d.added.map((f) => f.sha256)],
+    [[sha(FILES.b1)], [sha(FILES.b2)]],
+    'the signed version is not on the draft now; the draft’s version is not signed'
+  );
+  const paired = sourcePairs(signed, live);
+  t.deepEqual(
+    [
+      paired.unchanged,
+      paired.pairs.map((p) => [
+        p.fileName,
+        p.approved?.sha256,
+        p.current?.sha256,
+      ]),
+    ],
+    [[], [['sample-B-001.pdf', sha(FILES.b1), sha(FILES.b2)]]],
+    'one pair: the approved file and the current one, by name'
+  );
+  const f = (fileName: string, h: string): SourceFile => ({
+    fileName,
+    mediaType: 'application/pdf',
+    bytes: 1,
+    sha256: h.repeat(64),
+  });
+  t.deepEqual(
+    sourcePairs(
+      [f('kept.pdf', 'a'), f('gone.pdf', 'b')],
+      [f('kept.pdf', 'a'), f('added.pdf', 'c')]
+    ).pairs.map((p) => [p.fileName, !!p.approved, !!p.current]),
+    [
+      ['added.pdf', false, true],
+      ['gone.pdf', true, false],
+    ],
+    'a file added since: current only; removed since: approved only; the unchanged one not paired'
+  );
+  t.deepEqual(
+    [
+      sourceState('approved'),
+      sourceState(' Attached '),
+      sourceState('x'),
+      sourceState(null),
+    ],
+    ['approved', 'attached', null, null],
+    'X-Source-State read as given; anything else is null'
+  );
+  const approvedNow = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
+  const now = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2));
+  t.deepEqual(
+    [
+      Buffer.from(approvedNow.bytes).equals(FILES.b1),
+      approvedNow.state,
+      Buffer.from(now.bytes).equals(FILES.b2),
+      now.state,
+    ],
+    [true, 'approved', true, 'attached'],
+    'while the batch is pending: the approved version served (X-Source-State: approved), and the current one (attached)'
+  );
+  await api.decide(APPROVER_TOKEN, batchB.id, {
+    decision: 'reject',
+    approverId: 'Demo Approver',
+    reason: 'the file changed after the request (r27 test)',
+  });
+  try {
+    await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
+    t.fail('the approved version of a rejected batch is not served');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError && err.status === 404,
+      'rejected: the approved version is 404 (the page says it is not served)'
+    );
+  }
+  t.equal(
+    (await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2))).state,
+    'attached',
+    'the current one still served'
+  );
+
+  // Markup is refused at attach, whatever it is called.
+  for (const [label, fileName, mediaType, bytes] of [
+    ['HTML', 'page.html', 'text/html', '<!doctype html><p>x</p>'],
+    [
+      'SVG',
+      'image.svg',
+      'image/svg+xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ],
+    [
+      'HTML as XML',
+      'page.xml',
+      'application/xml',
+      '<html><body>x</body></html>',
+    ],
+    [
+      'SVG as XML',
+      'image.xml',
+      'text/xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ],
+    ['HTML as CSV', 'page.csv', 'text/csv', '<!doctype html><p>x</p>'],
+  ] as const) {
+    const r = await attachRaw(je2, fileName, mediaType, Buffer.from(bytes));
+    t.ok(
+      r.status === 400 && r.body.details?.sourceCode === 'TYPE_REFUSED',
+      `${label}: refused at attach (TYPE_REFUSED)`
+    );
+  }
+  t.equal(
+    (
+      await api.view<{ sources: SourceFile[] }>(
+        APPROVER_TOKEN,
+        `sources/JournalEntry/${encodeURIComponent(je2)}`
+      )
+    ).sources.length,
+    2,
+    'nothing refused was attached'
+  );
+
+  // The page's side of it.
+  const comp = fs
+    .readFileSync(
+      path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
+      'utf8'
+    )
+    .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /sourcePairs\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(
+      comp
+    ) &&
+      /err\.status === 404 && isGone\(f\)[\s\S]{0,80}t\('sources\.notServed'\)/.test(
+        comp
+      ) &&
+      /data-test="pair-approved"[\s\S]{0,400}:file="p\.approved"/.test(comp) &&
+      /data-test="pair-current"[\s\S]{0,400}:file="p\.current"/.test(comp) &&
+      /shownState\.value = got\.state/.test(comp) &&
+      /changedSince && shownState \? t\(`sources\.state\.\$\{shownState\}`\)/.test(
+        comp
+      ),
+    'SourceFiles: once changed, each changed file as a pair (approved, current); the viewer says which, from X-Source-State; a 404 said as not served'
+  );
+  t.end();
+});
+
+test('ui r27: a lapsed approval and batch on a real server (lead’s discard rule): the badge, the line, nothing offered to post', async (t) => {
+  // Approved, then the period locked, so each submit is refused
+  // (PERIOD_LOCKED, recorded); then a draft discarded: the approval, and the
+  // whole batch, lapse. 2019, before anything else here; reopened after.
+  const { session } = await import('../src/lib/session');
+  const raw = async (
+    method: string,
+    p: string,
+    body?: unknown,
+    tk = APPROVER_TOKEN
+  ) => {
+    const res = await fetch(`${server!.url}${p}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${tk}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, json: (await res.json()) as any };
+  };
+  const tool = (name: string, input: Record<string, unknown>) =>
+    raw(
+      'POST',
+      `/api/agent-tools/${name}`,
+      {
+        idempotencyKey: key(name),
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        ...input,
+      },
+      AGENT_TOKEN
+    );
+  const before = (await raw('GET', '/api/approvals/period-lock')).json
+    .periodLock;
+  t.equal(
+    before?.lockDate ?? null,
+    null,
+    'no period lock in force before this test'
+  );
+
+  const single = await draftJE('2019-01-15', '15.00', 'r27 lapse single');
+  const inBatch = [
+    await draftJE('2019-01-16', '16.00', 'r27 lapse batch 1'),
+    await draftJE('2019-01-17', '17.00', 'r27 lapse batch 2'),
+  ];
+  const approval = (
+    await agentTool('request_approval', {
+      idempotencyKey: key('req'),
+      schemaName: 'JournalEntry',
+      name: single,
+    })
+  ).approval.id as string;
+  const batchId = (await requestBatch(inBatch)).id;
+  for (const id of [approval, batchId])
+    await api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r27)',
+    });
+  const lock = (lockDate: string | null, reason: string) =>
+    raw('POST', '/api/approvals/period-lock', {
+      lockDate,
+      ...(lockDate === null ? { reopen: true } : {}),
+      approverId: 'Demo Approver',
+      approverKind: 'human',
+      reason,
+    });
+  t.equal(
+    (await lock('2019-12-31', 'r27: 2019 closed (UI test)')).status,
+    200,
+    '2019 closed'
+  );
+  try {
+    const s1 = await tool('submit_document', {
+      schemaName: 'JournalEntry',
+      name: single,
+    });
+    const s2 = await tool('submit_batch', { batchId });
+    t.ok(
+      s1.json.code === 'PERIOD_LOCKED' &&
+        (s2.json.success === false || !!s2.json.result?.stoppedAt),
+      `both submits refused (${s1.json.code}; ${
+        s2.json.code ?? JSON.stringify(s2.json.result?.stoppedAt)
+      })`
+    );
+    const pre = (await api.getApproval(APPROVER_TOKEN, approval)).approval;
+    t.deepEqual(
+      [pre.effectiveStatus, pre.submitRefusals?.map((r) => r.code)],
+      ['approved', ['PERIOD_LOCKED']],
+      'the refused submit is recorded on the approval; not lapsed yet'
+    );
+    const d1 = await tool('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: single,
+    });
+    const d2 = await tool('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: inBatch[0],
+    });
+    t.deepEqual(
+      [d1.json.success, d2.json.success],
+      [true, true],
+      'both drafts discarded after the refusals'
+    );
+  } finally {
+    t.equal(
+      (await lock(null, 'reopened after the r27 lapse test')).status,
+      200,
+      '2019 reopened'
+    );
+  }
+
+  // What the pages read.
+  const a = (await api.getApproval(APPROVER_TOKEN, approval)).approval;
+  const b = (await api.getBatch(APPROVER_TOKEN, batchId)).batch;
+  t.deepEqual(
+    [a.status, a.effectiveStatus, a.lapsed?.discarded, a.decision?.approverId],
+    [
+      'approved',
+      'lapsed',
+      { schemaName: 'JournalEntry', name: single },
+      'Demo Approver',
+    ],
+    'the approval: lapsed, the draft named; the decision as it was'
+  );
+  t.deepEqual(
+    [
+      b.status,
+      b.effectiveStatus,
+      b.lapsed?.discarded.name,
+      (b.submitRefusals ?? []).length > 0,
+    ],
+    ['approved', 'lapsed', inBatch[0], true],
+    'the batch: lapsed whole, from its one discarded draft, after its refused submit'
+  );
+  t.ok(isLapsed(a) && isLapsed(b), 'isLapsed, both');
+  t.deepEqual(
+    [
+      postingNotice({
+        decision: a.decision,
+        posted: 0,
+        documents: 1,
+        effectiveStatus: a.effectiveStatus,
+        lapsed: a.lapsed,
+      }),
+      postingNotice(b),
+    ],
+    [null, null],
+    'nothing offered to post: no "next step" for the agent, no "post it now"'
+  );
+  t.ok(
+    postingNotice({ ...b, effectiveStatus: 'approved', lapsed: null }) !== null,
+    'the same batch, not lapsed, would be offered (the guard is the lapse)'
+  );
+  const rows = listRows(
+    (await api.listBatches(APPROVER_TOKEN)).batches,
+    (await api.listApprovals(APPROVER_TOKEN)).approvals
+  );
+  t.deepEqual(
+    rows
+      .filter((r) => r.id === approval || r.id === batchId)
+      .map((r) => [r.id, r.effectiveStatus, r.lapsed]),
+    [
+      [batchId, 'lapsed', true],
+      [approval, 'lapsed', true],
+    ].sort(
+      (x, y) =>
+        rows.findIndex((r) => r.id === x[0]) -
+        rows.findIndex((r) => r.id === y[0])
+    ),
+    'the list: both rows lapsed'
+  );
+  t.notOk(
+    rows.some((r) => r.lapsed && r.effectiveStatus !== 'lapsed' && !r.id),
+    'no other row marked'
+  );
+  t.equal(
+    approvalRow({ ...a, lapsed: null, effectiveStatus: 'approved' }).lapsed,
+    false,
+    'a row not lapsed is not marked'
+  );
+  t.equal(batchRow(b).lapsed, true);
+
+  // The words and the rendered note, in each language.
+  const note = path.join(root, 'ui/src/components/LapsedNote.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const one = await renderSfc(note, {
+      lapsed: a.lapsed,
+      refusals: a.submitRefusals,
+    });
+    const all = await renderSfc(note, {
+      lapsed: b.lapsed,
+      refusals: b.submitRefusals,
+      batch: true,
+    });
+    const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    t.ok(
+      text(one).includes(translate(lang, 'lapsed.title')) &&
+        text(one).includes(single) &&
+        text(one).includes('PERIOD_LOCKED') &&
+        !text(one).includes(translate(lang, 'lapsed.batchWhole')),
+      `${lang}: the approval's note: can't post, the draft discarded, the refusal it followed`
+    );
+    t.ok(
+      text(all).includes(translate(lang, 'lapsed.batchTitle')) &&
+        text(all).includes(translate(lang, 'lapsed.batchWhole')) &&
+        text(all).includes(inBatch[0]),
+      `${lang}: the batch's note: it lapses whole`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'lapsed',
+    });
+    t.ok(
+      /data-status="lapsed"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.lapsed')),
+      `${lang}: the badge says "${translate(lang, 'status.lapsed')}"`
+    );
+  }
+  session.lang = 'en';
+  t.equal(translate('en', 'status.lapsed'), 'Lapsed');
+  t.equal(
+    (await renderSfc(note, { lapsed: null })).replace(/<!--.*?-->/g, '').trim(),
+    '',
+    'not lapsed: nothing rendered'
+  );
+
+  // Wiring.
+  const src = (p: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /<LapsedNote\s+:lapsed="approval\.lapsed"\s+:refusals="approval\.submitRefusals \?\? \[\]"\s*\/>/.test(
+      src('pages/ApprovalDetail.vue')
+    ) &&
+      /<LapsedNote\s+:lapsed="batch\.lapsed"\s+:refusals="batch\.submitRefusals \?\? \[\]"\s+batch\s*\/>/.test(
+        src('pages/BatchDetail.vue')
+      ) &&
+      /lapsed: fresh\.lapsed/.test(src('pages/BatchDetail.vue')),
+    'the approval and batch pages say it (and the batch’s refresh keeps it)'
+  );
+  t.ok(
+    /!a\.posted &&\s*!isLapsed\(a\)/.test(src('pages/ApprovalDetail.vue')),
+    'a lapsed self-approval offers no "Post now"'
+  );
+  const list = src('pages/ApprovalList.vue');
+  t.ok(
+    /v-if="r\.lapsed"[\s\S]{0,300}data-test="row-lapsed"/.test(list) &&
+      /v-if="r\.lapsed"[\s\S]{0,200}data-test="card-lapsed"/.test(list),
+    'the list says it, in the table and in the cards'
+  );
+  t.end();
+});
+
+test('ui r27: #19 links between invoices and receipts or shipments; #20 where a batch or serial number is', async (t) => {
+  const { session } = await import('../src/lib/session');
+  // #19, the view's shapes (agent-tools/VIEW.md), read as given.
+  t.equal(
+    stockLinks({ schemaName: 'JournalEntry', name: 'JV-1' }),
+    null,
+    'none: no card'
+  );
+  const bill = stockLinks({
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-1001',
+    stockTransfers: [
+      { schemaName: 'PurchaseReceipt', name: 'PREC-1001', status: 'Posted' },
+      { schemaName: 'PurchaseReceipt', name: 'PREC-1002', status: 'Draft' },
+      { name: 'malformed' },
+    ],
+    notTransferred: [{ item: 'Sample item', quantity: 3 }, { item: 5 }],
+  });
+  t.deepEqual(
+    [
+      bill?.stockTransfers.map((d) => [d.name, d.status]),
+      bill?.notTransferred,
+      bill?.madeFrom,
+    ],
+    [
+      [
+        ['PREC-1001', 'Posted'],
+        ['PREC-1002', 'Draft'],
+      ],
+      [{ item: 'Sample item', quantity: 3 }],
+      null,
+    ],
+    'an invoice: what was received under it, and what is left; malformed rows left out'
+  );
+  t.deepEqual(
+    stockLinks({ schemaName: 'SalesInvoice', notTransferred: [] })
+      ?.notTransferred,
+    [],
+    'all of it shipped: [] (said, not hidden)'
+  );
+  const receipt = stockLinks({
+    schemaName: 'PurchaseReceipt',
+    madeFrom: { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+  });
+  t.deepEqual(
+    receipt?.madeFrom,
+    { schemaName: 'PurchaseInvoice', name: 'PINV-1001', status: null },
+    'a receipt: its invoice'
+  );
+  const card = path.join(root, 'ui/src/components/StockLinksCard.vue');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const html = (
+      await renderSfc(card, { links: bill, schemaName: 'PurchaseInvoice' })
+    ).replace(/<[^>]+>/g, ' ');
+    const sales = (
+      await renderSfc(card, {
+        links: stockLinks({ schemaName: 'SalesInvoice', notTransferred: [] }),
+        schemaName: 'SalesInvoice',
+      })
+    ).replace(/<[^>]+>/g, ' ');
+    t.ok(
+      html.includes(translate(lang, 'links.transfers')) &&
+        html.includes('PREC-1002') &&
+        html.includes(translate(lang, 'docStatus.Draft')) &&
+        html.includes(translate(lang, 'links.notReceived')) &&
+        html.includes('Sample item') &&
+        sales.includes(translate(lang, 'links.allShipped')),
+      `${lang}: the card: received under it (with status), not yet received; a sales invoice all shipped`
+    );
+  }
+  session.lang = 'en';
+  t.ok(
+    /<StockLinksCard\s+v-if="links"/.test(
+      fs.readFileSync(path.join(root, 'ui/src/pages/DocumentPage.vue'), 'utf8')
+    ),
+    'the document page shows the card when the view gives links'
+  );
+  const jv = (await agentTool('create_draft_journal_entry', {
+    idempotencyKey: key('jv19'),
+    date: '2026-04-01',
+    lines: [
+      { account: expense || 'Cash', debit: '1.00' },
+      { account: 'Cash', credit: '1.00' },
+    ],
+  })) as { name: string };
+  const view = await api.view<{ document: Record<string, unknown> }>(
+    APPROVER_TOKEN,
+    `document/JournalEntry/${encodeURIComponent(jv.name)}`
+  );
+  t.equal(
+    stockLinks(view.document),
+    null,
+    'a real journal entry’s view: no links, no card'
+  );
+
+  // #20: the routes the page calls, on the real server.
+  const err = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  };
+  const nb = await err(
+    api.view(APPROVER_TOKEN, 'batch', { batch: 'NO-SUCH-BATCH' })
+  );
+  const ns = await err(
+    api.view(APPROVER_TOKEN, 'serial', { serialNumber: 'NO-SUCH-SN' })
+  );
+  const ni = await err(
+    api.view(APPROVER_TOKEN, 'item-batches', { item: 'No such item' })
+  );
+  t.deepEqual(
+    [nb?.status, ns?.status, ni?.status],
+    [404, 404, 404],
+    'an unknown batch, serial number or item: 404 (the page says "not found" at its field)'
+  );
+  const bad = await err(
+    api.view(APPROVER_TOKEN, 'batch', { batch: 'X', asOf: '2026-13-45' })
+  );
+  t.ok(
+    bad && viewFieldIssues(bad)?.asOf,
+    'a date the view refuses: VALIDATION_ERROR on asOf (said at the date field)'
+  );
+  t.deepEqual(
+    [
+      serialStatusKey('Active'),
+      serialStatusKey('Delivered'),
+      serialStatusKey('Odd'),
+    ],
+    ['stock.serialStatus.Active', 'stock.serialStatus.Delivered', null],
+    'a serial number’s status in words; one not listed, as given'
+  );
+  const trace = fs.readFileSync(
+    path.join(root, 'ui/src/pages/StockTrace.vue'),
+    'utf8'
+  );
+  t.ok(
+    /'item-batches'/.test(trace) &&
+      /'item-serials'/.test(trace) &&
+      /, 'batch',/.test(trace) &&
+      /, 'serial',/.test(trace) &&
+      /err\.status === 404/.test(trace),
+    'the trace page calls the four views and says a 404 at its field'
+  );
+  t.ok(
+    /path: '\/stock\/trace', name: 'stock-trace'/.test(
+      fs.readFileSync(path.join(root, 'ui/src/router.ts'), 'utf8')
+    ) &&
+      /to: '\/stock\/trace', key: 'nav\.stockTrace'/.test(
+        fs.readFileSync(path.join(root, 'ui/src/components/NavBar.vue'), 'utf8')
+      ) &&
+      /name: 'stock-trace'/.test(
+        fs.readFileSync(
+          path.join(root, 'ui/src/pages/StockBalance.vue'),
+          'utf8'
+        )
+      ),
+    'routed, in the Stock group, and linked from a batch on the balance'
+  );
+  t.end();
+});
+
+test('ui r28: refusal codes in words, pinned to the server’s list; accounts on groups and goods received not invoiced, on a real server', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const { SUBMIT_REFUSAL_CODES: SERVER_CODES } = await import(
+    'agent-tools/approvalEvents'
+  );
+  const { SUBMIT_REFUSAL_CODES, refusalKey } = await import(
+    '../src/lib/refusals'
+  );
+  // 1. The codes: exactly the server's, each in words in every language.
+  t.deepEqual(
+    [...SUBMIT_REFUSAL_CODES].sort(),
+    [...SERVER_CODES].sort(),
+    'the page knows exactly the codes the core and tools record as a refused submit (a new one fails here until it has words)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      SUBMIT_REFUSAL_CODES.filter((c) => !(`refusal.${c}` in TABLES[lang])),
+      [],
+      `${lang}: a sentence for each`
+    );
+  t.equal(
+    refusalKey('SOMETHING_NEW'),
+    null,
+    'an unknown code: no words (the server’s text as given)'
+  );
+  const note = path.join(root, 'ui/src/components/LapsedNote.vue');
+  const lapsed = {
+    at: '2026-03-01T10:00:00.000Z',
+    code: 'PERIOD_LOCKED',
+    discarded: { schemaName: 'JournalEntry', name: 'JV-9001' },
+    by: 'ui-test-agent',
+  };
+  const message =
+    'JournalEntry JV-9001 is dated 2026-01-16, and the books are closed up to 2026-01-31: it was not posted.';
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const html = await renderSfc(note, {
+      lapsed,
+      refusals: [
+        {
+          at: lapsed.at,
+          schemaName: 'JournalEntry',
+          name: 'JV-9001',
+          code: 'PERIOD_LOCKED',
+          message,
+        },
+        {
+          at: lapsed.at,
+          schemaName: 'JournalEntry',
+          name: 'JV-9001',
+          code: 'SOMETHING_NEW',
+          message: 'new words',
+        },
+      ],
+    });
+    const text = html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ');
+    t.ok(
+      text.includes(translate(lang, 'refusal.PERIOD_LOCKED')) &&
+        /data-test="refusal-code"[^>]*>PERIOD_LOCKED</.test(html) &&
+        /<details[\s\S]*data-test="refusal-message"[^>]*>JournalEntry JV-9001 is dated/.test(
+          html
+        ) &&
+        text.includes(translate(lang, 'lapsed.serverWords')) &&
+        text.includes('SOMETHING_NEW: new words'),
+      `${lang}: a known code in words (the code and the server’s text kept, folded); an unknown one as given`
+    );
+  }
+  session.lang = 'en';
+
+  // 2. Accounts on groups, on the suite's server: a party pointed at a group.
+  const fyo = getFyo();
+  const group = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: true, rootType: 'Asset' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('party'),
+    name: 'R28 Group Test Party',
+    role: 'Customer',
+  });
+  const before = (await fyo.getValue(
+    'Party',
+    'R28 Group Test Party',
+    'defaultAccount'
+  )) as string | null;
+  await fyo.db.update('Party', {
+    name: 'R28 Group Test Party',
+    defaultAccount: group,
+  });
+  try {
+    const v = (
+      await api.view<{ groupAccountReferences: GroupAccountReferencesView }>(
+        APPROVER_TOKEN,
+        'group-account-references'
+      )
+    ).groupAccountReferences;
+    const ref = v.references.find((r) => r.name === 'R28 Group Test Party');
+    t.deepEqual(
+      [
+        ref?.schemaName,
+        ref?.fieldname,
+        ref?.account,
+        ref && groupFix(ref).kind,
+        ref && referenceSchemaKey(ref.schemaName),
+      ],
+      ['Party', 'defaultAccount', group, 'none', 'groupRefs.schema.Party'],
+      'the view names the party, its field and the group; no tool fixes it yet, said in words'
+    );
+    t.ok(
+      typeof v.entriesOnGroups === 'number' && Array.isArray(v.entries),
+      'and counts the entries on groups'
+    );
+  } finally {
+    await fyo.db.update('Party', {
+      name: 'R28 Group Test Party',
+      defaultAccount: before ?? null,
+    });
+  }
+  t.deepEqual(
+    [
+      groupFix({
+        schemaName: 'Item',
+        name: 'X',
+        fieldname: 'incomeAccount',
+        account: 'G',
+        fix: 'update_item incomeAccount',
+      }),
+      groupFix({
+        schemaName: 'InventorySettings',
+        name: 'InventorySettings',
+        fieldname: 'stockInHand',
+        account: 'G',
+        fix: 'update_inventory_settings stockInHand',
+      }).kind,
+      groupFix({
+        schemaName: 'Tax',
+        name: 'T',
+        fieldname: 'account',
+        account: 'G',
+        fix: "update_tax_template (the row's account); a template posted documents used is frozen: create_tax_template a new one",
+      }).kind,
+      groupFix({
+        schemaName: 'Odd',
+        name: 'O',
+        fieldname: 'f',
+        account: 'G',
+        fix: 'something else',
+      }),
+    ],
+    [
+      { kind: 'tool', tool: 'update_item incomeAccount' },
+      'tool',
+      'tax',
+      { kind: 'given', text: 'something else' },
+    ],
+    'each fix the tool gives, in words; one the page does not know, as given'
+  );
+  // Every place the core can name, in words: the settings singles with an
+  // account field (the server's schemas) and the core's MASTER_ACCOUNTS
+  // (read from its source: it is not exported).
+  const singles = Object.values(fyo.schemaMap)
+    .filter(
+      (sch) =>
+        sch?.isSingle &&
+        sch.fields.some(
+          (f) =>
+            f.fieldtype === 'Link' &&
+            (f as { target?: string }).target === 'Account'
+        )
+    )
+    .map((sch) => sch!.name);
+  const src = fs.readFileSync(
+    path.join(root, 'models/Transactional/groupAccounts.ts'),
+    'utf8'
+  );
+  const block = /const MASTER_ACCOUNTS[\s\S]*?\n\];/.exec(src)?.[0] ?? '';
+  const masters = [...block.matchAll(/ModelNameEnum\.(\w+)/g)].map((m) =>
+    m[1] === 'TaxDetail' ? 'Tax' : m[1]
+  );
+  t.ok(masters.length >= 7, `the core's masters read (${masters.join(', ')})`);
+  t.deepEqual(
+    [...new Set([...singles, ...masters])]
+      .filter((x) => !referenceSchemaKey(x))
+      .sort(),
+    [],
+    'every settings single and master the core can name has words (a new one fails here)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      GROUP_REFERENCE_SCHEMAS.filter(
+        (x) => !(`groupRefs.schema.${x}` in TABLES[lang])
+      ),
+      [],
+      `${lang}: each place in words`
+    );
+
+  // 3. Goods received not invoiced: the view, and the page's own sums.
+  const rnb = (
+    await api.view<{ receivedNotBilled: ReceivedNotBilledView }>(
+      APPROVER_TOKEN,
+      'received-not-billed',
+      {
+        asOf: '2026-12-31',
+      }
+    )
+  ).receivedNotBilled;
+  t.ok(
+    typeof rnb.account === 'string' &&
+      Array.isArray(rnb.receipts) &&
+      Array.isArray(rnb.unattributed) &&
+      typeof rnb.balance === 'string' &&
+      rnb.ties === rnbSums(rnb).zero,
+    `the view as the page reads it; the page's sums agree with the server's ties (${rnb.ties})`
+  );
+  const view = (
+    open: string[],
+    un: string[],
+    balance: string,
+    ties: boolean
+  ): ReceivedNotBilledView => ({
+    asOf: '2026-06-30',
+    account: '3389',
+    receipts: open.map((o, i) => ({
+      receipt: `PREC-${i}`,
+      date: '2026-06-01',
+      party: 'P',
+      invoices: [],
+      received: o,
+      billed: '0.00',
+      open: o,
+      priceDifferences: [],
+    })),
+    unattributed: un.map((a, i) => ({
+      referenceType: 'PurchaseInvoice',
+      referenceName: `PINV-${i}`,
+      amount: a,
+    })),
+    balance,
+    ties,
+  });
+  t.deepEqual(
+    rnbSums(view(['0.10', '0.20'], ['500000.00'], '500000.30', true)),
+    {
+      open: '0.30',
+      unattributed: '500000.00',
+      explained: '500000.30',
+      difference: '0.00',
+      zero: true,
+    },
+    'exact: 0.10 + 0.20 is 0.30, and it ties'
+  );
+  t.deepEqual(
+    rnbSums(view(['320000.00'], [], '500000.00', false)).difference,
+    '-180000.00',
+    'a difference, shown as it is (together − balance)'
+  );
+  const bad = await (async () => {
+    try {
+      await api.view(APPROVER_TOKEN, 'received-not-billed', {
+        asOf: '2026-13-45',
+      });
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  })();
+  t.ok(
+    bad && viewFieldIssues(bad)?.asOf,
+    'a date the view refuses: said at the date field'
+  );
+
+  // 4. Wiring.
+  const read = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  t.ok(
+    /path: '\/group-accounts',\s*name: 'group-accounts'/.test(
+      read('router.ts')
+    ) &&
+      /path: '\/stock\/received-not-billed',\s*name: 'received-not-billed'/.test(
+        read('router.ts')
+      ) &&
+      /to: '\/group-accounts', key: 'nav\.groupRefs'/.test(
+        read('components/NavBar.vue')
+      ) &&
+      /to: '\/stock\/received-not-billed', key: 'nav\.rnb'/.test(
+        read('components/NavBar.vue')
+      ),
+    'both pages routed: accounts on groups in Lists, received not invoiced in Stock'
+  );
+  t.ok(
+    /'group-account-references'/.test(read('pages/GroupAccounts.vue')) &&
+      /'received-not-billed'/.test(read('pages/ReceivedNotBilled.vue')) &&
+      /rnb\.data\.value\.ties !== sums\.value\.zero/.test(
+        read('pages/ReceivedNotBilled.vue')
+      ),
+    'each page reads its view; a disagreement between the server’s tie and the page’s sums is said'
+  );
+  t.end();
+});
+
+test('ui r30 (#45): a party’s statement and the overdue list, on a real server', async (t) => {
+  const st = await import('../src/lib/statement');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to agent-dev's source: the buckets and the line kinds.
+  const core = read('agent-tools/tools/partyStatement.ts');
+  const coreBuckets = [
+    ...(/export const BUCKETS = \[([^\]]*)\]/.exec(core)?.[1] ?? '').matchAll(
+      /'([^']+)'/g
+    ),
+  ].map((m) => m[1]);
+  t.deepEqual(
+    [...st.BUCKETS],
+    coreBuckets,
+    `the ageing's buckets, in the core's order (${coreBuckets.join(', ')})`
+  );
+  const kindExpr = /const kind =([\s\S]*?);/.exec(core)?.[1] ?? '';
+  const literal = [
+    ...[...kindExpr.matchAll(/'([A-Z][^']*)'/g)].map((m) => m[1]),
+    ...[...core.matchAll(/kind: '([A-Z][^']*)'/g)].map((m) => m[1]),
+  ];
+  t.ok(
+    literal.length >= 4,
+    `the core's kinds read (${[...new Set(literal)].join(', ')})`
+  );
+  t.deepEqual(
+    [...new Set(literal)].filter((k) => !st.lineKindKey(k)),
+    [],
+    'every kind the core names has words (plus Receive and Pay, a payment’s type)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        ...st.LINE_KINDS.map((k) => st.lineKindKey(k) as string),
+        ...st.BUCKETS.map((b) => `statement.bucket.${b}`),
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: each kind and bucket in words`
+    );
+  t.deepEqual(
+    [
+      st.thisMonth('2026-02-15'),
+      st.thisMonth('2028-02-03'),
+      st.thisMonth('2026-12-31'),
+    ],
+    [
+      { from: '2026-02-01', to: '2026-02-28' },
+      { from: '2028-02-01', to: '2028-02-29' },
+      { from: '2026-12-01', to: '2026-12-31' },
+    ],
+    'the default period: this month'
+  );
+
+  // 2. On the suite's server: a customer, two posted invoices.
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('r30-party'),
+    name: 'R30 Statement Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r30-item'),
+    name: 'R30 Advice',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  const post = async (date: string, rate: string) => {
+    const inv = await agentTool('create_draft_sales_invoice', {
+      idempotencyKey: key('r30-inv'),
+      party: 'R30 Statement Customer',
+      date,
+      items: [{ item: 'R30 Advice', quantity: 1, rate, tax: null }],
+    });
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r30-req'),
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    await api.decide(APPROVER_TOKEN, String(req.approval.id), {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r30)',
+    });
+    await agentTool('submit_document', {
+      idempotencyKey: key('r30-post'),
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    return inv.name as string;
+  };
+  const jan = await post('2026-01-10', '100.00');
+  const mar = await post('2026-03-05', '250.00');
+  const view = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
+  ).partyStatement;
+  t.deepEqual(
+    [
+      view.side,
+      view.opening,
+      view.lines?.map((l) => [l.name, l.kind, l.amount, l.balance]),
+      view.closing,
+    ],
+    ['receivable', '100.00', [[mar, 'Invoice', '250.00', '350.00']], '350.00'],
+    'March: opening 100 (January’s invoice), the March invoice, closing 350'
+  );
+  t.deepEqual(
+    [
+      view.ageing.buckets['61-90'],
+      view.ageing.buckets['1-30'],
+      view.ageing.onAccount,
+      view.ageing.total,
+      view.ageing.difference,
+    ],
+    ['100.00', '250.00', '0.00', '350.00', '0.00'],
+    'the ageing at 31 March: 100 in 61–90, 250 in 1–30, difference 0'
+  );
+  t.deepEqual(st.statementProblems(view), [], 'the page’s own sums agree');
+  const csv = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+      format: 'csv',
+    })
+  ).partyStatement;
+  t.ok(
+    typeof csv.csv === 'string' && csv.csv.includes(mar) && !csv.lines,
+    'format=csv: the CSV the Download button saves'
+  );
+  const overdue = async (min: number) =>
+    (
+      await api.view<{ overdue: import('../src/lib/statement').OverdueView }>(
+        APPROVER_TOKEN,
+        'overdue',
+        { asOf: '2026-03-31', minDaysOverdue: String(min) }
+      )
+    ).overdue;
+  const o30 = await overdue(30);
+  const mine30 = o30.parties.find((p) => p.party === 'R30 Statement Customer');
+  t.deepEqual(
+    [
+      mine30?.items.map((i) => [i.name, i.daysOverdue, i.outstanding]),
+      mine30?.total,
+    ],
+    [[[jan, 80, '100.00']], '100.00'],
+    'overdue at 30 days: only January’s invoice, 80 days, 100'
+  );
+  t.equal(
+    (await overdue(1)).parties.find((p) => p.party === 'R30 Statement Customer')
+      ?.items.length,
+    2,
+    'at 1 day: both'
+  );
+  t.equal(
+    st.overdueTotal(o30),
+    o30.parties.reduce((a, p) => a + Number(p.total), 0).toFixed(2),
+    'the list’s total, exact'
+  );
+
+  // 3. The page's checks, on a statement that doesn't add up.
+  t.deepEqual(
+    st.statementProblems({
+      ...view,
+      ageing: { ...view.ageing, difference: '1.00' },
+    }),
+    ['statement.problem.difference'],
+    'a non-zero difference, said plainly'
+  );
+  t.deepEqual(
+    st.statementProblems({ ...view, closing: '351.00' }),
+    ['statement.problem.closing', 'statement.problem.ageing'],
+    'a closing that isn’t opening + lines, nor the ageing'
+  );
+  t.deepEqual(
+    st.statementProblems({
+      ...view,
+      lines: view.lines!.map((l) => ({ ...l, balance: '349.00' })),
+    }),
+    ['statement.problem.running'],
+    'a running balance that isn’t the one before plus its line'
+  );
+  const bad = await (async () => {
+    try {
+      await api.view(APPROVER_TOKEN, 'party-statement', {
+        party: 'No Such Party',
+        from: '2026-03-01',
+        to: '2026-03-31',
+      });
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  })();
+  t.ok(bad && bad.status === 404, 'an unknown party: 404 (said on the page)');
+
+  // 4. Wiring.
+  const page = read('ui/src/pages/PartyStatement.vue');
+  t.ok(
+    /'party-statement'/.test(page) &&
+      /v-if="both"/.test(page) &&
+      /role\.data\.value === 'Both'/.test(page) &&
+      /<CsvButton/.test(page) &&
+      /statementProblems\(st\.data\.value\)/.test(page) &&
+      /thisMonth\(today\(\)\)/.test(page),
+    'the statement page: the view; the side switch for a party in both roles only; the CSV (no second renderer); its own checks; this month by default'
+  );
+  t.ok(
+    /path: '\/statement',\s*name: 'party-statement'/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /path: '\/overdue', name: 'overdue'/.test(read('ui/src/router.ts')) &&
+      /to: '\/overdue', key: 'nav\.overdue', also: \['\/statement'\]/.test(
+        read('ui/src/components/NavBar.vue')
+      ) &&
+      /name: 'party-statement', query: \{ party: c!\.title \}/.test(
+        read('ui/src/pages/Contacts.vue')
+      ) &&
+      /statementTo\(p\.party\)/.test(read('ui/src/pages/Overdue.vue')),
+    'routed; Overdue in Lists; the statement linked from the party and from the overdue list'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   delete process.env.PACIOLI_UI_DIR;
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  t.end();
+});
+
+test('ui r18 add: page mode on a real server: "/" is the setup page; the page claims, then creates', async (t) => {
+  // After the main server's cleanup: the core is one per process.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-setup-'));
+  const ui = path.join(dir, 'ui');
+  fs.mkdirSync(ui);
+  fs.writeFileSync(
+    path.join(ui, 'index.html'),
+    '<!doctype html><div id="app"></div>\n'
+  );
+  const claimFile = path.join(dir, 'approver.claimed');
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  process.env.PACIOLI_UI_DIR = ui;
+  process.env.PACIOLI_SETUP_CLAIM_FILE = claimFile;
+  let s: RunningServer | undefined;
+  try {
+    // Env mode (the default), a plugin's first run: "/" still sends the
+    // Human to /setup for the token, as before.
+    s = await startServer({
+      port: 0,
+      dbPath: path.join(dir, 'env.books.db'),
+      newCompany,
+    });
+    const envRoot = await fetch(`${s.url}/`, { redirect: 'manual' });
+    t.deepEqual(
+      [envRoot.status, envRoot.headers.get('location')],
+      [302, '/setup'],
+      'env mode, the token not shown: "/" → /setup, as before'
+    );
+    await envRoot.arrayBuffer();
+    await s.close();
+    s = undefined;
+
+    // Page mode, no company: "/" serves the UI (its setup page claims).
+    s = await startServer({
+      port: 0,
+      dbPath: path.join(dir, 'page.books.db'),
+      newCompany: {},
+      companySetup: 'page',
+    });
+    const url = s.url;
+    const home = await fetch(`${url}/`, { redirect: 'manual' });
+    t.deepEqual(
+      [
+        home.status,
+        (home.headers.get('content-type') ?? '').split(';')[0],
+        (await home.text()).includes('id="app"'),
+      ],
+      [200, 'text/html', true],
+      'page mode, the token not shown: "/" serves the UI, not a redirect'
+    );
+    // The page as a browser runs it: same origin (the browser's headers).
+    const browser = createApi(`${url}/`, (input, init) =>
+      fetch(input, {
+        ...init,
+        headers: {
+          ...(init?.headers as Record<string, string>),
+          'sec-fetch-site': 'same-origin',
+          origin: url,
+        },
+      })
+    );
+    const status = await browser.setupStatus();
+    t.deepEqual(
+      [status.setupNeeded, status.claim],
+      [true, { required: true, done: false }],
+      'the page polls: setup needed, the claim pending'
+    );
+    const shown = await browser.claimToken();
+    t.equal(shown.token, APPROVER_TOKEN, 'the page shows the approver token');
+    const again = await browser.claimToken().catch((e) => e);
+    t.deepEqual(
+      [(again as ApiError).status, (again as ApiError).code],
+      [410, 'already_shown'],
+      'once: a second claim is 410 already_shown'
+    );
+    const outside = await createApi(`${url}/`)
+      .claimToken()
+      .catch((e) => e);
+    t.equal(
+      (outside as ApiError).status,
+      403,
+      'not from outside a browser page (no same-origin headers): 403'
+    );
+    const vn = (status.countries ?? []).find((c) => c.code === 'vn')!;
+    const form = {
+      ...formFor(vn, '2026-11-29', 'Công ty TNHH Thiết Lập Mẫu'),
+      fiscalYearStart: fiscalYearStartFrom('2027-03-31'),
+      fiscalYearEnd: '2027-03-31',
+    };
+    const agent = await browser
+      .createCompany(AGENT_TOKEN, setupBody(form))
+      .catch((e) => e);
+    t.equal(
+      (agent as ApiError).code,
+      'setup_not_for_agents',
+      "the agent's token cannot create it"
+    );
+    const made = await browser.createCompany(shown.token, setupBody(form));
+    t.deepEqual(
+      [
+        made.company.fiscalYearStart,
+        made.company.fiscalYearEnd,
+        made.company.currency,
+      ],
+      ['2026-04-01', '2027-03-31', 'VND'],
+      'created with the token the page showed; the year as stated (the end given)'
+    );
+    t.deepEqual(
+      await browser.setupStatus(),
+      { setupNeeded: false },
+      'the poll sees it done'
+    );
+    const after = await fetch(`${url}/`, { redirect: 'manual' });
+    t.equal(after.status, 200, '"/" serves the UI after setup');
+    await after.arrayBuffer();
+  } finally {
+    await s?.close();
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    delete process.env.PACIOLI_UI_DIR;
+    delete process.env.PACIOLI_SETUP_CLAIM_FILE;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
   t.end();
 });
 

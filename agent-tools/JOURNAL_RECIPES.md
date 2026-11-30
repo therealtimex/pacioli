@@ -26,7 +26,7 @@ Put the voucher number in `referenceNumber`, so that each entry can be traced to
 
 Take the amounts from the payroll sheet: gross pay per person, each person's insurance share, PIT withheld, and net pay.
 
-No payroll sheet? `calculate_vn_payroll` calculates the insurance, PIT and net pay from gross pay and dependants, and `create_draft_vn_payroll_entry` drafts the entry below (sections 1 to 3 in one entry, per account). Both are a **preview** until a Vietnamese accountant has reviewed the rules: check the amounts against the BHXH notice. See [docs/vietnam-payroll.md](../docs/vietnam-payroll.md).
+No payroll sheet? `calculate_vn_payroll` calculates the insurance, PIT and net pay from gross pay and dependants, and `create_draft_vn_payroll_entry` drafts the entry below (sections 1 to 3 in one entry, per account). Both are a **preview** until a Vietnamese accountant has reviewed the rules: check the amounts against the BHXH notice. See [docs/vietnam-payroll.md](../docs/vietnam-payroll.md). A payroll sheet from a provider or a spreadsheet: set the company's mapping once (`set_payroll_mapping`, `preset: "vn-tt133"` for these accounts) and `import_payroll_run` drafts the same entry per account, plus the net pay transfer (section 2); it checks every row adds up.
 
 | Step | Debit | Credit | Amount |
 |---|---|---|---|
@@ -222,6 +222,7 @@ For purchase invoices the sides are reversed: the amount on account is credited,
 **Limits of the first step:**
 - company-currency invoices only;
 - no returns;
+- **no invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): a payment moves that tax when it settles the invoice, and a journal entry does not, so the core refuses it (`BUSINESS_RULE_VIOLATION`, `coreCode: JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`, on `lines`). **Settle such an invoice with a payment** (`create_draft_payment`), not a journal entry;
 - with partial payments off, each invoice is settled in full.
 - **An advance that came as a Payment** (not a journal entry) stays "unallocated" on the payment's side after a settlement uses it. The party's balance is still right, but the payment itself is not marked as used. Referencing a payment from a settlement line is planned, not yet built.
 

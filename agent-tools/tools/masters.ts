@@ -12,6 +12,8 @@ import { moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { withDbTransaction } from 'models/dbTransaction';
+import { configAuditName, recordConfigAudit } from '../auditLog';
 
 const partyInput = s.object({
   ...writeFields,
@@ -103,8 +105,17 @@ const itemInput = s.object({
   name: s.string({ max: 200, description: 'Unique item name.' }),
   for: s.enum(['Sales', 'Purchases', 'Both'] as const, 'Whether the item is sold, bought or both.'),
   itemType: s.enum(['Product', 'Service'] as const),
-  incomeAccount: s.string({ max: 200, description: 'Leaf Income account credited when sold.' }),
-  expenseAccount: s.string({ max: 200, description: 'Leaf Expense account debited when bought.' }),
+  incomeAccount: s.string({
+    max: 200,
+    description: 'Leaf Income account credited when sold.',
+  }),
+  expenseAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "Leaf Expense account debited when bought. Required for a non-stock item. Omit it for a stock item (trackItem): the core sets a stock item's purchase account to Inventory Settings' stockReceivedButNotBilled.",
+    })
+  ),
   tax: s.nullable(
     s.string({ max: 200 }),
     'Default tax template for this item, or null. Required. Invoices must still name the tax per line.'
@@ -114,7 +125,24 @@ const itemInput = s.object({
   ),
   unit: s.optional(s.string({ max: 100, description: 'Unit of measure, default "Unit".' })),
   description: s.optional(s.string({ max: 2000 })),
-  hsnCode: s.optional(s.string({ max: 20, description: 'HSN/SAC code (India).' })),
+  hsnCode: s.optional(
+    s.string({ max: 20, description: 'HSN/SAC code (India).' })
+  ),
+  hasBatch: s.optional(
+    s.boolean(
+      "#20: a stock item kept by batch: each stock line names its batch. Needs trackItem and Inventory Settings' enableBatches. Its invoices are drafted from its receipts or shipments (draft_invoice_from_receipt / _shipment), which carry the batch."
+    )
+  ),
+  hasSerialNumber: s.optional(
+    s.boolean(
+      "#20: a stock item kept by serial number: each stock line names one per unit. Needs trackItem and Inventory Settings' enableSerialNumber."
+    )
+  ),
+  trackItem: s.optional(
+    s.boolean(
+      '#18: a stock item (a Product only): its quantity and value are kept per location by receipts, shipments and stock movements. Default false. Its invoices move no stock: the goods move on a receipt or shipment (#19).'
+    )
+  ),
 });
 
 async function checkAccount(
@@ -147,6 +175,9 @@ function serializeItem(doc: Doc) {
     unit: (doc.unit as string) || null,
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
+    trackItem: Boolean(doc.trackItem),
+    hasBatch: Boolean(doc.hasBatch),
+    hasSerialNumber: Boolean(doc.hasSerialNumber),
   };
 }
 
@@ -154,7 +185,7 @@ export const createItem: WriteTool = {
   name: 'create_item',
   kind: 'write',
   description:
-    'Create a non-stock item or service with explicit income and expense accounts and default tax template. Refuses if the name exists (CONFLICT).',
+    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18). Refuses if the name exists (CONFLICT).',
   input: itemInput,
   async run(ctx, input: InferShape<typeof itemInput.shape>, call) {
     const { fyo } = ctx;
@@ -172,13 +203,73 @@ export const createItem: WriteTool = {
     }
 
     const issues: FieldIssue[] = [];
-    await checkAccount(fyo, input.incomeAccount, 'Income', 'incomeAccount', issues);
-    await checkAccount(fyo, input.expenseAccount, 'Expense', 'expenseAccount', issues);
+    await checkAccount(
+      fyo,
+      input.incomeAccount,
+      'Income',
+      'incomeAccount',
+      issues
+    );
+    if (input.trackItem) {
+      // #18: a stock item's purchase account is the core's: Inventory
+      // Settings' stockReceivedButNotBilled (Item.expenseAccount formula).
+      if (input.expenseAccount !== undefined) {
+        issues.push({
+          field: 'expenseAccount',
+          message:
+            "a stock item's purchase account is Inventory Settings' stockReceivedButNotBilled, set by the core; omit expenseAccount",
+        });
+      }
+      if (!fyo.singles.InventorySettings?.stockReceivedButNotBilled) {
+        issues.push({
+          field: 'trackItem',
+          message:
+            'Inventory Settings has no stockReceivedButNotBilled account, which a stock item is bought through; set it with update_inventory_settings',
+        });
+      }
+    } else if (input.expenseAccount === undefined) {
+      issues.push({
+        field: 'expenseAccount',
+        message: 'expenseAccount is required for a non-stock item',
+      });
+    } else {
+      await checkAccount(
+        fyo,
+        input.expenseAccount,
+        'Expense',
+        'expenseAccount',
+        issues
+      );
+    }
     if (input.tax && !(await fyo.db.exists('Tax', input.tax))) {
       issues.push({ field: 'tax', message: `Tax template "${input.tax}" does not exist; see get_company_context.taxTemplates` });
     }
     if (input.unit && !(await fyo.db.exists('UOM', input.unit))) {
       issues.push({ field: 'unit', message: `Unit "${input.unit}" does not exist` });
+    }
+    // #20.
+    for (const [flag, setting, noun] of [
+      ['hasBatch', 'enableBatches', 'batches'],
+      ['hasSerialNumber', 'enableSerialNumber', 'serial numbers'],
+    ] as const) {
+      if (!input[flag]) continue;
+      if (!input.trackItem) {
+        issues.push({
+          field: flag,
+          message: `only a stock item (trackItem: true) is kept by ${noun}`,
+        });
+      } else if (!fyo.singles.InventorySettings?.[setting]) {
+        issues.push({
+          field: flag,
+          message: `${noun} are off in Inventory Settings; turn them on with update_inventory_settings ${setting}`,
+        });
+      }
+    }
+    if (input.trackItem && input.itemType !== 'Product') {
+      issues.push({
+        field: 'trackItem',
+        message: 'only a Product is a stock item; a Service is never tracked',
+      });
     }
     if (issues.length) {
       throw validationError(issues);
@@ -189,9 +280,17 @@ export const createItem: WriteTool = {
     await doc.set('for', input.for);
     await doc.set('itemType', input.itemType);
     await doc.set('incomeAccount', input.incomeAccount);
-    await doc.set('expenseAccount', input.expenseAccount);
+    if (!input.trackItem) await doc.set('expenseAccount', input.expenseAccount);
     await doc.set('tax', input.tax ?? '');
-    await doc.set('trackItem', false);
+    await doc.set('trackItem', Boolean(input.trackItem));
+    if (input.hasBatch) await doc.set('hasBatch', true);
+    if (input.hasSerialNumber) await doc.set('hasSerialNumber', true);
+    if (input.trackItem) {
+      await doc.set(
+        'expenseAccount',
+        fyo.singles.InventorySettings?.stockReceivedButNotBilled as string
+      );
+    }
     if (input.rate) await doc.set('rate', fyo.pesa(input.rate));
     if (input.unit) await doc.set('unit', input.unit);
     if (input.description) await doc.set('description', input.description);
@@ -201,6 +300,224 @@ export const createItem: WriteTool = {
 
     const saved = await loadDoc(fyo, 'Item', doc.name as string, 'name');
     return { result: serializeItem(saved), reference: { schemaName: 'Item', name: saved.name as string } };
+  },
+};
+
+const updateItemInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 200, description: 'The item to change.' }),
+  rate: s.optional(
+    s.money({
+      description:
+        'The item\'s own rate, e.g. "100.00" (not negative, as the core requires). "0.00" is no rate: a pricing rule\'s limits then fall back to the line\'s rate.',
+    })
+  ),
+  description: s.optional(
+    s.nullable(s.string({ max: 5000 }), 'null clears it.')
+  ),
+  incomeAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where its sales post: a leaf Income account, by code or name (not a group).',
+    })
+  ),
+  expenseAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where its purchases post, by code or name (not a group): a leaf Expense account, or for a stock item (trackItem) a leaf account of type Stock Received But Not Billed.',
+    })
+  ),
+});
+
+const ITEM_FIELDS = [
+  'rate',
+  'description',
+  'incomeAccount',
+  'expenseAccount',
+] as const;
+type ItemField = typeof ITEM_FIELDS[number];
+
+/** An account for an item's income or expense side, or why not. */
+async function itemAccountProblem(
+  fyo: Fyo,
+  ref: string,
+  side: 'incomeAccount' | 'expenseAccount',
+  tracked: boolean
+): Promise<{ name?: string; problem?: string }> {
+  // A group, by name or code: named with its accounts (resolveAccountRef
+  // refuses one too, without them).
+  const group = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: true, name: ref },
+    })) as { name: string }[]
+  ).concat(
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: true, accountNumber: ref },
+    })) as { name: string }[]
+  )[0];
+  const res = group
+    ? { ok: true as const, name: group.name }
+    : await resolveAccountRef(fyo, ref);
+  if (!res.ok) return { problem: res.message };
+  const acc = await loadRaw(fyo, 'Account', res.name);
+  if (!acc) return { problem: `Account "${ref}" does not exist` };
+  if (acc.isGroup) {
+    const leaves = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { parentAccount: res.name, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+        limit: 3,
+      })) as { name: string }[]
+    ).map((r) => r.name);
+    return {
+      problem: `Account "${
+        res.name
+      }" is a group: a group holds accounts, not entries${
+        leaves.length ? `; give one of its accounts (${leaves.join(', ')})` : ''
+      }`,
+    };
+  }
+  if (acc.disabled) return { problem: disabledAccountMessage(res.name) };
+  if (side === 'incomeAccount' && acc.rootType !== 'Income')
+    return { problem: `Account "${res.name}" is not an Income account` };
+  if (side === 'expenseAccount' && tracked) {
+    if (acc.accountType !== 'Stock Received But Not Billed')
+      return {
+        problem: `"${res.name}" is of type ${String(
+          acc.accountType || '(none)'
+        )}; a stock item's purchases go to an account of type Stock Received But Not Billed (Inventory Settings' stockReceivedButNotBilled)`,
+      };
+  } else if (side === 'expenseAccount' && acc.rootType !== 'Expense') {
+    return { problem: `Account "${res.name}" is not an Expense account` };
+  }
+  return { name: res.name };
+}
+
+/**
+ * lead (after r49; core2 r9): an item's rate, description, and its income
+ * and expense accounts (not a group: a posting that takes one is refused);
+ * nothing else. Master data: no approval, an AuditRecord (ItemChanged) with
+ * before and after, in the same transaction. The invoice tools never apply
+ * an item's rate to a line; the core judges a pricing rule's amount limits
+ * on it (pricingRuleBasis), and a draft whose pricing that moves is refused
+ * as stale at submit (#15). A draft's line keeps the account it was drafted
+ * with; a new draft takes the item's new one.
+ */
+export const updateItem: WriteTool = {
+  name: 'update_item',
+  kind: 'write',
+  description:
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
+  input: updateItemInput,
+  async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
+    const { fyo } = ctx;
+    const doc = await loadDoc(fyo, 'Item', input.name, 'name');
+    const current = (d: Doc): Record<ItemField, string | null> => ({
+      rate: d.rate ? moneyToString(d.rate) : null,
+      description: (d.description as string) || null,
+      incomeAccount: (d.incomeAccount as string) || null,
+      expenseAccount: (d.expenseAccount as string) || null,
+    });
+    const before = current(doc);
+    if (
+      call.reference?.schemaName === 'Item' &&
+      call.reference.name === input.name
+    ) {
+      const auditRecord = configAuditName(call.key, input.name);
+      if (await fyo.db.exists('AuditRecord', auditRecord)) {
+        return {
+          result: { item: serializeItem(doc), auditRecord, resumed: true },
+          reference: call.reference,
+        };
+      }
+    }
+    const issues: FieldIssue[] = [];
+    if (ITEM_FIELDS.every((f) => input[f] === undefined)) {
+      issues.push({
+        field: 'rate',
+        message: `give one of ${ITEM_FIELDS.join(', ')}`,
+      });
+    }
+    if (input.rate && fyo.pesa(input.rate).isNegative()) {
+      issues.push({ field: 'rate', message: "Rate can't be negative." });
+    }
+    const after: Record<ItemField, string | null> = { ...before };
+    if (input.rate !== undefined)
+      after.rate = moneyToString(fyo.pesa(input.rate));
+    if (input.description !== undefined)
+      after.description = input.description || null;
+    for (const side of ['incomeAccount', 'expenseAccount'] as const) {
+      const ref = input[side];
+      if (ref === undefined) continue;
+      const r = await itemAccountProblem(
+        fyo,
+        ref,
+        side,
+        Boolean(doc.trackItem)
+      );
+      if (r.problem) issues.push({ field: side, message: r.problem });
+      else after[side] = r.name!;
+    }
+    if (issues.length) throw validationError(issues);
+
+    if (ITEM_FIELDS.every((f) => after[f] === before[f])) {
+      return {
+        result: {
+          item: serializeItem(doc),
+          before,
+          after,
+          changed: false,
+          auditRecord: null,
+        },
+        reference: { schemaName: 'Item', name: input.name },
+      };
+    }
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      if (input.rate !== undefined) await doc.set('rate', fyo.pesa(input.rate));
+      if (input.description !== undefined)
+        await doc.set('description', input.description ?? '');
+      for (const side of ['incomeAccount', 'expenseAccount'] as const) {
+        if (input[side] !== undefined) await doc.set(side, after[side]);
+      }
+      try {
+        await doc.sync();
+      } catch (err) {
+        throw fieldError(
+          ITEM_FIELDS.find((f) => input[f] !== undefined) ?? 'name',
+          (err as Error).message
+        );
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'update_item',
+        kind: 'ItemChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Item',
+        targetName: input.name,
+        before,
+        after,
+      });
+      await call.attach('Item', input.name);
+      return record;
+    });
+    const saved = await loadDoc(fyo, 'Item', input.name, 'name');
+    return {
+      result: {
+        item: serializeItem(saved),
+        before,
+        after,
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Item', name: input.name },
+    };
   },
 };
 

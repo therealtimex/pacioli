@@ -41,6 +41,7 @@ import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { sourceFilesOf } from 'models/sourceFiles';
 import { ModelNameEnum } from 'models/types';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { storedCalendarDateToDate, toCalendarDate } from 'utils/dates';
 
 export type PostingContent = Record<string, unknown>;
@@ -328,6 +329,60 @@ function stockTransferContent(doc: Doc): PostingContent {
       serialNumber: str(row.serialNumber),
     })),
     grandTotal: money(doc.grandTotal),
+    ...stockPosting(doc),
+  };
+}
+
+/**
+ * Pacioli (#18, verifier-2 r20): what a stock document will post (its
+ * `postingPreview`: the accounts and amounts its valuation and inventory
+ * settings give), signed by its approval. Only when set, so the content of
+ * a stock document posted before it is unchanged.
+ */
+function stockPosting(doc: Doc): PostingContent {
+  if (!doc.postingPreview) {
+    return {};
+  }
+  return { posting: JSON.parse(String(doc.postingPreview)) as unknown };
+}
+
+/**
+ * Pacioli (#18, lead core2-task r7): a stock movement (Material Receipt,
+ * Issue, Transfer, Manufacture) changes the stock ledger, so it is posted
+ * through the gate like the others. Its own content, first shape: the
+ * type, the date, and each line's item, quantity and unit (what posts;
+ * the entry-form transferQuantity and transferUnit are left out, agent-dev
+ * r7 note: they never affect posting), rate and amount
+ * (amounts rounded to the company currency's minor unit), locations, batch
+ * and serial numbers, and the account a receipt or issue line names (r7
+ * item 3); the total likewise.
+ */
+function stockMovementContent(doc: Doc): PostingContent {
+  const decimals =
+    getCurrencyMinorUnit(
+      (doc.fyo.singles.SystemSettings?.currency as string) || 'USD'
+    )?.decimals ?? 2;
+  const minor = (v: unknown) =>
+    isPesa(v) ? moneyString(roundHalfAwayFromZero(v, decimals)) : '0.00';
+  return {
+    schemaName: doc.schemaName,
+    name: str(doc.name),
+    movementType: str(doc.movementType),
+    date: calendarDateString(doc.date),
+    items: rows(doc.items).map((row) => ({
+      item: str(row.item),
+      fromLocation: str(row.fromLocation),
+      toLocation: str(row.toLocation),
+      quantity: str(row.quantity),
+      unit: str(row.unit),
+      rate: money(row.rate),
+      amount: minor(row.amount),
+      batch: str(row.batch),
+      serialNumber: str(row.serialNumber),
+      account: str(row.account),
+    })),
+    amount: minor(doc.amount),
+    ...stockPosting(doc),
   };
 }
 
@@ -347,6 +402,8 @@ export function postingContent(doc: Doc): PostingContent {
     case ModelNameEnum.Shipment:
     case ModelNameEnum.PurchaseReceipt:
       return stockTransferContent(doc);
+    case ModelNameEnum.StockMovement:
+      return stockMovementContent(doc);
     default:
       throw new Error(`${doc.schemaName} does not post to the ledger`);
   }

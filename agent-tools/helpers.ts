@@ -14,6 +14,7 @@ import { Money } from 'pesa';
 import { AgentToolError, fieldError } from './errors';
 import { documentHash } from './approvals';
 import { dateToISO, ledgerDateToISO, moneyToString } from './money';
+import { stockLinksOf } from './stockLinkView';
 
 export const SALES_INVOICE = 'SalesInvoice';
 export const PAYMENT = 'Payment';
@@ -138,6 +139,27 @@ export function linePricing(doc: Doc, row: Doc) {
   };
 }
 
+/** #16: a sales invoice's loyalty redemption, only when it redeems. */
+export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
+  if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return {};
+  const points = Number(doc.loyaltyPoints ?? 0);
+  const factor = Number(
+    (await fyo.getValue(
+      'LoyaltyProgram',
+      doc.loyaltyProgram as string,
+      'conversionFactor'
+    )) ?? 0
+  );
+  return {
+    loyaltyRedemption: {
+      program: doc.loyaltyProgram as string,
+      points,
+      value: moneyToString(fyo.pesa(points * factor)),
+      expenseAccount: (doc.loyaltyExpenseAccount as string) || null,
+    },
+  };
+}
+
 /** #15: the coupon codes on a sales document, only when there are any. */
 export function docCoupons(doc: Doc) {
   const coupons = ((doc.coupons as Doc[]) ?? [])
@@ -155,6 +177,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     amount: moneyToString(row.amount),
     tax: (row.tax as string) || null,
     account: row.account as string,
+    // #20: a batched item's line (drafted from its receipt or shipment).
+    ...(row.batch ? { batch: row.batch as string } : {}),
     ...lineInUnit(row),
     ...linePricing(doc, row),
   }));
@@ -186,9 +210,14 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
     // #12: an invoice made from a quote names it.
     ...(doc.quote ? { quote: doc.quote as string } : {}),
+    // #19: the receipt or shipment it was made from, those made from it,
+    // and once posted what is still to receive or ship.
+    ...(await stockLinksOf(fyo, doc)),
     // #14: the price list the draft was made with.
     ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
     ...docCoupons(doc),
+    // #16: the loyalty points this invoice redeems, their value and account.
+    ...(await loyaltyRedemption(fyo, doc)),
     items,
     netTotal: moneyToString(doc.netTotal),
     taxes,

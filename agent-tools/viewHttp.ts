@@ -10,6 +10,17 @@
  *                                                lines with a running balance
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
  *                                                and the approvals and batches it is in
+ *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
+ *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
+ *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
+ *   GET /api/view/party-statement?party&from&to[&side&format]       get_party_statement (#45)
+ *   GET /api/view/overdue?asOf[&minDaysOverdue&side]                list_overdue
+ *   GET /api/view/batch?batch=…[&asOf]                              where_is_batch (#20)
+ *   GET /api/view/serial?serialNumber=…[&asOf]                      where_is_serial
+ *   GET /api/view/item-batches?item=…[&asOf]                        batches_of
+ *   GET /api/view/item-serials?item=…[&asOf]                        serials_of
+ *   GET /api/view/group-account-references                         list_group_account_references
+ *   GET /api/view/received-not-billed?asOf=…                        get_received_not_billed
  *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
  *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format
@@ -40,9 +51,15 @@
  *   GET /api/view/contacts?party                 get_contacts (the company's, and
  *                                                with `party` that party's), and
  *                                                the change history
+ *   GET /api/view/sources/:schemaName/:name     list_sources (#36), and their
+ *                                                change history
+ *   GET /api/view/source-file/:sha256           one attached source file's bytes
+ *                                                (handleSourceFileRequest)
  *   GET /api/view/print/:schemaName/:name       print_document: the PDF of a
  *                                                SalesInvoice, PurchaseInvoice or
  *                                                Payment (base64 in the JSON)
+ *   GET /api/view/payroll-mappings?name         get_payroll_mappings, with the
+ *                                               mapping's history
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
  *                                                used, frozen), and with `name`
  *                                                its change history
@@ -57,6 +74,7 @@
  *   GET /api/view/coupon-codes?pricingRule&includeDisabled  list_coupon_codes (#15)
  *   GET /api/view/loyalty-programs?includeDisabled  list_loyalty_programs (#16)
  *   GET /api/view/customer-loyalty/:party        get_customer_loyalty: points and entries
+ *                                                (?asOf, the day redeemable points are counted at)
  *
  * Auth is the approver surface's (approverHttp.ts): `Authorization: Bearer
  * <PACIOLI_APPROVER_TOKEN>`, no loopback exemption, the agent token refused
@@ -111,7 +129,19 @@ import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
-import { printPdf } from './tools/print';
+import { payrollMappingHistory } from './tools/payrollImport';
+import { csvMappingHistory, pastCsvImports } from './tools/csvImport';
+import { printPdf, tillReceiptPdf } from './tools/print';
+import { RECEIPT_LANGUAGES } from './print/receipt';
+import {
+  SOURCE_DOCUMENTS,
+  isInline,
+  readBytes,
+  linksWithHash,
+  sourceFilesFor,
+} from './sources/store';
+import { isStockSchema, serializeStockDocument } from './tools/stock';
+import { approvedSourceFile } from './sources/approved';
 import { PRINTABLE, Printable } from './print/printModel';
 
 export const VIEW_ROUTES = [
@@ -137,7 +167,11 @@ export const VIEW_ROUTES = [
   'number-series',
   'contacts',
   'tax-templates',
+  'payroll-mappings',
+  'csv-imports',
   'print',
+  'till-receipt',
+  'sources',
   'quotes',
   'quote',
   'price-lists',
@@ -149,6 +183,17 @@ export const VIEW_ROUTES = [
   'coupon-codes',
   'loyalty-programs',
   'customer-loyalty',
+  'stock-ledger',
+  'stock-balance',
+  'stock-value-tie',
+  'party-statement',
+  'overdue',
+  'batch',
+  'serial',
+  'item-batches',
+  'item-serials',
+  'group-account-references',
+  'received-not-billed',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -254,6 +299,54 @@ const ledgerQuery = s.object({
   ...periodQuery,
 });
 const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
+const stockLedgerQuery = s.object({
+  fromDate: s.optional(s.date('First day (inclusive).')),
+  toDate: s.date('Last day (inclusive).'),
+  item: s.optional(s.string({ max: 200 })),
+  location: s.optional(s.string({ max: 140 })),
+});
+const stockBalanceQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+  item: s.optional(s.string({ max: 200 })),
+  location: s.optional(s.string({ max: 140 })),
+});
+const statementQuery = s.object({
+  party: s.string({ max: 200, description: 'The customer or supplier.' }),
+  from: s.date('First day (inclusive).'),
+  to: s.date('Last day (inclusive): the closing balance and ageing date.'),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+  format: viewFormat,
+});
+const overdueQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
+  minDaysOverdue: s.optional(
+    s.int({
+      min: 1,
+      max: 36500,
+      description: 'At least this many days overdue (default 1).',
+    })
+  ),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+});
+// #20.
+const batchQuery = s.object({
+  batch: s.string({ max: 200 }),
+  asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+const serialQuery = s.object({
+  serialNumber: s.string({ max: 200 }),
+  asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+const rnbQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+});
+const itemTraceQuery = s.object({
+  item: s.string({ max: 200 }),
+  asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+const stockTieQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
+});
 const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
@@ -268,6 +361,13 @@ const cfQuery = s.object({
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
   format: viewFormat,
+});
+const loyaltyQuery = s.object({
+  asOf: s.optional(
+    s.date(
+      'The day redeemable points are counted at, YYYY-MM-DD (give the invoice date); default today on this machine.'
+    )
+  ),
 });
 const faQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD.'),
@@ -329,8 +429,22 @@ const contactsQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
 });
 
+const tillReceiptQuery = s.object({
+  language: s.optional(s.enum(RECEIPT_LANGUAGES)),
+  cashTendered: s.optional(s.money()),
+});
+
 const taxTemplatesQuery = s.object({
   name: s.optional(s.string({ max: 140 })),
+});
+
+const csvImportsQuery = s.object({
+  mapping: s.optional(s.string({ max: 60 })),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
+});
+
+const payrollMappingsQuery = s.object({
+  name: s.optional(s.string({ max: 60 })),
 });
 
 const seriesQuery = s.object({
@@ -411,6 +525,47 @@ const ROUTES: Record<
     };
   },
 
+  async sources(fyo, query, params) {
+    parse(noQuery, query);
+    const schemaName = params.schemaName ?? '';
+    if (!(SOURCE_DOCUMENTS as readonly string[]).includes(schemaName)) {
+      throw fieldError(
+        'schemaName',
+        `must be one of ${SOURCE_DOCUMENTS.join(', ')}; got ${JSON.stringify(
+          schemaName
+        )}`
+      );
+    }
+    const name = params.name ?? '';
+    const listed = await read(fyo, 'list_sources', { schemaName, name });
+    return {
+      sources: listed.sources,
+      // attach_source and detach_source on this document, oldest first.
+      history: (
+        await serialized(() => configAuditsFor(fyo, schemaName, name))
+      ).filter(
+        (h) => h.kind === 'SourceAttached' || h.kind === 'SourceRemoved'
+      ),
+    };
+  },
+
+  async 'till-receipt'(fyo, query, params) {
+    // #21: a till sale's receipt (print_till_receipt), approver token only,
+    // as the other prints. `cashTendered` is the sale's answer, not stored.
+    const q = parse<InferShape<typeof tillReceiptQuery.shape>>(
+      tillReceiptQuery,
+      query
+    );
+    return {
+      receipt: await serialized(() =>
+        tillReceiptPdf(fyo, params.invoice ?? '', {
+          language: q.language,
+          cashTendered: q.cashTendered,
+        })
+      ),
+    };
+  },
+
   async print(fyo, query, params) {
     parse(noQuery, query);
     const schemaName = params.schemaName ?? '';
@@ -444,6 +599,45 @@ const ROUTES: Record<
       // update_tax_template for it, oldest first.
       history: one
         ? await serialized(() => taxTemplateHistory(fyo, one))
+        : null,
+    };
+  },
+
+  async 'csv-imports'(fyo, query) {
+    // #22: the CSV mappings, and past imports (mapping, counts, documents
+    // made) from the tool-call log, which keeps each file as its hash.
+    const q = parse<InferShape<typeof csvImportsQuery.shape>>(
+      csvImportsQuery,
+      query,
+      ['limit']
+    );
+    const mappings = await read(
+      fyo,
+      'get_csv_mappings',
+      q.mapping ? { name: q.mapping } : {}
+    );
+    return {
+      ...mappings,
+      imports: await serialized(() =>
+        pastCsvImports(fyo, { mapping: q.mapping, limit: q.limit })
+      ),
+      history: q.mapping
+        ? await serialized(() => csvMappingHistory(fyo, q.mapping!))
+        : null,
+    };
+  },
+
+  async 'payroll-mappings'(fyo, query) {
+    const q = parse<InferShape<typeof payrollMappingsQuery.shape>>(
+      payrollMappingsQuery,
+      query
+    );
+    const payrollMappings = await read(fyo, 'get_payroll_mappings', defined(q));
+    return {
+      payrollMappings,
+      // With `name`: the AuditRecords of set_payroll_mapping for it.
+      history: q.name
+        ? await serialized(() => payrollMappingHistory(fyo, q.name!.trim()))
         : null,
     };
   },
@@ -526,10 +720,12 @@ const ROUTES: Record<
   },
 
   async 'customer-loyalty'(fyo, query, params) {
-    parse(noQuery, query);
+    // #16: the day the redeemable points are counted at, as the tool takes it.
+    const q = parse<InferShape<typeof loyaltyQuery.shape>>(loyaltyQuery, query);
     return {
       customerLoyalty: await read(fyo, 'get_customer_loyalty', {
         party: params.party ?? '',
+        ...defined(q),
       }),
     };
   },
@@ -695,6 +891,118 @@ const ROUTES: Record<
         asOf: q.asOf,
       }),
     };
+  },
+
+  // #45: a party's statement and ageing, and the overdue list.
+  async 'party-statement'(fyo, query) {
+    const q = parse<InferShape<typeof statementQuery.shape>>(
+      statementQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      partyStatement: await read(
+        fyo,
+        'get_party_statement',
+        defined({
+          party: q.party,
+          fromDate: q.from,
+          toDate: q.to,
+          side: q.side,
+          format: q.format,
+        })
+      ),
+    };
+  },
+
+  async overdue(fyo, query) {
+    const q = parse<InferShape<typeof overdueQuery.shape>>(
+      overdueQuery,
+      query,
+      ['minDaysOverdue']
+    );
+    return {
+      overdue: await read(
+        fyo,
+        'list_overdue',
+        defined({
+          asOf: q.asOf,
+          minDaysOverdue: q.minDaysOverdue,
+          side: q.side,
+        })
+      ),
+    };
+  },
+
+  // #18: the stock reads, as their tools give them.
+  async 'stock-ledger'(fyo, query) {
+    const q = parse<InferShape<typeof stockLedgerQuery.shape>>(
+      stockLedgerQuery,
+      query
+    );
+    return { stockLedger: await read(fyo, 'get_stock_ledger', defined(q)) };
+  },
+
+  async 'stock-balance'(fyo, query) {
+    const q = parse<InferShape<typeof stockBalanceQuery.shape>>(
+      stockBalanceQuery,
+      query
+    );
+    return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
+  },
+
+  async 'stock-value-tie'(fyo, query) {
+    const q = parse<InferShape<typeof stockTieQuery.shape>>(
+      stockTieQuery,
+      query
+    );
+    return {
+      stockValueTie: await read(fyo, 'get_stock_value_tie', defined(q)),
+    };
+  },
+
+  async batch(fyo, query) {
+    const q = parse<InferShape<typeof batchQuery.shape>>(batchQuery, query);
+    return { batch: await read(fyo, 'where_is_batch', defined(q)) };
+  },
+
+  async serial(fyo, query) {
+    const q = parse<InferShape<typeof serialQuery.shape>>(serialQuery, query);
+    return { serial: await read(fyo, 'where_is_serial', defined(q)) };
+  },
+
+  async 'item-batches'(fyo, query) {
+    const q = parse<InferShape<typeof itemTraceQuery.shape>>(
+      itemTraceQuery,
+      query
+    );
+    return { itemBatches: await read(fyo, 'batches_of', defined(q)) };
+  },
+
+  async 'group-account-references'(fyo, query) {
+    parse(noQuery, query);
+    return {
+      groupAccountReferences: await read(
+        fyo,
+        'list_group_account_references',
+        {}
+      ),
+    };
+  },
+
+  async 'received-not-billed'(fyo, query) {
+    const q = parse<InferShape<typeof rnbQuery.shape>>(rnbQuery, query);
+    return {
+      receivedNotBilled: await read(fyo, 'get_received_not_billed', q),
+    };
+  },
+
+  async 'item-serials'(fyo, query) {
+    const q = parse<InferShape<typeof itemTraceQuery.shape>>(
+      itemTraceQuery,
+      query
+    );
+    return { itemSerials: await read(fyo, 'serials_of', defined(q)) };
   },
 
   async allocations(fyo, query) {
@@ -935,6 +1243,19 @@ async function documentView(
   let document: Payload;
   if (schemaName === JOURNAL_ENTRY) {
     document = await serializeJournalEntry(fyo, doc);
+  } else if (isStockSchema(schemaName)) {
+    // #18 (agent-dev's finding 2 on 4a066538): its own serializer: status,
+    // locations, quantities, rates, amounts and the posting lines; no
+    // invoice status, totals or taxes.
+    document = {
+      ...(await serializeStockDocument(fyo, doc)),
+      contacts: {
+        party: doc.party
+          ? await partyContact(fyo, doc.party as string, 'party')
+          : null,
+        company: await companyContact(fyo),
+      },
+    };
   } else if (schemaName === PAYMENT) {
     const submitted = Boolean(doc.submitted);
     const ledgerEntries = submitted
@@ -966,6 +1287,9 @@ async function documentView(
       },
     };
   }
+  // #36: the source files attached to it, sorted by file name; each is
+  // served at /api/view/source-file/:sha256.
+  document.sources = await sourceFilesFor(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {
@@ -1115,4 +1439,112 @@ async function bankLines(
     truncated: rows.length > limit,
     lines,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* #36: one source file's bytes                                        */
+/* ------------------------------------------------------------------ */
+
+export interface SourceFileResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: Buffer;
+}
+
+/**
+ * GET /api/view/source-file/:sha256: the bytes of a source file attached to
+ * a document, for the approver token only (as every view route). Only a hash
+ * a SourceFile record names, or the signed snapshot of a live approval
+ * (pending or approved, not consumed, its document still a draft: see
+ * sources/approved.ts), is served, and only if the stored file still has
+ * that hash. Scripts never run from it: `nosniff`, a sandboxing CSP,
+ * and PDF and images inline while everything else (XML, CSV, Excel)
+ * downloads. Errors are the view API's JSON envelope.
+ */
+export async function handleSourceFileRequest(
+  request: {
+    method: string;
+    params: Record<string, string>;
+    headers: ViewRequest['headers'];
+  },
+  options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
+): Promise<SourceFileResponse> {
+  const json = (status: number, payload: unknown): SourceFileResponse => ({
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+    body: Buffer.from(JSON.stringify(payload)),
+  });
+  try {
+    authorizeApprover(request.headers);
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'The view API is read-only: use GET'
+      );
+    }
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
+    }
+    const sha = (request.params.sha256 ?? '').toLowerCase();
+    const records = await linksWithHash(fyo, sha);
+    // Lead tools-task r8: also the version a live approval signed, after the
+    // draft's file was replaced, so the approver can compare the two.
+    const approved = records.length ? null : await approvedSourceFile(fyo, sha);
+    if (!records.length && !approved) {
+      throw new AgentToolError(
+        'NOT_FOUND',
+        'No source file with that hash is attached to a document or signed by a pending or approved request'
+      );
+    }
+    const bytes = readBytes(fyo, sha);
+    if (!bytes) {
+      throw new AgentToolError(
+        'CONFLICT',
+        'The stored file is missing or no longer matches its hash; it is not served',
+        { sourceCode: 'FILE_CHANGED' }
+      );
+    }
+    const { mediaType, fileName } = records.length
+      ? records[0].link
+      : approved!.link;
+    const inline = isInline(mediaType);
+    const ascii = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    return {
+      status: 200,
+      headers: {
+        'content-type': inline ? mediaType : 'application/octet-stream',
+        'content-length': String(bytes.length),
+        'content-disposition': `${
+          inline ? 'inline' : 'attachment'
+        }; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(
+          fileName
+        )}`,
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "sandbox; default-src 'none'",
+        'cache-control': 'no-store',
+        'referrer-policy': 'no-referrer',
+        'cross-origin-resource-policy': 'same-origin',
+        'x-source-sha256': sha,
+        // `attached`: on a document now; `approved`: only in what a live
+        // approval signed (the draft's file was replaced since).
+        'x-source-state': records.length ? 'attached' : 'approved',
+      },
+      body: bytes,
+    };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return json(httpStatusFor(e.code), {
+      success: false,
+      error: e.message,
+      code: e.code,
+      details: e.details ?? null,
+    });
+  }
 }

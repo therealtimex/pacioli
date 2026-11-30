@@ -13,6 +13,7 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
 2. **You never approve.** There is no approve tool. Approvals are decided by the Human in the Pacioli window (its approval UI) with the **approver token**, which belongs to the Human alone.
    - Never ask the Human for the approver token. Never read, copy or store it, even if you find it.
    - Never open Pacioli's first-run page (`/setup`) or call `/api/setup/*`. The first start shows the approver token to the Human once; if you take it, the Human loses it and can see that someone else did.
+   - **No company yet:** on its first run the app has no company. The Human creates it on the setup page, which opens at the app's URL. You can't create it (that needs the approver token), and you don't open that page either. Call `get_setup_status`: while it answers `setupNeeded: true`, tell the Human to open Pacioli and create the company, then wait and ask again. Every other tool answers `SERVICE_UNAVAILABLE` until then.
    - Never drive a browser window in which the Human is signed in to Pacioli.
 3. **If the content changes, the approval is gone.** An approval covers a hash of what will post. Editing a draft after approval makes it stale (`APPROVAL_STALE`); ask again.
 4. **Every write names you and says why.** Each write tool needs `idempotencyKey` (unique per intended write; reuse it only to retry the same write), `agentId` (who you are) and `reason` (plain language; the Human reads it next to the document).
@@ -52,13 +53,15 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
    - **The chart of accounts:** `get_chart_of_accounts` (the tree, with codes and how many ledger rows each account has), `create_account`, `rename_account`, `set_account_disabled`, `change_account_type`, `delete_account` (only an account nothing uses).
    - **Number series** (how documents are named, e.g. `SINV-1001`): `get_number_series`, `set_number_series`.
    - These are recorded configuration changes, not postings, so they need no approval. Each still needs `idempotencyKey`, `agentId` and `reason`. Change the chart or a series only when the Human asked for it, or when a document can't be drafted without the change; say what you changed.
-2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`).
+2. **Draft**: `create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_payment`, `create_draft_journal_entry`, `create_draft_settlement`, or drafts from a bank statement (`import_bank_statement`, `suggest_matches`, `create_draft_from_bank_line`), or from a payroll sheet (`import_payroll_run`, after `set_payroll_mapping` once; anonymous payroll codes such as NV001 only, never names (not even without spaces), IDs or bank details; drop every other column before importing).
 3. **Ask for approval**:
    - one document: `request_approval { schemaName, name }`;
    - many at once: `request_batch_approval { documents: [...] }`. The Human sees a summary per account and decides once.
 4. **Tell the Human** what you drafted and that it waits in Pacioli's approval list. Give the approval or batch id (`APR-…`, `APB-…`). Do not say it is booked.
 5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.
-6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an open approval covers it).
+6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an approval could still post it; one refused at submit can be discarded, and its approval lapses).
+
+**An invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): settle it with a payment (`create_draft_payment`), not a journal entry. A payment moves that tax; a journal line `against` the invoice is refused (`JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`).
 
 **Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
 
@@ -72,7 +75,17 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 
 **Pricing rules and coupons** (`create_pricing_rule`, `update_pricing_rule`, `get_pricing_rule`, `list_pricing_rules`, `create_coupon_code`, `update_coupon_code`, `list_coupon_codes`) are set up as master data. Once `update_accounting_settings` turns on `enablePricingRule` (and `enableCouponCode`, `enableDiscounting` with a `discountAccount` for coupons and discounts), the core applies them to sales drafts: check each line's `pricingRule` and `rates` in the result, and pass `coupons` for coupon codes. If a rule or coupon changes after approval, posting is refused as stale: update the draft and ask again.
 
-**Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`. Redeeming points on a draft is not available yet.
+**Stock** (#18):
+- **Goods in:** `create_draft_purchase_receipt`, with a supplier, each line's stock item, quantity, location and the `rate` it comes in at.
+- **Goods out:** `create_draft_shipment`, which posts at the stock's cost, not the line's rate.
+- **Within the company:** `create_draft_stock_movement`: a material receipt or issue against an adjustment account, a transfer between locations, or a manufacture.
+- **With an invoice** (#19): an invoice may name a stock item; it moves no stock. For the goods, `draft_receipt_from_invoice` / `draft_shipment_from_invoice` drafts what a posted invoice hasn't received or shipped yet. Goods that came first get their bill from `draft_invoice_from_receipt` / `draft_invoice_from_shipment`. Either way the two are linked, and stock received but not billed clears. A refusal names the core's reason in `details.linkCode`.
+- **Batches and serial numbers** (#20): turn them on with `update_inventory_settings` (`enableBatches`, `enableSerialNumber`), then `create_item` `hasBatch` / `hasSerialNumber`. Each stock line of such an item gives its `batch` or its `serialNumbers` (one per unit). Going out, they must be where the ledger has them. Find them with `where_is_batch`, `where_is_serial`, `batches_of` and `serials_of`. A batched item's invoice comes from its receipt or shipment.
+- **Before the first one:** set the accounts with `update_inventory_settings`, the places with `create_location`, and the items with `create_item` `trackItem: true`.
+- **Posting:** each is a draft that posts like an invoice, through `request_approval` and `submit_document`, and its result shows `posting`.
+- **Checking:** `get_stock_balance`, `get_stock_ledger`, and `get_stock_value_tie`. At a month end, `ties` must be true; if not, report the `difference`, don't adjust.
+
+**Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`, with `asOf` set to the invoice date: `redeemable` is what can be redeemed then, since expired points and points other posted redemptions use (even later-dated ones) don't count (`points` is the recorded balance, which keeps them). To redeem, pass `redeemLoyaltyPoints` on a draft sales invoice: their value comes off the total and shows in `loyaltyRedemption`. If the redeemable balance drops before posting, posting is refused as stale.
 
 Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
 
