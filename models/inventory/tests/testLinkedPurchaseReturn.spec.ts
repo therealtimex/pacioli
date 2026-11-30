@@ -299,6 +299,61 @@ const ledger = async (fyo: Fyo, name: string) =>
     t.ok(tie.ties, 'the tie holds');
   });
 
+  test("a back-dated purchase return gets an issue's forward check (lead r11 decision 3)", async (t) => {
+    // Hàng Lùi: 2 received 04-20 and issued 04-22; a return of them dated
+    // 04-21 would leave 04-22's issue short. Before, Kho Ba went to −2.
+    const LUI = 'Hàng Lùi';
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: LUI,
+        rate: 40000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Trả',
+      date: day('2026-04-20'),
+    });
+    await pr.append('items', {
+      item: LUI,
+      location: PLACE,
+      quantity: 2,
+      rate: 40000,
+    });
+    await pr.sync();
+    await pr.submit();
+    const mi = fyo.doc.getNewDoc('StockMovement', {
+      movementType: 'MaterialIssue',
+      date: day('2026-04-22'),
+    });
+    await mi.append('items', {
+      item: LUI,
+      fromLocation: PLACE,
+      quantity: 2,
+      rate: fyo.pesa(1),
+    });
+    await mi.sync();
+    await mi.submit();
+    const over = await refusal(() =>
+      returnOf(fyo, pr as StockTransfer, '2026-04-21', 2)
+    );
+    t.ok(
+      /Insufficient Quantity[\s\S]*Taking 2 of Hàng Lùi from Kho Ba on .*StockMovement .* short by 2/.test(
+        over
+      ),
+      `refused, naming the item, the date and the later entry: ${over}`
+    );
+    const left = (
+      (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['quantity'],
+        filters: { item: LUI },
+      })) as { quantity: number }[]
+    ).reduce((a, r) => a + Number(r.quantity), 0);
+    t.equal(left, 0, 'Hàng Lùi stays at 0, never −2');
+  });
+
   test('cleanup FIFO', async () => {
     await fyo.close();
   });
@@ -362,6 +417,98 @@ const ledger = async (fyo: Fyo, name: string) =>
       [true, 2000],
       'the tie: 2,000'
     );
+  });
+
+  test("moving average, ERPNext's check (lead r11 decision 2): up to the receipt's quantity less its returns, and what's in stock", async (t) => {
+    // 12 in stock (10 + 10 − 5 returned − 3 issued); A has 5 left to return.
+    const six = await refusal(() => returnOf(fyo, n.a, '2026-03-06', 6));
+    t.ok(
+      six.includes(
+        `${n.a
+          .name!} has 5 of Hàng Ba left to return (6 returned): 10 received, 5 returned already.`
+      ),
+      `6 of A refused: ${six}`
+    );
+    // An issue of 10 leaves 2. FIFO would have drained A's units by now;
+    // under moving average a return of A is still allowed, at A's 100.
+    await issue(fyo, '2026-03-07', 10);
+    const ret = await returnOf(fyo, n.a, '2026-03-08', 1);
+    t.deepEqual(
+      await entries(fyo, ret.name!),
+      [[-1, -100, n.a.name!]],
+      "1 of A, after issues beyond B's quantity: allowed, at A's 100"
+    );
+    const stock = await refusal(() => returnOf(fyo, n.a, '2026-03-09', 2));
+    t.ok(
+      /Insufficient Quantity/.test(stock) && /Hàng Ba/.test(stock),
+      `2 more with 1 in stock: refused by the stock check: ${stock}`
+    );
+    const tie = await stockValueTie(fyo, '2026-03-31');
+    t.ok(tie.ties, 'the tie holds');
+  });
+
+  test("moving average: a return worth more at its receipt's rate than the stock on hand is refused (verifier-2 r35 item 1)", async (t) => {
+    // Hàng Đắt: A 10 @ 1,000, B 10 @ 10; 18 issued at the 505 average
+    // (9,090), 2 left worth 1,010. Returning 2 of A at 1,000 would take
+    // 2,000: stock −990 at zero quantity, and the next issue breaks the tie.
+    const DAT = 'Hàng Đắt';
+    await fyo.doc
+      .getNewDoc('Item', { name: DAT, rate: 10, for: 'Both', trackItem: true })
+      .sync();
+    const inn = async (date: string, q: number, rate: number) => {
+      const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+        party: 'Average Supplier',
+        date: day(date),
+      });
+      await pr.append('items', {
+        item: DAT,
+        location: PLACE,
+        quantity: q,
+        rate,
+      });
+      await pr.sync();
+      await pr.submit();
+      return pr as StockTransfer;
+    };
+    const out = async (date: string, q: number) => {
+      const mi = fyo.doc.getNewDoc('StockMovement', {
+        movementType: 'MaterialIssue',
+        date: day(date),
+      });
+      await mi.append('items', {
+        item: DAT,
+        fromLocation: PLACE,
+        quantity: q,
+        rate: fyo.pesa(1),
+      });
+      await mi.sync();
+      await mi.submit();
+      return mi;
+    };
+    const a = await inn('2026-04-01', 10, 1000);
+    await inn('2026-04-02', 10, 10);
+    const first = await out('2026-04-03', 18);
+    t.deepEqual(
+      await entries(fyo, first.name!),
+      [[-18, -9090, null]],
+      '18 at the 505 average: 9,090; 2 left worth 1,010'
+    );
+    const refused = await refusal(() => returnOf(fyo, a, '2026-04-04', 2));
+    t.ok(
+      /2 of Hàng Đắt at PREC-\d+'s rate is \$ 2,000\.00, more than the \$ 1,010\.00 of stock at Kho Ba on 2026-04-04/.test(
+        refused
+      ),
+      `refused, naming both amounts: ${refused}`
+    );
+    await inn('2026-04-05', 1, 10);
+    const next = await out('2026-04-06', 1);
+    t.deepEqual(
+      await entries(fyo, next.name!),
+      [[-1, -340, null]],
+      'the next receipt and issue: 3 units worth 1,020, one out at 340'
+    );
+    const tie = await stockValueTie(fyo, '2026-04-30');
+    t.ok(tie.ties, 'the tie holds');
   });
 
   test('cleanup moving average', async () => {

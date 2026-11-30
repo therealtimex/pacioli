@@ -24,8 +24,9 @@ import PrintButton from '../components/PrintButton.vue';
 import SourceFiles from '../components/SourceFiles.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
-import { isStockSchema } from '../lib/stock';
+import { isStockSchema, stockLinks } from '../lib/stock';
 import SettlesList from '../components/SettlesList.vue';
+import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
 const props = defineProps<{ schemaName: string; name: string }>();
@@ -53,6 +54,8 @@ const settledBy = computed(() =>
     ? (d.value!.settledBy as unknown[]).map(String)
     : null
 );
+/** #19: its links to receipts, shipments or invoices (null: none). */
+const links = computed(() => stockLinks(d.value));
 /** A journal entry: the invoices its own lines settle. */
 const settles = computed(() => journalSettles(d.value));
 /** Its own party, shown in its lines above: not repeated on each row. */
@@ -173,6 +176,8 @@ usePageTitle(() =>
           :entered="entered"
         />
       </Card>
+
+      <StockLinksCard v-if="links" :links="links" :schema-name="d.schemaName" />
 
       <SourceFiles
         v-if="SOURCE_DOCUMENTS.includes(d.schemaName)"

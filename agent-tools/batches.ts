@@ -53,6 +53,24 @@ import {
   pendingForeignRowsOf,
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
+import type { Doc } from 'fyo/model/doc';
+import {
+  decimalsOf,
+  pendingStockEntriesOf,
+  PendingStockEntry,
+  withPendingStockEntries,
+} from 'models/inventory/valuation';
+import {
+  TillHeader,
+  TillSection,
+  TillSectionItem,
+  tillSectionOf,
+  tillSectionProblem,
+} from 'models/inventory/Point of Sale/tillSection';
+import {
+  sessionDocuments,
+  tillPaymentProblems,
+} from 'models/inventory/Point of Sale/tillSessionCore';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
@@ -86,6 +104,18 @@ export interface BatchRecord {
   keyId: string | null;
   /** #11: approved by the person who drafted it (signed, batch-2). */
   selfApproved: boolean;
+  /**
+   * #21 (lead r11 item 8): a till session's batch: the session as counted
+   * (its accounts and both counts), signed with the decision (batch-3).
+   * Null for every other batch.
+   */
+  till: TillHeader | null;
+  /**
+   * #21 (lead r11 C2/C3): a till batch replaced by a newer request of its
+   * session (an event, not a decision): it can't be decided, and its
+   * unposted items don't post.
+   */
+  supersededBy: string | null;
 }
 
 export interface BatchItem {
@@ -98,6 +128,13 @@ export interface BatchItem {
   snapshot: Record<string, unknown>;
   /** Hash of the draft's stored rows at request (null on older items). */
   sourceHash: string | null;
+  /**
+   * #21 (lead r11 item 7): what the document posts, as previewed at the
+   * request in the batch's posting order (postingOf); signed through the
+   * batch hash (v: 2) and checked at posting. Null on items of batches
+   * requested before (v: 1).
+   */
+  posting?: PostingLine[] | null;
   consumedAt: string | null;
   consumedBy: string | null;
   consumedByKey: string | null;
@@ -107,23 +144,152 @@ export interface BatchItem {
 /* Hashes and signature                                                */
 /* ------------------------------------------------------------------ */
 
-type HashedItem = Pick<BatchItem, 'schemaName' | 'name' | 'contentHash'>;
+type HashedItem = Pick<BatchItem, 'schemaName' | 'name' | 'contentHash'> & {
+  posting?: PostingLine[] | null;
+};
 
+/**
+ * `v: 1`, exactly as before, for a batch whose items carry no posting
+ * preview (requested before #21 r11 item 7); `v: 2` adds each item's
+ * posting hash, so the previews are signed with the batch.
+ */
 export function batchHashOf(items: HashedItem[]): string {
+  const v2 = items.some((i) => Array.isArray(i.posting));
   return createHash('sha256')
     .update(
       canonical({
-        v: 1,
+        v: v2 ? 2 : 1,
         action: 'submit',
         items: items.map((i) => ({
           schemaName: i.schemaName,
           name: i.name,
           contentHash: i.contentHash,
+          ...(v2 ? { postingHash: postingHashOf(i.posting ?? null) } : {}),
         })),
       })
     )
     .digest('hex');
 }
+
+/* ------------------------------------------------------------------ */
+/* Posting preview (#21, lead r11 item 7)                              */
+/* ------------------------------------------------------------------ */
+
+/** A normalised ledger line: amounts at the minor unit, as strings. */
+export interface PostingLine {
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+}
+
+export function postingHashOf(posting: PostingLine[] | null): string | null {
+  if (!posting) return null;
+  return createHash('sha256').update(canonical(posting)).digest('hex');
+}
+
+/**
+ * What a document posts now: its getPosting() entries per account and
+ * party, debit and credit summed apart, at the company currency's minor
+ * unit, zero lines dropped, sorted. The same function previews at the
+ * request and checks at posting, so equal means exactly equal.
+ */
+export async function postingOf(doc: Doc): Promise<PostingLine[]> {
+  const fyo = doc.fyo;
+  const posting = (await (
+    doc as unknown as {
+      getPosting(): Promise<{
+        entries: {
+          account?: string;
+          party?: string;
+          debit?: unknown;
+          credit?: unknown;
+        }[];
+      } | null>;
+    }
+  ).getPosting()) ?? { entries: [] };
+  const d = decimalsOf(fyo);
+  const rows = new Map<
+    string,
+    { account: string; party: string | null; debit: Units; credit: Units }
+  >();
+  const units = (v: unknown) =>
+    parseUnits(
+      fyo
+        .pesa((isPesa(v) ? v.store : (v as string | number | undefined)) ?? 0)
+        .round(d)
+    ) ?? ZERO;
+  for (const e of posting.entries) {
+    const account = String(e.account ?? '');
+    const party = e.party ? String(e.party) : null;
+    const key = `${account}\u0000${party ?? ''}`;
+    const r = rows.get(key) ?? { account, party, debit: ZERO, credit: ZERO };
+    r.debit += units(e.debit);
+    r.credit += units(e.credit);
+    rows.set(key, r);
+  }
+  return [...rows.values()]
+    .filter((r) => r.debit !== ZERO || r.credit !== ZERO)
+    .sort((a, b) =>
+      a.account === b.account
+        ? (a.party ?? '').localeCompare(b.party ?? '')
+        : a.account.localeCompare(b.account)
+    )
+    .map((r) => ({
+      account: r.account,
+      party: r.party,
+      debit: formatUnits(r.debit),
+      credit: formatUnits(r.credit),
+    }));
+}
+
+/**
+ * The first line (by account and party) where `now` differs from
+ * `approved`, or null when they are equal.
+ */
+export function postingDifference(
+  approved: PostingLine[],
+  now: PostingLine[],
+  format: (amount: string) => string = (a) => a
+): {
+  account: string;
+  party: string | null;
+  approved: string;
+  now: string;
+} | null {
+  const key = (l: PostingLine) => `${l.account}\u0000${l.party ?? ''}`;
+  const a = new Map(approved.map((l) => [key(l), l]));
+  const b = new Map(now.map((l) => [key(l), l]));
+  const side = (l?: PostingLine) =>
+    !l
+      ? 'nothing'
+      : u(l.debit) !== ZERO && u(l.credit) !== ZERO
+      ? `Dr ${format(l.debit)} / Cr ${format(l.credit)}`
+      : u(l.debit) !== ZERO
+      ? `Dr ${format(l.debit)}`
+      : `Cr ${format(l.credit)}`;
+  for (const k of [...new Set([...a.keys(), ...b.keys()])].sort()) {
+    const x = a.get(k);
+    const y = b.get(k);
+    if (x && y && x.debit === y.debit && x.credit === y.credit) continue;
+    const l = (x ?? y)!;
+    return {
+      account: l.account,
+      party: l.party,
+      approved: side(x),
+      now: side(y),
+    };
+  }
+  return null;
+}
+
+/** The batch's earlier drafts counted as posted (posting order). */
+type Projection = { foreign: PendingForeignRow[]; stock: PendingStockEntry[] };
+
+const projected = <T>(fyo: Fyo, p: Projection, fn: () => Promise<T>) =>
+  withPendingForeignRows(fyo, p.foreign, () =>
+    withPendingStockEntries(fyo, p.stock, fn)
+  );
 
 /**
  * `batch-1` for every agent batch, exactly as before #11; `batch-2` for a
@@ -131,6 +297,26 @@ export function batchHashOf(items: HashedItem[]): string {
  * `selfApproved`.
  */
 function signaturePayload(b: BatchRecord) {
+  if (b.till) {
+    // #21 (lead r11 item 8): batch-2 plus the till header (session,
+    // accounts, opening and closing counts). batch-1 and batch-2 payloads
+    // are unchanged.
+    return canonical({
+      v: 'batch-3',
+      id: b.id,
+      action: b.action,
+      batchHash: b.batchHash,
+      itemCount: b.itemCount,
+      status: b.status,
+      approverId: b.approverId,
+      approverKind: b.approverKind,
+      decisionReason: b.decisionReason,
+      decidedAt: b.decidedAt,
+      draftedBy: b.draftedBy,
+      selfApproved: b.selfApproved === true,
+      till: b.till,
+    });
+  }
   if (b.draftedBy) {
     return canonical({
       v: 'batch-2',
@@ -204,7 +390,29 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     keyId: (row.keyId as string) || null,
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
     selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
+    till: parseTill(row.till),
+    supersededBy: (row.supersededBy as string) || null,
   };
+}
+
+function parseTill(value: unknown): TillHeader | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value as string) as TillHeader;
+    return parsed && typeof parsed.session === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function parsePosting(value: unknown): PostingLine[] | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value as string) as unknown;
+    return Array.isArray(parsed) ? (parsed as PostingLine[]) : null;
+  } catch {
+    return null;
+  }
 }
 
 function rowToItem(row: Record<string, unknown>): BatchItem {
@@ -223,6 +431,7 @@ function rowToItem(row: Record<string, unknown>): BatchItem {
     contentHash: row.contentHash as string,
     snapshot,
     sourceHash: (row.sourceHash as string) || null,
+    posting: parsePosting(row.posting),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -238,6 +447,7 @@ const ITEM_FIELDS = [
   'contentHash',
   'snapshot',
   'sourceHash',
+  'posting',
   'consumedAt',
   'consumedBy',
   'consumedByKey',
@@ -463,7 +673,16 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     const off = journalImbalance(item.snapshot);
     if (off)
       unbalanced.push({ schemaName: item.schemaName, name: item.name, ...off });
-    const effect = ledgerEffectOf(item.snapshot);
+    // #21 (lead r11 item 7): a stored posting is exact, for every type.
+    const effect: Effect = item.posting
+      ? {
+          lines: item.posting.map(
+            (l) => [l.account, u(l.debit) - u(l.credit)] as [string, Units]
+          ),
+          partial: null,
+          itemised: true,
+        }
+      : ledgerEffectOf(item.snapshot);
     if (!effect.itemised) unitemised = true;
     if (effect.partial)
       partial.push({
@@ -550,9 +769,12 @@ export async function requestBatchApproval(
     onCreate?: (id: string) => Promise<void>;
     /** #11: set only by the approver surface; agent tools never pass it. */
     draftedBy?: string | null;
+    /** #21: a till session's batch (requestTillSessionBatch only). */
+    till?: TillHeader | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
+  const till = args.till ?? null;
   const draftedBy = args.draftedBy?.trim() || null;
   const sameOrigin = (b: BatchRecord) =>
     draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
@@ -604,6 +826,8 @@ export async function requestBatchApproval(
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
   const pending: PendingForeignRow[] = [];
+  const pendingStock: PendingStockEntry[] = [];
+  const projection: Projection = { foreign: pending, stock: pendingStock };
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
   for (const [i, d] of documents.entries()) {
@@ -617,7 +841,8 @@ export async function requestBatchApproval(
     // In posting order: the entries before it in this batch count as
     // posted (a foreign account's book rate), so its content is what it
     // will post when submit_batch reaches it.
-    const doc = await withPendingForeignRows(fyo, pending, () =>
+    // #21 (lead r11 item 7): and their stock entries (a shipment's cost).
+    const doc = await projected(fyo, projection, () =>
       loadProjected(fyo, d.schemaName, d.name, `documents[${i}].name`)
     );
     if (doc.submitted || doc.cancelled) {
@@ -649,8 +874,12 @@ export async function requestBatchApproval(
       contentHash: contentHashOf(content),
       snapshot: content,
       sourceHash: await sourceHashOf(fyo, d.schemaName, d.name),
+      posting: await projected(fyo, projection, () => postingOf(doc)),
     });
     pending.push(...pendingForeignRowsOf(fyo, content));
+    pendingStock.push(
+      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
+    );
   }
   if (notDrafts.length) {
     const missing = notDrafts.some((n) => n.message.endsWith('does not exist'));
@@ -680,6 +909,81 @@ export async function requestBatchApproval(
     );
   }
 
+  // #21 (lead r11 item 8): a till session's documents go through its own
+  // batch only, all of them; and its closing entry's over/short must be
+  // the closing count − expected cash, from the snapshots.
+  const sessionIssues: { field: string; message: string }[] = [];
+  for (const [i, d] of documents.entries()) {
+    const own = (await fyo.getValue(d.schemaName, d.name, 'tillSession')) as
+      | string
+      | null
+      | undefined;
+    if ((own || null) !== (till?.session ?? null)) {
+      sessionIssues.push({
+        field: `documents[${i}].name`,
+        message: own
+          ? `${d.schemaName} ${d.name} belongs to till session ${own}; it is requested with that session's batch`
+          : `${d.schemaName} ${d.name} is not a document of till session ${till?.session}`,
+      });
+    }
+  }
+  if (till) {
+    const listed = new Set(
+      documents.map((d) => `${d.schemaName}\u0000${d.name}`)
+    );
+    for (const doc of await sessionDocuments(fyo, till.session)) {
+      if (doc.submitted || doc.cancelled) continue;
+      if (!listed.has(`${doc.schemaName}\u0000${doc.name}`)) {
+        sessionIssues.push({
+          field: 'documents',
+          message: `${doc.schemaName} ${doc.name} of till session ${till.session} is missing`,
+        });
+      }
+    }
+  }
+  if (sessionIssues.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: ${sessionIssues
+        .slice(0, 5)
+        .map((i) => i.message)
+        .join('; ')}${
+        sessionIssues.length > 5 ? '; …' : ''
+      }. Nothing was requested.`,
+      {
+        field: 'documents',
+        reason: 'TILL_SESSION_DOCUMENTS',
+        issues: sessionIssues,
+      }
+    );
+  }
+  if (till) {
+    // verifier-2 r36: a payment the gate would refuse at posting (rows
+    // above, or with partial payments off below, the invoice's outstanding
+    // when it posts) is refused here, before anyone approves.
+    const payments = await tillPaymentProblems(fyo, documents);
+    if (payments.length) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `Till session ${till.session}: ${payments.join(
+          '; '
+        )}. Fix the sale or its payment, then request again. Nothing was requested.`,
+        { field: 'documents', reason: 'TILL_PAYMENT_REFUSED', issues: payments }
+      );
+    }
+    const problem = tillSectionProblem(
+      fyo,
+      tillSectionOf(fyo, till, await tillSectionItems(fyo, till, planned))
+    );
+    if (problem) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `Till session ${till.session}: ${problem}. Nothing was requested.`,
+        { field: 'documents', reason: 'TILL_OVER_SHORT_MISMATCH' }
+      );
+    }
+  }
+
   const batchHash = batchHashOf(planned);
 
   if (args.resumeId) {
@@ -696,7 +1000,7 @@ export async function requestBatchApproval(
 
   for (const status of ['pending', 'approved'] as const) {
     const same = (await listBatches(fyo, { status })).find(
-      (b) => b.batchHash === batchHash && sameOrigin(b)
+      (b) => b.batchHash === batchHash && sameOrigin(b) && !b.supersededBy
     );
     if (same) {
       const items = await getBatchItems(fyo, same.id);
@@ -719,6 +1023,9 @@ export async function requestBatchApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(till
+          ? { tillSession: till.session, till: JSON.stringify(till) }
+          : {}),
       },
       false
     )
@@ -741,6 +1048,7 @@ type PlannedItem = {
   contentHash: string;
   snapshot: Record<string, unknown>;
   sourceHash: string | null;
+  posting: PostingLine[];
 };
 
 /** A stored value as plain JSON: money exactly, dates as ISO strings. */
@@ -801,6 +1109,7 @@ async function writeMissingItems(
           contentHash: p.contentHash,
           snapshot: JSON.stringify(p.snapshot),
           ...(p.sourceHash ? { sourceHash: p.sourceHash } : {}),
+          posting: JSON.stringify(p.posting),
         },
         false
       )
@@ -864,7 +1173,7 @@ export async function describeBatch(
     null;
   if (options.checkCurrent) {
     stale = [];
-    const pending: PendingForeignRow[] = [];
+    const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
       if (i.consumedAt) continue;
       // Spike 08 r3: a draft with foreign-account lines can go stale with
@@ -874,13 +1183,15 @@ export async function describeBatch(
         options.checkCurrent === 'quick' &&
         i.sourceHash &&
         !pendingForeignRowsOf(fyo, i.snapshot).length &&
+        // #21: a stock document's cost depends on the ledger too.
+        !STOCK_SCHEMAS.includes(i.schemaName) &&
         (await sourceHashOf(fyo, i.schemaName, i.name)) === i.sourceHash
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
-        pending.push(...pendingForeignRowsOf(fyo, i.snapshot));
+        projection.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
         continue;
       }
-      const state = await itemState(fyo, i, pending);
+      const state = await itemState(fyo, i, projection);
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
     }
@@ -890,6 +1201,8 @@ export async function describeBatch(
   const events = await eventsView(fyo, batch.id);
   let effectiveStatus: string = batch.status;
   if (integrity || signature === false) effectiveStatus = 'invalid';
+  else if (batch.supersededBy && posted < items.length)
+    effectiveStatus = 'superseded';
   else if (batch.status === 'approved' && posted === items.length)
     effectiveStatus = 'posted';
   else if (events.lapsed) effectiveStatus = 'lapsed';
@@ -908,13 +1221,26 @@ export async function describeBatch(
     integrity: integrity ? { ok: false, problem: integrity } : { ok: true },
     documents: batch.itemCount,
     posted,
-    summary: summarizeBatch(items),
+    summary: {
+      ...summarizeBatch(items),
+      ...(batch.till
+        ? {
+            till: tillSectionOf(
+              fyo,
+              batch.till,
+              await tillSectionItems(fyo, batch.till, items),
+              await methodTypes(fyo)
+            ),
+          }
+        : {}),
+    },
     requestedBy: batch.requestedBy,
     requestReason: batch.requestReason,
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
     selfApproved: batch.selfApproved,
+    ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
     decision: batch.decidedAt
       ? {
           decision: batch.status === 'rejected' ? 'reject' : 'approve',
@@ -953,6 +1279,241 @@ export async function describeBatch(
 }
 
 /**
+ * #21 (lead r11 item 8): requests a counted till session's batch. It holds
+ * every draft of the session in posting order (sales invoices, their
+ * shipments, payments received, return invoices, return shipments,
+ * refunds, then the closing entry) and the till header: the session, its
+ * cash and over/short accounts and both counts, signed with the decision
+ * (batch-3). Refused (by requestBatchApproval) when a session document is
+ * missing or another session's is in it, and when the closing entry's
+ * over/short isn't closing − expected cash from the snapshots. Requested
+ * from the approver surface (`draftedBy`, the cashier): an agent's
+ * submit_batch can't post it, and only a Human decides it.
+ */
+export async function requestTillSessionBatch(
+  fyo: Fyo,
+  args: {
+    session: string;
+    draftedBy: string;
+    key: string;
+    agentId?: string;
+    reason?: string;
+    resumeId?: string | null;
+    onCreate?: (id: string) => Promise<void>;
+  }
+): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
+  const rows = (await fyo.db.getAllRaw('TillSession', {
+    fields: [
+      'name',
+      'till',
+      'cashier',
+      'status',
+      'cashAccount',
+      'openedAt',
+      'closedAt',
+      'closingEntry',
+      'batch',
+    ],
+    filters: { name: args.session },
+  })) as Record<string, unknown>[];
+  const s = rows[0];
+  if (!s) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Till session "${args.session}" does not exist`,
+      { field: 'session' }
+    );
+  }
+  // The session's current batch (C2/C3): a pending one is superseded by a
+  // new request; an approved one that can no longer post (not current, or
+  // partly posted and stuck) too, its unposted drafts going into the new
+  // batch; a current approved one is posted, not requested again.
+  const previous = (s.batch as string) || null;
+  const prevBatch = previous ? await getBatch(fyo, previous) : null;
+  const prevItems = prevBatch ? await getBatchItems(fyo, prevBatch.id) : [];
+  const postedCount = prevItems.filter((i) => i.consumedAt).length;
+  const state =
+    s.status === 'approved' && postedCount > 0
+      ? 'partly posted'
+      : String(s.status);
+  if (!s.closedAt || s.status === 'open') {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Till session ${args.session} is open: it is requested for approval after its closing count. Nothing was requested.`,
+      { field: 'session', reason: 'TILL_SESSION_NOT_COUNTED' }
+    );
+  }
+  if (s.status === 'posted') {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Till session ${args.session} is posted (batch ${String(
+        previous
+      )}); there is nothing left to request. Nothing was requested.`,
+      { field: 'session', reason: 'TILL_SESSION_POSTED' }
+    );
+  }
+  if (s.status === 'approved' && prevBatch) {
+    const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
+    if (!(shown.notCurrent?.length ?? 0)) {
+      throw new AgentToolError(
+        'CONFLICT',
+        `Till session ${args.session} is ${state}: its batch ${prevBatch.id} is approved and current; post it (${postedCount} of ${prevItems.length} posted) rather than requesting again. Nothing was requested.`,
+        { field: 'session', reason: 'TILL_BATCH_APPROVED' }
+      );
+    }
+  }
+  const d = decimalsOf(fyo);
+  const counts = async (schemaName: string) =>
+    (
+      (await fyo.db.getAllRaw(schemaName, {
+        fields: ['denomination', 'count', 'idx'],
+        filters: { parent: args.session, parentSchemaName: 'TillSession' },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as Record<string, unknown>[]
+    ).map((r) => ({
+      denomination: fyo.pesa(r.denomination as string).round(d),
+      count: Number(r.count),
+    }));
+  const pos = fyo.singles.POSSettings;
+  const iso = (v: unknown) => new Date(String(v)).toISOString();
+  const header: TillHeader = {
+    session: args.session,
+    till: (s.till as string) || null,
+    cashier: String(s.cashier),
+    cashAccount: String(s.cashAccount),
+    cashSurplusAccount: (pos?.cashSurplusAccount as string) || null,
+    cashShortageAccount: (pos?.cashShortageAccount as string) || null,
+    closingEntry: (s.closingEntry as string) || null,
+    openedAt: iso(s.openedAt),
+    closedAt: iso(s.closedAt),
+    currency:
+      (fyo.singles.SystemSettings?.currency as string | undefined) ?? '',
+    openingCount: await counts('OpeningCash'),
+    closingCount: await counts('ClosingCash'),
+    // C3: the batches before this one whose posted items are the session's.
+    postedUnder: [
+      ...(prevBatch?.till?.postedUnder ?? []),
+      ...(prevBatch && postedCount > 0 ? [prevBatch.id] : []),
+    ],
+  };
+
+  // Posting order: what each later document needs is posted before it.
+  const rank = async (schemaName: string, name: string) => {
+    const field = (f: string) => fyo.getValue(schemaName, name, f);
+    if (schemaName === 'SalesInvoice') return (await field('isReturn')) ? 3 : 0;
+    if (schemaName === 'Shipment') return (await field('isReturn')) ? 4 : 1;
+    if (schemaName === 'Payment')
+      return (await field('paymentType')) === 'Pay' ? 5 : 2;
+    return 6;
+  };
+  const docs: { schemaName: string; name: string; rank: number }[] = [];
+  for (const doc of await sessionDocuments(fyo, args.session)) {
+    if (doc.submitted || doc.cancelled) continue;
+    docs.push({ ...doc, rank: await rank(doc.schemaName, doc.name) });
+  }
+  docs.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+
+  const out = await requestBatchApproval(fyo, {
+    documents: docs.map(({ schemaName, name }) => ({
+      schemaName: schemaName as BatchDocumentRef['schemaName'],
+      name,
+    })),
+    agentId: args.agentId ?? `till:${args.draftedBy}`,
+    reason:
+      args.reason ??
+      `Till session ${args.session}, closed by ${args.draftedBy}`,
+    key: args.key,
+    resumeId: args.resumeId,
+    onCreate: args.onCreate,
+    draftedBy: args.draftedBy,
+    till: header,
+  });
+  // C2: the earlier batch, if undecided or stuck, is superseded by this one
+  // (an event on it; nothing it decided is rewritten).
+  if (prevBatch && prevBatch.id !== out.batch.id && !prevBatch.supersededBy) {
+    await fyo.db.update(AGENT_APPROVAL_BATCH, {
+      name: prevBatch.id,
+      supersededBy: out.batch.id,
+    });
+    fyo.doc.removeFromCache(AGENT_APPROVAL_BATCH, prevBatch.id);
+  }
+  await fyo.db.update('TillSession', {
+    name: args.session,
+    status: 'closingRequested',
+    batch: out.batch.id,
+  });
+  fyo.doc.removeFromCache('TillSession', args.session);
+  return out;
+}
+
+/**
+ * The items a till section is computed from: the posted items of the
+ * session's earlier batches its header names (C3), then the batch's own.
+ */
+async function tillSectionItems(
+  fyo: Fyo,
+  till: TillHeader,
+  items: TillSectionItem[]
+): Promise<TillSectionItem[]> {
+  const earlier: TillSectionItem[] = [];
+  for (const id of till.postedUnder ?? []) {
+    earlier.push(...(await getBatchItems(fyo, id)).filter((i) => i.consumedAt));
+  }
+  return [...earlier, ...items];
+}
+
+/** PaymentMethod name → type, to label a till section's methods. */
+async function methodTypes(fyo: Fyo): Promise<Record<string, string>> {
+  const rows = (await fyo.db.getAllRaw('PaymentMethod', {
+    fields: ['name', 'type'],
+  })) as { name: string; type: string }[];
+  return Object.fromEntries(rows.map((r) => [r.name, r.type]));
+}
+
+/** The till section of a batch, or null for any other batch. */
+export async function tillSectionOfBatch(
+  fyo: Fyo,
+  batch: BatchRecord
+): Promise<TillSection | null> {
+  if (!batch.till) return null;
+  return tillSectionOf(
+    fyo,
+    batch.till,
+    await tillSectionItems(fyo, batch.till, await getBatchItems(fyo, batch.id)),
+    await methodTypes(fyo)
+  );
+}
+
+/** #21: the session follows its batch (approved, rejected, posted). */
+async function syncTillSessionStatus(fyo: Fyo, batch: BatchRecord) {
+  if (!batch.till) return;
+  const session = batch.till.session;
+  if (!(await fyo.db.exists('TillSession', session))) return;
+  // C2: only the session's current batch moves it (a superseded one decided
+  // late doesn't).
+  const current = (await fyo.getValue('TillSession', session, 'batch')) as
+    | string
+    | null;
+  if (current && current !== batch.id) return;
+  const items = await getBatchItems(fyo, batch.id);
+  const status =
+    batch.status === 'rejected'
+      ? 'rejected'
+      : batch.status === 'approved'
+      ? items.every((i) => i.consumedAt)
+        ? 'posted'
+        : 'approved'
+      : 'closingRequested';
+  await fyo.db.update('TillSession', {
+    name: session,
+    status,
+    batch: batch.id,
+  });
+  fyo.doc.removeFromCache('TillSession', session);
+}
+
+/**
  * 'current' if the draft would still post exactly what the item holds,
  * projected with `pending` (the rows of the batch's earlier drafts) as
  * posted. Adds this draft's rows, from the content it was approved for, to
@@ -961,18 +1522,30 @@ export async function describeBatch(
 async function itemState(
   fyo: Fyo,
   item: BatchItem,
-  pending: PendingForeignRow[]
+  projection: Projection
 ): Promise<string> {
   if (!(await fyo.db.exists(item.schemaName, item.name))) return 'missing';
-  const doc = await withPendingForeignRows(fyo, pending, () =>
+  const doc = await projected(fyo, projection, () =>
     loadProjected(fyo, item.schemaName, item.name)
   );
   if (doc.cancelled) return 'cancelled';
   if (doc.submitted) return 'submitted';
-  pending.push(...pendingForeignRowsOf(fyo, item.snapshot));
-  return contentMatches(item, approvalContent(doc, 'submit'))
-    ? 'current'
-    : 'changed';
+  projection.foreign.push(...pendingForeignRowsOf(fyo, item.snapshot));
+  if (!contentMatches(item, approvalContent(doc, 'submit'))) return 'changed';
+  if (item.posting) {
+    // #21: and it posts what was previewed (master data outside the
+    // content, a stock cost).
+    const now = await projected(fyo, projection, () => postingOf(doc));
+    projection.stock.push(
+      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
+    );
+    if (postingDifference(item.posting, now)) return 'posts differently';
+  } else {
+    projection.stock.push(
+      ...(await projected(fyo, projection, () => pendingStockEntriesOf(doc)))
+    );
+  }
+  return 'current';
 }
 
 /**
@@ -984,10 +1557,11 @@ export async function batchItemStates(
   batchId: string
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const pending: PendingForeignRow[] = [];
+  // #21: projected with the earlier items' foreign rows and stock entries.
+  const projection: Projection = { foreign: [], stock: [] };
   for (const i of await getBatchItems(fyo, batchId)) {
     if (i.consumedAt) continue;
-    out.set(i.id, await itemState(fyo, i, pending));
+    out.set(i.id, await itemState(fyo, i, projection));
   }
   return out;
 }
@@ -1017,6 +1591,26 @@ export async function decideBatch(
 
   const target: BatchStatus =
     input.decision === 'approve' ? 'approved' : 'rejected';
+  // #21 (pos decision 2): a till session is decided by a Human only; there
+  // is no Delegate class for tills.
+  if (batch.supersededBy) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Approval batch ${id} was superseded by ${batch.supersededBy}${
+        batch.till
+          ? ` (till session ${batch.till.session} requested again)`
+          : ''
+      }; decide ${batch.supersededBy} instead. Nothing was decided.`,
+      { field: 'id', reason: 'SUPERSEDED', supersededBy: batch.supersededBy }
+    );
+  }
+  if (batch.till && input.approverKind !== 'human') {
+    throw new AgentToolError(
+      'FORBIDDEN',
+      `Approval batch ${id} is till session ${batch.till.session}'s: only a Human decides a till session. Nothing was decided.`,
+      { field: 'approverKind', reason: 'TILL_HUMAN_ONLY' }
+    );
+  }
   if (batch.status !== 'pending') {
     if (
       batch.status === target &&
@@ -1052,9 +1646,9 @@ export async function decideBatch(
     for (const i of items) await assertPeriodOpenFor(fyo, i.snapshot, 'id');
     const notCurrent: { schemaName: string; name: string; status: string }[] =
       [];
-    const pending: PendingForeignRow[] = [];
+    const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
-      const state = await itemState(fyo, i, pending);
+      const state = await itemState(fyo, i, projection);
       if (state !== 'current')
         notCurrent.push({
           schemaName: i.schemaName,
@@ -1072,7 +1666,11 @@ export async function decideBatch(
           .map((n) => `${n.schemaName} ${n.name}: ${n.status}`)
           .join(', ')}${
           notCurrent.length > 5 ? ', …' : ''
-        }). Nothing was approved; the agent must request a new batch.`,
+        }). Nothing was approved; ${
+          batch.till
+            ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
+            : 'the agent must request a new batch.'
+        }`,
         { field: 'id', notCurrent }
       );
     }
@@ -1101,7 +1699,9 @@ export async function decideBatch(
     keyId: keyIdFor(token),
     ...(selfApproved ? { selfApproved: true } : {}),
   });
-  return { batch: (await getBatch(fyo, id))!, replayed: false };
+  const decided = (await getBatch(fyo, id))!;
+  await syncTillSessionStatus(fyo, decided);
+  return { batch: decided, replayed: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1121,6 +1721,14 @@ export async function findBatchItemFor(
     name: string;
     /** The draft's approval content as it would post now. */
     currentContent: Record<string, unknown>;
+    /**
+     * #21 (lead r11 item 7): what the draft posts now (postingOf). An item
+     * with a preview (v: 2) is used only if they are equal; one that
+     * differs is skipped and reported in `postsDifferently`.
+     */
+    postingNow?: () => Promise<PostingLine[]>;
+    /** #21 (lead r11 C1): only items of this batch (a till session's current one). */
+    batchId?: string;
   }
 ): Promise<{
   item: BatchItem | null;
@@ -1128,6 +1736,10 @@ export async function findBatchItemFor(
   invalid: string[];
   stale: string[];
   lapsed: string[];
+  postsDifferently: {
+    batchId: string;
+    difference: NonNullable<ReturnType<typeof postingDifference>>;
+  }[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ITEM_FIELDS,
@@ -1137,7 +1749,13 @@ export async function findBatchItemFor(
   const invalid: string[] = [];
   const stale: string[] = [];
   const lapsed: string[] = [];
-  if (!rows.length) return { item: null, pending, invalid, stale, lapsed };
+  const postsDifferently: {
+    batchId: string;
+    difference: NonNullable<ReturnType<typeof postingDifference>>;
+  }[] = [];
+  let now: PostingLine[] | null = null;
+  if (!rows.length)
+    return { item: null, pending, invalid, stale, lapsed, postsDifferently };
 
   const token = requireApproverToken();
   // #11: only batches of this posting's origin (selfApproval.ts).
@@ -1146,6 +1764,7 @@ export async function findBatchItemFor(
     .map(rowToItem)
     .sort((a, b) => a.id.localeCompare(b.id))) {
     if (item.consumedAt) continue;
+    if (args.batchId && item.batch !== args.batchId) continue;
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
@@ -1176,9 +1795,21 @@ export async function findBatchItemFor(
       documentName: args.name,
       batchId: batch.id,
     });
-    return { item, pending, invalid, stale, lapsed };
+    // #21 (lead r11 item 7): after the lapse (agent-dev's discard rule),
+    // the preview: an item whose document posts differently now is skipped.
+    if (item.posting && args.postingNow) {
+      now ??= await args.postingNow();
+      const difference = postingDifference(item.posting, now, (a) =>
+        fyo.format(fyo.pesa(a), 'Currency')
+      );
+      if (difference) {
+        postsDifferently.push({ batchId: batch.id, difference });
+        continue;
+      }
+    }
+    return { item, pending, invalid, stale, lapsed, postsDifferently };
   }
-  return { item: null, pending, invalid, stale, lapsed };
+  return { item: null, pending, invalid, stale, lapsed, postsDifferently };
 }
 
 export async function getBatchItem(
@@ -1207,6 +1838,9 @@ export async function markItemConsumed(
     consumedBy: by.agentId,
     consumedByKey: by.key,
   });
+  // #21: a till session is posted once its batch is.
+  const batch = await getBatch(fyo, item.batch);
+  if (batch?.till) await syncTillSessionStatus(fyo, batch);
 }
 
 /**

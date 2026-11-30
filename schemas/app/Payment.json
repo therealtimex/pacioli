@@ -176,6 +176,14 @@
         }
       ],
       "hidden": true
+    },
+    {
+      "fieldname": "tillSession",
+      "label": "Till Session",
+      "fieldtype": "Link",
+      "target": "TillSession",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "quickEditFields": [

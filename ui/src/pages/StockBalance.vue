@@ -215,9 +215,16 @@ watch(
             >
               <td class="break-words" role="cell">
                 {{ r.item }}
-                <span v-if="r.batch" class="block text-xs text-text-muted">{{
-                  r.batch
-                }}</span>
+                <router-link
+                  v-if="r.batch"
+                  class="block text-xs link"
+                  :to="{
+                    name: 'stock-trace',
+                    query: { batch: r.batch, asOf: balance.data.value.asOf },
+                  }"
+                  data-test="stock-batch"
+                  >{{ r.batch }}</router-link
+                >
               </td>
               <td
                 class="break-words"

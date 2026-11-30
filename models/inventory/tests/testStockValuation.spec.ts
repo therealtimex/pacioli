@@ -110,13 +110,20 @@ for (const country of ['Vietnam', 'United States'] as const) {
 
       await post(fyo, 'StockMovement', { movementType: 'MaterialTransfer', date: day('2026-02-03') }, [{ item: 'Bolt', fromLocation: 'Kho A', toLocation: 'Kho B', quantity: 4, rate: r1 }]);
       await returnOf(shp, '2026-02-10', -5);
-      // Lead r10 item 1: a purchase return goes out at its receipt's rate,
-      // from its lot; pr1's 10 went out with the shipment, so it is refused.
+      // Lead r10 item 1: a purchase return goes out at its receipt's rate.
+      // FIFO: from its lot, and pr1's 10 went out with the shipment, so it
+      // is refused. Moving average (lead r11 decision 2, ERPNext's check):
+      // up to pr1's 10 less its returns, so it is allowed, at r1.
       const fromPr1 = await returnOf(pr1, '2026-02-15', -1).then(
-        () => '',
+        (d) => d,
         (e: Error) => e.message
       );
-      t.ok(fromPr1.includes(`${pr1.name!} has 0 of Bolt left to return`), `${label}: a return from pr1 (all issued) refused`);
+      if (method === 'FIFO') {
+        t.ok(String(fromPr1).includes(`${pr1.name!} has 0 of Bolt left to return`), `${label}: a return from pr1 (all issued) refused`);
+      } else {
+        const out = (await ledgerOf(fyo, (fromPr1 as Doc).name!)).reduce((a, r) => a + Number(r.credit), 0);
+        t.equal(Number(out.toFixed(2)), r1, `${label}: a return from pr1 allowed (its 10 less 0 returned), at pr1's ${r1}`);
+      }
       const pr3 = await post(fyo, 'PurchaseReceipt', { party: 'Kho Supplier', date: day('2026-02-12') }, [{ item: 'Bolt', location: 'Kho A', quantity: 2, rate: r1 }]);
       await returnOf(pr3, '2026-02-15', -1);
       await (issue as Any).cancel();
@@ -125,8 +132,8 @@ for (const country of ['Vietnam', 'United States'] as const) {
       const bal = await stockBalance(fyo, { asOf: '2026-02-28', item: 'Bolt' });
       t.equal(
         bal.rows.reduce((a, r) => a + r.quantity, 0),
-        10 + 10 - 15 + 3 + 5 + 2 - 1,
-        `${label}: 14 Bolts in stock at 28 February (the issue cancelled)`
+        10 + 10 - 15 + 3 + 5 + 2 - 1 - (method === 'FIFO' ? 0 : 1),
+        `${label}: ${method === 'FIFO' ? 14 : 13} Bolts in stock at 28 February (the issue cancelled)`
       );
     });
 

@@ -112,6 +112,159 @@ export default language({
     'status.posted': 'Zaksięgowane',
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
+    // r27: lapsed (lead's discard rule, master c7f83aff).
+    'status.lapsed': 'Wygasłe',
+    'lapsed.title':
+      'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',
+    'lapsed.batchTitle':
+      'Ten pakiet nie może już zaksięgować: jeden z jego szkiców usunięto po odmowie zaksięgowania.',
+    'lapsed.what': '{document}: usunięty {at} przez {by}.',
+    'lapsed.whatAt': '{document}: usunięty {at}.',
+    'lapsed.batchWhole':
+      'Pakiet wygasa w całości: pozostałe szkice zaksięgują się tylko w nowym pakiecie lub z nowym zatwierdzeniem.',
+    'lapsed.next':
+      'Decyzja i jej podpis pozostają bez zmian. Aby zaksięgować, potrzebne jest nowe zatwierdzenie.',
+    'lapsed.refusals': 'Odmowy zaksięgowania:',
+    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.short':
+      'Szkic usunięty po odmowie zaksięgowania: nie zaksięguje się',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'reguła ksiąg odrzuciła go przy księgowaniu',
+    'refusal.VALIDATION_ERROR':
+      'jego treść odrzucono przy księgowaniu jako niepełną lub błędną',
+    'refusal.PERIOD_LOCKED':
+      'jego data przypada w zamkniętym okresie, więc nie można go było zaksięgować',
+    'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
+    'refusal.APPROVAL_STALE':
+      'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Słowa serwera',
+    'nav.groupRefs': 'Konta zbiorcze',
+    'nav.rnb': 'Przyjęte, niezafakturowane',
+    'groupRefs.title': 'Odwołania do kont zbiorczych',
+    'groupRefs.intro':
+      'Konto zbiorcze grupuje konta, a nie zapisy: księgowanie na nie jest odrzucane. Te ustawienia i kartoteki wskazują konto zbiorcze, więc każde musi wskazywać jedno z jego kont.',
+    'groupRefs.none':
+      'Żadne ustawienie ani kartoteka nie wskazuje konta zbiorczego.',
+    'groupRefs.some.one':
+      '{count} ustawienie lub kartoteka wskazuje konto zbiorcze. Wskaż w nim jedno z kont grupy, zanim trafi do księgowania.',
+    'groupRefs.some.few':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.many':
+      '{count} ustawień lub kartotek wskazuje konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.other':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.col.where': 'Gdzie',
+    'groupRefs.col.field': 'Pole',
+    'groupRefs.col.group': 'Konto zbiorcze',
+    'groupRefs.col.fix': 'Jak poprawić',
+    'groupRefs.col.document': 'Dokument',
+    'groupRefs.fix.tool': 'Agent może to poprawić narzędziem',
+    'groupRefs.fix.tax':
+      'Agent może zmienić wiersz narzędziem update_tax_template; szablon użyty w zaksięgowanych dokumentach jest zamrożony, więc tworzy nowy narzędziem create_tax_template.',
+    'groupRefs.fix.none':
+      'Żadne narzędzie agenta jeszcze tego nie zmienia: zmień to sam w ustawieniach firmy lub w kartotece.',
+    'groupRefs.entriesTitle': 'Zapisy już na kontach zbiorczych',
+    'groupRefs.entriesNone':
+      'Żaden zapis nie jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.one':
+      '{count} zapis jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.few':
+      '{count} zapisy są na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.many':
+      '{count} zapisów jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.other':
+      '{count} zapisu jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesHelp':
+      'Nic ich nie zmienia: zaksięgowano je, zanim konto stało się zbiorcze. Anulowanie dokumentu wciąż może je cofnąć.',
+    'groupRefs.schema.AccountingSettings': 'Ustawienia księgowe',
+    'groupRefs.schema.InventorySettings': 'Ustawienia magazynu',
+    'groupRefs.schema.POSSettings': 'Ustawienia sprzedaży w punkcie',
+    'groupRefs.schema.Defaults': 'Ustawienia domyślne',
+    'groupRefs.schema.Item': 'Pozycja',
+    'groupRefs.schema.PaymentMethod': 'Metoda płatności',
+    'groupRefs.schema.Party': 'Kontrahent',
+    'groupRefs.schema.Tax': 'Szablon podatku',
+    'groupRefs.schema.LoyaltyProgram': 'Program lojalnościowy',
+    'groupRefs.schema.FixedAsset': 'Środek trwały',
+    'groupRefs.schema.AllocationSchedule': 'Harmonogram',
+    'rnb.title': 'Towary przyjęte, jeszcze niezafakturowane',
+    'rnb.intro':
+      'Według przyjęć, na dany dzień: co przyjęto, co zafakturowano i co pozostaje otwarte, wobec salda konta towarów przyjętych, niezafakturowanych.',
+    'rnb.ties':
+      'Na {date} otwarte przyjęcia i zapisy bez przyjęcia sumują się do salda {account}.',
+    'rnb.noTie':
+      'Na {date} nie sumują się do salda {account}: różnica {difference}.',
+    'rnb.noTieHelp': 'Zobacz poniżej zapisy bez przyjęcia i różnice cen.',
+    'rnb.disagree':
+      'Serwer i własne sumy tej strony nie zgadzają się co do uzgodnienia. Nie polegaj na tej stronie, dopóki nie zostanie sprawdzona.',
+    'rnb.openTotal': 'Otwarte na przyjęciach',
+    'rnb.unattributedTotal': 'Bez przyjęcia',
+    'rnb.explained': 'Razem',
+    'rnb.balance': 'Saldo {account}',
+    'rnb.difference': 'Różnica (razem − saldo)',
+    'rnb.receipts': 'Przyjęcia',
+    'rnb.receiptsNone': 'Na {date} żadne przyjęcie nie jest otwarte.',
+    'rnb.col.receipt': 'Przyjęcie',
+    'rnb.col.party': 'Dostawca',
+    'rnb.col.invoices': 'Faktury',
+    'rnb.col.received': 'Przyjęto',
+    'rnb.col.billed': 'Zafakturowano',
+    'rnb.col.open': 'Otwarte',
+    'rnb.col.document': 'Dokument',
+    'rnb.col.amount': 'Kwota',
+    'rnb.noInvoice': 'Jeszcze brak',
+    'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.unattributed': 'Bez przyjęcia',
+    'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
+    'rnb.unattributedHelp':
+      'Zapisy na koncie, których nie wyjaśnia żadne przyjęcie: faktura bez przyjęcia albo polecenie księgowania.',
+    'rnb.toStockTie': 'Magazyn a księga',
+    // r27: #19, links between invoices and receipts or shipments.
+    'links.title': 'Przyjęcia, wydania i faktury',
+    'links.madeFrom': 'Utworzono z',
+    'links.transfers': 'Przyjęto lub wydano na jej podstawie:',
+    'links.invoices': 'Faktury utworzone z tego dokumentu:',
+    'links.notReceived': 'Jeszcze nieprzyjęte (w jednostce magazynowej)',
+    'links.notShipped': 'Jeszcze niewydane (w jednostce magazynowej)',
+    'links.allReceived': 'Przyjęto całość.',
+    'links.allShipped': 'Wydano całość.',
+    'links.col.item': 'Pozycja',
+    'links.col.quantity': 'Ilość',
+    // r27: #20, where a batch or serial number is.
+    'nav.stockTrace': 'Partie i numery seryjne',
+    'stock.trace.title': 'Partie i numery seryjne',
+    'stock.trace.intro':
+      'Gdzie jest partia lub numer seryjny na dany dzień, według księgi magazynowej, i jak się przemieszczały. Wyszukaj pozycję, aby zobaczyć jej partie i numery seryjne.',
+    'stock.trace.kind': 'Szukaj',
+    'stock.trace.kind.item': 'Pozycja',
+    'stock.trace.kind.batch': 'Partia',
+    'stock.trace.kind.serial': 'Numer seryjny',
+    'stock.trace.find': 'Znajdź',
+    'stock.trace.ask': 'Podaj pozycję, partię lub numer seryjny.',
+    'stock.trace.notFound': 'Nie znaleziono: {value}',
+    'stock.trace.made': 'Wyprodukowano',
+    'stock.trace.expires': 'Ważne do',
+    'stock.trace.where': 'Gdzie jest {date}',
+    'stock.trace.noneHere': 'Brak na stanie {date}.',
+    'stock.trace.notInStock': 'Nie ma na stanie',
+    'stock.trace.status': 'Status',
+    'stock.trace.inconsistent':
+      'Zapisany status ({status}) i księga magazynowa się nie zgadzają. Powiadom osobę prowadzącą magazyn.',
+    'stock.trace.disagree': 'status i księga się nie zgadzają',
+    'stock.trace.movements': 'Ruchy',
+    'stock.trace.noMovements': 'Brak ruchów do tego dnia.',
+    'stock.trace.document': 'Dokument',
+    'stock.trace.batches': 'Partie',
+    'stock.trace.serials': 'Numery seryjne ({inStock} na stanie)',
+    'stock.trace.noBatches': 'Ta pozycja nie ma partii.',
+    'stock.trace.noSerials': 'Ta pozycja nie ma numerów seryjnych.',
+    'stock.serialStatus.Active': 'Aktywny (na stanie)',
+    'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
+    'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
@@ -1063,8 +1216,21 @@ export default language({
       'Te pliki są częścią tego, co zatwierdzasz: podpisano je z wnioskiem, a dodanie, zamiana lub usunięcie pliku unieważnia zatwierdzenie.',
     'sources.unsigned':
       'Pliki dołączone teraz do szkicu. Ten wniosek powstał, zanim pliki były podpisywane, więc nie są częścią tego, co zatwierdza.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      'Pliki szkicu zmieniły się od wniosku: lista pokazuje to, co podpisano.',
+      'Pliki szkicu zmieniły się od wniosku, więc to zatwierdzenie jest nieaktualne. Każdy zmieniony plik jest pokazany dwa razy: plik zatwierdzony, podpisany z wnioskiem, i bieżący, ze szkicu.',
+    'sources.unchanged': 'Bez zmian od wniosku',
+    'sources.changedFiles': 'Zmienione od wniosku',
+    'sources.approvedFile': 'Plik zatwierdzony',
+    'sources.currentFile': 'Plik bieżący',
+    'sources.noneApproved': 'Brak: dodany po wniosku.',
+    'sources.noneCurrent': 'Brak: usunięty ze szkicu po wniosku.',
+    'sources.notSigned': 'Niepodpisany',
+    'sources.notServed':
+      'Tej wersji nie ma już w szkicu, a wniosek, który ją podpisał, nie może już zaksięgować (odrzucony, zastąpiony lub wygasły), więc serwer już jej nie udostępnia.',
+    'sources.state.approved':
+      'Plik zatwierdzony: wersja podpisana z wnioskiem, przechowywana, dopóki wniosek może zaksięgować.',
+    'sources.state.attached': 'Plik bieżący: wersja obecnie w szkicu.',
     'sources.view': 'Pokaż',
     'sources.save': 'Zapisz',
     'sources.close': 'Zamknij',

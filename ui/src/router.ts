@@ -32,6 +32,9 @@ import LeadDetail from './pages/LeadDetail.vue';
 import StockBalance from './pages/StockBalance.vue';
 import StockLedger from './pages/StockLedger.vue';
 import StockTie from './pages/StockTie.vue';
+import StockTrace from './pages/StockTrace.vue';
+import ReceivedNotBilled from './pages/ReceivedNotBilled.vue';
+import GroupAccounts from './pages/GroupAccounts.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
@@ -114,6 +117,18 @@ export const router = createRouter({
     { path: '/stock/balance', name: 'stock-balance', component: StockBalance },
     { path: '/stock/ledger', name: 'stock-ledger', component: StockLedger },
     { path: '/stock/tie', name: 'stock-tie', component: StockTie },
+    { path: '/stock/trace', name: 'stock-trace', component: StockTrace },
+    // r28 (agent-dev r55): goods received not yet invoiced; accounts on groups.
+    {
+      path: '/stock/received-not-billed',
+      name: 'received-not-billed',
+      component: ReceivedNotBilled,
+    },
+    {
+      path: '/group-accounts',
+      name: 'group-accounts',
+      component: GroupAccounts,
+    },
     // v0.3, read-only: #12 quotes, #14 price lists, #17 units.
     { path: '/quotes', name: 'quotes', component: Quotes },
     {

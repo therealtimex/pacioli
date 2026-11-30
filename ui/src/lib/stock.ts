@@ -188,3 +188,197 @@ export function viewFieldIssues(err: unknown): Record<string, string> | null {
   for (const i of issues) if (i.field) out[i.field] = String(i.message ?? '');
   return Object.keys(out).length ? out : null;
 }
+
+/**
+ * #19 (master c7f83aff, agent-tools/stockLinkView.ts): the links a
+ * document's view gives between invoices and receipts or shipments, each
+ * present only when there is one:
+ * - an invoice: `madeFrom` (the receipt or shipment it was drafted from),
+ *   `stockTransfers` (those drafted from it, with status) and, once posted,
+ *   `notTransferred` (per item, the quantity not yet received or shipped, in
+ *   the stock unit; `[]` once all of it has);
+ * - a receipt or shipment: `madeFrom` (its invoice), else `invoices`.
+ * Read as given; anything malformed is left out.
+ */
+export interface LinkedDocument {
+  schemaName: string;
+  name: string;
+  status: string | null;
+}
+export interface StockLinks {
+  madeFrom: LinkedDocument | null;
+  stockTransfers: LinkedDocument[];
+  invoices: LinkedDocument[];
+  notTransferred: { item: string; quantity: number }[] | null;
+}
+
+function linked(v: unknown): LinkedDocument | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== 'object') return null;
+  if (typeof o.schemaName !== 'string' || typeof o.name !== 'string')
+    return null;
+  return {
+    schemaName: o.schemaName,
+    name: o.name,
+    status: typeof o.status === 'string' ? o.status : null,
+  };
+}
+
+const linkedList = (v: unknown): LinkedDocument[] =>
+  Array.isArray(v)
+    ? v.map(linked).filter((x): x is LinkedDocument => x !== null)
+    : [];
+
+export function stockLinks(
+  doc: Record<string, unknown> | null | undefined
+): StockLinks | null {
+  if (!doc) return null;
+  const out: StockLinks = {
+    madeFrom: linked(doc.madeFrom),
+    stockTransfers: linkedList(doc.stockTransfers),
+    invoices: linkedList(doc.invoices),
+    notTransferred: Array.isArray(doc.notTransferred)
+      ? (doc.notTransferred as Record<string, unknown>[])
+          .filter(
+            (r) =>
+              r &&
+              typeof r.item === 'string' &&
+              Number.isFinite(Number(r.quantity))
+          )
+          .map((r) => ({
+            item: r.item as string,
+            quantity: Number(r.quantity),
+          }))
+      : null,
+  };
+  const any =
+    out.madeFrom ||
+    out.stockTransfers.length ||
+    out.invoices.length ||
+    out.notTransferred !== null;
+  return any ? out : null;
+}
+
+/**
+ * #20 (master c7f83aff, agent-tools/tools/stockTrace.ts): where a batch or
+ * a serial number is as at a date, from the stock ledger
+ * (GET /api/view/batch, /serial, /item-batches, /item-serials).
+ */
+export interface TraceMovement {
+  date: string;
+  referenceType: string;
+  referenceName: string;
+  location: string;
+  /** + in, − out. */
+  quantity: number;
+  value: string;
+}
+export interface BatchWhereView {
+  batch: string;
+  item: string | null;
+  expiryDate: string | null;
+  manufactureDate: string | null;
+  asOf: string;
+  locations: { location: string; quantity: number; value: string }[];
+  quantity: number;
+  value: string;
+  movements: TraceMovement[];
+}
+export interface SerialWhereView {
+  serialNumber: string;
+  item: string | null;
+  /** The stored status: Active, Inactive or Delivered. */
+  status: string | null;
+  /** Where the ledger has it, or null when it is not in stock. */
+  location: string | null;
+  inStock: boolean;
+  /** false: the stored status and the ledger disagree. */
+  consistent: boolean;
+  asOf: string;
+  movements: TraceMovement[];
+}
+export interface ItemBatchesView {
+  item: string;
+  batches: BatchWhereView[];
+}
+export interface ItemSerialsView {
+  item: string;
+  inStock: number;
+  serialNumbers: SerialWhereView[];
+}
+
+export const SERIAL_STATUSES = ['Active', 'Inactive', 'Delivered'] as const;
+/** A serial number's stored status in words; one not listed, as given. */
+export function serialStatusKey(s: string | null): string | null {
+  return s && (SERIAL_STATUSES as readonly string[]).includes(s)
+    ? `stock.serialStatus.${s}`
+    : null;
+}
+
+/** What the trace page looks up: one of item, batch or serial number. */
+export const TRACE_KINDS = ['item', 'batch', 'serial'] as const;
+export type TraceKind = typeof TRACE_KINDS[number];
+
+/**
+ * r28 (agent-dev r55, GET /api/view/received-not-billed?asOf,
+ * get_received_not_billed): goods received not yet invoiced (Inventory
+ * Settings' stockReceivedButNotBilled; Vietnam 3389), by receipt, as at a
+ * date. `ties` is the server's: the open amounts and the unattributed add
+ * up to the account's balance (credit − debit).
+ */
+export interface RnbPriceDifference {
+  item: string;
+  invoice: string;
+  receiptRate: string;
+  invoiceRate: string;
+  quantity: number;
+  difference: string;
+}
+export interface RnbReceipt {
+  receipt: string;
+  date: string;
+  party: string;
+  invoices: string[];
+  received: string;
+  billed: string;
+  open: string;
+  priceDifferences: RnbPriceDifference[];
+}
+export interface ReceivedNotBilledView {
+  asOf: string;
+  account: string;
+  receipts: RnbReceipt[];
+  unattributed: {
+    referenceType: string;
+    referenceName: string;
+    amount: string;
+  }[];
+  balance: string;
+  ties: boolean;
+}
+
+/**
+ * The page's own sums of the view's figures, exact (minor units): the open
+ * amounts, the unattributed, what they explain together, and the
+ * difference from the balance (explained − balance; zero when it ties). The
+ * alert follows the server's `ties`; these are shown beside it, and a
+ * disagreement between the two is said, never hidden.
+ */
+export function rnbSums(v: ReceivedNotBilledView): {
+  open: string;
+  unattributed: string;
+  explained: string;
+  difference: string;
+  zero: boolean;
+} {
+  const open = sumUnits(v.receipts.map((r) => r.open));
+  const un = sumUnits(v.unattributed.map((u) => u.amount));
+  const diff = open + un - (toUnits(v.balance) ?? 0n);
+  return {
+    open: unitsToString(open),
+    unattributed: unitsToString(un),
+    explained: unitsToString(open + un),
+    difference: unitsToString(diff),
+    zero: diff === 0n,
+  };
+}

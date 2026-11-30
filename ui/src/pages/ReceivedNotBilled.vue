@@ -1,0 +1,360 @@
+<script setup lang="ts">
+/**
+ * r28 (agent-dev r55, GET /api/view/received-not-billed?asOf): goods
+ * received and not yet invoiced (Inventory Settings' received-not-billed
+ * account; Vietnam 3389), by receipt, as at a date: received, billed, open,
+ * and the items an invoice billed at another rate; the entries on the
+ * account no receipt explains; and the tie to the account's balance.
+ * Whether it ties comes first, plainly (the server's `ties`); the page's
+ * own sums are shown beside it, and a difference is never hidden or
+ * rounded away (as the stock tie does). The date is in the address; a date
+ * the view refuses is said at its field.
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import {
+  rnbSums,
+  viewFieldIssues,
+  type ReceivedNotBilledView,
+} from '../lib/stock';
+import { documentTypeName } from '../lib/docTypes';
+import { t } from '../lib/session';
+import { amt, day, num, today } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import Card from '../components/ui/Card.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+
+usePageTitle(() => t('rnb.title'));
+const route = useRoute();
+const router = useRouter();
+const asOf = computed(() =>
+  typeof route.query.asOf === 'string' && route.query.asOf
+    ? route.query.asOf
+    : today()
+);
+const form = ref(asOf.value);
+watch(asOf, (v) => (form.value = v));
+function apply() {
+  void router.replace({
+    query: { ...route.query, asOf: form.value || undefined },
+  });
+}
+const fieldErrors = ref<Record<string, string>>({});
+const rnb = useLoad(async () => {
+  fieldErrors.value = {};
+  try {
+    return (
+      await api.view<{ receivedNotBilled: ReceivedNotBilledView }>(
+        token(),
+        'received-not-billed',
+        { asOf: asOf.value }
+      )
+    ).receivedNotBilled;
+  } catch (err) {
+    const issues = viewFieldIssues(err);
+    if (!issues) throw err;
+    fieldErrors.value = issues;
+    return null;
+  }
+});
+onMounted(rnb.load);
+watch(asOf, () => void rnb.load());
+
+const sums = computed(() => (rnb.data.value ? rnbSums(rnb.data.value) : null));
+/** The server says it ties but the page's own sums don't (or the reverse). */
+const disagree = computed(
+  () => !!rnb.data.value && !!sums.value && rnb.data.value.ties !== sums.value.zero
+);
+const doc = (schemaName: string, name: string) => ({
+  name: 'document',
+  params: { schemaName, name },
+});
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="rnb">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold">{{ t('rnb.title') }}</h1>
+      <p class="text-text-muted">{{ t('rnb.intro') }}</p>
+    </div>
+    <form
+      class="flex flex-wrap items-end gap-3"
+      data-test="stock-form"
+      novalidate
+      @submit.prevent="apply"
+    >
+      <div class="space-y-1" data-field="asOf">
+        <Label for="rnb-as-of">{{ t('assets.asOf') }}</Label>
+        <Input
+          id="rnb-as-of"
+          v-model="form"
+          type="date"
+          size="sm"
+          class="tnum"
+          :aria-invalid="!!fieldErrors.asOf"
+          data-test="stock-as-of"
+        />
+        <FieldError v-if="fieldErrors.asOf" field="asOf">{{
+          fieldErrors.asOf
+        }}</FieldError>
+      </div>
+      <Button variant="outline" size="sm" type="submit">{{
+        t('period.apply')
+      }}</Button>
+    </form>
+    <Alert v-if="rnb.error.value" tone="error">{{ rnb.error.value }}</Alert>
+    <Skeleton
+      v-if="rnb.loading.value && !rnb.data.value"
+      :label="t('app.loading')"
+      :lines="3"
+    />
+    <template v-if="rnb.data.value && sums">
+      <Alert v-if="rnb.data.value.ties" tone="ok" data-test="rnb-ties">
+        {{
+          t('rnb.ties', {
+            date: day(rnb.data.value.asOf),
+            account: rnb.data.value.account,
+          })
+        }}
+      </Alert>
+      <Alert v-else tone="warn" data-test="rnb-no-tie">
+        <strong>{{
+          t('rnb.noTie', {
+            date: day(rnb.data.value.asOf),
+            account: rnb.data.value.account,
+            difference: amt(sums.difference),
+          })
+        }}</strong>
+        {{ t('rnb.noTieHelp') }}
+      </Alert>
+      <Alert v-if="disagree" tone="error" data-test="rnb-disagree">{{
+        t('rnb.disagree')
+      }}</Alert>
+
+      <Card class="p-4">
+        <dl class="text-sm space-y-2" data-test="rnb-figures">
+          <div class="flex justify-between gap-4">
+            <dt class="text-text-muted">{{ t('rnb.openTotal') }}</dt>
+            <dd class="tnum font-medium" data-test="rnb-open">
+              {{ amt(sums.open) }}
+            </dd>
+          </div>
+          <div class="flex justify-between gap-4">
+            <dt class="text-text-muted">{{ t('rnb.unattributedTotal') }}</dt>
+            <dd class="tnum font-medium" data-test="rnb-unattributed">
+              {{ amt(sums.unattributed) }}
+            </dd>
+          </div>
+          <div class="flex justify-between gap-4 border-t border-border pt-2">
+            <dt class="text-text-muted">{{ t('rnb.explained') }}</dt>
+            <dd class="tnum font-medium" data-test="rnb-explained">
+              {{ amt(sums.explained) }}
+            </dd>
+          </div>
+          <div class="flex justify-between gap-4">
+            <dt class="text-text-muted">
+              {{ t('rnb.balance', { account: rnb.data.value.account }) }}
+            </dt>
+            <dd class="tnum font-medium" data-test="rnb-balance">
+              {{ amt(rnb.data.value.balance) }}
+            </dd>
+          </div>
+          <div
+            class="flex justify-between gap-4 border-t border-border pt-2"
+            :class="{ 'text-status-warn-fg font-semibold': !sums.zero }"
+          >
+            <dt>{{ t('rnb.difference') }}</dt>
+            <dd class="tnum" data-test="rnb-difference">
+              {{ amt(sums.difference) }}
+            </dd>
+          </div>
+        </dl>
+      </Card>
+
+      <section class="space-y-2">
+        <h2 class="text-lg font-semibold">{{ t('rnb.receipts') }}</h2>
+        <p
+          v-if="!rnb.data.value.receipts.length"
+          class="text-text-muted"
+          data-test="rnb-receipts-none"
+        >
+          {{ t('rnb.receiptsNone', { date: day(rnb.data.value.asOf) }) }}
+        </p>
+        <Card v-else as="div" class="overflow-x-auto">
+          <table class="tbl tbl-cards" role="table" data-test="rnb-receipts">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('rnb.col.receipt') }}</th>
+                <th role="columnheader">{{ t('stock.col.date') }}</th>
+                <th role="columnheader">{{ t('rnb.col.party') }}</th>
+                <th role="columnheader">{{ t('rnb.col.invoices') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('rnb.col.received') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('rnb.col.billed') }}
+                </th>
+                <th class="num" role="columnheader">{{ t('rnb.col.open') }}</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <template v-for="r in rnb.data.value.receipts" :key="r.receipt">
+                <tr
+                  role="row"
+                  :data-receipt="r.receipt"
+                  data-test="rnb-receipt"
+                >
+                  <td role="cell">
+                    <router-link
+                      :to="doc('PurchaseReceipt', r.receipt)"
+                      class="link id whitespace-nowrap"
+                      >{{ r.receipt }}</router-link
+                    >
+                  </td>
+                  <td
+                    role="cell"
+                    class="tnum whitespace-nowrap"
+                    :data-label="t('stock.col.date')"
+                  >
+                    {{ day(r.date) }}
+                  </td>
+                  <td
+                    role="cell"
+                    class="break-words"
+                    :data-label="t('rnb.col.party')"
+                  >
+                    {{ r.party }}
+                  </td>
+                  <td role="cell" :data-label="t('rnb.col.invoices')">
+                    <span v-if="!r.invoices.length" class="text-text-muted">{{
+                      t('rnb.noInvoice')
+                    }}</span>
+                    <template v-for="(inv, i) in r.invoices" :key="inv"
+                      >{{ i ? ',' : '' }}{{ ' '
+                      }}<router-link
+                        :to="doc('PurchaseInvoice', inv)"
+                        class="link id whitespace-nowrap"
+                        >{{ inv }}</router-link
+                      ></template
+                    >
+                  </td>
+                  <td
+                    role="cell"
+                    class="num"
+                    :data-label="t('rnb.col.received')"
+                  >
+                    {{ amt(r.received) }}
+                  </td>
+                  <td role="cell" class="num" :data-label="t('rnb.col.billed')">
+                    {{ amt(r.billed) }}
+                  </td>
+                  <td
+                    role="cell"
+                    class="num font-medium"
+                    :data-label="t('rnb.col.open')"
+                    data-test="rnb-receipt-open"
+                  >
+                    {{ amt(r.open) }}
+                  </td>
+                </tr>
+                <tr
+                  v-if="r.priceDifferences.length"
+                  role="row"
+                  class="bg-surface-subtle"
+                  data-test="rnb-price-differences"
+                >
+                  <td role="cell" colspan="7" class="text-sm">
+                    <p class="font-medium">
+                      {{ t('rnb.priceDifferences') }}
+                    </p>
+                    <ul class="space-y-1">
+                      <li
+                        v-for="(p, i) in r.priceDifferences"
+                        :key="i"
+                        class="break-words"
+                        data-test="rnb-price-difference"
+                      >
+                        {{
+                          t('rnb.priceDifference', {
+                            item: p.item,
+                            invoice: p.invoice,
+                            quantity: num(p.quantity),
+                            receiptRate: amt(p.receiptRate),
+                            invoiceRate: amt(p.invoiceRate),
+                            difference: amt(p.difference),
+                          })
+                        }}
+                      </li>
+                    </ul>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </Card>
+      </section>
+
+      <section class="space-y-2" data-test="rnb-unattributed-section">
+        <h2 class="text-lg font-semibold">{{ t('rnb.unattributed') }}</h2>
+        <p
+          v-if="!rnb.data.value.unattributed.length"
+          class="text-text-muted"
+          data-test="rnb-unattributed-none"
+        >
+          {{ t('rnb.unattributedNone') }}
+        </p>
+        <template v-else>
+          <p class="text-sm text-text-muted">{{ t('rnb.unattributedHelp') }}</p>
+          <Card as="div" class="overflow-x-auto">
+            <table class="tbl tbl-cards" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">{{ t('rnb.col.document') }}</th>
+                  <th class="num" role="columnheader">
+                    {{ t('rnb.col.amount') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                <tr
+                  v-for="(u, i) in rnb.data.value.unattributed"
+                  :key="i"
+                  role="row"
+                  data-test="rnb-unattributed-row"
+                >
+                  <td role="cell">
+                    <router-link
+                      :to="doc(u.referenceType, u.referenceName)"
+                      class="link"
+                      >{{ documentTypeName(t, u.referenceType) }}{{ ' '
+                      }}<span class="id">{{
+                        u.referenceName
+                      }}</span></router-link
+                    >
+                  </td>
+                  <td role="cell" class="num" :data-label="t('rnb.col.amount')">
+                    {{ amt(u.amount) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </Card>
+        </template>
+      </section>
+      <p class="text-sm">
+        <router-link
+          class="link"
+          :to="{ name: 'stock-tie', query: { asOf: rnb.data.value.asOf } }"
+          >{{ t('rnb.toStockTie') }}</router-link
+        >
+      </p>
+    </template>
+  </main>
+</template>

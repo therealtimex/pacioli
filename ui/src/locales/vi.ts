@@ -101,6 +101,149 @@ export default language({
     'status.posted': 'Đã ghi sổ',
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
+    // r27: lapsed (lead's discard rule, master c7f83aff).
+    'status.lapsed': 'Mất hiệu lực',
+    'lapsed.title':
+      'Phê duyệt này không thể ghi sổ: bản nháp đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
+    'lapsed.batchTitle':
+      'Lô này không thể ghi sổ: một bản nháp trong lô đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
+    'lapsed.what': '{document} đã bị hủy lúc {at}, bởi {by}.',
+    'lapsed.whatAt': '{document} đã bị hủy lúc {at}.',
+    'lapsed.batchWhole':
+      'Cả lô mất hiệu lực: các bản nháp còn lại chỉ ghi sổ được với một lô hoặc phê duyệt mới.',
+    'lapsed.next':
+      'Quyết định và chữ ký vẫn giữ nguyên. Muốn ghi sổ cần một phê duyệt mới.',
+    'lapsed.refusals': 'Các lần ghi sổ bị từ chối:',
+    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.short':
+      'Bản nháp đã hủy sau khi ghi sổ bị từ chối: không thể ghi sổ',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'một quy tắc sổ sách đã từ chối khi ghi sổ',
+    'refusal.VALIDATION_ERROR':
+      'nội dung bị từ chối vì thiếu hoặc không hợp lệ khi ghi sổ',
+    'refusal.PERIOD_LOCKED':
+      'ngày chứng từ thuộc kỳ đã khóa sổ, nên không ghi sổ được',
+    'refusal.POSTING_REFUSED': 'cổng ghi sổ đã từ chối ghi sổ',
+    'refusal.APPROVAL_STALE':
+      'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Nguyên văn của máy chủ',
+    'nav.groupRefs': 'Tài khoản tổng hợp',
+    'nav.rnb': 'Đã nhận, chưa có hóa đơn',
+    'groupRefs.title': 'Nơi trỏ tới tài khoản tổng hợp',
+    'groupRefs.intro':
+      'Tài khoản tổng hợp chứa các tài khoản con, không chứa bút toán: ghi sổ vào đó sẽ bị từ chối. Các thiết lập và danh mục dưới đây đang trỏ tới một tài khoản tổng hợp, nên mỗi mục phải trỏ tới một tài khoản con của nó.',
+    'groupRefs.none':
+      'Không có thiết lập hay danh mục nào trỏ tới tài khoản tổng hợp.',
+    'groupRefs.some.other':
+      '{count} thiết lập hoặc danh mục đang trỏ tới tài khoản tổng hợp. Hãy trỏ từng mục tới một tài khoản con trước khi có chứng từ ghi sổ vào đó.',
+    'groupRefs.col.where': 'Ở đâu',
+    'groupRefs.col.field': 'Trường',
+    'groupRefs.col.group': 'Tài khoản tổng hợp',
+    'groupRefs.col.fix': 'Cách sửa',
+    'groupRefs.col.document': 'Chứng từ',
+    'groupRefs.fix.tool': 'Agent có thể sửa bằng',
+    'groupRefs.fix.tax':
+      'Agent có thể đổi dòng thuế bằng update_tax_template; mẫu thuế đã dùng cho chứng từ đã ghi sổ thì bị khóa, nên phải tạo mẫu mới bằng create_tax_template.',
+    'groupRefs.fix.none':
+      'Chưa có công cụ agent nào sửa được mục này: hãy tự sửa trong thiết lập công ty hoặc danh mục.',
+    'groupRefs.entriesTitle': 'Bút toán đã nằm trên tài khoản tổng hợp',
+    'groupRefs.entriesNone':
+      'Không có bút toán nào trên tài khoản hiện là tài khoản tổng hợp.',
+    'groupRefs.entriesCount.other':
+      '{count} bút toán nằm trên tài khoản hiện là tài khoản tổng hợp.',
+    'groupRefs.entriesHelp':
+      'Không có gì thay đổi chúng: chúng được ghi sổ trước khi tài khoản trở thành tài khoản tổng hợp. Vẫn có thể hủy chứng từ để đảo bút toán.',
+    'groupRefs.schema.AccountingSettings': 'Thiết lập kế toán',
+    'groupRefs.schema.InventorySettings': 'Thiết lập kho',
+    'groupRefs.schema.POSSettings': 'Thiết lập bán hàng tại quầy',
+    'groupRefs.schema.Defaults': 'Thiết lập mặc định',
+    'groupRefs.schema.Item': 'Mặt hàng',
+    'groupRefs.schema.PaymentMethod': 'Phương thức thanh toán',
+    'groupRefs.schema.Party': 'Đối tác',
+    'groupRefs.schema.Tax': 'Mẫu thuế',
+    'groupRefs.schema.LoyaltyProgram': 'Chương trình khách hàng thân thiết',
+    'groupRefs.schema.FixedAsset': 'Tài sản cố định',
+    'groupRefs.schema.AllocationSchedule': 'Lịch phân bổ',
+    'rnb.title': 'Hàng đã nhận, chưa có hóa đơn',
+    'rnb.intro':
+      'Theo phiếu nhập, tại một ngày: đã nhận bao nhiêu, hóa đơn đã ghi bao nhiêu và còn mở bao nhiêu, đối chiếu với số dư tài khoản hàng đã nhận chưa có hóa đơn.',
+    'rnb.ties':
+      'Ngày {date}, các phiếu nhập còn mở và các bút toán không thuộc phiếu nào cộng lại bằng số dư {account}.',
+    'rnb.noTie':
+      'Ngày {date}, chúng không khớp với số dư {account}: chênh lệch {difference}.',
+    'rnb.noTieHelp':
+      'Xem các bút toán không thuộc phiếu nhập nào và chênh lệch giá bên dưới.',
+    'rnb.disagree':
+      'Máy chủ và phép cộng của trang này không thống nhất về việc có khớp hay không. Đừng dựa vào trang này cho đến khi được kiểm tra.',
+    'rnb.openTotal': 'Còn mở trên phiếu nhập',
+    'rnb.unattributedTotal': 'Không thuộc phiếu nhập nào',
+    'rnb.explained': 'Cộng',
+    'rnb.balance': 'Số dư {account}',
+    'rnb.difference': 'Chênh lệch (cộng − số dư)',
+    'rnb.receipts': 'Phiếu nhập',
+    'rnb.receiptsNone': 'Không có phiếu nhập nào còn mở ngày {date}.',
+    'rnb.col.receipt': 'Phiếu nhập',
+    'rnb.col.party': 'Nhà cung cấp',
+    'rnb.col.invoices': 'Hóa đơn',
+    'rnb.col.received': 'Đã nhận',
+    'rnb.col.billed': 'Đã ghi hóa đơn',
+    'rnb.col.open': 'Còn mở',
+    'rnb.col.document': 'Chứng từ',
+    'rnb.col.amount': 'Số tiền',
+    'rnb.noInvoice': 'Chưa có',
+    'rnb.priceDifferences': 'Ghi hóa đơn theo giá khác:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
+    'rnb.unattributed': 'Không thuộc phiếu nhập nào',
+    'rnb.unattributedNone':
+      'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',
+    'rnb.unattributedHelp':
+      'Các bút toán trên tài khoản không thuộc phiếu nhập nào: hóa đơn ghi mà không có phiếu nhập, hoặc bút toán.',
+    'rnb.toStockTie': 'Kho và sổ cái',
+    // r27: #19, links between invoices and receipts or shipments.
+    'links.title': 'Phiếu nhập, phiếu xuất và hóa đơn',
+    'links.madeFrom': 'Lập từ',
+    'links.transfers': 'Đã nhập hoặc xuất theo hóa đơn này:',
+    'links.invoices': 'Hóa đơn lập từ phiếu này:',
+    'links.notReceived': 'Chưa nhập kho (theo đơn vị tồn kho)',
+    'links.notShipped': 'Chưa xuất kho (theo đơn vị tồn kho)',
+    'links.allReceived': 'Đã nhập kho đủ.',
+    'links.allShipped': 'Đã xuất kho đủ.',
+    'links.col.item': 'Mặt hàng',
+    'links.col.quantity': 'Số lượng',
+    // r27: #20, where a batch or serial number is.
+    'nav.stockTrace': 'Lô và số sê-ri',
+    'stock.trace.title': 'Lô hàng và số sê-ri',
+    'stock.trace.intro':
+      'Lô hàng hoặc số sê-ri đang ở đâu tại một ngày, theo sổ kho, và đã xuất nhập thế nào. Tra một mặt hàng để xem các lô và số sê-ri của nó.',
+    'stock.trace.kind': 'Tra theo',
+    'stock.trace.kind.item': 'Mặt hàng',
+    'stock.trace.kind.batch': 'Lô',
+    'stock.trace.kind.serial': 'Số sê-ri',
+    'stock.trace.find': 'Tìm',
+    'stock.trace.ask': 'Nhập mặt hàng, lô hoặc số sê-ri.',
+    'stock.trace.notFound': 'Không tìm thấy: {value}',
+    'stock.trace.made': 'Ngày sản xuất',
+    'stock.trace.expires': 'Hạn dùng',
+    'stock.trace.where': 'Vị trí ngày {date}',
+    'stock.trace.noneHere': 'Không còn tồn kho ngày {date}.',
+    'stock.trace.notInStock': 'Không còn trong kho',
+    'stock.trace.status': 'Trạng thái',
+    'stock.trace.inconsistent':
+      'Trạng thái đã lưu ({status}) và sổ kho không khớp. Báo cho người quản lý kho.',
+    'stock.trace.disagree': 'trạng thái và sổ kho không khớp',
+    'stock.trace.movements': 'Xuất nhập',
+    'stock.trace.noMovements': 'Chưa có xuất nhập đến ngày này.',
+    'stock.trace.document': 'Chứng từ',
+    'stock.trace.batches': 'Các lô',
+    'stock.trace.serials': 'Số sê-ri ({inStock} trong kho)',
+    'stock.trace.noBatches': 'Mặt hàng này không có lô.',
+    'stock.trace.noSerials': 'Mặt hàng này không có số sê-ri.',
+    'stock.serialStatus.Active': 'Đang trong kho',
+    'stock.serialStatus.Inactive': 'Chưa nhập kho',
+    'stock.serialStatus.Delivered': 'Đã giao',
     'status.invalid': 'KHÔNG HỢP LỆ',
 
     'flag.unbalanced': 'Tổng không cân',
@@ -1017,8 +1160,22 @@ export default language({
       'Các tệp này là một phần nội dung được duyệt: chúng được ký cùng yêu cầu; thêm, thay hoặc xóa một tệp làm yêu cầu duyệt hết hiệu lực.',
     'sources.unsigned':
       'Các tệp đang đính kèm bản nháp. Yêu cầu duyệt này được tạo trước khi tệp được ký, nên chúng không thuộc nội dung được duyệt.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt: danh sách dưới đây là những gì đã ký.',
+      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt, nên yêu cầu này đã hết hiệu lực. Mỗi tệp thay đổi hiện hai lần: tệp đã duyệt, như khi ký cùng yêu cầu, và tệp hiện tại trên bản nháp.',
+    'sources.unchanged': 'Không đổi kể từ khi yêu cầu duyệt',
+    'sources.changedFiles': 'Đã thay đổi kể từ khi yêu cầu duyệt',
+    'sources.approvedFile': 'Tệp đã duyệt',
+    'sources.currentFile': 'Tệp hiện tại',
+    'sources.noneApproved': 'Không có: thêm sau khi yêu cầu duyệt.',
+    'sources.noneCurrent':
+      'Không có: đã xóa khỏi bản nháp sau khi yêu cầu duyệt.',
+    'sources.notSigned': 'Chưa ký',
+    'sources.notServed':
+      'Phiên bản này không còn trên bản nháp, và yêu cầu đã ký nó không thể ghi sổ nữa (bị từ chối, bị thay thế hoặc mất hiệu lực), nên máy chủ không còn cung cấp tệp này.',
+    'sources.state.approved':
+      'Tệp đã duyệt: phiên bản đã ký cùng yêu cầu, được giữ khi yêu cầu còn có thể ghi sổ.',
+    'sources.state.attached': 'Tệp hiện tại: phiên bản đang ở bản nháp.',
     'sources.view': 'Xem',
     'sources.save': 'Lưu',
     'sources.close': 'Đóng',

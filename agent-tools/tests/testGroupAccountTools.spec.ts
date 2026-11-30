@@ -140,11 +140,15 @@ test('a posting into a group: the account, where, and the fix', async (t) => {
       /Desk Sales/.test(refused.message),
       /update_item/.test(refused.message),
       /list_group_account_references/.test(refused.message),
+      // verifier-2 r55 notes 1-2: what the agent can do, and the approval.
+      /send the draft's lines again/.test(refused.message) &&
+        /request approval again/.test(refused.message),
     ],
     [
       'BUSINESS_RULE_VIOLATION',
       'GROUP_ACCOUNT_POSTING',
       ['Desk Sales'],
+      true,
       true,
       true,
       true,

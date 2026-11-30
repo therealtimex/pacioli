@@ -75,6 +75,7 @@ import OpeningCash from './app/inventory/Point of Sale/OpeningCash.json';
 import POSSettings from './app/inventory/Point of Sale/POSSettings.json';
 import POSProfile from './app/POSProfile.json';
 import POSOpeningShift from './app/inventory/Point of Sale/POSOpeningShift.json';
+import TillSession from './app/inventory/Point of Sale/TillSession.json';
 import POSClosingShift from './app/inventory/Point of Sale/POSClosingShift.json';
 import POSShiftAmounts from './app/inventory/Point of Sale/POSShiftAmounts.json';
 import ERPNextSyncSettings from './app/ERPNextSyncSettings.json';
@@ -96,6 +97,8 @@ import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
 import StatementClassification from './app/StatementClassification.json';
 import SourceFileLink from './app/SourceFileLink.json';
+import PayrollMapping from './app/PayrollMapping.json';
+import PayrollMappingColumn from './app/PayrollMappingColumn.json';
 import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
 
@@ -202,6 +205,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   POSSettings as Schema,
   POSProfile as Schema,
   POSOpeningShift as Schema,
+  TillSession as Schema,
   POSClosingShift as Schema,
   POSShiftAmounts as Schema,
 
@@ -226,6 +230,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
 
   StatementClassification as Schema,
   SourceFileLink as Schema,
+  PayrollMapping as Schema,
+  PayrollMappingColumn as Schema,
   FixedAsset as Schema,
   AllocationSchedule as Schema,
 ];

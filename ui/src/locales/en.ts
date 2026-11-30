@@ -103,6 +103,150 @@ export default language({
     'status.posted': 'Posted',
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
+    // r27: lapsed (lead's discard rule, master c7f83aff).
+    'status.lapsed': 'Lapsed',
+    'lapsed.title':
+      'This approval cannot post: its draft was discarded after its submit was refused.',
+    'lapsed.batchTitle':
+      'This batch cannot post: one of its drafts was discarded after its submit was refused.',
+    'lapsed.what': '{document} was discarded {at} by {by}.',
+    'lapsed.whatAt': '{document} was discarded {at}.',
+    'lapsed.batchWhole':
+      'A batch lapses whole: its other drafts post only under a new batch or approval.',
+    'lapsed.next':
+      'The decision and its signature stay as they were. To post, a new approval is needed.',
+    'lapsed.refusals': 'The refused submits:',
+    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.short': 'Draft discarded after a refused submit: cannot post',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'a rule of the books refused it when it was posted',
+    'refusal.VALIDATION_ERROR':
+      'its content was refused as incomplete or invalid when it was posted',
+    'refusal.PERIOD_LOCKED':
+      'its date is in a closed period, so it could not be posted',
+    'refusal.POSTING_REFUSED': 'the posting gate refused to post it',
+    'refusal.APPROVAL_STALE':
+      'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': "The server's words",
+    'nav.groupRefs': 'Accounts on groups',
+    'nav.rnb': 'Received, not invoiced',
+    'groupRefs.title': 'Accounts that point at a group',
+    'groupRefs.intro':
+      'A group account holds accounts, not entries: a posting that takes one is refused. These settings and masters name a group, so each must point at one of its accounts.',
+    'groupRefs.none': 'No setting or master names a group account.',
+    'groupRefs.some.one':
+      '{count} setting or master names a group account. Point it at one of the group’s accounts before a posting takes it.',
+    'groupRefs.some.other':
+      '{count} settings and masters name a group account. Point each at one of the group’s accounts before a posting takes it.',
+    'groupRefs.col.where': 'Where',
+    'groupRefs.col.field': 'Field',
+    'groupRefs.col.group': 'Group account',
+    'groupRefs.col.fix': 'How to fix it',
+    'groupRefs.col.document': 'Document',
+    'groupRefs.fix.tool': 'An agent can fix it with',
+    'groupRefs.fix.tax':
+      'An agent can change the row with update_tax_template; a template that posted documents used is frozen, so it makes a new one with create_tax_template.',
+    'groupRefs.fix.none':
+      'No agent tool changes this yet: change it in the company’s settings or the master yourself.',
+    'groupRefs.entriesTitle': 'Entries already on groups',
+    'groupRefs.entriesNone': 'No entries are on accounts that are groups now.',
+    'groupRefs.entriesCount.one':
+      '{count} entry is on an account that is a group now.',
+    'groupRefs.entriesCount.other':
+      '{count} entries are on accounts that are groups now.',
+    'groupRefs.entriesHelp':
+      'Nothing changes them: they were posted before the account became a group. A cancellation can still undo one.',
+    'groupRefs.schema.AccountingSettings': 'Accounting settings',
+    'groupRefs.schema.InventorySettings': 'Inventory settings',
+    'groupRefs.schema.POSSettings': 'Point of sale settings',
+    'groupRefs.schema.Defaults': 'Defaults',
+    'groupRefs.schema.Item': 'Item',
+    'groupRefs.schema.PaymentMethod': 'Payment method',
+    'groupRefs.schema.Party': 'Party',
+    'groupRefs.schema.Tax': 'Tax template',
+    'groupRefs.schema.LoyaltyProgram': 'Loyalty program',
+    'groupRefs.schema.FixedAsset': 'Fixed asset',
+    'groupRefs.schema.AllocationSchedule': 'Schedule',
+    'rnb.title': 'Goods received, not yet invoiced',
+    'rnb.intro':
+      'By receipt, as at a date: what was received, what its invoices billed and what is still open, against the balance of the received-not-invoiced account.',
+    'rnb.ties':
+      'On {date} the receipts still open and the entries no receipt explains add up to the balance of {account}.',
+    'rnb.noTie':
+      'On {date} they do not add up to the balance of {account}: the difference is {difference}.',
+    'rnb.noTieHelp':
+      'Look at the entries no receipt explains, and the price differences, below.',
+    'rnb.disagree':
+      'The server and this page’s own sums disagree on whether it ties. Do not rely on this page until it is checked.',
+    'rnb.openTotal': 'Still open on receipts',
+    'rnb.unattributedTotal': 'Not explained by a receipt',
+    'rnb.explained': 'Together',
+    'rnb.balance': 'Balance of {account}',
+    'rnb.difference': 'Difference (together − balance)',
+    'rnb.receipts': 'Receipts',
+    'rnb.receiptsNone': 'No receipt is open on {date}.',
+    'rnb.col.receipt': 'Receipt',
+    'rnb.col.party': 'Supplier',
+    'rnb.col.invoices': 'Invoices',
+    'rnb.col.received': 'Received',
+    'rnb.col.billed': 'Billed',
+    'rnb.col.open': 'Open',
+    'rnb.col.document': 'Document',
+    'rnb.col.amount': 'Amount',
+    'rnb.noInvoice': 'None yet',
+    'rnb.priceDifferences': 'Billed at another rate:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
+    'rnb.unattributed': 'Not explained by a receipt',
+    'rnb.unattributedNone':
+      'Every entry on the account is explained by a receipt.',
+    'rnb.unattributedHelp':
+      'Entries on the account that no receipt explains: an invoice billed without a receipt, or a journal entry.',
+    'rnb.toStockTie': 'Stock and the ledger',
+    // r27: #19, links between invoices and receipts or shipments.
+    'links.title': 'Receipts, shipments and invoices',
+    'links.madeFrom': 'Made from',
+    'links.transfers': 'Received or shipped under it:',
+    'links.invoices': 'Invoices made from it:',
+    'links.notReceived': 'Not yet received (in the stock unit)',
+    'links.notShipped': 'Not yet shipped (in the stock unit)',
+    'links.allReceived': 'All of it has been received.',
+    'links.allShipped': 'All of it has been shipped.',
+    'links.col.item': 'Item',
+    'links.col.quantity': 'Quantity',
+    // r27: #20, where a batch or serial number is.
+    'nav.stockTrace': 'Batches and serials',
+    'stock.trace.title': 'Batches and serial numbers',
+    'stock.trace.intro':
+      'Where a batch or a serial number is as at a date, from the stock ledger, and how it moved. Look up an item to list its batches and serial numbers.',
+    'stock.trace.kind': 'Look up',
+    'stock.trace.kind.item': 'Item',
+    'stock.trace.kind.batch': 'Batch',
+    'stock.trace.kind.serial': 'Serial number',
+    'stock.trace.find': 'Find',
+    'stock.trace.ask': 'Enter an item, a batch or a serial number.',
+    'stock.trace.notFound': 'Not found: {value}',
+    'stock.trace.made': 'Made',
+    'stock.trace.expires': 'Expires',
+    'stock.trace.where': 'Where it is on {date}',
+    'stock.trace.noneHere': 'None of it is in stock on {date}.',
+    'stock.trace.notInStock': 'Not in stock',
+    'stock.trace.status': 'Status',
+    'stock.trace.inconsistent':
+      'Its stored status ({status}) and the stock ledger disagree. Tell whoever keeps the stock.',
+    'stock.trace.disagree': 'status and ledger disagree',
+    'stock.trace.movements': 'Movements',
+    'stock.trace.noMovements': 'No movements to this date.',
+    'stock.trace.document': 'Document',
+    'stock.trace.batches': 'Batches',
+    'stock.trace.serials': 'Serial numbers ({inStock} in stock)',
+    'stock.trace.noBatches': 'No batches for this item.',
+    'stock.trace.noSerials': 'No serial numbers for this item.',
+    'stock.serialStatus.Active': 'Active (in stock)',
+    'stock.serialStatus.Inactive': 'Inactive (not received)',
+    'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
 
     'flag.unbalanced': 'Totals do not balance',
@@ -1032,8 +1176,21 @@ export default language({
       'These files are part of what is approved: they were signed with the request, and adding, replacing or removing one makes the approval stale.',
     'sources.unsigned':
       'The files attached to the draft now. This approval was requested before files were signed, so they are not part of what it approves.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      "The draft's files changed since the request: what is listed is what was signed.",
+      "The draft's files changed since the request, so this approval is stale. Each changed file is shown twice: the approved file, as signed with the request, and the current one on the draft.",
+    'sources.unchanged': 'Unchanged since the request',
+    'sources.changedFiles': 'Changed since the request',
+    'sources.approvedFile': 'Approved file',
+    'sources.currentFile': 'Current file',
+    'sources.noneApproved': 'None: added since the request.',
+    'sources.noneCurrent': 'None: removed from the draft since the request.',
+    'sources.notSigned': 'Not signed',
+    'sources.notServed':
+      'This version is no longer on the draft, and the request that signed it can no longer post (rejected, superseded or lapsed), so the server no longer serves it.',
+    'sources.state.approved':
+      'The approved file: the version signed with the request, kept while the request can still post.',
+    'sources.state.attached': 'The current file: the version on the draft now.',
     'sources.view': 'View',
     'sources.save': 'Save',
     'sources.close': 'Close',

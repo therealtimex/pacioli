@@ -513,6 +513,77 @@ test('verifier-2 r53 (T5): a line in another unit counts serial numbers and batc
     await write('discard_draft', { schemaName: d[0], name: d[1] });
 });
 
+test('lead (r53 n1): a back-dated line is judged against later posted entries, at draft', async (t) => {
+  // Plain: 5 in on 03-05, 3 out on 03-20.
+  const pr = await write('create_draft_purchase_receipt', {
+    party: 'Trace Supplier',
+    date: '2026-03-05',
+    items: [{ item: 'Plain', quantity: 5, location: 'Dock', rate: '1.00' }],
+  });
+  await post('PurchaseReceipt', pr.name);
+  const later = await write('create_draft_shipment', {
+    party: 'Trace Customer',
+    date: '2026-03-20',
+    items: [{ item: 'Plain', quantity: 3, location: 'Dock' }],
+  });
+  await post('Shipment', later.name);
+  const ship = (
+    item: string,
+    quantity: number,
+    { date = '2026-03-10', ...extra }: Record<string, unknown> = {}
+  ) =>
+    fails('create_draft_shipment', {
+      party: 'Trace Customer',
+      date,
+      items: [{ item, quantity, location: 'Dock', ...extra }],
+    });
+  const short = await ship('Plain', 3);
+  t.ok(
+    fields(short).includes('items[0].quantity') &&
+      new RegExp(
+        `would leave Shipment ${later.name} \\(2026-03-20\\) short by 1`
+      ).test(short.message),
+    `3 on 03-10 of 5, with 3 taken on 03-20: refused at draft (${short.message})`
+  );
+  const atDate = await ship('Plain', 6);
+  t.ok(
+    /has 5 at Dock on 2026-03-10; the document takes 6/.test(atDate.message),
+    `6 of 5 on the date itself (${atDate.message})`
+  );
+  const two = await write('create_draft_shipment', {
+    party: 'Trace Customer',
+    date: '2026-03-10',
+    items: [{ item: 'Plain', quantity: 2, location: 'Dock' }],
+  });
+  t.equal(
+    two.status,
+    'Draft',
+    '2 on 03-10 leaves the later shipment its 3: drafted'
+  );
+  await write('discard_draft', { schemaName: 'Shipment', name: two.name });
+  // B-1: 10 in on 03-02; 4 shipped on 03-10 and 2 moved to Stores on 03-15.
+  const batch = await ship('Bolt', 5, { batch: 'B-1', date: '2026-03-05' });
+  t.ok(
+    fields(batch).includes('items[0].batch') &&
+      /batch B-1: taking 5 from Dock on 2026-03-05 would leave .* short by 1/.test(
+        batch.message
+      ),
+    `5 of B-1 on 03-05: the later shipment and transfer use it (${batch.message})`
+  );
+  // M-1: at Dock until its transfer to Stores on 03-15.
+  const serial = await ship('Meter', 1, {
+    serialNumbers: ['M-1'],
+    date: '2026-03-12',
+  });
+  t.ok(
+    fields(serial).includes('items[0].serialNumbers[0]') &&
+      /serial number M-1 moves later \(StockMovement .* on 2026-03-15\)/.test(
+        serial.message
+      ),
+    `M-1 from Dock on 03-12, moved on 03-15: refused (${serial.message})`
+  );
+});
+
 test('invoices: a batched item comes from its receipt, with its batch', async (t) => {
   const direct = await fails('create_draft_purchase_invoice', {
     party: 'Trace Supplier',
@@ -521,7 +592,8 @@ test('invoices: a batched item comes from its receipt, with its batch', async (t
   });
   t.ok(
     fields(direct).includes('items[0].item') &&
-      /draft_invoice_from_receipt/.test(direct.message),
+      /draft_invoice_from_receipt/.test(direct.message) &&
+      /discard it \(discard_draft\) and draft it again/.test(direct.message),
     `a batched item on an invoice line: refused, naming the way (${direct.message})`
   );
   const bill = await write('draft_invoice_from_receipt', { receipt });
