@@ -106,6 +106,7 @@ So an accountant can check each line's mapping.
 The result also gives:
 - **`checks`**: each declared tie, as `{ id, label, lines, ties, difference, byColumn }`. `ties` is true when every column ties; `difference` is lines[0] − lines[1] in the current column; `byColumn` gives `{ column, ties, difference }` for each. A check that does not tie usually means an account no line takes: look at `leftOut` and `coverage`;
 - **`coverage`** (see below) and **`leftOut`**: the accounts no line takes that have figures in a column, with the figure;
+- **`warnings`**: what a statement the form reads flags for the preparer, each with its `column` and `statement` (GSTR-3B: journal entries on the GST accounts, and the GST register's issues); empty for the other forms;
 - **`form.status`**: `preview` until a local accountant has reviewed the mapping.
 
 `format: "csv"` gives the form in its own layout and language:
@@ -196,6 +197,7 @@ GSTR-3B is a form here (`IN-GSTR-3B`, `regional/forms/inGstr3b.ts`); GSTR-1 list
 **GSTR-3B** (`get_statutory_form` `IN-GSTR-3B`): 3.1(a) outward taxable supplies (value and each tax), 3.1(c) nil rated and exempted, 3.1(e) non-GST; 4(A)(5) all other ITC and 4(C) net ITC; 5 exempt, nil and non-GST inward supplies, inter- and intra-state. Each column of a table is a line (`3.1.a.tv`, `3.1.a.igst`, …).
 
 - **Left empty, with why:** zero-rated supplies, reverse charge, imports, ISD, e-commerce (Pacioli records none of them); 3.2 (in GSTR-1's B2CL and B2CS); 4(B) reversals and 4(D) ineligible ITC (not computed, so 4(C) is the ITC available); 5.1 interest and late fees; 6.1 the payment of tax (the order of utilisation of credit is the portal's).
-- **Not in the returns:** journal entries on the GST accounts (a payment of tax, an adjustment). Only posted sales and purchase invoices are supplies.
+- **Not in the returns:** journal entries on the GST accounts (a payment of tax, an adjustment). Only posted sales and purchase invoices are supplies. GSTR-3B's `warnings` says when there are any in the period (`GST_JOURNAL_ENTRIES`: the entries, their count, and the debit and credit of their rows on the GST accounts), so the preparer can check whether one belongs in the return; its `warnings` also carry the register's issues.
+- **A party's GSTIN** is read as it is when the return is run: invoices do not store it. So `set_party_gst` refuses to change the GSTIN of a party with posted invoices or notes, which would move them between B2B and B2C in a past return; for a new registration, create a new party.
 - **Not built:** GSTR-1's tables 6 (zero-rated), 11 (advances), 9A/10 (amendments), 13 (documents issued) and 14/15; the e-invoice JSON; GSTR-2B reconciliation.
 - **Status: preview, needs local review** (an Indian tax practitioner, through the Human).

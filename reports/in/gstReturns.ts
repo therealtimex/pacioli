@@ -409,6 +409,87 @@ export interface Gstr3bFigures {
     nonGst: { interState: string; intraState: string };
   };
   issues: GstIssue[];
+  /**
+   * For the preparer, beside the figures (the form engine shows them as the
+   * form's `warnings`): journal entries on the GST accounts in the period,
+   * which the return leaves out, and the register's issues.
+   */
+  warnings: Gstr3bWarning[];
+}
+
+export interface Gstr3bWarning {
+  code: 'GST_JOURNAL_ENTRIES' | GstIssue['code'];
+  message: string;
+  invoice?: string;
+  /** GST_JOURNAL_ENTRIES: the entries, their count and their rows' totals. */
+  journalEntries?: string[];
+  count?: number;
+  debit?: string;
+  credit?: string;
+}
+
+/**
+ * Posted journal entries dated in the period with a live row on a GST head
+ * account (lead r11): a payment of tax, a reversal of credit, a correction.
+ * GSTR-3B reads posted invoices only, so they are not in it; the preparer
+ * is told how many and for how much.
+ */
+async function gstJournalEntries(
+  fyo: Fyo,
+  accounts: string[],
+  fromDate: string,
+  toDate: string,
+  decimals: number
+): Promise<Gstr3bWarning | null> {
+  if (!accounts.length) return null;
+  const inPeriod = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+        fields: ['name', 'date'],
+        filters: { submitted: true, cancelled: false },
+      })) as { name: string; date: unknown }[]
+    )
+      .filter((r) => {
+        const day = calendarDateString(r.date as string) ?? '';
+        return day >= fromDate && day <= toDate;
+      })
+      .map((r) => r.name)
+  );
+  if (!inPeriod.size) return null;
+  const heads = new Set(accounts);
+  const rows = (
+    (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['referenceName', 'account', 'debit', 'credit'],
+      filters: { referenceType: ModelNameEnum.JournalEntry, reverted: false },
+    })) as {
+      referenceName: string;
+      account: string;
+      debit: string;
+      credit: string;
+    }[]
+  ).filter((r) => inPeriod.has(r.referenceName) && heads.has(r.account));
+  if (!rows.length) return null;
+  const names = [...new Set(rows.map((r) => r.referenceName))].sort();
+  const debit = rows
+    .reduce((a, r) => a.add(r.debit ?? 0), fyo.pesa(0))
+    .round(decimals);
+  const credit = rows
+    .reduce((a, r) => a.add(r.credit ?? 0), fyo.pesa(0))
+    .round(decimals);
+  const shown = names.slice(0, 5).join(', ');
+  const more = names.length > 5 ? ` and ${names.length - 5} more` : '';
+  return {
+    code: 'GST_JOURNAL_ENTRIES',
+    message: `${names.length} journal entr${
+      names.length === 1 ? 'y' : 'ies'
+    } in the period post${
+      names.length === 1 ? 's' : ''
+    } to the GST accounts (debit ${debit}, credit ${credit}): ${shown}${more}. GSTR-3B is read from posted invoices only, so they are not in it: check whether any belongs in the return (a reversal of credit, a correction) before filing.`,
+    journalEntries: names,
+    count: names.length,
+    debit,
+    credit,
+  };
 }
 
 /** The figures GSTR-3B's lines read (statement `gstr3b` of the form engine). */
@@ -424,6 +505,18 @@ export async function getGstr3bFigures(
     toDate,
   });
   const decimals = getCurrencyMinorUnit(sales.currency)?.decimals ?? 2;
+  const je = await gstJournalEntries(
+    fyo,
+    [
+      ...new Set([
+        ...Object.values(sales.headAccounts).flat(),
+        ...Object.values(purchases.headAccounts).flat(),
+      ]),
+    ],
+    fromDate,
+    toDate,
+    decimals
+  );
   const out = (m: Money) => m.round(decimals);
   const p = (v: string | number) => fyo.pesa(v);
   const sum = (rows: GstRegisterRow[], k: keyof Tax) =>
@@ -474,5 +567,13 @@ export async function getGstr3bFigures(
       },
     },
     issues: [...sales.issues, ...purchases.issues],
+    warnings: [
+      ...(je ? [je] : []),
+      ...[...sales.issues, ...purchases.issues].map((i) => ({
+        code: i.code,
+        message: i.message,
+        ...(i.invoice ? { invoice: i.invoice } : {}),
+      })),
+    ],
   };
 }

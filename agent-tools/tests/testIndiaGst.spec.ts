@@ -703,6 +703,276 @@ test('GSTR-3B (IN-GSTR-3B) by hand', async (t) => {
   );
 });
 
+test('set_party_gst: a GSTIN does not change under posted invoices', async (t) => {
+  const posted = async (party: string) => {
+    let total = 0;
+    for (const schemaName of ['SalesInvoice', 'PurchaseInvoice']) {
+      total += (
+        await fyo.db.getAllRaw(schemaName, {
+          fields: ['name'],
+          filters: { party, submitted: true, cancelled: false },
+        })
+      ).length;
+    }
+    return total;
+  };
+  const b2bBefore = (await read('get_gstr1', JULY)).b2b;
+
+  const buyer = await posted('Gst Buyer Local');
+  t.ok(buyer > 0, 'Gst Buyer Local has posted invoices');
+  for (const gstinValue of [gstin('29', 'AAACG0009Z'), null]) {
+    const e = await fails('set_party_gst', {
+      party: 'Gst Buyer Local',
+      gstin: gstinValue,
+    });
+    t.deepEqual(
+      [
+        e.code,
+        e.details?.field ?? e.field,
+        e.message.includes(`has ${buyer} posted`),
+      ],
+      ['BUSINESS_RULE_VIOLATION', 'gstin', true],
+      `a ${
+        gstinValue ? 'new' : 'removed'
+      } GSTIN under ${buyer} posted invoices: refused, with the count`
+    );
+  }
+  t.equal(
+    (await fyo.db.get('Party', 'Gst Buyer Local')).gstin,
+    gstin('29', 'BBBCG0002B'),
+    'its GSTIN unchanged'
+  );
+
+  // Unregistered <-> Consumer: no GSTIN either way, nothing moves.
+  t.ok(
+    (await posted('Gst Retail Local')) > 0,
+    'Gst Retail Local has posted sales'
+  );
+  const toUnreg = await write('set_party_gst', {
+    party: 'Gst Retail Local',
+    gstType: 'Unregistered',
+  });
+  t.deepEqual(
+    [toUnreg.changed, toUnreg.before, toUnreg.after],
+    [
+      true,
+      { gstin: null, gstType: 'Consumer' },
+      { gstin: null, gstType: 'Unregistered' },
+    ],
+    'Consumer to Unregistered: allowed'
+  );
+  const audit = await fyo.db.get('AuditRecord', toUnreg.auditRecord);
+  t.deepEqual(
+    [
+      audit.kind,
+      audit.source,
+      audit.targetType,
+      audit.targetName,
+      JSON.parse(audit.before as string),
+      JSON.parse(audit.after as string),
+    ],
+    [
+      'PartyGstChanged',
+      'set_party_gst',
+      'Party',
+      'Gst Retail Local',
+      { gstin: null, gstType: 'Consumer' },
+      { gstin: null, gstType: 'Unregistered' },
+    ],
+    'audited, before and after'
+  );
+  await write('set_party_gst', {
+    party: 'Gst Retail Local',
+    gstType: 'Consumer',
+  });
+  t.deepEqual(
+    (await read('get_gstr1', JULY)).b2b,
+    b2bBefore,
+    'GSTR-1 unchanged'
+  );
+
+  // A party with nothing posted: the GSTIN can be set and removed.
+  await write('create_party', { name: 'Gst New Supplier', role: 'Supplier' });
+  const NEW_GSTIN = gstin('33', 'AAACG0007B');
+  const key = {
+    idempotencyKey: 'gst-set-new-supplier',
+    agentId: 'gst-agent',
+    reason: 'GST test',
+  };
+  const set = await read('set_party_gst', {
+    ...key,
+    party: 'Gst New Supplier',
+    gstin: NEW_GSTIN.toLowerCase(),
+  });
+  t.deepEqual(
+    [set.changed, set.before, set.after, set.party.gstin, set.party.gstType],
+    [
+      true,
+      { gstin: null, gstType: 'Unregistered' },
+      { gstin: NEW_GSTIN, gstType: 'Registered Regular' },
+      NEW_GSTIN,
+      'Registered Regular',
+    ],
+    'no posted invoices: the GSTIN set, in capitals, Registered Regular'
+  );
+  const again = await read('set_party_gst', {
+    ...key,
+    party: 'Gst New Supplier',
+    gstin: NEW_GSTIN.toLowerCase(),
+  });
+  t.deepEqual(
+    [again.auditRecord, again.after],
+    [set.auditRecord, set.after],
+    'the same call again: its result, one audit record'
+  );
+  t.equal(
+    (
+      await fyo.db.getAllRaw('AuditRecord', {
+        fields: ['name'],
+        filters: { kind: 'PartyGstChanged', targetName: 'Gst New Supplier' },
+      })
+    ).length,
+    1,
+    'one PartyGstChanged record for it'
+  );
+  const same = await write('set_party_gst', {
+    party: 'Gst New Supplier',
+    gstin: NEW_GSTIN,
+  });
+  t.deepEqual(
+    [same.changed, same.auditRecord],
+    [false, null],
+    'the same GSTIN: no change, no record'
+  );
+  const bad = (input: Record<string, unknown>) =>
+    fails('set_party_gst', { party: 'Gst New Supplier', ...input });
+  const wrongCheck = `${NEW_GSTIN.slice(0, 14)}${
+    NEW_GSTIN.endsWith('A') ? 'B' : 'A'
+  }`;
+  t.deepEqual(
+    [
+      (await bad({ gstin: wrongCheck })).code,
+      (await bad({ gstin: NEW_GSTIN, gstType: 'Consumer' })).code,
+      (await bad({ gstType: 'Consumer' })).code,
+      (await bad({})).code,
+      (
+        await fails('set_party_gst', {
+          party: 'Gst Nobody',
+          gstType: 'Consumer',
+        })
+      ).code,
+    ],
+    [
+      'VALIDATION_ERROR',
+      'VALIDATION_ERROR',
+      'VALIDATION_ERROR',
+      'VALIDATION_ERROR',
+      'NOT_FOUND',
+    ],
+    'a wrong check character, a Consumer with a GSTIN, Consumer while it has one, nothing given, no such party: refused'
+  );
+  const cleared = await write('set_party_gst', {
+    party: 'Gst New Supplier',
+    gstin: null,
+  });
+  t.deepEqual(
+    cleared.after,
+    { gstin: null, gstType: 'Unregistered' },
+    'gstin null: Unregistered again'
+  );
+  t.equal(
+    (await bad({ gstType: 'Registered Regular' })).code,
+    'VALIDATION_ERROR',
+    'Registered Regular without a GSTIN: refused'
+  );
+});
+
+test('GSTR-3B warns of journal entries on the GST accounts', async (t) => {
+  const form3b = () =>
+    read('get_statutory_form', { form: 'IN-GSTR-3B', ...JULY });
+  const before = await form3b();
+  const jeWarnings = (out: Any) =>
+    out.warnings.filter((w: Any) => w.code === 'GST_JOURNAL_ENTRIES');
+  t.deepEqual(jeWarnings(before), [], 'none before');
+  t.ok(
+    before.warnings.some(
+      (w: Any) =>
+        w.code === 'PLACE_OF_SUPPLY_UNKNOWN' &&
+        w.column === 'current' &&
+        w.statement === 'gstr3b'
+    ),
+    "the register's issues are shown too"
+  );
+
+  const [bank, cash] = await Promise.all(
+    ['Bank', 'Cash'].map(
+      async (accountType) =>
+        (
+          (await fyo.db.getAllRaw('Account', {
+            fields: ['name'],
+            filters: { accountType, isGroup: false },
+          })) as { name: string }[]
+        )[0].name
+    )
+  );
+  const je = async (date: string, ref: string, lines: Any[]) => ({
+    schemaName: 'JournalEntry',
+    name: (
+      await write('create_draft_journal_entry', {
+        date,
+        referenceNumber: ref,
+        userRemark: `synthetic ${ref}`,
+        lines,
+      })
+    ).name as string,
+  });
+  const tax = await je('2026-07-31', 'GST-PAY-1', [
+    { account: 'CGST', debit: '150' },
+    { account: 'SGST', debit: '150' },
+    { account: bank, credit: '300' },
+  ]);
+  await post([
+    tax,
+    await je('2026-07-15', 'CASH-1', [
+      { account: cash, debit: '500' },
+      { account: bank, credit: '500' },
+    ]),
+    await je('2026-08-05', 'GST-PAY-2', [
+      { account: 'IGST', debit: '70' },
+      { account: bank, credit: '70' },
+    ]),
+  ]);
+
+  const after = await form3b();
+  t.deepEqual(
+    jeWarnings(after).map((w: Any) => [
+      w.column,
+      w.count,
+      w.journalEntries,
+      w.debit,
+      w.credit,
+    ]),
+    [['current', 1, [tax.name], '300.00', '0.00']],
+    "July's tax entry only (not August's, not one off the GST accounts): count and totals"
+  );
+  t.ok(
+    /1 journal entry in the period posts to the GST accounts \(debit 300\.00, credit 0\.00\)/.test(
+      jeWarnings(after)[0].message
+    ),
+    'the message says how many and how much'
+  );
+  t.deepEqual(
+    after.lines.map((l: Any) => l.amounts.current),
+    before.lines.map((l: Any) => l.amounts.current),
+    'the return itself unchanged'
+  );
+  const sch3 = await read('get_statutory_form', {
+    form: 'IN-SCH3-BS',
+    asOf: '2026-07-31',
+  });
+  t.deepEqual(sch3.warnings, [], 'a form without such statements: none');
+});
+
 test('the views: the tools, behind the approver token', async (t) => {
   const view = (
     route: ViewRoute,
