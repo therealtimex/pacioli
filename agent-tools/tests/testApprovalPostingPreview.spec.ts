@@ -255,6 +255,19 @@ test('the write-off account changed after the decision: refused at posting, nami
     'get_approval: approved, effectively stale (the content still matches)'
   );
   t.ok(shown.postsDifferently?.account, 'and names the first differing line');
+  t.equal(shown.postingChecked, true, 'the detail checks the posting');
+  const listed = (
+    await read('list_approvals', { schemaName: 'Payment', name: pay.name })
+  ).approvals.find((a: Any) => a.id === approval.id);
+  t.deepEqual(
+    [
+      listed.postingChecked,
+      listed.postsDifferently,
+      listed.posting?.length > 0,
+    ],
+    [false, null, true],
+    'the list skips the posting check (agent-dev note 1), and says so; it still carries the posting'
+  );
 
   const again = await request(pay);
   t.notEqual(

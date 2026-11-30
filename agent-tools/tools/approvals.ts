@@ -85,7 +85,7 @@ export const listApprovals: ReadTool = {
   name: 'list_approvals',
   kind: 'read',
   description:
-    'Approvals and their decisions, newest first: who requested (agent, reason), who decided (approverId, approverKind human|delegate, reason), whether still current, and whether posted. Filter by document type, name or status.',
+    'Approvals and their decisions, newest first: who requested (agent, reason), who decided (approverId, approverKind human|delegate, reason), whether still current, and whether posted. Filter by document type, name or status. The list does not re-check what each draft posts (`postingChecked: false`, `postsDifferently: null`); get_approval does.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const records = await listApprovalRecords(ctx.fyo, {
@@ -98,7 +98,8 @@ export const listApprovals: ReadTool = {
 
     const approvals = [];
     for (const r of records) {
-      const d = await describeApproval(ctx.fyo, r);
+      // agent-dev r13 note 1: the list skips the posting check (get_approval does it).
+      const d = await describeApproval(ctx.fyo, r, { checkPosting: false });
       if (input.includeSnapshot) {
         approvals.push(d);
       } else {

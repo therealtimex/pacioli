@@ -531,8 +531,22 @@ export async function loadPostable(fyo: Fyo, schemaName: string, name: string, f
   return fyo.doc.getDoc(schemaName, name, { skipDocumentCache: true });
 }
 
-/** Approval as shown to agents and approvers, with its current standing. */
-export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
+/**
+ * Approval as shown to agents and approvers, with its current standing.
+ *
+ * `checkPosting` (default true): compare a current draft's posting with the
+ * stored one (a fresh getPosting). Lists pass false, as batches' quick check
+ * does (agent-dev's r13 review note 1): `postsDifferently` is then null and
+ * `postingChecked` false, and a master-data change alone (the write-off
+ * account) shows only in the detail, the decision and at posting, which
+ * always check.
+ */
+export async function describeApproval(
+  fyo: Fyo,
+  a: ApprovalRecord,
+  options: { checkPosting?: boolean } = {}
+) {
+  const checkPosting = options.checkPosting ?? true;
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
   let current = false;
@@ -545,7 +559,7 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
     documentStatus = doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
-    if (current && a.posting && !a.consumedAt && documentStatus === 'Draft') {
+    if (checkPosting && current && a.posting && !a.consumedAt && documentStatus === 'Draft') {
       postsDifferently = postingDifference(a.posting, await postingOf(doc), (x) =>
         fyo.format(fyo.pesa(x), 'Currency')
       );
@@ -610,6 +624,7 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     // differs now (the approval is then stale).
     posting: a.posting,
     postsDifferently,
+    postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: journalImbalance(
       (a.action === 'cancel'
