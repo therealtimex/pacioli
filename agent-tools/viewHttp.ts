@@ -132,6 +132,7 @@ import {
   sourceFilesFor,
 } from './sources/store';
 import { isStockSchema, serializeStockDocument } from './tools/stock';
+import { approvedSourceFile } from './sources/approved';
 import { PRINTABLE, Printable } from './print/printModel';
 
 export const VIEW_ROUTES = [
@@ -1287,8 +1288,10 @@ export interface SourceFileResponse {
 /**
  * GET /api/view/source-file/:sha256: the bytes of a source file attached to
  * a document, for the approver token only (as every view route). Only a hash
- * a SourceFile record names is served, and only if the stored file still
- * has that hash. Scripts never run from it: `nosniff`, a sandboxing CSP,
+ * a SourceFile record names, or the signed snapshot of a live approval
+ * (pending or approved, not consumed, its document still a draft: see
+ * sources/approved.ts), is served, and only if the stored file still has
+ * that hash. Scripts never run from it: `nosniff`, a sandboxing CSP,
  * and PDF and images inline while everything else (XML, CSV, Excel)
  * downloads. Errors are the view API's JSON envelope.
  */
@@ -1325,10 +1328,13 @@ export async function handleSourceFileRequest(
     }
     const sha = (request.params.sha256 ?? '').toLowerCase();
     const records = await linksWithHash(fyo, sha);
-    if (!records.length) {
+    // Lead tools-task r8: also the version a live approval signed, after the
+    // draft's file was replaced, so the approver can compare the two.
+    const approved = records.length ? null : await approvedSourceFile(fyo, sha);
+    if (!records.length && !approved) {
       throw new AgentToolError(
         'NOT_FOUND',
-        'No source file with that hash is attached to a document'
+        'No source file with that hash is attached to a document or signed by a pending or approved request'
       );
     }
     const bytes = readBytes(fyo, sha);
@@ -1339,7 +1345,9 @@ export async function handleSourceFileRequest(
         { sourceCode: 'FILE_CHANGED' }
       );
     }
-    const { mediaType, fileName } = records[0].link;
+    const { mediaType, fileName } = records.length
+      ? records[0].link
+      : approved!.link;
     const inline = isInline(mediaType);
     const ascii = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
     return {
@@ -1358,6 +1366,9 @@ export async function handleSourceFileRequest(
         'referrer-policy': 'no-referrer',
         'cross-origin-resource-policy': 'same-origin',
         'x-source-sha256': sha,
+        // `attached`: on a document now; `approved`: only in what a live
+        // approval signed (the draft's file was replaced since).
+        'x-source-state': records.length ? 'attached' : 'approved',
       },
       body: bytes,
     };
