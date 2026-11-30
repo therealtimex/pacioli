@@ -1236,8 +1236,10 @@ export async function closeEmptyTillSession(
  * verifier-2 r36, lead r12 item 1 (split tender): the payment check the
  * gate runs at posting, projected at request over a till batch's
  * documents in posting order. Each invoice's outstanding when its payments
- * post is its stored outstanding (a draft's is its total; a return's is
- * what is owed back), less the payments before them.
+ * post is its stored outstanding (a draft's is its total; a posted
+ * return's is what is owed back), less the payments and draft returns
+ * before them; a draft return's is what is left of it once applied to its
+ * invoice, as posting applies it (lead r12).
  * - A payment whose rows against an invoice exceed what is left then is
  *   refused (overpaid: change is given in cash, so the cash payment is net
  *   of change).
@@ -1272,9 +1274,43 @@ export async function tillPaymentProblems(
     }
     return left.get(key)!;
   };
+  // Lead r12 (agent-dev's finding 3): a draft return is applied to the
+  // invoice it returns as it will be when it posts
+  // (Invoice._applyReturnToOriginal): min(|return|, that invoice's
+  // outstanding then) comes off the invoice, and only the rest is the
+  // return's outstanding, which its refund settles. Its stored value is
+  // the draft formula's (min of the return and what was paid), which
+  // posting doesn't keep. In posting order, so a second return of the same
+  // invoice sees what the first left.
+  const applyDraftReturn = async (schemaName: string, name: string) => {
+    const [r] = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['returnAgainst', 'baseGrandTotal', 'submitted'],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    if (!r?.returnAgainst || Number(r.submitted)) return;
+    const original = String(r.returnAgainst);
+    const before = await outstandingOf(schemaName, original);
+    const total = money(fyo, r.baseGrandTotal).abs();
+    const applied = before.isPositive()
+      ? before.lt(total)
+        ? before
+        : total
+      : fyo.pesa(0);
+    left.set(`${schemaName}:${original}`, before.sub(applied));
+    const owed = total.sub(applied);
+    start.set(`${schemaName}:${name}`, owed);
+    left.set(`${schemaName}:${name}`, owed);
+  };
   const fmt = (m: Money) => fyo.format(m, 'Currency');
   const problems: string[] = [];
   for (const d of documents) {
+    if (
+      d.schemaName === ModelNameEnum.SalesInvoice ||
+      d.schemaName === ModelNameEnum.PurchaseInvoice
+    ) {
+      await applyDraftReturn(d.schemaName, d.name);
+      continue;
+    }
     if (d.schemaName !== ModelNameEnum.Payment) continue;
     const [pay] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
       fields: ['writeoff'],

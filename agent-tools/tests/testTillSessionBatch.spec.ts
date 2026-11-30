@@ -1886,6 +1886,299 @@ async function paymentFor(
 }
 
 /* ------------------------------------------------------------------ */
+/* Lead r12 (agent-dev's finding 3): a draft return's outstanding in   */
+/* the request's projection, as posting applies it (VN)                */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  setupVnTestFyo(fyo, `${__filename}-ret`, { fiscalYear: 2026 });
+  const { write, post } = tools(fyo);
+  const n: Record<string, string> = {};
+  const ITEM = 'Trả Trà';
+  const CUSTOMER = 'Khách Trả';
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Mai',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const notes = (total: number) => [
+    { denomination: 10000, count: total / 10000 },
+  ];
+  const outstanding = async (name: string) =>
+    Number(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['outstandingAmount'],
+          filters: { name },
+        })) as Any[]
+      )[0].outstandingAmount as number | string
+    );
+  /** An earlier sale of 4 × 20,000 = 80,000, 60,000 of it paid, posted. */
+  const partlyPaid = async () => {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    const inv = await sale(fyo, CUSTOMER, '2026-11-20', ITEM, 4, 20000);
+    await post([inv]);
+    const pay = await paymentFor(fyo, inv, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 60000,
+    });
+    await post([pay]);
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      false
+    );
+    return inv.name!;
+  };
+  /** A till return of `quantity` units of `invoice`, attached to `session`. */
+  const returnOf = async (
+    invoice: string,
+    quantity: number,
+    session: string
+  ) => {
+    const inv = await fyo.doc.getDoc('SalesInvoice', invoice);
+    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    await ret.set('date', day(toCalendarDate(new Date())!));
+    await (ret.items as Doc[])[0].set('quantity', -quantity);
+    return attach(ret, session);
+  };
+  const refund = (ret: Doc, amount: number, session: string) =>
+    paymentFor(fyo, ret, {
+      type: 'Pay',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount,
+      session,
+    });
+
+  test('F: masters; P2 (80,000) and P3 (80,000), each 60,000 paid, posted; partial payments off', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    n.cash = fyo.singles.POSSettings!.cashAccount as string;
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        rate: fyo.pesa(20000),
+        for: 'Both',
+        incomeAccount: accountName('5111'),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: accountName('131'),
+      })
+      .sync();
+    n.p2 = await partlyPaid();
+    n.p3 = await partlyPaid();
+    t.deepEqual(
+      [await outstanding(n.p2), await outstanding(n.p3)],
+      [20000, 20000],
+      'each still owes 20,000'
+    );
+    t.notOk(
+      fyo.singles.AccountingSettings!.enablePartialPayment,
+      'partial payments are off'
+    );
+  });
+
+  test('F: 2 of P2 returned (40,000): a 40,000 refund is refused at request, naming the 20,000 it will owe; 20,000 is requested, posted, the tie equal', async (t) => {
+    n.s1 = (
+      await openTillSession(fyo, {
+        cashier: 'Mai',
+        openingCount: notes(100000),
+      })
+    ).session;
+    const ret = await returnOf(n.p2, 2, n.s1);
+    t.equal(
+      (ret.outstandingAmount as Any).float,
+      40000,
+      "the draft return's stored outstanding: 40,000 (the draft formula)"
+    );
+    const pay = await refund(ret, 40000, n.s1);
+    // The cashier paid out 20,000 (the till's rule): 80,000 counted.
+    await recordClosingCount(fyo, {
+      session: n.s1,
+      closingCount: notes(80000),
+      by: 'Mai',
+    });
+    await draftTillClosingEntry(fyo, { session: n.s1, by: 'Mai' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.s1,
+        draftedBy: 'Mai',
+        key: 'ret-1',
+      })
+    );
+    const fmt = (v: number) => fyo.format(fyo.pesa(v), 'Currency');
+    t.ok(
+      /TILL_PAYMENT_REFUSED/.test(refused) &&
+        refused.includes(
+          `${pay.name!}: its rows against ${ret.name!} come to ${fmt(
+            40000
+          )}, more than the ${fmt(20000)} outstanding when it posts`
+        ),
+      `40,000 refused: ${refused}`
+    );
+    // Corrected to what was paid out (verifier-2 r39 note 1: the save-time
+    // partial rule no longer refuses a session payment); the closing entry
+    // drafted again (even).
+    const paid = await fyo.doc.getDoc('Payment', pay.name!, {
+      skipDocumentCache: true,
+    });
+    await paid.set('amount', fyo.pesa(20000));
+    await (paid.for as Doc[])[0].set('amount', fyo.pesa(20000));
+    await paid.sync();
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.s1,
+      by: 'Mai',
+    });
+    t.equal(entry.entry, null, 'expected 80,000, counted 80,000: even');
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.s1,
+      draftedBy: 'Mai',
+      key: 'ret-2',
+    });
+    t.deepEqual(
+      req.items.map((i) => i.name),
+      [ret.name, paid.name],
+      'the return, then its refund'
+    );
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Mai');
+    t.deepEqual([out.result.posted, out.result.complete], [2, true], 'posted');
+    t.deepEqual(
+      [await outstanding(n.p2), await outstanding(ret.name!)],
+      [0, 0],
+      'P2 settled by 20,000 of the return; the rest refunded'
+    );
+    const tie = await tillSessionTie(fyo, n.s1);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test('F: two partial returns of P3 in one session, in order: 1 (20,000) settles what P3 owes, 2 (40,000) are refunded whole; a refund of the first is refused', async (t) => {
+    n.s2 = (
+      await openTillSession(fyo, {
+        cashier: 'Mai',
+        openingCount: notes(80000),
+      })
+    ).session;
+    const a = await returnOf(n.p3, 1, n.s2);
+    const b = await returnOf(n.p3, 2, n.s2);
+    const wrong = await refund(a, 20000, n.s2);
+    const right = await refund(b, 40000, n.s2);
+    // Paid out 40,000: 40,000 counted.
+    await recordClosingCount(fyo, {
+      session: n.s2,
+      closingCount: notes(40000),
+      by: 'Mai',
+    });
+    await draftTillClosingEntry(fyo, { session: n.s2, by: 'Mai' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.s2,
+        draftedBy: 'Mai',
+        key: 'ret-3',
+      })
+    );
+    const fmt = (v: number) => fyo.format(fyo.pesa(v), 'Currency');
+    t.ok(
+      refused.includes(
+        `${wrong.name!}: its rows against ${a.name!} come to ${fmt(
+          20000
+        )}, more than the ${fmt(0)} outstanding when it posts`
+      ) && !refused.includes(`${right.name!}:`),
+      `the first return's refund refused (P3 takes all of it), the second's not: ${refused}`
+    );
+    await wrong.delete();
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.s2,
+      by: 'Mai',
+    });
+    t.equal(entry.entry, null, 'expected 40,000, counted 40,000: even');
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.s2,
+      draftedBy: 'Mai',
+      key: 'ret-4',
+    });
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Mai');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [3, true],
+      'the two returns and the refund posted'
+    );
+    t.deepEqual(
+      [
+        await outstanding(n.p3),
+        await outstanding(a.name!),
+        await outstanding(b.name!),
+      ],
+      [0, 0, 0],
+      'P3 settled by the first; the second refunded'
+    );
+    t.ok((await tillSessionTie(fyo, n.s2)).ties, 'the tie: equal');
+  });
+
+  test('F: an ordinary batch (no till) with a draft return and its refund: nothing is projected at request; it posts as posting applies the return', async (t) => {
+    const p4 = await partlyPaid();
+    const inv = await fyo.doc.getDoc('SalesInvoice', p4);
+    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    await ret.set('date', day('2026-11-21'));
+    await (ret.items as Doc[])[0].set('quantity', -2);
+    await ret.sync();
+    const pay = await paymentFor(fyo, ret, {
+      type: 'Pay',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 20000,
+    });
+    const req = await write('request_batch_approval', {
+      documents: [
+        { schemaName: 'SalesInvoice', name: ret.name },
+        { schemaName: 'Payment', name: pay.name },
+      ],
+    });
+    await human(req.batch.id);
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    t.deepEqual(
+      [
+        out.posted,
+        out.complete,
+        await outstanding(p4),
+        await outstanding(ret.name!),
+      ],
+      [2, true, 0, 0],
+      'the return and its 20,000 refund posted; both settled'
+    );
+  });
+
+  test('cleanup F', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
 /* Lead r12 item 1: split tender at a till (VN and US)                 */
 /* ------------------------------------------------------------------ */
 for (const country of ['Vietnam', 'United States'] as const) {
@@ -2059,6 +2352,63 @@ for (const country of ['Vietnam', 'United States'] as const) {
         .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
         .join('; ')}`
     );
+  });
+
+  test(`${country}: three-way split (cash + card + transfer): each later part settles what the posted ones left (verifier-2 r39)`, async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    const today = toCalendarDate(new Date())!;
+    const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price, session);
+    const parts: [string, number][] = vn
+      ? [
+          ['Cash', 10000],
+          ['Bank', 12000],
+          ['Transfer', 8000],
+        ]
+      : [
+          ['Cash', 3],
+          ['Bank', 4],
+          ['Transfer', 5],
+        ];
+    const pays: string[] = [];
+    for (const [method, amount] of parts) {
+      pays.push(
+        (
+          await paymentFor(fyo, inv, {
+            type: 'Receive',
+            method,
+            cash: method === 'Cash' ? n.cash : n.bank,
+            party: CUSTOMER,
+            amount,
+            session,
+          })
+        ).name!
+      );
+    }
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: parts[0][1], count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Sam' });
+    const req = await requestTillSessionBatch(fyo, {
+      session,
+      draftedBy: 'Sam',
+      key: `split-${country}-3`,
+    });
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Sam');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [4, true],
+      `the invoice and ${pays.join(' + ')} posted`
+    );
+    const posted = await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+      skipDocumentCache: true,
+    });
+    t.equal((posted.outstandingAmount as Any).float, 0, `${inv.name} settled`);
+    t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
   });
 
   test(`${country}: cash + card short of the sale is refused at request, naming the shortfall and the setting`, async (t) => {
