@@ -23,9 +23,11 @@
  * - **A purchase return** (lead r10 item 1) reverses its receipt: at the
  *   receipt's rate × the quantity returned, rounded per line, out of that
  *   receipt's lot (the entry's `lot`); under moving average the rest's
- *   average follows from what's left. Refused when the lot has fewer units
- *   left than are returned. Returns posted before keep their stored value
- *   (no `lot`: they were taken from the head).
+ *   average follows from what's left. Under FIFO, refused when the lot has
+ *   fewer units left than are returned; under moving average, when the
+ *   receipt's quantity less its earlier returns is (lead r11, ERPNext's
+ *   check). Returns posted before keep their stored value (no `lot`: they
+ *   were taken from the head).
  *
  * Entries posted before this rule have no stored value; they are valued as
  * Frappe Books did (inward at their rate, outward by the method at replay)
@@ -37,7 +39,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { ValuationMethod } from './types';
 
 export const decimalsOf = (fyo: Fyo) =>
@@ -90,6 +92,111 @@ const sourceOf = (referenceType: string, referenceName: string) =>
 const keyOf = (item: string, location: string, batch?: string | null) =>
   `${item}\u0000${location}\u0000${batch ?? ''}`;
 
+/**
+ * Pacioli (#21, lead r11 item 7 condition 1): a batch is projected in
+ * posting order. While `withPendingStockEntries` runs, the stock entries of
+ * the batch's earlier drafts count as posted (after every posted entry of
+ * their date), so a later item's cost is what it will be when the batch
+ * reaches it: two shipments of one item crossing a FIFO lot, or a till's
+ * tenth sale of an item. Nothing is written. As withPendingForeignRows
+ * (models/baseModels/JournalEntry/foreignCurrency.ts) for book rates.
+ */
+export interface PendingStockEntry {
+  date: string;
+  item: string;
+  location: string;
+  batch: string;
+  serialNumber: string;
+  quantity: number;
+  /** Signed like the quantity. */
+  value: Money;
+  referenceType: string;
+  referenceName: string;
+  lot: string;
+}
+
+const pendingStock = new WeakMap<Fyo, PendingStockEntry[]>();
+
+/** Runs `fn` with `entries` counted in every stock read of `fyo`. */
+export async function withPendingStockEntries<T>(
+  fyo: Fyo,
+  entries: PendingStockEntry[],
+  fn: () => Promise<T>
+): Promise<T> {
+  const before = pendingStock.get(fyo);
+  pendingStock.set(fyo, entries);
+  try {
+    return await fn();
+  } finally {
+    if (before) {
+      pendingStock.set(fyo, before);
+    } else {
+      pendingStock.delete(fyo);
+    }
+  }
+}
+
+/**
+ * The stock entries a stock draft would write (Shipment, PurchaseReceipt,
+ * StockMovement), valued as it would post now (within any projection);
+ * none for another document.
+ */
+export async function pendingStockEntriesOf(
+  doc: Doc
+): Promise<PendingStockEntry[]> {
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  if (
+    ![
+      ModelNameEnum.Shipment,
+      ModelNameEnum.PurchaseReceipt,
+      ModelNameEnum.StockMovement,
+    ].includes(doc.schemaName as ModelNameEnum) ||
+    typeof getLines !== 'function'
+  ) {
+    return [];
+  }
+  const lines = getLines.call(doc);
+  const values = await documentLineValues(doc, lines);
+  const date =
+    storedCalendarDate(doc.date as Date | string) ??
+    (toCalendarDate(new Date()) as string);
+  const out: PendingStockEntry[] = [];
+  const zero = doc.fyo.pesa(0);
+  for (const [i, line] of lines.entries()) {
+    const v = values[i];
+    const q = Number(line.quantity ?? 0);
+    const base = {
+      date,
+      item: line.item,
+      batch: line.batch ?? '',
+      serialNumber: line.serialNumber ?? '',
+      referenceType: doc.schemaName,
+      referenceName: String(doc.name ?? ''),
+    };
+    if (line.fromLocation && q) {
+      out.push({
+        ...base,
+        location: line.fromLocation,
+        quantity: -q,
+        value: -q < 0 ? (v.out ?? zero).neg() : v.in ?? zero,
+        lot: '',
+      });
+    }
+    if (line.toLocation && q) {
+      out.push({
+        ...base,
+        location: line.toLocation,
+        quantity: q,
+        value: q > 0 ? v.in ?? zero : (v.out ?? zero).neg(),
+        lot: q < 0 ? v.lot ?? '' : '',
+      });
+    }
+  }
+  return out;
+}
+
 /** The live stock ledger entries, in valuation order. */
 async function rawEntries(fyo: Fyo) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
@@ -111,7 +218,25 @@ async function rawEntries(fyo: Fyo) {
     orderBy: ['date', 'created', 'name'],
     order: 'asc',
   })) as Record<string, unknown>[];
-  const day = (d: unknown) => toCalendarDate(d as string) ?? '';
+  // A batch's earlier drafts (withPendingStockEntries), after the posted
+  // entries of their date.
+  for (const [n, e] of (pendingStock.get(fyo) ?? []).entries()) {
+    rows.push({
+      name: `pending:${e.referenceType}:${e.referenceName}:${n}`,
+      date: e.date,
+      item: e.item,
+      location: e.location,
+      batch: e.batch,
+      serialNumber: e.serialNumber,
+      quantity: e.quantity,
+      rate: null,
+      value: e.value.store,
+      referenceType: e.referenceType,
+      referenceName: e.referenceName,
+      lot: e.lot,
+    });
+  }
+  const day = (d: unknown) => storedCalendarDate(d as string) ?? '';
   return rows
     .map((r, i) => ({ r, i, d: day(r.date) }))
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i))
@@ -322,7 +447,7 @@ export async function documentLineValues(
   const fyo = doc.fyo;
   const v = new Valuer(fyo);
   const date =
-    toCalendarDate(doc.date as Date | string) ??
+    storedCalendarDate(doc.date as Date | string) ??
     (toCalendarDate(new Date()) as string);
   for (const e of await valuedEntries(fyo, date)) {
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
@@ -336,6 +461,9 @@ export async function documentLineValues(
 
   const returnedCost = await returnedUnitCosts(doc);
   const receiptRates = await returnedReceiptRates(doc);
+  // Per receipt item (and batch): units returned against the receipt
+  // already, and by this document's earlier lines (moving average).
+  const returning = await earlierReturnsOf(doc);
   const ownSource = sourceOf(doc.schemaName, String(doc.name ?? ''));
   const zero = fyo.pesa(0);
   const manufacture = doc.movementType === 'Manufacture';
@@ -371,14 +499,64 @@ export async function documentLineValues(
         // receipt reverses it, at the receipt's rate, out of that
         // receipt's lot; refused when the lot has fewer units left.
         const lot = sourceOf(ModelNameEnum.PurchaseReceipt, rate.receipt);
-        const left = v.lotLeft(key, lot);
-        if (left < -qty) {
-          throw new ValidationError(
-            `Row ${index + 1}: ${rate.receipt} has ${left} of ${
-              line.item
-            } left to return (${-qty} returned); the rest has been issued or returned already.`
-          );
+        const rateKey = `${line.item}\u0000${line.batch ?? ''}`;
+        if (v.method === ValuationMethod.MovingAverage) {
+          // Lead r11 decision 2 (ERPNext's check): up to the receipt's
+          // quantity less its earlier returns; what's in stock at the
+          // location is the stock manager's check. "Oldest first" is FIFO's.
+          const left = rate.received - (returning.get(rateKey) ?? 0);
+          if (left < -qty) {
+            throw new ValidationError(
+              `Row ${index + 1}: ${rate.receipt} has ${left} of ${
+                line.item
+              } left to return (${-qty} returned): ${rate.received} received, ${
+                rate.received - left
+              } returned already.`
+            );
+          }
+          // verifier-2 r35 item 1: at the receipt's rate it must not take
+          // more value than the location holds, or the stock goes negative
+          // (a credit at zero quantity) and the next issue breaks the tie.
+          const returned = v.round(rate.rate.mul(String(-qty)));
+          const onHand = v.state(key).value;
+          if (returned.gt(onHand)) {
+            const fmt = (m: Money) => fyo.format(m, 'Currency');
+            throw new ValidationError(
+              `Row ${index + 1}: ${-qty} of ${line.item} at ${
+                rate.receipt
+              }'s rate is ${fmt(returned)}, more than the ${fmt(
+                onHand
+              )} of stock at ${
+                line.toLocation
+              } on ${date} (moving average): the stock left was issued at a lower average. Return fewer, or record the difference with the supplier's debit note.`
+            );
+          }
+        } else {
+          const left = v.lotLeft(key, lot);
+          if (left < -qty) {
+            // Lead r11 decision 1: until a customer return rejoins the
+            // lots its shipment took, its units can't go back against the
+            // receipt.
+            const customerReturned = v
+              .state(key)
+              .layers.filter(
+                (l) =>
+                  l.quantity > 0 &&
+                  l.source?.startsWith(`${ModelNameEnum.Shipment}:`)
+              )
+              .reduce((a, l) => a + l.quantity, 0);
+            throw new ValidationError(
+              `Row ${index + 1}: ${rate.receipt} has ${left} of ${
+                line.item
+              } left to return (${-qty} returned); the rest has been issued or returned already.${
+                customerReturned
+                  ? ` ${customerReturned} that customers returned are in stock, but units a customer returned can't yet be sent back against the original receipt.`
+                  : ''
+              }`
+            );
+          }
         }
+        returning.set(rateKey, (returning.get(rateKey) ?? 0) - qty);
         const cost = v.round(rate.rate.mul(String(-qty)));
         v.apply(key, qty, cost.neg(), { lot });
         value.out = cost;
@@ -436,8 +614,11 @@ export async function documentLineValues(
  */
 async function returnedReceiptRates(
   doc: Doc
-): Promise<Map<string, { receipt: string; rate: Money }>> {
-  const out = new Map<string, { receipt: string; rate: Money }>();
+): Promise<Map<string, { receipt: string; rate: Money; received: number }>> {
+  const out = new Map<
+    string,
+    { receipt: string; rate: Money; received: number }
+  >();
   if (
     doc.schemaName !== ModelNameEnum.PurchaseReceipt ||
     !doc.isReturn ||
@@ -472,7 +653,47 @@ async function returnedReceiptRates(
   for (const [k, s] of by) {
     const rate =
       s.rates.size === 1 ? doc.fyo.pesa([...s.rates][0]) : s.v.div(String(s.q));
-    out.set(k, { receipt, rate });
+    out.set(k, { receipt, rate, received: s.q });
+  }
+  return out;
+}
+
+/**
+ * Units of a purchase return's receipt (per item and batch) returned
+ * against it by other posted returns: their stock entries.
+ */
+async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (
+    doc.schemaName !== ModelNameEnum.PurchaseReceipt ||
+    !doc.isReturn ||
+    !doc.returnAgainst
+  ) {
+    return out;
+  }
+  const others = (
+    (await doc.fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: String(doc.returnAgainst),
+        submitted: true,
+        cancelled: false,
+      },
+    })) as { name: string }[]
+  )
+    .map((r) => r.name)
+    .filter((n) => n !== doc.name);
+  if (!others.length) return out;
+  const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'quantity'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseReceipt,
+      referenceName: ['in', others],
+    },
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    const k = `${String(r.item)}\u0000${(r.batch as string) || ''}`;
+    out.set(k, (out.get(k) ?? 0) - Number(r.quantity));
   }
   return out;
 }
@@ -569,7 +790,7 @@ export async function stockQuantityAround(
   const later: (LaterEntry & { i: number })[] = [];
   rows.forEach((r, i) => {
     if (input.batch && (r.batch || '') !== input.batch) return;
-    const d = toCalendarDate(r.date) ?? '';
+    const d = storedCalendarDate(r.date) ?? '';
     if (d <= input.date) {
       before += Number(r.quantity);
     } else {

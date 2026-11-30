@@ -37,6 +37,14 @@
       "target": "Shipment",
       "label": "Return Against",
       "section": "References"
+    },
+    {
+      "fieldname": "tillSession",
+      "label": "Till Session",
+      "fieldtype": "Link",
+      "target": "TillSession",
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "keywordFields": ["name", "party"]

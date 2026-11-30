@@ -113,6 +113,18 @@
         {
           "value": "SourceRemoved",
           "label": "Source Removed"
+        },
+        {
+          "value": "TillSessionOpened",
+          "label": "Till Session Opened"
+        },
+        {
+          "value": "TillSessionCounted",
+          "label": "Till Session Counted"
+        },
+        {
+          "value": "TillSaleDiscarded",
+          "label": "Till Sale Discarded"
         }
       ]
     },

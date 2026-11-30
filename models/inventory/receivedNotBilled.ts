@@ -24,7 +24,7 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate } from 'utils/dates';
 
 export interface ReceiptPriceDifference {
   item: string;
@@ -97,7 +97,7 @@ export async function receivedNotBilled(
       fields: ['referenceType', 'referenceName', 'debit', 'credit', 'date'],
       filters: { account, reverted: false },
     })) as Row[]
-  ).filter((e) => (toCalendarDate(e.date as string) ?? '') <= asOf);
+  ).filter((e) => (storedCalendarDate(e.date as string) ?? '') <= asOf);
 
   // A return is one with returnAgainst (isReturn isn't stored).
   const live = async (schemaName: string) =>
@@ -189,7 +189,7 @@ export async function receivedNotBilled(
     const name = String(r.name);
     // A receipt dated after the date is listed when its invoice is on the
     // account by then (invoiced before the goods came).
-    const date = toCalendarDate(r.date as string) ?? '';
+    const date = storedCalendarDate(r.date as string) ?? '';
     const acc = byReceipt.get(name);
     if (!acc) {
       continue;
