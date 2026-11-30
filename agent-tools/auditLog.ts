@@ -20,7 +20,9 @@ export type ConfigAuditKind =
   | 'ContactChanged'
   | 'TaxTemplateAdded'
   | 'TaxTemplateChanged'
-  | 'ItemChanged';
+  | 'ItemChanged'
+  | 'SourceAttached'
+  | 'SourceRemoved';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

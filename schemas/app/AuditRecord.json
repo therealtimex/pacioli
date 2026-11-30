@@ -105,6 +105,14 @@
         {
           "value": "ItemChanged",
           "label": "Item Changed"
+        },
+        {
+          "value": "SourceAttached",
+          "label": "Source Attached"
+        },
+        {
+          "value": "SourceRemoved",
+          "label": "Source Removed"
         }
       ]
     },

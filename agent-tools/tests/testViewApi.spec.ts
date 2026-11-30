@@ -135,6 +135,8 @@ const ROUTES = [
   '/api/view/contacts',
   '/api/view/tax-templates',
   '/api/view/print/SalesInvoice/SINV-9999',
+  '/api/view/sources/SalesInvoice/SINV-9999',
+  `/api/view/source-file/${'0'.repeat(64)}`,
 ];
 
 test('setup: a synthetic VND company on the headless server', async (t) => {
@@ -190,7 +192,9 @@ test('the auth matrix, on every route', async (t) => {
     );
     t.ok(
       ok.status === 200 ||
-        ((route.includes('/document/') || route.includes('/print/')) &&
+        ((route.includes('/document/') ||
+          route.includes('/print/') ||
+          route.includes('/source')) &&
           ok.status === 404),
       `${route}: the approver token is accepted (${ok.status})`
     );

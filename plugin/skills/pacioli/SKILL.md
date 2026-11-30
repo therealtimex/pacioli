@@ -61,6 +61,8 @@ The agent tools answer on the loopback address without a token. Success is `{ "s
 5. **Post after approval**: `get_approval` / `get_batch_approval` to check the decision, then `submit_document` or `submit_batch`. A rejected approval stays rejected; read the Human's reason and draft again if asked.
 6. **Fix a wrong draft**: `update_draft_invoice` (this makes an earlier approval stale), or `discard_draft` for one that must never post (refused while an approval could still post it; one refused at submit can be discarded, and its approval lapses).
 
+**An invoice whose tax has a payment account** (a tax template row with `paymentAccount`, e.g. tax withheld): settle it with a payment (`create_draft_payment`), not a journal entry. A payment moves that tax; a journal line `against` the invoice is refused (`JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX`).
+
 **Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
 
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.

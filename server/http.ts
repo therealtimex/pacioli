@@ -47,6 +47,8 @@ export type RouteHandler = (ctx: RouteContext) => unknown;
 export interface RouteOptions {
   /** Skip the request queue (read-only, cheap routes like /health). */
   concurrent?: boolean;
+  /** A larger body than MAX_BODY_BYTES (#36: attach_source's base64 file). */
+  maxBodyBytes?: number;
 }
 
 interface Route {
@@ -126,7 +128,10 @@ export class Router {
 
       const { route, params } = match;
       const run = async () => {
-        const body = await readJsonBody(req);
+        const body = await readJsonBody(
+          req,
+          route.options.maxBodyBytes ?? MAX_BODY_BYTES
+        );
         const ctx: RouteContext = {
           req,
           res,
@@ -231,7 +236,10 @@ function compilePattern(pattern: string): { regex: RegExp; keys: string[] } {
   return { regex: new RegExp(`^${source}/?$`), keys };
 }
 
-async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
+async function readJsonBody(
+  req: http.IncomingMessage,
+  maxBytes: number
+): Promise<unknown> {
   if (req.method === 'GET' || req.method === 'HEAD') {
     return undefined;
   }
@@ -241,7 +249,7 @@ async function readJsonBody(req: http.IncomingMessage): Promise<unknown> {
   for await (const chunk of req) {
     const buf = chunk as Buffer;
     size += buf.length;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       throw new HttpError(413, 'body_too_large', 'Request body too large');
     }
 
