@@ -314,6 +314,39 @@ test('no cascade (lead r13): terms changed after drafts exist change neither the
   await terms.setAndSync({ paymentTermDays: 30 });
 });
 
+test('verifier-2 r42 note 1: update_draft_invoice re-sending the same party and date is not an edit: the due date stays after a terms change; a real date edit recomputes it', async (t) => {
+  const f = await sale('Khách Ba Mươi', '2026-05-11');
+  t.equal(await stored(f), '2026-06-10', 'on 30 days: due 06-10');
+  const terms = await fyo.doc.getDoc('Party', 'Khách Ba Mươi', {
+    skipDocumentCache: true,
+  });
+  await terms.setAndSync({ paymentTermDays: 20 });
+  const update = (date: string, quantity: number) =>
+    write('update_draft_invoice', {
+      schemaName: 'SalesInvoice',
+      name: f.name,
+      party: 'Khách Ba Mươi',
+      date,
+      items: [{ item: 'Dịch vụ Hạn', quantity, rate: '100000', tax: null }],
+    });
+  await update('2026-05-11', 2);
+  t.equal(
+    await stored(f),
+    '2026-06-10',
+    'the quantity changed, party and date sent again unchanged: still 06-10'
+  );
+  await update('2026-05-12', 2);
+  t.equal(
+    await stored(f),
+    '2026-06-01',
+    'the date changed to 05-12: 06-01 (the new 20 days)'
+  );
+  await terms.setAndSync({ paymentTermDays: 30 });
+  await (
+    await fyo.doc.getDoc('SalesInvoice', f.name!, { skipDocumentCache: true })
+  ).delete();
+});
+
 test('posted invoices: no due date, the content hash unchanged; a payment re-syncing one after terms are set leaves it empty; a return has none', async (t) => {
   const inv = await sale('Khách Thường', '2026-05-07');
   const hashBefore = approvalHash(inv, 'submit');

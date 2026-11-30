@@ -87,6 +87,7 @@ import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
+import { calendarDateString } from 'models/posting/postingContent';
 
 export type TaxDetail = {
   account: string;
@@ -333,6 +334,34 @@ export abstract class Invoice extends Transactional {
     ) {
       await this.validateReturnQuantities();
     }
+  }
+
+  /**
+   * Pacioli (verifier-2 r42 note 1): true when this saved draft's date,
+   * party, till session and return-against are what is stored, so setting
+   * them again is not an edit that recomputes the due date.
+   */
+  async dueDateTriggersStored(): Promise<boolean> {
+    if (!this.name) {
+      return false;
+    }
+
+    const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['date', 'party', 'tillSession', 'returnAgainst'],
+      filters: { name: this.name },
+    })) as Record<string, unknown>[];
+    if (!row) {
+      return false;
+    }
+
+    const text = (v: unknown) =>
+      v === null || v === undefined ? '' : String(v);
+    return (
+      calendarDateString(row.date) === calendarDateString(this.date) &&
+      text(row.party) === text(this.party) &&
+      text(row.tillSession) === text(this.tillSession) &&
+      text(row.returnAgainst) === text(this.returnAgainst)
+    );
   }
 
   /**
@@ -2004,6 +2033,17 @@ export abstract class Invoice extends Transactional {
         const edited =
           !!fieldname && this.formulas.dueDate!.dependsOn!.includes(fieldname);
         if (!edited && !(this.notInserted && !this.dueDate)) {
+          return undefined;
+        }
+        // verifier-2 r42 note 1: a tool that sets every field again (e.g.
+        // update_draft_invoice re-sending party and date) has not edited
+        // them. A saved draft recomputes only when one of them differs from
+        // what is stored.
+        if (
+          edited &&
+          !this.notInserted &&
+          (await this.dueDateTriggersStored())
+        ) {
           return undefined;
         }
 

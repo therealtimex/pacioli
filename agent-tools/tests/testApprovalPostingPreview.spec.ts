@@ -459,6 +459,12 @@ test('a cancel approval stores no posting, and cancels', async (t) => {
   });
   t.equal(req.approval.posting, null, 'no posting on a cancel');
   await decide(req.approval.id);
+  const live = await read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    [live.effectiveStatus, live.unused],
+    ['approved', null],
+    'verifier-2 r42 note 3: an approved cancel of a still-posted document is live, not unused'
+  );
   await write('cancel_document', { schemaName: 'Payment', name: pay.name });
   t.equal(
     Number(await fyo.getValue('Payment', pay.name!, 'cancelled')),
