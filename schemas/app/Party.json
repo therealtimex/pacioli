@@ -70,6 +70,13 @@
       "section": "Billing"
     },
     {
+      "fieldname": "paymentTermDays",
+      "label": "Payment Terms (days)",
+      "fieldtype": "Int",
+      "section": "Billing",
+      "description": "Invoices are due this many days after their date. Empty or 0: the company's default."
+    },
+    {
       "fieldname": "currency",
       "label": "Currency",
       "fieldtype": "Link",

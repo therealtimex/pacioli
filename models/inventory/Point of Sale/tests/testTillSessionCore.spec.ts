@@ -618,6 +618,45 @@ const meta = () => ({
     await inv.delete();
   });
 
+  test('due dates (lead r14, #45): a till sale has none, even with a default; one set on it is refused', async (t) => {
+    const settings = fyo.singles.AccountingSettings!;
+    await settings.setAndSync({ salesPaymentTermDays: 30 });
+    const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+      isPOS: true,
+      tillSession: s.one,
+    });
+    await inv.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(12) });
+    await inv.sync();
+    t.equal(
+      inv.dueDate ?? null,
+      null,
+      'a till sale with a 30-day default: no due date'
+    );
+    const outside = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+    });
+    await outside.append('items', {
+      item: ITEM,
+      quantity: 1,
+      rate: fyo.pesa(12),
+    });
+    await outside.sync();
+    t.ok(outside.dueDate, 'the same sale outside the till: due by the default');
+    await inv.set('dueDate', day('2026-06-03'));
+    const refused = await refusal(() => inv.sync());
+    t.ok(refused.includes('A till sale has no due date'), refused);
+    await outside.delete();
+    await fyo.db.delete('AccountingSettings', 'salesPaymentTermDays');
+    await settings.load();
+    const fresh = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, inv.name!, {
+      skipDocumentCache: true,
+    });
+    await fresh.delete();
+  });
+
   test('closing count: expected and the difference; a new draft then belongs to the next session', async (t) => {
     const closing = await recordClosingCount(fyo, {
       session: s.one,
