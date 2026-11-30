@@ -12,6 +12,7 @@ import { moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { checkPartyAccount, companyPartyAccount } from './tillSettings';
 import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 
@@ -28,6 +29,13 @@ const partyInput = s.object({
       max: 3,
       description:
         "The party's currency (ISO code, e.g. USD). Its invoices are in it; another than the company currency makes them foreign-currency invoices, which need exchangeRate. Default: the company currency.",
+    })
+  ),
+  defaultAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); change it later with update_party_account.",
     })
   ),
 });
@@ -92,6 +100,32 @@ export const createParty: WriteTool = {
       }
       await doc.set('currency', currency);
     }
+    // #21 (lead r46): a party always has an account its invoices post to:
+    // the one given, else the core's default for the role, else the
+    // company's one Receivable / Payable account (a TT133 chart has no
+    // "Debtors"). A Both party gets one only when given.
+    if (input.defaultAccount) {
+      await doc.set(
+        'defaultAccount',
+        await checkPartyAccount(
+          fyo,
+          {
+            role: input.role,
+            currency: (doc.currency as string) || null,
+            name: input.name,
+          },
+          input.defaultAccount,
+          'defaultAccount'
+        )
+      );
+    } else if (!doc.defaultAccount && input.role !== 'Both') {
+      const own = await companyPartyAccount(
+        fyo,
+        input.role === 'Customer' ? 'Receivable' : 'Payable'
+      );
+      if (own && (!doc.currency || doc.currency === companyCurrency(fyo)))
+        await doc.set('defaultAccount', own);
+    }
     await doc.sync();
     await call.attach('Party', doc.name as string);
 
@@ -123,7 +157,16 @@ const itemInput = s.object({
   rate: s.optional(
     s.money({ description: 'List price (informational; invoices always require an explicit rate).' })
   ),
-  unit: s.optional(s.string({ max: 100, description: 'Unit of measure, default "Unit".' })),
+  unit: s.optional(
+    s.string({ max: 100, description: 'Unit of measure, default "Unit".' })
+  ),
+  barcode: s.optional(
+    s.string({
+      max: 100,
+      description:
+        "#21: the item's barcode, as the till scans it (unique: another item's is refused).",
+    })
+  ),
   description: s.optional(s.string({ max: 2000 })),
   hsnCode: s.optional(
     s.string({ max: 20, description: 'HSN/SAC code (India).' })
@@ -173,6 +216,7 @@ function serializeItem(doc: Doc) {
     tax: (doc.tax as string) || null,
     rate: doc.rate ? moneyToString(doc.rate) : null,
     unit: (doc.unit as string) || null,
+    barcode: (doc.barcode as string) || null,
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
     trackItem: Boolean(doc.trackItem),
@@ -293,6 +337,10 @@ export const createItem: WriteTool = {
     }
     if (input.rate) await doc.set('rate', fyo.pesa(input.rate));
     if (input.unit) await doc.set('unit', input.unit);
+    if (input.barcode) {
+      await assertBarcodeFree(fyo, input.barcode, input.name);
+      await doc.set('barcode', input.barcode);
+    }
     if (input.description) await doc.set('description', input.description);
     if (input.hsnCode) await doc.set('hsnCode', input.hsnCode);
     await doc.sync();
@@ -329,6 +377,12 @@ const updateItemInput = s.object({
         'Where its purchases post, by code or name (not a group): a leaf Expense account, or for a stock item (trackItem) a leaf account of type Stock Received But Not Billed.',
     })
   ),
+  barcode: s.optional(
+    s.nullable(
+      s.string({ max: 100 }),
+      "#21: the item's barcode as the till scans it (unique); null clears it."
+    )
+  ),
 });
 
 const ITEM_FIELDS = [
@@ -336,8 +390,23 @@ const ITEM_FIELDS = [
   'description',
   'incomeAccount',
   'expenseAccount',
+  'barcode',
 ] as const;
 type ItemField = typeof ITEM_FIELDS[number];
+
+/** #21: a barcode no other item has (the till's scan finds one item). */
+async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
+  const rows = (await fyo.db.getAllRaw('Item', {
+    fields: ['name'],
+    filters: { barcode },
+  })) as { name: string }[];
+  const other = rows.find((r) => r.name !== item);
+  if (other)
+    throw conflict(`barcode ${barcode} is item "${other.name}"'s`, {
+      field: 'barcode',
+      item: other.name,
+    });
+}
 
 /** An account for an item's income or expense side, or why not. */
 async function itemAccountProblem(
@@ -423,6 +492,7 @@ export const updateItem: WriteTool = {
       description: (d.description as string) || null,
       incomeAccount: (d.incomeAccount as string) || null,
       expenseAccount: (d.expenseAccount as string) || null,
+      barcode: (d.barcode as string) || null,
     });
     const before = current(doc);
     if (
@@ -452,6 +522,11 @@ export const updateItem: WriteTool = {
       after.rate = moneyToString(fyo.pesa(input.rate));
     if (input.description !== undefined)
       after.description = input.description || null;
+    if (input.barcode !== undefined) {
+      if (input.barcode)
+        await assertBarcodeFree(fyo, input.barcode, input.name);
+      after.barcode = input.barcode || null;
+    }
     for (const side of ['incomeAccount', 'expenseAccount'] as const) {
       const ref = input[side];
       if (ref === undefined) continue;
@@ -485,6 +560,8 @@ export const updateItem: WriteTool = {
       for (const side of ['incomeAccount', 'expenseAccount'] as const) {
         if (input[side] !== undefined) await doc.set(side, after[side]);
       }
+      if (input.barcode !== undefined)
+        await doc.set('barcode', input.barcode || '');
       try {
         await doc.sync();
       } catch (err) {

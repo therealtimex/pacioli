@@ -28,6 +28,7 @@ import {
   openTillSession,
   recordClosingCount,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import {
@@ -346,7 +347,14 @@ async function draftSaleInvoice(
   return inv;
 }
 
-function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
+/**
+ * What a sale prices at. The parts add up to the total, as the receipt
+ * reads them (lead r46, ui-dev r33 finding 2): netTotal − discountTotal
+ * (the invoice's own getTotalDiscount: line, rule and invoice discounts) +
+ * taxTotal − loyalty.amount (the points at the program's conversion
+ * factor, as the core values them) = grandTotal.
+ */
+async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
   const lines = (inv.items as Doc[]).map((r) => ({
     item: r.item as string,
     quantity: Number(r.quantity),
@@ -361,7 +369,9 @@ function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
   return {
     lines,
     netTotal: moneyToString(inv.netTotal),
-    discountTotal: moneyToString(inv.discountAmount ?? fyo.pesa(0)),
+    discountTotal: moneyToString(
+      (inv as Doc & { getTotalDiscount(): Money }).getTotalDiscount().abs()
+    ),
     taxTotal: moneyToString(
       ((inv.taxes as Doc[]) ?? []).reduce(
         (a, t) => a.add(t.amount as Money),
@@ -377,12 +387,19 @@ function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
             : 'not applied (its rule, dates, amount or use limit)',
         }
       : null,
-    loyalty: inv.redeemLoyaltyPoints
-      ? {
-          points: Number(inv.loyaltyPoints ?? 0),
-          amount: moneyToString(inv.loyaltyProgramAmount ?? fyo.pesa(0)),
-        }
-      : null,
+    loyalty:
+      inv.redeemLoyaltyPoints && inv.loyaltyProgram
+        ? {
+            points: Number(inv.loyaltyPoints ?? 0),
+            amount: moneyToString(
+              await getAddedLPWithGrandTotal(
+                fyo,
+                inv.loyaltyProgram as string,
+                Number(inv.loyaltyPoints ?? 0)
+              )
+            ),
+          }
+        : null,
     grandTotal: moneyToString(inv.grandTotal),
   };
 }
@@ -395,8 +412,10 @@ export async function priceSale(
 ) {
   return serialized(async () => {
     const s = await sessionRow(fyo, session);
-    const priced = await dryRun(fyo, async () =>
-      pricedOf(fyo, await draftSaleInvoice(fyo, s, body), body.coupon)
+    const priced = await dryRun(
+      fyo,
+      async () =>
+        await pricedOf(fyo, await draftSaleInvoice(fyo, s, body), body.coupon)
     );
     return { priced };
   });
@@ -474,12 +493,33 @@ async function draftSaleShipment(
     tillSession: String(session.name),
   });
   for (const r of stocked) {
-    await shp.append('items', {
-      item: r.item as string,
-      location: session.location as string,
-      quantity: r.quantity as number,
-      rate: r.rate as Money,
-    });
+    // lead r46 (ui-dev r33 finding 1): the invoice line's unit, as #17
+    // stores it (stock unit + the unit sold in and its factor); without
+    // it a Kg item's shipment line took the default unit and was refused.
+    await shp.append('items', {});
+    const row = (shp.items as Doc[]).at(-1)!;
+    await row.set('item', r.item as string);
+    await row.set('location', session.location as string);
+    // Sold in another unit (a real conversion: another unit, a factor):
+    // that unit and factor; else the stock unit, factor 1. An invoice line
+    // can carry the default transferUnit ("Unit") for a Kg item; the
+    // shipment refuses that, so it is not copied.
+    const factor = Number(r.unitConversionFactor ?? 1) || 1;
+    const converted =
+      Boolean(r.transferUnit) && r.transferUnit !== r.unit && factor !== 1;
+    await row.set(
+      'transferUnit',
+      converted ? (r.transferUnit as string) : (r.unit as string)
+    );
+    await row.set('unitConversionFactor', converted ? factor : 1);
+    await row.set('transferQuantity', 0);
+    await row.set(
+      'transferQuantity',
+      converted ? Number(r.transferQuantity) : Number(r.quantity)
+    );
+    if (Number(row.quantity) !== Number(r.quantity))
+      await row.set('quantity', Number(r.quantity));
+    await row.set('rate', r.rate as Money);
   }
   await shp.sync();
   return shp;
