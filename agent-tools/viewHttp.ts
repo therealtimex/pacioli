@@ -13,6 +13,8 @@
  *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
  *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
  *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
+ *   GET /api/view/party-statement?party&from&to[&side&format]       get_party_statement (#45)
+ *   GET /api/view/overdue?asOf[&minDaysOverdue&side]                list_overdue
  *   GET /api/view/batch?batch=…[&asOf]                              where_is_batch (#20)
  *   GET /api/view/serial?serialNumber=…[&asOf]                      where_is_serial
  *   GET /api/view/item-batches?item=…[&asOf]                        batches_of
@@ -182,6 +184,8 @@ export const VIEW_ROUTES = [
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
+  'party-statement',
+  'overdue',
   'batch',
   'serial',
   'item-batches',
@@ -303,6 +307,24 @@ const stockBalanceQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
   item: s.optional(s.string({ max: 200 })),
   location: s.optional(s.string({ max: 140 })),
+});
+const statementQuery = s.object({
+  party: s.string({ max: 200, description: 'The customer or supplier.' }),
+  from: s.date('First day (inclusive).'),
+  to: s.date('Last day (inclusive): the closing balance and ageing date.'),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+  format: viewFormat,
+});
+const overdueQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
+  minDaysOverdue: s.optional(
+    s.int({
+      min: 1,
+      max: 36500,
+      description: 'At least this many days overdue (default 1).',
+    })
+  ),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
 });
 // #20.
 const batchQuery = s.object({
@@ -837,6 +859,47 @@ const ROUTES: Record<
       fixedAssets: await read(fyo, 'get_fixed_asset_register', {
         asOf: q.asOf,
       }),
+    };
+  },
+
+  // #45: a party's statement and ageing, and the overdue list.
+  async 'party-statement'(fyo, query) {
+    const q = parse<InferShape<typeof statementQuery.shape>>(
+      statementQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      partyStatement: await read(
+        fyo,
+        'get_party_statement',
+        defined({
+          party: q.party,
+          fromDate: q.from,
+          toDate: q.to,
+          side: q.side,
+          format: q.format,
+        })
+      ),
+    };
+  },
+
+  async overdue(fyo, query) {
+    const q = parse<InferShape<typeof overdueQuery.shape>>(
+      overdueQuery,
+      query,
+      ['minDaysOverdue']
+    );
+    return {
+      overdue: await read(
+        fyo,
+        'list_overdue',
+        defined({
+          asOf: q.asOf,
+          minDaysOverdue: q.minDaysOverdue,
+          side: q.side,
+        })
+      ),
     };
   },
 
