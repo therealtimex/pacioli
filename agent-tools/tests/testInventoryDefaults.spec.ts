@@ -28,6 +28,7 @@
  */
 import { Fyo } from 'fyo';
 import { ensureChartInventoryDefaults } from 'models/inventory/stockAccounts';
+import { stockValueTie } from 'models/inventory/stockReads';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -316,25 +317,78 @@ async function settingIs(fyo: Fyo, field: string, number: string) {
     t.deepEqual((await openAgain(fyo)).logged, [], 'reopened: nothing logged');
   });
 
-  test('the group with two Stock accounts: left, and logged on every open', async (t) => {
+  test('the group with two Stock accounts: left, logged once per change of state (lead r9 item 2)', async (t) => {
     await account(fyo, '1561-02', '1561-0', 'Asset', 'Stock');
     await settingIs(fyo, 'stockInHand', '1561');
-    for (const n of [1, 2]) {
-      const r = await openAgain(fyo);
-      t.equal(r.stockInHand, '1561', `open ${n}: left as 1561`);
-      t.ok(r.logged.some((m) => /stock in hand is the group .*1561.*\(2 Stock accounts under it\); set it to one of its accounts/.test(m)), `open ${n}: ${r.logged.join(' | ')}`);
-    }
+    const first = await openAgain(fyo);
+    t.equal(first.stockInHand, '1561', 'left as 1561');
+    t.ok(first.logged.some((m) => /stock in hand is the group .*1561.*\(2 Stock accounts under it\); set it to one of its accounts/.test(m)), `open 1: ${first.logged.join(' | ')}`);
+    t.deepEqual((await openAgain(fyo)).logged, [], 'open 2: nothing logged (no change of state)');
+    await account(fyo, '1561-03', '1561-0', 'Asset', 'Stock');
+    const third = await openAgain(fyo);
+    t.ok(third.logged.some((m) => /\(3 Stock accounts under it\)/.test(m)), `a third account: logged again: ${third.logged.join(' | ')}`);
+    const read = (await invokeAgentTool(fyo, 'get_inventory_settings', {})).result as Any;
+    t.deepEqual(
+      read.groupSettings.map((n: Any) => [n.field, n.state, n.accounts.length]),
+      [['stockInHand', 'choose', 3]],
+      'the settings read shows it'
+    );
   });
 
-  test('the group with stock posted to it: left, logged as locked', async (t) => {
+  test('the group with stock posted to it (a legacy entry): left, logged as locked once', async (t) => {
     await stockItem(fyo);
+    // Posted while 1561 was a leaf (a group refuses postings now), then
+    // made a group again: the legacy company.
+    const g = await accountByNumber(fyo, '1561');
+    await fyo.db.update('Account', { name: g, isGroup: false });
     const mr = fyo.doc.getNewDoc('StockMovement', { movementType: 'MaterialReceipt', date: day('2026-03-12') });
     await mr.append('items', { item: 'Hàng Thử', toLocation: 'Kho Chính', quantity: 1, rate: 100000 });
     await mr.sync();
     await mr.submit();
+    await fyo.db.update('Account', { name: g, isGroup: true });
     const r = await openAgain(fyo);
     t.equal(r.stockInHand, '1561', 'left as 1561');
     t.ok(r.logged.some((m) => /stock in hand is the group .*1561.*stock has posted to it; it is locked/.test(m)), `logged: ${r.logged.join(' | ')}`);
+    t.deepEqual((await openAgain(fyo)).logged, [], 'reopened: nothing logged');
+    const read = (await invokeAgentTool(fyo, 'get_inventory_settings', {})).result as Any;
+    t.deepEqual(
+      read.groupSettings.map((n: Any) => [n.field, n.state]),
+      [['stockInHand', 'locked']],
+      'the settings read: locked'
+    );
+  });
+
+  test('locked: an explicit change to an account under the group is allowed; the tie reads the same (lead r9 item 2)', async (t) => {
+    const tieBefore = await stockValueTie(fyo, '2026-03-31');
+    t.ok(tieBefore.ties, `ties before: ${tieBefore.ledger.float}`);
+    const refused = async (number: string) => {
+      const s = await fyo.doc.getDoc('InventorySettings');
+      await s.set('stockInHand', await accountByNumber(fyo, number));
+      let error = '';
+      try {
+        await s.sync();
+      } catch (e) {
+        error = String((e as Error).message);
+      }
+      fyo.doc.removeFromCache('InventorySettings', 'InventorySettings');
+      return error;
+    };
+    t.ok(/cannot change .* once stock has been posted/.test(await refused('1562')), '1562 (outside the group): refused');
+    t.ok(/cannot change .* once stock has been posted/.test(await refused('1561-0')), '1561-0 (a group under it): refused');
+    await settingIs(fyo, 'stockInHand', '1561-02');
+    const stored = (await fyo.db.getAllRaw('SingleValue', { fields: ['value'], filters: { parent: 'InventorySettings', fieldname: 'stockInHand' } })) as Any[];
+    t.deepEqual(await Promise.all(stored.map((r) => numberOf(fyo, r.value))), ['1561-02'], '1561-02 (under the group): stored');
+    const tieAfter = await stockValueTie(fyo, '2026-03-31');
+    t.deepEqual(
+      [tieAfter.ties, tieAfter.ledger.float, tieAfter.stockValue.float],
+      [tieBefore.ties, tieBefore.ledger.float, tieBefore.stockValue.float],
+      'the tie reads the same'
+    );
+    const r = await openAgain(fyo);
+    t.deepEqual([r.stockInHand, r.logged], ['1561-02', []], 'open: kept, nothing logged');
+    const read = (await invokeAgentTool(fyo, 'get_inventory_settings', {})).result as Any;
+    t.deepEqual(read.groupSettings, [], 'the settings read: none');
+    t.ok(/cannot change .* once stock has been posted/.test(await refused('1561-01')), 'from a leaf to another: still refused');
   });
 
   test('cost of goods sold made a group after stock has posted: still moved to its one account (verifier-2 r29, V4)', async (t) => {
@@ -381,6 +435,9 @@ async function settingIs(fyo: Fyo, field: string, number: string) {
     await ensureChartInventoryDefaults(fyo, (m) => logged.push(m));
     const s = await fyo.doc.getDoc('InventorySettings');
     t.equal(s.stockInHand, 'Stock North', 'moved to Stock North');
+    // Stored, not only in the cached document (verifier-2 r30).
+    const stored = (await fyo.db.getAllRaw('SingleValue', { fields: ['value'], filters: { parent: 'InventorySettings', fieldname: 'stockInHand' } })) as Any[];
+    t.deepEqual(stored.map((r) => r.value), ['Stock North'], 'stored: Stock North');
     t.ok(logged.some((m) => /stock in hand Stock In Hand → Stock North/.test(m)), `logged: ${logged.join(' | ')}`);
     await fyo.doc.getNewDoc('Item', { name: 'Tallow Gear', rate: 10, for: 'Both', trackItem: true }).sync();
     await fyo.doc.getNewDoc('Location', { name: 'North' }).sync();

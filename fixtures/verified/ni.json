@@ -91,7 +91,7 @@
           },
           "Todos los Almacenes": {
             "accountType": "Stock",
-            "isGroup": true
+            "isGroup": false
           },
           "accountType": "Stock"
         },
@@ -131,12 +131,8 @@
         "Amortizables": {
           "Amortizacion de Activos Amortizables": {},
           "Deterioro de Valaor de Activos Amortizables": {},
-          "Gastos Pre Operativos": {
-            "accountType": "Expenses Included In Valuation"
-          },
-          "Gastos de Consitucion": {
-            "accountType": "Expenses Included In Valuation"
-          },
+          "Gastos Pre Operativos": {},
+          "Gastos de Consitucion": {},
           "Mejoras en Bienes Arrendados": {
             "isGroup": true
           }
@@ -174,7 +170,7 @@
         "Propiedad Planta y Equipo": {
           "Almacenes": {},
           "Depresiacion Acumulada": {
-            "accountType": "Depreciation"
+            "accountType": "Accumulated Depreciation"
           },
           "Edificios": {},
           "Equipo de Computo": {},

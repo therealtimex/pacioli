@@ -22,24 +22,26 @@ import { invokeAgentTool } from '../invoke';
 type Any = any;
 
 /**
- * Upstream mismatches per chart pack, as shipped (from Frappe Books): ae
- * income tax typed Tax under Expense; gt Chargeable groups under Asset; id a
- * sales down payment typed Bank under Liability and a COGS account under
- * Income; ni accumulated depreciation typed Depreciation; nl the equity and
- * provisions section under the Asset root, and Crediteuren (Payable) and
- * stock received but not billed under Asset.
+ * Mismatches per chart pack as it ships. core-dev-2's chart task (#1)
+ * corrected the upstream ones (ae income tax and zakat, gt Chargeable and
+ * Round Off under Asset, id down payment, freight and purchases, ni
+ * depreciation, nl equity, provisions and liabilities under Asset). Left:
+ * one Stock Adjustment account kept inside inventory under Asset in each of
+ * ae ("Handling Difference in Inventory"), gt ("Merma o Ajuste de
+ * Inventario - 1.7.9.1") and ni ("Ajuste de Inventarios"), each its pack's
+ * stock adjustment account; this table puts Stock Adjustment under Expense.
  */
 const PACK_MISMATCHES: Record<string, number> = {
   standardCOA: 0,
-  ae: 3,
+  ae: 1,
   ca: 0,
-  gt: 24,
+  gt: 1,
   hu: 0,
-  id: 3,
+  id: 0,
   in: 0,
   mx: 0,
-  ni: 4,
-  nl: 30,
+  ni: 1,
+  nl: 0,
   sg: 0,
   fr: 0,
   vn: 0,
@@ -264,8 +266,7 @@ function packMismatches(tree: Record<string, Any>): string[] {
 // Every chart pack offered at setup (getCOAList), read from its file with the
 // same table: the ones lead named list none; the upstream packs keep their
 // own mismatches (inherited from Frappe Books), pinned by count so a change
-// is seen. Read statically: a Netherlands company can't even be set up on
-// master (the core's setup fails deleting its "Bank" account).
+// is seen. Read statically; tests/testChartPacks.spec.ts sets each one up.
 test('the chart packs offered at setup, read from their files', (t) => {
   const counts: Record<string, number> = {};
   for (const coa of getCOAList()) {
@@ -294,7 +295,7 @@ test('the chart packs offered at setup, read from their files', (t) => {
   t.deepEqual(
     counts,
     PACK_MISMATCHES,
-    'each pack as it ships (upstream mismatches pinned by count)'
+    'each pack as it ships (mismatches pinned by count)'
   );
   t.end();
 });

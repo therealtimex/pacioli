@@ -590,8 +590,13 @@
       },
       "36-(Compte \u00e0 ouvrir, le cas \u00e9ch\u00e9ant, sous l'intitul\u00e9 \"stocks provenant d'immobilisations\")": {},
       "37-Stocks de marchandises": {
-        "371-Marchandises (ou groupe) A": {},
-        "372-Marchandises (ou groupe) B": {}
+        "371-Marchandises (ou groupe) A": {
+          "accountType": "Stock"
+        },
+        "372-Marchandises (ou groupe) B": {
+          "accountType": "Stock"
+        },
+        "accountType": "Stock"
       },
       "38-Stocks en voie d'acheminement, mis en d\u00e9p\u00f4t ou donn\u00e9s en consignation (en cas d'inventaire permanent en comptabilit\u00e9 g\u00e9n\u00e9rale)": {
         "accountType": "Stock"

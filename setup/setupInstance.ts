@@ -186,7 +186,7 @@ async function createAccountRecords(
 
   const parentAccount = await getBankAccountParentName(country, fyo);
   const bankAccountDoc = {
-    name: bankName,
+    name: await bankAccountName(fyo, bankName, String(parentAccount)),
     rootType: AccountRootTypeEnum.Asset,
     parentAccount,
     accountType: 'Bank',
@@ -196,6 +196,40 @@ async function createAccountRecords(
   await checkAndCreateDoc('Account', bankAccountDoc, fyo);
   await createDiscountAccount(fyo);
   await setDefaultAccounts(fyo);
+}
+
+/**
+ * Pacioli (#1, lead core2-task queued): a pack may already hold an account
+ * with the bank's name (nl: the group "Bank", with RABO Bank under it).
+ * Frappe Books deleted a same-named account of another shape to make the
+ * bank account, which failed on the group's children, so an nl company
+ * could not be set up. The bank account now takes the next free name
+ * ("Bank 2", …); the same bank account (a re-run) is reused.
+ */
+async function bankAccountName(
+  fyo: Fyo,
+  bankName: string,
+  parentAccount: string
+): Promise<string> {
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? bankName : `${bankName} ${n}`;
+    const row = (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['isGroup', 'accountType', 'parentAccount'],
+        filters: { name },
+      })) as { isGroup: unknown; accountType: string; parentAccount: string }[]
+    )[0];
+    if (!row) {
+      return name;
+    }
+    if (
+      !row.isGroup &&
+      row.accountType === 'Bank' &&
+      row.parentAccount === parentAccount
+    ) {
+      return name;
+    }
+  }
 }
 
 export async function createDiscountAccount(fyo: Fyo) {
@@ -291,6 +325,12 @@ async function checkIfExactRecordAbsent(
   });
 
   if (!matchList.every(Boolean)) {
+    // Pacioli (#1): a chart's own account is never deleted to make a
+    // default one (it may have children, or be the account a pack meant);
+    // the default is skipped instead.
+    if (schemaName === ModelNameEnum.Account) {
+      return false;
+    }
     await fyo.db.delete(schemaName, name);
     return true;
   }
@@ -384,6 +424,6 @@ async function updateInventorySettings(fyo: Fyo) {
   await inventorySettings.sync();
   // Pacioli (#18): the chart's own inventory accounts (r8), then the
   // receipt and issue adjustment accounts (r7 item 3).
-  await ensureChartInventoryDefaults(fyo);
+  await ensureChartInventoryDefaults(fyo, undefined, { atSetup: true });
   await ensureStockAdjustmentDefaults(fyo);
 }

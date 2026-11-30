@@ -140,8 +140,40 @@ export async function stockValueTie(
       filters: { accountType: 'Stock', isGroup: false },
     })) as { name: string }[]
   ).map((a) => a.name);
+  // Pacioli (lead r9 item 2): stock in hand moved from a group to an
+  // account under it keeps the group's own entries in the tie, so it reads
+  // the same before and after: the setting's ancestors with live entries.
+  const ancestors: string[] = [];
+  for (
+    let parent = stockInHand
+        ? ((await fyo.getValue(
+            ModelNameEnum.Account,
+            String(stockInHand),
+            'parentAccount'
+          )) as string | undefined)
+        : undefined,
+      depth = 0;
+    parent && depth < 100;
+    depth++
+  ) {
+    const live = await fyo.db.count(ModelNameEnum.AccountingLedgerEntry, {
+      filters: { account: parent, reverted: false },
+    });
+    if (live > 0) {
+      ancestors.push(parent);
+    }
+    parent = (await fyo.getValue(
+      ModelNameEnum.Account,
+      parent,
+      'parentAccount'
+    )) as string | undefined;
+  }
   const names = [
-    ...new Set([...(stockInHand ? [String(stockInHand)] : []), ...typed]),
+    ...new Set([
+      ...(stockInHand ? [String(stockInHand)] : []),
+      ...typed,
+      ...ancestors,
+    ]),
   ].sort();
   const accounts = [];
   let ledger = fyo.pesa(0);

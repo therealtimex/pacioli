@@ -438,6 +438,16 @@ export abstract class Invoice extends Transactional {
     if (this.loyaltyProgram) {
       await validateLoyaltyProgram(this, this.loyaltyProgram);
     }
+
+    // Pacioli (r9 item 1): Frappe Books' Invoice.beforeSubmit doesn't call
+    // Transactional's, so the group-account check runs here, on the
+    // amounts the posting will use.
+    try {
+      await this.assertPostsToNoGroup();
+    } catch (error) {
+      this._submitting = false;
+      throw error;
+    }
   }
 
   async afterSubmit() {
