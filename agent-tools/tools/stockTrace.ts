@@ -21,6 +21,7 @@
  *   location as at the document's date.
  */
 import { Fyo } from 'fyo';
+import { stockQuantityAround } from 'models/inventory/valuation';
 import {
   BatchWhere,
   SerialWhere,
@@ -68,7 +69,18 @@ export async function traceIssues(
   const serialsOn = Boolean(settings?.enableSerialNumber);
   // Batch quantities going out, per batch and location, and the first
   // line asking for each (the path an issue is reported on).
-  const outOfBatch = new Map<string, { quantity: number; path: string }>();
+  // lead (r53 n1): every line going out, by item, location and batch (a
+  // batched item) or item and location, checked against later entries too.
+  const goingOut = new Map<
+    string,
+    {
+      item: string;
+      location: string;
+      batch: string | null;
+      quantity: number;
+      path: string;
+    }
+  >();
   const seenSerials = new Map<string, string>();
 
   for (const [i, line] of content.items.entries()) {
@@ -76,6 +88,19 @@ export async function traceIssues(
     const item = await loadRaw(fyo, 'Item', line.item);
     if (!item) continue;
     const sides = sidesOf(content, line);
+    if (sides.out && !item.hasSerialNumber) {
+      const b = item.hasBatch && line.batch ? line.batch : null;
+      const key = `${line.item}\u0000${sides.out}\u0000${b ?? ''}`;
+      const g = goingOut.get(key) ?? {
+        item: line.item,
+        location: sides.out,
+        batch: b,
+        quantity: 0,
+        path,
+      };
+      g.quantity += stockQuantity(line);
+      goingOut.set(key, g);
+    }
 
     // Batches.
     const batch = line.batch;
@@ -109,11 +134,6 @@ export async function traceIssues(
           field: `${path}.batch`,
           message: `batch ${batch} does not exist; a line going out names a batch in stock (batches_of)`,
         });
-      } else if (row && sides.out) {
-        const key = `${batch}\u0000${sides.out}`;
-        const sum = outOfBatch.get(key) ?? { quantity: 0, path };
-        sum.quantity += stockQuantity(line);
-        outOfBatch.set(key, sum);
       }
     }
 
@@ -188,6 +208,17 @@ export async function traceIssues(
               where?.location ? `at ${where.location}` : 'not in stock'
             } on ${content.date}, not at ${sides.out}`,
           });
+        } else {
+          // lead (r53 n1): a later posted movement already took it.
+          const later = (
+            await serialWhere(fyo, { serialNumber: serial })
+          )?.movements.find((m) => m.date > content.date);
+          if (later) {
+            issues.push({
+              field: at,
+              message: `serial number ${serial} moves later (${later.referenceType} ${later.referenceName} on ${later.date}); a line going out on ${content.date} can't take it`,
+            });
+          }
         }
       } else if (where?.inStock) {
         issues.push({
@@ -200,16 +231,42 @@ export async function traceIssues(
     }
   }
 
-  for (const [key, { quantity, path }] of outOfBatch) {
-    const [batch, location] = key.split('\u0000');
-    const where = await batchWhere(fyo, { batch, asOf: content.date });
-    const there =
-      where?.locations.find((l) => l.location === location)?.quantity ?? 0;
-    if (quantity > there + 1e-9) {
+  // lead (r53 n1): the rule the core applies at submit (StockManager,
+  // stockQuantityAround): enough on the document's date, and the running
+  // balance never below 0 at a later posted entry, so a back-dated line is
+  // refused at draft, before an approval.
+  for (const g of goingOut.values()) {
+    // An unknown batch is refused above ("does not exist").
+    if (g.batch && !(await loadRaw(fyo, 'Batch', g.batch))) continue;
+    const around = await stockQuantityAround(fyo, {
+      item: g.item,
+      location: g.location,
+      batch: g.batch ?? undefined,
+      date: content.date,
+    });
+    const what = g.batch ? `batch ${g.batch}` : `Item "${g.item}"`;
+    const field = g.batch ? `${g.path}.batch` : `${g.path}.quantity`;
+    let balance = around.before - g.quantity;
+    if (balance < -1e-9) {
       issues.push({
-        field: `${path}.batch`,
-        message: `batch ${batch} has ${there} at ${location} on ${content.date}; the document takes ${quantity}`,
+        field,
+        message: `${what} has ${around.before} at ${g.location} on ${content.date}; the document takes ${g.quantity}`,
       });
+      continue;
+    }
+    for (const later of around.later) {
+      balance += later.quantity;
+      if (balance < -1e-9) {
+        issues.push({
+          field,
+          message: `${what}: taking ${g.quantity} from ${g.location} on ${
+            content.date
+          } would leave ${later.referenceType} ${later.referenceName} (${
+            later.date
+          }) short by ${-balance}: a later-dated entry already uses that stock. Date the line after it, or take less`,
+        });
+        break;
+      }
     }
   }
   return issues;
