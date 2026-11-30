@@ -58,6 +58,7 @@ import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 import { traceIssues } from './stockTrace';
+import { assertNotTillDocument } from '../till/tillWall';
 
 export const PURCHASE_RECEIPT = 'PurchaseReceipt';
 export const SHIPMENT = 'Shipment';
@@ -904,6 +905,8 @@ export const updateDraftStockDocument: WriteTool = {
     const { fyo } = ctx;
     const schemaName = input.schemaName;
     const doc = await loadDoc(fyo, schemaName, input.name, 'name');
+    // #21: a till session's shipment is changed by the till only.
+    await assertNotTillDocument(fyo, schemaName, input.name, "it's changed");
     if (doc.submitted || doc.cancelled) {
       throw conflict(
         `${schemaName} ${input.name} is ${

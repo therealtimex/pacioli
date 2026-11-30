@@ -88,6 +88,16 @@ import {
   createDraftVnPayrollEntryTool,
 } from './tools/payroll';
 import {
+  getCsvMappingsTool,
+  importCsvTool,
+  setCsvMappingTool,
+} from './tools/csvImport';
+import {
+  getPayrollMappingsTool,
+  importPayrollRunTool,
+  setPayrollMappingTool,
+} from './tools/payrollImport';
+import {
   getTrialBalanceTT133Tool,
   getVatInvoiceListTool,
 } from './tools/vnReports';
@@ -111,7 +121,11 @@ import {
   getTaxTemplatesTool,
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
-import { getPrintDataTool, printDocumentTool } from './tools/print';
+import {
+  getPrintDataTool,
+  printDocumentTool,
+  printTillReceiptTool,
+} from './tools/print';
 import {
   attachSourceTool,
   detachSourceTool,
@@ -175,6 +189,7 @@ import {
   updateDraftStockDocument,
   updateInventorySettingsTool,
 } from './tools/stock';
+import { getTillSessionTool, listTillSessionsTool } from './tools/till';
 import {
   getReceivedNotBilledTool,
   listGroupAccountReferencesTool,
@@ -191,6 +206,8 @@ import {
   draftReceiptFromInvoice,
   draftShipmentFromInvoice,
 } from './tools/stockLinks';
+
+import { getPartyStatementTool, listOverdueTool } from './tools/partyStatement';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
@@ -217,6 +234,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updateTaxTemplateTool,
     getPrintDataTool,
     printDocumentTool,
+    printTillReceiptTool,
     attachSourceTool,
     detachSourceTool,
     listSourcesTool,
@@ -245,6 +263,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     // lead (core2 r9): group accounts and goods received not billed.
     listGroupAccountReferencesTool,
     getReceivedNotBilledTool,
+    // #21: till sessions, read-only.
+    listTillSessionsTool,
+    getTillSessionTool,
     getStockLedgerTool,
     getStockBalanceTool,
     getStockValueTieTool,
@@ -293,6 +314,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     submitBatchTool,
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
+    // #45: statements and the overdue list.
+    getPartyStatementTool,
+    listOverdueTool,
     getSetupStatusTool,
     getTrialBalance,
     getProfitAndLossTool,
@@ -324,6 +348,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     createDraftRevaluationTool,
     calculateVnPayrollTool,
     createDraftVnPayrollEntryTool,
+    setPayrollMappingTool,
+    getPayrollMappingsTool,
+    importPayrollRunTool,
+    setCsvMappingTool,
+    getCsvMappingsTool,
+    importCsvTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,

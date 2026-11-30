@@ -117,6 +117,164 @@ export default language({
     'lapsed.refused': '{at}, {document}: {code}: {message}',
     'lapsed.short':
       'Bản nháp đã hủy sau khi ghi sổ bị từ chối: không thể ghi sổ',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'một quy tắc sổ sách đã từ chối khi ghi sổ',
+    'refusal.VALIDATION_ERROR':
+      'nội dung bị từ chối vì thiếu hoặc không hợp lệ khi ghi sổ',
+    'refusal.PERIOD_LOCKED':
+      'ngày chứng từ thuộc kỳ đã khóa sổ, nên không ghi sổ được',
+    'refusal.POSTING_REFUSED': 'cổng ghi sổ đã từ chối ghi sổ',
+    'refusal.APPROVAL_STALE':
+      'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Nguyên văn của máy chủ',
+    'nav.groupRefs': 'Tài khoản tổng hợp',
+    'nav.rnb': 'Đã nhận, chưa có hóa đơn',
+    'groupRefs.title': 'Nơi trỏ tới tài khoản tổng hợp',
+    'groupRefs.intro':
+      'Tài khoản tổng hợp chứa các tài khoản con, không chứa bút toán: ghi sổ vào đó sẽ bị từ chối. Các thiết lập và danh mục dưới đây đang trỏ tới một tài khoản tổng hợp, nên mỗi mục phải trỏ tới một tài khoản con của nó.',
+    'groupRefs.none':
+      'Không có thiết lập hay danh mục nào trỏ tới tài khoản tổng hợp.',
+    'groupRefs.some.other':
+      '{count} thiết lập hoặc danh mục đang trỏ tới tài khoản tổng hợp. Hãy trỏ từng mục tới một tài khoản con trước khi có chứng từ ghi sổ vào đó.',
+    'groupRefs.col.where': 'Ở đâu',
+    'groupRefs.col.field': 'Trường',
+    'groupRefs.col.group': 'Tài khoản tổng hợp',
+    'groupRefs.col.fix': 'Cách sửa',
+    'groupRefs.col.document': 'Chứng từ',
+    'groupRefs.fix.tool': 'Agent có thể sửa bằng',
+    'groupRefs.fix.tax':
+      'Agent có thể đổi dòng thuế bằng update_tax_template; mẫu thuế đã dùng cho chứng từ đã ghi sổ thì bị khóa, nên phải tạo mẫu mới bằng create_tax_template.',
+    'groupRefs.fix.none':
+      'Chưa có công cụ agent nào sửa được mục này: hãy tự sửa trong thiết lập công ty hoặc danh mục.',
+    'groupRefs.entriesTitle': 'Bút toán đã nằm trên tài khoản tổng hợp',
+    'groupRefs.entriesNone':
+      'Không có bút toán nào trên tài khoản hiện là tài khoản tổng hợp.',
+    'groupRefs.entriesCount.other':
+      '{count} bút toán nằm trên tài khoản hiện là tài khoản tổng hợp.',
+    'groupRefs.entriesHelp':
+      'Không có gì thay đổi chúng: chúng được ghi sổ trước khi tài khoản trở thành tài khoản tổng hợp. Vẫn có thể hủy chứng từ để đảo bút toán.',
+    'groupRefs.schema.AccountingSettings': 'Thiết lập kế toán',
+    'groupRefs.schema.InventorySettings': 'Thiết lập kho',
+    'groupRefs.schema.POSSettings': 'Thiết lập bán hàng tại quầy',
+    'groupRefs.schema.Defaults': 'Thiết lập mặc định',
+    'groupRefs.schema.Item': 'Mặt hàng',
+    'groupRefs.schema.PaymentMethod': 'Phương thức thanh toán',
+    'groupRefs.schema.Party': 'Đối tác',
+    'groupRefs.schema.Tax': 'Mẫu thuế',
+    'groupRefs.schema.LoyaltyProgram': 'Chương trình khách hàng thân thiết',
+    'groupRefs.schema.FixedAsset': 'Tài sản cố định',
+    'groupRefs.schema.AllocationSchedule': 'Lịch phân bổ',
+    'rnb.title': 'Hàng đã nhận, chưa có hóa đơn',
+    'rnb.intro':
+      'Theo phiếu nhập, tại một ngày: đã nhận bao nhiêu, hóa đơn đã ghi bao nhiêu và còn mở bao nhiêu, đối chiếu với số dư tài khoản hàng đã nhận chưa có hóa đơn.',
+    'rnb.ties':
+      'Ngày {date}, các phiếu nhập còn mở và các bút toán không thuộc phiếu nào cộng lại bằng số dư {account}.',
+    'rnb.noTie':
+      'Ngày {date}, chúng không khớp với số dư {account}: chênh lệch {difference}.',
+    'rnb.noTieHelp':
+      'Xem các bút toán không thuộc phiếu nhập nào và chênh lệch giá bên dưới.',
+    'rnb.disagree':
+      'Máy chủ và phép cộng của trang này không thống nhất về việc có khớp hay không. Đừng dựa vào trang này cho đến khi được kiểm tra.',
+    'rnb.openTotal': 'Còn mở trên phiếu nhập',
+    'rnb.unattributedTotal': 'Không thuộc phiếu nhập nào',
+    'rnb.explained': 'Cộng',
+    'rnb.balance': 'Số dư {account}',
+    'rnb.difference': 'Chênh lệch (cộng − số dư)',
+    'rnb.receipts': 'Phiếu nhập',
+    'rnb.receiptsNone': 'Không có phiếu nhập nào còn mở ngày {date}.',
+    'rnb.col.receipt': 'Phiếu nhập',
+    'rnb.col.party': 'Nhà cung cấp',
+    'rnb.col.invoices': 'Hóa đơn',
+    'rnb.col.received': 'Đã nhận',
+    'rnb.col.billed': 'Đã ghi hóa đơn',
+    'rnb.col.open': 'Còn mở',
+    'rnb.col.document': 'Chứng từ',
+    'rnb.col.amount': 'Số tiền',
+    'rnb.noInvoice': 'Chưa có',
+    'rnb.priceDifferences': 'Ghi hóa đơn theo giá khác:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} theo giá {invoiceRate}, nhận theo giá {receiptRate}; chênh lệch {difference}',
+    'rnb.unattributed': 'Không thuộc phiếu nhập nào',
+    'rnb.unattributedNone':
+      'Mọi bút toán trên tài khoản đều thuộc một phiếu nhập.',
+    'rnb.unattributedHelp':
+      'Các bút toán trên tài khoản không thuộc phiếu nhập nào: hóa đơn ghi mà không có phiếu nhập, hoặc bút toán.',
+    'rnb.toStockTie': 'Kho và sổ cái',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Quá hạn',
+    'contacts.statement': 'Bảng kê công nợ',
+    'statement.title': 'Bảng kê công nợ',
+    'statement.titleOf': 'Bảng kê công nợ: {party}',
+    'statement.intro':
+      'Khách hàng hoặc nhà cung cấp còn nợ, hoặc được nợ, bao nhiêu theo sổ cái: số dư đầu kỳ, từng chứng từ kèm số dư lũy kế, số dư cuối kỳ và tuổi nợ.',
+    'statement.party': 'Khách hàng hoặc nhà cung cấp',
+    'statement.show': 'Xem',
+    'statement.ask': 'Nhập khách hàng hoặc nhà cung cấp.',
+    'statement.side.label': 'Phía',
+    'statement.side.receivable': 'Là khách hàng (phải thu)',
+    'statement.side.payable': 'Là nhà cung cấp (phải trả)',
+    'statement.sideLine.receivable': 'Phải thu, {from} – {to}',
+    'statement.sideLine.payable': 'Phải trả, {from} – {to}',
+    'statement.col.date': 'Ngày',
+    'statement.col.document': 'Chứng từ',
+    'statement.col.kind': 'Loại',
+    'statement.col.amount': 'Số tiền',
+    'statement.col.balance': 'Số dư',
+    'statement.opening': 'Số dư đầu kỳ',
+    'statement.closing': 'Số dư cuối kỳ',
+    'statement.none': 'Không có chứng từ trong kỳ này.',
+    'statement.against': 'đối trừ {document}',
+    'statement.kind.Invoice': 'Hóa đơn',
+    'statement.kind.CreditNote': 'Hóa đơn điều chỉnh giảm',
+    'statement.kind.DebitNote': 'Hóa đơn điều chỉnh tăng',
+    'statement.kind.Receive': 'Phiếu thu',
+    'statement.kind.Pay': 'Phiếu chi',
+    'statement.kind.Payment': 'Thanh toán',
+    'statement.kind.Journal': 'Bút toán',
+    'statement.ageing': 'Tuổi nợ tại ngày {date}',
+    'statement.ageingHelp':
+      'Các chứng từ còn mở theo số ngày quá hạn (tính từ ngày hóa đơn, vì hóa đơn chưa có hạn thanh toán). "Chưa phân bổ" là khoản không đối trừ chứng từ nào.',
+    'statement.bucket.notDue': 'Chưa đến hạn',
+    'statement.bucket.1-30': '1–30 ngày',
+    'statement.bucket.31-60': '31–60 ngày',
+    'statement.bucket.61-90': '61–90 ngày',
+    'statement.bucket.over90': 'Trên 90 ngày',
+    'statement.bucket.onAccount': 'Chưa phân bổ',
+    'statement.bucket.total': 'Tổng',
+    'statement.daysOverdue.other': 'quá hạn {count} ngày',
+    'statement.problem.title':
+      'Bảng kê này không khớp. Đừng gửi cho đến khi được kiểm tra:',
+    'statement.problem.difference':
+      'Tuổi nợ không khớp với số dư cuối kỳ (máy chủ cũng báo như vậy).',
+    'statement.problem.running':
+      'Có một số dư lũy kế không bằng số dư trước cộng dòng của nó.',
+    'statement.problem.closing':
+      'Số dư đầu kỳ cộng các dòng không bằng số dư cuối kỳ.',
+    'statement.problem.ageing':
+      'Các nhóm tuổi nợ và khoản chưa phân bổ không khớp với tổng và số dư cuối kỳ.',
+    'overdue.title': 'Quá hạn',
+    'overdue.intro':
+      'Các hóa đơn còn mở đã quá hạn tại một ngày, theo khách hàng hoặc nhà cung cấp, kèm số ngày quá hạn và số còn phải trả. Việc gửi nhắc nợ nằm ngoài Pacioli.',
+    'overdue.side.label': 'Của ai',
+    'overdue.side.receivable': 'Khách hàng',
+    'overdue.side.payable': 'Nhà cung cấp',
+    'overdue.minDays': 'Quá hạn ít nhất (ngày)',
+    'overdue.dueHelp':
+      'Hóa đơn chưa có hạn thanh toán, nên số ngày quá hạn tính từ ngày hóa đơn: hãy đặt mức tối thiểu bằng thời hạn thanh toán của bạn (ví dụ 30).',
+    'overdue.none.receivable.other':
+      'Ngày {date}, không khách hàng nào có hóa đơn quá hạn từ {count} ngày trở lên.',
+    'overdue.none.payable.other':
+      'Ngày {date}, không nhà cung cấp nào có hóa đơn quá hạn từ {count} ngày trở lên.',
+    'overdue.summary.receivable.other':
+      '{count} khách hàng có hóa đơn quá hạn ngày {date}: còn phải thu {total}.',
+    'overdue.summary.payable.other':
+      '{count} nhà cung cấp có hóa đơn quá hạn ngày {date}: còn phải trả {total}.',
+    'overdue.col.document': 'Chứng từ',
+    'overdue.col.date': 'Ngày',
+    'overdue.col.days': 'Số ngày quá hạn',
+    'overdue.col.outstanding': 'Còn lại',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Phiếu nhập, phiếu xuất và hóa đơn',
     'links.madeFrom': 'Lập từ',

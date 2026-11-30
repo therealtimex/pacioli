@@ -123,9 +123,17 @@
           "label": "Till Session Counted"
         },
         {
+          "value": "TillSessionClosed",
+          "label": "Till Session Closed"
+        },
+        {
           "value": "TillSaleDiscarded",
           "label": "Till Sale Discarded"
-        }
+        },
+        { "value": "PayrollMappingAdded", "label": "Payroll Mapping Added" },
+        { "value": "PayrollMappingChanged", "label": "Payroll Mapping Changed" },
+        { "value": "CsvMappingAdded", "label": "CSV Mapping Added" },
+        { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" }
       ]
     },
     {

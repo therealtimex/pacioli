@@ -68,6 +68,8 @@ import {
   tillSectionProblem,
 } from 'models/inventory/Point of Sale/tillSection';
 import {
+  ClosedTillSession,
+  closeEmptyTillSession,
   sessionDocuments,
   tillPaymentProblems,
 } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -1256,6 +1258,12 @@ export async function describeBatch(
     lapsed: events.lapsed,
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
+    // agent-dev N5: why it's stale, in words: "posts differently" (what it
+    // posts moved; the draft as approved), "changed" (the draft was
+    // edited), "missing", "submitted", "cancelled".
+    ...(effectiveStatus === 'stale' && stale?.length
+      ? { staleBecause: stale[0].status }
+      : {}),
     ...(options.items
       ? {
           items: items.map((i) => ({
@@ -1289,7 +1297,17 @@ export async function describeBatch(
  * over/short isn't closing − expected cash from the snapshots. Requested
  * from the approver surface (`draftedBy`, the cashier): an agent's
  * submit_batch can't post it, and only a Human decides it.
+ *
+ * Lead r12: a session with no documents and no closing entry (no sales, the
+ * count equal to the expected float, no cash taken out) has nothing to
+ * approve. It is closed instead (`closeEmptyTillSession`): no batch, and
+ * the result carries `closed` with `batch: null`. With a difference or a
+ * cash-out, the batch holds the closing entry alone, as usual.
  */
+export type TillSessionRequest =
+  | { batch: BatchRecord; items: BatchItem[]; created: boolean; closed?: never }
+  | { batch: null; items: []; created: false; closed: ClosedTillSession };
+
 export async function requestTillSessionBatch(
   fyo: Fyo,
   args: {
@@ -1301,7 +1319,7 @@ export async function requestTillSessionBatch(
     resumeId?: string | null;
     onCreate?: (id: string) => Promise<void>;
   }
-): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
+): Promise<TillSessionRequest> {
   const rows = (await fyo.db.getAllRaw('TillSession', {
     fields: [
       'name',
@@ -1343,15 +1361,22 @@ export async function requestTillSessionBatch(
       { field: 'session', reason: 'TILL_SESSION_NOT_COUNTED' }
     );
   }
-  if (s.status === 'posted') {
+  if (s.status === 'posted' || s.status === 'closed') {
     throw new AgentToolError(
       'CONFLICT',
-      `Till session ${args.session} is posted (batch ${String(
-        previous
-      )}); there is nothing left to request. Nothing was requested.`,
+      s.status === 'closed'
+        ? `Till session ${args.session} is closed with nothing to post; there is nothing to request. Nothing was requested.`
+        : `Till session ${args.session} is posted (batch ${String(
+            previous
+          )}); there is nothing left to request. Nothing was requested.`,
       { field: 'session', reason: 'TILL_SESSION_POSTED' }
     );
   }
+  const closed = await closeEmptyTillSession(fyo, {
+    session: args.session,
+    by: args.draftedBy,
+  });
+  if (closed) return { batch: null, items: [], created: false, closed };
   if (s.status === 'approved' && prevBatch) {
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
     if (!(shown.notCurrent?.length ?? 0)) {
@@ -1714,6 +1739,41 @@ export async function decideBatch(
  * `pending` lists batches that would allow it once approved (for the
  * refusal message).
  */
+/**
+ * agent-dev N1/N3: the draft's stored rows are as at the request (its
+ * sourceHash), so it wasn't edited; null when the item has no rows hash.
+ */
+export async function rowsUnchanged(
+  fyo: Fyo,
+  item: Pick<BatchItem, 'schemaName' | 'name' | 'sourceHash'>
+): Promise<boolean> {
+  if (!item.sourceHash) return false;
+  return (
+    (await sourceHashOf(fyo, item.schemaName, item.name)) === item.sourceHash
+  );
+}
+
+/** The first line where a stock document's signed `posting` moved. */
+function snapshotPostingDifference(
+  fyo: Fyo,
+  approved: Record<string, unknown>,
+  now: Record<string, unknown>
+): ReturnType<typeof postingDifference> {
+  const lines = (c: Record<string, unknown>): PostingLine[] | null =>
+    Array.isArray(c.posting)
+      ? (c.posting as Record<string, unknown>[]).map((l) => ({
+          account: String(l.account ?? ''),
+          party: (l.party as string) || null,
+          debit: String(l.debit ?? '0'),
+          credit: String(l.credit ?? '0'),
+        }))
+      : null;
+  const a = lines(approved);
+  const b = lines(now);
+  if (!a || !b) return null;
+  return postingDifference(a, b, (x) => fyo.format(fyo.pesa(x), 'Currency'));
+}
+
 export async function findBatchItemFor(
   fyo: Fyo,
   args: {
@@ -1740,6 +1800,15 @@ export async function findBatchItemFor(
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
   }[];
+  /**
+   * agent-dev N1: stale items whose stored rows are as requested (the
+   * draft wasn't edited): what it posts moved, e.g. a stock cost after an
+   * earlier document of the batch, or another posting of the item.
+   */
+  unedited: {
+    batchId: string;
+    difference: ReturnType<typeof postingDifference>;
+  }[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ITEM_FIELDS,
@@ -1753,9 +1822,21 @@ export async function findBatchItemFor(
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
   }[] = [];
+  const unedited: {
+    batchId: string;
+    difference: ReturnType<typeof postingDifference>;
+  }[] = [];
   let now: PostingLine[] | null = null;
   if (!rows.length)
-    return { item: null, pending, invalid, stale, lapsed, postsDifferently };
+    return {
+      item: null,
+      pending,
+      invalid,
+      stale,
+      lapsed,
+      postsDifferently,
+      unedited,
+    };
 
   const token = requireApproverToken();
   // #11: only batches of this posting's origin (selfApproval.ts).
@@ -1776,6 +1857,17 @@ export async function findBatchItemFor(
     if (!contentMatches(item, args.currentContent)) {
       // In a batch, but for other content: the draft changed since.
       stale.push(batch.id);
+      // agent-dev N1: or its rows didn't, and what it posts moved.
+      if (await rowsUnchanged(fyo, item)) {
+        unedited.push({
+          batchId: batch.id,
+          difference: snapshotPostingDifference(
+            fyo,
+            item.snapshot,
+            args.currentContent
+          ),
+        });
+      }
       continue;
     }
     if (batch.status === 'pending') {
@@ -1807,9 +1899,25 @@ export async function findBatchItemFor(
         continue;
       }
     }
-    return { item, pending, invalid, stale, lapsed, postsDifferently };
+    return {
+      item,
+      pending,
+      invalid,
+      stale,
+      lapsed,
+      postsDifferently,
+      unedited,
+    };
   }
-  return { item: null, pending, invalid, stale, lapsed, postsDifferently };
+  return {
+    item: null,
+    pending,
+    invalid,
+    stale,
+    lapsed,
+    postsDifferently,
+    unedited,
+  };
 }
 
 export async function getBatchItem(

@@ -56,6 +56,7 @@ import {
   assertTransferWithinInvoice,
 } from '../stockLinkView';
 import { recordSubmitRefusal } from '../lapse';
+import { assertNotTillDocument } from '../till/tillWall';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
@@ -440,7 +441,7 @@ export async function validateContent(
     if (item.hasBatch) {
       issues.push({
         field: `${path}.item`,
-        message: `Item "${line.item}" is batched: its invoice line needs the batch, so draft the invoice from its receipt or shipment (draft_invoice_from_receipt / draft_invoice_from_shipment)`,
+        message: `Item "${line.item}" is batched: its invoice line needs the batch, which these tools don't take. Draft the invoice from its receipt or shipment (draft_invoice_from_receipt / draft_invoice_from_shipment); an invoice drafted that way can't be changed here: discard it (discard_draft) and draft it again`,
       });
     }
 
@@ -1006,6 +1007,8 @@ export const updateDraftInvoice: WriteTool = {
     const { fyo } = ctx;
     const schemaName = input.schemaName as InvoiceSchema;
     const doc = await loadDoc(fyo, schemaName, input.name, 'name');
+    // #21: a till session's invoice is changed by the till only.
+    await assertNotTillDocument(fyo, schemaName, input.name, "it's changed");
     if (doc.submitted || doc.cancelled) {
       throw conflict(
         `${schemaName} ${input.name} is ${doc.cancelled ? 'cancelled' : 'submitted'}; only drafts can be changed`,

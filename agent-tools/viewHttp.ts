@@ -13,6 +13,8 @@
  *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
  *   GET /api/view/stock-balance?asOf=…[&item&location]             get_stock_balance
  *   GET /api/view/stock-value-tie?asOf=…                            get_stock_value_tie
+ *   GET /api/view/party-statement?party&from&to[&side&format]       get_party_statement (#45)
+ *   GET /api/view/overdue?asOf[&minDaysOverdue&side]                list_overdue
  *   GET /api/view/batch?batch=…[&asOf]                              where_is_batch (#20)
  *   GET /api/view/serial?serialNumber=…[&asOf]                      where_is_serial
  *   GET /api/view/item-batches?item=…[&asOf]                        batches_of
@@ -56,6 +58,8 @@
  *   GET /api/view/print/:schemaName/:name       print_document: the PDF of a
  *                                                SalesInvoice, PurchaseInvoice or
  *                                                Payment (base64 in the JSON)
+ *   GET /api/view/payroll-mappings?name         get_payroll_mappings, with the
+ *                                               mapping's history
  *   GET /api/view/tax-templates?name            get_tax_templates (rows, where
  *                                                used, frozen), and with `name`
  *                                                its change history
@@ -125,7 +129,14 @@ import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
-import { printPdf } from './tools/print';
+import { payrollMappingHistory } from './tools/payrollImport';
+import {
+  csvMappingHistory,
+  importSourceOf,
+  pastCsvImports,
+} from './tools/csvImport';
+import { printPdf, tillReceiptPdf } from './tools/print';
+import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
   SOURCE_DOCUMENTS,
   isInline,
@@ -136,6 +147,16 @@ import {
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
 import { PRINTABLE, Printable } from './print/printModel';
+import {
+  tillItemsView,
+  tillReturnSourceView,
+  tillSessionView,
+  tillSessionsView,
+  tillsView,
+} from './till/tillViews';
+
+/** #21: the till views read in the tools' queue (no half-applied write). */
+const serializedRead = <T>(fn: () => Promise<T>) => serialized(fn);
 
 export const VIEW_ROUTES = [
   'company',
@@ -160,7 +181,10 @@ export const VIEW_ROUTES = [
   'number-series',
   'contacts',
   'tax-templates',
+  'payroll-mappings',
+  'csv-imports',
   'print',
+  'till-receipt',
   'sources',
   'quotes',
   'quote',
@@ -176,12 +200,19 @@ export const VIEW_ROUTES = [
   'stock-ledger',
   'stock-balance',
   'stock-value-tie',
+  'party-statement',
+  'overdue',
   'batch',
   'serial',
   'item-batches',
   'item-serials',
   'group-account-references',
   'received-not-billed',
+  'tills',
+  'till-sessions',
+  'till-session',
+  'till-items',
+  'till-return-source',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -298,6 +329,24 @@ const stockBalanceQuery = s.object({
   item: s.optional(s.string({ max: 200 })),
   location: s.optional(s.string({ max: 140 })),
 });
+const statementQuery = s.object({
+  party: s.string({ max: 200, description: 'The customer or supplier.' }),
+  from: s.date('First day (inclusive).'),
+  to: s.date('Last day (inclusive): the closing balance and ageing date.'),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+  format: viewFormat,
+});
+const overdueQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD.'),
+  minDaysOverdue: s.optional(
+    s.int({
+      min: 1,
+      max: 36500,
+      description: 'At least this many days overdue (default 1).',
+    })
+  ),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+});
 // #20.
 const batchQuery = s.object({
   batch: s.string({ max: 200 }),
@@ -306,6 +355,29 @@ const batchQuery = s.object({
 const serialQuery = s.object({
   serialNumber: s.string({ max: 200 }),
   asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+// #21: the till's views (till/tillViews.ts).
+const tillSessionsQuery = s.object({
+  status: s.optional(
+    s.enum([
+      'open',
+      'closingRequested',
+      'approved',
+      'posted',
+      'rejected',
+      'closed',
+    ] as const)
+  ),
+  till: s.optional(s.string({ max: 140 })),
+});
+const tillItemsQuery = s.object({
+  till: s.optional(s.string({ max: 140 })),
+  search: s.optional(s.string({ max: 200 })),
+  barcode: s.optional(s.string({ max: 200 })),
+});
+const tillReturnQuery = s.object({
+  session: s.string({ max: 140 }),
+  invoice: s.string({ max: 200 }),
 });
 const rnbQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
@@ -399,8 +471,22 @@ const contactsQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
 });
 
+const tillReceiptQuery = s.object({
+  language: s.optional(s.enum(RECEIPT_LANGUAGES)),
+  cashTendered: s.optional(s.money()),
+});
+
 const taxTemplatesQuery = s.object({
   name: s.optional(s.string({ max: 140 })),
+});
+
+const csvImportsQuery = s.object({
+  mapping: s.optional(s.string({ max: 60 })),
+  limit: s.optional(s.int({ min: 1, max: 500 })),
+});
+
+const payrollMappingsQuery = s.object({
+  name: s.optional(s.string({ max: 60 })),
 });
 
 const seriesQuery = s.object({
@@ -505,6 +591,23 @@ const ROUTES: Record<
     };
   },
 
+  async 'till-receipt'(fyo, query, params) {
+    // #21: a till sale's receipt (print_till_receipt), approver token only,
+    // as the other prints. `cashTendered` is the sale's answer, not stored.
+    const q = parse<InferShape<typeof tillReceiptQuery.shape>>(
+      tillReceiptQuery,
+      query
+    );
+    return {
+      receipt: await serialized(() =>
+        tillReceiptPdf(fyo, params.invoice ?? '', {
+          language: q.language,
+          cashTendered: q.cashTendered,
+        })
+      ),
+    };
+  },
+
   async print(fyo, query, params) {
     parse(noQuery, query);
     const schemaName = params.schemaName ?? '';
@@ -538,6 +641,45 @@ const ROUTES: Record<
       // update_tax_template for it, oldest first.
       history: one
         ? await serialized(() => taxTemplateHistory(fyo, one))
+        : null,
+    };
+  },
+
+  async 'csv-imports'(fyo, query) {
+    // #22: the CSV mappings, and past imports (mapping, counts, documents
+    // made) from the tool-call log, which keeps each file as its hash.
+    const q = parse<InferShape<typeof csvImportsQuery.shape>>(
+      csvImportsQuery,
+      query,
+      ['limit']
+    );
+    const mappings = await read(
+      fyo,
+      'get_csv_mappings',
+      q.mapping ? { name: q.mapping } : {}
+    );
+    return {
+      ...mappings,
+      imports: await serialized(() =>
+        pastCsvImports(fyo, { mapping: q.mapping, limit: q.limit })
+      ),
+      history: q.mapping
+        ? await serialized(() => csvMappingHistory(fyo, q.mapping!))
+        : null,
+    };
+  },
+
+  async 'payroll-mappings'(fyo, query) {
+    const q = parse<InferShape<typeof payrollMappingsQuery.shape>>(
+      payrollMappingsQuery,
+      query
+    );
+    const payrollMappings = await read(fyo, 'get_payroll_mappings', defined(q));
+    return {
+      payrollMappings,
+      // With `name`: the AuditRecords of set_payroll_mapping for it.
+      history: q.name
+        ? await serialized(() => payrollMappingHistory(fyo, q.name!.trim()))
         : null,
     };
   },
@@ -793,6 +935,47 @@ const ROUTES: Record<
     };
   },
 
+  // #45: a party's statement and ageing, and the overdue list.
+  async 'party-statement'(fyo, query) {
+    const q = parse<InferShape<typeof statementQuery.shape>>(
+      statementQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      partyStatement: await read(
+        fyo,
+        'get_party_statement',
+        defined({
+          party: q.party,
+          fromDate: q.from,
+          toDate: q.to,
+          side: q.side,
+          format: q.format,
+        })
+      ),
+    };
+  },
+
+  async overdue(fyo, query) {
+    const q = parse<InferShape<typeof overdueQuery.shape>>(
+      overdueQuery,
+      query,
+      ['minDaysOverdue']
+    );
+    return {
+      overdue: await read(
+        fyo,
+        'list_overdue',
+        defined({
+          asOf: q.asOf,
+          minDaysOverdue: q.minDaysOverdue,
+          side: q.side,
+        })
+      ),
+    };
+  },
+
   // #18: the stock reads, as their tools give them.
   async 'stock-ledger'(fyo, query) {
     const q = parse<InferShape<typeof stockLedgerQuery.shape>>(
@@ -808,6 +991,40 @@ const ROUTES: Record<
       query
     );
     return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
+  },
+
+  async tills(fyo, query) {
+    parse(noQuery, query);
+    return serializedRead(() => tillsView(fyo));
+  },
+
+  async 'till-sessions'(fyo, query) {
+    const q = parse<InferShape<typeof tillSessionsQuery.shape>>(
+      tillSessionsQuery,
+      query
+    );
+    return serializedRead(() => tillSessionsView(fyo, q));
+  },
+
+  async 'till-session'(fyo, query, params) {
+    parse(noQuery, query);
+    return serializedRead(() => tillSessionView(fyo, params.name ?? ''));
+  },
+
+  async 'till-items'(fyo, query) {
+    const q = parse<InferShape<typeof tillItemsQuery.shape>>(
+      tillItemsQuery,
+      query
+    );
+    return serializedRead(() => tillItemsView(fyo, q));
+  },
+
+  async 'till-return-source'(fyo, query) {
+    const q = parse<InferShape<typeof tillReturnQuery.shape>>(
+      tillReturnQuery,
+      query
+    );
+    return serializedRead(() => tillReturnSourceView(fyo, q));
   },
 
   async 'stock-value-tie'(fyo, query) {
@@ -1149,6 +1366,9 @@ async function documentView(
   // #36: the source files attached to it, sorted by file name; each is
   // served at /api/view/source-file/:sha256.
   document.sources = await sourceFilesFor(fyo, schemaName, name);
+  // #22, lead tools-task r12: where import_csv made it from (mapping,
+  // source number, when); read-only, outside the signed content.
+  document.source = await importSourceOf(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {

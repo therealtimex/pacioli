@@ -118,6 +118,175 @@ export default language({
     'lapsed.refusals': 'The refused submits:',
     'lapsed.refused': '{at}, {document}: {code}: {message}',
     'lapsed.short': 'Draft discarded after a refused submit: cannot post',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'a rule of the books refused it when it was posted',
+    'refusal.VALIDATION_ERROR':
+      'its content was refused as incomplete or invalid when it was posted',
+    'refusal.PERIOD_LOCKED':
+      'its date is in a closed period, so it could not be posted',
+    'refusal.POSTING_REFUSED': 'the posting gate refused to post it',
+    'refusal.APPROVAL_STALE':
+      'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': "The server's words",
+    'nav.groupRefs': 'Accounts on groups',
+    'nav.rnb': 'Received, not invoiced',
+    'groupRefs.title': 'Accounts that point at a group',
+    'groupRefs.intro':
+      'A group account holds accounts, not entries: a posting that takes one is refused. These settings and masters name a group, so each must point at one of its accounts.',
+    'groupRefs.none': 'No setting or master names a group account.',
+    'groupRefs.some.one':
+      '{count} setting or master names a group account. Point it at one of the group’s accounts before a posting takes it.',
+    'groupRefs.some.other':
+      '{count} settings and masters name a group account. Point each at one of the group’s accounts before a posting takes it.',
+    'groupRefs.col.where': 'Where',
+    'groupRefs.col.field': 'Field',
+    'groupRefs.col.group': 'Group account',
+    'groupRefs.col.fix': 'How to fix it',
+    'groupRefs.col.document': 'Document',
+    'groupRefs.fix.tool': 'An agent can fix it with',
+    'groupRefs.fix.tax':
+      'An agent can change the row with update_tax_template; a template that posted documents used is frozen, so it makes a new one with create_tax_template.',
+    'groupRefs.fix.none':
+      'No agent tool changes this yet: change it in the company’s settings or the master yourself.',
+    'groupRefs.entriesTitle': 'Entries already on groups',
+    'groupRefs.entriesNone': 'No entries are on accounts that are groups now.',
+    'groupRefs.entriesCount.one':
+      '{count} entry is on an account that is a group now.',
+    'groupRefs.entriesCount.other':
+      '{count} entries are on accounts that are groups now.',
+    'groupRefs.entriesHelp':
+      'Nothing changes them: they were posted before the account became a group. A cancellation can still undo one.',
+    'groupRefs.schema.AccountingSettings': 'Accounting settings',
+    'groupRefs.schema.InventorySettings': 'Inventory settings',
+    'groupRefs.schema.POSSettings': 'Point of sale settings',
+    'groupRefs.schema.Defaults': 'Defaults',
+    'groupRefs.schema.Item': 'Item',
+    'groupRefs.schema.PaymentMethod': 'Payment method',
+    'groupRefs.schema.Party': 'Party',
+    'groupRefs.schema.Tax': 'Tax template',
+    'groupRefs.schema.LoyaltyProgram': 'Loyalty program',
+    'groupRefs.schema.FixedAsset': 'Fixed asset',
+    'groupRefs.schema.AllocationSchedule': 'Schedule',
+    'rnb.title': 'Goods received, not yet invoiced',
+    'rnb.intro':
+      'By receipt, as at a date: what was received, what its invoices billed and what is still open, against the balance of the received-not-invoiced account.',
+    'rnb.ties':
+      'On {date} the receipts still open and the entries no receipt explains add up to the balance of {account}.',
+    'rnb.noTie':
+      'On {date} they do not add up to the balance of {account}: the difference is {difference}.',
+    'rnb.noTieHelp':
+      'Look at the entries no receipt explains, and the price differences, below.',
+    'rnb.disagree':
+      'The server and this page’s own sums disagree on whether it ties. Do not rely on this page until it is checked.',
+    'rnb.openTotal': 'Still open on receipts',
+    'rnb.unattributedTotal': 'Not explained by a receipt',
+    'rnb.explained': 'Together',
+    'rnb.balance': 'Balance of {account}',
+    'rnb.difference': 'Difference (together − balance)',
+    'rnb.receipts': 'Receipts',
+    'rnb.receiptsNone': 'No receipt is open on {date}.',
+    'rnb.col.receipt': 'Receipt',
+    'rnb.col.party': 'Supplier',
+    'rnb.col.invoices': 'Invoices',
+    'rnb.col.received': 'Received',
+    'rnb.col.billed': 'Billed',
+    'rnb.col.open': 'Open',
+    'rnb.col.document': 'Document',
+    'rnb.col.amount': 'Amount',
+    'rnb.noInvoice': 'None yet',
+    'rnb.priceDifferences': 'Billed at another rate:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} at {invoiceRate}, received at {receiptRate}; difference {difference}',
+    'rnb.unattributed': 'Not explained by a receipt',
+    'rnb.unattributedNone':
+      'Every entry on the account is explained by a receipt.',
+    'rnb.unattributedHelp':
+      'Entries on the account that no receipt explains: an invoice billed without a receipt, or a journal entry.',
+    'rnb.toStockTie': 'Stock and the ledger',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Overdue',
+    'contacts.statement': 'Statement',
+    'statement.title': 'Statement',
+    'statement.titleOf': 'Statement: {party}',
+    'statement.intro':
+      'What a customer or supplier owes, or is owed, from the ledger: the opening balance, each document with a running balance, the closing balance, and the ageing.',
+    'statement.party': 'Customer or supplier',
+    'statement.show': 'Show',
+    'statement.ask': 'Enter a customer or supplier.',
+    'statement.side.label': 'Side',
+    'statement.side.receivable': 'As a customer (receivable)',
+    'statement.side.payable': 'As a supplier (payable)',
+    'statement.sideLine.receivable': 'Receivable, {from} – {to}',
+    'statement.sideLine.payable': 'Payable, {from} – {to}',
+    'statement.col.date': 'Date',
+    'statement.col.document': 'Document',
+    'statement.col.kind': 'Kind',
+    'statement.col.amount': 'Amount',
+    'statement.col.balance': 'Balance',
+    'statement.opening': 'Opening balance',
+    'statement.closing': 'Closing balance',
+    'statement.none': 'No documents in this period.',
+    'statement.against': 'against {document}',
+    'statement.kind.Invoice': 'Invoice',
+    'statement.kind.CreditNote': 'Credit note',
+    'statement.kind.DebitNote': 'Debit note',
+    'statement.kind.Receive': 'Payment received',
+    'statement.kind.Pay': 'Payment made',
+    'statement.kind.Payment': 'Payment',
+    'statement.kind.Journal': 'Journal entry',
+    'statement.ageing': 'Ageing as at {date}',
+    'statement.ageingHelp':
+      'Open documents by days overdue (counted from the invoice date: invoices have no due date yet). "On account" is what settles no document.',
+    'statement.bucket.notDue': 'Not due',
+    'statement.bucket.1-30': '1–30 days',
+    'statement.bucket.31-60': '31–60 days',
+    'statement.bucket.61-90': '61–90 days',
+    'statement.bucket.over90': 'Over 90 days',
+    'statement.bucket.onAccount': 'On account',
+    'statement.bucket.total': 'Total',
+    'statement.daysOverdue.one': '{count} day overdue',
+    'statement.daysOverdue.other': '{count} days overdue',
+    'statement.problem.title':
+      'This statement does not add up. Do not send it until it is checked:',
+    'statement.problem.difference':
+      'The ageing does not add up to the closing balance (the server says so too).',
+    'statement.problem.running':
+      'A running balance is not the one before it plus its line.',
+    'statement.problem.closing':
+      'The opening balance plus the lines is not the closing balance.',
+    'statement.problem.ageing':
+      'The ageing buckets and on account do not add up to the total and the closing balance.',
+    'overdue.title': 'Overdue',
+    'overdue.intro':
+      'Open invoices past due as at a date, by customer or supplier, with days overdue and what is outstanding. Sending a reminder is outside Pacioli.',
+    'overdue.side.label': 'Whose',
+    'overdue.side.receivable': 'Customers',
+    'overdue.side.payable': 'Suppliers',
+    'overdue.minDays': 'At least this many days overdue',
+    'overdue.dueHelp':
+      'Invoices have no due date yet, so days overdue count from the invoice date: set the minimum to your payment terms (for example 30).',
+    'overdue.none.receivable.one':
+      'No customer has an invoice at least {count} day overdue on {date}.',
+    'overdue.none.receivable.other':
+      'No customer has an invoice at least {count} days overdue on {date}.',
+    'overdue.none.payable.one':
+      'No supplier has an invoice at least {count} day overdue on {date}.',
+    'overdue.none.payable.other':
+      'No supplier has an invoice at least {count} days overdue on {date}.',
+    'overdue.summary.receivable.one':
+      '{count} customer with overdue invoices on {date}: {total} outstanding.',
+    'overdue.summary.receivable.other':
+      '{count} customers with overdue invoices on {date}: {total} outstanding.',
+    'overdue.summary.payable.one':
+      '{count} supplier with overdue invoices on {date}: {total} outstanding.',
+    'overdue.summary.payable.other':
+      '{count} suppliers with overdue invoices on {date}: {total} outstanding.',
+    'overdue.col.document': 'Document',
+    'overdue.col.date': 'Date',
+    'overdue.col.days': 'Days overdue',
+    'overdue.col.outstanding': 'Outstanding',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Receipts, shipments and invoices',
     'links.madeFrom': 'Made from',

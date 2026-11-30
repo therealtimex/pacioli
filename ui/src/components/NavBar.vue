@@ -42,6 +42,10 @@ const LISTS: Link[] = [
   // r15: #8, #10 and #13 (r20: a lead's own page).
   { to: '/tax-templates', key: 'nav.taxTemplates' },
   { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
+  // r28: settings and masters that name a group account.
+  { to: '/group-accounts', key: 'nav.groupRefs' },
+  // r30 (#45): what is overdue, by party (a party's statement from there).
+  { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
 ];
 // r20: the month's closing, and what it posts each month: depreciation of
 // the fixed assets (#37) and the prepaid and deferred schedules (#38).
@@ -57,6 +61,8 @@ const STOCK: Link[] = [
   { to: '/stock/tie', key: 'nav.stockTie' },
   // r27 (#20): where a batch or serial number is.
   { to: '/stock/trace', key: 'nav.stockTrace' },
+  // r28: goods received, not yet invoiced (3389), tied to the account.
+  { to: '/stock/received-not-billed', key: 'nav.rnb' },
 ];
 // #21: the till, its closing and its sessions (the till page itself is
 // exact: its closing and sessions are pages of their own).

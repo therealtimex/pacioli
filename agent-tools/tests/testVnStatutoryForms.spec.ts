@@ -279,14 +279,18 @@ test('the forms are listed for this company, as previews', async (t) => {
     [
       ['VN-B01a-DNN', true, 'preview'],
       ['VN-B02-DNN', true, 'preview'],
+      ['IN-SCH3-BS', false, 'preview'],
+      ['IN-SCH3-PL', false, 'preview'],
     ],
-    'both apply to a TT133 company, both previews'
+    "both apply to a TT133 company, both previews; India's do not"
   );
   t.deepEqual(
     list.forms.map((f: Any) => [f.id, f.checks.map((c: Any) => c.lines)]),
     [
       ['VN-B01a-DNN', [['200', '500']]],
       ['VN-B02-DNN', []],
+      ['IN-SCH3-BS', [['I.T', 'II.T']]],
+      ['IN-SCH3-PL', [['XV', 'PL']]],
     ],
     'the list says which ties each form checks'
   );

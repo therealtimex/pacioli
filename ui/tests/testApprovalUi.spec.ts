@@ -89,6 +89,12 @@ import {
 } from '../src/lib/sources';
 import type { SourceFile, SourceHistory } from '../src/lib/sources';
 import {
+  GROUP_REFERENCE_SCHEMAS,
+  groupFix,
+  referenceSchemaKey,
+} from '../src/lib/groupAccounts';
+import type { GroupAccountReferencesView } from '../src/lib/groupAccounts';
+import {
   dateExample,
   fiscalYearEnd,
   fiscalYearFor,
@@ -104,6 +110,7 @@ import type { SetupCountry, SetupStatus } from '../src/lib/setup';
 import {
   MOVEMENT_TYPES,
   movementTypeKey,
+  rnbSums,
   serialStatusKey,
   stockLinks,
   stockPostedTotal,
@@ -112,6 +119,7 @@ import {
   viewFieldIssues,
 } from '../src/lib/stock';
 import type {
+  ReceivedNotBilledView,
   StockBalanceView,
   StockLedgerView,
   StockValueTie,
@@ -3445,6 +3453,21 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
     (wide ?? '').replace('639px', 'W').replace(/\.tbl-cards-wide/g, 'T'),
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
     'the wide rule is the phone rule word for word, only the width and class differ'
+  );
+  // r29: and the 767 px rule (the received-not-invoiced receipts).
+  const md = [...css.matchAll(/@media \(max-width: 767px\) \{[\s\S]*?\n\}/g)]
+    .map((m) => m[0])
+    .find((b) => b.includes('.tbl-cards-md'));
+  t.equal(
+    (md ?? '').replace('767px', 'W').replace(/\.tbl-cards-md/g, 'T'),
+    (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
+    'the 767 px rule too, word for word'
+  );
+  t.ok(
+    /class="tbl tbl-cards tbl-cards-md"\s+role="table"\s+data-test="rnb-receipts"/.test(
+      src('pages/ReceivedNotBilled.vue')
+    ),
+    'r29: the received-not-invoiced receipts are cards below 768 px (verifier-2 r40 note 1)'
   );
 
   // A foreign line's facts are all labelled in its card.
@@ -7676,8 +7699,10 @@ test('ui r15: the report and list views through the UI client, on a real server'
     [
       ['VN-B01a-DNN', 'preview', false],
       ['VN-B02-DNN', 'preview', false],
+      ['IN-SCH3-BS', 'preview', false],
+      ['IN-SCH3-PL', 'preview', false],
     ],
-    'the forms list: Vietnam’s two, previews, not for this US company'
+    'the forms list: Vietnam’s two and India’s two (#33), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.
@@ -9922,6 +9947,553 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       /data-test="till-session-superseded"/.test(sess) &&
       /<NotRecorded/.test(sess),
     'the session page: ask again one click away (sent once, under its key), and a superseded batch said'
+  );
+  t.end();
+});
+
+test('ui r28: refusal codes in words, pinned to the server’s list; accounts on groups and goods received not invoiced, on a real server', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const { SUBMIT_REFUSAL_CODES: SERVER_CODES } = await import(
+    'agent-tools/approvalEvents'
+  );
+  const { SUBMIT_REFUSAL_CODES, refusalKey } = await import(
+    '../src/lib/refusals'
+  );
+  // 1. The codes: exactly the server's, each in words in every language.
+  t.deepEqual(
+    [...SUBMIT_REFUSAL_CODES].sort(),
+    [...SERVER_CODES].sort(),
+    'the page knows exactly the codes the core and tools record as a refused submit (a new one fails here until it has words)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      SUBMIT_REFUSAL_CODES.filter((c) => !(`refusal.${c}` in TABLES[lang])),
+      [],
+      `${lang}: a sentence for each`
+    );
+  t.equal(
+    refusalKey('SOMETHING_NEW'),
+    null,
+    'an unknown code: no words (the server’s text as given)'
+  );
+  const note = path.join(root, 'ui/src/components/LapsedNote.vue');
+  const lapsed = {
+    at: '2026-03-01T10:00:00.000Z',
+    code: 'PERIOD_LOCKED',
+    discarded: { schemaName: 'JournalEntry', name: 'JV-9001' },
+    by: 'ui-test-agent',
+  };
+  const message =
+    'JournalEntry JV-9001 is dated 2026-01-16, and the books are closed up to 2026-01-31: it was not posted.';
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const html = await renderSfc(note, {
+      lapsed,
+      refusals: [
+        {
+          at: lapsed.at,
+          schemaName: 'JournalEntry',
+          name: 'JV-9001',
+          code: 'PERIOD_LOCKED',
+          message,
+        },
+        {
+          at: lapsed.at,
+          schemaName: 'JournalEntry',
+          name: 'JV-9001',
+          code: 'SOMETHING_NEW',
+          message: 'new words',
+        },
+      ],
+    });
+    const text = html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ');
+    t.ok(
+      text.includes(translate(lang, 'refusal.PERIOD_LOCKED')) &&
+        /data-test="refusal-code"[^>]*>PERIOD_LOCKED</.test(html) &&
+        /<details[\s\S]*data-test="refusal-message"[^>]*>JournalEntry JV-9001 is dated/.test(
+          html
+        ) &&
+        text.includes(translate(lang, 'lapsed.serverWords')) &&
+        text.includes('SOMETHING_NEW: new words'),
+      `${lang}: a known code in words (the code and the server’s text kept, folded); an unknown one as given`
+    );
+  }
+  session.lang = 'en';
+
+  // 2. Accounts on groups, on the suite's server: a party pointed at a group.
+  const fyo = getFyo();
+  const group = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: true, rootType: 'Asset' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('party'),
+    name: 'R28 Group Test Party',
+    role: 'Customer',
+  });
+  const before = (await fyo.getValue(
+    'Party',
+    'R28 Group Test Party',
+    'defaultAccount'
+  )) as string | null;
+  await fyo.db.update('Party', {
+    name: 'R28 Group Test Party',
+    defaultAccount: group,
+  });
+  try {
+    const v = (
+      await api.view<{ groupAccountReferences: GroupAccountReferencesView }>(
+        APPROVER_TOKEN,
+        'group-account-references'
+      )
+    ).groupAccountReferences;
+    const ref = v.references.find((r) => r.name === 'R28 Group Test Party');
+    t.deepEqual(
+      [
+        ref?.schemaName,
+        ref?.fieldname,
+        ref?.account,
+        ref && groupFix(ref).kind,
+        ref && referenceSchemaKey(ref.schemaName),
+      ],
+      ['Party', 'defaultAccount', group, 'none', 'groupRefs.schema.Party'],
+      'the view names the party, its field and the group; no tool fixes it yet, said in words'
+    );
+    t.ok(
+      typeof v.entriesOnGroups === 'number' && Array.isArray(v.entries),
+      'and counts the entries on groups'
+    );
+  } finally {
+    await fyo.db.update('Party', {
+      name: 'R28 Group Test Party',
+      defaultAccount: before ?? null,
+    });
+  }
+  t.deepEqual(
+    [
+      groupFix({
+        schemaName: 'Item',
+        name: 'X',
+        fieldname: 'incomeAccount',
+        account: 'G',
+        fix: 'update_item incomeAccount',
+      }),
+      groupFix({
+        schemaName: 'InventorySettings',
+        name: 'InventorySettings',
+        fieldname: 'stockInHand',
+        account: 'G',
+        fix: 'update_inventory_settings stockInHand',
+      }).kind,
+      groupFix({
+        schemaName: 'Tax',
+        name: 'T',
+        fieldname: 'account',
+        account: 'G',
+        fix: "update_tax_template (the row's account); a template posted documents used is frozen: create_tax_template a new one",
+      }).kind,
+      groupFix({
+        schemaName: 'Odd',
+        name: 'O',
+        fieldname: 'f',
+        account: 'G',
+        fix: 'something else',
+      }),
+    ],
+    [
+      { kind: 'tool', tool: 'update_item incomeAccount' },
+      'tool',
+      'tax',
+      { kind: 'given', text: 'something else' },
+    ],
+    'each fix the tool gives, in words; one the page does not know, as given'
+  );
+  // Every place the core can name, in words: the settings singles with an
+  // account field (the server's schemas) and the core's MASTER_ACCOUNTS
+  // (read from its source: it is not exported).
+  const singles = Object.values(fyo.schemaMap)
+    .filter(
+      (sch) =>
+        sch?.isSingle &&
+        sch.fields.some(
+          (f) =>
+            f.fieldtype === 'Link' &&
+            (f as { target?: string }).target === 'Account'
+        )
+    )
+    .map((sch) => sch!.name);
+  const src = fs.readFileSync(
+    path.join(root, 'models/Transactional/groupAccounts.ts'),
+    'utf8'
+  );
+  const block = /const MASTER_ACCOUNTS[\s\S]*?\n\];/.exec(src)?.[0] ?? '';
+  const masters = [...block.matchAll(/ModelNameEnum\.(\w+)/g)].map((m) =>
+    m[1] === 'TaxDetail' ? 'Tax' : m[1]
+  );
+  t.ok(masters.length >= 7, `the core's masters read (${masters.join(', ')})`);
+  t.deepEqual(
+    [...new Set([...singles, ...masters])]
+      .filter((x) => !referenceSchemaKey(x))
+      .sort(),
+    [],
+    'every settings single and master the core can name has words (a new one fails here)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      GROUP_REFERENCE_SCHEMAS.filter(
+        (x) => !(`groupRefs.schema.${x}` in TABLES[lang])
+      ),
+      [],
+      `${lang}: each place in words`
+    );
+
+  // 3. Goods received not invoiced: the view, and the page's own sums.
+  const rnb = (
+    await api.view<{ receivedNotBilled: ReceivedNotBilledView }>(
+      APPROVER_TOKEN,
+      'received-not-billed',
+      {
+        asOf: '2026-12-31',
+      }
+    )
+  ).receivedNotBilled;
+  t.ok(
+    typeof rnb.account === 'string' &&
+      Array.isArray(rnb.receipts) &&
+      Array.isArray(rnb.unattributed) &&
+      typeof rnb.balance === 'string' &&
+      rnb.ties === rnbSums(rnb).zero,
+    `the view as the page reads it; the page's sums agree with the server's ties (${rnb.ties})`
+  );
+  const view = (
+    open: string[],
+    un: string[],
+    balance: string,
+    ties: boolean
+  ): ReceivedNotBilledView => ({
+    asOf: '2026-06-30',
+    account: '3389',
+    receipts: open.map((o, i) => ({
+      receipt: `PREC-${i}`,
+      date: '2026-06-01',
+      party: 'P',
+      invoices: [],
+      received: o,
+      billed: '0.00',
+      open: o,
+      priceDifferences: [],
+    })),
+    unattributed: un.map((a, i) => ({
+      referenceType: 'PurchaseInvoice',
+      referenceName: `PINV-${i}`,
+      amount: a,
+    })),
+    balance,
+    ties,
+  });
+  t.deepEqual(
+    rnbSums(view(['0.10', '0.20'], ['500000.00'], '500000.30', true)),
+    {
+      open: '0.30',
+      unattributed: '500000.00',
+      explained: '500000.30',
+      difference: '0.00',
+      zero: true,
+    },
+    'exact: 0.10 + 0.20 is 0.30, and it ties'
+  );
+  t.deepEqual(
+    rnbSums(view(['320000.00'], [], '500000.00', false)).difference,
+    '-180000.00',
+    'a difference, shown as it is (together − balance)'
+  );
+  const bad = await (async () => {
+    try {
+      await api.view(APPROVER_TOKEN, 'received-not-billed', {
+        asOf: '2026-13-45',
+      });
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  })();
+  t.ok(
+    bad && viewFieldIssues(bad)?.asOf,
+    'a date the view refuses: said at the date field'
+  );
+
+  // 4. Wiring.
+  const read = (p: string) =>
+    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
+  t.ok(
+    /path: '\/group-accounts',\s*name: 'group-accounts'/.test(
+      read('router.ts')
+    ) &&
+      /path: '\/stock\/received-not-billed',\s*name: 'received-not-billed'/.test(
+        read('router.ts')
+      ) &&
+      /to: '\/group-accounts', key: 'nav\.groupRefs'/.test(
+        read('components/NavBar.vue')
+      ) &&
+      /to: '\/stock\/received-not-billed', key: 'nav\.rnb'/.test(
+        read('components/NavBar.vue')
+      ),
+    'both pages routed: accounts on groups in Lists, received not invoiced in Stock'
+  );
+  t.ok(
+    /'group-account-references'/.test(read('pages/GroupAccounts.vue')) &&
+      /'received-not-billed'/.test(read('pages/ReceivedNotBilled.vue')) &&
+      /rnb\.data\.value\.ties !== sums\.value\.zero/.test(
+        read('pages/ReceivedNotBilled.vue')
+      ),
+    'each page reads its view; a disagreement between the server’s tie and the page’s sums is said'
+  );
+  t.end();
+});
+
+test('ui r30 (#45): a party’s statement and the overdue list, on a real server', async (t) => {
+  const st = await import('../src/lib/statement');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to agent-dev's source: the buckets and the line kinds.
+  const core = read('agent-tools/tools/partyStatement.ts');
+  const coreBuckets = [
+    ...(/export const BUCKETS = \[([^\]]*)\]/.exec(core)?.[1] ?? '').matchAll(
+      /'([^']+)'/g
+    ),
+  ].map((m) => m[1]);
+  t.deepEqual(
+    [...st.BUCKETS],
+    coreBuckets,
+    `the ageing's buckets, in the core's order (${coreBuckets.join(', ')})`
+  );
+  const kindExpr = /const kind =([\s\S]*?);/.exec(core)?.[1] ?? '';
+  const literal = [
+    ...[...kindExpr.matchAll(/'([A-Z][^']*)'/g)].map((m) => m[1]),
+    ...[...core.matchAll(/kind: '([A-Z][^']*)'/g)].map((m) => m[1]),
+  ];
+  t.ok(
+    literal.length >= 4,
+    `the core's kinds read (${[...new Set(literal)].join(', ')})`
+  );
+  t.deepEqual(
+    [...new Set(literal)].filter((k) => !st.lineKindKey(k)),
+    [],
+    'every kind the core names has words (plus Receive and Pay, a payment’s type)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        ...st.LINE_KINDS.map((k) => st.lineKindKey(k) as string),
+        ...st.BUCKETS.map((b) => `statement.bucket.${b}`),
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: each kind and bucket in words`
+    );
+  t.deepEqual(
+    [
+      st.thisMonth('2026-02-15'),
+      st.thisMonth('2028-02-03'),
+      st.thisMonth('2026-12-31'),
+    ],
+    [
+      { from: '2026-02-01', to: '2026-02-28' },
+      { from: '2028-02-01', to: '2028-02-29' },
+      { from: '2026-12-01', to: '2026-12-31' },
+    ],
+    'the default period: this month'
+  );
+
+  // 2. On the suite's server: a customer, two posted invoices.
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('r30-party'),
+    name: 'R30 Statement Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r30-item'),
+    name: 'R30 Advice',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  const post = async (date: string, rate: string) => {
+    const inv = await agentTool('create_draft_sales_invoice', {
+      idempotencyKey: key('r30-inv'),
+      party: 'R30 Statement Customer',
+      date,
+      items: [{ item: 'R30 Advice', quantity: 1, rate, tax: null }],
+    });
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r30-req'),
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    await api.decide(APPROVER_TOKEN, String(req.approval.id), {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r30)',
+    });
+    await agentTool('submit_document', {
+      idempotencyKey: key('r30-post'),
+      schemaName: 'SalesInvoice',
+      name: inv.name,
+    });
+    return inv.name as string;
+  };
+  const jan = await post('2026-01-10', '100.00');
+  const mar = await post('2026-03-05', '250.00');
+  const view = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
+  ).partyStatement;
+  t.deepEqual(
+    [
+      view.side,
+      view.opening,
+      view.lines?.map((l) => [l.name, l.kind, l.amount, l.balance]),
+      view.closing,
+    ],
+    ['receivable', '100.00', [[mar, 'Invoice', '250.00', '350.00']], '350.00'],
+    'March: opening 100 (January’s invoice), the March invoice, closing 350'
+  );
+  t.deepEqual(
+    [
+      view.ageing.buckets['61-90'],
+      view.ageing.buckets['1-30'],
+      view.ageing.onAccount,
+      view.ageing.total,
+      view.ageing.difference,
+    ],
+    ['100.00', '250.00', '0.00', '350.00', '0.00'],
+    'the ageing at 31 March: 100 in 61–90, 250 in 1–30, difference 0'
+  );
+  t.deepEqual(st.statementProblems(view), [], 'the page’s own sums agree');
+  const csv = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+      format: 'csv',
+    })
+  ).partyStatement;
+  t.ok(
+    typeof csv.csv === 'string' && csv.csv.includes(mar) && !csv.lines,
+    'format=csv: the CSV the Download button saves'
+  );
+  const overdue = async (min: number) =>
+    (
+      await api.view<{ overdue: import('../src/lib/statement').OverdueView }>(
+        APPROVER_TOKEN,
+        'overdue',
+        { asOf: '2026-03-31', minDaysOverdue: String(min) }
+      )
+    ).overdue;
+  const o30 = await overdue(30);
+  const mine30 = o30.parties.find((p) => p.party === 'R30 Statement Customer');
+  t.deepEqual(
+    [
+      mine30?.items.map((i) => [i.name, i.daysOverdue, i.outstanding]),
+      mine30?.total,
+    ],
+    [[[jan, 80, '100.00']], '100.00'],
+    'overdue at 30 days: only January’s invoice, 80 days, 100'
+  );
+  t.equal(
+    (await overdue(1)).parties.find((p) => p.party === 'R30 Statement Customer')
+      ?.items.length,
+    2,
+    'at 1 day: both'
+  );
+  t.equal(
+    st.overdueTotal(o30),
+    o30.parties.reduce((a, p) => a + Number(p.total), 0).toFixed(2),
+    'the list’s total, exact'
+  );
+
+  // 3. The page's checks, on a statement that doesn't add up.
+  t.deepEqual(
+    st.statementProblems({
+      ...view,
+      ageing: { ...view.ageing, difference: '1.00' },
+    }),
+    ['statement.problem.difference'],
+    'a non-zero difference, said plainly'
+  );
+  t.deepEqual(
+    st.statementProblems({ ...view, closing: '351.00' }),
+    ['statement.problem.closing', 'statement.problem.ageing'],
+    'a closing that isn’t opening + lines, nor the ageing'
+  );
+  t.deepEqual(
+    st.statementProblems({
+      ...view,
+      lines: view.lines!.map((l) => ({ ...l, balance: '349.00' })),
+    }),
+    ['statement.problem.running'],
+    'a running balance that isn’t the one before plus its line'
+  );
+  const bad = await (async () => {
+    try {
+      await api.view(APPROVER_TOKEN, 'party-statement', {
+        party: 'No Such Party',
+        from: '2026-03-01',
+        to: '2026-03-31',
+      });
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  })();
+  t.ok(bad && bad.status === 404, 'an unknown party: 404 (said on the page)');
+
+  // 4. Wiring.
+  const page = read('ui/src/pages/PartyStatement.vue');
+  t.ok(
+    /'party-statement'/.test(page) &&
+      /v-if="both"/.test(page) &&
+      /role\.data\.value === 'Both'/.test(page) &&
+      /<CsvButton/.test(page) &&
+      /statementProblems\(st\.data\.value\)/.test(page) &&
+      /thisMonth\(today\(\)\)/.test(page),
+    'the statement page: the view; the side switch for a party in both roles only; the CSV (no second renderer); its own checks; this month by default'
+  );
+  t.ok(
+    /path: '\/statement',\s*name: 'party-statement'/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /path: '\/overdue', name: 'overdue'/.test(read('ui/src/router.ts')) &&
+      /to: '\/overdue', key: 'nav\.overdue', also: \['\/statement'\]/.test(
+        read('ui/src/components/NavBar.vue')
+      ) &&
+      /name: 'party-statement', query: \{ party: c!\.title \}/.test(
+        read('ui/src/pages/Contacts.vue')
+      ) &&
+      /statementTo\(p\.party\)/.test(read('ui/src/pages/Overdue.vue')),
+    'routed; Overdue in Lists; the statement linked from the party and from the overdue list'
   );
   t.end();
 });

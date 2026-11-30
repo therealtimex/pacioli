@@ -128,6 +128,201 @@ export default language({
     'lapsed.refused': '{at}, {document}: {code}: {message}',
     'lapsed.short':
       'Szkic usunięty po odmowie zaksięgowania: nie zaksięguje się',
+    // r28: refusal codes in words; accounts on groups; received, not invoiced.
+    'refusal.BUSINESS_RULE_VIOLATION':
+      'reguła ksiąg odrzuciła go przy księgowaniu',
+    'refusal.VALIDATION_ERROR':
+      'jego treść odrzucono przy księgowaniu jako niepełną lub błędną',
+    'refusal.PERIOD_LOCKED':
+      'jego data przypada w zamkniętym okresie, więc nie można go było zaksięgować',
+    'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
+    'refusal.APPROVAL_STALE':
+      'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'lapsed.refusedKnown': '{at}, {document}: {reason}.',
+    'lapsed.serverWords': 'Słowa serwera',
+    'nav.groupRefs': 'Konta zbiorcze',
+    'nav.rnb': 'Przyjęte, niezafakturowane',
+    'groupRefs.title': 'Odwołania do kont zbiorczych',
+    'groupRefs.intro':
+      'Konto zbiorcze grupuje konta, a nie zapisy: księgowanie na nie jest odrzucane. Te ustawienia i kartoteki wskazują konto zbiorcze, więc każde musi wskazywać jedno z jego kont.',
+    'groupRefs.none':
+      'Żadne ustawienie ani kartoteka nie wskazuje konta zbiorczego.',
+    'groupRefs.some.one':
+      '{count} ustawienie lub kartoteka wskazuje konto zbiorcze. Wskaż w nim jedno z kont grupy, zanim trafi do księgowania.',
+    'groupRefs.some.few':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.many':
+      '{count} ustawień lub kartotek wskazuje konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.some.other':
+      '{count} ustawienia lub kartoteki wskazują konto zbiorcze. Wskaż w każdym jedno z kont grupy, zanim trafią do księgowania.',
+    'groupRefs.col.where': 'Gdzie',
+    'groupRefs.col.field': 'Pole',
+    'groupRefs.col.group': 'Konto zbiorcze',
+    'groupRefs.col.fix': 'Jak poprawić',
+    'groupRefs.col.document': 'Dokument',
+    'groupRefs.fix.tool': 'Agent może to poprawić narzędziem',
+    'groupRefs.fix.tax':
+      'Agent może zmienić wiersz narzędziem update_tax_template; szablon użyty w zaksięgowanych dokumentach jest zamrożony, więc tworzy nowy narzędziem create_tax_template.',
+    'groupRefs.fix.none':
+      'Żadne narzędzie agenta jeszcze tego nie zmienia: zmień to sam w ustawieniach firmy lub w kartotece.',
+    'groupRefs.entriesTitle': 'Zapisy już na kontach zbiorczych',
+    'groupRefs.entriesNone':
+      'Żaden zapis nie jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.one':
+      '{count} zapis jest na koncie, które jest teraz zbiorcze.',
+    'groupRefs.entriesCount.few':
+      '{count} zapisy są na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.many':
+      '{count} zapisów jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesCount.other':
+      '{count} zapisu jest na kontach, które są teraz zbiorcze.',
+    'groupRefs.entriesHelp':
+      'Nic ich nie zmienia: zaksięgowano je, zanim konto stało się zbiorcze. Anulowanie dokumentu wciąż może je cofnąć.',
+    'groupRefs.schema.AccountingSettings': 'Ustawienia księgowe',
+    'groupRefs.schema.InventorySettings': 'Ustawienia magazynu',
+    'groupRefs.schema.POSSettings': 'Ustawienia sprzedaży w punkcie',
+    'groupRefs.schema.Defaults': 'Ustawienia domyślne',
+    'groupRefs.schema.Item': 'Pozycja',
+    'groupRefs.schema.PaymentMethod': 'Metoda płatności',
+    'groupRefs.schema.Party': 'Kontrahent',
+    'groupRefs.schema.Tax': 'Szablon podatku',
+    'groupRefs.schema.LoyaltyProgram': 'Program lojalnościowy',
+    'groupRefs.schema.FixedAsset': 'Środek trwały',
+    'groupRefs.schema.AllocationSchedule': 'Harmonogram',
+    'rnb.title': 'Towary przyjęte, jeszcze niezafakturowane',
+    'rnb.intro':
+      'Według przyjęć, na dany dzień: co przyjęto, co zafakturowano i co pozostaje otwarte, wobec salda konta towarów przyjętych, niezafakturowanych.',
+    'rnb.ties':
+      'Na {date} otwarte przyjęcia i zapisy bez przyjęcia sumują się do salda {account}.',
+    'rnb.noTie':
+      'Na {date} nie sumują się do salda {account}: różnica {difference}.',
+    'rnb.noTieHelp': 'Zobacz poniżej zapisy bez przyjęcia i różnice cen.',
+    'rnb.disagree':
+      'Serwer i własne sumy tej strony nie zgadzają się co do uzgodnienia. Nie polegaj na tej stronie, dopóki nie zostanie sprawdzona.',
+    'rnb.openTotal': 'Otwarte na przyjęciach',
+    'rnb.unattributedTotal': 'Bez przyjęcia',
+    'rnb.explained': 'Razem',
+    'rnb.balance': 'Saldo {account}',
+    'rnb.difference': 'Różnica (razem − saldo)',
+    'rnb.receipts': 'Przyjęcia',
+    'rnb.receiptsNone': 'Na {date} żadne przyjęcie nie jest otwarte.',
+    'rnb.col.receipt': 'Przyjęcie',
+    'rnb.col.party': 'Dostawca',
+    'rnb.col.invoices': 'Faktury',
+    'rnb.col.received': 'Przyjęto',
+    'rnb.col.billed': 'Zafakturowano',
+    'rnb.col.open': 'Otwarte',
+    'rnb.col.document': 'Dokument',
+    'rnb.col.amount': 'Kwota',
+    'rnb.noInvoice': 'Jeszcze brak',
+    'rnb.priceDifferences': 'Zafakturowano po innej cenie:',
+    'rnb.priceDifference':
+      '{item}, {invoice}: {quantity} po {invoiceRate}, przyjęto po {receiptRate}; różnica {difference}',
+    'rnb.unattributed': 'Bez przyjęcia',
+    'rnb.unattributedNone': 'Każdy zapis na koncie wynika z przyjęcia.',
+    'rnb.unattributedHelp':
+      'Zapisy na koncie, których nie wyjaśnia żadne przyjęcie: faktura bez przyjęcia albo polecenie księgowania.',
+    'rnb.toStockTie': 'Magazyn a księga',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Zaległości',
+    'contacts.statement': 'Wyciąg rozrachunków',
+    'statement.title': 'Wyciąg rozrachunków',
+    'statement.titleOf': 'Wyciąg rozrachunków: {party}',
+    'statement.intro':
+      'Ile klient lub dostawca jest winien albo ile jest mu się winnym, według księgi: saldo otwarcia, każdy dokument z saldem narastającym, saldo zamknięcia i wiekowanie.',
+    'statement.party': 'Klient lub dostawca',
+    'statement.show': 'Pokaż',
+    'statement.ask': 'Podaj klienta lub dostawcę.',
+    'statement.side.label': 'Strona',
+    'statement.side.receivable': 'Jako klient (należności)',
+    'statement.side.payable': 'Jako dostawca (zobowiązania)',
+    'statement.sideLine.receivable': 'Należności, {from} – {to}',
+    'statement.sideLine.payable': 'Zobowiązania, {from} – {to}',
+    'statement.col.date': 'Data',
+    'statement.col.document': 'Dokument',
+    'statement.col.kind': 'Rodzaj',
+    'statement.col.amount': 'Kwota',
+    'statement.col.balance': 'Saldo',
+    'statement.opening': 'Saldo otwarcia',
+    'statement.closing': 'Saldo zamknięcia',
+    'statement.none': 'Brak dokumentów w tym okresie.',
+    'statement.against': 'do {document}',
+    'statement.kind.Invoice': 'Faktura',
+    'statement.kind.CreditNote': 'Faktura korygująca',
+    'statement.kind.DebitNote': 'Nota obciążeniowa',
+    'statement.kind.Receive': 'Wpłata',
+    'statement.kind.Pay': 'Wypłata',
+    'statement.kind.Payment': 'Płatność',
+    'statement.kind.Journal': 'Polecenie księgowania',
+    'statement.ageing': 'Wiekowanie na {date}',
+    'statement.ageingHelp':
+      'Otwarte dokumenty według dni po terminie (liczonych od daty faktury, bo faktury nie mają jeszcze terminu płatności). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+    'statement.bucket.notDue': 'Przed terminem',
+    'statement.bucket.1-30': '1–30 dni',
+    'statement.bucket.31-60': '31–60 dni',
+    'statement.bucket.61-90': '61–90 dni',
+    'statement.bucket.over90': 'Ponad 90 dni',
+    'statement.bucket.onAccount': 'Nierozliczone',
+    'statement.bucket.total': 'Razem',
+    'statement.daysOverdue.one': '{count} dzień po terminie',
+    'statement.daysOverdue.few': '{count} dni po terminie',
+    'statement.daysOverdue.many': '{count} dni po terminie',
+    'statement.daysOverdue.other': '{count} dnia po terminie',
+    'statement.problem.title':
+      'Ten wyciąg się nie sumuje. Nie wysyłaj go, dopóki nie zostanie sprawdzony:',
+    'statement.problem.difference':
+      'Wiekowanie nie sumuje się do salda zamknięcia (serwer też to zgłasza).',
+    'statement.problem.running':
+      'Któreś saldo narastające nie jest sumą poprzedniego i swojego wiersza.',
+    'statement.problem.closing':
+      'Saldo otwarcia plus wiersze nie daje salda zamknięcia.',
+    'statement.problem.ageing':
+      'Przedziały wiekowania i kwoty nierozliczone nie sumują się do sumy i salda zamknięcia.',
+    'overdue.title': 'Zaległości',
+    'overdue.intro':
+      'Otwarte faktury po terminie na dany dzień, według klienta lub dostawcy, z liczbą dni po terminie i kwotą do zapłaty. Wysyłanie przypomnień odbywa się poza Pacioli.',
+    'overdue.side.label': 'Czyje',
+    'overdue.side.receivable': 'Klienci',
+    'overdue.side.payable': 'Dostawcy',
+    'overdue.minDays': 'Co najmniej tyle dni po terminie',
+    'overdue.dueHelp':
+      'Faktury nie mają jeszcze terminu płatności, więc dni po terminie liczą się od daty faktury: ustaw minimum na swój termin płatności (np. 30).',
+    'overdue.none.receivable.one':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dzień po terminie.',
+    'overdue.none.receivable.few':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.receivable.many':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.receivable.other':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dnia po terminie.',
+    'overdue.none.payable.one':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dzień po terminie.',
+    'overdue.none.payable.few':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.payable.many':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.payable.other':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dnia po terminie.',
+    'overdue.summary.receivable.one':
+      '{count} klient z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.few':
+      '{count} klientów z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.many':
+      '{count} klientów z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.other':
+      '{count} klienta z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.one':
+      '{count} dostawca z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.few':
+      '{count} dostawców z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.many':
+      '{count} dostawców z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.other':
+      '{count} dostawcy z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.col.document': 'Dokument',
+    'overdue.col.date': 'Data',
+    'overdue.col.days': 'Dni po terminie',
+    'overdue.col.outstanding': 'Do zapłaty',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Przyjęcia, wydania i faktury',
     'links.madeFrom': 'Utworzono z',

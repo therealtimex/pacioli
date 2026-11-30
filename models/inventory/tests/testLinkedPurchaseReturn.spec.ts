@@ -17,7 +17,7 @@ import { Money } from 'pesa';
 import { postingContentHash } from 'models/posting/postingContent';
 import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
 import { StockTransfer } from 'models/inventory/StockTransfer';
-import { stockValueTie } from 'models/inventory/stockReads';
+import { stockBalance, stockValueTie } from 'models/inventory/stockReads';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -352,6 +352,191 @@ const ledger = async (fyo: Fyo, name: string) =>
       })) as { quantity: number }[]
     ).reduce((a, r) => a + Number(r.quantity), 0);
     t.equal(left, 0, 'Hàng Lùi stays at 0, never −2');
+  });
+
+  test('customer returns go back into the lots their shipment took, so the receipts can go back whole (lead r12 item 2)', async (t) => {
+    const LO = 'Hàng Lô Khách';
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: LO,
+        rate: 300000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Khách Lô',
+        role: 'Customer',
+        defaultAccount: await accountNamed(fyo, '131'),
+      })
+      .sync();
+    const doc = async (
+      schemaName: string,
+      date: string,
+      quantity: number,
+      rate: number
+    ) => {
+      const d = fyo.doc.getNewDoc(schemaName, {
+        party: schemaName === 'Shipment' ? 'Khách Lô' : 'NCC Trả',
+        date: day(date),
+      });
+      await d.append('items', { item: LO, location: PLACE, quantity, rate });
+      await d.sync();
+      await d.submit();
+      return d as StockTransfer;
+    };
+    const back = async (src: StockTransfer, date: string, q: number) => {
+      const ret = (await src.getReturnDoc()) as StockTransfer;
+      await ret.set('date', day(date));
+      await (ret.items as Doc[])[0].set('quantity', -q);
+      await ret.sync();
+      await ret.submit();
+      return ret;
+    };
+    const lotsOf = async (name: string) =>
+      (
+        (await fyo.db.getAllRaw('StockLedgerEntry', {
+          fields: ['lots'],
+          filters: { referenceName: name },
+        })) as { lots: string | null }[]
+      ).map((r) =>
+        (
+          JSON.parse(r.lots ?? '[]') as { source: string; quantity: number }[]
+        ).map((l) => [l.source.split(':')[1], l.quantity])
+      );
+    const r1 = await doc('PurchaseReceipt', '2026-05-01', 4, 100000);
+    const r2 = await doc('PurchaseReceipt', '2026-05-02', 4, 200000);
+    const shp = await doc('Shipment', '2026-05-03', 6, 300000);
+    t.deepEqual(
+      await lotsOf(shp.name!),
+      [
+        [
+          [r1.name, 4],
+          [r2.name, 2],
+        ],
+      ],
+      'the shipment records the lots it took: 4 of R1, 2 of R2'
+    );
+    t.deepEqual(
+      await entries(fyo, shp.name!),
+      [[-6, -800000, null]],
+      'its cost as before: 400,000 + 400,000'
+    );
+    const hashes = [postingContentHash(shp)];
+    const ret1 = await back(shp, '2026-05-04', 3);
+    t.deepEqual(
+      [await entries(fyo, ret1.name!), await lotsOf(ret1.name!)],
+      [
+        [[3, 400000, null]],
+        [
+          [
+            [r2.name, 2],
+            [r1.name, 1],
+          ],
+        ],
+      ],
+      "3 back at the shipment's cost (400,000), undoing its last takes: 2 of R2, then 1 of R1"
+    );
+    hashes.push(postingContentHash(ret1));
+    const ret2 = await back(shp, '2026-05-05', 3);
+    t.deepEqual(
+      await lotsOf(ret2.name!),
+      [[[r1.name, 3]]],
+      "3 more: what is left of the shipment's lots, 3 of R1"
+    );
+    const pr1 = await back(r1, '2026-05-06', 4);
+    const pr2 = await back(r2, '2026-05-07', 4);
+    t.deepEqual(
+      [await entries(fyo, pr1.name!), await entries(fyo, pr2.name!)],
+      [[[-4, -400000, r1.name]], [[-4, -800000, r2.name]]],
+      'both receipts go back whole, each at its rate'
+    );
+    const left = (
+      await stockBalance(fyo, { asOf: '2026-05-31', item: LO })
+    ).rows.reduce((a, r) => a + r.quantity, 0);
+    const tie = await stockValueTie(fyo, '2026-05-31');
+    t.deepEqual([left, tie.ties], [0, true], 'nothing left; the tie holds');
+    for (const [i, d] of [shp, ret1].entries()) {
+      const again = await fyo.doc.getDoc(d.schemaName, d.name!, {
+        skipDocumentCache: true,
+      });
+      t.equal(
+        postingContentHash(again),
+        hashes[i],
+        `${d.name}: its posting content hash is unchanged`
+      );
+    }
+  });
+
+  test('a shipment posted before lots were recorded: its return puts nothing back, and the refusal says why', async (t) => {
+    const OLD = 'Hàng Cũ';
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: OLD,
+        rate: 50000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Trả',
+      date: day('2026-06-01'),
+    });
+    await pr.append('items', {
+      item: OLD,
+      location: PLACE,
+      quantity: 2,
+      rate: 50000,
+    });
+    await pr.sync();
+    await pr.submit();
+    const shp = fyo.doc.getNewDoc('Shipment', {
+      party: 'Khách Lô',
+      date: day('2026-06-02'),
+    });
+    await shp.append('items', {
+      item: OLD,
+      location: PLACE,
+      quantity: 2,
+      rate: 90000,
+    });
+    await shp.sync();
+    await shp.submit();
+    const before = postingContentHash(shp);
+    // As stored before r12: no lots on its entry.
+    for (const e of (await fyo.db.getAllRaw('StockLedgerEntry', {
+      fields: ['name'],
+      filters: { referenceName: shp.name! },
+    })) as { name: string }[]) {
+      await fyo.db.update('StockLedgerEntry', {
+        name: e.name,
+        lots: null,
+      } as Record<string, unknown> as never);
+    }
+    const ret = (await (shp as StockTransfer).getReturnDoc()) as StockTransfer;
+    await ret.set('date', day('2026-06-03'));
+    await ret.sync();
+    await ret.submit();
+    const refused = await refusal(() =>
+      returnOf(fyo, pr as StockTransfer, '2026-06-04', 2)
+    );
+    const again = await fyo.doc.getDoc('Shipment', shp.name!, {
+      skipDocumentCache: true,
+    });
+    t.equal(
+      postingContentHash(again),
+      before,
+      "the posted shipment's hash is unchanged with or without lots (they are not in its content)"
+    );
+    t.ok(
+      refused.includes(
+        '2 that customers returned are in stock, but they came back against a shipment posted before its lots were recorded'
+      ),
+      `refused, saying why: ${refused}`
+    );
   });
 
   test('cleanup FIFO', async () => {
