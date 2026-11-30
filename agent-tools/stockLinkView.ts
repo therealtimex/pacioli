@@ -134,8 +134,54 @@ export async function transferPastInvoice(
   return issues;
 }
 
-/** Submit: a linked receipt or shipment still within its invoice. */
+/**
+ * verifier-2 r50 item 1: an invoice made from a receipt or shipment posts
+ * only while that document is posted. The core lets the source be cancelled
+ * while the invoice is a draft; the invoice would then bill goods sent back
+ * (a purchase: stock received but not billed left with a debit no receipt
+ * matches).
+ */
+export async function invoiceSourceProblem(
+  fyo: Fyo,
+  doc: Doc
+): Promise<string | null> {
+  const transferType = TRANSFER_OF[doc.schemaName];
+  const source = doc.backReference as string | undefined;
+  if (!transferType || !source || doc.returnAgainst) return null;
+  if (!(await fyo.db.exists(transferType, source)))
+    return `${String(
+      doc.name
+    )} was made from ${transferType} ${source}, which no longer exists`;
+  const row = (await fyo.db.get(transferType, source, [
+    'submitted',
+    'cancelled',
+  ])) as { submitted?: unknown; cancelled?: unknown };
+  if (row.cancelled)
+    return `${String(
+      doc.name
+    )} was made from ${transferType} ${source}, which is cancelled: it would bill goods ${
+      transferType === 'Shipment' ? 'taken back' : 'sent back'
+    }`;
+  if (!row.submitted)
+    return `${String(
+      doc.name
+    )} was made from ${transferType} ${source}, which is not posted`;
+  return null;
+}
+
+/**
+ * Submit (submit_document, a batch): a linked receipt or shipment still
+ * within its invoice, and an invoice made from one still backed by it.
+ */
 export async function assertTransferWithinInvoice(fyo: Fyo, doc: Doc) {
+  const source = await invoiceSourceProblem(fyo, doc);
+  if (source) {
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `${doc.schemaName} ${source}. Nothing was posted: discard the invoice, or draft one for what was received or shipped.`,
+      { field: 'name', issues: [{ field: 'name', message: source }] }
+    );
+  }
   const issues = await transferPastInvoice(fyo, doc);
   if (!issues.length) return;
   throw new AgentToolError(
