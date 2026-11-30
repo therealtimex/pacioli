@@ -19,7 +19,7 @@ import { BatchItem, decideBatch, summarizeBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { setupVnTestFyo } from './vnFixture';
+import { accountName, setupVnTestFyo } from './vnFixture';
 
 const APPROVER_TOKEN = 'test-approver-token-bsfx-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -81,6 +81,13 @@ async function batchCount() {
 test('setup: a USD account holding 300 USD at 25013', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  // core-dev-2 (lead r9 item 1): the fixture gives 515 and 635 a
+  // sub-account each, so they are groups, which nothing posts into: the
+  // exchange accounts are the sub-accounts, as a company sets them then.
+  await fyo.singles.AccountingSettings!.setAndSync({
+    exchangeGainAccount: accountName('515-05'),
+    exchangeLossAccount: accountName('635-05'),
+  });
   await createSubAccount(fyo, {
     parent: '1122',
     code: '1122-01',
@@ -132,8 +139,8 @@ test('a gain and a loss: the summary shows 515 and 635, and balances', async (t)
     byCode(sm.accounts),
     {
       '1122-01': ['0.00', '75039.00'],
-      '515': ['0.00', '374.00'],
-      '635': ['788.00', '0.00'],
+      '515-05': ['0.00', '374.00'],
+      '635-05': ['788.00', '0.00'],
       '64227': ['74625.00', '0.00'],
     },
     'every line, the generated 515 and 635 included'
@@ -153,8 +160,8 @@ test('a gain and a loss: the summary shows 515 and 635, and balances', async (t)
   t.deepEqual(
     [
       again.balanced,
-      byCode(again.accounts)['515'],
-      byCode(again.accounts)['635'],
+      byCode(again.accounts)['515-05'],
+      byCode(again.accounts)['635-05'],
     ],
     [true, ['0.00', '374.00'], ['788.00', '0.00']],
     'shown again (get_batch_approval): the same'
@@ -172,7 +179,7 @@ test('a gain and a loss: the summary shows 515 and 635, and balances', async (t)
       .filter((r) => code(r.account) === c)
       .map((r) => [Number(r.debit), Number(r.credit)]);
   t.deepEqual(
-    [posted('515'), posted('635')],
+    [posted('515-05'), posted('635-05')],
     [[[0, 374]], [[788, 0]]],
     'the ledger has what the summary showed'
   );
@@ -231,7 +238,7 @@ test('a foreign line with no exchangeRate is refused at request, batch and singl
   } else {
     const sm = req.batch.summary;
     t.ok(
-      sm.balanced && byCode(sm.accounts)['515']?.[1] === '374.00',
+      sm.balanced && byCode(sm.accounts)['515-05']?.[1] === '374.00',
       'after core fix: requested, balanced, with the 515 row'
     );
   }

@@ -8,7 +8,7 @@ import {
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
-import { conversionFactorOf } from './unitConversions';
+import { conversionFactorOf, quantityInTransferUnit } from './unitConversions';
 import { Money } from 'pesa';
 import { safeParseFloat } from 'utils/index';
 import { StockTransfer } from './StockTransfer';
@@ -116,9 +116,28 @@ export class StockTransferItem extends TransferItem {
       dependsOn: ['item', 'unit'],
     },
     transferQuantity: {
-      formula: (fieldname) => {
-        if (fieldname === 'quantity' || this.unit === this.transferUnit) {
+      formula: async (fieldname) => {
+        if (this.unit === this.transferUnit) {
           return this.quantity;
+        }
+
+        // Pacioli (lead r9 item 5a): the stock quantity entered directly on
+        // a line in another unit is converted (24 units = 2 Box at 12);
+        // Frappe Books copied it (7 units = 7 Box). One that doesn't divide
+        // is left, and the line is refused at save (validateLineUnits).
+        if (
+          fieldname === 'quantity' &&
+          typeof this.quantity === 'number' &&
+          typeof this.unitConversionFactor === 'number'
+        ) {
+          return (
+            (await quantityInTransferUnit(
+              this.fyo,
+              this.quantity,
+              this.unitConversionFactor,
+              this.transferUnit as string
+            )) ?? this.transferQuantity
+          );
         }
 
         return this.transferQuantity;
@@ -349,6 +368,12 @@ export class StockTransferItem extends TransferItem {
   validations: ValidationMap = {
     transferUnit: async (value: DocValue) => {
       if (!this.item) {
+        return;
+      }
+
+      // Pacioli (lead r9 item 5b): the stock unit itself needs no row
+      // (factor 1), as on invoice lines.
+      if (value === this.unit) {
         return;
       }
 

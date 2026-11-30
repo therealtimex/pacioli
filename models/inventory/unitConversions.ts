@@ -28,6 +28,49 @@ interface UnitLine {
   item?: string;
   unit?: string;
   transferUnit?: string;
+  quantity?: number;
+  transferQuantity?: number;
+  unitConversionFactor?: number;
+}
+
+/** Decimals of a unit's minor unit: 0 for a whole unit (UOM isWhole). */
+async function unitDecimals(fyo: Fyo, unit: string): Promise<number> {
+  if (await fyo.getValue(ModelNameEnum.UOM, unit, 'isWhole')) {
+    return 0;
+  }
+  return Number(fyo.singles.SystemSettings?.displayPrecision ?? 2);
+}
+
+const near = (a: number, b: number) =>
+  Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+
+/**
+ * Pacioli (lead core2-task r9 item 5a): a quantity entered in the stock
+ * unit on a line in another unit, as that unit: quantity ÷ factor, when it
+ * comes out at the unit's minor unit (whole for a whole unit). Undefined
+ * when it doesn't divide; the line is then refused at save.
+ */
+export async function quantityInTransferUnit(
+  fyo: Fyo,
+  quantity: number,
+  factor: number,
+  transferUnit: string
+): Promise<number | undefined> {
+  if (!(factor > 0)) {
+    return undefined;
+  }
+  const scale = 10 ** (await unitDecimals(fyo, transferUnit));
+  const q = Math.round((quantity / factor) * scale) / scale;
+  return near(q * factor, quantity) ? q : undefined;
+}
+
+/** The stock quantity a line's transfer quantity gives (as the formula). */
+async function stockQuantityOf(fyo: Fyo, line: UnitLine): Promise<number> {
+  const q = Number(line.transferQuantity) * Number(line.unitConversionFactor);
+  const whole =
+    !!line.unit &&
+    !!(await fyo.getValue(ModelNameEnum.UOM, line.unit, 'isWhole'));
+  return whole ? Math.round(q) : q;
 }
 
 /**
@@ -48,10 +91,12 @@ export async function validateLineUnits(doc: {
     if (!line.item || !line.transferUnit || line.transferUnit === line.unit) {
       continue;
     }
-    if (
-      (await conversionFactorOf(doc.fyo, line.item, line.transferUnit)) ===
-      undefined
-    ) {
+    const factor = await conversionFactorOf(
+      doc.fyo,
+      line.item,
+      line.transferUnit
+    );
+    if (factor === undefined) {
       messages.push(
         doc.fyo.t`Row ${i + 1}: item ${
           line.item
@@ -60,6 +105,28 @@ export async function validateLineUnits(doc: {
         }. Add it to the item's unit conversions, or enter the line in ${
           line.unit ?? ''
         }.`
+      );
+      continue;
+    }
+    // r9 item 5a: the stock quantity must be what the line's quantity in
+    // its unit gives (a direct edit of the stock quantity that doesn't
+    // divide into the unit).
+    if (
+      typeof line.quantity === 'number' &&
+      typeof line.transferQuantity === 'number' &&
+      typeof line.unitConversionFactor === 'number' &&
+      !near(await stockQuantityOf(doc.fyo, line), line.quantity)
+    ) {
+      const unit = line.unit ?? '';
+      messages.push(
+        doc.fyo.t`Row ${i + 1}: ${line.quantity} ${unit} doesn't divide into ${
+          line.transferUnit
+        } (1 ${line.transferUnit} = ${factor} ${unit}, to ${await unitDecimals(
+          doc.fyo,
+          line.transferUnit
+        )} decimals). Enter the line's quantity in ${
+          line.transferUnit
+        }, or a multiple of ${factor} ${unit}.`
       );
     }
   }

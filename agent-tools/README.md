@@ -322,11 +322,18 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
     - stock in hand is **1561** "Giá mua hàng hóa", not 1562 or 1567, which the chart also types Stock;
     - cost of goods sold is **632**;
     - goods received not yet invoiced is **3389** "Hàng đã nhận chưa có hóa đơn". It's a non-party leaf created under 338, and B01a puts it on 315 (other payables). The purchase invoice then moves the amount to 331 with the supplier. A company that books provisional receipts straight to 331 per supplier can set `stockReceivedButNotBilled` itself.
-  - **Guatemala:** stock in hand is 1.7.2 "Mercadería".
-  - **New companies** get these at setup.
+  - **Guatemala:** stock in hand is 1.7.2 "Mercadería" (a leaf now; it was an empty group, so the default never took).
+  - **The other packs (#1):** each names its goods accounts where the chart's meaning is clear.
+    - **France:** stock in hand is **371** "Marchandises", cost of goods sold **6071** "Marchandises" (purchases of goods). The first-of-type picks were 38 (goods in transit) and 6068 (other supplies).
+    - **Netherlands:** "Goederen 1" and "Kostprijs omzet handelsgoederen". The pack typed INVENTARIS (fixtures and fittings) Stock and the cost of raw materials Cost of Goods Sold.
+    - **Nicaragua:** "Todos los Almacenes" (a leaf now, as Guatemala) and "Costo de Bienes".
+    - **U.A.E.:** "Stock in Hand" and "Cost of Goods Sold in Trading".
+    - **Canada (the francophone pack):** both left empty. Its Stock and Cost of Goods Sold accounts are a manufacturer's (work in progress, finished goods, direct labour), so a stock document is refused, naming the setting, until someone sets them.
+  - **New companies** get these at setup. Only new companies: an existing company keeps the accounts it has.
   - **Existing companies** get them on open, and only while no stock has posted. An empty setting is filled. A stock in hand the old rule picked (another Stock leaf of the same chart) is corrected, and the change is logged. Where 338 isn't a group, or another 3389 exists, the setting stays empty, and a receipt is refused naming it.
-  - **An imported chart that holds 1561 (or 632) as a group** (1561-01…): its one non-group descendant of type Stock (Cost of Goods Sold for 632) is used, under the same conditions. With none, or more than one, the setting is left as it is and the open logs why ("1561 is a group with 2 Stock leaves; set stock in hand yourself"). A setting already under the group is someone's choice and is kept. A setting that **is** the group (1561 became a group after it was set) would post into the group: with no stock posted and one Stock account under it (at any depth), that account is used and logged; otherwise the open logs it on every open ("set it to one of its accounts", or, once stock has posted to it, that it's locked). Cost of goods sold the same, except that it is never locked, so it moves even after stock has posted. This check runs for every company, whatever its chart (a US company's "Stock In Hand" made a group too).
-  - **Once stock has posted,** stock in hand can't change.
+  - **An imported chart that holds 1561 (or 632) as a group** (1561-01…): its one non-group descendant of type Stock (Cost of Goods Sold for 632) is used, under the same conditions. With none, or more than one, the setting is left as it is and the open logs why ("1561 is a group with 2 Stock leaves; set stock in hand yourself"). A setting already under the group is someone's choice and is kept. A setting that **is** the group (1561 became a group after it was set) would post into the group: with no stock posted and one Stock account under it (at any depth), that account is used and logged; otherwise the open logs it once per change of state ("set it to one of its accounts", or, once stock has posted to it, that it's locked), and `get_inventory_settings` lists it in `groupSettings` (`state` `locked`, `choose` or `moves`, with the accounts under it). Cost of goods sold the same, except that it is never locked, so it moves even after stock has posted. This check runs for every company, whatever its chart (a US company's "Stock In Hand" made a group too).
+  - **Once stock has posted,** stock in hand can't change, with one exception: stock in hand that is a group may be set to a non-group account under it (lead r9 item 2). The automatic move still happens only before stock has posted. The stock value tie counts the group's own entries after the change too (stock in hand's ancestors with entries), so it reads the same.
+  - **Nothing posts into a group account** (lead r9 item 1): every posting document (sales and purchase invoices, payments, journal entries, receipts, shipments, stock movements) is refused at submit, before anything is written, naming the account and the line or field it came from ("not on a line: from a setting" for stock in hand, cost of goods sold or round off). The document stays a draft: `BUSINESS_RULE_VIOLATION`. A cancel of an entry already on a group is not refused. `entriesOnGroupAccounts` (`models/Transactional/groupAccounts.ts`, read-only) lists live entries on accounts that are groups now, by document and account. `groupAccountReferences` (read-only) lists the settings (every Account link on Accounting, Inventory, POS settings…) and the item, payment method, party and tax-row accounts that name a group: a posting that takes one is refused, so they are what to point at one of its accounts. A sub-account made under a leaf (`createSubAccount`) turns it into a group, so a setting naming it shows up there (e.g. `exchangeGainAccount` 515 once 515-01 exists). A payment's default cash or bank account is never a group (Frappe Books took the first account of the type, the group "Cash In Hand").
 - **The books:**
   - a **material receipt** posts Dr stock in hand / Cr `stockReceiptAdjustment` (Vietnam 3381);
   - a **material issue** posts Dr `stockIssueAdjustment` (Vietnam 1381) / Cr stock in hand;
@@ -344,6 +351,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - **`draftInvoiceFromStockTransfer`:** a posted receipt or shipment not made from an invoice gives the invoice for its lines, at its rates, linked to it. It's refused when an invoice made from it already exists, draft or posted (`ALREADY_LINKED`).
   - **Other refusals:** `NOT_POSTED`, `NOTHING_TO_TRANSFER`, `LOCATION_REQUIRED`, and a party with no default account.
   - **Values agree:** a tracked item's purchases go to "Stock Received But Not Billed" (3389 in Vietnam), so the receipt's credit and the purchase invoice's debit clear it, whichever comes first.
+  - **What's left on it** (lead r9 item 4): `receivedNotBilled(fyo, asOf)` (`models/inventory/receivedNotBilled.ts`, read-only) gives the account's open amount by receipt at a date. Each entry goes to a receipt through the receipt, its returns, the invoices linked to it (made from it, or the one it was made from) and their returns. A receipt invoiced before its goods came is listed even if dated later. `priceDifferences` names the items whose invoice was at another rate. Anything else on the account is `unattributed`, and the two add up to the balance (`ties`). It's for the agent and the approver at period close, like `foreignInvoicesNotRevalued`; a variance is booked by a draft through approval. Note: a purchase return goes out at the stock's cost by the valuation method (FIFO), not at its receipt's rate, so a partial return can leave its receipt open by the difference.
 
 ### Stock through the tools (#18)
 
@@ -434,8 +442,14 @@ The core ties a type to a root nowhere except a few field filters (an item's inc
 
 **The shipped charts:**
 - **List none:** Vietnam TT133, the standard chart (US, Japan and others) and India, created and checked in `testAccountTypeRoots`. Canada, Hungary, Mexico, Singapore and France list none either.
-- **List some:** the upstream packs from Frappe Books keep their own mismatches. ae has income tax typed Tax under Expense (3). gt has Chargeable groups under Asset (24). id has a sales down payment typed Bank under Liability, and a COGS account under Income (3). ni has accumulated depreciation typed Depreciation (4). nl has its equity and provisions section under the Asset root, plus Crediteuren and stock received but not billed under Asset (30).
-- **Read statically:** these counts come from the chart files, pinned. A Netherlands company can't be set up on master: the core's setup fails deleting its "Bank" account.
+- **Corrected (#1):** the upstream packs from Frappe Books came with mismatches: ae 4, gt 25, id 3, ni 4, and nl, whose equity, provisions and liabilities sat under the Asset root. For new companies they are corrected (an existing company's accounts are never changed):
+  - **ae:** income tax and zakat lose the Tax type (they are expenses);
+  - **gt:** the Chargeable and Round Off types under Asset are dropped;
+  - **id:** the sales down payment and the freight accrual lose their types, and "Harga Pokok Pembelian" moves under Beban;
+  - **ni:** depreciation is Accumulated Depreciation, and two preoperating cost groups lose their type;
+  - **nl:** EIGEN VERMOGEN is the Equity root, the provisions and both debt sections are Liability roots, and INVENTARIS (fixtures and fittings) is Fixed Asset with its depreciation accounts.
+- **List one each:** ae, gt and ni keep their stock adjustment account ("Handling Difference in Inventory", "Merma o Ajuste de Inventario - 1.7.9.1", "Ajuste de Inventarios") inside inventory under Asset; this table puts Stock Adjustment under Expense.
+- **Tested:** the counts are pinned from the files (`testAccountTypeRoots`), and every shipped pack is set up and checked (`tests/testChartPacks.spec.ts`).
 
 ## Chart of accounts (#7)
 
@@ -512,6 +526,7 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Price lists** (#14) price an item per unit: a line in Box takes the list's Box rate.
 - **Quotes** convert line by line in the unit they were given in.
 - **Later changes** to a conversion leave drafts as they are: each line stores its factor.
+- **Receipts, shipments and movements in the core** (lead r9 item 5): the stock quantity edited directly on a line in another unit becomes that unit's quantity (24 Unit on a Box-of-12 line = 2 Box). One that doesn't divide at the unit's minor unit (whole, or 2 decimals) is refused at save, naming the row; Frappe Books copied it (7 Unit = 7 Box). The stock unit itself as the line's unit needs no conversion row (factor 1). A cancelled return no longer blocks cancelling its receipt or shipment.
 - **Approval content** shows lines in the stock unit, since it is the core's posting content (24 Unit at 8.33333333333, amount 200.00). Showing the unit given there would change the content hash, which is the core's to decide.
 
 ## Tax templates (#8)
