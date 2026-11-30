@@ -188,10 +188,15 @@ export async function groupAccountReferences(
       })) as { name: string }[]
     ).map((r) => r.name)
   );
+  return groups.size ? await referencesTo(fyo, groups) : [];
+}
+
+/** Settings and masters naming any of `accounts` (read-only). */
+async function referencesTo(
+  fyo: Fyo,
+  accounts: Set<string>
+): Promise<GroupAccountReference[]> {
   const out: GroupAccountReference[] = [];
-  if (!groups.size) {
-    return out;
-  }
   for (const schema of Object.values(fyo.schemaMap)) {
     if (!schema?.isSingle) {
       continue;
@@ -207,7 +212,7 @@ export async function groupAccountReferences(
       filters: { parent: schema.name, fieldname: ['in', fields] },
     })) as { fieldname: string; value: string }[];
     for (const r of rows) {
-      if (groups.has(r.value)) {
+      if (accounts.has(r.value)) {
         out.push({
           schemaName: schema.name,
           name: schema.name,
@@ -223,7 +228,7 @@ export async function groupAccountReferences(
     })) as Record<string, string>[];
     for (const r of rows) {
       for (const f of fields) {
-        if (r[f] && groups.has(r[f])) {
+        if (r[f] && accounts.has(r[f])) {
           out.push({
             schemaName:
               schemaName === ModelNameEnum.TaxDetail ? 'Tax' : schemaName,
@@ -233,6 +238,167 @@ export async function groupAccountReferences(
           });
         }
       }
+    }
+  }
+  return out;
+}
+
+/** Posting documents (not submitted, not cancelled) naming `account`. */
+export async function draftsNaming(
+  fyo: Fyo,
+  account: string
+): Promise<{ schemaName: string; name: string; fieldname: string }[]> {
+  const out: { schemaName: string; name: string; fieldname: string }[] = [];
+  const seen = new Set<string>();
+  const add = (schemaName: string, name: string, fieldname: string) => {
+    const k = `${schemaName}\u0000${name}\u0000${fieldname}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push({ schemaName, name, fieldname });
+    }
+  };
+  for (const schemaName of POSTING_DOCUMENTS) {
+    const schema = fyo.schemaMap[schemaName];
+    if (!schema) continue;
+    const drafts = new Set(
+      (
+        (await fyo.db.getAllRaw(schemaName, {
+          fields: ['name'],
+          filters: { submitted: false, cancelled: false },
+        })) as { name: string }[]
+      ).map((r) => r.name)
+    );
+    if (!drafts.size) continue;
+    const own = schema.fields
+      .filter((f) => f.fieldtype === 'Link' && f.target === 'Account')
+      .map((f) => f.fieldname);
+    if (own.length) {
+      const rows = (await fyo.db.getAllRaw(schemaName, {
+        fields: ['name', ...own],
+      })) as Record<string, string>[];
+      for (const r of rows) {
+        for (const f of own) {
+          if (drafts.has(r.name) && r[f] === account)
+            add(schemaName, r.name, f);
+        }
+      }
+    }
+    for (const table of schema.fields.filter((f) => f.fieldtype === 'Table')) {
+      const child = fyo.schemaMap[(table as { target: string }).target];
+      const fields = (child?.fields ?? [])
+        .filter((f) => f.fieldtype === 'Link' && f.target === 'Account')
+        .map((f) => f.fieldname);
+      if (!child || !fields.length) continue;
+      const rows = (await fyo.db.getAllRaw(child.name, {
+        fields: ['parent', ...fields],
+        filters: { parentSchemaName: schemaName },
+      })) as Record<string, string>[];
+      for (const r of rows) {
+        for (const f of fields) {
+          if (drafts.has(r.parent) && r[f] === account) {
+            add(schemaName, r.parent, `${table.fieldname}.${f}`);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+const POSTING_DOCUMENTS = [
+  ModelNameEnum.SalesInvoice,
+  ModelNameEnum.PurchaseInvoice,
+  ModelNameEnum.Payment,
+  ModelNameEnum.JournalEntry,
+  ModelNameEnum.Shipment,
+  ModelNameEnum.PurchaseReceipt,
+  ModelNameEnum.StockMovement,
+];
+
+export interface Repointed {
+  /** Moved to the new account. */
+  moved: GroupAccountReference[];
+  /** Left: a tax template a posted invoice line names (it is frozen). */
+  kept: GroupAccountReference[];
+  /** Drafts naming the old account: not touched (refused at submit). */
+  drafts: { schemaName: string; name: string; fieldname: string }[];
+}
+
+/**
+ * Pacioli (lead core2-task r10 item 2): `from` became a group with `to` as
+ * its only leaf (createSubAccount): the settings and masters naming `from`
+ * name `to` now, each logged once. Drafts are not touched, only listed. A
+ * tax template that a posted invoice line names is left (its rows are read
+ * again whenever that invoice is synced).
+ */
+export async function repointReferences(
+  fyo: Fyo,
+  from: string,
+  to: string,
+  // eslint-disable-next-line no-console
+  log: (message: string) => void = (m) => console.info(`[pacioli] ${m}`)
+): Promise<Repointed> {
+  const refs = await referencesTo(fyo, new Set([from]));
+  const moved: GroupAccountReference[] = [];
+  const kept: GroupAccountReference[] = [];
+  const usedTaxes = await taxesOnPostedLines(fyo);
+  for (const r of refs) {
+    if (r.schemaName === 'Tax' && usedTaxes.has(r.name)) {
+      kept.push(r);
+      log(
+        `${from} became a group: Tax ${r.name} still names it (a posted invoice uses the template); make a new template`
+      );
+      continue;
+    }
+    if (fyo.schemaMap[r.schemaName]?.isSingle) {
+      const doc = await fyo.doc.getDoc(r.schemaName);
+      await doc.setAndSync(r.fieldname, to);
+    } else if (r.schemaName === 'Tax') {
+      const rows = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+        fields: ['name'],
+        filters: { parent: r.name, account: from },
+      })) as { name: string }[];
+      for (const row of rows) {
+        await fyo.db.update(ModelNameEnum.TaxDetail, {
+          name: row.name,
+          account: to,
+        });
+      }
+      fyo.doc.removeFromCache('Tax', r.name);
+    } else {
+      await fyo.db.update(r.schemaName, { name: r.name, [r.fieldname]: to });
+      fyo.doc.removeFromCache(r.schemaName, r.name);
+    }
+    moved.push({ ...r, account: to });
+    log(
+      `${from} became a group: ${r.schemaName} ${
+        r.name === r.schemaName ? '' : `${r.name} `
+      }${r.fieldname} → ${to}`
+    );
+  }
+  return { moved, kept, drafts: await draftsNaming(fyo, from) };
+}
+
+async function taxesOnPostedLines(fyo: Fyo): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const [parent, child] of [
+    [ModelNameEnum.SalesInvoice, ModelNameEnum.SalesInvoiceItem],
+    [ModelNameEnum.PurchaseInvoice, ModelNameEnum.PurchaseInvoiceItem],
+  ]) {
+    const posted = new Set(
+      (
+        (await fyo.db.getAllRaw(parent, {
+          fields: ['name'],
+          filters: { submitted: true },
+        })) as { name: string }[]
+      ).map((r) => r.name)
+    );
+    if (!posted.size) continue;
+    const rows = (await fyo.db.getAllRaw(child, {
+      fields: ['parent', 'tax'],
+    })) as { parent: string; tax?: string }[];
+    for (const r of rows) {
+      if (r.tax && posted.has(r.parent)) out.add(r.tax);
     }
   }
   return out;
