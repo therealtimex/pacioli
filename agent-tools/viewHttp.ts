@@ -1368,7 +1368,7 @@ async function documentView(
   document.sources = await sourceFilesFor(fyo, schemaName, name);
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
-  document.source = await importSourceOf(fyo, schemaName, name);
+  document.importSource = await importSourceOf(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {

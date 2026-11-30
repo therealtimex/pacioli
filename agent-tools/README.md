@@ -720,7 +720,7 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
 - **Refused before any row:** an unknown mapping (`NOT_FOUND`), an empty file, a column the mapping reads that the header lacks, more than 2,000 rows, more than 1,000,000 characters.
 - **Personal data.** The tool-call log keeps the file as `{ sha256, characters, lines }`, never its text, as the payroll import does. Columns the mapping doesn't read are listed by name in `unreadColumns`, and their cells are kept nowhere. What a row makes is what its tool keeps: a party's email, phone and tax ID are master data.
 
-**Where a document came from:** the document view (`document.source`) and each approver batch item carry `source: { mapping, number, importedAt }` for a document `import_csv` made. It's read from the import record, outside the document's signed content, so it never makes an approval stale.
+**Where a document came from:** the document view (`document.importSource`) and each approver batch item carry `importSource: { mapping, number, importedAt }` for a document `import_csv` made. It's read from the import record, outside the document's signed content, so it never makes an approval stale.
 
 **The view:** `GET /api/view/csv-imports?mapping&limit` (approver token) returns the mappings and each type's fields, and past imports, newest first, from the tool-call log. Each import gives the mapping, the type, whether it was a dry run, the file's hash, the totals and the documents made. With `mapping`, it also gives that mapping's audit history.
 
