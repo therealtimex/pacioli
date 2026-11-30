@@ -299,6 +299,61 @@ const ledger = async (fyo: Fyo, name: string) =>
     t.ok(tie.ties, 'the tie holds');
   });
 
+  test("a back-dated purchase return gets an issue's forward check (lead r11 decision 3)", async (t) => {
+    // Hàng Lùi: 2 received 04-20 and issued 04-22; a return of them dated
+    // 04-21 would leave 04-22's issue short. Before, Kho Ba went to −2.
+    const LUI = 'Hàng Lùi';
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: LUI,
+        rate: 40000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Trả',
+      date: day('2026-04-20'),
+    });
+    await pr.append('items', {
+      item: LUI,
+      location: PLACE,
+      quantity: 2,
+      rate: 40000,
+    });
+    await pr.sync();
+    await pr.submit();
+    const mi = fyo.doc.getNewDoc('StockMovement', {
+      movementType: 'MaterialIssue',
+      date: day('2026-04-22'),
+    });
+    await mi.append('items', {
+      item: LUI,
+      fromLocation: PLACE,
+      quantity: 2,
+      rate: fyo.pesa(1),
+    });
+    await mi.sync();
+    await mi.submit();
+    const over = await refusal(() =>
+      returnOf(fyo, pr as StockTransfer, '2026-04-21', 2)
+    );
+    t.ok(
+      /Insufficient Quantity[\s\S]*Taking 2 of Hàng Lùi from Kho Ba on .*StockMovement .* short by 2/.test(
+        over
+      ),
+      `refused, naming the item, the date and the later entry: ${over}`
+    );
+    const left = (
+      (await fyo.db.getAllRaw('StockLedgerEntry', {
+        fields: ['quantity'],
+        filters: { item: LUI },
+      })) as { quantity: number }[]
+    ).reduce((a, r) => a + Number(r.quantity), 0);
+    t.equal(left, 0, 'Hàng Lùi stays at 0, never −2');
+  });
+
   test('cleanup FIFO', async () => {
     await fyo.close();
   });

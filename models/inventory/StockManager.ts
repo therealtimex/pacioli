@@ -142,7 +142,19 @@ export class StockManager {
       'trackItem'
     );
 
-    if (!details.fromLocation || !trackItem) {
+    // Pacioli (lead r11 decision 3): a purchase return takes stock out of
+    // its "to" location (a negative quantity there), and gets the same
+    // check as an issue, at its date and every later one. Upstream checked
+    // only "from" locations, so a back-dated return could leave stock
+    // negative.
+    const takesOut =
+      !!details.isReturn &&
+      !details.fromLocation &&
+      !!details.toLocation &&
+      details.quantity < 0;
+    const location = takesOut ? details.toLocation : details.fromLocation;
+    const quantity = takesOut ? -details.quantity : details.quantity;
+    if (!location || !trackItem) {
       return;
     }
 
@@ -160,7 +172,7 @@ export class StockManager {
       ? null
       : await stockQuantityAround(this.fyo, {
           item: details.item,
-          location: details.fromLocation,
+          location,
           batch,
           date: day,
         });
@@ -168,7 +180,7 @@ export class StockManager {
       around?.before ??
       (await this.fyo.db.getStockQuantity(
         details.item,
-        details.fromLocation,
+        location,
         undefined,
         date,
         batch,
@@ -184,15 +196,15 @@ export class StockManager {
 
     const batchMessage = !!batch ? t` in Batch ${batch}` : '';
 
-    if (!details.isReturn && quantityBefore < details.quantity) {
+    if ((takesOut || !details.isReturn) && quantityBefore < quantity) {
       throw new ValidationError(
         [
           t`Insufficient Quantity.`,
           t`Additional quantity (${
-            details.quantity - quantityBefore
+            quantity - quantityBefore
           }) required${batchMessage} to make outward transfer of item ${
             details.item
-          } from ${details.fromLocation} on ${formattedDate}`,
+          } from ${location} on ${formattedDate}`,
         ].join('\n')
       );
     }
@@ -201,20 +213,18 @@ export class StockManager {
       // Pacioli (#18, verifier-2 r21): the running balance must stay at or
       // above 0 at every later entry, not only their net: a back-dated
       // outward entry must not take stock a later-dated one already took.
-      let balance = quantityBefore - details.quantity;
+      let balance = quantityBefore - quantity;
       for (const later of around.later) {
         balance += later.quantity;
         if (balance < 0) {
           throw new ValidationError(
             [
               t`Insufficient Quantity.`,
-              t`Taking ${details.quantity} of ${
+              t`Taking ${quantity} of ${
                 details.item
-              }${batchMessage} from ${
-                details.fromLocation
-              } on ${formattedDate} would leave ${later.referenceType} ${
-                later.referenceName
-              } (${
+              }${batchMessage} from ${location} on ${formattedDate} would leave ${
+                later.referenceType
+              } ${later.referenceName} (${
                 later.date
               }) short by ${-balance}: a later-dated entry already uses that stock.`,
             ].join('\n')
@@ -226,7 +236,7 @@ export class StockManager {
 
     const quantityAfter = await this.fyo.db.getStockQuantity(
       details.item,
-      details.fromLocation,
+      location,
       details.date.toISOString(),
       undefined,
       batch,
@@ -238,7 +248,7 @@ export class StockManager {
       return;
     }
 
-    const quantityRemaining = quantityBefore - details.quantity;
+    const quantityRemaining = quantityBefore - quantity;
     const futureQuantity = quantityRemaining + quantityAfter;
     if (futureQuantity < 0) {
       throw new ValidationError(
@@ -247,7 +257,7 @@ export class StockManager {
           t`Transfer will cause future entries to have negative stock.`,
           t`Additional quantity (${-futureQuantity}) required${batchMessage} to make outward transfer of item ${
             details.item
-          } from ${details.fromLocation} on ${formattedDate}`,
+          } from ${location} on ${formattedDate}`,
         ].join('\n')
       );
     }
