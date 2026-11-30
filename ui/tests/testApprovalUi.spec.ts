@@ -102,6 +102,8 @@ import type { SetupCountry, SetupStatus } from '../src/lib/setup';
 import {
   MOVEMENT_TYPES,
   movementTypeKey,
+  serialStatusKey,
+  stockLinks,
   stockPostedTotal,
   VALUATION_METHODS,
   valuationKey,
@@ -251,6 +253,7 @@ import {
   approvalApproveBlockers,
   approvalImbalance,
   batchApproveBlockers,
+  approvalRow,
   batchRow,
   contentOf,
   decisionInput,
@@ -258,6 +261,7 @@ import {
   documentSummary,
   documentView,
   isDecidable,
+  isLapsed,
   listRows,
   looksLikeAgentId,
   missingFields,
@@ -9184,6 +9188,430 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
       /data-test="source-gone"/.test(comp) &&
       /g\.key === 'draft'[\s\S]{0,120}data-test="source-new"/.test(comp),
     'SourceFiles: two lists once changed; a signed file not on the draft is marked, and its 404 said as not served'
+  );
+  t.end();
+});
+
+test('ui r27: a lapsed approval and batch on a real server (lead’s discard rule): the badge, the line, nothing offered to post', async (t) => {
+  // Approved, then the period locked, so each submit is refused
+  // (PERIOD_LOCKED, recorded); then a draft discarded: the approval, and the
+  // whole batch, lapse. 2019, before anything else here; reopened after.
+  const { session } = await import('../src/lib/session');
+  const raw = async (
+    method: string,
+    p: string,
+    body?: unknown,
+    tk = APPROVER_TOKEN
+  ) => {
+    const res = await fetch(`${server!.url}${p}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${tk}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, json: (await res.json()) as any };
+  };
+  const tool = (name: string, input: Record<string, unknown>) =>
+    raw(
+      'POST',
+      `/api/agent-tools/${name}`,
+      {
+        idempotencyKey: key(name),
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        ...input,
+      },
+      AGENT_TOKEN
+    );
+  const before = (await raw('GET', '/api/approvals/period-lock')).json
+    .periodLock;
+  t.equal(
+    before?.lockDate ?? null,
+    null,
+    'no period lock in force before this test'
+  );
+
+  const single = await draftJE('2019-01-15', '15.00', 'r27 lapse single');
+  const inBatch = [
+    await draftJE('2019-01-16', '16.00', 'r27 lapse batch 1'),
+    await draftJE('2019-01-17', '17.00', 'r27 lapse batch 2'),
+  ];
+  const approval = (
+    await agentTool('request_approval', {
+      idempotencyKey: key('req'),
+      schemaName: 'JournalEntry',
+      name: single,
+    })
+  ).approval.id as string;
+  const batchId = (await requestBatch(inBatch)).id;
+  for (const id of [approval, batchId])
+    await api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r27)',
+    });
+  const lock = (lockDate: string | null, reason: string) =>
+    raw('POST', '/api/approvals/period-lock', {
+      lockDate,
+      ...(lockDate === null ? { reopen: true } : {}),
+      approverId: 'Demo Approver',
+      approverKind: 'human',
+      reason,
+    });
+  t.equal(
+    (await lock('2019-12-31', 'r27: 2019 closed (UI test)')).status,
+    200,
+    '2019 closed'
+  );
+  try {
+    const s1 = await tool('submit_document', {
+      schemaName: 'JournalEntry',
+      name: single,
+    });
+    const s2 = await tool('submit_batch', { batchId });
+    t.ok(
+      s1.json.code === 'PERIOD_LOCKED' &&
+        (s2.json.success === false || !!s2.json.result?.stoppedAt),
+      `both submits refused (${s1.json.code}; ${
+        s2.json.code ?? JSON.stringify(s2.json.result?.stoppedAt)
+      })`
+    );
+    const pre = (await api.getApproval(APPROVER_TOKEN, approval)).approval;
+    t.deepEqual(
+      [pre.effectiveStatus, pre.submitRefusals?.map((r) => r.code)],
+      ['approved', ['PERIOD_LOCKED']],
+      'the refused submit is recorded on the approval; not lapsed yet'
+    );
+    const d1 = await tool('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: single,
+    });
+    const d2 = await tool('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: inBatch[0],
+    });
+    t.deepEqual(
+      [d1.json.success, d2.json.success],
+      [true, true],
+      'both drafts discarded after the refusals'
+    );
+  } finally {
+    t.equal(
+      (await lock(null, 'reopened after the r27 lapse test')).status,
+      200,
+      '2019 reopened'
+    );
+  }
+
+  // What the pages read.
+  const a = (await api.getApproval(APPROVER_TOKEN, approval)).approval;
+  const b = (await api.getBatch(APPROVER_TOKEN, batchId)).batch;
+  t.deepEqual(
+    [a.status, a.effectiveStatus, a.lapsed?.discarded, a.decision?.approverId],
+    [
+      'approved',
+      'lapsed',
+      { schemaName: 'JournalEntry', name: single },
+      'Demo Approver',
+    ],
+    'the approval: lapsed, the draft named; the decision as it was'
+  );
+  t.deepEqual(
+    [
+      b.status,
+      b.effectiveStatus,
+      b.lapsed?.discarded.name,
+      (b.submitRefusals ?? []).length > 0,
+    ],
+    ['approved', 'lapsed', inBatch[0], true],
+    'the batch: lapsed whole, from its one discarded draft, after its refused submit'
+  );
+  t.ok(isLapsed(a) && isLapsed(b), 'isLapsed, both');
+  t.deepEqual(
+    [
+      postingNotice({
+        decision: a.decision,
+        posted: 0,
+        documents: 1,
+        effectiveStatus: a.effectiveStatus,
+        lapsed: a.lapsed,
+      }),
+      postingNotice(b),
+    ],
+    [null, null],
+    'nothing offered to post: no "next step" for the agent, no "post it now"'
+  );
+  t.ok(
+    postingNotice({ ...b, effectiveStatus: 'approved', lapsed: null }) !== null,
+    'the same batch, not lapsed, would be offered (the guard is the lapse)'
+  );
+  const rows = listRows(
+    (await api.listBatches(APPROVER_TOKEN)).batches,
+    (await api.listApprovals(APPROVER_TOKEN)).approvals
+  );
+  t.deepEqual(
+    rows
+      .filter((r) => r.id === approval || r.id === batchId)
+      .map((r) => [r.id, r.effectiveStatus, r.lapsed]),
+    [
+      [batchId, 'lapsed', true],
+      [approval, 'lapsed', true],
+    ].sort(
+      (x, y) =>
+        rows.findIndex((r) => r.id === x[0]) -
+        rows.findIndex((r) => r.id === y[0])
+    ),
+    'the list: both rows lapsed'
+  );
+  t.notOk(
+    rows.some((r) => r.lapsed && r.effectiveStatus !== 'lapsed' && !r.id),
+    'no other row marked'
+  );
+  t.equal(
+    approvalRow({ ...a, lapsed: null, effectiveStatus: 'approved' }).lapsed,
+    false,
+    'a row not lapsed is not marked'
+  );
+  t.equal(batchRow(b).lapsed, true);
+
+  // The words and the rendered note, in each language.
+  const note = path.join(root, 'ui/src/components/LapsedNote.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const one = await renderSfc(note, {
+      lapsed: a.lapsed,
+      refusals: a.submitRefusals,
+    });
+    const all = await renderSfc(note, {
+      lapsed: b.lapsed,
+      refusals: b.submitRefusals,
+      batch: true,
+    });
+    const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    t.ok(
+      text(one).includes(translate(lang, 'lapsed.title')) &&
+        text(one).includes(single) &&
+        text(one).includes('PERIOD_LOCKED') &&
+        !text(one).includes(translate(lang, 'lapsed.batchWhole')),
+      `${lang}: the approval's note: can't post, the draft discarded, the refusal it followed`
+    );
+    t.ok(
+      text(all).includes(translate(lang, 'lapsed.batchTitle')) &&
+        text(all).includes(translate(lang, 'lapsed.batchWhole')) &&
+        text(all).includes(inBatch[0]),
+      `${lang}: the batch's note: it lapses whole`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'lapsed',
+    });
+    t.ok(
+      /data-status="lapsed"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.lapsed')),
+      `${lang}: the badge says "${translate(lang, 'status.lapsed')}"`
+    );
+  }
+  session.lang = 'en';
+  t.equal(translate('en', 'status.lapsed'), 'Lapsed');
+  t.equal(
+    (await renderSfc(note, { lapsed: null })).replace(/<!--.*?-->/g, '').trim(),
+    '',
+    'not lapsed: nothing rendered'
+  );
+
+  // Wiring.
+  const src = (p: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /<LapsedNote\s+:lapsed="approval\.lapsed"\s+:refusals="approval\.submitRefusals \?\? \[\]"\s*\/>/.test(
+      src('pages/ApprovalDetail.vue')
+    ) &&
+      /<LapsedNote\s+:lapsed="batch\.lapsed"\s+:refusals="batch\.submitRefusals \?\? \[\]"\s+batch\s*\/>/.test(
+        src('pages/BatchDetail.vue')
+      ) &&
+      /lapsed: fresh\.lapsed/.test(src('pages/BatchDetail.vue')),
+    'the approval and batch pages say it (and the batch’s refresh keeps it)'
+  );
+  t.ok(
+    /!a\.posted &&\s*!isLapsed\(a\)/.test(src('pages/ApprovalDetail.vue')),
+    'a lapsed self-approval offers no "Post now"'
+  );
+  const list = src('pages/ApprovalList.vue');
+  t.ok(
+    /v-if="r\.lapsed"[\s\S]{0,300}data-test="row-lapsed"/.test(list) &&
+      /v-if="r\.lapsed"[\s\S]{0,200}data-test="card-lapsed"/.test(list),
+    'the list says it, in the table and in the cards'
+  );
+  t.end();
+});
+
+test('ui r27: #19 links between invoices and receipts or shipments; #20 where a batch or serial number is', async (t) => {
+  const { session } = await import('../src/lib/session');
+  // #19, the view's shapes (agent-tools/VIEW.md), read as given.
+  t.equal(
+    stockLinks({ schemaName: 'JournalEntry', name: 'JV-1' }),
+    null,
+    'none: no card'
+  );
+  const bill = stockLinks({
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-1001',
+    stockTransfers: [
+      { schemaName: 'PurchaseReceipt', name: 'PREC-1001', status: 'Posted' },
+      { schemaName: 'PurchaseReceipt', name: 'PREC-1002', status: 'Draft' },
+      { name: 'malformed' },
+    ],
+    notTransferred: [{ item: 'Sample item', quantity: 3 }, { item: 5 }],
+  });
+  t.deepEqual(
+    [
+      bill?.stockTransfers.map((d) => [d.name, d.status]),
+      bill?.notTransferred,
+      bill?.madeFrom,
+    ],
+    [
+      [
+        ['PREC-1001', 'Posted'],
+        ['PREC-1002', 'Draft'],
+      ],
+      [{ item: 'Sample item', quantity: 3 }],
+      null,
+    ],
+    'an invoice: what was received under it, and what is left; malformed rows left out'
+  );
+  t.deepEqual(
+    stockLinks({ schemaName: 'SalesInvoice', notTransferred: [] })
+      ?.notTransferred,
+    [],
+    'all of it shipped: [] (said, not hidden)'
+  );
+  const receipt = stockLinks({
+    schemaName: 'PurchaseReceipt',
+    madeFrom: { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+  });
+  t.deepEqual(
+    receipt?.madeFrom,
+    { schemaName: 'PurchaseInvoice', name: 'PINV-1001', status: null },
+    'a receipt: its invoice'
+  );
+  const card = path.join(root, 'ui/src/components/StockLinksCard.vue');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const html = (
+      await renderSfc(card, { links: bill, schemaName: 'PurchaseInvoice' })
+    ).replace(/<[^>]+>/g, ' ');
+    const sales = (
+      await renderSfc(card, {
+        links: stockLinks({ schemaName: 'SalesInvoice', notTransferred: [] }),
+        schemaName: 'SalesInvoice',
+      })
+    ).replace(/<[^>]+>/g, ' ');
+    t.ok(
+      html.includes(translate(lang, 'links.transfers')) &&
+        html.includes('PREC-1002') &&
+        html.includes(translate(lang, 'docStatus.Draft')) &&
+        html.includes(translate(lang, 'links.notReceived')) &&
+        html.includes('Sample item') &&
+        sales.includes(translate(lang, 'links.allShipped')),
+      `${lang}: the card: received under it (with status), not yet received; a sales invoice all shipped`
+    );
+  }
+  session.lang = 'en';
+  t.ok(
+    /<StockLinksCard\s+v-if="links"/.test(
+      fs.readFileSync(path.join(root, 'ui/src/pages/DocumentPage.vue'), 'utf8')
+    ),
+    'the document page shows the card when the view gives links'
+  );
+  const jv = (await agentTool('create_draft_journal_entry', {
+    idempotencyKey: key('jv19'),
+    date: '2026-04-01',
+    lines: [
+      { account: expense || 'Cash', debit: '1.00' },
+      { account: 'Cash', credit: '1.00' },
+    ],
+  })) as { name: string };
+  const view = await api.view<{ document: Record<string, unknown> }>(
+    APPROVER_TOKEN,
+    `document/JournalEntry/${encodeURIComponent(jv.name)}`
+  );
+  t.equal(
+    stockLinks(view.document),
+    null,
+    'a real journal entry’s view: no links, no card'
+  );
+
+  // #20: the routes the page calls, on the real server.
+  const err = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  };
+  const nb = await err(
+    api.view(APPROVER_TOKEN, 'batch', { batch: 'NO-SUCH-BATCH' })
+  );
+  const ns = await err(
+    api.view(APPROVER_TOKEN, 'serial', { serialNumber: 'NO-SUCH-SN' })
+  );
+  const ni = await err(
+    api.view(APPROVER_TOKEN, 'item-batches', { item: 'No such item' })
+  );
+  t.deepEqual(
+    [nb?.status, ns?.status, ni?.status],
+    [404, 404, 404],
+    'an unknown batch, serial number or item: 404 (the page says "not found" at its field)'
+  );
+  const bad = await err(
+    api.view(APPROVER_TOKEN, 'batch', { batch: 'X', asOf: '2026-13-45' })
+  );
+  t.ok(
+    bad && viewFieldIssues(bad)?.asOf,
+    'a date the view refuses: VALIDATION_ERROR on asOf (said at the date field)'
+  );
+  t.deepEqual(
+    [
+      serialStatusKey('Active'),
+      serialStatusKey('Delivered'),
+      serialStatusKey('Odd'),
+    ],
+    ['stock.serialStatus.Active', 'stock.serialStatus.Delivered', null],
+    'a serial number’s status in words; one not listed, as given'
+  );
+  const trace = fs.readFileSync(
+    path.join(root, 'ui/src/pages/StockTrace.vue'),
+    'utf8'
+  );
+  t.ok(
+    /'item-batches'/.test(trace) &&
+      /'item-serials'/.test(trace) &&
+      /, 'batch',/.test(trace) &&
+      /, 'serial',/.test(trace) &&
+      /err\.status === 404/.test(trace),
+    'the trace page calls the four views and says a 404 at its field'
+  );
+  t.ok(
+    /path: '\/stock\/trace', name: 'stock-trace'/.test(
+      fs.readFileSync(path.join(root, 'ui/src/router.ts'), 'utf8')
+    ) &&
+      /to: '\/stock\/trace', key: 'nav\.stockTrace'/.test(
+        fs.readFileSync(path.join(root, 'ui/src/components/NavBar.vue'), 'utf8')
+      ) &&
+      /name: 'stock-trace'/.test(
+        fs.readFileSync(
+          path.join(root, 'ui/src/pages/StockBalance.vue'),
+          'utf8'
+        )
+      ),
+    'routed, in the Stock group, and linked from a batch on the balance'
   );
   t.end();
 });

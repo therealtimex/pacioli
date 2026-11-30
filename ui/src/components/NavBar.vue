@@ -55,6 +55,8 @@ const STOCK: Link[] = [
   { to: '/stock/balance', key: 'nav.stockBalance' },
   { to: '/stock/ledger', key: 'nav.stockLedger' },
   { to: '/stock/tie', key: 'nav.stockTie' },
+  // r27 (#20): where a batch or serial number is.
+  { to: '/stock/trace', key: 'nav.stockTrace' },
 ];
 const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
