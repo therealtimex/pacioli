@@ -1,0 +1,36 @@
+{
+  "name": "CsvImportMapping",
+  "label": "CSV Import Mapping",
+  "naming": "manual",
+  "isSingle": false,
+  "isChild": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "documentType",
+      "label": "Document Type",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "Party", "label": "Party" },
+        { "value": "Item", "label": "Item" },
+        { "value": "SalesInvoice", "label": "Sales Invoice" },
+        { "value": "PurchaseInvoice", "label": "Purchase Invoice" }
+      ],
+      "required": true
+    },
+    {
+      "fieldname": "definition",
+      "label": "Definition (JSON)",
+      "fieldtype": "Text",
+      "required": true
+    }
+  ],
+  "keywordFields": ["name", "documentType"],
+  "quickEditFields": ["documentType"]
+}
