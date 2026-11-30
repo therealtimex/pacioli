@@ -193,7 +193,12 @@ export const approvalsPostingGate: PostingGate = {
  */
 function batchRefusal(
   error: AgentToolError,
-  batch: { pending: string[]; invalid: string[]; stale: string[] },
+  batch: {
+    pending: string[];
+    invalid: string[];
+    stale: string[];
+    lapsed: string[];
+  },
   currentHash: string
 ): AgentToolError {
   const details = error.details ?? {};
@@ -215,6 +220,15 @@ function batchRefusal(
         ', '
       )}, marked approved, but its decision signature or its documents do not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new batch.`,
       { ...details, batchIds: batch.invalid, currentContentHash: currentHash }
+    );
+  }
+  if (batch.lapsed.length) {
+    return new AgentToolError(
+      'APPROVAL_REQUIRED',
+      `${label} is in approval batch ${batch.lapsed.join(
+        ', '
+      )}, which lapsed when one of its drafts was discarded after a refused submit; it posts nothing. Request a new batch (request_batch_approval) or a single approval. Nothing was posted.`,
+      { ...details, batchIds: batch.lapsed, lapsed: true }
     );
   }
   if (batch.stale.length) {

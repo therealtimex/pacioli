@@ -172,9 +172,16 @@ Each account's movement for the year is closed (closing entries already posted f
 
 - **Only a free draft.**
   - It must never have been submitted: posted or cancelled documents are refused with `DRAFT_SUBMITTED` / `DRAFT_CANCELLED`.
-  - No open approval may cover it: a pending single approval, or an approved one not yet used; a pending batch, or an approved batch that has not posted it yet. Those are refused with `DRAFT_IN_APPROVAL`, naming them.
-  - An approved batch was a decision to post the draft, so it stays until the batch posts it, or posting refuses it.
-  - A rejected or superseded approval or batch does not stop it.
+  - **Nothing that could still post it** (lead's discard rule, `agent-tools/lapse.ts`). Decisions stay final; what changes is what "would post it" means.
+    - **A pending** single approval or batch covers it: refused with `DRAFT_IN_APPROVAL`, naming it.
+    - **An approved one, not yet used, holding the draft's current content**, covers it: refused the same way, unless a submit under it was refused. An approved batch was a decision to post the draft.
+    - **Approved, current, and a submit under it was refused** by a core or tool rule (`BUSINESS_RULE_VIOLATION`, `VALIDATION_ERROR`, `PERIOD_LOCKED`, `POSTING_REFUSED`, or #15's pricing `APPROVAL_STALE` with the content unchanged): the discard is allowed.
+      - `submit_document` and `submit_batch` record such a refusal as a **`submitRefused` event** on the approval or batch, with its code and message. They record it only while it covers the draft's current content, so the approval's own refusals (pending, stale, invalid, a self-approval refused) never count.
+      - The discard appends a **`lapsed` event**, in the delete's transaction, and the result lists it (`lapsed`: id, kind, code).
+      - **A lapsed batch lapses whole:** `submit_batch` refuses it (`APPROVAL_REQUIRED`, `details.lapsed`), and the gate won't post its other drafts under it. They need a new batch or a single approval.
+    - **Approved for other content (stale):** it can never post the draft, so it doesn't stop it, and nothing lapses.
+    - A rejected, superseded or lapsed approval or batch does not stop it.
+  - **The decision is never rewritten.** Events live in `AgentApprovalEvent` (`APE-0001`…), append-only. `get_approval` / `get_batch_approval` show `submitRefusals` and `lapsed`, with `effectiveStatus: "lapsed"`. `status`, the approver, the reason, the signature and #11's `selfApproved` stay as they were. A lapse is not an approval: it writes no approver action.
   - **A draft made from a bank line** (`create_draft_from_bank_line`), whose line is `Drafted` and points to it alone: the line is released (back to `Unreconciled`, no link, by the core's `releaseDraftedBankLine`) and the draft deleted in one database transaction. Both happen, or neither does. The result and the action log name the line, its previous status and link (`releasedBankLine`); the core writes no other record of it. The line can then be matched or drafted again.
   - **Any other link refuses with `DRAFT_LINKED`**, naming the lines: a line that is not `Drafted` (a reconciled one), or more than one line. So does a delete the database refuses because another record points to the draft (a foreign key); `details.causeCode` is then `SQLITE_CONSTRAINT_FOREIGNKEY`.
   - **A delete that fails for any other reason** (a database trigger, a locked file) is `EXECUTION_ERROR` with `draftCode: DISCARD_FAILED`. `details.cause` gives the database's own message, without the SQL statement, and `details.causeCode` its code (e.g. `SQLITE_CONSTRAINT_TRIGGER`). The full error is in the server log.

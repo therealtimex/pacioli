@@ -53,7 +53,18 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   await write('create_party', { name: 'Guard Customer', role: 'Customer' });
-  for (const name of ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9']) {
+  for (const name of [
+    'W1',
+    'W2',
+    'W3',
+    'W4',
+    'W5',
+    'W6',
+    'W7',
+    'W8',
+    'W9',
+    'W10',
+  ]) {
     await write('create_item', {
       name,
       // W4 has a list price: a rule's limits are judged on the item's rate
@@ -203,6 +214,20 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
     validTo: '2026-03-31',
     maximumUse: 10,
   });
+  // W10 (verifier-2 r49, X8): no rate of its own; a coupon rule at rate 30
+  // needing 1000.00; a price list with W10 at 40.
+  await rule('B10', 'W10', {
+    discount: { kind: 'rate', value: '30.00' },
+    couponOnly: true,
+    priority: 1,
+    minAmount: '1000.00',
+  });
+  await coupon('GB10', rules.B10);
+  await write('create_price_list', {
+    name: 'Guard List40',
+    for: 'Sales',
+    prices: [{ item: 'W10', rate: '40.00' }],
+  });
   t.pass('ready');
 });
 
@@ -339,6 +364,28 @@ test('verifier-2 r48: no hint where the amount was not the reason', async (t) =>
     beside.includes('no rate of its own'),
     `an item the rule doesn't cover is never named (${beside})`
   );
+});
+
+test("X8 (verifier-2 r49): the core's price list on: it judges on the list's rate, so no hint", async (t) => {
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync('enablePriceList', true);
+  try {
+    // Stated 20 × 100 = 2000.00; the core judges 20 × 40 = 800.00 < 1000.00.
+    const msg = couponMessage(
+      await fails('create_draft_sales_invoice', {
+        ...line('W10', 20),
+        priceList: 'Guard List40',
+        coupons: ['GB10'],
+      })
+    );
+    t.equal(
+      msg,
+      "coupon GB10 does not apply to this draft (its rule's items, its dates or amounts, or its use limit)",
+      `refused with the usual reasons, no item-rate hint (${msg})`
+    );
+  } finally {
+    await settings.setAndSync('enablePriceList', false);
+  }
 });
 
 test('W7 (verifier-2 XEXP11): an expired code on a rule listed second: refused for its dates, taken in them', async (t) => {

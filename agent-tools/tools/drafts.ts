@@ -1,12 +1,16 @@
 /**
  * discard_draft (Spike 06 WP8.2): delete a draft that must never post.
  *
- * Only a draft that was never submitted, and that no open approval covers:
- * - a single approval that is pending, or approved and not used;
- * - a batch that is pending, or approved with this draft not yet posted
- *   (an approved batch is a decision to post it, so the draft stays until
- *   the batch is posted or the draft is refused at posting).
- * A rejected or superseded approval or batch does not stop it.
+ * Only a draft that was never submitted, and that nothing could still post
+ * (lead's discard rule, lapse.ts):
+ * - a pending approval or batch blocks it;
+ * - an approved one, unused and holding the draft's current content,
+ *   blocks it unless a submit under it was refused by a core or tool rule:
+ *   then the discard is allowed and the approval or batch lapses (an
+ *   event; the decision is never rewritten);
+ * - an approved one for other content (stale) can never post it, so it
+ *   doesn't block.
+ * A rejected, superseded or lapsed approval or batch does not stop it.
  *
  * A draft made from a bank line (create_draft_from_bank_line) is pointed to
  * by that line. When the line is Drafted and links to exactly this draft,
@@ -32,10 +36,10 @@ import {
   POSTABLE_SCHEMAS,
   approvalContent,
   contentHashOf,
-  listApprovalRecords,
   loadProjected,
 } from '../approvals';
-import { AGENT_APPROVAL_BATCH_ITEM, getBatch, sourceHashOf } from '../batches';
+import { sourceHashOf } from '../batches';
+import { discardCovers, recordLapses } from '../lapse';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -55,6 +59,11 @@ interface Discarded {
   contentHash: string | null;
   sourceHash: string | null;
   snapshot: Record<string, unknown> | null;
+  /**
+   * Lead's discard rule: the approvals and batches that covered it, under
+   * which a submit was refused; each lapses with the discard.
+   */
+  lapsed: { id: string; kind: 'approval' | 'batch'; code: string | null }[];
   /**
    * The bank line released with the draft (it pointed to it while Drafted),
    * with its previous status and link: the core writes no audit record of
@@ -112,29 +121,6 @@ function isLinkFailure(err: unknown) {
   );
 }
 
-/** The open approvals and batches that would post this draft. */
-async function openApprovals(fyo: Fyo, schemaName: string, name: string) {
-  const approvals = (await listApprovalRecords(fyo, { schemaName, name }))
-    .filter(
-      (a) =>
-        a.status === 'pending' || (a.status === 'approved' && !a.consumedAt)
-    )
-    .map((a) => ({ id: a.id, action: a.action, status: a.status }));
-
-  const items = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
-    fields: ['name', 'batch', 'consumedAt'],
-    filters: { referenceType: schemaName, referenceName: name },
-  })) as { name: string; batch: string; consumedAt: string | null }[];
-  const batches: { id: string; status: string; item: string }[] = [];
-  for (const i of items) {
-    if (i.consumedAt) continue;
-    const batch = await getBatch(fyo, i.batch);
-    if (batch && (batch.status === 'pending' || batch.status === 'approved'))
-      batches.push({ id: batch.id, status: batch.status, item: i.name });
-  }
-  return { approvals, batches };
-}
-
 export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
@@ -175,7 +161,8 @@ export const discardDraft: WriteTool = {
         `${schemaName} ${name} is posted; it is not a draft. To reverse it, request approval to cancel it.`
       );
 
-    const open = await openApprovals(fyo, schemaName, name);
+    // Lead's discard rule (lapse.ts): only what could still post it blocks.
+    const open = await discardCovers(fyo, schemaName, name);
     if (open.approvals.length || open.batches.length) {
       const named = [
         ...open.approvals.map((a) => `${a.id} (${a.status})`),
@@ -183,7 +170,7 @@ export const discardDraft: WriteTool = {
       ].join(', ');
       throw refuse(
         'DRAFT_IN_APPROVAL',
-        `${schemaName} ${name} is in ${named}, which would post it. A pending one must be rejected first; an approved batch posts it, so it cannot be discarded. Nothing was deleted.`,
+        `${schemaName} ${name} is in ${named}, which would post it as it is. A pending one must be rejected first; an approved one can be discarded only once a submit under it was refused (or once the draft changed, so it no longer covers it). Nothing was deleted.`,
         { approvals: open.approvals, batches: open.batches }
       );
     }
@@ -243,6 +230,7 @@ export const discardDraft: WriteTool = {
       contentHash,
       sourceHash: await sourceHashOf(fyo, schemaName, name),
       snapshot,
+      lapsed: open.lapsing,
       releasedBankLine: releasable
         ? {
             name: releasable.name,
@@ -270,6 +258,14 @@ export const discardDraft: WriteTool = {
           skipDocumentCache: true,
         });
         await doc.delete();
+        // Lead's discard rule: the approvals and batches refused at submit
+        // lapse with the delete (their decisions are not touched).
+        await recordLapses(
+          fyo,
+          open.lapsing,
+          { schemaName, name },
+          { agentId: input.agentId, key: call.key }
+        );
       });
     } catch (err) {
       // Not deleted: the call must not keep a checkpoint saying it was.
