@@ -42,16 +42,34 @@ interface TypeRule {
 const startsWith = (b: Buffer, bytes: number[]) =>
   bytes.every((x, i) => b[i] === x);
 
-/** Text that a browser could take for a page or a drawing with scripts. */
 /**
  * Text that a browser could take for a page or a drawing with scripts.
  * Text types (XML, CSV) are scanned whole; a binary file's first 4 KB only
  * (a PDF's or image's bytes are no page, and its own type is what is served).
  * verifier-2 r8: tags by name with any delimiter (`<svg/`), event handlers
  * inside a tag, and XSLT stylesheets.
+ *
+ * verifier-2 r9: the scan runs on up to 10 MB in the request, so it must be
+ * linear. A tag body stops at the next `<` as well as `>` (`[^<>]*`), so each
+ * `<` starts one scan that ends where the next one starts; `[^>]*` let every
+ * `<a` run to the end of the file and back, which froze the server.
+ * The handler rule names the events browsers run (`onload`, `onerror`,
+ * `onmouseover`, ...), so business attributes such as `one`, `onHand` or
+ * `ONLINE` pass. The XHTML and SVG namespaces count with a prefix too
+ * (`xmlns:s=`).
  */
-const MARKUP =
-  /<!doctype\s+html|<(svg|script|iframe|object|embed|html|body)\b|<[a-z][^>]*\son[a-z]+\s*=|<\?xml-stylesheet|xmlns\s*=\s*["']http:\/\/www\.w3\.org\/(1999\/xhtml|2000\/svg)["']/i;
+const HANDLER =
+  'on(?:abort|activate|afterprint|animation[a-z]+|auxclick|before[a-z]+|begin|blur|cancel|canplay|canplaythrough|change|click|close|context[a-z]+|copy|cuechange|cut|dblclick|drag|dragend|dragenter|dragleave|dragover|dragstart|drop|durationchange|emptied|end|ended|error|focus|focusin|focusout|formdata|fullscreen[a-z]+|gotpointercapture|hashchange|input|invalid|key[a-z]+|load|loadend|loadeddata|loadedmetadata|loadstart|lostpointercapture|message|messageerror|mouse[a-z]+|offline|online|page[a-z]+|paste|pause|play|playing|pointer[a-z]+|popstate|progress|ratechange|rejectionhandled|repeat|reset|resize|scroll|scrollend|search|securitypolicyviolation|seeked|seeking|select|selectionchange|selectstart|show|slotchange|stalled|storage|submit|suspend|timeupdate|toggle|touch[a-z]+|transition[a-z]+|unhandledrejection|unload|volumechange|waiting|webkit[a-z]+|wheel|zoom)';
+const MARKUP = new RegExp(
+  [
+    '<!doctype\\s+html',
+    '<(?:svg|script|iframe|object|embed|html|body)\\b',
+    `<[a-z][^<>]*\\s${HANDLER}\\s*=`,
+    '<\\?xml-stylesheet',
+    'xmlns(?::[\\w.-]+)?\\s*=\\s*["\']http://www\\.w3\\.org/(?:1999/xhtml|2000/svg)["\']',
+  ].join('|'),
+  'i'
+);
 
 function looksLikeMarkup(b: Buffer, whole = false): boolean {
   const text = (whole ? b : b.subarray(0, 4096))
@@ -74,8 +92,7 @@ const XML: TypeRule = {
   inline: false,
   sniff: (b) =>
     isText(b) &&
-    /^\s*</.test(b.subarray(0, 256).toString('utf8').replace(/^﻿/, '')) &&
-    !looksLikeMarkup(b, true),
+    /^\s*</.test(b.subarray(0, 256).toString('utf8').replace(/^﻿/, '')),
 };
 
 export const SOURCE_TYPES: Record<string, TypeRule> = {
@@ -102,7 +119,7 @@ export const SOURCE_TYPES: Record<string, TypeRule> = {
   'text/xml': XML,
   'text/csv': {
     inline: false,
-    sniff: (b) => isText(b) && !looksLikeMarkup(b, true),
+    sniff: (b) => isText(b),
   },
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
     inline: false,

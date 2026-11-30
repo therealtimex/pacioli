@@ -20,7 +20,11 @@ import { getFyo } from 'server/core';
 import test from 'tape';
 import { configAuditName } from '../auditLog';
 import { invokeAgentTool } from '../invoke';
-import { childTableLinks, sourceFilesFor } from '../sources/store';
+import {
+  checkContent,
+  childTableLinks,
+  sourceFilesFor,
+} from '../sources/store';
 
 const APPROVER_TOKEN = 'test-approver-token-sources-0123456789';
 const AGENT_TOKEN = 'test-agent-token-sources-0123456789abc';
@@ -336,6 +340,31 @@ test('attach_source: refusals', async (t) => {
         'fileName',
         undefined,
       ],
+      // verifier-2 r9: every text-direction control, not only U+202E.
+      ...(
+        [
+          '\u200E',
+          '\u200F',
+          '\u061C',
+          '\u202A',
+          '\u202D',
+          '\u2066',
+          '\u2067',
+          '\u2068',
+          '\u2069',
+        ] as const
+      ).map(
+        (ch): [string, Record<string, unknown>, string, string | undefined] => [
+          `U+${ch
+            .codePointAt(0)!
+            .toString(16)
+            .toUpperCase()
+            .padStart(4, '0')} in the name`,
+          { fileName: `invoice${ch}fdp.pdf` },
+          'fileName',
+          undefined,
+        ]
+      ),
       [
         'report.exe with CSV content',
         {
@@ -413,6 +442,35 @@ test('attach_source: refusals', async (t) => {
         'contentBase64',
         'TYPE_REFUSED',
       ],
+      // verifier-2 r9 note 2: the namespaces with a prefix.
+      [
+        'XML with a prefixed SVG namespace',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              '<?xml version="1.0"?><r xmlns:s="http://www.w3.org/2000/svg"><s:svg><s:script>alert(1)</s:script></s:svg></r>'
+            )
+          ),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
+      [
+        'XML with a prefixed XHTML namespace',
+        {
+          fileName: 'x.xml',
+          mediaType: 'text/xml',
+          contentBase64: b64(
+            Buffer.from(
+              "<r xmlns:h='http://www.w3.org/1999/xhtml'><h:script>alert(1)</h:script></r>"
+            )
+          ),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
     ];
   for (const [label, input, field, code] of cases) {
     const err = await fails('attach_source', attach(input));
@@ -436,6 +494,15 @@ test('attach_source: refusals', async (t) => {
       'application/xml',
       Buffer.from(
         '<?xml version="1.0"?><HDon><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></HDon>'
+      ),
+    ],
+    // verifier-2 r9 note 1: attributes that start with "on" but name no
+    // event a browser runs.
+    [
+      'stock.xml',
+      'application/xml',
+      Buffer.from(
+        '<?xml version="1.0"?><stock><item one="1" onHand="5"/><shop ONLINE = "yes" onOrder="2"/></stock>'
       ),
     ],
     [
@@ -801,6 +868,102 @@ test('attach_source takes a body over 1 MB over HTTP; other tools do not', async
     body,
   });
   t.equal(other.status, 413, 'another tool: 413');
+  t.end();
+});
+
+test('the markup scan takes linear time (verifier-2 r9)', async (t) => {
+  // `<[a-z][^>]*` ran from every `<a` to the end of the file and back: 100 KB
+  // of "<a " took 46 s and froze the server. Each case here is timed. The
+  // first, 200 KB, takes about a millisecond when linear and tens of seconds
+  // when quadratic; over 1 s, the 10 MB cases (hours when quadratic) are not
+  // run.
+  const timed = (
+    label: string,
+    type: string,
+    text: string,
+    refused: boolean,
+    bound = 3000
+  ) => {
+    const start = performance.now();
+    let code: unknown = null;
+    try {
+      checkContent(type, Buffer.from(text));
+    } catch (err) {
+      code = (err as Any).details?.sourceCode;
+    }
+    const ms = performance.now() - start;
+    t.equal(
+      code,
+      refused ? 'TYPE_REFUSED' : null,
+      `${label}: ${refused ? 'refused' : 'accepted'}`
+    );
+    t.ok(ms < bound, `${label}: ${ms.toFixed(0)} ms (under ${bound})`);
+    return ms;
+  };
+  if (
+    timed(
+      '200 KB of "<a " as CSV',
+      'text/csv',
+      '<a '.repeat(70_000),
+      false,
+      1000
+    ) >= 1000
+  ) {
+    t.fail('quadratic: the 10 MB cases are not run');
+    t.end();
+    return;
+  }
+  const M = 10 * 1024 * 1024 - 64;
+  timed('10 MB of "<a " as CSV', 'text/csv', '<a '.repeat(M / 3), false);
+  timed(
+    '10 MB of "<a o" as XML',
+    'application/xml',
+    '<a o'.repeat(M / 4),
+    false
+  );
+  timed(
+    'one "<a " and 10 MB without ">"',
+    'text/csv',
+    '<a ' + 'x'.repeat(M),
+    false
+  );
+  timed(
+    'a tag of 10 MB of " onx"',
+    'text/csv',
+    '<a' + ' onx'.repeat(M / 4),
+    false
+  );
+  timed(
+    '<img onerror> after 10 MB of "<a "',
+    'text/csv',
+    '<a '.repeat(M / 3) + '<img src=x onerror=alert(1)>',
+    true
+  );
+
+  // Over HTTP, 2 MB of "<a " as a CSV attaches in about a second.
+  const d = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'Source Supplier',
+    date: '2026-06-02',
+    items: [{ item: 'Source Service', quantity: 1, rate: '100', tax: null }],
+  });
+  const start = performance.now();
+  const res = await http('/api/agent-tools/attach_source', {
+    token: AGENT_TOKEN,
+    method: 'POST',
+    body: JSON.stringify(
+      attach({
+        name: d.name,
+        fileName: 'slow.csv',
+        mediaType: 'text/csv',
+        contentBase64: b64(Buffer.from('<a '.repeat(700_000))),
+      })
+    ),
+  });
+  const ms = performance.now() - start;
+  t.equal(res.status, 200, '2 MB of "<a " over HTTP: accepted');
+  t.ok(ms < 3000, `2 MB over HTTP: ${ms.toFixed(0)} ms`);
   t.end();
 });
 
