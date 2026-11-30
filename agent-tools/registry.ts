@@ -202,6 +202,8 @@ import {
   draftShipmentFromInvoice,
 } from './tools/stockLinks';
 
+import { getPartyStatementTool, listOverdueTool } from './tools/partyStatement';
+
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
     describeSchema,
@@ -307,6 +309,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     submitBatchTool,
     listOutstandingInvoices,
     listOutstandingPurchaseInvoices,
+    // #45: statements and the overdue list.
+    getPartyStatementTool,
+    listOverdueTool,
     getSetupStatusTool,
     getTrialBalance,
     getProfitAndLossTool,

@@ -68,6 +68,8 @@ import {
   tillSectionProblem,
 } from 'models/inventory/Point of Sale/tillSection';
 import {
+  ClosedTillSession,
+  closeEmptyTillSession,
   sessionDocuments,
   tillPaymentProblems,
 } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -1295,7 +1297,17 @@ export async function describeBatch(
  * over/short isn't closing − expected cash from the snapshots. Requested
  * from the approver surface (`draftedBy`, the cashier): an agent's
  * submit_batch can't post it, and only a Human decides it.
+ *
+ * Lead r12: a session with no documents and no closing entry (no sales, the
+ * count equal to the expected float, no cash taken out) has nothing to
+ * approve. It is closed instead (`closeEmptyTillSession`): no batch, and
+ * the result carries `closed` with `batch: null`. With a difference or a
+ * cash-out, the batch holds the closing entry alone, as usual.
  */
+export type TillSessionRequest =
+  | { batch: BatchRecord; items: BatchItem[]; created: boolean; closed?: never }
+  | { batch: null; items: []; created: false; closed: ClosedTillSession };
+
 export async function requestTillSessionBatch(
   fyo: Fyo,
   args: {
@@ -1307,7 +1319,7 @@ export async function requestTillSessionBatch(
     resumeId?: string | null;
     onCreate?: (id: string) => Promise<void>;
   }
-): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
+): Promise<TillSessionRequest> {
   const rows = (await fyo.db.getAllRaw('TillSession', {
     fields: [
       'name',
@@ -1349,15 +1361,22 @@ export async function requestTillSessionBatch(
       { field: 'session', reason: 'TILL_SESSION_NOT_COUNTED' }
     );
   }
-  if (s.status === 'posted') {
+  if (s.status === 'posted' || s.status === 'closed') {
     throw new AgentToolError(
       'CONFLICT',
-      `Till session ${args.session} is posted (batch ${String(
-        previous
-      )}); there is nothing left to request. Nothing was requested.`,
+      s.status === 'closed'
+        ? `Till session ${args.session} is closed with nothing to post; there is nothing to request. Nothing was requested.`
+        : `Till session ${args.session} is posted (batch ${String(
+            previous
+          )}); there is nothing left to request. Nothing was requested.`,
       { field: 'session', reason: 'TILL_SESSION_POSTED' }
     );
   }
+  const closed = await closeEmptyTillSession(fyo, {
+    session: args.session,
+    by: args.draftedBy,
+  });
+  if (closed) return { batch: null, items: [], created: false, closed };
   if (s.status === 'approved' && prevBatch) {
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
     if (!(shown.notCurrent?.length ?? 0)) {

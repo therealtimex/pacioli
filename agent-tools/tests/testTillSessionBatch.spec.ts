@@ -21,7 +21,9 @@ import {
   draftTillClosingEntry,
   openTillSession,
   recordClosingCount,
+  tillBatchSettles,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import Observable from 'fyo/utils/observable';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -34,7 +36,7 @@ import {
   getBatch,
   getBatchItems,
   requestBatchApproval,
-  requestTillSessionBatch,
+  requestTillSessionBatch as requestOrClose,
 } from '../batches';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
@@ -42,6 +44,17 @@ import { toCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { approvalsPostingGate } from '../postingGate';
 import { accountName, setupVnTestFyo } from './vnFixture';
+
+/** A session with documents: its batch (lead r12: an empty one closes). */
+async function requestTillSessionBatch(
+  ...args: Parameters<typeof requestOrClose>
+) {
+  const out = await requestOrClose(...args);
+  if (!out.batch) {
+    throw new Error(`Till session ${args[1].session} closed with no batch`);
+  }
+  return out;
+}
 
 const APPROVER_TOKEN = 'test-approver-token-till-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1337,7 +1350,7 @@ async function paymentFor(
     t.ok(
       /^VALIDATION_ERROR\/TILL_PAYMENT_REFUSED /.test(refused) &&
         refused.includes(
-          `${n.payA}: its rows against ${n.a} come to $ 9.00, less than the $ 12.00 outstanding when it posts, and partial payments are off`
+          `${n.a} is paid $ 9.00 of $ 12.00 by ${n.payA} ($ 3.00 short), and partial payments are off`
         ),
       `refused at request: ${refused}`
     );
@@ -1501,6 +1514,936 @@ async function paymentFor(
   });
 
   test('cleanup D', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Lead r12 (agent-dev's till findings): the closing entry loads from   */
+/* an empty cache; an empty session closes (US)                         */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const n: Record<string, string> = {};
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Eli',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const count = (total: number) => [{ denomination: 1, count: total }];
+  /** Loads with fyo.db.get capped (a link cycle throws, not runs out of heap). */
+  const loadCold = async (schemaName: string, name: string) => {
+    fyo.doc.docs = new Observable();
+    const get = fyo.db.get.bind(fyo.db);
+    let calls = 0;
+    (fyo.db as Any).get = async (...a: Any[]) => {
+      if (++calls > 200) {
+        throw new Error(`db.get called ${calls} times: ${a[0]} ${a[1]}`);
+      }
+      return get(...(a as [Any, Any]));
+    };
+    try {
+      const doc = await fyo.doc.getDoc(schemaName, name);
+      return { doc, calls, error: '' };
+    } catch (e) {
+      return { doc: null, calls, error: (e as Error).message };
+    } finally {
+      (fyo.db as Any).get = get;
+    }
+  };
+  const rows = async (schemaName: string, filters: Record<string, Any>) =>
+    (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name'],
+      filters,
+    })) as Any[];
+
+  test('E: a session with a sale counted 1.00 over: its closing entry drafted', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Cycle Till Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Cycle Tea',
+        rate: fyo.pesa(9),
+        for: 'Both',
+        incomeAccount: (
+          (await fyo.db.getAllRaw('Account', {
+            fields: ['name'],
+            filters: { rootType: 'Income', isGroup: false },
+          })) as Any[]
+        )[0].name,
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Eli',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    n.cash = fyo.singles.POSSettings!.cashAccount as string;
+    n.session = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
+    ).session;
+    const inv = await sale(
+      fyo,
+      'Walk-in Eli',
+      toCalendarDate(new Date())!,
+      'Cycle Tea',
+      1,
+      9,
+      n.session
+    );
+    n.inv = inv.name!;
+    n.pay = (
+      await paymentFor(fyo, inv, {
+        type: 'Receive',
+        method: 'Cash',
+        cash: n.cash,
+        party: 'Walk-in Eli',
+        amount: 9,
+        session: n.session,
+      })
+    ).name!;
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: count(20),
+      by: 'Eli',
+    });
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      by: 'Eli',
+    });
+    n.entry = entry.entry!;
+    t.ok(
+      n.entry && entry.difference.float === 1,
+      `expected 19.00, counted 20.00: 1.00 over, entry ${n.entry}`
+    );
+    t.equal(
+      fyo.getField('TillSession', 'closingEntry')?.fieldtype,
+      'Data',
+      'TillSession.closingEntry is a Data field (the entry links the session)'
+    );
+  });
+
+  test("E: from an empty cache (agent-dev's probe) the session, its closing entry and its sale load, with few reads", async (t) => {
+    for (const [schemaName, name] of [
+      ['TillSession', n.session],
+      ['JournalEntry', n.entry],
+      ['SalesInvoice', n.inv],
+      ['Payment', n.pay],
+    ]) {
+      const cold = await loadCold(schemaName, name);
+      t.ok(
+        cold.doc?.name === name && cold.calls < 50,
+        `${schemaName} ${name}: loaded with ${cold.calls} db.get${
+          cold.error ? ` (${cold.error})` : ''
+        }`
+      );
+    }
+    const s = await loadCold('TillSession', n.session);
+    t.equal(
+      s.doc?.closingEntry,
+      n.entry,
+      'the session holds its closing entry by name'
+    );
+  });
+
+  test('E: the close route after a refused call rolls back (the cache emptied): requested, approved, posted; the tie equal', async (t) => {
+    const refused = await codeOf(() =>
+      withDbTransaction(fyo, () =>
+        recordClosingCount(fyo, {
+          session: n.session,
+          closingCount: count(21),
+          by: 'Eli',
+        })
+      )
+    );
+    t.ok(
+      /TILL_SESSION_LOCKED/.test(refused),
+      `a second count refused and rolled back: ${refused}`
+    );
+    const out = await withDbTransaction(fyo, async () => {
+      const entry = await draftTillClosingEntry(fyo, {
+        session: n.session,
+        by: 'Eli',
+      });
+      const req = await requestTillSessionBatch(fyo, {
+        session: n.session,
+        draftedBy: 'Eli',
+        key: 'cycle-1',
+      });
+      return { entry, req };
+    });
+    n.entry = out.entry.entry!;
+    t.deepEqual(
+      out.req.items.map((i) => i.schemaName),
+      ['SalesInvoice', 'Payment', 'JournalEntry'],
+      `the closing entry drafted again (${n.entry}) and the batch requested`
+    );
+    await human(out.req.batch.id);
+    fyo.doc.docs = new Observable();
+    const posted = await postUiBatch(fyo, out.req.batch.id, 'Eli');
+    t.deepEqual(
+      [posted.result.posted, posted.result.complete],
+      [3, true],
+      'posted from an empty cache'
+    );
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test("E: closingEntry is refused unless it is the session's own journal entry", async (t) => {
+    const other = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: new Date(),
+    });
+    await other.append('accounts', { account: n.cash, debit: fyo.pesa(1) });
+    await other.append('accounts', {
+      account: fyo.singles.POSSettings!.cashSurplusAccount as string,
+      credit: fyo.pesa(1),
+    });
+    await other.sync();
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    for (const [value, why] of [
+      [other.name!, 'belongs to no till session'],
+      ['JV-NONE', 'is not a journal entry'],
+    ]) {
+      const refused = await codeOf(() =>
+        session.setAndSync({ closingEntry: value })
+      );
+      t.ok(
+        refused.includes(`closing entry ${value} ${why}`),
+        `${value}: ${refused}`
+      );
+    }
+    const stored = await fyo.db.getAllRaw('TillSession', {
+      fields: ['closingEntry'],
+      filters: { name: n.session },
+    });
+    t.equal(stored[0].closingEntry, n.entry, 'the stored value unchanged');
+  });
+
+  test('E: no sales, counted even: closed with nothing to approve and nothing posted; recorded; the tie equal; the next session opens', async (t) => {
+    const batches = (await rows('AgentApprovalBatch', {})).length;
+    const ledger = (await rows('AccountingLedgerEntry', {})).length;
+    const session = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
+    ).session;
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: count(10),
+      by: 'Eli',
+    });
+    const entry = await draftTillClosingEntry(fyo, { session, by: 'Eli' });
+    t.equal(entry.entry, null, 'no closing entry (the count is even)');
+    const out = await requestOrClose(fyo, {
+      session,
+      draftedBy: 'Eli',
+      key: 'empty-1',
+    });
+    t.deepEqual(
+      [out.batch, out.closed?.session, out.closed?.closedBy],
+      [null, session, 'Eli'],
+      'closed, no batch'
+    );
+    const [stored] = await fyo.db.getAllRaw('TillSession', {
+      fields: ['status', 'batch'],
+      filters: { name: session },
+    });
+    t.deepEqual(
+      [stored.status, stored.batch ?? null],
+      ['closed', null],
+      'status closed'
+    );
+    const [audit] = (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['name', 'kind', 'note'],
+      filters: { targetName: session, kind: 'TillSessionClosed' },
+    })) as Any[];
+    t.ok(
+      audit?.name === out.closed?.auditRecord &&
+        JSON.parse(String(audit.note)).by === 'Eli',
+      `recorded: ${String(audit?.name)}`
+    );
+    t.deepEqual(
+      [
+        (await rows('AgentApprovalBatch', {})).length,
+        (await rows('AccountingLedgerEntry', {})).length,
+      ],
+      [batches, ledger],
+      'no batch requested, nothing posted'
+    );
+    const tie = await tillSessionTie(fyo, session);
+    t.deepEqual([tie.ties, tie.rows.length], [true, 0], 'the tie: equal');
+    const again = await codeOf(() =>
+      requestOrClose(fyo, { session, draftedBy: 'Eli', key: 'empty-2' })
+    );
+    t.ok(
+      /TILL_SESSION_POSTED .*closed with nothing to post/.test(again),
+      `requested again: ${again}`
+    );
+    const redraft = await codeOf(() =>
+      draftTillClosingEntry(fyo, { session, by: 'Eli' })
+    );
+    t.ok(/TILL_SESSION_POSTED/.test(redraft), `redrafted: ${redraft}`);
+    n.next = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
+    ).session;
+    t.ok(n.next && n.next !== session, `the next session opens: ${n.next}`);
+  });
+
+  test('E: no sales, counted short: the batch holds only the closing entry, a Human approves, it posts; the tie equal', async (t) => {
+    await recordClosingCount(fyo, {
+      session: n.next,
+      closingCount: count(9),
+      by: 'Eli',
+    });
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.next,
+      by: 'Eli',
+    });
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.next,
+      draftedBy: 'Eli',
+      key: 'empty-3',
+    });
+    t.deepEqual(
+      req.items.map((i) => `${i.schemaName} ${i.name}`),
+      [`JournalEntry ${entry.entry!}`],
+      '1.00 short: the closing entry alone'
+    );
+    await human(req.batch.id);
+    const posted = await postUiBatch(fyo, req.batch.id, 'Eli');
+    t.ok(posted.result.complete, 'posted');
+    const tie = await tillSessionTie(fyo, n.next);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test('E: no sales, counted even with cash taken out: the closing entry alone, posted', async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(9) })
+    ).session;
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: count(9),
+      by: 'Eli',
+    });
+    const bank = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType: 'Bank', isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+    const entry = await draftTillClosingEntry(fyo, {
+      session,
+      by: 'Eli',
+      cashOut: { account: bank, amount: 5 },
+    });
+    const req = await requestTillSessionBatch(fyo, {
+      session,
+      draftedBy: 'Eli',
+      key: 'empty-4',
+    });
+    t.deepEqual(
+      req.items.map((i) => `${i.schemaName} ${i.name}`),
+      [`JournalEntry ${entry.entry!}`],
+      '5.00 out to the bank: the closing entry alone'
+    );
+    await human(req.batch.id);
+    t.ok(
+      (await postUiBatch(fyo, req.batch.id, 'Eli')).result.complete,
+      'posted'
+    );
+    t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
+  });
+
+  test('cleanup E', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Lead r12 (agent-dev's finding 3): a draft return's outstanding in   */
+/* the request's projection, as posting applies it (VN)                */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  setupVnTestFyo(fyo, `${__filename}-ret`, { fiscalYear: 2026 });
+  const { write, post } = tools(fyo);
+  const n: Record<string, string> = {};
+  const ITEM = 'Trả Trà';
+  const CUSTOMER = 'Khách Trả';
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Mai',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const notes = (total: number) => [
+    { denomination: 10000, count: total / 10000 },
+  ];
+  const outstanding = async (name: string) =>
+    Number(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['outstandingAmount'],
+          filters: { name },
+        })) as Any[]
+      )[0].outstandingAmount as number | string
+    );
+  /** An earlier sale of 4 × 20,000 = 80,000, 60,000 of it paid, posted. */
+  const partlyPaid = async () => {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      true
+    );
+    const inv = await sale(fyo, CUSTOMER, '2026-11-20', ITEM, 4, 20000);
+    await post([inv]);
+    const pay = await paymentFor(fyo, inv, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 60000,
+    });
+    await post([pay]);
+    await fyo.singles.AccountingSettings!.setAndSync(
+      'enablePartialPayment',
+      false
+    );
+    return inv.name!;
+  };
+  /** A till return of `quantity` units of `invoice`, attached to `session`. */
+  const returnOf = async (
+    invoice: string,
+    quantity: number,
+    session: string
+  ) => {
+    const inv = await fyo.doc.getDoc('SalesInvoice', invoice);
+    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    await ret.set('date', day(toCalendarDate(new Date())!));
+    await (ret.items as Doc[])[0].set('quantity', -quantity);
+    return attach(ret, session);
+  };
+  const refund = (ret: Doc, amount: number, session: string) =>
+    paymentFor(fyo, ret, {
+      type: 'Pay',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount,
+      session,
+    });
+
+  test('F: masters; P2 (80,000) and P3 (80,000), each 60,000 paid, posted; partial payments off', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    n.cash = fyo.singles.POSSettings!.cashAccount as string;
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        rate: fyo.pesa(20000),
+        for: 'Both',
+        incomeAccount: accountName('5111'),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: accountName('131'),
+      })
+      .sync();
+    n.p2 = await partlyPaid();
+    n.p3 = await partlyPaid();
+    t.deepEqual(
+      [await outstanding(n.p2), await outstanding(n.p3)],
+      [20000, 20000],
+      'each still owes 20,000'
+    );
+    t.notOk(
+      fyo.singles.AccountingSettings!.enablePartialPayment,
+      'partial payments are off'
+    );
+  });
+
+  test('F: 2 of P2 returned (40,000): a 40,000 refund is refused at request, naming the 20,000 it will owe; 20,000 is requested, posted, the tie equal', async (t) => {
+    n.s1 = (
+      await openTillSession(fyo, {
+        cashier: 'Mai',
+        openingCount: notes(100000),
+      })
+    ).session;
+    const ret = await returnOf(n.p2, 2, n.s1);
+    t.equal(
+      (ret.outstandingAmount as Any).float,
+      40000,
+      "the draft return's stored outstanding: 40,000 (the draft formula)"
+    );
+    const pay = await refund(ret, 40000, n.s1);
+    // The cashier paid out 20,000 (the till's rule): 80,000 counted.
+    await recordClosingCount(fyo, {
+      session: n.s1,
+      closingCount: notes(80000),
+      by: 'Mai',
+    });
+    await draftTillClosingEntry(fyo, { session: n.s1, by: 'Mai' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.s1,
+        draftedBy: 'Mai',
+        key: 'ret-1',
+      })
+    );
+    const fmt = (v: number) => fyo.format(fyo.pesa(v), 'Currency');
+    t.ok(
+      /TILL_PAYMENT_REFUSED/.test(refused) &&
+        refused.includes(
+          `${pay.name!}: its rows against ${ret.name!} come to ${fmt(
+            40000
+          )}, more than the ${fmt(20000)} outstanding when it posts`
+        ),
+      `40,000 refused: ${refused}`
+    );
+    // Corrected to what was paid out (verifier-2 r39 note 1: the save-time
+    // partial rule no longer refuses a session payment); the closing entry
+    // drafted again (even).
+    const paid = await fyo.doc.getDoc('Payment', pay.name!, {
+      skipDocumentCache: true,
+    });
+    await paid.set('amount', fyo.pesa(20000));
+    await (paid.for as Doc[])[0].set('amount', fyo.pesa(20000));
+    await paid.sync();
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.s1,
+      by: 'Mai',
+    });
+    t.equal(entry.entry, null, 'expected 80,000, counted 80,000: even');
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.s1,
+      draftedBy: 'Mai',
+      key: 'ret-2',
+    });
+    t.deepEqual(
+      req.items.map((i) => i.name),
+      [ret.name, paid.name],
+      'the return, then its refund'
+    );
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Mai');
+    t.deepEqual([out.result.posted, out.result.complete], [2, true], 'posted');
+    t.deepEqual(
+      [await outstanding(n.p2), await outstanding(ret.name!)],
+      [0, 0],
+      'P2 settled by 20,000 of the return; the rest refunded'
+    );
+    const tie = await tillSessionTie(fyo, n.s1);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test('F: two partial returns of P3 in one session, in order: 1 (20,000) settles what P3 owes, 2 (40,000) are refunded whole; a refund of the first is refused', async (t) => {
+    n.s2 = (
+      await openTillSession(fyo, {
+        cashier: 'Mai',
+        openingCount: notes(80000),
+      })
+    ).session;
+    const a = await returnOf(n.p3, 1, n.s2);
+    const b = await returnOf(n.p3, 2, n.s2);
+    const wrong = await refund(a, 20000, n.s2);
+    const right = await refund(b, 40000, n.s2);
+    // Paid out 40,000: 40,000 counted.
+    await recordClosingCount(fyo, {
+      session: n.s2,
+      closingCount: notes(40000),
+      by: 'Mai',
+    });
+    await draftTillClosingEntry(fyo, { session: n.s2, by: 'Mai' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.s2,
+        draftedBy: 'Mai',
+        key: 'ret-3',
+      })
+    );
+    const fmt = (v: number) => fyo.format(fyo.pesa(v), 'Currency');
+    t.ok(
+      refused.includes(
+        `${wrong.name!}: its rows against ${a.name!} come to ${fmt(
+          20000
+        )}, more than the ${fmt(0)} outstanding when it posts`
+      ) && !refused.includes(`${right.name!}:`),
+      `the first return's refund refused (P3 takes all of it), the second's not: ${refused}`
+    );
+    await wrong.delete();
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.s2,
+      by: 'Mai',
+    });
+    t.equal(entry.entry, null, 'expected 40,000, counted 40,000: even');
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.s2,
+      draftedBy: 'Mai',
+      key: 'ret-4',
+    });
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Mai');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [3, true],
+      'the two returns and the refund posted'
+    );
+    t.deepEqual(
+      [
+        await outstanding(n.p3),
+        await outstanding(a.name!),
+        await outstanding(b.name!),
+      ],
+      [0, 0, 0],
+      'P3 settled by the first; the second refunded'
+    );
+    t.ok((await tillSessionTie(fyo, n.s2)).ties, 'the tie: equal');
+  });
+
+  test('F: an ordinary batch (no till) with a draft return and its refund: nothing is projected at request; it posts as posting applies the return', async (t) => {
+    const p4 = await partlyPaid();
+    const inv = await fyo.doc.getDoc('SalesInvoice', p4);
+    const ret = (await (inv as Any).getReturnDoc()) as Doc;
+    await ret.set('date', day('2026-11-21'));
+    await (ret.items as Doc[])[0].set('quantity', -2);
+    await ret.sync();
+    const pay = await paymentFor(fyo, ret, {
+      type: 'Pay',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 20000,
+    });
+    const req = await write('request_batch_approval', {
+      documents: [
+        { schemaName: 'SalesInvoice', name: ret.name },
+        { schemaName: 'Payment', name: pay.name },
+      ],
+    });
+    await human(req.batch.id);
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    t.deepEqual(
+      [
+        out.posted,
+        out.complete,
+        await outstanding(p4),
+        await outstanding(ret.name!),
+      ],
+      [2, true, 0, 0],
+      'the return and its 20,000 refund posted; both settled'
+    );
+  });
+
+  test('cleanup F', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Lead r12 item 1: split tender at a till (VN and US)                 */
+/* ------------------------------------------------------------------ */
+for (const country of ['Vietnam', 'United States'] as const) {
+  const vn = country === 'Vietnam';
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  if (vn) setupVnTestFyo(fyo, `${__filename}-split`, { fiscalYear: 2026 });
+  const n: Record<string, string> = {};
+  // VN: 30,000 = 10,000 cash + 20,000 card; US: 12.00 = 5.00 + 7.00.
+  const [price, cashPart, cardPart, shortCard] = vn
+    ? [30000, 10000, 20000, 19000]
+    : [12, 5, 7, 6];
+  const ITEM = 'Split Tea';
+  const CUSTOMER = 'Split Walk-in';
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Sam',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const leaf = async (filters: Record<string, unknown>) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { ...filters, isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+  const tender = async (session: string, cash: number, card: number) => {
+    const today = toCalendarDate(new Date())!;
+    const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price, session);
+    const pays: string[] = [];
+    for (const [method, amount, account] of [
+      ['Cash', cash, n.cash],
+      ['Bank', card, n.bank],
+    ] as [string, number, string][]) {
+      pays.push(
+        (
+          await paymentFor(fyo, inv, {
+            type: 'Receive',
+            method,
+            cash: account,
+            party: CUSTOMER,
+            amount,
+            session,
+          })
+        ).name!
+      );
+    }
+    return { inv, pays };
+  };
+
+  test(`${country}: split tender: masters; partial payments off`, async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    if (!vn) {
+      const options = await resolveSetupWizardOptions(fyo, {
+        country: 'United States',
+        companyName: 'Split Till Co',
+        fiscalYearStart: '2026-01-01',
+      });
+      await setupInstance(':memory:', options, fyo);
+    }
+    n.cash = fyo.singles.POSSettings!.cashAccount as string;
+    n.bank = vn ? accountName('1121-02') : await leaf({ accountType: 'Bank' });
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        rate: fyo.pesa(price),
+        for: 'Both',
+        incomeAccount: vn
+          ? accountName('5111')
+          : await leaf({ rootType: 'Income' }),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: vn ? accountName('131') : 'Debtors',
+      })
+      .sync();
+    t.notOk(
+      fyo.singles.AccountingSettings!.enablePartialPayment,
+      'partial payments are off'
+    );
+  });
+
+  test(`${country}: a non-till batch with a partial payment is unchanged: the payment is refused at posting`, async (t) => {
+    const { write } = tools(fyo);
+    const today = toCalendarDate(new Date())!;
+    const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price);
+    const pay = await paymentFor(fyo, inv, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: cashPart,
+    });
+    const req = await write('request_batch_approval', {
+      documents: [
+        { schemaName: 'SalesInvoice', name: inv.name },
+        { schemaName: 'Payment', name: pay.name },
+      ],
+    });
+    await human(req.batch.id);
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    t.ok(
+      out.posted === 1 &&
+        /partial payments are off/.test(String(out.stoppedAt?.error)),
+      `the invoice posts, the partial payment doesn't: ${String(
+        out.stoppedAt?.error
+      )}`
+    );
+  });
+
+  test(`${country}: cash + card settling the sale: requested, approved, posted; the tie equal`, async (t) => {
+    n.session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    const { inv, pays } = await tender(n.session, cashPart, cardPart);
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: [{ denomination: cashPart, count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session: n.session, by: 'Sam' });
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Sam',
+      key: `split-${country}-1`,
+    });
+    await human(req.batch.id);
+    // agent-dev's nit: the batch's other payments are matched by the
+    // invoice's schema and name.
+    const settles = (invoiceType: string) =>
+      tillBatchSettles(fyo, {
+        payment: pays[0],
+        session: n.session,
+        invoiceType,
+        invoice: inv.name!,
+        amount: fyo.pesa(cashPart),
+        outstanding: fyo.pesa(price),
+      });
+    t.deepEqual(
+      [await settles('SalesInvoice'), await settles('PurchaseInvoice')],
+      [true, false],
+      'the split settles the sales invoice; not a purchase invoice of that name'
+    );
+    const out = await postUiBatch(fyo, req.batch.id, 'Sam');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [3, true],
+      'the invoice and both payments posted'
+    );
+    const posted = await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+      skipDocumentCache: true,
+    });
+    t.equal(
+      (posted.outstandingAmount as Any).float,
+      0,
+      `${inv.name} settled by ${pays.join(' + ')}`
+    );
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test(`${country}: three-way split (cash + card + transfer): each later part settles what the posted ones left (verifier-2 r39)`, async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    const today = toCalendarDate(new Date())!;
+    const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price, session);
+    const parts: [string, number][] = vn
+      ? [
+          ['Cash', 10000],
+          ['Bank', 12000],
+          ['Transfer', 8000],
+        ]
+      : [
+          ['Cash', 3],
+          ['Bank', 4],
+          ['Transfer', 5],
+        ];
+    const pays: string[] = [];
+    for (const [method, amount] of parts) {
+      pays.push(
+        (
+          await paymentFor(fyo, inv, {
+            type: 'Receive',
+            method,
+            cash: method === 'Cash' ? n.cash : n.bank,
+            party: CUSTOMER,
+            amount,
+            session,
+          })
+        ).name!
+      );
+    }
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: parts[0][1], count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Sam' });
+    const req = await requestTillSessionBatch(fyo, {
+      session,
+      draftedBy: 'Sam',
+      key: `split-${country}-3`,
+    });
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Sam');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [4, true],
+      `the invoice and ${pays.join(' + ')} posted`
+    );
+    const posted = await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+      skipDocumentCache: true,
+    });
+    t.equal((posted.outstandingAmount as Any).float, 0, `${inv.name} settled`);
+    t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
+  });
+
+  test(`${country}: cash + card short of the sale is refused at request, naming the shortfall and the setting`, async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    const { inv, pays } = await tender(session, cashPart, shortCard);
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: cashPart, count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Sam' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session,
+        draftedBy: 'Sam',
+        key: `split-${country}-2`,
+      })
+    );
+    const fmt = (v: number) => fyo.format(fyo.pesa(v), 'Currency');
+    t.ok(
+      /TILL_PAYMENT_REFUSED/.test(refused) &&
+        refused.includes(
+          `${inv.name} is paid ${fmt(cashPart + shortCard)} of ${fmt(
+            price
+          )} by ${pays.join(' + ')} (${fmt(
+            price - cashPart - shortCard
+          )} short), and partial payments are off (Accounting Settings: Enable Partial Payment)`
+        ),
+      `refused: ${refused}`
+    );
+  });
+
+  test(`cleanup split ${country}`, async () => {
     await fyo.close();
   });
 }
