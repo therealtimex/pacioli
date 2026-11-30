@@ -16,6 +16,7 @@
  * - money is shown exactly, in the currency's decimals.
  */
 import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import net from 'net';
 import os from 'os';
@@ -76,14 +77,17 @@ import {
   attachedBy,
   dispositionName,
   fileChanged,
+  filesDiff,
   sameFiles,
+  sourcePairs,
+  sourceState,
   showAs,
   signedSources,
   sizeParts,
   sniff,
   viewable,
 } from '../src/lib/sources';
-import type { SourceHistory } from '../src/lib/sources';
+import type { SourceFile, SourceHistory } from '../src/lib/sources';
 import {
   dateExample,
   fiscalYearEnd,
@@ -100,6 +104,8 @@ import type { SetupCountry, SetupStatus } from '../src/lib/setup';
 import {
   MOVEMENT_TYPES,
   movementTypeKey,
+  serialStatusKey,
+  stockLinks,
   stockPostedTotal,
   VALUATION_METHODS,
   valuationKey,
@@ -249,6 +255,7 @@ import {
   approvalApproveBlockers,
   approvalImbalance,
   batchApproveBlockers,
+  approvalRow,
   batchRow,
   contentOf,
   decisionInput,
@@ -256,6 +263,7 @@ import {
   documentSummary,
   documentView,
   isDecidable,
+  isLapsed,
   listRows,
   looksLikeAgentId,
   missingFields,
@@ -8921,6 +8929,757 @@ test('ui r22: the stock views answer in the shape the pages read (#18)', async (
   );
   t.equal(agent.status, 403, 'the agent token: 403');
   await agent.arrayBuffer();
+  t.end();
+});
+
+test('ui r26 (#36): source files on a real server: shown with the token only, stale once replaced, markup refused, XML and CSV saved', async (t) => {
+  // tools-dev's routes (master 08fddae1), as the page calls them. Every file
+  // is made up here (shared rule 9).
+  const pdf = (text: string) =>
+    Buffer.from(
+      `%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% ${text}\ntrailer << /Root 1 0 R >>\n%%EOF\n`
+    );
+  const FILES = {
+    a: pdf('sample A (made up)'),
+    b1: pdf('sample B, version 1 (made up)'),
+    b2: pdf('sample B, version 2 (made up)'),
+    xml: Buffer.from(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<Invoice><Number>SAMPLE-2</Number><Total>2200</Total></Invoice>\n'
+    ),
+    csv: Buffer.from('line,item,amount\n1,Sample service,2200\n'),
+  };
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  async function attachRaw(
+    name: string,
+    fileName: string,
+    mediaType: string,
+    bytes: Buffer
+  ) {
+    const res = await fetch(`${server!.url}/api/agent-tools/attach_source`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify({
+        idempotencyKey: key('attach'),
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        schemaName: 'JournalEntry',
+        name,
+        fileName,
+        mediaType,
+        contentBase64: bytes.toString('base64'),
+      }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, body: (await res.json()) as any };
+  }
+  const attach = async (...a: Parameters<typeof attachRaw>) => {
+    const r = await attachRaw(...a);
+    if (r.status !== 200) throw new Error(JSON.stringify(r.body));
+    return r.body.result as { changed: boolean; sources: SourceFile[] };
+  };
+
+  const je1 = await draftJE('2026-03-10', '165.00', 'r26 source A');
+  const je2 = await draftJE('2026-03-11', '2200.00', 'r26 source A-2');
+  const je3 = await draftJE('2026-03-12', '88.00', 'r26 source B');
+  await attach(je1, 'sample-A-001.pdf', 'application/pdf', FILES.a);
+  await attach(je2, 'sample-A-002.xml', 'application/xml', FILES.xml);
+  await attach(je2, 'sample-A-002.csv', 'text/csv', FILES.csv);
+  await attach(je3, 'sample-B-001.pdf', 'application/pdf', FILES.b1);
+  const batchA = await requestBatch([je1, je2]);
+  const batchB = await requestBatch([je3]);
+  const replaced = await attach(
+    je3,
+    'sample-B-001.pdf',
+    'application/pdf',
+    FILES.b2
+  );
+  t.ok(
+    replaced.changed,
+    'the PDF replaced under the same name after the request'
+  );
+
+  // The list the page reads.
+  const listed = await api.view<{
+    sources: SourceFile[];
+    history: SourceHistory[];
+  }>(APPROVER_TOKEN, `sources/JournalEntry/${encodeURIComponent(je2)}`);
+  t.deepEqual(
+    listed.sources.map((f) => [f.fileName, f.mediaType, f.bytes, f.sha256]),
+    [
+      ['sample-A-002.csv', 'text/csv', FILES.csv.length, sha(FILES.csv)],
+      ['sample-A-002.xml', 'application/xml', FILES.xml.length, sha(FILES.xml)],
+    ],
+    'GET api/view/sources: { fileName, mediaType, bytes, sha256 } as the page types them'
+  );
+  t.ok(
+    listed.history.length === 2 &&
+      listed.history.every(
+        (h) =>
+          h.kind === 'SourceAttached' &&
+          /^attach_source by ui-test-agent/.test(h.note ?? '')
+      ) &&
+      listed.sources.every((f) => attachedBy(f, listed.history) !== null),
+    'its history names who attached each file (the page’s "Attached: …")'
+  );
+
+  // Batch A: current, its files signed; the PDF shown with the token.
+  const a = (await api.getBatch(APPROVER_TOKEN, batchA.id)).batch;
+  const item1 = a.items!.find((i) => i.name === je1)!;
+  t.equal(a.effectiveStatus, 'pending', 'batch A: pending, not stale');
+  t.deepEqual(
+    signedSources(item1.snapshot)?.map((f) => f.sha256),
+    [sha(FILES.a)],
+    'batch A: the item’s snapshot signed the PDF (what the page lists as approved)'
+  );
+  const got = await api.sourceFile(APPROVER_TOKEN, sha(FILES.a));
+  t.ok(
+    Buffer.from(got.bytes).equals(FILES.a) &&
+      got.mediaType === 'application/pdf' &&
+      showAs('application/pdf', got.bytes) === 'pdf',
+    'the PDF’s bytes with the token in the header, shown as a PDF'
+  );
+  const head = await get(`/api/view/source-file/${sha(FILES.a)}`, {
+    authorization: `Bearer ${APPROVER_TOKEN}`,
+  });
+  t.ok(
+    /^inline/.test(head.headers.get('content-disposition') ?? '') &&
+      head.headers.get('x-content-type-options') === 'nosniff' &&
+      /sandbox/.test(head.headers.get('content-security-policy') ?? '') &&
+      head.headers.get('cache-control') === 'no-store',
+    'served inline, nosniff, sandboxed, not cached'
+  );
+  await head.arrayBuffer();
+
+  // XML and CSV: a download, never in place.
+  for (const [f, mediaType] of [
+    [FILES.xml, 'application/xml'],
+    [FILES.csv, 'text/csv'],
+  ] as const) {
+    const r = await get(`/api/view/source-file/${sha(f)}`, {
+      authorization: `Bearer ${APPROVER_TOKEN}`,
+    });
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    t.ok(
+      r.status === 200 &&
+        r.headers.get('content-type') === 'application/octet-stream' &&
+        /^attachment/.test(r.headers.get('content-disposition') ?? '') &&
+        !viewable(mediaType) &&
+        showAs(mediaType, bytes) === 'download',
+      `${mediaType}: octet-stream as an attachment; the page offers Save and saves it`
+    );
+  }
+
+  // No token, no file.
+  const none = await get(`/api/view/source-file/${sha(FILES.a)}`);
+  t.equal(none.status, 401, 'without the header: 401');
+  t.ok(
+    /json/.test(none.headers.get('content-type') ?? ''),
+    'and JSON, not the file'
+  );
+  await none.arrayBuffer();
+  const agent = await get(`/api/view/source-file/${sha(FILES.a)}`, {
+    authorization: `Bearer ${AGENT_TOKEN}`,
+  });
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
+  const inUrl = await get(
+    `/api/view/source-file/${sha(FILES.a)}?token=${APPROVER_TOKEN}`
+  );
+  t.equal(inUrl.status, 401, 'the token in the URL counts for nothing: 401');
+  await inUrl.arrayBuffer();
+  try {
+    await api.sourceFile('', sha(FILES.a));
+    t.fail('no token, no bytes');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError && err.status === 401 && isTokenRefusal(err),
+      'the page’s client without a token: 401, read as signed out'
+    );
+  }
+
+  // Batch B: replaced after the request, so stale. r27 (master 373aa914):
+  // the approved version and the current one side by side, both served
+  // while the batch can still post; once rejected, the approved one is not.
+  const b = (await api.getBatch(APPROVER_TOKEN, batchB.id)).batch;
+  t.equal(
+    b.effectiveStatus,
+    'stale',
+    'batch B: stale once the PDF was replaced'
+  );
+  const live = (
+    await api.view<{ sources: SourceFile[] }>(
+      APPROVER_TOKEN,
+      `sources/JournalEntry/${encodeURIComponent(je3)}`
+    )
+  ).sources;
+  const signed = signedSources(b.items![0].snapshot)!;
+  const d = filesDiff(signed, live);
+  t.deepEqual(
+    [d.gone.map((f) => f.sha256), d.added.map((f) => f.sha256)],
+    [[sha(FILES.b1)], [sha(FILES.b2)]],
+    'the signed version is not on the draft now; the draft’s version is not signed'
+  );
+  const paired = sourcePairs(signed, live);
+  t.deepEqual(
+    [
+      paired.unchanged,
+      paired.pairs.map((p) => [
+        p.fileName,
+        p.approved?.sha256,
+        p.current?.sha256,
+      ]),
+    ],
+    [[], [['sample-B-001.pdf', sha(FILES.b1), sha(FILES.b2)]]],
+    'one pair: the approved file and the current one, by name'
+  );
+  const f = (fileName: string, h: string): SourceFile => ({
+    fileName,
+    mediaType: 'application/pdf',
+    bytes: 1,
+    sha256: h.repeat(64),
+  });
+  t.deepEqual(
+    sourcePairs(
+      [f('kept.pdf', 'a'), f('gone.pdf', 'b')],
+      [f('kept.pdf', 'a'), f('added.pdf', 'c')]
+    ).pairs.map((p) => [p.fileName, !!p.approved, !!p.current]),
+    [
+      ['added.pdf', false, true],
+      ['gone.pdf', true, false],
+    ],
+    'a file added since: current only; removed since: approved only; the unchanged one not paired'
+  );
+  t.deepEqual(
+    [
+      sourceState('approved'),
+      sourceState(' Attached '),
+      sourceState('x'),
+      sourceState(null),
+    ],
+    ['approved', 'attached', null, null],
+    'X-Source-State read as given; anything else is null'
+  );
+  const approvedNow = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
+  const now = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2));
+  t.deepEqual(
+    [
+      Buffer.from(approvedNow.bytes).equals(FILES.b1),
+      approvedNow.state,
+      Buffer.from(now.bytes).equals(FILES.b2),
+      now.state,
+    ],
+    [true, 'approved', true, 'attached'],
+    'while the batch is pending: the approved version served (X-Source-State: approved), and the current one (attached)'
+  );
+  await api.decide(APPROVER_TOKEN, batchB.id, {
+    decision: 'reject',
+    approverId: 'Demo Approver',
+    reason: 'the file changed after the request (r27 test)',
+  });
+  try {
+    await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
+    t.fail('the approved version of a rejected batch is not served');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError && err.status === 404,
+      'rejected: the approved version is 404 (the page says it is not served)'
+    );
+  }
+  t.equal(
+    (await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2))).state,
+    'attached',
+    'the current one still served'
+  );
+
+  // Markup is refused at attach, whatever it is called.
+  for (const [label, fileName, mediaType, bytes] of [
+    ['HTML', 'page.html', 'text/html', '<!doctype html><p>x</p>'],
+    [
+      'SVG',
+      'image.svg',
+      'image/svg+xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ],
+    [
+      'HTML as XML',
+      'page.xml',
+      'application/xml',
+      '<html><body>x</body></html>',
+    ],
+    [
+      'SVG as XML',
+      'image.xml',
+      'text/xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ],
+    ['HTML as CSV', 'page.csv', 'text/csv', '<!doctype html><p>x</p>'],
+  ] as const) {
+    const r = await attachRaw(je2, fileName, mediaType, Buffer.from(bytes));
+    t.ok(
+      r.status === 400 && r.body.details?.sourceCode === 'TYPE_REFUSED',
+      `${label}: refused at attach (TYPE_REFUSED)`
+    );
+  }
+  t.equal(
+    (
+      await api.view<{ sources: SourceFile[] }>(
+        APPROVER_TOKEN,
+        `sources/JournalEntry/${encodeURIComponent(je2)}`
+      )
+    ).sources.length,
+    2,
+    'nothing refused was attached'
+  );
+
+  // The page's side of it.
+  const comp = fs
+    .readFileSync(
+      path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
+      'utf8'
+    )
+    .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /sourcePairs\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(
+      comp
+    ) &&
+      /err\.status === 404 && isGone\(f\)[\s\S]{0,80}t\('sources\.notServed'\)/.test(
+        comp
+      ) &&
+      /data-test="pair-approved"[\s\S]{0,400}:file="p\.approved"/.test(comp) &&
+      /data-test="pair-current"[\s\S]{0,400}:file="p\.current"/.test(comp) &&
+      /shownState\.value = got\.state/.test(comp) &&
+      /changedSince && shownState \? t\(`sources\.state\.\$\{shownState\}`\)/.test(
+        comp
+      ),
+    'SourceFiles: once changed, each changed file as a pair (approved, current); the viewer says which, from X-Source-State; a 404 said as not served'
+  );
+  t.end();
+});
+
+test('ui r27: a lapsed approval and batch on a real server (lead’s discard rule): the badge, the line, nothing offered to post', async (t) => {
+  // Approved, then the period locked, so each submit is refused
+  // (PERIOD_LOCKED, recorded); then a draft discarded: the approval, and the
+  // whole batch, lapse. 2019, before anything else here; reopened after.
+  const { session } = await import('../src/lib/session');
+  const raw = async (
+    method: string,
+    p: string,
+    body?: unknown,
+    tk = APPROVER_TOKEN
+  ) => {
+    const res = await fetch(`${server!.url}${p}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${tk}`,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, json: (await res.json()) as any };
+  };
+  const tool = (name: string, input: Record<string, unknown>) =>
+    raw(
+      'POST',
+      `/api/agent-tools/${name}`,
+      {
+        idempotencyKey: key(name),
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        ...input,
+      },
+      AGENT_TOKEN
+    );
+  const before = (await raw('GET', '/api/approvals/period-lock')).json
+    .periodLock;
+  t.equal(
+    before?.lockDate ?? null,
+    null,
+    'no period lock in force before this test'
+  );
+
+  const single = await draftJE('2019-01-15', '15.00', 'r27 lapse single');
+  const inBatch = [
+    await draftJE('2019-01-16', '16.00', 'r27 lapse batch 1'),
+    await draftJE('2019-01-17', '17.00', 'r27 lapse batch 2'),
+  ];
+  const approval = (
+    await agentTool('request_approval', {
+      idempotencyKey: key('req'),
+      schemaName: 'JournalEntry',
+      name: single,
+    })
+  ).approval.id as string;
+  const batchId = (await requestBatch(inBatch)).id;
+  for (const id of [approval, batchId])
+    await api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r27)',
+    });
+  const lock = (lockDate: string | null, reason: string) =>
+    raw('POST', '/api/approvals/period-lock', {
+      lockDate,
+      ...(lockDate === null ? { reopen: true } : {}),
+      approverId: 'Demo Approver',
+      approverKind: 'human',
+      reason,
+    });
+  t.equal(
+    (await lock('2019-12-31', 'r27: 2019 closed (UI test)')).status,
+    200,
+    '2019 closed'
+  );
+  try {
+    const s1 = await tool('submit_document', {
+      schemaName: 'JournalEntry',
+      name: single,
+    });
+    const s2 = await tool('submit_batch', { batchId });
+    t.ok(
+      s1.json.code === 'PERIOD_LOCKED' &&
+        (s2.json.success === false || !!s2.json.result?.stoppedAt),
+      `both submits refused (${s1.json.code}; ${
+        s2.json.code ?? JSON.stringify(s2.json.result?.stoppedAt)
+      })`
+    );
+    const pre = (await api.getApproval(APPROVER_TOKEN, approval)).approval;
+    t.deepEqual(
+      [pre.effectiveStatus, pre.submitRefusals?.map((r) => r.code)],
+      ['approved', ['PERIOD_LOCKED']],
+      'the refused submit is recorded on the approval; not lapsed yet'
+    );
+    const d1 = await tool('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: single,
+    });
+    const d2 = await tool('discard_draft', {
+      schemaName: 'JournalEntry',
+      name: inBatch[0],
+    });
+    t.deepEqual(
+      [d1.json.success, d2.json.success],
+      [true, true],
+      'both drafts discarded after the refusals'
+    );
+  } finally {
+    t.equal(
+      (await lock(null, 'reopened after the r27 lapse test')).status,
+      200,
+      '2019 reopened'
+    );
+  }
+
+  // What the pages read.
+  const a = (await api.getApproval(APPROVER_TOKEN, approval)).approval;
+  const b = (await api.getBatch(APPROVER_TOKEN, batchId)).batch;
+  t.deepEqual(
+    [a.status, a.effectiveStatus, a.lapsed?.discarded, a.decision?.approverId],
+    [
+      'approved',
+      'lapsed',
+      { schemaName: 'JournalEntry', name: single },
+      'Demo Approver',
+    ],
+    'the approval: lapsed, the draft named; the decision as it was'
+  );
+  t.deepEqual(
+    [
+      b.status,
+      b.effectiveStatus,
+      b.lapsed?.discarded.name,
+      (b.submitRefusals ?? []).length > 0,
+    ],
+    ['approved', 'lapsed', inBatch[0], true],
+    'the batch: lapsed whole, from its one discarded draft, after its refused submit'
+  );
+  t.ok(isLapsed(a) && isLapsed(b), 'isLapsed, both');
+  t.deepEqual(
+    [
+      postingNotice({
+        decision: a.decision,
+        posted: 0,
+        documents: 1,
+        effectiveStatus: a.effectiveStatus,
+        lapsed: a.lapsed,
+      }),
+      postingNotice(b),
+    ],
+    [null, null],
+    'nothing offered to post: no "next step" for the agent, no "post it now"'
+  );
+  t.ok(
+    postingNotice({ ...b, effectiveStatus: 'approved', lapsed: null }) !== null,
+    'the same batch, not lapsed, would be offered (the guard is the lapse)'
+  );
+  const rows = listRows(
+    (await api.listBatches(APPROVER_TOKEN)).batches,
+    (await api.listApprovals(APPROVER_TOKEN)).approvals
+  );
+  t.deepEqual(
+    rows
+      .filter((r) => r.id === approval || r.id === batchId)
+      .map((r) => [r.id, r.effectiveStatus, r.lapsed]),
+    [
+      [batchId, 'lapsed', true],
+      [approval, 'lapsed', true],
+    ].sort(
+      (x, y) =>
+        rows.findIndex((r) => r.id === x[0]) -
+        rows.findIndex((r) => r.id === y[0])
+    ),
+    'the list: both rows lapsed'
+  );
+  t.notOk(
+    rows.some((r) => r.lapsed && r.effectiveStatus !== 'lapsed' && !r.id),
+    'no other row marked'
+  );
+  t.equal(
+    approvalRow({ ...a, lapsed: null, effectiveStatus: 'approved' }).lapsed,
+    false,
+    'a row not lapsed is not marked'
+  );
+  t.equal(batchRow(b).lapsed, true);
+
+  // The words and the rendered note, in each language.
+  const note = path.join(root, 'ui/src/components/LapsedNote.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const one = await renderSfc(note, {
+      lapsed: a.lapsed,
+      refusals: a.submitRefusals,
+    });
+    const all = await renderSfc(note, {
+      lapsed: b.lapsed,
+      refusals: b.submitRefusals,
+      batch: true,
+    });
+    const text = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    t.ok(
+      text(one).includes(translate(lang, 'lapsed.title')) &&
+        text(one).includes(single) &&
+        text(one).includes('PERIOD_LOCKED') &&
+        !text(one).includes(translate(lang, 'lapsed.batchWhole')),
+      `${lang}: the approval's note: can't post, the draft discarded, the refusal it followed`
+    );
+    t.ok(
+      text(all).includes(translate(lang, 'lapsed.batchTitle')) &&
+        text(all).includes(translate(lang, 'lapsed.batchWhole')) &&
+        text(all).includes(inBatch[0]),
+      `${lang}: the batch's note: it lapses whole`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'lapsed',
+    });
+    t.ok(
+      /data-status="lapsed"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.lapsed')),
+      `${lang}: the badge says "${translate(lang, 'status.lapsed')}"`
+    );
+  }
+  session.lang = 'en';
+  t.equal(translate('en', 'status.lapsed'), 'Lapsed');
+  t.equal(
+    (await renderSfc(note, { lapsed: null })).replace(/<!--.*?-->/g, '').trim(),
+    '',
+    'not lapsed: nothing rendered'
+  );
+
+  // Wiring.
+  const src = (p: string) =>
+    fs
+      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
+      .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /<LapsedNote\s+:lapsed="approval\.lapsed"\s+:refusals="approval\.submitRefusals \?\? \[\]"\s*\/>/.test(
+      src('pages/ApprovalDetail.vue')
+    ) &&
+      /<LapsedNote\s+:lapsed="batch\.lapsed"\s+:refusals="batch\.submitRefusals \?\? \[\]"\s+batch\s*\/>/.test(
+        src('pages/BatchDetail.vue')
+      ) &&
+      /lapsed: fresh\.lapsed/.test(src('pages/BatchDetail.vue')),
+    'the approval and batch pages say it (and the batch’s refresh keeps it)'
+  );
+  t.ok(
+    /!a\.posted &&\s*!isLapsed\(a\)/.test(src('pages/ApprovalDetail.vue')),
+    'a lapsed self-approval offers no "Post now"'
+  );
+  const list = src('pages/ApprovalList.vue');
+  t.ok(
+    /v-if="r\.lapsed"[\s\S]{0,300}data-test="row-lapsed"/.test(list) &&
+      /v-if="r\.lapsed"[\s\S]{0,200}data-test="card-lapsed"/.test(list),
+    'the list says it, in the table and in the cards'
+  );
+  t.end();
+});
+
+test('ui r27: #19 links between invoices and receipts or shipments; #20 where a batch or serial number is', async (t) => {
+  const { session } = await import('../src/lib/session');
+  // #19, the view's shapes (agent-tools/VIEW.md), read as given.
+  t.equal(
+    stockLinks({ schemaName: 'JournalEntry', name: 'JV-1' }),
+    null,
+    'none: no card'
+  );
+  const bill = stockLinks({
+    schemaName: 'PurchaseInvoice',
+    name: 'PINV-1001',
+    stockTransfers: [
+      { schemaName: 'PurchaseReceipt', name: 'PREC-1001', status: 'Posted' },
+      { schemaName: 'PurchaseReceipt', name: 'PREC-1002', status: 'Draft' },
+      { name: 'malformed' },
+    ],
+    notTransferred: [{ item: 'Sample item', quantity: 3 }, { item: 5 }],
+  });
+  t.deepEqual(
+    [
+      bill?.stockTransfers.map((d) => [d.name, d.status]),
+      bill?.notTransferred,
+      bill?.madeFrom,
+    ],
+    [
+      [
+        ['PREC-1001', 'Posted'],
+        ['PREC-1002', 'Draft'],
+      ],
+      [{ item: 'Sample item', quantity: 3 }],
+      null,
+    ],
+    'an invoice: what was received under it, and what is left; malformed rows left out'
+  );
+  t.deepEqual(
+    stockLinks({ schemaName: 'SalesInvoice', notTransferred: [] })
+      ?.notTransferred,
+    [],
+    'all of it shipped: [] (said, not hidden)'
+  );
+  const receipt = stockLinks({
+    schemaName: 'PurchaseReceipt',
+    madeFrom: { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+  });
+  t.deepEqual(
+    receipt?.madeFrom,
+    { schemaName: 'PurchaseInvoice', name: 'PINV-1001', status: null },
+    'a receipt: its invoice'
+  );
+  const card = path.join(root, 'ui/src/components/StockLinksCard.vue');
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const html = (
+      await renderSfc(card, { links: bill, schemaName: 'PurchaseInvoice' })
+    ).replace(/<[^>]+>/g, ' ');
+    const sales = (
+      await renderSfc(card, {
+        links: stockLinks({ schemaName: 'SalesInvoice', notTransferred: [] }),
+        schemaName: 'SalesInvoice',
+      })
+    ).replace(/<[^>]+>/g, ' ');
+    t.ok(
+      html.includes(translate(lang, 'links.transfers')) &&
+        html.includes('PREC-1002') &&
+        html.includes(translate(lang, 'docStatus.Draft')) &&
+        html.includes(translate(lang, 'links.notReceived')) &&
+        html.includes('Sample item') &&
+        sales.includes(translate(lang, 'links.allShipped')),
+      `${lang}: the card: received under it (with status), not yet received; a sales invoice all shipped`
+    );
+  }
+  session.lang = 'en';
+  t.ok(
+    /<StockLinksCard\s+v-if="links"/.test(
+      fs.readFileSync(path.join(root, 'ui/src/pages/DocumentPage.vue'), 'utf8')
+    ),
+    'the document page shows the card when the view gives links'
+  );
+  const jv = (await agentTool('create_draft_journal_entry', {
+    idempotencyKey: key('jv19'),
+    date: '2026-04-01',
+    lines: [
+      { account: expense || 'Cash', debit: '1.00' },
+      { account: 'Cash', credit: '1.00' },
+    ],
+  })) as { name: string };
+  const view = await api.view<{ document: Record<string, unknown> }>(
+    APPROVER_TOKEN,
+    `document/JournalEntry/${encodeURIComponent(jv.name)}`
+  );
+  t.equal(
+    stockLinks(view.document),
+    null,
+    'a real journal entry’s view: no links, no card'
+  );
+
+  // #20: the routes the page calls, on the real server.
+  const err = async (p: Promise<unknown>) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return e as ApiError;
+    }
+  };
+  const nb = await err(
+    api.view(APPROVER_TOKEN, 'batch', { batch: 'NO-SUCH-BATCH' })
+  );
+  const ns = await err(
+    api.view(APPROVER_TOKEN, 'serial', { serialNumber: 'NO-SUCH-SN' })
+  );
+  const ni = await err(
+    api.view(APPROVER_TOKEN, 'item-batches', { item: 'No such item' })
+  );
+  t.deepEqual(
+    [nb?.status, ns?.status, ni?.status],
+    [404, 404, 404],
+    'an unknown batch, serial number or item: 404 (the page says "not found" at its field)'
+  );
+  const bad = await err(
+    api.view(APPROVER_TOKEN, 'batch', { batch: 'X', asOf: '2026-13-45' })
+  );
+  t.ok(
+    bad && viewFieldIssues(bad)?.asOf,
+    'a date the view refuses: VALIDATION_ERROR on asOf (said at the date field)'
+  );
+  t.deepEqual(
+    [
+      serialStatusKey('Active'),
+      serialStatusKey('Delivered'),
+      serialStatusKey('Odd'),
+    ],
+    ['stock.serialStatus.Active', 'stock.serialStatus.Delivered', null],
+    'a serial number’s status in words; one not listed, as given'
+  );
+  const trace = fs.readFileSync(
+    path.join(root, 'ui/src/pages/StockTrace.vue'),
+    'utf8'
+  );
+  t.ok(
+    /'item-batches'/.test(trace) &&
+      /'item-serials'/.test(trace) &&
+      /, 'batch',/.test(trace) &&
+      /, 'serial',/.test(trace) &&
+      /err\.status === 404/.test(trace),
+    'the trace page calls the four views and says a 404 at its field'
+  );
+  t.ok(
+    /path: '\/stock\/trace', name: 'stock-trace'/.test(
+      fs.readFileSync(path.join(root, 'ui/src/router.ts'), 'utf8')
+    ) &&
+      /to: '\/stock\/trace', key: 'nav\.stockTrace'/.test(
+        fs.readFileSync(path.join(root, 'ui/src/components/NavBar.vue'), 'utf8')
+      ) &&
+      /name: 'stock-trace'/.test(
+        fs.readFileSync(
+          path.join(root, 'ui/src/pages/StockBalance.vue'),
+          'utf8'
+        )
+      ),
+    'routed, in the Stock group, and linked from a batch on the balance'
+  );
   t.end();
 });
 

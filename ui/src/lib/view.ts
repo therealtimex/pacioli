@@ -90,6 +90,29 @@ export interface BatchItem {
   snapshot?: Snapshot;
 }
 
+/**
+ * Lead's discard rule (agent-tools/approvalEvents.ts, master c7f83aff): an
+ * approved draft whose submit was refused was then discarded, so the
+ * approval (or the whole batch) lapsed: it posts nothing. Recorded as an
+ * event after the decision; the decision and signature are not rewritten.
+ */
+export interface Lapse {
+  at: string;
+  code: string | null;
+  discarded: { schemaName: string; name: string };
+  /** Who discarded the draft (the agent's id). */
+  by: string | null;
+}
+
+/** A submit under the approval that a core or tool rule refused. */
+export interface SubmitRefusal {
+  at: string;
+  schemaName: string;
+  name: string;
+  code: string | null;
+  message: string | null;
+}
+
 export interface Batch {
   id: string;
   kind: 'batch';
@@ -114,6 +137,8 @@ export interface Batch {
   decision: Decision | null;
   notCurrent?: { schemaName: string; name: string; status: string }[];
   items?: BatchItem[];
+  lapsed?: Lapse | null;
+  submitRefusals?: SubmitRefusal[];
 }
 
 export interface Approval {
@@ -143,6 +168,8 @@ export interface Approval {
   snapshot: Snapshot;
   /** Set when the content, as it would post, does not balance (agent r5). */
   imbalance: Imbalance | null;
+  lapsed?: Lapse | null;
+  submitRefusals?: SubmitRefusal[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -399,6 +426,8 @@ export interface ListRow {
    * list's cheap check, the same as the detail's), so approving would be refused.
    */
   notCurrent: number;
+  /** Its draft was discarded after a refused submit: it posts nothing. */
+  lapsed: boolean;
 }
 
 export function batchRow(b: Batch): ListRow {
@@ -426,6 +455,7 @@ export function batchRow(b: Batch): ListRow {
     decision: b.decision,
     flags,
     notCurrent: b.status === 'pending' ? b.notCurrent?.length ?? 0 : 0,
+    lapsed: isLapsed(b),
   };
 }
 
@@ -459,7 +489,20 @@ export function approvalRow(a: Approval): ListRow {
     decision: a.decision,
     flags,
     notCurrent: 0,
+    lapsed: isLapsed(a),
   };
+}
+
+/**
+ * Lapsed (lead's discard rule): by the view's effective status or its lapse
+ * event, either one (an effective status of invalid or posted wins in the
+ * view, and a lapse never makes a decision postable).
+ */
+export function isLapsed(r: {
+  effectiveStatus?: string;
+  lapsed?: Lapse | null;
+}): boolean {
+  return r.effectiveStatus === 'lapsed' || !!r.lapsed;
 }
 
 /** Pending first, then the rest; newest request first within each. */
@@ -954,8 +997,12 @@ export function postingNotice(r: {
   decision: { decision: string } | null;
   posted: number;
   documents: number;
+  effectiveStatus?: string;
+  lapsed?: Lapse | null;
 }): { key: string; posted: number; documents: number } | null {
   if (r.decision?.decision !== 'approve') return null;
+  // A lapsed approval or batch posts nothing: no next step to offer.
+  if (isLapsed(r)) return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',
