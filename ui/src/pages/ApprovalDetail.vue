@@ -4,11 +4,14 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   approvalApproveBlockers,
   approvalImbalance,
+  contentOf,
   decisionLabel,
   postingNotice,
   type Approval,
 } from '../lib/view';
 import { session, t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
+import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
@@ -119,6 +122,16 @@ const posting = computed(() => {
 });
 
 onMounted(load);
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
+usePageTitle(() =>
+  approval.value
+    ? `${typeName(approval.value.schemaName, contentOf(approval.value.snapshot))} ${approval.value.name}`
+    : null
+);
 </script>
 
 <template>
@@ -148,8 +161,8 @@ onMounted(load);
           </Badge>
         </div>
         <p class="text-lg font-medium">
-          {{ approval.schemaName }}
-          <span class="id">{{ approval.name }}</span>
+          {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
+          <span class="id whitespace-nowrap">{{ approval.name }}</span>
         </p>
         <p class="font-medium">
           {{ approval.action === 'cancel' ? t('doc.cancel') : t('doc.post') }}
@@ -289,6 +302,7 @@ onMounted(load);
           kind: 'single',
           schemaName: approval.schemaName,
           name: approval.name,
+          content: contentOf(approval.snapshot),
         }"
         @decided="decided"
       />

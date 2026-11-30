@@ -10,6 +10,7 @@ import { documentView, type Imbalance, type Snapshot } from '../lib/view';
 import { movementTypeKey } from '../lib/stock';
 import type { EnteredUnit } from '../lib/catalog';
 import { session, t } from '../lib/session';
+import { documentTypeName, paymentTypeKey } from '../lib/docTypes';
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 
@@ -56,12 +57,22 @@ function fieldValue(key: string, value: string) {
     const k = movementTypeKey(value);
     return k ? t(k) : value;
   }
+  // r23 (ui-verify2 r35 note 2): a payment's type in words.
+  if (key === 'field.paymentType') {
+    const k = paymentTypeKey(value);
+    return k ? t(k) : value;
+  }
   if (key === 'field.baseGrandTotal') return amt(value);
   if (moneyFields.has(key)) return amt(value, docCurrency.value);
   if (key === 'field.exchangeRate') return num(value);
   // A date field (date, referenceDate, clearanceDate…) the language's way.
   return day(value);
 }
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -158,7 +169,7 @@ function fieldValue(key: string, value: string) {
                   }}<router-link
                     :to="{ name: 'document', params: l.reference }"
                     class="link"
-                    >{{ l.reference.schemaName }}
+                    >{{ typeName(l.reference.schemaName) }}
                     <span class="id whitespace-nowrap">{{
                       l.reference.name
                     }}</span></router-link
@@ -589,7 +600,7 @@ function fieldValue(key: string, value: string) {
           </thead>
           <tbody role="rowgroup">
             <tr v-for="(r, i) in view.references" :key="i" role="row">
-              <td role="cell">{{ r.referenceType }}</td>
+              <td role="cell">{{ typeName(r.referenceType) }}</td>
               <td
                 class="break-words"
                 :class="{ 'cell-none': !r.referenceName }"

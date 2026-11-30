@@ -7,6 +7,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   batchApproveBlockers,
+  contentOf,
   decisionLabel,
   documentSummary,
   postingNotice,
@@ -18,6 +19,7 @@ import {
   type Batch,
 } from '../lib/view';
 import { session, t, tn } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError, isTokenRefusal } from '../lib/api';
@@ -69,7 +71,7 @@ const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) 
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
 const kinds = computed(() =>
   Object.entries(batch.value?.summary.bySchema ?? {})
-    .map(([k, n]) => `${n} ${k}`)
+    .map(([k, n]) => `${typeName(k)} × ${n}`)
     .join(', ')
 );
 
@@ -287,6 +289,11 @@ onMounted(async () => {
   watchPosting();
 });
 onUnmounted(stopPolling);
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -400,7 +407,7 @@ onUnmounted(stopPolling);
         </p>
         <ul class="list-disc pl-5">
           <li v-for="w in warnings.values()" :key="`${w.schemaName} ${w.name}`">
-            {{ w.schemaName }} {{ w.name
+            {{ typeName(w.schemaName) }} {{ w.name
             }}<template v-if="w.debit || w.credit"
               >:
               {{
@@ -432,7 +439,7 @@ onUnmounted(stopPolling);
             v-for="n in batch.notCurrent.slice(0, 20)"
             :key="`${n.schemaName} ${n.name}`"
           >
-            {{ n.schemaName }} {{ n.name }}: {{ n.status }}
+            {{ typeName(n.schemaName) }} {{ n.name }}: {{ n.status }}
           </li>
         </ul>
       </Alert>
@@ -538,7 +545,7 @@ onUnmounted(stopPolling);
               v-for="p in batch.summary.partial"
               :key="`${p.schemaName} ${p.name}`"
             >
-              {{ p.schemaName }} {{ p.name }}: {{ p.note }}
+              {{ typeName(p.schemaName) }} {{ p.name }}: {{ p.note }}
             </li>
           </ul>
         </div>
@@ -600,7 +607,7 @@ onUnmounted(stopPolling);
             >
               <span class="num w-8 text-text-muted">{{ item.position }}</span>
               <span class="font-medium"
-                >{{ item.schemaName }}
+                >{{ typeName(item.schemaName, contentOf(item.snapshot)) }}
                 <span class="id">{{ item.name }}</span></span
               >
               <DocumentLine

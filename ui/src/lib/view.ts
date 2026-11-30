@@ -372,7 +372,13 @@ export interface ListRow {
   id: string;
   kind: 'batch' | 'single';
   /** e.g. "3 JournalEntry, 1 Payment" or "JournalEntry JV-0001". */
-  what: { schemaName: string; count: number; name?: string }[];
+  what: {
+    schemaName: string;
+    count: number;
+    name?: string;
+    /** A single document's snapshot content: names its type (r23). */
+    content?: Record<string, unknown>;
+  }[];
   action: string;
   documents: number;
   dateFrom: string | null;
@@ -432,7 +438,14 @@ export function approvalRow(a: Approval): ListRow {
   return {
     id: a.id,
     kind: 'single',
-    what: [{ schemaName: a.schemaName, count: 1, name: a.name }],
+    what: [
+      {
+        schemaName: a.schemaName,
+        count: 1,
+        name: a.name,
+        content: contentOf(a.snapshot),
+      },
+    ],
     action: a.action,
     documents: 1,
     dateFrom: date,
