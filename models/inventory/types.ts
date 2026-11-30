@@ -45,6 +45,8 @@ export interface SMTransferDetails {
    */
   outValue?: Money | null;
   inValue?: Money | null;
+  /** A linked purchase return's receipt (lead r10 item 1). */
+  lot?: string | null;
 }
 
 export interface ReturnBalanceItemQty {

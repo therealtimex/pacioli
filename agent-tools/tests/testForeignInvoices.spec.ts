@@ -927,35 +927,25 @@ function harness(fyo: Fyo, prefix: string) {
   });
 
   test('United States: a taxed EUR invoice: each row rounded on its own', async (t) => {
+    // core-dev-2 (lead r9 item 1): Duties and Taxes is a group in the
+    // standard chart, which nothing posts into: the tax goes to a leaf
+    // under it.
+    const rootType = await fyo.getValue('Account', 'Duties and Taxes', 'rootType');
+    await fyo.doc
+      .getNewDoc('Account', {
+        name: 'Sales Tax Payable',
+        parentAccount: 'Duties and Taxes',
+        rootType,
+        accountType: 'Tax',
+        isGroup: false,
+      })
+      .sync();
     await fyo.doc
       .getNewDoc('Tax', {
         name: 'Sales Tax 8',
-        details: [{ account: 'Duties and Taxes', rate: 8 }],
+        details: [{ account: 'Sales Tax Payable', rate: 8 }],
       })
-      .sync()
-      .catch(async () => {
-        // A chart where Duties and Taxes is a group: a leaf under it.
-        const rootType = await fyo.getValue(
-          'Account',
-          'Duties and Taxes',
-          'rootType'
-        );
-        await fyo.doc
-          .getNewDoc('Account', {
-            name: 'Sales Tax Payable',
-            parentAccount: 'Duties and Taxes',
-            rootType,
-            accountType: 'Tax',
-            isGroup: false,
-          })
-          .sync();
-        await fyo.doc
-          .getNewDoc('Tax', {
-            name: 'Sales Tax 8',
-            details: [{ account: 'Sales Tax Payable', rate: 8 }],
-          })
-          .sync();
-      });
+      .sync();
     const taxAccount = (await fyo.db.getAllRaw('TaxDetail', {
       fields: ['account'],
       filters: { parent: 'Sales Tax 8' },

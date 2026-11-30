@@ -21,6 +21,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
+import { inventorySettingsNotices } from 'models/inventory/stockAccounts';
 import {
   stockBalance,
   stockLedger,
@@ -1152,6 +1153,9 @@ async function inventorySettings(fyo: Fyo) {
     ...Object.fromEntries(
       SETTING_ACCOUNTS.map((k) => [k, (st?.[k] as string) || null])
     ),
+    // core-dev-2 (lead r9 item 2): a stock in hand or cost of goods sold
+    // that is a group, and what happens to it (the core's read).
+    groupSettings: await inventorySettingsNotices(fyo),
   };
 }
 
@@ -1159,7 +1163,7 @@ export const getInventorySettingsTool: ReadTool = {
   name: 'get_inventory_settings',
   kind: 'read',
   description:
-    "#18: the inventory settings: valuationMethod (FIFO or MovingAverage; locked once stock has posted), the default location, and the accounts stock documents post to: stockInHand, stockReceivedButNotBilled (a receipt's other side until the bill), costOfGoodsSold (a shipment's), stockReceiptAdjustment and stockIssueAdjustment (a material receipt's and issue's).",
+    "#18: the inventory settings: valuationMethod (FIFO or MovingAverage; locked once stock has posted), the default location, and the accounts stock documents post to: stockInHand, stockReceivedButNotBilled (a receipt's other side until the bill), costOfGoodsSold (a shipment's), stockReceiptAdjustment and stockIssueAdjustment (a material receipt's and issue's). groupSettings lists a stockInHand or costOfGoodsSold that is a group account: state locked (stock has posted; set it to one of its accounts, the only change allowed), choose (none or several accounts under it) or moves (its one account is used on the next open), with the accounts under it.",
   input: s.object({}),
   async run(ctx) {
     return inventorySettings(ctx.fyo);

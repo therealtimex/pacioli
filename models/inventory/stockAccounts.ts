@@ -34,8 +34,29 @@ async function leaf(
   return rows[0]?.name ?? null;
 }
 
-export async function ensureStockAdjustmentDefaults(fyo: Fyo): Promise<void> {
+/**
+ * Pacioli (#1, lead core2-task r10 item 3): at setup, a chart's own goods
+ * adjustment account before the first leaf of the type. France: 6037
+ * "Variation des stocks de marchandises", which pairs with stock in hand
+ * 371 (goods); the first by name is 6031 (raw materials). A pack copy
+ * without it falls back to that. New companies only.
+ */
+const SETUP_ADJUSTMENT = ['6037-Variation des stocks de marchandises'];
+
+export async function ensureStockAdjustmentDefaults(
+  fyo: Fyo,
+  options: { atSetup?: boolean } = {}
+): Promise<void> {
   const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
+  let preferred: string | null = null;
+  if (options.atSetup) {
+    for (const name of SETUP_ADJUSTMENT) {
+      preferred ??= await leaf(fyo, {
+        name,
+        accountType: 'Stock Adjustment',
+      });
+    }
+  }
   let changed = false;
   for (const { setting, number } of SETTINGS) {
     if (settings[setting]) {
@@ -43,6 +64,7 @@ export async function ensureStockAdjustmentDefaults(fyo: Fyo): Promise<void> {
     }
     const account =
       (await leaf(fyo, { accountNumber: number })) ??
+      preferred ??
       (await leaf(fyo, { accountType: 'Stock Adjustment' }));
     if (account) {
       await settings.set(setting, account);
@@ -76,8 +98,24 @@ export async function ensureStockAdjustmentDefaults(fyo: Fyo): Promise<void> {
  * (InventorySettings refuses a change, like the valuation method).
  */
 interface ChartDefaults {
-  /** The chart is recognised by these account numbers existing. */
+  /**
+   * The chart is recognised by these accounts existing, by number or, for a
+   * pack without numbers (fr, nl, ni, ae, ca), by name. The other fields
+   * name accounts the same way.
+   */
   marker: string[];
+  /**
+   * The pack has no clear stock in hand or cost of goods sold (ca: its
+   * Stock and COGS accounts are a manufacturer's: work in progress, direct
+   * labour): a new company leaves both empty, so stock documents are
+   * refused naming the setting until someone chooses (lead r9 item 3).
+   */
+  clearAtSetup?: boolean;
+  /**
+   * Applied when a company is set up, never on open (lead r9: the packs
+   * named in #1 change new companies only).
+   */
+  setupOnly?: boolean;
   stockInHand?: string;
   costOfGoodsSold?: string;
   receivedNotBilled?: {
@@ -99,6 +137,53 @@ const CHART_DEFAULTS: ChartDefaults[] = [
     },
   },
   { marker: ['1.7.2', '1.5.2.1'], stockInHand: '1.7.2' },
+  // Pacioli (#1, lead r9 item 3): packs whose first account of a type is
+  // not the goods account. France: 371 stocks of goods (not 38, goods in
+  // transit) and 6071 purchases of goods (not 6068, other supplies).
+  {
+    marker: [
+      '371-Marchandises (ou groupe) A',
+      '6071-Marchandises (ou groupe) A',
+      '6068-Autres matières et fournitures',
+    ],
+    setupOnly: true,
+    stockInHand: '371-Marchandises (ou groupe) A',
+    costOfGoodsSold: '6071-Marchandises (ou groupe) A',
+  },
+  // Netherlands: Goederen 1 (trade goods; "inventaris" is fixtures) and the
+  // cost of trade goods sold (not of raw materials).
+  {
+    marker: [
+      'Goederen 1',
+      'Kostprijs omzet handelsgoederen',
+      'Kostprijs omzet grondstoffen',
+    ],
+    setupOnly: true,
+    stockInHand: 'Goederen 1',
+    costOfGoodsSold: 'Kostprijs omzet handelsgoederen',
+  },
+  // Nicaragua: the cost of goods (not the loss on sale of fixed assets).
+  {
+    marker: ['Costo de Bienes', 'Pérdida en Venta de Activo Fijo'],
+    setupOnly: true,
+    costOfGoodsSold: 'Costo de Bienes',
+  },
+  // U.A.E.: the cost of goods sold in trading (not inter-company sales).
+  {
+    marker: ['Cost of Goods Sold in Trading', 'Cost Of Goods Sold I/C Sales'],
+    setupOnly: true,
+    costOfGoodsSold: 'Cost of Goods Sold in Trading',
+  },
+  // Canada (provinces francophones): no clear choice.
+  {
+    marker: [
+      'Travaux en cours',
+      'Stock de produits fini',
+      'Main-d’œuvre directe',
+    ],
+    setupOnly: true,
+    clearAtSetup: true,
+  },
 ];
 
 type AccountRow = {
@@ -162,31 +247,84 @@ function leavesOf(
  * group. Unless `locked` (stock in hand once stock has posted), its one
  * `type` account under it is used, logged; otherwise every open logs it.
  */
-function groupSetting(
+/** A stock in hand or cost of goods sold setting that is a group. */
+export interface GroupSettingNotice {
+  field: 'stockInHand' | 'costOfGoodsSold';
+  /** The group the setting names. */
+  account: string;
+  /**
+   * `locked`: stock in hand, and stock has posted (only an explicit change
+   * to an account under the group is allowed); `choose`: none or several
+   * accounts of the type under it; `moves`: its one account is used on the
+   * next open.
+   */
+  state: 'locked' | 'choose' | 'moves';
+  /** The non-group accounts of the setting's type under the group. */
+  accounts: string[];
+  message: string;
+}
+
+const GROUP_SETTINGS = [
+  ['stockInHand', 'Stock', 'stock in hand'],
+  ['costOfGoodsSold', 'Cost of Goods Sold', 'cost of goods sold'],
+] as const;
+
+/**
+ * The settings that are groups, and what happens to them. Stock in hand is
+ * locked once stock has posted (InventorySettings); cost of goods sold is
+ * not.
+ */
+function groupNotices(
   accounts: AccountRow[],
-  current: AccountRow,
-  type: string,
-  label: string,
-  locked: boolean,
-  log: (message: string) => void
-): AccountRow | undefined {
-  const leaves = leavesOf(accounts, current.name, type);
-  if (locked) {
-    log(
-      `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked now, so correcting it is a decision for whoever keeps these books`
-    );
-    return undefined;
+  values: Record<string, unknown>,
+  stockPosted: boolean
+): GroupSettingNotice[] {
+  const notices: GroupSettingNotice[] = [];
+  for (const [field, type, label] of GROUP_SETTINGS) {
+    const current = accounts.find((a) => a.name === values[field]);
+    if (!current?.isGroup) {
+      continue;
+    }
+    const leaves = leavesOf(accounts, current.name, type).map((a) => a.name);
+    const locked = field === 'stockInHand' && stockPosted;
+    const state = locked ? 'locked' : leaves.length === 1 ? 'moves' : 'choose';
+    const message =
+      state === 'locked'
+        ? `Inventory Settings: ${label} is the group ${current.name}, and stock has posted to it; it is locked, so it isn't moved for you: set it to one of the ${leaves.length} ${type} accounts under it yourself (the only change allowed now)`
+        : state === 'moves'
+        ? `Inventory Settings: ${label} is the group ${current.name}; its one ${type} account ${leaves[0]} is used on the next open`
+        : `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`;
+    notices.push({
+      field,
+      account: current.name,
+      state,
+      accounts: leaves,
+      message,
+    });
   }
-  if (leaves.length === 1) {
-    log(
-      `Inventory Settings: ${label} ${current.name} → ${leaves[0].name} (${current.name} is a group; its one ${type} account)`
-    );
-    return leaves[0];
-  }
-  log(
-    `Inventory Settings: ${label} is the group ${current.name} (${leaves.length} ${type} accounts under it); set it to one of its accounts`
+  return notices;
+}
+
+/**
+ * Pacioli (lead core2-task r9 item 2): the group settings as they stand, for
+ * the settings read (get_inventory_settings). Read-only.
+ */
+export async function inventorySettingsNotices(
+  fyo: Fyo
+): Promise<GroupSettingNotice[]> {
+  const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountType', 'isGroup', 'parentAccount'],
+  })) as AccountRow[];
+  const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
+  const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
+  return groupNotices(
+    accounts,
+    {
+      stockInHand: settings.stockInHand,
+      costOfGoodsSold: settings.costOfGoodsSold,
+    },
+    stockPosted
   );
-  return undefined;
 }
 
 function isUnder(
@@ -205,8 +343,11 @@ function isUnder(
 export async function ensureChartInventoryDefaults(
   fyo: Fyo,
   // eslint-disable-next-line no-console
-  log: (message: string) => void = (m) => console.info(`[pacioli] ${m}`)
+  log: (message: string) => void = (m) => console.info(`[pacioli] ${m}`),
+  /** At setup the chart's accounts replace the first-of-type picks. */
+  options: { atSetup?: boolean } = {}
 ): Promise<void> {
+  const atSetup = !!options.atSetup;
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: [
       'name',
@@ -216,41 +357,71 @@ export async function ensureChartInventoryDefaults(
       'parentAccount',
     ],
   })) as AccountRow[];
-  const byNumber = new Map(
-    accounts
+  // By name, and by number where accounts have one (a number wins).
+  const byNumber = new Map<string, AccountRow>([
+    ...accounts.map((a) => [a.name, a] as [string, AccountRow]),
+    ...accounts
       .filter((a) => a.accountNumber)
-      .map((a) => [String(a.accountNumber), a])
-  );
+      .map((a) => [String(a.accountNumber), a] as [string, AccountRow]),
+  ]);
   const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
   const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
   let changed = false;
 
-  // Any chart (verifier-2 r29): a setting that is itself a group. Stock in
-  // hand is locked once stock has posted (InventorySettings); cost of goods
-  // sold is not.
-  for (const [field, type, label, locked] of [
-    ['stockInHand', 'Stock', 'stock in hand', stockPosted],
-    ['costOfGoodsSold', 'Cost of Goods Sold', 'cost of goods sold', false],
-  ] as const) {
-    const current = accounts.find((a) => a.name === settings[field]);
-    if (!current?.isGroup) {
-      continue;
-    }
-    const leaf = groupSetting(accounts, current, type, label, locked, log);
-    if (leaf) {
-      await settings.set(field, leaf.name);
+  // Any chart (verifier-2 r29): a setting that is itself a group, with one
+  // account of its type under it, is moved to it (stock in hand only before
+  // stock has posted). What is left is logged once per change of state
+  // (lead r9 item 2), and shown by inventorySettingsNotices.
+  for (const notice of groupNotices(accounts, settings, stockPosted)) {
+    if (notice.state === 'moves') {
+      const label = GROUP_SETTINGS.find(([f]) => f === notice.field)![2];
+      const type = GROUP_SETTINGS.find(([f]) => f === notice.field)![1];
+      log(
+        `Inventory Settings: ${label} ${notice.account} → ${notice.accounts[0]} (${notice.account} is a group; its one ${type} account)`
+      );
+      await settings.set(notice.field, notice.accounts[0]);
       changed = true;
+    }
+  }
+  const left = groupNotices(accounts, settings, stockPosted);
+  const state = left.map((n) => n.message).join('\n');
+  if (state !== String(settings.stockAccountNotice ?? '')) {
+    left.forEach((n) => log(n.message));
+    await settings.set('stockAccountNotice', state || null);
+    if (state) {
+      changed = true;
+    } else {
+      // A null isn't written to a single's stored value on sync.
+      await fyo.db.delete(
+        ModelNameEnum.InventorySettings,
+        'stockAccountNotice'
+      );
     }
   }
 
   const chart = CHART_DEFAULTS.find((c) =>
     c.marker.every((n) => byNumber.has(n))
   );
-  if (!chart) {
+  if (!chart || (chart.setupOnly && !atSetup)) {
     if (changed) {
       await settings.sync();
     }
     return;
+  }
+
+  if (atSetup && chart.clearAtSetup) {
+    for (const field of ['stockInHand', 'costOfGoodsSold'] as const) {
+      if (settings[field]) {
+        await settings.set(field, null);
+        // A null isn't written to a single's stored value on sync, so the
+        // stored row goes too (verifier-2 r30: the stored value, not the
+        // cached document).
+        await fyo.db.delete(ModelNameEnum.InventorySettings, field);
+      }
+    }
+    log(
+      'Inventory Settings: stock in hand and cost of goods sold left empty: this chart has no clear goods accounts; set them yourself'
+    );
   }
 
   if (chart.stockInHand) {
@@ -268,7 +439,7 @@ export async function ensureChartInventoryDefaults(
       !(group && isUnder(accounts, current.name, group.name));
     const due =
       !current?.isGroup &&
-      (!settings.stockInHand || (rowOrderPick && !stockPosted));
+      (!settings.stockInHand || ((atSetup || rowOrderPick) && !stockPosted));
     if (why && due) {
       log(
         `Inventory Settings: stock in hand ${
@@ -278,8 +449,16 @@ export async function ensureChartInventoryDefaults(
         }: ${why}; set stock in hand yourself`
       );
     }
-    if (target && !target.isGroup && due) {
-      if (settings.stockInHand) {
+    // Only an account of the type (an existing company's pack may not type
+    // it: fr 371 is typed Stock for new companies only).
+    if (
+      target &&
+      !target.isGroup &&
+      target.accountType === 'Stock' &&
+      target.name !== settings.stockInHand &&
+      due
+    ) {
+      if (settings.stockInHand && !atSetup) {
         log(
           `Inventory Settings: stock in hand ${String(
             settings.stockInHand
@@ -291,7 +470,7 @@ export async function ensureChartInventoryDefaults(
     }
   }
 
-  if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
+  if (chart.costOfGoodsSold && (atSetup || !settings.costOfGoodsSold)) {
     const { account: target, why } = chartAccount(
       accounts,
       byNumber,
@@ -303,7 +482,12 @@ export async function ensureChartInventoryDefaults(
         `Inventory Settings: cost of goods sold left empty: ${why}; set cost of goods sold yourself`
       );
     }
-    if (target && !target.isGroup) {
+    if (
+      target &&
+      !target.isGroup &&
+      target.accountType === 'Cost of Goods Sold' &&
+      target.name !== settings.costOfGoodsSold
+    ) {
       await settings.set('costOfGoodsSold', target.name);
       changed = true;
     }
