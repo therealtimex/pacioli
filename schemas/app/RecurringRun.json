@@ -27,7 +27,7 @@
       ]
     },
     {
-      "fieldname": "schemaName",
+      "fieldname": "documentType",
       "label": "Document Type",
       "fieldtype": "Data"
     },
