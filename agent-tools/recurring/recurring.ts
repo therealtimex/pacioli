@@ -492,6 +492,10 @@ export interface PeriodOutcome {
  * Drafts one period (or records it skipped), with its run, in one
  * transaction. The run is checked inside it: a period that already has a
  * run (unless `again`) is left as it is (null).
+ *
+ * Callers must be inside the write queue (`serialized()`, as every tool is
+ * through invokeAgentTool): the run is read and written in one transaction
+ * only on that condition. A future scheduled runner must use it too.
  */
 export async function draftPeriod(
   ctx: ToolContext,
