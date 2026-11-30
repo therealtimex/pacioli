@@ -330,11 +330,16 @@ export async function tillSessionTie(
   const s = (rows: Record<string, unknown>[]) => rows[0];
   const sess = s(
     (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
-      fields: ['name', 'batch'],
+      fields: ['name', 'batch', 'status'],
       filters: { name: session },
     })) as Record<string, unknown>[]
   );
   if (!sess) throw new Error(`Till session ${session} does not exist.`);
+  // Lead r12: closed with nothing to post (no documents, the count even):
+  // nothing was approved and nothing posted, so the tie is equal.
+  if (sess.status === 'closed') {
+    return { session, batch: null, posted: true, ties: true, rows: [] };
+  }
   const batchId = (sess.batch as string) || null;
   const batchRow = batchId
     ? s(

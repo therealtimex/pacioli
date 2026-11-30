@@ -123,6 +123,10 @@
           "label": "Till Session Counted"
         },
         {
+          "value": "TillSessionClosed",
+          "label": "Till Session Closed"
+        },
+        {
           "value": "TillSaleDiscarded",
           "label": "Till Sale Discarded"
         },
