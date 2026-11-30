@@ -76,8 +76,24 @@ export async function ensureStockAdjustmentDefaults(fyo: Fyo): Promise<void> {
  * (InventorySettings refuses a change, like the valuation method).
  */
 interface ChartDefaults {
-  /** The chart is recognised by these account numbers existing. */
+  /**
+   * The chart is recognised by these accounts existing, by number or, for a
+   * pack without numbers (fr, nl, ni, ae, ca), by name. The other fields
+   * name accounts the same way.
+   */
   marker: string[];
+  /**
+   * The pack has no clear stock in hand or cost of goods sold (ca: its
+   * Stock and COGS accounts are a manufacturer's: work in progress, direct
+   * labour): a new company leaves both empty, so stock documents are
+   * refused naming the setting until someone chooses (lead r9 item 3).
+   */
+  clearAtSetup?: boolean;
+  /**
+   * Applied when a company is set up, never on open (lead r9: the packs
+   * named in #1 change new companies only).
+   */
+  setupOnly?: boolean;
   stockInHand?: string;
   costOfGoodsSold?: string;
   receivedNotBilled?: {
@@ -99,6 +115,53 @@ const CHART_DEFAULTS: ChartDefaults[] = [
     },
   },
   { marker: ['1.7.2', '1.5.2.1'], stockInHand: '1.7.2' },
+  // Pacioli (#1, lead r9 item 3): packs whose first account of a type is
+  // not the goods account. France: 371 stocks of goods (not 38, goods in
+  // transit) and 6071 purchases of goods (not 6068, other supplies).
+  {
+    marker: [
+      '371-Marchandises (ou groupe) A',
+      '6071-Marchandises (ou groupe) A',
+      '6068-Autres matières et fournitures',
+    ],
+    setupOnly: true,
+    stockInHand: '371-Marchandises (ou groupe) A',
+    costOfGoodsSold: '6071-Marchandises (ou groupe) A',
+  },
+  // Netherlands: Goederen 1 (trade goods; "inventaris" is fixtures) and the
+  // cost of trade goods sold (not of raw materials).
+  {
+    marker: [
+      'Goederen 1',
+      'Kostprijs omzet handelsgoederen',
+      'Kostprijs omzet grondstoffen',
+    ],
+    setupOnly: true,
+    stockInHand: 'Goederen 1',
+    costOfGoodsSold: 'Kostprijs omzet handelsgoederen',
+  },
+  // Nicaragua: the cost of goods (not the loss on sale of fixed assets).
+  {
+    marker: ['Costo de Bienes', 'Pérdida en Venta de Activo Fijo'],
+    setupOnly: true,
+    costOfGoodsSold: 'Costo de Bienes',
+  },
+  // U.A.E.: the cost of goods sold in trading (not inter-company sales).
+  {
+    marker: ['Cost of Goods Sold in Trading', 'Cost Of Goods Sold I/C Sales'],
+    setupOnly: true,
+    costOfGoodsSold: 'Cost of Goods Sold in Trading',
+  },
+  // Canada (provinces francophones): no clear choice.
+  {
+    marker: [
+      'Travaux en cours',
+      'Stock de produits fini',
+      'Main-d’œuvre directe',
+    ],
+    setupOnly: true,
+    clearAtSetup: true,
+  },
 ];
 
 type AccountRow = {
@@ -205,8 +268,11 @@ function isUnder(
 export async function ensureChartInventoryDefaults(
   fyo: Fyo,
   // eslint-disable-next-line no-console
-  log: (message: string) => void = (m) => console.info(`[pacioli] ${m}`)
+  log: (message: string) => void = (m) => console.info(`[pacioli] ${m}`),
+  /** At setup the chart's accounts replace the first-of-type picks. */
+  options: { atSetup?: boolean } = {}
 ): Promise<void> {
+  const atSetup = !!options.atSetup;
   const accounts = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: [
       'name',
@@ -216,11 +282,13 @@ export async function ensureChartInventoryDefaults(
       'parentAccount',
     ],
   })) as AccountRow[];
-  const byNumber = new Map(
-    accounts
+  // By name, and by number where accounts have one (a number wins).
+  const byNumber = new Map<string, AccountRow>([
+    ...accounts.map((a) => [a.name, a] as [string, AccountRow]),
+    ...accounts
       .filter((a) => a.accountNumber)
-      .map((a) => [String(a.accountNumber), a])
-  );
+      .map((a) => [String(a.accountNumber), a] as [string, AccountRow]),
+  ]);
   const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
   const stockPosted = (await fyo.db.count(ModelNameEnum.StockLedgerEntry)) > 0;
   let changed = false;
@@ -246,11 +314,26 @@ export async function ensureChartInventoryDefaults(
   const chart = CHART_DEFAULTS.find((c) =>
     c.marker.every((n) => byNumber.has(n))
   );
-  if (!chart) {
+  if (!chart || (chart.setupOnly && !atSetup)) {
     if (changed) {
       await settings.sync();
     }
     return;
+  }
+
+  if (atSetup && chart.clearAtSetup) {
+    for (const field of ['stockInHand', 'costOfGoodsSold'] as const) {
+      if (settings[field]) {
+        await settings.set(field, null);
+        // A null isn't written to a single's stored value on sync, so the
+        // stored row goes too (verifier-2 r30: the stored value, not the
+        // cached document).
+        await fyo.db.delete(ModelNameEnum.InventorySettings, field);
+      }
+    }
+    log(
+      'Inventory Settings: stock in hand and cost of goods sold left empty: this chart has no clear goods accounts; set them yourself'
+    );
   }
 
   if (chart.stockInHand) {
@@ -268,7 +351,7 @@ export async function ensureChartInventoryDefaults(
       !(group && isUnder(accounts, current.name, group.name));
     const due =
       !current?.isGroup &&
-      (!settings.stockInHand || (rowOrderPick && !stockPosted));
+      (!settings.stockInHand || ((atSetup || rowOrderPick) && !stockPosted));
     if (why && due) {
       log(
         `Inventory Settings: stock in hand ${
@@ -278,8 +361,16 @@ export async function ensureChartInventoryDefaults(
         }: ${why}; set stock in hand yourself`
       );
     }
-    if (target && !target.isGroup && due) {
-      if (settings.stockInHand) {
+    // Only an account of the type (an existing company's pack may not type
+    // it: fr 371 is typed Stock for new companies only).
+    if (
+      target &&
+      !target.isGroup &&
+      target.accountType === 'Stock' &&
+      target.name !== settings.stockInHand &&
+      due
+    ) {
+      if (settings.stockInHand && !atSetup) {
         log(
           `Inventory Settings: stock in hand ${String(
             settings.stockInHand
@@ -291,7 +382,7 @@ export async function ensureChartInventoryDefaults(
     }
   }
 
-  if (chart.costOfGoodsSold && !settings.costOfGoodsSold) {
+  if (chart.costOfGoodsSold && (atSetup || !settings.costOfGoodsSold)) {
     const { account: target, why } = chartAccount(
       accounts,
       byNumber,
@@ -303,7 +394,12 @@ export async function ensureChartInventoryDefaults(
         `Inventory Settings: cost of goods sold left empty: ${why}; set cost of goods sold yourself`
       );
     }
-    if (target && !target.isGroup) {
+    if (
+      target &&
+      !target.isGroup &&
+      target.accountType === 'Cost of Goods Sold' &&
+      target.name !== settings.costOfGoodsSold
+    ) {
       await settings.set('costOfGoodsSold', target.name);
       changed = true;
     }

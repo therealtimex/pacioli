@@ -13,64 +13,6 @@
         },
         "accountType": "Bank"
       },
-      "KORTLOPENDE SCHULDEN": {
-        "Af te dragen Btw-verlegd": {
-          "accountType": "Tax"
-        },
-        "Afdracht loonheffing": {},
-        "Btw af te dragen hoog": {
-          "accountType": "Tax"
-        },
-        "Btw af te dragen laag": {
-          "accountType": "Tax"
-        },
-        "Btw af te dragen overig": {
-          "accountType": "Tax"
-        },
-        "Btw oude jaren": {
-          "accountType": "Tax"
-        },
-        "Btw te vorderen hoog": {
-          "accountType": "Tax"
-        },
-        "Btw te vorderen laag": {
-          "accountType": "Tax"
-        },
-        "Btw te vorderen overig": {
-          "accountType": "Tax"
-        },
-        "Btw-afdracht": {
-          "accountType": "Tax"
-        },
-        "Crediteuren": {
-          "accountType": "Payable"
-        },
-        "Dividend": {},
-        "Dividendbelasting": {},
-        "Energiekosten 1": {},
-        "Investeringsaftrek": {},
-        "Loonheffing": {},
-        "Overige te betalen posten": {},
-        "Pensioenpremies 1": {},
-        "Premie WIR": {},
-        "Rekening-courant inkoopvereniging": {},
-        "Rente": {},
-        "Sociale lasten 1": {},
-        "Stock Recieved niet gefactureerd": {
-          "accountType": "Stock Received But Not Billed"
-        },
-        "Tanti\u00e8mes 1": {},
-        "Te vorderen Btw-verlegd": {
-          "accountType": "Tax"
-        },
-        "Telefoon/telefax 1": {},
-        "Termijnen onderh. werk": {},
-        "Vakantiedagen": {},
-        "Vakantiegeld 1": {},
-        "Vakantiezegels": {},
-        "Vennootschapsbelasting": {},
-        "Vooruit ontvangen bedr.": {}
-      },
       "LIQUIDE MIDDELEN": {
         "ABN-AMRO bank": {},
         "Bankbetaalkaarten": {},
@@ -378,59 +320,6 @@
       "rootType": "Asset"
     },
     "VASTE ACTIVA, EIGEN VERMOGEN, LANGLOPEND VREEMD VERMOGEN EN VOORZIENINGEN": {
-      "EIGEN VERMOGEN": {
-        "Aandelenkapitaal": {
-          "accountType": "Equity"
-        },
-        "Assuranties": {
-          "accountType": "Equity"
-        },
-        "Buitengewone lasten": {
-          "accountType": "Equity"
-        },
-        "Giften": {
-          "accountType": "Equity"
-        },
-        "Huishoudgeld": {
-          "accountType": "Equity"
-        },
-        "Inkomstenbelasting": {
-          "accountType": "Equity"
-        },
-        "Kapitaal": {
-          "accountType": "Equity"
-        },
-        "Overige persoonlijke verplichtingen": {
-          "accountType": "Equity"
-        },
-        "Overige priv\u00e9-uitgaven": {
-          "accountType": "Equity"
-        },
-        "Overige reserves": {
-          "accountType": "Equity"
-        },
-        "Premie lijfrenteverzekeringen": {
-          "accountType": "Equity"
-        },
-        "Premie volksverzekeringen": {
-          "accountType": "Equity"
-        },
-        "Priv\u00e9-gebruik": {
-          "accountType": "Equity"
-        },
-        "Priv\u00e9-opnamen/stortingen": {
-          "accountType": "Equity"
-        },
-        "Vermogensbelasting": {
-          "accountType": "Equity"
-        },
-        "WAO en ziekengeldverzekeringen": {
-          "accountType": "Equity"
-        },
-        "Wettelijke reserves": {
-          "accountType": "Equity"
-        }
-      },
       "FINANCIELE VASTE ACTIVA EN LANGLOPENDE VORDERINGEN": {
         "FINANCIELE VASTE ACTIVA": {
           "Aandeel inkoopcombinatie": {},
@@ -471,32 +360,6 @@
         "Afschrijving Tonnagevergunningen": {},
         "Afschrijving Vergunningen": {}
       },
-      "LANGLOPENDE SCHULDEN EN AFLOSSINGEN": {
-        "AFLOSSINGEN": {
-          "Huurkoopverplichtingen": {},
-          "Hypotheek o/g 1": {},
-          "Hypotheek o/g 2": {},
-          "Hypotheek o/g 3": {},
-          "Hypotheek o/g 4": {},
-          "Hypotheek o/g 5": {},
-          "Lease-verplichtingen": {}
-        },
-        "LANGLOPENDE SCHULDEN": {
-          "Huurkoopverplichtingen 1": {},
-          "Hypotheken o/g 1": {},
-          "Hypotheken o/g 2": {},
-          "Hypotheken o/g 3": {},
-          "Hypotheken o/g 4": {},
-          "Hypotheken o/g 5": {},
-          "Lease-verplichtingen 1": {},
-          "Leningen o/g 1": {},
-          "Leningen o/g 2": {},
-          "Leningen o/g 3": {},
-          "Leningen o/g 4": {},
-          "Leningen o/g 5": {},
-          "Rekening-courant directie": {}
-        }
-      },
       "MACHINES EN INVENTARIS": {
         "INVENTARIS": {
           "Aanschafwaarde Bedrijfsinventaris": {},
@@ -506,14 +369,28 @@
           "Aanschafwaarde Kantoorinventaris": {},
           "Aanschafwaarde Kantoormachines": {},
           "Aanschafwaarde Magazijninventaris": {},
-          "Afschrijving Bedrijfsinventaris": {},
-          "Afschrijving Fabrieksinventaris": {},
-          "Afschrijving Gereedschappen": {},
-          "Afschrijving Kantine-inventaris": {},
-          "Afschrijving Kantoorinventaris": {},
-          "Afschrijving Kantoormachines": {},
-          "Afschrijving Magazijninventaris": {},
-          "accountType": "Stock"
+          "Afschrijving Bedrijfsinventaris": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "Afschrijving Fabrieksinventaris": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "Afschrijving Gereedschappen": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "Afschrijving Kantine-inventaris": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "Afschrijving Kantoorinventaris": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "Afschrijving Kantoormachines": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "Afschrijving Magazijninventaris": {
+            "accountType": "Accumulated Depreciation"
+          },
+          "accountType": "Fixed Asset"
         },
         "MACHINES": {
           "Aanschafwaarde Machines 1": {
@@ -567,41 +444,6 @@
         "Afschrijving Rijwielen en bromfietsen": {},
         "Afschrijving Vrachtauto's": {}
       },
-      "VOORZIENINGEN": {
-        "Assurantie eigen risico": {
-          "accountType": "Equity"
-        },
-        "Backservice pensioenverpl.": {
-          "accountType": "Equity"
-        },
-        "Egalisatierekening WIR": {
-          "accountType": "Equity"
-        },
-        "Egalisatieres. grootonderh.": {
-          "accountType": "Equity"
-        },
-        "Garantieverplichtingen": {
-          "accountType": "Equity"
-        },
-        "Latente belastingverpl.": {
-          "accountType": "Equity"
-        },
-        "Pens.voorz. eigen beheer": {
-          "accountType": "Equity"
-        },
-        "Pensioenverplichtingen": {
-          "accountType": "Equity"
-        },
-        "Stamrechtverplichtingen": {
-          "accountType": "Equity"
-        },
-        "Vervangingsreserve": {
-          "accountType": "Equity"
-        },
-        "Voorziening deelnemingen": {
-          "accountType": "Equity"
-        }
-      },
       "rootType": "Asset"
     },
     "VERKOOPRESULTATEN": {
@@ -654,7 +496,9 @@
       "Kostprijs omzet grondstoffen": {
         "accountType": "Cost of Goods Sold"
       },
-      "Kostprijs omzet handelsgoederen": {},
+      "Kostprijs omzet handelsgoederen": {
+        "accountType": "Cost of Goods Sold"
+      },
       "Onttrekking uitgev.garantie": {},
       "Priv\u00e9-gebruik goederen": {},
       "Stock aanpassing": {
@@ -673,8 +517,12 @@
       "Emballage": {},
       "Gereed product 1": {},
       "Gereed product 2": {},
-      "Goederen 1": {},
-      "Goederen 2": {},
+      "Goederen 1": {
+        "accountType": "Stock"
+      },
+      "Goederen 2": {
+        "accountType": "Stock"
+      },
       "Goederen in consignatie": {},
       "Goederen onderweg": {},
       "Grondstoffen 1": {},
@@ -688,6 +536,160 @@
       "Verpakkingsmateriaal": {},
       "Zegels": {},
       "rootType": "Asset"
+    },
+    "EIGEN VERMOGEN": {
+      "rootType": "Equity",
+      "Aandelenkapitaal": {
+        "accountType": "Equity"
+      },
+      "Assuranties": {
+        "accountType": "Equity"
+      },
+      "Buitengewone lasten": {
+        "accountType": "Equity"
+      },
+      "Giften": {
+        "accountType": "Equity"
+      },
+      "Huishoudgeld": {
+        "accountType": "Equity"
+      },
+      "Inkomstenbelasting": {
+        "accountType": "Equity"
+      },
+      "Kapitaal": {
+        "accountType": "Equity"
+      },
+      "Overige persoonlijke verplichtingen": {
+        "accountType": "Equity"
+      },
+      "Overige priv\u00e9-uitgaven": {
+        "accountType": "Equity"
+      },
+      "Overige reserves": {
+        "accountType": "Equity"
+      },
+      "Premie lijfrenteverzekeringen": {
+        "accountType": "Equity"
+      },
+      "Premie volksverzekeringen": {
+        "accountType": "Equity"
+      },
+      "Priv\u00e9-gebruik": {
+        "accountType": "Equity"
+      },
+      "Priv\u00e9-opnamen/stortingen": {
+        "accountType": "Equity"
+      },
+      "Vermogensbelasting": {
+        "accountType": "Equity"
+      },
+      "WAO en ziekengeldverzekeringen": {
+        "accountType": "Equity"
+      },
+      "Wettelijke reserves": {
+        "accountType": "Equity"
+      }
+    },
+    "VOORZIENINGEN": {
+      "rootType": "Liability",
+      "Assurantie eigen risico": {},
+      "Backservice pensioenverpl.": {},
+      "Egalisatierekening WIR": {},
+      "Egalisatieres. grootonderh.": {},
+      "Garantieverplichtingen": {},
+      "Latente belastingverpl.": {},
+      "Pens.voorz. eigen beheer": {},
+      "Pensioenverplichtingen": {},
+      "Stamrechtverplichtingen": {},
+      "Vervangingsreserve": {},
+      "Voorziening deelnemingen": {}
+    },
+    "LANGLOPENDE SCHULDEN EN AFLOSSINGEN": {
+      "rootType": "Liability",
+      "AFLOSSINGEN": {
+        "Huurkoopverplichtingen": {},
+        "Hypotheek o/g 1": {},
+        "Hypotheek o/g 2": {},
+        "Hypotheek o/g 3": {},
+        "Hypotheek o/g 4": {},
+        "Hypotheek o/g 5": {},
+        "Lease-verplichtingen": {}
+      },
+      "LANGLOPENDE SCHULDEN": {
+        "Huurkoopverplichtingen 1": {},
+        "Hypotheken o/g 1": {},
+        "Hypotheken o/g 2": {},
+        "Hypotheken o/g 3": {},
+        "Hypotheken o/g 4": {},
+        "Hypotheken o/g 5": {},
+        "Lease-verplichtingen 1": {},
+        "Leningen o/g 1": {},
+        "Leningen o/g 2": {},
+        "Leningen o/g 3": {},
+        "Leningen o/g 4": {},
+        "Leningen o/g 5": {},
+        "Rekening-courant directie": {}
+      }
+    },
+    "KORTLOPENDE SCHULDEN": {
+      "rootType": "Liability",
+      "Af te dragen Btw-verlegd": {
+        "accountType": "Tax"
+      },
+      "Afdracht loonheffing": {},
+      "Btw af te dragen hoog": {
+        "accountType": "Tax"
+      },
+      "Btw af te dragen laag": {
+        "accountType": "Tax"
+      },
+      "Btw af te dragen overig": {
+        "accountType": "Tax"
+      },
+      "Btw oude jaren": {
+        "accountType": "Tax"
+      },
+      "Btw te vorderen hoog": {
+        "accountType": "Tax"
+      },
+      "Btw te vorderen laag": {
+        "accountType": "Tax"
+      },
+      "Btw te vorderen overig": {
+        "accountType": "Tax"
+      },
+      "Btw-afdracht": {
+        "accountType": "Tax"
+      },
+      "Crediteuren": {
+        "accountType": "Payable"
+      },
+      "Dividend": {},
+      "Dividendbelasting": {},
+      "Energiekosten 1": {},
+      "Investeringsaftrek": {},
+      "Loonheffing": {},
+      "Overige te betalen posten": {},
+      "Pensioenpremies 1": {},
+      "Premie WIR": {},
+      "Rekening-courant inkoopvereniging": {},
+      "Rente": {},
+      "Sociale lasten 1": {},
+      "Stock Recieved niet gefactureerd": {
+        "accountType": "Stock Received But Not Billed"
+      },
+      "Tanti\u00e8mes 1": {},
+      "Te vorderen Btw-verlegd": {
+        "accountType": "Tax"
+      },
+      "Telefoon/telefax 1": {},
+      "Termijnen onderh. werk": {},
+      "Vakantiedagen": {},
+      "Vakantiegeld 1": {},
+      "Vakantiezegels": {},
+      "Vennootschapsbelasting": {},
+      "Vooruit ontvangen bedr.": {}
     }
   }
 }

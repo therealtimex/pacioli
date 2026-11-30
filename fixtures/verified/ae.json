@@ -233,11 +233,8 @@
             "Royalty to Parent Co.": {}
           },
           "Tax / Zakat Expenses": {
-            "Income Tax": {
-              "accountType": "Tax"
-            },
-            "Zakat": {},
-            "accountType": "Tax"
+            "Income Tax": {},
+            "Zakat": {}
           }
         }
       },

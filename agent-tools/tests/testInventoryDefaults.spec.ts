@@ -381,6 +381,9 @@ async function settingIs(fyo: Fyo, field: string, number: string) {
     await ensureChartInventoryDefaults(fyo, (m) => logged.push(m));
     const s = await fyo.doc.getDoc('InventorySettings');
     t.equal(s.stockInHand, 'Stock North', 'moved to Stock North');
+    // Stored, not only in the cached document (verifier-2 r30).
+    const stored = (await fyo.db.getAllRaw('SingleValue', { fields: ['value'], filters: { parent: 'InventorySettings', fieldname: 'stockInHand' } })) as Any[];
+    t.deepEqual(stored.map((r) => r.value), ['Stock North'], 'stored: Stock North');
     t.ok(logged.some((m) => /stock in hand Stock In Hand → Stock North/.test(m)), `logged: ${logged.join(' | ')}`);
     await fyo.doc.getNewDoc('Item', { name: 'Tallow Gear', rate: 10, for: 'Both', trackItem: true }).sync();
     await fyo.doc.getNewDoc('Location', { name: 'North' }).sync();
