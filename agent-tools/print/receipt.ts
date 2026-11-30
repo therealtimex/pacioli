@@ -1,0 +1,472 @@
+/**
+ * The till receipt (#21, lead's POS decision 5; tools-task r8): an 80 mm
+ * receipt from a till sale's invoice draft.
+ *
+ * - It shows the draft's own number (the one that posts), the session, the
+ *   date and the lines as signed.
+ * - No "DRAFT" watermark, and it never claims to be a tax or VAT invoice:
+ *   the title is "Receipt", and a line says it is not one (ui-dev's agreed
+ *   wording, en/vi/pl). In Vietnam a line says the VAT invoice (e-invoice)
+ *   is issued separately.
+ * - Amounts in the company's number format (numberFormat.ts), Latin digits.
+ *
+ * The model holds stored strings only, as the print model does; the
+ * renderer lays them out on one continuous 80 mm page as tall as the
+ * receipt, and computes nothing. Fonts as for every print: Noto Sans, a
+ * fallback from `<data>/fonts` for other scripts, else FONT_MISSING.
+ */
+import fontkit from '@pdf-lib/fontkit';
+import fs from 'fs';
+import path from 'path';
+import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
+import { AgentToolError } from '../errors';
+import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
+import {
+  BOLD,
+  BUNDLED_FONT_DIR,
+  fontkitFont,
+  FontkitFont,
+  planFontsFor,
+  REGULAR,
+  RenderedPdf,
+  RenderOptions,
+} from './pdfEngine';
+
+export const RECEIPT_LANGUAGES = ['en', 'vi', 'pl'] as const;
+export type ReceiptLanguage = typeof RECEIPT_LANGUAGES[number];
+
+export interface ReceiptLine {
+  itemName: string;
+  quantity: string;
+  unit: string;
+  rate: string;
+  /** The line's discount amount, "0" when none. */
+  discount: string;
+  amount: string;
+}
+
+export interface ReceiptModel {
+  language: ReceiptLanguage;
+  company: { name: string; address: string[]; taxId: string | null };
+  /** The invoice draft's own name: the number that posts. */
+  number: string;
+  session: string;
+  till: string;
+  /** Local date and time of the sale, ISO 8601. */
+  at: string;
+  customer: string;
+  currency: string;
+  lines: ReceiptLine[];
+  netTotal: string;
+  discountTotal: string;
+  taxTotal: string;
+  grandTotal: string;
+  /** Cash as tendered. */
+  payments: { method: string; amount: string }[];
+  change: string;
+  coupon: { code: string } | null;
+  loyaltyRedeemed: { points: string; amount: string } | null;
+  isReturn: boolean;
+  /** Vietnam: the VAT invoice (e-invoice) is issued separately. */
+  vatInvoiceFollows: boolean;
+  numberStyle: AmountStyle;
+}
+
+type Labels = {
+  title: string;
+  returnTitle: string;
+  number: string;
+  session: string;
+  sessionOnly: string;
+  customer: string;
+  taxId: string;
+  net: string;
+  discount: string;
+  tax: string;
+  coupon: string;
+  loyalty: string;
+  total: string;
+  change: string;
+  notInvoice: string;
+  vatFollows: string;
+  thanks: string;
+};
+
+/**
+ * ui-dev's wording (spike/ui-21 9b9248ae, `till.receipt.*`), the agreed
+ * one; `taxId` and `coupon` are added here.
+ */
+export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
+  en: {
+    title: 'Receipt',
+    returnTitle: 'Refund receipt',
+    number: 'No. {number}',
+    session: 'session {session}, {till}',
+    sessionOnly: 'session {session}',
+    customer: 'Customer: {customer}',
+    taxId: 'Tax ID: {taxId}',
+    net: 'Before tax',
+    discount: 'Discount',
+    tax: 'Tax',
+    coupon: 'Coupon {code}',
+    loyalty: 'Loyalty points ({points})',
+    total: 'Total',
+    change: 'Change',
+    notInvoice: 'This receipt is not a tax invoice.',
+    vatFollows: 'The VAT invoice (e-invoice) is issued separately.',
+    thanks: 'Thank you.',
+  },
+  vi: {
+    title: 'Biên nhận bán hàng',
+    returnTitle: 'Biên nhận hoàn tiền',
+    number: 'Số {number}',
+    session: 'ca {session}, {till}',
+    sessionOnly: 'ca {session}',
+    customer: 'Khách hàng: {customer}',
+    taxId: 'MST: {taxId}',
+    net: 'Trước thuế',
+    discount: 'Chiết khấu',
+    tax: 'Thuế',
+    coupon: 'Mã giảm giá {code}',
+    loyalty: 'Điểm thưởng ({points})',
+    total: 'Tổng cộng',
+    change: 'Tiền thối',
+    notInvoice: 'Biên nhận này không phải là hóa đơn.',
+    vatFollows: 'Hóa đơn GTGT (hóa đơn điện tử) được xuất riêng.',
+    thanks: 'Cảm ơn quý khách.',
+  },
+  pl: {
+    title: 'Potwierdzenie sprzedaży',
+    returnTitle: 'Potwierdzenie zwrotu',
+    number: 'Nr {number}',
+    session: 'zmiana {session}, {till}',
+    sessionOnly: 'zmiana {session}',
+    customer: 'Klient: {customer}',
+    taxId: 'NIP: {taxId}',
+    net: 'Netto',
+    discount: 'Rabat',
+    tax: 'Podatek',
+    coupon: 'Kupon {code}',
+    loyalty: 'Punkty lojalnościowe ({points})',
+    total: 'Razem',
+    change: 'Reszta',
+    notInvoice:
+      'To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym.',
+    vatFollows: 'Faktura VAT (e-faktura) jest wystawiana osobno.',
+    thanks: 'Dziękujemy.',
+  },
+};
+
+/** The receipt's language: the one asked for, else the company country's. */
+export function receiptLanguage(
+  country: string | null | undefined,
+  requested?: ReceiptLanguage
+): ReceiptLanguage {
+  if (requested) return requested;
+  const c = (country ?? '').trim().toLowerCase();
+  if (c === 'vietnam' || c === 'vn') return 'vi';
+  if (c === 'poland' || c === 'pl') return 'pl';
+  return 'en';
+}
+
+const fill = (template: string, values: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
+
+const isZero = (v: string) => /^-?0*(\.0*)?$/.test(v.trim());
+const negate = (v: string) =>
+  v.trim().startsWith('-') ? v.trim().slice(1) : `-${v.trim()}`;
+
+/** "2026-07-15T14:32:05" → "2026-07-15 14:32" (as recorded, no zone shift). */
+export function receiptTime(at: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(at);
+  return m ? [m[1], m[2]].filter(Boolean).join(' ') : at;
+}
+
+/* ------------------------------------------------------------------ */
+/* Layout                                                              */
+/* ------------------------------------------------------------------ */
+
+/** 80 mm, in points. */
+export const RECEIPT_WIDTH = (80 / 25.4) * 72;
+const MARGIN = 10;
+const CONTENT = RECEIPT_WIDTH - 2 * MARGIN;
+const GREY = rgb(0.35, 0.35, 0.35);
+
+type Op =
+  | {
+      kind: 'text';
+      text: string;
+      x: number;
+      y: number;
+      size: number;
+      bold: boolean;
+      grey: boolean;
+    }
+  | { kind: 'rule'; y: number };
+
+class ReceiptLayout {
+  ops: Op[] = [];
+  /** Distance from the top, growing downwards. */
+  y = MARGIN;
+  texts: string[] = [];
+  constructor(
+    private regular: PDFFont,
+    private bold: PDFFont,
+    private coverage: FontkitFont
+  ) {}
+
+  width(text: string, size: number, bold = false) {
+    return (bold ? this.bold : this.regular).widthOfTextAtSize(text, size);
+  }
+
+  private check(text: string) {
+    const missing = [...text].filter(
+      (ch) =>
+        ch.codePointAt(0)! >= 0x20 &&
+        !/\s/.test(ch) &&
+        !this.coverage.hasGlyphForCodePoint(ch.codePointAt(0)!)
+    );
+    if (missing.length)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `the receipt would show "${text}" with characters its font cannot draw (${[
+          ...new Set(missing),
+        ].join(' ')}); a PDF is never made with blank boxes`,
+        { printCode: 'FONT_MISSING', characters: [...new Set(missing)], text }
+      );
+  }
+
+  wrap(text: string, size: number, max: number, bold = false): string[] {
+    const out: string[] = [];
+    let line = '';
+    for (const word of text.split(/(\s+)/)) {
+      const next = line + word;
+      if (line && this.width(next.trimEnd(), size, bold) > max) {
+        out.push(line.trimEnd());
+        line = word.trimStart();
+      } else line = next;
+    }
+    out.push(line.trimEnd());
+    return out;
+  }
+
+  private put(
+    text: string,
+    x: number,
+    size: number,
+    bold: boolean,
+    grey = false
+  ) {
+    this.check(text);
+    this.ops.push({ kind: 'text', text, x, y: this.y, size, bold, grey });
+    this.texts.push(text);
+  }
+
+  /** A wrapped paragraph, left or centred. */
+  para(
+    text: string,
+    opts: {
+      size?: number;
+      bold?: boolean;
+      center?: boolean;
+      grey?: boolean;
+    } = {}
+  ) {
+    const size = opts.size ?? 8;
+    for (const part of this.wrap(text, size, CONTENT, opts.bold)) {
+      this.y += size + 2;
+      const w = this.width(part, size, opts.bold);
+      this.put(
+        part,
+        opts.center ? MARGIN + (CONTENT - w) / 2 : MARGIN,
+        size,
+        Boolean(opts.bold),
+        opts.grey
+      );
+    }
+  }
+
+  /** A label on the left and an amount on the right, on one line. */
+  row(
+    left: string,
+    right: string,
+    opts: { size?: number; bold?: boolean; indent?: number } = {}
+  ) {
+    const size = opts.size ?? 8;
+    const bold = Boolean(opts.bold);
+    const indent = opts.indent ?? 0;
+    const rw = this.width(right, size, bold);
+    const parts = this.wrap(left, size, CONTENT - indent - rw - 6, bold);
+    parts.forEach((part, i) => {
+      this.y += size + 2;
+      this.put(part, MARGIN + indent, size, bold);
+      if (i === parts.length - 1)
+        this.put(right, MARGIN + CONTENT - rw, size, bold);
+    });
+  }
+
+  gap(points = 4) {
+    this.y += points;
+  }
+
+  rule() {
+    this.y += 5;
+    this.ops.push({ kind: 'rule', y: this.y });
+    this.y += 1;
+  }
+}
+
+function lay(m: ReceiptModel, l: ReceiptLayout) {
+  const t = RECEIPT_LABELS[m.language];
+  const amount = (v: string) => formatAmount(v, m.numberStyle);
+
+  for (const part of [m.company.name])
+    l.para(part, { size: 10, bold: true, center: true });
+  for (const line of m.company.address) l.para(line, { center: true });
+  if (m.company.taxId)
+    l.para(fill(t.taxId, { taxId: m.company.taxId }), { center: true });
+  l.gap(6);
+  l.para(m.isReturn ? t.returnTitle : t.title, {
+    size: 11,
+    bold: true,
+    center: true,
+  });
+  l.para(fill(t.number, { number: m.number }), { center: true, bold: true });
+  l.para(receiptTime(m.at), { center: true });
+  l.para(
+    fill(m.till ? t.session : t.sessionOnly, {
+      session: m.session,
+      till: m.till,
+    }),
+    {
+      center: true,
+      grey: true,
+    }
+  );
+  l.para(fill(t.customer, { customer: m.customer }));
+  l.rule();
+
+  for (const line of m.lines) {
+    l.para(line.itemName, { bold: true });
+    l.row(
+      `${formatQuantity(Number(line.quantity), m.numberStyle)} ${
+        line.unit
+      } × ${amount(line.rate)}`,
+      amount(line.amount),
+      { indent: 6 }
+    );
+    if (!isZero(line.discount))
+      l.row(t.discount, amount(negate(line.discount)), { indent: 6 });
+  }
+  l.rule();
+
+  l.row(t.net, amount(m.netTotal));
+  if (!isZero(m.discountTotal))
+    l.row(t.discount, amount(negate(m.discountTotal)));
+  if (m.coupon) l.row(fill(t.coupon, { code: m.coupon.code }), '');
+  if (!isZero(m.taxTotal)) l.row(t.tax, amount(m.taxTotal));
+  if (m.loyaltyRedeemed)
+    l.row(
+      fill(t.loyalty, { points: m.loyaltyRedeemed.points }),
+      amount(negate(m.loyaltyRedeemed.amount))
+    );
+  l.gap(2);
+  l.row(`${t.total} (${m.currency})`, amount(m.grandTotal), {
+    size: 10,
+    bold: true,
+  });
+  l.gap(2);
+  for (const p of m.payments) l.row(p.method, amount(p.amount));
+  if (!isZero(m.change)) l.row(t.change, amount(m.change));
+  l.rule();
+
+  l.para(t.notInvoice, { center: true, bold: true });
+  if (m.vatInvoiceFollows) l.para(t.vatFollows, { center: true });
+  l.gap(4);
+  l.para(t.thanks, { center: true });
+}
+
+/** Every string the receipt draws, with where it comes from (for fonts). */
+function receiptTexts(m: ReceiptModel) {
+  const t = RECEIPT_LABELS[m.language];
+  const out: { text: string; field: string }[] = [
+    { text: m.company.name, field: 'company.name' },
+    ...m.company.address.map((a, i) => ({
+      text: a,
+      field: `company.address[${i}]`,
+    })),
+    { text: m.company.taxId ?? '', field: 'company.taxId' },
+    { text: m.number, field: 'number' },
+    { text: m.session, field: 'session' },
+    { text: m.till, field: 'till' },
+    { text: m.customer, field: 'customer' },
+    { text: m.currency, field: 'currency' },
+    { text: m.coupon?.code ?? '', field: 'coupon.code' },
+    ...m.lines.flatMap((l, i) => [
+      { text: l.itemName, field: `lines[${i}].itemName` },
+      { text: l.unit, field: `lines[${i}].unit` },
+    ]),
+    ...m.payments.map((p, i) => ({
+      text: p.method,
+      field: `payments[${i}].method`,
+    })),
+    ...Object.values(t).map((text) => ({ text, field: 'labels' })),
+  ];
+  return out.filter((x) => x.text);
+}
+
+/** The receipt as an 80 mm PDF: one page, as tall as its content. */
+export async function renderReceipt(
+  m: ReceiptModel,
+  options: RenderOptions = {}
+): Promise<RenderedPdf> {
+  const fallback = planFontsFor(receiptTexts(m), options.fontDirs ?? []);
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+  const t = RECEIPT_LABELS[m.language];
+  pdf.setTitle(`${m.isReturn ? t.returnTitle : t.title} ${m.number}`);
+  pdf.setProducer('Pacioli');
+  pdf.setCreator('Pacioli');
+  const embed = (file: string) =>
+    pdf.embedFont(fs.readFileSync(file), { subset: true });
+  const regularFile = fallback ?? path.join(BUNDLED_FONT_DIR, REGULAR);
+  const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
+  const regular = await embed(regularFile);
+  const bold = boldFile === regularFile ? regular : await embed(boldFile);
+  const layout = new ReceiptLayout(
+    regular,
+    bold,
+    fontkitFont(regularFile) ??
+      fontkitFont(path.join(BUNDLED_FONT_DIR, REGULAR))!
+  );
+  lay(m, layout);
+
+  const height = Math.max(layout.y + MARGIN + 4, 120);
+  const page = pdf.addPage([RECEIPT_WIDTH, height]);
+  for (const op of layout.ops) {
+    if (op.kind === 'rule') {
+      page.drawLine({
+        start: { x: MARGIN, y: height - op.y },
+        end: { x: RECEIPT_WIDTH - MARGIN, y: height - op.y },
+        thickness: 0.5,
+        dashArray: [2, 2],
+        color: GREY,
+      });
+    } else {
+      page.drawText(op.text, {
+        x: op.x,
+        y: height - op.y,
+        size: op.size,
+        font: op.bold ? bold : regular,
+        color: op.grey ? GREY : rgb(0, 0, 0),
+      });
+    }
+  }
+  const bytes = await pdf.save({ useObjectStreams: false });
+  return {
+    bytes,
+    pages: 1,
+    texts: layout.texts,
+    fonts: [...new Set([regularFile, boldFile])].map((f) => path.basename(f)),
+  };
+}
