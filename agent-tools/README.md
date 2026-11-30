@@ -49,6 +49,7 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
 | `APPROVAL_INVALID` | 403 | Approval row marked approved, but its decision signature does not verify |
 | `POSTING_REFUSED` | 409 | The posting gate refused for a reason other than the approval: a derived posting, `makeAutoPayment`/`makeAutoStockTransfer` on, a document type the approval store does not cover, or a core refusal such as `POSTING_GATE_MISSING` (`details.postingCode`) |
 | `PERIOD_LOCKED` | 409 | The document is dated in a closed period (on or before the lock date): it cannot be approved, posted or cancelled. `details.lockDate`, `details.date`. An approver can reopen the period (APPROVALS.md, closing a period) |
+| `ACCOUNT_DISABLED` | 409 | The draft posts to a disabled account (`set_account_disabled`): it cannot be approved or posted. `details.accounts` names them. Refused by `request_approval`, `request_batch_approval`, approving, and the core's gate at `submit_document` / `submit_batch` (`stoppedAt.code`) and an in-process submit, whatever approvals exist. A cancel of a posted document is not refused. Move the line elsewhere or enable the account, then request a new approval |
 | `APPROVER_SURFACE_DISABLED` | 503 | `PACIOLI_APPROVER_TOKEN` unset, too short or equal to the agent token; nothing can post |
 | `FORBIDDEN` / `UNAUTHORIZED` | 403 / 401 | Non-loopback caller without a valid token, or the approver token sent to the agent surface |
 | `EXECUTION_ERROR` | 500 | Unexpected failure |
