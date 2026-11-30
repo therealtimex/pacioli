@@ -55,8 +55,8 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ### Changed
 - **A purchase return reverses its receipt at the receipt's rate** ([#18](https://github.com/therealtimex/pacioli/issues/18); lead r10). It goes out of that receipt's lot (FIFO) or recomputes the average from what's left (moving average), and is refused when the receipt has fewer units left than are returned, naming the receipt and what's left. It took the valuation method's cost before (#18's rule), so a partial return could leave its receipt open on "Stock Received But Not Billed". Returns posted before keep what they stored. This is ERPNext's rule, and TT133's (a return goes out at the cost it came in at).
-- **A sub-account made under a leaf takes over what named the leaf** ([#18](https://github.com/therealtimex/pacioli/issues/18)): settings and the item, party, tax-row and payment-method accounts move to it, each logged and returned; drafts are listed, not changed; a tax template a posted invoice uses is left.
-- **`scripts/test.sh` fails when a test fails** (`set -o pipefail`; it exited with tap-spec's status).
+- **A sub-account made under a leaf takes over what named the leaf** ([#18](https://github.com/therealtimex/pacioli/issues/18)): settings and the item, party, tax-row (account and payment account), payment-method, loyalty-program, fixed-asset and allocation-schedule accounts move to it, each logged and returned; drafts are listed, not changed; a tax template a posted invoice uses is left.
+- **`scripts/test.sh` fails when a test fails**: it exited with tap-spec's status. It now exits with tape's or tap-spec's, whichever failed, in POSIX sh (dash too).
 - The code that creates and opens a company file moved from `src/` to `setup/`, and the regional records to `regional/`.
 - CI runs `yarn test` on Node 22.16 and 24, under UTC and Asia/Ho_Chi_Minh, and builds the approval UI.
 - A foreign-currency invoice is now rounded to its currency's minor unit (upstream left it unrounded), and its exchange rate is never fetched online (upstream looked one up when none was set).
