@@ -24,6 +24,7 @@ import {
   SOURCE_DOCUMENTS,
   SourceLink,
   checkContent,
+  checkExtension,
   checkFileName,
   getSourceLinks,
   sourceFilesFor,
@@ -181,6 +182,7 @@ export const attachSourceTool: WriteTool = {
       throw fieldError('contentBase64', 'must be standard base64');
     const bytes = Buffer.from(b64, 'base64');
     const mediaType = checkContent(input.mediaType, bytes);
+    checkExtension(fileName, mediaType);
 
     const before = await linkOf(fyo, input.schemaName, input.name, fileName);
     const sha256 = storeBytes(fyo, bytes);

@@ -43,15 +43,21 @@ const startsWith = (b: Buffer, bytes: number[]) =>
   bytes.every((x, i) => b[i] === x);
 
 /** Text that a browser could take for a page or a drawing with scripts. */
-function looksLikeMarkup(b: Buffer): boolean {
-  const head = b
-    .subarray(0, 4096)
+/**
+ * Text that a browser could take for a page or a drawing with scripts.
+ * Text types (XML, CSV) are scanned whole; a binary file's first 4 KB only
+ * (a PDF's or image's bytes are no page, and its own type is what is served).
+ * verifier-2 r8: tags by name with any delimiter (`<svg/`), event handlers
+ * inside a tag, and XSLT stylesheets.
+ */
+const MARKUP =
+  /<!doctype\s+html|<(svg|script|iframe|object|embed|html|body)\b|<[a-z][^>]*\son[a-z]+\s*=|<\?xml-stylesheet|xmlns\s*=\s*["']http:\/\/www\.w3\.org\/(1999\/xhtml|2000\/svg)["']/i;
+
+function looksLikeMarkup(b: Buffer, whole = false): boolean {
+  const text = (whole ? b : b.subarray(0, 4096))
     .toString('utf8')
-    .replace(/^﻿/, '')
-    .toLowerCase();
-  return /<!doctype\s+html|<html[\s>]|<svg[\s>]|<script[\s>]|<body[\s>]|<iframe[\s>]|xmlns="http:\/\/www\.w3\.org\/(1999\/xhtml|2000\/svg)"/.test(
-    head
-  );
+    .replace(/^\uFEFF/, '');
+  return MARKUP.test(text);
 }
 
 function isText(b: Buffer): boolean {
@@ -69,7 +75,7 @@ const XML: TypeRule = {
   sniff: (b) =>
     isText(b) &&
     /^\s*</.test(b.subarray(0, 256).toString('utf8').replace(/^﻿/, '')) &&
-    !looksLikeMarkup(b),
+    !looksLikeMarkup(b, true),
 };
 
 export const SOURCE_TYPES: Record<string, TypeRule> = {
@@ -96,7 +102,7 @@ export const SOURCE_TYPES: Record<string, TypeRule> = {
   'text/xml': XML,
   'text/csv': {
     inline: false,
-    sniff: (b) => isText(b) && !looksLikeMarkup(b),
+    sniff: (b) => isText(b) && !looksLikeMarkup(b, true),
   },
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {
     inline: false,
@@ -122,6 +128,13 @@ export function checkFileName(value: string, field = 'fileName'): string {
       field,
       'must be a plain file name, without folders or control characters'
     );
+  // verifier-2 r8: a right-to-left override makes "invoice\u202Egpj.csv"
+  // read as "invoicevsc.jpg" to the approver.
+  if (/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/.test(name))
+    throw fieldError(
+      field,
+      'must not contain text-direction control characters (they disguise what the name says)'
+    );
   if (MARKUP_NAMES.test(name))
     throw fieldError(
       field,
@@ -139,7 +152,8 @@ export function checkContent(
   field = 'mediaType'
 ): string {
   const type = mediaType.trim().toLowerCase().split(';')[0];
-  if (MARKUP_TYPES.test(type) || looksLikeMarkup(bytes)) {
+  const textType = SOURCE_TYPES[type] === XML || type === 'text/csv';
+  if (MARKUP_TYPES.test(type) || looksLikeMarkup(bytes, textType)) {
     throw fieldError(
       MARKUP_TYPES.test(type) ? field : 'contentBase64',
       'HTML and SVG are refused: a browser could run scripts from them',
@@ -176,6 +190,35 @@ export function checkContent(
     );
   }
   return type;
+}
+
+/** The extensions a name may have for each type (verifier-2 r8). */
+const EXTENSIONS: Record<string, string[]> = {
+  'application/pdf': ['pdf'],
+  'image/png': ['png'],
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/webp': ['webp'],
+  'application/xml': ['xml'],
+  'text/xml': ['xml'],
+  'text/csv': ['csv'],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],
+  'application/vnd.ms-excel': ['xls'],
+};
+
+/** The name's extension must say what the file is, so the approver reads it right. */
+export function checkExtension(fileName: string, mediaType: string): void {
+  const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1]?.toLowerCase();
+  const allowed = EXTENSIONS[mediaType] ?? [];
+  if (!ext || !allowed.includes(ext)) {
+    throw fieldError(
+      'fileName',
+      `"${fileName}" must end in ${allowed
+        .map((e) => `.${e}`)
+        .join(' or ')} for ${mediaType}`,
+      'VALIDATION_ERROR',
+      { sourceCode: 'EXTENSION_MISMATCH' }
+    );
+  }
 }
 
 export function isInline(mediaType: string): boolean {

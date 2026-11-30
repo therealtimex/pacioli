@@ -329,6 +329,90 @@ test('attach_source: refusals', async (t) => {
         undefined,
       ],
       ['empty', { contentBase64: '' }, 'contentBase64', undefined],
+      // verifier-2 r8 notes and challenge 2.
+      [
+        'a right-to-left override in the name',
+        { fileName: 'invoice\u202Egpj.pdf' },
+        'fileName',
+        undefined,
+      ],
+      [
+        'report.exe with CSV content',
+        {
+          fileName: 'report.exe',
+          mediaType: 'text/csv',
+          contentBase64: b64(Buffer.from('a,b\n1,2\n')),
+        },
+        'fileName',
+        'EXTENSION_MISMATCH',
+      ],
+      [
+        'a ZIP called .xlsm',
+        {
+          fileName: 'book.xlsm',
+          mediaType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          contentBase64: b64(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0])),
+        },
+        'fileName',
+        'EXTENSION_MISMATCH',
+      ],
+      [
+        'a PDF called .png',
+        { fileName: 'scan.png' },
+        'fileName',
+        'EXTENSION_MISMATCH',
+      ],
+      [
+        'CSV with <svg/onload>',
+        {
+          fileName: 'x.csv',
+          mediaType: 'text/csv',
+          contentBase64: b64(Buffer.from('a,<svg/onload=alert(1)>\n')),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
+      [
+        'CSV with <img onerror>',
+        {
+          fileName: 'x.csv',
+          mediaType: 'text/csv',
+          contentBase64: b64(Buffer.from('a,<img src=x onerror=alert(1)>\n')),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
+      [
+        'XML with <script> after 4 KB',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              `<?xml version="1.0"?><r>${'a'.repeat(
+                5000
+              )}<script>alert(1)</script></r>`
+            )
+          ),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
+      [
+        'XML with an xml-stylesheet',
+        {
+          fileName: 'x.xml',
+          mediaType: 'application/xml',
+          contentBase64: b64(
+            Buffer.from(
+              '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="x.xsl"?><r/>'
+            )
+          ),
+        },
+        'contentBase64',
+        'TYPE_REFUSED',
+      ],
     ];
   for (const [label, input, field, code] of cases) {
     const err = await fails('attach_source', attach(input));
@@ -337,6 +421,44 @@ test('attach_source: refusals', async (t) => {
       ['VALIDATION_ERROR', field, code],
       label
     );
+  }
+  // Not refused: a CSV cell that merely says "onsite = yes", an e-invoice
+  // style XML with a signature namespace, and a PDF with markup deep inside
+  // (it is served as application/pdf, never as a page).
+  for (const [fileName, mediaType, bytes] of [
+    [
+      'notes.csv',
+      'text/csv',
+      Buffer.from('item,note\nSource Service,onsite = yes\n'),
+    ],
+    [
+      'einvoice.xml',
+      'application/xml',
+      Buffer.from(
+        '<?xml version="1.0"?><HDon><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></HDon>'
+      ),
+    ],
+    [
+      'deep.pdf',
+      'application/pdf',
+      Buffer.concat([
+        pdfA,
+        Buffer.from(`${' '.repeat(5000)}<script>x</script>`),
+      ]),
+    ],
+  ] as [string, string, Buffer][]) {
+    const ok = await run(
+      'attach_source',
+      attach({ fileName, mediaType, contentBase64: b64(bytes) })
+    );
+    t.equal(ok.file.fileName, fileName, `accepted: ${fileName}`);
+    await run('detach_source', {
+      idempotencyKey: k('d'),
+      ...who,
+      schemaName: 'PurchaseInvoice',
+      name: draft,
+      fileName,
+    });
   }
   const big = Buffer.alloc(10 * 1024 * 1024 + 1, 0x20);
   big.write('%PDF-1.4');
@@ -414,6 +536,11 @@ test('the file route: approver only, safe headers, the hash checked', async (t) 
     /^inline; filename="supplier-invoice\.pdf"/
   );
   t.equal(ok.headers.get('x-content-type-options'), 'nosniff');
+  t.equal(
+    ok.headers.get('cross-origin-resource-policy'),
+    'same-origin',
+    'CORP'
+  );
   t.match(
     ok.headers.get('content-security-policy') ?? '',
     /^sandbox; default-src 'none'/
@@ -488,7 +615,9 @@ test('the views: the document view lists them, the sources route with history', 
   t.equal(v.sources.length, 3);
   t.ok(
     v.history.length >= 4 &&
-      v.history.every((h: Any) => h.kind === 'SourceAttached'),
+      v.history.every((h: Any) =>
+        ['SourceAttached', 'SourceRemoved'].includes(h.kind)
+      ),
     'the history'
   );
   t.equal(

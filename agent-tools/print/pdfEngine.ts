@@ -194,9 +194,39 @@ class Layout {
     private pdf: PDFDocument,
     private regular: PDFFont,
     private bold: PDFFont,
-    private watermark: string | null
+    private watermark: string | null,
+    /** The glyphs of the font that draws (verifier-2 r8's backstop). */
+    private coverage: FontkitFont
   ) {
     this.newPage();
+  }
+
+  /**
+   * Every string is checked against the font before it is drawn: a
+   * character it lacks would print as nothing, and a PDF is never handed
+   * over with blank amounts or names (labels and currency included, which
+   * planFonts does not see).
+   */
+  private assertDrawable(text: string) {
+    const missing = [...text].filter(
+      (ch) =>
+        ch.codePointAt(0)! >= 0x20 &&
+        !/\s/.test(ch) &&
+        !this.coverage.hasGlyphForCodePoint(ch.codePointAt(0)!)
+    );
+    if (missing.length) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `the PDF would show "${text}" with characters its font cannot draw (${[
+          ...new Set(missing),
+        ].join(' ')}); a PDF is never made with blank boxes`,
+        {
+          printCode: 'FONT_MISSING',
+          characters: [...new Set(missing)],
+          text,
+        }
+      );
+    }
   }
 
   newPage() {
@@ -253,6 +283,7 @@ class Layout {
       right?: boolean;
     } = {}
   ) {
+    this.assertDrawable(text);
     const size = opts.size ?? 9;
     const w = opts.right ? this.width(text, size, opts.bold) : 0;
     this.page.drawText(text, {
@@ -313,9 +344,10 @@ function draw(
   m: PrintModel,
   pdf: PDFDocument,
   regular: PDFFont,
-  bold: PDFFont
+  bold: PDFFont,
+  coverage: FontkitFont
 ): Layout {
-  const l = new Layout(pdf, regular, bold, m.watermark);
+  const l = new Layout(pdf, regular, bold, m.watermark, coverage);
   // Lead tools-task r7: amounts grouped in the company's convention, at the
   // document currency's minor unit; formatting only, never rounding.
   const money = (v: string) => formatAmount(v, m.numberStyle);
@@ -526,7 +558,14 @@ export const pdfLibEngine: PdfEngine = {
     const boldFile = fallback ?? path.join(BUNDLED_FONT_DIR, BOLD);
     const regular = await embed(regularFile);
     const bold = boldFile === regularFile ? regular : await embed(boldFile);
-    const layout = draw(model, pdf, regular, bold);
+    const layout = draw(
+      model,
+      pdf,
+      regular,
+      bold,
+      fontkitFont(regularFile) ??
+        fontkitFont(path.join(BUNDLED_FONT_DIR, REGULAR))!
+    );
     const bytes = await pdf.save({ useObjectStreams: false });
     return {
       bytes,

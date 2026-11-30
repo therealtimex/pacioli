@@ -10,6 +10,12 @@
  * minor unit (a stock rate such as 10.2875) keeps them; only trailing zeros
  * beyond the minor unit go. The integer part is grouped by Intl on a
  * BigInt, so large amounts stay exact.
+ *
+ * Latin digits whatever the locale (lead, tools-task r7; verifier-2 r8):
+ * Arabic, Persian, Bengali or Burmese digits are glyphs the bundled font
+ * does not have, and Latin digits are what those countries' invoices
+ * commonly print beside the local script. The group and decimal signs come
+ * from the same Latin-digit formatter (ar-SA: 360,000.00).
  */
 import { getCurrencyMinorUnit } from 'utils/currency';
 
@@ -22,6 +28,12 @@ export interface AmountStyle {
 
 const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/;
 
+/** Grouped, in Latin digits (`-u-nu-latn`), whatever the locale's own. */
+const LATIN: Intl.NumberFormatOptions = {
+  useGrouping: true,
+  numberingSystem: 'latn',
+} as Intl.NumberFormatOptions;
+
 const symbols = new Map<
   string,
   { group: Intl.NumberFormat; decimal: string }
@@ -32,9 +44,9 @@ function localeSymbols(locale: string) {
   if (!s) {
     let group: Intl.NumberFormat;
     try {
-      group = new Intl.NumberFormat(locale, { useGrouping: true });
+      group = new Intl.NumberFormat(locale, LATIN);
     } catch {
-      group = new Intl.NumberFormat('en-US', { useGrouping: true });
+      group = new Intl.NumberFormat('en-US', LATIN);
     }
     const decimal =
       group.formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
@@ -62,6 +74,7 @@ export function formatAmount(value: string, style: AmountStyle): string {
 export function formatQuantity(value: number, style: AmountStyle): string {
   try {
     return new Intl.NumberFormat(style.locale, {
+      ...LATIN,
       maximumFractionDigits: 6,
     }).format(value);
   } catch {

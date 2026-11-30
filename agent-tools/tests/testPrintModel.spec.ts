@@ -213,7 +213,11 @@ test('a draft prints with a DRAFT watermark and its own values', async (t) => {
   );
   t.equal(m.contentHash, d.contentHash, 'the content hash approvals sign');
   t.equal(m.currency, 'INR');
-  t.deepEqual(m.numberStyle, { locale: 'en-IN', decimals: 2 }, 'India: en-IN, 2 places');
+  t.deepEqual(
+    m.numberStyle,
+    { locale: 'en-IN', decimals: 2 },
+    'India: en-IN, 2 places'
+  );
   t.equal(m.exchangeRate, null, 'company currency: no rate');
   t.end();
 });
@@ -628,6 +632,36 @@ test('Japanese text: refused without a font, printed with one', async (t) => {
   } else {
     t.skip('no CJK TrueType font on this machine');
   }
+  t.end();
+});
+
+test('a Saudi print: Latin digits; nothing undrawable reaches the PDF', async (t) => {
+  // verifier-2 r8 / lead r7: ar-SA had printed Arabic-Indic digits that
+  // Noto Sans lacks, so the PDF showed only "00", reported as success.
+  const base = await printModel(fyo, 'SalesInvoice', invoice);
+  const saudi = {
+    ...base,
+    currency: 'SAR',
+    numberStyle: { locale: 'ar-SA', decimals: 2 },
+    totals: { ...base.totals!, netTotal: '360000.00', grandTotal: '360000.00' },
+  };
+  const out = await pdfLibEngine.render(saudi, { fontDirs: [] });
+  for (const shown of ['360,000.00', 'Grand total (SAR)'])
+    t.ok(out.texts.includes(shown), `drawn: ${shown}`);
+  t.ok(
+    out.texts.every((x) =>
+      [...x].every((ch) => !/\p{Nd}/u.test(ch) || /[0-9]/.test(ch))
+    ),
+    'every digit drawn is ASCII'
+  );
+
+  // The backstop: a string the font cannot draw (here the currency label,
+  // which the up-front font check does not see) refuses the PDF.
+  const err = await pdfLibEngine
+    .render({ ...saudi, currency: 'ر.س' }, { fontDirs: [] })
+    .catch((e: AgentToolError) => e);
+  t.ok(err instanceof AgentToolError, 'refused');
+  t.equal((err as AgentToolError).details?.printCode, 'FONT_MISSING');
   t.end();
 });
 
