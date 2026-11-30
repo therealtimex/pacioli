@@ -432,10 +432,28 @@ export const importCsvTool: WriteTool = {
             report.push({ ...at, status: 'refused', issues: u.issues });
             continue;
           }
+          // An invoice's content, its lines in a canonical order (verifier-2
+          // r19: the same invoice with its rows in another order is the
+          // same invoice).
+          const isInvoice = INVOICE_TYPES.includes(type);
+          const content = isInvoice
+            ? {
+                ...u.input,
+                items: [...(u.input.items as unknown[])]
+                  .map((l) => JSON.stringify(l))
+                  .sort()
+                  .map((l) => JSON.parse(l) as unknown),
+              }
+            : u.input;
           const key = rowKey(
             type,
-            u.key ? { ...u.input, invoice: u.key } : u.input
+            u.key ? { ...content, invoice: u.key } : content
           );
+          // With a source number, the number is the invoice's identity too:
+          // the same number with other content is refused, never a second
+          // draft (verifier-2 r19).
+          const numberSource = `${source}:number`;
+          const numberKey = isInvoice && u.key ? u.key : null;
           if (seen.has(key)) {
             report.push({ ...at, status: 'repeated' });
             continue;
@@ -449,6 +467,24 @@ export const importCsvTool: WriteTool = {
               document: { schemaName: done.schemaName, name: done.name },
             });
             continue;
+          }
+          if (numberKey) {
+            const same = await findImportRecord(fyo, numberSource, numberKey);
+            if (same && (await fyo.db.exists(same.schemaName, same.name))) {
+              report.push({
+                ...at,
+                status: 'refused',
+                document: { schemaName: same.schemaName, name: same.name },
+                issues: [
+                  {
+                    field: 'invoice',
+                    message: `line ${u.line}, invoice: ${numberKey} was imported as ${same.name} with other content; discard that draft first (discard_draft), or give this invoice another number`,
+                    code: 'CONFLICT',
+                  } as FieldIssue,
+                ],
+              });
+              continue;
+            }
           }
           // Lead tools-task r11: an invoice in a closed period is refused
           // here (a draft of it could never post).
@@ -495,6 +531,15 @@ export const importCsvTool: WriteTool = {
                 agentId: input.agentId,
                 key: call.key,
               });
+              if (numberKey)
+                await writeImportRecord(fyo, {
+                  source: numberSource,
+                  sourceKey: numberKey,
+                  schemaName: ref.schemaName,
+                  name: ref.name,
+                  agentId: input.agentId,
+                  key: call.key,
+                });
               return ref;
             });
             report.push({

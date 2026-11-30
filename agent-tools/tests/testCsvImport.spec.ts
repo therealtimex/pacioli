@@ -621,7 +621,89 @@ test('import_csv: invoices refused by line (header differs, unknown party and it
     [2, 'PERIOD_LOCKED', true],
     'an invoice dated in a closed period: refused'
   );
+  // verifier-2 r19 note: the lock date itself is closed (the core's rule).
+  const onLock = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content: [
+      content.split('\n')[0],
+      'B-6,Acme Test Stores,02/28/2026,Test Widget,1,100.00,',
+    ].join('\n'),
+  });
+  t.equal(
+    (onLock.details?.rows as Any[])[0].issues[0].code,
+    'PERIOD_LOCKED',
+    'an invoice dated on the lock date: refused'
+  );
   t.equal(await count('SalesInvoice'), before, 'nothing kept');
+});
+
+test('import_csv: one source number, one draft: corrected refused, reordered existing', async (t) => {
+  // verifier-2 r19: V-1 imported, then a corrected re-export, then V-1 with
+  // its rows in the other order.
+  await setPeriodLock(fyo, {
+    lockDate: null,
+    reopen: true,
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'reopening February for the next tests',
+  });
+  const head = 'Inv No,Customer,Date,Article,Qty,Price,Tax';
+  const w = 'V-1,Acme Test Stores,03/05/2026,Test Widget,2,100.00,';
+  const s = 'V-1,Acme Test Stores,03/05/2026,Test Service Hour,1,85.00,';
+  const before = await count('SalesInvoice');
+  const first = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: [head, w, s].join('\n'),
+  });
+  t.equal(first.totals.created, 1);
+  const v1 = first.drafts[0].name as string;
+
+  const corrected = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content: [head, w.replace(',2,', ',3,'), s].join('\n'),
+  });
+  const r = (corrected.details?.rows as Any[])[0];
+  t.deepEqual(
+    [r.lines, r.issues[0].code, r.document?.name],
+    [[2, 3], 'CONFLICT', v1],
+    'the same number with other content: refused, naming the draft'
+  );
+  t.ok(
+    new RegExp(`V-1 was imported as ${v1} with other content`).test(
+      r.issues[0].message
+    ),
+    'saying why'
+  );
+  const reordered = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: [head, s, w].join('\n'),
+  });
+  t.deepEqual(
+    [
+      reordered.totals.existing,
+      reordered.totals.created,
+      reordered.rows[0].document.name,
+    ],
+    [1, 0, v1],
+    'the same invoice, its rows in the other order: existing'
+  );
+  t.equal(await count('SalesInvoice'), before + 1, 'one draft for V-1');
+
+  // Discarding the draft lets the corrected one in.
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: v1 });
+  const again = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: [head, w.replace(',2,', ',3,'), s].join('\n'),
+  });
+  t.equal(
+    again.totals.created,
+    1,
+    'after the discard, the corrected V-1 is made'
+  );
+  await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name: again.drafts[0].name,
+  });
 });
 
 test('import_csv: two invoices alike but for their numbers are two invoices', async (t) => {
