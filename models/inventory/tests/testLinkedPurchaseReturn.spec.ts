@@ -13,6 +13,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { Money } from 'pesa';
 import { postingContentHash } from 'models/posting/postingContent';
 import { receivedNotBilled } from 'models/inventory/receivedNotBilled';
 import { StockTransfer } from 'models/inventory/StockTransfer';
@@ -235,6 +236,67 @@ const ledger = async (fyo: Fyo, name: string) =>
       before,
       `the same (${String(before[1])})`
     );
+  });
+
+  test("a receipt with one item at two rates: a return goes out at the receipt's average for the item (verifier-2 r33 note 1)", async (t) => {
+    // getReturnDoc (upstream) merges an item's lines into one after the
+    // first return, at the first line's rate, so a return can't name the
+    // receipt line it reverses: the receipt's value over its quantity.
+    const MIX = 'Hàng Hai Giá';
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: MIX,
+        rate: 10000,
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: await accountNamed(fyo, '5111'),
+      })
+      .sync();
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Trả',
+      date: day('2026-04-10'),
+    });
+    await pr.append('items', {
+      item: MIX,
+      location: PLACE,
+      quantity: 2,
+      rate: 10000,
+    });
+    await pr.append('items', {
+      item: MIX,
+      location: PLACE,
+      quantity: 2,
+      rate: 30000,
+    });
+    await pr.sync();
+    await pr.submit();
+    const back = async (d: string) => {
+      const ret = (await (pr as StockTransfer).getReturnDoc()) as StockTransfer;
+      await ret.set('date', day(d));
+      const items = ret.items as Doc[];
+      for (let i = items.length - 1; i > 0; i--) {
+        await ret.remove('items', i);
+      }
+      await (ret.items as Doc[])[0].set('quantity', -1);
+      await ret.sync();
+      await ret.submit();
+      return [
+        ((ret.items as Doc[])[0].rate as Money).float,
+        ...(await entries(fyo, ret.name!))[0],
+      ];
+    };
+    t.deepEqual(
+      await back('2026-04-11'),
+      [10000, -1, -20000, pr.name!],
+      "1 back, its line reading 10,000: 20,000, the receipt's 80,000 / 4"
+    );
+    t.deepEqual(
+      await back('2026-04-12'),
+      [10000, -1, -20000, pr.name!],
+      'another, from the merged line: 20,000'
+    );
+    const tie = await stockValueTie(fyo, '2026-04-30');
+    t.ok(tie.ties, 'the tie holds');
   });
 
   test('cleanup FIFO', async () => {
