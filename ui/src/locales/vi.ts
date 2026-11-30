@@ -1840,6 +1840,10 @@ export default language({
     'till.refusal.detail': 'Pacioli: {message}',
     'till.refusal.BATCH_APPROVED':
       'Lô của ca này đã được phê duyệt và sẽ ghi sổ như hiện tại: không thể thay đổi gì trong ca nữa.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Tiền khách đưa chỉ đi kèm thanh toán tiền mặt, mà giao dịch này không có. Hãy thu bằng tiền mặt, hoặc bỏ trống tiền khách đưa.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'Tiền khách đưa ít hơn phần trả bằng tiền mặt. Hãy đếm lại.',
     'till.refusal.COUNT_RECORDED':
       'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
     'till.refusal.DIFFERENCE_CHANGED':

@@ -372,6 +372,70 @@ test('the price answer adds up: a rule, a coupon and loyalty together', async (t
   );
 });
 
+test("cash tendered: stored on the cash payment; a split tender's change comes from the cash part only", async (t) => {
+  // 1 tea at 30.000 less 10% = 27.000: 20.000 cash (50.000 handed over) + 7.000 by card.
+  const sale = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Trà Thử', quantity: 1 }],
+    payments: [
+      { method: 'Cash', amount: '20000' },
+      { method: 'Bank', amount: '7000' },
+    ],
+    cashTendered: '50000',
+    expectedGrandTotal: '27000',
+  });
+  t.deepEqual(
+    [sale.status, sale.payload.sale?.change, sale.payload.sale?.cashChange],
+    [200, '30000.00', '30000.00'],
+    `the change, 50.000 − 20.000 cash = 30.000, and the same from the stored payments (${JSON.stringify(
+      sale.payload
+    ).slice(0, 200)})`
+  );
+  const stored = (await fyo.db.getAllRaw('Payment', {
+    fields: ['paymentMethod', 'amount', 'cashTendered'],
+    filters: {
+      name: ['in', sale.payload.sale.payments.map((p: Any) => p.name)],
+    },
+  })) as Any[];
+  t.deepEqual(
+    stored
+      .map((p) => [
+        p.paymentMethod,
+        fyo.pesa(p.amount).float,
+        p.cashTendered ? fyo.pesa(p.cashTendered).float : null,
+      ])
+      .sort(),
+    [
+      ['Bank', 7000, 0],
+      ['Cash', 20000, 50000],
+    ],
+    'stored: 50.000 tendered on the cash payment; the card payment none (0)'
+  );
+  const card = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Trà Thử', quantity: 1 }],
+    payments: [{ method: 'Bank', amount: '27000' }],
+    cashTendered: '50000',
+  });
+  const short = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Trà Thử', quantity: 1 }],
+    payments: [{ method: 'Cash', amount: '27000' }],
+    cashTendered: '20000',
+  });
+  t.deepEqual(
+    [card.status, card.payload.code, short.status, short.payload.code],
+    [400, 'CASH_TENDERED_NOT_CASH', 400, 'CASH_TENDERED_SHORT'],
+    'card only with cash tendered, and cash tendered short: refused, mapped'
+  );
+});
+
 test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   const qty = async () =>
     (
@@ -400,7 +464,7 @@ test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
     cashOut: null,
     closingCount: [
       { denomination: '100000', count: 5 },
-      { denomination: '20000', count: 1 },
+      { denomination: '20000', count: 2 },
       { denomination: '10000', count: 1 },
       { denomination: '1000', count: 1 },
       { denomination: '200', count: 1 },

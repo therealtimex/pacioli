@@ -85,6 +85,9 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
+  // lead r47: the cash handed over (core-dev-2 r13, Payment.cashTendered).
+  CASH_TENDERED_NOT_CASH: ['CASH_TENDERED_NOT_CASH', 400],
+  CASH_TENDERED_SHORT: ['CASH_TENDERED_SHORT', 400],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -443,7 +446,8 @@ async function draftTillPayment(
   inv: Doc,
   p: { method: string; amount: string },
   type: 'Receive' | 'Pay',
-  i: number
+  i: number,
+  cashTendered: Money | null = null
 ): Promise<Doc> {
   const m = await methodRow(fyo, p.method);
   const till =
@@ -458,6 +462,9 @@ async function draftTillPayment(
       : { account: till, paymentAccount: inv.account as string }),
     amount: fyo.pesa(p.amount),
     tillSession: String(session.name),
+    // lead r47 (core-dev-2 r13): the cash handed over, stored, so the
+    // change survives a reprint (Payment.cashChange).
+    ...(cashTendered ? { cashTendered } : {}),
     ...(m.type === 'Cash'
       ? {}
       : {
@@ -557,13 +564,13 @@ export async function recordSale(
         given !== null &&
         (cashPaid.isZero() || units(fyo, given).lt(cashPaid))
       ) {
-        throw new AgentToolError(
-          'VALIDATION_ERROR',
+        throw refuse(
+          cashPaid.isZero() ? 'CASH_TENDERED_NOT_CASH' : 'CASH_TENDERED_SHORT',
           cashPaid.isZero()
-            ? 'cashTendered: the sale has no cash payment'
+            ? 'cashTendered: the sale has no cash payment; cash tendered goes with cash. Nothing was recorded.'
             : `cashTendered: ${given} is less than the ${moneyToString(
                 cashPaid
-              )} paid in cash`,
+              )} paid in cash. Nothing was recorded.`,
           { field: 'cashTendered' }
         );
       }
@@ -601,8 +608,30 @@ export async function recordSale(
         }
         const shp = await draftSaleShipment(fyo, s, inv);
         const pays: Doc[] = [];
+        // The tendered cash on the sale's first cash payment: what was
+        // handed over less the other cash payments, so its cashChange is
+        // the sale's change (a split tender's card part gives none).
+        let tenderedOn: number | null = null;
+        if (given !== null)
+          for (const [i, p] of payments.entries())
+            if ((await methodRow(fyo, p.method)).type === 'Cash') {
+              tenderedOn = i;
+              break;
+            }
         for (const [i, p] of payments.entries())
-          pays.push(await draftTillPayment(fyo, s, inv, p, 'Receive', i));
+          pays.push(
+            await draftTillPayment(
+              fyo,
+              s,
+              inv,
+              p,
+              'Receive',
+              i,
+              i === tenderedOn
+                ? tendered.sub(cashPaid.sub(units(fyo, p.amount)))
+                : null
+            )
+          );
         // The receipt in the same transaction: if it can't be made, nothing
         // is recorded.
         const receipt = await receiptFor(
@@ -622,6 +651,13 @@ export async function recordSale(
         })),
         shipment: out.shp?.name ?? null,
         change: moneyToString(change),
+        // From the stored payments (core's Payment.cashChange).
+        cashChange: moneyToString(
+          out.pays.reduce(
+            (a, p) => a.add((p.cashChange as Money | undefined) ?? fyo.pesa(0)),
+            fyo.pesa(0)
+          )
+        ),
         receipt: out.receipt,
         ...(body.paperReceipt
           ? { paperReceipt: String(body.paperReceipt) }

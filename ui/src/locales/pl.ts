@@ -1934,6 +1934,10 @@ export default language({
     'till.refusal.detail': 'Pacioli: {message}',
     'till.refusal.BATCH_APPROVED':
       'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Gotówka przekazana przez klienta dotyczy płatności gotówką, a ta sprzedaż jej nie ma. Przyjmij gotówkę albo pomiń przekazaną kwotę.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'Przekazana gotówka jest mniejsza niż część sprzedaży płacona gotówką. Przelicz ją ponownie.',
     'till.refusal.COUNT_RECORDED':
       'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
     'till.refusal.DIFFERENCE_CHANGED':
