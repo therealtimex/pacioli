@@ -128,6 +128,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'the posting gate refused to post it',
     'refusal.APPROVAL_STALE':
       'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
+    'refusal.ACCOUNT_DISABLED':
+      'it posts to an account that was disabled after the approval, so it could not be posted',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': "The server's words",
     'nav.groupRefs': 'Accounts on groups',

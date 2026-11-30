@@ -138,6 +138,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
     'refusal.APPROVAL_STALE':
       'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'refusal.ACCOUNT_DISABLED':
+      'księguje na konto wyłączone po zatwierdzeniu, więc nie można go było zaksięgować',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Słowa serwera',
     'nav.groupRefs': 'Konta zbiorcze',

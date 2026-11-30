@@ -127,6 +127,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'cổng ghi sổ đã từ chối ghi sổ',
     'refusal.APPROVAL_STALE':
       'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
+    'refusal.ACCOUNT_DISABLED':
+      'chứng từ ghi vào tài khoản đã bị ngừng sử dụng sau khi duyệt, nên không ghi sổ được',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Nguyên văn của máy chủ',
     'nav.groupRefs': 'Tài khoản tổng hợp',
