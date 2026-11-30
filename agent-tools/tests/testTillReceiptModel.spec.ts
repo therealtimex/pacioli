@@ -722,14 +722,14 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       [{ method: 'Cash', amount: '1000.00' }],
       "only the session's payments: the one made outside it is left out"
     );
-    const unstored = await refusal('print_till_receipt', {
+    const unstored = await read('print_till_receipt', {
       invoice: d.name,
-      cashTendered: '1000.00',
+      cashTendered: '1200.00',
     });
-    t.ok(
-      unstored.code === 'VALIDATION_ERROR' &&
-        /no cash tendered is stored/.test(unstored.message),
-      'cashTendered with nothing stored: refused (the parameter is dropped)'
+    t.deepEqual(
+      [unstored.receipt.payments, unstored.receipt.change],
+      [[{ method: 'Cash', amount: '1200.00' }], '200.00'],
+      'nothing stored on the cash payment: a given cashTendered still shows (until every till sale stores it)'
     );
   });
 

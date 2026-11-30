@@ -17,10 +17,11 @@
  *   first print and every reprint alike. Nothing stored: cash shows as
  *   recorded and no change line.
  * - `cashTendered` given (lead tools-task r16): it must agree with the
- *   stored value, or it is refused. The view and print_till_receipt ask for
- *   a stored value too (`requireStored`). The one in-process caller that
- *   passes it with nothing stored is the sale route until it stores the
- *   value itself (agent-dev); for it alone the given value still shows.
+ *   stored value, or it is refused. With nothing stored, the given value
+ *   still shows (with the checks it always had): until agent-dev's sale
+ *   route stores it, the route and the receipt link it hands the page
+ *   (`?cashTendered=`, ui-dev's real-server pin) depend on it. Once every
+ *   till sale stores it, this fallback goes.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -41,8 +42,6 @@ export interface TillReceiptOptions {
    * against the stored value, refused if it disagrees.
    */
   cashTendered?: string;
-  /** Refuse `cashTendered` when nothing is stored (the view and the tool). */
-  requireStored?: boolean;
 }
 
 export interface TillReceipt extends ReceiptModel {
@@ -246,13 +245,8 @@ export async function tillReceiptModel(
               ', '
             )}; the receipt reads the stored value: print without cashTendered`
         );
-    } else if (options.requireStored) {
-      throw fieldError(
-        'cashTendered',
-        `no cash tendered is stored on SalesInvoice "${invoice}"'s cash payment, so there is no change to show; print without cashTendered`
-      );
     } else {
-      // The sale route's own call, until it stores the value (agent-dev).
+      // Nothing stored: a sale recorded before the route stores it.
       if (given === null || given < cash) {
         throw fieldError(
           'cashTendered',

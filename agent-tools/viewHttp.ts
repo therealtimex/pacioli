@@ -605,7 +605,6 @@ const ROUTES: Record<
         tillReceiptPdf(fyo, params.invoice ?? '', {
           language: q.language,
           cashTendered: q.cashTendered,
-          requireStored: true,
         })
       ),
     };

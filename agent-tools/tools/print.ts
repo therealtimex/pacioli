@@ -166,7 +166,7 @@ export const receiptInput = s.object({
   cashTendered: s.optional(
     s.money({
       description:
-        "Not needed: the receipt reads the cash tendered stored on the sale's cash payment and shows the change. If given, it must equal the stored value (refused otherwise, and when nothing is stored).",
+        "Not needed: the receipt reads the cash tendered stored on the sale's cash payment and shows the change. If given, it must equal the stored value (refused otherwise). Only for a sale whose payment stores none (recorded before the sale route stored it) does a given value show, not less than the cash paid.",
     })
   ),
 });
@@ -175,13 +175,12 @@ export const printTillReceiptTool: ReadTool = {
   name: 'print_till_receipt',
   kind: 'read',
   description:
-    "The 80 mm receipt of a till sale (#21): a PDF (base64 in `pdfBase64`, with fileName, bytes and sha256) and its model. It shows the invoice's own number (the one that posts), the session, the time, the lines, discounts, coupon and loyalty as the invoice holds them, the taxes and total, and the session's payments against it (split tender: one line per method; cash as tendered with the change when the cash payment stores cashTendered, on every reprint). No DRAFT mark, and never called a tax or VAT invoice: it says it is not one, and in Vietnam that the VAT invoice (e-invoice) is issued separately. en/vi/pl. Refused: a sales invoice without tillSession (NOT_A_TILL_SALE; use print_document), a cancelled one (CONFLICT), a cashTendered that disagrees with the stored value or with nothing stored, on a refund, without cash, or when the cash payment also pays another sale (PAYMENT_SHARED: print without it). Nothing is stored or posted.",
+    "The 80 mm receipt of a till sale (#21): a PDF (base64 in `pdfBase64`, with fileName, bytes and sha256) and its model. It shows the invoice's own number (the one that posts), the session, the time, the lines, discounts, coupon and loyalty as the invoice holds them, the taxes and total, and the session's payments against it (split tender: one line per method; cash as tendered with the change when the cash payment stores cashTendered, on every reprint). No DRAFT mark, and never called a tax or VAT invoice: it says it is not one, and in Vietnam that the VAT invoice (e-invoice) is issued separately. en/vi/pl. Refused: a sales invoice without tillSession (NOT_A_TILL_SALE; use print_document), a cancelled one (CONFLICT), a cashTendered that disagrees with the stored value, on a refund, without cash, or when the cash payment also pays another sale (PAYMENT_SHARED: print without it). Nothing is stored or posted.",
   input: receiptInput,
   async run(ctx, i: InferShape<typeof receiptInput.shape>) {
     return tillReceiptPdf(ctx.fyo, i.invoice, {
       language: i.language,
       cashTendered: i.cashTendered,
-      requireStored: true,
     });
   },
 };
