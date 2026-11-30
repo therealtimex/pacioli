@@ -188,7 +188,11 @@ const doc = (schemaName: string, name: string) => ({
           {{ t('rnb.receiptsNone', { date: day(rnb.data.value.asOf) }) }}
         </p>
         <Card v-else as="div" class="overflow-x-auto">
-          <table class="tbl tbl-cards" role="table" data-test="rnb-receipts">
+          <table
+            class="tbl tbl-cards tbl-cards-md"
+            role="table"
+            data-test="rnb-receipts"
+          >
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader">{{ t('rnb.col.receipt') }}</th>

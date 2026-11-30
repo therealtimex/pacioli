@@ -116,7 +116,11 @@ import {
   getTaxTemplatesTool,
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
-import { getPrintDataTool, printDocumentTool } from './tools/print';
+import {
+  getPrintDataTool,
+  printDocumentTool,
+  printTillReceiptTool,
+} from './tools/print';
 import {
   attachSourceTool,
   detachSourceTool,
@@ -224,6 +228,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updateTaxTemplateTool,
     getPrintDataTool,
     printDocumentTool,
+    printTillReceiptTool,
     attachSourceTool,
     detachSourceTool,
     listSourcesTool,

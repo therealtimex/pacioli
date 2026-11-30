@@ -41,13 +41,13 @@ export interface PdfEngine {
 }
 
 export const BUNDLED_FONT_DIR = path.join(__dirname, 'fonts');
-const REGULAR = 'NotoSans-Regular.ttf';
-const BOLD = 'NotoSans-Bold.ttf';
+export const REGULAR = 'NotoSans-Regular.ttf';
+export const BOLD = 'NotoSans-Bold.ttf';
 
-type FontkitFont = { hasGlyphForCodePoint(cp: number): boolean };
+export type FontkitFont = { hasGlyphForCodePoint(cp: number): boolean };
 const coverage = new Map<string, FontkitFont>();
 
-function fontkitFont(file: string): FontkitFont | null {
+export function fontkitFont(file: string): FontkitFont | null {
   if (!coverage.has(file)) {
     try {
       const f = fontkit.create(fs.readFileSync(file)) as unknown as FontkitFont;
@@ -127,10 +127,22 @@ function fontFiles(dirs: string[]): string[] {
  * refusal naming them. Whitespace and controls never need a glyph.
  */
 function planFonts(m: PrintModel, dirs: string[]): string | null {
+  return planFontsFor(modelTexts(m), dirs);
+}
+
+/**
+ * As planFonts, for any document's strings (the till receipt, #21): null
+ * when the bundled font draws them all, else the fallback font file, else a
+ * FONT_MISSING refusal naming the first field.
+ */
+export function planFontsFor(
+  texts: { text: string; field: string }[],
+  dirs: string[]
+): string | null {
   const regular = fontkitFont(path.join(BUNDLED_FONT_DIR, REGULAR))!;
   const missing = new Map<number, string>();
   const all = new Set<number>();
-  for (const { text, field } of modelTexts(m)) {
+  for (const { text, field } of texts) {
     for (const ch of text) {
       const cp = ch.codePointAt(0)!;
       if (cp < 0x20 || /\s/.test(ch)) continue;
