@@ -237,6 +237,22 @@ test('a linked draft stays within its invoice: on change, and at submit', async 
     ['VALIDATION_ERROR', ['items[0].quantity', 'items[1].item']],
     '12 of the 10, and an item not on the invoice: refused by field'
   );
+  // verifier-2 r50 (P1): two lines of one item are summed, 6 + 5 > 10.
+  const split = await fails('update_draft_stock_document', {
+    schemaName: 'PurchaseReceipt',
+    name: receipt,
+    party: 'Link Supplier',
+    date: '2026-03-03',
+    items: [
+      { item: 'Sprocket', quantity: 6, location: 'Dock', rate: '20.00' },
+      { item: 'Sprocket', quantity: 5, location: 'Dock', rate: '20.00' },
+    ],
+  });
+  t.deepEqual(
+    [fields(split), /11 of Sprocket/.test(split.message)],
+    [['items[0].quantity'], true],
+    `two lines of Sprocket, 6 + 5 of the 10: refused (${split.message})`
+  );
   const six = await change([
     { item: 'Sprocket', quantity: 6, location: 'Dock', rate: '20.00' },
   ]);
@@ -456,6 +472,84 @@ test('the sales side: a shipment from an invoice; an invoice from a shipment', a
   );
 });
 
+async function cancel(schemaName: string, name: string) {
+  const req = await write('request_approval', {
+    schemaName,
+    name,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'sent back',
+    },
+    APPROVER_TOKEN
+  );
+  return write('cancel_document', { schemaName, name });
+}
+
+test('verifier-2 r50 (P4, P4s): an invoice made from a since-cancelled receipt or shipment does not post', async (t) => {
+  const prec = await write('create_draft_purchase_receipt', {
+    party: 'Link Supplier',
+    date: '2026-03-20',
+    items: [{ item: 'Flange', quantity: 3, location: 'Dock', rate: '4.00' }],
+  });
+  await post('PurchaseReceipt', prec.name);
+  const bill = await write('draft_invoice_from_receipt', {
+    receipt: prec.name,
+  });
+  await approve('PurchaseInvoice', bill.name);
+  await cancel('PurchaseReceipt', prec.name);
+  const unbilledBefore = await unbilledBalance();
+  const refused = await fails('submit_document', {
+    schemaName: 'PurchaseInvoice',
+    name: bill.name,
+  });
+  t.deepEqual(
+    [refused.code, /which is cancelled/.test(refused.message)],
+    ['BUSINESS_RULE_VIOLATION', true],
+    `P4: the receipt cancelled after the invoice's approval: refused (${refused.message})`
+  );
+  t.deepEqual(
+    [
+      (await documentView('PurchaseInvoice', bill.name)).status,
+      await unbilledBalance(),
+    ],
+    ['Draft', unbilledBefore],
+    'nothing posted; stock received but not billed unchanged'
+  );
+
+  const shp = await write('create_draft_shipment', {
+    party: 'Link Customer',
+    date: '2026-03-21',
+    items: [{ item: 'Sprocket', quantity: 1, location: 'Dock', rate: '7.00' }],
+  });
+  await post('Shipment', shp.name);
+  const inv = await write('draft_invoice_from_shipment', {
+    shipment: shp.name,
+  });
+  await approve('SalesInvoice', inv.name);
+  await cancel('Shipment', shp.name);
+  const refusedS = await fails('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  });
+  t.deepEqual(
+    [refusedS.code, /taken back/.test(refusedS.message)],
+    ['BUSINESS_RULE_VIOLATION', true],
+    `P4s: the shipment cancelled: the sales invoice is refused (${refusedS.message})`
+  );
+  t.equal(
+    (await documentView('SalesInvoice', inv.name)).status,
+    'Draft',
+    'still a draft'
+  );
+});
+
 test('a batch checks it too: a linked receipt past its invoice stops the batch', async (t) => {
   const bill = await write('create_draft_purchase_invoice', {
     party: 'Link Supplier',
@@ -502,6 +596,44 @@ test('a batch checks it too: a linked receipt past its invoice stops the batch',
     (await documentView('PurchaseReceipt', linked.name)).status,
     'Draft',
     'still a draft'
+  );
+});
+
+test('verifier-2 r50: a batch stops at an invoice whose receipt was cancelled', async (t) => {
+  const prec = await write('create_draft_purchase_receipt', {
+    party: 'Link Supplier',
+    date: '2026-03-23',
+    items: [{ item: 'Flange', quantity: 2, location: 'Dock', rate: '4.00' }],
+  });
+  await post('PurchaseReceipt', prec.name);
+  const bill = await write('draft_invoice_from_receipt', {
+    receipt: prec.name,
+  });
+  const req = await write('request_batch_approval', {
+    documents: [{ schemaName: 'PurchaseInvoice', name: bill.name }],
+  });
+  const decided = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.batch.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  t.equal(decided.status, 200, 'the batch approved');
+  await cancel('PurchaseReceipt', prec.name);
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  t.deepEqual(
+    [out.stoppedAt?.name, out.stoppedAt?.code, out.posted],
+    [bill.name, 'BUSINESS_RULE_VIOLATION', 0],
+    `stopped at the invoice, nothing posted (${out.stoppedAt?.error})`
   );
 });
 
