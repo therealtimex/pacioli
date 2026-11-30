@@ -262,6 +262,156 @@ test('a second sub-account under a group moves nothing', async (t) => {
   );
 });
 
+test("a tax row's payment account, a loyalty program and a fixed asset move too (verifier-2 r33); the payment then posts", async (t) => {
+  for (const n of ['1388', '131', '6421', '2112', '2141', '6422']) {
+    acc[n] = await byNumber(n);
+  }
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Khách Con',
+      role: 'Customer',
+      defaultAccount: acc['131'],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Thuế TT Con',
+      details: [
+        {
+          account: '33311-01 - Thuế GTGT đầu ra con',
+          rate: 10,
+          payment_account: acc['1388'],
+        },
+      ],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('LoyaltyProgram', {
+      name: 'Điểm Con',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      isEnabled: true,
+      conversionFactor: 1,
+      expenseAccount: acc['6421'],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('FixedAsset', {
+      name: 'Máy Con',
+      assetName: 'Máy Con',
+      inServiceDate: '2026-01-15',
+      cost: fyo.pesa(12000000),
+      usefulLifeMonths: 12,
+      method: 'Straight Line',
+      firstMonthRule: 'Next Month',
+      assetAccount: acc['2112'],
+      accumulatedDepreciationAccount: acc['2141'],
+      depreciationExpenseAccount: acc['6422'],
+    })
+    .sync();
+  const before = (await groupAccountReferences(fyo)).length;
+
+  const moved: Any[] = [];
+  for (const [parent, code] of [
+    ['1388', '1388-01'],
+    ['6421', '6421-01'],
+    ['2112', '2112-01'],
+    ['2141', '2141-01'],
+    ['6422', '6422-01'],
+  ]) {
+    const out = (await createSubAccount(fyo, {
+      parent,
+      code,
+      name: `Con ${code}`,
+    })) as Any;
+    moved.push(
+      ...out.repointed.moved.map((r: Any) => [
+        r.schemaName,
+        r.name,
+        r.fieldname,
+        r.account.split(' ')[0],
+      ])
+    );
+  }
+  t.deepEqual(
+    moved,
+    [
+      ['Tax', 'Thuế TT Con', 'payment_account', '1388-01'],
+      ['LoyaltyProgram', 'Điểm Con', 'expenseAccount', '6421-01'],
+      ['FixedAsset', 'Máy Con', 'assetAccount', '2112-01'],
+      ['FixedAsset', 'Máy Con', 'accumulatedDepreciationAccount', '2141-01'],
+      ['FixedAsset', 'Máy Con', 'depreciationExpenseAccount', '6422-01'],
+    ],
+    'moved: the payment account, the loyalty expense, the three asset accounts'
+  );
+  t.equal(
+    (await groupAccountReferences(fyo)).length,
+    before,
+    'groupAccountReferences: nothing new names a group'
+  );
+
+  const sinv = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Khách Con',
+    date: '2026-03-10',
+  });
+  await sinv.append('items', {
+    item: 'Dịch vụ Con',
+    quantity: 1,
+    rate: fyo.pesa(1000),
+    tax: 'Thuế TT Con',
+  });
+  await sinv.sync();
+  await sinv.submit();
+  const payment = (sinv as Any).getPayment();
+  await payment.set('date', '2026-03-11');
+  await payment.set('paymentMethod', 'Cash');
+  await payment.sync();
+  await payment.submit();
+  const accounts = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account'],
+      filters: { referenceName: payment.name! },
+    })) as { account: string }[]
+  ).map((r) => r.account.split(' ')[0]);
+  t.ok(
+    accounts.includes('1388-01'),
+    `the payment posts, the tax to 1388-01: ${accounts.join(', ')}`
+  );
+});
+
+test('a tax row whose payment account is a group is listed by groupAccountReferences', async (t) => {
+  // Saved on the leaf, then pointed at the group 1388 directly (as a
+  // template saved before 1388 had sub-accounts): its payment would be
+  // refused naming 1388, and the read says why.
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'Thuế TT Nhóm',
+      details: [
+        {
+          account: '33311-01 - Thuế GTGT đầu ra con',
+          rate: 10,
+          payment_account: '1388-01 - Con 1388-01',
+        },
+      ],
+    })
+    .sync();
+  const [row] = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['name'],
+    filters: { parent: 'Thuế TT Nhóm' },
+  })) as { name: string }[];
+  await fyo.db.update('TaxDetail', {
+    name: row.name,
+    payment_account: acc['1388'],
+  });
+  t.deepEqual(
+    (await groupAccountReferences(fyo))
+      .filter((r) => r.name === 'Thuế TT Nhóm')
+      .map((r) => [r.schemaName, r.fieldname, r.account]),
+    [['Tax', 'payment_account', acc['1388']]],
+    'listed: Tax Thuế TT Nhóm payment_account names 1388'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

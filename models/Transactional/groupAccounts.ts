@@ -167,7 +167,26 @@ const MASTER_ACCOUNTS: [string, string[], string][] = [
   [ModelNameEnum.Item, ['incomeAccount', 'expenseAccount'], 'name'],
   [ModelNameEnum.PaymentMethod, ['account'], 'name'],
   [ModelNameEnum.Party, ['defaultAccount'], 'name'],
-  [ModelNameEnum.TaxDetail, ['account'], 'parent'],
+  // A tax row's payment account takes the tax when the invoice is paid
+  // (verifier-2 r33 item 1).
+  [ModelNameEnum.TaxDetail, ['account', 'payment_account'], 'parent'],
+  // Masters whose accounts drafts take: a redemption (loyalty), a
+  // depreciation (fixed asset), an allocation (verifier-2 r33).
+  [ModelNameEnum.LoyaltyProgram, ['expenseAccount'], 'name'],
+  [
+    ModelNameEnum.FixedAsset,
+    [
+      'assetAccount',
+      'accumulatedDepreciationAccount',
+      'depreciationExpenseAccount',
+    ],
+    'name',
+  ],
+  [
+    ModelNameEnum.AllocationSchedule,
+    ['balanceAccount', 'targetAccount'],
+    'name',
+  ],
 ];
 
 /**
@@ -175,7 +194,8 @@ const MASTER_ACCOUNTS: [string, string[], string][] = [
  * that takes one is refused (assertNoGroupAccounts), so they are what to
  * point at one of the group's accounts. Every Account link on a single
  * (Accounting, Inventory, POS settings…), and the item, payment method,
- * party and tax-row accounts.
+ * party, tax-row (account and payment account), loyalty program, fixed
+ * asset and allocation schedule accounts.
  */
 export async function groupAccountReferences(
   fyo: Fyo
@@ -356,12 +376,12 @@ export async function repointReferences(
     } else if (r.schemaName === 'Tax') {
       const rows = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
         fields: ['name'],
-        filters: { parent: r.name, account: from },
+        filters: { parent: r.name, [r.fieldname]: from },
       })) as { name: string }[];
       for (const row of rows) {
         await fyo.db.update(ModelNameEnum.TaxDetail, {
           name: row.name,
-          account: to,
+          [r.fieldname]: to,
         });
       }
       fyo.doc.removeFromCache('Tax', r.name);
