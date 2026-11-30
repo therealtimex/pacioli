@@ -223,6 +223,106 @@ export default language({
     'rnb.unattributedHelp':
       'Zapisy na koncie, których nie wyjaśnia żadne przyjęcie: faktura bez przyjęcia albo polecenie księgowania.',
     'rnb.toStockTie': 'Magazyn a księga',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Zaległości',
+    'contacts.statement': 'Wyciąg rozrachunków',
+    'statement.title': 'Wyciąg rozrachunków',
+    'statement.titleOf': 'Wyciąg rozrachunków: {party}',
+    'statement.intro':
+      'Ile klient lub dostawca jest winien albo ile jest mu się winnym, według księgi: saldo otwarcia, każdy dokument z saldem narastającym, saldo zamknięcia i wiekowanie.',
+    'statement.party': 'Klient lub dostawca',
+    'statement.show': 'Pokaż',
+    'statement.ask': 'Podaj klienta lub dostawcę.',
+    'statement.side.label': 'Strona',
+    'statement.side.receivable': 'Jako klient (należności)',
+    'statement.side.payable': 'Jako dostawca (zobowiązania)',
+    'statement.sideLine.receivable': 'Należności, {from} – {to}',
+    'statement.sideLine.payable': 'Zobowiązania, {from} – {to}',
+    'statement.col.date': 'Data',
+    'statement.col.document': 'Dokument',
+    'statement.col.kind': 'Rodzaj',
+    'statement.col.amount': 'Kwota',
+    'statement.col.balance': 'Saldo',
+    'statement.opening': 'Saldo otwarcia',
+    'statement.closing': 'Saldo zamknięcia',
+    'statement.none': 'Brak dokumentów w tym okresie.',
+    'statement.against': 'do {document}',
+    'statement.kind.Invoice': 'Faktura',
+    'statement.kind.CreditNote': 'Faktura korygująca',
+    'statement.kind.DebitNote': 'Nota obciążeniowa',
+    'statement.kind.Receive': 'Wpłata',
+    'statement.kind.Pay': 'Wypłata',
+    'statement.kind.Payment': 'Płatność',
+    'statement.kind.Journal': 'Polecenie księgowania',
+    'statement.ageing': 'Wiekowanie na {date}',
+    'statement.ageingHelp':
+      'Otwarte dokumenty według dni po terminie (liczonych od daty faktury, bo faktury nie mają jeszcze terminu płatności). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+    'statement.bucket.notDue': 'Przed terminem',
+    'statement.bucket.1-30': '1–30 dni',
+    'statement.bucket.31-60': '31–60 dni',
+    'statement.bucket.61-90': '61–90 dni',
+    'statement.bucket.over90': 'Ponad 90 dni',
+    'statement.bucket.onAccount': 'Nierozliczone',
+    'statement.bucket.total': 'Razem',
+    'statement.daysOverdue.one': '{count} dzień po terminie',
+    'statement.daysOverdue.few': '{count} dni po terminie',
+    'statement.daysOverdue.many': '{count} dni po terminie',
+    'statement.daysOverdue.other': '{count} dnia po terminie',
+    'statement.problem.title':
+      'Ten wyciąg się nie sumuje. Nie wysyłaj go, dopóki nie zostanie sprawdzony:',
+    'statement.problem.difference':
+      'Wiekowanie nie sumuje się do salda zamknięcia (serwer też to zgłasza).',
+    'statement.problem.running':
+      'Któreś saldo narastające nie jest sumą poprzedniego i swojego wiersza.',
+    'statement.problem.closing':
+      'Saldo otwarcia plus wiersze nie daje salda zamknięcia.',
+    'statement.problem.ageing':
+      'Przedziały wiekowania i kwoty nierozliczone nie sumują się do sumy i salda zamknięcia.',
+    'overdue.title': 'Zaległości',
+    'overdue.intro':
+      'Otwarte faktury po terminie na dany dzień, według klienta lub dostawcy, z liczbą dni po terminie i kwotą do zapłaty. Wysyłanie przypomnień odbywa się poza Pacioli.',
+    'overdue.side.label': 'Czyje',
+    'overdue.side.receivable': 'Klienci',
+    'overdue.side.payable': 'Dostawcy',
+    'overdue.minDays': 'Co najmniej tyle dni po terminie',
+    'overdue.dueHelp':
+      'Faktury nie mają jeszcze terminu płatności, więc dni po terminie liczą się od daty faktury: ustaw minimum na swój termin płatności (np. 30).',
+    'overdue.none.receivable.one':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dzień po terminie.',
+    'overdue.none.receivable.few':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.receivable.many':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.receivable.other':
+      'Na {date} żaden klient nie ma faktury co najmniej {count} dnia po terminie.',
+    'overdue.none.payable.one':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dzień po terminie.',
+    'overdue.none.payable.few':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.payable.many':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dni po terminie.',
+    'overdue.none.payable.other':
+      'Na {date} żaden dostawca nie ma faktury co najmniej {count} dnia po terminie.',
+    'overdue.summary.receivable.one':
+      '{count} klient z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.few':
+      '{count} klientów z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.many':
+      '{count} klientów z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.receivable.other':
+      '{count} klienta z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.one':
+      '{count} dostawca z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.few':
+      '{count} dostawców z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.many':
+      '{count} dostawców z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.summary.payable.other':
+      '{count} dostawcy z zaległymi fakturami na {date}: do zapłaty {total}.',
+    'overdue.col.document': 'Dokument',
+    'overdue.col.date': 'Data',
+    'overdue.col.days': 'Dni po terminie',
+    'overdue.col.outstanding': 'Do zapłaty',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Przyjęcia, wydania i faktury',
     'links.madeFrom': 'Utworzono z',
