@@ -239,7 +239,9 @@ import {
   documentTypeKeys,
   documentTypeName,
   NAMED_TYPES,
+  paymentTypeKey,
 } from '../src/lib/docTypes';
+import { titleHold } from '../src/lib/usePageTitle';
 import {
   Approval,
   Batch,
@@ -8574,6 +8576,116 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
       /usePageTitle\(\(\) =>[\s\S]*?typeName\(/.test(src(`ui/src/pages/${f}`))
     ),
     'the document and approval pages title the tab with the type in words'
+  );
+  t.end();
+});
+
+test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', (t) => {
+  // 1. A document page, then straight to an approval page (the new page
+  // sets up before the old unmounts), then the list: the app's title.
+  const doc = { title: 'Pacioli Approvals' };
+  const app = doc.title;
+  const a = titleHold(doc, app);
+  a.set('Credit note SINV-1005');
+  t.equal(
+    doc.title,
+    'Credit note SINV-1005 · Pacioli',
+    'the document page titles the tab'
+  );
+  const b = titleHold(doc, app);
+  b.set(null); // the approval page, still loading
+  a.release(); // the document page unmounts after
+  t.equal(
+    doc.title,
+    app,
+    'the old page gives the tab back while the new one loads'
+  );
+  b.set('Credit note SINV-1005');
+  t.equal(
+    doc.title,
+    'Credit note SINV-1005 · Pacioli',
+    'the approval page titles it'
+  );
+  const c = titleHold(doc, app);
+  c.set('Journal entry JV-1001'); // a third page loads before b unmounts
+  b.release();
+  t.equal(
+    doc.title,
+    'Journal entry JV-1001 · Pacioli',
+    "an old page never wipes a newer page's title"
+  );
+  c.release();
+  t.equal(doc.title, app, 'leaving the last titled page: the app’s title');
+  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  t.ok(
+    /export const APP_TITLE =[\s\S]{0,80}document\.title/.test(
+      src('ui/src/lib/usePageTitle.ts')
+    ) &&
+      /titleHold\(document, APP_TITLE\)/.test(
+        src('ui/src/lib/usePageTitle.ts')
+      ),
+    "the app's title is read once, at load, never from the page before"
+  );
+
+  // 2. The approvals list names a single document as its page does.
+  const credit = {
+    id: 'APR-0003',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1005',
+    action: 'submit',
+    snapshot: {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1005',
+      isReturn: true,
+      returnAgainst: 'SINV-1001',
+      date: '2026-05-02',
+    },
+    requestedBy: 'seed-agent',
+    requestedAt: '2026-05-02T00:00:00Z',
+    requestReason: 'x',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    decision: null,
+    contentHash: 'x',
+  } as unknown as Parameters<typeof listRows>[1][number];
+  const w = listRows([], [credit])[0].what[0];
+  const en = (k: string) => translate('en', k);
+  t.equal(
+    documentTypeName(en, w.schemaName, w.content),
+    'Credit note',
+    'the list: Credit note, as its page'
+  );
+  t.ok(
+    /typeName\(w\.schemaName, w\.content\)/.test(
+      src('ui/src/pages/ApprovalList.vue')
+    ),
+    'the list names it from the row’s content'
+  );
+
+  // 3. A returned shipment or purchase receipt has its own name.
+  t.deepEqual(
+    [
+      documentTypeName(en, 'Shipment', { isReturn: true }),
+      documentTypeName(en, 'PurchaseReceipt', { returnAgainst: 'PREC-1001' }),
+      documentTypeName((k) => translate('vi', k), 'Shipment', {
+        isReturn: true,
+      }),
+    ],
+    ['Sales return', 'Purchase return', 'Phiếu nhập kho hàng bán trả lại'],
+    'a stock return: a sales or purchase return'
+  );
+
+  // 4. A payment's type field in words; an unknown value as given.
+  t.deepEqual(
+    [paymentTypeKey('Receive'), paymentTypeKey('Pay'), paymentTypeKey('Other')],
+    ['paymentType.Receive', 'paymentType.Pay', null],
+    'payment type: Receive and Pay have words'
+  );
+  t.ok(
+    /key === 'field\.paymentType'[\s\S]{0,80}paymentTypeKey\(value\)/.test(
+      src('ui/src/components/DocumentContent.vue')
+    ),
+    'the document shows the payment type in words'
   );
   t.end();
 });

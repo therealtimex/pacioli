@@ -117,6 +117,12 @@ The names show in:
 
 A ledger row carries only its type, so a movement reads "Stock movement" there.
 
+**The browser tab** shows a document or approval page's name. The app's own title is read once, at load. A page gives it back on leaving only while the tab still shows its own, because the next page sets up before the last one unmounts (ui-verify2 r35).
+
+**Other names:**
+- a returned shipment or purchase receipt is a sales or purchase return;
+- a payment's type field reads "Money in" / "Thu tiền".
+
 **The test** ("ui r23") reads the document route's types (`POSTABLE_SCHEMAS`) and the general ledger filter's (`GL_REFERENCE_TYPES`) from source. It fails on a type without words, and on any `{{ … }}` in `ui/src` that shows a `schemaName` or `referenceType` outside `typeName(…)`.
 
 ## Stock (r22, #18)

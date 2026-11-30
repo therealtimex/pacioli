@@ -5,6 +5,7 @@
  * content says more, from its own fields (the stored snapshot on an
  * approval, the document view on its page):
  * - a return invoice is a credit note (sales) or a debit note (purchase);
+ *   a returned shipment or purchase receipt is a sales or purchase return;
  * - a payment is named by its direction (paymentType, as the batch line's
  *   "received / paid" tag reads it);
  * - a stock movement is named by its movement type.
@@ -30,6 +31,27 @@ export const NAMED_TYPES = [
 ] as const;
 
 const PAYMENT_DIRECTIONS = ['Receive', 'Pay'] as const;
+/**
+ * Types whose return has its own name: invoices (credit / debit note) and,
+ * ui-verify2 r35 note 1, the stock documents' returns (a shipment's return
+ * brings goods back in; a purchase receipt's sends them back).
+ */
+const RETURNABLE: readonly string[] = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Shipment',
+  'PurchaseReceipt',
+];
+
+/**
+ * A payment's `paymentType` field in words (ui-verify2 r35 note 2), or null
+ * for a value without them (shown as given).
+ */
+export function paymentTypeKey(v: unknown): string | null {
+  return (PAYMENT_DIRECTIONS as readonly string[]).includes(String(v))
+    ? `paymentType.${String(v)}`
+    : null;
+}
 
 /** Every key documentTypeKey can give (for the words test). */
 export function documentTypeKeys(): string[] {
@@ -37,7 +59,10 @@ export function documentTypeKeys(): string[] {
     ...NAMED_TYPES.map((s) => `docType.${s}`),
     'docType.SalesInvoice.return',
     'docType.PurchaseInvoice.return',
+    'docType.Shipment.return',
+    'docType.PurchaseReceipt.return',
     ...PAYMENT_DIRECTIONS.map((d) => `docType.Payment.${d}`),
+    ...PAYMENT_DIRECTIONS.map((d) => `paymentType.${d}`),
     ...MOVEMENT_TYPES.map((m) => `docType.StockMovement.${m}`),
   ];
 }
@@ -55,7 +80,7 @@ export function documentTypeKey(
   if (!(NAMED_TYPES as readonly string[]).includes(s)) return null;
   const c = content ?? {};
   if (
-    (s === 'SalesInvoice' || s === 'PurchaseInvoice') &&
+    RETURNABLE.includes(s) &&
     (c.isReturn === true ||
       (typeof c.returnAgainst === 'string' && c.returnAgainst))
   )

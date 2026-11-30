@@ -460,6 +460,10 @@ export default language({
     'docType.StockMovement.MaterialTransfer': 'Phiếu chuyển kho',
     'docType.StockMovement.Manufacture': 'Phiếu sản xuất',
     'docType.SalesQuote': 'Báo giá',
+    'docType.Shipment.return': 'Phiếu nhập kho hàng bán trả lại',
+    'docType.PurchaseReceipt.return': 'Phiếu xuất kho trả lại hàng mua',
+    'paymentType.Receive': 'Thu tiền',
+    'paymentType.Pay': 'Chi tiền',
     'docPage.draft': 'Chứng từ nháp: chưa ghi sổ gì.',
     'docPage.cancelled':
       'Đã hủy: các bút toán đã được đảo (gạch ngang bên dưới).',

@@ -67,7 +67,7 @@ function setFilter(f: Filter) {
 }
 
 function what(r: ListRow) {
-  return r.what.map((w) => (w.name ? `${typeName(w.schemaName)} ${w.name}` : `${typeName(w.schemaName)} × ${w.count}`)).join(', ');
+  return r.what.map((w) => (w.name ? `${typeName(w.schemaName, w.content)} ${w.name}` : `${typeName(w.schemaName)} × ${w.count}`)).join(', ');
 }
 
 onMounted(load);

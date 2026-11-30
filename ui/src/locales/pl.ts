@@ -490,6 +490,10 @@ export default language({
       'Przesunięcie międzymagazynowe (MM)',
     'docType.StockMovement.Manufacture': 'Produkcja',
     'docType.SalesQuote': 'Oferta',
+    'docType.Shipment.return': 'Zwrot od odbiorcy',
+    'docType.PurchaseReceipt.return': 'Zwrot do dostawcy',
+    'paymentType.Receive': 'Wpływ',
+    'paymentType.Pay': 'Wypływ',
     'docPage.draft': 'Szkic: niczego nie zaksięgował.',
     'docPage.cancelled':
       'Anulowany: jego zapisy wystornowano (przekreślone poniżej).',

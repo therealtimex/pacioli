@@ -471,6 +471,10 @@ export default language({
     'docType.StockMovement.MaterialTransfer': 'Stock transfer',
     'docType.StockMovement.Manufacture': 'Manufacture',
     'docType.SalesQuote': 'Quote',
+    'docType.Shipment.return': 'Sales return',
+    'docType.PurchaseReceipt.return': 'Purchase return',
+    'paymentType.Receive': 'Money in',
+    'paymentType.Pay': 'Money out',
     'docPage.draft': 'A draft: it has posted nothing.',
     'docPage.cancelled':
       'Cancelled: its postings were reversed (struck through below).',
