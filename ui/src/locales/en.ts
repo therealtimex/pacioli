@@ -1567,5 +1567,365 @@ export default language({
     'stock.movement.Manufacture': 'Manufacture',
     'stock.valuation.FIFO': 'first in, first out (FIFO)',
     'stock.valuation.MovingAverage': 'moving average',
+    // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
+    'nav.till': 'Till',
+    'nav.tillSell': 'Sell',
+    'nav.tillClose': 'Close the till',
+    'nav.tillSessions': 'Till sessions',
+    'till.title': 'Till',
+    'till.ownerRun': 'Anyone at this screen can approve.',
+    'till.ownerRunHelp':
+      'This till is signed in with the approver token, so it can approve and post as well as sell. Use it only in a shop the owner runs, and sign out before leaving it.',
+    'till.toClose': 'Close the till',
+    'till.toSessions': 'Till sessions',
+    'till.toTill': 'Back to the till',
+    'till.noTill':
+      'No till is set up yet. A till is a POS profile with a cash account and its payment methods.',
+    'till.pick': 'Till',
+    'till.keys':
+      'Keys: F2 scan or search · F4 total · F8 sale · F9 sale and print receipt · Esc clears the search.',
+    'till.sessionLine': 'Session {session}, opened {at} by {cashier}',
+    'till.salesCount.one': '{count} sale',
+    'till.salesCount.other': '{count} sales',
+    'till.open.title': 'Open {till}',
+    'till.open.intro':
+      'Count the cash in the drawer. Pacioli compares it with the balance of {account} in the ledger.',
+    'till.open.ledger': '{account} in the ledger',
+    'till.open.difference': 'Counted − ledger',
+    'till.open.differenceHelp':
+      'A difference is recorded with the opening, not posted. Nothing posts until the session’s closing is approved.',
+    'till.open.send': 'Open the till',
+    'till.open.differs':
+      'The opening count differs from {account} in the ledger by {amount}. It is recorded with the session.',
+    'till.count.denomination': 'Note or coin',
+    'till.count.count': 'How many',
+    'till.count.value': 'Value',
+    'till.count.total': 'Counted',
+    'till.count.whole': 'Counts are whole numbers.',
+    'till.scan.label': 'Scan or search an item',
+    'till.scan.results': 'Items found',
+    'till.scan.none': 'No item has the code or name “{code}”.',
+    'till.scan.added': 'Added: {item}',
+    'till.scan.available': '{quantity} {unit} available',
+    'till.cart.empty': 'Nothing in this sale yet.',
+    'till.cart.line': 'Line {n}',
+    'till.cart.quantityOf': 'Quantity of {item}',
+    'till.cart.rateOf': 'Rate of {item}',
+    'till.cart.discountOf': 'Discount % on {item}',
+    'till.cart.remove': 'Remove {item}',
+    'till.col.item': 'Item',
+    'till.col.quantity': 'Quantity',
+    'till.col.rate': 'Rate',
+    'till.col.discount': 'Discount %',
+    'till.col.actions': 'Actions',
+    'till.col.invoice': 'Invoice',
+    'till.col.time': 'Time',
+    'till.col.customer': 'Customer',
+    'till.col.total': 'Total',
+    'till.col.paidBy': 'Paid by',
+    'till.col.method': 'Method',
+    'till.col.account': 'Account',
+    'till.col.opening': 'Opening',
+    'till.col.taken': 'Taken',
+    'till.col.refunded': 'Refunded',
+    'till.col.expected': 'Expected',
+    'till.col.session': 'Session',
+    'till.col.till': 'Till',
+    'till.col.cashier': 'Cashier',
+    'till.col.opened': 'Opened',
+    'till.col.closed': 'Closed',
+    'till.col.sales': 'Sales',
+    'till.col.status': 'Status',
+    'till.col.tie': 'Ledger tie',
+    'till.issue.empty': 'Add an item first.',
+    'till.issue.quantity': 'The quantity must be a number above zero.',
+    'till.issue.rate': 'The rate must be a number, zero or more.',
+    'till.issue.discount': 'The discount is a percentage from 0 to 100.',
+    'till.issue.stock': 'Only {available} {unit} available.',
+    'till.customer': 'Customer',
+    'till.coupon': 'Coupon code',
+    'till.points': 'Loyalty points to redeem',
+    'till.paper.title': 'Entering a paper receipt?',
+    'till.paper.number': 'Paper receipt number',
+    'till.paper.soldAt': 'Sold at',
+    'till.paper.help':
+      'For a sale written on paper while Pacioli couldn’t be reached: it is entered in this session, dated when it was sold.',
+    'till.price': 'Total',
+    'till.couponNotApplied': 'Coupon {code} was not applied: {message}',
+    'till.pay.title': 'Payment',
+    'till.pay.rest': 'The rest',
+    'till.pay.due': 'Still to pay: {amount}',
+    'till.pay.change': 'Change: {amount}',
+    'till.pay.nonCashOver':
+      'Only cash can be more than the total: lower the card or transfer amount.',
+    'till.pay.badAmount': 'An amount isn’t a number.',
+    'till.sell': 'Sale',
+    'till.sellPrint': 'Sale and print receipt',
+    'till.draftsOnly':
+      'A sale is saved as drafts. Nothing posts until the session is closed and its approval is given.',
+    'till.done': 'Sale {invoice} recorded. Change: {change}.',
+    'till.print': 'Print receipt',
+    'till.next': 'Next sale',
+    'till.receipt.title': 'Receipt',
+    'till.receipt.returnTitle': 'Refund receipt',
+    'till.receipt.number': 'No. {number}',
+    'till.receipt.session': 'session {session}, {till}',
+    'till.receipt.customer': 'Customer: {customer}',
+    'till.receipt.net': 'Before tax',
+    'till.receipt.discount': 'Discount',
+    'till.receipt.tax': 'Tax',
+    'till.receipt.loyalty': 'Loyalty points ({points})',
+    'till.receipt.total': 'Total',
+    'till.receipt.change': 'Change',
+    'till.receipt.notInvoice': 'This receipt is not a tax invoice.',
+    'till.receipt.vatFollows':
+      'The VAT invoice (e-invoice) is issued separately.',
+    'till.receipt.thanks': 'Thank you.',
+    'till.sales.title': 'Sales in this session',
+    'till.sales.none': 'No sales in this session yet.',
+    'till.sales.return': 'Return',
+    'till.sales.paper': 'Paper {number}',
+    'till.sales.discard': 'Discard',
+    'till.sales.discarded': 'Discarded by {by}: {reason}',
+    'till.discard.title': 'Discard sale {invoice}?',
+    'till.discard.body':
+      'Its invoice, payment and shipment drafts are discarded, and who did it and why is recorded. A sale of this session is undone this way, not by a return.',
+    'till.discard.reason': 'Why',
+    'till.discard.reasonNeeded': 'Say why, in a few words.',
+    'till.discard.send': 'Discard the sale',
+    'till.return.title': 'Return of an earlier sale',
+    'till.return.invoice': 'Invoice number',
+    'till.return.find': 'Find',
+    'till.return.sameSession':
+      '{invoice} is a sale of this session: discard it in the list above instead of returning it.',
+    'till.return.notPosted':
+      '{invoice} isn’t posted yet. It can be returned once its session’s closing is approved and posted.',
+    'till.return.of': 'Return against {invoice} ({customer})',
+    'till.return.sold': 'Sold',
+    'till.return.returnable': 'Can be returned',
+    'till.return.quantity': 'Return',
+    'till.return.quantityOf': 'Quantity of {item} to return',
+    'till.return.tooMany':
+      'A quantity is more than can be returned, or isn’t a number.',
+    'till.return.refundBy': 'Refund by',
+    'till.return.send': 'Record the return',
+    'till.return.byPacioli':
+      'Pacioli works out the refund from the original sale’s rates, discounts and taxes.',
+    'till.notRecorded.title': 'Not recorded: no connection to Pacioli',
+    'till.notRecorded.body':
+      'Pacioli didn’t answer, so {what} may not be recorded. Everything you typed is still here.',
+    'till.notRecorded.what.sale': 'this sale',
+    'till.notRecorded.what.open': 'the opening',
+    'till.notRecorded.what.close': 'the closing',
+    'till.notRecorded.what.discard': 'the discard',
+    'till.notRecorded.what.return': 'this return',
+    'till.notRecorded.same':
+      'Try again sends exactly the same request. If it did reach Pacioli, it isn’t recorded twice.',
+    'till.notRecorded.paper':
+      'If Pacioli stays out of reach, write a paper receipt and enter it later in this session.',
+    'till.notRecorded.detail': 'What happened: {detail}',
+    'till.notRecorded.key': 'Request {key}',
+    'till.notRecorded.retry': 'Try again',
+    'till.notRecorded.trying': 'Trying…',
+    'till.close.title': 'Close the till',
+    'till.close.none': 'No till session is open.',
+    'till.close.pick': '{session}: {till}, {cashier}',
+    'till.close.notOpen': 'This session is no longer open: {status}.',
+    'till.close.toBatch': 'Its approval {batch}',
+    'till.close.expected': 'Expected, by payment method',
+    'till.close.nonCash':
+      'Card and transfer amounts are checked against the bank statement, not counted here.',
+    'till.close.count': 'Count the cash',
+    'till.close.cashOutTo': 'Take cash out to',
+    'till.close.noCashOut': 'No cash taken out',
+    'till.close.cashOutAmount': 'Amount taken out',
+    'till.close.cashOutBad': 'The amount taken out isn’t a number.',
+    'till.close.cashOutAccount': 'Choose where the cash goes.',
+    'till.close.cashOutMore': 'More is taken out than was counted.',
+    'till.close.check': 'Check the count',
+    'till.close.whoApproves':
+      'Closing asks for one approval of the whole session. Anyone at this screen can give it; if the company requires a second approver, someone else must.',
+    'till.close.send': 'Close and ask for approval',
+    'till.close.confirmTitle': 'Close session {session}?',
+    'till.close.confirmBody':
+      'The session ends now: a sale after this goes to the next session. Pacioli drafts the closing entry and asks for one approval of the session’s drafts.',
+    'till.close.confirmSend': 'Close the session',
+    'till.section.title': 'Till session',
+    'till.section.preview': 'Preview: what the approval will show',
+    'till.section.previewHelp':
+      'Worked out now from the session’s drafts. The approval shows what is stored when it is requested.',
+    'till.section.fromSnapshots':
+      'Worked out from the stored documents and the signed counts, not from the till’s screen.',
+    'till.section.who': 'Session {session} · {till} · cashier {cashier}',
+    'till.section.when': '{from} – {to}',
+    'till.section.over': 'Cash over by {amount}',
+    'till.section.short': 'Cash short by {amount}',
+    'till.section.even': 'The cash count equals what was expected.',
+    'till.section.sales': 'Sales',
+    'till.section.salesCount.one': '{count} sale',
+    'till.section.salesCount.other': '{count} sales',
+    'till.section.returns': 'Returns',
+    'till.section.returnsCount.one': '{count} return',
+    'till.section.returnsCount.other': '{count} returns',
+    'till.section.discounts': 'Discounts',
+    'till.section.taxes': 'Taxes',
+    'till.section.loyalty': 'Loyalty redeemed',
+    'till.section.loyaltyValue': '{points} points · {amount}',
+    'till.section.byMethod': 'By payment method',
+    'till.section.cash': 'Cash',
+    'till.section.opening': 'Opening count',
+    'till.section.cashTaken': 'Cash taken',
+    'till.section.cashRefunded': 'Cash refunded',
+    'till.section.expected': 'Expected in the drawer',
+    'till.section.closing': 'Closing count',
+    'till.section.difference': 'Difference (counted − expected)',
+    'till.section.entryOver':
+      'The closing entry records the {amount} over in {account}.',
+    'till.section.entryShort':
+      'The closing entry records the {amount} short in {account}.',
+    'till.section.cashOut': '{amount} taken out to {account}.',
+    'till.section.counts': 'The counts by note and coin',
+    'till.problem.title':
+      'This till section doesn’t add up. Don’t approve it; ask for the session to be checked.',
+    'till.problem.openingCount':
+      'The opening count’s notes and coins don’t add up to its total.',
+    'till.problem.closingCount':
+      'The closing count’s notes and coins don’t add up to its total.',
+    'till.problem.expected':
+      'Expected cash isn’t the opening count plus cash taken less cash refunded.',
+    'till.problem.difference':
+      'The difference isn’t the closing count less expected cash.',
+    'till.problem.overShort':
+      'The closing entry’s over or short amount isn’t the difference.',
+    'till.status.open': 'Open',
+    'till.status.closingRequested': 'Awaiting approval',
+    'till.status.approved': 'Approved',
+    'till.status.posted': 'Posted',
+    'till.status.rejected': 'Rejected',
+    'till.sessions.title': 'Till sessions',
+    'till.sessions.intro':
+      'Each session from opening to closing, its approval, and once posted whether the ledger matches what was approved.',
+    'till.sessions.status': 'Status',
+    'till.sessions.all': 'All',
+    'till.sessions.none': 'No till sessions.',
+    'till.session.title': 'Till session {session}',
+    'till.tie.notYet': 'Not posted yet',
+    'till.tie.ties': 'Ties',
+    'till.tie.differs': 'Differs',
+    'till.tie.tiesLong':
+      'The ledger equals what was approved for this session, to the last unit.',
+    'till.tie.differsLong':
+      'The ledger doesn’t equal what was approved for this session.',
+    'till.tie.differsHelp':
+      'Each difference is shown below. Usually an entry posted to the till’s accounts by hand after the session.',
+    'till.tie.notYetLong':
+      'The ledger is compared with the session once its batch is posted.',
+    'till.tie.what': 'What',
+    'till.tie.approved': 'Approved',
+    'till.tie.ledger': 'Ledger',
+    'till.tie.difference': 'Difference',
+    'till.tie.row.sales': 'Sales invoices',
+    'till.tie.row.returns': 'Returns',
+    'till.tie.row.method': '{method} ({account})',
+    'till.tie.row.cashAccount': 'Till cash account {account}',
+    // r29: the core's shapes (master 87daa889).
+    'till.tie.row.overShort': 'Cash over/short {account}',
+    'till.tie.row.cashOut': 'Cash taken out to {account}',
+    'till.tie.row.tax': 'Tax {account}',
+    'till.session.closedBy': 'Counted and closed by {name}, {at}.',
+    'till.session.cashAccount': 'Cash account: {account}.',
+    'till.session.superseded':
+      'Batch {batch} was replaced by a newer request and can no longer be decided. The one to decide:',
+    'till.session.asked': 'Asked for approval again:',
+    'till.session.requestAgain': 'Ask for approval again',
+    'till.session.againHelp':
+      'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+    // #21 r33: the till routes (master b4224dc3).
+    'till.mainTill': 'Main till',
+    'till.doneReturn': 'Return {invoice} recorded. Refunded: {refund}.',
+    'till.doneReturnCredited':
+      '{amount} was taken off what the sale still owed, so that part was not paid back.',
+    'till.print.save': 'Save receipt PDF',
+    'till.print.failed':
+      'The receipt could not be printed ({message}). The sale is recorded: save the PDF and print it from there.',
+    'till.print.noLink': 'The sale’s answer has no receipt link.',
+    'till.receipt.sessionOnly': 'session {session}',
+    'till.receipt.coupon': 'Coupon {code}',
+    'till.close.warnings': 'Check before closing:',
+    'till.close.nothing':
+      'Nothing was sold in this session: closing it asks for no approval and posts nothing.',
+    'till.close.nothingCounted': 'Counted: {amount}.',
+    'till.close.sendEmpty': 'Close the session',
+    'till.close.confirmBodyEmpty':
+      'The session ends now: a sale after this goes to the next session. Nothing was sold and the count is even, so there is nothing to approve or post; the count is recorded.',
+    'till.close.closedEmpty':
+      'Session {session} is closed. Nothing was sold and the count ({amount}) is even, so there is nothing to approve or post.',
+    'till.close.toSession': 'The session',
+    'till.session.closedEmpty':
+      'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
+    'till.status.closed': 'Closed (nothing to post)',
+    'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.BATCH_APPROVED':
+      'This session’s batch is approved: it posts as it is, and nothing in the session can change now.',
+    'till.refusal.COUNT_RECORDED':
+      'This session was counted already, with another count. The recorded count stands: ask again with it.',
+    'till.refusal.DIFFERENCE_CHANGED':
+      'The difference changed since the check (a sale or a return was recorded meanwhile). Check the count again, then close.',
+    'till.refusal.HUMAN_ONLY':
+      'A till session’s batch is decided by a person, never by a Delegate.',
+    'till.refusal.IDEMPOTENCY_CONFLICT':
+      'This request’s key was already used for another request. Nothing was recorded: send it again.',
+    'till.refusal.IDEMPOTENCY_IN_PROGRESS':
+      'The same request is still being recorded. Wait a moment, then try again.',
+    'till.refusal.OVER_SHORT_MISMATCH':
+      'The closing entry’s over or short doesn’t match the count’s difference. Close again to draft it anew.',
+    'till.refusal.PAYMENT_MISMATCH':
+      'The payments don’t add up to the total. Nothing was recorded.',
+    'till.refusal.PAYMENT_REFUSED':
+      'A payment of this session would stop its batch at posting (it was changed outside the till). Fix or discard that sale, then close again.',
+    'till.refusal.PRICE_CHANGED':
+      'The total changed since it was shown to the customer. Nothing was recorded: show the customer the new total.',
+    'till.refusal.RETURN_EXCEEDS_SOLD':
+      'More is asked back than is left to return on that sale. Nothing was recorded.',
+    'till.refusal.RETURN_SOURCE_NOT_POSTED':
+      'That sale hasn’t posted yet, so it can’t be returned. A sale of this session is discarded instead.',
+    'till.refusal.SESSION_DOCUMENTS':
+      'Some of this session’s documents can’t go into its batch as they are. Look at the session’s sales.',
+    'till.refusal.SUPERSEDED':
+      'This batch was replaced by a newer request: decide that one instead.',
+    'till.refusal.SESSION_OPEN':
+      'This till already has an open session: close it before opening another.',
+    'till.refusal.SESSION_NOT_OPEN':
+      'This session’s closing count is recorded: nothing more can join it.',
+    'till.refusal.CASH_ACCOUNT_IS_GROUP':
+      'The till’s cash account (point of sale settings) is a group account: point it at one of its accounts first.',
+    'till.refusal.CASHIER_REQUIRED':
+      'A till session needs the cashier’s name: sign in with your name.',
+    'till.refusal.CASH_ACCOUNT_MISSING':
+      'No till cash account is set, and the company has no cash account: set one in the point of sale settings first.',
+    'till.refusal.INVALID_CASH_OUT':
+      'Cash can be taken out only to an account (not a group) other than the till’s cash account.',
+    'till.refusal.INVALID_COUNT':
+      'Each count must be a whole number, 0 or more.',
+    'till.refusal.IN_APPROVAL':
+      'This sale is in a request for approval, so it can’t be discarded now.',
+    'till.refusal.NOT_IN_SESSION':
+      'That invoice is not a sale of this session.',
+    'till.refusal.OVER_SHORT_ACCOUNT_MISSING':
+      'The count is over or short, and the point of sale settings have no account for it: set the over and short accounts before closing.',
+    'till.refusal.PAYMENT_SHARED':
+      'A payment of this sale also pays other invoices, so it can’t be discarded on its own.',
+    'till.refusal.SALE_POSTED':
+      'This sale has posted: return it instead of discarding it.',
+    'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
+    'till.refusal.SESSION_LOCKED':
+      'This session has been counted for closing: its sales can’t be discarded now.',
+    'till.refusal.SESSION_NOT_COUNTED':
+      'The session is still open: count the cash for closing first.',
+    'till.refusal.SESSION_NOT_FOUND': 'That till session does not exist.',
+    'till.refusal.SESSION_POSTED':
+      'This session has posted: its closing entry is in the books.',
+    'batch.superseded':
+      'A newer request replaced this batch, so it can no longer be decided. Decide the newer one:',
   },
 });

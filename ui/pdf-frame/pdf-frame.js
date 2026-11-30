@@ -25,8 +25,13 @@
  *
  * Messages to the app (parent.postMessage, '*': an opaque origin has no
  * origin to name; the app checks the source window):
- *   ready  → the app may send { type: 'pdf', data, labels, theme, lang }
+ *   ready  → the app may send { type: 'pdf', data, labels, theme, lang, mode }
  *   shown  { pages, worker: 'worker' | 'main-thread', why }
+ *   images { images: [{ png, width, height }] }  mode 'print' only (#21, the
+ *          till receipt): each page drawn once at print resolution, as PNG
+ *          bytes (a transferred ArrayBuffer) with its size in points; the
+ *          app prints them. Pictures only, as on screen: nothing else of
+ *          the PDF reaches the app.
  *   page   { page, pages }
  *   error  { message }       the PDF could not be read
  *   violation { directive }  a CSP violation inside the frame (counted)
@@ -34,9 +39,9 @@
 (function () {
   'use strict';
   var app = window.parent;
-  function send(msg) {
+  function send(msg, transfer) {
     msg.pacioliPdf = 1;
-    app.postMessage(msg, '*');
+    app.postMessage(msg, '*', transfer || []);
   }
   document.addEventListener('securitypolicyviolation', function (e) {
     send({
@@ -181,6 +186,11 @@
       verbosity: 0,
     });
     doc = await loading.promise;
+    if (d.mode === 'print') {
+      await images();
+      send({ type: 'shown', pages: doc.numPages, worker: mode, why: why });
+      return;
+    }
     el.status.textContent = '';
     el.bar.hidden = false;
     el.prev.addEventListener('click', function () {
@@ -204,6 +214,44 @@
     });
     await draw();
     send({ type: 'shown', pages: doc.numPages, worker: mode, why: why });
+  }
+
+  /** Mode 'print': every page as a PNG at 300 dpi (scale 300/72). */
+  var PRINT_SCALE = 300 / 72;
+  async function images() {
+    var out = [];
+    var transfer = [];
+    for (var n = 1; n <= doc.numPages; n++) {
+      var page = await doc.getPage(n);
+      var base = page.getViewport({ scale: 1 });
+      var viewport = page.getViewport({ scale: PRINT_SCALE });
+      var c = document.createElement('canvas');
+      c.width = Math.floor(viewport.width);
+      c.height = Math.floor(viewport.height);
+      var ctx = c.getContext('2d');
+      // Paper is white whatever the theme.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      // intent 'print': no requestAnimationFrame, which a browser holds
+      // back in a frame out of sight (this one is), and what prints.
+      await page.render({
+        canvasContext: ctx,
+        viewport: viewport,
+        intent: 'print',
+        annotationMode: pdfjs.AnnotationMode.ENABLE,
+      }).promise;
+      var blob = await new Promise(function (resolve, reject) {
+        c.toBlob(function (b) {
+          if (b) resolve(b);
+          else reject(new Error('the page could not be drawn'));
+        }, 'image/png');
+      });
+      var png = await blob.arrayBuffer();
+      out.push({ png: png, width: base.width, height: base.height });
+      transfer.push(png);
+    }
+    el.status.textContent = '';
+    send({ type: 'images', images: out }, transfer);
   }
 
   function go(n) {

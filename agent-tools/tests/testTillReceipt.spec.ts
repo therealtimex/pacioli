@@ -245,6 +245,17 @@ test('a refund, Polish wording, and the language rule', async (t) => {
   t.equal(receiptLanguage('Vietnam', 'en'), 'en', 'asked for wins');
 });
 
+test('decomposed text (NFD) prints composed (NFC)', async (t) => {
+  const composed = 'Khách lẻ Thử';
+  const decomposed = composed.normalize('NFD');
+  const out = await renderReceipt({ ...vnSale, customer: decomposed });
+  t.ok(out.texts.includes(`Khách hàng: ${composed}`), 'drawn composed');
+  t.notOk(
+    out.texts.some((x) => x.includes(decomposed)),
+    'never decomposed'
+  );
+});
+
 test('a name the bundled font cannot draw is refused, not left blank', async (t) => {
   try {
     await renderReceipt({ ...usSale, customer: '山田商店' });

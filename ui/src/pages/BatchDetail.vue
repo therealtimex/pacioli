@@ -42,6 +42,8 @@ import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
+import TillSectionCard from '../components/till/TillSectionCard.vue';
+import { tillSectionOf } from '../lib/till';
 
 const props = defineProps<{ id: string }>();
 
@@ -435,8 +437,13 @@ const typeName = (
           t('batch.integrityBad', { problem: batch.integrity.problem ?? '' })
         }}</strong>
       </Alert>
+      <!-- r29: not on a superseded batch: it was asked again already. -->
       <Alert
-        v-if="batch.notCurrent?.length"
+        v-if="
+          batch.notCurrent?.length &&
+          !batch.supersededBy &&
+          batch.effectiveStatus !== 'superseded'
+        "
         tone="warn"
         data-test="not-current"
       >
@@ -452,6 +459,13 @@ const typeName = (
           </li>
         </ul>
       </Alert>
+
+      <!-- #21: a till session's batch: its till section, as stored. -->
+      <TillSectionCard
+        v-if="tillSectionOf(batch.summary)"
+        :section="tillSectionOf(batch.summary)!"
+        source="stored"
+      />
 
       <Card class="p-4 sm:p-6 space-y-3">
         <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
@@ -566,8 +580,24 @@ const typeName = (
         :drafted-by="batch.draftedBy"
       />
 
+      <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
+      <Alert
+        v-if="batch.supersededBy || batch.effectiveStatus === 'superseded'"
+        tone="info"
+        data-test="superseded"
+      >
+        {{ t('batch.superseded') }}
+        <template v-if="batch.supersededBy"
+          >{{ ' '
+          }}<router-link
+            class="link id"
+            :to="{ name: 'detail', params: { id: batch.supersededBy } }"
+            >{{ batch.supersededBy }}</router-link
+          ></template
+        >
+      </Alert>
       <DecidePanel
-        v-if="batch.status === 'pending' || !batch.decision"
+        v-else-if="batch.status === 'pending' || !batch.decision"
         :id="batch.id"
         :status="batch.status"
         :blockers="blockers"

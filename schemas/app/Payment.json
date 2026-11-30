@@ -184,6 +184,21 @@
       "target": "TillSession",
       "readOnly": true,
       "hidden": true
+    },
+    {
+      "fieldname": "cashTendered",
+      "label": "Cash Tendered",
+      "fieldtype": "Currency",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "cashChange",
+      "label": "Change",
+      "fieldtype": "Currency",
+      "computed": true,
+      "readOnly": true,
+      "hidden": true
     }
   ],
   "quickEditFields": [
