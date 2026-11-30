@@ -309,10 +309,23 @@ test("a tax row's payment account, a loyalty program and a fixed asset move too 
       depreciationExpenseAccount: acc['6422'],
     })
     .sync();
+  acc['242'] = await byNumber('242');
+  await fyo.doc
+    .getNewDoc('AllocationSchedule', {
+      name: 'Phân bổ Con',
+      kind: 'Prepaid Expense',
+      total: fyo.pesa(1200000),
+      startMonth: '2026-02',
+      months: 12,
+      balanceAccount: acc['242'],
+      targetAccount: acc['6421'],
+    })
+    .sync();
   const before = (await groupAccountReferences(fyo)).length;
 
   const moved: Any[] = [];
   for (const [parent, code] of [
+    ['242', '242-01'],
     ['1388', '1388-01'],
     ['6421', '6421-01'],
     ['2112', '2112-01'],
@@ -336,8 +349,10 @@ test("a tax row's payment account, a loyalty program and a fixed asset move too 
   t.deepEqual(
     moved,
     [
+      ['AllocationSchedule', 'Phân bổ Con', 'balanceAccount', '242-01'],
       ['Tax', 'Thuế TT Con', 'payment_account', '1388-01'],
       ['LoyaltyProgram', 'Điểm Con', 'expenseAccount', '6421-01'],
+      ['AllocationSchedule', 'Phân bổ Con', 'targetAccount', '6421-01'],
       ['FixedAsset', 'Máy Con', 'assetAccount', '2112-01'],
       ['FixedAsset', 'Máy Con', 'accumulatedDepreciationAccount', '2141-01'],
       ['FixedAsset', 'Máy Con', 'depreciationExpenseAccount', '6422-01'],
