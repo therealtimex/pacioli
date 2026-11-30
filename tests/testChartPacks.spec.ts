@@ -80,14 +80,13 @@ const INVENTORY: Record<string, [string | null, string | null]> = {
 /**
  * A set-up company's accounts whose type doesn't fit their root
  * (agent-tools/accountTypeRoots.ts). Before the correction: ae 4, gt 25,
- * id 3, ni 4; nl didn't set up. Left: each pack's stock adjustment account,
- * kept inside inventory under Asset.
+ * id 3, ni 4; nl didn't set up. Left: none (see below).
  */
-const MISMATCHES: Record<string, string[]> = {
-  'U.A.E - Chart of Accounts': ['Handling Difference in Inventory'],
-  'Guatemala - Cuentas': ['Merma o Ajuste de Inventario - 1.7.9.1'],
-  'Nicaragua - Catalogo de Cuentas': ['Ajuste de Inventarios'],
-};
+// lead (core2 r9 follow-up): Stock Adjustment is allowed under Asset too
+// (a contra-inventory account), so the three packs that keep it inside
+// inventory (ae "Handling Difference in Inventory", gt "Merma o Ajuste de
+// Inventario - 1.7.9.1", ni "Ajuste de Inventarios") list none either.
+const MISMATCHES: Record<string, string[]> = {};
 
 /** Accounts the packs typed against their root, as corrected: [root, type]. */
 const CORRECTED: Record<string, [string, string, string | null][]> = {

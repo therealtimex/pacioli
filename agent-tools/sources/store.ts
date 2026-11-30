@@ -75,29 +75,41 @@ const MARKUP = new RegExp(
  * The XHTML and SVG namespaces, as XML compares them: exactly, letter case
  * included (verifier-2 r10 note 3: `HTTP://WWW.W3.ORG/1999/xhtml` is no
  * XHTML, so it is not refused). `xmlns` too is lower case in XML.
- * A namespace value with a reference (`http&#58;//…`, `&ns;`) is refused
- * too: XML resolves it before binding the namespace (verifier-2 r10 note 1),
- * and no real namespace URI needs one.
  */
 const MARKUP_NAMESPACE =
-  /xmlns(?::[\w.-]+)?\s*=\s*(?:["']http:\/\/www\.w3\.org\/(?:1999\/xhtml|2000\/svg)["']|["'][^"'<>&]*&)/;
+  /xmlns(?::[\w.-]+)?\s*=\s*["']http:\/\/www\.w3\.org\/(?:1999\/xhtml|2000\/svg)["']/;
 /**
- * An internal DTD subset (lead tools-task r8, from verifier-2 r10 note 1):
- * its entities (`&ns;`), defaults (`<!ATTLIST … #FIXED`) and character
- * references can spell a namespace this check would not see. Bounded by the
- * next `<`, `>` or `[`, so linear.
+ * A namespace value with a reference (`http&#58;//…`, `&ns;`, `&amp;`):
+ * XML resolves it before binding the namespace, so one can spell the XHTML
+ * or SVG namespace past MARKUP_NAMESPACE (verifier-2 r10 note 1). A legal
+ * URN with `&amp;` is refused too (r11 note 2), and the reason says so.
  */
-const INTERNAL_DTD = /<!DOCTYPE[^<>[]*\[/;
+const NAMESPACE_REFERENCE = /xmlns(?::[\w.-]+)?\s*=\s*["'][^"'<>&]*&/;
+/**
+ * Declarations that can change what XML means (lead tools-task r9, from
+ * verifier-2 r11 note 1): an entity (`<!ENTITY ns "…">` used as `&ns;`) or
+ * an attribute default (`<!ATTLIST svg xmlns CDATA #FIXED "…">` declares a
+ * namespace with no `=` in the document). Refused wherever they are, inside
+ * a DOCTYPE or not, so a `>` in a quoted SYSTEM literal cannot hide them;
+ * an internal subset (`<!DOCTYPE … [`) is refused as well. Invoice XML has
+ * none of them. Linear: fixed strings, and a DOCTYPE scan bounded by the
+ * next `<`, `>` or `[`.
+ */
+const XML_DECLARATIONS = /<!(?:ENTITY|ATTLIST)\b|<!DOCTYPE[^<>[]*\[/;
 
-export function hasInternalDtd(b: Buffer): boolean {
-  return INTERNAL_DTD.test(b.toString('utf8'));
+export function hasXmlDeclarations(b: Buffer): boolean {
+  return XML_DECLARATIONS.test(b.toString('utf8'));
 }
 
-function looksLikeMarkup(b: Buffer, whole = false): boolean {
+type MarkupFinding = 'markup' | 'namespaceReference' | null;
+
+function findMarkup(b: Buffer, whole = false): MarkupFinding {
   const text = (whole ? b : b.subarray(0, 4096))
     .toString('utf8')
     .replace(/^\uFEFF/, '');
-  return MARKUP.test(text) || MARKUP_NAMESPACE.test(text);
+  if (MARKUP.test(text) || MARKUP_NAMESPACE.test(text)) return 'markup';
+  if (NAMESPACE_REFERENCE.test(text)) return 'namespaceReference';
+  return null;
 }
 
 function isText(b: Buffer): boolean {
@@ -202,18 +214,29 @@ export function checkContent(
       { sourceCode: 'TOO_LARGE' }
     );
   }
-  if (SOURCE_TYPES[type] === XML && hasInternalDtd(bytes)) {
+  if (SOURCE_TYPES[type] === XML && hasXmlDeclarations(bytes)) {
     throw fieldError(
       'contentBase64',
-      'XML with an internal DTD subset (<!DOCTYPE … [ … ]>) is refused: entities declared there can hide markup from this check, and invoice XML does not need one. Export the file without its DOCTYPE',
+      'XML with a DTD declaration (<!ENTITY …>, <!ATTLIST …> or an internal subset <!DOCTYPE … [ … ]>) is refused: declarations can change what the XML means (an entity or an attribute default can declare the XHTML or SVG namespace) past this check, and invoice XML does not need them. Export the file without its DOCTYPE',
       'VALIDATION_ERROR',
       { sourceCode: 'XML_DTD_REFUSED' }
     );
   }
-  if (MARKUP_TYPES.test(type) || looksLikeMarkup(bytes, textType)) {
+  if (MARKUP_TYPES.test(type)) {
     throw fieldError(
-      MARKUP_TYPES.test(type) ? field : 'contentBase64',
+      field,
       'HTML and SVG are refused: a browser could run scripts from them',
+      'VALIDATION_ERROR',
+      { sourceCode: 'TYPE_REFUSED' }
+    );
+  }
+  const finding = findMarkup(bytes, textType);
+  if (finding) {
+    throw fieldError(
+      'contentBase64',
+      finding === 'markup'
+        ? 'HTML and SVG are refused: a browser could run scripts from them'
+        : 'a namespace declared with a reference (&…; or &#…;) is refused: XML resolves the reference before it binds the namespace, so one can spell the XHTML or SVG namespace past this check. Write the namespace URI out in full; a URI that needs "&" (a URN with &amp;) cannot be accepted',
       'VALIDATION_ERROR',
       { sourceCode: 'TYPE_REFUSED' }
     );

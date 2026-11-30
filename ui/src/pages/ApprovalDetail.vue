@@ -6,6 +6,7 @@ import {
   approvalImbalance,
   contentOf,
   decisionLabel,
+  isLapsed,
   postingNotice,
   type Approval,
 } from '../lib/view';
@@ -29,6 +30,7 @@ import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
+import LapsedNote from '../components/LapsedNote.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -83,7 +85,8 @@ const ownPost = computed(() => {
     a?.draftedBy &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
-      !a.posted
+      !a.posted &&
+      !isLapsed(a)
   );
 });
 const postingOwn = ref(false);
@@ -114,7 +117,13 @@ async function postOwn() {
 const posting = computed(() => {
   const a = approval.value;
   if (a?.draftedBy) return null;
-  const n = a && postingNotice({ decision: a.decision, posted: a.posted ? 1 : 0, documents: 1 });
+  const n = a && postingNotice({
+      decision: a.decision,
+      posted: a.posted ? 1 : 0,
+      documents: 1,
+      effectiveStatus: a.effectiveStatus,
+      lapsed: a.lapsed,
+    });
   if (!a || !n) return null;
   return a.action === 'cancel'
     ? { key: 'posting.nextCancel', tool: 'cancel_document' }
@@ -187,6 +196,11 @@ usePageTitle(() =>
           {{ approval.requestReason }}
         </p>
       </header>
+
+      <LapsedNote
+        :lapsed="approval.lapsed"
+        :refusals="approval.submitRefusals ?? []"
+      />
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice

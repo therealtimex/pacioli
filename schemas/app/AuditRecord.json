@@ -103,6 +103,10 @@
           "label": "Tax Template Changed"
         },
         {
+          "value": "ItemChanged",
+          "label": "Item Changed"
+        },
+        {
           "value": "SourceAttached",
           "label": "Source Attached"
         },

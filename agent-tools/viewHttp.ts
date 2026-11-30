@@ -17,6 +17,8 @@
  *   GET /api/view/serial?serialNumber=…[&asOf]                      where_is_serial
  *   GET /api/view/item-batches?item=…[&asOf]                        batches_of
  *   GET /api/view/item-serials?item=…[&asOf]                        serials_of
+ *   GET /api/view/group-account-references                         list_group_account_references
+ *   GET /api/view/received-not-billed?asOf=…                        get_received_not_billed
  *   GET /api/view/profit-and-loss?from&to&periodicity&compare&format
  *                                                get_profit_and_loss
  *   GET /api/view/balance-sheet?date&periodStart&compare&compareDate&format
@@ -182,6 +184,8 @@ export const VIEW_ROUTES = [
   'serial',
   'item-batches',
   'item-serials',
+  'group-account-references',
+  'received-not-billed',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -306,6 +310,9 @@ const batchQuery = s.object({
 const serialQuery = s.object({
   serialNumber: s.string({ max: 200 }),
   asOf: s.optional(s.date('As at, YYYY-MM-DD (inclusive).')),
+});
+const rnbQuery = s.object({
+  asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
 });
 const itemTraceQuery = s.object({
   item: s.string({ max: 200 }),
@@ -852,6 +859,24 @@ const ROUTES: Record<
       query
     );
     return { itemBatches: await read(fyo, 'batches_of', defined(q)) };
+  },
+
+  async 'group-account-references'(fyo, query) {
+    parse(noQuery, query);
+    return {
+      groupAccountReferences: await read(
+        fyo,
+        'list_group_account_references',
+        {}
+      ),
+    };
+  },
+
+  async 'received-not-billed'(fyo, query) {
+    const q = parse<InferShape<typeof rnbQuery.shape>>(rnbQuery, query);
+    return {
+      receivedNotBilled: await read(fyo, 'get_received_not_billed', q),
+    };
   },
 
   async 'item-serials'(fyo, query) {

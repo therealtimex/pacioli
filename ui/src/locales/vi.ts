@@ -101,6 +101,64 @@ export default language({
     'status.posted': 'Đã ghi sổ',
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
+    // r27: lapsed (lead's discard rule, master c7f83aff).
+    'status.lapsed': 'Mất hiệu lực',
+    'lapsed.title':
+      'Phê duyệt này không thể ghi sổ: bản nháp đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
+    'lapsed.batchTitle':
+      'Lô này không thể ghi sổ: một bản nháp trong lô đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
+    'lapsed.what': '{document} đã bị hủy lúc {at}, bởi {by}.',
+    'lapsed.whatAt': '{document} đã bị hủy lúc {at}.',
+    'lapsed.batchWhole':
+      'Cả lô mất hiệu lực: các bản nháp còn lại chỉ ghi sổ được với một lô hoặc phê duyệt mới.',
+    'lapsed.next':
+      'Quyết định và chữ ký vẫn giữ nguyên. Muốn ghi sổ cần một phê duyệt mới.',
+    'lapsed.refusals': 'Các lần ghi sổ bị từ chối:',
+    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.short':
+      'Bản nháp đã hủy sau khi ghi sổ bị từ chối: không thể ghi sổ',
+    // r27: #19, links between invoices and receipts or shipments.
+    'links.title': 'Phiếu nhập, phiếu xuất và hóa đơn',
+    'links.madeFrom': 'Lập từ',
+    'links.transfers': 'Đã nhập hoặc xuất theo hóa đơn này:',
+    'links.invoices': 'Hóa đơn lập từ phiếu này:',
+    'links.notReceived': 'Chưa nhập kho (theo đơn vị tồn kho)',
+    'links.notShipped': 'Chưa xuất kho (theo đơn vị tồn kho)',
+    'links.allReceived': 'Đã nhập kho đủ.',
+    'links.allShipped': 'Đã xuất kho đủ.',
+    'links.col.item': 'Mặt hàng',
+    'links.col.quantity': 'Số lượng',
+    // r27: #20, where a batch or serial number is.
+    'nav.stockTrace': 'Lô và số sê-ri',
+    'stock.trace.title': 'Lô hàng và số sê-ri',
+    'stock.trace.intro':
+      'Lô hàng hoặc số sê-ri đang ở đâu tại một ngày, theo sổ kho, và đã xuất nhập thế nào. Tra một mặt hàng để xem các lô và số sê-ri của nó.',
+    'stock.trace.kind': 'Tra theo',
+    'stock.trace.kind.item': 'Mặt hàng',
+    'stock.trace.kind.batch': 'Lô',
+    'stock.trace.kind.serial': 'Số sê-ri',
+    'stock.trace.find': 'Tìm',
+    'stock.trace.ask': 'Nhập mặt hàng, lô hoặc số sê-ri.',
+    'stock.trace.notFound': 'Không tìm thấy: {value}',
+    'stock.trace.made': 'Ngày sản xuất',
+    'stock.trace.expires': 'Hạn dùng',
+    'stock.trace.where': 'Vị trí ngày {date}',
+    'stock.trace.noneHere': 'Không còn tồn kho ngày {date}.',
+    'stock.trace.notInStock': 'Không còn trong kho',
+    'stock.trace.status': 'Trạng thái',
+    'stock.trace.inconsistent':
+      'Trạng thái đã lưu ({status}) và sổ kho không khớp. Báo cho người quản lý kho.',
+    'stock.trace.disagree': 'trạng thái và sổ kho không khớp',
+    'stock.trace.movements': 'Xuất nhập',
+    'stock.trace.noMovements': 'Chưa có xuất nhập đến ngày này.',
+    'stock.trace.document': 'Chứng từ',
+    'stock.trace.batches': 'Các lô',
+    'stock.trace.serials': 'Số sê-ri ({inStock} trong kho)',
+    'stock.trace.noBatches': 'Mặt hàng này không có lô.',
+    'stock.trace.noSerials': 'Mặt hàng này không có số sê-ri.',
+    'stock.serialStatus.Active': 'Đang trong kho',
+    'stock.serialStatus.Inactive': 'Chưa nhập kho',
+    'stock.serialStatus.Delivered': 'Đã giao',
     'status.invalid': 'KHÔNG HỢP LỆ',
 
     'flag.unbalanced': 'Tổng không cân',
@@ -1017,8 +1075,22 @@ export default language({
       'Các tệp này là một phần nội dung được duyệt: chúng được ký cùng yêu cầu; thêm, thay hoặc xóa một tệp làm yêu cầu duyệt hết hiệu lực.',
     'sources.unsigned':
       'Các tệp đang đính kèm bản nháp. Yêu cầu duyệt này được tạo trước khi tệp được ký, nên chúng không thuộc nội dung được duyệt.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt: danh sách dưới đây là những gì đã ký.',
+      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt, nên yêu cầu này đã hết hiệu lực. Mỗi tệp thay đổi hiện hai lần: tệp đã duyệt, như khi ký cùng yêu cầu, và tệp hiện tại trên bản nháp.',
+    'sources.unchanged': 'Không đổi kể từ khi yêu cầu duyệt',
+    'sources.changedFiles': 'Đã thay đổi kể từ khi yêu cầu duyệt',
+    'sources.approvedFile': 'Tệp đã duyệt',
+    'sources.currentFile': 'Tệp hiện tại',
+    'sources.noneApproved': 'Không có: thêm sau khi yêu cầu duyệt.',
+    'sources.noneCurrent':
+      'Không có: đã xóa khỏi bản nháp sau khi yêu cầu duyệt.',
+    'sources.notSigned': 'Chưa ký',
+    'sources.notServed':
+      'Phiên bản này không còn trên bản nháp, và yêu cầu đã ký nó không thể ghi sổ nữa (bị từ chối, bị thay thế hoặc mất hiệu lực), nên máy chủ không còn cung cấp tệp này.',
+    'sources.state.approved':
+      'Tệp đã duyệt: phiên bản đã ký cùng yêu cầu, được giữ khi yêu cầu còn có thể ghi sổ.',
+    'sources.state.attached': 'Tệp hiện tại: phiên bản đang ở bản nháp.',
     'sources.view': 'Xem',
     'sources.save': 'Lưu',
     'sources.close': 'Đóng',
