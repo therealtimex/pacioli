@@ -202,6 +202,79 @@ export default language({
     'rnb.unattributedHelp':
       'Các bút toán trên tài khoản không thuộc phiếu nhập nào: hóa đơn ghi mà không có phiếu nhập, hoặc bút toán.',
     'rnb.toStockTie': 'Kho và sổ cái',
+    // r30 (#45): a party's statement; what is overdue.
+    'nav.overdue': 'Quá hạn',
+    'contacts.statement': 'Bảng kê công nợ',
+    'statement.title': 'Bảng kê công nợ',
+    'statement.titleOf': 'Bảng kê công nợ: {party}',
+    'statement.intro':
+      'Khách hàng hoặc nhà cung cấp còn nợ, hoặc được nợ, bao nhiêu theo sổ cái: số dư đầu kỳ, từng chứng từ kèm số dư lũy kế, số dư cuối kỳ và tuổi nợ.',
+    'statement.party': 'Khách hàng hoặc nhà cung cấp',
+    'statement.show': 'Xem',
+    'statement.ask': 'Nhập khách hàng hoặc nhà cung cấp.',
+    'statement.side.label': 'Phía',
+    'statement.side.receivable': 'Là khách hàng (phải thu)',
+    'statement.side.payable': 'Là nhà cung cấp (phải trả)',
+    'statement.sideLine.receivable': 'Phải thu, {from} – {to}',
+    'statement.sideLine.payable': 'Phải trả, {from} – {to}',
+    'statement.col.date': 'Ngày',
+    'statement.col.document': 'Chứng từ',
+    'statement.col.kind': 'Loại',
+    'statement.col.amount': 'Số tiền',
+    'statement.col.balance': 'Số dư',
+    'statement.opening': 'Số dư đầu kỳ',
+    'statement.closing': 'Số dư cuối kỳ',
+    'statement.none': 'Không có chứng từ trong kỳ này.',
+    'statement.against': 'đối trừ {document}',
+    'statement.kind.Invoice': 'Hóa đơn',
+    'statement.kind.CreditNote': 'Hóa đơn điều chỉnh giảm',
+    'statement.kind.DebitNote': 'Hóa đơn điều chỉnh tăng',
+    'statement.kind.Receive': 'Phiếu thu',
+    'statement.kind.Pay': 'Phiếu chi',
+    'statement.kind.Payment': 'Thanh toán',
+    'statement.kind.Journal': 'Bút toán',
+    'statement.ageing': 'Tuổi nợ tại ngày {date}',
+    'statement.ageingHelp':
+      'Các chứng từ còn mở theo số ngày quá hạn (tính từ ngày hóa đơn, vì hóa đơn chưa có hạn thanh toán). "Chưa phân bổ" là khoản không đối trừ chứng từ nào.',
+    'statement.bucket.notDue': 'Chưa đến hạn',
+    'statement.bucket.1-30': '1–30 ngày',
+    'statement.bucket.31-60': '31–60 ngày',
+    'statement.bucket.61-90': '61–90 ngày',
+    'statement.bucket.over90': 'Trên 90 ngày',
+    'statement.bucket.onAccount': 'Chưa phân bổ',
+    'statement.bucket.total': 'Tổng',
+    'statement.daysOverdue.other': 'quá hạn {count} ngày',
+    'statement.problem.title':
+      'Bảng kê này không khớp. Đừng gửi cho đến khi được kiểm tra:',
+    'statement.problem.difference':
+      'Tuổi nợ không khớp với số dư cuối kỳ (máy chủ cũng báo như vậy).',
+    'statement.problem.running':
+      'Có một số dư lũy kế không bằng số dư trước cộng dòng của nó.',
+    'statement.problem.closing':
+      'Số dư đầu kỳ cộng các dòng không bằng số dư cuối kỳ.',
+    'statement.problem.ageing':
+      'Các nhóm tuổi nợ và khoản chưa phân bổ không khớp với tổng và số dư cuối kỳ.',
+    'overdue.title': 'Quá hạn',
+    'overdue.intro':
+      'Các hóa đơn còn mở đã quá hạn tại một ngày, theo khách hàng hoặc nhà cung cấp, kèm số ngày quá hạn và số còn phải trả. Việc gửi nhắc nợ nằm ngoài Pacioli.',
+    'overdue.side.label': 'Của ai',
+    'overdue.side.receivable': 'Khách hàng',
+    'overdue.side.payable': 'Nhà cung cấp',
+    'overdue.minDays': 'Quá hạn ít nhất (ngày)',
+    'overdue.dueHelp':
+      'Hóa đơn chưa có hạn thanh toán, nên số ngày quá hạn tính từ ngày hóa đơn: hãy đặt mức tối thiểu bằng thời hạn thanh toán của bạn (ví dụ 30).',
+    'overdue.none.receivable.other':
+      'Ngày {date}, không khách hàng nào có hóa đơn quá hạn từ {count} ngày trở lên.',
+    'overdue.none.payable.other':
+      'Ngày {date}, không nhà cung cấp nào có hóa đơn quá hạn từ {count} ngày trở lên.',
+    'overdue.summary.receivable.other':
+      '{count} khách hàng có hóa đơn quá hạn ngày {date}: còn phải thu {total}.',
+    'overdue.summary.payable.other':
+      '{count} nhà cung cấp có hóa đơn quá hạn ngày {date}: còn phải trả {total}.',
+    'overdue.col.document': 'Chứng từ',
+    'overdue.col.date': 'Ngày',
+    'overdue.col.days': 'Số ngày quá hạn',
+    'overdue.col.outstanding': 'Còn lại',
     // r27: #19, links between invoices and receipts or shipments.
     'links.title': 'Phiếu nhập, phiếu xuất và hóa đơn',
     'links.madeFrom': 'Lập từ',

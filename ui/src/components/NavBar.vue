@@ -44,6 +44,8 @@ const LISTS: Link[] = [
   { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
   // r28: settings and masters that name a group account.
   { to: '/group-accounts', key: 'nav.groupRefs' },
+  // r30 (#45): what is overdue, by party (a party's statement from there).
+  { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
 ];
 // r20: the month's closing, and what it posts each month: depreciation of
 // the fixed assets (#37) and the prepaid and deferred schedules (#38).

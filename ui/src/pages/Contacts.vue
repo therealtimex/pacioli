@@ -205,6 +205,15 @@ watch([tab, party, status], load);
               data-test="contact-loyalty"
               >{{ t('loyalty.pointsLink') }}</router-link
             >
+            <!-- r30 (#45): the party's statement. -->
+            {{ ' ' }}
+            <router-link
+              v-if="c!.key === 'party'"
+              class="link text-sm inline-block ml-3"
+              :to="{ name: 'party-statement', query: { party: c!.title } }"
+              data-test="contact-statement"
+              >{{ t('contacts.statement') }}</router-link
+            >
           </Card>
           <Card class="p-4 space-y-2" data-test="contact-history">
             <h2 class="font-semibold">
