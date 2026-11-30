@@ -25,6 +25,7 @@ import {
 } from '../lib/periodClose';
 import { refusalText } from '../lib/ownDraft';
 import { session, t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt, day, today, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -179,6 +180,11 @@ const history = computed(() =>
 function docLink(schemaName: string, name: string) {
   return { name: 'document', params: { schemaName, name } };
 }
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -288,7 +294,7 @@ function docLink(schemaName: string, name: string) {
               >
                 <td class="break-words" role="cell">
                   <router-link :to="docLink(d.schemaName, d.name)" class="link"
-                    >{{ d.schemaName }} {{ d.name }}</router-link
+                    >{{ typeName(d.schemaName) }} {{ d.name }}</router-link
                   >
                 </td>
                 <td
@@ -334,7 +340,8 @@ function docLink(schemaName: string, name: string) {
                 :to="{ name: 'detail', params: { id: a.id } }"
                 class="link id"
                 >{{ a.id }}</router-link
-              >{{ ' ' }}{{ a.schemaName }} {{ a.name }} · {{ day(a.date) }} ·
+              >{{ ' ' }}{{ typeName(a.schemaName) }} {{ a.name }} ·
+              {{ day(a.date) }} ·
               {{ t(`status.${a.status}`) }}
             </li>
             <li

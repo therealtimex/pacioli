@@ -1,0 +1,109 @@
+/**
+ * r23: a document's type in words (#1, verifier-2's r33 note): "Sales
+ * invoice SINV-1001", "Phiếu thu PAY-1002", "Material receipt SMOV-1001",
+ * never the schema name. The name comes from the type and, where the
+ * content says more, from its own fields (the stored snapshot on an
+ * approval, the document view on its page):
+ * - a return invoice is a credit note (sales) or a debit note (purchase);
+ *   a returned shipment or purchase receipt is a sales or purchase return;
+ * - a payment is named by its direction (paymentType, as the batch line's
+ *   "received / paid" tag reads it);
+ * - a stock movement is named by its movement type.
+ * A type this file does not know keeps its schema name (a test reads the
+ * document route's types from source, so a new one fails until named).
+ * Pure: no Vue, no DOM.
+ */
+import { MOVEMENT_TYPES } from './stock';
+
+/**
+ * The types with names: the document route's (agent-tools/approvals.ts
+ * POSTABLE_SCHEMAS) and the quote (agent-tools/tools/quotes.ts SALES_QUOTE).
+ */
+export const NAMED_TYPES = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  'JournalEntry',
+  'Shipment',
+  'PurchaseReceipt',
+  'StockMovement',
+  'SalesQuote',
+] as const;
+
+const PAYMENT_DIRECTIONS = ['Receive', 'Pay'] as const;
+/**
+ * Types whose return has its own name: invoices (credit / debit note) and,
+ * ui-verify2 r35 note 1, the stock documents' returns (a shipment's return
+ * brings goods back in; a purchase receipt's sends them back).
+ */
+const RETURNABLE: readonly string[] = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Shipment',
+  'PurchaseReceipt',
+];
+
+/**
+ * A payment's `paymentType` field in words (ui-verify2 r35 note 2), or null
+ * for a value without them (shown as given).
+ */
+export function paymentTypeKey(v: unknown): string | null {
+  return (PAYMENT_DIRECTIONS as readonly string[]).includes(String(v))
+    ? `paymentType.${String(v)}`
+    : null;
+}
+
+/** Every key documentTypeKey can give (for the words test). */
+export function documentTypeKeys(): string[] {
+  return [
+    ...NAMED_TYPES.map((s) => `docType.${s}`),
+    'docType.SalesInvoice.return',
+    'docType.PurchaseInvoice.return',
+    'docType.Shipment.return',
+    'docType.PurchaseReceipt.return',
+    ...PAYMENT_DIRECTIONS.map((d) => `docType.Payment.${d}`),
+    ...PAYMENT_DIRECTIONS.map((d) => `paymentType.${d}`),
+    ...MOVEMENT_TYPES.map((m) => `docType.StockMovement.${m}`),
+  ];
+}
+
+/**
+ * The i18n key of a document's type name, or null for a type without one.
+ * `content` is what the page has of the document (snapshot content or the
+ * document view); without it, the type's plain name.
+ */
+export function documentTypeKey(
+  schemaName: unknown,
+  content?: Record<string, unknown> | null
+): string | null {
+  const s = String(schemaName ?? '');
+  if (!(NAMED_TYPES as readonly string[]).includes(s)) return null;
+  const c = content ?? {};
+  if (
+    RETURNABLE.includes(s) &&
+    (c.isReturn === true ||
+      (typeof c.returnAgainst === 'string' && c.returnAgainst))
+  )
+    return `docType.${s}.return`;
+  if (
+    s === 'Payment' &&
+    (PAYMENT_DIRECTIONS as readonly string[]).includes(String(c.paymentType))
+  )
+    return `docType.Payment.${String(c.paymentType)}`;
+  if (
+    s === 'StockMovement' &&
+    (MOVEMENT_TYPES as readonly string[]).includes(String(c.movementType))
+  )
+    return `docType.StockMovement.${String(c.movementType)}`;
+  return `docType.${s}`;
+}
+
+/** A document's type in words through `tr`, or its schema name if unnamed. */
+export function documentTypeName(
+  tr: (key: string) => string,
+  schemaName: unknown,
+  content?: Record<string, unknown> | null
+): string {
+  const k = documentTypeKey(schemaName, content);
+  return k ? tr(k) : String(schemaName ?? '');
+}

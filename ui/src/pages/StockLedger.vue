@@ -16,6 +16,7 @@ import {
   type StockLedgerView,
 } from '../lib/stock';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
 import { amt, day, num, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -104,6 +105,11 @@ watch(
     void all.load();
   }
 );
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
 </script>
 
 <template>
@@ -310,7 +316,7 @@ watch(
                   >{{ e.referenceName }}</router-link
                 >
                 <span class="block text-xs text-text-muted">{{
-                  e.referenceType
+                  typeName(e.referenceType)
                 }}</span>
               </td>
             </tr>

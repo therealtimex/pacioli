@@ -9,6 +9,8 @@ import {
 import { journalParty, journalSettles } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
 import { t } from '../lib/session';
+import { documentTypeName } from '../lib/docTypes';
+import { usePageTitle } from '../lib/usePageTitle';
 import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -86,6 +88,14 @@ const statusWords = (s: string) => {
   const k = documentStatusKey(s);
   return k ? t(k) : s;
 };
+/** A document's type in words (r23, lib/docTypes); unnamed: as given. */
+const typeName = (
+  s: unknown,
+  c?: Record<string, unknown> | null
+) => documentTypeName(t, s, c);
+usePageTitle(() =>
+  d.value ? `${typeName(d.value.schemaName, d.value)} ${d.value.name}` : null
+);
 </script>
 
 <template>
@@ -103,7 +113,8 @@ const statusWords = (s: string) => {
     <template v-if="doc.data.value && d && state">
       <header class="flex flex-wrap items-center gap-3">
         <h1 class="text-2xl font-semibold break-words">
-          {{ d.schemaName }} <span class="id">{{ d.name }}</span>
+          {{ typeName(d.schemaName, d) }}
+          <span class="id whitespace-nowrap">{{ d.name }}</span>
         </h1>
         <Badge :variant="tone[state]" data-test="doc-status">{{
           statusWords(d.status)
