@@ -99,6 +99,34 @@ Under **Lists**, with quotes, prices and contacts.
 - **A lead** (`#/leads/:name`, #13, `GET /api/view/leads/:name`), from the leads list: its status, email, mobile, address and the customer made from it (a link to the contact).
 - The discount kinds and lead statuses the UI has words for are compared with the tools' own lists in the suite (`lib/lists.ts`, `lib/reports.ts`).
 
+## Document type names (r23, #1)
+
+No page shows a schema name. `lib/docTypes.ts` names every document type in words (en/vi/pl), from its own fields where it says more:
+
+- **A return invoice** is a credit note (sales) or a debit note (purchase).
+- **A payment** is named by its direction (`paymentType`): "Phiếu thu" / "Phiếu chi".
+- **A stock movement** is named by its movement type ("Material receipt", "Phiếu nhập kho").
+- **A type without a name** keeps its schema name.
+
+The names show in:
+- the document and approval pages' headings and the browser tab;
+- the approvals and batch lists, and a batch's count by type;
+- the decide panel's confirmation;
+- the ledgers and stock ledger;
+- the month-end, bank, settles lists, and a batch's stop text.
+
+A ledger row carries only its type, so a movement reads "Stock movement" there.
+
+**The browser tab** shows a document or approval page's name. The app's own title is read once, at load. A page gives it back on leaving only while it still owns the tab (a token per page since r24, not the title text), because the next page sets up before the last one unmounts (ui-verify2 r35).
+
+**The batch line** carries no tag the name already says (r24): a return, a payment's direction and a movement's type are in the name. Only "(cancellation)" is left.
+
+**Other names:**
+- a returned shipment or purchase receipt is a sales or purchase return;
+- a payment's type field reads "Money in" / "Thu tiền".
+
+**The test** ("ui r23") reads the document route's types (`POSTABLE_SCHEMAS`) and the general ledger filter's (`GL_REFERENCE_TYPES`) from source. It fails on a type without words, and on any `{{ … }}` in `ui/src` that shows a `schemaName` or `referenceType` outside `typeName(…)`.
+
 ## Stock (r22, #18)
 
 A **Stock** group: the balance, its ledger, and its tie to the accounts. The dates and filters are in the address; the figures are the views' own (`lib/stock.ts` only reads and labels them).
