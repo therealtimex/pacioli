@@ -369,6 +369,101 @@ test('a batch: refused, discarded; the whole batch lapses and posts no other dra
   t.equal(reposted.status, 'Unpaid', 'with a new approval it posts');
 });
 
+test("verifier-2 r52: #15's pricing check at submit (APPROVAL_STALE, content unchanged) is recorded; the approval lapses", async (t) => {
+  // As testCouponStale: C (coupon-only, rate 50, code LSTALE) and D (10%)
+  // on Lamp; the coupon disabled after approval.
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Lamp',
+      rate: 100,
+      unit: 'Unit',
+      for: 'Sales',
+      itemType: 'Service',
+    })
+    .sync();
+  const base = () => ({
+    appliedItems: [{ item: 'Lamp' }],
+    discountType: 'Price Discount',
+    validFrom: '2026-01-01',
+    validTo: '2026-12-31',
+  });
+  const c = await fyo.doc
+    .getNewDoc('PricingRule', {
+      ...base(),
+      title: 'C Lamp: rate 50 with LSTALE',
+      isCouponCodeBased: true,
+      priceDiscountType: 'rate',
+      discountRate: fyo.pesa(50),
+      priority: '3',
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('PricingRule', {
+      ...base(),
+      title: 'D Lamp: 10%',
+      isCouponCodeBased: false,
+      priceDiscountType: 'percentage',
+      discountPercentage: 10,
+      priority: '1',
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('CouponCode', {
+      name: 'LSTALE',
+      couponName: 'LSTALE',
+      isEnabled: true,
+      pricingRule: c.name,
+      maximumUse: 5,
+      used: 0,
+      validFrom: '2026-01-01',
+      validTo: '2026-12-31',
+    })
+    .sync();
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enablePricingRule: true,
+    enableCouponCode: true,
+  });
+  const sinv = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'Lapse Customer',
+    account: 'Debtors',
+    date: '2026-06-01',
+  });
+  await sinv.append('items', {
+    item: 'Lamp',
+    quantity: 1,
+    rate: fyo.pesa(100),
+  });
+  await sinv.append('coupons', { coupons: 'LSTALE' });
+  await sinv.sync();
+  const name = sinv.name!;
+  const id = await approve('SalesInvoice', name);
+  const coupon = await fyo.doc.getDoc('CouponCode', 'LSTALE');
+  await coupon.setAndSync('isEnabled', false);
+  const refused = await fails('submit_document', {
+    schemaName: 'SalesInvoice',
+    name,
+  });
+  const shown = await read('get_approval', { id });
+  t.deepEqual(
+    [refused.code, shown.current, shown.submitRefusals.map((r: Any) => r.code)],
+    ['APPROVAL_STALE', true, ['APPROVAL_STALE']],
+    `refused by the pricing check with the content still the approved one; recorded (${refused.message})`
+  );
+  const out = await write('discard_draft', {
+    schemaName: 'SalesInvoice',
+    name,
+  });
+  t.deepEqual(
+    out.lapsed,
+    [{ id, kind: 'approval', code: 'APPROVAL_STALE' }],
+    'discarded: the approval lapses'
+  );
+  await fyo.singles.AccountingSettings?.setAndSync({
+    enablePricingRule: false,
+    enableCouponCode: false,
+  });
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
