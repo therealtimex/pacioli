@@ -139,6 +139,25 @@ export function sameFiles(a: SourceFile[], b: SourceFile[]): boolean {
   return x.length === y.length && x.every((k, i) => k === y[i]);
 }
 
+/**
+ * r26: how the draft's files differ from the signed ones (name and hash):
+ * the signed files no longer on the draft (replaced or removed after the
+ * request; the server does not serve a hash no document names), and the
+ * draft's files that were not signed (added, or a replacement).
+ */
+export function filesDiff(
+  signed: SourceFile[],
+  live: SourceFile[]
+): { gone: SourceFile[]; added: SourceFile[] } {
+  const key = (f: SourceFile) => `${f.fileName}\u0000${f.sha256}`;
+  const onDraft = new Set(live.map(key));
+  const wasSigned = new Set(signed.map(key));
+  return {
+    gone: signed.filter((f) => !onDraft.has(key(f))),
+    added: live.filter((f) => !wasSigned.has(key(f))),
+  };
+}
+
 /** A file name from a Content-Disposition header (RFC 5987 first). */
 export function dispositionName(header: string | null): string | null {
   if (!header) return null;

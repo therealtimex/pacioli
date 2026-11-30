@@ -21,6 +21,7 @@ import { downloadBytes } from '../lib/download';
 import {
   attachedBy,
   fileChanged,
+  filesDiff,
   sameFiles,
   showAs,
   sizeParts,
@@ -32,6 +33,7 @@ import { t } from '../lib/session';
 import { num, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
+import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import SourceViewer from './SourceViewer.vue';
 
@@ -87,6 +89,27 @@ const changedSince = computed(
 const removed = computed(() =>
   history.value.filter((h) => h.kind === 'SourceRemoved')
 );
+/**
+ * r26: once the draft's files changed, two lists: what was signed (a file
+ * since replaced or removed is marked, and is not served), then the draft's
+ * files that were not signed. Room for tools-dev's next round, which serves
+ * a signed version while its approval is pending or approved.
+ */
+const diff = computed(() =>
+  changedSince.value
+    ? filesDiff(props.signed ?? [], live.value ?? [])
+    : { gone: [], added: [] }
+);
+const groups = computed<{ key: string; title: string; files: SourceFile[] }[]>(
+  () =>
+    changedSince.value
+      ? [
+          { key: 'signed', title: t('sources.signedList'), files: files.value },
+          { key: 'draft', title: t('sources.draftList'), files: diff.value.added },
+        ]
+      : [{ key: 'files', title: '', files: files.value }]
+);
+const isGone = (f: SourceFile) => diff.value.gone.includes(f);
 
 // ---- Viewing one file ----
 const viewing = ref<SourceFile | null>(null);
@@ -149,6 +172,8 @@ async function open(f: SourceFile) {
     fileError.value =
       err instanceof ApiError && fileChanged(err)
         ? { sha: f.sha256, text: t('sources.fileChanged'), warn: true }
+        : err instanceof ApiError && err.status === 404 && isGone(f)
+        ? { sha: f.sha256, text: t('sources.notServed'), warn: true }
         : {
             sha: f.sha256,
             text:
@@ -199,45 +224,71 @@ const who = (f: SourceFile) => {
       t('sources.changedSince')
     }}</Alert>
 
-    <ul class="space-y-2">
-      <li
-        v-for="f in files"
-        :key="f.sha256 + f.fileName"
-        class="rounded-md border border-border p-3 space-y-1"
-        :data-source="f.fileName"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold break-all">{{ f.fileName }}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            :loading="busy === f.sha256"
-            :data-test="viewable(f.mediaType) ? 'source-view' : 'source-save'"
-            @click="open(f)"
-          >
-            {{ viewable(f.mediaType) ? t('sources.view') : t('sources.save') }}
-          </Button>
-        </div>
-        <p class="text-sm text-text-muted">
-          {{ f.mediaType }} · {{ size(f.bytes) }}
-        </p>
-        <p class="text-xs">
-          <span class="text-text-muted">SHA-256:</span>{{ ' '
-          }}<span class="mono break-all" data-test="source-hash">{{
-            f.sha256
-          }}</span>
-        </p>
-        <p v-if="who(f)" class="text-sm text-text-muted break-words">
-          {{ who(f) }}
-        </p>
-        <Alert
-          v-if="fileError && fileError.sha === f.sha256"
-          :tone="fileError.warn ? 'warn' : 'error'"
-          data-test="source-error"
-          >{{ fileError.text }}</Alert
+    <div
+      v-for="g in groups"
+      :key="g.key"
+      class="space-y-2"
+      :data-test="`sources-group-${g.key}`"
+    >
+      <h3 v-if="g.title" class="font-semibold">{{ g.title }}</h3>
+      <ul class="space-y-2">
+        <li
+          v-for="f in g.files"
+          :key="f.sha256 + f.fileName"
+          class="rounded-md border border-border p-3 space-y-1"
+          :data-source="f.fileName"
         >
-      </li>
-    </ul>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold break-all"
+              >{{ f.fileName }}{{ ' '
+              }}<Badge
+                v-if="isGone(f)"
+                variant="warning"
+                class="ml-1"
+                data-test="source-gone"
+                >{{ t('sources.gone') }}</Badge
+              >{{ ' '
+              }}<Badge
+                v-if="g.key === 'draft'"
+                variant="warning"
+                class="ml-1"
+                data-test="source-new"
+                >{{ t('sources.new') }}</Badge
+              ></span
+            >
+            <Button
+              variant="outline"
+              size="sm"
+              :loading="busy === f.sha256"
+              :data-test="viewable(f.mediaType) ? 'source-view' : 'source-save'"
+              @click="open(f)"
+            >
+              {{
+                viewable(f.mediaType) ? t('sources.view') : t('sources.save')
+              }}
+            </Button>
+          </div>
+          <p class="text-sm text-text-muted">
+            {{ f.mediaType }} · {{ size(f.bytes) }}
+          </p>
+          <p class="text-xs">
+            <span class="text-text-muted">SHA-256:</span>{{ ' '
+            }}<span class="mono break-all" data-test="source-hash">{{
+              f.sha256
+            }}</span>
+          </p>
+          <p v-if="who(f)" class="text-sm text-text-muted break-words">
+            {{ who(f) }}
+          </p>
+          <Alert
+            v-if="fileError && fileError.sha === f.sha256"
+            :tone="fileError.warn ? 'warn' : 'error'"
+            data-test="source-error"
+            >{{ fileError.text }}</Alert
+          >
+        </li>
+      </ul>
+    </div>
     <details v-if="removed.length" class="text-sm">
       <summary class="cursor-pointer link">
         {{ t('sources.removed', { count: removed.length }) }}

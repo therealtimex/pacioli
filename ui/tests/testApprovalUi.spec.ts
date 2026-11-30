@@ -16,6 +16,7 @@
  * - money is shown exactly, in the currency's decimals.
  */
 import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import net from 'net';
 import os from 'os';
@@ -76,6 +77,7 @@ import {
   attachedBy,
   dispositionName,
   fileChanged,
+  filesDiff,
   sameFiles,
   showAs,
   signedSources,
@@ -83,7 +85,7 @@ import {
   sniff,
   viewable,
 } from '../src/lib/sources';
-import type { SourceHistory } from '../src/lib/sources';
+import type { SourceFile, SourceHistory } from '../src/lib/sources';
 import {
   dateExample,
   fiscalYearEnd,
@@ -8921,6 +8923,268 @@ test('ui r22: the stock views answer in the shape the pages read (#18)', async (
   );
   t.equal(agent.status, 403, 'the agent token: 403');
   await agent.arrayBuffer();
+  t.end();
+});
+
+test('ui r26 (#36): source files on a real server: shown with the token only, stale once replaced, markup refused, XML and CSV saved', async (t) => {
+  // tools-dev's routes (master 08fddae1), as the page calls them. Every file
+  // is made up here (shared rule 9).
+  const pdf = (text: string) =>
+    Buffer.from(
+      `%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% ${text}\ntrailer << /Root 1 0 R >>\n%%EOF\n`
+    );
+  const FILES = {
+    a: pdf('sample A (made up)'),
+    b1: pdf('sample B, version 1 (made up)'),
+    b2: pdf('sample B, version 2 (made up)'),
+    xml: Buffer.from(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<Invoice><Number>SAMPLE-2</Number><Total>2200</Total></Invoice>\n'
+    ),
+    csv: Buffer.from('line,item,amount\n1,Sample service,2200\n'),
+  };
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  async function attachRaw(
+    name: string,
+    fileName: string,
+    mediaType: string,
+    bytes: Buffer
+  ) {
+    const res = await fetch(`${server!.url}/api/agent-tools/attach_source`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify({
+        idempotencyKey: key('attach'),
+        agentId: 'ui-test-agent',
+        reason: 'ui test',
+        schemaName: 'JournalEntry',
+        name,
+        fileName,
+        mediaType,
+        contentBase64: bytes.toString('base64'),
+      }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: res.status, body: (await res.json()) as any };
+  }
+  const attach = async (...a: Parameters<typeof attachRaw>) => {
+    const r = await attachRaw(...a);
+    if (r.status !== 200) throw new Error(JSON.stringify(r.body));
+    return r.body.result as { changed: boolean; sources: SourceFile[] };
+  };
+
+  const je1 = await draftJE('2026-03-10', '165.00', 'r26 source A');
+  const je2 = await draftJE('2026-03-11', '2200.00', 'r26 source A-2');
+  const je3 = await draftJE('2026-03-12', '88.00', 'r26 source B');
+  await attach(je1, 'sample-A-001.pdf', 'application/pdf', FILES.a);
+  await attach(je2, 'sample-A-002.xml', 'application/xml', FILES.xml);
+  await attach(je2, 'sample-A-002.csv', 'text/csv', FILES.csv);
+  await attach(je3, 'sample-B-001.pdf', 'application/pdf', FILES.b1);
+  const batchA = await requestBatch([je1, je2]);
+  const batchB = await requestBatch([je3]);
+  const replaced = await attach(
+    je3,
+    'sample-B-001.pdf',
+    'application/pdf',
+    FILES.b2
+  );
+  t.ok(
+    replaced.changed,
+    'the PDF replaced under the same name after the request'
+  );
+
+  // The list the page reads.
+  const listed = await api.view<{
+    sources: SourceFile[];
+    history: SourceHistory[];
+  }>(APPROVER_TOKEN, `sources/JournalEntry/${encodeURIComponent(je2)}`);
+  t.deepEqual(
+    listed.sources.map((f) => [f.fileName, f.mediaType, f.bytes, f.sha256]),
+    [
+      ['sample-A-002.csv', 'text/csv', FILES.csv.length, sha(FILES.csv)],
+      ['sample-A-002.xml', 'application/xml', FILES.xml.length, sha(FILES.xml)],
+    ],
+    'GET api/view/sources: { fileName, mediaType, bytes, sha256 } as the page types them'
+  );
+  t.ok(
+    listed.history.length === 2 &&
+      listed.history.every(
+        (h) =>
+          h.kind === 'SourceAttached' &&
+          /^attach_source by ui-test-agent/.test(h.note ?? '')
+      ) &&
+      listed.sources.every((f) => attachedBy(f, listed.history) !== null),
+    'its history names who attached each file (the page’s "Attached: …")'
+  );
+
+  // Batch A: current, its files signed; the PDF shown with the token.
+  const a = (await api.getBatch(APPROVER_TOKEN, batchA.id)).batch;
+  const item1 = a.items!.find((i) => i.name === je1)!;
+  t.equal(a.effectiveStatus, 'pending', 'batch A: pending, not stale');
+  t.deepEqual(
+    signedSources(item1.snapshot)?.map((f) => f.sha256),
+    [sha(FILES.a)],
+    'batch A: the item’s snapshot signed the PDF (what the page lists as approved)'
+  );
+  const got = await api.sourceFile(APPROVER_TOKEN, sha(FILES.a));
+  t.ok(
+    Buffer.from(got.bytes).equals(FILES.a) &&
+      got.mediaType === 'application/pdf' &&
+      showAs('application/pdf', got.bytes) === 'pdf',
+    'the PDF’s bytes with the token in the header, shown as a PDF'
+  );
+  const head = await get(`/api/view/source-file/${sha(FILES.a)}`, {
+    authorization: `Bearer ${APPROVER_TOKEN}`,
+  });
+  t.ok(
+    /^inline/.test(head.headers.get('content-disposition') ?? '') &&
+      head.headers.get('x-content-type-options') === 'nosniff' &&
+      /sandbox/.test(head.headers.get('content-security-policy') ?? '') &&
+      head.headers.get('cache-control') === 'no-store',
+    'served inline, nosniff, sandboxed, not cached'
+  );
+  await head.arrayBuffer();
+
+  // XML and CSV: a download, never in place.
+  for (const [f, mediaType] of [
+    [FILES.xml, 'application/xml'],
+    [FILES.csv, 'text/csv'],
+  ] as const) {
+    const r = await get(`/api/view/source-file/${sha(f)}`, {
+      authorization: `Bearer ${APPROVER_TOKEN}`,
+    });
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    t.ok(
+      r.status === 200 &&
+        r.headers.get('content-type') === 'application/octet-stream' &&
+        /^attachment/.test(r.headers.get('content-disposition') ?? '') &&
+        !viewable(mediaType) &&
+        showAs(mediaType, bytes) === 'download',
+      `${mediaType}: octet-stream as an attachment; the page offers Save and saves it`
+    );
+  }
+
+  // No token, no file.
+  const none = await get(`/api/view/source-file/${sha(FILES.a)}`);
+  t.equal(none.status, 401, 'without the header: 401');
+  t.ok(
+    /json/.test(none.headers.get('content-type') ?? ''),
+    'and JSON, not the file'
+  );
+  await none.arrayBuffer();
+  const agent = await get(`/api/view/source-file/${sha(FILES.a)}`, {
+    authorization: `Bearer ${AGENT_TOKEN}`,
+  });
+  t.equal(agent.status, 403, 'the agent token: 403');
+  await agent.arrayBuffer();
+  const inUrl = await get(
+    `/api/view/source-file/${sha(FILES.a)}?token=${APPROVER_TOKEN}`
+  );
+  t.equal(inUrl.status, 401, 'the token in the URL counts for nothing: 401');
+  await inUrl.arrayBuffer();
+  try {
+    await api.sourceFile('', sha(FILES.a));
+    t.fail('no token, no bytes');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError && err.status === 401 && isTokenRefusal(err),
+      'the page’s client without a token: 401, read as signed out'
+    );
+  }
+
+  // Batch B: replaced after the request, so stale; the two lists.
+  const b = (await api.getBatch(APPROVER_TOKEN, batchB.id)).batch;
+  t.equal(
+    b.effectiveStatus,
+    'stale',
+    'batch B: stale once the PDF was replaced'
+  );
+  const live = (
+    await api.view<{ sources: SourceFile[] }>(
+      APPROVER_TOKEN,
+      `sources/JournalEntry/${encodeURIComponent(je3)}`
+    )
+  ).sources;
+  const signed = signedSources(b.items![0].snapshot)!;
+  const d = filesDiff(signed, live);
+  t.deepEqual(
+    [d.gone.map((f) => f.sha256), d.added.map((f) => f.sha256)],
+    [[sha(FILES.b1)], [sha(FILES.b2)]],
+    'the page’s two lists: the signed version not on the draft now; the draft’s version not signed'
+  );
+  try {
+    await api.sourceFile(APPROVER_TOKEN, sha(FILES.b1));
+    t.fail('the replaced version is not served');
+  } catch (err) {
+    t.ok(
+      err instanceof ApiError && err.status === 404,
+      'the replaced version: 404 (the page says it is not served)'
+    );
+  }
+  const now = await api.sourceFile(APPROVER_TOKEN, sha(FILES.b2));
+  t.ok(
+    Buffer.from(now.bytes).equals(FILES.b2),
+    'the draft’s version is served'
+  );
+
+  // Markup is refused at attach, whatever it is called.
+  for (const [label, fileName, mediaType, bytes] of [
+    ['HTML', 'page.html', 'text/html', '<!doctype html><p>x</p>'],
+    [
+      'SVG',
+      'image.svg',
+      'image/svg+xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ],
+    [
+      'HTML as XML',
+      'page.xml',
+      'application/xml',
+      '<html><body>x</body></html>',
+    ],
+    [
+      'SVG as XML',
+      'image.xml',
+      'text/xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    ],
+    ['HTML as CSV', 'page.csv', 'text/csv', '<!doctype html><p>x</p>'],
+  ] as const) {
+    const r = await attachRaw(je2, fileName, mediaType, Buffer.from(bytes));
+    t.ok(
+      r.status === 400 && r.body.details?.sourceCode === 'TYPE_REFUSED',
+      `${label}: refused at attach (TYPE_REFUSED)`
+    );
+  }
+  t.equal(
+    (
+      await api.view<{ sources: SourceFile[] }>(
+        APPROVER_TOKEN,
+        `sources/JournalEntry/${encodeURIComponent(je2)}`
+      )
+    ).sources.length,
+    2,
+    'nothing refused was attached'
+  );
+
+  // The page's side of it.
+  const comp = fs
+    .readFileSync(
+      path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
+      'utf8'
+    )
+    .replace(/<!--[\s\S]*?-->/g, '');
+  t.ok(
+    /filesDiff\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(comp) &&
+      /err\.status === 404 && isGone\(f\)[\s\S]{0,80}t\('sources\.notServed'\)/.test(
+        comp
+      ) &&
+      /data-test="source-gone"/.test(comp) &&
+      /g\.key === 'draft'[\s\S]{0,120}data-test="source-new"/.test(comp),
+    'SourceFiles: two lists once changed; a signed file not on the draft is marked, and its 404 said as not served'
+  );
   t.end();
 });
 

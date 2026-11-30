@@ -1033,7 +1033,14 @@ export default language({
     'sources.unsigned':
       'The files attached to the draft now. This approval was requested before files were signed, so they are not part of what it approves.',
     'sources.changedSince':
-      "The draft's files changed since the request: what is listed is what was signed.",
+      "The draft's files changed since the request, so this approval is stale. Below: what was signed, then the draft's files that were not.",
+    // r26: a stale approval's two lists.
+    'sources.signedList': 'Signed with the request',
+    'sources.draftList': 'On the draft now, not signed',
+    'sources.gone': 'Not on the draft now',
+    'sources.new': 'Added or replaced since the request',
+    'sources.notServed':
+      'This version was replaced or removed on the draft after the request, so the server no longer serves it.',
     'sources.view': 'View',
     'sources.save': 'Save',
     'sources.close': 'Close',

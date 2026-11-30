@@ -1018,7 +1018,14 @@ export default language({
     'sources.unsigned':
       'Các tệp đang đính kèm bản nháp. Yêu cầu duyệt này được tạo trước khi tệp được ký, nên chúng không thuộc nội dung được duyệt.',
     'sources.changedSince':
-      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt: danh sách dưới đây là những gì đã ký.',
+      'Tệp của bản nháp đã thay đổi kể từ khi yêu cầu duyệt, nên yêu cầu này đã hết hiệu lực. Dưới đây: những tệp đã ký, rồi những tệp đang ở bản nháp mà chưa ký.',
+    // r26: a stale approval's two lists.
+    'sources.signedList': 'Đã ký cùng yêu cầu',
+    'sources.draftList': 'Đang ở bản nháp, chưa ký',
+    'sources.gone': 'Không còn trên bản nháp',
+    'sources.new': 'Thêm hoặc thay sau khi yêu cầu duyệt',
+    'sources.notServed':
+      'Phiên bản này đã bị thay hoặc xóa khỏi bản nháp sau khi yêu cầu duyệt, nên máy chủ không còn cung cấp tệp này.',
     'sources.view': 'Xem',
     'sources.save': 'Lưu',
     'sources.close': 'Đóng',

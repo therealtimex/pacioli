@@ -1064,7 +1064,14 @@ export default language({
     'sources.unsigned':
       'Pliki dołączone teraz do szkicu. Ten wniosek powstał, zanim pliki były podpisywane, więc nie są częścią tego, co zatwierdza.',
     'sources.changedSince':
-      'Pliki szkicu zmieniły się od wniosku: lista pokazuje to, co podpisano.',
+      'Pliki szkicu zmieniły się od wniosku, więc to zatwierdzenie jest nieaktualne. Poniżej: to, co podpisano, a potem pliki szkicu, których nie podpisano.',
+    // r26: a stale approval's two lists.
+    'sources.signedList': 'Podpisane z wnioskiem',
+    'sources.draftList': 'Teraz w szkicu, niepodpisane',
+    'sources.gone': 'Nie ma go już w szkicu',
+    'sources.new': 'Dodany lub zamieniony po wniosku',
+    'sources.notServed':
+      'Ta wersja została zamieniona lub usunięta ze szkicu po wniosku, więc serwer już jej nie udostępnia.',
     'sources.view': 'Pokaż',
     'sources.save': 'Zapisz',
     'sources.close': 'Zamknij',
