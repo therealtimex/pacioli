@@ -1934,6 +1934,8 @@ export default language({
       'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
     'till.status.closed': 'Zamknięta (nic do księgowania)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'Dokument tej zmiany lub wypłata gotówki księguje na wyłączone konto. Nic nie zapisano: zamknij ponownie z innym kontem albo poproś o włączenie konta.',
     'till.refusal.BATCH_APPROVED':
       'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
     'till.refusal.COUNT_RECORDED':

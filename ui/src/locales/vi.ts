@@ -1840,6 +1840,8 @@ export default language({
       'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
     'till.status.closed': 'Đã đóng (không ghi sổ)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'Một chứng từ của ca, hoặc khoản rút tiền, ghi vào tài khoản đã ngừng sử dụng. Chưa có gì được ghi nhận: hãy đóng ca lại với tài khoản khác, hoặc đề nghị mở lại tài khoản đó.',
     'till.refusal.BATCH_APPROVED':
       'Lô của ca này đã được phê duyệt và sẽ ghi sổ như hiện tại: không thể thay đổi gì trong ca nữa.',
     'till.refusal.COUNT_RECORDED':

@@ -1867,6 +1867,8 @@ export default language({
       'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
     'till.status.closed': 'Closed (nothing to post)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'A document of this session, or the cash out, posts to a disabled account. Nothing was recorded: close again with another account, or ask for the account to be enabled.',
     'till.refusal.BATCH_APPROVED':
       'This session’s batch is approved: it posts as it is, and nothing in the session can change now.',
     'till.refusal.COUNT_RECORDED':
