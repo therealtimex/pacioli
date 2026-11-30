@@ -315,29 +315,116 @@ const updateItemInput = s.object({
   description: s.optional(
     s.nullable(s.string({ max: 5000 }), 'null clears it.')
   ),
+  incomeAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where its sales post: a leaf Income account, by code or name (not a group).',
+    })
+  ),
+  expenseAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'Where its purchases post, by code or name (not a group): a leaf Expense account, or for a stock item (trackItem) a leaf account of type Stock Received But Not Billed.',
+    })
+  ),
 });
 
+const ITEM_FIELDS = [
+  'rate',
+  'description',
+  'incomeAccount',
+  'expenseAccount',
+] as const;
+type ItemField = typeof ITEM_FIELDS[number];
+
+/** An account for an item's income or expense side, or why not. */
+async function itemAccountProblem(
+  fyo: Fyo,
+  ref: string,
+  side: 'incomeAccount' | 'expenseAccount',
+  tracked: boolean
+): Promise<{ name?: string; problem?: string }> {
+  // A group, by name or code: named with its accounts (resolveAccountRef
+  // refuses one too, without them).
+  const group = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: true, name: ref },
+    })) as { name: string }[]
+  ).concat(
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: true, accountNumber: ref },
+    })) as { name: string }[]
+  )[0];
+  const res = group
+    ? { ok: true as const, name: group.name }
+    : await resolveAccountRef(fyo, ref);
+  if (!res.ok) return { problem: res.message };
+  const acc = await loadRaw(fyo, 'Account', res.name);
+  if (!acc) return { problem: `Account "${ref}" does not exist` };
+  if (acc.isGroup) {
+    const leaves = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { parentAccount: res.name, isGroup: false },
+        orderBy: 'name',
+        order: 'asc',
+        limit: 3,
+      })) as { name: string }[]
+    ).map((r) => r.name);
+    return {
+      problem: `Account "${
+        res.name
+      }" is a group: a group holds accounts, not entries${
+        leaves.length ? `; give one of its accounts (${leaves.join(', ')})` : ''
+      }`,
+    };
+  }
+  if (acc.disabled) return { problem: disabledAccountMessage(res.name) };
+  if (side === 'incomeAccount' && acc.rootType !== 'Income')
+    return { problem: `Account "${res.name}" is not an Income account` };
+  if (side === 'expenseAccount' && tracked) {
+    if (acc.accountType !== 'Stock Received But Not Billed')
+      return {
+        problem: `"${res.name}" is of type ${String(
+          acc.accountType || '(none)'
+        )}; a stock item's purchases go to an account of type Stock Received But Not Billed (Inventory Settings' stockReceivedButNotBilled)`,
+      };
+  } else if (side === 'expenseAccount' && acc.rootType !== 'Expense') {
+    return { problem: `Account "${res.name}" is not an Expense account` };
+  }
+  return { name: res.name };
+}
+
 /**
- * lead (after r49): an item's rate, and its description; nothing else.
- * Master data: no approval, an AuditRecord (ItemChanged) with before and
- * after, in the same transaction. The invoice tools never apply an item's
- * rate to a line; the core judges a pricing rule's amount limits on it
- * (pricingRuleBasis), and a draft whose pricing that moves is refused as
- * stale at submit (#15).
+ * lead (after r49; core2 r9): an item's rate, description, and its income
+ * and expense accounts (not a group: a posting that takes one is refused);
+ * nothing else. Master data: no approval, an AuditRecord (ItemChanged) with
+ * before and after, in the same transaction. The invoice tools never apply
+ * an item's rate to a line; the core judges a pricing rule's amount limits
+ * on it (pricingRuleBasis), and a draft whose pricing that moves is refused
+ * as stale at submit (#15). A draft's line keeps the account it was drafted
+ * with; a new draft takes the item's new one.
  */
 export const updateItem: WriteTool = {
   name: 'update_item',
   kind: 'write',
   description:
-    "Change an item's rate (the item's own price: a pricing rule's amount limits are judged on it when there's no price list) and its description; nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none. A rate can't be negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Returns the item, before, after and the auditRecord.",
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
   input: updateItemInput,
   async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
     const { fyo } = ctx;
     const doc = await loadDoc(fyo, 'Item', input.name, 'name');
-    const before = {
-      rate: doc.rate ? moneyToString(doc.rate) : null,
-      description: (doc.description as string) || null,
-    };
+    const current = (d: Doc): Record<ItemField, string | null> => ({
+      rate: d.rate ? moneyToString(d.rate) : null,
+      description: (d.description as string) || null,
+      incomeAccount: (d.incomeAccount as string) || null,
+      expenseAccount: (d.expenseAccount as string) || null,
+    });
+    const before = current(doc);
     if (
       call.reference?.schemaName === 'Item' &&
       call.reference.name === input.name
@@ -351,28 +438,35 @@ export const updateItem: WriteTool = {
       }
     }
     const issues: FieldIssue[] = [];
-    if (input.rate === undefined && input.description === undefined) {
-      issues.push({ field: 'rate', message: 'give rate or description' });
+    if (ITEM_FIELDS.every((f) => input[f] === undefined)) {
+      issues.push({
+        field: 'rate',
+        message: `give one of ${ITEM_FIELDS.join(', ')}`,
+      });
     }
     if (input.rate && fyo.pesa(input.rate).isNegative()) {
       issues.push({ field: 'rate', message: "Rate can't be negative." });
     }
+    const after: Record<ItemField, string | null> = { ...before };
+    if (input.rate !== undefined)
+      after.rate = moneyToString(fyo.pesa(input.rate));
+    if (input.description !== undefined)
+      after.description = input.description || null;
+    for (const side of ['incomeAccount', 'expenseAccount'] as const) {
+      const ref = input[side];
+      if (ref === undefined) continue;
+      const r = await itemAccountProblem(
+        fyo,
+        ref,
+        side,
+        Boolean(doc.trackItem)
+      );
+      if (r.problem) issues.push({ field: side, message: r.problem });
+      else after[side] = r.name!;
+    }
     if (issues.length) throw validationError(issues);
 
-    const after = {
-      rate:
-        input.rate === undefined
-          ? before.rate
-          : moneyToString(fyo.pesa(input.rate)),
-      description:
-        input.description === undefined
-          ? before.description
-          : input.description || null,
-    };
-    if (
-      after.rate === before.rate &&
-      after.description === before.description
-    ) {
+    if (ITEM_FIELDS.every((f) => after[f] === before[f])) {
       return {
         result: {
           item: serializeItem(doc),
@@ -388,11 +482,14 @@ export const updateItem: WriteTool = {
       if (input.rate !== undefined) await doc.set('rate', fyo.pesa(input.rate));
       if (input.description !== undefined)
         await doc.set('description', input.description ?? '');
+      for (const side of ['incomeAccount', 'expenseAccount'] as const) {
+        if (input[side] !== undefined) await doc.set(side, after[side]);
+      }
       try {
         await doc.sync();
       } catch (err) {
         throw fieldError(
-          input.rate !== undefined ? 'rate' : 'description',
+          ITEM_FIELDS.find((f) => input[f] !== undefined) ?? 'name',
           (err as Error).message
         );
       }

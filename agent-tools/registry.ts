@@ -167,6 +167,10 @@ import {
   updateInventorySettingsTool,
 } from './tools/stock';
 import {
+  getReceivedNotBilledTool,
+  listGroupAccountReferencesTool,
+} from './tools/groupAccounts';
+import {
   batchesOfTool,
   serialsOfTool,
   whereIsBatchTool,
@@ -226,6 +230,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     whereIsSerialTool,
     batchesOfTool,
     serialsOfTool,
+    // lead (core2 r9): group accounts and goods received not billed.
+    listGroupAccountReferencesTool,
+    getReceivedNotBilledTool,
     getStockLedgerTool,
     getStockBalanceTool,
     getStockValueTieTool,

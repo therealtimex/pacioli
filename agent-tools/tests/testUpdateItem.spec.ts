@@ -64,14 +64,19 @@ test('setup: a US company, an item, pricing rules and coupons on', async (t) => 
   t.pass('ready');
 });
 
+const accounts = {
+  incomeAccount: 'Service',
+  expenseAccount: 'Cost of Goods Sold',
+};
+
 test('update_item: rate and description, audited; refusals by field', async (t) => {
   const key = 'update-item-lamp-once';
   const out = await keyed('update_item', key, { name: 'Lamp', rate: '12.50' });
   t.deepEqual(
     [out.before, out.after, out.changed, out.item.rate, out.item.description],
     [
-      { rate: '10.00', description: 'A lamp' },
-      { rate: '12.50', description: 'A lamp' },
+      { ...accounts, rate: '10.00', description: 'A lamp' },
+      { ...accounts, rate: '12.50', description: 'A lamp' },
       true,
       '12.50',
       'A lamp',
@@ -102,7 +107,7 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
   const desc = await write('update_item', { name: 'Lamp', description: null });
   t.deepEqual(
     [desc.after, desc.item.description],
-    [{ rate: '12.50', description: null }, null],
+    [{ ...accounts, rate: '12.50', description: null }, null],
     'description cleared'
   );
   const same = await write('update_item', { name: 'Lamp', rate: '12.50' });
@@ -137,6 +142,77 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
     (await fails('update_item', { name: 'Lamp', unit: 'Box' })).code,
     'VALIDATION_ERROR',
     'any other field: refused'
+  );
+});
+
+test('update_item accounts (lead core2 r9): a leaf only; a group refused, naming its accounts', async (t) => {
+  // A group of income accounts, with one leaf under it.
+  await write('create_account', {
+    name: 'Lamp Income',
+    parentAccount: 'Income',
+    isGroup: true,
+  });
+  const leaf = (
+    await write('create_account', {
+      name: 'Lamp Sales',
+      parentAccount: 'Lamp Income',
+      isGroup: false,
+    })
+  ).account;
+  const group = await fails('update_item', {
+    name: 'Lamp',
+    incomeAccount: 'Lamp Income',
+  });
+  t.deepEqual(
+    [
+      group.details.field,
+      /is a group/.test(group.message),
+      group.message.includes(leaf.name),
+    ],
+    ['incomeAccount', true, true],
+    `a group: refused on incomeAccount, naming its account (${group.message})`
+  );
+  t.equal(
+    (await fails('update_item', { name: 'Lamp', expenseAccount: 'Sales' }))
+      .details.field,
+    'expenseAccount',
+    'an income account as the expense side: refused'
+  );
+  const moved = await write('update_item', {
+    name: 'Lamp',
+    incomeAccount: leaf.name,
+  });
+  t.deepEqual(
+    [
+      moved.before.incomeAccount,
+      moved.after.incomeAccount,
+      moved.item.incomeAccount,
+    ],
+    ['Service', leaf.name, leaf.name],
+    'a leaf: changed, before and after audited'
+  );
+  const records = (await audits('Lamp')).filter(
+    (r) => JSON.parse(r.after).incomeAccount === leaf.name
+  );
+  t.equal(records.length, 1, 'its AuditRecord');
+  // A stock item's expense side: Stock Received But Not Billed only.
+  await write('create_item', {
+    name: 'Bulb',
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: 'Sales',
+    tax: null,
+    trackItem: true,
+  });
+  t.equal(
+    (
+      await fails('update_item', {
+        name: 'Bulb',
+        expenseAccount: 'Cost of Goods Sold',
+      })
+    ).details.field,
+    'expenseAccount',
+    "a stock item's expense side must be Stock Received But Not Billed"
   );
 });
 

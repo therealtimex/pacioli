@@ -48,6 +48,8 @@
 | `GET /api/view/batch?batch&asOf` | `{ batch }`, as `where_is_batch` returns it (#20): the batch's quantity and value per location as at `asOf`, the totals, and its movements. 404 for an unknown batch. |
 | `GET /api/view/serial?serialNumber&asOf` | `{ serial }`, as `where_is_serial` returns it: its location, `inStock`, `status`, `consistent` and movements. |
 | `GET /api/view/item-batches?item&asOf` / `GET /api/view/item-serials?item&asOf` | `{ itemBatches }` / `{ itemSerials }`, as `batches_of` / `serials_of` return them. |
+| `GET /api/view/group-account-references` | `{ groupAccountReferences }`, as `list_group_account_references` returns it: the settings and masters that name a group account, each with its fix, and the entries already on groups. |
+| `GET /api/view/received-not-billed?asOf` | `{ receivedNotBilled }`, as `get_received_not_billed` returns it: goods received not yet invoiced by receipt as at `asOf`, the price differences, the unattributed, the balance and `ties`. |
 | `GET /api/view/stock-value-tie?asOf` | `{ stockValueTie }`, as `get_stock_value_tie` returns it: the stock's value against the stock in hand accounts' ledger balance as at `asOf`, each account's balance, the `difference`, and `ties`. |
 
 ## The ledger
