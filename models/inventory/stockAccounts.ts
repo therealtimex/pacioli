@@ -34,8 +34,29 @@ async function leaf(
   return rows[0]?.name ?? null;
 }
 
-export async function ensureStockAdjustmentDefaults(fyo: Fyo): Promise<void> {
+/**
+ * Pacioli (#1, lead core2-task r10 item 3): at setup, a chart's own goods
+ * adjustment account before the first leaf of the type. France: 6037
+ * "Variation des stocks de marchandises", which pairs with stock in hand
+ * 371 (goods); the first by name is 6031 (raw materials). A pack copy
+ * without it falls back to that. New companies only.
+ */
+const SETUP_ADJUSTMENT = ['6037-Variation des stocks de marchandises'];
+
+export async function ensureStockAdjustmentDefaults(
+  fyo: Fyo,
+  options: { atSetup?: boolean } = {}
+): Promise<void> {
   const settings = await fyo.doc.getDoc(ModelNameEnum.InventorySettings);
+  let preferred: string | null = null;
+  if (options.atSetup) {
+    for (const name of SETUP_ADJUSTMENT) {
+      preferred ??= await leaf(fyo, {
+        name,
+        accountType: 'Stock Adjustment',
+      });
+    }
+  }
   let changed = false;
   for (const { setting, number } of SETTINGS) {
     if (settings[setting]) {
@@ -43,6 +64,7 @@ export async function ensureStockAdjustmentDefaults(fyo: Fyo): Promise<void> {
     }
     const account =
       (await leaf(fyo, { accountNumber: number })) ??
+      preferred ??
       (await leaf(fyo, { accountType: 'Stock Adjustment' }));
     if (account) {
       await settings.set(setting, account);

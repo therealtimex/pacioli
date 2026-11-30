@@ -276,6 +276,8 @@ class StockManagerItem {
   serialNumber?: string;
   outValue?: Money | null;
   inValue?: Money | null;
+  /** Lead r10 item 1: a linked purchase return's receipt (outward). */
+  lot?: string | null;
 
   stockLedgerEntries?: StockLedgerEntry[];
 
@@ -294,6 +296,7 @@ class StockManagerItem {
     this.serialNumber = details.serialNumber;
     this.outValue = details.outValue ?? null;
     this.inValue = details.inValue ?? null;
+    this.lot = details.lot ?? null;
 
     this.fyo = fyo;
   }
@@ -424,6 +427,7 @@ class StockManagerItem {
       item: this.item,
       rate,
       ...(value ? { value } : {}),
+      ...(this.lot && quantity < 0 ? { lot: this.lot } : {}),
       batch: this.batch || null,
       serialNumber: serialNumber || null,
       quantity,
