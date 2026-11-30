@@ -133,7 +133,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_tax_template` | write | Replace the rows of a template no document line names yet. A used one is refused, `CONFLICT` `TAX_TEMPLATE_IN_USE` on `template`, listing the documents: make a new template. AuditRecord `TaxTemplateChanged` |
 | `get_print_data` | read | What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values, the company and party with their printable addresses, and `watermark` (`DRAFT`, `CANCELLED`, or null once submitted). See [Printing](#printing-6) |
 | `print_document` | read | The PDF of the same documents, drawn from `get_print_data` only: `pdfBase64`, `fileName`, `bytes`, `pages`, `sha256`. Japanese, Chinese or Korean text needs a font in the data folder's `fonts/`, else `FONT_MISSING`. See [Printing](#printing-6) |
-| `print_till_receipt` | read | The 80 mm receipt of a till sale (#21): a PDF and its model, from the sale's invoice (draft or posted), its `TillSession` and the session's payments against it. No DRAFT mark; never called a tax or VAT invoice. `cashTendered` (optional) shows cash as tendered with the change. See [The till receipt](#the-till-receipt-21) |
+| `print_till_receipt` | read | The 80 mm receipt of a till sale (#21): a PDF and its model, from the sale's invoice (draft or posted), its `TillSession` and the session's payments against it. No DRAFT mark; never called a tax or VAT invoice. Cash shows as tendered, with the change, from the cash payment's stored `cashTendered`. See [The till receipt](#the-till-receipt-21) |
 | `print_party_statement` | read | A customer's or supplier's statement of account (#45) as an A4 PDF: `get_party_statement`'s statement, unchanged, drawn with the company and the party, the period, the opening balance, each line with its running balance, the closing balance and the ageing table; en/vi/pl, the company's number format. See [The statement PDF](#the-statement-pdf-45) |
 | `attach_source` | write | Attach a source file (PDF, image, XML, CSV, Excel; at most 10 MB) to a draft invoice, payment or journal entry, base64 in `contentBase64`, its type in `mediaType`. Kept in the data folder by SHA-256; the same name replaces. HTML and SVG refused. AuditRecord `SourceAttached`. See [Source files](#source-files-36) |
 | `detach_source` | write | Remove a source file from a draft. AuditRecord `SourceRemoved` |
@@ -753,14 +753,15 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
   - each line: quantity × rate, its amount and its discount (the stored amount less the stored discounted total, so a pricing rule's percentage shows too);
   - before tax, the discount, the coupon codes, the tax, the loyalty points redeemed and their amount (at the program's conversion factor), and the grand total (stored, after both);
   - the payments: the session's Payment documents against the invoice, one per method (split tender), cancelled ones left out.
-- **Cash tendered** isn't stored by the core. With `cashTendered` (the sale's answer gives it), the cash payments show as tendered and the change is tendered − cash. Change comes from cash only. Without it, cash shows as recorded and there's no change line.
+- **Cash tendered** is stored on the session's cash payment (`Payment.cashTendered`, set by the sale route). The receipt reads it: the cash payments show as tendered and the change is tendered − cash, on the first print and every reprint alike. Change comes from cash only. Nothing stored: cash shows as recorded and there's no change line. A cash payment that also pays another sale shows each sale's own share and no change, even with a stored amount.
+- **`cashTendered` is no longer needed** (lead tools-task r16). If it's still sent, it must equal the stored value; it's refused when it disagrees and when nothing is stored, so a caller can't print a change the books don't hold.
 - **Never an invoice.** No DRAFT mark. The title is a receipt, and a line says "This receipt is not a tax invoice." (vi: "Biên nhận này không phải là hóa đơn.", pl: "To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym."). In Vietnam a line adds "The VAT invoice (e-invoice) is issued separately." That is ui-dev's agreed wording, and the spec checks invoice wording appears nowhere else.
 - **Language:** `language` (en, vi, pl), else the company's country (Vietnam vi, Poland pl, otherwise en).
 - **Amounts** are in the company's number format (#6), in Latin digits. Fonts work as for every print: Noto Sans, a fallback from `<data>/fonts`, otherwise `FONT_MISSING`.
 - **Refused:**
   - a sales invoice without `tillSession` (`receiptCode: NOT_A_TILL_SALE`; use `print_document`);
   - a cancelled one (`CONFLICT`);
-  - `cashTendered` on a refund, without cash, below the cash paid, or finer than the currency's minor unit.
+  - `cashTendered` that disagrees with the stored value, or with nothing stored; on a refund; without cash.
   - `cashTendered` when the sale's cash payment also pays another sale (`receiptCode: PAYMENT_SHARED`, naming the payment and the other sale). The tendered amount belongs to the whole payment, so neither sale's receipt can show the change. Without `cashTendered`, each receipt shows its own share of the payment.
 
 ## Source files (#36)

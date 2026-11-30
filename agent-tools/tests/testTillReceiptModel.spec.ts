@@ -81,6 +81,8 @@ async function payment(
     account: string;
     amount: number;
     session?: string;
+    /** Stored on the payment (core d5c4621e), as the sale route does. */
+    cashTendered?: number;
   }
 ) {
   const pay = fyo.doc.getNewDoc('Payment', {
@@ -92,6 +94,9 @@ async function payment(
     paymentAccount: input.account,
     amount: fyo.pesa(input.amount),
     ...(input.session ? { tillSession: input.session } : {}),
+    ...(input.cashTendered !== undefined
+      ? { cashTendered: fyo.pesa(input.cashTendered) }
+      : {}),
     ...(input.method === 'Cash'
       ? {}
       : { referenceId: `CARD-${++seq}`, clearanceDate: inv.date as Date }),
@@ -253,6 +258,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       account: n.cash,
       amount: 50000,
       session: n.session,
+      cashTendered: 100000,
     });
     await payment(fyo, inv, {
       method: 'Bank',
@@ -261,10 +267,9 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       session: n.session,
     });
 
-    const out = await read('print_till_receipt', {
-      invoice: n.sale,
-      cashTendered: '100000',
-    });
+    // lead tools-task r16: the cash tendered is stored on the cash payment;
+    // the receipt reads it, no parameter.
+    const out = await read('print_till_receipt', { invoice: n.sale });
     keep('till-receipt-vn.pdf', out.pdfBase64);
     const r = out.receipt;
     t.equal(r.status, 'draft', 'a draft (the session posts it)');
@@ -308,7 +313,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       '80 mm'
     );
 
-    const texts = await drawn(fyo, n.sale, { cashTendered: '100000' });
+    const texts = await drawn(fyo, n.sale);
     const all = texts.join(' ');
     t.ok(texts.includes(`Số ${n.sale}`), 'the number');
     t.ok(texts.includes(`ca ${n.session}`), 'the session (no named till)');
@@ -323,11 +328,20 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     t.deepEqual(claims(texts, 'vi'), [], 'no invoice claim');
     t.notOk(/draft|nháp/i.test(all), 'no DRAFT');
 
-    const without = await read('print_till_receipt', { invoice: n.sale });
+    const reprint = await read('print_till_receipt', { invoice: n.sale });
     t.deepEqual(
-      [without.receipt.payments[0], without.receipt.change],
-      [{ method: 'Cash', amount: '50000' }, '0'],
-      'without cashTendered: cash as recorded, no change'
+      [reprint.receipt.payments, reprint.receipt.change, reprint.receipt],
+      [r.payments, '50000', r],
+      'a reprint without the parameter: the same change, the same receipt'
+    );
+    const agreeing = await read('print_till_receipt', {
+      invoice: n.sale,
+      cashTendered: '100000.00',
+    });
+    t.deepEqual(
+      [agreeing.receipt.change, agreeing.receipt],
+      ['50000', r],
+      'cashTendered still sent and agreeing with the stored value: the same receipt'
     );
   });
 
@@ -391,7 +405,11 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
           (less.details as Any)?.issues?.[0]?.field,
       ],
       ['VALIDATION_ERROR', 'cashTendered'],
-      'less than the cash paid'
+      'a cashTendered that disagrees with the stored value'
+    );
+    t.ok(
+      less.message.includes('100000') && /stored/.test(less.message),
+      'naming the stored value'
     );
     const other = fyo.doc.getNewDoc('SalesInvoice', {
       party: CUSTOMER,
@@ -425,10 +443,26 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
         },
         { getFyo: () => fyo }
       ) as Promise<{ status: number; payload: Any }>;
-    const ok = await view(APPROVER_TOKEN, { cashTendered: '100000' });
+    const ok = await view(APPROVER_TOKEN);
     t.equal(ok.status, 200);
     t.equal(ok.payload.receipt.receipt.number, n.sale);
-    t.equal(ok.payload.receipt.receipt.change, '50000');
+    t.equal(ok.payload.receipt.receipt.change, '50000', 'the stored change');
+    const same = await view(APPROVER_TOKEN, { cashTendered: '100000' });
+    t.deepEqual(
+      [same.status, same.payload.receipt?.receipt],
+      [200, ok.payload.receipt.receipt],
+      'the old link (?cashTendered agreeing): the same receipt'
+    );
+    const differs = await view(APPROVER_TOKEN, { cashTendered: '90000' });
+    t.deepEqual(
+      [
+        differs.status,
+        differs.payload.details?.field ??
+          differs.payload.details?.issues?.[0]?.field,
+      ],
+      [400, 'cashTendered'],
+      '?cashTendered disagreeing with the stored value: 400'
+    );
     t.equal((await view(null)).status, 401, 'no token: 401');
     t.equal(
       (await view(APPROVER_TOKEN, { language: 'xx' })).status,
@@ -511,11 +545,9 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       account: 'Cash',
       amount: 500,
       session: opened.session,
+      cashTendered: 520,
     });
-    const out = await read('print_till_receipt', {
-      invoice: inv.name,
-      cashTendered: '520.00',
-    });
+    const out = await read('print_till_receipt', { invoice: inv.name });
     keep('till-receipt-us.pdf', out.pdfBase64);
     const r = out.receipt;
     t.equal(r.language, 'en');
@@ -530,7 +562,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       'split tender, cash as tendered'
     );
     t.equal(r.change, '20.00');
-    const texts = await drawn(fyo, inv.name!, { cashTendered: '520.00' });
+    const texts = await drawn(fyo, inv.name!);
     t.ok(texts.includes('2,500.00') && texts.includes('20.00'), 'US grouping');
     t.ok(texts.join(' ').includes(RECEIPT_LABELS.en.notInvoice));
     t.notOk(
@@ -611,6 +643,15 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       shared.message.includes(pay.name!) && shared.message.includes(c.name!),
       'naming the payment and the other sale'
     );
+    // A stored tendered amount on the shared cash payment shows on neither
+    // receipt: each shows its own share, no change.
+    await pay.setAndSync('cashTendered', fyo.pesa(3000));
+    const ownStored = await read('print_till_receipt', { invoice: b.name });
+    t.deepEqual(
+      [ownStored.receipt.payments, ownStored.receipt.change],
+      [[{ method: 'Cash', amount: '1250.00' }], '0'],
+      'a shared cash payment storing 3,000.00: the own share, no change'
+    );
 
     // verifier-2 r16 case E: a shared BANK payment does not block the
     // tender; only a shared cash payment does (the change is from cash).
@@ -627,6 +668,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       account: 'Cash',
       amount: 500,
       session: u.session,
+      cashTendered: 600,
     });
     const bank = fyo.doc.getNewDoc('Payment', {
       party: 'Walk-in Ada',
@@ -651,10 +693,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       amount: fyo.pesa(1250),
     });
     await bank.sync();
-    const ofE = await read('print_till_receipt', {
-      invoice: e.name,
-      cashTendered: '600.00',
-    });
+    const ofE = await read('print_till_receipt', { invoice: e.name });
     t.deepEqual(
       [ofE.receipt.payments, ofE.receipt.change],
       [
@@ -682,6 +721,15 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       outside.receipt.payments,
       [{ method: 'Cash', amount: '1000.00' }],
       "only the session's payments: the one made outside it is left out"
+    );
+    const unstored = await refusal('print_till_receipt', {
+      invoice: d.name,
+      cashTendered: '1000.00',
+    });
+    t.ok(
+      unstored.code === 'VALIDATION_ERROR' &&
+        /no cash tendered is stored/.test(unstored.message),
+      'cashTendered with nothing stored: refused (the parameter is dropped)'
     );
   });
 
