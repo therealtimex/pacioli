@@ -221,11 +221,85 @@ export async function unpostedSessionsOf(
     .map((r) => ({ name: r.name, status: r.status }));
 }
 
+/**
+ * Built-in denominations per currency, largest first (lead's answer on
+ * ui-dev r25: a default set per currency, overridable per till).
+ */
+export const DEFAULT_DENOMINATIONS: Record<string, string[]> = {
+  VND: [
+    '500000',
+    '200000',
+    '100000',
+    '50000',
+    '20000',
+    '10000',
+    '5000',
+    '2000',
+    '1000',
+    '500',
+    '200',
+  ],
+  USD: ['100', '50', '20', '10', '5', '2', '1', '0.25', '0.10', '0.05', '0.01'],
+  EUR: [
+    '500',
+    '200',
+    '100',
+    '50',
+    '20',
+    '10',
+    '5',
+    '2',
+    '1',
+    '0.50',
+    '0.20',
+    '0.10',
+    '0.05',
+    '0.02',
+    '0.01',
+  ],
+  INR: ['2000', '500', '200', '100', '50', '20', '10', '5', '2', '1'],
+  JPY: ['10000', '5000', '2000', '1000', '500', '100', '50', '10', '5', '1'],
+};
+
+/**
+ * A till's denominations, largest first, in the till cash account's
+ * currency (the company currency in v1): the till's own set
+ * (POSProfile.denominations), else the company default
+ * (Defaults.posCashDenominations), else the built-in set for the currency
+ * (empty for a currency without one: any denomination is then counted).
+ */
+export async function tillDenominations(
+  fyo: Fyo,
+  till?: string | null
+): Promise<{ currency: string; denominations: string[] }> {
+  const currency =
+    (fyo.singles.SystemSettings?.currency as string | undefined) ?? 'USD';
+  const ofRows = (rows: Record<string, unknown>[]) =>
+    rows
+      .map((r) => money(fyo, r.denomination))
+      .filter((m) => m.gt(0))
+      .sort((a, b) => (a.gt(b) ? -1 : a.lt(b) ? 1 : 0))
+      .map((m) => m.round(2));
+  if (till) {
+    const own = (await fyo.db.getAllRaw('DefaultCashDenominations', {
+      fields: ['denomination'],
+      filters: { parent: till, parentSchemaName: ModelNameEnum.POSProfile },
+    })) as Record<string, unknown>[];
+    if (own.length) return { currency, denominations: ofRows(own) };
+  }
+  const company = (await fyo.db.getAllRaw('DefaultCashDenominations', {
+    fields: ['denomination'],
+    filters: { parentSchemaName: 'Defaults' },
+  })) as Record<string, unknown>[];
+  if (company.length) return { currency, denominations: ofRows(company) };
+  return { currency, denominations: DEFAULT_DENOMINATIONS[currency] ?? [] };
+}
+
 export interface OpenedTillSession {
   session: string;
   cashAccount: string;
   openingTotal: Money;
-  ledgerBalance: Money;
+  ledgerAtOpen: Money;
   /** The opening count − the cash account's ledger balance. */
   difference: Money;
   /** "Equal" or the difference said in words. */
@@ -300,7 +374,7 @@ export async function openTillSession(
     cashAccount,
     openedAt: new Date(at),
     openingTotal,
-    ledgerBalance: balance,
+    ledgerAtOpen: balance,
     openingDifference: difference,
   });
   for (const r of input.openingCount ?? []) {
@@ -320,7 +394,7 @@ export async function openTillSession(
       cashier,
       cashAccount,
       openingTotal: openingTotal.store,
-      ledgerBalance: balance.store,
+      ledgerAtOpen: balance.store,
       difference: difference.store,
     },
     note: { message },
@@ -329,7 +403,7 @@ export async function openTillSession(
     session: name,
     cashAccount,
     openingTotal,
-    ledgerBalance: balance,
+    ledgerAtOpen: balance,
     difference,
     message,
     auditRecord,
@@ -339,11 +413,11 @@ export async function openTillSession(
 async function sessionStatus(
   fyo: Fyo,
   session: string
-): Promise<{ status: TillSessionStatus; countedAt: string | null } | null> {
+): Promise<{ status: TillSessionStatus; closedAt: string | null } | null> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
-    fields: ['status', 'countedAt'],
+    fields: ['status', 'closedAt'],
     filters: { name: session },
-  })) as { status: TillSessionStatus; countedAt: string | null }[];
+  })) as { status: TillSessionStatus; closedAt: string | null }[];
   return rows[0] ?? null;
 }
 
@@ -512,23 +586,32 @@ export async function discardTillSale(
 }
 
 export interface ExpectedRow {
-  paymentMethod: string;
-  /** The opening count, on the cash method only. */
+  method: string;
+  /** PaymentMethod.type: Cash, Bank or Transfer. */
+  type: string;
+  /** PaymentMethod.account (null when the method names none). */
+  account: string | null;
+  /** The opening count, on the cash method only; 0 for the others. */
   opening: Money;
   /** Payments received (sales). */
-  in: Money;
+  taken: Money;
   /** Payments made (refunds). */
-  out: Money;
+  refunded: Money;
   expected: Money;
 }
 
-/** The method that holds the till's cash (its opening count). */
-async function cashMethod(fyo: Fyo): Promise<string> {
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
-    fields: ['name', 'type'],
+type MethodRow = { name: string; type: string; account: string | null };
+
+async function paymentMethods(fyo: Fyo): Promise<MethodRow[]> {
+  return (await fyo.db.getAllRaw(ModelNameEnum.PaymentMethod, {
+    fields: ['name', 'type', 'account'],
     orderBy: 'name',
     order: 'asc',
-  })) as { name: string; type: string }[];
+  })) as MethodRow[];
+}
+
+/** The method that holds the till's cash (its opening count). */
+function cashMethodOf(rows: MethodRow[]): string {
   return (
     rows.find((r) => r.name === 'Cash')?.name ??
     rows.find((r) => r.type === 'Cash')?.name ??
@@ -555,16 +638,20 @@ export async function expectedPerMethod(
       `Till session ${session} does not exist.`
     );
   }
-  const cash = await cashMethod(fyo);
+  const methods = await paymentMethods(fyo);
+  const cash = cashMethodOf(methods);
   const by = new Map<string, ExpectedRow>();
   const row = (m: string) => {
     let r = by.get(m);
     if (!r) {
+      const method = methods.find((x) => x.name === m);
       r = {
-        paymentMethod: m,
+        method: m,
+        type: method?.type ?? (m === cash ? 'Cash' : 'Bank'),
+        account: method?.account || null,
         opening: fyo.pesa(0),
-        in: fyo.pesa(0),
-        out: fyo.pesa(0),
+        taken: fyo.pesa(0),
+        refunded: fyo.pesa(0),
         expected: fyo.pesa(0),
       };
       by.set(m, r);
@@ -579,17 +666,18 @@ export async function expectedPerMethod(
   for (const p of payments) {
     if (Number(p.cancelled)) continue;
     const r = row(String(p.paymentMethod || cash));
-    if (p.paymentType === 'Pay') r.out = r.out.add(money(fyo, p.amount));
-    else r.in = r.in.add(money(fyo, p.amount));
+    if (p.paymentType === 'Pay')
+      r.refunded = r.refunded.add(money(fyo, p.amount));
+    else r.taken = r.taken.add(money(fyo, p.amount));
   }
   return [...by.values()]
-    .map((r) => ({ ...r, expected: r.opening.add(r.in).sub(r.out) }))
+    .map((r) => ({ ...r, expected: r.opening.add(r.taken).sub(r.refunded) }))
     .sort((a, b) =>
-      a.paymentMethod === cash
+      a.method === cash
         ? -1
-        : b.paymentMethod === cash
+        : b.method === cash
         ? 1
-        : a.paymentMethod.localeCompare(b.paymentMethod)
+        : a.method.localeCompare(b.method)
     );
 }
 
@@ -644,7 +732,8 @@ export async function recordClosingCount(
   }
   await doc.setAndSync({
     closingTotal,
-    countedAt: new Date(at),
+    closedAt: new Date(at),
+    closedBy: input.by,
     status: 'closingRequested',
   });
   const auditRecord = await audit(fyo, {

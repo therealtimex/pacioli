@@ -16,16 +16,17 @@ export class TillSession extends Doc {
   cashAccount?: string;
   openedAt?: Date;
   openingTotal?: Money;
-  ledgerBalance?: Money;
+  ledgerAtOpen?: Money;
   openingDifference?: Money;
-  countedAt?: Date | null;
+  closedAt?: Date | null;
+  closedBy?: string | null;
   closingTotal?: Money;
   closingEntry?: string | null;
   batch?: string | null;
 
   static getListViewSettings(): ListViewSettings {
     return {
-      columns: ['name', 'till', 'cashier', 'status', 'openedAt', 'countedAt'],
+      columns: ['name', 'till', 'cashier', 'status', 'openedAt', 'closedAt'],
     };
   }
 }

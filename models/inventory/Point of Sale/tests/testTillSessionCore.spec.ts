@@ -34,6 +34,7 @@ import {
   openTillSession,
   recordClosingCount,
   sessionDocuments,
+  tillDenominations,
 } from '../tillSessionCore';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -206,6 +207,27 @@ const meta = () => ({
     );
   });
 
+  test("denominations: the built-in set for the currency, or the till's own", async (t) => {
+    const builtIn = await tillDenominations(fyo);
+    t.deepEqual(
+      [builtIn.currency, builtIn.denominations.slice(0, 3)],
+      ['USD', ['100', '50', '20']],
+      `USD's built-in set, largest first (${builtIn.denominations.join(', ')})`
+    );
+    const till = fyo.doc.getNewDoc(ModelNameEnum.POSProfile, {
+      name: 'Till Two',
+      inventory: PLACE,
+    });
+    await till.append('denominations', { denomination: fyo.pesa(5) });
+    await till.append('denominations', { denomination: fyo.pesa(50) });
+    await till.sync();
+    t.deepEqual(
+      (await tillDenominations(fyo, 'Till Two')).denominations,
+      ['50.00', '5.00'],
+      "Till Two's own set, largest first"
+    );
+  });
+
   test('open: a group cash account is refused naming the setting; the default is a non-group Cash account', async (t) => {
     const setCash = async (cashAccount: string) => {
       await fyo.db.update(ModelNameEnum.POSSettings, {
@@ -242,7 +264,7 @@ const meta = () => ({
         opened.session,
         opened.cashAccount,
         opened.openingTotal.float,
-        opened.ledgerBalance.float,
+        opened.ledgerAtOpen.float,
         opened.difference.float,
       ],
       ['TILL-0001', 'Cash', 50, 24, 26],
@@ -320,13 +342,14 @@ const meta = () => ({
     const rows = await expectedPerMethod(fyo, s.one);
     t.deepEqual(
       rows.map((r) => [
-        r.paymentMethod,
+        r.method,
+        r.type,
         r.opening.float,
-        r.in.float,
-        r.out.float,
+        r.taken.float,
+        r.refunded.float,
         r.expected.float,
       ]),
-      [['Cash', 50, 60, 12, 98]],
+      [['Cash', 'Cash', 50, 60, 12, 98]],
       'Cash: 50 + 36 + 24 − 12 = 98'
     );
   });

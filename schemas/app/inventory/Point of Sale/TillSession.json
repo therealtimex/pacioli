@@ -76,7 +76,7 @@
       "readOnly": true
     },
     {
-      "fieldname": "ledgerBalance",
+      "fieldname": "ledgerAtOpen",
       "label": "Cash Account Balance at Opening",
       "fieldtype": "Currency",
       "readOnly": true
@@ -88,9 +88,15 @@
       "readOnly": true
     },
     {
-      "fieldname": "countedAt",
-      "label": "Counted At",
+      "fieldname": "closedAt",
+      "label": "Closed At",
       "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedBy",
+      "label": "Closed By",
+      "fieldtype": "Data",
       "readOnly": true
     },
     {
@@ -120,6 +126,6 @@
       "readOnly": true
     }
   ],
-  "quickEditFields": ["till", "cashier", "status", "openedAt", "countedAt"],
+  "quickEditFields": ["till", "cashier", "status", "openedAt", "closedAt"],
   "keywordFields": ["name", "cashier", "status"]
 }

@@ -96,6 +96,17 @@
       "section": "Barcode"
     },
     {
+      "fieldname": "itemWeightDigits",
+      "label": "Item Weight Digits",
+      "fieldtype": "Int",
+      "default": 0
+    },
+    {
+      "fieldname": "weightBarcodePrefix",
+      "label": "Weight Barcode Prefix",
+      "fieldtype": "Data"
+    },
+    {
       "fieldname": "itemVisibility",
       "label": "Item Visibility",
       "fieldtype": "Select",
