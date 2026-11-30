@@ -1626,5 +1626,372 @@ export default language({
     'stock.movement.Manufacture': 'Produkcja',
     'stock.valuation.FIFO': 'FIFO (pierwsze weszło, pierwsze wyszło)',
     'stock.valuation.MovingAverage': 'średnia ruchoma',
+    // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
+    'nav.till': 'Kasa',
+    'nav.tillSell': 'Sprzedaż',
+    'nav.tillClose': 'Zamknij kasę',
+    'nav.tillSessions': 'Zmiany kasowe',
+    'till.title': 'Kasa',
+    'till.ownerRun': 'Każdy przy tym ekranie może zatwierdzać.',
+    'till.ownerRunHelp':
+      'Ta kasa jest zalogowana tokenem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
+    'till.toClose': 'Zamknij kasę',
+    'till.toSessions': 'Zmiany kasowe',
+    'till.toTill': 'Wróć do kasy',
+    'till.noTill':
+      'Nie ma jeszcze żadnej kasy. Kasa to profil POS z kontem gotówkowym i metodami płatności.',
+    'till.pick': 'Kasa',
+    'till.keys':
+      'Klawisze: F2 skanuj lub szukaj · F4 suma · F8 sprzedaż · F9 sprzedaż i wydruk potwierdzenia · Esc czyści wyszukiwanie.',
+    'till.sessionLine': 'Zmiana {session}, otwarta {at} przez {cashier}',
+    'till.salesCount.one': '{count} sprzedaż',
+    'till.salesCount.few': '{count} sprzedaże',
+    'till.salesCount.many': '{count} sprzedaży',
+    'till.salesCount.other': '{count} sprzedaży',
+    'till.open.title': 'Otwórz {till}',
+    'till.open.intro':
+      'Policz gotówkę w szufladzie. Pacioli porówna ją z saldem konta {account} w księgach.',
+    'till.open.ledger': '{account} w księgach',
+    'till.open.difference': 'Policzono − księgi',
+    'till.open.differenceHelp':
+      'Różnica jest zapisywana przy otwarciu, nie księgowana. Nic nie jest księgowane, dopóki zamknięcie zmiany nie zostanie zatwierdzone.',
+    'till.open.send': 'Otwórz kasę',
+    'till.open.differs':
+      'Stan przy otwarciu różni się od konta {account} w księgach o {amount}. Różnica jest zapisana przy zmianie.',
+    'till.count.denomination': 'Nominał',
+    'till.count.count': 'Ile sztuk',
+    'till.count.value': 'Wartość',
+    'till.count.total': 'Policzono',
+    'till.count.whole': 'Liczba sztuk musi być liczbą całkowitą.',
+    'till.scan.label': 'Zeskanuj lub wyszukaj towar',
+    'till.scan.results': 'Znalezione towary',
+    'till.scan.none': 'Żaden towar nie ma kodu ani nazwy „{code}”.',
+    'till.scan.added': 'Dodano: {item}',
+    'till.scan.available': 'Dostępne: {quantity} {unit}',
+    'till.cart.empty': 'Ta sprzedaż jest jeszcze pusta.',
+    'till.cart.line': 'Pozycja {n}',
+    'till.cart.quantityOf': 'Ilość: {item}',
+    'till.cart.rateOf': 'Cena: {item}',
+    'till.cart.discountOf': 'Rabat % na {item}',
+    'till.cart.remove': 'Usuń {item}',
+    'till.col.item': 'Towar',
+    'till.col.quantity': 'Ilość',
+    'till.col.rate': 'Cena',
+    'till.col.discount': 'Rabat %',
+    'till.col.actions': 'Działania',
+    'till.col.invoice': 'Faktura',
+    'till.col.time': 'Godzina',
+    'till.col.customer': 'Klient',
+    'till.col.total': 'Razem',
+    'till.col.paidBy': 'Zapłacono',
+    'till.col.method': 'Metoda',
+    'till.col.account': 'Konto',
+    'till.col.opening': 'Na otwarcie',
+    'till.col.taken': 'Przyjęto',
+    'till.col.refunded': 'Zwrócono',
+    'till.col.expected': 'Oczekiwane',
+    'till.col.session': 'Zmiana',
+    'till.col.till': 'Kasa',
+    'till.col.cashier': 'Kasjer',
+    'till.col.opened': 'Otwarta',
+    'till.col.closed': 'Zamknięta',
+    'till.col.sales': 'Sprzedaże',
+    'till.col.status': 'Stan',
+    'till.col.tie': 'Zgodność z księgami',
+    'till.issue.empty': 'Najpierw dodaj towar.',
+    'till.issue.quantity': 'Ilość musi być liczbą większą od zera.',
+    'till.issue.rate': 'Cena musi być liczbą, zero lub więcej.',
+    'till.issue.discount': 'Rabat to procent od 0 do 100.',
+    'till.issue.stock': 'Dostępne tylko {available} {unit}.',
+    'till.customer': 'Klient',
+    'till.coupon': 'Kod kuponu',
+    'till.points': 'Punkty lojalnościowe do wykorzystania',
+    'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',
+    'till.paper.number': 'Numer papierowego potwierdzenia',
+    'till.paper.soldAt': 'Sprzedano',
+    'till.paper.help':
+      'Dla sprzedaży zapisanej na papierze, gdy Pacioli było niedostępne: wprowadza się ją w tej zmianie, z datą sprzedaży.',
+    'till.price': 'Suma',
+    'till.couponNotApplied': 'Kupon {code} nie został zastosowany: {message}',
+    'till.pay.title': 'Płatność',
+    'till.pay.rest': 'Reszta kwoty',
+    'till.pay.due': 'Pozostało do zapłaty: {amount}',
+    'till.pay.change': 'Reszta: {amount}',
+    'till.pay.nonCashOver':
+      'Tylko gotówka może przekroczyć sumę: zmniejsz kwotę kartą lub przelewem.',
+    'till.pay.badAmount': 'Któraś kwota nie jest liczbą.',
+    'till.sell': 'Sprzedaż',
+    'till.sellPrint': 'Sprzedaż i wydruk potwierdzenia',
+    'till.draftsOnly':
+      'Sprzedaż jest zapisywana jako wersje robocze. Nic nie jest księgowane, dopóki zmiana nie zostanie zamknięta i zatwierdzona.',
+    'till.done': 'Zapisano sprzedaż {invoice}. Reszta: {change}.',
+    'till.print': 'Drukuj potwierdzenie',
+    'till.next': 'Następna sprzedaż',
+    'till.receipt.title': 'Potwierdzenie sprzedaży',
+    'till.receipt.returnTitle': 'Potwierdzenie zwrotu',
+    'till.receipt.number': 'Nr {number}',
+    'till.receipt.session': 'zmiana {session}, {till}',
+    'till.receipt.customer': 'Klient: {customer}',
+    'till.receipt.net': 'Netto',
+    'till.receipt.discount': 'Rabat',
+    'till.receipt.tax': 'Podatek',
+    'till.receipt.loyalty': 'Punkty lojalnościowe ({points})',
+    'till.receipt.total': 'Razem',
+    'till.receipt.change': 'Reszta',
+    'till.receipt.notInvoice':
+      'To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym.',
+    'till.receipt.vatFollows':
+      'Faktura VAT (e-faktura) jest wystawiana osobno.',
+    'till.receipt.thanks': 'Dziękujemy.',
+    'till.sales.title': 'Sprzedaże w tej zmianie',
+    'till.sales.none': 'W tej zmianie nie ma jeszcze sprzedaży.',
+    'till.sales.return': 'Zwrot',
+    'till.sales.paper': 'Papier {number}',
+    'till.sales.discard': 'Odrzuć',
+    'till.sales.discarded': 'Odrzucona przez {by}: {reason}',
+    'till.discard.title': 'Odrzucić sprzedaż {invoice}?',
+    'till.discard.body':
+      'Wersje robocze jej faktury, płatności i wydania są odrzucane, a kto to zrobił i dlaczego, zostaje zapisane. Sprzedaż z tej samej zmiany cofa się w ten sposób, nie zwrotem.',
+    'till.discard.reason': 'Dlaczego',
+    'till.discard.reasonNeeded': 'Podaj powód w kilku słowach.',
+    'till.discard.send': 'Odrzuć sprzedaż',
+    'till.return.title': 'Zwrot wcześniejszej sprzedaży',
+    'till.return.invoice': 'Numer faktury',
+    'till.return.find': 'Znajdź',
+    'till.return.sameSession':
+      '{invoice} to sprzedaż z tej zmiany: zamiast zwrotu odrzuć ją na liście powyżej.',
+    'till.return.notPosted':
+      '{invoice} nie jest jeszcze zaksięgowana. Zwrot będzie możliwy, gdy zamknięcie jej zmiany zostanie zatwierdzone i zaksięgowane.',
+    'till.return.of': 'Zwrot do {invoice} ({customer})',
+    'till.return.sold': 'Sprzedano',
+    'till.return.returnable': 'Można zwrócić',
+    'till.return.quantity': 'Zwrot',
+    'till.return.quantityOf': 'Ilość do zwrotu: {item}',
+    'till.return.tooMany':
+      'Któraś ilość przekracza to, co można zwrócić, albo nie jest liczbą.',
+    'till.return.refundBy': 'Zwrot pieniędzy',
+    'till.return.send': 'Zapisz zwrot',
+    'till.return.byPacioli':
+      'Pacioli oblicza kwotę zwrotu z cen, rabatów i podatków pierwotnej sprzedaży.',
+    'till.notRecorded.title': 'Nie zapisano: brak połączenia z Pacioli',
+    'till.notRecorded.body':
+      'Pacioli nie odpowiedziało, więc {what} może nie być zapisana. Wszystko, co wpisano, nadal tu jest.',
+    'till.notRecorded.what.sale': 'ta sprzedaż',
+    'till.notRecorded.what.open': 'zmiana (otwarcie)',
+    'till.notRecorded.what.close': 'zmiana (zamknięcie)',
+    'till.notRecorded.what.discard': 'operacja odrzucenia',
+    'till.notRecorded.what.return': 'ta pozycja zwrotu',
+    'till.notRecorded.same':
+      'Spróbuj ponownie wysyła dokładnie to samo żądanie. Jeśli dotarło już do Pacioli, nie zostanie zapisane dwa razy.',
+    'till.notRecorded.paper':
+      'Jeśli Pacioli pozostaje niedostępne, wypisz papierowe potwierdzenie i wprowadź je później w tej zmianie.',
+    'till.notRecorded.detail': 'Co się stało: {detail}',
+    'till.notRecorded.key': 'Żądanie {key}',
+    'till.notRecorded.retry': 'Spróbuj ponownie',
+    'till.notRecorded.trying': 'Próbuję…',
+    'till.close.title': 'Zamknij kasę',
+    'till.close.none': 'Żadna zmiana nie jest otwarta.',
+    'till.close.pick': '{session}: {till}, {cashier}',
+    'till.close.notOpen': 'Ta zmiana nie jest już otwarta: {status}.',
+    'till.close.toBatch': 'Jej zatwierdzenie {batch}',
+    'till.close.expected': 'Oczekiwane, według metody płatności',
+    'till.close.nonCash':
+      'Kwoty kartą i przelewem są sprawdzane z wyciągiem bankowym, nie liczone tutaj.',
+    'till.close.count': 'Policz gotówkę',
+    'till.close.cashOutTo': 'Wypłać gotówkę do',
+    'till.close.noCashOut': 'Bez wypłaty gotówki',
+    'till.close.cashOutAmount': 'Wypłacana kwota',
+    'till.close.cashOutBad': 'Wypłacana kwota nie jest liczbą.',
+    'till.close.cashOutAccount': 'Wybierz, dokąd trafia gotówka.',
+    'till.close.cashOutMore': 'Wypłacono więcej, niż policzono.',
+    'till.close.check': 'Sprawdź stan',
+    'till.close.whoApproves':
+      'Zamknięcie prosi o jedno zatwierdzenie całej zmiany. Może go udzielić każdy przy tym ekranie; jeśli firma wymaga drugiego zatwierdzającego, musi to zrobić ktoś inny.',
+    'till.close.send': 'Zamknij i poproś o zatwierdzenie',
+    'till.close.confirmTitle': 'Zamknąć zmianę {session}?',
+    'till.close.confirmBody':
+      'Zmiana kończy się teraz: sprzedaż po tej chwili trafia do następnej zmiany. Pacioli przygotuje polecenie księgowania zamknięcia i poprosi o jedno zatwierdzenie wersji roboczych zmiany.',
+    'till.close.confirmSend': 'Zamknij zmianę',
+    'till.section.title': 'Zmiana kasowa',
+    'till.section.preview': 'Podgląd: co pokaże zatwierdzenie',
+    'till.section.previewHelp':
+      'Obliczone teraz z wersji roboczych zmiany. Zatwierdzenie pokazuje to, co zostanie zapisane przy prośbie.',
+    'till.section.fromSnapshots':
+      'Obliczone z zapisanych dokumentów i podpisanych stanów, nie z ekranu kasy.',
+    'till.section.who': 'Zmiana {session} · {till} · kasjer {cashier}',
+    'till.section.when': '{from} – {to}',
+    'till.section.over': 'Nadwyżka gotówki: {amount}',
+    'till.section.short': 'Niedobór gotówki: {amount}',
+    'till.section.even': 'Policzona gotówka równa się oczekiwanej.',
+    'till.section.sales': 'Sprzedaże',
+    'till.section.salesCount.one': '{count} sprzedaż',
+    'till.section.salesCount.few': '{count} sprzedaże',
+    'till.section.salesCount.many': '{count} sprzedaży',
+    'till.section.salesCount.other': '{count} sprzedaży',
+    'till.section.returns': 'Zwroty',
+    'till.section.returnsCount.one': '{count} zwrot',
+    'till.section.returnsCount.few': '{count} zwroty',
+    'till.section.returnsCount.many': '{count} zwrotów',
+    'till.section.returnsCount.other': '{count} zwrotu',
+    'till.section.discounts': 'Rabaty',
+    'till.section.taxes': 'Podatki',
+    'till.section.loyalty': 'Wykorzystane punkty',
+    'till.section.loyaltyValue': '{points} pkt · {amount}',
+    'till.section.byMethod': 'Według metody płatności',
+    'till.section.cash': 'Gotówka',
+    'till.section.opening': 'Stan na otwarcie',
+    'till.section.cashTaken': 'Przyjęta gotówka',
+    'till.section.cashRefunded': 'Zwrócona gotówka',
+    'till.section.expected': 'Oczekiwane w szufladzie',
+    'till.section.closing': 'Stan na zamknięcie',
+    'till.section.difference': 'Różnica (policzono − oczekiwane)',
+    'till.section.entryOver':
+      'Polecenie księgowania zamknięcia zapisuje nadwyżkę {amount} na koncie {account}.',
+    'till.section.entryShort':
+      'Polecenie księgowania zamknięcia zapisuje niedobór {amount} na koncie {account}.',
+    'till.section.cashOut': 'Wypłacono {amount} do {account}.',
+    'till.section.counts': 'Stany według nominałów',
+    'till.problem.title':
+      'Ta część kasowa się nie sumuje. Nie zatwierdzaj jej; poproś o sprawdzenie zmiany.',
+    'till.problem.openingCount':
+      'Nominały stanu na otwarcie nie sumują się do jego kwoty.',
+    'till.problem.closingCount':
+      'Nominały stanu na zamknięcie nie sumują się do jego kwoty.',
+    'till.problem.expected':
+      'Oczekiwana gotówka nie jest równa stanowi na otwarcie plus przyjęta minus zwrócona gotówka.',
+    'till.problem.difference':
+      'Różnica nie jest równa stanowi na zamknięcie minus oczekiwana gotówka.',
+    'till.problem.overShort':
+      'Nadwyżka lub niedobór w poleceniu księgowania zamknięcia nie jest równa różnicy.',
+    'till.status.open': 'Otwarta',
+    'till.status.closingRequested': 'Czeka na zatwierdzenie',
+    'till.status.approved': 'Zatwierdzona',
+    'till.status.posted': 'Zaksięgowana',
+    'till.status.rejected': 'Odrzucona',
+    'till.sessions.title': 'Zmiany kasowe',
+    'till.sessions.intro':
+      'Każda zmiana od otwarcia do zamknięcia, jej zatwierdzenie i, po zaksięgowaniu, czy księgi zgadzają się z tym, co zatwierdzono.',
+    'till.sessions.status': 'Stan',
+    'till.sessions.all': 'Wszystkie',
+    'till.sessions.none': 'Brak zmian kasowych.',
+    'till.session.title': 'Zmiana kasowa {session}',
+    'till.tie.notYet': 'Jeszcze nie zaksięgowana',
+    'till.tie.ties': 'Zgodne',
+    'till.tie.differs': 'Różnica',
+    'till.tie.tiesLong':
+      'Księgi zgadzają się z tym, co zatwierdzono dla tej zmiany, co do grosza.',
+    'till.tie.differsLong':
+      'Księgi nie zgadzają się z tym, co zatwierdzono dla tej zmiany.',
+    'till.tie.differsHelp':
+      'Każda różnica jest pokazana poniżej. Zwykle to zapis wprowadzony ręcznie na konta kasy po zmianie.',
+    'till.tie.notYetLong':
+      'Księgi są porównywane ze zmianą, gdy jej partia zostanie zaksięgowana.',
+    'till.tie.what': 'Pozycja',
+    'till.tie.approved': 'Zatwierdzono',
+    'till.tie.ledger': 'Księgi',
+    'till.tie.difference': 'Różnica',
+    'till.tie.row.sales': 'Faktury sprzedaży',
+    'till.tie.row.returns': 'Zwroty',
+    'till.tie.row.method': '{method} ({account})',
+    'till.tie.row.cashAccount': 'Konto gotówkowe kasy {account}',
+    // r29: the core's shapes (master 87daa889).
+    'till.tie.row.overShort': 'Nadwyżka/niedobór gotówki {account}',
+    'till.tie.row.cashOut': 'Gotówka wypłacona na {account}',
+    'till.tie.row.tax': 'Podatek {account}',
+    'till.session.closedBy': 'Policzył i zamknął: {name}, {at}.',
+    'till.session.cashAccount': 'Konto gotówki: {account}.',
+    'till.session.superseded':
+      'Pakiet {batch} zastąpiono nowszym wnioskiem i nie można go już rozstrzygnąć. Do rozstrzygnięcia:',
+    'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
+    'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'till.session.againHelp':
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+    // #21 r33: the till routes (master b4224dc3).
+    'till.mainTill': 'Kasa główna',
+    'till.doneReturn': 'Zapisano zwrot {invoice}. Zwrócono: {refund}.',
+    'till.doneReturnCredited':
+      '{amount} pomniejszyło to, co sprzedaż była jeszcze winna, więc tej części nie zwrócono.',
+    'till.print.save': 'Zapisz PDF potwierdzenia',
+    'till.print.failed':
+      'Nie udało się wydrukować potwierdzenia ({message}). Sprzedaż jest zapisana: zapisz PDF i wydrukuj go stamtąd.',
+    'till.print.noLink':
+      'Odpowiedź sprzedaży nie zawiera łącza do potwierdzenia.',
+    'till.receipt.sessionOnly': 'zmiana {session}',
+    'till.receipt.coupon': 'Kupon {code}',
+    'till.close.warnings': 'Sprawdź przed zamknięciem:',
+    'till.close.nothing':
+      'W tej zmianie nic nie sprzedano: zamknięcie nie wymaga zatwierdzenia i niczego nie księguje.',
+    'till.close.nothingCounted': 'Policzono: {amount}.',
+    'till.close.sendEmpty': 'Zamknij zmianę',
+    'till.close.confirmBodyEmpty':
+      'Zmiana kończy się teraz: sprzedaż po tym trafi do następnej zmiany. Nic nie sprzedano, a gotówka się zgadza, więc nie ma czego zatwierdzać ani księgować; liczenie zostaje zapisane.',
+    'till.close.closedEmpty':
+      'Zmiana {session} jest zamknięta. Nic nie sprzedano, a policzona gotówka ({amount}) się zgadza, więc nie ma czego zatwierdzać ani księgować.',
+    'till.close.toSession': 'Zmiana',
+    'till.session.closedEmpty':
+      'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
+    'till.status.closed': 'Zamknięta (nic do księgowania)',
+    'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.BATCH_APPROVED':
+      'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
+    'till.refusal.COUNT_RECORDED':
+      'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
+    'till.refusal.DIFFERENCE_CHANGED':
+      'Różnica zmieniła się od sprawdzenia (w międzyczasie zapisano sprzedaż lub zwrot). Sprawdź liczenie ponownie i zamknij.',
+    'till.refusal.HUMAN_ONLY':
+      'O partii zmiany kasowej decyduje człowiek, nigdy Delegate.',
+    'till.refusal.IDEMPOTENCY_CONFLICT':
+      'Klucz tego żądania był już użyty do innego żądania. Nic nie zapisano: wyślij je ponownie.',
+    'till.refusal.IDEMPOTENCY_IN_PROGRESS':
+      'To samo żądanie jest jeszcze zapisywane. Poczekaj chwilę i spróbuj ponownie.',
+    'till.refusal.OVER_SHORT_MISMATCH':
+      'Nadwyżka lub niedobór w zapisie zamknięcia nie zgadza się z różnicą liczenia. Zamknij ponownie, aby sporządzić go od nowa.',
+    'till.refusal.PAYMENT_MISMATCH':
+      'Płatności nie sumują się do kwoty do zapłaty. Nic nie zapisano.',
+    'till.refusal.PAYMENT_REFUSED':
+      'Płatność tej zmiany zatrzymałaby jej partię przy księgowaniu (zmieniono ją poza kasą). Popraw lub odrzuć tę sprzedaż i zamknij ponownie.',
+    'till.refusal.PRICE_CHANGED':
+      'Kwota zmieniła się od chwili pokazania jej klientowi. Nic nie zapisano: pokaż klientowi nową kwotę.',
+    'till.refusal.RETURN_EXCEEDS_SOLD':
+      'Żądany zwrot przekracza to, co z tej sprzedaży można jeszcze zwrócić. Nic nie zapisano.',
+    'till.refusal.RETURN_SOURCE_NOT_POSTED':
+      'Ta sprzedaż nie jest jeszcze zaksięgowana, więc nie można jej zwrócić. Sprzedaż tej zmiany się odrzuca.',
+    'till.refusal.SESSION_DOCUMENTS':
+      'Niektórych dokumentów tej zmiany nie można włączyć do partii w obecnej postaci. Sprawdź sprzedaże zmiany.',
+    'till.refusal.SUPERSEDED':
+      'Tę partię zastąpiło nowsze żądanie: zdecyduj o tamtym.',
+    'till.refusal.SESSION_OPEN':
+      'Ta kasa ma już otwartą zmianę: zamknij ją, zanim otworzysz kolejną.',
+    'till.refusal.SESSION_NOT_OPEN':
+      'Stan końcowy tej zmiany jest zapisany: nic więcej nie może do niej dołączyć.',
+    'till.refusal.CASH_ACCOUNT_IS_GROUP':
+      'Konto gotówki kasy (ustawienia sprzedaży w punkcie) jest kontem zbiorczym: najpierw wskaż jedno z jego kont.',
+    'till.refusal.CASHIER_REQUIRED':
+      'Zmiana kasowa wymaga imienia kasjera: zaloguj się swoim imieniem.',
+    'till.refusal.CASH_ACCOUNT_MISSING':
+      'Nie ustawiono konta gotówki kasy, a firma nie ma konta gotówki: najpierw ustaw je w ustawieniach sprzedaży w punkcie.',
+    'till.refusal.INVALID_CASH_OUT':
+      'Gotówkę można wypłacić tylko na konto (nie zbiorcze) inne niż konto gotówki kasy.',
+    'till.refusal.INVALID_COUNT':
+      'Każda liczba musi być liczbą całkowitą, 0 lub więcej.',
+    'till.refusal.IN_APPROVAL':
+      'Ta sprzedaż jest we wniosku o zatwierdzenie, więc nie można jej teraz odrzucić.',
+    'till.refusal.NOT_IN_SESSION': 'Ta faktura nie jest sprzedażą tej zmiany.',
+    'till.refusal.OVER_SHORT_ACCOUNT_MISSING':
+      'Stan ma nadwyżkę lub niedobór, a ustawienia sprzedaży w punkcie nie mają na to konta: ustaw konta nadwyżki i niedoboru przed zamknięciem.',
+    'till.refusal.PAYMENT_SHARED':
+      'Płatność tej sprzedaży opłaca też inne faktury, więc nie można jej odrzucić osobno.',
+    'till.refusal.SALE_POSTED':
+      'Ta sprzedaż jest zaksięgowana: zamiast ją odrzucać, przyjmij zwrot.',
+    'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
+    'till.refusal.SESSION_LOCKED':
+      'Stan tej zmiany został policzony do zamknięcia: jej sprzedaży nie można teraz odrzucać.',
+    'till.refusal.SESSION_NOT_COUNTED':
+      'Zmiana jest wciąż otwarta: najpierw policz gotówkę do zamknięcia.',
+    'till.refusal.SESSION_NOT_FOUND': 'Taka zmiana kasowa nie istnieje.',
+    'till.refusal.SESSION_POSTED':
+      'Ta zmiana jest zaksięgowana: jej zapis zamknięcia jest w księgach.',
+    'batch.superseded':
+      'Nowszy wniosek zastąpił ten pakiet, więc nie można go już rozstrzygnąć. Rozstrzygnij nowszy:',
   },
 });

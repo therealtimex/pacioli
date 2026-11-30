@@ -1,0 +1,306 @@
+<script setup lang="ts">
+/**
+ * #21, `#/till/sessions/:name` (GET api/view/till-sessions/:name): one
+ * till session. Its sales; once its
+ * closing is requested, the till section as stored in its batch; once
+ * posted, #21's "done when": the ledger (posted invoices with the session's
+ * id, payments by account, the till cash account) against the approved
+ * till section, equal at the minor unit or each difference shown, as the
+ * stock tie is. An empty session closed with nothing to post says so.
+ *
+ * Asking again is the close route sent again with the recorded count (and
+ * the stored cash-out): the count stands, the closing entry is drafted
+ * anew if needed, and the batch is requested again.
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import {
+  canRequestAgain,
+  sign,
+  type CloseResult,
+  tillStatusKey,
+  type TillSession,
+} from '../lib/till';
+import { session as signedIn, t } from '../lib/session';
+import { tillRefusalText, useTillSend } from '../lib/useTillSend';
+import { ApiError } from '../lib/api';
+import Button from '../components/ui/Button.vue';
+import NotRecorded from '../components/till/NotRecorded.vue';
+import { amt, when } from '../lib/format';
+import { api, handleError, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Card from '../components/ui/Card.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import OwnerRunLine from '../components/till/OwnerRunLine.vue';
+import SalesList from '../components/till/SalesList.vue';
+import TillSectionCard from '../components/till/TillSectionCard.vue';
+
+const props = defineProps<{ name: string }>();
+usePageTitle(() => t('till.session.title', { session: props.name }));
+
+const s = useLoad(
+  async () =>
+    (
+      await api.view<{ session: TillSession }>(
+        token(),
+        `till-sessions/${encodeURIComponent(props.name)}`
+      )
+    ).session
+);
+onMounted(s.load);
+watch(() => props.name, () => void s.load());
+const cur = computed(() => s.data.value?.currency ?? null);
+
+// r29: the session's batch, to know whether it can be asked for again
+// (stale, rejected, or approved but no longer able to post) and whether it
+// was superseded (then it offers nothing: its replacement is decided).
+const batch = useLoad(async () => {
+  const id = s.data.value?.batch;
+  return id ? (await api.getBatchItems(token(), id)).batch : null;
+});
+watch(
+  () => s.data.value?.batch,
+  () => void batch.load()
+);
+const again = computed(
+  () =>
+    !!s.data.value &&
+    !batch.loading.value &&
+    canRequestAgain(s.data.value, batch.data.value ?? null)
+);
+const send = useTillSend();
+const requester = send.sender<Record<string, unknown>, CloseResult>(
+  'request',
+  (body) => api.till.close(token(), props.name, body)
+);
+const asking = ref(false);
+const askError = ref('');
+const asked = ref('');
+async function requestAgain() {
+  asking.value = true;
+  askError.value = '';
+  try {
+    const sess = s.data.value;
+    const out = await send.run(
+      requester,
+      {
+        closingCount: sess?.closingCount ?? [],
+        cashOut: sess?.section?.cashOut ?? null,
+        closedBy: signedIn.name,
+      },
+      'close'
+    );
+    asked.value = out.batch?.id ?? '';
+    await s.load();
+  } catch (err) {
+    askError.value =
+      tillRefusalText(err) ??
+      (err instanceof ApiError ? `${err.code}: ${err.message}` : handleError(err));
+  } finally {
+    asking.value = false;
+  }
+}
+const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
+  r.key === 'method'
+    ? t('till.tie.row.method', { method: r.method ?? '', account: r.account ?? '' })
+    : r.key === 'cashAccount' ||
+      r.key === 'overShort' ||
+      r.key === 'cashOut' ||
+      r.key === 'tax'
+    ? t(`till.tie.row.${r.key}`, { account: r.account ?? '' })
+    : t(`till.tie.row.${r.key}`);
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="till-session">
+    <router-link class="link" :to="{ name: 'till-sessions' }"
+      >← {{ t('till.sessions.title') }}</router-link
+    >
+    <h1 class="text-2xl font-semibold">
+      {{ t('till.session.title', { session: name }) }}
+    </h1>
+    <OwnerRunLine />
+    <Alert v-if="s.error.value" tone="error">{{ s.error.value }}</Alert>
+    <Skeleton
+      v-if="s.loading.value && !s.data.value"
+      :label="t('app.loading')"
+      :lines="4"
+    />
+    <template v-if="s.data.value">
+      <p class="text-sm text-text-muted">
+        {{
+          t('till.sessionLine', {
+            session: s.data.value.name,
+            at: when(s.data.value.openedAt),
+            cashier: s.data.value.cashier,
+          })
+        }}
+        · {{ t(tillStatusKey(s.data.value.status) ?? s.data.value.status) }}
+        <router-link
+          v-if="s.data.value.batch"
+          class="link id ml-1"
+          :to="{ name: 'detail', params: { id: s.data.value.batch } }"
+          >{{ s.data.value.batch }}</router-link
+        >
+      </p>
+      <p
+        v-if="s.data.value.closedBy || s.data.value.cashAccount"
+        class="text-sm text-text-muted"
+        data-test="till-session-closed-by"
+      >
+        <span v-if="s.data.value.closedBy">{{
+          t('till.session.closedBy', {
+            name: s.data.value.closedBy,
+            at: when(s.data.value.closedAt),
+          })
+        }}</span
+        >{{ ' '
+        }}<span v-if="s.data.value.cashAccount">{{
+          t('till.session.cashAccount', { account: s.data.value.cashAccount })
+        }}</span>
+      </p>
+
+      <Alert
+        v-if="s.data.value.status === 'closed'"
+        tone="ok"
+        data-test="till-session-closed-empty"
+        >{{
+          t('till.session.closedEmpty', {
+            amount: amt(s.data.value.closingTotal ?? '0', cur),
+          })
+        }}</Alert
+      >
+
+      <!-- r29: a superseded batch offers nothing; its replacement is decided. -->
+      <Alert
+        v-if="batch.data.value?.supersededBy"
+        tone="info"
+        data-test="till-session-superseded"
+      >
+        {{ t('till.session.superseded', { batch: batch.data.value.id }) }}
+        {{ ' '
+        }}<router-link
+          class="link id"
+          :to="{
+            name: 'detail',
+            params: { id: batch.data.value.supersededBy },
+          }"
+          >{{ batch.data.value.supersededBy }}</router-link
+        >
+      </Alert>
+      <Alert v-if="asked" tone="ok" data-test="till-session-asked">
+        {{ t('till.session.asked') }}{{ ' '
+        }}<router-link
+          class="link id"
+          :to="{ name: 'detail', params: { id: asked } }"
+          >{{ asked }}</router-link
+        >
+      </Alert>
+      <Card v-if="again" class="p-4 space-y-2" data-test="till-session-again">
+        <p>{{ t('till.session.againHelp') }}</p>
+        <Button
+          :loading="asking"
+          data-test="till-session-request-again"
+          @click="requestAgain"
+          >{{ t('till.session.requestAgain') }}</Button
+        >
+        <Alert
+          v-if="askError"
+          tone="error"
+          data-test="till-session-ask-error"
+          >{{ askError }}</Alert
+        >
+      </Card>
+
+      <template v-if="s.data.value.tie">
+        <Alert v-if="s.data.value.tie.ties" tone="ok" data-test="till-ties">{{
+          t('till.tie.tiesLong')
+        }}</Alert>
+        <Alert v-else tone="warn" data-test="till-no-tie">
+          <strong>{{ t('till.tie.differsLong') }}</strong>
+          {{ t('till.tie.differsHelp') }}
+        </Alert>
+        <Card as="div" class="overflow-x-auto">
+          <table class="tbl tbl-cards" role="table" data-test="till-tie">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('till.tie.what') }}</th>
+                <th class="num" role="columnheader">
+                  {{ t('till.tie.approved') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('till.tie.ledger') }}
+                </th>
+                <th class="num" role="columnheader">
+                  {{ t('till.tie.difference') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="(r, i) in s.data.value.tie.rows"
+                :key="i"
+                role="row"
+                :class="{
+                  'text-status-warn-fg font-semibold': sign(r.difference) !== 0,
+                }"
+                data-test="till-tie-row"
+              >
+                <td role="cell">{{ tieLabel(r) }}</td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('till.tie.approved')"
+                >
+                  {{ amt(r.approved, cur) }}
+                </td>
+                <td class="num" role="cell" :data-label="t('till.tie.ledger')">
+                  {{ amt(r.ledger, cur) }}
+                </td>
+                <td
+                  class="num"
+                  role="cell"
+                  :data-label="t('till.tie.difference')"
+                >
+                  {{ amt(r.difference, cur) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+      </template>
+      <Alert
+        v-else-if="
+          s.data.value.status !== 'posted' && s.data.value.status !== 'closed'
+        "
+        tone="info"
+        data-test="till-tie-not-yet"
+        >{{ t('till.tie.notYetLong') }}</Alert
+      >
+
+      <TillSectionCard
+        v-if="s.data.value.section"
+        :section="s.data.value.section"
+        source="stored"
+      />
+
+      <Card class="p-4 space-y-3">
+        <h2 class="font-semibold text-lg">{{ t('till.sales.title') }}</h2>
+        <SalesList
+          :sales="s.data.value.sales"
+          :currency="s.data.value.currency"
+          :open="false"
+        />
+      </Card>
+    </template>
+    <NotRecorded
+      :open="send.blocked.open"
+      :what="send.blocked.what"
+      :trying="send.blocked.trying"
+      :detail="send.blocked.detail"
+      :request-key="send.blocked.key"
+      @retry="send.retry"
+    />
+  </main>
+</template>
