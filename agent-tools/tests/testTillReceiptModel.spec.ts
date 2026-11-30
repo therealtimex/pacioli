@@ -1,0 +1,585 @@
+/**
+ * The till receipt from a real till sale (#21, lead tools-task r10): the
+ * invoice draft, its TillSession and its payments, through
+ * print_till_receipt and GET /api/view/till-receipt/:invoice.
+ *
+ * Vietnam (VND): one sale with a pricing-rule discount, a coupon and
+ * loyalty points, paid by split tender (cash, with change, and bank).
+ * United States (USD): a sale split between card and cash.
+ *
+ * All names and figures are made up (shared rule 9).
+ */
+import fs from 'fs';
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
+import path from 'path';
+import { PDFDocument } from 'pdf-lib';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { RECEIPT_LABELS, RECEIPT_WIDTH } from '../print/receipt';
+import { handleViewRequest } from '../viewHttp';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+const APPROVER_TOKEN = 'test-approver-token-receipt-0123456789';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let seq = 0;
+const day = (d: string) => new Date(`${d}T00:00:00`);
+
+function tools(fyo: Fyo) {
+  const read = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  const write = (tool: string, input: Record<string, unknown>) =>
+    read(tool, {
+      idempotencyKey: `receipt-${tool}-${++seq}`,
+      agentId: 'receipt-agent',
+      reason: 'receipt test',
+      ...input,
+    });
+  const refusal = async (tool: string, input: Record<string, unknown>) => {
+    try {
+      await read(tool, input);
+    } catch (e) {
+      if (e instanceof AgentToolError) return e;
+      throw e;
+    }
+    throw new Error(`${tool}: expected a refusal`);
+  };
+  const post = async (docs: Doc[]) => {
+    const req = await write('request_batch_approval', {
+      documents: docs.map((d) => ({ schemaName: d.schemaName, name: d.name })),
+    });
+    await decideBatch(
+      fyo,
+      req.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
+  };
+  return { read, write, refusal, post };
+}
+
+async function payment(
+  fyo: Fyo,
+  inv: Doc,
+  input: {
+    method: string;
+    account: string;
+    amount: number;
+    session?: string;
+  }
+) {
+  const pay = fyo.doc.getNewDoc('Payment', {
+    party: inv.party as string,
+    date: inv.date as Date,
+    paymentType: 'Receive',
+    paymentMethod: input.method,
+    account: inv.account as string,
+    paymentAccount: input.account,
+    amount: fyo.pesa(input.amount),
+    ...(input.session ? { tillSession: input.session } : {}),
+    ...(input.method === 'Cash'
+      ? {}
+      : { referenceId: `CARD-${++seq}`, clearanceDate: inv.date as Date }),
+  });
+  await pay.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: inv.name,
+    amount: fyo.pesa(input.amount),
+  });
+  await pay.sync();
+  return pay;
+}
+
+/** With PACIOLI_RECEIPT_OUT set, the PDFs are kept there (to read back). */
+function keep(name: string, base64: string) {
+  const dir = process.env.PACIOLI_RECEIPT_OUT;
+  if (dir)
+    fs.writeFileSync(path.join(dir, name), Buffer.from(base64, 'base64'));
+}
+
+const INVOICE_WORDS = /tax invoice|vat invoice|hóa đơn|faktur|e-invoice/i;
+function claims(texts: string[], language: 'en' | 'vi' | 'pl') {
+  const t = RECEIPT_LABELS[language];
+  let rest = texts.join(' ');
+  for (const allowed of [t.notInvoice, t.vatFollows])
+    rest = rest.split(allowed).join(' ');
+  return rest.match(new RegExp(INVOICE_WORDS.source, 'gi')) ?? [];
+}
+
+/** The strings a receipt PDF draws, by rendering its model again. */
+async function drawn(fyo: Fyo, invoice: string, extra = {}) {
+  const { renderReceipt } = await import('../print/receipt');
+  const { tillReceiptModel } = await import('../print/tillReceiptModel');
+  return (await renderReceipt(await tillReceiptModel(fyo, invoice, extra)))
+    .texts;
+}
+
+/* ------------------------------------------------------------------ */
+/* Vietnam                                                             */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  setupVnTestFyo(fyo, `${__filename}-VN`, { fiscalYear: 2026 });
+  const { read, write, refusal, post } = tools(fyo);
+  const n: Record<string, string> = {};
+  const CUSTOMER = 'Khách Lẻ Thử';
+
+  test('VN: a pricing rule, a coupon, loyalty points earned earlier', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    n.cash = accountName('1111');
+    n.bank = accountName('1121-02');
+    for (const [name, rate] of [
+      ['Trà Thử', 30000],
+      ['Bánh Thử', 20000],
+    ] as const)
+      await fyo.doc
+        .getNewDoc('Item', {
+          name,
+          rate: fyo.pesa(rate),
+          for: 'Both',
+          incomeAccount: accountName('5111'),
+        })
+        .sync();
+    await write('update_accounting_settings', {
+      enablePricingRule: true,
+      enableCouponCode: true,
+      enableDiscounting: true,
+      discountAccount: accountName('6421'),
+    });
+    await write('create_pricing_rule', {
+      title: 'Trà 10% off',
+      items: [{ item: 'Trà Thử' }],
+      discount: { kind: 'percentage', value: '10' },
+    });
+    const coupon = await write('create_pricing_rule', {
+      title: 'Bánh at 15,000 with a coupon',
+      items: [{ item: 'Bánh Thử' }],
+      discount: { kind: 'rate', value: '15000' },
+      couponOnly: true,
+    });
+    await write('create_coupon_code', {
+      code: 'BANH15',
+      name: 'Bánh 15',
+      pricingRule: coupon.name,
+      validFrom: '2026-01-01',
+      validTo: '2026-12-31',
+      maximumUse: 5,
+    });
+    const lp = fyo.doc.getNewDoc('LoyaltyProgram', {
+      name: 'Điểm Thử',
+      isEnabled: true,
+      fromDate: day('2026-01-01'),
+      toDate: day('2026-12-31'),
+      conversionFactor: 1,
+      expenseAccount: accountName('6421'),
+    });
+    await lp.append('collectionRules', {
+      tierName: 'Bạc',
+      collectionFactor: 0.05,
+      minimumTotalSpent: 1,
+    });
+    await lp.sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: accountName('131'),
+      })
+      .sync();
+    await (
+      await fyo.doc.getDoc('Party', CUSTOMER)
+    ).setAndSync('loyaltyProgram', 'Điểm Thử');
+    // An earlier sale, posted: 2 Trà, 54,000, 2,700 points.
+    const e = fyo.doc.getNewDoc('SalesInvoice', {
+      party: CUSTOMER,
+      date: day('2026-11-02'),
+    });
+    await e.append('items', {
+      item: 'Trà Thử',
+      quantity: 2,
+      rate: fyo.pesa(30000),
+    });
+    await e.sync();
+    await post([e]);
+    await post([
+      await payment(fyo, e, { method: 'Cash', account: n.cash, amount: 54000 }),
+    ]);
+    const opened = await openTillSession(fyo, {
+      cashier: 'Lan',
+      openingCount: [{ denomination: 500000, count: 1 }],
+      at: new Date('2026-11-30T01:00:00Z'),
+    });
+    n.session = opened.session;
+    t.ok(n.session, `session ${n.session} open`);
+  });
+
+  test('VN: a sale with a discount, a coupon, loyalty and split tender', async (t) => {
+    const draft = await write('create_draft_sales_invoice', {
+      party: CUSTOMER,
+      date: '2026-11-30',
+      items: [
+        { item: 'Trà Thử', quantity: 3, rate: '30000', tax: null },
+        { item: 'Bánh Thử', quantity: 1, rate: '20000', tax: null },
+      ],
+      coupons: ['BANH15'],
+      redeemLoyaltyPoints: 1000,
+    });
+    const inv = await fyo.doc.getDoc('SalesInvoice', draft.name);
+    await inv.set('tillSession', n.session);
+    await inv.set('isPOS', true);
+    await inv.sync();
+    n.sale = inv.name!;
+    const grand = (inv.grandTotal as Any).float as number;
+    // Split tender: 50,000 in cash (100,000 handed over), the rest by bank.
+    await payment(fyo, inv, {
+      method: 'Cash',
+      account: n.cash,
+      amount: 50000,
+      session: n.session,
+    });
+    await payment(fyo, inv, {
+      method: 'Bank',
+      account: n.bank,
+      amount: grand - 50000,
+      session: n.session,
+    });
+
+    const out = await read('print_till_receipt', {
+      invoice: n.sale,
+      cashTendered: '100000',
+    });
+    keep('till-receipt-vn.pdf', out.pdfBase64);
+    const r = out.receipt;
+    t.equal(r.status, 'draft', 'a draft (the session posts it)');
+    t.equal(r.number, n.sale, "the draft's own number");
+    t.equal(r.session, n.session);
+    t.equal(r.language, 'vi');
+    t.equal(r.vatInvoiceFollows, true);
+    t.equal(r.grandTotal, String(grand), 'the stored grand total');
+    t.deepEqual(r.coupon, { code: 'BANH15' });
+    t.deepEqual(r.loyaltyRedeemed, { points: '1000', amount: '1000' });
+    t.deepEqual(
+      r.lines.map((l: Any) => [l.itemName, l.quantity, l.rate]),
+      [
+        ['Trà Thử', '3', '30000'],
+        ['Bánh Thử', '1', r.lines[1].rate],
+      ],
+      'the lines as the invoice holds them'
+    );
+    t.deepEqual(
+      r.lines.map((l: Any) => [l.amount, l.discount]),
+      [
+        ['90000', '9000'],
+        ['15000', '0'],
+      ],
+      "the pricing rule's 10% on its line (amount less discounted total)"
+    );
+    t.deepEqual(
+      r.payments,
+      [
+        { method: 'Cash', amount: '100000' },
+        { method: 'Bank', amount: String(grand - 50000) },
+      ],
+      'split tender: cash as tendered, then bank'
+    );
+    t.equal(r.change, '50000', 'change from cash only: 100,000 − 50,000');
+    t.ok(out.bytes > 1000 && /^[0-9a-f]{64}$/.test(out.sha256));
+    t.equal(out.fileName, `receipt-${n.sale}.pdf`);
+    const pdf = await PDFDocument.load(Buffer.from(out.pdfBase64, 'base64'));
+    t.ok(
+      Math.abs(pdf.getPage(0).getSize().width - RECEIPT_WIDTH) < 0.01,
+      '80 mm'
+    );
+
+    const texts = await drawn(fyo, n.sale, { cashTendered: '100000' });
+    const all = texts.join(' ');
+    t.ok(texts.includes(`Số ${n.sale}`), 'the number');
+    t.ok(texts.includes(`ca ${n.session}`), 'the session (no named till)');
+    t.ok(texts.includes('Mã giảm giá BANH15'), 'the coupon');
+    t.ok(texts.includes('-9.000'), "the line's discount");
+    t.ok(texts.includes('Điểm thưởng (1000)') && texts.includes('-1.000'));
+    t.ok(
+      texts.includes('100.000') && texts.includes('50.000'),
+      'tendered, change'
+    );
+    t.ok(all.includes(RECEIPT_LABELS.vi.vatFollows), 'the e-invoice line');
+    t.deepEqual(claims(texts, 'vi'), [], 'no invoice claim');
+    t.notOk(/draft|nháp/i.test(all), 'no DRAFT');
+
+    const without = await read('print_till_receipt', { invoice: n.sale });
+    t.deepEqual(
+      [without.receipt.payments[0], without.receipt.change],
+      [{ method: 'Cash', amount: '50000' }, '0'],
+      'without cashTendered: cash as recorded, no change'
+    );
+  });
+
+  test('VN: refusals', async (t) => {
+    const less = await refusal('print_till_receipt', {
+      invoice: n.sale,
+      cashTendered: '40000',
+    });
+    t.deepEqual(
+      [
+        less.code,
+        (less.details as Any)?.field ??
+          (less.details as Any)?.issues?.[0]?.field,
+      ],
+      ['VALIDATION_ERROR', 'cashTendered'],
+      'less than the cash paid'
+    );
+    const other = fyo.doc.getNewDoc('SalesInvoice', {
+      party: CUSTOMER,
+      date: day('2026-11-30'),
+    });
+    await other.append('items', {
+      item: 'Bánh Thử',
+      quantity: 1,
+      rate: fyo.pesa(20000),
+    });
+    await other.sync();
+    const notTill = await refusal('print_till_receipt', {
+      invoice: other.name,
+    });
+    t.equal(notTill.details?.receiptCode, 'NOT_A_TILL_SALE');
+    const missing = await refusal('print_till_receipt', {
+      invoice: 'SINV-9999',
+    });
+    t.equal(missing.code, 'NOT_FOUND');
+  });
+
+  test('VN: GET /api/view/till-receipt/:invoice, approver token only', async (t) => {
+    const view = (token: string | null, query = {}) =>
+      handleViewRequest(
+        {
+          method: 'GET',
+          route: 'till-receipt',
+          params: { invoice: n.sale },
+          query,
+          headers: token ? { authorization: `Bearer ${token}` } : {},
+        },
+        { getFyo: () => fyo }
+      ) as Promise<{ status: number; payload: Any }>;
+    const ok = await view(APPROVER_TOKEN, { cashTendered: '100000' });
+    t.equal(ok.status, 200);
+    t.equal(ok.payload.receipt.receipt.number, n.sale);
+    t.equal(ok.payload.receipt.receipt.change, '50000');
+    t.equal((await view(null)).status, 401, 'no token: 401');
+    t.equal(
+      (await view(APPROVER_TOKEN, { language: 'xx' })).status,
+      400,
+      'an unknown language: 400'
+    );
+  });
+
+  closeTestFyo(fyo, `${__filename}-VN`);
+}
+
+/* ------------------------------------------------------------------ */
+/* United States                                                       */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const { read, refusal } = tools(fyo);
+  const u: Record<string, string> = {};
+
+  test('US: a sale split between card and cash', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Receipt Corner Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const income = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { rootType: 'Income', isGroup: false },
+      })) as Any[]
+    )[0].name;
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Corner Coffee',
+        rate: fyo.pesa(1250),
+        for: 'Both',
+        incomeAccount: income,
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Ada',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    const bank = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType: 'Bank', isGroup: false },
+      })) as Any[]
+    )[0].name;
+    const opened = await openTillSession(fyo, {
+      cashier: 'Ada',
+      openingCount: [{ denomination: 50, count: 2 }],
+    });
+    u.session = opened.session;
+    const inv = fyo.doc.getNewDoc('SalesInvoice', {
+      party: 'Walk-in Ada',
+      date: new Date(),
+      tillSession: opened.session,
+      isPOS: true,
+    });
+    await inv.append('items', {
+      item: 'Corner Coffee',
+      quantity: 2,
+      rate: fyo.pesa(1250),
+    });
+    await inv.sync();
+    await payment(fyo, inv, {
+      method: 'Bank',
+      account: bank,
+      amount: 2000,
+      session: opened.session,
+    });
+    await payment(fyo, inv, {
+      method: 'Cash',
+      account: 'Cash',
+      amount: 500,
+      session: opened.session,
+    });
+    const out = await read('print_till_receipt', {
+      invoice: inv.name,
+      cashTendered: '520.00',
+    });
+    keep('till-receipt-us.pdf', out.pdfBase64);
+    const r = out.receipt;
+    t.equal(r.language, 'en');
+    t.equal(r.vatInvoiceFollows, false);
+    t.equal(r.grandTotal, '2500.00');
+    t.deepEqual(
+      r.payments,
+      [
+        { method: 'Bank', amount: '2000.00' },
+        { method: 'Cash', amount: '520.00' },
+      ],
+      'split tender, cash as tendered'
+    );
+    t.equal(r.change, '20.00');
+    const texts = await drawn(fyo, inv.name!, { cashTendered: '520.00' });
+    t.ok(texts.includes('2,500.00') && texts.includes('20.00'), 'US grouping');
+    t.ok(texts.join(' ').includes(RECEIPT_LABELS.en.notInvoice));
+    t.notOk(
+      texts.join(' ').includes(RECEIPT_LABELS.en.vatFollows),
+      'no VAT invoice line'
+    );
+    t.deepEqual(claims(texts, 'en'), [], 'no invoice claim');
+    t.notOk(/draft/i.test(texts.join(' ')), 'no DRAFT');
+  });
+
+  test('US: one cash payment for two sales; a payment outside the session', async (t) => {
+    // verifier-2 r15: a basket rung up as two sales, paid with one cash
+    // payment (3,000.00 handed over for 2,500.00).
+    const sale = async () => {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Ada',
+        date: new Date(),
+        tillSession: u.session,
+        isPOS: true,
+      });
+      await inv.append('items', {
+        item: 'Corner Coffee',
+        quantity: 1,
+        rate: fyo.pesa(1250),
+      });
+      await inv.sync();
+      return inv;
+    };
+    const b = await sale();
+    const c = await sale();
+    const pay = fyo.doc.getNewDoc('Payment', {
+      party: 'Walk-in Ada',
+      date: b.date as Date,
+      paymentType: 'Receive',
+      paymentMethod: 'Cash',
+      account: b.account as string,
+      paymentAccount: 'Cash',
+      amount: fyo.pesa(2500),
+      tillSession: u.session,
+    });
+    for (const inv of [b, c])
+      await pay.append('for', {
+        referenceType: 'SalesInvoice',
+        referenceName: inv.name,
+        amount: fyo.pesa(1250),
+      });
+    await pay.sync();
+
+    const own = await read('print_till_receipt', { invoice: b.name });
+    t.deepEqual(
+      [own.receipt.payments, own.receipt.change],
+      [[{ method: 'Cash', amount: '1250.00' }], '0'],
+      "without cashTendered: the sale's own share, no change"
+    );
+    const shared = await refusal('print_till_receipt', {
+      invoice: b.name,
+      cashTendered: '3000.00',
+    });
+    t.deepEqual(
+      [
+        shared.code,
+        (shared.details as Any)?.field ??
+          (shared.details as Any)?.issues?.[0]?.field,
+        shared.details?.receiptCode,
+        shared.details?.payment,
+        shared.details?.alsoPays,
+      ],
+      [
+        'VALIDATION_ERROR',
+        'cashTendered',
+        'PAYMENT_SHARED',
+        pay.name,
+        [c.name],
+      ],
+      'cashTendered refused: the payment also pays the other sale'
+    );
+    t.ok(
+      shared.message.includes(pay.name!) && shared.message.includes(c.name!),
+      'naming the payment and the other sale'
+    );
+
+    // A payment against the sale made outside the session is not its
+    // receipt's (verifier-2 r15's mutation).
+    const d = await sale();
+    await payment(fyo, d, {
+      method: 'Cash',
+      account: 'Cash',
+      amount: 1000,
+      session: u.session,
+    });
+    await payment(fyo, d, { method: 'Bank', account: 'Cash', amount: 250 });
+    const outside = await read('print_till_receipt', { invoice: d.name });
+    t.deepEqual(
+      outside.receipt.payments,
+      [{ method: 'Cash', amount: '1000.00' }],
+      "only the session's payments: the one made outside it is left out"
+    );
+  });
+
+  closeTestFyo(fyo, `${__filename}-US`);
+}
