@@ -30,6 +30,8 @@ import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest, ViewRoute } from '../viewHttp';
+import { Address as IndiaAddress } from 'models/regionalModels/in/Address';
+import { Party as IndiaParty } from 'models/regionalModels/in/Party';
 
 const APPROVER_TOKEN = 'test-approver-token-gst-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -887,6 +889,142 @@ test('set_party_gst: a GSTIN does not change under posted invoices', async (t) =
   );
 });
 
+test('place of supply: read from the invoice, guarded in the core', async (t) => {
+  const contact = (party: string, state: string, city = 'Synthetic City') =>
+    write('set_party_contact', {
+      party,
+      address: {
+        addressLine1: '1 Synthetic Road',
+        city,
+        state,
+        country: 'India',
+      },
+    });
+  const failsContact = async (party: string, state: string, city?: string) => {
+    try {
+      await contact(party, state, city);
+    } catch (e) {
+      return e as Any;
+    }
+    throw new Error('set_party_contact did not fail');
+  };
+  const rowOf = async (invoice: string) =>
+    (await read('get_gst_register', { kind: 'sales', ...JULY })).rows.find(
+      (r: Any) => r.invoice === invoice
+    );
+
+  // A sale posted with its address kept on it (#50).
+  await write('create_party', {
+    name: 'Gst Moving Customer',
+    role: 'Customer',
+  });
+  await contact('Gst Moving Customer', 'Karnataka');
+  const kept = await sale('Gst Moving Customer', '2026-07-20', [
+    ['Gst Widget', 1, '100.00', 'GST-18'],
+  ]);
+  await post([{ schemaName: 'SalesInvoice', name: kept }]);
+  const keptBefore = await rowOf(kept);
+  t.deepEqual(
+    [keptBefore.partyState, keptBefore.placeOfSupply, keptBefore.interState],
+    ['Karnataka', 'Karnataka', false],
+    'posted in Karnataka'
+  );
+  const moved = await contact('Gst Moving Customer', 'Tamil Nadu');
+  t.deepEqual(
+    moved.changed,
+    ['address'],
+    'its invoices keep their address: the move is allowed'
+  );
+  t.deepEqual(
+    await rowOf(kept),
+    keptBefore,
+    'and the register still reads Karnataka for that sale, from the invoice'
+  );
+
+  // A sale as one posted before #50: no snapshot, so the register reads
+  // the live address, and the core refuses to move it.
+  await write('create_party', { name: 'Gst Old Customer', role: 'Customer' });
+  await contact('Gst Old Customer', 'Karnataka');
+  const old = await sale('Gst Old Customer', '2026-07-21', [
+    ['Gst Widget', 1, '100.00', 'GST-18'],
+  ]);
+  await post([{ schemaName: 'SalesInvoice', name: old }]);
+  await fyo.db.update('SalesInvoice', {
+    name: old,
+    partyAddressSnapshot: null,
+  });
+  t.equal(
+    (await fyo.db.get('SalesInvoice', old)).partyAddressSnapshot ?? null,
+    null,
+    'its snapshot cleared, as before #50'
+  );
+  const oldBefore = await rowOf(old);
+  const addressName = (await fyo.db.get('Party', 'Gst Old Customer'))
+    .address as string;
+
+  const e = await failsContact('Gst Old Customer', 'Tamil Nadu');
+  t.deepEqual(
+    [
+      e.code,
+      e.details?.coreCode,
+      /Gst Old Customer from Karnataka to Tamil Nadu/.test(e.message),
+      /1 posted invoice or note \(1 sales, 0 purchase\)/.test(e.message),
+      /create a new party/.test(e.message),
+    ],
+    ['BUSINESS_RULE_VIOLATION', 'PLACE_OF_SUPPLY_LOCKED', true, true, true],
+    'set_party_contact: refused by the core, with the count and what to do'
+  );
+  t.equal(
+    (await fyo.db.get('Address', addressName)).state,
+    'Karnataka',
+    'the address unchanged (rolled back)'
+  );
+  t.deepEqual(await rowOf(old), oldBefore, 'the register unchanged');
+  t.deepEqual(
+    (await contact('Gst Old Customer', 'Karnataka', 'Another City')).changed,
+    ['address'],
+    'another field of the address, the same state: allowed'
+  );
+
+  // On the models directly (the UI, a CSV import).
+  const address = await fyo.doc.getDoc('Address', addressName);
+  await address.set('state', 'Kerala');
+  let code = '';
+  try {
+    await address.sync();
+  } catch (err) {
+    code = (err as Any).code;
+  }
+  t.equal(code, 'PLACE_OF_SUPPLY_LOCKED', 'Address: a new state refused');
+  const party = await fyo.doc.getDoc('Party', 'Gst Old Customer');
+  await party.set('address', null);
+  code = '';
+  try {
+    await party.sync();
+  } catch (err) {
+    code = (err as Any).code;
+  }
+  t.equal(
+    code,
+    'PLACE_OF_SUPPLY_LOCKED',
+    'Party: dropping the address (Karnataka to none) refused'
+  );
+  t.equal(
+    (await fyo.db.get('Party', 'Gst Old Customer')).address,
+    addressName,
+    'the party keeps its address'
+  );
+
+  // A party with nothing posted is free; a cancelled invoice frees it too.
+  await write('create_party', { name: 'Gst Fresh Customer', role: 'Customer' });
+  await contact('Gst Fresh Customer', 'Karnataka');
+  t.deepEqual(
+    (await contact('Gst Fresh Customer', 'Kerala')).changed,
+    ['address'],
+    'nothing posted: allowed'
+  );
+});
+
 test('GSTR-3B warns of journal entries on the GST accounts', async (t) => {
   const form3b = () =>
     read('get_statutory_form', { form: 'IN-GSTR-3B', ...JULY });
@@ -1062,5 +1200,14 @@ test('HSN codes, and a company outside India', async (t) => {
     gst = (e as Any).code;
   }
   t.equal(gst, 'VALIDATION_ERROR', 'no GSTIN outside India');
+  t.deepEqual(
+    [
+      us.models.Address === IndiaAddress,
+      us.models.Address?.prototype instanceof IndiaAddress,
+      us.models.Party?.prototype instanceof IndiaParty,
+    ],
+    [false, false, false],
+    'outside India the guarded Address and Party models are not loaded'
+  );
   await closeTestFyo(us, __filename);
 });

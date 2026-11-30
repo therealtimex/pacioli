@@ -46,6 +46,8 @@ import { ValidationError } from 'fyo/utils/errors';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
+import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
+import { partyStateOf } from 'models/regionalModels/in/placeOfSupply';
 import type { Money } from 'pesa';
 import { codeStateMap } from 'regional/in';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -154,6 +156,8 @@ interface InvoiceRecord {
   returnAgainst?: string | null;
   exchangeRate?: number | null;
   day: string;
+  /** #50: the party's address as the invoice was posted with it. */
+  partyAddressSnapshot?: unknown;
 }
 
 type HeadMoney = Record<GstHead, Money>;
@@ -348,6 +352,7 @@ export async function getGstRegister(
         'account',
         'returnAgainst',
         'exchangeRate',
+        'partyAddressSnapshot',
       ],
       filters: { submitted: true, cancelled: false },
     })) as unknown as Omit<InvoiceRecord, 'day'>[]
@@ -400,17 +405,25 @@ export async function getGstRegister(
     const parts = await categoryParts(fyo, invoice, record, headOf);
     const split = allocate(fyo, parts, net, heads, other, round);
     const party = await partyInfo(record.party);
+    // #24, lead r12: the state the invoice was posted with (its address
+    // snapshot, #50), so a later change of address does not move it; the
+    // live address only for an invoice posted before #50, which the models
+    // guard (models/regionalModels/in/placeOfSupply.ts).
+    const snapshot = parseAddressSnapshot(record.partyAddressSnapshot);
+    const partyState = snapshot
+      ? partyStateOf(snapshot.state, party.gstin)
+      : party.state;
     const isReturn = Boolean(record.returnAgainst);
 
     for (const part of split) {
       let interState = part.interState;
-      if (interState === null && party.state && company.state) {
-        interState = party.state !== company.state;
+      if (interState === null && partyState && company.state) {
+        interState = partyState !== company.state;
       }
       let placeOfSupply: string | null = null;
       if (sales) {
         placeOfSupply =
-          party.state ?? (interState === false ? company.state ?? null : null);
+          partyState ?? (interState === false ? company.state ?? null : null);
         if (!placeOfSupply) {
           issues.push({
             invoice: record.name,
@@ -421,9 +434,9 @@ export async function getGstRegister(
       }
       if (
         part.interState === true &&
-        party.state &&
+        partyState &&
         company.state &&
-        party.state === company.state
+        partyState === company.state
       ) {
         issues.push({
           invoice: record.name,
@@ -433,14 +446,14 @@ export async function getGstRegister(
       }
       if (
         part.interState === false &&
-        party.state &&
+        partyState &&
         company.state &&
-        party.state !== company.state
+        partyState !== company.state
       ) {
         issues.push({
           invoice: record.name,
           code: 'CGST_ON_INTER_STATE_SUPPLY',
-          message: `${record.name}: CGST/SGST charged, but ${record.party} is in ${party.state} and the company in ${company.state}.`,
+          message: `${record.name}: CGST/SGST charged, but ${record.party} is in ${partyState} and the company in ${company.state}.`,
         });
       }
 
@@ -451,7 +464,7 @@ export async function getGstRegister(
         gstin: party.gstin,
         gstType: party.gstType,
         registered: Boolean(party.gstin),
-        partyState: party.state,
+        partyState: partyState,
         placeOfSupply,
         interState,
         isReturn,
