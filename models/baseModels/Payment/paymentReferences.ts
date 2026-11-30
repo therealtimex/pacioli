@@ -28,6 +28,7 @@
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import type { Money } from 'pesa';
+import { tillBatchSettles } from 'models/inventory/Point of Sale/tillSessionCore';
 
 export class PaymentReferenceError extends ValidationError {
   code: string;
@@ -121,7 +122,23 @@ export async function assertReferencesWithinOutstanding(payment: Doc) {
       );
     }
 
-    if (!partial && writeoff.isZero() && ref.amount.lt(outstanding)) {
+    if (
+      !partial &&
+      writeoff.isZero() &&
+      ref.amount.lt(outstanding) &&
+      // Pacioli (#21, lead r12 item 1): split tender at a till, settled
+      // together by its session's current batch.
+      !(
+        payment.tillSession &&
+        (await tillBatchSettles(fyo, {
+          payment: String(payment.name),
+          session: String(payment.tillSession),
+          invoice: ref.name,
+          amount: ref.amount,
+          outstanding,
+        }))
+      )
+    ) {
       throw new PaymentReferenceError(
         'PAYMENT_REFERENCE_PARTIAL',
         `${label}: its rows against ${ref.name} come to ${amount}, less ` +

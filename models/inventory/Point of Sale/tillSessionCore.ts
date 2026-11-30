@@ -1154,35 +1154,44 @@ export async function draftTillClosingEntry(
 }
 
 /**
- * verifier-2 r36: the payment check the gate runs at posting
- * (assertReferencesWithinOutstanding), projected at request over a till
- * batch's documents in posting order: each invoice's outstanding when it
- * posts (its stored outstanding: a draft's is its total), less the payments
- * before it. A payment whose rows against an invoice exceed that, or fall
- * short of it with partial payments off and no write-off, would stop the
- * batch at posting; it is refused at request instead, naming the payment
- * and the invoice, so the cashier fixes the sale or the payment first.
+ * verifier-2 r36, lead r12 item 1 (split tender): the payment check the
+ * gate runs at posting, projected at request over a till batch's
+ * documents in posting order. Each invoice's outstanding when its payments
+ * post is its stored outstanding (a draft's is its total; a return's is
+ * what is owed back), less the payments before them.
+ * - A payment whose rows against an invoice exceed what is left then is
+ *   refused (overpaid: change is given in cash, so the cash payment is net
+ *   of change).
+ * - A session sale's payments are judged together: with partial payments
+ *   off, their sum must settle the invoice (split tender: cash + card);
+ *   short is refused naming the sale, the shortfall and the setting. A
+ *   write-off exempts it, as at posting.
  */
 export async function tillPaymentProblems(
   fyo: Fyo,
   documents: { schemaName: string; name: string }[]
 ): Promise<string[]> {
   const partial = !!fyo.singles.AccountingSettings?.enablePartialPayment;
-  const outstanding = new Map<string, Money>();
+  const start = new Map<string, Money>();
+  const left = new Map<string, Money>();
+  const paid = new Map<
+    string,
+    { name: string; amount: Money; payments: string[]; writeoff: boolean }
+  >();
   const outstandingOf = async (schemaName: string, name: string) => {
     const key = `${schemaName}:${name}`;
-    let o = outstanding.get(key);
-    if (!o) {
+    if (!start.has(key)) {
       const [row] = (await fyo.db.getAllRaw(schemaName, {
         fields: ['returnAgainst', 'outstandingAmount'],
         filters: { name },
       })) as Record<string, unknown>[];
       const stored = money(fyo, row?.outstandingAmount);
       // A return's outstanding is what is owed back (stored negative).
-      o = row?.returnAgainst ? stored.abs() : stored;
-      outstanding.set(key, o);
+      const o = row?.returnAgainst ? stored.abs() : stored;
+      start.set(key, o);
+      left.set(key, o);
     }
-    return o;
+    return left.get(key)!;
   };
   const fmt = (m: Money) => fyo.format(m, 'Currency');
   const problems: string[] = [];
@@ -1192,7 +1201,7 @@ export async function tillPaymentProblems(
       fields: ['writeoff'],
       filters: { name: d.name },
     })) as Record<string, unknown>[];
-    const writeoff = money(fyo, pay?.writeoff);
+    const writeoff = !money(fyo, pay?.writeoff).isZero();
     const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
       fields: ['referenceType', 'referenceName', 'amount'],
       filters: { parent: d.name },
@@ -1213,24 +1222,80 @@ export async function tillPaymentProblems(
       totals.set(key, t);
     }
     for (const [key, t] of totals) {
-      const left = await outstandingOf(t.schemaName, t.name);
-      if (t.amount.gt(left)) {
+      const now = await outstandingOf(t.schemaName, t.name);
+      if (t.amount.gt(now)) {
         problems.push(
           `${d.name}: its rows against ${t.name} come to ${fmt(
             t.amount
-          )}, more than the ${fmt(left)} outstanding when it posts`
-        );
-      } else if (!partial && writeoff.isZero() && t.amount.lt(left)) {
-        problems.push(
-          `${d.name}: its rows against ${t.name} come to ${fmt(
-            t.amount
-          )}, less than the ${fmt(
-            left
-          )} outstanding when it posts, and partial payments are off`
+          )}, more than the ${fmt(now)} outstanding when it posts`
         );
       }
-      outstanding.set(key, left.sub(t.amount));
+      left.set(key, now.sub(t.amount));
+      const p = paid.get(key) ?? {
+        name: t.name,
+        amount: fyo.pesa(0),
+        payments: [],
+        writeoff: false,
+      };
+      p.amount = p.amount.add(t.amount);
+      p.payments.push(d.name);
+      p.writeoff ||= writeoff;
+      paid.set(key, p);
+    }
+  }
+  if (!partial) {
+    for (const [key, p] of paid) {
+      const total = start.get(key)!;
+      if (p.writeoff || !p.amount.lt(total)) continue;
+      problems.push(
+        `${p.name} is paid ${fmt(p.amount)} of ${fmt(
+          total
+        )} by ${p.payments.join(' + ')} (${fmt(
+          total.sub(p.amount)
+        )} short), and partial payments are off (Accounting Settings: Enable Partial Payment)`
+      );
     }
   }
   return problems;
+}
+
+/**
+ * Lead r12 item 1 (split tender), at posting: a session payment below its
+ * invoice's outstanding is accepted when its session's current batch holds
+ * it and the batch's other unposted payments of the session for that
+ * invoice, which together with it settle the invoice exactly (the request
+ * judged them together). Outside a till batch nothing changes.
+ */
+export async function tillBatchSettles(
+  fyo: Fyo,
+  input: {
+    payment: string;
+    session: string;
+    invoice: string;
+    amount: Money;
+    outstanding: Money;
+  }
+): Promise<boolean> {
+  const [s] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['batch'],
+    filters: { name: input.session },
+  })) as { batch: string | null }[];
+  if (!s?.batch) return false;
+  const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+    fields: ['referenceName', 'consumedAt'],
+    filters: { batch: s.batch, referenceType: ModelNameEnum.Payment },
+  })) as { referenceName: string; consumedAt: string | null }[];
+  if (!items.some((i) => i.referenceName === input.payment)) return false;
+  const others = items
+    .filter((i) => i.referenceName !== input.payment && !i.consumedAt)
+    .map((i) => i.referenceName);
+  let sum = input.amount;
+  if (others.length) {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+      fields: ['parent', 'referenceName', 'amount'],
+      filters: { parent: ['in', others], referenceName: input.invoice },
+    })) as Record<string, unknown>[];
+    for (const r of rows) sum = sum.add(money(fyo, r.amount).abs());
+  }
+  return sum.eq(input.outstanding);
 }

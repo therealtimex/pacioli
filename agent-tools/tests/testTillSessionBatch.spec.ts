@@ -1337,7 +1337,7 @@ async function paymentFor(
     t.ok(
       /^VALIDATION_ERROR\/TILL_PAYMENT_REFUSED /.test(refused) &&
         refused.includes(
-          `${n.payA}: its rows against ${n.a} come to $ 9.00, less than the $ 12.00 outstanding when it posts, and partial payments are off`
+          `${n.a} is paid $ 9.00 of $ 12.00 by ${n.payA} ($ 3.00 short), and partial payments are off`
         ),
       `refused at request: ${refused}`
     );
@@ -1501,6 +1501,203 @@ async function paymentFor(
   });
 
   test('cleanup D', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Lead r12 item 1: split tender at a till (VN and US)                 */
+/* ------------------------------------------------------------------ */
+for (const country of ['Vietnam', 'United States'] as const) {
+  const vn = country === 'Vietnam';
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  if (vn) setupVnTestFyo(fyo, `${__filename}-split`, { fiscalYear: 2026 });
+  const n: Record<string, string> = {};
+  // VN: 30,000 = 10,000 cash + 20,000 card; US: 12.00 = 5.00 + 7.00.
+  const [price, cashPart, cardPart, shortCard] = vn
+    ? [30000, 10000, 20000, 19000]
+    : [12, 5, 7, 6];
+  const ITEM = 'Split Tea';
+  const CUSTOMER = 'Split Walk-in';
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Sam',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const leaf = async (filters: Record<string, unknown>) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { ...filters, isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+  const tender = async (session: string, cash: number, card: number) => {
+    const today = toCalendarDate(new Date())!;
+    const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price, session);
+    const pays: string[] = [];
+    for (const [method, amount, account] of [
+      ['Cash', cash, n.cash],
+      ['Bank', card, n.bank],
+    ] as [string, number, string][]) {
+      pays.push(
+        (
+          await paymentFor(fyo, inv, {
+            type: 'Receive',
+            method,
+            cash: account,
+            party: CUSTOMER,
+            amount,
+            session,
+          })
+        ).name!
+      );
+    }
+    return { inv, pays };
+  };
+
+  test(`${country}: split tender: masters; partial payments off`, async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    if (!vn) {
+      const options = await resolveSetupWizardOptions(fyo, {
+        country: 'United States',
+        companyName: 'Split Till Co',
+        fiscalYearStart: '2026-01-01',
+      });
+      await setupInstance(':memory:', options, fyo);
+    }
+    n.cash = fyo.singles.POSSettings!.cashAccount as string;
+    n.bank = vn ? accountName('1121-02') : await leaf({ accountType: 'Bank' });
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: ITEM,
+        rate: fyo.pesa(price),
+        for: 'Both',
+        incomeAccount: vn
+          ? accountName('5111')
+          : await leaf({ rootType: 'Income' }),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: vn ? accountName('131') : 'Debtors',
+      })
+      .sync();
+    t.notOk(
+      fyo.singles.AccountingSettings!.enablePartialPayment,
+      'partial payments are off'
+    );
+  });
+
+  test(`${country}: a non-till batch with a partial payment is unchanged: the payment is refused at posting`, async (t) => {
+    const { write } = tools(fyo);
+    const today = toCalendarDate(new Date())!;
+    const inv = await sale(fyo, CUSTOMER, today, ITEM, 1, price);
+    const pay = await paymentFor(fyo, inv, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: cashPart,
+    });
+    const req = await write('request_batch_approval', {
+      documents: [
+        { schemaName: 'SalesInvoice', name: inv.name },
+        { schemaName: 'Payment', name: pay.name },
+      ],
+    });
+    await human(req.batch.id);
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    t.ok(
+      out.posted === 1 &&
+        /partial payments are off/.test(String(out.stoppedAt?.error)),
+      `the invoice posts, the partial payment doesn't: ${String(
+        out.stoppedAt?.error
+      )}`
+    );
+  });
+
+  test(`${country}: cash + card settling the sale: requested, approved, posted; the tie equal`, async (t) => {
+    n.session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    const { inv, pays } = await tender(n.session, cashPart, cardPart);
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: [{ denomination: cashPart, count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session: n.session, by: 'Sam' });
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Sam',
+      key: `split-${country}-1`,
+    });
+    await human(req.batch.id);
+    const out = await postUiBatch(fyo, req.batch.id, 'Sam');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [3, true],
+      'the invoice and both payments posted'
+    );
+    const posted = await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+      skipDocumentCache: true,
+    });
+    t.equal(
+      (posted.outstandingAmount as Any).float,
+      0,
+      `${inv.name} settled by ${pays.join(' + ')}`
+    );
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test(`${country}: cash + card short of the sale is refused at request, naming the shortfall and the setting`, async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    const { inv, pays } = await tender(session, cashPart, shortCard);
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: cashPart, count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Sam' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session,
+        draftedBy: 'Sam',
+        key: `split-${country}-2`,
+      })
+    );
+    const fmt = (v: number) => fyo.format(fyo.pesa(v), 'Currency');
+    t.ok(
+      /TILL_PAYMENT_REFUSED/.test(refused) &&
+        refused.includes(
+          `${inv.name} is paid ${fmt(cashPart + shortCard)} of ${fmt(
+            price
+          )} by ${pays.join(' + ')} (${fmt(
+            price - cashPart - shortCard
+          )} short), and partial payments are off (Accounting Settings: Enable Partial Payment)`
+        ),
+      `refused: ${refused}`
+    );
+  });
+
+  test(`cleanup split ${country}`, async () => {
     await fyo.close();
   });
 }
