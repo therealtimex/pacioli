@@ -927,7 +927,9 @@ test("stock: receipt, shipment and their returns; the receipt's return is what i
     refused = String((e as Error).message);
   }
   t.ok(
-    /PREC-\d+ has 2 of Pen left to return \(4 returned\)/.test(refused),
+    /PREC-\d+ has 2 of Pen left to return \(4 returned\).* 2 that customers returned are in stock, but units a customer returned can't yet be sent back against the original receipt\./.test(
+      refused
+    ),
     `all 4 refused: ${refused}`
   );
   const precReturn = await returnOfPrec(2);

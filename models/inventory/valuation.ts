@@ -23,9 +23,11 @@
  * - **A purchase return** (lead r10 item 1) reverses its receipt: at the
  *   receipt's rate × the quantity returned, rounded per line, out of that
  *   receipt's lot (the entry's `lot`); under moving average the rest's
- *   average follows from what's left. Refused when the lot has fewer units
- *   left than are returned. Returns posted before keep their stored value
- *   (no `lot`: they were taken from the head).
+ *   average follows from what's left. Under FIFO, refused when the lot has
+ *   fewer units left than are returned; under moving average, when the
+ *   receipt's quantity less its earlier returns is (lead r11, ERPNext's
+ *   check). Returns posted before keep their stored value (no `lot`: they
+ *   were taken from the head).
  *
  * Entries posted before this rule have no stored value; they are valued as
  * Frappe Books did (inward at their rate, outward by the method at replay)
@@ -336,6 +338,9 @@ export async function documentLineValues(
 
   const returnedCost = await returnedUnitCosts(doc);
   const receiptRates = await returnedReceiptRates(doc);
+  // Per receipt item (and batch): units returned against the receipt
+  // already, and by this document's earlier lines (moving average).
+  const returning = await earlierReturnsOf(doc);
   const ownSource = sourceOf(doc.schemaName, String(doc.name ?? ''));
   const zero = fyo.pesa(0);
   const manufacture = doc.movementType === 'Manufacture';
@@ -371,14 +376,47 @@ export async function documentLineValues(
         // receipt reverses it, at the receipt's rate, out of that
         // receipt's lot; refused when the lot has fewer units left.
         const lot = sourceOf(ModelNameEnum.PurchaseReceipt, rate.receipt);
-        const left = v.lotLeft(key, lot);
-        if (left < -qty) {
-          throw new ValidationError(
-            `Row ${index + 1}: ${rate.receipt} has ${left} of ${
-              line.item
-            } left to return (${-qty} returned); the rest has been issued or returned already.`
-          );
+        const rateKey = `${line.item}\u0000${line.batch ?? ''}`;
+        if (v.method === ValuationMethod.MovingAverage) {
+          // Lead r11 decision 2 (ERPNext's check): up to the receipt's
+          // quantity less its earlier returns; what's in stock at the
+          // location is the stock manager's check. "Oldest first" is FIFO's.
+          const left = rate.received - (returning.get(rateKey) ?? 0);
+          if (left < -qty) {
+            throw new ValidationError(
+              `Row ${index + 1}: ${rate.receipt} has ${left} of ${
+                line.item
+              } left to return (${-qty} returned): ${rate.received} received, ${
+                rate.received - left
+              } returned already.`
+            );
+          }
+        } else {
+          const left = v.lotLeft(key, lot);
+          if (left < -qty) {
+            // Lead r11 decision 1: until a customer return rejoins the
+            // lots its shipment took, its units can't go back against the
+            // receipt.
+            const customerReturned = v
+              .state(key)
+              .layers.filter(
+                (l) =>
+                  l.quantity > 0 &&
+                  l.source?.startsWith(`${ModelNameEnum.Shipment}:`)
+              )
+              .reduce((a, l) => a + l.quantity, 0);
+            throw new ValidationError(
+              `Row ${index + 1}: ${rate.receipt} has ${left} of ${
+                line.item
+              } left to return (${-qty} returned); the rest has been issued or returned already.${
+                customerReturned
+                  ? ` ${customerReturned} that customers returned are in stock, but units a customer returned can't yet be sent back against the original receipt.`
+                  : ''
+              }`
+            );
+          }
         }
+        returning.set(rateKey, (returning.get(rateKey) ?? 0) - qty);
         const cost = v.round(rate.rate.mul(String(-qty)));
         v.apply(key, qty, cost.neg(), { lot });
         value.out = cost;
@@ -436,8 +474,11 @@ export async function documentLineValues(
  */
 async function returnedReceiptRates(
   doc: Doc
-): Promise<Map<string, { receipt: string; rate: Money }>> {
-  const out = new Map<string, { receipt: string; rate: Money }>();
+): Promise<Map<string, { receipt: string; rate: Money; received: number }>> {
+  const out = new Map<
+    string,
+    { receipt: string; rate: Money; received: number }
+  >();
   if (
     doc.schemaName !== ModelNameEnum.PurchaseReceipt ||
     !doc.isReturn ||
@@ -472,7 +513,47 @@ async function returnedReceiptRates(
   for (const [k, s] of by) {
     const rate =
       s.rates.size === 1 ? doc.fyo.pesa([...s.rates][0]) : s.v.div(String(s.q));
-    out.set(k, { receipt, rate });
+    out.set(k, { receipt, rate, received: s.q });
+  }
+  return out;
+}
+
+/**
+ * Units of a purchase return's receipt (per item and batch) returned
+ * against it by other posted returns: their stock entries.
+ */
+async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (
+    doc.schemaName !== ModelNameEnum.PurchaseReceipt ||
+    !doc.isReturn ||
+    !doc.returnAgainst
+  ) {
+    return out;
+  }
+  const others = (
+    (await doc.fyo.db.getAllRaw(ModelNameEnum.PurchaseReceipt, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: String(doc.returnAgainst),
+        submitted: true,
+        cancelled: false,
+      },
+    })) as { name: string }[]
+  )
+    .map((r) => r.name)
+    .filter((n) => n !== doc.name);
+  if (!others.length) return out;
+  const rows = (await doc.fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+    fields: ['item', 'batch', 'quantity'],
+    filters: {
+      referenceType: ModelNameEnum.PurchaseReceipt,
+      referenceName: ['in', others],
+    },
+  })) as Record<string, unknown>[];
+  for (const r of rows) {
+    const k = `${String(r.item)}\u0000${(r.batch as string) || ''}`;
+    out.set(k, (out.get(k) ?? 0) - Number(r.quantity));
   }
   return out;
 }
