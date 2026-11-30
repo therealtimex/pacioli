@@ -1453,6 +1453,53 @@ async function paymentFor(
     t.equal(next.session, 'TILL-0002', 'the next session opens');
   });
 
+  test("D: a sale's second payment is judged against what the first leaves (verifier-2 r37, P4): 8.00 + 8.00 on 12.00 refused", async (t) => {
+    // Partial payments on, so only the carry-over can refuse it.
+    await fyo.db.update('AccountingSettings', {
+      enablePartialPayment: true,
+    } as Any);
+    await fyo.singles.AccountingSettings!.load();
+    const session = 'TILL-0002';
+    const today = toCalendarDate(new Date())!;
+    const c = await sale(fyo, 'Walk-in Bea', today, 'Kiosk Tea', 4, 3, session);
+    const pays: string[] = [];
+    for (const method of ['Cash', 'Cash']) {
+      pays.push(
+        (
+          await paymentFor(fyo, c, {
+            type: 'Receive',
+            method,
+            cash: 'Cash',
+            party: 'Walk-in Bea',
+            amount: 8,
+            session,
+          })
+        ).name!
+      );
+    }
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: 1, count: 16 }],
+      by: 'Bea',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Bea' });
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session,
+        draftedBy: 'Bea',
+        key: 'kiosk-p4',
+      })
+    );
+    t.ok(
+      /TILL_PAYMENT_REFUSED/.test(refused) &&
+        refused.includes(
+          `${pays[1]}: its rows against ${c.name} come to $ 8.00, more than the $ 4.00 outstanding when it posts`
+        ) &&
+        !refused.includes(`${pays[0]}:`),
+      `the second payment, against what the first leaves: ${refused}`
+    );
+  });
+
   test('cleanup D', async () => {
     await fyo.close();
   });
