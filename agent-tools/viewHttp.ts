@@ -130,7 +130,11 @@ import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
 import { taxTemplateHistory } from './tools/taxTemplates';
 import { payrollMappingHistory } from './tools/payrollImport';
-import { csvMappingHistory, pastCsvImports } from './tools/csvImport';
+import {
+  csvMappingHistory,
+  importSourceOf,
+  pastCsvImports,
+} from './tools/csvImport';
 import { printPdf, tillReceiptPdf } from './tools/print';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
@@ -1290,6 +1294,9 @@ async function documentView(
   // #36: the source files attached to it, sorted by file name; each is
   // served at /api/view/source-file/:sha256.
   document.sources = await sourceFilesFor(fyo, schemaName, name);
+  // #22, lead tools-task r12: where import_csv made it from (mapping,
+  // source number, when); read-only, outside the signed content.
+  document.source = await importSourceOf(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {

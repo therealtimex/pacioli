@@ -55,6 +55,7 @@ import {
   validationError,
 } from './errors';
 import { BATCH_ID, BatchStatus, decideBatch, describeBatch, getBatch, listBatches } from './batches';
+import { importSourceOf } from './tools/csvImport';
 import { bearerOf } from './http';
 import {
   getPeriodLock,
@@ -495,13 +496,36 @@ async function handleBatch(
     status: 200,
     payload: {
       success: true,
-      batch: await serialized(() =>
-        describeBatch(fyo, batch, {
-          items: snapshots || flag(request.query?.items),
-          snapshots,
-          checkCurrent: batch.status === 'pending',
-        })
+      batch: await serialized(async () =>
+        withImportSources(
+          fyo,
+          await describeBatch(fyo, batch, {
+            items: snapshots || flag(request.query?.items),
+            snapshots,
+            checkCurrent: batch.status === 'pending',
+          })
+        )
       ),
     },
   };
+}
+
+/**
+ * #22, lead tools-task r12: each batch item made by import_csv carries
+ * `source: { mapping, number, importedAt }`, read from its import record.
+ * Added to the described batch for the page only: the batch's signed
+ * content and hashes are untouched.
+ */
+async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
+  const items = (
+    described as { items?: { schemaName: string; name: string }[] }
+  ).items;
+  if (!Array.isArray(items)) return described;
+  for (const item of items)
+    (item as Record<string, unknown>).source = await importSourceOf(
+      fyo,
+      item.schemaName,
+      item.name
+    );
+  return described;
 }

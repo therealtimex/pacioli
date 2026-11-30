@@ -471,6 +471,23 @@ export const importCsvTool: WriteTool = {
           if (numberKey) {
             const same = await findImportRecord(fyo, numberSource, numberKey);
             if (same && (await fyo.db.exists(same.schemaName, same.name))) {
+              // Lead tools-task r12: name the mapping it was first imported
+              // with, and what can be done given its state.
+              const [state] = (await fyo.db.getAllRaw(same.schemaName, {
+                fields: ['submitted', 'cancelled'],
+                filters: { name: same.name },
+              })) as { submitted: unknown; cancelled: unknown }[];
+              const first = await importSourceOf(
+                fyo,
+                same.schemaName,
+                same.name
+              );
+              const via = first?.mapping ? ` (mapping "${first.mapping}")` : '';
+              const what = state?.cancelled
+                ? `, now cancelled, with other content; give this invoice another number`
+                : state?.submitted
+                ? `, now posted, with other content; correct it with a credit note, or give this invoice another number`
+                : ` with other content; discard that draft first (discard_draft), or give this invoice another number`;
               report.push({
                 ...at,
                 status: 'refused',
@@ -478,7 +495,7 @@ export const importCsvTool: WriteTool = {
                 issues: [
                   {
                     field: 'invoice',
-                    message: `line ${u.line}, invoice: ${numberKey} was imported as ${same.name} with other content; discard that draft first (discard_draft), or give this invoice another number`,
+                    message: `line ${u.line}, invoice: ${numberKey} was imported as ${same.name}${via}${what}`,
                     code: 'CONFLICT',
                   } as FieldIssue,
                 ],
@@ -623,6 +640,52 @@ export const importCsvTool: WriteTool = {
     };
   },
 };
+
+/**
+ * Lead tools-task r12: where a document came from, when import_csv made it:
+ * the mapping, the source's number (invoices with one) and when, read from
+ * the import record and its call. Read-only and outside the document's
+ * content: it is never signed, so it can't make an approval stale.
+ */
+export async function importSourceOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<{
+  mapping: string | null;
+  number: string | null;
+  importedAt: string | null;
+} | null> {
+  const records = (await fyo.db.getAllRaw('AgentImportRecord', {
+    fields: ['source', 'sourceKey', 'importKey'],
+    filters: {
+      referenceType: schemaName,
+      referenceName: name,
+      source: ['like', 'csv:%'],
+    },
+  })) as { source: string; sourceKey: string; importKey: string | null }[];
+  if (!records.length) return null;
+  const numbered = records.find((r) => r.source.endsWith(':number'));
+  const key = (numbered ?? records[0]).importKey;
+  let mapping: string | null = null;
+  let importedAt: string | null = null;
+  if (key) {
+    const [call] = (await fyo.db.getAllRaw('AgentToolCall', {
+      fields: ['request', 'completedAt'],
+      filters: { name: key },
+    })) as { request: string | null; completedAt: string | null }[];
+    try {
+      mapping =
+        ((JSON.parse(call?.request ?? '{}') as { mapping?: string }).mapping ??
+          null) ||
+        null;
+    } catch {
+      mapping = null;
+    }
+    importedAt = call?.completedAt ?? null;
+  }
+  return { mapping, number: numbered?.sourceKey ?? null, importedAt };
+}
 
 /**
  * Past imports (the view): the completed import_csv calls, newest first,
