@@ -160,6 +160,16 @@ for (const { name: chart } of getCOAList()) {
           'stock in hand, cost of goods sold: stored and cached'
         );
       }
+      const untrimmed = (
+        (await fyo.db.getAllRaw('Account', { fields: ['name'] })) as Any[]
+      )
+        .map((a) => String(a.name))
+        .filter((n) => n !== n.trim());
+      t.deepEqual(
+        untrimmed,
+        [],
+        'no account name with leading or trailing whitespace'
+      );
       const mismatched = (await accountTypeMismatches(fyo)).map((m) => m.name);
       t.deepEqual(
         mismatched,
