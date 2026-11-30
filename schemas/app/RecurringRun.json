@@ -1,0 +1,61 @@
+{
+  "name": "RecurringRun",
+  "label": "Recurring Run",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "period",
+      "label": "Period",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "outcome",
+      "label": "Outcome",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "drafted",
+          "label": "Drafted"
+        },
+        {
+          "value": "skipped",
+          "label": "Skipped"
+        }
+      ]
+    },
+    {
+      "fieldname": "schemaName",
+      "label": "Document Type",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "document",
+      "label": "Document",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "code",
+      "label": "Code",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "reason",
+      "label": "Reason",
+      "fieldtype": "Text"
+    },
+    {
+      "fieldname": "by",
+      "label": "By",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "at",
+      "label": "At",
+      "fieldtype": "Datetime"
+    }
+  ],
+  "tableFields": ["period", "outcome", "document", "code"]
+}

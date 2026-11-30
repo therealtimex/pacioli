@@ -1,0 +1,115 @@
+{
+  "name": "RecurringTemplate",
+  "label": "Recurring Template",
+  "naming": "manual",
+  "isSingle": false,
+  "isChild": false,
+  "create": false,
+  "keywordFields": ["name", "documentType"],
+  "quickEditFields": ["documentType", "frequency", "startDate"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "documentType",
+      "label": "Document Type",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "SalesInvoice",
+          "label": "Sales Invoice"
+        },
+        {
+          "value": "PurchaseInvoice",
+          "label": "Purchase Invoice"
+        },
+        {
+          "value": "JournalEntry",
+          "label": "Journal Entry"
+        }
+      ]
+    },
+    {
+      "fieldname": "body",
+      "label": "Body (JSON)",
+      "fieldtype": "Text",
+      "required": true,
+      "description": "The draft tool's input without date and the call fields (agent-tools #41)."
+    },
+    {
+      "fieldname": "frequency",
+      "label": "Frequency",
+      "fieldtype": "Select",
+      "required": true,
+      "options": [
+        {
+          "value": "weekly",
+          "label": "Weekly"
+        },
+        {
+          "value": "monthly",
+          "label": "Monthly"
+        },
+        {
+          "value": "quarterly",
+          "label": "Quarterly"
+        },
+        {
+          "value": "yearly",
+          "label": "Yearly"
+        }
+      ]
+    },
+    {
+      "fieldname": "interval",
+      "label": "Every",
+      "fieldtype": "Int",
+      "default": 1
+    },
+    {
+      "fieldname": "dayOfMonth",
+      "label": "Day of Month",
+      "fieldtype": "Int",
+      "description": "1 to 31 (clamped to the month's end), or -1 for the last day. Empty: the start date's day."
+    },
+    {
+      "fieldname": "startDate",
+      "label": "Start Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "endDate",
+      "label": "End Date",
+      "fieldtype": "Date"
+    },
+    {
+      "fieldname": "count",
+      "label": "Number of Periods",
+      "fieldtype": "Int"
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    },
+    {
+      "fieldname": "createdBy",
+      "label": "Created By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "runs",
+      "label": "Runs",
+      "fieldtype": "Table",
+      "target": "RecurringRun"
+    }
+  ]
+}

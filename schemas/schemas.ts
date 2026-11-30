@@ -99,6 +99,8 @@ import StatementClassification from './app/StatementClassification.json';
 import SourceFileLink from './app/SourceFileLink.json';
 import PayrollMapping from './app/PayrollMapping.json';
 import PayrollMappingColumn from './app/PayrollMappingColumn.json';
+import RecurringRun from './app/RecurringRun.json';
+import RecurringTemplate from './app/RecurringTemplate.json';
 import CsvImportMapping from './app/CsvImportMapping.json';
 import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
@@ -233,6 +235,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   SourceFileLink as Schema,
   PayrollMapping as Schema,
   PayrollMappingColumn as Schema,
+  RecurringTemplate as Schema,
+  RecurringRun as Schema,
   CsvImportMapping as Schema,
   FixedAsset as Schema,
   AllocationSchedule as Schema,
