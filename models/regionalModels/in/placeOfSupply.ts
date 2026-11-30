@@ -60,10 +60,7 @@ export function partyStateOf(
   gstin: unknown
 ): string | null {
   const code = typeof gstin === 'string' ? gstin.trim().slice(0, 2) : '';
-  return (
-    placeOfSupplyOf(addressState) ??
-    ((codeStateMap as Record<string, string>)[code] || null)
-  );
+  return placeOfSupplyOf(addressState) ?? (codeStateMap[code] || null);
 }
 
 export interface PlaceOfSupplyChange {
