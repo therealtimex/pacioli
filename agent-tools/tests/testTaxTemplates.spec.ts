@@ -194,37 +194,102 @@ test('create_tax_template: refusals name the field', async (t) => {
   const cases: [string, Record<string, unknown>, string, string][] = [
     ['a taken name, other case', { name: 'gst-18' }, 'name', 'CONFLICT'],
     ['a Vietnam VAT name', { name: 'VAT-10-OUT' }, 'name', 'VALIDATION_ERROR'],
-    ['a Vietnam VAT name, lower case', { name: 'vat-kct-in' }, 'name', 'VALIDATION_ERROR'],
+    [
+      'a Vietnam VAT name, lower case',
+      { name: 'vat-kct-in' },
+      'name',
+      'VALIDATION_ERROR',
+    ],
     ['no rows', { details: [] }, 'details', 'VALIDATION_ERROR'],
-    ['rate over 100', { details: [{ account: 'CGST', rate: '101' }] }, 'details[0].rate', 'VALIDATION_ERROR'],
-    ['rate not a number', { details: [{ account: 'CGST', rate: 'ten' }] }, 'details[0].rate', 'VALIDATION_ERROR'],
-    ['rate as a JSON number', { details: [{ account: 'CGST', rate: 5 }] }, 'details[0].rate', 'VALIDATION_ERROR'],
-    ['negative rate', { details: [{ account: 'CGST', rate: '-5' }] }, 'details[0].rate', 'VALIDATION_ERROR'],
-    ['unknown account', { details: [{ account: 'No Such Account', rate: '5' }] }, 'details[0].account', 'NOT_FOUND'],
-    ['a group', { details: [{ account: 'Duties and Taxes', rate: '5' }] }, 'details[0].account', 'VALIDATION_ERROR'],
-    ['an income account', { details: [{ account: 'Sales', rate: '5' }] }, 'details[0].account', 'VALIDATION_ERROR'],
-    ['a receivable', { details: [{ account: 'Debtors', rate: '5' }] }, 'details[0].account', 'VALIDATION_ERROR'],
-    ['cash', { details: [{ account: 'Cash', rate: '5' }] }, 'details[0].account', 'VALIDATION_ERROR'],
-    ['disabled', { details: [{ account: 'Test Tax Off', rate: '5' }] }, 'details[0].account', 'VALIDATION_ERROR'],
-    ['another currency', { details: [{ account: 'Test Tax USD', rate: '5' }] }, 'details[0].account', 'VALIDATION_ERROR'],
+    [
+      'rate over 100',
+      { details: [{ account: 'CGST', rate: '101' }] },
+      'details[0].rate',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'rate not a number',
+      { details: [{ account: 'CGST', rate: 'ten' }] },
+      'details[0].rate',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'rate as a JSON number',
+      { details: [{ account: 'CGST', rate: 5 }] },
+      'details[0].rate',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'negative rate',
+      { details: [{ account: 'CGST', rate: '-5' }] },
+      'details[0].rate',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'unknown account',
+      { details: [{ account: 'No Such Account', rate: '5' }] },
+      'details[0].account',
+      'NOT_FOUND',
+    ],
+    [
+      'a group',
+      { details: [{ account: 'Duties and Taxes', rate: '5' }] },
+      'details[0].account',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'an income account',
+      { details: [{ account: 'Sales', rate: '5' }] },
+      'details[0].account',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'a receivable',
+      { details: [{ account: 'Debtors', rate: '5' }] },
+      'details[0].account',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'cash',
+      { details: [{ account: 'Cash', rate: '5' }] },
+      'details[0].account',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'disabled',
+      { details: [{ account: 'Test Tax Off', rate: '5' }] },
+      'details[0].account',
+      'VALIDATION_ERROR',
+    ],
+    [
+      'another currency',
+      { details: [{ account: 'Test Tax USD', rate: '5' }] },
+      'details[0].account',
+      'VALIDATION_ERROR',
+    ],
     [
       'one account twice',
-      { details: [{ account: 'CGST', rate: '5' }, { account: 'CGST', rate: '2' }] },
+      {
+        details: [
+          { account: 'CGST', rate: '5' },
+          { account: 'CGST', rate: '2' },
+        ],
+      },
       'details[1].account',
       'VALIDATION_ERROR',
     ],
     [
-      'a payment account (not supported yet)',
-      { details: [{ account: 'CGST', rate: '5', paymentAccount: 'Test Tax Withheld' }] },
+      'payment account = account',
+      { details: [{ account: 'CGST', rate: '5', paymentAccount: 'CGST' }] },
       'details[0].paymentAccount',
       'VALIDATION_ERROR',
     ],
     [
-      'a payment account on a later row',
+      'a payable as the payment account',
       {
         details: [
           { account: 'CGST', rate: '5' },
-          { account: 'SGST', rate: '5', paymentAccount: 'Test Tax Withheld' },
+          { account: 'SGST', rate: '5', paymentAccount: 'Creditors' },
         ],
       },
       'details[1].paymentAccount',
@@ -244,7 +309,11 @@ test('create_tax_template: refusals name the field', async (t) => {
   const taken = await make({ name: 'gst-18' });
   t.ok(/letter case/.test(taken.message), 'says the case differs');
   t.equal(taken.details?.taxCode, 'TAX_TEMPLATE_EXISTS');
-  t.equal((taken.details?.existing as Any).name, 'GST-18', 'names the existing one');
+  t.equal(
+    (taken.details?.existing as Any).name,
+    'GST-18',
+    'names the existing one'
+  );
   const vat = await make({ name: 'VAT-10-OUT' });
   t.equal(vat.details?.taxCode, 'RESERVED_NAME');
   t.notOk(await fyo.db.exists('Tax', 'Test Bad'), 'nothing created');
@@ -277,7 +346,10 @@ test('create_tax_template: two rows, recorded, idempotent', async (t) => {
   );
   const [rec] = await audits('Test Split 7');
   t.equal(rec.name, made.auditRecord, 'the audit record');
-  t.deepEqual([rec.kind, rec.source], ['TaxTemplateAdded', 'create_tax_template']);
+  t.deepEqual(
+    [rec.kind, rec.source],
+    ['TaxTemplateAdded', 'create_tax_template']
+  );
   t.equal(rec.note, 'create_tax_template by tax-agent: tax template test');
   t.equal(JSON.parse(rec.before), null, 'before: none');
   t.deepEqual(
@@ -292,21 +364,24 @@ test('create_tax_template: two rows, recorded, idempotent', async (t) => {
   t.deepEqual(again, made, 'the same key: the same result');
   t.equal((await audits('Test Split 7')).length, 1, 'one record');
 
-  // A payment account is refused (verifier-2 r4: the core moves it
-  // unrounded at payment); null is the same as leaving it out.
-  const withheld = await fails('create_tax_template', {
+  // A payment account (open again since core-dev's rounding fix, a5ad6ee4).
+  const withheld = await run('create_tax_template', {
     idempotencyKey: k('create'),
     ...who,
     name: 'Test Withholding 2',
-    details: [{ account: 'IGST', rate: '2', paymentAccount: 'Test Tax Withheld' }],
+    details: [
+      { account: 'IGST', rate: '2', paymentAccount: 'Test Tax Withheld' },
+    ],
   });
-  t.equal(withheld.details?.taxCode, 'PAYMENT_ACCOUNT_UNSUPPORTED');
-  t.ok(/not supported yet/.test(withheld.message), 'says why');
-  t.notOk(await fyo.db.exists('Tax', 'Test Withholding 2'), 'nothing created');
+  t.deepEqual(
+    rows(withheld),
+    [['IGST', 2, 'Test Tax Withheld']],
+    'payment account kept'
+  );
   const plain = await run('create_tax_template', {
     idempotencyKey: k('create'),
     ...who,
-    name: 'Test Withholding 2',
+    name: 'Test Withholding 3',
     details: [{ account: 'IGST', rate: '2', paymentAccount: null }],
   });
   t.deepEqual(rows(plain), [['IGST', 2, null]], 'paymentAccount null: none');
@@ -360,7 +435,11 @@ test('update_tax_template: an unused template changes, drafts see the new rows',
       { account: 'SGST', rate: '3.5' },
     ],
   });
-  t.deepEqual([same.changed, same.auditRecord], [false, null], 'the same rows: no change');
+  t.deepEqual(
+    [same.changed, same.auditRecord],
+    [false, null],
+    'the same rows: no change'
+  );
   t.equal((await audits('Test Split 7')).length, 2, 'no record');
 
   const draft = await run('create_draft_sales_invoice', {
@@ -368,7 +447,9 @@ test('update_tax_template: an unused template changes, drafts see the new rows',
     ...who,
     party: 'Tax Customer',
     date: '2026-06-01',
-    items: [{ item: 'Tax Widget', quantity: 2, rate: '100', tax: 'Test Split 7' }],
+    items: [
+      { item: 'Tax Widget', quantity: 2, rate: '100', tax: 'Test Split 7' },
+    ],
   });
   t.deepEqual(
     (draft.taxes as Any[]).map((x) => [x.account, x.amount]),
@@ -445,10 +526,12 @@ test('a failure part-way leaves the template and its rows as they were', async (
   t.ok(err instanceof Error, 'the create failed');
   t.notOk(await fyo.db.exists('Tax', 'Test Never'), 'no template');
   t.equal(
-    ((await fyo.db.getAllRaw('TaxDetail', {
-      fields: ['name'],
-      filters: { parent: 'Test Never' },
-    })) as unknown[]).length,
+    (
+      (await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['name'],
+        filters: { parent: 'Test Never' },
+      })) as unknown[]
+    ).length,
     0,
     'no rows'
   );
@@ -504,7 +587,9 @@ test('a used template is frozen; posted tax equals the tax accounts’ movement'
     ...who,
     party: 'Tax Supplier',
     date: '2026-06-04',
-    items: [{ item: 'Tax Widget', quantity: 5, rate: '41.17', tax: 'Test Split 7' }],
+    items: [
+      { item: 'Tax Widget', quantity: 5, rate: '41.17', tax: 'Test Split 7' },
+    ],
   });
   await post('PurchaseInvoice', p1.name);
   posted.push({ schemaName: 'PurchaseInvoice', name: p1.name, sign: -1 });
@@ -569,6 +654,124 @@ test('a used template is frozen; posted tax equals the tax accounts’ movement'
   t.end();
 });
 
+test('a payment-account tax: two partial payments leave the tax accounts exact; no journal entry', async (t) => {
+  // Lead tools-task r7 add: core-dev rounds the transfer (a5ad6ee4). r4's
+  // case: 3 × 33.33 at 12% had moved 11.9988 and left 0.0012.
+  await run('update_accounting_settings', {
+    idempotencyKey: k('s'),
+    ...who,
+    enablePartialPayment: true,
+  });
+  await run('create_account', {
+    idempotencyKey: k('a'),
+    ...who,
+    name: 'Test Tax Out',
+    parentAccount: 'Duties and Taxes',
+    isGroup: false,
+  });
+  await run('create_tax_template', {
+    idempotencyKey: k('create'),
+    ...who,
+    name: 'Test Withheld 12',
+    details: [
+      {
+        account: 'Test Tax Out',
+        rate: '12',
+        paymentAccount: 'Test Tax Withheld',
+      },
+    ],
+  });
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: 'Tax Customer',
+    date: '2026-06-10',
+    items: [
+      {
+        item: 'Tax Widget',
+        quantity: 3,
+        rate: '33.33',
+        tax: 'Test Withheld 12',
+      },
+    ],
+  });
+  await post('SalesInvoice', d.name);
+  const inv = await fyo.doc.getDoc('SalesInvoice', d.name);
+  const tax = (inv.taxes as Any[])[0];
+  const taxAmount = Number((tax.amount as Any).float).toFixed(2);
+  const grand = Number((inv.grandTotal as Any).float);
+
+  // A journal entry cannot settle it (the core refuses; settle by payment).
+  const je = await fails('create_draft_journal_entry', {
+    idempotencyKey: k('je'),
+    ...who,
+    date: '2026-06-11',
+    userRemark: 'settle by journal',
+    lines: [
+      { account: 'Cash', debit: '50' },
+      {
+        account: 'Debtors',
+        credit: '50',
+        party: 'Tax Customer',
+        against: { schemaName: 'SalesInvoice', name: d.name },
+      },
+    ],
+  });
+  t.deepEqual(
+    [je.code, je.details?.coreCode],
+    ['BUSINESS_RULE_VIOLATION', 'JOURNAL_REFERENCE_PAYMENT_ACCOUNT_TAX'],
+    'a journal entry: refused'
+  );
+  t.ok(String(fieldOf(je)).startsWith('lines'), `on lines (${fieldOf(je)})`);
+
+  // Two partial payments.
+  const pays: string[] = [];
+  for (const amount of ['50.00', (grand - 50).toFixed(2)]) {
+    const p = await run('create_draft_payment', {
+      idempotencyKey: k('pay'),
+      ...who,
+      invoiceType: 'SalesInvoice',
+      invoice: d.name,
+      amount,
+      date: '2026-06-12',
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+    await post('Payment', p.payment.name);
+    pays.push(p.payment.name);
+  }
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit', 'referenceName'],
+    filters: { reverted: false },
+  })) as {
+    account: string;
+    debit: string;
+    credit: string;
+    referenceName: string;
+  }[];
+  const mine = rows.filter((r) => [d.name, ...pays].includes(r.referenceName));
+  t.ok(
+    mine.every(
+      (r) =>
+        /^-?\d+(\.\d{1,2}0*)?$/.test(String(r.debit)) &&
+        /^-?\d+(\.\d{1,2}0*)?$/.test(String(r.credit))
+    ),
+    'no ledger row below the minor unit'
+  );
+  const net = (account: string) =>
+    rows
+      .filter((r) => r.account === account)
+      .reduce((sum, r) => sum + Number(r.credit) - Number(r.debit), 0)
+      .toFixed(2);
+  t.equal(net('Test Tax Out'), '0.00', 'the tax account is cleared exactly');
+  t.equal(
+    net('Test Tax Withheld'),
+    taxAmount,
+    `the payment account holds the tax (${taxAmount})`
+  );
+  t.end();
+});
+
 test('an item default shows; a Vietnam VAT template is not changed here', async (t) => {
   await run('create_item', {
     idempotencyKey: k('i'),
@@ -583,12 +786,17 @@ test('an item default shows; a Vietnam VAT template is not changed here', async 
   });
   const [tpl] = (await run('get_tax_templates', { name: 'Test Rollback' }))
     .templates;
-  t.deepEqual(tpl.defaultFor, [{ schemaName: 'Item', name: 'Tax Default Widget' }]);
+  t.deepEqual(tpl.defaultFor, [
+    { schemaName: 'Item', name: 'Tax Default Widget' },
+  ]);
   t.equal(tpl.frozen, false, 'a default alone does not freeze it');
 
   // As the Vietnam pack makes it (any company could hold one by import).
   await fyo.doc
-    .getNewDoc('Tax', { name: 'VAT-5-OUT', details: [{ account: 'IGST', rate: 5 }] })
+    .getNewDoc('Tax', {
+      name: 'VAT-5-OUT',
+      details: [{ account: 'IGST', rate: 5 }],
+    })
     .sync();
   const err = await fails('update_tax_template', {
     idempotencyKey: k('upd'),
@@ -596,7 +804,10 @@ test('an item default shows; a Vietnam VAT template is not changed here', async 
     template: 'VAT-5-OUT',
     details: [{ account: 'IGST', rate: '8' }],
   });
-  t.deepEqual([fieldOf(err), err.details?.taxCode], ['template', 'RESERVED_NAME']);
+  t.deepEqual(
+    [fieldOf(err), err.details?.taxCode],
+    ['template', 'RESERVED_NAME']
+  );
   const unknown = await fails('update_tax_template', {
     idempotencyKey: k('upd'),
     ...who,
@@ -619,7 +830,9 @@ test('a quote line freezes a template too (#12)', async (t) => {
     ...who,
     party: 'Tax Customer',
     date: '2026-06-05',
-    items: [{ item: 'Tax Widget', quantity: 1, rate: '50', tax: 'Test Quote Tax' }],
+    items: [
+      { item: 'Tax Widget', quantity: 1, rate: '50', tax: 'Test Quote Tax' },
+    ],
   });
   const [tpl] = (await run('get_tax_templates', { name: 'Test Quote Tax' }))
     .templates;
@@ -646,7 +859,9 @@ test('the view: tax-templates, with history', async (t) => {
   const all = await view({});
   t.equal(all.status, 200);
   t.ok(
-    (all.payload.taxTemplates.templates as Any[]).some((x) => x.name === 'Test Split 7')
+    (all.payload.taxTemplates.templates as Any[]).some(
+      (x) => x.name === 'Test Split 7'
+    )
   );
   t.equal(all.payload.history, null, 'no history without a name');
   const one = await view({ name: 'Test Split 7' });

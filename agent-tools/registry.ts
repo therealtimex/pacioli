@@ -14,7 +14,11 @@ import {
   suggestMatchesTool,
   unreconcileBankLineTool,
 } from './tools/bank';
-import { getApprovalTool, listApprovals, requestApproval } from './tools/approvals';
+import {
+  getApprovalTool,
+  listApprovals,
+  requestApproval,
+} from './tools/approvals';
 import {
   getBatchApprovalTool,
   listBatchApprovalsTool,
@@ -34,7 +38,11 @@ import {
   importPurchaseInvoicesTool,
   importSalesInvoicesTool,
 } from './tools/vatInvoiceImports';
-import { createItem, createParty, updateAccountingSettings } from './tools/masters';
+import {
+  createItem,
+  createParty,
+  updateAccountingSettings,
+} from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
@@ -103,6 +111,11 @@ import {
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
 import { getPrintDataTool, printDocumentTool } from './tools/print';
+import {
+  attachSourceTool,
+  detachSourceTool,
+  listSourcesTool,
+} from './tools/sources';
 import {
   convertQuoteToInvoice,
   createDraftQuote,
@@ -186,6 +199,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updateTaxTemplateTool,
     getPrintDataTool,
     printDocumentTool,
+    attachSourceTool,
+    detachSourceTool,
+    listSourcesTool,
     createDraftSalesInvoice,
     createDraftPurchaseInvoice,
     updateDraftInvoice,
