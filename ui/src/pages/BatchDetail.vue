@@ -41,6 +41,8 @@ import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import TillSectionCard from '../components/till/TillSectionCard.vue';
+import { tillSectionOf } from '../lib/till';
 
 const props = defineProps<{ id: string }>();
 
@@ -443,6 +445,13 @@ const typeName = (
           </li>
         </ul>
       </Alert>
+
+      <!-- #21: a till session's batch: its till section, as stored. -->
+      <TillSectionCard
+        v-if="tillSectionOf(batch.summary)"
+        :section="tillSectionOf(batch.summary)!"
+        source="stored"
+      />
 
       <Card class="p-4 sm:p-6 space-y-3">
         <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">

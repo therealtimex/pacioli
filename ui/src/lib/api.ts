@@ -16,6 +16,13 @@ import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import { dispositionName } from './sources';
 import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
+import type {
+  ClosePreview,
+  PricedCart,
+  SaleResult,
+  TillSale,
+  TillSession,
+} from './till';
 
 export class ApiError extends Error {
   status: number;
@@ -214,9 +221,74 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     return json as { created: boolean; company: CreatedCompany };
   }
 
+  /**
+   * #21, STUB routes (lib/till.ts): the till's writes, approver token
+   * (owner-run tills, v1). Each write carries its idempotency key; the
+   * caller resends the same body under the same key after no answer.
+   */
+  const tillPost = <T>(token: string, path: string, body: object) =>
+    call<T>(token, 'POST', `api/till/${path}`, body);
+  const at = (session: string, rest = '') =>
+    `sessions/${encodeURIComponent(session)}${rest}`;
+  const till = {
+    open: (token: string, body: Record<string, unknown>) =>
+      tillPost<{ replayed: boolean; session: TillSession }>(
+        token,
+        'sessions',
+        body
+      ),
+    price: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<{ priced: PricedCart }>(token, at(session, '/price'), body),
+    sale: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<{ replayed: boolean; sale: SaleResult }>(
+        token,
+        at(session, '/sales'),
+        body
+      ),
+    discard: (
+      token: string,
+      session: string,
+      invoice: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{ replayed: boolean; sale: TillSale }>(
+        token,
+        at(session, `/sales/${encodeURIComponent(invoice)}/discard`),
+        body
+      ),
+    returnSale: (
+      token: string,
+      session: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{ replayed: boolean; sale: SaleResult }>(
+        token,
+        at(session, '/returns'),
+        body
+      ),
+    closePreview: (
+      token: string,
+      session: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{ preview: ClosePreview }>(
+        token,
+        at(session, '/close-preview'),
+        body
+      ),
+    close: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<{
+        replayed: boolean;
+        session: TillSession;
+        batch: { id: string };
+        closingEntry: string;
+      }>(token, at(session, '/close'), body),
+  };
+
   return {
     sourceFile,
     createCompany,
+    till,
     /**
      * #25, plugin mode: the approver token, shown once (`POST
      * /api/setup/claim`, server/routes/setup.ts). No credentials: the server

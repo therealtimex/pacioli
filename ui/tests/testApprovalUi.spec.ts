@@ -9181,3 +9181,514 @@ test('ui r10: line descriptions on approval pages, from the stored snapshot only
   }
   t.end();
 });
+
+test('ui r25 (#21, stubs): the till: counts, scans, the cart, payment, one key per sale, the section’s sums', async (t) => {
+  const till = await import('../src/lib/till');
+  // 1. A count, exactly (VND notes; cents that floats would lose).
+  t.equal(
+    till.countTotal([
+      { denomination: '500000', count: 3 },
+      { denomination: '200000', count: 2 },
+      { denomination: '1000', count: 7 },
+    ]),
+    '1907000.00',
+    'Σ denomination × count, VND'
+  );
+  t.equal(
+    till.countTotal([
+      { denomination: '0.10', count: 3 },
+      { denomination: '0.05', count: 1 },
+    ]),
+    '0.35',
+    'cents exactly (0.1 × 3 is 0.30, not 0.30000000000000004)'
+  );
+  t.deepEqual(
+    till.countBody(['100', '50', '20'], {
+      '100': ' 2 ',
+      '50': 'x',
+      '20': '1.5',
+    }),
+    [
+      { denomination: '100', count: 2 },
+      { denomination: '50', count: 0 },
+      { denomination: '20', count: 0 },
+    ],
+    'only whole counts are sent; the page says the others are wrong'
+  );
+
+  // 2. A scan: a plain code, or a weight barcode.
+  const w = { prefix: '21', itemCodeDigits: 5, weightDigits: 5 };
+  t.deepEqual(
+    till.parseScan('211234501250', w),
+    { code: '12345', weight: '1250' },
+    'prefix, item code, weight'
+  );
+  t.equal(till.scanQuantity('1250', 'Kg'), '1.25', 'grams to kg, exactly');
+  t.equal(till.scanQuantity('3', 'Unit'), '3', 'else in the item’s unit');
+  t.equal(till.scanQuantity(null, 'Unit'), '1', 'a plain code is one');
+  t.deepEqual(
+    till.parseScan('8934567890123', w),
+    { code: '8934567890123', weight: null },
+    'another length: a plain barcode'
+  );
+  t.deepEqual(
+    till.parseScan('221234501250', w),
+    { code: '221234501250', weight: null },
+    'another prefix: a plain barcode'
+  );
+  t.deepEqual(
+    till.parseScan(' ABC ', null),
+    { code: 'ABC', weight: null },
+    'no weight barcodes set'
+  );
+
+  // 3. The cart.
+  const item = (over: Partial<import('../src/lib/till').TillItem> = {}) => ({
+    item: 'TEA',
+    itemName: 'Tea',
+    barcode: '8930000000017',
+    unit: 'Unit',
+    rate: '25000',
+    tax: null,
+    stocked: true,
+    available: '5',
+    trackedBy: null,
+    ...over,
+  });
+  const cart = till.addToCart([], item());
+  till.addToCart(cart, item());
+  t.equal(cart.length, 1, 'the same item again adds to its line');
+  t.equal(cart[0].quantity, '2', 'two of it');
+  cart[0].rate = '20000';
+  till.addToCart(cart, item());
+  t.equal(cart.length, 2, 'a line at a changed rate stays its own');
+  t.deepEqual(
+    till.cartIssues([]).map((x) => x.key),
+    ['till.issue.empty']
+  );
+  t.deepEqual(
+    till
+      .cartIssues([
+        { item: item(), quantity: '0', rate: '1', discountPercent: '0' },
+        { item: item(), quantity: '6', rate: '1', discountPercent: '101' },
+      ])
+      .map((x) => `${x.line}:${x.key}`),
+    ['0:till.issue.quantity', '1:till.issue.discount', '1:till.issue.stock'],
+    'zero, a discount over 100 %, more than is available'
+  );
+  t.deepEqual(
+    till.cartBody(
+      [
+        { item: item(), quantity: '2', rate: '25000', discountPercent: '0' },
+        { item: item(), quantity: '1', rate: '20000', discountPercent: '10' },
+      ],
+      true
+    ),
+    [
+      { item: 'TEA', quantity: '2' },
+      { item: 'TEA', quantity: '1', rate: '20000', discountPercent: '10' },
+    ],
+    'the rate only where changed, the discount only where given'
+  );
+  t.deepEqual(
+    till.cartBody(
+      [{ item: item(), quantity: '1', rate: '1', discountPercent: '0' }],
+      false
+    ),
+    [{ item: 'TEA', quantity: '1' }],
+    'a till that can’t change rates never sends one'
+  );
+
+  // 4. Payment against the server's total; change in cash only.
+  const methods = [
+    { name: 'Cash', type: 'Cash' as const, account: '1111' },
+    { name: 'Card', type: 'Bank' as const, account: '1121' },
+  ];
+  const pay = (cash: string, card: string) =>
+    till.paymentState(
+      '95000',
+      [
+        { method: 'Cash', amount: cash },
+        { method: 'Card', amount: card },
+      ],
+      methods
+    );
+  t.deepEqual(
+    pay('50000', ''),
+    { paid: '50000.00', due: '45000.00', change: '0.00', problem: 'short' },
+    'short'
+  );
+  t.deepEqual(
+    pay('100000', ''),
+    { paid: '100000.00', due: '0.00', change: '5000.00', problem: null },
+    'change from cash'
+  );
+  t.equal(pay('0', '96000').problem, 'nonCashOver', 'a card over the total');
+  t.equal(pay('5,000', '').problem, 'amount', 'not a number');
+  t.deepEqual(
+    till.paymentsBody(
+      [
+        { method: 'Cash', amount: '100000' },
+        { method: 'Card', amount: '' },
+      ],
+      '5000.00',
+      methods
+    ),
+    [{ method: 'Cash', amount: '95000.00' }],
+    'cash is sent net of the change; an empty method isn’t sent'
+  );
+
+  // 5. One key per sale: a retry after no answer is the same request.
+  t.equal(till.failureKind(new ApiError(0, 'NETWORK', 'x')), 'notRecorded');
+  t.equal(till.failureKind(new ApiError(503, '503', 'x')), 'notRecorded');
+  t.equal(till.failureKind(new ApiError(400, 'INVALID', 'x')), 'refused');
+  t.equal(till.failureKind(new ApiError(401, 'UNAUTHORIZED', 'x')), 'signIn');
+  const seen: { idempotencyKey: string; n: number }[] = [];
+  let answer: 'none' | 'ok' | 'no' = 'none';
+  let k = 0;
+  const s = till.onceSender<{ n: number }, string>(
+    async (b) => {
+      seen.push(b);
+      if (answer === 'none') throw new ApiError(0, 'NETWORK', 'offline');
+      if (answer === 'no') throw new ApiError(400, 'INVALID', 'refused');
+      return b.idempotencyKey;
+    },
+    () => `K${++k}`
+  );
+  await s.send({ n: 1 }).catch(() => undefined);
+  t.ok(s.pending, 'no answer: still pending');
+  await s.send({ n: 2 }).then(
+    () => t.fail('a second send while one waits'),
+    () => t.pass('a second send is refused while one waits')
+  );
+  answer = 'ok';
+  t.equal(await s.retry(), 'K1', 'the retry carries the first key');
+  t.deepEqual(seen[1], seen[0], 'and exactly the first body');
+  t.notOk(s.pending, 'answered: no longer pending');
+  answer = 'no';
+  await s.send({ n: 3 }).catch(() => undefined);
+  t.equal(seen[2].idempotencyKey, 'K2', 'the next sale has a new key');
+  t.notOk(s.pending, 'a refusal isn’t pending: nothing was recorded');
+
+  // 6. The stored section's own sums.
+  const section: import('../src/lib/till').TillSection = {
+    session: 'TS-0001',
+    till: 'Front counter',
+    cashier: 'Demo Owner',
+    openedAt: '2026-11-30T01:00:00Z',
+    closedAt: '2026-11-30T11:00:00Z',
+    currency: 'VND',
+    sales: { count: 3, total: '285000.00' },
+    returns: { count: 1, total: '25000.00' },
+    discounts: '15000.00',
+    taxes: '25909.00',
+    loyaltyRedeemed: { points: '10', amount: '10000.00' },
+    byMethod: [
+      {
+        method: 'Cash',
+        type: 'Cash',
+        account: '1111',
+        taken: '190000.00',
+        refunded: '25000.00',
+      },
+      {
+        method: 'Card',
+        type: 'Bank',
+        account: '1121',
+        taken: '95000.00',
+        refunded: '0.00',
+      },
+    ],
+    openingCount: [{ denomination: '100000', count: 5 }],
+    openingTotal: '500000.00',
+    expectedCash: '665000.00',
+    closingCount: [
+      { denomination: '100000', count: 6 },
+      { denomination: '50000', count: 1 },
+      { denomination: '10000', count: 1 },
+    ],
+    closingTotal: '660000.00',
+    difference: '-5000.00',
+    overShort: { account: '1381 - Tài sản thiếu chờ xử lý', amount: '5000.00' },
+    cashOut: { account: '1121', amount: '600000.00' },
+  };
+  t.deepEqual(till.sectionProblems(section), [], 'a section that adds up');
+  t.deepEqual(
+    till.sectionProblems({ ...section, expectedCash: '670000.00' }),
+    ['till.problem.expected', 'till.problem.difference'],
+    'expected cash that isn’t opening + taken − refunded'
+  );
+  t.deepEqual(
+    till.sectionProblems({
+      ...section,
+      overShort: { account: '1381', amount: '4000.00' },
+    }),
+    ['till.problem.overShort'],
+    'an over/short line that isn’t the difference'
+  );
+  t.deepEqual(
+    till.sectionProblems({
+      ...section,
+      openingTotal: '400000.00',
+      expectedCash: '565000.00',
+      difference: '95000.00',
+      overShort: { account: '3381', amount: '95000.00' },
+    }),
+    ['till.problem.openingCount'],
+    'an opening total its notes don’t make'
+  );
+  t.equal(till.tillSectionOf({ till: section }), section);
+  t.equal(till.tillSectionOf({ documents: 1 }), null);
+  t.end();
+});
+
+test('ui r25 (#21, stubs): owner-run said on every till page; the receipt never a tax invoice; no storage; the section on the approval', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const read = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
+  const pages = [
+    'ui/src/pages/Till.vue',
+    'ui/src/pages/TillClose.vue',
+    'ui/src/pages/TillSessions.vue',
+    'ui/src/pages/TillSession.vue',
+  ];
+  for (const p of pages)
+    t.ok(
+      read(p).includes('<OwnerRunLine />'),
+      `${p} says the till is owner-run`
+    );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.ok(
+      translate(lang, 'till.ownerRun').length > 10,
+      `${lang}: "anyone at this screen can approve"`
+    );
+  t.equal(
+    translate('en', 'till.ownerRun'),
+    'Anyone at this screen can approve.',
+    'in plain words'
+  );
+  const owner = await renderSfc(
+    path.join(root, 'ui/src/components/till/OwnerRunLine.vue'),
+    {}
+  );
+  t.ok(owner.includes('Anyone at this screen can approve.'), 'rendered');
+
+  // The receipt: rendered in each language, VN and US; outside its two
+  // disclaimers, no word of a tax or VAT invoice.
+  const receipt = (country: string, isReturn = false) => ({
+    receipt: {
+      number: 'SINV-1042',
+      session: 'TS-0001',
+      till: 'Front counter',
+      at: '2026-11-30T03:15:00Z',
+      customer: 'Walk-in Customer',
+      currency: 'VND',
+      lines: [
+        {
+          itemName: 'Tea',
+          quantity: '2',
+          unit: 'Unit',
+          rate: '25000',
+          discount: '5000',
+          amount: '45000',
+        },
+      ],
+      netTotal: '45000',
+      discountTotal: '5000',
+      taxTotal: '4500',
+      grandTotal: '49500',
+      payments: [{ method: 'Cash', amount: '49500' }],
+      change: '500',
+      loyaltyRedeemed: null,
+      isReturn,
+      country,
+    },
+  });
+  const INVOICE =
+    /tax invoice|vat invoice|invoice|hóa đơn|gtgt|faktur|paragon/i;
+  const file = path.join(root, 'ui/src/components/till/TillReceipt.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      for (const [country, ret] of [
+        ['Vietnam', false],
+        ['United States', false],
+        ['Vietnam', true],
+        ['vn', false], // as /api/health gives it
+      ] as const) {
+        const html = await renderSfc(file, receipt(country, ret));
+        const rest = html.replace(
+          /<p[^>]*data-test="till-receipt-(not-invoice|vat-follows)"[^>]*>[\s\S]*?<\/p>/g,
+          ''
+        );
+        t.notOk(
+          INVOICE.test(rest.replace(/<[^>]+>/g, ' ')),
+          `${lang}, ${country}${
+            ret ? ', return' : ''
+          }: no invoice words outside the disclaimers`
+        );
+        t.ok(html.includes('SINV-1042'), `${lang}: the draft’s own number`);
+        t.ok(html.includes('TS-0001'), `${lang}: the session`);
+        t.ok(
+          html.includes('data-test="till-receipt-not-invoice"'),
+          `${lang}: says it is not a tax invoice`
+        );
+        t.equal(
+          html.includes('data-test="till-receipt-vat-follows"'),
+          country !== 'United States',
+          `${lang}, ${country}: the VAT invoice follows (Vietnam only)`
+        );
+        t.notOk(
+          /draft|nháp|robocz/i.test(html.replace(/<[^>]+>/g, ' ')),
+          `${lang}: no DRAFT mark`
+        );
+      }
+    }
+  } finally {
+    session.lang = before;
+  }
+  t.ok(
+    /not|không|nie/.test(
+      (['en', 'vi', 'pl'] as const)
+        .map((l) => translate(l, 'till.receipt.notInvoice'))
+        .join(' ')
+    ) &&
+      (['en', 'vi', 'pl'] as const).every((l) =>
+        /\b(not|không|nie)\b/i.test(translate(l, 'till.receipt.notInvoice'))
+      ),
+    'the disclaimer says it is not one, in every language'
+  );
+
+  // No storage: nothing the till types or sends is kept in the browser.
+  const tillFiles = [
+    ...pages,
+    'ui/src/lib/till.ts',
+    'ui/src/lib/useTillSend.ts',
+    ...fs
+      .readdirSync(path.join(root, 'ui/src/components/till'))
+      .map((f) => `ui/src/components/till/${f}`),
+  ];
+  for (const f of tillFiles)
+    t.notOk(
+      /localStorage|sessionStorage|indexedDB|document\.cookie/.test(read(f)),
+      `${f}: no browser storage`
+    );
+
+  // Not recorded: an explicit alertdialog that only Try again answers.
+  const nr = read('ui/src/components/till/NotRecorded.vue');
+  t.ok(
+    /dismissal="explicit"/.test(nr) && /role="alertdialog"/.test(nr),
+    'the "Not recorded" block can’t be dismissed by Esc or a click outside'
+  );
+  t.equal(
+    (nr.match(/<Button/g) ?? []).length,
+    1,
+    'its only button is Try again'
+  );
+  for (const p of ['ui/src/pages/Till.vue', 'ui/src/pages/TillClose.vue'])
+    t.ok(read(p).includes('<NotRecorded'), `${p} blocks on no answer`);
+
+  // The approval page shows a till batch's stored section, above the summary.
+  const bd = read('ui/src/pages/BatchDetail.vue');
+  t.ok(
+    bd.indexOf('<TillSectionCard') > 0 &&
+      bd.indexOf('<TillSectionCard') < bd.indexOf('data-test="summary"') &&
+      /tillSectionOf\(batch\.summary\)/.test(bd),
+    'the stored till section, above the batch summary'
+  );
+  // The closing page never decides: it opens the batch's approval page.
+  const close = read('ui/src/pages/TillClose.vue').replace(
+    /\/\*[\s\S]*?\*\//g,
+    ''
+  );
+  t.notOk(
+    /api\.decide|DecidePanel|postBatch/.test(close),
+    'closing asks; it never decides or posts'
+  );
+  t.ok(
+    /name: 'detail', params: \{ id: out\.batch\.id \}/.test(close),
+    'it opens the approval'
+  );
+
+  // Rendered: the section, stored and as a preview, in words.
+  const sec = path.join(root, 'ui/src/components/till/TillSectionCard.vue');
+  const stored = await renderSfc(sec, {
+    section: {
+      session: 'TS-0001',
+      till: 'Front counter',
+      cashier: 'Demo Owner',
+      openedAt: '2026-11-30T01:00:00Z',
+      closedAt: '2026-11-30T11:00:00Z',
+      currency: 'USD',
+      sales: { count: 2, total: '30.00' },
+      returns: { count: 0, total: '0.00' },
+      discounts: '0.00',
+      taxes: '2.00',
+      loyaltyRedeemed: { points: '0', amount: '0.00' },
+      byMethod: [
+        {
+          method: 'Cash',
+          type: 'Cash',
+          account: 'Cash In Hand',
+          taken: '30.00',
+          refunded: '0.00',
+        },
+      ],
+      openingCount: [{ denomination: '20', count: 5 }],
+      openingTotal: '100.00',
+      expectedCash: '130.00',
+      closingCount: [
+        { denomination: '20', count: 6 },
+        { denomination: '10', count: 1 },
+        { denomination: '1', count: 1 },
+      ],
+      closingTotal: '131.00',
+      difference: '1.00',
+      overShort: { account: 'Cash Over/Short', amount: '1.00' },
+      cashOut: null,
+    },
+    source: 'stored',
+  });
+  const text = stored.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  t.ok(
+    text.includes('Cash over by $1.00') || /Cash over by .?1\.00/.test(text),
+    'over, in words'
+  );
+  t.ok(/Expected in the drawer \$?130\.00/.test(text), 'expected cash');
+  t.ok(text.includes('Cash Over/Short'), 'the over/short account');
+  t.notOk(stored.includes('till-section-problems'), 'it adds up: no warning');
+  t.ok(!text.includes('Preview'), 'stored: not a preview');
+
+  // A scanner types the next code before this one is found (r25 probe):
+  // Enter takes the code and empties the field at once; lookups in order.
+  const till = read('ui/src/pages/Till.vue');
+  const enter = till.slice(till.indexOf('function onScanEnter()'));
+  t.ok(
+    enter.indexOf("scan.value = '';") > 0 &&
+      enter.indexOf("scan.value = '';") < enter.indexOf('scans = scans.then('),
+    'the scan field is emptied at Enter, before the lookup'
+  );
+  t.ok(
+    /add\(found\[0\], scanQuantity\(p\.weight, found\[0\]\.unit\), false\)/.test(
+      till
+    ),
+    'a found code leaves the field (the next code) alone'
+  );
+
+  // Routes and the nav.
+  const router = read('ui/src/router.ts');
+  for (const r of [
+    "'/till'",
+    "'/till/close'",
+    "'/till/sessions'",
+    "'/till/sessions/:name'",
+  ])
+    t.ok(router.includes(`path: ${r}`), `route ${r}`);
+  t.ok(
+    /key: 'nav\.till', children: TILL/.test(
+      read('ui/src/components/NavBar.vue')
+    ),
+    'a Till group in the nav'
+  );
+  t.end();
+});

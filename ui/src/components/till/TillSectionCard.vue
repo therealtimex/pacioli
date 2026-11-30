@@ -1,0 +1,293 @@
+<script setup lang="ts">
+/**
+ * #21: a till session's section, as the approval core stores it in the
+ * batch summary (`summary.till`), computed from the item snapshots and the
+ * signed counts alone (lead's decision 1). Shown above the batch summary on
+ * the approval page, on the session's page, and (marked as a preview) on
+ * the closing page before the request. Its own sums are checked on the
+ * page (lib/till.ts sectionProblems): a section that doesn't add up is
+ * shown with a warning, never corrected.
+ */
+import { computed } from 'vue';
+import {
+  countTotal,
+  minus,
+  plus,
+  sectionProblems,
+  sign,
+  type TillSection,
+} from '../../lib/till';
+import { t, tn } from '../../lib/session';
+import { amt, when } from '../../lib/format';
+import Alert from '../ui/Alert.vue';
+import Card from '../ui/Card.vue';
+
+const props = defineProps<{
+  section: TillSection;
+  /** stored: on an approval; preview: before the request. */
+  source: 'stored' | 'preview';
+}>();
+
+const s = computed(() => props.section);
+const cur = computed(() => s.value.currency);
+const problems = computed(() => sectionProblems(s.value));
+const diffKey = computed(() =>
+  sign(s.value.difference) > 0
+    ? 'till.section.over'
+    : sign(s.value.difference) < 0
+    ? 'till.section.short'
+    : 'till.section.even'
+);
+const absDiff = computed(() =>
+  sign(s.value.difference) < 0
+    ? minus('0', s.value.difference)
+    : s.value.difference
+);
+const cashTaken = computed(() =>
+  s.value.byMethod
+    .filter((m) => m.type === 'Cash')
+    .reduce((a, m) => ({ taken: plus(a.taken, m.taken), refunded: plus(a.refunded, m.refunded) }), {
+      taken: '0',
+      refunded: '0',
+    })
+);
+</script>
+
+<template>
+  <Card class="p-4 sm:p-6 space-y-3" data-test="till-section">
+    <div class="space-y-1">
+      <h2 class="font-semibold text-lg">
+        {{
+          t(
+            source === 'preview' ? 'till.section.preview' : 'till.section.title'
+          )
+        }}
+      </h2>
+      <p class="text-sm text-text-muted">
+        {{
+          t('till.section.who', {
+            session: s.session,
+            till: s.till,
+            cashier: s.cashier,
+          })
+        }}
+      </p>
+      <p class="text-sm text-text-muted tnum">
+        {{
+          t('till.section.when', {
+            from: when(s.openedAt),
+            to: when(s.closedAt),
+          })
+        }}
+      </p>
+      <p class="text-sm">
+        {{
+          t(
+            source === 'preview'
+              ? 'till.section.previewHelp'
+              : 'till.section.fromSnapshots'
+          )
+        }}
+      </p>
+    </div>
+
+    <Alert
+      v-if="problems.length"
+      tone="error"
+      data-test="till-section-problems"
+    >
+      <p class="font-bold">⚠ {{ t('till.problem.title') }}</p>
+      <ul class="list-disc pl-5">
+        <li v-for="p in problems" :key="p">{{ t(p) }}</li>
+      </ul>
+    </Alert>
+
+    <p
+      class="text-lg font-semibold tnum"
+      :class="{ 'text-status-warn-fg': sign(s.difference) !== 0 }"
+      data-test="till-section-difference"
+    >
+      {{ t(diffKey, { amount: amt(absDiff, cur) }) }}
+    </p>
+
+    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+      <div class="flex justify-between gap-4">
+        <dt class="text-text-muted">{{ t('till.section.sales') }}</dt>
+        <dd class="tnum" data-test="till-section-sales">
+          {{ tn('till.section.salesCount', s.sales.count) }} ·
+          {{ amt(s.sales.total, cur) }}
+        </dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt class="text-text-muted">{{ t('till.section.returns') }}</dt>
+        <dd class="tnum" data-test="till-section-returns">
+          {{ tn('till.section.returnsCount', s.returns.count) }} ·
+          {{ amt(s.returns.total, cur) }}
+        </dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt class="text-text-muted">{{ t('till.section.discounts') }}</dt>
+        <dd class="tnum">{{ amt(s.discounts, cur) }}</dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt class="text-text-muted">{{ t('till.section.taxes') }}</dt>
+        <dd class="tnum">{{ amt(s.taxes, cur) }}</dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt class="text-text-muted">{{ t('till.section.loyalty') }}</dt>
+        <dd class="tnum">
+          {{
+            t('till.section.loyaltyValue', {
+              points: s.loyaltyRedeemed.points,
+              amount: amt(s.loyaltyRedeemed.amount, cur),
+            })
+          }}
+        </dd>
+      </div>
+    </dl>
+
+    <h3 class="font-semibold">{{ t('till.section.byMethod') }}</h3>
+    <div class="overflow-x-auto">
+      <table
+        class="tbl tbl-cards"
+        role="table"
+        data-test="till-section-methods"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('till.col.method') }}</th>
+            <th role="columnheader">{{ t('till.col.account') }}</th>
+            <th class="num" role="columnheader">{{ t('till.col.taken') }}</th>
+            <th class="num" role="columnheader">
+              {{ t('till.col.refunded') }}
+            </th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr v-for="m in s.byMethod" :key="m.method" role="row">
+            <td role="cell">{{ m.method }}</td>
+            <td
+              class="break-words"
+              role="cell"
+              :data-label="t('till.col.account')"
+            >
+              {{ m.account }}
+            </td>
+            <td class="num" role="cell" :data-label="t('till.col.taken')">
+              {{ amt(m.taken, cur) }}
+            </td>
+            <td class="num" role="cell" :data-label="t('till.col.refunded')">
+              {{ amt(m.refunded, cur) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="font-semibold">{{ t('till.section.cash') }}</h3>
+    <dl class="text-sm space-y-1 tnum" data-test="till-section-cash">
+      <div class="flex justify-between gap-4">
+        <dt>{{ t('till.section.opening') }}</dt>
+        <dd>{{ amt(s.openingTotal, cur) }}</dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt>{{ t('till.section.cashTaken') }}</dt>
+        <dd>+ {{ amt(cashTaken.taken, cur) }}</dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt>{{ t('till.section.cashRefunded') }}</dt>
+        <dd>− {{ amt(cashTaken.refunded, cur) }}</dd>
+      </div>
+      <div
+        class="
+          flex
+          justify-between
+          gap-4
+          border-t border-border
+          pt-1
+          font-medium
+        "
+      >
+        <dt>{{ t('till.section.expected') }}</dt>
+        <dd data-test="till-section-expected">
+          {{ amt(s.expectedCash, cur) }}
+        </dd>
+      </div>
+      <div class="flex justify-between gap-4">
+        <dt>{{ t('till.section.closing') }}</dt>
+        <dd data-test="till-section-closing">{{ amt(s.closingTotal, cur) }}</dd>
+      </div>
+      <div
+        class="
+          flex
+          justify-between
+          gap-4
+          border-t border-border
+          pt-1
+          font-semibold
+        "
+        :class="{ 'text-status-warn-fg': sign(s.difference) !== 0 }"
+      >
+        <dt>{{ t('till.section.difference') }}</dt>
+        <dd>{{ amt(s.difference, cur) }}</dd>
+      </div>
+    </dl>
+    <p v-if="s.overShort" class="text-sm" data-test="till-section-over-short">
+      {{
+        t(
+          sign(s.difference) > 0
+            ? 'till.section.entryOver'
+            : 'till.section.entryShort',
+          {
+            amount: amt(s.overShort.amount, cur),
+            account: s.overShort.account,
+          }
+        )
+      }}
+    </p>
+    <p v-if="s.cashOut" class="text-sm" data-test="till-section-cash-out">
+      {{
+        t('till.section.cashOut', {
+          amount: amt(s.cashOut.amount, cur),
+          account: s.cashOut.account,
+        })
+      }}
+    </p>
+
+    <details class="text-sm">
+      <summary class="link cursor-pointer">
+        {{ t('till.section.counts') }}
+      </summary>
+      <div class="grid gap-4 sm:grid-cols-2 mt-2">
+        <table
+          v-for="c in [
+            { key: 'till.section.opening', count: s.openingCount },
+            { key: 'till.section.closing', count: s.closingCount },
+          ]"
+          :key="c.key"
+          class="tbl"
+        >
+          <caption class="text-left font-medium">
+            {{
+              t(c.key)
+            }}
+          </caption>
+          <tbody>
+            <tr v-for="d in c.count" :key="d.denomination">
+              <td class="tnum">
+                {{ amt(d.denomination, cur) }} × {{ d.count }}
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td class="tnum font-medium">
+                {{ amt(countTotal(c.count), cur) }}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </details>
+  </Card>
+</template>

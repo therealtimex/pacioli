@@ -57,6 +57,11 @@ export interface BatchSummary {
    * any: the entry, the invoice, the party and the amount settled.
    */
   settles?: Settlement[];
+  /**
+   * #21 (STUB, lib/till.ts): a till session's batch: its till section,
+   * computed by the core from the item snapshots and the signed counts.
+   */
+  till?: import('./till').TillSection;
 }
 
 /** One journal line settling an invoice from an amount on account. */

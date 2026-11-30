@@ -1,0 +1,171 @@
+<script setup lang="ts">
+/**
+ * #21, `#/till/sessions` (STUB route: GET api/view/till-sessions): every
+ * till session, newest first: open, closing requested (awaiting approval),
+ * approved, posted or rejected; its batch; and, once posted, whether the
+ * ledger ties to what was approved (the session's page shows the tie).
+ */
+import { computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { TILL_STATUSES, tillStatusKey, type TillSessionRow } from '../lib/till';
+import { t } from '../lib/session';
+import { amt, when } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Card from '../components/ui/Card.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import OwnerRunLine from '../components/till/OwnerRunLine.vue';
+
+usePageTitle(() => t('till.sessions.title'));
+
+const route = useRoute();
+const router = useRouter();
+const status = computed(() =>
+  typeof route.query.status === 'string' ? route.query.status : ''
+);
+const rows = useLoad(
+  async () =>
+    (
+      await api.view<{ sessions: TillSessionRow[] }>(token(), 'till-sessions', {
+        status: status.value,
+      })
+    ).sessions
+);
+onMounted(rows.load);
+watch(status, () => void rows.load());
+function setStatus(v: string) {
+  void router.replace({ query: { ...route.query, status: v || undefined } });
+}
+const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outline'> = {
+  open: 'info',
+  closingRequested: 'warning',
+  approved: 'outline',
+  posted: 'success',
+  rejected: 'danger',
+};
+</script>
+
+<template>
+  <main
+    class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4"
+    data-test="till-sessions"
+  >
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-2xl font-semibold">{{ t('till.sessions.title') }}</h1>
+      <router-link class="link text-sm" :to="{ name: 'till' }">{{
+        t('till.toTill')
+      }}</router-link>
+    </header>
+    <p class="text-text-muted">{{ t('till.sessions.intro') }}</p>
+    <OwnerRunLine />
+    <div class="space-y-1">
+      <Label for="till-status">{{ t('till.sessions.status') }}</Label>
+      <Select
+        id="till-status"
+        :model-value="status"
+        data-test="till-status"
+        @update:model-value="setStatus"
+      >
+        <option value="">{{ t('till.sessions.all') }}</option>
+        <option v-for="s in TILL_STATUSES" :key="s" :value="s">
+          {{ t(`till.status.${s}`) }}
+        </option>
+      </Select>
+    </div>
+    <Alert v-if="rows.error.value" tone="error">{{ rows.error.value }}</Alert>
+    <Skeleton
+      v-if="rows.loading.value && !rows.data.value"
+      :label="t('app.loading')"
+      :lines="4"
+    />
+    <p
+      v-if="rows.data.value && !rows.data.value.length"
+      class="text-text-muted"
+      data-test="till-sessions-none"
+    >
+      {{ t('till.sessions.none') }}
+    </p>
+    <Card v-if="rows.data.value?.length" as="div" class="overflow-x-auto">
+      <table class="tbl tbl-cards" role="table" data-test="till-sessions-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('till.col.session') }}</th>
+            <th role="columnheader">{{ t('till.col.till') }}</th>
+            <th role="columnheader">{{ t('till.col.cashier') }}</th>
+            <th role="columnheader">{{ t('till.col.opened') }}</th>
+            <th role="columnheader">{{ t('till.col.closed') }}</th>
+            <th class="num" role="columnheader">{{ t('till.col.sales') }}</th>
+            <th class="num" role="columnheader">{{ t('till.col.total') }}</th>
+            <th role="columnheader">{{ t('till.col.status') }}</th>
+            <th role="columnheader">{{ t('till.col.tie') }}</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr
+            v-for="r in rows.data.value"
+            :key="r.name"
+            role="row"
+            :data-session="r.name"
+            data-test="till-session-row"
+          >
+            <td role="cell">
+              <router-link
+                class="link id whitespace-nowrap"
+                :to="{ name: 'till-session', params: { name: r.name } }"
+                >{{ r.name }}</router-link
+              >
+            </td>
+            <td role="cell" :data-label="t('till.col.till')">{{ r.till }}</td>
+            <td role="cell" :data-label="t('till.col.cashier')">
+              {{ r.cashier }}
+            </td>
+            <td class="tnum" role="cell" :data-label="t('till.col.opened')">
+              {{ when(r.openedAt) }}
+            </td>
+            <td class="tnum" role="cell" :data-label="t('till.col.closed')">
+              {{ when(r.closedAt) }}
+            </td>
+            <td class="num" role="cell" :data-label="t('till.col.sales')">
+              {{ r.sales }}
+            </td>
+            <td class="num" role="cell" :data-label="t('till.col.total')">
+              {{ amt(r.total, r.currency) }}
+            </td>
+            <td role="cell" :data-label="t('till.col.status')">
+              <Badge :variant="VARIANT[r.status] ?? 'outline'">{{
+                t(tillStatusKey(r.status) ?? r.status)
+              }}</Badge>
+              {{ ' ' }}
+              <router-link
+                v-if="r.batch"
+                class="link id ml-1 text-sm whitespace-nowrap"
+                :to="{ name: 'detail', params: { id: r.batch } }"
+                >{{ r.batch }}</router-link
+              >
+            </td>
+            <td
+              role="cell"
+              :data-label="t('till.col.tie')"
+              data-test="till-session-tie"
+            >
+              <span v-if="r.ties === null" class="text-text-muted">{{
+                t('till.tie.notYet')
+              }}</span>
+              <span v-else-if="r.ties" class="text-status-success-fg"
+                >✓ {{ t('till.tie.ties') }}</span
+              >
+              <span v-else class="text-status-danger-fg font-semibold"
+                >⚠ {{ t('till.tie.differs') }}</span
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+  </main>
+</template>
