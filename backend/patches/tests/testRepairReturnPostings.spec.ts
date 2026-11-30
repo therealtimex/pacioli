@@ -742,12 +742,14 @@ test('repair: returned shipments and receipts (stock) are repaired too', async (
   // must not re-run the rule. The receipt's 4 are returned while its lot
   // has them all; another receipt (06-17) lets a shipment of 2 be
   // back-dated to 06-16, which takes them from the receipt's lot (FIFO),
-  // so at 06-18 the lot has 2 and the posted return took 4.
+  // so at 06-18 the lot has 2 and the posted return took 4. (The customer
+  // return is dated 06-19: since r12 it puts its units back into the
+  // receipt's lot, which would otherwise refill it before 06-18.)
   const prec = await transfer(ModelNameEnum.PurchaseReceipt, 4, '2026-06-15');
   const precReturn = await returnOf(prec, '2026-06-18');
   await transfer(ModelNameEnum.PurchaseReceipt, 2, '2026-06-17');
   const shpm = await transfer(ModelNameEnum.Shipment, 2, '2026-06-16');
-  const shpmReturn = await returnOf(shpm, '2026-06-17');
+  const shpmReturn = await returnOf(shpm, '2026-06-19');
   const returns = [shpmReturn.name!, precReturn.name!];
 
   let over = '';

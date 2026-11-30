@@ -92,6 +92,12 @@
       "label": "Lot",
       "fieldtype": "Data",
       "readOnly": true
+    },
+    {
+      "fieldname": "lots",
+      "label": "Lots",
+      "fieldtype": "Text",
+      "readOnly": true
     }
   ]
 }

@@ -68,6 +68,8 @@ export interface ValuedEntry {
   referenceName: string;
   /** A linked purchase return's receipt: the lot its units come out of. */
   lot: string;
+  /** A customer return's units put back into its shipment's lots (r12). */
+  lots?: LotPart[];
   /** Balance of this item, location and batch after the entry. */
   balanceQuantity: number;
   balanceValue: Money;
@@ -85,6 +87,22 @@ interface KeyState {
   value: Money;
   layers: Layer[];
 }
+
+/** A part of a line's quantity, by the document that brought it in. */
+export interface LotPart {
+  source: string;
+  quantity: number;
+}
+
+const parseLots = (value: unknown): LotPart[] | undefined => {
+  if (!value) return undefined;
+  try {
+    const parsed = JSON.parse(String(value)) as LotPart[];
+    return Array.isArray(parsed) && parsed.length ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const sourceOf = (referenceType: string, referenceName: string) =>
   `${referenceType}:${referenceName}`;
@@ -113,6 +131,7 @@ export interface PendingStockEntry {
   referenceType: string;
   referenceName: string;
   lot: string;
+  lots?: LotPart[];
 }
 
 const pendingStock = new WeakMap<Fyo, PendingStockEntry[]>();
@@ -182,6 +201,7 @@ export async function pendingStockEntriesOf(
         quantity: -q,
         value: -q < 0 ? (v.out ?? zero).neg() : v.in ?? zero,
         lot: '',
+        ...(-q > 0 && v.lots?.length ? { lots: v.lots } : {}),
       });
     }
     if (line.toLocation && q) {
@@ -213,6 +233,7 @@ async function rawEntries(fyo: Fyo) {
       'referenceType',
       'referenceName',
       'lot',
+      'lots',
       'created',
     ],
     orderBy: ['date', 'created', 'name'],
@@ -234,6 +255,7 @@ async function rawEntries(fyo: Fyo) {
       referenceType: e.referenceType,
       referenceName: e.referenceName,
       lot: e.lot,
+      lots: e.lots ? JSON.stringify(e.lots) : null,
     });
   }
   const day = (d: unknown) => storedCalendarDate(d as string) ?? '';
@@ -319,11 +341,35 @@ class Valuer {
     key: string,
     quantity: number,
     value: Money,
-    opts: { source?: string; lot?: string } = {}
-  ) {
+    opts: { source?: string; lot?: string; lots?: LotPart[] } = {}
+  ): LotPart[] {
     const s = this.state(key);
+    const taken: LotPart[] = [];
     if (quantity > 0) {
-      s.layers.push({ quantity, value, source: opts.source });
+      // Lead r12 item 2: units back into the lots they were taken from
+      // (a customer return), its value split by quantity; the rest (none
+      // recorded) is a layer of this document.
+      let rest = quantity;
+      let restValue = value;
+      const parts = (opts.lots ?? []).filter((l) => l.quantity > 0);
+      for (const [i, l] of parts.entries()) {
+        const q = Math.min(l.quantity, rest);
+        if (q <= 0) break;
+        const last = i === parts.length - 1 && q === rest;
+        const part = last
+          ? restValue
+          : this.round(value.mul(String(q)).div(String(quantity)));
+        s.layers.push({ quantity: q, value: part, source: l.source });
+        rest -= q;
+        restValue = restValue.sub(part);
+      }
+      if (rest > 0) {
+        s.layers.push({
+          quantity: rest,
+          value: restValue,
+          source: opts.source,
+        });
+      }
     } else if (quantity < 0) {
       let left = -quantity;
       let removed = this.fyo.pesa(0);
@@ -346,6 +392,11 @@ class Valuer {
         removed = removed.add(part);
         left -= take;
         last = l;
+        if (take > 0 && l.source) {
+          const t = taken.find((x) => x.source === l.source);
+          if (t) t.quantity += take;
+          else taken.push({ source: l.source, quantity: take });
+        }
       }
       // The layers carry what the stored value took, so they keep adding
       // up to the balance value: the difference stays with the layer taken
@@ -363,6 +414,7 @@ class Valuer {
     if (s.quantity === 0 && s.layers.length === 0) {
       s.layers = [];
     }
+    return taken;
   }
 }
 
@@ -392,9 +444,11 @@ export async function valuedEntries(
       value = v.cost(key, -quantity).neg();
     }
     const lot = (r.lot as string) || '';
+    const lots = quantity > 0 ? parseLots(r.lots) : undefined;
     v.apply(key, quantity, value, {
       source: sourceOf(String(r.referenceType), String(r.referenceName)),
       lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
+      lots,
     });
     const s = v.state(key);
     out.push({
@@ -409,6 +463,7 @@ export async function valuedEntries(
       referenceType: String(r.referenceType),
       referenceName: String(r.referenceName),
       lot,
+      ...(lots ? { lots } : {}),
       balanceQuantity: s.quantity,
       balanceValue: s.value,
     });
@@ -433,6 +488,12 @@ export interface LineValues {
   in: Money | null;
   /** A linked purchase return's receipt (stored on its entry as `lot`). */
   lot?: string | null;
+  /**
+   * Lead r12 item 2: a shipment's outward line records the lots (sources)
+   * it took; a customer return linked to it puts its units back into those
+   * lots (stored on the entry as `lots`, JSON).
+   */
+  lots?: LotPart[] | null;
 }
 
 /**
@@ -456,10 +517,15 @@ export async function documentLineValues(
     v.apply(keyOf(e.item, e.location, e.batch), e.quantity, e.value, {
       source: sourceOf(e.referenceType, e.referenceName),
       lot: e.lot ? sourceOf(ModelNameEnum.PurchaseReceipt, e.lot) : undefined,
+      lots: e.lots,
     });
   }
 
   const returnedCost = await returnedUnitCosts(doc);
+  // Lead r12 item 2: a customer return's units go back into the lots its
+  // shipment took (what earlier returns haven't put back yet).
+  const shipmentLots = await returnedShipmentLots(doc);
+  const isShipment = doc.schemaName === ModelNameEnum.Shipment && !doc.isReturn;
   const receiptRates = await returnedReceiptRates(doc);
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
@@ -477,12 +543,15 @@ export async function documentLineValues(
       const key = keyOf(line.item, line.fromLocation, line.batch);
       if (qty < 0) {
         const cost = v.cost(key, -qty);
-        v.apply(key, qty, cost.neg());
+        const taken = v.apply(key, qty, cost.neg());
         value.out = cost;
+        if (isShipment && taken.length) value.lots = taken;
       } else if (qty > 0) {
         const inValue = inwardValue(line, qty);
-        v.apply(key, qty, inValue, { source: ownSource });
+        const back = takeLots(shipmentLots.get(key), qty);
+        v.apply(key, qty, inValue, { source: ownSource, lots: back });
         value.in = inValue;
+        if (back.length) value.lots = back;
       }
     }
     if (line.toLocation) {
@@ -534,9 +603,9 @@ export async function documentLineValues(
         } else {
           const left = v.lotLeft(key, lot);
           if (left < -qty) {
-            // Lead r11 decision 1: until a customer return rejoins the
-            // lots its shipment took, its units can't go back against the
-            // receipt.
+            // Lead r11 decision 1 / r12 item 2: a customer return puts its
+            // units back into its shipment's lots; one of a shipment posted
+            // before lots were recorded can't, and the message says so.
             const customerReturned = v
               .state(key)
               .layers.filter(
@@ -550,7 +619,7 @@ export async function documentLineValues(
                 line.item
               } left to return (${-qty} returned); the rest has been issued or returned already.${
                 customerReturned
-                  ? ` ${customerReturned} that customers returned are in stock, but units a customer returned can't yet be sent back against the original receipt.`
+                  ? ` ${customerReturned} that customers returned are in stock, but they came back against a shipment posted before its lots were recorded, so they can't be sent back against the original receipt.`
                   : ''
               }`
             );
@@ -694,6 +763,84 @@ async function earlierReturnsOf(doc: Doc): Promise<Map<string, number>> {
   for (const r of rows) {
     const k = `${String(r.item)}\u0000${(r.batch as string) || ''}`;
     out.set(k, (out.get(k) ?? 0) - Number(r.quantity));
+  }
+  return out;
+}
+
+/** Up to `quantity` from `lots` (taken in order; what is taken is removed). */
+function takeLots(lots: LotPart[] | undefined, quantity: number): LotPart[] {
+  const out: LotPart[] = [];
+  let rest = quantity;
+  for (const l of lots ?? []) {
+    if (rest <= 0) break;
+    const q = Math.min(l.quantity, rest);
+    if (q <= 0) continue;
+    out.push({ source: l.source, quantity: q });
+    l.quantity -= q;
+    rest -= q;
+  }
+  return out;
+}
+
+/**
+ * Lead r12 item 2: the lots a returned shipment took (its entries' `lots`,
+ * per item, location and batch), less what its other posted returns put
+ * back. Empty for anything but a customer return of a shipment that
+ * recorded them (shipments posted before r12 didn't).
+ */
+async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
+  const out = new Map<string, LotPart[]>();
+  if (
+    doc.schemaName !== ModelNameEnum.Shipment ||
+    !doc.isReturn ||
+    !doc.returnAgainst
+  ) {
+    return out;
+  }
+  const fyo = doc.fyo;
+  const rowsOf = async (names: string[]) =>
+    names.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
+          fields: ['item', 'location', 'batch', 'lots'],
+          filters: {
+            referenceType: ModelNameEnum.Shipment,
+            referenceName: ['in', names],
+          },
+        })) as Record<string, unknown>[])
+      : [];
+  for (const r of await rowsOf([String(doc.returnAgainst)])) {
+    const key = keyOf(String(r.item), String(r.location), r.batch as string);
+    const list = out.get(key) ?? [];
+    for (const l of parseLots(r.lots) ?? []) {
+      const t = list.find((x) => x.source === l.source);
+      if (t) t.quantity += l.quantity;
+      else list.push({ ...l });
+    }
+    out.set(key, list);
+  }
+  // A return undoes its shipment from the most recent take: the lots it
+  // took last are put back first.
+  for (const list of out.values()) list.reverse();
+  if (!out.size) return out;
+  const others = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+      fields: ['name'],
+      filters: {
+        returnAgainst: String(doc.returnAgainst),
+        submitted: true,
+        cancelled: false,
+      },
+    })) as { name: string }[]
+  )
+    .map((r) => r.name)
+    .filter((n) => n !== doc.name);
+  for (const r of await rowsOf(others)) {
+    const key = keyOf(String(r.item), String(r.location), r.batch as string);
+    const list = out.get(key);
+    for (const l of parseLots(r.lots) ?? []) {
+      const t = list?.find((x) => x.source === l.source);
+      if (t) t.quantity = Math.max(0, t.quantity - l.quantity);
+    }
   }
   return out;
 }
