@@ -297,7 +297,11 @@ for (const method of ['FIFO', 'MovingAverage'] as const) {
       });
       const out = await write('submit_batch', { batchId: req.batch.id });
       t.equal(out.posted, 0, 'nothing posted');
-      t.equal(out.stoppedAt?.code, 'APPROVAL_STALE', 'APPROVAL_STALE');
+      t.deepEqual(
+        [out.stoppedAt?.code, out.stoppedAt?.details?.field],
+        ['APPROVAL_STALE', 'name'],
+        "APPROVAL_STALE, with field 'name' as the gate's other refusals"
+      );
       const msg = String(out.stoppedAt?.error ?? '');
       t.ok(
         msg.includes(

@@ -201,6 +201,7 @@ export const approvalsPostingGate: PostingGate = {
               d.now
             } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; request the batch again: a new request takes fresh previews.`,
             {
+              field: 'name',
               schemaName: request.schemaName,
               documentName: request.name,
               batchIds: batch.postsDifferently.map((p) => p.batchId),
