@@ -100,11 +100,11 @@
       "default": false
     },
     {
-      "fieldname": "madeBy",
-      "label": "Made By",
+      "fieldname": "agentId",
+      "label": "Created By (agent)",
       "fieldtype": "Data",
       "readOnly": true,
-      "description": "The agent or person that made the template (the meta createdBy is the app's user)."
+      "description": "The agent (or person) that made the template, as requestedBy / draftedBy on approvals; the meta createdBy is the app's user."
     },
     {
       "fieldname": "runs",

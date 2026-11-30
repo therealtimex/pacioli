@@ -27,8 +27,8 @@
       ]
     },
     {
-      "fieldname": "documentType",
-      "label": "Document Type",
+      "fieldname": "referenceType",
+      "label": "Reference Type",
       "fieldtype": "Data"
     },
     {
