@@ -852,6 +852,47 @@ test('import_csv: the source number per document type; the source in the views, 
   );
 });
 
+test('import_csv: decomposed (NFD) names compose (NFC): a new party stored composed, an existing one matched', async (t) => {
+  // Lead tools-task r14: Unikey's "Unicode tổ hợp" types names decomposed.
+  const composed = 'Công ty Khách Thử Tổ Hợp';
+  const decomposed = composed.normalize('NFD');
+  t.notEqual(decomposed, composed, 'the test name is decomposable');
+  const parties = await count('Party');
+  const made = await write('import_csv', {
+    mapping: partyMapping.name,
+    content: `Customer Name,E-mail,Tax No\n${decomposed},,`,
+  });
+  t.equal(made.totals.created, 1);
+  t.ok(await fyo.db.exists('Party', composed), 'stored composed');
+  t.notOk(await fyo.db.exists('Party', decomposed), 'never decomposed');
+  const again = await write('import_csv', {
+    mapping: partyMapping.name,
+    content: `Customer Name,E-mail,Tax No\n${composed},,`,
+  });
+  t.deepEqual(
+    [again.totals.existing, again.totals.created],
+    [1, 0],
+    'the composed spelling is the same row'
+  );
+  t.equal(await count('Party'), parties + 1, 'one party, not two');
+
+  // An invoice whose customer is typed decomposed matches the party.
+  const inv = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: [
+      'Inv No,Customer,Date,Article,Qty,Price,Tax',
+      `N-1,${decomposed},03/12/2026,Test Widget,1,100.00,`,
+    ].join('\n'),
+  });
+  t.equal(inv.totals.created, 1, 'the invoice is made');
+  const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['party'],
+    filters: { name: inv.drafts[0].name },
+  })) as Any[];
+  t.equal(row.party, composed, 'for the composed party');
+  t.equal(await count('Party'), parties + 1, 'no look-alike party made');
+});
+
 test('import_csv: a purchase bill, each row its own invoice when no number is mapped', async (t) => {
   // Made in the test above.
   t.ok(await fyo.db.exists('Party', 'Test Supplier Co'));
