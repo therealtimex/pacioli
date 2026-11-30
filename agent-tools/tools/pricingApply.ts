@@ -106,7 +106,7 @@ export async function readPricing(
     if (rule.isCouponCodeBased && !couponRules.has(name)) {
       issues.push({
         field: `items[${i}]`,
-        message: await couponOnlyLine(
+        message: couponOnlyLine(
           requestedRules.get(name),
           name,
           row.item as string
@@ -154,38 +154,52 @@ export async function codesByRule(
 }
 
 /** A coupon-only rule applied without its code: why, as best known. */
-async function couponOnlyLine(
+function couponOnlyLine(
   code: string | undefined,
   rule: string,
   item: string
-): Promise<string> {
+): string {
   if (!code) return couponOnlyMessage(rule, item);
   return `pricing rule ${rule} on ${item} applies only with a coupon code; the core did not keep coupon ${code} (see the coupons refusal for why: its rule's items, its dates or amounts, or its use limit) but applied ${rule} anyway, so it is not taken`;
 }
 
 /**
- * verifier-2's suggestion (lead core2 follow-up item 4): the first item of
- * `items` the coupon's rule covers that has no rate of its own, when the
- * rule has an amount limit. The core judges a rule's limits on the item's
- * rate (pricingRuleBasis: the price list's, else the item's), and with
- * neither on the line's rate, which a rate rule may have replaced; so such
- * a code can be refused on an amount the agent never meant.
+ * verifier-2's suggestion (lead core2 follow-up item 4; narrowed in r48):
+ * why a coupon was refused when the amount was the reason only because the
+ * item has no rate of its own. The core judges a rule's amount limits on
+ * pricingRuleBasis: the price list's rate (with the core's price list on),
+ * else the item's own rate, else the line's rate, which a rate rule may have
+ * replaced. So for an item the coupon's rule covers, with no rate of its own
+ * and no core price list, the hint is given only when the amount as stated
+ * meets the rule's limits and the amount at the replacing rate does not.
  */
-export async function itemWithoutRateUnderLimit(
+export async function amountLimitOnLineRate(
   fyo: Fyo,
+  doc: Doc,
   rule: string,
-  items: string[]
+  lines: { item: string; quantity: number; rate?: string }[]
 ): Promise<string | null> {
-  const limits = (await fyo.db.getAllRaw('PricingRule', {
-    fields: ['minAmount', 'maxAmount'],
-    filters: { name: rule },
-  })) as { minAmount?: unknown; maxAmount?: unknown }[];
-  const hasLimit = limits.some(
-    (l) =>
-      !fyo.pesa(String(l.minAmount ?? 0)).isZero() ||
-      !fyo.pesa(String(l.maxAmount ?? 0)).isZero()
-  );
-  if (!hasLimit) return null;
+  const row = (
+    (await fyo.db.getAllRaw('PricingRule', {
+      fields: [
+        'minAmount',
+        'maxAmount',
+        'discountType',
+        'priceDiscountType',
+        'discountRate',
+      ],
+      filters: { name: rule },
+    })) as Record<string, unknown>[]
+  )[0];
+  if (!row) return null;
+  const min = fyo.pesa(String(row.minAmount ?? 0));
+  const max = fyo.pesa(String(row.maxAmount ?? 0));
+  if (min.isZero() && max.isZero()) return null;
+  if (fyo.singles.AccountingSettings?.enablePriceList && doc.priceList) {
+    return null;
+  }
+  const within = (amount: Money) =>
+    (min.isZero() || amount.gte(min)) && (max.isZero() || amount.lte(max));
   const covered = new Set(
     (
       (await fyo.db.getAllRaw('PricingRuleItem', {
@@ -194,12 +208,48 @@ export async function itemWithoutRateUnderLimit(
       })) as { item: string }[]
     ).map((r) => r.item)
   );
-  for (const item of items) {
+  const ruleRate =
+    row.discountType === 'Price Discount' && row.priceDiscountType === 'rate'
+      ? fyo.pesa(String(row.discountRate ?? 0))
+      : null;
+  const rows = ((doc.items as Doc[]) ?? []).filter((r) => !r.isFreeItem);
+  for (const item of new Set(lines.map((l) => l.item))) {
     if (!covered.has(item)) continue;
-    const rate = (await fyo.getValue('Item', item, 'rate')) as
-      | Money
-      | undefined;
-    if (!rate || rate.isZero()) return item;
+    const own = (await fyo.getValue('Item', item, 'rate')) as Money | undefined;
+    if (own && !own.isZero()) continue;
+    const stated = lines
+      .filter((l) => l.item === item && l.rate !== undefined)
+      .reduce(
+        (sum, l) => sum.add(fyo.pesa(String(l.rate)).mul(l.quantity)),
+        fyo.pesa(0)
+      );
+    if (!within(stated)) continue;
+    const quantity = rows
+      .filter((r) => r.item === item)
+      .reduce((sum, r) => sum + Number(r.quantity ?? 0), 0);
+    // The rates the core may have judged on: the rule's own, and the
+    // line's as the core left it (another rate rule).
+    const rates = [
+      ...(ruleRate && !ruleRate.isZero() ? [ruleRate] : []),
+      ...rows
+        .filter((r) => r.item === item && r.rate)
+        .map((r) => r.rate as Money),
+    ];
+    const judged = rates
+      .map((r) => r.mul(quantity))
+      .find((amount) => !within(amount));
+    if (!judged) continue;
+    const limit =
+      !min.isZero() && judged.lt(min)
+        ? `under its minimum ${moneyToString(min)}`
+        : `over its maximum ${moneyToString(max)}`;
+    return (
+      `item ${item} has no rate of its own, so the core judged the rule's amount limits on the line's rate after the rule ` +
+      `(${moneyToString(judged)}, ${limit}), not on ${moneyToString(
+        stated
+      )} as stated. ` +
+      `An item's rate can't be set through the tools: a new item can be created with one (create_item rate); otherwise tell the person why the code was refused`
+    );
   }
   return null;
 }
@@ -281,7 +331,7 @@ export async function pricingDrift(
     }
     if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
       drift.push(
-        await couponOnlyLine(
+        couponOnlyLine(
           (await codesByRule(fyo, requested)).get(name),
           name,
           item

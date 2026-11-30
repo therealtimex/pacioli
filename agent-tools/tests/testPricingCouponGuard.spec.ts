@@ -53,7 +53,7 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   await write('create_party', { name: 'Guard Customer', role: 'Customer' });
-  for (const name of ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7']) {
+  for (const name of ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9']) {
     await write('create_item', {
       name,
       // W4 has a list price: a rule's limits are judged on the item's rate
@@ -186,6 +186,23 @@ test('setup: W1 with rule A (from 10, priority 5) then coupon rule B; W3 with B3
     validTo: '2026-03-31',
     maximumUse: 10,
   });
+  // W8 (verifier-2 r48, X5): no rate of its own; a coupon rule at rate 30
+  // needing 500.00, met both as stated and at its rate; the code runs to
+  // 03-31. W9: no rate, under no rule.
+  await rule('B8', 'W8', {
+    discount: { kind: 'rate', value: '30.00' },
+    couponOnly: true,
+    priority: 1,
+    minAmount: '500.00',
+  });
+  await write('create_coupon_code', {
+    code: 'GX8',
+    name: 'GX8',
+    pricingRule: rules.B8,
+    validFrom: '2026-01-01',
+    validTo: '2026-03-31',
+    maximumUse: 10,
+  });
   t.pass('ready');
 });
 
@@ -249,18 +266,78 @@ test('W5: the coupon rule listed first, its amount not met: the usual reasons', 
   );
 });
 
-test('W6: an item with no rate of its own under an amount limit: "give the item a rate"', async (t) => {
-  const err = await fails('create_draft_sales_invoice', {
-    ...line('W6', 20),
-    coupons: ['GB6'],
-  });
-  const msg = String(
-    issues(err).find((i) => i.field === 'coupons[0]')?.message
+const couponMessage = (err: Any) =>
+  String(issues(err).find((i) => i.field === 'coupons[0]')?.message);
+
+test("W6: no rate of its own; met as stated, short at the rule's rate: the refusal says why", async (t) => {
+  const msg = couponMessage(
+    await fails('create_draft_sales_invoice', {
+      ...line('W6', 20),
+      coupons: ['GB6'],
+    })
   );
   t.ok(
     msg.includes('item W6 has no rate of its own') &&
-      msg.includes('give the item a rate'),
-    `coupons[0] says to give the item a rate (${msg})`
+      msg.includes(
+        '(600.00, under its minimum 1000.00), not on 2000.00 as stated'
+      ) &&
+      msg.includes('a new item can be created with one (create_item rate)'),
+    `coupons[0]: both amounts, and a remedy the tools have (${msg})`
+  );
+  t.notOk(msg.includes('give the item a rate'), 'no remedy the tools lack');
+});
+
+test('verifier-2 r48: no hint where the amount was not the reason', async (t) => {
+  // X4: 5 at 100 is 500.00, short of 1000.00 as stated too.
+  const short = couponMessage(
+    await fails('create_draft_sales_invoice', {
+      ...line('W6', 5),
+      coupons: ['GB6'],
+    })
+  );
+  t.equal(
+    short,
+    "coupon GB6 does not apply to this draft (its rule's items, its dates or amounts, or its use limit)",
+    `X4, short as stated: the usual reasons only (${short})`
+  );
+  // X5: 20 meets 500.00 as stated (2000.00) and at the rule's rate (600.00);
+  // on 06-01 the code is out of its dates.
+  const dates = couponMessage(
+    await fails('create_draft_sales_invoice', {
+      ...line('W8', 20),
+      coupons: ['GX8'],
+    })
+  );
+  t.ok(
+    /dates/.test(dates) && !dates.includes('no rate of its own'),
+    `X5, out of its dates: no hint (${dates})`
+  );
+  const taken = await write('create_draft_sales_invoice', {
+    ...line('W8', 20),
+    date: '2026-03-01',
+    coupons: ['GX8'],
+  });
+  t.deepEqual(
+    [taken.coupons, taken.items[0].pricingRule, taken.items[0].rate],
+    [['GX8'], rules.B8, '30.00'],
+    'X5 on 03-01: taken at 30.00'
+  );
+  // The hint names only an item the coupon's rule covers: W9 (no rate, 20
+  // at 100) is beside W6, whose 5 are short as stated.
+  const beside = couponMessage(
+    await fails('create_draft_sales_invoice', {
+      party: 'Guard Customer',
+      date: '2026-06-01',
+      items: [
+        { item: 'W9', quantity: 20, rate: '100.00', tax: null },
+        { item: 'W6', quantity: 5, rate: '100.00', tax: null },
+      ],
+      coupons: ['GB6'],
+    })
+  );
+  t.notOk(
+    beside.includes('no rate of its own'),
+    `an item the rule doesn't cover is never named (${beside})`
   );
 });
 
