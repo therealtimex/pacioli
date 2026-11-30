@@ -60,6 +60,13 @@ import {
   PendingStockEntry,
   withPendingStockEntries,
 } from 'models/inventory/valuation';
+import {
+  TillHeader,
+  TillSection,
+  tillSectionOf,
+  tillSectionProblem,
+} from 'models/inventory/Point of Sale/tillSection';
+import { sessionDocuments } from 'models/inventory/Point of Sale/tillSessionCore';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
@@ -92,6 +99,12 @@ export interface BatchRecord {
   keyId: string | null;
   /** #11: approved by the person who drafted it (signed, batch-2). */
   selfApproved: boolean;
+  /**
+   * #21 (lead r11 item 8): a till session's batch: the session as counted
+   * (its accounts and both counts), signed with the decision (batch-3).
+   * Null for every other batch.
+   */
+  till: TillHeader | null;
 }
 
 export interface BatchItem {
@@ -273,6 +286,26 @@ const projected = <T>(fyo: Fyo, p: Projection, fn: () => Promise<T>) =>
  * `selfApproved`.
  */
 function signaturePayload(b: BatchRecord) {
+  if (b.till) {
+    // #21 (lead r11 item 8): batch-2 plus the till header (session,
+    // accounts, opening and closing counts). batch-1 and batch-2 payloads
+    // are unchanged.
+    return canonical({
+      v: 'batch-3',
+      id: b.id,
+      action: b.action,
+      batchHash: b.batchHash,
+      itemCount: b.itemCount,
+      status: b.status,
+      approverId: b.approverId,
+      approverKind: b.approverKind,
+      decisionReason: b.decisionReason,
+      decidedAt: b.decidedAt,
+      draftedBy: b.draftedBy,
+      selfApproved: b.selfApproved === true,
+      till: b.till,
+    });
+  }
   if (b.draftedBy) {
     return canonical({
       v: 'batch-2',
@@ -346,7 +379,18 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     keyId: (row.keyId as string) || null,
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
     selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
+    till: parseTill(row.till),
   };
+}
+
+function parseTill(value: unknown): TillHeader | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value as string) as TillHeader;
+    return parsed && typeof parsed.session === 'string' ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function parsePosting(value: unknown): PostingLine[] | null {
@@ -713,9 +757,12 @@ export async function requestBatchApproval(
     onCreate?: (id: string) => Promise<void>;
     /** #11: set only by the approver surface; agent tools never pass it. */
     draftedBy?: string | null;
+    /** #21: a till session's batch (requestTillSessionBatch only). */
+    till?: TillHeader | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
+  const till = args.till ?? null;
   const draftedBy = args.draftedBy?.trim() || null;
   const sameOrigin = (b: BatchRecord) =>
     draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
@@ -850,6 +897,65 @@ export async function requestBatchApproval(
     );
   }
 
+  // #21 (lead r11 item 8): a till session's documents go through its own
+  // batch only, all of them; and its closing entry's over/short must be
+  // the closing count − expected cash, from the snapshots.
+  const sessionIssues: { field: string; message: string }[] = [];
+  for (const [i, d] of documents.entries()) {
+    const own = (await fyo.getValue(d.schemaName, d.name, 'tillSession')) as
+      | string
+      | null
+      | undefined;
+    if ((own || null) !== (till?.session ?? null)) {
+      sessionIssues.push({
+        field: `documents[${i}].name`,
+        message: own
+          ? `${d.schemaName} ${d.name} belongs to till session ${own}; it is requested with that session's batch`
+          : `${d.schemaName} ${d.name} is not a document of till session ${till?.session}`,
+      });
+    }
+  }
+  if (till) {
+    const listed = new Set(
+      documents.map((d) => `${d.schemaName}\u0000${d.name}`)
+    );
+    for (const doc of await sessionDocuments(fyo, till.session)) {
+      if (doc.submitted || doc.cancelled) continue;
+      if (!listed.has(`${doc.schemaName}\u0000${doc.name}`)) {
+        sessionIssues.push({
+          field: 'documents',
+          message: `${doc.schemaName} ${doc.name} of till session ${till.session} is missing`,
+        });
+      }
+    }
+  }
+  if (sessionIssues.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: ${sessionIssues
+        .slice(0, 5)
+        .map((i) => i.message)
+        .join('; ')}${
+        sessionIssues.length > 5 ? '; …' : ''
+      }. Nothing was requested.`,
+      {
+        field: 'documents',
+        reason: 'TILL_SESSION_DOCUMENTS',
+        issues: sessionIssues,
+      }
+    );
+  }
+  if (till) {
+    const problem = tillSectionProblem(fyo, tillSectionOf(fyo, till, planned));
+    if (problem) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `Till session ${till.session}: ${problem}. Nothing was requested.`,
+        { field: 'documents', reason: 'TILL_OVER_SHORT_MISMATCH' }
+      );
+    }
+  }
+
   const batchHash = batchHashOf(planned);
 
   if (args.resumeId) {
@@ -889,6 +995,9 @@ export async function requestBatchApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(till
+          ? { tillSession: till.session, till: JSON.stringify(till) }
+          : {}),
       },
       false
     )
@@ -1079,7 +1188,14 @@ export async function describeBatch(
     integrity: integrity ? { ok: false, problem: integrity } : { ok: true },
     documents: batch.itemCount,
     posted,
-    summary: summarizeBatch(items),
+    summary: {
+      ...summarizeBatch(items),
+      ...(batch.till
+        ? {
+            till: tillSectionOf(fyo, batch.till, items, await methodTypes(fyo)),
+          }
+        : {}),
+    },
     requestedBy: batch.requestedBy,
     requestReason: batch.requestReason,
     requestKey: batch.requestKey,
@@ -1119,6 +1235,173 @@ export async function describeBatch(
         }
       : {}),
   };
+}
+
+/**
+ * #21 (lead r11 item 8): requests a counted till session's batch. It holds
+ * every draft of the session in posting order (sales invoices, their
+ * shipments, payments received, return invoices, return shipments,
+ * refunds, then the closing entry) and the till header: the session, its
+ * cash and over/short accounts and both counts, signed with the decision
+ * (batch-3). Refused (by requestBatchApproval) when a session document is
+ * missing or another session's is in it, and when the closing entry's
+ * over/short isn't closing − expected cash from the snapshots. Requested
+ * from the approver surface (`draftedBy`, the cashier): an agent's
+ * submit_batch can't post it, and only a Human decides it.
+ */
+export async function requestTillSessionBatch(
+  fyo: Fyo,
+  args: {
+    session: string;
+    draftedBy: string;
+    key: string;
+    agentId?: string;
+    reason?: string;
+    resumeId?: string | null;
+    onCreate?: (id: string) => Promise<void>;
+  }
+): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
+  const rows = (await fyo.db.getAllRaw('TillSession', {
+    fields: [
+      'name',
+      'till',
+      'cashier',
+      'status',
+      'cashAccount',
+      'openedAt',
+      'closedAt',
+      'closingEntry',
+    ],
+    filters: { name: args.session },
+  })) as Record<string, unknown>[];
+  const s = rows[0];
+  if (!s) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Till session "${args.session}" does not exist`,
+      { field: 'session' }
+    );
+  }
+  if (
+    (s.status !== 'closingRequested' && s.status !== 'rejected') ||
+    !s.closedAt
+  ) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Till session ${args.session} is ${String(
+        s.status
+      )}: it is requested for approval after its closing count. Nothing was requested.`,
+      { field: 'session', reason: 'TILL_SESSION_NOT_COUNTED' }
+    );
+  }
+  const d = decimalsOf(fyo);
+  const counts = async (schemaName: string) =>
+    (
+      (await fyo.db.getAllRaw(schemaName, {
+        fields: ['denomination', 'count', 'idx'],
+        filters: { parent: args.session, parentSchemaName: 'TillSession' },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as Record<string, unknown>[]
+    ).map((r) => ({
+      denomination: fyo.pesa(r.denomination as string).round(d),
+      count: Number(r.count),
+    }));
+  const pos = fyo.singles.POSSettings;
+  const iso = (v: unknown) => new Date(String(v)).toISOString();
+  const header: TillHeader = {
+    session: args.session,
+    till: (s.till as string) || null,
+    cashier: String(s.cashier),
+    cashAccount: String(s.cashAccount),
+    cashSurplusAccount: (pos?.cashSurplusAccount as string) || null,
+    cashShortageAccount: (pos?.cashShortageAccount as string) || null,
+    closingEntry: (s.closingEntry as string) || null,
+    openedAt: iso(s.openedAt),
+    closedAt: iso(s.closedAt),
+    currency:
+      (fyo.singles.SystemSettings?.currency as string | undefined) ?? '',
+    openingCount: await counts('OpeningCash'),
+    closingCount: await counts('ClosingCash'),
+  };
+
+  // Posting order: what each later document needs is posted before it.
+  const rank = async (schemaName: string, name: string) => {
+    const field = (f: string) => fyo.getValue(schemaName, name, f);
+    if (schemaName === 'SalesInvoice') return (await field('isReturn')) ? 3 : 0;
+    if (schemaName === 'Shipment') return (await field('isReturn')) ? 4 : 1;
+    if (schemaName === 'Payment')
+      return (await field('paymentType')) === 'Pay' ? 5 : 2;
+    return 6;
+  };
+  const docs: { schemaName: string; name: string; rank: number }[] = [];
+  for (const doc of await sessionDocuments(fyo, args.session)) {
+    if (doc.submitted || doc.cancelled) continue;
+    docs.push({ ...doc, rank: await rank(doc.schemaName, doc.name) });
+  }
+  docs.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+
+  const out = await requestBatchApproval(fyo, {
+    documents: docs.map(({ schemaName, name }) => ({
+      schemaName: schemaName as BatchDocumentRef['schemaName'],
+      name,
+    })),
+    agentId: args.agentId ?? `till:${args.draftedBy}`,
+    reason:
+      args.reason ??
+      `Till session ${args.session}, closed by ${args.draftedBy}`,
+    key: args.key,
+    resumeId: args.resumeId,
+    onCreate: args.onCreate,
+    draftedBy: args.draftedBy,
+    till: header,
+  });
+  await syncTillSessionStatus(fyo, out.batch);
+  return out;
+}
+
+/** PaymentMethod name → type, to label a till section's methods. */
+async function methodTypes(fyo: Fyo): Promise<Record<string, string>> {
+  const rows = (await fyo.db.getAllRaw('PaymentMethod', {
+    fields: ['name', 'type'],
+  })) as { name: string; type: string }[];
+  return Object.fromEntries(rows.map((r) => [r.name, r.type]));
+}
+
+/** The till section of a batch, or null for any other batch. */
+export async function tillSectionOfBatch(
+  fyo: Fyo,
+  batch: BatchRecord
+): Promise<TillSection | null> {
+  if (!batch.till) return null;
+  return tillSectionOf(
+    fyo,
+    batch.till,
+    await getBatchItems(fyo, batch.id),
+    await methodTypes(fyo)
+  );
+}
+
+/** #21: the session follows its batch (approved, rejected, posted). */
+async function syncTillSessionStatus(fyo: Fyo, batch: BatchRecord) {
+  if (!batch.till) return;
+  const session = batch.till.session;
+  if (!(await fyo.db.exists('TillSession', session))) return;
+  const items = await getBatchItems(fyo, batch.id);
+  const status =
+    batch.status === 'rejected'
+      ? 'rejected'
+      : batch.status === 'approved'
+      ? items.every((i) => i.consumedAt)
+        ? 'posted'
+        : 'approved'
+      : 'closingRequested';
+  await fyo.db.update('TillSession', {
+    name: session,
+    status,
+    batch: batch.id,
+  });
+  fyo.doc.removeFromCache('TillSession', session);
 }
 
 /**
@@ -1181,6 +1464,15 @@ export async function decideBatch(
 
   const target: BatchStatus =
     input.decision === 'approve' ? 'approved' : 'rejected';
+  // #21 (pos decision 2): a till session is decided by a Human only; there
+  // is no Delegate class for tills.
+  if (batch.till && input.approverKind !== 'human') {
+    throw new AgentToolError(
+      'FORBIDDEN',
+      `Approval batch ${id} is till session ${batch.till.session}'s: only a Human decides a till session. Nothing was decided.`,
+      { field: 'approverKind', reason: 'TILL_HUMAN_ONLY' }
+    );
+  }
   if (batch.status !== 'pending') {
     if (
       batch.status === target &&
@@ -1265,7 +1557,9 @@ export async function decideBatch(
     keyId: keyIdFor(token),
     ...(selfApproved ? { selfApproved: true } : {}),
   });
-  return { batch: (await getBatch(fyo, id))!, replayed: false };
+  const decided = (await getBatch(fyo, id))!;
+  await syncTillSessionStatus(fyo, decided);
+  return { batch: decided, replayed: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1390,6 +1684,9 @@ export async function markItemConsumed(
     consumedBy: by.agentId,
     consumedByKey: by.key,
   });
+  // #21: a till session is posted once its batch is.
+  const batch = await getBatch(fyo, item.batch);
+  if (batch?.till) await syncTillSessionStatus(fyo, batch);
 }
 
 /**

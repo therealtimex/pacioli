@@ -1,0 +1,856 @@
+/**
+ * Pacioli (#21, lead core2-task r11 part B, acceptance): a till session
+ * end to end through the core functions, Vietnam (VND, short, with a cash
+ * out) and United States (USD, over, with a cash out):
+ *
+ * open with a float difference → sales (a pricing rule, a coupon, a
+ * loyalty redemption, stocked items) → a discarded same-session sale → a
+ * return of an earlier posted sale → the closing count and the closing
+ * entry → the batch requested (batch-3: the till header signed) with its
+ * till section from the snapshots → refusals → approved by a Human → posted
+ * in order → the tie equal.
+ *
+ * All names and figures are made up (shared rule 9).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { redeemableLoyaltyPoints } from 'models/helpers';
+import { tillSessionTie } from 'models/inventory/Point of Sale/tillSection';
+import {
+  discardTillSale,
+  draftTillClosingEntry,
+  openTillSession,
+  recordClosingCount,
+} from 'models/inventory/Point of Sale/tillSessionCore';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { postUiBatch } from '../approverPost';
+import {
+  batchSignatureValid,
+  decideBatch,
+  describeBatch,
+  getBatch,
+  getBatchItems,
+  requestBatchApproval,
+  requestTillSessionBatch,
+} from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+const APPROVER_TOKEN = 'test-approver-token-till-0123456789';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let seq = 0;
+const day = (d: string) => new Date(`${d}T00:00:00`);
+
+async function codeOf(fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (e) {
+    const x = e as Any;
+    return `${String(x.code ?? '')}${
+      x.details?.reason ? `/${String(x.details.reason)}` : ''
+    } ${String(x.message)}`;
+  }
+  return '';
+}
+
+function tools(fyo: Fyo) {
+  const read = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(fyo, tool, input)).result as Any;
+  const write = (tool: string, input: Record<string, unknown>) =>
+    read(tool, {
+      idempotencyKey: `till-${tool}-${++seq}`,
+      agentId: 'till-agent',
+      reason: 'till test',
+      ...input,
+    });
+  /** Posts drafts through an agent batch (the books before the session). */
+  const post = async (docs: Doc[]) => {
+    const req = await write('request_batch_approval', {
+      documents: docs.map((d) => ({ schemaName: d.schemaName, name: d.name })),
+    });
+    await decideBatch(
+      fyo,
+      req.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+    const out = await write('submit_batch', { batchId: req.batch.id });
+    if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
+    return out;
+  };
+  return { read, write, post };
+}
+
+/** A sales invoice made directly (stocked items: the tools don't take them). */
+async function sale(
+  fyo: Fyo,
+  party: string,
+  date: string,
+  item: string,
+  quantity: number,
+  rate: number,
+  session?: string
+) {
+  const inv = fyo.doc.getNewDoc('SalesInvoice', {
+    party,
+    date: day(date),
+    ...(session ? { tillSession: session, isPOS: true } : {}),
+  });
+  await inv.append('items', { item, quantity, rate: fyo.pesa(rate) });
+  await inv.sync();
+  return inv;
+}
+
+async function attach(doc: Doc, session: string) {
+  await doc.set('tillSession', session);
+  if (doc.schemaName === 'SalesInvoice') await doc.set('isPOS', true);
+  await doc.sync();
+  return doc;
+}
+
+async function shipmentFor(
+  fyo: Fyo,
+  inv: Doc,
+  item: string,
+  location: string,
+  quantity: number,
+  rate: number,
+  session?: string
+) {
+  const shp = fyo.doc.getNewDoc('Shipment', {
+    party: inv.party as string,
+    date: inv.date as Date,
+    backReference: inv.name,
+    ...(session ? { tillSession: session } : {}),
+  });
+  await shp.append('items', {
+    item,
+    location,
+    quantity,
+    rate: fyo.pesa(rate),
+  });
+  await shp.sync();
+  return shp;
+}
+
+async function paymentFor(
+  fyo: Fyo,
+  inv: Doc,
+  input: {
+    type: 'Receive' | 'Pay';
+    method: string;
+    cash: string;
+    party: string;
+    amount: number;
+    session?: string;
+  }
+) {
+  const pay = fyo.doc.getNewDoc('Payment', {
+    party: input.party,
+    date: inv.date as Date,
+    paymentType: input.type,
+    paymentMethod: input.method,
+    ...(input.type === 'Receive'
+      ? { account: inv.account as string, paymentAccount: input.cash }
+      : { account: input.cash, paymentAccount: inv.account as string }),
+    amount: fyo.pesa(input.amount),
+    ...(input.session ? { tillSession: input.session } : {}),
+    // A card or transfer names its reference and clearance date.
+    ...(input.method === 'Cash'
+      ? {}
+      : { referenceId: `CARD-${++seq}`, clearanceDate: inv.date as Date }),
+  });
+  await pay.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: inv.name,
+    amount: fyo.pesa(input.amount),
+  });
+  await pay.sync();
+  return pay;
+}
+
+/* ------------------------------------------------------------------ */
+/* Vietnam: short 1,000, cash out 500,000                              */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  setupVnTestFyo(fyo, `${__filename}-VN`, { fiscalYear: 2026 });
+  const { write, post } = tools(fyo);
+  const n: Record<string, string> = {};
+  const PLACE = 'Quầy Một';
+  const CUSTOMER = 'Khách Lẻ';
+
+  test('VN: masters, a pricing rule, a coupon, loyalty; an earlier sale posted', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    n.cash = accountName('1111');
+    n.bank = accountName('1121-02');
+    await fyo.doc.getNewDoc('Location', { name: PLACE }).sync();
+    await fyo.db.update('POSSettings', { inventory: PLACE });
+    await fyo.singles.POSSettings!.load();
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Trà Thử',
+        rate: fyo.pesa(30000),
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: accountName('5111'),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Bánh Thử',
+        rate: fyo.pesa(20000),
+        for: 'Both',
+        incomeAccount: accountName('5111'),
+      })
+      .sync();
+    await write('update_accounting_settings', {
+      enablePricingRule: true,
+      enableCouponCode: true,
+      enableDiscounting: true,
+      discountAccount: accountName('6421'),
+    });
+    await write('create_pricing_rule', {
+      title: 'Trà 10% off',
+      items: [{ item: 'Trà Thử' }],
+      discount: { kind: 'percentage', value: '10' },
+    });
+    const coupon = await write('create_pricing_rule', {
+      title: 'Bánh at 15,000 with a coupon',
+      items: [{ item: 'Bánh Thử' }],
+      discount: { kind: 'rate', value: '15000' },
+      couponOnly: true,
+    });
+    await write('create_coupon_code', {
+      code: 'BANH15',
+      name: 'Bánh 15',
+      pricingRule: coupon.name,
+      validFrom: '2026-01-01',
+      validTo: '2026-12-31',
+      maximumUse: 1,
+    });
+    const lp = fyo.doc.getNewDoc('LoyaltyProgram', {
+      name: 'Điểm Lẻ',
+      isEnabled: true,
+      fromDate: day('2026-01-01'),
+      toDate: day('2026-12-31'),
+      conversionFactor: 1,
+      expenseAccount: accountName('6421'),
+    });
+    await lp.append('collectionRules', {
+      tierName: 'Bạc',
+      collectionFactor: 0.05,
+      minimumTotalSpent: 1,
+    });
+    await lp.sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: accountName('131'),
+      })
+      .sync();
+    const party = await fyo.doc.getDoc('Party', CUSTOMER);
+    await party.setAndSync('loyaltyProgram', 'Điểm Lẻ');
+
+    // 10 in stock, then an earlier sale of 2 (10% off), shipped and paid.
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: CUSTOMER,
+      date: day('2026-11-01'),
+    });
+    await pr.append('items', {
+      item: 'Trà Thử',
+      location: PLACE,
+      quantity: 10,
+      rate: fyo.pesa(12000),
+    });
+    await pr.sync();
+    await post([pr]);
+    const e = await sale(fyo, CUSTOMER, '2026-11-02', 'Trà Thử', 2, 30000);
+    const eShp = await shipmentFor(fyo, e, 'Trà Thử', PLACE, 2, 30000);
+    await post([e, eShp]);
+    const ePay = await paymentFor(fyo, e, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 54000,
+    });
+    await post([ePay]);
+    n.earlier = e.name!;
+    n.earlierShipment = eShp.name!;
+    t.deepEqual(
+      [
+        (e.grandTotal as Any).float,
+        await redeemableLoyaltyPoints(fyo, CUSTOMER, '2026-11-30'),
+      ],
+      [54000, 2700],
+      'the earlier sale: 2 × 30,000 less 10% = 54,000, paid in cash; 2,700 points earned'
+    );
+  });
+
+  test('VN: open on 1111 with 700,000 counted against its 54,000 balance', async (t) => {
+    const opened = await openTillSession(fyo, {
+      cashier: 'Lan',
+      openingCount: [
+        { denomination: 500000, count: 1 },
+        { denomination: 100000, count: 2 },
+      ],
+      at: new Date('2026-11-30T01:00:00Z'),
+    });
+    n.session = opened.session;
+    t.deepEqual(
+      [opened.cashAccount, opened.ledgerAtOpen.float, opened.difference.float],
+      [n.cash, 54000, 646000],
+      'the float is 646,000 more than the ledger (stated)'
+    );
+  });
+
+  test('VN: sales with a pricing rule, a coupon and loyalty; one discarded; a return of the earlier sale', async (t) => {
+    const s = n.session;
+    // S1: 3 Trà at 10% off (81,000), shipped, cash.
+    const s1 = await sale(fyo, CUSTOMER, '2026-11-30', 'Trà Thử', 3, 30000, s);
+    await shipmentFor(fyo, s1, 'Trà Thử', PLACE, 3, 30000, s);
+    await paymentFor(fyo, s1, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 81000,
+      session: s,
+    });
+    // S2: a Bánh with the coupon (15,000) and 1,000 points (14,000), bank.
+    const s2 = await fyo.doc.getDoc(
+      'SalesInvoice',
+      (
+        await write('create_draft_sales_invoice', {
+          party: CUSTOMER,
+          date: '2026-11-30',
+          items: [{ item: 'Bánh Thử', quantity: 1, rate: '20000', tax: null }],
+          coupons: ['BANH15'],
+          redeemLoyaltyPoints: 1000,
+        })
+      ).name
+    );
+    await attach(s2, s);
+    await paymentFor(fyo, s2, {
+      type: 'Receive',
+      method: 'Bank',
+      cash: n.bank,
+      party: CUSTOMER,
+      amount: 14000,
+      session: s,
+    });
+    // S3: drafted, then discarded.
+    const s3 = await sale(fyo, CUSTOMER, '2026-11-30', 'Trà Thử', 1, 30000, s);
+    const discarded = await discardTillSale(fyo, {
+      session: s,
+      invoice: s3.name!,
+      by: 'Lan',
+      reason: 'rung up twice',
+    });
+    // R: 1 of the earlier sale back (27,000), its shipment back, refunded.
+    const e = await fyo.doc.getDoc('SalesInvoice', n.earlier);
+    const ret = (await (e as Any).getReturnDoc()) as Doc;
+    await ret.set('date', day('2026-11-30'));
+    await (ret.items as Doc[])[0].set('quantity', -1);
+    await attach(ret, s);
+    const eShp = await fyo.doc.getDoc('Shipment', n.earlierShipment);
+    const shpBack = (await (eShp as Any).getReturnDoc()) as Doc;
+    await shpBack.set('date', day('2026-11-30'));
+    await (shpBack.items as Doc[])[0].set('quantity', -1);
+    await attach(shpBack, s);
+    await paymentFor(fyo, ret, {
+      type: 'Pay',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 27000,
+      session: s,
+    });
+    t.deepEqual(
+      [
+        (s1.grandTotal as Any).float,
+        (s2.grandTotal as Any).float,
+        (ret.grandTotal as Any).float,
+        discarded.discarded.length,
+      ],
+      [81000, 14000, -27000, 1],
+      'S1 81,000 (rule), S2 14,000 (coupon + 1,000 points), the return −27,000; S3 discarded'
+    );
+  });
+
+  test('VN: the closing count (1,000 short), the closing entry with 500,000 out to the bank', async (t) => {
+    const closing = await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: [
+        { denomination: 500000, count: 1 },
+        { denomination: 100000, count: 2 },
+        { denomination: 50000, count: 1 },
+        { denomination: 1000, count: 3 },
+      ],
+      by: 'Lan',
+      at: new Date('2026-11-30T10:00:00Z'),
+    });
+    t.deepEqual(
+      [
+        closing.expectedCash.float,
+        closing.closingTotal.float,
+        closing.difference.float,
+      ],
+      [754000, 753000, -1000],
+      'expected 700,000 + 81,000 − 27,000 = 754,000; counted 753,000; 1,000 short'
+    );
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      cashOut: { account: n.bank, amount: 500000 },
+      by: 'Lan',
+    });
+    n.closing = entry.entry!;
+    const je = await fyo.doc.getDoc('JournalEntry', entry.entry!);
+    t.deepEqual(
+      (je.accounts as Doc[]).map((l) => [
+        String(l.account).split(' ')[0],
+        (l.debit as Any).float,
+        (l.credit as Any).float,
+      ]),
+      [
+        ['1381', 1000, 0],
+        ['1111', 0, 1000],
+        ['1121-02', 500000, 0],
+        ['1111', 0, 500000],
+      ],
+      'Nợ 1381 / Có 1111 1,000 (short); Nợ 1121-02 / Có 1111 500,000 (cash out)'
+    );
+  });
+
+  test('VN: the batch: every session draft in posting order, the till section from the snapshots', async (t) => {
+    const out = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Lan',
+      key: 'till-vn-request',
+    });
+    n.batch = out.batch.id;
+    t.deepEqual(
+      out.items.map((i) => i.schemaName),
+      [
+        'SalesInvoice',
+        'SalesInvoice',
+        'Shipment',
+        'Payment',
+        'Payment',
+        'SalesInvoice',
+        'Shipment',
+        'Payment',
+        'JournalEntry',
+      ],
+      'sales, their shipment, payments, the return, its shipment, the refund, the closing entry'
+    );
+    const shown = await describeBatch(fyo, out.batch);
+    const till = (shown.summary as Any).till;
+    t.deepEqual(
+      [
+        till.sales,
+        till.returns,
+        till.discounts,
+        till.loyaltyRedeemed,
+        till.expectedCash,
+        till.closingTotal,
+        till.difference,
+        till.overShort,
+        till.cashOut,
+      ],
+      [
+        { count: 2, total: '95000' },
+        { count: 1, total: '27000' },
+        '6000',
+        { points: 1000, amount: '1000' },
+        '754000',
+        '753000',
+        '-1000',
+        { account: accountName('1381'), amount: '-1000' },
+        { account: n.bank, amount: '500000' },
+      ],
+      'the till section: 2 sales 95,000, 1 return 27,000, discounts 9,000 − 3,000, 1,000 points, expected 754,000, counted 753,000, short 1,000 on 1381, 500,000 out'
+    );
+    t.deepEqual(
+      till.byMethod.map((m: Any) => [m.method, m.type, m.taken, m.refunded]),
+      [
+        ['Bank', 'Bank', '14000', '0'],
+        ['Cash', 'Cash', '81000', '27000'],
+      ],
+      'per method'
+    );
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    t.deepEqual(
+      [session.status, session.batch],
+      ['closingRequested', n.batch],
+      'the session names its batch'
+    );
+  });
+
+  test('VN: refusals: a missing or foreign document, a wrong count, a Delegate, an agent submit_batch', async (t) => {
+    const batch = (await getBatch(fyo, n.batch))!;
+    const items = await getBatchItems(fyo, n.batch);
+    const docs = items.map((i) => ({
+      schemaName: i.schemaName as Any,
+      name: i.name,
+    }));
+    const missing = await codeOf(() =>
+      requestBatchApproval(fyo, {
+        documents: docs.slice(1),
+        agentId: 'x',
+        reason: 'x',
+        key: 'till-missing',
+        draftedBy: 'Lan',
+        till: batch.till,
+      })
+    );
+    t.ok(
+      /^VALIDATION_ERROR\/TILL_SESSION_DOCUMENTS .* of till session TILL-0001 is missing/.test(
+        missing
+      ),
+      `a session document left out: ${missing}`
+    );
+    const je = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: day('2026-11-30'),
+    });
+    await je.append('accounts', { account: n.cash, debit: fyo.pesa(10) });
+    await je.append('accounts', {
+      account: accountName('711'),
+      credit: fyo.pesa(10),
+    });
+    await je.sync();
+    const foreign = await codeOf(() =>
+      requestBatchApproval(fyo, {
+        documents: [...docs, { schemaName: 'JournalEntry', name: je.name! }],
+        agentId: 'x',
+        reason: 'x',
+        key: 'till-foreign',
+        draftedBy: 'Lan',
+        till: batch.till,
+      })
+    );
+    t.ok(
+      /^VALIDATION_ERROR\/TILL_SESSION_DOCUMENTS .* is not a document of till session TILL-0001/.test(
+        foreign
+      ),
+      `another document in it: ${foreign}`
+    );
+    const inSession = await codeOf(() =>
+      write('request_batch_approval', {
+        documents: [docs[0]],
+      })
+    );
+    t.ok(
+      /belongs to till session TILL-0001; it is requested with that session's batch/.test(
+        inSession
+      ),
+      `an agent can't batch a session document on its own: ${inSession}`
+    );
+    const wrong = await codeOf(() =>
+      requestBatchApproval(fyo, {
+        documents: docs,
+        agentId: 'x',
+        reason: 'x',
+        key: 'till-wrong',
+        draftedBy: 'Lan',
+        till: {
+          ...batch.till!,
+          closingCount: [{ denomination: '754000', count: 1 }],
+        },
+      })
+    );
+    t.ok(
+      /^VALIDATION_ERROR\/TILL_OVER_SHORT_MISMATCH .*over\/short \(-1000\) is not the closing count − expected cash/.test(
+        wrong
+      ),
+      `a count that doesn't match the closing entry: ${wrong}`
+    );
+    const delegate = await codeOf(() =>
+      decideBatch(
+        fyo,
+        n.batch,
+        {
+          decision: 'approve',
+          approverId: 'delegate-1',
+          approverKind: 'delegate',
+          reason: 'checked',
+        },
+        APPROVER_TOKEN
+      )
+    );
+    t.ok(
+      /^FORBIDDEN\/TILL_HUMAN_ONLY .*only a Human decides a till session/.test(
+        delegate
+      ),
+      `a Delegate refused: ${delegate}`
+    );
+    await decideBatch(
+      fyo,
+      n.batch,
+      {
+        decision: 'approve',
+        approverId: 'Lan',
+        approverKind: 'human',
+        reason: 'counted and checked',
+      },
+      APPROVER_TOKEN
+    );
+    const agent = await write('submit_batch', { batchId: n.batch }).then(
+      (r: Any) => JSON.stringify(r),
+      (e: Any) => `${String(e.code)} ${String(e.message)}`
+    );
+    t.ok(
+      !/"posted":[1-9]/.test(agent),
+      `an agent's submit_batch posts nothing of it: ${agent.slice(0, 160)}`
+    );
+  });
+
+  test('VN: approved by Lan (a Human, self-approved), posted in order; the session posted; the tie equal', async (t) => {
+    const batch = (await getBatch(fyo, n.batch))!;
+    t.deepEqual(
+      [
+        batch.status,
+        batch.selfApproved,
+        batchSignatureValid(APPROVER_TOKEN, batch),
+      ],
+      ['approved', true, true],
+      'approved, self-approved, batch-3 signature valid'
+    );
+    const out = await postUiBatch(fyo, n.batch, 'Lan');
+    t.deepEqual(
+      [out.result.posted, out.result.complete],
+      [9, true],
+      'all nine posted, in order'
+    );
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    t.equal(session.status, 'posted', 'the session is posted');
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map(
+          (r) =>
+            `${r.key}${r.account ? ` ${r.account}` : ''} ${r.approved}/${
+              r.ledger
+            }`
+        )
+        .join('; ')}`
+    );
+    t.deepEqual(
+      tie.rows.map((r) => r.key),
+      [
+        'sales',
+        'returns',
+        'method',
+        'method',
+        'cashAccount',
+        'overShort',
+        'cashOut',
+      ],
+      'rows: sales, returns, each method, the cash account, over/short, cash out'
+    );
+    // A till header edited outside Pacioli no longer verifies.
+    await fyo.db.update('AgentApprovalBatch', {
+      name: n.batch,
+      till: JSON.stringify({
+        ...batch.till!,
+        closingCount: [{ denomination: '753000', count: 2 }],
+      }),
+    } as Any);
+    t.notOk(
+      batchSignatureValid(APPROVER_TOKEN, (await getBatch(fyo, n.batch))!),
+      'an edited till header: the batch-3 signature fails'
+    );
+  });
+
+  test('cleanup VN', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* United States: over 2.00, cash out 100.00                           */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const n: Record<string, string> = {};
+
+  test('US: setup; a Cash Over/Short account made for the till', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Corner Till Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Corner Coffee',
+        rate: fyo.pesa(4.5),
+        for: 'Both',
+        incomeAccount: (
+          (await fyo.db.getAllRaw('Account', {
+            fields: ['name'],
+            filters: { rootType: 'Income', isGroup: false },
+          })) as Any[]
+        )[0].name,
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Ada',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    t.deepEqual(
+      [
+        fyo.singles.POSSettings!.cashAccount,
+        fyo.singles.POSSettings!.cashSurplusAccount,
+        fyo.singles.POSSettings!.cashShortageAccount,
+      ],
+      ['Cash', 'Cash Over/Short', 'Cash Over/Short'],
+      'at setup: Cash, and one Cash Over/Short for both'
+    );
+  });
+
+  test('US: open (float 150.00 vs 0.00), two sales in cash, counted 2.00 over; an empty setting refused', async (t) => {
+    const opened = await openTillSession(fyo, {
+      cashier: 'Ada',
+      openingCount: [
+        { denomination: 50, count: 2 },
+        { denomination: 10, count: 5 },
+      ],
+    });
+    n.session = opened.session;
+    t.equal(
+      opened.difference.float,
+      150,
+      'the float: 150.00 more than the ledger'
+    );
+    for (const q of [2, 4]) {
+      const inv = fyo.doc.getNewDoc('SalesInvoice', {
+        party: 'Walk-in Ada',
+        date: new Date(),
+        tillSession: n.session,
+        isPOS: true,
+      });
+      await inv.append('items', {
+        item: 'Corner Coffee',
+        quantity: q,
+        rate: fyo.pesa(4.5),
+      });
+      await inv.sync();
+      await paymentFor(fyo, inv, {
+        type: 'Receive',
+        method: 'Cash',
+        cash: 'Cash',
+        party: 'Walk-in Ada',
+        amount: 4.5 * q,
+        session: n.session,
+      });
+    }
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: [
+        { denomination: 50, count: 2 },
+        { denomination: 10, count: 7 },
+        { denomination: 1, count: 9 },
+      ],
+      by: 'Ada',
+    });
+    const surplus = fyo.singles.POSSettings!.cashSurplusAccount as string;
+    await fyo.db.delete('POSSettings', 'cashSurplusAccount');
+    await fyo.singles.POSSettings!.load();
+    const empty = await codeOf(() =>
+      draftTillClosingEntry(fyo, { session: n.session, by: 'Ada' })
+    );
+    t.ok(
+      /^OVER_SHORT_ACCOUNT_MISSING .*2\.00 over, and POSSettings\.cashSurplusAccount is empty/.test(
+        empty
+      ),
+      `refused: ${empty}`
+    );
+    await fyo.db.update('POSSettings', { cashSurplusAccount: surplus });
+    await fyo.singles.POSSettings!.load();
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      cashOut: {
+        account: (
+          (await fyo.db.getAllRaw('Account', {
+            fields: ['name'],
+            filters: { accountType: 'Bank', isGroup: false },
+          })) as Any[]
+        )[0].name,
+        amount: 100,
+      },
+      by: 'Ada',
+    });
+    t.deepEqual(
+      [entry.difference.float, entry.overShort?.account],
+      [2, 'Cash Over/Short'],
+      'expected 150 + 9 + 18 = 177.00, counted 179.00: 2.00 over, to Cash Over/Short'
+    );
+  });
+
+  test('US: requested, approved by Ada, posted; the tie equal', async (t) => {
+    const out = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Ada',
+      key: 'till-us-request',
+    });
+    const till = ((await describeBatch(fyo, out.batch)).summary as Any).till;
+    t.deepEqual(
+      [till.expectedCash, till.closingTotal, till.difference, till.overShort],
+      [
+        '177.00',
+        '179.00',
+        '2.00',
+        { account: 'Cash Over/Short', amount: '2.00' },
+      ],
+      'the section: 2.00 over'
+    );
+    await decideBatch(
+      fyo,
+      out.batch.id,
+      {
+        decision: 'approve',
+        approverId: 'Ada',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+    const posted = await postUiBatch(fyo, out.batch.id, 'Ada');
+    t.ok(posted.result.complete, `posted ${posted.result.posted}`);
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+  });
+
+  test('cleanup US', async () => {
+    await fyo.close();
+  });
+}

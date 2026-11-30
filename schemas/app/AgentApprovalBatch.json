@@ -138,6 +138,18 @@
       "fieldtype": "Check",
       "default": false,
       "readOnly": true
+    },
+    {
+      "fieldname": "tillSession",
+      "label": "Till Session",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "till",
+      "label": "Till Header",
+      "fieldtype": "Text",
+      "readOnly": true
     }
   ],
   "quickEditFields": ["status", "itemCount", "requestedBy", "approverId"],
