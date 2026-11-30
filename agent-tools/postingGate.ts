@@ -52,8 +52,9 @@ import {
   livePaymentsOf,
   tillSessionDocumentError,
 } from './approvals';
-import { findBatchItemFor, postingOf } from './batches';
+import { findBatchItemFor } from './batches';
 import { AgentToolError } from './errors';
+import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
 
@@ -249,6 +250,8 @@ export const approvalsPostingGate: PostingGate = {
         name: request.name,
         action,
         currentContent,
+        // Lead r13 item 1: a single approval signs what it posts, too.
+        postingNow: () => postingOf(request.doc as Doc),
       });
       return { allow: true, ref: approval.id };
     } catch (error) {
@@ -292,7 +295,8 @@ export const approvalsPostingGate: PostingGate = {
  * #21 (lead r11 item 7): what is approved is what posts, to the account. An
  * approved batch whose preview the document no longer posts is refused,
  * naming the first differing account. For a till batch the cashier
- * requests the session's batch again (C4).
+ * requests the session's batch again (C4). The message is shared with
+ * single approvals (postingPreview.ts, lead r13 item 1).
  */
 function postsDifferentlyError(
   request: { schemaName: string; name: string; doc: unknown },
@@ -306,30 +310,13 @@ function postsDifferentlyError(
     };
   }[]
 ): AgentToolError {
-  const off = postsDifferently[0];
-  const d = off.difference;
-  const till = (request.doc as Doc).tillSession as string | undefined;
-  return new AgentToolError(
-    'APPROVAL_STALE',
-    `${request.schemaName} ${
-      request.name
-    } posts differently than approved in batch ${off.batchId}: ${d.account}${
-      d.party ? ` (${d.party})` : ''
-    } ${d.approved} approved, ${
-      d.now
-    } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; ${
-      till
-        ? `the cashier requests till session ${till}'s batch again (closing): a new request takes fresh previews.`
-        : 'request the batch again: a new request takes fresh previews.'
-    }`,
-    {
-      field: 'name',
-      schemaName: request.schemaName,
-      documentName: request.name,
-      batchIds: postsDifferently.map((p) => p.batchId),
-      difference: d,
-    }
-  );
+  return stale({
+    schemaName: request.schemaName,
+    name: request.name,
+    batchIds: postsDifferently.map((p) => p.batchId),
+    difference: postsDifferently[0].difference,
+    till: ((request.doc as Doc).tillSession as string | undefined) ?? null,
+  });
 }
 
 /**

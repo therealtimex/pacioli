@@ -13,6 +13,11 @@
  *   `approved`, its signature verifies and its content hash equals the hash
  *   of the content the core is about to write. Editing the draft makes the
  *   approval stale.
+ * - Lead r13 item 1: a submit approval also stores what its document posts
+ *   (`posting`, postingPreview.ts) and signs it with the decision. The gate
+ *   refuses a document that posts differently than approved (a write-off or
+ *   round-off account changed, master data outside the content). Approvals
+ *   stored before have no `posting`: they verify and post as before.
  *
  * See agent-tools/APPROVALS.md for the threat model.
  */
@@ -37,6 +42,15 @@ import {
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
+import {
+  PostingDifference,
+  PostingLine,
+  parsePosting,
+  postingDifference,
+  postingHashOf,
+  postingOf,
+  postsDifferentlyError,
+} from './postingPreview';
 import { canonical } from './store';
 
 export const AGENT_APPROVAL = 'AgentApproval';
@@ -280,6 +294,12 @@ export interface ApprovalRecord {
   status: ApprovalStatus;
   contentHash: string;
   snapshot: Record<string, unknown>;
+  /**
+   * Lead r13 item 1: what a submit approval's document posts, as previewed
+   * at the request (postingOf); signed with the decision (v4 / v5) and
+   * checked at posting. Null on approvals stored before, and on cancels.
+   */
+  posting: PostingLine[] | null;
   requestedBy: string;
   requestReason: string;
   requestKey: string | null;
@@ -326,6 +346,7 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     status: row.status as ApprovalStatus,
     contentHash: row.contentHash as string,
     snapshot,
+    posting: parsePosting(row.posting),
     requestedBy: row.requestedBy as string,
     requestReason: row.requestReason as string,
     requestKey: (row.requestKey as string) || null,
@@ -349,6 +370,12 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
  * v2 for every agent request, exactly as before #11. v3 for a request drafted
  * in the approval UI: the v2 fields plus `draftedBy` and `selfApproved`, so
  * neither can be changed in the file without the signature failing.
+ *
+ * Lead r13 item 1: an approval that stores its posting signs its hash too,
+ * as v4 (the v2 fields) or v5 (the v3 fields). An approval without one is
+ * v2 or v3, byte for byte as before, so approvals stored before verify; and
+ * adding or removing a posting in the file changes the payload, so it
+ * doesn't.
  */
 function signaturePayload(a: {
   id: string;
@@ -362,10 +389,13 @@ function signaturePayload(a: {
   decidedAt: string | null;
   draftedBy?: string | null;
   selfApproved?: boolean;
+  posting?: PostingLine[] | null;
 }) {
+  const postingHash = postingHashOf(a.posting ?? null);
+  const signedPosting = postingHash ? { postingHash } : {};
   if (a.draftedBy) {
     return canonical({
-      v: 3,
+      v: postingHash ? 5 : 3,
       decisionReason: a.decisionReason,
       id: a.id,
       schemaName: a.schemaName,
@@ -377,11 +407,12 @@ function signaturePayload(a: {
       decidedAt: a.decidedAt,
       draftedBy: a.draftedBy,
       selfApproved: a.selfApproved === true,
+      ...signedPosting,
     });
   }
 
   return canonical({
-    v: 2,
+    v: postingHash ? 4 : 2,
     decisionReason: a.decisionReason,
     id: a.id,
     schemaName: a.schemaName,
@@ -391,6 +422,7 @@ function signaturePayload(a: {
     approverId: a.approverId,
     approverKind: a.approverKind,
     decidedAt: a.decidedAt,
+    ...signedPosting,
   });
 }
 
@@ -504,12 +536,20 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
   let current = false;
+  // Lead r13 item 1: whether the draft still posts what was requested; null
+  // when nothing was stored, or it is no longer a draft.
+  let postsDifferently: PostingDifference | null = null;
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
     const content = approvalContent(doc, a.action);
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
     documentStatus = doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
+    if (current && a.posting && !a.consumedAt && documentStatus === 'Draft') {
+      postsDifferently = postingDifference(a.posting, await postingOf(doc), (x) =>
+        fyo.format(fyo.pesa(x), 'Currency')
+      );
+    }
   }
 
   const token = approverToken();
@@ -524,7 +564,7 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     effectiveStatus = 'posted';
   } else if (events.lapsed) {
     effectiveStatus = 'lapsed';
-  } else if ((a.status === 'approved' || a.status === 'pending') && !current) {
+  } else if ((a.status === 'approved' || a.status === 'pending') && (!current || postsDifferently)) {
     effectiveStatus = 'stale';
   }
 
@@ -564,6 +604,12 @@ export async function describeApproval(fyo: Fyo, a: ApprovalRecord) {
     lapsed: events.lapsed,
     submitRefusals: events.submitRefusals,
     snapshot: a.snapshot,
+    // Lead r13 item 1: what it posts, exact per account and party (as a
+    // batch's summary), signed with the decision; null on approvals stored
+    // before, and on cancels. `postsDifferently` names the first line that
+    // differs now (the approval is then stale).
+    posting: a.posting,
+    postsDifferently,
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: journalImbalance(
       (a.action === 'cancel'
@@ -735,6 +781,13 @@ export async function requestApproval(
   await assertPeriodOpenFor(fyo, content);
   if (action === 'submit') assertPostsBalanced(content, 'name');
   const contentHash = contentHashOf(content);
+  // Lead r13 item 1: what it posts, signed with the decision and checked at
+  // posting (a cancel reverses what was posted, so it stores none).
+  const posting = action === 'submit' ? await postingOf(doc) : null;
+  // An approval stored before has no posting and stands as before; one
+  // with a posting stands for this request only if it still posts that.
+  const samePosting = (a: ApprovalRecord) =>
+    !a.posting || !posting || !postingDifference(a.posting, posting);
   // #11: an agent's request and a person's UI request never stand in for
   // each other (each is posted by its own path), so each path reuses and
   // supersedes only its own; a UI request only the same person's.
@@ -748,7 +801,9 @@ export async function requestApproval(
     draftedBy ? samePrincipal(a.draftedBy, draftedBy) : !a.draftedBy
   );
 
-  const sameContent = existing.filter((a) => a.contentHash === contentHash);
+  const sameContent = existing.filter(
+    (a) => a.contentHash === contentHash && samePosting(a)
+  );
   const open = sameContent.find((a) => a.status === 'pending' || a.status === 'approved');
   if (open) {
     return { record: open, created: false, superseded: [] };
@@ -783,6 +838,7 @@ export async function requestApproval(
         status: 'pending',
         contentHash,
         snapshot: JSON.stringify(content),
+        ...(posting ? { posting: JSON.stringify(posting) } : {}),
         requestedBy: args.agentId,
         requestReason: args.reason,
         requestKey: args.key,
@@ -872,6 +928,17 @@ export async function decideApproval(
     );
   }
 
+  // Lead r13 item 1: and it still posts what was requested, so the
+  // approver approves what posts.
+  if (input.decision === 'approve' && approval.posting) {
+    const difference = postingDifference(
+      approval.posting,
+      await postingOf(doc),
+      (a) => fyo.format(fyo.pesa(a), 'Currency')
+    );
+    if (difference) throw postsDifferentlyAtDecision(approval, difference);
+  }
+
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
   const selfApproved = await selfApprovalOf(fyo, approval, input);
@@ -901,6 +968,19 @@ export async function decideApproval(
   return { record: (await getApproval(fyo, id))!, replayed: false };
 }
 
+function postsDifferentlyAtDecision(
+  approval: ApprovalRecord,
+  d: PostingDifference
+): AgentToolError {
+  return new AgentToolError(
+    'APPROVAL_STALE',
+    `${approval.schemaName} ${approval.name} posts differently than when approval ${approval.id} was requested: ${d.account}${
+      d.party ? ` (${d.party})` : ''
+    } ${d.approved} requested, ${d.now} now. Something it depends on changed after the request (master data such as the write-off account). Nothing was approved; request approval again: a new request takes a fresh preview.`,
+    { field: 'id', approvalId: approval.id, difference: d }
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* The check behind the posting gate                                   */
 /* ------------------------------------------------------------------ */
@@ -920,6 +1000,11 @@ export async function findCurrentApproval(
     action: ApprovalAction;
     /** The document's approval content as it would post now. */
     currentContent: Record<string, unknown>;
+    /**
+     * Lead r13 item 1: what the document posts now (postingOf). An approval
+     * with a stored posting is used only if they are equal.
+     */
+    postingNow: () => Promise<PostingLine[]>;
   }
 ): Promise<ApprovalRecord> {
   const { schemaName, name, action, currentContent } = args;
@@ -974,9 +1059,10 @@ export async function findCurrentApproval(
   for (const a of matching) {
     if (a.status === 'approved' && (await lapseOf(fyo, a.id))) lapsed.add(a.id);
   }
-  const approved = matching.find(
+  const approvedAll = matching.filter(
     (a) => a.status === 'approved' && !lapsed.has(a.id)
   );
+  const approved = approvedAll[0];
   if (!approved && lapsed.size) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
@@ -986,17 +1072,33 @@ export async function findCurrentApproval(
       { ...base, approvalIds: [...lapsed], lapsed: true }
     );
   }
-  if (approved) {
+  // Lead r13 item 1: the first approval (newest first) that verifies and
+  // posts what it was approved for. One whose stored posting differs from
+  // what the document posts now is passed over and named below.
+  let postsDifferently: { id: string; difference: PostingDifference } | null =
+    null;
+  let now: PostingLine[] | null = null;
+  for (const candidate of approvedAll) {
     const token = requireApproverToken();
-    if (!signatureValid(token, approved) || !snapshotValid(approved)) {
+    if (!signatureValid(token, candidate) || !snapshotValid(candidate)) {
       throw new AgentToolError(
         'APPROVAL_INVALID',
-        `Approval ${approved.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new approval.`,
-        { ...base, approvalId: approved.id }
+        `Approval ${candidate.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new approval.`,
+        { ...base, approvalId: candidate.id }
       );
     }
-    await assertSelfApprovalAllowed(fyo, approved, base);
-    return approved;
+    await assertSelfApprovalAllowed(fyo, candidate, base);
+    if (candidate.posting) {
+      now ??= await args.postingNow();
+      const difference = postingDifference(candidate.posting, now, (a) =>
+        fyo.format(fyo.pesa(a), 'Currency')
+      );
+      if (difference) {
+        postsDifferently ??= { id: candidate.id, difference };
+        continue;
+      }
+    }
+    return candidate;
   }
 
   const latest = matching[0];
@@ -1014,6 +1116,15 @@ export async function findCurrentApproval(
       `Approval ${latest.id} for ${schemaName} ${name} was rejected by ${latest.approverId ?? 'the approver'}: ${latest.decisionReason ?? 'no reason given'}. Nothing was posted.`,
       { ...base, approvalId: latest.id, approverId: latest.approverId, decisionReason: latest.decisionReason }
     );
+  }
+
+  if (postsDifferently) {
+    throw postsDifferentlyError({
+      schemaName,
+      name,
+      approvalId: postsDifferently.id,
+      difference: postsDifferently.difference,
+    });
   }
 
   const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
@@ -1035,6 +1146,7 @@ export async function requireCurrentApproval(
     name: doc.name as string,
     action,
     currentContent: approvalContent(doc, action),
+    postingNow: () => postingOf(doc),
   });
 }
 
