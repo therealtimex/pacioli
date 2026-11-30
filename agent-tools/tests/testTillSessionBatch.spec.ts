@@ -1008,12 +1008,21 @@ async function paymentFor(
         !/Call request_approval/.test(none),
       `submit_document names the session, not request_approval: ${none}`
     );
-    // The old-way draft is discarded from the session (the till's discard).
-    await discardTillSale(fyo, {
-      session: n.session,
-      invoice: old.name!,
-      by: 'Minh',
-    });
+    // The till's discard refuses it while the old approval holds it
+    // (verifier-2 r35 note 3); the test removes it directly.
+    const held = await codeOf(() =>
+      discardTillSale(fyo, {
+        session: n.session,
+        invoice: old.name!,
+        by: 'Minh',
+      })
+    );
+    t.ok(/^IN_APPROVAL .*approval APR-/.test(held), `the discard: ${held}`);
+    await (
+      await fyo.doc.getDoc('SalesInvoice', old.name!, {
+        skipDocumentCache: true,
+      })
+    ).delete();
   });
 
   test('the close route in one transaction: a refused request leaves the session as it was', async (t) => {

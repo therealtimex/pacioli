@@ -559,24 +559,14 @@ export async function assertTillSessionAttachable(doc: Doc): Promise<void> {
   if (state.status === 'open') {
     return;
   }
-  // The closing entry is drafted after the count (draftTillClosingEntry).
+  // The closing entry is drafted after the count (draftTillClosingEntry):
+  // a new journal entry only, never an existing one moved in.
   if (
+    doc.notInserted &&
     doc.schemaName === ModelNameEnum.JournalEntry &&
     (state.status === 'closingRequested' || state.status === 'rejected')
   ) {
     return;
-  }
-  // A saved draft keeps its session (fixing a draft of a rejected batch);
-  // moving one into a counted session is refused like a new one.
-  if (!doc.notInserted) {
-    const stored = (await doc.fyo.getValue(
-      doc.schemaName,
-      String(doc.name),
-      'tillSession'
-    )) as string | null | undefined;
-    if ((stored || null) === session) {
-      return;
-    }
   }
   throw new TillSessionError(
     'TILL_SESSION_CLOSED',
