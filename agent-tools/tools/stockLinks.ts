@@ -1,0 +1,266 @@
+/**
+ * #19, the agent side of models/inventory/stockLinks.ts: a receipt or a
+ * shipment drafted from a posted invoice, and the invoice drafted from a
+ * posted receipt or shipment. The core drafts; nothing posts here. The draft
+ * goes through the usual approval (request_approval, the Human approves,
+ * submit_document).
+ *
+ * The core's refusals keep their code in `details.linkCode` (NOT_FOUND,
+ * NOT_POSTED, NOTHING_TO_TRANSFER, NOTHING_TO_INVOICE, ALREADY_LINKED,
+ * LOCATION_REQUIRED, VALIDATION_ERROR).
+ *
+ * Quantities. The core clamps an invoice's remaining quantity at 0 when a
+ * linked receipt or shipment posts more than it, so the tools keep a linked
+ * document within the invoice: a second draft from an invoice is refused
+ * while one is open, a linked draft changed past the invoice's remaining
+ * quantity is refused, and submit checks it again
+ * (`assertTransferWithinInvoice`).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import {
+  StockLinkError,
+  draftInvoiceFromStockTransfer,
+  draftStockTransferFromInvoice,
+} from 'models/inventory/stockLinks';
+import { AgentToolError, AgentToolErrorCode } from '../errors';
+import {
+  PURCHASE_INVOICE,
+  conflict,
+  loadDoc,
+  loadRaw,
+  serializeInvoice,
+} from '../helpers';
+import { INVOICE_OF, TRANSFER_OF, linkedTo } from '../stockLinkView';
+import { InferShape, s, writeFields } from '../spec';
+import { WriteTool } from '../types';
+import { PURCHASE_RECEIPT, serializeStockDocument } from './stock';
+
+const LINK_CODES: Record<string, AgentToolErrorCode> = {
+  NOT_FOUND: 'NOT_FOUND',
+  NOT_POSTED: 'CONFLICT',
+  ALREADY_LINKED: 'CONFLICT',
+  NOTHING_TO_TRANSFER: 'BUSINESS_RULE_VIOLATION',
+  NOTHING_TO_INVOICE: 'BUSINESS_RULE_VIOLATION',
+  LOCATION_REQUIRED: 'VALIDATION_ERROR',
+  VALIDATION_ERROR: 'BUSINESS_RULE_VIOLATION',
+};
+
+/** The core's StockLinkError as the agent sees it; its code kept. */
+function linkToolError(error: StockLinkError, sourceField: string) {
+  const field =
+    error.code === 'LOCATION_REQUIRED' ||
+    (error.code === 'NOT_FOUND' && /^Location /.test(error.message))
+      ? 'location'
+      : sourceField;
+  return new AgentToolError(
+    LINK_CODES[error.code] ?? 'BUSINESS_RULE_VIOLATION',
+    `${field}: ${error.message}`,
+    {
+      field,
+      linkCode: error.code,
+      issues: [{ field, message: error.message }],
+    }
+  );
+}
+
+async function viaCore<T>(fn: () => Promise<T>, field: string): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof StockLinkError) throw linkToolError(error, field);
+    throw error;
+  }
+}
+
+const fromInvoiceInput = (what: string, invoiceLabel: string) =>
+  s.object({
+    ...writeFields,
+    invoice: s.string({
+      max: 200,
+      description: `The posted ${invoiceLabel}, e.g. "${
+        what === 'receipt' ? 'PINV-1001' : 'SINV-1001'
+      }".`,
+    }),
+    date: s.optional(
+      s.date(`The ${what}'s date, YYYY-MM-DD. Default: the invoice's date.`)
+    ),
+    location: s.optional(
+      s.string({
+        max: 140,
+        description:
+          "Every line's location. Default: the invoice's automatic-transfer location, else Inventory Settings' default location.",
+      })
+    ),
+  });
+
+function fromInvoiceTool(invoiceType: 'SalesInvoice' | 'PurchaseInvoice') {
+  const receipt = invoiceType === PURCHASE_INVOICE;
+  const transferType = TRANSFER_OF[invoiceType];
+  const input = fromInvoiceInput(
+    receipt ? 'receipt' : 'shipment',
+    receipt ? 'purchase invoice' : 'sales invoice'
+  );
+  const tool: WriteTool = {
+    name: receipt
+      ? 'draft_receipt_from_invoice'
+      : 'draft_shipment_from_invoice',
+    kind: 'write',
+    description: `#19: draft a ${
+      receipt ? 'purchase receipt' : 'shipment'
+    } for what a posted ${receipt ? 'purchase' : 'sales'} invoice has not ${
+      receipt ? 'received' : 'shipped'
+    } yet, linked to it (backReference). It posts nothing: request_approval, the approver approves, then submit_document. Change it with update_draft_stock_document (not past the invoice's remaining quantity). Refused while another draft from the invoice is open (CONFLICT). The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, NOTHING_TO_TRANSFER, LOCATION_REQUIRED, VALIDATION_ERROR (a return).`,
+    input,
+    async run(ctx, raw: InferShape<typeof input.shape>, call) {
+      const { fyo } = ctx;
+      if (
+        call.reference &&
+        (await loadRaw(fyo, transferType, call.reference.name))
+      ) {
+        const doc = await loadDoc(
+          fyo,
+          transferType,
+          call.reference.name,
+          'idempotencyKey'
+        );
+        return {
+          result: await fromInvoiceResult(fyo, doc),
+          reference: call.reference,
+        };
+      }
+      // An open draft from the invoice refuses a second, unless nothing is
+      // left to transfer (the core then says NOTHING_TO_TRANSFER).
+      const invoiceRow = await loadRaw(fyo, invoiceType, raw.invoice);
+      const left = Number(invoiceRow?.stockNotTransferred ?? 0) > 0;
+      const open = left
+        ? (await linkedTo(fyo, transferType, raw.invoice)).filter(
+            (d) => d.status === 'Draft'
+          )
+        : [];
+      if (open.length) {
+        throw conflict(
+          `${raw.invoice} already has a draft ${
+            receipt ? 'receipt' : 'shipment'
+          }: ${open
+            .map((d) => d.name)
+            .join(
+              ', '
+            )}. Post, change or discard it; two would post more than the invoice.`,
+          { field: 'invoice', drafts: open }
+        );
+      }
+      const saved = await withDbTransaction(fyo, async () => {
+        const drafted = await viaCore(
+          () =>
+            draftStockTransferFromInvoice(fyo, {
+              invoiceType,
+              invoice: raw.invoice,
+              date: raw.date,
+              location: raw.location,
+            }),
+          'invoice'
+        );
+        await call.attach(drafted.schemaName, drafted.name);
+        return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
+      });
+      return {
+        result: await fromInvoiceResult(fyo, saved),
+        reference: { schemaName: transferType, name: saved.name as string },
+      };
+    },
+  };
+  return tool;
+}
+
+async function fromInvoiceResult(fyo: Fyo, doc: Doc) {
+  return {
+    ...(await serializeStockDocument(fyo, doc)),
+    next: 'request_approval { schemaName, name }, then submit_document once approved',
+  };
+}
+
+const fromTransferInput = (what: 'receipt' | 'shipment') =>
+  s.object({
+    ...writeFields,
+    [what]: s.string({
+      max: 200,
+      description: `The posted ${
+        what === 'receipt' ? 'purchase receipt' : 'shipment'
+      }, e.g. "${what === 'receipt' ? 'PREC-1001' : 'SHPM-1001'}".`,
+    }),
+    date: s.optional(
+      s.date(
+        `The invoice's date, YYYY-MM-DD. Default: the ${what}'s date. The lines keep the ${what}'s rates.`
+      )
+    ),
+  });
+
+function fromTransferTool(transferType: 'Shipment' | 'PurchaseReceipt') {
+  const receipt = transferType === PURCHASE_RECEIPT;
+  const field = receipt ? 'receipt' : 'shipment';
+  const invoiceType = INVOICE_OF[transferType];
+  const input = fromTransferInput(field);
+  const tool: WriteTool = {
+    name: receipt
+      ? 'draft_invoice_from_receipt'
+      : 'draft_invoice_from_shipment',
+    kind: 'write',
+    description: `#19: draft the ${
+      receipt ? 'purchase' : 'sales'
+    } invoice for a posted ${
+      receipt ? 'purchase receipt' : 'shipment'
+    } that was not made from an invoice: its lines (item, unit, quantity, rate, batch), linked to it (backReference), posting to the party's default account. It posts nothing: request_approval, the approver approves, then submit_document. The core's refusals keep their code in details.linkCode: NOT_FOUND, NOT_POSTED, ALREADY_LINKED (made from an invoice, or one exists), NOTHING_TO_INVOICE, VALIDATION_ERROR (a return, or the party has no default account).`,
+    input,
+    async run(ctx, raw: Record<string, string | undefined>, call) {
+      const { fyo } = ctx;
+      const source = raw[field] as string;
+      if (
+        call.reference &&
+        (await loadRaw(fyo, invoiceType, call.reference.name))
+      ) {
+        const doc = await loadDoc(
+          fyo,
+          invoiceType,
+          call.reference.name,
+          'idempotencyKey'
+        );
+        return {
+          result: await fromTransferResult(fyo, doc),
+          reference: call.reference,
+        };
+      }
+      const saved = await withDbTransaction(fyo, async () => {
+        const drafted = await viaCore(
+          () =>
+            draftInvoiceFromStockTransfer(fyo, {
+              transferType,
+              transfer: source,
+              date: raw.date,
+            }),
+          field
+        );
+        await call.attach(drafted.schemaName, drafted.name);
+        return loadDoc(fyo, drafted.schemaName, drafted.name, 'idempotencyKey');
+      });
+      return {
+        result: await fromTransferResult(fyo, saved),
+        reference: { schemaName: invoiceType, name: saved.name as string },
+      };
+    },
+  };
+  return tool;
+}
+
+async function fromTransferResult(fyo: Fyo, doc: Doc) {
+  return {
+    ...(await serializeInvoice(fyo, doc)),
+    next: 'request_approval { schemaName, name }, then submit_document once approved',
+  };
+}
+
+export const draftReceiptFromInvoice = fromInvoiceTool('PurchaseInvoice');
+export const draftShipmentFromInvoice = fromInvoiceTool('SalesInvoice');
+export const draftInvoiceFromReceipt = fromTransferTool('PurchaseReceipt');
+export const draftInvoiceFromShipment = fromTransferTool('Shipment');

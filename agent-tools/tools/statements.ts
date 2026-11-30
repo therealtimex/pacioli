@@ -703,6 +703,10 @@ export const getBalanceSheetTool: ReadTool = {
 /* General ledger                                                      */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Every document type that posts ledger rows: models/posting/gate.ts
+ * POSTING_SCHEMAS (testStockTools pins that the two agree).
+ */
 export const GL_REFERENCE_TYPES = [
   'SalesInvoice',
   'PurchaseInvoice',
@@ -710,6 +714,7 @@ export const GL_REFERENCE_TYPES = [
   'JournalEntry',
   'Shipment',
   'PurchaseReceipt',
+  'StockMovement',
 ] as const;
 
 const glInput = s.object({

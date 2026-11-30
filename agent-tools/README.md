@@ -167,7 +167,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_item_units` | read | An item's stock unit and its conversions |
 | `create_draft_credit_note` | write | Draft credit note (sales) or debit note (purchase) against a submitted invoice. Omit `lines` to return everything still returnable on every line, or list `{ item, quantity, line? }` to return part (`line` only when the item is on two lines). Lines repeat the invoice line's rate, tax, account and item discount %; an invoice discount % is repeated too. The note is the core's return document (`getReturnDoc`); the tool never sets a rate. A line can be returned up to what posted and draft credit notes have not returned; the core refuses an over-return when the note is submitted. A note that returns everything still unreturned takes the invoice's remaining amounts, tax and discount exactly (`creditNote.exact`), so the invoice and its notes net to zero. Posted through the same approval and `submit_document`; it reduces the invoice outstanding. Discounts given as amounts and discount after tax are refused |
 | `create_draft_payment` | write | Draft payment against one submitted invoice: `invoiceType` `SalesInvoice` (receive) or `PurchaseInvoice` (pay); full or partial. A foreign-currency `cashAccount` (e.g. a USD `1122-xx`) is refused at draft time (`BUSINESS_RULE_VIOLATION`, `fxCode: FOREIGN_ACCOUNT_NEEDS_JOURNAL`): book it with `create_draft_journal_entry`, see [JOURNAL_RECIPES.md](JOURNAL_RECIPES.md) §8. **An invoice in a foreign currency** is settled by a draft journal entry instead (`payment: null`, `journalEntry`, `drafts`): `amount` in the invoice's currency, `exchangeRate` the payment's rate (required), `cashAccount` in the company currency or the invoice's; see [Foreign-currency invoices](#foreign-currency-invoices-5) |
-| `discard_draft` | write | Delete a draft that must never post (`schemaName`: one of the posting types, the stock documents included). Only a draft never submitted, and in no pending or approved approval or batch; a rejected or superseded one is fine. Otherwise `CONFLICT` with `details.draftCode`: `DRAFT_SUBMITTED`, `DRAFT_CANCELLED`, `DRAFT_IN_APPROVAL` (with the `approvals` and `batches` in the way; an approved batch not yet posted counts, since it was a decision to post the draft) or `DRAFT_LINKED` (a bank line links to it other than as its one Drafted line: `bankLines`; or another record points to it). A delete the database refuses for another reason is `EXECUTION_ERROR` with `draftCode: DISCARD_FAILED` and its message in `details.cause`. A draft made from a bank line is discarded, and its `Drafted` line released to `Unreconciled` in the same transaction (`releasedBankLine` in the result). Returns, and the action log keeps, the draft's `contentHash`, `sourceHash` (its saved rows) and `snapshot` as an approval would show it. Its number is not reused |
+| `discard_draft` | write | Delete a draft that must never post (`schemaName`: one of the posting types, the stock documents included). Only a draft never submitted, and that nothing could still post: a pending approval or batch, or an approved one holding its current content that no submit was refused under (lead's discard rule, APPROVALS.md). A stale, rejected, superseded or lapsed one is fine, and an approved one under which a submit was refused **lapses** with the discard (`lapsed` in the result). Otherwise `CONFLICT` with `details.draftCode`: `DRAFT_SUBMITTED`, `DRAFT_CANCELLED`, `DRAFT_IN_APPROVAL` (with the `approvals` and `batches` in the way) or `DRAFT_LINKED` (a bank line links to it other than as its one Drafted line: `bankLines`; or another record points to it). A delete the database refuses for another reason is `EXECUTION_ERROR` with `draftCode: DISCARD_FAILED` and its message in `details.cause`. A draft made from a bank line is discarded, and its `Drafted` line released to `Unreconciled` in the same transaction (`releasedBankLine` in the result). Returns, and the action log keeps, the draft's `contentHash`, `sourceHash` (its saved rows) and `snapshot` as an approval would show it. Its number is not reused |
 | `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists. A journal entry that would not post balanced is refused (`VALIDATION_ERROR` on `name`, with its debit, credit and the cause) |
 | `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot, and `imbalance` (debit, credit, cause) when the journal entry it approves does not balance; filter by `action` |
 | `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment`, `PurchaseReceipt` or `StockMovement` (#18); the posting gate needs an approved, current approval; result includes ledger entries and the approval |
@@ -389,7 +389,62 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - `get_stock_value_tie` (asOf): the stock's value against stock in hand's ledger balance; `ties` true when they agree, else the `difference`.
   - The views: `/api/view/stock-balance`, `/stock-ledger`, `/stock-value-tie`, and the stock document view (VIEW.md).
 - **Batches:** a stock document's content signs its `posting`, so a batch summary itemises it like a journal entry, and `balanced` is true or false. Stock content from before that (no `posting`) is listed in `partial`, and `balanced` is then `null`.
-- **Not yet:** invoices of stock items, and receipts or shipments made from an invoice (#19); batches and serial numbers (#20).
+
+### Receipts and shipments from invoices, and the reverse (#19)
+
+- **Invoices for stock items:** `create_draft_sales_invoice` / `create_draft_purchase_invoice` take a stock item. The invoice moves no stock (automatic transfer is kept off, and the gate refuses it). A purchase line goes to stock received but not billed. The goods move on a receipt or shipment. A credit or debit note for a stock item is still refused.
+- **From a posted invoice:**
+  - `draft_receipt_from_invoice { invoice, date?, location? }` and `draft_shipment_from_invoice` (same fields).
+  - The draft covers what the invoice hasn't received or shipped yet, linked to it, dated the invoice's day unless `date` is given. Its location is `location`, else the invoice's automatic-transfer location, else Inventory Settings' default.
+  - **One open draft per invoice:** a second while one is a draft is refused (`CONFLICT`, naming it). Two drafts would post more than the invoice, and the core would only clamp the invoice's remaining quantity at 0.
+- **From a posted receipt or shipment** not made from an invoice: `draft_invoice_from_receipt { receipt, date? }` and `draft_invoice_from_shipment { shipment, date? }`. The invoice has its lines at its rates, posting to the party's default account.
+- **Refusals:** the core's code is in `details.linkCode`:
+  - `NOT_FOUND`: `NOT_FOUND`;
+  - `NOT_POSTED` (a draft or cancelled source): `CONFLICT`;
+  - `ALREADY_LINKED` (a receipt or shipment made from an invoice, or already invoiced, draft or posted): `CONFLICT`;
+  - `NOTHING_TO_TRANSFER` / `NOTHING_TO_INVOICE`: `BUSINESS_RULE_VIOLATION`;
+  - `LOCATION_REQUIRED`: `VALIDATION_ERROR` on `location`;
+  - `VALIDATION_ERROR` (a return, or a party with no default account): `BUSINESS_RULE_VIOLATION`.
+- **Posting:** the usual `request_approval` → the Human → `submit_document` (or a batch).
+- **A linked receipt or shipment stays within its invoice:**
+  - `update_draft_stock_document` refuses a line past what the invoice has left (`items[i].quantity`), or an item not on it (`items[i].item`).
+  - `submit_document` and a batch check again, since another receipt may have posted after approval (`BUSINESS_RULE_VIOLATION`; nothing posts).
+- **An invoice made from a receipt or shipment posts only while that document is posted** (verifier-2 r50). The core lets the receipt or shipment be cancelled while the invoice is a draft, and the invoice would then bill goods sent back. So `submit_document` and a batch refuse it (`BUSINESS_RULE_VIOLATION`, naming the document; nothing posts).
+- **And the other way round** (verifier-2 r51): `cancel_document` refuses a receipt or shipment while a posted invoice made from it stands (`CONFLICT`, `details.invoices`; nothing is cancelled). Cancel the invoice first, as the core requires for an invoice with a receipt made from it.
+- **The links in the views** (`/api/view/document` and the write tools' results):
+  - an invoice shows `madeFrom` (the receipt or shipment it came from), `stockTransfers` (those made from it, with status) and, once posted, `notTransferred` (per item, in the stock unit);
+  - a receipt or shipment shows `madeFrom` (its invoice), else `invoices` (those made from it).
+
+### Batches and serial numbers (#20)
+
+- **Turning them on:**
+  - `update_inventory_settings` `enableBatches` / `enableSerialNumber`. Turning one off is refused while an item uses it.
+  - `create_item` `hasBatch` / `hasSerialNumber`, for a stock item, once its setting is on.
+  - `get_inventory_settings` and the item show them.
+- **On a stock line:** `batch` and `serialNumbers` (one per unit in the stock unit) on `create_draft_purchase_receipt`, `create_draft_shipment`, `create_draft_stock_movement` and `update_draft_stock_document`. The results show them. Each check is refused on its own path:
+  - `items[i].batch`:
+    - the setting off;
+    - a batched item without a batch, or another item with one;
+    - a batch of another item;
+    - **going out** (a shipment, an issue, a transfer's or manufacture's line consumed): a batch that doesn't exist, or one with less at that location as at the document's date than the document takes, summed over its lines.
+  - **Coming in**, a new batch name creates the batch (the core does so when the draft is saved).
+  - `items[i].serialNumbers` / `items[i].serialNumbers[j]`:
+    - the setting off;
+    - missing, or given for an item without serial numbers;
+    - not one per unit;
+    - one given twice in the document;
+    - one of another item;
+    - **going out:** one that doesn't exist, or that the ledger doesn't have at the line's location as at the document's date;
+    - **coming in:** one already in stock.
+  - Serial numbers coming in are created when the document posts.
+- **Invoices:** the core requires a batched item's invoice line to name its batch, which the invoice tools don't take. So an invoice line of a batched item is refused, pointing to `draft_invoice_from_receipt` / `draft_invoice_from_shipment`, whose lines carry the batch (shown on the invoice's line). Such an invoice can't then be changed with `update_draft_invoice`: post it as drafted, or discard it.
+- **Where each is** (`models/inventory/traceReads.ts`, from the stock ledger as at `asOf`, default every posted entry):
+  - `where_is_batch { batch, asOf? }`: the item, expiry and manufacture dates, quantity and value per location, the totals, and the movements (date, document, location, quantity, value).
+  - `where_is_serial { serialNumber, asOf? }`: the `location` (`null` when not in stock), `inStock`, the stored `status` (Active, Inactive, Delivered), and `consistent`: without `asOf`, whether Active and in stock agree. Also the movements.
+  - `batches_of { item, asOf? }` and `serials_of { item, asOf? }`: each of an item's batches or serial numbers as above (`serials_of` counts `inStock`).
+  - An unknown batch, serial number or item is `NOT_FOUND`.
+  - **The views:** `/api/view/batch`, `/serial`, `/item-batches` and `/item-serials` (VIEW.md).
+- **No default location:** `update_inventory_settings` `defaultLocation: null` now clears it. The settings can't store an empty value, so the stored value is deleted. Before this, it was refused with the database's own message.
 
 ## Bringing in existing assets and schedules
 

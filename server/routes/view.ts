@@ -50,6 +50,10 @@ export function register(router: Router) {
   router.get('/api/view/stock-ledger', respond('stock-ledger'));
   router.get('/api/view/stock-balance', respond('stock-balance'));
   router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+  router.get('/api/view/batch', respond('batch'));
+  router.get('/api/view/serial', respond('serial'));
+  router.get('/api/view/item-batches', respond('item-batches'));
+  router.get('/api/view/item-serials', respond('item-serials'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));

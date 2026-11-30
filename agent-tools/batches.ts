@@ -54,6 +54,7 @@ import {
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
+import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
 import { canonical } from './store';
 
@@ -885,10 +886,13 @@ export async function describeBatch(
     }
   }
 
+  // Lead's discard rule: what happened after the decision (approvalEvents).
+  const events = await eventsView(fyo, batch.id);
   let effectiveStatus: string = batch.status;
   if (integrity || signature === false) effectiveStatus = 'invalid';
   else if (batch.status === 'approved' && posted === items.length)
     effectiveStatus = 'posted';
+  else if (events.lapsed) effectiveStatus = 'lapsed';
   else if (batch.status === 'approved' && posted > 0)
     effectiveStatus = 'partly-posted';
   else if (stale && stale.length && batch.status !== 'rejected')
@@ -923,6 +927,8 @@ export async function describeBatch(
           signatureValid: signature,
         }
       : null,
+    lapsed: events.lapsed,
+    submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
     ...(options.items
       ? {
@@ -967,6 +973,23 @@ async function itemState(
   return contentMatches(item, approvalContent(doc, 'submit'))
     ? 'current'
     : 'changed';
+}
+
+/**
+ * Lead's discard rule: each unposted item's state ('current', 'changed',
+ * 'missing', …), projected in the batch's order as describeBatch does.
+ */
+export async function batchItemStates(
+  fyo: Fyo,
+  batchId: string
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const pending: PendingForeignRow[] = [];
+  for (const i of await getBatchItems(fyo, batchId)) {
+    if (i.consumedAt) continue;
+    out.set(i.id, await itemState(fyo, i, pending));
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1104,6 +1127,7 @@ export async function findBatchItemFor(
   pending: string[];
   invalid: string[];
   stale: string[];
+  lapsed: string[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
     fields: ITEM_FIELDS,
@@ -1112,7 +1136,8 @@ export async function findBatchItemFor(
   const pending: string[] = [];
   const invalid: string[] = [];
   const stale: string[] = [];
-  if (!rows.length) return { item: null, pending, invalid, stale };
+  const lapsed: string[] = [];
+  if (!rows.length) return { item: null, pending, invalid, stale, lapsed };
 
   const token = requireApproverToken();
   // #11: only batches of this posting's origin (selfApproval.ts).
@@ -1124,6 +1149,11 @@ export async function findBatchItemFor(
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
+    // Lead's discard rule: a lapsed batch posts nothing.
+    if (await lapseOf(fyo, batch.id)) {
+      lapsed.push(batch.id);
+      continue;
+    }
     if (!contentMatches(item, args.currentContent)) {
       // In a batch, but for other content: the draft changed since.
       stale.push(batch.id);
@@ -1146,9 +1176,9 @@ export async function findBatchItemFor(
       documentName: args.name,
       batchId: batch.id,
     });
-    return { item, pending, invalid, stale };
+    return { item, pending, invalid, stale, lapsed };
   }
-  return { item: null, pending, invalid, stale };
+  return { item: null, pending, invalid, stale, lapsed };
 }
 
 export async function getBatchItem(
