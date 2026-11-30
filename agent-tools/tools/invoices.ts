@@ -51,7 +51,10 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { paymentSubmitResult } from './payments';
 import { assertSettlementCovered } from './settlement';
-import { assertTransferWithinInvoice } from '../stockLinkView';
+import {
+  assertNoPostedInvoiceFrom,
+  assertTransferWithinInvoice,
+} from '../stockLinkView';
 import { disabledAccountMessage } from '../imports/accounts';
 import { priceListIssue, priceListRateFor } from './priceLists';
 import {
@@ -1229,6 +1232,8 @@ export const cancelDocument: WriteTool = {
       );
     }
 
+    // verifier-2 r51: not a receipt or shipment a posted invoice was made from.
+    await assertNoPostedInvoiceFrom(fyo, doc);
     // The approval check is the posting gate, asked by the core inside
     // cancel() before the cancellation is written.
     const outstandingBefore = await paymentInvoiceOutstanding(fyo, doc);

@@ -491,6 +491,26 @@ async function cancel(schemaName: string, name: string) {
   );
   return write('cancel_document', { schemaName, name });
 }
+/** A cancel approved, then refused by cancel_document. */
+async function cancelRefused(schemaName: string, name: string) {
+  const req = await write('request_approval', {
+    schemaName,
+    name,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'sent back',
+    },
+    APPROVER_TOKEN
+  );
+  return fails('cancel_document', { schemaName, name });
+}
 
 test('verifier-2 r50 (P4, P4s): an invoice made from a since-cancelled receipt or shipment does not post', async (t) => {
   const prec = await write('create_draft_purchase_receipt', {
@@ -547,6 +567,59 @@ test('verifier-2 r50 (P4, P4s): an invoice made from a since-cancelled receipt o
     (await documentView('SalesInvoice', inv.name)).status,
     'Draft',
     'still a draft'
+  );
+});
+
+test('verifier-2 r51 (P6, P6s): a receipt or shipment cannot be cancelled while its posted invoice stands', async (t) => {
+  const prec = await write('create_draft_purchase_receipt', {
+    party: 'Link Supplier',
+    date: '2026-03-24',
+    items: [{ item: 'Flange', quantity: 3, location: 'Dock', rate: '4.00' }],
+  });
+  await post('PurchaseReceipt', prec.name);
+  const bill = await write('draft_invoice_from_receipt', {
+    receipt: prec.name,
+  });
+  await post('PurchaseInvoice', bill.name);
+  const unbilledBefore = await unbilledBalance();
+  const refused = await cancelRefused('PurchaseReceipt', prec.name);
+  t.deepEqual(
+    [refused.code, refused.details.invoices.map((d: Any) => d.name)],
+    ['CONFLICT', [bill.name]],
+    `P6: cancelling the receipt is refused, naming its invoice (${refused.message})`
+  );
+  t.deepEqual(
+    [
+      (await documentView('PurchaseReceipt', prec.name)).status,
+      await unbilledBalance(),
+    ],
+    ['Posted', unbilledBefore],
+    'still posted; stock received but not billed unchanged'
+  );
+  // Cancelling the invoice first, then the receipt: allowed.
+  await cancel('PurchaseInvoice', bill.name);
+  await cancel('PurchaseReceipt', prec.name);
+  t.equal(
+    (await documentView('PurchaseReceipt', prec.name)).status,
+    'Cancelled',
+    'the invoice cancelled first: the receipt can be'
+  );
+
+  const shp = await write('create_draft_shipment', {
+    party: 'Link Customer',
+    date: '2026-03-24',
+    items: [{ item: 'Sprocket', quantity: 1, location: 'Dock', rate: '9.00' }],
+  });
+  await post('Shipment', shp.name);
+  const inv = await write('draft_invoice_from_shipment', {
+    shipment: shp.name,
+  });
+  await post('SalesInvoice', inv.name);
+  const refusedS = await cancelRefused('Shipment', shp.name);
+  t.deepEqual(
+    [refusedS.code, /taken back/.test(refusedS.message)],
+    ['CONFLICT', true],
+    `P6s: cancelling the shipment is refused (${refusedS.message})`
   );
 });
 

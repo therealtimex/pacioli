@@ -170,6 +170,34 @@ export async function invoiceSourceProblem(
 }
 
 /**
+ * verifier-2 r51: a receipt or shipment can't be cancelled while a posted
+ * invoice made from it stands (its backReference names it, not a return).
+ * The invoice would then bill goods sent back: a purchase leaves stock
+ * received but not billed with a debit no receipt matches, a sale stays
+ * billed with no cost against it. Cancel the invoice first, as the core
+ * already requires the other way round (an invoice with a receipt made from
+ * it can't be cancelled). A draft invoice from it is held back at submit.
+ */
+export async function assertNoPostedInvoiceFrom(fyo: Fyo, doc: Doc) {
+  const invoiceType = INVOICE_OF[doc.schemaName];
+  if (!invoiceType || doc.returnAgainst) return;
+  const posted = (await linkedTo(fyo, invoiceType, doc.name as string)).filter(
+    (d) => d.status === 'Posted'
+  );
+  if (!posted.length) return;
+  const names = posted.map((d) => d.name).join(', ');
+  throw new AgentToolError(
+    'CONFLICT',
+    `${doc.schemaName} ${String(
+      doc.name
+    )} has a posted ${invoiceType} made from it (${names}); cancelling it would leave that invoice billing goods ${
+      doc.schemaName === 'Shipment' ? 'taken back' : 'sent back'
+    }. Cancel the invoice first (request_approval action "cancel", then cancel_document). Nothing was cancelled.`,
+    { field: 'name', invoices: posted }
+  );
+}
+
+/**
  * Submit (submit_document, a batch): a linked receipt or shipment still
  * within its invoice, and an invoice made from one still backed by it.
  */
