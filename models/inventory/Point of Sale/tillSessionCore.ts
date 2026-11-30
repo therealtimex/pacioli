@@ -564,7 +564,9 @@ export async function assertTillSessionAttachable(doc: Doc): Promise<void> {
   if (
     doc.notInserted &&
     doc.schemaName === ModelNameEnum.JournalEntry &&
-    (state.status === 'closingRequested' || state.status === 'rejected')
+    (state.status === 'closingRequested' ||
+      state.status === 'rejected' ||
+      state.status === 'approved')
   ) {
     return;
   }
@@ -1005,15 +1007,19 @@ export async function draftTillClosingEntry(
       `Till session ${input.session} does not exist.`
     );
   }
-  if (
-    (s.status !== 'closingRequested' && s.status !== 'rejected') ||
-    !s.closedAt
-  ) {
+  // Counted, rejected, or approved but not fully posted (verifier-2 r36: a
+  // stuck session whose fix changes expected cash gets a new closing
+  // entry, and the cashier requests its batch again).
+  if (s.status === 'open' || !s.closedAt) {
     throw new TillSessionError(
       'TILL_SESSION_NOT_COUNTED',
-      `Till session ${input.session} is ${String(
-        s.status
-      )}: count it for closing first.`
+      `Till session ${input.session} is open: count it for closing first.`
+    );
+  }
+  if (s.status === 'posted') {
+    throw new TillSessionError(
+      'TILL_SESSION_POSTED',
+      `Till session ${input.session} is posted; its closing entry has posted.`
     );
   }
   const cashAccount = String(s.cashAccount);
@@ -1067,23 +1073,28 @@ export async function draftTillClosingEntry(
     cashOut = { account, amount };
   }
 
-  // A draft made earlier for this session is replaced (not while a batch
-  // holds it).
+  // A draft made earlier for this session is replaced. If a batch holds it,
+  // that batch can no longer post it (its item is gone): the session's
+  // batch is requested again (C2/C3). One that has posted stays.
   if (s.closingEntry) {
-    if (s.batch && s.status !== 'rejected') {
-      throw new TillSessionError(
-        'TILL_SESSION_LOCKED',
-        `Till session ${input.session}'s closing entry is in batch ${String(
-          s.batch
-        )}.`
-      );
-    }
     const old = String(s.closingEntry);
     if (await fyo.db.exists(ModelNameEnum.JournalEntry, old)) {
       const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, old, {
         skipDocumentCache: true,
       });
-      if (!doc.submitted) await doc.delete();
+      if (doc.submitted) {
+        throw new TillSessionError(
+          'TILL_SESSION_LOCKED',
+          `Till session ${input.session}'s closing entry ${old} has posted.`
+        );
+      }
+      // The session links it: unlink first (a foreign key).
+      await fyo.db.update(ModelNameEnum.TillSession, {
+        name: input.session,
+        closingEntry: null,
+      } as Record<string, unknown> as never);
+      fyo.doc.removeFromCache(ModelNameEnum.TillSession, input.session);
+      await doc.delete();
     }
   }
 
@@ -1140,4 +1151,86 @@ export async function draftTillClosingEntry(
   });
   await doc.setAndSync({ closingEntry: entry });
   return { session: input.session, entry, difference, overShort, cashOut };
+}
+
+/**
+ * verifier-2 r36: the payment check the gate runs at posting
+ * (assertReferencesWithinOutstanding), projected at request over a till
+ * batch's documents in posting order: each invoice's outstanding when it
+ * posts (its stored outstanding: a draft's is its total), less the payments
+ * before it. A payment whose rows against an invoice exceed that, or fall
+ * short of it with partial payments off and no write-off, would stop the
+ * batch at posting; it is refused at request instead, naming the payment
+ * and the invoice, so the cashier fixes the sale or the payment first.
+ */
+export async function tillPaymentProblems(
+  fyo: Fyo,
+  documents: { schemaName: string; name: string }[]
+): Promise<string[]> {
+  const partial = !!fyo.singles.AccountingSettings?.enablePartialPayment;
+  const outstanding = new Map<string, Money>();
+  const outstandingOf = async (schemaName: string, name: string) => {
+    const key = `${schemaName}:${name}`;
+    let o = outstanding.get(key);
+    if (!o) {
+      const [row] = (await fyo.db.getAllRaw(schemaName, {
+        fields: ['returnAgainst', 'outstandingAmount'],
+        filters: { name },
+      })) as Record<string, unknown>[];
+      const stored = money(fyo, row?.outstandingAmount);
+      // A return's outstanding is what is owed back (stored negative).
+      o = row?.returnAgainst ? stored.abs() : stored;
+      outstanding.set(key, o);
+    }
+    return o;
+  };
+  const fmt = (m: Money) => fyo.format(m, 'Currency');
+  const problems: string[] = [];
+  for (const d of documents) {
+    if (d.schemaName !== ModelNameEnum.Payment) continue;
+    const [pay] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+      fields: ['writeoff'],
+      filters: { name: d.name },
+    })) as Record<string, unknown>[];
+    const writeoff = money(fyo, pay?.writeoff);
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+      fields: ['referenceType', 'referenceName', 'amount'],
+      filters: { parent: d.name },
+    })) as Record<string, unknown>[];
+    const totals = new Map<
+      string,
+      { schemaName: string; name: string; amount: Money }
+    >();
+    for (const r of rows) {
+      if (!r.referenceType || !r.referenceName) continue;
+      const key = `${String(r.referenceType)}:${String(r.referenceName)}`;
+      const t = totals.get(key) ?? {
+        schemaName: String(r.referenceType),
+        name: String(r.referenceName),
+        amount: fyo.pesa(0),
+      };
+      t.amount = t.amount.add(money(fyo, r.amount).abs());
+      totals.set(key, t);
+    }
+    for (const [key, t] of totals) {
+      const left = await outstandingOf(t.schemaName, t.name);
+      if (t.amount.gt(left)) {
+        problems.push(
+          `${d.name}: its rows against ${t.name} come to ${fmt(
+            t.amount
+          )}, more than the ${fmt(left)} outstanding when it posts`
+        );
+      } else if (!partial && writeoff.isZero() && t.amount.lt(left)) {
+        problems.push(
+          `${d.name}: its rows against ${t.name} come to ${fmt(
+            t.amount
+          )}, less than the ${fmt(
+            left
+          )} outstanding when it posts, and partial payments are off`
+        );
+      }
+      outstanding.set(key, left.sub(t.amount));
+    }
+  }
+  return problems;
 }

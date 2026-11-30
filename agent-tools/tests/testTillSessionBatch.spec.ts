@@ -38,6 +38,7 @@ import {
 } from '../batches';
 import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
+import { toCalendarDate } from 'utils/dates';
 import { withDbTransaction } from 'models/dbTransaction';
 import { approvalsPostingGate } from '../postingGate';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -1195,6 +1196,264 @@ async function paymentFor(
   });
 
   test('cleanup C', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* verifier-2 r36: a payment refused at request; a stuck session whose  */
+/* fix changes expected cash is finished (US)                           */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const n: Record<string, string> = {};
+  const human = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'Bea',
+        approverKind: 'human',
+        reason: 'counted',
+      },
+      APPROVER_TOKEN
+    );
+  const bankAccount = async () =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType: 'Bank', isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+
+  test('D: a kiosk: 100.00 float; sale A 9.00 cash, sale B 18.00 by bank; counted 108.00 (1.00 short)', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'Kiosk Test Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Kiosk Tea',
+        rate: fyo.pesa(3),
+        for: 'Both',
+        incomeAccount: (
+          (await fyo.db.getAllRaw('Account', {
+            fields: ['name'],
+            filters: { rootType: 'Income', isGroup: false },
+          })) as Any[]
+        )[0].name,
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Walk-in Bea',
+        role: 'Customer',
+        defaultAccount: 'Debtors',
+      })
+      .sync();
+    n.bank = await bankAccount();
+    n.session = (
+      await openTillSession(fyo, {
+        cashier: 'Bea',
+        openingCount: [{ denomination: 100, count: 1 }],
+      })
+    ).session;
+    const today = toCalendarDate(new Date())!;
+    const a = await sale(
+      fyo,
+      'Walk-in Bea',
+      today,
+      'Kiosk Tea',
+      3,
+      3,
+      n.session
+    );
+    n.a = a.name!;
+    n.payA = (
+      await paymentFor(fyo, a, {
+        type: 'Receive',
+        method: 'Cash',
+        cash: 'Cash',
+        party: 'Walk-in Bea',
+        amount: 9,
+        session: n.session,
+      })
+    ).name!;
+    const b = await sale(
+      fyo,
+      'Walk-in Bea',
+      today,
+      'Kiosk Tea',
+      6,
+      3,
+      n.session
+    );
+    n.payB = (
+      await paymentFor(fyo, b, {
+        type: 'Receive',
+        method: 'Bank',
+        cash: n.bank,
+        party: 'Walk-in Bea',
+        amount: 18,
+        session: n.session,
+      })
+    ).name!;
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: [
+        { denomination: 100, count: 1 },
+        { denomination: 1, count: 8 },
+      ],
+      by: 'Bea',
+    });
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      by: 'Bea',
+    });
+    t.equal(
+      entry.difference.float,
+      -1,
+      'expected cash 109.00, counted 108.00: 1.00 short'
+    );
+  });
+
+  test('D: a sale changed to 12.00 with its 9.00 payment is refused at request, naming both; the payment raised (expected cash moves), the closing entry is drafted again and the request accepted', async (t) => {
+    const a = await fyo.doc.getDoc('SalesInvoice', n.a, {
+      skipDocumentCache: true,
+    });
+    await (a.items as Doc[])[0].set('quantity', 4);
+    await a.sync();
+    const refused = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.session,
+        draftedBy: 'Bea',
+        key: 'kiosk-1',
+      })
+    );
+    t.ok(
+      /^VALIDATION_ERROR\/TILL_PAYMENT_REFUSED /.test(refused) &&
+        refused.includes(
+          `${n.payA}: its rows against ${n.a} come to $ 9.00, less than the $ 12.00 outstanding when it posts, and partial payments are off`
+        ),
+      `refused at request: ${refused}`
+    );
+    const pay = await fyo.doc.getDoc('Payment', n.payA, {
+      skipDocumentCache: true,
+    });
+    await pay.set('amount', fyo.pesa(12));
+    await (pay.for as Doc[])[0].set('amount', fyo.pesa(12));
+    await pay.sync();
+    const stale = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.session,
+        draftedBy: 'Bea',
+        key: 'kiosk-2',
+      })
+    );
+    t.ok(
+      /TILL_OVER_SHORT_MISMATCH/.test(stale),
+      `the old closing entry no longer matches: ${stale.split('.')[0]}`
+    );
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      by: 'Bea',
+    });
+    t.equal(
+      entry.difference.float,
+      -4,
+      'drafted again: expected 112.00, counted 108.00: 4.00 short'
+    );
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Bea',
+      key: 'kiosk-3',
+    });
+    n.batch = req.batch.id;
+    t.pass(`requested: ${n.batch}`);
+  });
+
+  test('D: approved; the invoices post; a payment fixed from bank to cash (expected cash moves) leaves it stuck; the closing entry drafted again while approved; requested again, posted, the tie equal', async (t) => {
+    await human(n.batch);
+    const part = await postUiBatch(fyo, n.batch, 'Bea', 2);
+    t.equal(part.result.posted, 2, 'the two invoices posted');
+    // B was paid in cash after all: its payment fixed (rows unchanged).
+    const pay = await fyo.doc.getDoc('Payment', n.payB, {
+      skipDocumentCache: true,
+    });
+    await pay.set('paymentMethod', 'Cash');
+    await pay.set('paymentAccount', 'Cash');
+    await pay.sync();
+    const stuck = await postUiBatch(fyo, n.batch, 'Bea');
+    t.deepEqual(
+      [stuck.result.posted, stuck.result.stoppedAt?.name],
+      [1, n.payB],
+      "A's payment (unchanged) posts; the batch stops at B's"
+    );
+    const mismatch = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.session,
+        draftedBy: 'Bea',
+        key: 'kiosk-4',
+      })
+    );
+    t.ok(
+      /TILL_OVER_SHORT_MISMATCH/.test(mismatch),
+      `the old closing entry no longer matches (130.00 expected): ${
+        mismatch.split('.')[0]
+      }`
+    );
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.session,
+      by: 'Bea',
+    });
+    t.equal(
+      entry.difference.float,
+      -22,
+      'drafted again while approved: expected 130.00, counted 108.00: 22.00 short'
+    );
+    const again = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Bea',
+      key: 'kiosk-5',
+    });
+    t.deepEqual(
+      [
+        again.items.map((i) => i.schemaName),
+        (await getBatch(fyo, again.batch.id))!.till!.postedUnder,
+      ],
+      [['Payment', 'JournalEntry'], [n.batch]],
+      "B's payment and the new closing entry, the earlier batch named"
+    );
+    await human(again.batch.id);
+    const done = await postUiBatch(fyo, again.batch.id, 'Bea');
+    t.ok(done.result.complete, 'posted');
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    t.equal(
+      session.status,
+      'posted',
+      'the session is posted; the till can open again'
+    );
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+    const next = await openTillSession(fyo, {
+      cashier: 'Bea',
+      openingCount: [],
+    });
+    t.equal(next.session, 'TILL-0002', 'the next session opens');
+  });
+
+  test('cleanup D', async () => {
     await fyo.close();
   });
 }

@@ -67,7 +67,10 @@ import {
   tillSectionOf,
   tillSectionProblem,
 } from 'models/inventory/Point of Sale/tillSection';
-import { sessionDocuments } from 'models/inventory/Point of Sale/tillSessionCore';
+import {
+  sessionDocuments,
+  tillPaymentProblems,
+} from 'models/inventory/Point of Sale/tillSessionCore';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
@@ -955,6 +958,19 @@ export async function requestBatchApproval(
     );
   }
   if (till) {
+    // verifier-2 r36: a payment the gate would refuse at posting (rows
+    // above, or with partial payments off below, the invoice's outstanding
+    // when it posts) is refused here, before anyone approves.
+    const payments = await tillPaymentProblems(fyo, documents);
+    if (payments.length) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `Till session ${till.session}: ${payments.join(
+          '; '
+        )}. Fix the sale or its payment, then request again. Nothing was requested.`,
+        { field: 'documents', reason: 'TILL_PAYMENT_REFUSED', issues: payments }
+      );
+    }
     const problem = tillSectionProblem(
       fyo,
       tillSectionOf(fyo, till, await tillSectionItems(fyo, till, planned))
