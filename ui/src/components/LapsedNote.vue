@@ -10,6 +10,7 @@ import type { Lapse, SubmitRefusal } from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
+import { refusalKey } from '../lib/refusals';
 import Alert from './ui/Alert.vue';
 
 defineProps<{
@@ -53,14 +54,37 @@ const doc = (d: { schemaName: string; name: string }) =>
             class="break-words"
             data-test="submit-refusal"
           >
-            {{
-              t('lapsed.refused', {
-                at: when(r.at),
-                document: doc(r),
-                code: r.code ?? '',
-                message: r.message ?? '',
-              })
-            }}
+            <!-- r28: a known code in words; the server's text kept, folded. -->
+            <template v-if="refusalKey(r.code)">
+              {{
+                t('lapsed.refusedKnown', {
+                  at: when(r.at),
+                  document: doc(r),
+                  reason: t(refusalKey(r.code) ?? ''),
+                })
+              }}{{ ' '
+              }}<span class="mono text-xs" data-test="refusal-code">{{
+                r.code
+              }}</span>
+              <details v-if="r.message" class="text-xs">
+                <summary class="cursor-pointer">
+                  {{ t('lapsed.serverWords') }}
+                </summary>
+                <span lang="en" data-test="refusal-message">{{
+                  r.message
+                }}</span>
+              </details>
+            </template>
+            <template v-else>
+              {{
+                t('lapsed.refused', {
+                  at: when(r.at),
+                  document: doc(r),
+                  code: r.code ?? '',
+                  message: r.message ?? '',
+                })
+              }}
+            </template>
           </li>
         </ul>
       </template>
