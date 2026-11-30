@@ -554,7 +554,8 @@ A **recurring template** drafts the same document on a schedule. **Nothing posts
     - a disabled account, `ACCOUNT_DISABLED`, including one the body doesn't name, such as an item's income account;
     - a closed period, `PERIOD_LOCKED`.
   - **Discarded or cancelled:** a period whose draft was discarded or document cancelled is done.
-  - **`redraft_recurring_period { template, period }`** redoes one: a new run with who (`agentId`) and why (`reason`). It's refused while the period's document still exists, and for a period never drafted.
+  - **`redraft_recurring_period { template, period }`** redoes one. The period keeps **one run**, updated with who (`agentId`) and why (`reason`), and the reason keeps what it was ("before: drafted SINV-n by …"). It's refused while the period's document still exists, and for a period never drafted.
+- **Bounds:** `interval` ≥ 1, `count` ≥ 1, `dayOfMonth` 1–31 or −1, `endDate` on or after `startDate`, `body` a JSON object, and one run per period. The tools refuse these, and so does the `RecurringTemplate` model for any path that saves it. Periods are stored as days, the same in any time zone.
 - **Changing it:**
   - `update_recurring_template` changes the body, `endDate` or `count`, for the periods not drafted yet.
   - The schedule itself is fixed: disable the template and make another.

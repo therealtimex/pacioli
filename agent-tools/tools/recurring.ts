@@ -187,9 +187,7 @@ export const createRecurringTemplateTool: WriteTool = {
       interval: schedule.interval,
       dayOfMonth: schedule.dayOfMonth,
       startDate: parseCalendarDate(schedule.startDate),
-      endDate: schedule.endDate
-        ? parseCalendarDate(schedule.endDate)
-        : null,
+      endDate: schedule.endDate ? parseCalendarDate(schedule.endDate) : null,
       count: schedule.count,
       disabled: false,
       agentId: input.agentId,
@@ -366,7 +364,7 @@ export const redraftRecurringPeriodTool: WriteTool = {
   name: 'redraft_recurring_period',
   kind: 'write',
   description:
-    "#41: draft one period again: one that was skipped, or whose draft was discarded or document cancelled. Refused while the period's document still exists as a draft or posted (CONFLICT), and for a period never drafted (draft_due_recurring drafts it). Recorded as a new run with who (agentId) and why (reason).",
+    "#41: draft one period again: one that was skipped, or whose draft was discarded or document cancelled. Refused while the period's document still exists as a draft or posted (CONFLICT), and for a period never drafted (draft_due_recurring drafts it). The period's one run is updated with who (agentId) and why (reason), its reason keeping what it was.",
   input: redraftInput,
   async run(ctx, input: InferShape<typeof redraftInput.shape>, call) {
     const { fyo } = ctx;
