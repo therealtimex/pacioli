@@ -6,8 +6,9 @@
  * ui-verify2 r35: going straight from one titled page to another, the new
  * page sets up before the old one unmounts. So the app's title is read
  * once, when this module loads, never from the page before; and a page
- * gives the title back only while the tab still shows its own, so the old
- * page's unmount can't wipe the new page's title (or a later page's).
+ * gives the title back only while it still owns the tab (r24: a token per
+ * page, not the title text), so the old page's unmount can't wipe the new
+ * page's title, nor a later page's.
  */
 import { onUnmounted, watchEffect } from 'vue';
 
@@ -15,22 +16,28 @@ import { onUnmounted, watchEffect } from 'vue';
 export const APP_TITLE =
   typeof document === 'undefined' ? 'Pacioli' : document.title;
 
+/** Which page's hold shows its title on each tab (r24: a token, not the text). */
+const owners = new WeakMap<object, symbol>();
+
 /**
  * One page's hold on a title (pure, for the test): `set` shows its title
- * (null: nothing yet); `release` gives the app's title back, only if the tab
- * still shows this page's.
+ * (null: nothing yet); `release` gives the app's title back, only while this
+ * page still owns the tab. r24 (verifier-2's r36 note 1): ownership is a
+ * token per hold, not the title text, so two pages with the same title
+ * can't release each other's.
  */
 export function titleHold(doc: { title: string }, appTitle: string) {
-  let mine: string | null = null;
+  const me = Symbol('page title');
   const release = () => {
-    if (mine !== null && doc.title === mine) doc.title = appTitle;
-    mine = null;
+    if (owners.get(doc) !== me) return;
+    owners.delete(doc);
+    doc.title = appTitle;
   };
   return {
     set(title: string | null) {
       if (!title) return release();
-      mine = `${title} · Pacioli`;
-      doc.title = mine;
+      owners.set(doc, me);
+      doc.title = `${title} · Pacioli`;
     },
     release,
   };

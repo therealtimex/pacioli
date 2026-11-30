@@ -398,9 +398,6 @@ export default language({
     'posting.advancing':
       'Posted {posted} of {documents}. The agent posts the rest ({tool}).',
     'posting.check': 'Check again',
-    'summary.return': 'return',
-    'summary.receive': 'received',
-    'summary.pay': 'paid',
     'summary.cancel': 'cancellation',
     'summary.agentReason': 'Agent: {reason}',
     'summary.agentReasonHint':

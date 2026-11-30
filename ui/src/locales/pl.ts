@@ -416,9 +416,6 @@ export default language({
     'posting.advancing':
       'Zaksięgowano {posted} z {documents}. Agent zaksięguje resztę ({tool}).',
     'posting.check': 'Sprawdź ponownie',
-    'summary.return': 'zwrot',
-    'summary.receive': 'otrzymano',
-    'summary.pay': 'zapłacono',
     'summary.cancel': 'anulowanie',
     'summary.agentReason': 'Agent: {reason}',
     'summary.agentReasonHint':

@@ -8,7 +8,6 @@
 import { sumUnits, toUnits, unitsToString } from './money';
 import {
   isStockSchema,
-  movementTypeKey,
   stockLines,
   stockPosting,
   stockPostedTotal,
@@ -778,7 +777,11 @@ export interface DocumentSummaryLine {
   total: string | null;
   /** Set when the total is in a currency other than the company's. */
   currency: string | null;
-  /** i18n key of a qualifier: a return, a payment's direction. */
+  /**
+   * i18n key of a qualifier the document's name doesn't already say: a
+   * cancellation. r24: a return, a payment's direction and a movement's
+   * type are in the name (lib/docTypes), so they are no tag.
+   */
   tag: string | null;
   cancel: boolean;
   /**
@@ -834,13 +837,10 @@ export function documentSummary(
     case 'PurchaseInvoice':
       out.total = str(c.grandTotal);
       out.currency = ownCurrency(c.currency, c.exchangeRate);
-      if (c.isReturn) out.tag = 'summary.return';
       break;
     case 'Payment':
       out.total = str(c.amount);
       out.currency = ownCurrency(c.currency, c.exchangeRate);
-      if (c.paymentType === 'Receive') out.tag = 'summary.receive';
-      else if (c.paymentType === 'Pay') out.tag = 'summary.pay';
       break;
     case 'JournalEntry': {
       const rows = rowsOf(c.accounts);
@@ -856,10 +856,10 @@ export function documentSummary(
     case 'PurchaseReceipt':
     case 'StockMovement': {
       // r22: the value it posts (a shipment's lines carry only a reference
-      // price); a movement is named by its type and first line.
+      // price); a movement's line names its first item (its type is in
+      // its name, r24).
       out.total = stockPostedTotal(c);
       if (c.schemaName === 'StockMovement') {
-        out.tag = movementTypeKey(String(c.movementType ?? ''));
         out.what = str(stockLines(c)[0]?.item);
       }
       break;

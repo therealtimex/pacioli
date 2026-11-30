@@ -117,7 +117,9 @@ The names show in:
 
 A ledger row carries only its type, so a movement reads "Stock movement" there.
 
-**The browser tab** shows a document or approval page's name. The app's own title is read once, at load. A page gives it back on leaving only while the tab still shows its own, because the next page sets up before the last one unmounts (ui-verify2 r35).
+**The browser tab** shows a document or approval page's name. The app's own title is read once, at load. A page gives it back on leaving only while it still owns the tab (a token per page since r24, not the title text), because the next page sets up before the last one unmounts (ui-verify2 r35).
+
+**The batch line** carries no tag the name already says (r24): a return, a payment's direction and a movement's type are in the name. Only "(cancellation)" is left.
 
 **Other names:**
 - a returned shipment or purchase receipt is a sales or purchase return;
