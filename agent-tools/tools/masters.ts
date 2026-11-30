@@ -12,6 +12,8 @@ import { moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { withDbTransaction } from 'models/dbTransaction';
+import { configAuditName, recordConfigAudit } from '../auditLog';
 
 const partyInput = s.object({
   ...writeFields,
@@ -298,6 +300,127 @@ export const createItem: WriteTool = {
 
     const saved = await loadDoc(fyo, 'Item', doc.name as string, 'name');
     return { result: serializeItem(saved), reference: { schemaName: 'Item', name: saved.name as string } };
+  },
+};
+
+const updateItemInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 200, description: 'The item to change.' }),
+  rate: s.optional(
+    s.money({
+      description:
+        'The item\'s own rate, e.g. "100.00" (not negative, as the core requires). "0.00" is no rate: a pricing rule\'s limits then fall back to the line\'s rate.',
+    })
+  ),
+  description: s.optional(
+    s.nullable(s.string({ max: 5000 }), 'null clears it.')
+  ),
+});
+
+/**
+ * lead (after r49): an item's rate, and its description; nothing else.
+ * Master data: no approval, an AuditRecord (ItemChanged) with before and
+ * after, in the same transaction. The invoice tools never apply an item's
+ * rate to a line; the core judges a pricing rule's amount limits on it
+ * (pricingRuleBasis), and a draft whose pricing that moves is refused as
+ * stale at submit (#15).
+ */
+export const updateItem: WriteTool = {
+  name: 'update_item',
+  kind: 'write',
+  description:
+    "Change an item's rate (the item's own price: a pricing rule's amount limits are judged on it when there's no price list) and its description; nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none. A rate can't be negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Returns the item, before, after and the auditRecord.",
+  input: updateItemInput,
+  async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
+    const { fyo } = ctx;
+    const doc = await loadDoc(fyo, 'Item', input.name, 'name');
+    const before = {
+      rate: doc.rate ? moneyToString(doc.rate) : null,
+      description: (doc.description as string) || null,
+    };
+    if (
+      call.reference?.schemaName === 'Item' &&
+      call.reference.name === input.name
+    ) {
+      const auditRecord = configAuditName(call.key, input.name);
+      if (await fyo.db.exists('AuditRecord', auditRecord)) {
+        return {
+          result: { item: serializeItem(doc), auditRecord, resumed: true },
+          reference: call.reference,
+        };
+      }
+    }
+    const issues: FieldIssue[] = [];
+    if (input.rate === undefined && input.description === undefined) {
+      issues.push({ field: 'rate', message: 'give rate or description' });
+    }
+    if (input.rate && fyo.pesa(input.rate).isNegative()) {
+      issues.push({ field: 'rate', message: "Rate can't be negative." });
+    }
+    if (issues.length) throw validationError(issues);
+
+    const after = {
+      rate:
+        input.rate === undefined
+          ? before.rate
+          : moneyToString(fyo.pesa(input.rate)),
+      description:
+        input.description === undefined
+          ? before.description
+          : input.description || null,
+    };
+    if (
+      after.rate === before.rate &&
+      after.description === before.description
+    ) {
+      return {
+        result: {
+          item: serializeItem(doc),
+          before,
+          after,
+          changed: false,
+          auditRecord: null,
+        },
+        reference: { schemaName: 'Item', name: input.name },
+      };
+    }
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      if (input.rate !== undefined) await doc.set('rate', fyo.pesa(input.rate));
+      if (input.description !== undefined)
+        await doc.set('description', input.description ?? '');
+      try {
+        await doc.sync();
+      } catch (err) {
+        throw fieldError(
+          input.rate !== undefined ? 'rate' : 'description',
+          (err as Error).message
+        );
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'update_item',
+        kind: 'ItemChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Item',
+        targetName: input.name,
+        before,
+        after,
+      });
+      await call.attach('Item', input.name);
+      return record;
+    });
+    const saved = await loadDoc(fyo, 'Item', input.name, 'name');
+    return {
+      result: {
+        item: serializeItem(saved),
+        before,
+        after,
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Item', name: input.name },
+    };
   },
 };
 

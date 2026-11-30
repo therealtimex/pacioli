@@ -34,7 +34,12 @@ import {
   importPurchaseInvoicesTool,
   importSalesInvoicesTool,
 } from './tools/vatInvoiceImports';
-import { createItem, createParty, updateAccountingSettings } from './tools/masters';
+import {
+  createItem,
+  createParty,
+  updateAccountingSettings,
+  updateItem,
+} from './tools/masters';
 import { createDraftPayment } from './tools/payments';
 import { createDraftCreditNote } from './tools/returns';
 import { discardDraft } from './tools/drafts';
@@ -180,6 +185,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     createItem,
+    updateItem,
     updateAccountingSettings,
     getChartOfAccountsTool,
     listAccountTypeMismatchesTool,

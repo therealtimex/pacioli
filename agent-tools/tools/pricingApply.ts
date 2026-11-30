@@ -248,7 +248,7 @@ export async function amountLimitOnLineRate(
       `(${moneyToString(judged)}, ${limit}), not on ${moneyToString(
         stated
       )} as stated. ` +
-      `An item's rate can't be set through the tools: a new item can be created with one (create_item rate); otherwise tell the person why the code was refused`
+      `Give the item its own rate (update_item rate) if it has one, then draft again; otherwise tell the person why the code was refused`
     );
   }
   return null;

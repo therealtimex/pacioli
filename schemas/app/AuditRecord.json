@@ -101,6 +101,10 @@
         {
           "value": "TaxTemplateChanged",
           "label": "Tax Template Changed"
+        },
+        {
+          "value": "ItemChanged",
+          "label": "Item Changed"
         }
       ]
     },

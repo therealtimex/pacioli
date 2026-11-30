@@ -306,7 +306,7 @@ test("W6: no rate of its own; met as stated, short at the rule's rate: the refus
       msg.includes(
         '(600.00, under its minimum 1000.00), not on 2000.00 as stated'
       ) &&
-      msg.includes('a new item can be created with one (create_item rate)'),
+      msg.includes('Give the item its own rate (update_item rate)'),
     `coupons[0]: both amounts, and a remedy the tools have (${msg})`
   );
   t.notOk(msg.includes('give the item a rate'), 'no remedy the tools lack');
