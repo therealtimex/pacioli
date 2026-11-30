@@ -45,6 +45,12 @@ export interface TillHeader {
   currency: string;
   openingCount: TillCountRow[];
   closingCount: TillCountRow[];
+  /**
+   * Earlier batches of the session whose posted items belong to it (lead
+   * r11 C3: a stuck approved batch re-requested); their posted items count
+   * in the section with this batch's. Empty for a session's first batch.
+   */
+  postedUnder?: string[];
 }
 
 export interface TillSectionItem {
@@ -361,12 +367,30 @@ export async function tillSessionTie(
       return null;
     }
   };
-  const items: TillSectionItem[] = itemRows.map((r) => ({
+  const toItem = (r: Record<string, unknown>): TillSectionItem => ({
     schemaName: String(r.referenceType),
     name: String(r.referenceName),
     snapshot: (parse(r.snapshot) as Record<string, unknown>) ?? {},
     posting: parse(r.posting) as TillSectionItem['posting'],
-  }));
+  });
+  // Items an earlier batch of the session posted (C3) count too.
+  const earlier: TillSectionItem[] = [];
+  for (const id of header.postedUnder ?? []) {
+    const rows = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+      fields: [
+        'referenceType',
+        'referenceName',
+        'snapshot',
+        'posting',
+        'consumedAt',
+      ],
+      filters: { batch: id },
+      orderBy: 'position',
+      order: 'asc',
+    })) as Record<string, unknown>[];
+    earlier.push(...rows.filter((r) => !!r.consumedAt).map(toItem));
+  }
+  const items: TillSectionItem[] = [...earlier, ...itemRows.map(toItem)];
   const section = tillSectionOf(fyo, header, items);
   const posted = itemRows.every((r) => !!r.consumedAt);
 

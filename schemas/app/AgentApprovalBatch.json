@@ -150,6 +150,12 @@
       "label": "Till Header",
       "fieldtype": "Text",
       "readOnly": true
+    },
+    {
+      "fieldname": "supersededBy",
+      "label": "Superseded By",
+      "fieldtype": "Data",
+      "readOnly": true
     }
   ],
   "quickEditFields": ["status", "itemCount", "requestedBy", "approverId"],

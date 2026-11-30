@@ -50,6 +50,7 @@ import {
   findCurrentApproval,
   livePaymentsError,
   livePaymentsOf,
+  tillSessionDocumentError,
 } from './approvals';
 import { findBatchItemFor, postingOf } from './batches';
 import { AgentToolError } from './errors';
@@ -152,6 +153,66 @@ export const approvalsPostingGate: PostingGate = {
     const currentContent = approvalContentOf(request.content, action);
     const currentHash =
       action === 'submit' ? request.contentHash : contentHashOf(currentContent);
+
+    // #21 (lead r11 C1): a till session's document posts only through its
+    // session's current batch: no single approval (even one granted before
+    // this check), no other batch.
+    const session = (request.doc as Doc).tillSession as string | undefined;
+    if (action === 'submit' && session) {
+      const current = (await fyo.getValue('TillSession', session, 'batch')) as
+        | string
+        | null
+        | undefined;
+      let batch: Awaited<ReturnType<typeof findBatchItemFor>> | null = null;
+      if (current) {
+        try {
+          batch = await findBatchItemFor(fyo, {
+            schemaName: request.schemaName,
+            name: request.name,
+            currentContent,
+            postingNow: () => postingOf(request.doc as Doc),
+            batchId: current,
+          });
+        } catch (batchError) {
+          if (batchError instanceof AgentToolError)
+            return deny(request, batchError);
+          throw batchError;
+        }
+      }
+      if (batch?.item) return { allow: true, ref: batch.item.id };
+      if (batch?.postsDifferently[0]) {
+        return deny(
+          request,
+          postsDifferentlyError(request, batch.postsDifferently)
+        );
+      }
+      if (
+        batch &&
+        (batch.pending.length || batch.stale.length || batch.invalid.length)
+      ) {
+        // Its batch is pending, stale or doesn't verify: say which.
+        return deny(
+          request,
+          batchRefusal(
+            new AgentToolError(
+              'APPROVAL_REQUIRED',
+              `${request.schemaName} ${request.name} (till session ${session}) is posted with its session's batch ${current}. Nothing was posted.`,
+              {
+                field: 'name',
+                schemaName: request.schemaName,
+                documentName: request.name,
+              }
+            ),
+            batch,
+            currentHash
+          )
+        );
+      }
+      return deny(
+        request,
+        tillSessionDocumentError(request.schemaName, request.name, session)
+      );
+    }
     try {
       const approval = await findCurrentApproval(fyo, {
         schemaName: request.schemaName,
@@ -186,34 +247,60 @@ export const approvalsPostingGate: PostingGate = {
       // account. An approved batch whose preview this document no longer
       // posts (findBatchItemFor, postingNow) is refused, naming the first
       // differing account.
-      const off = batch.postsDifferently[0];
-      if (off) {
-        const d = off.difference;
+      if (batch.postsDifferently[0]) {
         return deny(
           request,
-          new AgentToolError(
-            'APPROVAL_STALE',
-            `${request.schemaName} ${
-              request.name
-            } posts differently than approved in batch ${off.batchId}: ${
-              d.account
-            }${d.party ? ` (${d.party})` : ''} ${d.approved} approved, ${
-              d.now
-            } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; request the batch again: a new request takes fresh previews.`,
-            {
-              field: 'name',
-              schemaName: request.schemaName,
-              documentName: request.name,
-              batchIds: batch.postsDifferently.map((p) => p.batchId),
-              difference: d,
-            }
-          )
+          postsDifferentlyError(request, batch.postsDifferently)
         );
       }
       return deny(request, batchRefusal(error, batch, currentHash));
     }
   },
 };
+
+/**
+ * #21 (lead r11 item 7): what is approved is what posts, to the account. An
+ * approved batch whose preview the document no longer posts is refused,
+ * naming the first differing account. For a till batch the cashier
+ * requests the session's batch again (C4).
+ */
+function postsDifferentlyError(
+  request: { schemaName: string; name: string; doc: unknown },
+  postsDifferently: {
+    batchId: string;
+    difference: {
+      account: string;
+      party: string | null;
+      approved: string;
+      now: string;
+    };
+  }[]
+): AgentToolError {
+  const off = postsDifferently[0];
+  const d = off.difference;
+  const till = (request.doc as Doc).tillSession as string | undefined;
+  return new AgentToolError(
+    'APPROVAL_STALE',
+    `${request.schemaName} ${
+      request.name
+    } posts differently than approved in batch ${off.batchId}: ${d.account}${
+      d.party ? ` (${d.party})` : ''
+    } ${d.approved} approved, ${
+      d.now
+    } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; ${
+      till
+        ? `the cashier requests till session ${till}'s batch again (closing): a new request takes fresh previews.`
+        : 'request the batch again: a new request takes fresh previews.'
+    }`,
+    {
+      field: 'name',
+      schemaName: request.schemaName,
+      documentName: request.name,
+      batchIds: postsDifferently.map((p) => p.batchId),
+      difference: d,
+    }
+  );
+}
 
 /**
  * The refusal when neither a single approval nor a batch allows a submit:

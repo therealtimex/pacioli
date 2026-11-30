@@ -36,7 +36,9 @@ import {
   requestBatchApproval,
   requestTillSessionBatch,
 } from '../batches';
+import { decideApproval } from '../approvals';
 import { invokeAgentTool } from '../invoke';
+import { withDbTransaction } from 'models/dbTransaction';
 import { approvalsPostingGate } from '../postingGate';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -851,6 +853,320 @@ async function paymentFor(
   });
 
   test('cleanup US', async () => {
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Lead r11 C1–C4 and the close route's transaction (VN)               */
+/* ------------------------------------------------------------------ */
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  setupVnTestFyo(fyo, `${__filename}-C`, { fiscalYear: 2026 });
+  const { write, post } = tools(fyo);
+  const n: Record<string, string> = {};
+  const PLACE = 'Quầy Hai';
+  const CUSTOMER = 'Khách Hai';
+  const human = (id: string, decision: 'approve' | 'reject' = 'approve') =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision,
+        approverId: 'Minh',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+  /** A sale of `q` cups with its shipment and cash payment. */
+  const sell = async (q: number) => {
+    const inv = await sale(
+      fyo,
+      CUSTOMER,
+      '2026-11-30',
+      'Cà Phê Thử',
+      q,
+      20000,
+      n.session
+    );
+    await shipmentFor(fyo, inv, 'Cà Phê Thử', PLACE, q, 20000, n.session);
+    await paymentFor(fyo, inv, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: CUSTOMER,
+      amount: 20000 * q,
+      session: n.session,
+    });
+    return inv;
+  };
+  const receipt = async (date: string, q: number, rate: number) => {
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: CUSTOMER,
+      date: day(date),
+    });
+    await pr.append('items', {
+      item: 'Cà Phê Thử',
+      location: PLACE,
+      quantity: q,
+      rate: fyo.pesa(rate),
+    });
+    await pr.sync();
+    await post([pr]);
+  };
+
+  test('C: setup, 10 cups at 8,000; a session with two sales', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    n.cash = accountName('1111');
+    await fyo.doc.getNewDoc('Location', { name: PLACE }).sync();
+    await fyo.doc
+      .getNewDoc('Item', {
+        name: 'Cà Phê Thử',
+        rate: fyo.pesa(20000),
+        for: 'Both',
+        trackItem: true,
+        incomeAccount: accountName('5111'),
+      })
+      .sync();
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: CUSTOMER,
+        role: 'Customer',
+        defaultAccount: accountName('131'),
+      })
+      .sync();
+    await receipt('2026-11-20', 10, 8000);
+    n.session = (
+      await openTillSession(fyo, {
+        cashier: 'Minh',
+        openingCount: [{ denomination: 100000, count: 1 }],
+      })
+    ).session;
+    n.s1 = (await sell(2)).name!;
+    n.s2 = (await sell(3)).name!;
+    t.pass(`${n.session}: ${n.s1}, ${n.s2}`);
+  });
+
+  test('C1: a session document gets no single approval, and posts only with its batch', async (t) => {
+    const single = await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: n.s1,
+    }).then(
+      () => 'requested',
+      (e: Any) =>
+        `${String(e.code)}/${String(e.details?.reason)} ${String(e.message)}`
+    );
+    t.ok(
+      single.startsWith('VALIDATION_ERROR/TILL_SESSION_DOCUMENTS') &&
+        single.includes(`belongs to till session ${n.session}`),
+      `request_approval refused: ${single}`
+    );
+    // An approval granted the old way (before the session took the draft):
+    // approved by a Delegate, then the draft joined the session.
+    const old = await sale(fyo, CUSTOMER, '2026-11-30', 'Cà Phê Thử', 1, 20000);
+    const req = await write('request_approval', {
+      schemaName: 'SalesInvoice',
+      name: old.name,
+    });
+    await decideApproval(
+      fyo,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'delegate-1',
+        approverKind: 'delegate',
+        reason: 'old way',
+      },
+      APPROVER_TOKEN
+    );
+    await old.set('tillSession', n.session);
+    await old.sync();
+    const posted = await write('submit_document', {
+      schemaName: 'SalesInvoice',
+      name: old.name,
+    }).then(
+      () => 'posted',
+      (e: Any) =>
+        `${String(e.code)}/${String(e.details?.reason)} ${String(e.message)}`
+    );
+    t.ok(
+      /TILL_SESSION_DOCUMENTS/.test(posted) &&
+        posted.includes(`till session ${n.session}`),
+      `the old approval doesn't post it: ${posted}`
+    );
+    const none = await write('submit_document', {
+      schemaName: 'SalesInvoice',
+      name: n.s1,
+    }).then(
+      () => 'posted',
+      (e: Any) => `${String(e.code)} ${String(e.message)}`
+    );
+    t.ok(
+      none.includes(`belongs to till session ${n.session}`) &&
+        !/Call request_approval/.test(none),
+      `submit_document names the session, not request_approval: ${none}`
+    );
+    // The old-way draft is discarded from the session (the till's discard).
+    await discardTillSale(fyo, {
+      session: n.session,
+      invoice: old.name!,
+      by: 'Minh',
+    });
+  });
+
+  test('the close route in one transaction: a refused request leaves the session as it was', async (t) => {
+    const before = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    const refused = await codeOf(() =>
+      withDbTransaction(fyo, async () => {
+        // 10,000 over: the closing entry has an over/short line.
+        await recordClosingCount(fyo, {
+          session: n.session,
+          closingCount: [
+            { denomination: 100000, count: 2 },
+            { denomination: 10000, count: 1 },
+          ],
+          by: 'Minh',
+        });
+        const entry = await draftTillClosingEntry(fyo, {
+          session: n.session,
+          by: 'Minh',
+        });
+        // The entry made wrong before the request (as a mismatch would be).
+        const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+          fields: ['name', 'debit', 'credit'],
+          filters: { parent: entry.entry! },
+        })) as Any[];
+        for (const r of rows) {
+          await fyo.db.update('JournalEntryAccount', {
+            name: r.name,
+            debit: Number(r.debit) ? fyo.pesa(1) : fyo.pesa(0),
+            credit: Number(r.credit) ? fyo.pesa(1) : fyo.pesa(0),
+          } as Any);
+        }
+        fyo.doc.removeFromCache('JournalEntry', entry.entry!);
+        await requestTillSessionBatch(fyo, {
+          session: n.session,
+          draftedBy: 'Minh',
+          key: 'till-c-tx',
+        });
+      })
+    );
+    t.ok(/TILL_OVER_SHORT_MISMATCH/.test(refused), `refused: ${refused}`);
+    const after = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    const counted = (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['name'],
+      filters: { kind: 'TillSessionCounted', targetName: n.session },
+    })) as Any[];
+    t.deepEqual(
+      [
+        after.status,
+        after.closedAt ?? null,
+        after.closingEntry ?? null,
+        (after.closingCount as Any[]).length,
+        counted.length,
+        before.status,
+      ],
+      ['open', null, null, 0, 0, 'open'],
+      'still open: no count, no closing entry, no audit record (nothing committed on its own)'
+    );
+  });
+
+  test('C2: re-requested after a change, the earlier pending batch is superseded; deciding it is refused and moves nothing', async (t) => {
+    await recordClosingCount(fyo, {
+      session: n.session,
+      closingCount: [{ denomination: 100000, count: 2 }],
+      by: 'Minh',
+    });
+    await draftTillClosingEntry(fyo, { session: n.session, by: 'Minh' });
+    const a = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Minh',
+      key: 'till-c-a',
+    });
+    // A back-dated receipt moves the shipments' FIFO cost: A goes stale.
+    await receipt('2026-11-10', 5, 6000);
+    const b = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Minh',
+      key: 'till-c-b',
+    });
+    t.notEqual(b.batch.id, a.batch.id, 'a new batch');
+    const late = await codeOf(() => human(a.batch.id, 'reject'));
+    t.ok(
+      late.includes(`superseded by ${b.batch.id}`),
+      `the earlier batch can't be decided: ${late}`
+    );
+    const shownA = await describeBatch(fyo, (await getBatch(fyo, a.batch.id))!);
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    t.deepEqual(
+      [shownA.effectiveStatus, session.status, session.batch],
+      ['superseded', 'closingRequested', b.batch.id],
+      'listed superseded; the session follows its current batch'
+    );
+    n.batch = b.batch.id;
+  });
+
+  test('C3: approved, partly posted, then stuck: requested again (its unposted drafts), posted; the tie equal', async (t) => {
+    await human(n.batch);
+    const part = await postUiBatch(fyo, n.batch, 'Minh', 2);
+    t.equal(part.result.posted, 2, 'two of the batch posted (the invoices)');
+    // A back-dated receipt again: the unposted shipments go stale.
+    // (dated before the lots they took from, so FIFO takes it first).
+    await receipt('2026-11-05', 5, 5000);
+    const stuck = await postUiBatch(fyo, n.batch, 'Minh');
+    t.equal(stuck.result.posted, 0, 'the rest no longer posts');
+    const again = await requestTillSessionBatch(fyo, {
+      session: n.session,
+      draftedBy: 'Minh',
+      key: 'till-c-c',
+    });
+    t.deepEqual(
+      [
+        again.items.map((i) => i.schemaName),
+        (await getBatch(fyo, again.batch.id))!.till!.postedUnder,
+      ],
+      [['Shipment', 'Shipment', 'Payment', 'Payment'], [n.batch]],
+      'the unposted drafts only (the count is even: no closing entry); the header names the batch that posted the invoices'
+    );
+    const till = ((await describeBatch(fyo, again.batch)).summary as Any).till;
+    t.deepEqual(
+      [till.sales, till.expectedCash, till.difference],
+      [{ count: 2, total: '100000' }, '200000', '0'],
+      'the section covers the whole session (the invoices posted under the first batch)'
+    );
+    await human(again.batch.id);
+    const done = await postUiBatch(fyo, again.batch.id, 'Minh');
+    t.ok(done.result.complete, 'posted');
+    const session = await fyo.doc.getDoc('TillSession', n.session, {
+      skipDocumentCache: true,
+    });
+    t.equal(session.status, 'posted', 'the session is posted');
+    const tie = await tillSessionTie(fyo, n.session);
+    t.ok(
+      tie.ties,
+      `the tie, the session as a whole: ${tie.rows
+        .map((r) => `${r.key} ${r.approved}/${r.ledger}`)
+        .join('; ')}`
+    );
+    const posted = await codeOf(() =>
+      requestTillSessionBatch(fyo, {
+        session: n.session,
+        draftedBy: 'Minh',
+        key: 'till-c-d',
+      })
+    );
+    t.ok(/is posted \(batch/.test(posted), `C4: says the state: ${posted}`);
+  });
+
+  test('cleanup C', async () => {
     await fyo.close();
   });
 }

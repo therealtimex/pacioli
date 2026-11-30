@@ -671,6 +671,19 @@ export function assertPostsBalanced(
 /* Request                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * #21 (lead r11 C1): a document of a till session goes through that
+ * session's batch, requested at closing from the approval UI and decided by
+ * a Human; never a single approval, nor another batch.
+ */
+export function tillSessionDocumentError(schemaName: string, name: string, session: string): AgentToolError {
+  return new AgentToolError(
+    'VALIDATION_ERROR',
+    `name: ${schemaName} ${name} belongs to till session ${session}; it is approved and posted with that session's batch, requested at closing from the approval UI (the cashier closes the session). It has no approval of its own. Nothing was requested or posted.`,
+    { field: 'name', reason: 'TILL_SESSION_DOCUMENTS', schemaName, documentName: name, tillSession: session }
+  );
+}
+
 export async function requestApproval(
   fyo: Fyo,
   args: {
@@ -690,6 +703,9 @@ export async function requestApproval(
   const action: ApprovalAction = args.action ?? 'submit';
   const draftedBy = args.draftedBy?.trim() || null;
   const doc = await loadProjected(fyo, args.schemaName, args.name);
+  // #21 (lead r11 C1): a till session's document is approved and posted
+  // with its session's batch only (Human only, the till header signed).
+  if (doc.tillSession) throw tillSessionDocumentError(args.schemaName, args.name, String(doc.tillSession));
   const mismatch = actionMismatch(doc, action);
   if (mismatch) {
     throw new AgentToolError(

@@ -63,6 +63,7 @@ import {
 import {
   TillHeader,
   TillSection,
+  TillSectionItem,
   tillSectionOf,
   tillSectionProblem,
 } from 'models/inventory/Point of Sale/tillSection';
@@ -105,6 +106,12 @@ export interface BatchRecord {
    * Null for every other batch.
    */
   till: TillHeader | null;
+  /**
+   * #21 (lead r11 C2/C3): a till batch replaced by a newer request of its
+   * session (an event, not a decision): it can't be decided, and its
+   * unposted items don't post.
+   */
+  supersededBy: string | null;
 }
 
 export interface BatchItem {
@@ -380,6 +387,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
     selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
     till: parseTill(row.till),
+    supersededBy: (row.supersededBy as string) || null,
   };
 }
 
@@ -946,7 +954,10 @@ export async function requestBatchApproval(
     );
   }
   if (till) {
-    const problem = tillSectionProblem(fyo, tillSectionOf(fyo, till, planned));
+    const problem = tillSectionProblem(
+      fyo,
+      tillSectionOf(fyo, till, await tillSectionItems(fyo, till, planned))
+    );
     if (problem) {
       throw new AgentToolError(
         'VALIDATION_ERROR',
@@ -972,7 +983,7 @@ export async function requestBatchApproval(
 
   for (const status of ['pending', 'approved'] as const) {
     const same = (await listBatches(fyo, { status })).find(
-      (b) => b.batchHash === batchHash && sameOrigin(b)
+      (b) => b.batchHash === batchHash && sameOrigin(b) && !b.supersededBy
     );
     if (same) {
       const items = await getBatchItems(fyo, same.id);
@@ -1171,6 +1182,8 @@ export async function describeBatch(
 
   let effectiveStatus: string = batch.status;
   if (integrity || signature === false) effectiveStatus = 'invalid';
+  else if (batch.supersededBy && posted < items.length)
+    effectiveStatus = 'superseded';
   else if (batch.status === 'approved' && posted === items.length)
     effectiveStatus = 'posted';
   else if (batch.status === 'approved' && posted > 0)
@@ -1192,7 +1205,12 @@ export async function describeBatch(
       ...summarizeBatch(items),
       ...(batch.till
         ? {
-            till: tillSectionOf(fyo, batch.till, items, await methodTypes(fyo)),
+            till: tillSectionOf(
+              fyo,
+              batch.till,
+              await tillSectionItems(fyo, batch.till, items),
+              await methodTypes(fyo)
+            ),
           }
         : {}),
     },
@@ -1202,6 +1220,7 @@ export async function describeBatch(
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
     selfApproved: batch.selfApproved,
+    ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
     decision: batch.decidedAt
       ? {
           decision: batch.status === 'rejected' ? 'reject' : 'approve',
@@ -1271,6 +1290,7 @@ export async function requestTillSessionBatch(
       'openedAt',
       'closedAt',
       'closingEntry',
+      'batch',
     ],
     filters: { name: args.session },
   })) as Record<string, unknown>[];
@@ -1282,17 +1302,43 @@ export async function requestTillSessionBatch(
       { field: 'session' }
     );
   }
-  if (
-    (s.status !== 'closingRequested' && s.status !== 'rejected') ||
-    !s.closedAt
-  ) {
+  // The session's current batch (C2/C3): a pending one is superseded by a
+  // new request; an approved one that can no longer post (not current, or
+  // partly posted and stuck) too, its unposted drafts going into the new
+  // batch; a current approved one is posted, not requested again.
+  const previous = (s.batch as string) || null;
+  const prevBatch = previous ? await getBatch(fyo, previous) : null;
+  const prevItems = prevBatch ? await getBatchItems(fyo, prevBatch.id) : [];
+  const postedCount = prevItems.filter((i) => i.consumedAt).length;
+  const state =
+    s.status === 'approved' && postedCount > 0
+      ? 'partly posted'
+      : String(s.status);
+  if (!s.closedAt || s.status === 'open') {
     throw new AgentToolError(
       'CONFLICT',
-      `Till session ${args.session} is ${String(
-        s.status
-      )}: it is requested for approval after its closing count. Nothing was requested.`,
+      `Till session ${args.session} is open: it is requested for approval after its closing count. Nothing was requested.`,
       { field: 'session', reason: 'TILL_SESSION_NOT_COUNTED' }
     );
+  }
+  if (s.status === 'posted') {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Till session ${args.session} is posted (batch ${String(
+        previous
+      )}); there is nothing left to request. Nothing was requested.`,
+      { field: 'session', reason: 'TILL_SESSION_POSTED' }
+    );
+  }
+  if (s.status === 'approved' && prevBatch) {
+    const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
+    if (!(shown.notCurrent?.length ?? 0)) {
+      throw new AgentToolError(
+        'CONFLICT',
+        `Till session ${args.session} is ${state}: its batch ${prevBatch.id} is approved and current; post it (${postedCount} of ${prevItems.length} posted) rather than requesting again. Nothing was requested.`,
+        { field: 'session', reason: 'TILL_BATCH_APPROVED' }
+      );
+    }
   }
   const d = decimalsOf(fyo);
   const counts = async (schemaName: string) =>
@@ -1323,6 +1369,11 @@ export async function requestTillSessionBatch(
       (fyo.singles.SystemSettings?.currency as string | undefined) ?? '',
     openingCount: await counts('OpeningCash'),
     closingCount: await counts('ClosingCash'),
+    // C3: the batches before this one whose posted items are the session's.
+    postedUnder: [
+      ...(prevBatch?.till?.postedUnder ?? []),
+      ...(prevBatch && postedCount > 0 ? [prevBatch.id] : []),
+    ],
   };
 
   // Posting order: what each later document needs is posted before it.
@@ -1356,8 +1407,38 @@ export async function requestTillSessionBatch(
     draftedBy: args.draftedBy,
     till: header,
   });
-  await syncTillSessionStatus(fyo, out.batch);
+  // C2: the earlier batch, if undecided or stuck, is superseded by this one
+  // (an event on it; nothing it decided is rewritten).
+  if (prevBatch && prevBatch.id !== out.batch.id && !prevBatch.supersededBy) {
+    await fyo.db.update(AGENT_APPROVAL_BATCH, {
+      name: prevBatch.id,
+      supersededBy: out.batch.id,
+    });
+    fyo.doc.removeFromCache(AGENT_APPROVAL_BATCH, prevBatch.id);
+  }
+  await fyo.db.update('TillSession', {
+    name: args.session,
+    status: 'closingRequested',
+    batch: out.batch.id,
+  });
+  fyo.doc.removeFromCache('TillSession', args.session);
   return out;
+}
+
+/**
+ * The items a till section is computed from: the posted items of the
+ * session's earlier batches its header names (C3), then the batch's own.
+ */
+async function tillSectionItems(
+  fyo: Fyo,
+  till: TillHeader,
+  items: TillSectionItem[]
+): Promise<TillSectionItem[]> {
+  const earlier: TillSectionItem[] = [];
+  for (const id of till.postedUnder ?? []) {
+    earlier.push(...(await getBatchItems(fyo, id)).filter((i) => i.consumedAt));
+  }
+  return [...earlier, ...items];
 }
 
 /** PaymentMethod name → type, to label a till section's methods. */
@@ -1377,7 +1458,7 @@ export async function tillSectionOfBatch(
   return tillSectionOf(
     fyo,
     batch.till,
-    await getBatchItems(fyo, batch.id),
+    await tillSectionItems(fyo, batch.till, await getBatchItems(fyo, batch.id)),
     await methodTypes(fyo)
   );
 }
@@ -1387,6 +1468,12 @@ async function syncTillSessionStatus(fyo: Fyo, batch: BatchRecord) {
   if (!batch.till) return;
   const session = batch.till.session;
   if (!(await fyo.db.exists('TillSession', session))) return;
+  // C2: only the session's current batch moves it (a superseded one decided
+  // late doesn't).
+  const current = (await fyo.getValue('TillSession', session, 'batch')) as
+    | string
+    | null;
+  if (current && current !== batch.id) return;
   const items = await getBatchItems(fyo, batch.id);
   const status =
     batch.status === 'rejected'
@@ -1466,6 +1553,17 @@ export async function decideBatch(
     input.decision === 'approve' ? 'approved' : 'rejected';
   // #21 (pos decision 2): a till session is decided by a Human only; there
   // is no Delegate class for tills.
+  if (batch.supersededBy) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `Approval batch ${id} was superseded by ${batch.supersededBy}${
+        batch.till
+          ? ` (till session ${batch.till.session} requested again)`
+          : ''
+      }; decide ${batch.supersededBy} instead. Nothing was decided.`,
+      { field: 'id', reason: 'SUPERSEDED', supersededBy: batch.supersededBy }
+    );
+  }
   if (batch.till && input.approverKind !== 'human') {
     throw new AgentToolError(
       'FORBIDDEN',
@@ -1528,7 +1626,11 @@ export async function decideBatch(
           .map((n) => `${n.schemaName} ${n.name}: ${n.status}`)
           .join(', ')}${
           notCurrent.length > 5 ? ', …' : ''
-        }). Nothing was approved; the agent must request a new batch.`,
+        }). Nothing was approved; ${
+          batch.till
+            ? `the cashier requests till session ${batch.till.session}'s batch again (closing).`
+            : 'the agent must request a new batch.'
+        }`,
         { field: 'id', notCurrent }
       );
     }
@@ -1585,6 +1687,8 @@ export async function findBatchItemFor(
      * differs is skipped and reported in `postsDifferently`.
      */
     postingNow?: () => Promise<PostingLine[]>;
+    /** #21 (lead r11 C1): only items of this batch (a till session's current one). */
+    batchId?: string;
   }
 ): Promise<{
   item: BatchItem | null;
@@ -1618,6 +1722,7 @@ export async function findBatchItemFor(
     .map(rowToItem)
     .sort((a, b) => a.id.localeCompare(b.id))) {
     if (item.consumedAt) continue;
+    if (args.batchId && item.batch !== args.batchId) continue;
     const batch = await getBatch(fyo, item.batch);
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
