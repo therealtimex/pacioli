@@ -223,12 +223,62 @@ test('import_chart_from_trial_balance: dry run, create, idempotent', async (t) =
     'a refused currency creates nothing'
   );
 
+  // lead (core2 r10): an item and a draft naming 6422 before it becomes a
+  // group; the import says what moved and which draft still names it.
+  const leaf6422 = '6422 - Chi phí quản lý doanh nghiệp';
+  await run('create_party', {
+    idempotencyKey: k('pt'),
+    ...who,
+    name: 'NCC Mực Mẫu',
+    role: 'Supplier',
+  });
+  await run('create_item', {
+    idempotencyKey: k('it'),
+    ...who,
+    name: 'Mực in mẫu',
+    for: 'Purchases',
+    itemType: 'Product',
+    incomeAccount: '5111 - Doanh thu bán hàng hóa',
+    expenseAccount: leaf6422,
+    tax: null,
+  });
+  const draft = await run('create_draft_purchase_invoice', {
+    idempotencyKey: k('pi'),
+    ...who,
+    party: 'NCC Mực Mẫu',
+    date: '2026-01-10',
+    payableAccount: '331 - Phải trả cho người bán',
+    items: [{ item: 'Mực in mẫu', quantity: 1, rate: '12000', tax: null }],
+  });
   const out = await run('import_chart_from_trial_balance', {
     idempotencyKey: k('ch'),
     ...who,
     content: TB,
     currencies: [{ code: '1122-01', currency: 'USD' }],
   });
+  const r6422 = out.repointed.find(
+    (r: { parent: string }) => r.parent === leaf6422
+  );
+  t.deepEqual(
+    [
+      r6422?.moved,
+      r6422?.drafts.map((d: { schemaName: string; name: string }) => [
+        d.schemaName,
+        d.name,
+      ]),
+      /Item Mực in mẫu \(expenseAccount\) now name/.test(r6422?.summary),
+      new RegExp(`drafts still naming .*PurchaseInvoice ${draft.name}`).test(
+        r6422?.summary
+      ),
+    ],
+    [
+      [{ schemaName: 'Item', name: 'Mực in mẫu', fieldname: 'expenseAccount' }],
+      [['PurchaseInvoice', draft.name]],
+      true,
+      true,
+    ],
+    `repointed: the item moved to ${r6422?.account}, the draft listed (${r6422?.summary})`
+  );
   t.equal(out.createdCount, 7, 'seven sub-accounts');
   t.equal(out.existing, 20, 'pack accounts in the file');
   t.deepEqual(

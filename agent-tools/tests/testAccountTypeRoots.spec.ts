@@ -29,18 +29,19 @@ type Any = any;
  * one Stock Adjustment account kept inside inventory under Asset in each of
  * ae ("Handling Difference in Inventory"), gt ("Merma o Ajuste de
  * Inventario - 1.7.9.1") and ni ("Ajuste de Inventarios"), each its pack's
- * stock adjustment account; this table puts Stock Adjustment under Expense.
+ * stock adjustment account. lead (core2 r9): Stock Adjustment is allowed
+ * under Asset too (a contra-inventory account), so every pack lists none.
  */
 const PACK_MISMATCHES: Record<string, number> = {
   standardCOA: 0,
-  ae: 1,
+  ae: 0,
   ca: 0,
-  gt: 1,
+  gt: 0,
   hu: 0,
   id: 0,
   in: 0,
   mx: 0,
-  ni: 1,
+  ni: 0,
   nl: 0,
   sg: 0,
   fr: 0,
