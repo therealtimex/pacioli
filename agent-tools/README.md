@@ -123,6 +123,12 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `list_account_type_mismatches` | read | Typed accounts whose root type doesn't fit their account type (see [Account types and roots](#account-types-and-roots-18)), with the roots each type belongs under and the table (`rules`). Read-only: nothing is changed |
 | `get_party_statement` | read | #45: a customer's (or supplier's) statement for fromDate..toDate, and its ageing as at toDate. See [Statements and the overdue list](#statements-and-the-overdue-list-45) |
 | `list_overdue` | read | #45: open documents past due as at a date, by party, with days overdue and outstanding. Lists only: sending a reminder is outside Pacioli |
+| `create_recurring_template` | write | #41: a recurring template: what to draft (`documentType` SalesInvoice, PurchaseInvoice or JournalEntry; `body` as that draft tool takes it, without date, or `fromDocument`) and when (weekly; monthly, quarterly or yearly on `dayOfMonth`). See [Recurring documents](#recurring-documents-41) |
+| `update_recurring_template` | write | #41: a template's body, `endDate` or `count`, for the periods not drafted yet |
+| `set_recurring_template_disabled` | write | #41: stop or resume drafting from a template |
+| `draft_due_recurring` | write | #41: draft every recurring document due as at `asOf` (at most 12 per template per call); lists them for `request_batch_approval` |
+| `redraft_recurring_period` | write | #41: draft one period again (skipped, discarded or cancelled), with who and why |
+| `list_recurring_templates` / `get_recurring_template` | read | #41: templates, next due, what is due as at a date, the last drafted and its status; one with its body and runs |
 | `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
 | `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
 | `get_contacts` | read | The company's email, phone and address as documents print them and, with `party`, that party's. An address comes as its fields plus `lines` and `formatted`, in the country's postal order. See [Addresses and contacts](#addresses-and-contacts-10) |
@@ -519,6 +525,41 @@ Read-only. Everything comes from the ledger: the live rows (cancelled documents 
 - **`list_overdue { asOf, minDaysOverdue?, side? }`:** open documents past due as at `asOf` (until invoices have a due date: days since the invoice, so give `minDaysOverdue` your payment terms, e.g. 30), by party (customers by default), with date, due date, days overdue and outstanding as at `asOf`, and each party's total. **Lists only:** sending a reminder is outside Pacioli.
 - **Views:** `GET /api/view/party-statement?party&from&to&side&format` and `GET /api/view/overdue?asOf&minDaysOverdue&side` (VIEW.md). `format=csv` gives the lines and the ageing as CSV in the JSON.
 - **The print seam:** `agent-tools/tools/partyStatement.ts`. `partyStatement()` builds the model, and `statementJson()` / `statementCsv()` serialise it. A printed statement takes the same model.
+
+## Recurring documents (#41)
+
+A **recurring template** drafts the same document on a schedule. **Nothing posts by itself**: what it drafts goes through the normal batch approval.
+
+- **What it drafts:** sales or purchase invoices, or journal entries.
+  - **`body`** is the document as its draft tool takes it (`create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_journal_entry`), without `date` and the call fields.
+  - **`fromDocument`** copies a posted or draft document into that shape (party, lines with their rates, tax, the receivable or payable account; a journal entry's lines). The copy is stored, so later edits to the source don't change it.
+  - **A line with a `rate`** keeps it. A line without one takes the price list's rate on the period's date, as the draft tool does.
+- **When:**
+  - **weekly:** every `interval` weeks from `startDate`;
+  - **monthly / quarterly / yearly:** every 1, 3 or 12 × `interval` months on `dayOfMonth`.
+    - A day past a shorter month's end is that month's last day, stepped from the start: 31 Jan, 28 Feb, 31 Mar.
+    - `-1` is always the last day. Empty means the start's day.
+  - **It stops** after `endDate` (inclusive) or `count` periods. Dates are calendar dates.
+- **Checked on save and on every draft** by the draft tool's own rules: a draft is made and rolled back on save.
+  - **Refused at save:** an unknown party, a group or disabled account, a disabled item.
+  - **Not supported:**
+    - **a foreign currency** (a party in another currency, an `exchangeRate`, a foreign account's line): "recurring documents in a foreign currency aren't supported yet; each needs the day's exchange rate";
+    - a coupon or loyalty redemption;
+    - a journal line settling a named invoice.
+- **`draft_due_recurring { asOf }`:** for each enabled template, each scheduled date on or before `asOf` with no run yet, drafted on that date.
+  - **Order and cap:** oldest first, at most 12 per template per call; `more` gives the next date.
+  - **One run per period:** each period gets one **run** (drafted or skipped), written in the draft's transaction, so a repeat (or two calls at once) drafts nothing again.
+  - **Skipped:**
+    - a period the draft tool refuses, with its code;
+    - a disabled account, `ACCOUNT_DISABLED`, including one the body doesn't name, such as an item's income account;
+    - a closed period, `PERIOD_LOCKED`.
+  - **Discarded or cancelled:** a period whose draft was discarded or document cancelled is done.
+  - **`redraft_recurring_period { template, period }`** redoes one: a new run with who (`agentId`) and why (`reason`). It's refused while the period's document still exists, and for a period never drafted.
+- **Changing it:**
+  - `update_recurring_template` changes the body, `endDate` or `count`, for the periods not drafted yet.
+  - The schedule itself is fixed: disable the template and make another.
+  - `set_recurring_template_disabled` stops it. Resumed, the missed periods are due.
+- **View:** `GET /api/view/recurring?asOf&template` (VIEW.md).
 
 ## Account types and roots (#18)
 

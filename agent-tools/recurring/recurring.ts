@@ -257,7 +257,7 @@ async function isForeign(
   fyo: Fyo,
   ref: { schemaName: string; name: string }
 ): Promise<boolean> {
-  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const company = fyo.singles.SystemSettings?.currency;
   if (ref.schemaName === 'JournalEntry') {
     const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
       fields: ['account'],
@@ -287,7 +287,7 @@ async function assertCompanyCurrencyParty(
 ): Promise<void> {
   if (type === 'JournalEntry' || typeof body.party !== 'string') return;
   if (!(await fyo.db.exists('Party', body.party))) return;
-  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const company = fyo.singles.SystemSettings?.currency;
   const c = (await fyo.getValue('Party', body.party, 'currency')) as
     | string
     | undefined;
@@ -365,9 +365,9 @@ export async function bodyFromDocument(
       `fromDocument: ${type} "${name}" does not exist`,
       { field: 'fromDocument.name' }
     );
-  const doc = (await fyo.doc.getDoc(type, name, {
+  const doc = await fyo.doc.getDoc(type, name, {
     skipDocumentCache: true,
-  })) as Doc;
+  });
   if (doc.cancelled)
     throw new AgentToolError(
       'VALIDATION_ERROR',

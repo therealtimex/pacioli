@@ -43,6 +43,7 @@
 | `GET /api/view/units` | `{ units }`, as `list_units` returns it: each unit and whether it is whole, and every item conversion (item, stock unit, unit, factor). |
 | `GET /api/view/leads?status&limit` | `{ leads }`, as `list_leads` returns it: leads by name, with status, email, mobile and the customer made from each. |
 | `GET /api/view/leads/:name` | `{ lead }`, as `get_lead` returns it. 404 for an unknown lead. |
+| `GET /api/view/recurring?asOf&template` | `{ recurring }` (#41): as `list_recurring_templates` returns it (each template's type, party or first account, schedule and in words, disabled, ended, next due, `dueAsOf`, the last drafted and its status); with `template`, as `get_recurring_template` (its body and every run). `asOf` defaults to today. |
 | `GET /api/view/pricing-rules?item&includeDisabled` | `{ pricingRules }`, as `list_pricing_rules` returns it. |
 | `GET /api/view/coupon-codes?pricingRule&includeDisabled` | `{ couponCodes }`, as `list_coupon_codes` returns it: each code with its rule, dates, use limit, uses and remaining. |
 | `GET /api/view/loyalty-programs?includeDisabled` | `{ loyaltyPrograms }`, as `list_loyalty_programs` returns it. |

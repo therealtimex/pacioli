@@ -156,7 +156,7 @@ export const createRecurringTemplateTool: WriteTool = {
   input: createInput,
   async run(ctx, input: InferShape<typeof createInput.shape>, call) {
     const { fyo } = ctx;
-    const type = input.documentType as RecurringType;
+    const type = input.documentType;
     const schedule = scheduleOf(input);
     const issues = scheduleIssues(schedule);
     if (!input.body === !input.fromDocument)
