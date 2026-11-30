@@ -135,7 +135,8 @@ import {
   importSourceOf,
   pastCsvImports,
 } from './tools/csvImport';
-import { printPdf, tillReceiptPdf } from './tools/print';
+import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
+import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
   SOURCE_DOCUMENTS,
@@ -1395,7 +1396,7 @@ async function documentView(
   document.sources = await sourceFilesFor(fyo, schemaName, name);
   // #22, lead tools-task r12: where import_csv made it from (mapping,
   // source number, when); read-only, outside the signed content.
-  document.source = await importSourceOf(fyo, schemaName, name);
+  document.importSource = await importSourceOf(fyo, schemaName, name);
 
   const approvals = [];
   for (const record of await listApprovalRecords(fyo, {
@@ -1652,5 +1653,96 @@ export async function handleSourceFileRequest(
       code: e.code,
       details: e.details ?? null,
     });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* #45: a party's statement as a PDF (the bytes)                       */
+/* ------------------------------------------------------------------ */
+
+const statementPdfQuery = s.object({
+  party: s.string({ max: 200 }),
+  from: s.date('First day (inclusive).'),
+  to: s.date('Last day (inclusive).'),
+  side: s.optional(s.enum(['receivable', 'payable'] as const)),
+  language: s.optional(s.enum(STATEMENT_LANGUAGES)),
+});
+
+/**
+ * GET /api/view/party-statement.pdf?party&from&to[&side&language]: the
+ * statement as a PDF (print_party_statement), approver token only, served
+ * as application/pdf (inline, never cached). Errors are the view API's
+ * JSON envelope.
+ */
+export async function handlePartyStatementPdfRequest(
+  request: {
+    method: string;
+    query: Record<string, string | undefined>;
+    headers: ViewRequest['headers'];
+  },
+  options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
+): Promise<SourceFileResponse> {
+  try {
+    authorizeApprover(request.headers);
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        'The view API is read-only: use GET'
+      );
+    }
+    const fyo = await options.getFyo();
+    if (!fyo) {
+      throw new AgentToolError(
+        'SERVICE_UNAVAILABLE',
+        'No company database is open yet'
+      );
+    }
+    const q = parse<InferShape<typeof statementPdfQuery.shape>>(
+      statementPdfQuery,
+      request.query
+    );
+    period(q.from, q.to);
+    const out = await serialized(() =>
+      statementPdf(fyo, {
+        party: q.party,
+        fromDate: q.from,
+        toDate: q.to,
+        side: q.side,
+        language: q.language,
+      })
+    );
+    const body = Buffer.from(out.pdfBase64, 'base64');
+    return {
+      status: 200,
+      headers: {
+        'content-type': 'application/pdf',
+        'content-length': String(body.length),
+        'content-disposition': `inline; filename="${out.fileName.replace(
+          /["\\]/g,
+          '_'
+        )}"`,
+        'x-content-type-options': 'nosniff',
+        'cache-control': 'no-store',
+        'cross-origin-resource-policy': 'same-origin',
+      },
+      body,
+    };
+  } catch (err) {
+    const e = toAgentToolError(err);
+    return {
+      status: httpStatusFor(e.code),
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+      body: Buffer.from(
+        JSON.stringify({
+          success: false,
+          error: e.message,
+          code: e.code,
+          details: e.details ?? null,
+        })
+      ),
+    };
   }
 }

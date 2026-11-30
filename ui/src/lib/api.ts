@@ -16,6 +16,13 @@ import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import { dispositionName, sourceState } from './sources';
 import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
+import type {
+  ClosePreview,
+  CloseResult,
+  PricedCart,
+  SaleResult,
+  TillSale,
+} from './till';
 
 export class ApiError extends Error {
   status: number;
@@ -219,9 +226,86 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     return json as { created: boolean; company: CreatedCompany };
   }
 
+  /**
+   * #21, the till's writes (`POST /api/till/...`, agent-tools/till/
+   * tillHttp.ts), approver token (owner-run tills, v1; an agent token is
+   * 403). Each write carries its idempotency key; the caller resends the
+   * same body under the same key after no answer. Refusals come in the
+   * approval routes' envelope, `{ success: false, error, code, details }`.
+   */
+  const tillPost = <T>(token: string, path: string, body: object) =>
+    call<T>(token, 'POST', `api/till/${path}`, body);
+  const at = (session: string, rest = '') =>
+    `sessions/${encodeURIComponent(session)}${rest}`;
+  const till = {
+    open: (token: string, body: Record<string, unknown>) =>
+      tillPost<{
+        replayed: boolean;
+        session: {
+          name: string;
+          cashAccount: string;
+          openingTotal: string;
+          ledgerAtOpen: string;
+          openingDifference: string;
+          message: string;
+        };
+      }>(token, 'sessions', body),
+    price: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<{ priced: PricedCart }>(token, at(session, '/price'), body),
+    sale: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<{ replayed: boolean; sale: SaleResult }>(
+        token,
+        at(session, '/sales'),
+        body
+      ),
+    discard: (
+      token: string,
+      session: string,
+      invoice: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{
+        replayed: boolean;
+        sale: { invoice: string; discarded: TillSale['discarded'] };
+      }>(
+        token,
+        at(session, `/sales/${encodeURIComponent(invoice)}/discard`),
+        body
+      ),
+    returnSale: (
+      token: string,
+      session: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{ replayed: boolean; sale: SaleResult }>(
+        token,
+        at(session, '/returns'),
+        body
+      ),
+    closePreview: (
+      token: string,
+      session: string,
+      body: Record<string, unknown>
+    ) =>
+      tillPost<{ preview: ClosePreview }>(
+        token,
+        at(session, '/close-preview'),
+        body
+      ),
+    /**
+     * Count, closing entry and the batch requested, in one; again with the
+     * recorded count (a stale, rejected or stuck batch), the batch is
+     * requested again. An empty session closes with nothing to post
+     * (`batch: null`, `closed`).
+     */
+    close: (token: string, session: string, body: Record<string, unknown>) =>
+      tillPost<CloseResult>(token, at(session, '/close'), body),
+  };
+
   return {
     sourceFile,
     createCompany,
+    till,
     /**
      * #25, plugin mode: the approver token, shown once (`POST
      * /api/setup/claim`, server/routes/setup.ts). No credentials: the server

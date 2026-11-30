@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The navigation: nine top links, four of them groups (Reports, Stock,
- * Lists, Month end)
+ * The navigation: ten top links, five of them groups (Reports, Stock,
+ * Till, Lists, Month end)
  * whose pages show in a second row while one of them is open. With r15's
  * pages a single row would have 18 links. Each row scrolls sideways below
  * 1024 px and wraps from 1024 px, so everything is in sight on a laptop.
@@ -64,12 +64,20 @@ const STOCK: Link[] = [
   // r28: goods received, not yet invoiced (3389), tied to the account.
   { to: '/stock/received-not-billed', key: 'nav.rnb' },
 ];
+// #21: the till, its closing and its sessions (the till page itself is
+// exact: its closing and sessions are pages of their own).
+const TILL: Link[] = [
+  { to: '/till', key: 'nav.tillSell', exact: true },
+  { to: '/till/close', key: 'nav.tillClose' },
+  { to: '/till/sessions', key: 'nav.tillSessions' },
+];
 const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
   { to: '/approvals', key: 'nav.approvals' },
   { to: '/tb', key: 'nav.reports', children: REPORTS },
   { to: '/bank', key: 'nav.bank' },
   { to: '/stock/balance', key: 'nav.stock', children: STOCK },
+  { to: '/till', key: 'nav.till', children: TILL },
   { to: '/quotes', key: 'nav.lists', children: LISTS },
   { to: '/activity', key: 'nav.activity' },
   // #35: where the Human closes the month; r20: with its registers.
@@ -81,7 +89,8 @@ const GROUPS: Group[] = [
 const route = useRoute();
 const under = (to: string) =>
   route.path === to || route.path.startsWith(`${to}/`);
-const within = (l: Link) => under(l.to) || (l.also ?? []).some(under);
+const within = (l: Link) =>
+  (l.exact ? route.path === l.to : under(l.to)) || (l.also ?? []).some(under);
 /** The group the current page belongs to, if any. */
 const openGroup = computed(
   () => GROUPS.find((g) => g.children?.some(within)) ?? null

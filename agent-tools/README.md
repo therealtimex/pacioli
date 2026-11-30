@@ -140,6 +140,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_print_data` | read | What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values, the company and party with their printable addresses, and `watermark` (`DRAFT`, `CANCELLED`, or null once submitted). See [Printing](#printing-6) |
 | `print_document` | read | The PDF of the same documents, drawn from `get_print_data` only: `pdfBase64`, `fileName`, `bytes`, `pages`, `sha256`. Japanese, Chinese or Korean text needs a font in the data folder's `fonts/`, else `FONT_MISSING`. See [Printing](#printing-6) |
 | `print_till_receipt` | read | The 80 mm receipt of a till sale (#21): a PDF and its model, from the sale's invoice (draft or posted), its `TillSession` and the session's payments against it. No DRAFT mark; never called a tax or VAT invoice. `cashTendered` (optional) shows cash as tendered with the change. See [The till receipt](#the-till-receipt-21) |
+| `print_party_statement` | read | A customer's or supplier's statement of account (#45) as an A4 PDF: `get_party_statement`'s statement, unchanged, drawn with the company and the party, the period, the opening balance, each line with its running balance, the closing balance and the ageing table; en/vi/pl, the company's number format. See [The statement PDF](#the-statement-pdf-45) |
 | `attach_source` | write | Attach a source file (PDF, image, XML, CSV, Excel; at most 10 MB) to a draft invoice, payment or journal entry, base64 in `contentBase64`, its type in `mediaType`. Kept in the data folder by SHA-256; the same name replaces. HTML and SVG refused. AuditRecord `SourceAttached`. See [Source files](#source-files-36) |
 | `detach_source` | write | Remove a source file from a draft. AuditRecord `SourceRemoved` |
 | `list_sources` | read | The source files of a document: `fileName`, `mediaType`, `bytes`, `sha256`, sorted by name |
@@ -734,6 +735,20 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **The built app ships them.** `plugin/build.mjs` renders a synthetic Vietnamese invoice in the staged app with the bundled fonts only (`agent-tools/print/selfCheck.ts`) and fails the build if a font, `OFL.txt` or a PDF package is missing; the suite runs the same check.
 - Labels are in English for now.
 
+## The statement PDF (#45)
+
+`print_party_statement` (`agent-tools/tools/print.ts`) and `GET /api/view/party-statement.pdf?party&from&to[&side&language]` (approver token).
+- **What it prints:** agent-dev's `partyStatement()` (`tools/partyStatement.ts`), unchanged: the same opening, lines, running balances, closing and ageing that `get_party_statement` and `/api/view/party-statement` give. The print model (`print/statementPdf.ts`) holds the statement's own strings. The renderer computes nothing.
+- **The layout, A4:**
+  - the title and the period, with the currency;
+  - the company (name, address, tax ID) and the party (customer or supplier, address, tax ID), each wrapped within its block: the company's ends before the party's, and the party's at the right margin, so a long Vietnamese name or address never runs into the other or off the page;
+  - a table of date, document, type, reference (a journal line's document, a foreign document's own currency and amount), amount and balance;
+  - the opening balance first, the closing balance last;
+  - then the ageing as of the closing date: not due, 1–30, 31–60, 61–90, over 90, on account, total.
+  - Long statements run onto more pages, with the column header on each and the pages numbered. Nothing but the page number is drawn in the bottom margin: the ageing table moves to the next page whole when it doesn't fit.
+- **Language and amounts:** en, vi or pl (`language`, else the company country's: Vietnam vi, Poland pl, otherwise en), in the company's number format, Latin digits. Fonts work as for every print (`FONT_MISSING`, never blank boxes).
+- **The route** returns the PDF bytes themselves: `application/pdf`, inline with a file name (the party's name with diacritics folded: "Khách Hàng" gives `statement-Khach-Hang-…`), `nosniff`, `no-store`. Errors are the view API's JSON envelope: 401 without the token, 400 for a period that ends before it starts, 404 for an unknown party.
+
 ## CSV import (#22)
 
 A generic CSV import: a saved mapping, a dry run, and idempotency by content, for parties, items, and sales and purchase invoices (drafts).
@@ -762,7 +777,7 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
 - **Refused before any row:** an unknown mapping (`NOT_FOUND`), an empty file, a column the mapping reads that the header lacks, more than 2,000 rows, more than 1,000,000 characters.
 - **Personal data.** The tool-call log keeps the file as `{ sha256, characters, lines }`, never its text, as the payroll import does. Columns the mapping doesn't read are listed by name in `unreadColumns`, and their cells are kept nowhere. What a row makes is what its tool keeps: a party's email, phone and tax ID are master data.
 
-**Where a document came from:** the document view (`document.source`) and each approver batch item carry `source: { mapping, number, importedAt }` for a document `import_csv` made. It's read from the import record, outside the document's signed content, so it never makes an approval stale.
+**Where a document came from:** the document view (`document.importSource`) and each approver batch item carry `importSource: { mapping, number, importedAt }` for a document `import_csv` made. It's read from the import record, outside the document's signed content, so it never makes an approval stale.
 
 **The view:** `GET /api/view/csv-imports?mapping&limit` (approver token) returns the mappings and each type's fields, and past imports, newest first, from the tool-call log. Each import gives the mapping, the type, whether it was a dry run, the file's hash, the totals and the documents made. With `mapping`, it also gives that mapping's audit history.
 

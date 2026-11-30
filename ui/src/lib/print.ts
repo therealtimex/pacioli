@@ -43,6 +43,25 @@ export function isPdf(bytes: Uint8Array): boolean {
   );
 }
 
+/** PNG bytes start with \x89PNG\r\n\x1a\n. */
+const PNG = [137, 80, 78, 71, 13, 10, 26, 10];
+export function isPng(bytes: Uint8Array): boolean {
+  return bytes.length > 8 && PNG.every((x, i) => bytes[i] === x);
+}
+
+/** A printed page as a picture (#21 the till receipt; PdfFrame mode print). */
+export interface PrintImage {
+  png: Uint8Array;
+  /** The page's size in points (1/72 inch). */
+  width: number;
+  height: number;
+}
+
+/** A page's width in millimetres from points, for printing at true size. */
+export function pointsToMm(points: number): string {
+  return `${Math.round((points * 25.4 * 10) / 72) / 10}mm`;
+}
+
 /**
  * FONT_MISSING: text (Japanese, Chinese, Korean) the bundled font cannot
  * show. The core names the characters, the font to add and the folder.
