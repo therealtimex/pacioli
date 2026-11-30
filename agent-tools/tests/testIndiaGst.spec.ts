@@ -1,0 +1,760 @@
+/**
+ * India's GST reports (#24): the GST register, GSTR-1 and GSTR-3B, on a
+ * synthetic India company (Karnataka, INR, April–March).
+ *
+ * A month (July 2026) of sales and purchases under GST: intra-state
+ * (CGST + SGST) and inter-state (IGST) supplies to registered and
+ * unregistered parties, a large inter-state retail sale (B2CL), exempt,
+ * nil-rated and non-GST lines, an invoice whose per-category tax needs the
+ * rounding left over, credit notes against a B2B, a B2CL and a B2CS sale, a
+ * debit note, a sale cancelled and one outside the month.
+ *
+ * - The register equals the ledger: each tax head's total = the live
+ *   ledger rows of the month's sales (or purchases) on that head, read here
+ *   independently; and output − input per head = the trial balance's
+ *   movement on the GST accounts.
+ * - GSTR-1's tables by hand, and every table together = the register.
+ * - GSTR-3B (the form IN-GSTR-3B) by hand: 3.1(a) = the register's
+ *   taxable sales, 4(A)(5) = its purchases' tax.
+ * - The tools refuse a company outside India; GSTINs are checked.
+ * All names, GSTINs and figures are made up (shared rule 9).
+ */
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { gstinCheckCharacter } from 'models/regionalModels/in/gstin';
+import { hsnCodeOf } from 'reports/in/gstRegister';
+import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest, ViewRoute } from '../viewHttp';
+
+const APPROVER_TOKEN = 'test-approver-token-gst-0123456789';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+const JULY = { fromDate: '2026-07-01', toDate: '2026-07-31' };
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let seq = 0;
+const read = async (tool: string, input: Record<string, unknown>) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const write = (tool: string, input: Record<string, unknown>) =>
+  read(tool, {
+    idempotencyKey: `gst-${tool}-${++seq}`,
+    agentId: 'gst-agent',
+    reason: 'GST test',
+    ...input,
+  });
+async function fails(tool: string, input: Record<string, unknown>) {
+  try {
+    await write(tool, input);
+  } catch (e) {
+    return e as Any;
+  }
+  throw new Error(`${tool} did not fail`);
+}
+async function post(docs: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents: docs });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (out.posted !== docs.length)
+    throw new Error(JSON.stringify(out.stoppedAt));
+}
+/** A synthetic GSTIN: state code + PAN + "1Z" + its check character. */
+const gstin = (state: string, pan: string) => {
+  const first = `${state}${pan}1Z`;
+  return `${first}${gstinCheckCharacter(first)}`;
+};
+const COMPANY_GSTIN = gstin('29', 'AAACG0001A');
+const n = (v: string | number) => Number(v);
+
+const sale = async (
+  party: string,
+  date: string,
+  items: [string, number, string, string | null][]
+) =>
+  (
+    await write('create_draft_sales_invoice', {
+      party,
+      date,
+      items: items.map(([item, quantity, rate, tax]) => ({
+        item,
+        quantity,
+        rate,
+        tax,
+      })),
+    })
+  ).name as string;
+const bill = async (
+  party: string,
+  date: string,
+  items: [string, number, string, string | null][]
+) =>
+  (
+    await write('create_draft_purchase_invoice', {
+      party,
+      date,
+      items: items.map(([item, quantity, rate, tax]) => ({
+        item,
+        quantity,
+        rate,
+        tax,
+      })),
+    })
+  ).name as string;
+const note = async (
+  invoiceType: string,
+  invoice: string,
+  date: string,
+  lines: { item: string; quantity: number }[]
+) =>
+  (await write('create_draft_credit_note', { invoiceType, invoice, date, lines }))
+    .name as string;
+
+const S: Record<string, string> = {};
+const P: Record<string, string> = {};
+
+test('setup: an India company in Karnataka, April–March', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'India',
+    companyName: 'Gst Synthetic Pvt Ltd',
+    fiscalYearStart: '2026-04-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+
+  // The company's GSTIN: checked, stored, cleared and set again.
+  t.equal(
+    (await fails('update_accounting_settings', { gstin: '29AAACG0001A1ZZ' }))
+      .details?.issues?.[0]?.field ?? 'gstin',
+    'gstin',
+    'a wrong check character is refused'
+  );
+  const set = await write('update_accounting_settings', {
+    gstin: COMPANY_GSTIN.toLowerCase(),
+  });
+  t.deepEqual(
+    [set.before.gstin, set.after.gstin],
+    [null, COMPANY_GSTIN],
+    'the GSTIN is stored in capitals'
+  );
+  const cleared = await write('update_accounting_settings', { gstin: null });
+  t.equal(cleared.after.gstin, null, 'null clears it');
+  const stored = (await fyo.db.getAllRaw('SingleValue', {
+    fields: ['value'],
+    filters: { parent: 'AccountingSettings', fieldname: 'gstin' },
+  })) as { value: string }[];
+  t.deepEqual(stored, [], 'and no stored value is left');
+  await write('update_accounting_settings', { gstin: COMPANY_GSTIN });
+  await write('update_accounting_settings', { enablePartialPayment: true });
+
+  for (const [name, role, gst] of [
+    ['Gst Buyer Local', 'Customer', gstin('29', 'BBBCG0002B')],
+    ['Gst Buyer Mumbai', 'Customer', gstin('27', 'CCCCG0003C')],
+    ['Gst Supplier Local', 'Supplier', gstin('29', 'DDDCG0004D')],
+    ['Gst Supplier Chennai', 'Supplier', gstin('33', 'EEECG0005E')],
+  ] as const) {
+    const p = await write('create_party', { name, role, gstin: gst });
+    t.deepEqual(
+      [p.gstType, p.gstin],
+      ['Registered Regular', gst],
+      `${name}: registered`
+    );
+  }
+  await write('create_party', {
+    name: 'Gst Retail Local',
+    role: 'Customer',
+    gstType: 'Consumer',
+  });
+  await write('create_party', { name: 'Gst Retail Chennai', role: 'Customer' });
+  await write('create_party', { name: 'Gst Walk-in', role: 'Customer' });
+  const address = (state: string, city: string) => ({
+    addressLine1: '1 Synthetic Street',
+    city,
+    state,
+    postalCode: '600001',
+    country: 'India',
+  });
+  await write('set_party_contact', {
+    party: 'Gst Retail Local',
+    address: address('Karnataka', 'Bengaluru'),
+  });
+  await write('set_party_contact', {
+    party: 'Gst Retail Chennai',
+    address: address('Tamil Nadu', 'Chennai'),
+  });
+
+  // Refusals: a GSTIN on a Consumer, a bad state code, a Registered party
+  // without its GSTIN.
+  const refused = [
+    await fails('create_party', {
+      name: 'Gst Bad 1',
+      role: 'Customer',
+      gstin: gstin('29', 'FFFCG0006F'),
+      gstType: 'Consumer',
+    }),
+    await fails('create_party', {
+      name: 'Gst Bad 2',
+      role: 'Customer',
+      gstin: gstin('98', 'FFFCG0006F'),
+    }),
+    await fails('create_party', {
+      name: 'Gst Bad 3',
+      role: 'Customer',
+      gstType: 'Registered Regular',
+    }),
+  ];
+  t.deepEqual(
+    refused.map((e) => e.code),
+    ['VALIDATION_ERROR', 'VALIDATION_ERROR', 'VALIDATION_ERROR'],
+    'refused'
+  );
+  t.ok(
+    refused[1].message.includes('no state code'),
+    'the state code is named'
+  );
+
+  const item = (
+    name: string,
+    rate: string,
+    tax: string | null,
+    hsnCode?: string
+  ) =>
+    write('create_item', {
+      name,
+      for: 'Both',
+      itemType: 'Product',
+      incomeAccount: 'Sales',
+      expenseAccount: 'Cost of Goods Sold',
+      rate,
+      tax,
+      ...(hsnCode ? { hsnCode } : {}),
+    });
+  await item('Gst Widget', '1000.00', 'GST-18', '8471');
+  await item('Gst Paper', '500.00', 'GST-12', '4802');
+  await item('Gst Milk', '100.00', 'Exempt-GST-0', '0401');
+  await item('Gst Rice', '300.00', 'GST-0', '1006');
+  await item('Gst Deposit', '50.00', null);
+  t.pass('parties and items');
+});
+
+test('the month: sales, purchases, notes, a cancel', async (t) => {
+  S.s1 = await sale('Gst Buyer Local', '2026-07-02', [
+    ['Gst Widget', 2, '1000.00', 'GST-18'],
+    ['Gst Paper', 3, '500.00', 'GST-12'],
+  ]);
+  S.s2 = await sale('Gst Buyer Mumbai', '2026-07-03', [
+    ['Gst Widget', 5, '1000.00', 'IGST-18'],
+  ]);
+  S.s3 = await sale('Gst Retail Chennai', '2026-07-05', [
+    ['Gst Widget', 150, '1000.00', 'IGST-18'],
+  ]);
+  S.s4 = await sale('Gst Retail Chennai', '2026-07-06', [
+    ['Gst Widget', 10, '1000.00', 'IGST-18'],
+  ]);
+  S.s5 = await sale('Gst Retail Local', '2026-07-08', [
+    ['Gst Widget', 1, '1000.00', 'GST-18'],
+    ['Gst Milk', 2, '100.00', 'Exempt-GST-0'],
+    ['Gst Rice', 1, '300.00', 'GST-0'],
+    ['Gst Deposit', 1, '50.00', null],
+  ]);
+  // 18% of 99.95 and 12% of 233.45: CGST 8.9955 + 14.007 = 23.0025,
+  // posted 23.00; rounded apart 9.00 + 14.01, so 0.01 comes back off the
+  // larger.
+  S.s6 = await sale('Gst Buyer Local', '2026-07-10', [
+    ['Gst Widget', 1, '99.95', 'GST-18'],
+    ['Gst Paper', 7, '33.35', 'GST-12'],
+  ]);
+  S.june = await sale('Gst Buyer Local', '2026-06-28', [
+    ['Gst Widget', 1, '1000.00', 'GST-18'],
+  ]);
+  S.cancelled = await sale('Gst Buyer Mumbai', '2026-07-12', [
+    ['Gst Widget', 1, '1000.00', 'IGST-18'],
+  ]);
+  S.s9 = await sale('Gst Walk-in', '2026-07-14', [
+    ['Gst Widget', 2, '1000.00', 'IGST-18'],
+  ]);
+  P.p1 = await bill('Gst Supplier Local', '2026-07-04', [
+    ['Gst Paper', 10, '400.00', 'GST-12'],
+  ]);
+  P.p2 = await bill('Gst Supplier Chennai', '2026-07-07', [
+    ['Gst Widget', 4, '800.00', 'IGST-18'],
+  ]);
+  P.p3 = await bill('Gst Supplier Local', '2026-07-09', [
+    ['Gst Milk', 5, '100.00', 'Exempt-GST-0'],
+  ]);
+  P.p4 = await bill('Gst Supplier Chennai', '2026-07-11', [
+    ['Gst Deposit', 1, '250.00', null],
+  ]);
+  const sales = Object.values(S).map((name) => ({
+    schemaName: 'SalesInvoice',
+    name,
+  }));
+  const bills = Object.values(P).map((name) => ({
+    schemaName: 'PurchaseInvoice',
+    name,
+  }));
+  await post([...sales, ...bills]);
+
+  S.c1 = await note('SalesInvoice', S.s1, '2026-07-20', [
+    { item: 'Gst Widget', quantity: 1 },
+  ]);
+  S.c2 = await note('SalesInvoice', S.s3, '2026-07-21', [
+    { item: 'Gst Widget', quantity: 10 },
+  ]);
+  S.c3 = await note('SalesInvoice', S.s5, '2026-07-22', [
+    { item: 'Gst Widget', quantity: 1 },
+  ]);
+  P.d1 = await note('PurchaseInvoice', P.p1, '2026-07-25', [
+    { item: 'Gst Paper', quantity: 2 },
+  ]);
+  await post([
+    { schemaName: 'SalesInvoice', name: S.c1 },
+    { schemaName: 'SalesInvoice', name: S.c2 },
+    { schemaName: 'SalesInvoice', name: S.c3 },
+    { schemaName: 'PurchaseInvoice', name: P.d1 },
+  ]);
+
+  const req = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: S.cancelled,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', {
+    schemaName: 'SalesInvoice',
+    name: S.cancelled,
+  });
+  t.pass('posted: 9 sales, 4 bills, 3 credit notes, 1 debit note; 1 cancelled');
+});
+
+/** The live ledger, read here: per account, credit − debit, by type. */
+async function ledgerByAccount(referenceType: string) {
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'debit', 'credit', 'date'],
+    filters: { referenceType, reverted: false },
+  })) as { account: string; debit: string; credit: string; date: string }[];
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    const day = String(r.date).slice(0, 10);
+    if (day < JULY.fromDate || day > JULY.toDate) continue;
+    out[r.account] =
+      Math.round(
+        ((out[r.account] ?? 0) + n(r.credit ?? 0) - n(r.debit ?? 0)) * 100
+      ) / 100;
+  }
+  return out;
+}
+
+test('the register equals the ledger', async (t) => {
+  const sales = await read('get_gst_register', { kind: 'sales', ...JULY });
+  const purchases = await read('get_gst_register', {
+    kind: 'purchase',
+    ...JULY,
+  });
+  t.equal(sales.companyState, 'Karnataka', "the company's state, from its GSTIN");
+  t.deepEqual(
+    [sales.headAccounts.igst, sales.headAccounts.cgst, sales.headAccounts.sgst],
+    [['IGST'], ['CGST'], ['SGST']],
+    'the heads, from the India chart'
+  );
+  t.deepEqual(sales.otherTaxAccounts, ['Exempt'], 'Exempt is no head');
+
+  const invoices = [...new Set(sales.rows.map((r: Any) => r.invoice))].sort();
+  t.deepEqual(
+    invoices,
+    [S.s1, S.s2, S.s3, S.s4, S.s5, S.s6, S.s9, S.c1, S.c2, S.c3].sort(),
+    'the month: June and the cancelled sale are out'
+  );
+  t.equal(sales.total.invoices, 10, 'ten sales documents');
+
+  const out = await ledgerByAccount('SalesInvoice');
+  const inp = await ledgerByAccount('PurchaseInvoice');
+  t.deepEqual(
+    [n(sales.total.igst), n(sales.total.cgst), n(sales.total.sgst)],
+    [out.IGST, out.CGST, out.SGST],
+    'output tax per head = the ledger (sales, credit − debit)'
+  );
+  t.deepEqual(
+    [n(sales.total.igst), n(sales.total.cgst), n(sales.total.sgst)],
+    [28260, 203, 203],
+    'by hand'
+  );
+  t.deepEqual(
+    [n(purchases.total.igst), n(purchases.total.cgst), n(purchases.total.sgst)],
+    [-inp.IGST, -inp.CGST, -inp.SGST],
+    'input tax per head = the ledger (purchases, debit − credit)'
+  );
+  t.deepEqual(
+    [n(purchases.total.igst), n(purchases.total.cgst), n(purchases.total.sgst)],
+    [576, 192, 192],
+    'by hand'
+  );
+  const debtors = -(out.Debtors ?? 0);
+  const salesTax = n(sales.total.igst) + n(sales.total.cgst) + n(sales.total.sgst);
+  t.equal(
+    Math.round((n(sales.total.taxableValue) + salesTax) * 100) / 100,
+    debtors,
+    'taxable value + tax = the receivables raised'
+  );
+  t.equal(n(sales.total.taxableValue), 160383.4, 'taxable value by hand');
+
+  // The trial balance: output − input = the GST accounts' credit movement.
+  const tb = await read('get_trial_balance', { ...JULY });
+  const moved = (a: string) => {
+    const row = tb.accounts.find((r: Any) => r.account === a);
+    return Math.round((n(row?.credit ?? 0) - n(row?.debit ?? 0)) * 100) / 100;
+  };
+  t.deepEqual(
+    ['igst', 'cgst', 'sgst'].map(
+      (h) => Math.round((n(sales.total[h]) - n(purchases.total[h])) * 100) / 100
+    ),
+    [moved('IGST'), moved('CGST'), moved('SGST')],
+    'output − input = the trial balance (no tax was paid in the month)'
+  );
+
+  const s6 = sales.rows.filter((r: Any) => r.invoice === S.s6);
+  t.deepEqual(
+    s6.map((r: Any) => [r.rate, r.taxableValue, r.cgst, r.sgst]),
+    [
+      [18, '99.95', '9.00', '9.00'],
+      [12, '233.45', '14.00', '14.00'],
+    ],
+    'S6: the cent left by rounding comes off the larger'
+  );
+  const s5 = sales.rows.filter((r: Any) => r.invoice === S.s5);
+  t.deepEqual(
+    s5.map((r: Any) => [r.supply, r.rate, r.taxableValue, r.interState]),
+    [
+      ['taxable', 18, '1000.00', false],
+      ['exempt', 0, '200.00', false],
+      ['nil', 0, '300.00', false],
+      ['nonGst', 0, '50.00', false],
+    ],
+    'S5: one row per category; supplies without tax are intra-state by the states'
+  );
+  const milk = s5.find((r: Any) => r.supply === 'exempt');
+  t.deepEqual(
+    milk.hsn.map((h: Any) => h.hsnCode),
+    ['0401'],
+    "the HSN code's leading zero is back"
+  );
+  const c1 = sales.rows.find((r: Any) => r.invoice === S.c1);
+  t.deepEqual(
+    [c1.isReturn, c1.returnAgainst, c1.taxableValue, c1.cgst, c1.invoiceValue],
+    [true, S.s1, '-1000.00', '-90.00', '-1180.00'],
+    'a credit note counts negative'
+  );
+  t.deepEqual(
+    sales.issues.map((i: Any) => [i.invoice, i.code]),
+    [[S.s9, 'PLACE_OF_SUPPLY_UNKNOWN']],
+    'one issue: the walk-in customer has no state'
+  );
+  const p3 = purchases.rows.find((r: Any) => r.invoice === P.p3);
+  t.deepEqual(
+    [p3.supply, p3.taxableValue, p3.interState, p3.placeOfSupply],
+    ['exempt', '500.00', false, null],
+    'a purchase has no place of supply; exempt, intra-state'
+  );
+
+  const csv = await read('get_gst_register', {
+    kind: 'sales',
+    ...JULY,
+    format: 'csv',
+  });
+  const lines = csv.csv.trim().split('\n');
+  t.equal(
+    lines[0],
+    'Invoice,Date,Party,GSTIN,Party state,Place of supply,Inter-state,Return,Against,Invoice value,Supply,Rate,Taxable value,Integrated tax,Central tax,State/UT tax,Cess,Other tax',
+    'CSV header pinned'
+  );
+  t.equal(lines.length - 1, sales.rows.length, 'a CSV line per row');
+});
+
+test('GSTR-1 by hand, and its tables add up to the register', async (t) => {
+  const g = await read('get_gstr1', { ...JULY });
+  const tax = (r: Any) => [
+    r.taxableValue,
+    r.igst,
+    r.cgst,
+    r.sgst,
+  ];
+  t.deepEqual(
+    g.b2b.map((r: Any) => [r.invoice, r.rate, ...tax(r)]),
+    [
+      [S.s1, 18, '2000.00', '0.00', '180.00', '180.00'],
+      [S.s1, 12, '1500.00', '0.00', '90.00', '90.00'],
+      [S.s2, 18, '5000.00', '900.00', '0.00', '0.00'],
+      [S.s6, 18, '99.95', '0.00', '9.00', '9.00'],
+      [S.s6, 12, '233.45', '0.00', '14.00', '14.00'],
+    ],
+    '4A B2B'
+  );
+  t.deepEqual(
+    g.b2b.slice(0, 1).map((r: Any) => [r.gstin, r.placeOfSupply, r.invoiceValue]),
+    [[gstin('29', 'BBBCG0002B'), 'Karnataka', '4040.00']],
+    'B2B: the GSTIN, the place of supply, the whole invoice value'
+  );
+  t.deepEqual(
+    g.b2cl.map((r: Any) => [r.invoice, r.placeOfSupply, r.invoiceValue, ...tax(r)]),
+    [[S.s3, 'Tamil Nadu', '177000.00', '150000.00', '27000.00', '0.00', '0.00']],
+    '5 B2CL: unregistered, inter-state, over ₹1,00,000'
+  );
+  t.deepEqual(
+    g.b2cs.map((r: Any) => [r.placeOfSupply, r.interState, r.rate, ...tax(r)]),
+    [
+      [null, true, 18, '2000.00', '360.00', '0.00', '0.00'],
+      ['Karnataka', false, 18, '0.00', '0.00', '0.00', '0.00'],
+      ['Tamil Nadu', true, 18, '10000.00', '1800.00', '0.00', '0.00'],
+    ],
+    '7 B2CS: by place, rate and type; S5 and its credit note net to nil'
+  );
+  t.deepEqual(
+    g.cdnr.map((r: Any) => [r.invoice, r.noteType, r.against, ...tax(r)]),
+    [[S.c1, 'C', S.s1, '-1000.00', '0.00', '-90.00', '-90.00']],
+    '9B CDNR'
+  );
+  t.deepEqual(
+    g.cdnur.map((r: Any) => [r.invoice, r.against, ...tax(r)]),
+    [[S.c2, S.s3, '-10000.00', '-1800.00', '0.00', '0.00']],
+    '9B CDNUR: against the B2CL invoice'
+  );
+  t.deepEqual(
+    g.nil.map((r: Any) => [r.interState, r.registered, r.nil, r.exempt, r.nonGst]),
+    [[false, false, '300.00', '200.00', '50.00']],
+    '8: nil, exempt and non-GST'
+  );
+  t.deepEqual(
+    g.hsn.map((r: Any) => [r.hsnCode, r.rate, r.quantity, ...tax(r)]),
+    [
+      ['0401', 0, 2, '200.00', '0.00', '0.00', '0.00'],
+      ['1006', 0, 1, '300.00', '0.00', '0.00', '0.00'],
+      ['4802', 12, 10, '1733.45', '0.00', '104.00', '104.00'],
+      ['8471', 18, 159, '158099.95', '28260.00', '99.00', '99.00'],
+    ],
+    '12 HSN'
+  );
+
+  // Every table together = the register.
+  const reg = await read('get_gst_register', { kind: 'sales', ...JULY });
+  const sections = ['b2b', 'b2cl', 'b2cs', 'cdnr', 'cdnur'];
+  for (const k of ['taxableValue', 'igst', 'cgst', 'sgst']) {
+    const fromTables =
+      sections.reduce((a, s) => a + n(g.totals[s][k]), 0) +
+      (k === 'taxableValue'
+        ? n(g.totals.nil.nil) + n(g.totals.nil.exempt) + n(g.totals.nil.nonGst)
+        : 0);
+    t.equal(
+      Math.round(fromTables * 100) / 100,
+      n(reg.total[k]),
+      `tables 4–9: ${k} = the register`
+    );
+    t.equal(
+      Math.round(
+        (n(g.totals.hsn[k]) +
+          (k === 'taxableValue' ? n(g.totals.nil.nonGst) : 0)) *
+          100
+      ) / 100,
+      n(reg.total[k]),
+      `table 12 (+ non-GST): ${k} = the register`
+    );
+  }
+  t.deepEqual(
+    g.notFilled.map((x: Any) => x.table),
+    ['6A/6B/6C', '11', '9A/10', '13', '14/15'],
+    'the tables left empty are named'
+  );
+  t.deepEqual(
+    g.issues.map((i: Any) => i.code),
+    ['PLACE_OF_SUPPLY_UNKNOWN'],
+    'every item has its HSN code; the walk-in has no place'
+  );
+
+  const csv = await read('get_gstr1', { ...JULY, format: 'csv', table: 'b2b' });
+  const lines = csv.csv.trim().split('\n');
+  t.equal(
+    lines[0],
+    'GSTIN/UIN of Recipient,Receiver Name,Invoice Number,Invoice date,Invoice Value,Place Of Supply,Reverse Charge,Rate,Taxable Value,Integrated Tax Amount,Central Tax Amount,State/UT Tax Amount,Cess Amount',
+    'B2B CSV header pinned'
+  );
+  t.equal(lines.length, 6, 'five B2B rows');
+  t.equal(
+    (await fails('get_gstr1', { ...JULY, format: 'csv' })).code,
+    'VALIDATION_ERROR',
+    'CSV needs the table'
+  );
+});
+
+test('GSTR-3B (IN-GSTR-3B) by hand', async (t) => {
+  const out = await read('get_statutory_form', {
+    form: 'IN-GSTR-3B',
+    ...JULY,
+  });
+  const v = (code: string) =>
+    out.lines.find((l: Any) => l.code === code).amounts.current;
+  t.deepEqual(
+    ['3.1.a.tv', '3.1.a.igst', '3.1.a.cgst', '3.1.a.sgst', '3.1.a.cess'].map(v),
+    ['159833.40', '28260.00', '203.00', '203.00', '0.00'],
+    '3.1(a) outward taxable supplies'
+  );
+  t.deepEqual(
+    [v('3.1.c.tv'), v('3.1.e.tv')],
+    ['500.00', '50.00'],
+    '3.1(c) nil and exempt, 3.1(e) non-GST'
+  );
+  t.deepEqual(
+    ['4.A.5.igst', '4.A.5.cgst', '4.A.5.sgst', '4.C.igst', '4.C.cgst', '4.C.sgst'].map(v),
+    ['576.00', '192.00', '192.00', '576.00', '192.00', '192.00'],
+    '4(A)(5) all other ITC = 4(C) net'
+  );
+  t.deepEqual(
+    ['5.a.inter', '5.a.intra', '5.b.inter', '5.b.intra'].map(v),
+    ['0.00', '500.00', '250.00', '0.00'],
+    '5: exempt inward intra-state, non-GST inward inter-state'
+  );
+  const reg = await read('get_gst_register', { kind: 'purchase', ...JULY });
+  t.deepEqual(
+    [v('4.A.5.igst'), v('4.A.5.cgst'), v('4.A.5.sgst')],
+    [reg.total.igst, reg.total.cgst, reg.total.sgst],
+    '4(A)(5) = the purchase register'
+  );
+  const none = out.lines
+    .filter((l: Any) => l.source?.kind === 'none' || l.kind === 'none')
+    .map((l: Any) => l.code);
+  t.ok(none.includes('6.1') && none.includes('4.B'), '6.1 and 4(B) are left empty, with why');
+  t.equal(out.form.status, 'preview', 'preview');
+
+  const list = await read('list_statutory_forms', {});
+  t.deepEqual(
+    list.forms
+      .filter((f: Any) => f.country === 'India')
+      .map((f: Any) => [f.id, f.applies]),
+    [
+      ['IN-SCH3-BS', true],
+      ['IN-SCH3-PL', true],
+      ['IN-GSTR-3B', true],
+    ],
+    'the three India forms apply'
+  );
+  const def = list.forms.find((f: Any) => f.id === 'IN-GSTR-3B');
+  t.deepEqual(
+    [def.coverage?.unmapped ?? [], def.issues ?? []],
+    [[], []],
+    'a valid definition, nothing to cover'
+  );
+});
+
+test('the views: the tools, behind the approver token', async (t) => {
+  const view = (
+    route: ViewRoute,
+    query: Record<string, string>,
+    token: string | null = APPROVER_TOKEN
+  ) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route,
+        query,
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      },
+      { getFyo: () => fyo }
+    );
+  const q = { from: JULY.fromDate, to: JULY.toDate };
+  const reg = await view('gst-register', { kind: 'sales', ...q });
+  t.equal(reg.status, 200, 'gst-register 200');
+  t.deepEqual(
+    (reg.payload as Any).gstRegister,
+    await read('get_gst_register', { kind: 'sales', ...JULY }),
+    'gst-register = get_gst_register'
+  );
+  const g1 = await view('gstr-1', q);
+  t.deepEqual(
+    (g1.payload as Any).gstr1,
+    await read('get_gstr1', JULY),
+    'gstr-1 = get_gstr1'
+  );
+  const csv = await view('gstr-1', { ...q, format: 'csv', table: 'hsn' });
+  t.equal(
+    (csv.payload as Any).gstr1.csv.split('\n')[0],
+    'HSN,UQC,Total Quantity,Rate,Total Value,Taxable Value,Integrated Tax Amount,Central Tax Amount,State/UT Tax Amount,Cess Amount',
+    'the HSN table as CSV'
+  );
+  t.deepEqual(
+    [
+      (await view('gstr-1', q, null)).status,
+      (await view('gstr-1', q, 'wrong-token')).status,
+      (await view('gst-register', { kind: 'both', ...q })).status,
+      (await view('gstr-1', { from: q.to, to: q.from })).status,
+    ],
+    [401, 401, 400, 400],
+    'no token, a wrong token, a bad kind, a reversed period: refused'
+  );
+});
+
+test('HSN codes, and a company outside India', async (t) => {
+  t.deepEqual(
+    [401, '1006', 998314, 0, null, '84713010'].map(hsnCodeOf),
+    ['0401', '1006', '998314', null, null, '84713010'],
+    'an odd count of digits lost its leading zero'
+  );
+  await closeTestFyo(fyo, __filename);
+  const us = getTestFyo({ postingGate: approvalsPostingGate });
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(us, {
+      country: 'United States',
+      companyName: 'Gst Elsewhere Inc',
+    }),
+    us
+  );
+  for (const [tool, input] of [
+    ['get_gst_register', { kind: 'sales', ...JULY }],
+    ['get_gstr1', JULY],
+  ] as const) {
+    let code = '';
+    try {
+      await invokeAgentTool(us, tool, input);
+    } catch (e) {
+      code = (e as Any).code;
+    }
+    t.equal(code, 'BUSINESS_RULE_VIOLATION', `${tool}: India only`);
+  }
+  let gst = '';
+  try {
+    await invokeAgentTool(us, 'create_party', {
+      idempotencyKey: 'gst-us-party',
+      agentId: 'gst-agent',
+      reason: 'GST test',
+      name: 'Gst Elsewhere Customer',
+      role: 'Customer',
+      gstin: COMPANY_GSTIN,
+    });
+  } catch (e) {
+    gst = (e as Any).code;
+  }
+  t.equal(gst, 'VALIDATION_ERROR', 'no GSTIN outside India');
+  await closeTestFyo(us, __filename);
+});

@@ -14,6 +14,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
+import { gstinProblem } from 'models/regionalModels/in/gstin';
 
 const partyInput = s.object({
   ...writeFields,
@@ -22,6 +23,19 @@ const partyInput = s.object({
   email: s.optional(s.string({ max: 200 })),
   phone: s.optional(s.string({ max: 100 })),
   taxId: s.optional(s.string({ max: 100 })),
+  gstin: s.optional(
+    s.string({
+      max: 15,
+      description:
+        "India (#24): the party's GSTIN, checked (state code, PAN, check character). Makes it a registered party (gstType Registered Regular): its sales are B2B in GSTR-1.",
+    })
+  ),
+  gstType: s.optional(
+    s.enum(
+      ['Unregistered', 'Registered Regular', 'Consumer'] as const,
+      'India (#24): the GST registration. Default Unregistered, or Registered Regular with a gstin (which it then needs).'
+    )
+  ),
   currency: s.optional(
     s.string({
       min: 3,
@@ -42,6 +56,51 @@ function serializeParty(doc: Doc) {
     email: (doc.email as string) || null,
     phone: (doc.phone as string) || null,
     taxId: (doc.taxId as string) || null,
+    ...(hasField(doc.fyo, 'Party', 'gstin')
+      ? {
+          gstType: (doc.gstType as string) || null,
+          gstin: (doc.gstin as string) || null,
+        }
+      : {}),
+  };
+}
+
+/** Whether this company's schema has the field (India's regional fields). */
+function hasField(fyo: Fyo, schemaName: string, fieldname: string): boolean {
+  return Boolean(
+    fyo.schemaMap[schemaName]?.fields.some((f) => f.fieldname === fieldname)
+  );
+}
+
+/** India (#24): the GST registration a new party is given, checked. */
+function partyGst(
+  fyo: Fyo,
+  input: { gstin?: string; gstType?: string }
+): { gstin?: string; gstType?: string } {
+  if (input.gstin === undefined && input.gstType === undefined) return {};
+  if (!hasField(fyo, 'Party', 'gstin')) {
+    throw fieldError(
+      input.gstin !== undefined ? 'gstin' : 'gstType',
+      'GST registration is for a company in India'
+    );
+  }
+  if (input.gstin === undefined) {
+    if (input.gstType === 'Registered Regular') {
+      throw fieldError('gstin', 'a Registered Regular party needs its GSTIN');
+    }
+    return { gstType: input.gstType };
+  }
+  const problem = gstinProblem(input.gstin);
+  if (problem) throw fieldError('gstin', problem);
+  if (input.gstType && input.gstType !== 'Registered Regular') {
+    throw fieldError(
+      'gstType',
+      `a party with a GSTIN is Registered Regular, not ${input.gstType}`
+    );
+  }
+  return {
+    gstin: input.gstin.trim().toUpperCase(),
+    gstType: 'Registered Regular',
   };
 }
 
@@ -49,7 +108,7 @@ export const createParty: WriteTool = {
   name: 'create_party',
   kind: 'write',
   description:
-    'Create a customer or supplier (Party). Refuses if a party with that name already exists (CONFLICT, with the existing record).',
+    'Create a customer or supplier (Party). Refuses if a party with that name already exists (CONFLICT, with the existing record). India: gstin (checked: state code, PAN, check character; makes the party Registered Regular, so its sales are B2B in GSTR-1) or gstType (Unregistered, Consumer).',
   input: partyInput,
   async run(ctx, input: InferShape<typeof partyInput.shape>, call) {
     const { fyo } = ctx;
@@ -79,12 +138,15 @@ export const createParty: WriteTool = {
       });
     }
 
+    const gst = partyGst(fyo, input);
     const doc = fyo.doc.getNewDoc('Party', {}, false);
     await doc.set('name', input.name);
     await doc.set('role', input.role);
     if (input.email) await doc.set('email', input.email);
     if (input.phone) await doc.set('phone', input.phone);
     if (input.taxId) await doc.set('taxId', input.taxId);
+    if (gst.gstType) await doc.set('gstType', gst.gstType);
+    if (gst.gstin) await doc.set('gstin', gst.gstin);
     if (input.currency) {
       const currency = input.currency.toUpperCase();
       if (!(await fyo.db.exists('Currency', currency))) {
@@ -568,6 +630,12 @@ const settingsInput = s.object({
         'Leaf Expense or Income account discounts post to (TT133 521 or a sub-account), by code or name.',
     })
   ),
+  gstin: s.optional(
+    s.nullable(
+      s.string({ max: 15 }),
+      "India (#24): the company's GSTIN, checked (state code, PAN, check character); its state tells inter-state supplies from intra-state in the GST returns. null clears it."
+    )
+  ),
 });
 
 /**
@@ -641,14 +709,23 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
+      ...(input.gstin !== undefined ? ['gstin'] : []),
     ];
+    const india = hasField(fyo, 'AccountingSettings', 'gstin');
+    if (input.gstin !== undefined) {
+      if (!india) {
+        throw fieldError('gstin', 'a GSTIN is for a company in India');
+      }
+      const problem = input.gstin === null ? null : gstinProblem(input.gstin);
+      if (problem) throw fieldError('gstin', problem);
+    }
     if (!given.length) {
       throw fieldError(
         'enablePartialPayment',
@@ -673,7 +750,7 @@ export const updateAccountingSettings: WriteTool = {
     if (issues.length) throw validationError(issues);
 
     const settings = await fyo.doc.getDoc('AccountingSettings');
-    const read = () => ({
+    const read = (): Record<string, unknown> => ({
       ...Object.fromEntries(
         SWITCHES.map((f) => [f, Boolean(fyo.singles.AccountingSettings?.[f])])
       ),
@@ -683,6 +760,13 @@ export const updateAccountingSettings: WriteTool = {
           (fyo.singles.AccountingSettings?.[f] as string | undefined) || null,
         ])
       ),
+      ...(india
+        ? {
+            gstin:
+              (fyo.singles.AccountingSettings?.gstin as string | undefined) ||
+              null,
+          }
+        : {}),
     });
     const before = read();
     await call.attach('AccountingSettings', 'AccountingSettings');
@@ -698,6 +782,17 @@ export const updateAccountingSettings: WriteTool = {
       if ((before as Record<string, unknown>)[f] !== name) {
         await settings.set(f, name);
         changed = true;
+      }
+    }
+    if (input.gstin !== undefined) {
+      const gstin = input.gstin === null ? null : input.gstin.trim().toUpperCase();
+      if ((before.gstin ?? null) !== gstin) {
+        await settings.set('gstin', gstin);
+        changed = true;
+        // A Single's field set to null keeps its stored row: delete it.
+        if (gstin === null) {
+          await fyo.db.delete('AccountingSettings', 'gstin');
+        }
       }
     }
     if (changed) await settings.sync();

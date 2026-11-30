@@ -82,6 +82,7 @@ import {
   getAllocationSchedulesTool,
 } from './tools/allocations';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
+import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
@@ -332,6 +333,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listStatutoryFormsTool,
     getStatutoryFormTool,
     getVatInvoiceListTool,
+    getGstRegisterTool,
+    getGstr1Tool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

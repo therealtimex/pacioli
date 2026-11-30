@@ -14,7 +14,7 @@ Agents read forms with `list_statutory_forms` and `get_statutory_form`. The appr
 
 A form never reads the ledger its own way:
 - **Account lines** take their figures from **`get_trial_balance`**: live rows only (a cancelled document and its reversal drop out), amounts in the company currency, both ends of a period inclusive. The engine asks for it **by party** where a term splits balances per party. For a period form that says so, it leaves **closing entries** out (`excludeClosingEntries`), so a closed year still shows its income and expenses. Those are entries typed "Closing Entry" (`create_draft_closing_entries`) and, with `closingAccounts`, every journal entry with a row on an account the chart uses only to close (TT133's 911). That covers a close posted as ordinary journal entries, monthly or yearly, or imported with the books. A journal entry with a row on a closing account is left out **whole**: right where the account is used only to close (TT133's 911), but a journal entry that mixed a close with an ordinary row would lose that row from the form too, so keep closes in entries of their own. `closingAccounts` is refused without `excludeClosingEntries`, and a code or name that matches no account is refused, naming the field.
-- **Statement lines** take a figure from a statement tool's result: `get_profit_and_loss`, `get_balance_sheet`, `get_cash_flow_statement` or `get_changes_in_equity`. So a form can carry those statements' figures (a cash flow form such as Vietnam's B03-DNN can read #28's lines) without computing them again.
+- **Statement lines** take a figure from a statement tool's result: `get_profit_and_loss`, `get_balance_sheet`, `get_cash_flow_statement` or `get_changes_in_equity`. So a form can carry those statements' figures (a cash flow form such as Vietnam's B03-DNN can read #28's lines) without computing them again. A tax return reads its register the same way: `gstr3b` is India's GST register summed for GSTR-3B (#24, below).
 - **Formula lines** add and subtract other lines.
 
 ## The definition
@@ -179,3 +179,23 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
   - cost of goods sold (perpetual inventory) is shown as purchases of stock-in-trade, with no separate change in inventories.
 - **Not built:** the notes, Division II (Ind AS), earnings per share (the number of shares is not in the books), XBRL filing.
 - **Status: preview, needs local review** (an Indian accountant, through the Human).
+
+## India: GST returns (#24), preview
+
+GSTR-3B is a form here (`IN-GSTR-3B`, `regional/forms/inGstr3b.ts`); GSTR-1 lists invoices, so it is a tool of its own (`get_gstr1`). Both read **the GST register** (`get_gst_register`, `reports/in/gstRegister.ts`), and the register reads **the ledger**, as Vietnam's VAT list does:
+
+- **One row per posted invoice and GST category:** `taxable` at the template's total rate, `nil` (a rate-0 template on a GST head: GST-0, IGST-0), `exempt` (the Exempt templates) or `nonGst` (a line with no tax template). Credit and debit notes count negative.
+- **From the ledger:** each tax head (IGST, CGST, SGST/UTGST, Cess) is the invoice's movement on that head's accounts, the taxable value its movement on the party account less every tax account's. So the register equals the ledger's tax movement. The India chart has one IGST, one CGST and one SGST account for both output tax and input credit; the register tells them apart by the invoice (sales: output; purchases: input). Heads are found by name (the account's or a group's), so a company may split them ("Output CGST", "Input CGST").
+- **Several rates on one invoice:** the invoice's tax rows merge rates per account, so its posted tax is split by category from its lines, rounded, and the cent left goes to the largest category (an invoice-level discount first spread by value). Each category is split again by HSN code and unit for table 12.
+- **Inter-state** by the tax charged (IGST, or CGST + SGST); for supplies with no tax, by the party's and the company's states. **Place of supply** (sales): the party's state (its address, else its GSTIN), else the company's for an intra-state supply. The company's state is its GSTIN's (`update_accounting_settings` `gstin`), else its address's (`set_company_contact`). A party's GSTIN is given at `create_party` (`gstin`, checked: state code, PAN, check character).
+- **`issues`** lists what a return would need fixed: no place of supply, IGST between two parties in one state, CGST between two states, no HSN code, no company state.
+- **HSN codes:** an invoice line stores its HSN code as an integer (Frappe Books' `InvoiceItem.hsnCode` is Int), so 0401 is kept as 401. HSN and SAC codes have an even number of digits, so an odd count gets its leading zero back.
+
+**GSTR-1** (`get_gstr1`, `/api/view/gstr-1`): 4A B2B (to a party with a GSTIN), 5 B2CL (unregistered, inter-state, invoice value above ₹1,00,000; ₹2,50,000 before 2024-08-01), 7 B2CS (the rest to unregistered persons, by place, rate and type, with their credit notes), 9B CDNR and CDNUR (credit notes to registered persons, and against a B2CL invoice), 8 nil/exempt/non-GST, 12 HSN. Every table together equals the register; `format: "csv"` with `table` gives one table in the portal's column order.
+
+**GSTR-3B** (`get_statutory_form` `IN-GSTR-3B`): 3.1(a) outward taxable supplies (value and each tax), 3.1(c) nil rated and exempted, 3.1(e) non-GST; 4(A)(5) all other ITC and 4(C) net ITC; 5 exempt, nil and non-GST inward supplies, inter- and intra-state. Each column of a table is a line (`3.1.a.tv`, `3.1.a.igst`, …).
+
+- **Left empty, with why:** zero-rated supplies, reverse charge, imports, ISD, e-commerce (Pacioli records none of them); 3.2 (in GSTR-1's B2CL and B2CS); 4(B) reversals and 4(D) ineligible ITC (not computed, so 4(C) is the ITC available); 5.1 interest and late fees; 6.1 the payment of tax (the order of utilisation of credit is the portal's).
+- **Not in the returns:** journal entries on the GST accounts (a payment of tax, an adjustment). Only posted sales and purchase invoices are supplies.
+- **Not built:** GSTR-1's tables 6 (zero-rated), 11 (advances), 9A/10 (amendments), 13 (documents issued) and 14/15; the e-invoice JSON; GSTR-2B reconciliation.
+- **Status: preview, needs local review** (an Indian tax practitioner, through the Human).
