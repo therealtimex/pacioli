@@ -162,6 +162,194 @@ export const createParty: WriteTool = {
   },
 };
 
+const partyGstInput = s.object({
+  ...writeFields,
+  party: s.string({ max: 200, description: 'The party, by name.' }),
+  gstin: s.optional(
+    s.nullable(
+      s.string({
+        max: 15,
+        description:
+          'The GSTIN, checked (state code, PAN, check character); makes the party Registered Regular. null: no GSTIN (then gstType Unregistered, the default, or Consumer).',
+      })
+    )
+  ),
+  gstType: s.optional(
+    s.enum(
+      ['Unregistered', 'Registered Regular', 'Consumer'] as const,
+      'Unregistered or Consumer (no GSTIN), or Registered Regular (with one).'
+    )
+  ),
+});
+
+type PartyGst = { gstin: string | null; gstType: string | null };
+
+/**
+ * The posted (submitted, not cancelled) sales and purchase invoices, credit
+ * and debit notes of a party.
+ */
+async function postedInvoiceCount(fyo: Fyo, party: string) {
+  const count = async (schemaName: string) =>
+    (
+      await fyo.db.getAllRaw(schemaName, {
+        fields: ['name'],
+        filters: { party, submitted: true, cancelled: false },
+      })
+    ).length;
+  return {
+    sales: await count('SalesInvoice'),
+    purchase: await count('PurchaseInvoice'),
+  };
+}
+
+/**
+ * India (#24, lead r11): a party's GST registration after it was created.
+ * The GST register (and GSTR-1's B2B / B2C split) reads a party's GSTIN as
+ * it is when the return is run: invoices do not store it. So a change of
+ * GSTIN is refused while the party has posted invoices, which would move
+ * between B2B and B2C in a past return; a change between Unregistered and
+ * Consumer (no GSTIN either way) moves nothing and is allowed. Master
+ * data: no approval; an AuditRecord (PartyGstChanged) with before and
+ * after, in the same transaction.
+ */
+export const setPartyGst: WriteTool = {
+  name: 'set_party_gst',
+  kind: 'write',
+  description:
+    "India (#24): set an existing party's GST registration: gstin (checked: state code, PAN, check character; makes it Registered Regular) or null (no GSTIN), and gstType (Unregistered, Consumer; Registered Regular only with a GSTIN). Give at least one. A change of GSTIN, adding, changing or removing one, is refused (BUSINESS_RULE_VIOLATION, with the count) while the party has posted invoices or notes: the GST register and GSTR-1 read the party's GSTIN as it is now, not as it was on the invoice, so the change would move them between B2B and B2C in a past return. Unregistered to Consumer and back is allowed. Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after. Returns the party, before, after, changed and the auditRecord.",
+  input: partyGstInput,
+  async run(ctx, input: InferShape<typeof partyGstInput.shape>, call) {
+    const { fyo } = ctx;
+    if (!hasField(fyo, 'Party', 'gstin')) {
+      throw fieldError(
+        input.gstin !== undefined ? 'gstin' : 'gstType',
+        'GST registration is for a company in India',
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
+    const doc = await loadDoc(fyo, 'Party', input.party, 'party');
+    const current = (d: Doc): PartyGst => ({
+      gstin: (d.gstin as string) || null,
+      gstType: (d.gstType as string) || null,
+    });
+    const before = current(doc);
+    if (
+      call.reference?.schemaName === 'Party' &&
+      call.reference.name === input.party
+    ) {
+      const auditRecord = configAuditName(call.key, input.party);
+      if (await fyo.db.exists('AuditRecord', auditRecord)) {
+        return {
+          result: { party: serializeParty(doc), auditRecord, resumed: true },
+          reference: call.reference,
+        };
+      }
+    }
+
+    let after: PartyGst;
+    if (input.gstin === undefined && input.gstType === undefined) {
+      throw fieldError('gstin', 'give gstin or gstType');
+    } else if (typeof input.gstin === 'string') {
+      const problem = gstinProblem(input.gstin);
+      if (problem) throw fieldError('gstin', problem);
+      if (input.gstType && input.gstType !== 'Registered Regular') {
+        throw fieldError(
+          'gstType',
+          `a party with a GSTIN is Registered Regular, not ${input.gstType}`
+        );
+      }
+      after = {
+        gstin: input.gstin.trim().toUpperCase(),
+        gstType: 'Registered Regular',
+      };
+    } else if (input.gstin === null) {
+      if (input.gstType === 'Registered Regular') {
+        throw fieldError(
+          'gstType',
+          'a Registered Regular party needs its GSTIN'
+        );
+      }
+      after = { gstin: null, gstType: input.gstType ?? 'Unregistered' };
+    } else if (input.gstType === 'Registered Regular') {
+      if (!before.gstin) {
+        throw fieldError('gstin', 'a Registered Regular party needs its GSTIN');
+      }
+      after = { ...before, gstType: 'Registered Regular' };
+    } else {
+      if (before.gstin) {
+        throw fieldError(
+          'gstin',
+          `the party has the GSTIN ${before.gstin}: give gstin null to remove it`
+        );
+      }
+      after = { gstin: null, gstType: input.gstType ?? null };
+    }
+
+    if (after.gstin === before.gstin && after.gstType === before.gstType) {
+      return {
+        result: {
+          party: serializeParty(doc),
+          before,
+          after,
+          changed: false,
+          auditRecord: null,
+        },
+        reference: { schemaName: 'Party', name: input.party },
+      };
+    }
+    if (after.gstin !== before.gstin) {
+      const n = await postedInvoiceCount(fyo, input.party);
+      const total = n.sales + n.purchase;
+      if (total > 0) {
+        throw fieldError(
+          'gstin',
+          `${input.party} has ${total} posted invoice${
+            total === 1 ? '' : 's'
+          } or note${total === 1 ? '' : 's'} (${n.sales} sales, ${
+            n.purchase
+          } purchase). The GST register and GSTR-1 read a party's GSTIN as it is now, not as it was on the invoice, so changing it would move them between B2B and B2C in a return already filed. Keep this party and create a new one for the new registration.`,
+          'BUSINESS_RULE_VIOLATION',
+          { postedInvoices: n }
+        );
+      }
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      await doc.set('gstType', after.gstType);
+      await doc.set('gstin', after.gstin);
+      try {
+        await doc.sync();
+      } catch (err) {
+        throw fieldError('gstin', (err as Error).message);
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_party_gst',
+        kind: 'PartyGstChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Party',
+        targetName: input.party,
+        before,
+        after,
+      });
+      await call.attach('Party', input.party);
+      return record;
+    });
+    const saved = await loadDoc(fyo, 'Party', input.party, 'party');
+    return {
+      result: {
+        party: serializeParty(saved),
+        before,
+        after: current(saved),
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Party', name: input.party },
+    };
+  },
+};
+
 const itemInput = s.object({
   ...writeFields,
   name: s.string({ max: 200, description: 'Unique item name.' }),

@@ -41,6 +41,7 @@ import {
 import {
   createItem,
   createParty,
+  setPartyGst,
   updateAccountingSettings,
   updateItem,
 } from './tools/masters';
@@ -214,6 +215,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     describeSchema,
     getCompanyContext,
     createParty,
+    setPartyGst,
     createItem,
     updateItem,
     updateAccountingSettings,

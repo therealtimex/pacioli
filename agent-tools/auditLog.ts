@@ -27,7 +27,8 @@ export type ConfigAuditKind =
   | 'PayrollMappingAdded'
   | 'PayrollMappingChanged'
   | 'CsvMappingAdded'
-  | 'CsvMappingChanged';
+  | 'CsvMappingChanged'
+  | 'PartyGstChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */
