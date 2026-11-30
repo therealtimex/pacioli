@@ -440,6 +440,74 @@ async function receive(
     t.ok(tableTop < headerBottom, 'the table starts below the taller block');
   });
 
+  test('VN: decomposed names print composed; the table starts under the taller block', async (t) => {
+    const out = await read('print_party_statement', {
+      party: 'Khách Hàng Thử PDF',
+      fromDate: '2026-05-01',
+      toDate: '2026-06-30',
+    });
+    // verifier-2 r24 note 2: NFD in, NFC drawn.
+    const composed = 'Công ty Xây dựng Thử';
+    const r = await renderStatement({
+      ...out.statement,
+      party: { ...out.statement.party, name: composed.normalize('NFD') },
+    });
+    t.ok(r.texts.includes(composed), 'drawn composed');
+    t.notOk(
+      r.texts.some((x) => x.includes(composed.normalize('NFD'))),
+      'never decomposed'
+    );
+    // verifier-2 r24 note 1: blocks of different heights (the party's two
+    // address lines and its tax ID make it taller); the table starts under
+    // the taller one, the tax ID counted.
+    const tall = await renderStatement({
+      ...out.statement,
+      company: {
+        name: 'Short Test Co',
+        address: ['1 Test Street'],
+        taxId: null,
+      },
+      party: {
+        name: 'Công ty Thử Cao',
+        address: ['Lô 1, Khu Thử Nghiệm', 'Xã Thử, Huyện Thử'],
+        taxId: '0300000009',
+      },
+    });
+    const page1 = tall.boxes.filter((b) => b.page === 1);
+    const partyTexts = [
+      'Khách hàng',
+      'Công ty Thử Cao',
+      'Lô 1, Khu Thử Nghiệm',
+      'Xã Thử, Huyện Thử',
+      'MST: 0300000009',
+    ];
+    const lastPartyLine = Math.min(
+      ...page1.filter((b) => partyTexts.includes(b.text)).map((b) => b.y)
+    );
+    t.ok(
+      page1.some((b) => b.text === 'MST: 0300000009'),
+      "the party's tax ID is drawn (and counted)"
+    );
+    const lastCompanyLine = Math.min(
+      ...page1
+        .filter(
+          (b) =>
+            b.x < 320 && ['Short Test Co', '1 Test Street'].includes(b.text)
+        )
+        .map((b) => b.y)
+    );
+    t.ok(lastPartyLine < lastCompanyLine, 'the party block is the taller');
+    const tableTop = Math.max(
+      ...page1
+        .filter((b) => b.text === STATEMENT_LABELS.vi.date)
+        .map((b) => b.y)
+    );
+    t.ok(
+      tableTop < lastPartyLine,
+      'the table starts below the taller (party) block, its tax ID counted'
+    );
+  });
+
   test('VN: the closing and the ageing never fall into the bottom margin (a sweep of lengths)', async (t) => {
     // verifier-2 r22 note 1: a statement whose closing row lands in the
     // last ~60 pt must move the ageing table to the next page.

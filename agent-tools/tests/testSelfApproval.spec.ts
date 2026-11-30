@@ -33,6 +33,7 @@ import { batchSignatureValid, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { postingOf } from '../postingPreview';
 
 const APPROVER_TOKEN = 'test-approver-token-self-0123456789';
 const AGENT_TOKEN = 'test-agent-token-self-0123456789abcd';
@@ -569,6 +570,7 @@ test('the gate words a refusal on the approver path for the person (r18 note 2)'
       name: je,
       action: 'submit',
       currentContent,
+      postingNow: () => postingOf(doc),
     })
   ).catch((e: AgentToolError) => e);
   t.equal((asApprover as AgentToolError).code, 'APPROVAL_REQUIRED', 'refused');
@@ -582,6 +584,7 @@ test('the gate words a refusal on the approver path for the person (r18 note 2)'
     name: je,
     action: 'submit',
     currentContent,
+    postingNow: () => postingOf(doc),
   }).catch((e: AgentToolError) => e);
   t.ok(
     /request_approval/.test((asAgent as AgentToolError).message),

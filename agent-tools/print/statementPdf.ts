@@ -29,6 +29,7 @@ import {
   BUNDLED_FONT_DIR,
   fontkitFont,
   FontkitFont,
+  nfc,
   planFontsFor,
   REGULAR,
   RenderedPdf,
@@ -320,12 +321,13 @@ class StatementLayout {
   }
 
   width(text: string, size: number, bold = false) {
-    return (bold ? this.bold : this.regular).widthOfTextAtSize(text, size);
+    return (bold ? this.bold : this.regular).widthOfTextAtSize(nfc(text), size);
   }
 
   /** Cut a string to fit `max` points (a long reference), with "…". */
   /** Split a string into lines that fit `max` points (words, then letters). */
   wrap(text: string, size: number, max: number, bold = false): string[] {
+    text = nfc(text);
     const out: string[] = [];
     let line = '';
     const fits = (t: string) => this.width(t, size, bold) <= max;
@@ -351,6 +353,7 @@ class StatementLayout {
   }
 
   fit(text: string, size: number, max: number) {
+    text = nfc(text);
     if (this.width(text, size) <= max) return text;
     let t = text;
     while (t.length > 1 && this.width(`${t}…`, size) > max) t = t.slice(0, -1);
@@ -368,6 +371,7 @@ class StatementLayout {
     } = {}
   ) {
     if (!text) return;
+    text = nfc(text);
     this.check(text);
     const size = opts.size ?? 8.5;
     const full = this.width(text, size, opts.bold);
