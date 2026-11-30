@@ -594,7 +594,8 @@ const ROUTES: Record<
 
   async 'till-receipt'(fyo, query, params) {
     // #21: a till sale's receipt (print_till_receipt), approver token only,
-    // as the other prints. `cashTendered` is the sale's answer, not stored.
+    // as the other prints. The cash tendered is the stored one (core
+    // d5c4621e); `cashTendered`, if still sent, must agree with it.
     const q = parse<InferShape<typeof tillReceiptQuery.shape>>(
       tillReceiptQuery,
       query
