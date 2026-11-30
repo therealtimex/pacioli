@@ -48,6 +48,7 @@ import {
   buildUnits,
   INVOICE_TYPES,
   missingColumns,
+  duplicateColumns,
   readCsv,
   rowKey,
   unreadColumns,
@@ -395,6 +396,14 @@ export const importCsvTool: WriteTool = {
         `the header lacks the column(s) mapping "${
           mapping.name
         }" reads: ${missing.join(', ')}`
+      );
+    const twice = duplicateColumns(mapping, header);
+    if (twice.length)
+      throw fieldError(
+        'content',
+        `${twice.join(
+          '; '
+        )}: the header has a column the mapping reads twice (letter case ignored); keep one`
       );
     if (rows.length > MAX_CSV_ROWS)
       throw fieldError(

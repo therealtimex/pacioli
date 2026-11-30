@@ -331,6 +331,29 @@ export function missingColumns(m: CsvMapping, header: string[]): string[] {
     .filter((c) => !have.has(c.trim().toLowerCase()));
 }
 
+/**
+ * Columns the mapping reads that the header has twice, letter case
+ * ignored (verifier-2 r18 note 1): which one to read would be a guess, so
+ * the file is refused.
+ */
+export function duplicateColumns(m: CsvMapping, header: string[]): string[] {
+  const read = new Set(
+    m.fields
+      .filter((f) => f.column)
+      .map((f) => (f.column as string).trim().toLowerCase())
+  );
+  const seen = new Map<string, number>();
+  const out: string[] = [];
+  header.forEach((h, i) => {
+    const k = h.toLowerCase();
+    if (!read.has(k)) return;
+    if (seen.has(k))
+      out.push(`columns ${seen.get(k)! + 1} and ${i + 1} both read as "${h}"`);
+    else seen.set(k, i);
+  });
+  return out;
+}
+
 /** Columns the mapping does not read (reported, never kept). */
 export function unreadColumns(m: CsvMapping, header: string[]): string[] {
   const read = new Set(
@@ -403,6 +426,8 @@ export function parseAmount(value: string, decimal: '.' | ','): string | null {
   return negative && !/^0(\.0+)?$/.test(v) ? `-${v}` : v;
 }
 
+/** Fields that may hold line breaks. */
+const FREE_TEXT = new Set(['description', 'terms']);
 const TRUE = /^(yes|y|true|1|x)$/i;
 const FALSE = /^(no|n|false|0|)$/i;
 
@@ -438,6 +463,15 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
     switch (def.type) {
       case 'string':
       case 'nullable':
+        // verifier-2 r18 note 2: a quoted cell can carry a line break or a
+        // control character into a name; only free text may have them.
+        if (!FREE_TEXT.has(f.field) && /[\u0000-\u001f\u007f]/.test(raw)) {
+          issues.push({
+            field: f.field,
+            message: `${where}: has a line break or control character`,
+          });
+          break;
+        }
         if (def.values) {
           const match = def.values.find(
             (v) => v.toLowerCase() === raw.toLowerCase()

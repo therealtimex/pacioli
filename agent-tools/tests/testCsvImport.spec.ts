@@ -248,6 +248,54 @@ test('import_csv: the same rows again create nothing; the same key with other co
   t.equal(e.code, 'IDEMPOTENCY_KEY_REUSED', 'the same key with other content');
 });
 
+test('import_csv: the same rows under another mapping are existing; a column twice; a line break in a name', async (t) => {
+  // verifier-2 r18: the identity is the row's content, not the mapping.
+  await write('set_csv_mapping', {
+    name: 'Second export of customers',
+    documentType: 'Party',
+    fields: [
+      { field: 'name', column: 'Client' },
+      { field: 'role', constant: 'Customer' },
+      { field: 'email', column: 'Mail' },
+      { field: 'taxId', column: 'VAT' },
+    ],
+  });
+  const before = await count('Party');
+  const other = await write('import_csv', {
+    mapping: 'Second export of customers',
+    content: PARTIES.replace('Customer Name,E-mail,Tax No', 'Client,Mail,VAT'),
+  });
+  t.deepEqual(
+    [other.totals.existing, other.totals.created],
+    [3, 0],
+    'another mapping over the same rows: existing'
+  );
+  t.equal(await count('Party'), before, 'no new party');
+
+  // r18 note 1: a mapped column twice (letter case ignored) is refused.
+  const twice = await refusal('import_csv', {
+    mapping: partyMapping.name,
+    content:
+      'Customer Name,E-mail,e-mail,Tax No\nGolf Test Ltd,a@x.example,b@x.example,',
+  });
+  t.ok(
+    /columns 2 and 3 both read as "e-mail"/.test(twice.message),
+    'a column the mapping reads, twice: refused'
+  );
+  // r18 note 2: a line break in a name (a quoted cell) is refused.
+  const broken = await refusal('import_csv', {
+    mapping: partyMapping.name,
+    content: 'Customer Name,E-mail,Tax No\n"Hotel\nTest Ltd",,',
+  });
+  t.ok(
+    /line 2, name \(column "Customer Name"\): has a line break or control character/.test(
+      (broken.details?.rows as Any[])[0].issues[0].message
+    ),
+    'a name with a line break: refused'
+  );
+  t.equal(await count('Party'), before, 'nothing kept');
+});
+
 test('import_csv: all or nothing; refusals by line; a repeated row', async (t) => {
   const before = await count('Party');
   const content = [
@@ -405,7 +453,7 @@ test('GET /api/view/csv-imports: the mappings and past imports', async (t) => {
   t.equal(all.status, 200);
   t.deepEqual(
     all.payload.mappings.map((m: Any) => m.name).sort(),
-    [itemMapping.name, partyMapping.name].sort()
+    [itemMapping.name, partyMapping.name, 'Second export of customers'].sort()
   );
   const parties = all.payload.imports.filter(
     (i: Any) => i.mapping === partyMapping.name && !i.dryRun
