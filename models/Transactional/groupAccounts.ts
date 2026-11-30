@@ -152,3 +152,88 @@ export async function entriesOnGroupAccounts(
   }
   return [...out.values()];
 }
+
+export interface GroupAccountReference {
+  /** `AccountingSettings`, `Item`, `PaymentMethod`, `Party` or `Tax`. */
+  schemaName: string;
+  /** The record (a single's schema name for settings). */
+  name: string;
+  fieldname: string;
+  account: string;
+}
+
+/** Masters whose accounts a posting takes: [schema, fields, parent field]. */
+const MASTER_ACCOUNTS: [string, string[], string][] = [
+  [ModelNameEnum.Item, ['incomeAccount', 'expenseAccount'], 'name'],
+  [ModelNameEnum.PaymentMethod, ['account'], 'name'],
+  [ModelNameEnum.Party, ['defaultAccount'], 'name'],
+  [ModelNameEnum.TaxDetail, ['account'], 'parent'],
+];
+
+/**
+ * Settings and masters that name a group account (read-only): a posting
+ * that takes one is refused (assertNoGroupAccounts), so they are what to
+ * point at one of the group's accounts. Every Account link on a single
+ * (Accounting, Inventory, POS settings…), and the item, payment method,
+ * party and tax-row accounts.
+ */
+export async function groupAccountReferences(
+  fyo: Fyo
+): Promise<GroupAccountReference[]> {
+  const groups = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name'],
+        filters: { isGroup: true },
+      })) as { name: string }[]
+    ).map((r) => r.name)
+  );
+  const out: GroupAccountReference[] = [];
+  if (!groups.size) {
+    return out;
+  }
+  for (const schema of Object.values(fyo.schemaMap)) {
+    if (!schema?.isSingle) {
+      continue;
+    }
+    const fields = schema.fields
+      .filter((f) => f.fieldtype === 'Link' && f.target === 'Account')
+      .map((f) => f.fieldname);
+    if (!fields.length) {
+      continue;
+    }
+    const rows = (await fyo.db.getAllRaw('SingleValue', {
+      fields: ['fieldname', 'value'],
+      filters: { parent: schema.name, fieldname: ['in', fields] },
+    })) as { fieldname: string; value: string }[];
+    for (const r of rows) {
+      if (groups.has(r.value)) {
+        out.push({
+          schemaName: schema.name,
+          name: schema.name,
+          fieldname: r.fieldname,
+          account: r.value,
+        });
+      }
+    }
+  }
+  for (const [schemaName, fields, nameField] of MASTER_ACCOUNTS) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: [nameField, ...fields],
+    })) as Record<string, string>[];
+    for (const r of rows) {
+      for (const f of fields) {
+        if (r[f] && groups.has(r[f])) {
+          out.push({
+            schemaName:
+              schemaName === ModelNameEnum.TaxDetail ? 'Tax' : schemaName,
+            name: r[nameField],
+            fieldname: f,
+            account: r[f],
+          });
+        }
+      }
+    }
+  }
+  return out;
+}

@@ -710,6 +710,11 @@ export class Payment extends Transactional {
             AccountTypeEnum.Receivable,
           ],
         ],
+        // Pacioli (lead r9 item 1): a default is never a group. Frappe
+        // Books took the first account of the type, so a cash payment
+        // defaulted to the group "Cash In Hand" (Vietnam: 111), which
+        // nothing may post into now.
+        isGroup: false,
       },
     })) as { name: string; accountType: AccountTypeEnum }[];
 

@@ -11,6 +11,7 @@ import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import {
   entriesOnGroupAccounts,
+  groupAccountReferences,
   GroupAccountError,
 } from 'models/Transactional/groupAccounts';
 import { postingContentHash } from 'models/posting/postingContent';
@@ -357,6 +358,57 @@ test('posting content and its hash are unchanged by the check', async (t) => {
     (await ledgerRows(je.name!)).filter((r) => !r.reverted).length,
     2,
     'posts'
+  );
+});
+
+test('a cash payment defaults to a cash account that is not a group (Frappe Books took "Cash In Hand")', async (t) => {
+  const p = fyo.doc.getNewDoc('Payment', {
+    party: 'Grouse Buyer',
+    paymentType: 'Receive',
+    paymentMethod: 'Cash',
+    date: '2026-03-14',
+  });
+  await p.set('amount', fyo.pesa(12));
+  await p.sync();
+  t.equal(p.paymentAccount, 'Cash', 'Cash, the leaf');
+  await p.submit();
+  t.deepEqual(
+    (await ledgerRows(p.name!)).map((r) => r.account).sort(),
+    ['Cash', 'Debtors'],
+    'posts Dr Cash / Cr Debtors'
+  );
+});
+
+test('settings and masters naming a group are listed (read-only)', async (t) => {
+  t.deepEqual(await groupAccountReferences(fyo), [], 'none in a new company');
+  await fyo.db.update('Account', { name: 'Sales', isGroup: true });
+  await fyo.db.update('Account', { name: 'Stock In Hand', isGroup: true });
+  const refs = (await groupAccountReferences(fyo)).map((r) => [
+    r.schemaName,
+    r.name,
+    r.fieldname,
+    r.account,
+  ]);
+  t.deepEqual(
+    refs.filter(([s]) => s === 'InventorySettings' || s === 'Item'),
+    [
+      [
+        'InventorySettings',
+        'InventorySettings',
+        'stockInHand',
+        'Stock In Hand',
+      ],
+      ['Item', 'Grouse Service', 'incomeAccount', 'Sales'],
+      ['Item', 'Grouse Widget', 'incomeAccount', 'Sales'],
+    ],
+    `listed: ${JSON.stringify(refs)}`
+  );
+  await fyo.db.update('Account', { name: 'Sales', isGroup: false });
+  await fyo.db.update('Account', { name: 'Stock In Hand', isGroup: false });
+  t.deepEqual(
+    await groupAccountReferences(fyo),
+    [],
+    'none once they are leaves'
   );
 });
 
