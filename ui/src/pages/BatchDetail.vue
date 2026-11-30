@@ -40,6 +40,7 @@ import SourceFiles from '../components/SourceFiles.vue';
 import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
+import ImportSourceNote from '../components/ImportSourceNote.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
@@ -690,6 +691,12 @@ const typeName = (
                 lines.get(item.position)?.what === journalParty(item.snapshot)
               "
               class="mt-1 pl-0 sm:pl-11"
+            />
+            <!-- #22: outside the toggle and the content: not what is signed. -->
+            <ImportSourceNote
+              v-if="item.importSource"
+              :source="item.importSource"
+              class="mt-1 ml-0 sm:ml-11"
             />
             <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">
               <DocumentContent

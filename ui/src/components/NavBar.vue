@@ -46,6 +46,8 @@ const LISTS: Link[] = [
   { to: '/group-accounts', key: 'nav.groupRefs' },
   // r30 (#45): what is overdue, by party (a party's statement from there).
   { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
+  // r34 (#22): the CSV mappings and what was imported with them.
+  { to: '/csv-imports', key: 'nav.csvImports' },
 ];
 // r20: the month's closing, and what it posts each month: depreciation of
 // the fixed assets (#37) and the prepaid and deferred schedules (#38).

@@ -11436,6 +11436,267 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   t.end();
 });
 
+test('ui r34 (#22): the import source on the approver pages, and the CSV imports page, on a real server', async (t) => {
+  const im = await import('../src/lib/imports');
+  const core = await import('agent-tools/imports/csvImport');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to tools-dev's source.
+  t.deepEqual(
+    [...im.CSV_DOCUMENT_TYPES],
+    [...core.CSV_DOCUMENT_TYPES],
+    'the document types import_csv makes'
+  );
+  t.deepEqual(
+    [...im.CSV_DATE_FORMATS],
+    [...core.DATE_FORMATS],
+    'the date formats a mapping reads'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        ...im.CSV_DOCUMENT_TYPES.map((x) => im.csvTypeKey(x) as string),
+        'csvImports.delimiter.comma',
+        'csvImports.delimiter.semicolon',
+        'csvImports.delimiter.tab',
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: each type and separator in words`
+    );
+  t.deepEqual(
+    [
+      im.importSourceOf(null),
+      im.importSourceOf({ mapping: null, number: null, importedAt: null }),
+      im.importSourceOf({ mapping: 'M', number: '', importedAt: 'x' }),
+    ],
+    [null, null, { mapping: 'M', number: null, importedAt: 'x' }],
+    'an import source: the shape, or null'
+  );
+  t.deepEqual(
+    [
+      im
+        .importSourceParts({ mapping: 'M', number: 'A-1', importedAt: 'T' })
+        .map((p) => p.key),
+      im
+        .importSourceParts({ mapping: null, number: null, importedAt: 'T' })
+        .map((p) => p.key),
+    ],
+    [
+      ['importSource.from', 'importSource.number', 'importSource.on'],
+      ['importSource.fromFile', 'importSource.on'],
+    ],
+    'its words leave out what it does not have'
+  );
+  const note = path.join(root, 'ui/src/components/ImportSourceNote.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(note, {
+        source: {
+          mapping: 'R34 Old sales',
+          number: 'A-7',
+          importedAt: '2026-11-30T09:15:00.000Z',
+        },
+      });
+      const text = html
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      t.ok(
+        text.includes('R34 Old sales') &&
+          text.includes('A-7') &&
+          text.includes(translate(lang, 'importSource.unsigned')),
+        `${lang}: "${text.slice(0, 90)}…"`
+      );
+    }
+    t.equal(
+      (await renderSfc(note, { source: null })).replace(/<!--.*?-->/g, ''),
+      '',
+      'no import source: nothing shown'
+    );
+  } finally {
+    session.lang = before;
+  }
+
+  // 2. On the suite's server: a party mapping and a sales mapping, imported.
+  await agentTool('set_csv_mapping', {
+    idempotencyKey: key('r34-map-p'),
+    name: 'R34 Customers',
+    documentType: 'Party',
+    delimiter: ';',
+    fields: [
+      { field: 'name', column: 'Name' },
+      { field: 'role', constant: 'Customer' },
+      { field: 'email', column: 'Email' },
+    ],
+  });
+  await agentTool('set_csv_mapping', {
+    idempotencyKey: key('r34-map-s'),
+    name: 'R34 Old sales',
+    documentType: 'SalesInvoice',
+    dateFormat: 'DD/MM/YYYY',
+    fields: [
+      { field: 'invoice', column: 'No' },
+      { field: 'party', column: 'Customer' },
+      { field: 'date', column: 'Date' },
+      { field: 'item', column: 'Item' },
+      { field: 'quantity', column: 'Qty' },
+      { field: 'rate', column: 'Price' },
+      { field: 'tax', constant: '' },
+    ],
+  });
+  const parties = await agentTool('import_csv', {
+    idempotencyKey: key('r34-imp-p'),
+    mapping: 'R34 Customers',
+    content: 'Name;Email\nR34 Import Customer;r34@example.test\n',
+  });
+  const sales = await agentTool('import_csv', {
+    idempotencyKey: key('r34-imp-s'),
+    mapping: 'R34 Old sales',
+    content: [
+      'No,Customer,Date,Item,Qty,Price',
+      'A-7,R34 Import Customer,15/11/2026,R30 Advice,2,40.00',
+      'A-7,R34 Import Customer,15/11/2026,R33 Cake,1,20.00',
+      'A-8,R34 Import Customer,16/11/2026,R30 Advice,1,15.00',
+    ].join('\n'),
+  });
+  t.deepEqual(
+    [parties.totals.created, sales.totals.created, sales.drafts.length],
+    [1, 2, 2],
+    'imported: one party; two draft invoices (A-7 of two lines, A-8)'
+  );
+  const view = await api.view<import('../src/lib/imports').CsvImportsView>(
+    APPROVER_TOKEN,
+    'csv-imports'
+  );
+  const mine = view.mappings.filter((m) => m.name.startsWith('R34 '));
+  t.deepEqual(
+    mine.map((m) => [m.name, m.documentType, m.delimiter, m.dateFormat]),
+    [
+      ['R34 Customers', 'Party', ';', 'YYYY-MM-DD'],
+      ['R34 Old sales', 'SalesInvoice', ',', 'DD/MM/YYYY'],
+    ],
+    'the view: the mappings, with their formats'
+  );
+  t.deepEqual(
+    mine.map((m) => im.unmappedRequired(m, view.fields[m.documentType])),
+    [[], []],
+    'each maps every required field of its type (the page warns otherwise)'
+  );
+  const party = view.fields.Party.map((f) => f.field);
+  t.deepEqual(
+    im
+      .mappedFields(mine[0], view.fields.Party)
+      .map((f) => f.field)
+      .filter((f) => party.includes(f)),
+    ['name', 'role', 'email'],
+    'fields shown in the type’s order'
+  );
+  const last = view.imports.slice(0, 2);
+  t.deepEqual(
+    last.map((i) => [
+      i.mapping,
+      i.documentType,
+      i.dryRun,
+      i.totals?.created,
+      i.documents.length,
+      i.file?.lines,
+      i.file?.sha256.length,
+    ]),
+    [
+      ['R34 Old sales', 'SalesInvoice', false, 2, 2, 4, 64],
+      ['R34 Customers', 'Party', false, 1, 1, 2, 64],
+    ],
+    'the imports, newest first: mapping, type, counts, documents made, the file as its hash and size only'
+  );
+  t.notOk(
+    JSON.stringify(view.imports).includes('r34@example.test'),
+    'the file’s content is not in the view (its hash only)'
+  );
+  const one = await api.view<import('../src/lib/imports').CsvImportsView>(
+    APPROVER_TOKEN,
+    'csv-imports',
+    { mapping: 'R34 Old sales' }
+  );
+  t.deepEqual(
+    [
+      one.mappings.map((m) => m.name),
+      one.imports.every((i) => i.mapping === 'R34 Old sales'),
+      one.history?.map((h) => h.kind),
+    ],
+    [['R34 Old sales'], true, ['CsvMappingAdded']],
+    'one mapping: its imports only, and its history'
+  );
+
+  // 3. The import source on the document and on the batch's items.
+  const [a7, a8] = sales.drafts as { schemaName: string; name: string }[];
+  const doc = await api.view<{ document: Record<string, unknown> }>(
+    APPROVER_TOKEN,
+    `document/SalesInvoice/${encodeURIComponent(a7.name)}`
+  );
+  const src = im.importSourceOf(doc.document.importSource);
+  t.deepEqual(
+    [src?.mapping, src?.number, Boolean(src?.importedAt)],
+    ['R34 Old sales', 'A-7', true],
+    `the document view: ${a7.name} imported from R34 Old sales, source number A-7, with when`
+  );
+  const req = await agentTool('request_batch_approval', {
+    idempotencyKey: key('r34-batch'),
+    documents: [a7, a8].map((d) => ({
+      schemaName: d.schemaName,
+      name: d.name,
+    })),
+  });
+  const batch = (await api.getBatchItems(APPROVER_TOKEN, req.batch.id)).batch;
+  t.deepEqual(
+    (batch.items ?? []).map((i) => [i.name, i.importSource?.number]),
+    [
+      [a7.name, 'A-7'],
+      [a8.name, 'A-8'],
+    ],
+    'the batch items carry it too'
+  );
+  t.deepEqual(
+    [batch.effectiveStatus, batch.integrity.ok],
+    ['pending', true],
+    'and the batch is current and whole: the import source is outside what is signed'
+  );
+  await api.decide(APPROVER_TOKEN, req.batch.id, {
+    decision: 'reject',
+    approverId: 'R34 Owner',
+    reason: 'test only (synthetic, r34)',
+  });
+
+  // 4. The wiring: shown outside the approved content.
+  const bd = read('ui/src/pages/BatchDetail.vue');
+  t.ok(
+    /<ImportSourceNote\s+v-if="item\.importSource"/.test(bd) &&
+      bd.indexOf('<ImportSourceNote') < bd.indexOf('<DocumentContent'),
+    'the batch page: each item’s import source, outside its content (not in the toggle or the document)'
+  );
+  const dp = read('ui/src/pages/DocumentPage.vue');
+  t.ok(
+    /<ImportSourceNote v-if="d\.importSource"/.test(dp) &&
+      dp.indexOf('<ImportSourceNote') >
+        dp.lastIndexOf('</Card>', dp.indexOf('<ImportSourceNote')),
+    'the document page: below the document’s card, not in it'
+  );
+  t.ok(
+    /path: '\/csv-imports', name: 'csv-imports'/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /to: '\/csv-imports', key: 'nav\.csvImports'/.test(
+        read('ui/src/components/NavBar.vue')
+      ) &&
+      !/api\.(till|createDraft)|import_csv'|POST/.test(
+        read('ui/src/pages/CsvImports.vue').replace(/\/\*[\s\S]*?\*\//g, '')
+      ),
+    'routed, in Lists; the page only reads'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
