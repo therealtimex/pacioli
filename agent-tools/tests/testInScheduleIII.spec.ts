@@ -521,6 +521,50 @@ test('verifier-2 r16 notes: a payable a company adds is a trade payable; gains a
   );
 });
 
+test('Payroll Payable: in credit an other current liability, in debit an other current asset', async (t) => {
+  // 2028-29: salary accrued (Payroll Payable in credit), then paid with an
+  // advance on next month's (in debit).
+  await post([
+    await je('2028-05-31', 'PAY-ACC', [
+      { account: 'Salary', debit: '2000' },
+      { account: 'Payroll Payable', credit: '2000' },
+    ]),
+    await je('2028-06-15', 'PAY-ADV', [
+      { account: 'Payroll Payable', debit: '2500' },
+      { account: 'Bank', credit: '2500' },
+    ]),
+  ]);
+  const at = (asOf: string) => form('IN-SCH3-BS', { asOf });
+  const may = await at('2028-05-31');
+  const june = await at('2028-06-30');
+  const payroll = (out: Any, code: string) =>
+    taken(out, code).filter((a: string) => a.startsWith('Payroll Payable'));
+  t.deepEqual(
+    [payroll(may, 'I.4.c'), payroll(may, 'II.2.f'), payroll(may, 'I.4.b')],
+    [['Payroll Payable'], [], []],
+    'accrued (credit 2,000): I.4.c other current liabilities, not trade payables'
+  );
+  t.deepEqual(
+    [payroll(june, 'II.2.f'), payroll(june, 'II.2.e'), payroll(june, 'I.4.c')],
+    [['Payroll Payable'], [], []],
+    'advanced (debit 500): II.2.f other current assets, not advances to suppliers'
+  );
+  const line = (out: Any, code: string) =>
+    out.lines
+      .find((l: Any) => l.code === code)
+      .trace.filter((c: Any) => c.column === 'current')
+      .flatMap((c: Any) => c.terms ?? [])
+      .flatMap((x: Any) => x.accounts)
+      .filter((a: Any) => a.account === 'Payroll Payable')
+      .map((a: Any) => n(a.amount));
+  t.deepEqual(
+    [line(may, 'I.4.c'), line(june, 'II.2.f')],
+    [[2000], [500]],
+    'the amounts'
+  );
+  t.ok(may.checks[0].ties && june.checks[0].ties, 'I.T = II.T at both dates');
+});
+
 test('list, applies, and the CSV', async (t) => {
   const list = await read('list_statutory_forms', {});
   t.deepEqual(
