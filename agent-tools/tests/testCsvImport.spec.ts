@@ -580,6 +580,29 @@ test('import_csv: sales invoices, rows grouped by invoice number, as drafts', as
     'posted: correct it with a credit note (not discard)'
   );
   t.equal(p.document.name, out.drafts[0].name);
+
+  // verifier-2 r21: a cancelled invoice's number, with other content: no
+  // credit note, no discard; another number. (The state is set directly:
+  // the wording is what is pinned.)
+  await fyo.db.update('SalesInvoice', {
+    name: out.drafts[1].name,
+    cancelled: 1,
+  });
+  const afterCancel = await refusal('import_csv', {
+    mapping: salesMapping.name,
+    content: SALES.replace('"1,250.00"', '"1,300.00"'),
+  });
+  const c = (afterCancel.details?.rows as Any[]).find((r) => r.line === 4);
+  t.ok(
+    /A-2 was imported as SINV-\d+ \(mapping "Old system sales"\), now cancelled, with other content; give this invoice another number$/.test(
+      c.issues[0].message
+    ),
+    'cancelled: give it another number (not a credit note, not discard)'
+  );
+  await fyo.db.update('SalesInvoice', {
+    name: out.drafts[1].name,
+    cancelled: 0,
+  });
 });
 
 test('import_csv: invoices refused by line (header differs, unknown party and item, closed period)', async (t) => {
@@ -783,11 +806,15 @@ test('import_csv: the source number per document type; the source in the views, 
     },
     { getFyo: () => fyo }
   )) as { status: number; payload: Any };
-  const src = view.payload.document.source;
+  const src = view.payload.document.importSource;
+  t.notOk(
+    'source' in view.payload.document,
+    'not `source` (lead r12: it sits next to `sources`)'
+  );
   t.deepEqual(
     [src.mapping, src.number, typeof src.importedAt],
     ['Numbered bills', 'A-1', 'string'],
-    'document view: source { mapping, number, importedAt }'
+    'document view: importSource { mapping, number, importedAt }'
   );
   const req = await write('request_batch_approval', {
     documents: [{ schemaName: 'PurchaseInvoice', name: billName }],
@@ -802,9 +829,9 @@ test('import_csv: the source number per document type; the source in the views, 
     { getFyo: () => fyo }
   )) as { status: number; payload: Any };
   t.deepEqual(
-    batch.payload.batch.items[0].source,
+    batch.payload.batch.items[0].importSource,
     src,
-    'the batch item carries the same source'
+    'the batch item carries the same importSource'
   );
   // Outside the signed content: the snapshot has no source, the request
   // stays current.

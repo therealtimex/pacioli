@@ -1545,5 +1545,361 @@ export default language({
     'stock.movement.Manufacture': 'Sản xuất',
     'stock.valuation.FIFO': 'nhập trước, xuất trước (FIFO)',
     'stock.valuation.MovingAverage': 'bình quân di động',
+    // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
+    'nav.till': 'Quầy bán hàng',
+    'nav.tillSell': 'Bán hàng',
+    'nav.tillClose': 'Đóng ca',
+    'nav.tillSessions': 'Các ca bán hàng',
+    'till.title': 'Quầy bán hàng',
+    'till.ownerRun': 'Bất kỳ ai đứng ở màn hình này đều có thể phê duyệt.',
+    'till.ownerRunHelp':
+      'Quầy này đăng nhập bằng mã phê duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
+    'till.toClose': 'Đóng ca',
+    'till.toSessions': 'Các ca bán hàng',
+    'till.toTill': 'Về quầy bán hàng',
+    'till.noTill':
+      'Chưa thiết lập quầy nào. Một quầy là một hồ sơ POS có tài khoản tiền mặt và các phương thức thanh toán.',
+    'till.pick': 'Quầy',
+    'till.keys':
+      'Phím tắt: F2 quét hoặc tìm · F4 tính tiền · F8 bán · F9 bán và in biên nhận · Esc xóa ô tìm.',
+    'till.sessionLine': 'Ca {session}, mở lúc {at} bởi {cashier}',
+    'till.salesCount.other': '{count} lượt bán',
+    'till.open.title': 'Mở {till}',
+    'till.open.intro':
+      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số dư của {account} trên sổ.',
+    'till.open.ledger': '{account} trên sổ',
+    'till.open.difference': 'Đếm được − trên sổ',
+    'till.open.differenceHelp':
+      'Chênh lệch được ghi nhận cùng lúc mở ca, không ghi sổ. Chưa có gì được ghi sổ cho đến khi việc đóng ca được phê duyệt.',
+    'till.open.send': 'Mở ca',
+    'till.open.differs':
+      'Số tiền đếm khi mở ca chênh lệch {amount} so với {account} trên sổ. Chênh lệch được ghi nhận cùng ca.',
+    'till.count.denomination': 'Mệnh giá',
+    'till.count.count': 'Số tờ/xu',
+    'till.count.value': 'Thành tiền',
+    'till.count.total': 'Đếm được',
+    'till.count.whole': 'Số tờ/xu phải là số nguyên.',
+    'till.scan.label': 'Quét mã hoặc tìm hàng',
+    'till.scan.results': 'Hàng tìm được',
+    'till.scan.none': 'Không có hàng nào có mã hoặc tên “{code}”.',
+    'till.scan.added': 'Đã thêm: {item}',
+    'till.scan.available': 'Còn {quantity} {unit}',
+    'till.cart.empty': 'Chưa có hàng nào trong lượt bán này.',
+    'till.cart.line': 'Dòng {n}',
+    'till.cart.quantityOf': 'Số lượng {item}',
+    'till.cart.rateOf': 'Đơn giá {item}',
+    'till.cart.discountOf': '% chiết khấu cho {item}',
+    'till.cart.remove': 'Bỏ {item}',
+    'till.col.item': 'Hàng',
+    'till.col.quantity': 'Số lượng',
+    'till.col.rate': 'Đơn giá',
+    'till.col.discount': '% chiết khấu',
+    'till.col.actions': 'Thao tác',
+    'till.col.invoice': 'Hóa đơn',
+    'till.col.time': 'Thời gian',
+    'till.col.customer': 'Khách hàng',
+    'till.col.total': 'Tổng',
+    'till.col.paidBy': 'Thanh toán bằng',
+    'till.col.method': 'Phương thức',
+    'till.col.account': 'Tài khoản',
+    'till.col.opening': 'Đầu ca',
+    'till.col.taken': 'Đã thu',
+    'till.col.refunded': 'Đã trả lại',
+    'till.col.expected': 'Dự kiến',
+    'till.col.session': 'Ca',
+    'till.col.till': 'Quầy',
+    'till.col.cashier': 'Thu ngân',
+    'till.col.opened': 'Mở lúc',
+    'till.col.closed': 'Đóng lúc',
+    'till.col.sales': 'Lượt bán',
+    'till.col.status': 'Trạng thái',
+    'till.col.tie': 'Đối chiếu sổ',
+    'till.issue.empty': 'Hãy thêm hàng trước.',
+    'till.issue.quantity': 'Số lượng phải là số lớn hơn 0.',
+    'till.issue.rate': 'Đơn giá phải là số, từ 0 trở lên.',
+    'till.issue.discount': 'Chiết khấu là phần trăm từ 0 đến 100.',
+    'till.issue.stock': 'Chỉ còn {available} {unit}.',
+    'till.customer': 'Khách hàng',
+    'till.coupon': 'Mã giảm giá',
+    'till.points': 'Điểm thưởng muốn dùng',
+    'till.paper.title': 'Nhập từ biên nhận giấy?',
+    'till.paper.number': 'Số biên nhận giấy',
+    'till.paper.soldAt': 'Bán lúc',
+    'till.paper.help':
+      'Dành cho lượt bán đã ghi ra giấy khi không kết nối được Pacioli: được nhập vào ca này, theo thời điểm đã bán.',
+    'till.price': 'Tính tiền',
+    'till.couponNotApplied': 'Mã giảm giá {code} không được áp dụng: {message}',
+    'till.pay.title': 'Thanh toán',
+    'till.pay.rest': 'Phần còn lại',
+    'till.pay.due': 'Còn phải trả: {amount}',
+    'till.pay.change': 'Tiền thối: {amount}',
+    'till.pay.nonCashOver':
+      'Chỉ tiền mặt mới được vượt tổng tiền: hãy giảm số tiền thẻ hoặc chuyển khoản.',
+    'till.pay.badAmount': 'Có số tiền không phải là số.',
+    'till.sell': 'Bán',
+    'till.sellPrint': 'Bán và in biên nhận',
+    'till.draftsOnly':
+      'Lượt bán được lưu dưới dạng bản nháp. Chưa có gì được ghi sổ cho đến khi đóng ca và được phê duyệt.',
+    'till.done': 'Đã ghi nhận lượt bán {invoice}. Tiền thối: {change}.',
+    'till.print': 'In biên nhận',
+    'till.next': 'Lượt bán tiếp',
+    'till.receipt.title': 'Biên nhận bán hàng',
+    'till.receipt.returnTitle': 'Biên nhận hoàn tiền',
+    'till.receipt.number': 'Số {number}',
+    'till.receipt.session': 'ca {session}, {till}',
+    'till.receipt.customer': 'Khách hàng: {customer}',
+    'till.receipt.net': 'Trước thuế',
+    'till.receipt.discount': 'Chiết khấu',
+    'till.receipt.tax': 'Thuế',
+    'till.receipt.loyalty': 'Điểm thưởng ({points})',
+    'till.receipt.total': 'Tổng cộng',
+    'till.receipt.change': 'Tiền thối',
+    'till.receipt.notInvoice': 'Biên nhận này không phải là hóa đơn.',
+    'till.receipt.vatFollows':
+      'Hóa đơn GTGT (hóa đơn điện tử) được xuất riêng.',
+    'till.receipt.thanks': 'Cảm ơn quý khách.',
+    'till.sales.title': 'Các lượt bán trong ca',
+    'till.sales.none': 'Chưa có lượt bán nào trong ca.',
+    'till.sales.return': 'Trả lại',
+    'till.sales.paper': 'Giấy {number}',
+    'till.sales.discard': 'Hủy bỏ',
+    'till.sales.discarded': 'Đã hủy bỏ bởi {by}: {reason}',
+    'till.discard.title': 'Hủy bỏ lượt bán {invoice}?',
+    'till.discard.body':
+      'Bản nháp hóa đơn, phiếu thu và phiếu xuất kho của lượt bán bị hủy bỏ, và việc ai hủy bỏ, vì sao được ghi lại. Lượt bán trong cùng ca được hoàn tác theo cách này, không phải bằng hàng trả lại.',
+    'till.discard.reason': 'Lý do',
+    'till.discard.reasonNeeded': 'Hãy ghi lý do, vài chữ là đủ.',
+    'till.discard.send': 'Hủy bỏ lượt bán',
+    'till.return.title': 'Trả lại hàng của lượt bán trước',
+    'till.return.invoice': 'Số hóa đơn',
+    'till.return.find': 'Tìm',
+    'till.return.sameSession':
+      '{invoice} là lượt bán trong ca này: hãy hủy bỏ nó ở danh sách phía trên thay vì trả lại.',
+    'till.return.notPosted':
+      '{invoice} chưa được ghi sổ. Có thể trả lại khi việc đóng ca của nó đã được phê duyệt và ghi sổ.',
+    'till.return.of': 'Trả lại theo {invoice} ({customer})',
+    'till.return.sold': 'Đã bán',
+    'till.return.returnable': 'Có thể trả lại',
+    'till.return.quantity': 'Trả lại',
+    'till.return.quantityOf': 'Số lượng {item} trả lại',
+    'till.return.tooMany':
+      'Có số lượng vượt mức có thể trả lại, hoặc không phải là số.',
+    'till.return.refundBy': 'Hoàn tiền bằng',
+    'till.return.send': 'Ghi nhận hàng trả lại',
+    'till.return.byPacioli':
+      'Pacioli tính số tiền hoàn theo đơn giá, chiết khấu và thuế của lượt bán gốc.',
+    'till.notRecorded.title': 'Chưa ghi nhận: không kết nối được Pacioli',
+    'till.notRecorded.body':
+      'Pacioli không phản hồi, nên {what} có thể chưa được ghi nhận. Mọi thứ đã nhập vẫn còn ở đây.',
+    'till.notRecorded.what.sale': 'lượt bán này',
+    'till.notRecorded.what.open': 'việc mở ca',
+    'till.notRecorded.what.close': 'việc đóng ca',
+    'till.notRecorded.what.discard': 'việc hủy bỏ',
+    'till.notRecorded.what.return': 'hàng trả lại này',
+    'till.notRecorded.same':
+      'Thử lại sẽ gửi đúng yêu cầu cũ. Nếu Pacioli đã nhận được, nó không bị ghi nhận hai lần.',
+    'till.notRecorded.paper':
+      'Nếu vẫn không kết nối được Pacioli, hãy viết biên nhận giấy và nhập lại sau trong ca này.',
+    'till.notRecorded.detail': 'Chuyện gì đã xảy ra: {detail}',
+    'till.notRecorded.key': 'Yêu cầu {key}',
+    'till.notRecorded.retry': 'Thử lại',
+    'till.notRecorded.trying': 'Đang thử…',
+    'till.close.title': 'Đóng ca',
+    'till.close.none': 'Không có ca nào đang mở.',
+    'till.close.pick': '{session}: {till}, {cashier}',
+    'till.close.notOpen': 'Ca này không còn mở: {status}.',
+    'till.close.toBatch': 'Phê duyệt {batch} của ca',
+    'till.close.expected': 'Dự kiến, theo phương thức thanh toán',
+    'till.close.nonCash':
+      'Tiền thẻ và chuyển khoản được đối chiếu với sao kê ngân hàng, không đếm ở đây.',
+    'till.close.count': 'Đếm tiền mặt',
+    'till.close.cashOutTo': 'Rút tiền mặt về',
+    'till.close.noCashOut': 'Không rút tiền',
+    'till.close.cashOutAmount': 'Số tiền rút',
+    'till.close.cashOutBad': 'Số tiền rút không phải là số.',
+    'till.close.cashOutAccount': 'Hãy chọn nơi nhận tiền.',
+    'till.close.cashOutMore': 'Số tiền rút nhiều hơn số đếm được.',
+    'till.close.check': 'Kiểm tra số đếm',
+    'till.close.whoApproves':
+      'Đóng ca sẽ yêu cầu một lần phê duyệt cho cả ca. Bất kỳ ai ở màn hình này đều có thể phê duyệt; nếu công ty yêu cầu người phê duyệt thứ hai, người khác phải phê duyệt.',
+    'till.close.send': 'Đóng ca và yêu cầu phê duyệt',
+    'till.close.confirmTitle': 'Đóng ca {session}?',
+    'till.close.confirmBody':
+      'Ca kết thúc ngay: lượt bán sau đó thuộc ca tiếp theo. Pacioli lập bản nháp bút toán đóng ca và yêu cầu một lần phê duyệt cho các bản nháp của ca.',
+    'till.close.confirmSend': 'Đóng ca',
+    'till.section.title': 'Ca bán hàng',
+    'till.section.preview': 'Xem trước: nội dung phê duyệt sẽ hiển thị',
+    'till.section.previewHelp':
+      'Được tính lúc này từ các bản nháp của ca. Phê duyệt hiển thị nội dung được lưu khi yêu cầu.',
+    'till.section.fromSnapshots':
+      'Được tính từ các chứng từ đã lưu và số đếm đã ký, không phải từ màn hình quầy.',
+    'till.section.who': 'Ca {session} · {till} · thu ngân {cashier}',
+    'till.section.when': '{from} – {to}',
+    'till.section.over': 'Thừa tiền mặt {amount}',
+    'till.section.short': 'Thiếu tiền mặt {amount}',
+    'till.section.even': 'Số tiền mặt đếm được bằng số dự kiến.',
+    'till.section.sales': 'Bán hàng',
+    'till.section.salesCount.other': '{count} lượt bán',
+    'till.section.returns': 'Hàng trả lại',
+    'till.section.returnsCount.other': '{count} lượt trả lại',
+    'till.section.discounts': 'Chiết khấu',
+    'till.section.taxes': 'Thuế',
+    'till.section.loyalty': 'Điểm thưởng đã dùng',
+    'till.section.loyaltyValue': '{points} điểm · {amount}',
+    'till.section.byMethod': 'Theo phương thức thanh toán',
+    'till.section.cash': 'Tiền mặt',
+    'till.section.opening': 'Số đếm đầu ca',
+    'till.section.cashTaken': 'Tiền mặt đã thu',
+    'till.section.cashRefunded': 'Tiền mặt đã hoàn',
+    'till.section.expected': 'Dự kiến trong ngăn kéo',
+    'till.section.closing': 'Số đếm cuối ca',
+    'till.section.difference': 'Chênh lệch (đếm được − dự kiến)',
+    'till.section.entryOver':
+      'Bút toán đóng ca ghi khoản thừa {amount} vào {account}.',
+    'till.section.entryShort':
+      'Bút toán đóng ca ghi khoản thiếu {amount} vào {account}.',
+    'till.section.cashOut': 'Rút {amount} về {account}.',
+    'till.section.counts': 'Số đếm theo mệnh giá',
+    'till.problem.title':
+      'Phần quầy này không khớp số. Đừng phê duyệt; hãy yêu cầu kiểm tra lại ca.',
+    'till.problem.openingCount':
+      'Các mệnh giá của số đếm đầu ca không cộng ra tổng của nó.',
+    'till.problem.closingCount':
+      'Các mệnh giá của số đếm cuối ca không cộng ra tổng của nó.',
+    'till.problem.expected':
+      'Tiền mặt dự kiến không bằng số đếm đầu ca cộng tiền mặt đã thu trừ tiền mặt đã hoàn.',
+    'till.problem.difference':
+      'Chênh lệch không bằng số đếm cuối ca trừ tiền mặt dự kiến.',
+    'till.problem.overShort':
+      'Khoản thừa hoặc thiếu trong bút toán đóng ca không bằng chênh lệch.',
+    'till.status.open': 'Đang mở',
+    'till.status.closingRequested': 'Chờ phê duyệt',
+    'till.status.approved': 'Đã phê duyệt',
+    'till.status.posted': 'Đã ghi sổ',
+    'till.status.rejected': 'Bị từ chối',
+    'till.sessions.title': 'Các ca bán hàng',
+    'till.sessions.intro':
+      'Mỗi ca từ lúc mở đến lúc đóng, phê duyệt của ca, và sau khi ghi sổ thì sổ có khớp với nội dung đã phê duyệt hay không.',
+    'till.sessions.status': 'Trạng thái',
+    'till.sessions.all': 'Tất cả',
+    'till.sessions.none': 'Chưa có ca bán hàng nào.',
+    'till.session.title': 'Ca bán hàng {session}',
+    'till.tie.notYet': 'Chưa ghi sổ',
+    'till.tie.ties': 'Khớp',
+    'till.tie.differs': 'Lệch',
+    'till.tie.tiesLong':
+      'Sổ khớp với nội dung đã phê duyệt cho ca này, đến từng đơn vị nhỏ nhất.',
+    'till.tie.differsLong':
+      'Sổ không khớp với nội dung đã phê duyệt cho ca này.',
+    'till.tie.differsHelp':
+      'Từng khoản chênh lệch được liệt kê bên dưới. Thường do một bút toán ghi tay vào tài khoản của quầy sau ca.',
+    'till.tie.notYetLong':
+      'Sổ được đối chiếu với ca khi lô phê duyệt của ca đã ghi sổ.',
+    'till.tie.what': 'Khoản mục',
+    'till.tie.approved': 'Đã phê duyệt',
+    'till.tie.ledger': 'Trên sổ',
+    'till.tie.difference': 'Chênh lệch',
+    'till.tie.row.sales': 'Hóa đơn bán hàng',
+    'till.tie.row.returns': 'Hàng trả lại',
+    'till.tie.row.method': '{method} ({account})',
+    'till.tie.row.cashAccount': 'Tài khoản tiền mặt của quầy {account}',
+    // r29: the core's shapes (master 87daa889).
+    'till.tie.row.overShort': 'Thừa/thiếu tiền mặt {account}',
+    'till.tie.row.cashOut': 'Tiền mặt chuyển ra {account}',
+    'till.tie.row.tax': 'Thuế {account}',
+    'till.session.closedBy': '{name} đã kiểm đếm và đóng ca, {at}.',
+    'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
+    'till.session.superseded':
+      'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
+    'till.session.asked': 'Đã yêu cầu duyệt lại:',
+    'till.session.requestAgain': 'Yêu cầu duyệt lại',
+    'till.session.againHelp':
+      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi hoặc bị từ chối). Hãy yêu cầu lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
+    // #21 r33: the till routes (master b4224dc3).
+    'till.mainTill': 'Quầy chính',
+    'till.doneReturn': 'Đã ghi nhận hàng trả lại {invoice}. Đã hoàn: {refund}.',
+    'till.doneReturnCredited':
+      '{amount} được trừ vào số hóa đơn gốc còn nợ, nên phần này không hoàn tiền.',
+    'till.print.save': 'Lưu PDF biên nhận',
+    'till.print.failed':
+      'Không in được biên nhận ({message}). Giao dịch đã được ghi nhận: hãy lưu PDF và in từ đó.',
+    'till.print.noLink': 'Kết quả giao dịch không có liên kết biên nhận.',
+    'till.receipt.sessionOnly': 'ca {session}',
+    'till.receipt.coupon': 'Mã giảm giá {code}',
+    'till.close.warnings': 'Kiểm tra trước khi đóng ca:',
+    'till.close.nothing':
+      'Ca này không bán gì: đóng ca không cần phê duyệt và không ghi sổ gì.',
+    'till.close.nothingCounted': 'Đã đếm: {amount}.',
+    'till.close.sendEmpty': 'Đóng ca',
+    'till.close.confirmBodyEmpty':
+      'Ca kết thúc ngay: giao dịch sau đó thuộc ca tiếp theo. Ca không bán gì và tiền đếm khớp, nên không có gì để phê duyệt hay ghi sổ; số đếm được lưu lại.',
+    'till.close.closedEmpty':
+      'Ca {session} đã đóng. Ca không bán gì và tiền đếm ({amount}) khớp, nên không có gì để phê duyệt hay ghi sổ.',
+    'till.close.toSession': 'Xem ca',
+    'till.session.closedEmpty':
+      'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
+    'till.status.closed': 'Đã đóng (không ghi sổ)',
+    'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.BATCH_APPROVED':
+      'Lô của ca này đã được phê duyệt và sẽ ghi sổ như hiện tại: không thể thay đổi gì trong ca nữa.',
+    'till.refusal.COUNT_RECORDED':
+      'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
+    'till.refusal.DIFFERENCE_CHANGED':
+      'Chênh lệch đã thay đổi kể từ lúc kiểm tra (có giao dịch hoặc hàng trả lại mới được ghi). Hãy kiểm tra lại số đếm rồi đóng ca.',
+    'till.refusal.HUMAN_ONLY':
+      'Lô của ca bán hàng do người quyết định, không bao giờ do Delegate.',
+    'till.refusal.IDEMPOTENCY_CONFLICT':
+      'Khóa của yêu cầu này đã được dùng cho một yêu cầu khác. Chưa ghi nhận gì: hãy gửi lại.',
+    'till.refusal.IDEMPOTENCY_IN_PROGRESS':
+      'Yêu cầu giống hệt đang được ghi nhận. Đợi một chút rồi thử lại.',
+    'till.refusal.OVER_SHORT_MISMATCH':
+      'Khoản thừa hoặc thiếu của bút toán đóng ca không khớp chênh lệch tiền đếm. Hãy đóng ca lại để lập lại bút toán.',
+    'till.refusal.PAYMENT_MISMATCH':
+      'Tổng các khoản thanh toán không bằng tổng tiền. Chưa ghi nhận gì.',
+    'till.refusal.PAYMENT_REFUSED':
+      'Một khoản thanh toán của ca sẽ khiến lô bị dừng khi ghi sổ (nó đã bị sửa ngoài quầy). Hãy sửa hoặc hủy bỏ giao dịch đó rồi đóng ca lại.',
+    'till.refusal.PRICE_CHANGED':
+      'Tổng tiền đã thay đổi so với lúc báo cho khách. Chưa ghi nhận gì: hãy báo tổng mới cho khách.',
+    'till.refusal.RETURN_EXCEEDS_SOLD':
+      'Số lượng trả lại vượt quá số còn được trả của giao dịch đó. Chưa ghi nhận gì.',
+    'till.refusal.RETURN_SOURCE_NOT_POSTED':
+      'Giao dịch đó chưa ghi sổ nên chưa thể trả lại. Giao dịch của ca này thì hủy bỏ thay vì trả lại.',
+    'till.refusal.SESSION_DOCUMENTS':
+      'Một số chứng từ của ca không thể đưa vào lô như hiện tại. Hãy xem các giao dịch của ca.',
+    'till.refusal.SUPERSEDED':
+      'Lô này đã được thay bằng một yêu cầu mới hơn: hãy quyết định lô đó.',
+    'till.refusal.SESSION_OPEN':
+      'Quầy này đang có một ca mở: hãy đóng ca trước khi mở ca khác.',
+    'till.refusal.SESSION_NOT_OPEN':
+      'Ca này đã ghi số kiểm đếm cuối ca: không thể thêm chứng từ nào nữa.',
+    'till.refusal.CASH_ACCOUNT_IS_GROUP':
+      'Tài khoản tiền mặt của quầy (thiết lập bán hàng tại quầy) là tài khoản tổng hợp: hãy trỏ nó tới một tài khoản con trước.',
+    'till.refusal.CASHIER_REQUIRED':
+      'Ca bán hàng cần tên thu ngân: hãy đăng nhập bằng tên của bạn.',
+    'till.refusal.CASH_ACCOUNT_MISSING':
+      'Chưa đặt tài khoản tiền mặt của quầy và công ty không có tài khoản tiền mặt: hãy đặt trong thiết lập bán hàng tại quầy trước.',
+    'till.refusal.INVALID_CASH_OUT':
+      'Chỉ được chuyển tiền mặt ra một tài khoản (không phải tài khoản tổng hợp) khác tài khoản tiền mặt của quầy.',
+    'till.refusal.INVALID_COUNT': 'Mỗi số đếm phải là số nguyên từ 0 trở lên.',
+    'till.refusal.IN_APPROVAL':
+      'Giao dịch bán này đang nằm trong một yêu cầu duyệt, nên không thể hủy lúc này.',
+    'till.refusal.NOT_IN_SESSION':
+      'Hóa đơn đó không phải giao dịch bán của ca này.',
+    'till.refusal.OVER_SHORT_ACCOUNT_MISSING':
+      'Số đếm bị thừa hoặc thiếu, và thiết lập bán hàng tại quầy chưa có tài khoản cho khoản này: hãy đặt tài khoản thừa và thiếu trước khi đóng ca.',
+    'till.refusal.PAYMENT_SHARED':
+      'Một khoản thanh toán của giao dịch này cũng trả cho hóa đơn khác, nên không thể hủy riêng giao dịch này.',
+    'till.refusal.SALE_POSTED':
+      'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
+    'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
+    'till.refusal.SESSION_LOCKED':
+      'Ca này đã kiểm đếm để đóng ca: không thể hủy giao dịch bán lúc này.',
+    'till.refusal.SESSION_NOT_COUNTED':
+      'Ca vẫn đang mở: hãy kiểm đếm tiền để đóng ca trước.',
+    'till.refusal.SESSION_NOT_FOUND': 'Ca bán hàng đó không tồn tại.',
+    'till.refusal.SESSION_POSTED':
+      'Ca này đã ghi sổ: bút toán đóng ca đã vào sổ.',
+    'batch.superseded':
+      'Một yêu cầu mới hơn đã thay lô này, nên không thể duyệt nữa. Hãy duyệt lô mới:',
   },
 });

@@ -57,6 +57,11 @@ export interface BatchSummary {
    * any: the entry, the invoice, the party and the amount settled.
    */
   settles?: Settlement[];
+  /**
+   * #21 (lib/till.ts): a till session's batch: its till section,
+   * computed by the core from the item snapshots and the signed counts.
+   */
+  till?: import('./till').TillSection;
 }
 
 /** One journal line settling an invoice from an amount on account. */
@@ -139,6 +144,11 @@ export interface Batch {
   items?: BatchItem[];
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
+  /**
+   * r29 (master 87daa889): a later batch replaced this one (a till session
+   * asked for again); this one can no longer be decided.
+   */
+  supersededBy?: string | null;
 }
 
 export interface Approval {
@@ -1003,6 +1013,8 @@ export function postingNotice(r: {
   if (r.decision?.decision !== 'approve') return null;
   // A lapsed approval or batch posts nothing: no next step to offer.
   if (isLapsed(r)) return null;
+  // r29: nor a superseded one (its replacement is the one to post).
+  if (r.effectiveStatus === 'superseded') return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',

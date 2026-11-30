@@ -516,7 +516,8 @@ async function handleBatch(
 
 /**
  * #22, lead tools-task r12: each batch item made by import_csv carries
- * `source: { mapping, number, importedAt }`, read from its import record.
+ * `importSource: { mapping, number, importedAt }`, read from its import
+ * record (lead r12: not `source`, which sits next to the #36 `sourceHash`).
  * Added to the described batch for the page only: the batch's signed
  * content and hashes are untouched.
  */
@@ -526,7 +527,7 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
   ).items;
   if (!Array.isArray(items)) return described;
   for (const item of items)
-    (item as Record<string, unknown>).source = await importSourceOf(
+    (item as Record<string, unknown>).importSource = await importSourceOf(
       fyo,
       item.schemaName,
       item.name
