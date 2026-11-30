@@ -56,26 +56,48 @@ const startsWith = (b: Buffer, bytes: number[]) =>
  * The handler rule names the events browsers run (`onload`, `onerror`,
  * `onmouseover`, ...), so business attributes such as `one`, `onHand` or
  * `ONLINE` pass. The XHTML and SVG namespaces count with a prefix too
- * (`xmlns:s=`).
+ * (`xmlns:s=`). r10 note 2 and lead r8: the newer event attributes too
+ * (`oncommand`, `onlanguagechange`, `onscrollsnapchange`,
+ * `oncontentvisibilityautostatechange`, …).
  */
 const HANDLER =
-  'on(?:abort|activate|afterprint|animation[a-z]+|auxclick|before[a-z]+|begin|blur|cancel|canplay|canplaythrough|change|click|close|context[a-z]+|copy|cuechange|cut|dblclick|drag|dragend|dragenter|dragleave|dragover|dragstart|drop|durationchange|emptied|end|ended|error|focus|focusin|focusout|formdata|fullscreen[a-z]+|gotpointercapture|hashchange|input|invalid|key[a-z]+|load|loadend|loadeddata|loadedmetadata|loadstart|lostpointercapture|message|messageerror|mouse[a-z]+|offline|online|page[a-z]+|paste|pause|play|playing|pointer[a-z]+|popstate|progress|ratechange|rejectionhandled|repeat|reset|resize|scroll|scrollend|search|securitypolicyviolation|seeked|seeking|select|selectionchange|selectstart|show|slotchange|stalled|storage|submit|suspend|timeupdate|toggle|touch[a-z]+|transition[a-z]+|unhandledrejection|unload|volumechange|waiting|webkit[a-z]+|wheel|zoom)';
+  'on(?:abort|activate|afterprint|animation[a-z]+|auxclick|before[a-z]+|begin|blur|cancel|canplay|canplaythrough|change|click|close|command|compositionend|compositionstart|compositionupdate|contentvisibilityautostatechange|context[a-z]+|copy|cuechange|cut|dblclick|devicemotion|deviceorientation|deviceorientationabsolute|drag|dragend|dragenter|dragleave|dragover|dragstart|drop|durationchange|emptied|end|ended|error|focus|focusin|focusout|formdata|fullscreen[a-z]+|gotpointercapture|hashchange|input|invalid|gesturechange|gestureend|gesturestart|key[a-z]+|languagechange|load|loadend|loadeddata|loadedmetadata|loadstart|lostpointercapture|message|messageerror|mouse[a-z]+|moz[a-z]+|offline|online|orientationchange|page[a-z]+|paste|pause|play|playing|pointer[a-z]+|popstate|progress|ratechange|readystatechange|rejectionhandled|repeat|reset|resize|scroll|scrollend|scrollsnapchange|scrollsnapchanging|search|securitypolicyviolation|seeked|seeking|select|selectionchange|selectstart|show|slotchange|stalled|storage|submit|suspend|timeupdate|toggle|touch[a-z]+|transition[a-z]+|unhandledrejection|unload|visibilitychange|volumechange|waiting|webkit[a-z]+|wheel|zoom)';
 const MARKUP = new RegExp(
   [
     '<!doctype\\s+html',
     '<(?:svg|script|iframe|object|embed|html|body)\\b',
     `<[a-z][^<>]*\\s${HANDLER}\\s*=`,
     '<\\?xml-stylesheet',
-    'xmlns(?::[\\w.-]+)?\\s*=\\s*["\']http://www\\.w3\\.org/(?:1999/xhtml|2000/svg)["\']',
   ].join('|'),
   'i'
 );
+/**
+ * The XHTML and SVG namespaces, as XML compares them: exactly, letter case
+ * included (verifier-2 r10 note 3: `HTTP://WWW.W3.ORG/1999/xhtml` is no
+ * XHTML, so it is not refused). `xmlns` too is lower case in XML.
+ * A namespace value with a reference (`http&#58;//…`, `&ns;`) is refused
+ * too: XML resolves it before binding the namespace (verifier-2 r10 note 1),
+ * and no real namespace URI needs one.
+ */
+const MARKUP_NAMESPACE =
+  /xmlns(?::[\w.-]+)?\s*=\s*(?:["']http:\/\/www\.w3\.org\/(?:1999\/xhtml|2000\/svg)["']|["'][^"'<>&]*&)/;
+/**
+ * An internal DTD subset (lead tools-task r8, from verifier-2 r10 note 1):
+ * its entities (`&ns;`), defaults (`<!ATTLIST … #FIXED`) and character
+ * references can spell a namespace this check would not see. Bounded by the
+ * next `<`, `>` or `[`, so linear.
+ */
+const INTERNAL_DTD = /<!DOCTYPE[^<>[]*\[/;
+
+export function hasInternalDtd(b: Buffer): boolean {
+  return INTERNAL_DTD.test(b.toString('utf8'));
+}
 
 function looksLikeMarkup(b: Buffer, whole = false): boolean {
   const text = (whole ? b : b.subarray(0, 4096))
     .toString('utf8')
     .replace(/^\uFEFF/, '');
-  return MARKUP.test(text);
+  return MARKUP.test(text) || MARKUP_NAMESPACE.test(text);
 }
 
 function isText(b: Buffer): boolean {
@@ -170,6 +192,24 @@ export function checkContent(
 ): string {
   const type = mediaType.trim().toLowerCase().split(';')[0];
   const textType = SOURCE_TYPES[type] === XML || type === 'text/csv';
+  // verifier-2 r10 note 4: the size before the scan.
+  if (!bytes.length) throw fieldError('contentBase64', 'the file is empty');
+  if (bytes.length > MAX_SOURCE_BYTES) {
+    throw fieldError(
+      'contentBase64',
+      `the file is ${bytes.length} bytes; the limit is ${MAX_SOURCE_BYTES} (10 MB)`,
+      'VALIDATION_ERROR',
+      { sourceCode: 'TOO_LARGE' }
+    );
+  }
+  if (SOURCE_TYPES[type] === XML && hasInternalDtd(bytes)) {
+    throw fieldError(
+      'contentBase64',
+      'XML with an internal DTD subset (<!DOCTYPE … [ … ]>) is refused: entities declared there can hide markup from this check, and invoice XML does not need one. Export the file without its DOCTYPE',
+      'VALIDATION_ERROR',
+      { sourceCode: 'XML_DTD_REFUSED' }
+    );
+  }
   if (MARKUP_TYPES.test(type) || looksLikeMarkup(bytes, textType)) {
     throw fieldError(
       MARKUP_TYPES.test(type) ? field : 'contentBase64',
@@ -187,15 +227,6 @@ export function checkContent(
       )}`,
       'VALIDATION_ERROR',
       { sourceCode: 'TYPE_REFUSED' }
-    );
-  }
-  if (!bytes.length) throw fieldError('contentBase64', 'the file is empty');
-  if (bytes.length > MAX_SOURCE_BYTES) {
-    throw fieldError(
-      'contentBase64',
-      `the file is ${bytes.length} bytes; the limit is ${MAX_SOURCE_BYTES} (10 MB)`,
-      'VALIDATION_ERROR',
-      { sourceCode: 'TOO_LARGE' }
     );
   }
   if (!rule.sniff(bytes)) {
