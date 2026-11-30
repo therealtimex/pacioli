@@ -409,6 +409,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - `update_draft_stock_document` refuses a line past what the invoice has left (`items[i].quantity`), or an item not on it (`items[i].item`).
   - `submit_document` and a batch check again, since another receipt may have posted after approval (`BUSINESS_RULE_VIOLATION`; nothing posts).
 - **An invoice made from a receipt or shipment posts only while that document is posted** (verifier-2 r50). The core lets the receipt or shipment be cancelled while the invoice is a draft, and the invoice would then bill goods sent back. So `submit_document` and a batch refuse it (`BUSINESS_RULE_VIOLATION`, naming the document; nothing posts).
+- **And the other way round** (verifier-2 r51): `cancel_document` refuses a receipt or shipment while a posted invoice made from it stands (`CONFLICT`, `details.invoices`; nothing is cancelled). Cancel the invoice first, as the core requires for an invoice with a receipt made from it.
 - **The links in the views** (`/api/view/document` and the write tools' results):
   - an invoice shows `madeFrom` (the receipt or shipment it came from), `stockTransfers` (those made from it, with status) and, once posted, `notTransferred` (per item, in the stock unit);
   - a receipt or shipment shows `madeFrom` (its invoice), else `invoices` (those made from it).
