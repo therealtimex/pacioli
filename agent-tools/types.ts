@@ -30,6 +30,13 @@ export interface WriteTool extends BaseTool {
   kind: 'write';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   run(ctx: ToolContext, input: any, call: CallHandle): Promise<WriteOutcome>;
+  /**
+   * What the tool-call log keeps of the request, when not all of it
+   * (import_payroll_run, #39: a payroll sheet is kept as its hash, so
+   * nothing in it reaches the log). The request hash, which an idempotent
+   * replay compares, is still taken over the whole input.
+   */
+  logRequest?(input: Record<string, unknown>): Record<string, unknown>;
 }
 
 export type AgentTool = ReadTool | WriteTool;

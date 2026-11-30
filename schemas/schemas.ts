@@ -97,6 +97,8 @@ import BankStatement from './app/BankStatement.json';
 import BankStatementLine from './app/BankStatementLine.json';
 import StatementClassification from './app/StatementClassification.json';
 import SourceFileLink from './app/SourceFileLink.json';
+import PayrollMapping from './app/PayrollMapping.json';
+import PayrollMappingColumn from './app/PayrollMappingColumn.json';
 import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
 
@@ -228,6 +230,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
 
   StatementClassification as Schema,
   SourceFileLink as Schema,
+  PayrollMapping as Schema,
+  PayrollMappingColumn as Schema,
   FixedAsset as Schema,
   AllocationSchedule as Schema,
 ];

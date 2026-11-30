@@ -1,0 +1,887 @@
+/**
+ * Payroll import (#39): `set_payroll_mapping`, `get_payroll_mappings` and
+ * `import_payroll_run`.
+ *
+ * A company sets its mapping once: which sheet column is gross pay, which
+ * are deductions withheld and employer contributions (and to which
+ * accounts), which is net pay. A payroll run (from a provider, a
+ * spreadsheet, or calculate_vn_payroll) is then imported as CSV: one row per
+ * anonymous employee code. The import drafts the payroll journal entry, per
+ * account and never per employee, and the net pay transfer; both wait for
+ * approval like any draft. The same run imported again creates nothing.
+ *
+ * What the sheet may hold is checked as the request is read (see
+ * agent-tools/payroll/sheet.ts), so no name, ID or bank detail reaches a
+ * document, a view or the tool-call log.
+ */
+import { createHash } from 'crypto';
+import { Doc } from 'fyo/model/doc';
+import { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import { ModelNameEnum } from 'models/types';
+import { VN_PAYROLL_ACCOUNTS } from 'regional/payroll/vnRules';
+import {
+  configAuditName,
+  configAuditsFor,
+  recordConfigAudit,
+} from '../auditLog';
+import { formatUnits, Units } from '../decimal';
+import {
+  AgentToolError,
+  fieldError,
+  FieldIssue,
+  validationError,
+} from '../errors';
+import {
+  companyCurrency,
+  JOURNAL_ENTRY,
+  loadDoc,
+  serializeJournalEntry,
+} from '../helpers';
+import { findImportRecord, writeImportRecord } from '../imports/records';
+import {
+  COLUMN_KINDS,
+  COLUMN_NAME,
+  COLUMN_NAME_HINT,
+  CODE_COLUMN,
+  EntryLine,
+  EXPENSE_COLUMN,
+  Mapping,
+  MappingColumn,
+  parsePayrollSheet,
+  payrollEntry,
+  PayrollEntry,
+  PayrollSheetSpec,
+  personalColumn,
+  sheetHash,
+  SheetRow,
+} from '../payroll/sheet';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, WriteTool } from '../types';
+import { ChartAccount, findChartAccount } from './chart';
+import { companyDecimals, createDraftJournalEntry } from './imports';
+
+export const PAYROLL_MAPPING = 'PayrollMapping';
+const PAYROLL_MAPPING_COLUMN = 'PayrollMappingColumn';
+const SOURCE_RUN = 'payroll-run';
+const SOURCE_LABEL = 'payroll-run-label';
+const SOURCE_NET = 'payroll-net-pay';
+
+type Who = { agentId: string; reason: string };
+
+/* ------------------------------------------------------------------ */
+/* Reading a mapping                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface MappingOut extends Mapping {
+  /** The header import_payroll_run expects. */
+  sheetHeader: string[];
+}
+
+function toMapping(doc: Record<string, unknown>): MappingOut {
+  const columns = ((doc.columns as Record<string, unknown>[]) ?? [])
+    .slice()
+    .sort((a, b) => ((a.idx as number) ?? 0) - ((b.idx as number) ?? 0))
+    .map(
+      (c): MappingColumn => ({
+        column: c.column as string,
+        kind: c.kind as MappingColumn['kind'],
+        account: (c.account as string) || null,
+        expenseAccount: (c.expenseAccount as string) || null,
+      })
+    );
+  return {
+    name: doc.name as string,
+    payableAccount: doc.payableAccount as string,
+    expenseAccount: doc.expenseAccount as string,
+    bankAccount: (doc.bankAccount as string) || null,
+    columns,
+    sheetHeader: [CODE_COLUMN, ...columns.map((c) => c.column)],
+  };
+}
+
+export async function getPayrollMapping(
+  fyo: Fyo,
+  name: string
+): Promise<MappingOut | null> {
+  const [doc] = (await fyo.db.getAllRaw(PAYROLL_MAPPING, {
+    fields: ['name', 'payableAccount', 'expenseAccount', 'bankAccount'],
+    filters: { name },
+  })) as Record<string, unknown>[];
+  if (!doc) return null;
+  const columns = (await fyo.db.getAllRaw(PAYROLL_MAPPING_COLUMN, {
+    fields: ['column', 'kind', 'account', 'expenseAccount', 'idx'],
+    filters: { parent: name },
+  })) as Record<string, unknown>[];
+  return toMapping({ ...doc, columns });
+}
+
+async function allMappings(fyo: Fyo): Promise<MappingOut[]> {
+  const names = (
+    (await fyo.db.getAllRaw(PAYROLL_MAPPING, {
+      fields: ['name'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  const out: MappingOut[] = [];
+  for (const n of names) out.push((await getPayrollMapping(fyo, n))!);
+  return out;
+}
+
+export function payrollMappingHistory(fyo: Fyo, name: string) {
+  return configAuditsFor(fyo, PAYROLL_MAPPING, name);
+}
+
+/* ------------------------------------------------------------------ */
+/* Account checks                                                      */
+/* ------------------------------------------------------------------ */
+
+type AccountRole = 'expense' | 'liability' | 'bank';
+
+async function checkAccount(
+  fyo: Fyo,
+  value: string,
+  field: string,
+  role: AccountRole
+): Promise<ChartAccount> {
+  const a = await findChartAccount(fyo, value, field);
+  const currency = companyCurrency(fyo);
+  const problem = a.isGroup
+    ? 'is a group; payroll posts to a leaf account'
+    : a.disabled
+    ? 'is disabled'
+    : a.currency && a.currency !== currency
+    ? `is in ${a.currency}; payroll posts in the company currency (${currency})`
+    : role === 'expense' && a.rootType !== 'Expense'
+    ? `is an ${a.rootType.toLowerCase()} account; pay and employer costs go to an expense account`
+    : role === 'liability' && a.rootType !== 'Liability'
+    ? `is an ${a.rootType.toLowerCase()} account; pay owed and amounts withheld are liabilities`
+    : role === 'bank' && !['Bank', 'Cash'].includes(a.accountType ?? '')
+    ? 'is not a bank or cash account; net pay is paid from one'
+    : null;
+  if (problem) throw fieldError(field, `"${a.name}" ${problem}`);
+  return a;
+}
+
+/* ------------------------------------------------------------------ */
+/* set_payroll_mapping                                                 */
+/* ------------------------------------------------------------------ */
+
+const columnInput = s.object({
+  column: s.string({
+    min: 1,
+    max: 40,
+    pattern: COLUMN_NAME,
+    patternHint: COLUMN_NAME_HINT,
+    description: 'The sheet column, as its header says, e.g. "grossPay".',
+  }),
+  kind: s.enum(
+    COLUMN_KINDS,
+    'gross: pay earned (Dr expense / Cr payable). deduction: withheld from pay (Dr payable / Cr account), e.g. employee insurance or income tax. employer: the employer’s cost on top (Dr expense / Cr account). net: what is paid out; one column, checked as gross − deductions on every row.'
+  ),
+  account: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'deduction and employer: the liability credited (required), e.g. "3383" or "Payroll Taxes Payable". gross: an expense account for this column (optional; else the row’s expenseAccount, else the mapping’s). net: not taken.',
+    })
+  ),
+  expenseAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'employer only: the expense account debited (optional; else the row’s expenseAccount, else the mapping’s).',
+    })
+  ),
+});
+
+const setInput = s.object({
+  ...writeFields,
+  name: s.string({
+    min: 1,
+    max: 60,
+    description:
+      'The mapping’s name, e.g. "Default" or the payroll provider’s. Setting a name that exists replaces that mapping.',
+  }),
+  preset: s.optional(
+    s.enum(
+      ['vn-tt133'] as const,
+      'vn-tt133: the columns calculate_vn_payroll returns, on the TT133 accounts create_draft_vn_payroll_entry uses (3341; 3383, 3384, 3385 for BHXH, BHYT, BHTN; 3335 for income tax; 3382 for KPCĐ). Instead of `columns`.'
+    )
+  ),
+  payableAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'The liability the pay is owed on until paid, e.g. "3341" or "Salaries Payable". Required unless `preset`, which gives 3341.',
+    })
+  ),
+  expenseAccount: s.string({
+    max: 200,
+    description:
+      'The expense account for gross pay and employer costs when neither the column nor the row names one, e.g. "6422" or "Salaries".',
+  }),
+  bankAccount: s.optional(
+    s.nullable(
+      s.string({
+        max: 200,
+        description:
+          'The bank or cash account net pay is paid from, for the net pay draft; null clears it.',
+      })
+    )
+  ),
+  columns: s.optional(
+    s.array(columnInput, {
+      min: 2,
+      max: 40,
+      description:
+        'Every amount column of the sheet: at least one gross, exactly one net. Instead of `preset`.',
+    })
+  ),
+});
+type SetArgs = InferShape<typeof setInput.shape> & Who;
+
+function presetColumns(
+  preset: 'vn-tt133'
+): InferShape<typeof columnInput.shape>[] {
+  const a = VN_PAYROLL_ACCOUNTS;
+  void preset;
+  return [
+    { column: 'grossPay', kind: 'gross' },
+    { column: 'employeeBhxh', kind: 'deduction', account: a.bhxh },
+    { column: 'employeeBhyt', kind: 'deduction', account: a.bhyt },
+    { column: 'employeeBhtn', kind: 'deduction', account: a.bhtn },
+    { column: 'pit', kind: 'deduction', account: a.pit },
+    { column: 'netPay', kind: 'net' },
+    { column: 'employerBhxh', kind: 'employer', account: a.bhxh },
+    { column: 'employerBhyt', kind: 'employer', account: a.bhyt },
+    { column: 'employerBhtn', kind: 'employer', account: a.bhtn },
+    { column: 'tradeUnionFee', kind: 'employer', account: a.tradeUnion },
+  ];
+}
+
+async function resolveMapping(fyo: Fyo, input: SetArgs): Promise<Mapping> {
+  if (input.preset && input.columns)
+    throw fieldError('columns', 'give `preset` or `columns`, not both');
+  if (!input.preset && !input.columns)
+    throw fieldError('columns', 'is required (or give `preset`)');
+  const columnsIn = input.columns ?? presetColumns(input.preset!);
+  const payableIn =
+    input.payableAccount ??
+    (input.preset ? VN_PAYROLL_ACCOUNTS.payable : undefined);
+  if (!payableIn) throw fieldError('payableAccount', 'is required');
+
+  const payable = await checkAccount(
+    fyo,
+    payableIn,
+    'payableAccount',
+    'liability'
+  );
+  const expense = await checkAccount(
+    fyo,
+    input.expenseAccount,
+    'expenseAccount',
+    'expense'
+  );
+  const bank = input.bankAccount
+    ? await checkAccount(fyo, input.bankAccount, 'bankAccount', 'bank')
+    : null;
+
+  const field = (i: number, f: string) =>
+    input.columns ? `columns[${i}].${f}` : 'preset';
+  const columns: MappingColumn[] = [];
+  const seen = new Map<string, number>();
+  for (const [i, c] of columnsIn.entries()) {
+    const lower = c.column.toLowerCase();
+    if (seen.has(lower))
+      throw fieldError(
+        field(i, 'column'),
+        `"${c.column}" is also columns[${String(seen.get(lower))}]`
+      );
+    seen.set(lower, i);
+    if (c.column === CODE_COLUMN || c.column === EXPENSE_COLUMN)
+      throw fieldError(
+        field(i, 'column'),
+        `"${c.column}" is the sheet's ${
+          c.column === CODE_COLUMN ? 'employee code' : 'row expense account'
+        } column, not an amount`
+      );
+    if (personalColumn(c.column))
+      throw fieldError(
+        field(i, 'column'),
+        `"${c.column}" looks like personal data (a name, ID, bank detail or contact); the books never hold it`
+      );
+    let account: string | null = null;
+    let expenseAccount: string | null = null;
+    if (c.kind === 'net') {
+      if (c.account || c.expenseAccount)
+        throw fieldError(
+          field(i, c.account ? 'account' : 'expenseAccount'),
+          'net pay takes no account: it stays on the payable account until paid'
+        );
+    } else if (c.kind === 'gross') {
+      if (c.expenseAccount)
+        throw fieldError(
+          field(i, 'expenseAccount'),
+          'a gross column names its expense account in `account`'
+        );
+      if (c.account)
+        account = (
+          await checkAccount(fyo, c.account, field(i, 'account'), 'expense')
+        ).name;
+    } else {
+      if (!c.account)
+        throw fieldError(
+          field(i, 'account'),
+          `is required: the liability a${
+            c.kind === 'employer' ? 'n employer contribution' : ' deduction'
+          } is credited to`
+        );
+      account = (
+        await checkAccount(fyo, c.account, field(i, 'account'), 'liability')
+      ).name;
+      if (account === payable.name)
+        throw fieldError(
+          field(i, 'account'),
+          `is the payable account; ${c.kind} amounts go to their own liability`
+        );
+      if (c.kind === 'deduction' && c.expenseAccount)
+        throw fieldError(
+          field(i, 'expenseAccount'),
+          'a deduction is withheld from pay: it takes no expense account'
+        );
+      if (c.expenseAccount)
+        expenseAccount = (
+          await checkAccount(
+            fyo,
+            c.expenseAccount,
+            field(i, 'expenseAccount'),
+            'expense'
+          )
+        ).name;
+    }
+    columns.push({ column: c.column, kind: c.kind, account, expenseAccount });
+  }
+  const nets = columns.filter((c) => c.kind === 'net').length;
+  if (nets !== 1)
+    throw fieldError(
+      'columns',
+      `needs exactly one net column, has ${nets}: every row is checked as gross − deductions = net`
+    );
+  if (!columns.some((c) => c.kind === 'gross'))
+    throw fieldError('columns', 'needs at least one gross column');
+  return {
+    name: input.name.trim(),
+    payableAccount: payable.name,
+    expenseAccount: expense.name,
+    bankAccount: bank?.name ?? null,
+    columns,
+  };
+}
+
+const forAudit = (m: Mapping) => ({
+  payableAccount: m.payableAccount,
+  expenseAccount: m.expenseAccount,
+  bankAccount: m.bankAccount,
+  columns: m.columns,
+});
+const same = (a: Mapping, b: Mapping) =>
+  JSON.stringify(forAudit(a)) === JSON.stringify(forAudit(b));
+
+export const setPayrollMappingTool: WriteTool = {
+  name: 'set_payroll_mapping',
+  kind: 'write',
+  description:
+    "Set a company's payroll mapping (#39), once: which payroll sheet column is gross pay, which are deductions withheld and employer contributions and the liability each is credited to, which is net pay, plus the payable, default expense and (optional) bank account. A recorded configuration change, no approval: it posts nothing. Imports post per account, never per employee (no employee enters the ledger). `preset: \"vn-tt133\"` gives calculate_vn_payroll's columns on the TT133 accounts. A name that exists is replaced (only later imports read it). Refused: no net column or two, no gross column, a deduction or employer column without its liability, the payable account as a column's account, a column named code/expenseAccount or like personal data, and accounts that are groups, disabled, in another currency or of the wrong kind (expense, liability, bank/cash); each refusal names the field. Leaves an AuditRecord (PayrollMappingAdded / PayrollMappingChanged). The same mapping again: changed false.",
+  input: setInput,
+  async run(ctx, input: SetArgs, call) {
+    const { fyo } = ctx;
+    const name = input.name.trim();
+    if (
+      call.reference?.schemaName === PAYROLL_MAPPING &&
+      call.reference.name === name
+    ) {
+      const done = await fyo.db.exists(
+        ModelNameEnum.AuditRecord,
+        configAuditName(call.key, name)
+      );
+      return {
+        result: {
+          mapping: await getPayrollMapping(fyo, name),
+          changed: done,
+          auditRecord: done ? configAuditName(call.key, name) : null,
+        },
+        reference: call.reference,
+      };
+    }
+    const mapping = await resolveMapping(fyo, input);
+    const before = await getPayrollMapping(fyo, name);
+    if (before && same(before, mapping)) {
+      return {
+        result: { mapping: before, changed: false, auditRecord: null },
+        reference: { schemaName: PAYROLL_MAPPING, name },
+      };
+    }
+    const values = {
+      payableAccount: mapping.payableAccount,
+      expenseAccount: mapping.expenseAccount,
+      bankAccount: mapping.bankAccount,
+    };
+    const rows = mapping.columns.map((c) => ({ ...c }));
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      let doc: Doc;
+      if (before) {
+        doc = await fyo.doc.getDoc(PAYROLL_MAPPING, name, {
+          skipDocumentCache: true,
+        });
+        // Doc.set appends to a table; empty it first so the rows are
+        // replaced.
+        doc.columns = [];
+        await doc.set({ ...values, columns: rows });
+      } else {
+        doc = fyo.doc.getNewDoc(PAYROLL_MAPPING, {
+          name,
+          ...values,
+          columns: rows,
+        });
+      }
+      await doc.sync();
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_payroll_mapping',
+        kind: before ? 'PayrollMappingChanged' : 'PayrollMappingAdded',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: PAYROLL_MAPPING,
+        targetName: name,
+        before: before ? forAudit(before) : null,
+        after: forAudit(mapping),
+      });
+      await call.attach(PAYROLL_MAPPING, name);
+      return record;
+    });
+    return {
+      result: {
+        mapping: await getPayrollMapping(fyo, name),
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: PAYROLL_MAPPING, name },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* get_payroll_mappings                                                */
+/* ------------------------------------------------------------------ */
+
+const getInput = s.object({
+  name: s.optional(
+    s.string({ max: 60, description: 'One mapping, by name; default all.' })
+  ),
+});
+
+export const getPayrollMappingsTool: ReadTool = {
+  name: 'get_payroll_mappings',
+  kind: 'read',
+  description:
+    'The payroll mappings (#39): for each, the payable, default expense and bank account, every column with its kind and account, and `sheetHeader`, the header import_payroll_run expects (plus an optional expenseAccount column). Unknown name NOT_FOUND on name.',
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    const { fyo } = ctx;
+    if (input.name !== undefined) {
+      const one = await getPayrollMapping(fyo, input.name.trim());
+      if (!one)
+        throw fieldError(
+          'name',
+          `payroll mapping "${input.name}" does not exist (set_payroll_mapping)`,
+          'NOT_FOUND'
+        );
+      return { mappings: [one] };
+    }
+    return { mappings: await allMappings(fyo) };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* import_payroll_run                                                  */
+/* ------------------------------------------------------------------ */
+
+const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+/**
+ * verifier-2 r13: the run label and the voucher go into the log and the
+ * entries, so they are checked as the request is read, like an employee
+ * code: no spaces (so no name or memo), no run of 9 or more digits (so no
+ * ID or account number).
+ */
+const RUN_LABEL = /^(?!.*\d{9})[A-Za-z][A-Za-z0-9_]{0,39}$/;
+const VOUCHER = /^(?!.*\d{9})[A-Za-z0-9][A-Za-z0-9._/-]{0,39}$/;
+
+const importInput = s.object({
+  ...writeFields,
+  mapping: s.string({
+    min: 1,
+    max: 60,
+    description:
+      'The payroll mapping to read the sheet with (set_payroll_mapping).',
+  }),
+  period: s.string({
+    min: 7,
+    max: 7,
+    pattern: PERIOD,
+    patternHint: 'must be a month, YYYY-MM',
+    description: 'The payroll month, YYYY-MM.',
+  }),
+  content: new PayrollSheetSpec(
+    'The payroll sheet as CSV text (comma, semicolon or tab), header first: `code` (an anonymous employee code such as "NV001": never a name, ID or bank detail), optionally `expenseAccount` (an account code for that row’s cost), then every column of the mapping (get_payroll_mappings, `sheetHeader`). Amounts are plain digits with "." for decimals: no thousands separators, no leading zero, not negative; an empty cell is 0. Nothing else: remove names, IDs, bank details and any column the mapping does not have. An .xlsx converts with `yarn xlsx:csv`.'
+  ),
+  date: s.optional(
+    s.date("The payroll entry's date; default the period's last day.")
+  ),
+  runLabel: s.optional(
+    s.string({
+      min: 1,
+      max: 40,
+      pattern: RUN_LABEL,
+      patternHint:
+        'must be a short label of letters, digits and "_", e.g. "bonus", with no run of 9 or more digits (never a name, ID or account number)',
+      description:
+        'A second run in the same period (e.g. "bonus"); default "main". A different sheet under the same mapping, period and label is refused as a conflict.',
+    })
+  ),
+  referenceNumber: s.optional(
+    s.string({
+      max: 40,
+      pattern: VOUCHER,
+      patternHint:
+        'must be a voucher number such as "BL-2026-07": letters, digits, "-", "_", "/" and ".", no spaces and no run of 9 or more digits (never a transfer memo, a name, an ID or an account number)',
+      description:
+        'The payroll voucher, e.g. "BL-2026-07". It goes on both drafts, so it is checked like an employee code: no spaces, no run of 9+ digits.',
+    })
+  ),
+  netPayment: s.optional(
+    s.boolean(
+      'Also draft the net pay transfer (Dr payable / Cr bank); default true. false when the bank statement line will book it.'
+    )
+  ),
+  bankAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "The bank or cash account net pay is paid from; default the mapping's.",
+    })
+  ),
+  paymentDate: s.optional(
+    s.date("The net pay transfer's date; default the entry's date.")
+  ),
+  dryRun: s.optional(
+    s.boolean('Check the sheet and return the entry without drafting anything.')
+  ),
+});
+type ImportArgs = InferShape<typeof importInput.shape> & Who;
+
+function lastDay(period: string): string {
+  const [y, m] = period.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${period}-${String(d).padStart(2, '0')}`;
+}
+
+const show = (u: Units, decimals: number) => formatUnits(u, decimals);
+
+function entryOut(entry: PayrollEntry, decimals: number) {
+  return {
+    employees: entry.employees,
+    columns: entry.columns.map((c) => ({
+      column: c.column,
+      kind: c.kind,
+      account: c.account,
+      expenseAccount: c.expenseAccount,
+      total: show(c.total, decimals),
+    })),
+    totals: {
+      gross: show(entry.totals.gross, decimals),
+      deductions: show(entry.totals.deductions, decimals),
+      employer: show(entry.totals.employer, decimals),
+      net: show(entry.totals.net, decimals),
+    },
+  };
+}
+
+function linesOut(lines: EntryLine[], decimals: number) {
+  return lines.map((l) => ({
+    account: l.account,
+    debit: l.amount > 0n ? show(l.amount, decimals) : null,
+    credit: l.amount < 0n ? show(-l.amount, decimals) : null,
+  }));
+}
+
+async function existing(fyo: Fyo, source: string, key: string) {
+  const rec = await findImportRecord(fyo, source, key);
+  if (!rec || !(await fyo.db.exists(rec.schemaName, rec.name))) return null;
+  return rec;
+}
+
+async function documentsOut(fyo: Fyo, names: (string | null)[]) {
+  const out: Record<string, unknown>[] = [];
+  const drafts: { schemaName: string; name: string }[] = [];
+  for (const name of names) {
+    if (!name) {
+      out.push({});
+      continue;
+    }
+    const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'mapping');
+    out.push(await serializeJournalEntry(fyo, doc));
+    if (!doc.submitted && !doc.cancelled)
+      drafts.push({ schemaName: JOURNAL_ENTRY, name });
+  }
+  return { out, drafts };
+}
+
+/**
+ * verifier-2 r13: the tool-call log keeps the sheet as its SHA-256 with its
+ * size, never its text, so nothing in it (a column the mapping refuses
+ * later, a number the parse cannot tell from an amount) is recorded.
+ */
+function logPayrollRequest(input: Record<string, unknown>) {
+  const content = String(input.content ?? '');
+  const parsed = parsePayrollSheet(content);
+  return {
+    ...input,
+    content: {
+      sha256: createHash('sha256').update(content).digest('hex'),
+      characters: content.length,
+      rows: parsed.ok ? parsed.sheet.rows.length : null,
+      columns: parsed.ok ? parsed.sheet.columns.length : null,
+    },
+  };
+}
+
+export const importPayrollRunTool: WriteTool = {
+  name: 'import_payroll_run',
+  kind: 'write',
+  logRequest: logPayrollRequest,
+  description:
+    "Import a payroll run (#39) from a CSV sheet, one row per anonymous employee code, read with a payroll mapping (set_payroll_mapping), and DRAFT its journal entry per account, never per employee (per-employee posting is not offered: it would put employees in the ledger): Dr expense / Cr payable the gross pay; Dr expense / Cr each liability the employer contributions; Dr payable / Cr each liability the deductions withheld. The payable is left with the net pay, and a second DRAFT journal entry pays it (Dr payable / Cr bank) unless netPayment is false. Every row must add up (gross − deductions = net); the rows that do not are refused by line and code. The entry equals the run's totals by column (returned). The same sheet again creates nothing (duplicate true, the same drafts, and `optionsIgnored` naming any date, referenceNumber, netPayment, paymentDate or bankAccount that differs from the first import), whatever the idempotency key; a different sheet for the same mapping, period and runLabel is a CONFLICT (PAYROLL_RUN_CONFLICT) while the first draft exists. Names, IDs and bank details are refused before anything is recorded, and the tool-call log keeps the sheet only as its SHA-256. Employee codes are payroll codes such as NV001, never names. Posts nothing: request_batch_approval for the drafts, then submit_document.",
+  input: importInput,
+  async run(ctx, input: ImportArgs, call) {
+    const { fyo } = ctx;
+    const decimals = companyDecimals(fyo);
+    const mapping = await getPayrollMapping(fyo, input.mapping.trim());
+    if (!mapping)
+      throw fieldError(
+        'mapping',
+        `payroll mapping "${input.mapping}" does not exist (set_payroll_mapping)`,
+        'NOT_FOUND'
+      );
+    const parsed = parsePayrollSheet(input.content);
+    if (!parsed.ok) throw validationError(parsed.issues);
+    const sheet = parsed.sheet;
+
+    // A row's own expense account, by code.
+    const issues: FieldIssue[] = [];
+    const rowAccounts = new Map<string, string>();
+    for (const row of sheet.rows) {
+      if (!row.expenseAccount || rowAccounts.has(row.expenseAccount)) continue;
+      try {
+        const a = await checkAccount(
+          fyo,
+          row.expenseAccount,
+          'content',
+          'expense'
+        );
+        rowAccounts.set(row.expenseAccount, a.name);
+      } catch (err) {
+        issues.push({
+          field: 'content',
+          message: `line ${row.line} (${row.code}), ${EXPENSE_COLUMN}: ${(
+            err as Error
+          ).message.replace(/^content: /, '')}`,
+        });
+      }
+    }
+    if (issues.length) throw validationError(issues);
+    const built = payrollEntry(sheet, mapping, decimals, (row: SheetRow) =>
+      row.expenseAccount ? rowAccounts.get(row.expenseAccount)! : null
+    );
+    if (!built.ok) throw validationError(built.issues);
+    const entry = built.entry;
+
+    const date = input.date ?? lastDay(input.period);
+    const paymentDate = input.paymentDate ?? date;
+    const wantsNet = input.netPayment !== false && entry.totals.net > 0n;
+    let bank: string | null = null;
+    if (wantsNet) {
+      const given = input.bankAccount ?? mapping.bankAccount;
+      if (!given)
+        throw fieldError(
+          'bankAccount',
+          `is required to draft the net pay transfer (mapping "${mapping.name}" names none); or set netPayment false`
+        );
+      bank = (
+        await checkAccount(
+          fyo,
+          given,
+          input.bankAccount ? 'bankAccount' : 'mapping',
+          'bank'
+        )
+      ).name;
+    }
+    const netLines: EntryLine[] = bank
+      ? [
+          { account: mapping.payableAccount, amount: entry.totals.net },
+          { account: bank, amount: -entry.totals.net },
+        ]
+      : [];
+
+    const label = input.runLabel ?? 'main';
+    const hash = sheetHash(sheet, mapping.name, input.period);
+    const labelKey = `${mapping.name}\u0000${input.period}\u0000${label}`;
+    const summary = {
+      mapping: mapping.name,
+      period: input.period,
+      runLabel: label,
+      date,
+      ...entryOut(entry, decimals),
+    };
+
+    const done = await existing(fyo, SOURCE_RUN, hash);
+    if (done) {
+      const net = await existing(fyo, SOURCE_NET, hash);
+      const docs = await documentsOut(fyo, [done.name, net?.name ?? null]);
+      // verifier-2 r13 note 1: what this call asked for differently from
+      // the first import is said, not silently dropped.
+      const first = docs.out[0] as {
+        date?: string;
+        referenceNumber?: string | null;
+      };
+      const firstNet = docs.out[1] as {
+        date?: string;
+        accounts?: { account: string }[];
+      };
+      const optionsIgnored: string[] = [];
+      if (input.date && input.date !== first.date) optionsIgnored.push('date');
+      if (
+        input.referenceNumber !== undefined &&
+        input.referenceNumber !== (first.referenceNumber ?? null)
+      )
+        optionsIgnored.push('referenceNumber');
+      if (Boolean(net) !== wantsNet) optionsIgnored.push('netPayment');
+      if (net && input.paymentDate && input.paymentDate !== firstNet.date)
+        optionsIgnored.push('paymentDate');
+      if (
+        net &&
+        bank &&
+        input.bankAccount &&
+        !(firstNet.accounts ?? []).some((a) => a.account === bank)
+      )
+        optionsIgnored.push('bankAccount');
+      return {
+        result: {
+          ...summary,
+          date: first.date ?? summary.date,
+          journalEntry: docs.out[0],
+          netPayment: net ? docs.out[1] : null,
+          drafts: docs.drafts,
+          created: false,
+          duplicate: true,
+          optionsIgnored,
+        },
+        reference: { schemaName: JOURNAL_ENTRY, name: done.name },
+      };
+    }
+    const other = await existing(fyo, SOURCE_LABEL, labelKey);
+    if (other) {
+      throw new AgentToolError(
+        'CONFLICT',
+        `content: mapping "${mapping.name}" already has a different ${input.period} run labelled "${label}" (${other.name}); discard that draft first, or give this run another runLabel (e.g. "bonus")`,
+        {
+          field: 'content',
+          issues: [
+            { field: 'content', message: 'conflicts with an earlier run' },
+          ],
+          payrollCode: 'PAYROLL_RUN_CONFLICT',
+          existing: { schemaName: JOURNAL_ENTRY, name: other.name },
+        }
+      );
+    }
+
+    if (input.dryRun) {
+      return {
+        result: {
+          ...summary,
+          dryRun: true,
+          lines: linesOut(entry.lines, decimals),
+          netPaymentLines: linesOut(netLines, decimals),
+          drafts: [],
+          created: false,
+          duplicate: false,
+        },
+      };
+    }
+
+    const what = `${mapping.name}${label === 'main' ? '' : `, ${label}`}`;
+    const names = await withDbTransaction(fyo, async () => {
+      const accrual = await createDraftJournalEntry(fyo, {
+        date,
+        referenceNumber: input.referenceNumber ?? null,
+        referenceDate: null,
+        userRemark: `Payroll ${input.period} (${what}): ${entry.employees} employee(s)`,
+        lines: entry.lines,
+      });
+      const record = {
+        schemaName: JOURNAL_ENTRY,
+        agentId: input.agentId,
+        key: call.key,
+      };
+      await writeImportRecord(fyo, {
+        ...record,
+        source: SOURCE_RUN,
+        sourceKey: hash,
+        name: accrual,
+      });
+      await writeImportRecord(fyo, {
+        ...record,
+        source: SOURCE_LABEL,
+        sourceKey: labelKey,
+        name: accrual,
+      });
+      let net: string | null = null;
+      if (netLines.length) {
+        net = await createDraftJournalEntry(fyo, {
+          date: paymentDate,
+          referenceNumber: input.referenceNumber ?? null,
+          referenceDate: null,
+          userRemark: `Net pay ${input.period} (${what})`,
+          lines: netLines,
+        });
+        await writeImportRecord(fyo, {
+          ...record,
+          source: SOURCE_NET,
+          sourceKey: hash,
+          name: net,
+        });
+      }
+      await call.attach(JOURNAL_ENTRY, accrual);
+      return { accrual, net };
+    });
+    const docs = await documentsOut(fyo, [names.accrual, names.net]);
+    return {
+      result: {
+        ...summary,
+        journalEntry: docs.out[0],
+        netPayment: names.net ? docs.out[1] : null,
+        drafts: docs.drafts,
+        created: true,
+        duplicate: false,
+      },
+      reference: { schemaName: JOURNAL_ENTRY, name: names.accrual },
+    };
+  },
+};
+
+export const PAYROLL_IMPORT_TOOLS = [
+  setPayrollMappingTool,
+  getPayrollMappingsTool,
+  importPayrollRunTool,
+];
