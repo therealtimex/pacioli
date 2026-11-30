@@ -22,6 +22,8 @@ const props = defineProps<{
   kind: 'pdf' | 'image' | null;
   url: string;
   bytes: Uint8Array | null;
+  /** r27: which version this is (the route's X-Source-State), in words. */
+  note?: string;
   labels: { save: string; close: string; unreadable: string };
 }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -52,6 +54,9 @@ function save() {
   >
     <template #title>{{ file?.fileName }}</template>
     <template #description>
+      <span v-if="note" class="block font-medium" data-test="source-state">{{
+        note
+      }}</span>
       <span class="mono text-xs break-all">{{ file?.sha256 }}</span>
     </template>
     <img

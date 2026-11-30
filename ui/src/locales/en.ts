@@ -103,6 +103,63 @@ export default language({
     'status.posted': 'Posted',
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
+    // r27: lapsed (lead's discard rule, master c7f83aff).
+    'status.lapsed': 'Lapsed',
+    'lapsed.title':
+      'This approval cannot post: its draft was discarded after its submit was refused.',
+    'lapsed.batchTitle':
+      'This batch cannot post: one of its drafts was discarded after its submit was refused.',
+    'lapsed.what': '{document} was discarded {at} by {by}.',
+    'lapsed.whatAt': '{document} was discarded {at}.',
+    'lapsed.batchWhole':
+      'A batch lapses whole: its other drafts post only under a new batch or approval.',
+    'lapsed.next':
+      'The decision and its signature stay as they were. To post, a new approval is needed.',
+    'lapsed.refusals': 'The refused submits:',
+    'lapsed.refused': '{at}, {document}: {code}: {message}',
+    'lapsed.short': 'Draft discarded after a refused submit: cannot post',
+    // r27: #19, links between invoices and receipts or shipments.
+    'links.title': 'Receipts, shipments and invoices',
+    'links.madeFrom': 'Made from',
+    'links.transfers': 'Received or shipped under it:',
+    'links.invoices': 'Invoices made from it:',
+    'links.notReceived': 'Not yet received (in the stock unit)',
+    'links.notShipped': 'Not yet shipped (in the stock unit)',
+    'links.allReceived': 'All of it has been received.',
+    'links.allShipped': 'All of it has been shipped.',
+    'links.col.item': 'Item',
+    'links.col.quantity': 'Quantity',
+    // r27: #20, where a batch or serial number is.
+    'nav.stockTrace': 'Batches and serials',
+    'stock.trace.title': 'Batches and serial numbers',
+    'stock.trace.intro':
+      'Where a batch or a serial number is as at a date, from the stock ledger, and how it moved. Look up an item to list its batches and serial numbers.',
+    'stock.trace.kind': 'Look up',
+    'stock.trace.kind.item': 'Item',
+    'stock.trace.kind.batch': 'Batch',
+    'stock.trace.kind.serial': 'Serial number',
+    'stock.trace.find': 'Find',
+    'stock.trace.ask': 'Enter an item, a batch or a serial number.',
+    'stock.trace.notFound': 'Not found: {value}',
+    'stock.trace.made': 'Made',
+    'stock.trace.expires': 'Expires',
+    'stock.trace.where': 'Where it is on {date}',
+    'stock.trace.noneHere': 'None of it is in stock on {date}.',
+    'stock.trace.notInStock': 'Not in stock',
+    'stock.trace.status': 'Status',
+    'stock.trace.inconsistent':
+      'Its stored status ({status}) and the stock ledger disagree. Tell whoever keeps the stock.',
+    'stock.trace.disagree': 'status and ledger disagree',
+    'stock.trace.movements': 'Movements',
+    'stock.trace.noMovements': 'No movements to this date.',
+    'stock.trace.document': 'Document',
+    'stock.trace.batches': 'Batches',
+    'stock.trace.serials': 'Serial numbers ({inStock} in stock)',
+    'stock.trace.noBatches': 'No batches for this item.',
+    'stock.trace.noSerials': 'No serial numbers for this item.',
+    'stock.serialStatus.Active': 'Active (in stock)',
+    'stock.serialStatus.Inactive': 'Inactive (not received)',
+    'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
 
     'flag.unbalanced': 'Totals do not balance',
@@ -1032,8 +1089,21 @@ export default language({
       'These files are part of what is approved: they were signed with the request, and adding, replacing or removing one makes the approval stale.',
     'sources.unsigned':
       'The files attached to the draft now. This approval was requested before files were signed, so they are not part of what it approves.',
+    // r27: a stale approval's files, approved and current side by side.
     'sources.changedSince':
-      "The draft's files changed since the request: what is listed is what was signed.",
+      "The draft's files changed since the request, so this approval is stale. Each changed file is shown twice: the approved file, as signed with the request, and the current one on the draft.",
+    'sources.unchanged': 'Unchanged since the request',
+    'sources.changedFiles': 'Changed since the request',
+    'sources.approvedFile': 'Approved file',
+    'sources.currentFile': 'Current file',
+    'sources.noneApproved': 'None: added since the request.',
+    'sources.noneCurrent': 'None: removed from the draft since the request.',
+    'sources.notSigned': 'Not signed',
+    'sources.notServed':
+      'This version is no longer on the draft, and the request that signed it can no longer post (rejected, superseded or lapsed), so the server no longer serves it.',
+    'sources.state.approved':
+      'The approved file: the version signed with the request, kept while the request can still post.',
+    'sources.state.attached': 'The current file: the version on the draft now.',
     'sources.view': 'View',
     'sources.save': 'Save',
     'sources.close': 'Close',

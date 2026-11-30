@@ -2,7 +2,8 @@
 /**
  * An approval's state, in the kit's status colours (docs/design.md,
  * "Meanings"): waiting for a decision is warning; approved and posted is
- * success; rejected, stale or invalid is danger; superseded is neutral.
+ * success; rejected, stale, lapsed or invalid is danger; superseded is
+ * neutral.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
@@ -26,6 +27,7 @@ const variant = computed(() => {
     case 'rejected':
     case 'invalid':
     case 'stale':
+    case 'lapsed':
       return 'danger';
     default:
       return 'default';
