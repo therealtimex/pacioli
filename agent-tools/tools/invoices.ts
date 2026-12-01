@@ -1065,7 +1065,44 @@ export const updateDraftInvoice: WriteTool = {
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
 
+    // #47 (lead r68): a draft made from an order keeps its order and each
+    // line's order line while the line stays the same item; anything else
+    // is refused, naming the order line (the core refuses the inconsistent
+    // result too, as a backstop).
+    const fromOrder = (doc.order as string) || null;
+    const orderLines = ((doc.items as Doc[]) ?? []).map((r) => ({
+      item: r.item as string,
+      orderItem: (r.orderItem as string) || null,
+    }));
+    if (fromOrder) {
+      if (content.party !== doc.party)
+        throw fieldError(
+          'party',
+          `${input.name} was made from order ${fromOrder}, for ${String(
+            doc.party
+          )}; its party can't change. Draft another invoice for ${content.party}.`
+        );
+      content.items.forEach((line, i) => {
+        const was = orderLines[i];
+        if (!was?.orderItem)
+          throw fieldError(
+            `items[${i}].item`,
+            `${input.name} was made from order ${fromOrder}: a line that isn't one of its order lines can't be added here (draft_invoice_from_order makes the order's lines; another invoice takes the rest)`
+          );
+        if (line.item !== was.item)
+          throw fieldError(
+            `items[${i}].item`,
+            `${input.name} line ${i + 1} is order ${fromOrder} line ${
+              was.orderItem
+            } (${was.item}); it stays that item. Change its quantity, rate or tax, or remove it.`
+          );
+      });
+    }
+
     await applyContent(fyo, doc, content);
+    if (fromOrder)
+      for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
+        await row.set('orderItem', orderLines[i].orderItem);
     const before = await checkInvoice(fyo, doc, content);
     if (before.length) {
       throw coreChanged(before, 'before saving; nothing was saved');

@@ -1,0 +1,883 @@
+/**
+ * #47 (lead r68): sales and purchase orders, the tools. The core is
+ * core-dev-2's (models/baseModels/Order): an order never posts and is never
+ * approved itself (lead r16 (a)); it moves through its status only by the
+ * recorded actions (confirm, amend, close, cancel: AuditRecords with the
+ * agent and its reason); what it makes (invoices, shipments, receipts) goes
+ * through the approval like any draft, and a made document past its order
+ * line is refused at the request and at posting (ORDER_QUANTITY_REFUSED,
+ * in the core's words).
+ *
+ * - create_draft_sales_order / create_draft_purchase_order, update_draft_order:
+ *   the lines are held to the invoice tools' rules for that side (party
+ *   role, items, tax templates, units; a rate on every line; a party in
+ *   another currency gives exchangeRate, as an invoice does).
+ * - confirm_order, amend_order, close_order, cancel_order: the core's
+ *   actions, with the agent and its reason.
+ * - get_order (progress per line, net of returns), list_orders (open, to
+ *   deliver, to bill).
+ * - draft_invoice_from_order, draft_shipment_from_order /
+ *   draft_receipt_from_order, convert_quote_to_order: the core's
+ *   orderDocuments functions; what is left by default, or a quantity per
+ *   order line.
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import type { Order } from 'models/baseModels/Order/Order';
+import {
+  amendOrder,
+  cancelOrder,
+  closeOrder,
+  confirmOrder,
+  OrderRef,
+} from 'models/baseModels/Order/orderActions';
+import {
+  convertQuoteToOrder,
+  draftInvoiceFromOrder,
+  draftStockTransferFromOrder,
+  OrderError,
+} from 'models/baseModels/Order/orderDocuments';
+import {
+  OrderLineProgress,
+  orderProgress,
+} from 'models/baseModels/Order/orderProgress';
+import { ModelNameEnum } from 'models/types';
+import { AgentToolError, fieldError, toAgentToolError } from '../errors';
+import { PURCHASE_INVOICE, SALES_INVOICE, loadRaw } from '../helpers';
+import { dateFromISO, dateToISO, moneyToString } from '../money';
+import { InferShape, s, writeFields } from '../spec';
+import { ReadTool, ToolContext, WriteTool } from '../types';
+import { InvoiceContent, lineSpec, validateContent } from './invoices';
+
+export const SALES_ORDER = ModelNameEnum.SalesOrder;
+export const PURCHASE_ORDER = ModelNameEnum.PurchaseOrder;
+type OrderSchema = ModelNameEnum.SalesOrder | ModelNameEnum.PurchaseOrder;
+const ORDER_SCHEMAS = [SALES_ORDER, PURCHASE_ORDER] as const;
+const INVOICE_OF: Record<OrderSchema, string> = {
+  [SALES_ORDER]: SALES_INVOICE,
+  [PURCHASE_ORDER]: PURCHASE_INVOICE,
+};
+const EPS = 1e-9;
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                              */
+/* ------------------------------------------------------------------ */
+
+/** The order named, of either side; NOT_FOUND on `field` otherwise. */
+async function orderRef(
+  fyo: Fyo,
+  name: string,
+  field: string
+): Promise<OrderRef> {
+  for (const schemaName of ORDER_SCHEMAS)
+    if (await fyo.db.exists(schemaName, name)) return { schemaName, name };
+  throw new AgentToolError('NOT_FOUND', `Order "${name}" does not exist`, {
+    field,
+  });
+}
+
+async function loadOrder(fyo: Fyo, ref: OrderRef): Promise<Order> {
+  return (await fyo.doc.getDoc(ref.schemaName, ref.name, {
+    skipDocumentCache: true,
+  })) as Order;
+}
+
+/** A core order refusal as a tool error: its code kept in details.reason. */
+function orderError(err: unknown, field: string): AgentToolError {
+  if (err instanceof OrderError) {
+    const code =
+      err.code === 'NOT_FOUND'
+        ? 'NOT_FOUND'
+        : err.code === 'ORDER_NOT_OPEN'
+        ? 'CONFLICT'
+        : err.code === 'NOTHING_LEFT'
+        ? 'BUSINESS_RULE_VIOLATION'
+        : 'VALIDATION_ERROR';
+    const at =
+      err.code === 'LOCATION_REQUIRED'
+        ? 'location'
+        : ['NOT_THIS_ORDER', 'OVER_ORDER'].includes(err.code) ||
+          err.code === 'VALIDATION_ERROR'
+        ? 'lines'
+        : field;
+    return new AgentToolError(code, err.message, {
+      field: at,
+      reason: err.code,
+    });
+  }
+  const e = toAgentToolError(err);
+  return e.details?.field
+    ? e
+    : new AgentToolError(e.code, e.message, { ...(e.details ?? {}), field });
+}
+
+const num = (v: unknown) => Number(v ?? 0) || 0;
+
+/** The order as the tools give it. */
+export async function serializeOrder(fyo: Fyo, doc: Doc) {
+  const o = doc as Order;
+  return {
+    schemaName: o.schemaName,
+    name: o.name as string,
+    party: o.party as string,
+    date: dateToISO(o.date),
+    expectedDate: dateToISO(o.expectedDate) ?? null,
+    status: o.status ?? 'draft',
+    statusReason: o.statusReason ?? null,
+    currency: o.currency ?? null,
+    exchangeRate:
+      o.exchangeRate && o.exchangeRate !== 1 ? o.exchangeRate : null,
+    quote: (o.quote as string) || null,
+    terms: o.terms ?? null,
+    paymentTermDays: num(o.paymentTermDays) || null,
+    lines: ((o.items ?? []) as Doc[]).map((l) => ({
+      orderItem: l.name as string,
+      item: l.item as string,
+      description: (l.description as string) || null,
+      quantity: num(l.quantity),
+      unit: (l.unit as string) || null,
+      ...(l.transferUnit && l.transferUnit !== l.unit
+        ? {
+            inUnit: {
+              unit: l.transferUnit as string,
+              quantity: num(l.transferQuantity),
+              factor: num(l.unitConversionFactor),
+            },
+          }
+        : {}),
+      rate: moneyToString(l.rate),
+      tax: (l.tax as string) || null,
+      amount: moneyToString(l.amount),
+    })),
+    netTotal: moneyToString(o.netTotal),
+    taxes: ((o.taxes ?? []) as Doc[]).map((t) => ({
+      account: t.account as string,
+      rate: num(t.rate),
+      amount: moneyToString(t.amount),
+    })),
+    grandTotal: moneyToString(o.grandTotal),
+  };
+}
+
+/** Per line, what is left to deliver and to bill, and the order's state. */
+function progressOf(progress: OrderLineProgress[]) {
+  const lines = progress.map((p) => ({
+    orderItem: p.orderItem,
+    item: p.item,
+    ordered: p.ordered,
+    delivered: p.delivered,
+    deliveryReturned: p.deliveryReturned,
+    deliveryDrafts: p.deliveryDrafts,
+    billed: p.billed,
+    billingReturned: p.billingReturned,
+    billingDrafts: p.billingDrafts,
+    toDeliver: Math.max(0, p.ordered - p.delivered),
+    toBill: Math.max(0, p.ordered - p.billed),
+  }));
+  const delivered = lines.every((l) => l.toDeliver < EPS);
+  const billed = lines.every((l) => l.toBill < EPS);
+  return {
+    lines,
+    state:
+      delivered && billed
+        ? 'completed'
+        : delivered
+        ? 'delivered'
+        : billed
+        ? 'billed'
+        : lines.some((l) => l.delivered > EPS || l.billed > EPS)
+        ? 'partly done'
+        : 'open',
+    toDeliver: !delivered,
+    toBill: !billed,
+  };
+}
+
+/** The documents made from an order (invoices, transfers), any state. */
+async function madeFrom(fyo: Fyo, o: Order) {
+  const out: {
+    schemaName: string;
+    name: string;
+    date: string | null;
+    isReturn: boolean;
+    status: string;
+  }[] = [];
+  for (const schemaName of [o.invoiceSchemaName, o.transferSchemaName]) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date', 'submitted', 'cancelled', 'returnAgainst'],
+      filters: { order: o.name as string },
+      orderBy: 'date',
+      order: 'asc',
+    })) as Record<string, unknown>[];
+    for (const r of rows)
+      out.push({
+        schemaName,
+        name: r.name as string,
+        date: dateToISO(r.date),
+        isReturn: Boolean(r.returnAgainst),
+        status: num(r.cancelled)
+          ? 'cancelled'
+          : num(r.submitted)
+          ? 'posted'
+          : 'draft',
+      });
+  }
+  return out;
+}
+
+async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
+  const o = await loadOrder(fyo, ref);
+  const progress = progressOf(await orderProgress(fyo, o));
+  return {
+    ...(await serializeOrder(fyo, o)),
+    progress,
+    ...(withDocs ? { documents: await madeFrom(fyo, o) } : {}),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* create / update a draft order                                        */
+/* ------------------------------------------------------------------ */
+
+const orderFields = (side: 'sales' | 'purchase') => ({
+  party: s.string({
+    max: 200,
+    description:
+      side === 'sales'
+        ? 'Customer name (role Customer or Both).'
+        : 'Supplier name (role Supplier or Both).',
+  }),
+  date: s.date(
+    'Order date, YYYY-MM-DD. Required; there is no "today" default.'
+  ),
+  expectedDate: s.optional(
+    s.date(
+      side === 'sales'
+        ? 'When the goods are to be delivered, YYYY-MM-DD.'
+        : 'When the goods are expected, YYYY-MM-DD.'
+    )
+  ),
+  items: s.array(lineSpec(side), { min: 1, max: 200 }),
+  exchangeRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "Only for a party whose currency is not the company's, and then required, as for an invoice: the company-currency amount of one unit of the order's currency. For information on the order; each invoice made from it takes its own.",
+    })
+  ),
+  paymentTermDays: s.optional(
+    s.int({
+      min: 0,
+      max: 3650,
+      description:
+        "#45: payment terms in days, copied to the invoices made from it (their due date: their date plus these days). 0 or omitted: the invoice's own default.",
+    })
+  ),
+  terms: s.optional(s.string({ max: 5000 })),
+});
+
+function contentOf(input: Record<string, unknown>): InvoiceContent {
+  return {
+    party: input.party as string,
+    date: input.date as string,
+    items: input.items as InvoiceContent['items'],
+    exchangeRate: input.exchangeRate as string | undefined,
+  };
+}
+
+/** Lines and header on the order, held to the invoice rules of its side. */
+async function applyOrder(
+  fyo: Fyo,
+  doc: Doc,
+  schemaName: OrderSchema,
+  input: Record<string, unknown>
+) {
+  const content = contentOf(input);
+  // The invoice tools' checks for that side: the party's role, the items,
+  // the tax templates, the units, a rate on every line, and exchangeRate
+  // for (and only for) a party in another currency.
+  await validateContent(
+    fyo,
+    INVOICE_OF[schemaName] as typeof SALES_INVOICE,
+    content,
+    'party'
+  );
+  if (input.expectedDate && (input.expectedDate as string) < content.date)
+    throw fieldError(
+      'expectedDate',
+      `${String(input.expectedDate)} is before the order date ${content.date}`
+    );
+  await doc.set('party', content.party);
+  await doc.set('date', dateFromISO(content.date));
+  await doc.set(
+    'expectedDate',
+    input.expectedDate ? dateFromISO(input.expectedDate as string) : null
+  );
+  const company = fyo.singles.SystemSettings?.currency as string;
+  const partyCurrency =
+    ((await fyo.getValue('Party', content.party, 'currency')) as string) ||
+    company;
+  await doc.set('currency', partyCurrency);
+  await doc.set(
+    'exchangeRate',
+    content.exchangeRate ? Number(content.exchangeRate) : 1
+  );
+  await doc.set('paymentTermDays', num(input.paymentTermDays));
+  await doc.set('terms', (input.terms as string) ?? '');
+  for (let i = ((doc.items as Doc[]) ?? []).length - 1; i >= 0; i--)
+    await doc.remove('items', i);
+  for (const line of content.items) {
+    await doc.append('items', {});
+    const row = (doc.items as Doc[]).at(-1)!;
+    await row.set('item', line.item);
+    const conv = line.conversion;
+    if (conv) {
+      await row.set('transferUnit', conv.unit);
+      await row.set('transferQuantity', line.quantity);
+      await row.set('rate', fyo.pesa(line.rate as string).div(conv.factor));
+    } else {
+      await row.set('transferQuantity', line.quantity);
+      await row.set('rate', fyo.pesa(line.rate as string));
+    }
+    await row.set('tax', line.tax ?? '');
+    if (line.description !== undefined)
+      await row.set('description', line.description);
+  }
+}
+
+function createOrderTool(schemaName: OrderSchema): WriteTool {
+  const side = schemaName === SALES_ORDER ? 'sales' : 'purchase';
+  const input = s.object({ ...writeFields, ...orderFields(side) });
+  return {
+    name:
+      side === 'sales'
+        ? 'create_draft_sales_order'
+        : 'create_draft_purchase_order',
+    kind: 'write',
+    description: `#47: a draft ${side} order (${
+      side === 'sales' ? "a customer's" : 'to a supplier'
+    }). It never posts and is never approved itself. Lines as for a ${side} invoice (item, quantity, rate and tax required; unit optional). A party in another currency gives exchangeRate, as an invoice does. Confirm it with confirm_order; then draft_invoice_from_order and draft_${
+      side === 'sales' ? 'shipment' : 'receipt'
+    }_from_order make its documents, which go through the approval as usual.`,
+    input,
+    async run(ctx, args: Record<string, unknown>, call) {
+      const { fyo } = ctx;
+      if (
+        call.reference &&
+        (await loadRaw(fyo, schemaName, call.reference.name))
+      )
+        return {
+          result: await orderView(fyo, {
+            schemaName,
+            name: call.reference.name,
+          }),
+          reference: call.reference,
+        };
+      const doc = fyo.doc.getNewDoc(schemaName, {}, false);
+      await applyOrder(fyo, doc, schemaName, args);
+      const name = await withDbTransaction(fyo, async () => {
+        await doc.sync();
+        await call.attach(schemaName, doc.name as string);
+        return doc.name as string;
+      });
+      return {
+        result: await orderView(fyo, { schemaName, name }),
+        reference: { schemaName, name },
+      };
+    },
+  };
+}
+
+export const createDraftSalesOrder = createOrderTool(SALES_ORDER);
+export const createDraftPurchaseOrder = createOrderTool(PURCHASE_ORDER);
+
+const updateInput = s.object({
+  ...writeFields,
+  name: s.string({ max: 200, description: 'The draft order.' }),
+  ...orderFields('sales'),
+  items: s.array(lineSpec('any'), { min: 1, max: 200 }),
+});
+
+export const updateDraftOrder: WriteTool = {
+  name: 'update_draft_order',
+  kind: 'write',
+  description:
+    "#47: replace a DRAFT order's party, dates, lines and terms (as create took them). A confirmed order's lines change only with amend_order, which is recorded.",
+  input: updateInput,
+  async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
+    const { fyo } = ctx;
+    const ref = await orderRef(fyo, input.name, 'name');
+    const doc = await loadOrder(fyo, ref);
+    if ((doc.status ?? 'draft') !== 'draft')
+      throw new AgentToolError(
+        'CONFLICT',
+        `${input.name} is ${String(
+          doc.status
+        )}: only a draft order is replaced; change a confirmed one with amend_order`,
+        { field: 'name', status: doc.status }
+      );
+    await applyOrder(
+      fyo,
+      doc,
+      ref.schemaName,
+      input as unknown as Record<string, unknown>
+    );
+    await withDbTransaction(fyo, async () => {
+      await doc.sync();
+      await call.attach(ref.schemaName, input.name);
+    });
+    return {
+      result: await orderView(fyo, ref),
+      reference: { schemaName: ref.schemaName, name: input.name },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* confirm / amend / close / cancel                                     */
+/* ------------------------------------------------------------------ */
+
+const actionInput = s.object({
+  ...writeFields,
+  order: s.string({ max: 200, description: 'The order, e.g. "SO-1001".' }),
+});
+
+function actionTool(
+  name: string,
+  description: string,
+  act: typeof confirmOrder
+): WriteTool {
+  return {
+    name,
+    kind: 'write',
+    description,
+    input: actionInput,
+    async run(ctx, input: InferShape<typeof actionInput.shape>, call) {
+      const { fyo } = ctx;
+      const ref = await orderRef(fyo, input.order, 'order');
+      let done: { auditRecord: string };
+      try {
+        done = await act(fyo, {
+          ...ref,
+          by: input.agentId,
+          reason: input.reason,
+        });
+      } catch (err) {
+        throw orderError(err, 'order');
+      }
+      await call.attach(ref.schemaName, input.order);
+      return {
+        result: {
+          order: await orderView(fyo, ref),
+          auditRecord: done.auditRecord,
+        },
+        reference: ref,
+      };
+    },
+  };
+}
+
+export const confirmOrderTool = actionTool(
+  'confirm_order',
+  '#47: confirm a draft order (sent or accepted): its lines are then locked except by amend_order, and documents can be made from it. Recorded (AuditRecord OrderConfirmed) with the agent and its reason. Not an approval: an order posts nothing.',
+  confirmOrder
+);
+export const closeOrderTool = actionTool(
+  'close_order',
+  '#47: close an order: nothing more is expected; what is left is dropped and no more documents are made from it. Recorded (OrderClosed) with the agent and its reason; the documents already made stay as they are.',
+  closeOrder
+);
+export const cancelOrderTool = actionTool(
+  'cancel_order',
+  '#47: cancel an order, only while nothing made from it has posted. Recorded (OrderCancelled) with the agent and its reason. No more documents are made from it.',
+  cancelOrder
+);
+
+const amendInput = s.object({
+  ...writeFields,
+  order: s.string({ max: 200, description: 'The confirmed order.' }),
+  lines: s.array(
+    s.object({
+      orderItem: s.optional(
+        s.string({
+          max: 200,
+          description:
+            'An existing order line (get_order lines[].orderItem); omit to add a line.',
+        })
+      ),
+      item: s.optional(s.string({ max: 200, description: 'For a new line.' })),
+      quantity: s.optional(
+        s.quantity('The new ordered quantity, in the stock unit.')
+      ),
+      rate: s.optional(
+        s.money({ description: 'The new rate per stock unit.' })
+      ),
+      tax: s.optional(s.nullable(s.string({ max: 200 }))),
+    }),
+    { min: 1, max: 200 }
+  ),
+});
+
+export const amendOrderTool: WriteTool = {
+  name: 'amend_order',
+  kind: 'write',
+  description:
+    "#47: change a confirmed order's lines (quantity, rate, tax) or add a line; recorded (OrderAmended, before and after) with the agent and its reason. The way out of an over-quantity refusal (ORDER_QUANTITY_REFUSED), besides close_order. A line can't go below what was already delivered or billed.",
+  input: amendInput,
+  async run(ctx, input: InferShape<typeof amendInput.shape>, call) {
+    const { fyo } = ctx;
+    const ref = await orderRef(fyo, input.order, 'order');
+    let done: { auditRecord: string };
+    try {
+      done = await amendOrder(fyo, {
+        ...ref,
+        by: input.agentId,
+        reason: input.reason,
+        lines: input.lines.map((l) => ({
+          ...(l.orderItem ? { orderItem: l.orderItem } : {}),
+          ...(l.item ? { item: l.item } : {}),
+          ...(l.quantity !== undefined ? { quantity: l.quantity } : {}),
+          ...(l.rate !== undefined ? { rate: l.rate } : {}),
+          ...(l.tax !== undefined ? { tax: l.tax } : {}),
+        })),
+      });
+    } catch (err) {
+      throw orderError(err, 'lines');
+    }
+    await call.attach(ref.schemaName, input.order);
+    return {
+      result: {
+        order: await orderView(fyo, ref),
+        auditRecord: done.auditRecord,
+      },
+      reference: ref,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* get / list                                                           */
+/* ------------------------------------------------------------------ */
+
+const getInput = s.object({
+  order: s.string({ max: 200, description: 'The order, e.g. "SO-1001".' }),
+});
+
+export const getOrderTool: ReadTool = {
+  name: 'get_order',
+  kind: 'read',
+  description:
+    '#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed), and the documents made from it with their state.',
+  input: getInput,
+  async run(ctx, input: InferShape<typeof getInput.shape>) {
+    const ref = await orderRef(ctx.fyo, input.order, 'order');
+    return { order: await orderView(ctx.fyo, ref) };
+  },
+};
+
+const listInput = s.object({
+  side: s.optional(
+    s.enum(
+      ['sales', 'purchase'] as const,
+      'Only sales or only purchase orders.'
+    )
+  ),
+  filter: s.optional(
+    s.enum(
+      ['open', 'toDeliver', 'toBill', 'all'] as const,
+      'open (default): confirmed orders with something left to deliver or bill; toDeliver / toBill: confirmed ones with that left; all: every order, drafts, closed and cancelled included.'
+    )
+  ),
+  party: s.optional(s.string({ max: 200 })),
+  limit: s.optional(s.int({ min: 1, max: 1000, description: 'Default 200.' })),
+});
+
+export async function listOrders(
+  ctx: ToolContext,
+  input: InferShape<typeof listInput.shape>
+) {
+  const { fyo } = ctx;
+  const filter = input.filter ?? 'open';
+  const schemas: OrderSchema[] = input.side
+    ? [input.side === 'sales' ? SALES_ORDER : PURCHASE_ORDER]
+    : [...ORDER_SCHEMAS];
+  const out = [];
+  for (const schemaName of schemas) {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'status'],
+      filters: input.party ? { party: input.party } : {},
+      orderBy: 'date',
+      order: 'asc',
+    })) as { name: string; status: string }[];
+    for (const r of rows) {
+      if (filter !== 'all' && r.status !== 'confirmed') continue;
+      const v = await orderView(fyo, { schemaName, name: r.name }, false);
+      if (filter === 'open' && !v.progress.toDeliver && !v.progress.toBill)
+        continue;
+      if (filter === 'toDeliver' && !v.progress.toDeliver) continue;
+      if (filter === 'toBill' && !v.progress.toBill) continue;
+      out.push({
+        schemaName,
+        name: v.name,
+        party: v.party,
+        date: v.date,
+        expectedDate: v.expectedDate,
+        status: v.status,
+        state: v.progress.state,
+        currency: v.currency,
+        grandTotal: v.grandTotal,
+        lines: v.progress.lines.map((l) => ({
+          orderItem: l.orderItem,
+          item: l.item,
+          ordered: l.ordered,
+          toDeliver: l.toDeliver,
+          toBill: l.toBill,
+        })),
+      });
+    }
+  }
+  return {
+    filter,
+    count: out.length,
+    orders: out.slice(0, input.limit ?? 200),
+  };
+}
+
+export const listOrdersTool: ReadTool = {
+  name: 'list_orders',
+  kind: 'read',
+  description:
+    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order. Each with party, dates, status, state, total and per line what is left to deliver and to bill.',
+  input: listInput,
+  async run(ctx, input: InferShape<typeof listInput.shape>) {
+    return listOrders(ctx, input);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* documents from an order                                              */
+/* ------------------------------------------------------------------ */
+
+const linesSpec = s.optional(
+  s.array(
+    s.object({
+      orderItem: s.string({
+        max: 200,
+        description: 'The order line (get_order lines[].orderItem).',
+      }),
+      quantity: s.quantity('How much of it, in the stock unit.'),
+    }),
+    {
+      min: 1,
+      max: 200,
+      description:
+        'Only these lines and quantities. Default: everything left on every line (not delivered or billed, and not in a draft).',
+    }
+  )
+);
+
+/** The made document's answer: the core's lines, and the order after. */
+async function madeResult(
+  fyo: Fyo,
+  ref: OrderRef,
+  made: { schemaName: string; name: string; lines: unknown[] }
+) {
+  return {
+    draft: { schemaName: made.schemaName, name: made.name },
+    lines: made.lines,
+    order: await orderView(fyo, ref, false),
+  };
+}
+
+function fromOrderTool(
+  name: string,
+  description: string,
+  sides: OrderSchema[],
+  make: (
+    fyo: Fyo,
+    input: Record<string, unknown>,
+    ref: OrderRef
+  ) => Promise<{
+    schemaName: string;
+    name: string;
+    lines: unknown[];
+  }>,
+  extra: Record<string, ReturnType<typeof s.optional>> = {}
+): WriteTool {
+  const input = s.object({
+    ...writeFields,
+    order: s.string({ max: 200, description: 'The confirmed order.' }),
+    date: s.date(
+      'The document date, YYYY-MM-DD. Required; there is no "today" default.'
+    ),
+    lines: linesSpec,
+    ...extra,
+  });
+  return {
+    name,
+    kind: 'write',
+    description,
+    input,
+    async run(ctx, args: Record<string, unknown>, call) {
+      const { fyo } = ctx;
+      const ref = await orderRef(fyo, args.order as string, 'order');
+      if (!sides.includes(ref.schemaName))
+        throw fieldError(
+          'order',
+          `${String(args.order)} is a ${
+            ref.schemaName
+          }; ${name} takes a ${sides.join(' or ')}`
+        );
+      if (
+        call.reference &&
+        (await loadRaw(fyo, call.reference.schemaName, call.reference.name))
+      )
+        return {
+          result: {
+            draft: call.reference,
+            order: await orderView(fyo, ref, false),
+          },
+          reference: call.reference,
+        };
+      const o = await loadOrder(fyo, ref);
+      const company = fyo.singles.SystemSettings?.currency as string;
+      if (o.currency && company && o.currency !== company)
+        throw fieldError(
+          'order',
+          `${ref.name} is in ${
+            o.currency
+          }: documents from a foreign-currency order aren't supported yet (each needs the day's exchange rate). Draft it with create_draft_${
+            ref.schemaName === SALES_ORDER ? 'sales' : 'purchase'
+          }_invoice and exchangeRate.`
+        );
+      let made: { schemaName: string; name: string; lines: unknown[] };
+      try {
+        made = await withDbTransaction(fyo, async () => {
+          const m = await make(fyo, args, ref);
+          await call.attach(m.schemaName, m.name);
+          return m;
+        });
+      } catch (err) {
+        throw orderError(err, 'order');
+      }
+      return {
+        result: await madeResult(fyo, ref, made),
+        reference: { schemaName: made.schemaName, name: made.name },
+      };
+    },
+  };
+}
+
+const asks = (a: Record<string, unknown>) =>
+  a.lines as { orderItem: string; quantity: number }[] | undefined;
+
+export const draftInvoiceFromOrderTool = fromOrderTool(
+  'draft_invoice_from_order',
+  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left.",
+  [SALES_ORDER, PURCHASE_ORDER],
+  (fyo, a, ref) =>
+    draftInvoiceFromOrder(fyo, {
+      ...ref,
+      date: a.date as string,
+      lines: asks(a),
+    })
+);
+
+const locationSpec = {
+  location: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "Where the stock moves; default Inventory Settings' default location.",
+    })
+  ),
+};
+
+export const draftShipmentFromOrderTool = fromOrderTool(
+  'draft_shipment_from_order',
+  '#47: draft the shipment for a confirmed sales order: what is left to deliver on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is.',
+  [SALES_ORDER],
+  (fyo, a, ref) =>
+    draftStockTransferFromOrder(fyo, {
+      ...ref,
+      date: a.date as string,
+      location: a.location as string | undefined,
+      lines: asks(a),
+    }),
+  locationSpec
+);
+
+export const draftReceiptFromOrderTool = fromOrderTool(
+  'draft_receipt_from_order',
+  '#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is.',
+  [PURCHASE_ORDER],
+  (fyo, a, ref) =>
+    draftStockTransferFromOrder(fyo, {
+      ...ref,
+      date: a.date as string,
+      location: a.location as string | undefined,
+      lines: asks(a),
+    }),
+  locationSpec
+);
+
+const quoteInput = s.object({
+  ...writeFields,
+  quote: s.string({
+    max: 200,
+    description: 'The sales quote, e.g. "SQUOT-1001".',
+  }),
+  date: s.date(
+    'The order date, YYYY-MM-DD. Required; there is no "today" default.'
+  ),
+});
+
+export const convertQuoteToOrderTool: WriteTool = {
+  name: 'convert_quote_to_order',
+  kind: 'write',
+  description:
+    '#47: a draft sales order from a quote: its customer, lines, rates, taxes and terms, linked to the quote. Confirm it with confirm_order. Refused: a cancelled quote, one with no lines. The quote can still become an invoice directly (convert_quote_to_invoice).',
+  input: quoteInput,
+  async run(ctx, input: InferShape<typeof quoteInput.shape>, call) {
+    const { fyo } = ctx;
+    if (
+      call.reference &&
+      (await loadRaw(fyo, SALES_ORDER, call.reference.name))
+    )
+      return {
+        result: {
+          order: await orderView(fyo, {
+            schemaName: SALES_ORDER,
+            name: call.reference.name,
+          }),
+        },
+        reference: call.reference,
+      };
+    let made: { name: string };
+    try {
+      made = await withDbTransaction(fyo, async () => {
+        const m = await convertQuoteToOrder(fyo, {
+          quote: input.quote,
+          date: input.date,
+        });
+        await call.attach(SALES_ORDER, m.name);
+        return m;
+      });
+    } catch (err) {
+      throw orderError(err, 'quote');
+    }
+    return {
+      result: {
+        order: await orderView(fyo, {
+          schemaName: SALES_ORDER,
+          name: made.name,
+        }),
+      },
+      reference: { schemaName: SALES_ORDER, name: made.name },
+    };
+  },
+};
+
+/** For the views. */
+export { orderRef, orderView };
