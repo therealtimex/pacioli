@@ -155,6 +155,7 @@ function show(a) {
     );
   }
   if (a.posted) out.push(`${a.action === 'cancel' ? 'cancelled' : 'posted'} at ${a.posted.at} by ${a.posted.by}`);
+  if (a.unused) out.push(`unused: ${a.unused.message}`);
   out.push(`content hash ${a.contentHash}${a.current ? '' : `  (document as it would post now: ${a.currentContentHash ?? 'missing'})`}`);
   if (a.snapshotValid === false) {
     out.push('WARNING: the content below does NOT hash to the content hash; this approval row was changed outside Pacioli. Do not approve.');
