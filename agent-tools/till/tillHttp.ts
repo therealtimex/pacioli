@@ -17,6 +17,7 @@
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import { authorizeApprover } from '../approverHttp';
+import { composeBody } from '../spec';
 import {
   closeSession,
   discardSale,
@@ -65,7 +66,8 @@ export async function handleTillRequest(
         },
       };
     }
-    const body = (request.body ?? {}) as Record<string, unknown>;
+    // lead r49 (NFC): names typed decomposed are composed, as for the tools.
+    const body = composeBody(request.body ?? {}) as Record<string, unknown>;
     const [name, what, invoice, action] = request.parts;
     let out: Record<string, unknown>;
     if (!name) out = await openSession(fyo, body);

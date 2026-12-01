@@ -121,6 +121,7 @@ const journalInput = s.object({
     '"nkc": the Vietnamese general journal (Nhật ký chung), columns A..L as described.'
   ),
   content: s.string({
+    compose: false,
     max: MAX_IMPORT_CONTENT,
     description:
       'The journal as CSV text. NKC columns in order: voucher date, voucher number, document date, party code (MST), description, posted flag, page, line, account, contra account, debit, credit. Dates YYYY-MM-DD or DD/MM/YYYY; amounts plain decimals with "." (no thousands separators). Title, header, totals and footer rows are skipped. Convert an .xlsx sheet with `yarn xlsx:csv`.',
