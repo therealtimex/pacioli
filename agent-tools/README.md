@@ -804,9 +804,10 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
 **`get_budget_variance`** `{ budget, fromPeriod?, toPeriod?, account?, cumulative?, format? }`:
 
 - **The actual** is the live ledger's net movement in the month (`reverted = false`; cancelled documents drop out), in the account's own direction: expense and asset debit − credit; income, liability and equity credit − debit. For a balance sheet account that is the movement in the period, not its balance. **Year-end closing entries are left out for income and expense** accounts, by the P&L's own recognition (`closingEntryNamesForStatements`), so the actuals equal the monthly P&L. The answer's `note` says all this.
-- **Rows:** each leaf with a budget or an actual, and its groups up the tree (each the sum of its children), in tree order (income, expense, asset, liability, equity), with `level`, `isGroup`, `disabled` and, per month, `budget`, `actual`, `variance` = actual − budget; `total` for the range; `cumulative` adds the running figures. `account` narrows to a subtree, `fromPeriod`/`toPeriod` to months of the budget.
-- **`format: "csv"`:** one row per account and month (`account, accountNumber, rootType, level, isGroup, disabled, period, budget, actual, variance`, plus the cumulative columns), in `csv`.
-- **Views:** `GET /api/view/budgets?name` and `GET /api/view/budget-variance?budget&fromPeriod&toPeriod&account&cumulative&format` (approver token).
+- **Rows:** each leaf with a budget or an actual, and its groups up the tree (each the sum of its children), in tree order (income, expense, asset, liability, equity), with `level`, `isGroup`, `disabled`, `postedOnGroup` and, per month, `budget`, `actual`, `variance` = actual − budget; `total` for the range; `cumulative` adds the running figures. `account` narrows to a subtree, `fromPeriod`/`toPeriod` to months of the budget.
+- **Rows posted on a group itself** (older books: an account that became a group after it was posted to) count, as the P&L and the trial balance count them (tools-task r33). They are a row of their own, first under the group: `account` is the group, `postedOnGroup` true, `isGroup` false, `parentAccount` the group, one level below it. A group takes no budget line, so that row's budget is 0 (actual only). The group's figures include it.
+- **`format: "csv"`:** one row per account and month (`account, accountNumber, rootType, level, isGroup, disabled, period, budget, actual, variance`, plus the cumulative columns, then `postedOnGroup` 1/0), in `csv`.
+- **Views:** `GET /api/view/budgets?name` and `GET /api/view/budget-variance?budget&fromPeriod&toPeriod&account&cumulative&format` (approver token). In the query string `cumulative` is `true` or `false`.
 
 ## Leads (#13)
 
