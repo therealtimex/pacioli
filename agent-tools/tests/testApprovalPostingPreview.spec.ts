@@ -26,7 +26,8 @@ import {
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { postingOf } from '../postingPreview';
+import { LedgerPosting } from 'models/Transactional/LedgerPosting';
+import { postingOf, requestPostingOf } from '../postingPreview';
 import { canonical } from '../store';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -458,12 +459,150 @@ test('a cancel approval stores no posting, and cancels', async (t) => {
   });
   t.equal(req.approval.posting, null, 'no posting on a cancel');
   await decide(req.approval.id);
+  const live = await read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    [live.effectiveStatus, live.unused],
+    ['approved', null],
+    'verifier-2 r42 note 3: an approved cancel of a still-posted document is live, not unused'
+  );
   await write('cancel_document', { schemaName: 'Payment', name: pay.name });
   t.equal(
     Number(await fyo.getValue('Payment', pay.name!, 'cancelled')),
     1,
     'cancelled'
   );
+});
+
+test("verifier-2 r41 note 1: an approved approval that the document posted past is 'unused', naming the approval it posted under; a discarded draft's too", async (t) => {
+  const pay = await paymentWithWriteOff('2026-10-13');
+  const a1 = (await request(pay)).approval.id as string;
+  await decide(a1);
+  await writeOff('64227');
+  const a2 = (await request(pay)).approval.id as string;
+  await decide(a2);
+  await writeOff('811');
+  await submit(pay);
+  t.equal(
+    (await getApproval(fyo, a1))!.consumedAt !== null,
+    true,
+    'posted under A1 (811 again): the gate passed over A2'
+  );
+  const shown = await read('get_approval', { id: a2 });
+  t.deepEqual(
+    [
+      shown.status,
+      shown.effectiveStatus,
+      shown.unused?.because,
+      shown.unused?.by,
+    ],
+    ['approved', 'unused', 'posted', a1],
+    'A2: approved, effectively unused, posted under A1'
+  );
+  t.ok(
+    shown.unused.message ===
+      `Not used: Payment ${pay.name} was posted under approval ${a1}.`,
+    shown.unused.message
+  );
+  t.ok(
+    signatureValid(APPROVER_TOKEN, (await getApproval(fyo, a2))!),
+    'read-side only: its row and signature are unchanged'
+  );
+  const listed = (
+    await read('list_approvals', { schemaName: 'Payment', name: pay.name })
+  ).approvals;
+  t.deepEqual(
+    listed.map((a: Any) => [a.id, a.effectiveStatus]).sort(),
+    [
+      [a1, 'posted'],
+      [a2, 'unused'],
+    ].sort(),
+    'the list says the same'
+  );
+
+  const gone = await paymentWithWriteOff('2026-10-14');
+  const a3 = (await request(gone)).approval.id as string;
+  await decide(a3);
+  await gone.delete();
+  const discarded = await read('get_approval', { id: a3 });
+  t.deepEqual(
+    [discarded.effectiveStatus, discarded.unused?.because],
+    ['unused', 'discarded'],
+    'a draft deleted after its approval: unused, discarded'
+  );
+  const pending = await paymentWithWriteOff('2026-10-15');
+  const a4 = (await request(pending)).approval.id as string;
+  t.deepEqual(
+    [
+      (await read('get_approval', { id: a4 })).unused,
+      (await read('get_approval', { id: a4 })).effectiveStatus,
+    ],
+    [null, 'pending'],
+    'a pending approval of a draft is not unused'
+  );
+  await pending.delete();
+});
+
+test('verifier-2 r41 note 2: a missing write-off or round-off account at the request is VALIDATION_ERROR naming the field and the setting', async (t) => {
+  const pay = await paymentWithWriteOff('2026-10-16');
+  const settings = fyo.singles.AccountingSettings!;
+  await fyo.db.delete('AccountingSettings', 'writeOffAccount');
+  await settings.load();
+  t.notOk(settings.writeOffAccount, 'no write-off account');
+  const single = await refused(() => request(pay));
+  t.deepEqual(
+    [single.code, single.details?.field, single.details?.setting],
+    [
+      'VALIDATION_ERROR',
+      'writeOffAccount',
+      'AccountingSettings.writeOffAccount',
+    ],
+    'request_approval: VALIDATION_ERROR on writeOffAccount'
+  );
+  t.ok(
+    single.message.includes('Accounting Settings → Write Off Account'),
+    single.message
+  );
+  const batch = await refused(() =>
+    write('request_batch_approval', {
+      documents: [{ schemaName: 'Payment', name: pay.name }],
+    })
+  );
+  t.deepEqual(
+    [batch.code, batch.details?.field],
+    ['VALIDATION_ERROR', 'writeOffAccount'],
+    'request_batch_approval: the same'
+  );
+  await writeOff('811');
+  t.ok((await request(pay)).approval.id, 'set again, it is requested');
+
+  // The round-off account: the core's own refusal (LedgerPosting), from a
+  // posting that needs it. No document rounds today (Spike 02 made invoice
+  // amounts exact), so the draft's getPosting asks for it directly.
+  const roundOff = settings.roundOffAccount as string;
+  await fyo.db.delete('AccountingSettings', 'roundOffAccount');
+  await settings.load();
+  (pay as Any).getPosting = async () => {
+    await new LedgerPosting(pay as Any, fyo)._getRoundOffAccount();
+    return null;
+  };
+  const round = await refused(() => requestPostingOf(pay));
+  t.deepEqual(
+    [round.code, round.details?.field],
+    ['VALIDATION_ERROR', 'roundOffAccount'],
+    'the round-off account: VALIDATION_ERROR on roundOffAccount'
+  );
+  t.ok(
+    round.message.includes('Accounting Settings → Round Off Account'),
+    round.message
+  );
+  await settings.setAndSync({ roundOffAccount: roundOff });
+  t.deepEqual(
+    await requestPostingOf(pay),
+    [],
+    'set again, the core no longer refuses (this stub posts nothing)'
+  );
+  delete (pay as Any).getPosting;
+  await pay.delete();
 });
 
 test('summary', async (t) => {

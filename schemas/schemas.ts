@@ -102,6 +102,8 @@ import PayrollMappingColumn from './app/PayrollMappingColumn.json';
 import RecurringRun from './app/RecurringRun.json';
 import RecurringTemplate from './app/RecurringTemplate.json';
 import CsvImportMapping from './app/CsvImportMapping.json';
+import Budget from './app/Budget.json';
+import BudgetLine from './app/BudgetLine.json';
 import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
 
@@ -238,6 +240,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   RecurringTemplate as Schema,
   RecurringRun as Schema,
   CsvImportMapping as Schema,
+  Budget as Schema,
+  BudgetLine as Schema,
   FixedAsset as Schema,
   AllocationSchedule as Schema,
 ];

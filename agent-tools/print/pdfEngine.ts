@@ -41,6 +41,14 @@ export interface PdfEngine {
 }
 
 export const BUNDLED_FONT_DIR = path.join(__dirname, 'fonts');
+
+/**
+ * Text composed (NFC) before it is measured, wrapped, checked or drawn
+ * (verifier-2 r24): pdf-lib does not position combining marks, so a name
+ * typed decomposed (Unikey's "Unicode tổ hợp") would print its accents
+ * beside the letters. Every Vietnamese letter has a precomposed form.
+ */
+export const nfc = (text: string) => text.normalize('NFC');
 export const REGULAR = 'NotoSans-Regular.ttf';
 export const BOLD = 'NotoSans-Bold.ttf';
 
@@ -142,7 +150,8 @@ export function planFontsFor(
   const regular = fontkitFont(path.join(BUNDLED_FONT_DIR, REGULAR))!;
   const missing = new Map<number, string>();
   const all = new Set<number>();
-  for (const { text, field } of texts) {
+  for (const { text: raw, field } of texts) {
+    const text = nfc(raw);
     for (const ch of text) {
       const cp = ch.codePointAt(0)!;
       if (cp < 0x20 || /\s/.test(ch)) continue;
@@ -265,13 +274,13 @@ class Layout {
   }
 
   width(text: string, size: number, bold = false) {
-    return (bold ? this.bold : this.regular).widthOfTextAtSize(text, size);
+    return (bold ? this.bold : this.regular).widthOfTextAtSize(nfc(text), size);
   }
 
   /** Split a string into lines that fit `max` points. */
   wrap(text: string, size: number, max: number, bold = false): string[] {
     const out: string[] = [];
-    for (const para of text.split('\n')) {
+    for (const para of nfc(text).split('\n')) {
       let line = '';
       for (const word of para.split(/(\s+)/)) {
         const next = line + word;
@@ -295,6 +304,7 @@ class Layout {
       right?: boolean;
     } = {}
   ) {
+    text = nfc(text);
     this.assertDrawable(text);
     const size = opts.size ?? 9;
     const w = opts.right ? this.width(text, size, opts.bold) : 0;

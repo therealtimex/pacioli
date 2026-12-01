@@ -102,6 +102,25 @@ export default language({
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Không dùng',
+    'filter.unused': 'Không dùng',
+    'unused.posted':
+      'Không dùng: {document} đã được ghi sổ theo một phê duyệt khác.',
+    'unused.postedBy':
+      'Không dùng: {document} đã được ghi sổ theo phê duyệt {by}.',
+    'unused.postedThenCancelled':
+      'Không dùng: {document} đã được ghi sổ theo một phê duyệt khác, và sau đó đã bị hủy.',
+    'unused.postedByThenCancelled':
+      'Không dùng: {document} đã được ghi sổ theo phê duyệt {by}, và sau đó đã bị hủy.',
+    'unused.cancelled':
+      'Không dùng: {document} đã bị hủy theo một phê duyệt khác.',
+    'unused.cancelledBy':
+      'Không dùng: {document} đã bị hủy theo phê duyệt {by}.',
+    'unused.discarded': 'Không dùng: {document} đã bị bỏ.',
+    'unused.open': 'Mở {id}',
+    'unused.nothing': 'Phê duyệt này không còn cho phép ghi sổ gì.',
+    'field.dueDate': 'Hạn thanh toán',
     'status.lapsed': 'Mất hiệu lực',
     'lapsed.title':
       'Phê duyệt này không thể ghi sổ: bản nháp đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
@@ -205,7 +224,30 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Quá hạn',
     'contacts.statement': 'Bảng kê công nợ',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'Bút toán được duyệt',
+    'signedPosting.help':
+      'Được ký cùng quyết định: các dòng sổ cái người duyệt chấp thuận. Chứng từ chỉ được ghi sổ đúng như vậy, nếu không thì không ghi.',
+    'signedPosting.col.account': 'Tài khoản',
+    'signedPosting.col.party': 'Đối tượng',
+    'signedPosting.col.debit': 'Nợ',
+    'signedPosting.col.credit': 'Có',
+    'signedPosting.col.total': 'Tổng',
+    'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
+    'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
+    'signedPosting.differs':
+      '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.nothing': 'không có',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Không được lưu: các phê duyệt trước 12/2026 ký nội dung chứng từ, không ký bút toán.',
     'statement.title': 'Bảng kê công nợ',
+    'statement.pdf.view': 'Xem PDF',
+    'statement.pdf.hide': 'Ẩn PDF',
+    'statement.pdf.print': 'In',
+    'statement.pdf.save': 'Lưu PDF',
+    'statement.pdf.failed': 'Không tạo được PDF bảng kê ({message}).',
+    'statement.pdf.frameTitle': 'PDF bảng kê công nợ: {party}',
     'statement.titleOf': 'Bảng kê công nợ: {party}',
     'statement.intro':
       'Khách hàng hoặc nhà cung cấp còn nợ, hoặc được nợ, bao nhiêu theo sổ cái: số dư đầu kỳ, từng chứng từ kèm số dư lũy kế, số dư cuối kỳ và tuổi nợ.',
@@ -1543,6 +1585,62 @@ export default language({
     'stock.movement.Manufacture': 'Sản xuất',
     'stock.valuation.FIFO': 'nhập trước, xuất trước (FIFO)',
     'stock.valuation.MovingAverage': 'bình quân di động',
+    // #22: the import source (approver pages) and the CSV imports page.
+    'nav.csvImports': 'Nhập CSV',
+    'importSource.from': 'Nhập từ {mapping}',
+    'importSource.fromFile': 'Nhập từ tệp CSV',
+    'importSource.number': 'số chứng từ gốc {number}',
+    'importSource.on': 'ngày {date}',
+    'importSource.unsigned':
+      'Không thuộc nội dung được duyệt: đọc từ bản ghi nhập.',
+    'csvImports.title': 'Nhập CSV',
+    'csvImports.intro':
+      'Agent nhập tệp CSV theo một ánh xạ đã lưu (import_csv). Trang này cho xem các ánh xạ và những gì đã nhập; trang không nhập gì.',
+    'csvImports.mapping': 'Ánh xạ',
+    'csvImports.allMappings': 'Tất cả ánh xạ',
+    'csvImports.mappingsTitle': 'Ánh xạ đã lưu',
+    'csvImports.noMappings':
+      'Chưa có ánh xạ nào. Agent lưu ánh xạ bằng set_csv_mapping.',
+    'csvImports.makes': 'Tạo: {type}',
+    'csvImports.type.Party': 'đối tượng',
+    'csvImports.type.Item': 'mặt hàng',
+    'csvImports.type.SalesInvoice': 'hóa đơn bán hàng (nháp)',
+    'csvImports.type.PurchaseInvoice': 'hóa đơn mua hàng (nháp)',
+    'csvImports.delimiter': 'Dấu phân cách: {value}',
+    'csvImports.delimiter.comma': 'dấu phẩy',
+    'csvImports.delimiter.semicolon': 'dấu chấm phẩy',
+    'csvImports.delimiter.tab': 'tab',
+    'csvImports.dates': 'ngày theo {format}',
+    'csvImports.decimal': 'dấu thập phân "{sign}"',
+    'csvImports.missing':
+      'Trường bắt buộc chưa được ánh xạ: {fields}. Nhập với ánh xạ này sẽ bị từ chối.',
+    'csvImports.col.field': 'Trường',
+    'csvImports.col.from': 'Lấy từ',
+    'csvImports.col.notes': 'Ghi chú',
+    'csvImports.fromColumn': 'cột "{column}"',
+    'csvImports.fromConstant': 'luôn là "{value}"',
+    'csvImports.fromEmpty': 'để trống',
+    'csvImports.inverted': 'đổi dấu',
+    'csvImports.ownDateFormat': 'ngày theo {format}',
+    'csvImports.historyTitle': 'Thay đổi của {mapping}',
+    'csvImports.added': 'Đã lưu',
+    'csvImports.changed': 'Đã thay đổi',
+    'csvImports.importsTitle': 'Các lần nhập',
+    'csvImports.noImports': 'Chưa nhập gì.',
+    'csvImports.col.when': 'Thời điểm',
+    'csvImports.col.mapping': 'Ánh xạ',
+    'csvImports.col.file': 'Tệp',
+    'csvImports.col.counts': 'Số dòng',
+    'csvImports.col.documents': 'Đã tạo',
+    'csvImports.dryRun': 'Chạy thử',
+    'csvImports.noDocuments': 'không có',
+    'csvImports.lines.other': '{count} dòng',
+    'csvImports.count.created.other': '{count} đã tạo',
+    'csvImports.count.wouldCreate.other': '{count} sẽ được tạo',
+    'csvImports.count.existing.other': '{count} đã có',
+    'csvImports.count.repeated.other': '{count} lặp lại trong tệp',
+    'csvImports.count.refused.other': '{count} bị từ chối',
+    'csvImports.more.other': '{count} nữa',
     // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
     'nav.till': 'Quầy bán hàng',
     'nav.tillSell': 'Bán hàng',

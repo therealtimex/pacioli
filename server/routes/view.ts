@@ -80,6 +80,8 @@ export function register(router: Router) {
   router.get('/api/view/till-items', respond('till-items'));
   router.get('/api/view/till-return-source', respond('till-return-source'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
+  router.get('/api/view/gst-register', respond('gst-register'));
+  router.get('/api/view/gstr-1', respond('gstr-1'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));
   router.get('/api/view/agent-actions', respond('agent-actions'));
@@ -89,6 +91,8 @@ export function register(router: Router) {
   router.get('/api/view/tax-templates', respond('tax-templates'));
   router.get('/api/view/payroll-mappings', respond('payroll-mappings'));
   router.get('/api/view/csv-imports', respond('csv-imports'));
+  router.get('/api/view/budgets', respond('budgets'));
+  router.get('/api/view/budget-variance', respond('budget-variance'));
   router.get('/api/view/print/:schemaName/:name', respond('print'));
   router.get('/api/view/till-receipt/:invoice', respond('till-receipt'));
   router.get('/api/view/sources/:schemaName/:name', respond('sources'));

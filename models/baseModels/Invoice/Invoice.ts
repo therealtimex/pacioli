@@ -86,6 +86,8 @@ import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
+import { addCalendarDays, paymentTermDaysFor } from './dueDate';
+import { calendarDateString } from 'models/posting/postingContent';
 
 export type TaxDetail = {
   account: string;
@@ -323,6 +325,7 @@ export abstract class Invoice extends Transactional {
     }
     await validateBatch(this);
     await this._validatePricingRule();
+    if (!(await this.isStoredAsSubmitted())) this.validateDueDate();
     if (
       this.isReturn &&
       this.submitted &&
@@ -330,6 +333,69 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       await this.validateReturnQuantities();
+    }
+  }
+
+  /**
+   * Pacioli (verifier-2 r42 note 1): true when this saved draft's date,
+   * party, till session and return-against are what is stored, so setting
+   * them again is not an edit that recomputes the due date.
+   */
+  async dueDateTriggersStored(): Promise<boolean> {
+    if (!this.name) {
+      return false;
+    }
+
+    const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['date', 'party', 'tillSession', 'returnAgainst'],
+      filters: { name: this.name },
+    })) as Record<string, unknown>[];
+    if (!row) {
+      return false;
+    }
+
+    const text = (v: unknown) =>
+      v === null || v === undefined ? '' : String(v);
+    return (
+      calendarDateString(row.date) === calendarDateString(this.date) &&
+      text(row.party) === text(this.party) &&
+      text(row.tillSession) === text(this.tillSession) &&
+      text(row.returnAgainst) === text(this.returnAgainst)
+    );
+  }
+
+  /**
+   * Pacioli (lead r13 item 3, #45): a due date is not before the invoice's
+   * date, and a return or a till sale has none. Not checked on an invoice
+   * already submitted.
+   */
+  validateDueDate() {
+    if (!this.dueDate) {
+      return;
+    }
+
+    const due = toCalendarDate(this.dueDate as Date);
+    if (this.isReturn || this.returnAgainst) {
+      throw new ValidationError(
+        this.fyo.t`A return has no due date (${
+          due ?? ''
+        }): it settles its invoice.`
+      );
+    }
+
+    if (this.tillSession) {
+      throw new ValidationError(
+        this.fyo.t`A till sale has no due date (${
+          due ?? ''
+        }): it is paid at the counter.`
+      );
+    }
+
+    const date = toCalendarDate(this.date as Date);
+    if (due && date && due < date) {
+      throw new ValidationError(
+        this.fyo.t`The due date ${due} is before the invoice date ${date}.`
+      );
     }
   }
 
@@ -1566,6 +1632,8 @@ export abstract class Invoice extends Transactional {
     // number), and its VAT is not the invoice's stated VAT.
     delete docData.invoiceSeries;
     delete docData.invoiceNumber;
+    // Pacioli (#45): a return has no due date.
+    delete docData.dueDate;
     for (const tax of (docData.taxes ?? []) as DocValueMap[]) {
       delete tax.statedAmount;
       delete tax.foreignNet;
@@ -1950,6 +2018,48 @@ export abstract class Invoice extends Transactional {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (lead r13 item 3 / r14, #45): the payment terms' due date,
+    // computed when a draft is created and when its date or party is
+    // edited, then stored. Any other save (and the approval projection)
+    // keeps it, so changing terms later changes no existing draft and makes
+    // no approval stale (no cascade). None on a return, a till sale or a
+    // quote.
+    dueDate: {
+      formula: async (fieldname?: string) => {
+        if (this.isQuote) {
+          return undefined;
+        }
+
+        const edited =
+          !!fieldname && this.formulas.dueDate!.dependsOn!.includes(fieldname);
+        if (!edited && !(this.notInserted && !this.dueDate)) {
+          return undefined;
+        }
+        // verifier-2 r42 note 1: a tool that sets every field again (e.g.
+        // update_draft_invoice re-sending party and date) has not edited
+        // them. A saved draft recomputes only when one of them differs from
+        // what is stored.
+        if (
+          edited &&
+          !this.notInserted &&
+          (await this.dueDateTriggersStored())
+        ) {
+          return undefined;
+        }
+
+        if (this.returnAgainst || this.isReturn || this.tillSession) {
+          return null;
+        }
+
+        const days = await paymentTermDaysFor(
+          this.fyo,
+          this.schemaName,
+          this.party as string | undefined
+        );
+        return days === null ? null : addCalendarDays(this.date, days);
+      },
+      dependsOn: ['date', 'party', 'tillSession', 'returnAgainst'],
+    },
     account: {
       formula: async () => {
         return (await this.fyo.getValue(

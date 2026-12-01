@@ -11,6 +11,9 @@ import {
   validateEmail,
   validatePhoneNumber,
 } from 'fyo/model/validationFunction';
+import { DocValue } from 'fyo/core/types';
+import { ValidationError } from 'fyo/utils/errors';
+import { paymentTermDaysProblem } from 'models/baseModels/Invoice/dueDate';
 import { Money } from 'pesa';
 import { PartyRole } from './types';
 import { ModelNameEnum } from 'models/types';
@@ -173,6 +176,11 @@ export class Party extends Doc {
   validations: ValidationMap = {
     email: validateEmail,
     phone: validatePhoneNumber,
+    // Pacioli (lead r13 item 3, #45): payment terms in days.
+    paymentTermDays: (value: DocValue) => {
+      const problem = paymentTermDaysProblem(value);
+      if (problem) throw new ValidationError(problem);
+    },
   };
 
   static filters: FiltersMap = {

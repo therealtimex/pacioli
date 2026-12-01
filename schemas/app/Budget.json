@@ -1,0 +1,42 @@
+{
+  "name": "Budget",
+  "label": "Budget",
+  "naming": "manual",
+  "isSingle": false,
+  "isChild": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "fromDate",
+      "label": "From Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "toDate",
+      "label": "To Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "description",
+      "label": "Description",
+      "fieldtype": "Text"
+    },
+    {
+      "fieldname": "lines",
+      "label": "Lines",
+      "fieldtype": "Table",
+      "target": "BudgetLine",
+      "required": true
+    }
+  ],
+  "keywordFields": ["name"],
+  "quickEditFields": ["fromDate", "toDate", "description"]
+}

@@ -133,7 +133,10 @@
         { "value": "PayrollMappingAdded", "label": "Payroll Mapping Added" },
         { "value": "PayrollMappingChanged", "label": "Payroll Mapping Changed" },
         { "value": "CsvMappingAdded", "label": "CSV Mapping Added" },
-        { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" }
+        { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" },
+        { "value": "BudgetAdded", "label": "Budget Added" },
+        { "value": "BudgetChanged", "label": "Budget Changed" },
+        { "value": "PartyGstChanged", "label": "Party GST Changed" }
       ]
     },
     {

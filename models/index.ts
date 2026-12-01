@@ -55,6 +55,7 @@ import { POSProfile } from './baseModels/POSProfile/PosProfile';
 import { POSOpeningShift } from './inventory/Point of Sale/POSOpeningShift';
 import { TillSession } from './inventory/Point of Sale/TillSession';
 import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTemplate';
+import { Budget } from './baseModels/Budget/Budget';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
 import { ERPNextSyncSettings } from './baseModels/ERPNextSyncSettings/ERPNextSyncSettings';
 import { ERPNextSyncQueue } from './baseModels/ERPNextSyncQueue/ERPNextSyncQueue';
@@ -122,6 +123,7 @@ export const models = {
   POSOpeningShift,
   TillSession,
   RecurringTemplate,
+  Budget,
   POSClosingShift,
   // ERPNext Sync
   ERPNextSyncSettings,

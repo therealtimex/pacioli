@@ -47,6 +47,7 @@ import StatutoryForms from './pages/StatutoryForms.vue';
 import TaxTemplates from './pages/TaxTemplates.vue';
 import Contacts from './pages/Contacts.vue';
 import SetupCompany from './pages/SetupCompany.vue';
+import CsvImports from './pages/CsvImports.vue';
 /** #21: the till's pages, their own chunk, loaded on first use. */
 const tillPages = () => import('./pages/tillPages');
 
@@ -173,6 +174,8 @@ export const router = createRouter({
       component: () => tillPages().then((m) => m.TillSession),
       props: true,
     },
+    // #22: the CSV mappings and imports (in Lists).
+    { path: '/csv-imports', name: 'csv-imports', component: CsvImports },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 });

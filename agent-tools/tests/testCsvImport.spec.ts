@@ -20,7 +20,8 @@ import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { approvalsPostingGate } from '../postingGate';
 import { invokeAgentTool } from '../invoke';
-import { csvMappingHistory } from '../tools/csvImport';
+import { csvMappingHistory, rowIssues } from '../tools/csvImport';
+import { PlaceOfSupplyError } from 'models/regionalModels/in/placeOfSupply';
 import { handleApprovalsRequest } from '../approverHttp';
 import { handleViewRequest } from '../viewHttp';
 
@@ -852,6 +853,73 @@ test('import_csv: the source number per document type; the source in the views, 
   );
 });
 
+test('import_csv: decomposed (NFD) names compose (NFC): a new party stored composed, an existing one matched', async (t) => {
+  // Lead tools-task r14: Unikey's "Unicode tổ hợp" types names decomposed.
+  const composed = 'Công ty Khách Thử Tổ Hợp';
+  const decomposed = composed.normalize('NFD');
+  t.notEqual(decomposed, composed, 'the test name is decomposable');
+  const parties = await count('Party');
+  const made = await write('import_csv', {
+    mapping: partyMapping.name,
+    content: `Customer Name,E-mail,Tax No\n${decomposed},,`,
+  });
+  t.equal(made.totals.created, 1);
+  t.ok(await fyo.db.exists('Party', composed), 'stored composed');
+  t.notOk(await fyo.db.exists('Party', decomposed), 'never decomposed');
+  const again = await write('import_csv', {
+    mapping: partyMapping.name,
+    content: `Customer Name,E-mail,Tax No\n${composed},,`,
+  });
+  t.deepEqual(
+    [again.totals.existing, again.totals.created],
+    [1, 0],
+    'the composed spelling is the same row'
+  );
+  t.equal(await count('Party'), parties + 1, 'one party, not two');
+
+  // An invoice whose customer is typed decomposed matches the party.
+  const inv = await write('import_csv', {
+    mapping: salesMapping.name,
+    content: [
+      'Inv No,Customer,Date,Article,Qty,Price,Tax',
+      `N-1,${decomposed},03/12/2026,Test Widget,1,100.00,`,
+    ].join('\n'),
+  });
+  t.equal(inv.totals.created, 1, 'the invoice is made');
+  const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+    fields: ['party'],
+    filters: { name: inv.drafts[0].name },
+  })) as Any[];
+  t.equal(row.party, composed, 'for the composed party');
+  t.equal(await count('Party'), parties + 1, 'no look-alike party made');
+});
+
+test('import_csv: a mapping saved with a decomposed column name matches the composed header', async (t) => {
+  // verifier-2 r25 note 1 (lead tools-task r18): readCsv composes the
+  // header's cells, so only colKey's own NFC lets a mapping whose column
+  // names were typed decomposed find them.
+  const column = 'Tên khách'.normalize('NFD');
+  t.notEqual(column, column.normalize('NFC'), 'the column name is decomposed');
+  await write('set_csv_mapping', {
+    name: 'Khách hàng tổ hợp',
+    documentType: 'Party',
+    fields: [
+      { field: 'name', column },
+      { field: 'role', constant: 'Customer' },
+    ],
+  });
+  const out = await write('import_csv', {
+    mapping: 'Khách hàng tổ hợp',
+    content: `${'Tên khách'.normalize('NFC')}\nCông ty Cột Tổ Hợp`,
+  });
+  t.equal(
+    out.totals.created,
+    1,
+    'the composed header found: the row is imported'
+  );
+  t.ok(await fyo.db.exists('Party', 'Công ty Cột Tổ Hợp'));
+});
+
 test('import_csv: a purchase bill, each row its own invoice when no number is mapped', async (t) => {
   // Made in the test above.
   t.ok(await fyo.db.exists('Party', 'Test Supplier Co'));
@@ -889,6 +957,45 @@ test('import_csv: a purchase bill, each row its own invoice when no number is ma
     bills.map((b) => Number(b.grandTotal)),
     [81, 41],
     '2 × 40,50 and 1 × 41,00'
+  );
+});
+
+test('import_csv: a core refusal in a row keeps its code (PLACE_OF_SUPPLY_LOCKED, lead r22)', async (t) => {
+  // #24: the core refuses moving an Indian party's state while posted
+  // invoices without an address snapshot read it. A CSV Party row never
+  // changes an address: it only creates a party, and the mapping has no
+  // address field.
+  for (const field of ['address', 'state', 'addressLine1']) {
+    const e = await refusal('set_csv_mapping', {
+      name: `With ${field}`,
+      documentType: 'Party',
+      fields: [
+        { field: 'name', column: 'Name' },
+        { field, column: 'Where' },
+      ],
+    });
+    t.ok(
+      e.code === 'VALIDATION_ERROR' && fieldsOf(e).includes('fields[1].field'),
+      `a Party mapping cannot write "${field}" (${e.message})`
+    );
+  }
+  // Any core refusal a row's tool throws reaches the row's result with the
+  // core's code (rowIssues), the import refusing that row, not aborting.
+  const core = new PlaceOfSupplyError(
+    'Cannot move Csv Synthetic Party from Karnataka to Tamil Nadu: 1 posted invoice or note (1 sales, 0 purchase) reads its address; create a new party for the new state.',
+    { sales: 1, purchase: 0 }
+  );
+  t.deepEqual(
+    rowIssues(core, 7, 'Party'),
+    [
+      {
+        field: '',
+        message: `line 7, Party: ${core.message}`,
+        code: 'BUSINESS_RULE_VIOLATION',
+        coreCode: 'PLACE_OF_SUPPLY_LOCKED',
+      },
+    ],
+    "the row's issue: the line, the core's message unchanged, BUSINESS_RULE_VIOLATION and coreCode"
   );
 });
 

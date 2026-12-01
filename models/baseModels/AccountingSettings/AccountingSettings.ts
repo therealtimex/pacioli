@@ -9,6 +9,8 @@ import {
   ValidationMap,
 } from 'fyo/model/types';
 import { validateEmail } from 'fyo/model/validationFunction';
+import { DocValue } from 'fyo/core/types';
+import { paymentTermDaysProblem } from 'models/baseModels/Invoice/dueDate';
 import { periodLockWritePermitted } from 'models/closing/periodLock';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { calendarDateString } from 'models/posting/postingContent';
@@ -51,6 +53,15 @@ export class AccountingSettings extends Doc {
 
   validations: ValidationMap = {
     email: validateEmail,
+    // Pacioli (lead r13 item 3, #45): the default payment terms in days.
+    salesPaymentTermDays: (value: DocValue) => {
+      const problem = paymentTermDaysProblem(value);
+      if (problem) throw new ValidationError(problem);
+    },
+    purchasePaymentTermDays: (value: DocValue) => {
+      const problem = paymentTermDaysProblem(value);
+      if (problem) throw new ValidationError(problem);
+    },
   };
 
   /**

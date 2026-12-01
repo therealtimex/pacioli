@@ -299,6 +299,14 @@ export function checkMapping(m: CsvMapping): FieldIssue[] {
 /* Reading the file                                                    */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A column's key: composed (NFC), trimmed, lower case. Lead tools-task r14:
+ * every cell is composed as the file is read, so a name typed decomposed
+ * (Unikey's "Unicode tổ hợp") matches the same name stored composed, and a
+ * new one is stored composed, never as a second, look-alike party.
+ */
+export const colKey = (h: string) => h.normalize('NFC').trim().toLowerCase();
+
 export interface CsvRow {
   /** The line in the file (1 is the header). */
   line: number;
@@ -310,13 +318,16 @@ export function readCsv(
   delimiter: string
 ): { header: string[]; rows: CsvRow[] } {
   const grid = parseCsv(content.replace(/^﻿/, ''), delimiter)
-    .map((cells, i) => ({ cells: cells.map((c) => c.trim()), line: i + 1 }))
+    .map((cells, i) => ({
+      cells: cells.map((c) => c.normalize('NFC').trim()),
+      line: i + 1,
+    }))
     .filter((r) => r.cells.some((c) => c !== ''));
   if (!grid.length) return { header: [], rows: [] };
   const header = grid[0].cells;
   const rows = grid.slice(1).map((r) => {
     const cells: Record<string, string> = {};
-    header.forEach((h, i) => (cells[h.toLowerCase()] = r.cells[i] ?? ''));
+    header.forEach((h, i) => (cells[colKey(h)] = r.cells[i] ?? ''));
     return { line: r.line, cells };
   });
   return { header, rows };
@@ -324,11 +335,11 @@ export function readCsv(
 
 /** Mapped columns the header lacks (compared without letter case). */
 export function missingColumns(m: CsvMapping, header: string[]): string[] {
-  const have = new Set(header.map((h) => h.toLowerCase()));
+  const have = new Set(header.map(colKey));
   return m.fields
     .filter((f) => f.column !== undefined && f.column.trim() !== '')
     .map((f) => f.column as string)
-    .filter((c) => !have.has(c.trim().toLowerCase()));
+    .filter((c) => !have.has(colKey(c)));
 }
 
 /**
@@ -338,14 +349,12 @@ export function missingColumns(m: CsvMapping, header: string[]): string[] {
  */
 export function duplicateColumns(m: CsvMapping, header: string[]): string[] {
   const read = new Set(
-    m.fields
-      .filter((f) => f.column)
-      .map((f) => (f.column as string).trim().toLowerCase())
+    m.fields.filter((f) => f.column).map((f) => colKey(f.column as string))
   );
   const seen = new Map<string, number>();
   const out: string[] = [];
   header.forEach((h, i) => {
-    const k = h.toLowerCase();
+    const k = colKey(h);
     if (!read.has(k)) return;
     if (seen.has(k))
       out.push(`columns ${seen.get(k)! + 1} and ${i + 1} both read as "${h}"`);
@@ -357,11 +366,9 @@ export function duplicateColumns(m: CsvMapping, header: string[]): string[] {
 /** Columns the mapping does not read (reported, never kept). */
 export function unreadColumns(m: CsvMapping, header: string[]): string[] {
   const read = new Set(
-    m.fields
-      .filter((f) => f.column)
-      .map((f) => (f.column as string).trim().toLowerCase())
+    m.fields.filter((f) => f.column).map((f) => colKey(f.column as string))
   );
-  return header.filter((h) => h && !read.has(h.toLowerCase()));
+  return header.filter((h) => h && !read.has(colKey(h)));
 }
 
 /* ------------------------------------------------------------------ */
@@ -449,8 +456,8 @@ export function buildRow(m: CsvMapping, row: CsvRow): BuiltRow {
     const def = catalog[f.field];
     const raw =
       f.constant !== undefined
-        ? f.constant
-        : row.cells[(f.column as string).trim().toLowerCase()] ?? '';
+        ? f.constant.normalize('NFC')
+        : row.cells[colKey(f.column as string)] ?? '';
     const where = `line ${row.line}, ${f.field}${
       f.column ? ` (column "${f.column}")` : ''
     }`;
