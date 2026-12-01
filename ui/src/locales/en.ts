@@ -2272,6 +2272,7 @@ export default language({
     'orders.lineLeft.toDeliver': '{quantity} to deliver',
     'orders.lineLeft.toReceive': '{quantity} to receive',
     'orders.lineLeft.toBill': '{quantity} to bill',
+    'orders.notStock': 'Not a stock item: nothing to deliver',
     'orders.inDrafts': '{quantity} in drafts',
     'orders.returned.split.sales': '{delivery} goods back, {billing} credited',
     'orders.returned.split.purchase':

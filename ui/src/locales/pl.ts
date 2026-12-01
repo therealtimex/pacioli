@@ -2372,6 +2372,7 @@ export default language({
     'orders.lineLeft.toDeliver': '{quantity} do wydania',
     'orders.lineLeft.toReceive': '{quantity} do przyjęcia',
     'orders.lineLeft.toBill': '{quantity} do zafakturowania',
+    'orders.notStock': 'To nie jest towar magazynowy: nic do wydania',
     'orders.inDrafts': '{quantity} w wersjach roboczych',
     'orders.returned.split.sales':
       '{delivery} towaru zwrócono, {billing} skorygowano',

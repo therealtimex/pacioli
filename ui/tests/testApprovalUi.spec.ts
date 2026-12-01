@@ -264,7 +264,12 @@ import {
   paymentTypeKey,
 } from '../src/lib/docTypes';
 import { titleHold } from '../src/lib/usePageTitle';
-import { ORDER_SCHEMAS, orderStateKey } from '../src/lib/orders';
+import {
+  ORDER_SCHEMAS,
+  deliveryTracked,
+  orderStateKey,
+  returnedOf,
+} from '../src/lib/orders';
 import {
   Approval,
   Batch,
@@ -15286,6 +15291,154 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     `the activity log: the refused batch request in words, its code, and the line's issue (${issues[0]})`
   );
   activity.unmount();
+
+  // 7. A return on the line (verifier-2 r56 note 1): 1 of the 2 billed is
+  // credited and posted. Billed is net; what came back is said apart.
+  const cn = await agentTool('create_draft_credit_note', {
+    idempotencyKey: key('r54-cn'),
+    invoiceType: 'SalesInvoice',
+    invoice: inv1,
+    date: '2026-04-08',
+    lines: [{ item: 'R54 Fitting', quantity: 1 }],
+  });
+  const reqCn = await agentTool('request_approval', {
+    idempotencyKey: key('r54-cn-req'),
+    schemaName: 'SalesInvoice',
+    name: cn.name,
+  });
+  await api.decide(APPROVER_TOKEN, String(reqCn.approval.id), {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'checked (synthetic, r54 return)',
+  });
+  await agentTool('submit_document', {
+    idempotencyKey: key('r54-cn-post'),
+    schemaName: 'SalesInvoice',
+    name: cn.name,
+  });
+  const after = (
+    await api.view<{ order: import('../src/lib/orders').OrderView }>(
+      APPROVER_TOKEN,
+      `order/${encodeURIComponent(soName)}`
+    )
+  ).order.progress.lines[0];
+  const od2 = await mountApp('OrderDetail.vue', `/orders/${soName}`, {
+    name: soName,
+  });
+  const cell2 = (id: string) =>
+    od2.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0];
+  const returnedWant = deliveryTracked(after)
+    ? translate('en', 'orders.returned.split.sales', {
+        delivery: String(after.deliveryReturned ?? 0),
+        billing: '1',
+      })
+    : '1';
+  t.deepEqual(
+    [after.billed, after.billingReturned, cell2('line-returned')],
+    [1, 1, returnedWant],
+    `a credit note of 1: billed 1 net, 1 credited; the line says "${returnedWant}"`
+  );
+  od2.unmount();
+
+  // 8. A line with no delivery side (lead r58, core-dev-2's change to
+  // come: deliveryTracked false, delivered null, toDeliver 0): "—" with
+  // its reason, nothing to deliver, the returns as credited. The server's
+  // answer with that line's progress so.
+  const real = (
+    await api.view<{ order: import('../src/lib/orders').OrderView }>(
+      APPROVER_TOKEN,
+      `order/${encodeURIComponent(soName)}`
+    )
+  ).order;
+  const untracked = {
+    ...real,
+    progress: {
+      ...real.progress,
+      toDeliver: false,
+      lines: real.progress.lines.map((l) => ({
+        ...l,
+        deliveryTracked: false,
+        delivered: null,
+        deliveryReturned: null,
+        deliveryDrafts: null,
+        toDeliver: 0,
+      })),
+    },
+  };
+  const od3 = await mountApp(
+    'OrderDetail.vue',
+    `/orders/${soName}`,
+    { name: soName },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (tk: string, name: string) =>
+            name.startsWith('order/')
+              ? { order: untracked }
+              : api.view(tk, name),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const dash = od3.byTest('line-delivered')[0];
+  const dashSpan = dash?.children.find((c) => c.tag === 'span');
+  t.deepEqual(
+    [
+      dash && textOf(dash).trim(),
+      dash?.props['data-tracked'],
+      dashSpan?.props.title,
+      od3
+        .byTest('line-left')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0],
+      od3.byTest('line-returned').map((n) => textOf(n).trim())[0],
+    ],
+    [
+      '—',
+      'false',
+      translate('en', 'orders.notStock'),
+      translate('en', 'orders.lineLeft.toBill', {
+        quantity: String(real.progress.lines[0].toBill),
+      }),
+      '1',
+    ],
+    'a line that isn’t a stock item: "—" for delivery, titled why; only what’s left to bill; returned as credited'
+  );
+  od3.unmount();
+  const prog = (o: Partial<import('../src/lib/orders').OrderLineProgress>) =>
+    ({
+      orderItem: 'x',
+      item: 'x',
+      ordered: 5,
+      delivered: 3,
+      deliveryReturned: 0,
+      deliveryDrafts: 0,
+      billed: 3,
+      billingReturned: 0,
+      billingDrafts: 0,
+      toDeliver: 2,
+      toBill: 2,
+      ...o,
+    } as import('../src/lib/orders').OrderLineProgress);
+  t.deepEqual(
+    [
+      returnedOf(prog({})),
+      returnedOf(prog({ deliveryReturned: 2, billingReturned: 2 })),
+      returnedOf(prog({ deliveryReturned: 2, billingReturned: 1 })),
+      returnedOf(
+        prog({
+          deliveryTracked: false,
+          delivered: null,
+          deliveryReturned: null,
+          billingReturned: 1,
+        })
+      ),
+    ],
+    [null, { same: 2 }, { delivery: 2, billing: 1 }, { same: 1 }],
+    'returned: nothing; alike as one number; told apart when they differ; a line with no delivery side as credited'
+  );
   t.end();
 });
 

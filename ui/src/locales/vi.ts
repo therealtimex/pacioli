@@ -2227,6 +2227,7 @@ export default language({
     'orders.lineLeft.toDeliver': 'còn giao {quantity}',
     'orders.lineLeft.toReceive': 'còn nhận {quantity}',
     'orders.lineLeft.toBill': 'còn lập hóa đơn {quantity}',
+    'orders.notStock': 'Không phải hàng tồn kho: không có gì để giao',
     'orders.inDrafts': '{quantity} trong bản nháp',
     'orders.returned.split.sales':
       '{delivery} hàng trả về, {billing} đã ghi giảm',
