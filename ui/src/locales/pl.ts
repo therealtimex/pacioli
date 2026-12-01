@@ -332,7 +332,7 @@ export default language({
     'overdue.side.payable': 'Dostawcy',
     'overdue.minDays': 'Co najmniej tyle dni po terminie',
     'overdue.dueHelp':
-      'Faktury nie mają jeszcze terminu płatności, więc dni po terminie liczą się od daty faktury: ustaw minimum na swój termin płatności (np. 30).',
+      'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':
       'Na {date} żaden klient nie ma faktury co najmniej {count} dzień po terminie.',
     'overdue.none.receivable.few':

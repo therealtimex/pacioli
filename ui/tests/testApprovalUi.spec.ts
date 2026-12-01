@@ -13249,6 +13249,15 @@ test('ui r50 (#45 tools): the statement and the overdue list by due date; the in
     ),
     'the ageing help no longer says invoices have no due date'
   );
+  t.ok(
+    (['en', 'vi', 'pl'] as const).every(
+      (l) =>
+        !/no due date yet|chưa có hạn thanh toán, nên|nie mają jeszcze terminu/.test(
+          translate(l, 'overdue.dueHelp')
+        )
+    ),
+    'nor the overdue list’s help'
+  );
   t.end();
 });
 

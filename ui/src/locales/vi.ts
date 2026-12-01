@@ -308,7 +308,7 @@ export default language({
     'overdue.side.payable': 'Nhà cung cấp',
     'overdue.minDays': 'Quá hạn ít nhất (ngày)',
     'overdue.dueHelp':
-      'Hóa đơn chưa có hạn thanh toán, nên số ngày quá hạn tính từ ngày hóa đơn: hãy đặt mức tối thiểu bằng thời hạn thanh toán của bạn (ví dụ 30).',
+      'Số ngày quá hạn tính từ hạn thanh toán của từng hóa đơn (theo điều khoản thanh toán, hoặc đặt trên chứng từ nháp); hóa đơn không có hạn thì tính từ ngày hóa đơn.',
     'overdue.none.receivable.other':
       'Ngày {date}, không khách hàng nào có hóa đơn quá hạn từ {count} ngày trở lên.',
     'overdue.none.payable.other':

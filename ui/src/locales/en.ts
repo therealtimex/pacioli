@@ -310,7 +310,7 @@ export default language({
     'overdue.side.payable': 'Suppliers',
     'overdue.minDays': 'At least this many days overdue',
     'overdue.dueHelp':
-      'Invoices have no due date yet, so days overdue count from the invoice date: set the minimum to your payment terms (for example 30).',
+      'Days overdue count from each invoice’s due date (its payment terms, or set on the draft); an invoice with no due date counts from its date.',
     'overdue.none.receivable.one':
       'No customer has an invoice at least {count} day overdue on {date}.',
     'overdue.none.receivable.other':
