@@ -43,6 +43,12 @@ export interface LedgerPermit {
   readonly kind: 'posting' | 'migration';
   /** `SalesInvoice SINV-1001 submit`, or the migration's name. */
   readonly label: string;
+  /**
+   * Pacioli (#46, lead core2-task r38): the company (Fyo) it was issued
+   * for. Several companies can run in one process; a permit is good only
+   * for writes to its own company's ledger.
+   */
+  readonly owner: object;
   writes: number;
   closed: boolean;
 }
@@ -65,11 +71,22 @@ const writing = new Set<string>();
 const PERMIT = Symbol('pacioli.ledgerPermit');
 let counter = 0;
 
-function issue(kind: LedgerPermit['kind'], label: string): LedgerPermit {
+function issue(
+  kind: LedgerPermit['kind'],
+  label: string,
+  owner: object
+): LedgerPermit {
   const id = `${Date.now().toString(36)}.${(++counter).toString(
     36
   )}.${Math.random().toString(36).slice(2)}`;
-  const permit: LedgerPermit = { id, kind, label, writes: 0, closed: false };
+  const permit: LedgerPermit = {
+    id,
+    kind,
+    label,
+    owner,
+    writes: 0,
+    closed: false,
+  };
   issued.set(id, permit);
   return permit;
 }
@@ -79,7 +96,8 @@ export function postingPermit(doc: Doc, action: PostingAction): LedgerPermit {
   assertPostingAuthorised(doc, action);
   return issue(
     'posting',
-    `${doc.schemaName} ${String(doc.name ?? '')} ${action}`
+    `${doc.schemaName} ${String(doc.name ?? '')} ${action}`,
+    doc.fyo
   );
 }
 
@@ -118,15 +136,24 @@ function permitOf(payload: unknown, permit: unknown): LedgerPermit | null {
 }
 
 /**
- * Called by `DatabaseHandler` for every write to `AccountingLedgerEntry`.
- * Throws `LEDGER_WRITE_REFUSED` unless the write carries a live permit.
+ * Called by `DatabaseHandler` for every write to `AccountingLedgerEntry`,
+ * with the company (Fyo) it writes to. Throws `LEDGER_WRITE_REFUSED` unless
+ * the write carries a live permit issued for that company (#46).
  */
 export function guardLedgerWrite(
   op: LedgerWriteOp,
   payload: unknown,
-  permit?: unknown
+  permit?: unknown,
+  company?: unknown
 ) {
   const live = permitOf(payload, permit);
+  if (live && live.owner !== company) {
+    throw new LedgerWriteRefusedError(
+      `Refused to ${op} an AccountingLedgerEntry with a permit issued for ` +
+        `another company (${live.label}). A permit is good only for its own ` +
+        `company's ledger. Nothing was written.`
+    );
+  }
   if (live && (live.kind !== 'migration' || writing.has(live.id))) {
     live.writes += 1;
     return;
@@ -209,7 +236,7 @@ export async function runLedgerMigration<T>(
   await audit('LedgerMigration', null, null, null, `${by}: ${reason}`);
 
   const ALE = ModelNameEnum.AccountingLedgerEntry;
-  const permit = issue('migration', name);
+  const permit = issue('migration', name, fyo);
   const asWriter = async <R>(write: () => Promise<R>): Promise<R> => {
     writing.add(permit.id);
     try {
