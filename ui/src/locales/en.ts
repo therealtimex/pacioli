@@ -145,6 +145,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'the posting gate refused to post it',
     'refusal.APPROVAL_STALE':
       'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
+    'refusal.ACCOUNT_DISABLED':
+      'it posts to an account that was disabled after the approval, so it could not be posted',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': "The server's words",
     'nav.groupRefs': 'Accounts on groups',
@@ -1968,6 +1970,8 @@ export default language({
       'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
     'till.status.closed': 'Closed (nothing to post)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'A document of this session, or the cash out, posts to a disabled account. Nothing was recorded: close again with another account, or ask for the account to be enabled.',
     'till.refusal.BATCH_APPROVED':
       'This session’s batch is approved: it posts as it is, and nothing in the session can change now.',
     'till.refusal.CASH_TENDERED_NOT_CASH':

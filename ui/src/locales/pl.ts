@@ -157,6 +157,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
     'refusal.APPROVAL_STALE':
       'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'refusal.ACCOUNT_DISABLED':
+      'księguje na konto wyłączone po zatwierdzeniu, więc nie można go było zaksięgować',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Słowa serwera',
     'nav.groupRefs': 'Konta zbiorcze',
@@ -2051,6 +2053,8 @@ export default language({
       'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
     'till.status.closed': 'Zamknięta (nic do księgowania)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'Dokument tej zmiany lub wypłata gotówki księguje na wyłączone konto. Nic nie zapisano: zamknij ponownie z innym kontem albo poproś o włączenie konta.',
     'till.refusal.BATCH_APPROVED':
       'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
     'till.refusal.CASH_TENDERED_NOT_CASH':
