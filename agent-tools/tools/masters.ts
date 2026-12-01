@@ -4,7 +4,12 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
-import { FieldIssue, fieldError, validationError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  fieldError,
+  validationError,
+} from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
@@ -12,7 +17,7 @@ import { moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
-import { checkPartyAccount, companyPartyAccount } from './tillSettings';
+import { checkPartyAccount, companyPartyAccounts } from './tillSettings';
 import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
@@ -49,7 +54,7 @@ const partyInput = s.object({
     s.string({
       max: 200,
       description:
-        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); change it later with update_party_account.",
+        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); when it has several, name one here (refused otherwise, listing them); change it later with update_party_account.",
     })
   ),
 });
@@ -180,13 +185,26 @@ export const createParty: WriteTool = {
           'defaultAccount'
         )
       );
-    } else if (!doc.defaultAccount && input.role !== 'Both') {
-      const own = await companyPartyAccount(
-        fyo,
-        input.role === 'Customer' ? 'Receivable' : 'Payable'
-      );
-      if (own && (!doc.currency || doc.currency === companyCurrency(fyo)))
-        await doc.set('defaultAccount', own);
+    } else if (
+      !doc.defaultAccount &&
+      input.role !== 'Both' &&
+      (!doc.currency || doc.currency === companyCurrency(fyo))
+    ) {
+      const type = input.role === 'Customer' ? 'Receivable' : 'Payable';
+      const own = await companyPartyAccounts(fyo, type);
+      if (own.length === 1) await doc.set('defaultAccount', own[0]);
+      // verifier-2 r64 note 2, lead r55: a party always has an account; with
+      // several of the type, which one is the caller's to say.
+      else if (own.length > 1)
+        throw new AgentToolError(
+          'VALIDATION_ERROR',
+          `defaultAccount: the company has ${
+            own.length
+          } ${type.toLowerCase()} accounts (${own.join(
+            ', '
+          )}); name the party's with defaultAccount`,
+          { field: 'defaultAccount', accounts: own }
+        );
     }
     await doc.sync();
     await call.attach('Party', doc.name as string);

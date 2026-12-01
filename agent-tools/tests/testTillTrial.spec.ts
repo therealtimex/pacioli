@@ -176,6 +176,16 @@ test('items with barcodes (unique); stock received', async (t) => {
     ['893000000002', null, '893000000002'],
     'update_item sets a barcode (audited)'
   );
+  // lead r55 (verifier-2 r64 note 3): update_item's uniqueness, pinned.
+  const updDup = await fails('update_item', {
+    name: 'Chuối',
+    barcode: '893000000001',
+  });
+  t.deepEqual(
+    [updDup.code, updDup.details?.item],
+    ['CONFLICT', 'Trà Thử'],
+    "update_item: another item's barcode refused"
+  );
   const pr = await write('create_draft_purchase_receipt', {
     party: 'NCC Thử',
     date: '2026-11-01',
@@ -507,6 +517,85 @@ test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   );
   const after = await qty();
   t.deepEqual([before, after], [10, 8.75], 'the stock 1.25 kg less: 10 → 8.75');
+});
+
+test('lead r55: an open naming no till takes the only profile, and is refused with several', async (t) => {
+  const o = await till([], {
+    idempotencyKey: key(),
+    openedBy: 'Lan',
+    openingCount: [],
+  });
+  t.equal(o.status, 200, JSON.stringify(o.payload).slice(0, 200));
+  const row = (await fyo.db.get('TillSession', o.payload.session.name, [
+    'till',
+    'location',
+  ])) as Any;
+  t.deepEqual(
+    [row.till, row.location],
+    ['Main till', 'Quầy Thử'],
+    'no till named, one profile: opened on the Main till, with its location'
+  );
+  await write('set_till_settings', {
+    till: 'Quầy Hai',
+    customer: 'Khách Thử',
+    location: 'Quầy Thử',
+  });
+  const two = await till([], {
+    idempotencyKey: key(),
+    openedBy: 'Lan',
+    openingCount: [],
+  });
+  t.deepEqual(
+    [two.status, two.payload.code, two.payload.details?.tills],
+    [400, 'VALIDATION_ERROR', ['Main till', 'Quầy Hai']],
+    `two profiles, none named: refused, listing them (${String(
+      two.payload.error
+    )})`
+  );
+});
+
+test('lead r55: create_party with several receivable accounts and none named is refused, listing them', async (t) => {
+  const parent = (
+    (await fyo.db.get('Account', accountName('131'), ['parentAccount'])) as Any
+  ).parentAccount as string;
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Phải thu khác (thử)',
+      parentAccount: parent,
+      rootType: 'Asset',
+      accountType: 'Receivable',
+      isGroup: false,
+    })
+    .sync();
+  const err = await fails('create_party', {
+    name: 'Khách Ba',
+    role: 'Customer',
+  });
+  t.deepEqual(
+    [err.code, err.details?.field, [...(err.details?.accounts ?? [])].sort()],
+    [
+      'VALIDATION_ERROR',
+      'defaultAccount',
+      [accountName('131'), 'Phải thu khác (thử)'].sort(),
+    ],
+    `refused (${String(err.message)})`
+  );
+  t.notOk(await fyo.db.exists('Party', 'Khách Ba'), 'nothing saved');
+  const named = await write('create_party', {
+    name: 'Khách Ba',
+    role: 'Customer',
+    defaultAccount: 'Phải thu khác (thử)',
+  });
+  t.equal(named.defaultAccount, 'Phải thu khác (thử)', 'named: created');
+  const supplier = await write('create_party', {
+    name: 'NCC Ba',
+    role: 'Supplier',
+  });
+  t.equal(
+    supplier.defaultAccount,
+    accountName('331'),
+    'a supplier still gets the one payable'
+  );
 });
 
 test('cleanup', async () => {
