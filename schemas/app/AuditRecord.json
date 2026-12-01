@@ -135,7 +135,8 @@
         { "value": "CsvMappingAdded", "label": "CSV Mapping Added" },
         { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" },
         { "value": "BudgetAdded", "label": "Budget Added" },
-        { "value": "BudgetChanged", "label": "Budget Changed" }
+        { "value": "BudgetChanged", "label": "Budget Changed" },
+        { "value": "PartyGstChanged", "label": "Party GST Changed" }
       ]
     },
     {

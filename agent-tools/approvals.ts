@@ -54,6 +54,7 @@ import {
   postingHashOf,
   postingOf,
   postsDifferentlyError,
+  requestPostingOf,
 } from './postingPreview';
 import { canonical } from './store';
 
@@ -558,6 +559,40 @@ export async function loadPostable(fyo: Fyo, schemaName: string, name: string, f
 }
 
 /**
+ * Lead r14 (verifier-2 r41 note 1): an approved approval never used whose
+ * document is past what its action applies to (a submit's document posted or
+ * gone, a cancel's document cancelled) authorises nothing. Read-side only:
+ * the row and its signature are unchanged, and nothing is written when
+ * another approval posts. Null otherwise.
+ */
+async function unusedOf(
+  fyo: Fyo,
+  a: ApprovalRecord,
+  documentStatus: string | null
+): Promise<{ because: 'posted' | 'cancelled' | 'discarded'; by: string | null; message: string } | null> {
+  if (a.status !== 'approved' || a.consumedAt) return null;
+  const label = `${a.schemaName} ${a.name}`;
+  if (documentStatus === null) {
+    return { because: 'discarded', by: null, message: `Not used: ${label} was discarded.` };
+  }
+  const done = a.action === 'submit' ? documentStatus !== 'Draft' : documentStatus === 'Cancelled';
+  if (!done) return null;
+  // The approval it went through instead, when it was a single one.
+  const used = (await listApprovalRecords(fyo, { schemaName: a.schemaName, name: a.name, action: a.action })).find(
+    (o) => o.id !== a.id && o.consumedAt
+  );
+  const by = used?.id ?? null;
+  const how = by ? `under approval ${by}` : 'under another approval';
+  return a.action === 'submit'
+    ? {
+        because: 'posted',
+        by,
+        message: `Not used: ${label} was posted ${how}${documentStatus === 'Cancelled' ? ', and has since been cancelled' : ''}.`,
+      }
+    : { because: 'cancelled', by, message: `Not used: ${label} was cancelled ${how}.` };
+}
+
+/**
  * Approval as shown to agents and approvers, with its current standing.
  *
  * `checkPosting` (default true): compare a current draft's posting with the
@@ -597,6 +632,7 @@ export async function describeApproval(
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, a.id);
+  const unused = await unusedOf(fyo, a, documentStatus);
   let effectiveStatus: string = a.status;
   if (!snapshotOk || signature === false) {
     effectiveStatus = 'invalid';
@@ -604,6 +640,8 @@ export async function describeApproval(
     effectiveStatus = 'posted';
   } else if (events.lapsed) {
     effectiveStatus = 'lapsed';
+  } else if (unused) {
+    effectiveStatus = 'unused';
   } else if ((a.status === 'approved' || a.status === 'pending') && (!current || postsDifferently)) {
     effectiveStatus = 'stale';
   }
@@ -650,6 +688,7 @@ export async function describeApproval(
     // differs now (the approval is then stale).
     posting: a.posting,
     postsDifferently,
+    unused,
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: journalImbalance(
@@ -825,7 +864,7 @@ export async function requestApproval(
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
-  const posting = action === 'submit' ? await postingOf(doc) : null;
+  const posting = action === 'submit' ? await requestPostingOf(doc) : null;
   // An approval stored before has no posting and stands as before; one
   // with a posting stands for this request only if it still posts that.
   const samePosting = (a: ApprovalRecord) =>

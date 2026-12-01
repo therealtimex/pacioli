@@ -84,6 +84,7 @@ import {
   postingDifference,
   postingHashOf,
   postingOf,
+  requestPostingOf,
 } from './postingPreview';
 
 // Moved to postingPreview.ts (shared with single approvals); re-exported
@@ -768,7 +769,8 @@ export async function requestBatchApproval(
       contentHash: contentHashOf(content),
       snapshot: content,
       sourceHash: await sourceHashOf(fyo, d.schemaName, d.name),
-      posting: await projected(fyo, projection, () => postingOf(doc)),
+      // Lead r14 (verifier-2 r41 note 2): a missing posting setting names it.
+      posting: await projected(fyo, projection, () => requestPostingOf(doc)),
     });
     pending.push(...pendingForeignRowsOf(fyo, content));
     pendingStock.push(

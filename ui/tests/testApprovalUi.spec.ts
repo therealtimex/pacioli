@@ -7779,8 +7779,9 @@ test('ui r15: the report and list views through the UI client, on a real server'
       ['VN-B02-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
+      ['IN-GSTR-3B', 'preview', false],
     ],
-    'the forms list: Vietnam’s two and India’s two (#33), previews, not for this US company'
+    'the forms list: Vietnam’s two and India’s three (#33, #24), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.

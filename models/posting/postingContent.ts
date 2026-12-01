@@ -156,6 +156,9 @@ function invoiceContent(doc: Doc): PostingContent {
     exchangeRate: str(doc.exchangeRate),
     isReturn: bool(doc.isReturn),
     returnAgainst: str(doc.returnAgainst),
+    // Pacioli (lead r13 item 3, #45): the due date, only when set, so an
+    // invoice without one hashes exactly as before.
+    ...(doc.dueDate ? { dueDate: calendarDateString(doc.dueDate) } : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),
