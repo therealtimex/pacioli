@@ -17,7 +17,8 @@ import { MOVEMENT_TYPES } from './stock';
 
 /**
  * The types with names: the document route's (agent-tools/approvals.ts
- * POSTABLE_SCHEMAS) and the quote (agent-tools/tools/quotes.ts SALES_QUOTE).
+ * POSTABLE_SCHEMAS), the quote (agent-tools/tools/quotes.ts SALES_QUOTE)
+ * and the orders (#47).
  */
 export const NAMED_TYPES = [
   'SalesInvoice',
@@ -28,6 +29,9 @@ export const NAMED_TYPES = [
   'PurchaseReceipt',
   'StockMovement',
   'SalesQuote',
+  // #47: orders (agent-tools/tools/orders.ts), which never post.
+  'SalesOrder',
+  'PurchaseOrder',
 ] as const;
 
 const PAYMENT_DIRECTIONS = ['Receive', 'Pay'] as const;
