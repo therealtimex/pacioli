@@ -113,6 +113,25 @@ export default language({
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Nieużyta',
+    'filter.unused': 'Nieużyte',
+    'unused.posted':
+      'Nieużyta: {document} zaksięgowano na podstawie innego zatwierdzenia.',
+    'unused.postedBy':
+      'Nieużyta: {document} zaksięgowano na podstawie zatwierdzenia {by}.',
+    'unused.postedThenCancelled':
+      'Nieużyta: {document} zaksięgowano na podstawie innego zatwierdzenia, a następnie anulowano.',
+    'unused.postedByThenCancelled':
+      'Nieużyta: {document} zaksięgowano na podstawie zatwierdzenia {by}, a następnie anulowano.',
+    'unused.cancelled':
+      'Nieużyta: {document} anulowano na podstawie innego zatwierdzenia.',
+    'unused.cancelledBy':
+      'Nieużyta: {document} anulowano na podstawie zatwierdzenia {by}.',
+    'unused.discarded': 'Nieużyta: {document} odrzucono.',
+    'unused.open': 'Otwórz {id}',
+    'unused.nothing': 'To zatwierdzenie niczego już nie upoważnia.',
+    'field.dueDate': 'Termin płatności',
     'status.lapsed': 'Wygasłe',
     'lapsed.title':
       'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',
@@ -226,6 +245,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
     'contacts.statement': 'Wyciąg rozrachunków',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'Co księguje to zatwierdzenie',
+    'signedPosting.help':
+      'Podpisane z decyzją: wiersze księgi, które zatwierdza zatwierdzający. Szkic zaksięguje dokładnie je albo nic.',
+    'signedPosting.col.account': 'Konto',
+    'signedPosting.col.party': 'Kontrahent',
+    'signedPosting.col.debit': 'Wn',
+    'signedPosting.col.credit': 'Ma',
+    'signedPosting.col.total': 'Razem',
+    'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
+    'signedPosting.differs':
+      '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.nothing': 'nic',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Nie zapisano: zatwierdzenia sprzed 12.2026 podpisywały dokument, a nie jego księgowanie.',
     'statement.title': 'Wyciąg rozrachunków',
     'statement.pdf.view': 'Pokaż PDF',
     'statement.pdf.hide': 'Ukryj PDF',

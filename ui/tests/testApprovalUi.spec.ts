@@ -7662,7 +7662,9 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     .replace(/\/\/.*$/gm, '');
   t.ok(
     /const seq = \+\+latest;/.test(list) &&
-      /if \(seq === latest\) rows\.value = listRows\(/.test(list) &&
+      /if \(seq === latest\)\s*rows\.value = rowsForFilter\(\s*listRows\(/.test(
+        list
+      ) &&
       /if \(seq === latest\) error\.value =/.test(list) &&
       /if \(seq === latest\) loading\.value = false/.test(list),
     'the list drops an earlier filter’s late answer'
@@ -11791,6 +11793,415 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
       ),
     'PdfPrint: the frame in print mode, only its pictures printed; the receipt prints through it'
   );
+  // verifier-2 r45 note 1: each picture prints at its own page's width.
+  const { pointsToMm } = await import('../src/lib/print');
+  t.deepEqual(
+    [pointsToMm(226.77), pointsToMm(595.28), pointsToMm(612)],
+    ['80mm', '210mm', '215.9mm'],
+    'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
+  );
+  t.ok(
+    /width: pointsToMm\(im\.width\)/.test(pp) &&
+      /:style="\{ width: p\.width \}"/.test(pp),
+    'PdfPrint sizes each picture from its own page (not one width for all)'
+  );
+  t.end();
+});
+
+test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const posting = [
+    {
+      account: 'Office Expenses',
+      party: null,
+      debit: '120.00',
+      credit: '0.00',
+    },
+    { account: 'Cash', party: null, debit: '0.00', credit: '120.00' },
+  ];
+  const base = {
+    action: 'submit',
+    posting,
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+  };
+  t.deepEqual(
+    [
+      v.signedPostingState(base),
+      v.signedPostingState({
+        ...base,
+        postsDifferently: {
+          account: 'Cash',
+          party: null,
+          approved: 'Cr $120.00',
+          now: 'Cr $125.00',
+        },
+      }),
+      v.signedPostingState({ ...base, posting: null }),
+      v.signedPostingState({ ...base, action: 'cancel', posting: null }),
+      v.signedPostingState({ ...base, postingChecked: false }),
+      v.signedPostingState({
+        ...base,
+        posted: { at: 'x', by: 'y' },
+        documentStatus: 'Submitted',
+      }),
+    ],
+    ['same', 'differs', 'notRecorded', 'none', 'signed', 'signed'],
+    'checked and the same; differs; not recorded (v2/v3); a cancel shows none; unchecked or posted: shown, not claimed the same'
+  );
+  // Rendered, in each language.
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const approval = (o: Record<string, unknown>) => ({
+    approval: {
+      id: 'APR-1',
+      schemaName: 'JournalEntry',
+      name: 'JV-1',
+      ...base,
+      ...o,
+    },
+  });
+  const plain = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const same = await renderSfc(file, approval({}));
+      t.ok(
+        /data-state="same"/.test(same) &&
+          (same.match(/data-test="signed-posting-line"/g) ?? []).length === 2 &&
+          plain(same).includes(translate(lang, 'signedPosting.same')) &&
+          !same.includes('posts-differently'),
+        `${lang}: the signed rows, "still posts exactly this", no warning`
+      );
+      const differs = await renderSfc(
+        file,
+        approval({
+          postsDifferently: {
+            account: 'Cash',
+            party: null,
+            approved: 'Cr $120.00',
+            now: 'Cr $125.00',
+          },
+        })
+      );
+      t.ok(
+        /data-test="posts-differently"/.test(differs) &&
+          plain(differs).includes(
+            translate(lang, 'signedPosting.differs', {
+              account: 'Cash',
+              approved: 'Cr $120.00',
+              now: 'Cr $125.00',
+            })
+          ) &&
+          !plain(differs).includes(translate(lang, 'signedPosting.same')),
+        `${lang}: posts differently: the account, approved and now, stale, ask again`
+      );
+      const old = await renderSfc(file, approval({ posting: null }));
+      t.ok(
+        /data-test="signed-posting-not-recorded"/.test(old) &&
+          !old.includes('posts-differently') &&
+          !old.includes('signed-posting-line'),
+        `${lang}: an approval made before: not recorded, no warning`
+      );
+      const cancel = await renderSfc(
+        file,
+        approval({ action: 'cancel', posting: null })
+      );
+      t.notOk(
+        /signed-posting|posts-differently/.test(cancel),
+        `${lang}: a cancel: nothing`
+      );
+      const newAccount = await renderSfc(
+        file,
+        approval({
+          postsDifferently: {
+            account: '6422 Admin',
+            party: 'Walk-in',
+            approved: 'nothing',
+            now: 'Dr $1.00',
+          },
+        })
+      );
+      t.ok(
+        plain(newAccount).includes(
+          translate(lang, 'signedPosting.differs', {
+            account: translate(lang, 'signedPosting.accountParty', {
+              account: '6422 Admin',
+              party: 'Walk-in',
+            }),
+            approved: translate(lang, 'signedPosting.nothing'),
+            now: 'Dr $1.00',
+          })
+        ) &&
+          !/font-semibold[^>]*signed-posting-line|signed-posting-line[^>]*font-semibold/.test(
+            newAccount
+          ),
+        `${lang}: a new account in what it posts now: named with its party, "approved: nothing" in words; no signed row marked`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+
+  // On the suite's server: a journal entry asked for approval signs its posting.
+  const je = await draftJE('2026-11-20', '120.00', 'r36 signed posting');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r36-req'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const got = (await api.getApproval(APPROVER_TOKEN, String(req.approval.id)))
+    .approval;
+  const sum = (side: 'debit' | 'credit') =>
+    (got.posting ?? []).reduce((a, l) => a + Number(l[side]), 0);
+  t.deepEqual(
+    [
+      Array.isArray(got.posting),
+      sum('debit'),
+      sum('credit'),
+      got.postsDifferently,
+      got.postingChecked,
+      v.signedPostingState(got),
+    ],
+    [true, 120, 120, null, true, 'same'],
+    'the detail: the posting it signed (120 debit, 120 credit), checked, the same'
+  );
+  const list = (await api.listApprovals(APPROVER_TOKEN, 'pending')).approvals;
+  const row = list.find((a) => a.id === got.id);
+  t.deepEqual(
+    [row?.postingChecked, row?.postsDifferently],
+    [false, null],
+    'the list does not check (nothing is shown there)'
+  );
+  await api.decide(APPROVER_TOKEN, got.id, {
+    decision: 'reject',
+    approverId: 'R36 Owner',
+    reason: 'test only (synthetic, r36)',
+  });
+  const page = read('ui/src/pages/ApprovalDetail.vue');
+  t.ok(
+    /<SignedPosting :approval="approval" \/>/.test(page) &&
+      !/SignedPosting/.test(read('ui/src/pages/ApprovalList.vue')),
+    'on the approval detail only, not the list'
+  );
+  t.ok(
+    /if \(a\?\.postsDifferently\) return null;/.test(page) &&
+      /!a\.postsDifferently &&/.test(page),
+    'posting differently: no "the agent posts it next" and no Post now (posting would be refused)'
+  );
+  t.end();
+});
+
+test('ui r39: an unused approval said apart (Not used), and an invoice’s due date on what is approved', async (t) => {
+  const v = await import('../src/lib/view');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. The badge, pinned in each language (the lead's words).
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'status.unused')),
+    ['Not used', 'Không dùng', 'Nieużyta'],
+    'the badge: Not used / Không dùng / Nieużyta'
+  );
+  const badge = await renderSfc(
+    path.join(root, 'ui/src/components/StatusBadge.vue'),
+    { status: 'approved', effectiveStatus: 'unused' }
+  );
+  t.ok(
+    /data-status="unused"/.test(badge) &&
+      !/success|danger|warning/.test(badge) &&
+      badge.includes('Not used'),
+    'muted (neither approved’s green nor a warning)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        'unused.posted',
+        'unused.postedBy',
+        'unused.postedThenCancelled',
+        'unused.postedByThenCancelled',
+        'unused.cancelled',
+        'unused.cancelledBy',
+        'unused.discarded',
+        'unused.nothing',
+        'unused.open',
+        'filter.unused',
+        'field.dueDate',
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: the note’s words, the tab, the due date`
+    );
+  // 2. The note's words, case by case.
+  const a = (unused: unknown, documentStatus = 'Submitted') => ({
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    documentStatus,
+    unused: unused as import('../src/lib/view').Unused,
+  });
+  t.deepEqual(
+    [
+      v.unusedWords(a({ because: 'posted', by: 'APR-9', message: 'm' })),
+      v.unusedWords(a({ because: 'posted', by: null, message: 'm' })),
+      v.unusedWords(
+        a({ because: 'posted', by: 'APR-9', message: 'm' }, 'Cancelled')
+      ),
+      v.unusedWords(a({ because: 'cancelled', by: null, message: 'm' })),
+      v.unusedWords(a({ because: 'discarded', by: null, message: 'm' }, '')),
+      v.unusedWords(a(null)),
+    ],
+    [
+      { key: 'unused.postedBy', by: 'APR-9' },
+      { key: 'unused.posted', by: null },
+      { key: 'unused.postedByThenCancelled', by: 'APR-9' },
+      { key: 'unused.cancelled', by: null },
+      { key: 'unused.discarded', by: null },
+      null,
+    ],
+    'posted under one approval (linked) or another; then cancelled; cancelled; discarded; none'
+  );
+  // 3. Lists: apart from approved; no next step.
+  const row = (effectiveStatus: string) =>
+    ({
+      id: effectiveStatus,
+      status: 'approved',
+      effectiveStatus,
+    } as import('../src/lib/view').ListRow);
+  const rows = [row('approved'), row('unused'), row('stale')];
+  t.deepEqual(
+    [
+      v.rowsForFilter(rows, 'approved').map((r) => r.id),
+      v.rowsForFilter(rows, 'unused').map((r) => r.id),
+      v.rowsForFilter(rows, 'all').length,
+    ],
+    [['approved', 'stale'], ['unused'], 3],
+    'the Approved tab keeps live approvals; Not used has its own tab; All shows all'
+  );
+  t.equal(
+    v.postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'unused',
+    }),
+    null,
+    'no "the agent posts it next" for an unused approval'
+  );
+  const list = read('ui/src/pages/ApprovalList.vue');
+  const detail = read('ui/src/pages/ApprovalDetail.vue');
+  t.ok(
+    /'approved',\s*'unused',/.test(list) &&
+      /filter\.value === 'unused'\s*\? 'approved'/.test(list) &&
+      /rowsForFilter\(/.test(list) &&
+      /<Alert v-if="unused" tone="info" data-test="unused">/.test(detail) &&
+      /a\.effectiveStatus !== 'unused' &&/.test(detail) &&
+      /approval\.effectiveStatus !== 'unused'\s*"\s*class="flex gap-2"\s*data-test="current-check"/.test(
+        detail
+      ),
+    'the list’s Not used tab (fetched as approved); the detail’s note; no Post now'
+  );
+
+  // 4. On the suite's server: an approval made unused by a batch posting
+  // its document; a due date on what is approved.
+  const je = await draftJE('2026-11-22', '30.00', 'r39 unused');
+  const single = await agentTool('request_approval', {
+    idempotencyKey: key('r39-single'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  await api.decide(APPROVER_TOKEN, String(single.approval.id), {
+    decision: 'approve',
+    approverId: 'R39 Owner',
+    reason: 'checked (synthetic, r39)',
+  });
+  // The draft changed after A was approved; B approved and posted it.
+  const fyoJe = getFyo();
+  const doc = await fyoJe.doc.getDoc('JournalEntry', je, {
+    skipDocumentCache: true,
+  });
+  const rowsJe = doc.accounts as import('fyo/model/doc').Doc[];
+  await rowsJe[0].set('debit', fyoJe.pesa(35));
+  await rowsJe[1].set('credit', fyoJe.pesa(35));
+  await doc.sync();
+  const second = await agentTool('request_approval', {
+    idempotencyKey: key('r39-second'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.notEqual(second.approval.id, single.approval.id, 'a second approval, B');
+  await api.decide(APPROVER_TOKEN, String(second.approval.id), {
+    decision: 'approve',
+    approverId: 'R39 Owner',
+    reason: 'checked (synthetic, r39)',
+  });
+  await agentTool('submit_document', {
+    idempotencyKey: key('r39-submit'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const got = (
+    await api.getApproval(APPROVER_TOKEN, String(single.approval.id))
+  ).approval;
+  t.deepEqual(
+    [
+      got.status,
+      got.effectiveStatus,
+      got.unused?.because,
+      v.unusedWords(got)?.key,
+      v.postingNotice({
+        decision: got.decision,
+        posted: got.posted ? 1 : 0,
+        documents: 1,
+        effectiveStatus: got.effectiveStatus,
+      }),
+    ],
+    ['approved', 'unused', 'posted', 'unused.postedBy', null],
+    `the single approval: approved, effectively unused (posted under another: "${got.unused?.message}"); no next step`
+  );
+  const approvedTab = v.rowsForFilter(
+    v.listRows(
+      [],
+      (await api.listApprovals(APPROVER_TOKEN, 'approved')).approvals
+    ),
+    'unused'
+  );
+  t.ok(
+    approvedTab.some((r) => r.id === got.id),
+    'the list: under Not used'
+  );
+  const fyo = getFyo();
+  const inv = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'R30 Statement Customer',
+    date: new Date('2026-11-23T00:00:00'),
+  });
+  await inv.append('items', {
+    item: 'R30 Advice',
+    quantity: 1,
+    rate: fyo.pesa(40),
+  });
+  await inv.set('dueDate', new Date('2026-12-23T00:00:00'));
+  await inv.sync();
+  const due = await agentTool('request_approval', {
+    idempotencyKey: key('r39-due'),
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  });
+  const dueApproval = (
+    await api.getApproval(APPROVER_TOKEN, String(due.approval.id))
+  ).approval;
+  const shown = v.documentView(dueApproval.snapshot, null);
+  t.deepEqual(
+    shown.fields.find(([k]) => k === 'field.dueDate'),
+    ['field.dueDate', '2026-12-23'],
+    'the approval’s snapshot carries the due date; the page shows it as "Due"'
+  );
+  await api.decide(APPROVER_TOKEN, String(due.approval.id), {
+    decision: 'reject',
+    approverId: 'R39 Owner',
+    reason: 'test only (synthetic, r39)',
+  });
   t.end();
 });
 
