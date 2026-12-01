@@ -2188,6 +2188,17 @@ export default language({
     'budgets.more.few': '{count} konta więcej',
     'budgets.more.many': '{count} kont więcej',
     'budgets.more.other': '{count} konta więcej',
+    // r45: an account disabled after the approval (postsToDisabled).
+    'disabled.title': 'Księgowanie się zatrzyma: konto jest wyłączone',
+    'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',
+    'disabled.titlePending': 'Nie można zatwierdzić: konto jest wyłączone',
+    'disabled.whatSingle':
+      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: zatwierdzenie wtedy wygasa.',
+    'disabled.whatBatch':
+      'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie partii nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: wygasa wtedy cała partia, a jej pozostałe dokumenty wymagają nowego wniosku.',
+    'disabled.whatPending':
+      'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta (set_account_disabled) albo o zmianę wersji roboczej.',
+    'block.postsToDisabled': 'dokument księguje na wyłączone konto',
     // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
     'nav.gst': 'Rejestr GST',
     'gst.title': 'Rejestr GST',
