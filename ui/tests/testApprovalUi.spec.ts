@@ -10111,28 +10111,9 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     null,
     'a superseded batch offers no posting'
   );
-  const detail = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /v-if="batch\.supersededBy \|\| batch\.effectiveStatus === 'superseded'"[\s\S]{0,120}data-test="superseded"/.test(
-      detail
-    ) &&
-      /<DecidePanel\s+v-else-if=/.test(detail) &&
-      /batch\.notCurrent\?\.length &&\s*!batch\.supersededBy/.test(detail),
-    'the batch page: a superseded batch says so, links its replacement, offers no decision, and no longer says "ask the agent to request again"'
-  );
-  const sess = read('ui/src/pages/TillSession.vue');
-  t.ok(
-    /canRequestAgain\(s\.data\.value, batch\.data\.value \?\? null\)/.test(
-      sess
-    ) &&
-      /api\.till\.close\(token\(\), props\.name, body\)/.test(sess) &&
-      /closingCount: sess\?\.closingCount \?\? \[\]/.test(sess) &&
-      /cashOut: sess\?\.section\?\.cashOut \?\? null/.test(sess) &&
-      /data-test="till-session-request-again"/.test(sess) &&
-      /data-test="till-session-superseded"/.test(sess) &&
-      /<NotRecorded/.test(sess),
-    'the session page: ask again one click away (the close route again with the recorded count and cash-out, sent once, under its key), and a superseded batch said'
-  );
+  // #58: the batch page's superseded state and the session page's ask
+  // again are checked on the mounted pages, on the suite's server ("ui r33
+  // (#21)", step 11).
   t.end();
 });
 
@@ -11319,9 +11300,6 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         till.DEFAULT_METHODS.every((m) => patch.includes(`name: '${m}'`)),
         itemSchema.fields.find((f) => f.fieldname === 'unit')?.default,
         words,
-        /methodLabel|unitLabel/.test(
-          read('ui/src/components/till/TillSectionCard.vue')
-        ),
       ],
       [
         true,
@@ -11331,9 +11309,8 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
           ['Tiền mặt', 'Ngân hàng', 'Chuyển khoản', 'Card', 'cái', 'Kg'],
           ['Gotówka', 'Bank', 'Przelew', 'Card', 'szt.', 'Kg'],
         ],
-        false,
       ],
-      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named; the approved till section as stored'
+      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named (the approved till section as stored: on the mounted batch page, step 9)'
     );
   } finally {
     ses.lang = was;
@@ -11614,6 +11591,47 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [S, '-0.50', []],
     'the batch carries the stored till section; it adds up'
   );
+  // #58: the batch's page, mounted (was: BatchDetail and TillSectionCard
+  // read as text): the stored section above the summary, its methods as
+  // stored, in Vietnamese too (not the till's words for them).
+  const { session: ses33 } = await import('../src/lib/session');
+  const lang33 = ses33.lang;
+  ses33.lang = 'vi';
+  const bp33 = await mountApp('BatchDetail.vue', `/a/${batchId}`, {
+    id: batchId,
+  });
+  try {
+    const order33 = allNodes(bp33.root);
+    const card33 = bp33.byTest('till-section')[0];
+    const summary33 = bp33.byTest('summary')[0];
+    const methods33 = bp33
+      .byTest('till-section-methods')
+      .map((n) => textOf(n))
+      .join(' ');
+    const stored33 = (section?.byMethod ?? []).map((m) => m.method);
+    t.deepEqual(
+      [
+        Boolean(card33 && summary33),
+        card33 && summary33
+          ? order33.indexOf(card33) < order33.indexOf(summary33)
+          : null,
+        stored33.length > 0 && stored33.every((m) => methods33.includes(m)),
+        stored33.some((m) => till.methodLabel(m) !== m) &&
+          stored33.every(
+            (m) =>
+              till.methodLabel(m) === m ||
+              !methods33.includes(till.methodLabel(m))
+          ),
+      ],
+      [true, true, true, true],
+      `the batch page (vi): the stored till section above the summary; its methods as stored (${stored33.join(
+        ', '
+      )}), not in the till's words`
+    );
+  } finally {
+    bp33.unmount();
+    ses33.lang = lang33;
+  }
 
   // 10. A Delegate can't decide it; the Human approves; posted; the tie.
   const delegate = await refusal(
@@ -11705,16 +11723,117 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [409, 'COUNT_RECORDED'],
     'asked again with another count: COUNT_RECORDED'
   );
-  const again = await api.till.close(APPROVER_TOKEN, two, {
-    idempotencyKey: till.tillKey('request'),
-    closingCount: s2.closingCount ?? [],
-    cashOut: s2.section?.cashOut ?? null,
-    closedBy: 'R33 Cashier',
-  });
+  // #58: asked again from the session page itself, mounted (was: its
+  // template read as text): one click sends the close route again with
+  // the recorded count and cash-out, under one key.
+  const closes33: Record<string, unknown>[] = [];
+  const asking33 = {
+    ...api,
+    till: {
+      ...api.till,
+      // The first send gets no answer (nothing reaches the server); Try
+      // again sends it, under the same key.
+      close: (tk: string, name: string, body: Record<string, unknown>) => {
+        closes33.push({ name, ...body });
+        return closes33.length === 1
+          ? Promise.reject(new ApiError(0, 'NETWORK', 'no answer (test)'))
+          : api.till.close(tk, name, body);
+      },
+    },
+  };
+  const sp33 = await mountApp(
+    'TillSession.vue',
+    `/till/sessions/${two}`,
+    { name: two },
+    {
+      'lib/useApi': {
+        api: asking33,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  let again: { batch?: { id: string } | null } = {};
+  try {
+    const offered33 = sp33.byTest('till-session-request-again').length;
+    // Not awaited: the page waits, blocked, until Try again answers.
+    void (
+      sp33.byTest('till-session-request-again')[0]?.props.onClick as (
+        e: unknown
+      ) => unknown
+    )?.({});
+    await settle();
+    const blocked33 = sp33.byTest('till-not-recorded').length;
+    void (
+      sp33.byTest('till-retry')[0]?.props.onClick as (e: unknown) => unknown
+    )?.({});
+    // The real close route answers: until the page names the new batch.
+    for (let i = 0; i < 100 && !sp33.byTest('till-session-asked').length; i++)
+      await new Promise((r) => setTimeout(r, 50));
+    const asked33 = sp33
+      .byTest('till-session-asked')
+      .map((n) => textOf(n))
+      .join(' ');
+    // The page names the new batch, linked: what the test decides next.
+    const askedId = asked33.match(/APB-\d+/)?.[0] ?? null;
+    again = { batch: askedId ? { id: askedId } : null };
+    t.deepEqual(
+      [
+        offered33,
+        blocked33,
+        closes33.length,
+        closes33[1]?.name,
+        JSON.stringify(closes33[1]?.closingCount),
+        closes33[1]?.cashOut ?? null,
+        typeof closes33[1]?.idempotencyKey === 'string' &&
+          closes33[0]?.idempotencyKey === closes33[1]?.idempotencyKey,
+        Boolean(askedId) && askedId !== c2.batch!.id,
+      ],
+      [
+        1,
+        1,
+        2,
+        two,
+        JSON.stringify(s2.closingCount ?? []),
+        s2.section?.cashOut ?? null,
+        true,
+        true,
+      ],
+      `the session page: ask again, one click: the close route again with the recorded count and cash-out; no answer blocks it ("Not recorded"); Try again sends it under the same key; the new batch named (${askedId})`
+    );
+  } finally {
+    sp33.unmount();
+  }
   t.ok(
     again.batch?.id && again.batch.id !== c2.batch!.id,
     `asked again as the session page does (the recorded count): ${again.batch?.id}`
   );
+  // The batch it replaced, mounted: superseded, its replacement linked, no
+  // decision offered and no "ask the agent to request again".
+  const old33 = await mountApp('BatchDetail.vue', `/a/${c2.batch!.id}`, {
+    id: c2.batch!.id,
+  });
+  try {
+    const sup33 = old33.byTest('superseded')[0];
+    t.deepEqual(
+      [
+        Boolean(sup33),
+        sup33
+          ? allNodes(sup33).some(
+              (n) => n.tag === 'a' && n.props.href === `/a/${again.batch?.id}`
+            )
+          : null,
+        old33.byTest('decide').length,
+        old33.byTest('not-current').length,
+      ],
+      [true, true, 0, 0],
+      `the replaced batch ${c2.batch!.id}: superseded, ${
+        again.batch?.id
+      } linked; no decision; not "ask the agent to request again"`
+    );
+  } finally {
+    old33.unmount();
+  }
   await api.decide(APPROVER_TOKEN, again.batch!.id, {
     decision: 'approve',
     approverId: 'R33 Owner',
@@ -16234,14 +16353,8 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
   // #58: "Not recorded" is checked on the mounted till page ("ui #58
   // (#21): the till pages, mounted …").
 
-  // The approval page shows a till batch's stored section, above the summary.
-  const bd = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    bd.indexOf('<TillSectionCard') > 0 &&
-      bd.indexOf('<TillSectionCard') < bd.indexOf('data-test="summary"') &&
-      /tillSectionOf\(batch\.summary\)/.test(bd),
-    'the stored till section, above the batch summary'
-  );
+  // #58: the approval page's stored till section, above the summary, is
+  // checked on the mounted batch page ("ui r33 (#21)", step 9).
   // The closing page never decides: it opens the batch's approval page.
   const close = read('ui/src/pages/TillClose.vue').replace(
     /\/\*[\s\S]*?\*\//g,
