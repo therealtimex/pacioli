@@ -12611,8 +12611,8 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     b.ROOT_TYPES.filter((r) => roots.includes(r)),
     `sections in the view’s order: ${roots.join(', ')}`
   );
-  // The running figures: the page adds them (the view refuses
-  // `cumulative` in a query string); equal to the tool's own.
+  // The running figures (the page asks the view since lead r51): the
+  // lib's sums equal the tool's own.
   type BV = import('../src/lib/budgets').BudgetVariance;
   // A read tool takes its input alone (no agentId or reason).
   const readTool = async (name: string, input: Record<string, unknown>) => {
@@ -13257,6 +13257,149 @@ test('ui r50 (#45 tools): the statement and the overdue list by due date; the in
         )
     ),
     'nor the overdue list’s help'
+  );
+  t.end();
+});
+
+test('ui r51 (#43 follow-up): running figures from the view; a group’s own rows apart, not budgeted', async (t) => {
+  const b = await import('../src/lib/budgets');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const page = read('ui/src/pages/Budgets.vue');
+  t.ok(
+    /cumulative: cumulative\.value \? 'true' : undefined/.test(page) &&
+      !/withRunning/.test(page) &&
+      /:key="rowKey\(r\)"/.test(page) &&
+      /data-test="budget-own-row"/.test(page) &&
+      /data-test="budget-not-budgeted"/.test(page) &&
+      /watch\(\[chosen, fromPeriod, toPeriod, account, cumulative\]/.test(page),
+    'the page asks the view for the running figures; rows keyed by account and postedOnGroup; the own row labelled, not budgeted'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['budgets.ownRow', 'budgets.notBudgeted'].filter(
+        (k) => !(k in TABLES[lang])
+      ),
+      [],
+      `${lang}: the words`
+    );
+  t.notEqual(
+    b.rowKey({ account: 'G' }),
+    b.rowKey({ account: 'G', postedOnGroup: true }),
+    'a group and its own row: two keys'
+  );
+
+  // On the suite's server: an account posted to, then made a group (as
+  // older books have them), with a budgeted child.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const fromDate = `${md <= '11-24' ? 2026 : 2025}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const [parent] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r51-old'),
+    name: 'R51 Old Group',
+    parentAccount: parent.name,
+    isGroup: false,
+  });
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-24',
+    userRemark: 'r51 posted before it became a group (synthetic)',
+    accounts: [
+      { account: 'R51 Old Group', debit: fyo.pesa(30), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(30) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R51 Owner',
+    reason: 'checked (synthetic, r51)',
+  });
+  t.ok(
+    (
+      await agentTool('submit_batch', {
+        idempotencyKey: key('r51-submit'),
+        batchId: batch.id,
+      })
+    ).complete,
+    `${je.name} posted on R51 Old Group`
+  );
+  await fyo.db.update('Account', {
+    name: 'R51 Old Group',
+    isGroup: true,
+  } as never);
+  await agentTool('create_account', {
+    idempotencyKey: key('r51-child'),
+    name: 'R51 Child',
+    parentAccount: 'R51 Old Group',
+    isGroup: false,
+  });
+  await agentTool('set_budget', {
+    idempotencyKey: key('r51-budget'),
+    name: 'R51 Plan',
+    fromDate,
+    toDate,
+    lines: [{ account: 'R51 Child', period: '2026-11', amount: '100' }],
+  });
+  type BV = import('../src/lib/budgets').BudgetVariance;
+  const vary = async (q: Record<string, string>) =>
+    (await api.view(APPROVER_TOKEN, 'budget-variance', {
+      budget: 'R51 Plan',
+      account: 'R51 Old Group',
+      ...q,
+    })) as BV;
+  const plain = await vary({});
+  const rows = plain.rows.map((r) => [
+    r.account,
+    Boolean(r.isGroup),
+    Boolean(r.postedOnGroup),
+    r.total.budget,
+    r.total.actual,
+  ]);
+  t.deepEqual(
+    rows,
+    [
+      ['R51 Old Group', true, false, '100.00', '30.00'],
+      ['R51 Old Group', false, true, '0.00', '30.00'],
+      ['R51 Child', false, false, '100.00', '0.00'],
+    ],
+    'the group, its own row first under it (posted on the group, 30, budget 0), the child (budget 100): the group’s totals are both'
+  );
+  t.equal(
+    new Set(plain.rows.map((r) => b.rowKey(r))).size,
+    plain.rows.length,
+    'every row its own key'
+  );
+  // The running figures: the view's own (cumulative=true), and the same as
+  // the page's former sums (withRunning) as a cross-check.
+  const running = await vary({ cumulative: 'true' });
+  const pick = (x: BV) =>
+    x.rows.map((r) =>
+      r.periods.map((p) => [
+        p.cumulativeBudget,
+        p.cumulativeActual,
+        p.cumulativeVariance,
+      ])
+    );
+  t.deepEqual(
+    pick(running),
+    pick(b.withRunning(plain)),
+    'cumulative=true from the view = the running sums of its own month figures'
   );
   t.end();
 });

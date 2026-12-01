@@ -2046,6 +2046,8 @@ export default language({
     'budgets.root.Asset': 'Tài sản',
     'budgets.root.Liability': 'Nợ phải trả',
     'budgets.root.Equity': 'Vốn chủ sở hữu',
+    'budgets.ownRow': '(ghi trực tiếp vào tài khoản tổng hợp)',
+    'budgets.notBudgeted': 'không có ngân sách',
     'budgets.disabled': 'Ngừng sử dụng',
     'budgets.onlyThis': 'Chỉ nhóm này',
     'budgets.over': 'vượt ngân sách {amount}',

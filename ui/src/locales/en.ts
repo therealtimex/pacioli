@@ -2081,6 +2081,8 @@ export default language({
     'budgets.root.Asset': 'Assets',
     'budgets.root.Liability': 'Liabilities',
     'budgets.root.Equity': 'Equity',
+    'budgets.ownRow': '(posted on the group itself)',
+    'budgets.notBudgeted': 'not budgeted',
     'budgets.disabled': 'Disabled',
     'budgets.onlyThis': 'Only this group',
     'budgets.over': 'over budget by {amount}',

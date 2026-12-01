@@ -11,8 +11,9 @@
  *   summed up the tree in bold, a group's subtree on its own; a disabled
  *   account marked; the balance sheet note (the movement, not the
  *   balance); Download CSV.
- * - The running figures are added here (withRunning): the view refuses
- *   `cumulative` in a query string.
+ * - The running figures come from the view (`cumulative=true`, lead r51).
+ * - Rows posted on a group itself: their own row under the group
+ *   (`postedOnGroup`), "posted on the group itself", not budgeted.
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -25,7 +26,7 @@ import {
   chosenBudget,
   FIGURES,
   isBalanceSheet,
-  withRunning,
+  rowKey,
   monthEnd,
   rowSections,
   varianceWords,
@@ -109,6 +110,7 @@ const params = (format?: string) => ({
   fromPeriod: fromPeriod.value,
   toPeriod: toPeriod.value,
   account: account.value || undefined,
+  cumulative: cumulative.value ? 'true' : undefined,
   format,
 });
 const variance = useLoad(async () =>
@@ -120,14 +122,7 @@ async function csv() {
   return (await api.view<BudgetVariance>(token(), 'budget-variance', params('csv')))
     .csv;
 }
-/** With the running figures added when asked for (see withRunning). */
-const v = computed(() =>
-  variance.data.value
-    ? cumulative.value
-      ? withRunning(variance.data.value)
-      : variance.data.value
-    : null
-);
+const v = computed(() => variance.data.value ?? null);
 const sections = computed(() => (v.value ? rowSections(v.value.rows) : []));
 const shownMonths = computed(() =>
   v.value?.rows[0]?.periods.map((p) => p.period) ??
@@ -176,7 +171,7 @@ onMounted(list.load);
 watch(chosen, () => {
   void detail.load();
 });
-watch([chosen, fromPeriod, toPeriod, account], () => {
+watch([chosen, fromPeriod, toPeriod, account, cumulative], () => {
   void variance.load();
 });
 </script>
@@ -454,10 +449,11 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
             </tr>
             <tr
               v-for="r in s.rows"
-              :key="r.account"
+              :key="rowKey(r)"
               role="row"
               :class="{ 'font-semibold': r.isGroup }"
               :data-account="r.account"
+              :data-own="r.postedOnGroup ? '1' : undefined"
               :data-group="r.isGroup ? '1' : '0'"
               data-test="budget-row"
             >
@@ -468,6 +464,11 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                   ><router-link class="link" :to="ledgerTo(r.account)">{{
                     r.account
                   }}</router-link
+                  ><span
+                    v-if="r.postedOnGroup"
+                    class="block text-xs text-text-muted"
+                    data-test="budget-own-row"
+                    >{{ t('budgets.ownRow') }}</span
                   ><template v-if="r.disabled"
                     >{{ ' '
                     }}<Badge variant="outline" data-test="budget-disabled">{{
@@ -490,7 +491,13 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                 :data-label="t('budgets.figure.budget')"
                 data-test="budget-total-budget"
               >
-                {{ amt(r.total.budget) }}
+                <span
+                  v-if="r.postedOnGroup"
+                  class="text-xs text-text-muted"
+                  data-test="budget-not-budgeted"
+                  >{{ t('budgets.notBudgeted') }}</span
+                >
+                <template v-else>{{ amt(r.total.budget) }}</template>
               </td>
               <td
                 role="cell"
@@ -511,9 +518,11 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                   class="block text-xs font-normal text-text-muted"
                   data-test="budget-variance-words"
                   >{{
-                    t(varianceWords(r.total.variance).key, {
-                      amount: amt(varianceWords(r.total.variance).amount),
-                    })
+                    r.postedOnGroup
+                      ? t('budgets.notBudgeted')
+                      : t(varianceWords(r.total.variance).key, {
+                          amount: amt(varianceWords(r.total.variance).amount),
+                        })
                   }}</span
                 >
               </td>
@@ -526,7 +535,11 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                 :data-label="periodText(p.period)"
                 :data-period="p.period"
               >
-                {{ amt(cellOf(p, figure, cumulative)) }}
+                {{
+                  r.postedOnGroup && figure === 'budget'
+                    ? ''
+                    : amt(cellOf(p, figure, cumulative))
+                }}
               </td>
             </tr>
           </tbody>

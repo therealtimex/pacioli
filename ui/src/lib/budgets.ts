@@ -66,6 +66,12 @@ export interface VariancePeriod {
 
 export interface VarianceRow {
   account: string;
+  /**
+   * lead r51 (tools-dev, master adb98277): rows posted on a group account
+   * itself, as their own row first under the group (`account` the group,
+   * `isGroup` false, budget 0), so the variance ties to the P&L.
+   */
+  postedOnGroup?: boolean;
   accountNumber: string | null;
   rootType: string;
   isGroup: boolean;
@@ -200,6 +206,13 @@ export function varianceWords(variance: string): {
   };
 }
 
+/**
+ * A row's key: the group and its own row share `account` (lead r51), so
+ * the own row is told apart by `postedOnGroup`.
+ */
+export const rowKey = (r: { account: string; postedOnGroup?: boolean }) =>
+  r.postedOnGroup ? `${r.account}\u0000own` : r.account;
+
 /** The rows in sections by root type, in the view's order. */
 export function rowSections(
   rows: VarianceRow[]
@@ -313,10 +326,9 @@ export function monthEnd(period: string): string {
 
 /**
  * The running figures from the first month shown, as `get_budget_variance`
- * gives them with `cumulative`: the page adds them itself, because the
- * view refuses `cumulative` in a query string (it parses it as the tool's
- * JSON boolean; reported to the lead for tools-dev). Exact (bigint) sums
- * of the view's own month figures; the totals stay the view's.
+ * gives them with `cumulative`: exact (bigint) sums of the view's own month
+ * figures. The page asks the view for them (`cumulative=true`, tools-dev's
+ * fix, lead r51); this stays as the suite's cross-check of the view.
  */
 export function withRunning(v: BudgetVariance): BudgetVariance {
   return {

@@ -2167,6 +2167,8 @@ export default language({
     'budgets.root.Asset': 'Aktywa',
     'budgets.root.Liability': 'Zobowiązania',
     'budgets.root.Equity': 'Kapitał',
+    'budgets.ownRow': '(zaksięgowane na samej grupie)',
+    'budgets.notBudgeted': 'bez budżetu',
     'budgets.disabled': 'Wyłączone',
     'budgets.onlyThis': 'Tylko ta grupa',
     'budgets.over': 'ponad budżet o {amount}',
