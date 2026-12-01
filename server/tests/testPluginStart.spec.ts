@@ -6,6 +6,11 @@
  * with its own ~/.pacioli/rta, so the refusals are tested against a real
  * folder and the real ~/.pacioli is never named. The child gets a clean
  * environment: none of the caller's PACIOLI_* variables.
+ *
+ * The fake host keeps to the real host's contract
+ * (fixtures/realtimexHost.json, #56): the same endpoint, header, answer and
+ * environment names, and the data folder under the fake HOME's
+ * .realtimex.ai/Resources/local-apps/<app id>, where the real host puts it.
  */
 import { ChildProcess, spawn } from 'child_process';
 import fs from 'fs';
@@ -17,6 +22,22 @@ import test from 'tape';
 import { clockEnv } from 'tests/helpers';
 
 const root = path.resolve(__dirname, '..', '..');
+
+/** The real host's contract, values only (#56). */
+const host = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, 'fixtures', 'realtimexHost.json'),
+    'utf8'
+  )
+) as {
+  env: { appId: string; port: string; serverUrl: string };
+  dataDir: {
+    method: string;
+    path: string;
+    appIdHeader: string;
+    underHome: string[];
+  };
+};
 
 /**
  * The scratch folder (the fake host's folders and HOME) must be outside the
@@ -39,7 +60,10 @@ const scratch = fs.realpathSync(
 const home = path.join(scratch, 'home');
 const rta = path.join(home, '.pacioli', 'rta');
 fs.mkdirSync(rta, { recursive: true, mode: 0o700 });
-const hostDir = path.join(scratch, 'Resources', 'local-apps', 'app-e2e');
+/** Where the real host puts an app's data folder, under the fake HOME. */
+const hostFolder = (appId: string) =>
+  path.join(home, ...host.dataDir.underHome, appId);
+const hostDir = hostFolder('app-e2e');
 
 let sdk: http.Server;
 let sdkUrl = '';
@@ -61,9 +85,9 @@ function env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     PATH: process.env.PATH,
     HOME: home,
     TMPDIR: os.tmpdir(),
-    RTX_APP_ID: 'app-e2e',
+    [host.env.appId]: 'app-e2e',
     RTX_APP_NAME: 'pacioli',
-    SERVER_URL: sdkUrl,
+    [host.env.serverUrl]: sdkUrl,
     PACIOLI_COMPANY_NAME: 'Plugin Test Co',
     PACIOLI_COUNTRY: 'United States',
     // #57: the pinned clock and TZ, so the launched server agrees on today.
@@ -160,7 +184,19 @@ test('plugin start: the scratch folder is outside the repo', (t) => {
 
 test('plugin start: a fake host', async (t) => {
   sdk = http.createServer((req, res) => {
-    asked.push(`${req.url ?? ''} ${String(req.headers['x-app-id'])}`);
+    const appId = req.headers[host.dataDir.appIdHeader];
+    asked.push(`${req.method ?? ''} ${req.url ?? ''} ${String(appId)}`);
+    // Only what the real host answers: anything else is a 404, so a
+    // launcher that asks another way fails here too.
+    if (
+      req.method !== host.dataDir.method ||
+      req.url !== host.dataDir.path ||
+      typeof appId !== 'string'
+    ) {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ success: false }));
+      return;
+    }
     const body = JSON.stringify({ success: true, dataDir: answer });
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(body);
@@ -206,7 +242,7 @@ test('plugin start: refuses a host folder inside ~/.pacioli', async (t) => {
 
 test('plugin start: refuses to start outside RealTimeX', async (t) => {
   const e = env();
-  delete e.RTX_APP_ID;
+  delete e[host.env.appId];
   const run = launch(e);
   t.equal(await run.exit, 1, 'no RTX_APP_ID: exit 1');
   t.match(run.output(), /RTX_APP_ID is not set/);
@@ -242,7 +278,7 @@ test('plugin start: starts in the host folder; the first run shows the token onc
     return;
   }
   t.ok(
-    asked.includes('/sdk/local-apps/data-dir app-e2e'),
+    asked.includes(`${host.dataDir.method} ${host.dataDir.path} app-e2e`),
     'asked the host for the folder, as this app'
   );
   t.deepEqual(
@@ -361,7 +397,7 @@ async function healthy(base: string): Promise<Record<string, unknown> | null> {
 // Human to create the company on the setup page (PACIOLI_COMPANY_SETUP=page,
 // set by the launcher). No PACIOLI_COMPANY_* variables are used.
 test('plugin start: the first run creates the company on the setup page; a restart opens it', async (t) => {
-  const pageDir = path.join(scratch, 'Resources', 'local-apps', 'app-page');
+  const pageDir = hostFolder('app-page');
   answer = pageDir;
   const fresh = env();
   delete fresh.PACIOLI_COMPANY_NAME;
@@ -384,6 +420,12 @@ test('plugin start: the first run creates the company on the setup page; a resta
   t.notOk(
     fs.existsSync(path.join(pageDir, 'pacioli.books.db')),
     'no company file yet'
+  );
+  const shown = await get(`${base}/api/setup`);
+  t.equal(
+    shown.json().dataDir,
+    '~/.realtimex.ai/Resources/local-apps/app-page',
+    'the setup page names the host folder as ~/…, as on a real host (#56)'
   );
   const homePage = await get(`${base}/`);
   t.notEqual(homePage.status, 302, '/ serves the UI, not a redirect to /setup');

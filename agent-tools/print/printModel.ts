@@ -89,6 +89,12 @@ export interface PrintModel {
   /** `DRAFT` or `CANCELLED` across the page; null for a submitted document. */
   watermark: 'DRAFT' | 'CANCELLED' | null;
   date: string | null;
+  /**
+   * #45 (lead tools-task r21): an invoice's due date from its payment terms
+   * (`Invoice.dueDate`, core a307d281), as stored; null when none (returns,
+   * till sales, quotes, an invoice without terms, every other document).
+   */
+  dueDate: string | null;
   currency: string;
   /** Foreign-currency documents: the rate to the company currency. */
   exchangeRate: number | null;
@@ -259,6 +265,7 @@ export async function printModel(
         ? ('CANCELLED' as const)
         : null,
     date: dateToISO(doc.date),
+    dueDate: dateToISO(doc.dueDate),
     company: await companyOf(fyo, doc),
     party: await partyOf(fyo, doc),
     terms: str(doc.terms),
