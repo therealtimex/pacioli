@@ -93,6 +93,20 @@ const storedDue = async (name: string) =>
   dateToISO(
     ((await fyo.db.get('SalesInvoice', name, ['dueDate'])) as Any).dueDate
   );
+/** lead r53: the document view's invoice (serializeInvoice). */
+const viewed = async (schemaName: string, name: string) =>
+  (
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'document',
+        params: { schemaName, name },
+        query: {},
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as { status: number; payload: Any }
+  ).payload.document;
 const auditKind = async (name: string) =>
   String(
     ((await fyo.db.get('AuditRecord', name, ['kind'])) as { kind?: unknown })
@@ -117,6 +131,7 @@ test('setup: an item, and parties with and without terms through create_party', 
     role: 'Customer',
     paymentTermDays: 30,
   });
+  await write('create_party', { name: 'NCC Kỳ Hạn', role: 'Supplier' });
   const none = await write('create_party', {
     name: 'Khách Không Hạn',
     role: 'Customer',
@@ -385,6 +400,28 @@ test('ageing by due date: a 30-day invoice is not overdue on day 20, overdue on 
     [noDue.dueDate, noDue.daysOverdue, noDue.bucket],
     ['2026-04-01', 20, '1-30'],
     'no due date: ages from its date, as before'
+  );
+
+  // lead r53: the document view carries dueDate (null when unset), so the
+  // invoice page shows it.
+  t.deepEqual(
+    [
+      (await viewed('SalesInvoice', inv.name)).dueDate,
+      (await viewed('SalesInvoice', plain.name)).dueDate,
+    ],
+    ['2026-05-01', null],
+    'the document view: dueDate, and null when unset'
+  );
+  const bill = await write('create_draft_purchase_invoice', {
+    party: 'NCC Kỳ Hạn',
+    date: '2026-04-01',
+    items: [line()],
+    dueDate: '2026-04-20',
+  });
+  t.equal(
+    (await viewed('PurchaseInvoice', bill.name)).dueDate,
+    '2026-04-20',
+    'a purchase invoice too'
   );
 });
 
