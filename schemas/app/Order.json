@@ -1,0 +1,122 @@
+{
+  "name": "Order",
+  "label": "Order",
+  "isAbstract": true,
+  "isSubmittable": false,
+  "naming": "numberSeries",
+  "showTitle": true,
+  "keywordFields": ["name", "party"],
+  "fields": [
+    {
+      "abstract": true,
+      "fieldname": "party",
+      "section": "Default"
+    },
+    {
+      "fieldname": "date",
+      "label": "Date",
+      "fieldtype": "Date",
+      "required": true,
+      "section": "Default"
+    },
+    {
+      "fieldname": "expectedDate",
+      "label": "Expected Date",
+      "fieldtype": "Date",
+      "section": "Default",
+      "description": "When the goods or services are expected (delivery for a sales order, receipt for a purchase order)."
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "default": "draft",
+      "required": true,
+      "readOnly": true,
+      "section": "Default",
+      "options": [
+        {
+          "value": "draft",
+          "label": "Draft"
+        },
+        {
+          "value": "confirmed",
+          "label": "Confirmed"
+        },
+        {
+          "value": "closed",
+          "label": "Closed"
+        },
+        {
+          "value": "cancelled",
+          "label": "Cancelled"
+        }
+      ],
+      "description": "An order never posts. Draft: being written. Confirmed: sent or accepted; its lines change only by a recorded amendment. Closed: nothing more is expected. Cancelled: only while nothing made from it has posted."
+    },
+    {
+      "fieldname": "statusReason",
+      "label": "Status Reason",
+      "fieldtype": "Text",
+      "readOnly": true,
+      "section": "Default",
+      "description": "Why it was amended, closed or cancelled (also in its AuditRecord)."
+    },
+    {
+      "fieldname": "currency",
+      "label": "Currency",
+      "fieldtype": "Link",
+      "target": "Currency",
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "exchangeRate",
+      "label": "Exchange Rate",
+      "fieldtype": "Float",
+      "default": 1,
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "abstract": true,
+      "fieldname": "items",
+      "section": "Items"
+    },
+    {
+      "fieldname": "netTotal",
+      "label": "Net Total",
+      "fieldtype": "Currency",
+      "readOnly": true,
+      "section": "Items"
+    },
+    {
+      "fieldname": "taxes",
+      "label": "Taxes",
+      "fieldtype": "Table",
+      "target": "TaxSummary",
+      "readOnly": true,
+      "section": "Tax and Totals"
+    },
+    {
+      "fieldname": "grandTotal",
+      "label": "Grand Total",
+      "fieldtype": "Currency",
+      "readOnly": true,
+      "section": "Tax and Totals"
+    },
+    {
+      "fieldname": "paymentTermDays",
+      "label": "Payment Terms (days)",
+      "fieldtype": "Int",
+      "section": "References",
+      "description": "Copied to the invoices made from it (#45). Empty: the party's terms."
+    },
+    {
+      "fieldname": "terms",
+      "label": "Notes",
+      "fieldtype": "Text",
+      "section": "References"
+    }
+  ]
+}

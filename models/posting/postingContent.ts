@@ -159,6 +159,9 @@ function invoiceContent(doc: Doc): PostingContent {
     // Pacioli (lead r13 item 3, #45): the due date, only when set, so an
     // invoice without one hashes exactly as before.
     ...(doc.dueDate ? { dueDate: calendarDateString(doc.dueDate) } : {}),
+    // Pacioli (#47, lead r16 item 3): the order it bills, only when set, so
+    // an invoice made from no order hashes exactly as before.
+    ...(doc.order ? { order: str(doc.order) } : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),
@@ -185,6 +188,8 @@ function invoiceContent(doc: Doc): PostingContent {
       // Pacioli (#15): the pricing rule that set the line's price, if any;
       // its effect is the line's rate and discount above.
       pricingRule: pricingRuleOf(doc, row),
+      // Pacioli (#47): the order line it bills, only when set.
+      ...(row.orderItem ? { orderItem: str(row.orderItem) } : {}),
     })),
     taxes: rows(doc.taxes).map((row) => ({
       account: str(row.account),
@@ -322,6 +327,8 @@ function stockTransferContent(doc: Doc): PostingContent {
     backReference: str(doc.backReference),
     isReturn: bool(doc.isReturn),
     returnAgainst: str(doc.returnAgainst),
+    // Pacioli (#47, lead r16 item 3): the order it delivers, only when set.
+    ...(doc.order ? { order: str(doc.order) } : {}),
     items: rows(doc.items).map((row) => ({
       item: str(row.item),
       location: str(row.location),
@@ -330,6 +337,7 @@ function stockTransferContent(doc: Doc): PostingContent {
       amount: money(row.amount),
       batch: str(row.batch),
       serialNumber: str(row.serialNumber),
+      ...(row.orderItem ? { orderItem: str(row.orderItem) } : {}),
     })),
     grandTotal: money(doc.grandTotal),
     ...stockPosting(doc),

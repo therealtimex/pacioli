@@ -34,6 +34,7 @@ import {
   approverToken,
   assertAccountsEnabledFor,
   assertPeriodOpenFor,
+  assertWithinOrders,
   markConsumed,
   contentHashOf,
   contentMatches,
@@ -793,6 +794,17 @@ export async function requestBatchApproval(
       { field: 'documents', issues: notDrafts }
     );
   }
+  // Pacioli (#47, lead r16 item 5): the batch's documents made from orders,
+  // in posting order, each counting the ones before it.
+  await assertWithinOrders(
+    fyo,
+    await Promise.all(
+      planned.map((p) =>
+        fyo.doc.getDoc(p.schemaName, p.name, { skipDocumentCache: true })
+      )
+    ),
+    'documents'
+  );
   if (unbalancedDrafts.length) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
