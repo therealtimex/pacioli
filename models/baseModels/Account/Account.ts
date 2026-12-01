@@ -11,6 +11,7 @@ import {
   FormulaMap,
 } from 'fyo/model/types';
 import { ModelNameEnum } from 'models/types';
+import { accountLabelProblem, normaliseLabel } from './accountLabel';
 import { QueryFilter } from 'utils/db/types';
 import { AccountRootType, AccountRootTypeEnum, AccountType } from './types';
 
@@ -59,6 +60,15 @@ export class Account extends Doc {
     await super.validate();
     await this.validateAccountNumber();
     await this.validateCurrencyChange();
+    // Pacioli (#48): a label never names another account, ignoring case.
+    const problem = await accountLabelProblem(
+      this.fyo,
+      this.name as string,
+      normaliseLabel(this.label)
+    );
+    if (problem) {
+      throw new ValidationError(problem);
+    }
   }
 
   /**
@@ -112,6 +122,8 @@ export class Account extends Doc {
   }
 
   async beforeSync() {
+    // Pacioli (#48): stored trimmed and NFC-normalised, empty as none.
+    this.label = normaliseLabel(this.label);
     if (this.accountType || !this.parentAccount) {
       return;
     }
