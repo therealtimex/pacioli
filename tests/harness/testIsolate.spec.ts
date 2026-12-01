@@ -12,11 +12,11 @@ import path from 'path';
 import test from 'tape';
 
 const root = path.resolve(__dirname, '..', '..');
-const fixtures = ['leaky', 'clean'].map((n) =>
-  path.join('tests', 'harness', 'fixtures', `${n}.fixture.ts`)
-);
+const fixture = (n: string) =>
+  path.join('tests', 'harness', 'fixtures', `${n}.fixture.ts`);
+const fixtures = ['leaky', 'clean'].map(fixture);
 
-function runTape(withHarness: boolean) {
+function runTape(withHarness: boolean, files = fixtures) {
   const u = process.umask(0o022);
   process.umask(u);
   // The control run (no harness) leaves its folders: give it its own.
@@ -26,7 +26,7 @@ function runTape(withHarness: boolean) {
     [
       './node_modules/.bin/tape',
       ...(withHarness ? ['-r', './tests/harness/isolate.ts'] : []),
-      ...fixtures,
+      ...files,
     ],
     {
       cwd: root,
@@ -41,13 +41,20 @@ function runTape(withHarness: boolean) {
       timeout: 120_000,
     }
   );
+  // What the run left in the temp folder it was given: the harness makes
+  // its own pacioli-run-* there and removes it at exit (verifier-2 r39
+  // note 1).
+  const runFolders = fs
+    .readdirSync(tmp)
+    .filter((n) => n.startsWith('pacioli-run-'));
   fs.rmSync(tmp, { recursive: true, force: true });
-  return { status: out.status, tap: `${out.stdout}${out.stderr}` };
+  return { status: out.status, tap: `${out.stdout}${out.stderr}`, runFolders };
 }
 
 test('isolate: the second file sees nothing the first one changed', (t) => {
-  const { status, tap } = runTape(true);
+  const { status, tap, runFolders } = runTape(true);
   t.equal(status, 0, 'the fixtures pass');
+  t.deepEqual(runFolders, [], "the run's own temp folder is gone at exit");
   t.match(tap, /# fail\s+0|# ok/, 'no failing assertion');
   t.notOk(/^not ok/m.test(tap), 'no "not ok" line');
   const leak = tap
@@ -87,5 +94,23 @@ test('isolate: without the harness the same fixtures fail (control)', (t) => {
     'its temp folders removed',
   ])
     t.ok(new RegExp(`^not ok \\d+ ${what}$`, 'm').test(tap), `fails: ${what}`);
+  t.end();
+});
+
+test('isolate: the run folder removed from outside: the run goes on, the file fails by name (lead r41)', (t) => {
+  const { status, tap } = runTape(true, [fixture('vanish'), fixture('clean')]);
+  t.notEqual(status, 0, 'the run fails');
+  t.notOk(/ENOENT|scandir/.test(tap), 'no crash on the missing folder');
+  t.ok(
+    /^not ok \d+ isolate: the run's temp folder .* was gone after tests\/harness\/fixtures\/vanish\.fixture\.ts \(something outside this run removed it\); made again$/m.test(
+      tap
+    ),
+    'a named failure of the file that saw it gone'
+  );
+  t.equal((tap.match(/^not ok/gm) ?? []).length, 1, 'only that one');
+  t.ok(
+    /^ok \d+ its temp folders removed$/m.test(tap) && /^# (pass|ok)/m.test(tap),
+    'the next file ran in the folder made again, and the run finished'
+  );
   t.end();
 });
