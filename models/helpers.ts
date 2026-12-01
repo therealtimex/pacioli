@@ -2145,7 +2145,7 @@ export async function validateCouponCode(
       doc.fyo,
       session,
       value,
-      parent?.name as string | undefined
+      parent?.name
     );
     const used = Number(coupon[0]?.used ?? 0);
     if (used + pending >= maximumUse) {
@@ -2240,16 +2240,15 @@ export async function validateLoyaltyProgram(
     throw new ValidationError('Loyalty program is not yet active');
   }
 
-  const toDate = loyaltyProgram[0].toDate as Date;
-  if (toDate) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const normalizedToDate = new Date(toDate);
-    normalizedToDate.setHours(0, 0, 0, 0);
-
-    if (normalizedToDate.getTime() < today.getTime()) {
-      return;
-    }
+  // Pacioli (#60, lead): and so is redeeming on an invoice dated after the
+  // program ended, whatever today is. Frappe Books compared toDate with
+  // today here and then returned either way, so nothing was refused.
+  const toDate = storedCalendarDate(loyaltyProgram[0].toDate as Date | string);
+  const invoiceDay = storedCalendarDate(doc.date as Date | string);
+  if (doc.redeemLoyaltyPoints && toDate && invoiceDay && invoiceDay > toDate) {
+    throw new ValidationError(
+      `Loyalty program ${loyaltyProgramName} ended on ${toDate}; points are not redeemed on an invoice dated ${invoiceDay}`
+    );
   }
 }
 
@@ -2328,9 +2327,17 @@ export function roundFreeItemQty(
   return Math[roundingMethod](quantity);
 }
 
+/**
+ * Whether a loyalty program has ended or is used up. Pacioli (#60, lead):
+ * ended is judged as at `asOf` (YYYY-MM-DD): an invoice passes its own
+ * date, so a back-dated invoice within the program redeems after it ended.
+ * Without `asOf` it is today (the party's balance, Party.loyaltyPoints).
+ * The program's list status (getLoyaltyProgramStatus) stays on today.
+ */
 export async function isLoyaltyProgramExpiredAndMaxed(
   fyo: Fyo,
-  loyaltyProgramName: string
+  loyaltyProgramName: string,
+  asOf?: string
 ): Promise<boolean> {
   if (!loyaltyProgramName) {
     return false;
@@ -2346,12 +2353,9 @@ export async function isLoyaltyProgramExpiredAndMaxed(
   }
 
   const program = loyaltyProgram[0];
-  const currentDate = new Date();
-  currentDate.setHours(0, 0, 0, 0);
-
-  const toDate = program.toDate as Date;
-  const isExpired =
-    toDate && new Date(toDate).getTime() < currentDate.getTime();
+  const day = asOf ?? (toCalendarDate(new Date()) as string);
+  const toDate = storedCalendarDate(program.toDate as Date | string);
+  const isExpired = !!toDate && toDate < day;
 
   const maximumUse = (program.maximumUse as number) || 0;
   const used = (program.used as number) || 0;

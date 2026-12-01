@@ -26,8 +26,9 @@ import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
+import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
+import { CompanyError, resolveCompany } from './companies';
 import { companySetupPending } from './companySetup';
-import { getFyo, isCoreReady } from './core';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -74,7 +75,8 @@ export class HttpError extends Error {
 
 export class Router {
   #routes: Route[] = [];
-  #queue: Promise<unknown> = Promise.resolve();
+  /** #46: one queue per company (one company: one queue, as before). */
+  #queues = new Map<string, Promise<unknown>>();
 
   get(pattern: string, handler: RouteHandler, options: RouteOptions = {}) {
     return this.route('GET', pattern, handler, options);
@@ -127,6 +129,15 @@ export class Router {
       }
 
       const { route, params } = match;
+      // #46 P1: the company this request is for, from its token.
+      let company: CompanyContext;
+      try {
+        company = resolveCompany(req);
+      } catch (e) {
+        if (e instanceof CompanyError)
+          throw new HttpError(e.status, e.code, e.message);
+        throw e;
+      }
       const run = async () => {
         const body = await readJsonBody(
           req,
@@ -148,7 +159,8 @@ export class Router {
                 'No company yet: the Human creates it on the setup page (GET /api/setup/company)'
               );
             }
-            if (!isCoreReady()) {
+            const fyo = company.fyo();
+            if (!fyo) {
               throw new HttpError(
                 503,
                 'core_not_ready',
@@ -156,16 +168,16 @@ export class Router {
               );
             }
 
-            return getFyo();
+            return fyo;
           },
         };
 
         return await route.handler(ctx);
       };
 
-      const result = route.options.concurrent
-        ? await run()
-        : await this.#enqueue(run);
+      const result = await runInCompany(company, () =>
+        route.options.concurrent ? run() : this.#enqueue(company.id, run)
+      );
 
       if (!res.writableEnded) {
         sendJson(res, 200, result ?? null);
@@ -175,9 +187,13 @@ export class Router {
     }
   }
 
-  #enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const next = this.#queue.then(task, task);
-    this.#queue = next.catch(() => undefined);
+  #enqueue<T>(company: string, task: () => Promise<T>): Promise<T> {
+    const queue = this.#queues.get(company) ?? Promise.resolve();
+    const next = queue.then(task, task);
+    this.#queues.set(
+      company,
+      next.catch(() => undefined)
+    );
     return next;
   }
 

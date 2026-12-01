@@ -106,6 +106,27 @@ test('one company: a template edited after a first lookup is read anew', async (
   );
 });
 
+test('a template with no account row: NOT_FOUND naming it (agent-dev, lead r45)', async (t) => {
+  // VAT-5-IN is unused in A: deleted, as an emptied or removed template.
+  await (await a.doc.getDoc('Tax', 'VAT-5-IN')).delete();
+  const refused = await draft(a, invoice('4', '5', '200000', '10000')).catch(
+    (e: { code?: string; message: string; details?: { field?: string } }) => e
+  );
+  t.deepEqual(
+    [
+      (refused as { code?: string }).code,
+      (refused as { details?: { field?: string } }).details?.field,
+    ],
+    ['NOT_FOUND', 'account'],
+    'refused NOT_FOUND on account'
+  );
+  t.match(
+    (refused as { message: string }).message,
+    /VAT template VAT-5-IN has no account row \(or doesn't exist\); see get_tax_templates/,
+    'naming the template, not STATED_VAT_NO_ROW'
+  );
+});
+
 test('close', async () => {
   closeTestFyo(a, `${__filename}-A`);
   closeTestFyo(b, `${__filename}-B`);

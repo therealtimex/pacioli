@@ -24,6 +24,13 @@ export type OrderLineProgress = {
   billed: number;
   billingReturned: number;
   billingDrafts: number;
+  /**
+   * Lead r39: whether the line has a delivery side. A line whose item isn't
+   * stock-tracked (a service) has nothing to ship. Read from the item as it
+   * is now; a line with deliveries already made (posted or draft) stays
+   * tracked, so switching the item off doesn't hide them.
+   */
+  deliveryTracked: boolean;
 };
 
 type MadeRow = {
@@ -110,6 +117,21 @@ export async function orderProgress(
   const names = lines.map((l) => l.name!).filter(Boolean);
   const delivery = tally(await madeRows(fyo, order.transferSchemaName, names));
   const billing = tally(await madeRows(fyo, order.invoiceSchemaName, names));
+  const items = [
+    ...new Set(lines.map((l) => l.item).filter(Boolean)),
+  ] as string[];
+  const tracked = new Set(
+    items.length
+      ? (
+          (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+            fields: ['name', 'trackItem'],
+            filters: { name: ['in', items] },
+          })) as { name: string; trackItem: unknown }[]
+        )
+          .filter((r) => !!Number(r.trackItem))
+          .map((r) => r.name)
+      : []
+  );
   return lines.map((l) => {
     const d = delivery.get(l.name!) ?? { net: 0, returned: 0, drafts: 0 };
     const b = billing.get(l.name!) ?? { net: 0, returned: 0, drafts: 0 };
@@ -123,6 +145,7 @@ export async function orderProgress(
       billed: b.net,
       billingReturned: b.returned,
       billingDrafts: b.drafts,
+      deliveryTracked: tracked.has(l.item!) || delivery.has(l.name!),
     };
   });
 }
