@@ -15,6 +15,7 @@ import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -550,6 +551,23 @@ test('the remainder of an advance: back in cash, and through salary', async (t) 
     1,
     'a salary payment dated before the deduction: still listed'
   );
+  // A later debit to 3341 that isn't paid out (Dr 3341 / Cr 3383, a
+  // payroll deduction booked) doesn't count either (verifier-2 r34 note 2).
+  const withheld = await write('create_draft_journal_entry', {
+    date: '2026-07-20',
+    entryType: 'Journal Entry',
+    lines: [
+      { account: '3341', debit: '100000' },
+      { account: '3383', credit: '100000' },
+    ],
+  });
+  await post(jeDrafts(withheld));
+  t.equal(
+    (await read('get_expense_claims', { employee: EMP2 })).employees[0]
+      .salaryDeductions.length,
+    1,
+    'a later debit to 3341 with no bank or cash credit: still listed'
+  );
   const payroll = await write('create_draft_journal_entry', {
     date: '2026-07-31',
     entryType: 'Bank Entry',
@@ -744,6 +762,104 @@ test('the view against an independent ledger sum, and its CSV', async (t) => {
     asOf.employees[0].openAdvance,
     '5000000',
     'asOf: before the claim posted'
+  );
+});
+
+test('a claim posted, then cancelled: its own state, and filed again corrected (verifier-2 r34 item 1)', async (t) => {
+  const EMP4 = 'NV004 Dung';
+  await write('create_party', { name: EMP4, role: 'Supplier' });
+  const claim = (amount: string) => ({
+    employee: EMP4,
+    date: '2026-08-05',
+    reference: 'CP-2026-40',
+    receipts: [
+      {
+        date: '2026-08-04',
+        description: 'courier',
+        expenseAccount: '6422',
+        amount,
+      },
+    ],
+  });
+  const first = await write('create_draft_expense_claim', claim('200000'));
+  await post(first.drafts);
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: first.journalEntry.name,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'wrong amount',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: first.journalEntry.name,
+  });
+
+  const all = await read('get_expense_claims', {
+    employee: EMP4,
+    status: 'all',
+    format: 'csv',
+  });
+  const c = all.employees[0].claims[0];
+  t.deepEqual(
+    [c.reference, c.state, c.next, c.documents[0].status],
+    ['CP-2026-40', 'cancelled', null, 'Cancelled'],
+    'the view: cancelled, no next step'
+  );
+  t.equal(
+    all.csv.trim().split('\n')[1].split(',')[5],
+    '0',
+    'CSV: not counted in claimsNotPosted'
+  );
+  t.deepEqual(
+    (await read('get_expense_claims', { employee: EMP4 })).employees,
+    [],
+    'nothing open: the employee is out of the open list'
+  );
+
+  const corrected = await write('create_draft_expense_claim', claim('210000'));
+  t.deepEqual(
+    [corrected.created, corrected.duplicate, corrected.state],
+    [true, false, 'awaiting approval'],
+    'the corrected claim under the same reference: a new draft'
+  );
+  t.notEqual(corrected.journalEntry.name, first.journalEntry.name);
+  const again = await write('create_draft_expense_claim', claim('210000'));
+  t.deepEqual(
+    [again.created, again.duplicate, again.journalEntry.name],
+    [false, true, corrected.journalEntry.name],
+    'sent again: the corrected draft'
+  );
+  const old = await refusal('create_draft_expense_claim', claim('200000'));
+  t.deepEqual(
+    [old.code, (old.details?.existing as Any)?.name],
+    ['CONFLICT', corrected.journalEntry.name],
+    'the cancelled version again: a conflict with the corrected draft, not a duplicate of the cancelled one'
+  );
+  const open = await read('get_expense_claims', { employee: EMP4 });
+  t.deepEqual(
+    open.employees[0].claims.map((x: Any) => [x.reference, x.total, x.state]),
+    [['CP-2026-40', '210000', 'awaiting approval']],
+    'the view: the corrected claim only'
+  );
+  await post(corrected.drafts);
+  t.equal(
+    await ledger(accountName('3388'), EMP4),
+    -210000,
+    '3388 for NV004: the corrected 210,000 only'
+  );
+  t.equal(
+    (await read('get_expense_claims', { employee: EMP4 })).employees[0].owed,
+    '210000'
   );
 });
 

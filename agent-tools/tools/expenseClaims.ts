@@ -505,28 +505,37 @@ async function recordsOf(fyo: Fyo, source: string, prefix: string) {
 interface ClaimDocs {
   /** The claim's entry, while it exists (a discarded draft is gone). */
   entry: Ref | null;
-  /** The content hashes recorded for the claim. */
+  /**
+   * The entry was cancelled (posted, then reversed to correct it): the
+   * claim is gone, as a discarded draft is, and its reference can be filed
+   * again (verifier-2 r34 item 1).
+   */
+  cancelled: boolean;
+  /** The content hashes recorded for the claim's current entry. */
   hashes: string[];
 }
 
 async function claimDocs(fyo: Fyo, key: string): Promise<ClaimDocs> {
-  const entry = await findImportRecord(fyo, CLAIM_SOURCE.entry, key);
-  const hashes = (
-    await recordsOf(fyo, CLAIM_SOURCE.content, `${key}\u0000`)
-  ).map((r) => r.sourceKey.slice(key.length + 1));
-  return {
-    entry:
-      entry && (await fyo.db.exists(entry.schemaName, entry.name))
-        ? docRef(entry.schemaName, entry.name)
-        : null,
-    hashes,
-  };
+  const found = await findImportRecord(fyo, CLAIM_SOURCE.entry, key);
+  const raw = found ? await loadRaw(fyo, found.schemaName, found.name) : null;
+  const entry = raw ? docRef(found!.schemaName, found!.name) : null;
+  const hashes = entry
+    ? (await recordsOf(fyo, CLAIM_SOURCE.content, `${key}\u0000`))
+        .filter((r) => r.referenceName === entry.name)
+        .map((r) => r.sourceKey.slice(key.length + 1))
+    : [];
+  return { entry, cancelled: Boolean(raw?.cancelled), hashes };
 }
 
 /** Where a claim stands, from its entry. */
 async function claimState(fyo: Fyo, entry: Ref) {
   const doc = await documentOut(fyo, entry);
-  const state = doc.status === 'Submitted' ? 'posted' : 'awaiting approval';
+  const state =
+    doc.status === 'Submitted'
+      ? 'posted'
+      : doc.status === 'Cancelled'
+      ? 'cancelled'
+      : 'awaiting approval';
   return {
     state,
     documents: [doc],
@@ -616,7 +625,7 @@ export const createDraftExpenseClaimTool: WriteTool = {
   kind: 'write',
   logRequest: logClaimRequest,
   description:
-    "#44: DRAFT an employee's expense claim from their receipts: one journal entry, Dr each receipt's expense account / Cr the employee's open advance (VN 141: posted, less what other drafts already credit, so two draft claims can't settle one advance twice) and, for the rest, the reimbursement payable (VN 3388; elsewhere `payableAccount` is required), both with the employee as party. A receipt's file (`source`, as attach_source: PDF, image or XML; all files at most 10 MB per call) is attached to the entry for the approver; the tool-call log keeps its hash and size only, and a receipt without one is named in `warnings` (SOURCE_MISSING: attach it with attach_source before requesting approval). Refused by receipt and field: an expense account that isn't an enabled expense leaf in the company currency, an amount below the minor unit, a date after the claim, a description with 9 or more digits in a row. The same employee and reference again: the same entry (duplicate true) and where the claim stands; a different claim under them is a CONFLICT while its draft exists. Receipts that are Vietnamese VAT invoices (their input VAT for the bảng kê) are not taken yet: book them as purchase invoices to the seller. Posts nothing: request_approval (or request_batch_approval), then submit_document.",
+    "#44: DRAFT an employee's expense claim from their receipts: one journal entry, Dr each receipt's expense account / Cr the employee's open advance (VN 141: posted, less what other drafts already credit, so two draft claims can't settle one advance twice) and, for the rest, the reimbursement payable (VN 3388; elsewhere `payableAccount` is required), both with the employee as party. A receipt's file (`source`, as attach_source: PDF, image or XML; all files at most 10 MB per call) is attached to the entry for the approver; the tool-call log keeps its hash and size only, and a receipt without one is named in `warnings` (SOURCE_MISSING: attach it with attach_source before requesting approval). Refused by receipt and field: an expense account that isn't an enabled expense leaf in the company currency, an amount below the minor unit, a date after the claim, a description with 9 or more digits in a row. The same employee and reference again: the same entry (duplicate true) and where the claim stands; a different claim under them is a CONFLICT while its entry stands (a draft or posted); once the entry is discarded or cancelled, the reference can be filed again. Receipts that are Vietnamese VAT invoices (their input VAT for the bảng kê) are not taken yet: book them as purchase invoices to the seller. Posts nothing: request_approval (or request_batch_approval), then submit_document.",
   input: claimInput,
   async run(ctx, input: ClaimArgs, call) {
     const { fyo } = ctx;
@@ -628,7 +637,7 @@ export const createDraftExpenseClaimTool: WriteTool = {
     const hash = claimHash(input, receipts);
 
     const before = await claimDocs(fyo, key);
-    if (before.entry) {
+    if (before.entry && !before.cancelled) {
       if (!before.hashes.includes(hash))
         throw new AgentToolError(
           'CONFLICT',
@@ -1040,7 +1049,7 @@ export const getExpenseClaimsTool: ReadTool = {
   name: 'get_expense_claims',
   kind: 'read',
   description:
-    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, date, state: awaiting approval / awaiting settlement / posted, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
+    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, date, state: awaiting approval / posted / cancelled, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
   input: claimsInput,
   async run(ctx, input: ClaimsArgs) {
     const { fyo } = ctx;
@@ -1160,7 +1169,7 @@ export const getExpenseClaimsTool: ReadTool = {
         dAdv !== ZERO ||
         dPay !== ZERO ||
         ded.length > 0 ||
-        cl.some((c) => c.state !== 'posted');
+        cl.some((c) => c.state === 'awaiting approval');
       if (input.status !== 'all' && !open) continue;
       employees.push({
         employee: name,
@@ -1176,7 +1185,7 @@ export const getExpenseClaimsTool: ReadTool = {
       advanceAccount: advance,
       payableAccount: payable,
       employees,
-      note: 'Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A claim with VAT invoices is "awaiting settlement" once they are posted: settle_expense_claim.',
+      note: 'Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A cancelled claim\u2019s reference can be filed again. Receipts that are Vietnamese VAT invoices are not taken yet.',
     };
     if (input.format !== 'csv') return result;
     const header = [
@@ -1200,8 +1209,9 @@ export const getExpenseClaimsTool: ReadTool = {
         (e.inDraft as { advance: string }).advance,
         (e.inDraft as { owed: string }).owed,
         String(
-          (e.claims as { state: string }[]).filter((c) => c.state !== 'posted')
-            .length
+          (e.claims as { state: string }[]).filter(
+            (c) => c.state === 'awaiting approval'
+          ).length
         ),
         show(fyo, ded),
       ]);
