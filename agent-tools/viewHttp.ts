@@ -481,7 +481,10 @@ const gstr1Query = s.object({
 // #31: US 1099 totals for a calendar year. Thresholds per box as
 // `t.NEC-1a=2000.00` (required for a year Pacioli has no IRS table for).
 const form1099Query = s.object({
-  year: s.string({ pattern: /^\d{4}$/, patternHint: 'a calendar year, e.g. 2026' }),
+  year: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a calendar year, e.g. 2026',
+  }),
   format: s.optional(s.enum(['json', 'csv'] as const)),
   ...Object.fromEntries(
     BOX_KEYS.map((k) => [`t.${k}`, s.optional(s.money({}))])
