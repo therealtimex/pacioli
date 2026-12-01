@@ -505,7 +505,7 @@ export const getBudgetsTool: ReadTool = {
 /* ------------------------------------------------------------------ */
 
 export const ACTUAL_NOTE =
-  "actual: the live ledger's net movement in the month, in the account's own direction (expense and asset: debit − credit; income, liability and equity: credit − debit). For a balance sheet account that is the movement in the period, not its balance. Year-end closing entries are left out for income and expense, as the P&L leaves them out. variance = actual − budget. A group is the sum of its children. disabled: the account is disabled now; its budget and actuals still show.";
+  "actual: the live ledger's net movement in the month, in the account's own direction (expense and asset: debit − credit; income, liability and equity: credit − debit). For a balance sheet account that is the movement in the period, not its balance. Year-end closing entries are left out for income and expense, as the P&L leaves them out. variance = actual − budget. A group is the sum of its children and of the rows posted on the group itself (an account that became a group after it was posted to), which show as their own row under it, postedOnGroup true and isGroup false, as the P&L and the trial balance count them. disabled: the account is disabled now; its budget and actuals still show.";
 
 export const varianceInput = s.object({
   budget: s.string({ max: 60, description: 'The budget, by name.' }),
@@ -598,6 +598,7 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
       disabled: r.disabled,
       parentAccount: r.parentAccount,
       level: r.level,
+      postedOnGroup: r.postedOnGroup,
       periods,
       total: { budget: v(cb), actual: v(ca), variance: v(ca - cb) },
     };
@@ -625,6 +626,7 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
     ...(input.cumulative
       ? ['cumulativeBudget', 'cumulativeActual', 'cumulativeVariance']
       : []),
+    'postedOnGroup',
   ];
   const csv = [
     csvLine(header),
@@ -648,6 +650,7 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
                 (p as Record<string, string>).cumulativeVariance,
               ]
             : []),
+          r.postedOnGroup ? 1 : 0,
         ])
       )
     ),
@@ -659,7 +662,7 @@ export const getBudgetVarianceTool: ReadTool = {
   name: 'get_budget_variance',
   kind: 'read',
   description:
-    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree. format csv: one row per account and month. Amounts are exact decimal strings in the company currency.",
+    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree. format csv: one row per account and month. Amounts are exact decimal strings in the company currency.",
   input: varianceInput,
   async run(ctx, input: VarianceArgs) {
     return budgetVariance(ctx.fyo, input);

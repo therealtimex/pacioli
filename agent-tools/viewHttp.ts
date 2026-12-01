@@ -511,6 +511,12 @@ const taxTemplatesQuery = s.object({
 const budgetsQuery = s.object({
   name: s.optional(s.string({ max: 60 })),
 });
+// #43: the variance's own input, with `cumulative` as it comes in a query
+// string (tools-task r33).
+const varianceQuery = s.object({
+  ...varianceInput.shape,
+  cumulative: s.optional(s.enum(['true', 'false'] as const)),
+});
 
 const csvImportsQuery = s.object({
   mapping: s.optional(s.string({ max: 60 })),
@@ -686,8 +692,15 @@ const ROUTES: Record<
 
   async 'budget-variance'(fyo, query) {
     // #43: get_budget_variance (format csv: the CSV inside the JSON).
-    const q = parse<VarianceArgs>(varianceInput, query);
-    return read(fyo, 'get_budget_variance', q);
+    const { cumulative, ...q } = parse<InferShape<typeof varianceQuery.shape>>(
+      varianceQuery,
+      query
+    );
+    const args: VarianceArgs = {
+      ...q,
+      ...(cumulative ? { cumulative: cumulative === 'true' } : {}),
+    };
+    return read(fyo, 'get_budget_variance', args);
   },
 
   async 'csv-imports'(fyo, query) {
