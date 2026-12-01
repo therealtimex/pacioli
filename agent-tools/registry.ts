@@ -101,6 +101,15 @@ import {
   updatePartyAccountTool,
 } from './tools/tillSettings';
 import {
+  createRecurringTemplateTool,
+  draftDueRecurringTool,
+  getRecurringTemplateTool,
+  listRecurringTemplatesTool,
+  redraftRecurringPeriodTool,
+  setRecurringTemplateDisabledTool,
+  updateRecurringTemplateTool,
+} from './tools/recurring';
+import {
   getBudgetsTool,
   getBudgetVarianceTool,
   setBudgetTool,
@@ -373,6 +382,13 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setCsvMappingTool,
     getCsvMappingsTool,
     importCsvTool,
+    createRecurringTemplateTool,
+    updateRecurringTemplateTool,
+    setRecurringTemplateDisabledTool,
+    draftDueRecurringTool,
+    redraftRecurringPeriodTool,
+    listRecurringTemplatesTool,
+    getRecurringTemplateTool,
     setBudgetTool,
     getBudgetsTool,
     getBudgetVarianceTool,
