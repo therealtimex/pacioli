@@ -614,6 +614,16 @@ export async function describeApproval(
   // Lead r13 item 1: whether the draft still posts what was requested; null
   // when nothing was stored, or it is no longer a draft.
   let postsDifferently: PostingDifference | null = null;
+  // verifier-2 r61 note 1, lead r58: as a batch's detail does, name a
+  // disabled account the draft would post to before Post (same field and
+  // shape as describeBatch's postsToDisabled). Only for a current, unposted
+  // draft under a pending or approved submit; one getPosting per read, so
+  // only with checkPosting (the details, not the lists).
+  const postsToDisabled: {
+    schemaName: string;
+    name: string;
+    accounts: string[];
+  }[] = [];
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
     const content = approvalContent(doc, a.action);
@@ -624,6 +634,18 @@ export async function describeApproval(
       postsDifferently = postingDifference(a.posting, await postingOf(doc), (x) =>
         fyo.format(fyo.pesa(x), 'Currency')
       );
+    }
+    if (
+      checkPosting &&
+      current &&
+      !a.consumedAt &&
+      a.action === 'submit' &&
+      (a.status === 'pending' || a.status === 'approved') &&
+      documentStatus === 'Draft'
+    ) {
+      const accounts = await disabledPostingAccounts(doc);
+      if (accounts.length)
+        postsToDisabled.push({ schemaName: a.schemaName, name: a.name, accounts });
     }
   }
 
@@ -688,6 +710,7 @@ export async function describeApproval(
     // differs now (the approval is then stale).
     posting: a.posting,
     postsDifferently,
+    ...(postsToDisabled.length ? { postsToDisabled } : {}),
     unused,
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.

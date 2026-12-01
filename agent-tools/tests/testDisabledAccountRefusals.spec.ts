@@ -164,6 +164,39 @@ test('a single approval: refused, recorded, lapses on discard; another, enabled 
   });
   await decideApproval(fyo, rb.approval.id, human, TOKEN);
   await setDisabled('Service', true);
+  // verifier-2 r61 note 1, lead r58: a single approval's detail names it
+  // before Post too, in the batch's shape; the lists don't check.
+  const named = [
+    { schemaName: 'SalesInvoice', name: a, accounts: ['Service'] },
+  ];
+  const one = await read('get_approval', { id: ra.approval.id });
+  t.deepEqual(
+    [one.effectiveStatus, one.postsToDisabled],
+    ['approved', named],
+    'get_approval names the disabled account; still approved (not stale)'
+  );
+  const detail = (await handleApprovalsRequest(
+    {
+      method: 'GET',
+      id: ra.approval.id,
+      query: {},
+      headers: { authorization: `Bearer ${TOKEN}` },
+    } as Any,
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+  t.deepEqual(
+    [detail.status, detail.payload.approval?.postsToDisabled],
+    [200, named],
+    "the UI's approval detail names it too, in the batch's shape"
+  );
+  const listed = (
+    await read('list_approvals', { schemaName: 'SalesInvoice', name: a })
+  ).approvals[0];
+  t.equal(
+    listed.postsToDisabled,
+    undefined,
+    'the list skips the check (no posting per row), as for postsDifferently'
+  );
   const refused = await fails('submit_document', {
     schemaName: 'SalesInvoice',
     name: a,
@@ -183,6 +216,11 @@ test('a single approval: refused, recorded, lapses on discard; another, enabled 
     'discarded: the approval lapses'
   );
   await setDisabled('Service', false);
+  t.equal(
+    (await read('get_approval', { id: rb.approval.id })).postsToDisabled,
+    undefined,
+    'enabled again: nothing named'
+  );
   const posted = await write('submit_document', {
     schemaName: 'SalesInvoice',
     name: b,
