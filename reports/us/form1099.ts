@@ -12,7 +12,12 @@
  *   upstream resets from the party's role.
  * - **Journal entries that pay the payee:** an entry with a live row on a
  *   Cash or Bank account counts its rows naming the payee, debits less
- *   credits. An entry with no Cash or Bank row (a contra, a debit note
+ *   credits, netted per party, less what the other parties' nets on the
+ *   other side offset
+ *   (#62, `journalPartyAmounts`): a reclass to or from another supplier
+ *   isn't a payment, and a payment netted against another supplier counts
+ *   its net. Rows without a party (withholding) offset nothing, so it stays
+ *   gross. An entry with no Cash or Bank row (a contra, a debit note
  *   offset) moves no money and doesn't count.
  * - **Invoices never count**, nor their dates: a January payment for a
  *   December invoice counts in January's year.
@@ -168,6 +173,62 @@ function thresholdsFor(
   return out;
 }
 
+/**
+ * #62 (lead r34; verifier-2 r29): what each party's rows in one journal
+ * entry come to. Each party is netted first (its debits less its credits in
+ * the entry), then the parties' nets offset each other: the parties with a
+ * debit net are offset by those with a credit net, shared among them by
+ * their nets, and no party is offset past its own net (the other way round
+ * too). Rows without a party (cash, bank, withholding, an expense) offset
+ * nothing, so a payment with withholding stays gross.
+ *
+ * So the debit nets come to `pos × (1 − neg / pos)` and the credit nets to
+ * nothing when `pos ≥ neg` (and the other way round), where `pos` and `neg`
+ * are the sums of the debit and credit nets. In an entry of party rows and
+ * cash rows, the amounts add up to the cash paid out.
+ *
+ * - A reclass between two suppliers (Dr A 5,000 / Cr B 5,000) is 0 for both,
+ *   whatever else the entry holds (a bank charge on the same entry).
+ * - A payment netted against another supplier (Dr A 1,000 / Cr Bank 600 /
+ *   Cr B 400): A 600.
+ * - A refund (Dr Bank 300 / Cr A 300): A −300, nothing offsetting it.
+ * - Two parties paid (Dr A 1,000, Dr C 500 / Cr Bank 1,200, Cr B 300):
+ *   A 800, C 400.
+ * - A party's own correction (Dr B 500 / Cr B 500) nets to nothing and
+ *   offsets no one.
+ *
+ * `rows` are the entry's party rows off the cash accounts.
+ */
+export function journalPartyAmounts(
+  rows: { party: string; debit: Money; credit: Money }[],
+  zero: Money
+): Map<string, Money> {
+  const nets = new Map<string, Money>();
+  for (const r of rows) {
+    nets.set(r.party, (nets.get(r.party) ?? zero).add(r.debit).sub(r.credit));
+  }
+  let pos = zero;
+  let neg = zero;
+  for (const net of nets.values()) {
+    if (net.isPositive()) pos = pos.add(net);
+    else if (net.isNegative()) neg = neg.sub(net);
+  }
+  // The side with the larger total keeps the part the other doesn't offset;
+  // the other side is offset in full.
+  const out = new Map<string, Money>();
+  for (const [party, net] of nets) {
+    const mine = net.isPositive() ? pos : neg;
+    const theirs = net.isPositive() ? neg : pos;
+    out.set(
+      party,
+      net.isZero() || theirs.gte(mine)
+        ? zero
+        : net.sub(net.mul(theirs.float).div(mine.float))
+    );
+  }
+  return out;
+}
+
 export async function getForm1099Totals(
   fyo: Fyo,
   input: Form1099Input
@@ -300,15 +361,18 @@ export async function getForm1099Totals(
       }
       continue;
     }
-    // A journal entry: its rows naming a party, off the cash accounts.
-    const perParty = new Map<string, Money>();
-    for (const r of docRows) {
-      if (!r.party || cash.has(r.account)) continue;
-      perParty.set(
-        r.party,
-        (perParty.get(r.party) ?? zero).add(money(r.debit)).sub(money(r.credit))
-      );
-    }
+    // A journal entry: its rows naming a party, off the cash accounts, each
+    // party netted, then offset by the other parties' nets (#62).
+    const perParty = journalPartyAmounts(
+      docRows
+        .filter((r) => r.party && !cash.has(r.account))
+        .map((r) => ({
+          party: r.party as string,
+          debit: money(r.debit),
+          credit: money(r.credit),
+        })),
+      zero
+    );
     for (const [party, paid] of perParty) {
       if (paid.isZero()) continue;
       if (payeeOf.has(party)) {

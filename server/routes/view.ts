@@ -9,12 +9,12 @@ import {
   ViewRoute,
 } from '../../agent-tools/viewHttp';
 import { fyoOrSetupRequired } from '../companySetup';
-import { getFyo, isCoreReady } from '../core';
+import { companyFyo } from '../companies';
 import { RouteContext, Router, sendJson } from '../http';
 
 // #25: while no company exists, say so (setupRequired), not just "not open".
 const options = {
-  getFyo: () => fyoOrSetupRequired(() => (isCoreReady() ? getFyo() : null)),
+  getFyo: () => fyoOrSetupRequired(companyFyo),
 };
 
 function respond(route: ViewRoute) {
