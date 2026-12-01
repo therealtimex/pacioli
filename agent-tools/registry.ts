@@ -96,6 +96,7 @@ import {
   importCsvTool,
   setCsvMappingTool,
 } from './tools/csvImport';
+import { EXPENSE_CLAIM_TOOLS } from './tools/expenseClaims';
 import {
   setTillSettingsTool,
   updatePartyAccountTool,
@@ -421,6 +422,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setBudgetTool,
     getBudgetsTool,
     getBudgetVarianceTool,
+    ...EXPENSE_CLAIM_TOOLS,
     updatePartyAccountTool,
     updatePartyPaymentTerms,
     setTillSettingsTool,
