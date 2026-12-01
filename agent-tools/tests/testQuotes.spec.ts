@@ -389,9 +389,24 @@ test('convert_quote_to_invoice: totalsDiffer when a tax template changed', async
   });
   t.equal(q.grandTotal, '1050.00', 'quoted with 5%');
 
+  // Since #30 the core refuses new rows on a template a quote line names
+  // (TAX_TEMPLATE_IN_USE); totalsDiffer still guards a template changed
+  // around the core, so the change is written directly.
   const saved = await fyo.doc.getDoc('Tax', 'Quote-Test-5');
   await (saved.details as Any)[0].set('rate', 7);
-  await saved.sync();
+  let refusal = '';
+  try {
+    await saved.sync();
+  } catch (e) {
+    refusal = (e as Any).code ?? String(e);
+  }
+  t.equal(refusal, 'TAX_TEMPLATE_IN_USE', 'the core refuses the edit (#30)');
+  const [taxRow] = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['name'],
+    filters: { parent: 'Quote-Test-5' },
+  })) as Any[];
+  await fyo.db.update('TaxDetail', { name: taxRow.name, rate: 7 });
+  fyo.doc.removeFromCache('Tax', 'Quote-Test-5');
 
   const out = await write('convert_quote_to_invoice', {
     quote: q.name,
