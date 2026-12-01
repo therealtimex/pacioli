@@ -294,6 +294,18 @@ test('set_party_1099: payees, the checks, and no TIN in any answer', async (t) =
     'box',
     '1a is not a MISC box'
   );
+  // NFC (master fc4cd35d composes every tool string) leaves full-width
+  // digits as they are (only NFKC would fold them): not a TIN, and the
+  // refused call's stored request keeps them masked.
+  const wide = '\uFF19\uFF18\uFF17\uFF16\uFF15\uFF14\uFF13\uFF12\uFF11';
+  const wideKey = 'us1099-wide-digits-0001';
+  t.equal(
+    (await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true, form: 'NEC', box: '1a', tin: wide }, wideKey)).details?.field,
+    'tin',
+    'full-width digits are refused on tin'
+  );
+  const [wideRow] = (await fyo.db.getAllRaw('AgentToolCall', { fields: ['request'], filters: { name: wideKey } })) as Any[];
+  t.equal(JSON.parse(wideRow.request).tin, `*****${wide.slice(-4)}`, 'and masked in the stored request');
   for (const tin of ['9876543210', '98765432A', '987 65 432']) {
     t.equal(
       (await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true, form: 'NEC', box: '1a', tin })).details?.field,
