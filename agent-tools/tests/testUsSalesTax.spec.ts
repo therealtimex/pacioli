@@ -1285,6 +1285,49 @@ test('the model: a party set X -> Y -> X keeps the stored copy; a re-spelling is
   );
   await write('discard_draft', { schemaName: 'SalesInvoice', name: draft });
 
+  // verifier-2 r21 note 1: an exempt customer's draft keeps its whole copy
+  // (flag and certificate) when the party goes away and back, or is re-sent
+  // by update_draft_invoice. The party's certificate changes in between, so
+  // the stored copy and a fresh read of the party differ.
+  const copyOf = async (name: string) =>
+    (
+      (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['customerTaxExempt', 'exemptionCertificate'],
+        filters: { name },
+      })) as Any[]
+    ).map((r) => [!!r.customerTaxExempt, r.exemptionCertificate ?? null])[0];
+  const exemptDraft = await sale('Tax Exempt Buyer', '2026-09-21', [
+    ['Tax Widget', 1, '5.00', null],
+  ]);
+  const created = await copyOf(exemptDraft);
+  await setExempt('Tax Exempt Buyer', true, 'EX-CA-002');
+  const away = await fyo.doc.getDoc('SalesInvoice', exemptDraft, {
+    skipDocumentCache: true,
+  });
+  await away.set('party', 'Tax Customer CA');
+  await away.set('party', 'Tax Exempt Buyer');
+  await away.sync();
+  const back = await copyOf(exemptDraft);
+  await write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: exemptDraft,
+    party: 'Tax Exempt Buyer',
+    date: '2026-09-21',
+    items: [{ item: 'Tax Widget', quantity: 2, rate: '5.00', tax: null }],
+  });
+  const resent = await copyOf(exemptDraft);
+  await setExempt('Tax Exempt Buyer', true, 'EX-CA-001');
+  t.deepEqual(
+    [created, back, resent],
+    [
+      [true, 'EX-CA-001'],
+      [true, 'EX-CA-001'],
+      [true, 'EX-CA-001'],
+    ],
+    'the exempt buyer -> CA -> the exempt buyer, and re-sent by update_draft_invoice: the stored copy, certificate included (not the party\'s new EX-CA-002)'
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: exemptDraft });
+
   const tax = await fyo.doc.getDoc('Tax', 'NV 6.85', {
     skipDocumentCache: true,
   });

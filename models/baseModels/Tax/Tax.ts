@@ -82,20 +82,6 @@ export class Tax extends Doc {
   }
 
   /**
-   * Pacioli (#30, lead r15; #8's rule, moved into the core): the rows of a
-   * template a document line names are frozen. The core reads an invoice's
-   * tax from its template whenever the invoice is synced again (a payment
-   * or a return re-syncs a posted one), and a payment reads its payment
-   * account, and the US sales tax report its jurisdictions: changing a used
-   * template's account, rate, payment account or jurisdiction would change
-   * what posted invoices say they charged, and to whom, away from the
-   * ledger. So it is refused here, on every path (update_tax_template, which
-   * answers first, the UI, a CSV import): TAX_TEMPLATE_IN_USE. The name and
-   * other fields stay editable; for new rows, make a new template.
-   * One exception (lead r20): an empty jurisdiction or jurisdiction type may
-   * be filled in (taxRowChange 'fill'); one set cannot change or be cleared.
-   */
-  /**
    * Pacioli (#30, verifier-2 r20 note 2): one jurisdiction, one spelling on
    * every path, as the tools store it: cleaned, and in the first spelling
    * of one already on a template with the same folded key.
@@ -114,6 +100,20 @@ export class Tax extends Doc {
     }
   }
 
+  /**
+   * Pacioli (#30, lead r15; #8's rule, moved into the core): the rows of a
+   * template a document line names are frozen. The core reads an invoice's
+   * tax from its template whenever the invoice is synced again (a payment
+   * or a return re-syncs a posted one), and a payment reads its payment
+   * account, and the US sales tax report its jurisdictions: changing a used
+   * template's account, rate, payment account or jurisdiction would change
+   * what posted invoices say they charged, and to whom, away from the
+   * ledger. So it is refused here, on every path (update_tax_template, which
+   * answers first, the UI, a CSV import): TAX_TEMPLATE_IN_USE. The name and
+   * other fields stay editable; for new rows, make a new template.
+   * One exception (lead r20): an empty jurisdiction or jurisdiction type may
+   * be filled in (taxRowChange 'fill'); one set cannot change or be cleared.
+   */
   async validate() {
     await super.validate();
     if (this.notInserted || !this.name) return;
