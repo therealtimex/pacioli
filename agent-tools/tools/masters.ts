@@ -773,16 +773,7 @@ type ItemField = typeof ITEM_FIELDS[number];
  * barcode could ever name it.
  */
 async function assertItemCodeFits(fyo: Fyo, itemCode: string, item: string) {
-  const rows = (await fyo.db.getAllRaw('Item', {
-    fields: ['name'],
-    filters: { itemCode },
-  })) as { name: string }[];
-  const other = rows.find((r) => r.name !== item);
-  if (other)
-    throw conflict(`item code ${itemCode} is item "${other.name}"'s`, {
-      field: 'itemCode',
-      item: other.name,
-    });
+  await assertScanFree(fyo, itemCode, item, 'itemCode');
   const pos = fyo.singles.POSSettings;
   const digits = Number(pos?.itemCodeDigits ?? 0);
   if (pos?.weightEnabledBarcode && digits > 0 && itemCode.length !== digits)
@@ -809,18 +800,40 @@ async function setBarcode(doc: Doc, value: string) {
   }
 }
 
+/**
+ * #21, lead r63 (verifier-2 r67 note 2): one scan, one item. The till's
+ * scan matches an item's barcode or its item code, so a code (either kind)
+ * is refused when another item has it as either: CONFLICT naming that item,
+ * on the field given. The item's own codes are its own (re-sending them is
+ * no conflict).
+ */
+async function assertScanFree(
+  fyo: Fyo,
+  code: string,
+  item: string,
+  field: 'barcode' | 'itemCode'
+) {
+  for (const by of ['barcode', 'itemCode'] as const) {
+    const rows = (await fyo.db.getAllRaw('Item', {
+      fields: ['name'],
+      filters: { [by]: code },
+    })) as { name: string }[];
+    const other = rows.find((r) => r.name !== item);
+    if (other)
+      throw conflict(
+        `${field === 'barcode' ? 'barcode' : 'item code'} ${code} is item "${
+          other.name
+        }"'s ${
+          by === 'barcode' ? 'barcode' : 'item code'
+        }: the till's scan would find two items`,
+        { field, item: other.name, as: by }
+      );
+  }
+}
+
 /** #21: a barcode no other item has (the till's scan finds one item). */
 async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
-  const rows = (await fyo.db.getAllRaw('Item', {
-    fields: ['name'],
-    filters: { barcode },
-  })) as { name: string }[];
-  const other = rows.find((r) => r.name !== item);
-  if (other)
-    throw conflict(`barcode ${barcode} is item "${other.name}"'s`, {
-      field: 'barcode',
-      item: other.name,
-    });
+  await assertScanFree(fyo, barcode, item, 'barcode');
 }
 
 /** An account for an item's income or expense side, or why not. */

@@ -686,6 +686,94 @@ test('lead r59: itemCode set by the tools; a weight barcode scanned resolves to 
   await write('update_item', { name: 'Chuối', itemCode: '12345' });
 });
 
+test('lead r63 (verifier-2 r67 notes 1-3): own codes re-sent; one scan, one item; settings that would strand item codes are refused', async (t) => {
+  const own = await write('update_item', { name: 'Chuối', itemCode: '12345' });
+  t.equal(
+    own.item.itemCode,
+    '12345',
+    "re-sending an item's own itemCode: no conflict"
+  );
+  const ownBarcode = await write('update_item', {
+    name: 'Trà Thử',
+    barcode: '893000000001',
+  });
+  t.equal(ownBarcode.item.barcode, '893000000001', 'and its own barcode');
+
+  const codeIsBarcode = await fails('create_item', {
+    name: 'Mã Trùng',
+    for: 'Sales',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    tax: null,
+    itemCode: '893000000001',
+  });
+  t.deepEqual(
+    [
+      codeIsBarcode.code,
+      codeIsBarcode.details?.field,
+      codeIsBarcode.details?.item,
+      codeIsBarcode.details?.as,
+    ],
+    ['CONFLICT', 'itemCode', 'Trà Thử', 'barcode'],
+    "an itemCode that is another item's barcode: CONFLICT naming it"
+  );
+  const barcodeIsCode = await fails('update_item', {
+    name: 'Trà Thử',
+    barcode: '54321',
+  });
+  t.deepEqual(
+    [
+      barcodeIsCode.code,
+      barcodeIsCode.details?.field,
+      barcodeIsCode.details?.item,
+      barcodeIsCode.details?.as,
+    ],
+    ['CONFLICT', 'barcode', 'Táo Thử', 'itemCode'],
+    "a barcode that is another item's itemCode: CONFLICT naming it"
+  );
+
+  const tillsView = async () =>
+    (
+      (await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'tills',
+          params: {},
+          query: {},
+          headers: auth,
+        } as Any,
+        { getFyo: () => fyo }
+      )) as { payload: Any }
+    ).payload.tills[0].weightBarcode;
+  const six = await fails('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '21', itemCodeDigits: 6, weightDigits: 5 },
+  });
+  const issue = (six.details?.issues ?? []).find(
+    (i: Any) => i.field === 'weightBarcode.itemCodeDigits'
+  );
+  t.ok(
+    six.code === 'VALIDATION_ERROR' &&
+      /Chuối \(12345\)/.test(issue?.message ?? '') &&
+      /Táo Thử \(54321\)/.test(issue?.message ?? '') &&
+      /update_item/.test(issue?.message ?? ''),
+    `6-digit item codes while two items have 5: refused, naming them (${String(
+      issue?.message
+    )})`
+  );
+  t.deepEqual(
+    await tillsView(),
+    { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+    'nothing saved'
+  );
+  const same = await write('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+  });
+  t.ok(same, 'the same 5 digits: accepted');
+});
+
 test('lead r55: an open naming no till takes the only profile, and is refused with several', async (t) => {
   const o = await till([], {
     idempotencyKey: key(),
