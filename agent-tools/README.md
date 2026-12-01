@@ -572,6 +572,7 @@ A **recurring template** drafts the same document on a schedule. **Nothing posts
     - a period the draft tool refuses, with its code;
     - a disabled account, `ACCOUNT_DISABLED`, including one the body doesn't name, such as an item's income account;
     - a closed period, `PERIOD_LOCKED`.
+    - **An `EXECUTION_ERROR` skip is a bug to report,** not a business refusal: Pacioli failed while drafting. The view keeps its code, and `redraft_recurring_period` redoes the period once it's fixed.
   - **Discarded or cancelled:** a period whose draft was discarded or document cancelled is done.
   - **`redraft_recurring_period { template, period }`** redoes one. The period keeps **one run**, updated with who (`agentId`) and why (`reason`), and the reason keeps what it was ("before: drafted SINV-n by …"). It's refused while the period's document still exists, and for a period never drafted.
 - **Bounds:** `interval` ≥ 1, `count` ≥ 1, `dayOfMonth` 1–31 or −1, `endDate` on or after `startDate`, `body` a JSON object, and one run per period. The tools refuse these, and so does the `RecurringTemplate` model for any path that saves it. Periods are stored as days, the same in any time zone.
@@ -579,6 +580,8 @@ A **recurring template** drafts the same document on a schedule. **Nothing posts
   - `update_recurring_template` changes the body, `endDate` or `count`, for the periods not drafted yet.
   - The schedule itself is fixed: disable the template and make another.
   - `set_recurring_template_disabled` stops it. Resumed, the missed periods are due.
+  - **Audited** (lead r66): creating, updating or disabling a template writes a `RecurringTemplateChanged` AuditRecord whose before and after hold its body, schedule and `disabled`. A create's `before` is null. The note is "<tool> by <agentId>: <reason>". A disable that changes nothing writes none.
+  - **Its last change** shows in its view (`get_recurring_template`, `list_recurring_templates`, `/api/view/recurring`): `lastChange: { auditRecord, tool, note, at }`, or null.
 - **View:** `GET /api/view/recurring?asOf&template` (VIEW.md).
 
 ## Account types and roots (#18)

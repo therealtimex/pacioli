@@ -686,6 +686,131 @@ test('two calls at once for one due period draft one document; the period is sto
   t.equal(shown, '2026-03-31', 'and read back as that day');
 });
 
+test('lead r66: templates audited (RecurringTemplateChanged) on create, update and disable, the last change in the view; a refused body on update changes nothing', async (t) => {
+  const audits = async () =>
+    (
+      (await fyo.db.getAllRaw('AuditRecord', {
+        fields: ['kind', 'source', 'before', 'after', 'note'],
+        filters: { targetType: 'RecurringTemplate', targetName: 'Audited' },
+        orderBy: 'created',
+        order: 'asc',
+      })) as Any[]
+    ).map((r) => ({
+      kind: r.kind,
+      tool: r.source,
+      before: JSON.parse(r.before),
+      after: JSON.parse(r.after),
+      note: r.note,
+    }));
+  await write('create_recurring_template', {
+    name: 'Audited',
+    documentType: 'SalesInvoice',
+    frequency: 'monthly',
+    startDate: '2026-02-15',
+    body: salesBody('50.00'),
+    reason: 'a new monthly fee',
+  });
+  let a = await audits();
+  t.deepEqual(
+    [
+      a.length,
+      a[0].kind,
+      a[0].tool,
+      a[0].before,
+      a[0].after.body.items[0].rate,
+      a[0].after.schedule.frequency,
+      a[0].after.disabled,
+    ],
+    [
+      1,
+      'RecurringTemplateChanged',
+      'create_recurring_template',
+      null,
+      '50.00',
+      'monthly',
+      false,
+    ],
+    'create: one record, before null, after with body, schedule and disabled'
+  );
+  t.ok(
+    /a new monthly fee/.test(a[0].note),
+    `the reason in its note (${a[0].note})`
+  );
+
+  await write('update_recurring_template', {
+    name: 'Audited',
+    body: salesBody('55.00'),
+    count: 6,
+    reason: 'price rise',
+  });
+  a = await audits();
+  t.deepEqual(
+    [
+      a.length,
+      a[1].tool,
+      a[1].before.body.items[0].rate,
+      a[1].after.body.items[0].rate,
+      a[1].before.schedule.count,
+      a[1].after.schedule.count,
+    ],
+    [2, 'update_recurring_template', '50.00', '55.00', null, 6],
+    'update: before and after'
+  );
+
+  await write('set_recurring_template_disabled', {
+    name: 'Audited',
+    disabled: true,
+    reason: 'client paused',
+  });
+  await write('set_recurring_template_disabled', {
+    name: 'Audited',
+    disabled: true,
+    reason: 'again',
+  });
+  a = await audits();
+  t.deepEqual(
+    [a.length, a[2].tool, a[2].before.disabled, a[2].after.disabled],
+    [3, 'set_recurring_template_disabled', false, true],
+    'disable: one record; the same again writes none'
+  );
+
+  const got = await read('get_recurring_template', { name: 'Audited' });
+  t.deepEqual(
+    [
+      got.template.lastChange?.tool,
+      /client paused/.test(got.template.lastChange?.note ?? ''),
+      typeof got.template.lastChange?.at,
+    ],
+    ['set_recurring_template_disabled', true, 'string'],
+    'the view shows the last change'
+  );
+
+  // verifier-2 r63 note 1: a refused body on update.
+  const refused = await fails('update_recurring_template', {
+    name: 'Audited',
+    body: {
+      party: 'Rec Euro Customer',
+      items: [{ item: 'Retainer', quantity: 1, rate: '60.00', tax: null }],
+    },
+  });
+  t.ok(
+    refused.message.includes(
+      "recurring documents in a foreign currency aren't supported yet"
+    ),
+    `a EUR body on update: refused (${refused.code}: ${refused.message})`
+  );
+  const after = await read('get_recurring_template', { name: 'Audited' });
+  t.deepEqual(
+    [
+      after.template.body.party,
+      after.template.body.items[0].rate,
+      (await audits()).length,
+    ],
+    ['Rec Customer', '55.00', 3],
+    'the template unchanged, and no record for the refusal'
+  );
+});
+
 test('the view: /api/view/recurring and ?template=', async (t) => {
   const view = (query: Record<string, string>) =>
     handleViewRequest(
@@ -704,7 +829,16 @@ test('the view: /api/view/recurring and ?template=', async (t) => {
     [all.status, names],
     [
       200,
-      ['Consult', 'Old fee', 'Once', 'Rent', 'Retainer', 'Supplies', 'Weekly'],
+      [
+        'Audited',
+        'Consult',
+        'Old fee',
+        'Once',
+        'Rent',
+        'Retainer',
+        'Supplies',
+        'Weekly',
+      ],
     ],
     'every template, by name'
   );
