@@ -22,6 +22,7 @@
  * read-only), so no other request writes in the middle of it.
  */
 import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
 import Observable from 'fyo/utils/observable';
 
 const depth = new WeakMap<Fyo, number>();
@@ -46,7 +47,24 @@ export async function withDbTransaction<T>(
   } catch (error) {
     await fyo.db.rollbackToSavepoint(name);
     // Cached docs may hold values that were rolled back.
+    // Pacioli (#54, found by the farm on the all-or-nothing submit): single
+    // documents (the settings) keep their instances, reloaded from the
+    // database. Emptied with the rest, the next read made a new instance
+    // and put it in fyo.singles, so a settings document held elsewhere (a
+    // caller's, the UI's) was changed and synced while postings read the
+    // other one, which still held the old value.
+    const singles = Object.entries(fyo.doc.singles).filter(
+      (entry): entry is [string, Doc] => !!entry[1]
+    );
     fyo.doc.docs = new Observable();
+    for (const [single, doc] of singles) {
+      try {
+        await doc.load();
+      } catch {
+        continue;
+      }
+      fyo.doc.docs.set(single, { [single]: doc });
+    }
     throw error;
   } finally {
     depth.set(fyo, (depth.get(fyo) ?? 1) - 1);

@@ -272,6 +272,35 @@ test('close, then nothing else; cancel a draft', async (t) => {
   );
 });
 
+test("#30's rule (lead r32 item 1): a template an order line names is frozen", async (t) => {
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'GTGT 8 Đơn',
+      details: [{ account: accountName('33311'), rate: 8 }],
+    })
+    .sync();
+  const o = fyo.doc.getNewDoc(SO, {
+    party: 'Khách Đặt Hàng',
+    date: '2026-03-05',
+  }) as Order;
+  await o.append('items', {
+    item: 'Hàng Đặt',
+    transferQuantity: 1,
+    tax: 'GTGT 8 Đơn',
+  });
+  await o.sync();
+  const tax = (await fyo.doc.getDoc('Tax', 'GTGT 8 Đơn', {
+    skipDocumentCache: true,
+  })) as Any;
+  await tax.details[0].set('rate', 10);
+  const message = await refused(() => tax.sync());
+  t.match(
+    message,
+    /Tax template "GTGT 8 Đơn" is used on 1 document/,
+    'only a draft order uses it: its rate cannot change (TAX_TEMPLATE_IN_USE)'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

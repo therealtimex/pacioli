@@ -65,6 +65,8 @@
  *                                                its change history
  *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
  *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
+ *   GET /api/view/orders?side&filter&party&limit list_orders: open orders, the backlog
+ *   GET /api/view/order/:name                    get_order: one order, its progress and documents
  *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
  *   GET /api/view/price-lists/:name              get_price_list: its rates
  *   GET /api/view/units                          list_units: units, item conversions (#17)
@@ -199,6 +201,8 @@ export const VIEW_ROUTES = [
   'sources',
   'quotes',
   'quote',
+  'orders',
+  'order',
   'price-lists',
   'price-list',
   'units',
@@ -562,6 +566,13 @@ const recurringQuery = s.object({
   asOf: s.optional(s.date('Due as at this date. Default today.')),
   template: s.optional(s.string({ max: 140 })),
 });
+const ordersQuery = s.object({
+  side: s.optional(s.enum(['sales', 'purchase'] as const)),
+  filter: s.optional(s.enum(['open', 'toDeliver', 'toBill', 'all'] as const)),
+  party: s.optional(s.string({ max: 200 })),
+  limit: s.optional(s.int({ min: 1, max: 1000 })),
+});
+
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
@@ -892,6 +903,28 @@ const ROUTES: Record<
   async quote(fyo, query, params) {
     parse(noQuery, query);
     return { quote: await read(fyo, 'get_quote', { name: params.name ?? '' }) };
+  },
+
+  // #47 (lead r68): open orders and the backlog, for ui-dev's pages.
+  async orders(fyo, query) {
+    const q = parse<InferShape<typeof ordersQuery.shape>>(ordersQuery, query, [
+      'limit',
+    ]);
+    return {
+      orders: await read(fyo, 'list_orders', {
+        ...defined({
+          side: q.side,
+          filter: q.filter,
+          party: q.party,
+          limit: q.limit,
+        }),
+      }),
+    };
+  },
+
+  async order(fyo, query, params) {
+    parse(noQuery, query);
+    return await read(fyo, 'get_order', { order: params.name ?? '' });
   },
 
   async company(fyo, query) {
