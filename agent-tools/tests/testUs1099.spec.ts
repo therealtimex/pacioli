@@ -230,8 +230,10 @@ test('setup: a US company, suppliers and their 2026 payments', async (t) => {
 
 test('the redaction key: made in a step of its own, before the first secret call (core-dev-2 #31 note 2)', async (t) => {
   t.equal(await storedKey(), null, 'no key before the first call with a secret');
-  const inside = await withDbTransaction(fyo, () => ensureRedactionKey(fyo)).catch((e: Error) => e.message);
-  t.ok(String(inside).includes('outside a transaction'), 'it is not made inside a transaction');
+  const inside = (await withDbTransaction(fyo, () => ensureRedactionKey(fyo)).catch((e: unknown) => e)) as AgentToolError;
+  t.ok(inside instanceof AgentToolError, 'it is not made inside a transaction: an AgentToolError (agent-dev r74 note 1)');
+  t.equal(inside.code, 'EXECUTION_ERROR');
+  t.ok(inside.message.includes('outside a database transaction') && inside.message.includes('call the tool again'), 'saying what to do');
   t.equal(await storedKey(), null, 'and nothing was stored');
 
   // The first secret call is refused: the key is made and committed first.

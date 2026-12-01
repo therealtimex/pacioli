@@ -84,7 +84,12 @@ export async function invokeAgentTool(
     // #31 (core-dev-2's note 2): a tool with secret inputs needs the
     // company's redaction key; it is made and committed here, in a step of
     // its own, before the call is recorded or runs.
-    if (tool.secretInputs?.length) await ensureRedactionKey(fyo);
+    // The gate is the tool, not this input: a call without the secret
+    // still makes the key, which is needed sooner or later (agent-dev's
+    // r74 note 2).
+    const redactionKey = tool.secretInputs?.length
+      ? await ensureRedactionKey(fyo)
+      : undefined;
     const begun = await ctx.store.begin({
       key,
       tool: tool.name,
@@ -92,7 +97,10 @@ export async function invokeAgentTool(
       reason: input.reason as string,
       // #31: a tool's secretInputs are masked in the stored request and
       // keyed-hashed in requestHash (agent-tools/secretInputs.ts).
-      requestHash: hashRequest(tool.name, await hashedInput(fyo, tool, input)),
+      requestHash: hashRequest(
+        tool.name,
+        await hashedInput(fyo, tool, input, redactionKey)
+      ),
       request: loggedRequest(
         tool,
         tool.logRequest ? tool.logRequest(input) : input

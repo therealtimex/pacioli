@@ -30,6 +30,7 @@
 import { createHmac, randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
 import { inDbTransaction } from 'models/dbTransaction';
+import { AgentToolError } from './errors';
 import type { WriteTool } from './types';
 
 /**
@@ -60,14 +61,23 @@ export async function ensureRedactionKey(fyo: Fyo): Promise<string> {
   const stored = await storedKey(fyo);
   if (stored) return stored;
   if (inDbTransaction(fyo)) {
-    throw new Error(
-      'the redaction key is made in a step of its own, outside a transaction (#31)'
+    // agent-dev's r74 note 1: what to do, not a bare Error.
+    throw new AgentToolError(
+      'EXECUTION_ERROR',
+      'This company has no redaction key yet, and it is made in a step of its own, outside a database transaction (#31): call the tool again when no transaction is open (not from inside withDbTransaction). Nothing was recorded.',
+      { coreError: 'RedactionKeyInTransaction' }
     );
   }
   const misc = await fyo.doc.getDoc('Misc');
   await misc.setAndSync('redactionKey', randomBytes(32).toString('hex'));
   const made = await storedKey(fyo);
-  if (!made) throw new Error('the redaction key was not stored (#31)');
+  if (!made) {
+    throw new AgentToolError(
+      'EXECUTION_ERROR',
+      'The redaction key could not be stored (#31); nothing was recorded. Call the tool again; if it fails again, check the company file can be written.',
+      { coreError: 'RedactionKeyNotStored' }
+    );
+  }
   return made;
 }
 
@@ -90,11 +100,13 @@ export function loggedRequest(
 export async function hashedInput(
   fyo: Fyo,
   tool: WriteTool,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  /** The key the caller already has (invoke), saving a second read. */
+  knownKey?: string
 ): Promise<Record<string, unknown>> {
   const secrets = secretsOf(tool, input);
   if (!secrets.length) return input;
-  const key = await ensureRedactionKey(fyo);
+  const key = knownKey ?? (await ensureRedactionKey(fyo));
   const out = { ...input };
   for (const f of secrets) {
     out[f] = `hmac-sha256:${createHmac('sha256', key)
