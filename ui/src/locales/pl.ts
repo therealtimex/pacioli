@@ -263,6 +263,12 @@ export default language({
     'signedPosting.notRecorded':
       'Nie zapisano: zatwierdzenia sprzed 12.2026 podpisywały dokument, a nie jego księgowanie.',
     'statement.title': 'Wyciąg rozrachunków',
+    'statement.pdf.view': 'Pokaż PDF',
+    'statement.pdf.hide': 'Ukryj PDF',
+    'statement.pdf.print': 'Drukuj',
+    'statement.pdf.save': 'Zapisz PDF',
+    'statement.pdf.failed': 'Nie utworzono PDF wyciągu ({message}).',
+    'statement.pdf.frameTitle': 'PDF wyciągu rozrachunków: {party}',
     'statement.titleOf': 'Wyciąg rozrachunków: {party}',
     'statement.intro':
       'Ile klient lub dostawca jest winien albo ile jest mu się winnym, według księgi: saldo otwarcia, każdy dokument z saldem narastającym, saldo zamknięcia i wiekowanie.',
