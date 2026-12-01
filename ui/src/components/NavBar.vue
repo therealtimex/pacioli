@@ -42,6 +42,8 @@ const REPORTS: Link[] = [
 ];
 const LISTS: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
+  // #47: sales and purchase orders.
+  { to: '/orders', key: 'nav.orders' },
   { to: '/prices', key: 'nav.prices' },
   // r20: #15 pricing rules and coupons, #16 loyalty.
   { to: '/pricing', key: 'nav.pricing' },
