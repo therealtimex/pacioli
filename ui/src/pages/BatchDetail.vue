@@ -353,11 +353,7 @@ const typeName = (
       />
       <!-- r45: before Post (or the decision), what posts to a disabled
            account; Post stays: enabling it lets it post. -->
-      <PostsToDisabled
-        :status="batch.status"
-        :items="batch.postsToDisabled"
-        batch
-      />
+      <PostsToDisabled :record="batch" :items="batch.postsToDisabled" batch />
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice

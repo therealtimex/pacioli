@@ -8,18 +8,23 @@
  * the same approval.
  */
 import { computed } from 'vue';
-import { disabledWarning, type PostsToDisabled } from '../lib/view';
+import {
+  disabledWarning,
+  type Lapse,
+  type PostsToDisabled,
+} from '../lib/view';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import Alert from './ui/Alert.vue';
 
 const props = defineProps<{
-  status: string;
+  /** The approval or batch: its stored status and its effective state. */
+  record: { status: string; effectiveStatus?: string; lapsed?: Lapse | null };
   items?: PostsToDisabled[];
   batch?: boolean;
 }>();
 const warning = computed(() =>
-  disabledWarning(props.status, props.items, Boolean(props.batch))
+  disabledWarning(props.record, props.items, Boolean(props.batch))
 );
 </script>
 
@@ -28,7 +33,7 @@ const warning = computed(() =>
     v-if="warning"
     tone="warn"
     data-test="posts-to-disabled"
-    :data-state="status"
+    :data-state="record.effectiveStatus ?? record.status"
   >
     <p class="font-semibold">{{ t(warning.title) }}</p>
     <ul class="list-disc pl-5 space-y-0.5">

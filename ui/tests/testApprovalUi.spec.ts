@@ -12216,28 +12216,56 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   const items = [
     { schemaName: 'JournalEntry', name: 'JV-1', accounts: ['A', 'B'] },
   ];
+  const rec = (status: string, effectiveStatus: string, lapsed?: unknown) => ({
+    status,
+    effectiveStatus,
+    lapsed: (lapsed ?? null) as import('../src/lib/view').Lapse | null,
+  });
+  const say = (r: ReturnType<typeof rec>, batch = true, its = items) => {
+    const w = v.disabledWarning(r, its, batch);
+    return w ? `${w.title} ${w.key}` : null;
+  };
   t.deepEqual(
     [
-      v.disabledWarning('approved', items, true)?.key,
-      v.disabledWarning('approved', items, true)?.title,
-      v.disabledWarning('pending', items, true)?.title,
-      v.disabledWarning('approved', items, false)?.key,
-      v.disabledWarning('pending', items, true)?.key,
-      v.disabledWarning('approved', [], true),
-      v.disabledWarning('approved', undefined, false),
-      v.disabledWarning('rejected', items, true),
+      say(rec('approved', 'approved')),
+      say(rec('approved', 'partly-posted')),
+      say(rec('approved', 'approved'), false),
+      say(rec('pending', 'pending')),
+      say(rec('pending', 'stale')),
+      // verifier-2 r48: a lapsed batch stays `approved`; it posts nothing.
+      say(rec('approved', 'lapsed')),
+      say(rec('approved', 'approved', { id: 'APB-1', kind: 'batch' })),
+      say(rec('approved', 'superseded')),
+      say(rec('approved', 'invalid')),
+      say(rec('approved', 'stale')),
+      say(rec('approved', 'unused'), false),
+      say(rec('approved', 'posted')),
+      say(rec('pending', 'invalid')),
+      say(rec('pending', 'superseded')),
+      say(rec('rejected', 'rejected')),
+      say(rec('approved', 'approved'), true, []),
+      v.disabledWarning(rec('approved', 'approved'), undefined, true),
     ],
     [
-      'disabled.whatBatch',
-      'disabled.title',
-      'disabled.titlePending',
-      'disabled.whatSingle',
-      'disabled.whatPending',
+      'disabled.title disabled.whatBatch',
+      'disabled.title disabled.whatBatch',
+      'disabled.title disabled.whatSingle',
+      'disabled.titlePending disabled.whatPending',
+      'disabled.titlePending disabled.whatPending',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
       null,
       null,
       null,
     ],
-    'approved: “posting would stop”, enable it and post, or discard (a batch lapses whole); pending: “can’t be approved”, approving is refused; nothing otherwise'
+    'by the effective state: approved or partly posted, “posting would stop… the approval holds”; pending, “can’t be approved”; lapsed (even stored as approved), superseded, invalid, stale, unused, posted or rejected: nothing'
   );
   const pendingBatch = {
     status: 'pending',
@@ -12281,7 +12309,7 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   // 2. The page: before Post, kept fresh by the posting poll; Post stays.
   const page = read('ui/src/pages/BatchDetail.vue');
   t.ok(
-    /<PostsToDisabled\s+:status="batch\.status"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
+    /<PostsToDisabled\s+:record="batch"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
       page
     ) &&
       page.indexOf('<PostsToDisabled') < page.indexOf('data-test="own-post"') &&
@@ -12354,7 +12382,7 @@ test('ui r45: a document that posts to an account disabled after the approval, n
       session.lang = lang;
       const text = (
         await renderSfc(card, {
-          status: got.status,
+          record: got,
           items: got.postsToDisabled,
           batch: true,
         })
@@ -12373,7 +12401,11 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     session.lang = 'en';
     t.equal(
       (
-        await renderSfc(card, { status: 'approved', items: [], batch: true })
+        await renderSfc(card, {
+          record: { status: 'approved', effectiveStatus: 'approved' },
+          items: [],
+          batch: true,
+        })
       ).replace(/<!--.*?-->/g, ''),
       '',
       'nothing when no document posts to one'
@@ -12398,6 +12430,64 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     batchId: batch.id,
   });
   t.ok(posted.complete, `and it posts under the same approval (${batch.id})`);
+
+  // verifier-2 r48: a batch lapsed by a discard stays `approved`, and the
+  // server still names its other drafts; the warning must say nothing
+  // there (enabling the account would not let it post).
+  const draft = async (remark: string) => {
+    const d = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-26',
+      userRemark: remark,
+      accounts: [
+        { account: 'R45 Postage', debit: fyo.pesa(5), credit: fyo.pesa(0) },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(5) },
+      ],
+    });
+    await d.sync();
+    return d.name as string;
+  };
+  const [j1, j2] = [await draft('r45 lapse one'), await draft('r45 lapse two')];
+  const two = await requestBatch([j1, j2]);
+  await api.decide(APPROVER_TOKEN, two.id, {
+    decision: 'approve',
+    approverId: 'R45 Owner',
+    reason: 'checked (synthetic, r45 lapse)',
+  });
+  await setDisabled(true);
+  const stop2 = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit-3'),
+    batchId: two.id,
+  });
+  await agentTool('discard_draft', {
+    idempotencyKey: key('r45-discard'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  const lapsedBatch = (await api.getBatchItems(APPROVER_TOKEN, two.id)).batch;
+  t.deepEqual(
+    [
+      stop2.stoppedAt?.code,
+      lapsedBatch.status,
+      lapsedBatch.effectiveStatus,
+      lapsedBatch.postsToDisabled?.map((x) => x.name),
+      v.disabledWarning(lapsedBatch, lapsedBatch.postsToDisabled, true),
+    ],
+    ['ACCOUNT_DISABLED', 'approved', 'lapsed', [j2], null],
+    `${two.id}: stopped, ${j1} discarded: lapsed (stored as approved), ${j2} still named by the server: no "approval still holds"`
+  );
+  t.equal(
+    (
+      await renderSfc(card, {
+        record: lapsedBatch,
+        items: lapsedBatch.postsToDisabled,
+        batch: true,
+      })
+    ).replace(/<!--.*?-->/g, ''),
+    '',
+    'the lapsed batch’s page: no disabled-account warning (its lapsed note says what to do)'
+  );
+  await setDisabled(false);
   t.end();
 });
 

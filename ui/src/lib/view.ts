@@ -446,22 +446,32 @@ export function approvalImbalance(a: Approval): Imbalance | null {
  * r45: what the disabled-account warning says, by the approval's state:
  * pending (approving is refused until the account is enabled) or approved
  * (Post stops at it: enable it and post, the approval holds; or discard
- * the draft, which lapses the approval, a batch whole). Nothing when no
- * item posts to one, or when nothing is left to post.
+ * the draft, which lapses the approval, a batch whole).
+ *
+ * By the effective state, not the stored status (verifier-2 r48): a batch
+ * that lapsed by a discard stays `approved` while it posts nothing, so
+ * "the approval still holds… then post" would be untrue. Only an approval
+ * that can still post gets the approved words (approved, or a batch
+ * partly posted); a pending one that can still be decided gets the
+ * pending words; lapsed, superseded, invalid, stale, unused or posted:
+ * nothing. Nothing either when no item posts to a disabled account.
  */
+const CAN_POST = new Set(['approved', 'partly-posted']);
+const CAN_DECIDE = new Set(['pending', 'stale']);
 export function disabledWarning(
-  status: string,
+  r: { status: string; effectiveStatus?: string; lapsed?: Lapse | null },
   items: PostsToDisabled[] | undefined,
   batch: boolean
 ): { title: string; key: string; items: PostsToDisabled[] } | null {
-  if (!items?.length) return null;
-  if (status === 'pending')
+  if (!items?.length || isLapsed(r)) return null;
+  const effective = r.effectiveStatus ?? r.status;
+  if (r.status === 'pending' && CAN_DECIDE.has(effective))
     return {
       title: 'disabled.titlePending',
       key: 'disabled.whatPending',
       items,
     };
-  if (status === 'approved')
+  if (r.status === 'approved' && CAN_POST.has(effective))
     return {
       title: 'disabled.title',
       key: batch ? 'disabled.whatBatch' : 'disabled.whatSingle',
