@@ -12298,6 +12298,19 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
   } finally {
     sp.unmount();
   }
+  // verifier-2 r54 note 2: with no page mounted, an import gets the real
+  // module, not a mounted page's fake (here the download recorder).
+  const dlPath = require.resolve('../src/lib/download');
+  const dlCached = require.cache[dlPath];
+  delete require.cache[dlPath];
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const dlNow = require('../src/lib/download') as Record<string, unknown>;
+  if (dlCached) require.cache[dlPath] = dlCached;
+  t.ok(
+    typeof dlNow.downloadBytes === 'function' &&
+      !String(dlNow.downloadBytes).includes('downloads.push'),
+    'no page mounted: an import gets the real module, not a page’s fake'
+  );
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       ['view', 'hide', 'print', 'save', 'failed', 'frameTitle']
