@@ -2040,8 +2040,8 @@ export default language({
       'A newer request replaced this batch, so it can no longer be decided. Decide the newer one:',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Posting would stop: an account is disabled',
-    'disabled.item':
-      '{document} posts to {accounts}, disabled after the approval.',
+    'disabled.item': '{document} posts to {accounts}, now disabled.',
+    'disabled.titlePending': 'It can’t be approved: an account is disabled',
     'disabled.whatSingle':
       'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the approval then lapses.',
     'disabled.whatBatch':

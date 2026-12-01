@@ -453,11 +453,17 @@ export function disabledWarning(
   status: string,
   items: PostsToDisabled[] | undefined,
   batch: boolean
-): { key: string; items: PostsToDisabled[] } | null {
+): { title: string; key: string; items: PostsToDisabled[] } | null {
   if (!items?.length) return null;
-  if (status === 'pending') return { key: 'disabled.whatPending', items };
+  if (status === 'pending')
+    return {
+      title: 'disabled.titlePending',
+      key: 'disabled.whatPending',
+      items,
+    };
   if (status === 'approved')
     return {
+      title: 'disabled.title',
       key: batch ? 'disabled.whatBatch' : 'disabled.whatSingle',
       items,
     };

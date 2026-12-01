@@ -2008,7 +2008,9 @@ export default language({
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Ghi sổ sẽ dừng lại: có tài khoản đã ngừng sử dụng',
     'disabled.item':
-      '{document} ghi vào {accounts}, tài khoản đã ngừng sử dụng sau khi duyệt.',
+      '{document} ghi vào {accounts}, tài khoản hiện đã ngừng sử dụng.',
+    'disabled.titlePending':
+      'Chưa thể phê duyệt: có tài khoản đã ngừng sử dụng',
     'disabled.whatSingle':
       'Nội dung đã duyệt không thay đổi, nên phê duyệt vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản (set_account_disabled) rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó phê duyệt hết hiệu lực.',
     'disabled.whatBatch':

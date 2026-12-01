@@ -12219,6 +12219,8 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   t.deepEqual(
     [
       v.disabledWarning('approved', items, true)?.key,
+      v.disabledWarning('approved', items, true)?.title,
+      v.disabledWarning('pending', items, true)?.title,
       v.disabledWarning('approved', items, false)?.key,
       v.disabledWarning('pending', items, true)?.key,
       v.disabledWarning('approved', [], true),
@@ -12227,13 +12229,15 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     ],
     [
       'disabled.whatBatch',
+      'disabled.title',
+      'disabled.titlePending',
       'disabled.whatSingle',
       'disabled.whatPending',
       null,
       null,
       null,
     ],
-    'approved: enable it and post, or discard (a batch lapses whole); pending: approving is refused; nothing otherwise'
+    'approved: “posting would stop”, enable it and post, or discard (a batch lapses whole); pending: “can’t be approved”, approving is refused; nothing otherwise'
   );
   const pendingBatch = {
     status: 'pending',
@@ -12264,6 +12268,7 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     t.deepEqual(
       [
         'disabled.title',
+        'disabled.titlePending',
         'disabled.item',
         'disabled.whatSingle',
         'disabled.whatBatch',

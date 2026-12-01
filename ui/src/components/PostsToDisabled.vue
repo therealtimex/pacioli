@@ -30,7 +30,7 @@ const warning = computed(() =>
     data-test="posts-to-disabled"
     :data-state="status"
   >
-    <p class="font-semibold">{{ t('disabled.title') }}</p>
+    <p class="font-semibold">{{ t(warning.title) }}</p>
     <ul class="list-disc pl-5 space-y-0.5">
       <li
         v-for="i in warning.items"

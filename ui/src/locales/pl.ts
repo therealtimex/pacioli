@@ -2122,8 +2122,8 @@ export default language({
       'Nowszy wniosek zastąpił ten pakiet, więc nie można go już rozstrzygnąć. Rozstrzygnij nowszy:',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Księgowanie się zatrzyma: konto jest wyłączone',
-    'disabled.item':
-      '{document} księguje na {accounts}, wyłączone po zatwierdzeniu.',
+    'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',
+    'disabled.titlePending': 'Nie można zatwierdzić: konto jest wyłączone',
     'disabled.whatSingle':
       'Nic z tego, co zatwierdzono, się nie zmieniło, więc zatwierdzenie nadal obowiązuje. Poproś agenta o ponowne włączenie konta (set_account_disabled), a potem zaksięguj. Albo poproś go o odrzucenie wersji roboczej: zatwierdzenie wtedy wygasa.',
     'disabled.whatBatch':
