@@ -154,6 +154,13 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `update_draft_quote` | write | Replace a quote's customer, date, lines and terms; invoices already made from it are not changed |
 | `get_quote` | read | One quote: lines, totals, terms, and the invoices made from it with their status |
 | `list_quotes` | read | Quotes, newest first, with their invoices; `party`, `invoiced` (true/false), `limit` |
+| `create_draft_sales_order` / `create_draft_purchase_order` | write | #47: a draft order (never posts, never approved itself): party, `date`, `expectedDate?`, lines as for an invoice of that side (item, quantity, rate, tax; `unit`), `paymentTermDays?` (copied to the invoices made from it), `terms?`; a party in another currency gives `exchangeRate`, as an invoice does. See [Orders](#orders-47) |
+| `update_draft_order` | write | #47: replace a **draft** order's content; a confirmed one changes only with `amend_order` |
+| `confirm_order` / `close_order` / `cancel_order` | write | #47: the core's recorded actions (AuditRecord `OrderConfirmed` / `OrderClosed` / `OrderCancelled`, with the agent and its reason). Confirmed: lines locked, documents can be made. Closed: nothing more expected. Cancelled: only while nothing made from it has posted |
+| `amend_order` | write | #47: change a confirmed order's lines (quantity in the stock unit, rate, tax) or add one; recorded (`OrderAmended`, before and after). The way out of an over-quantity refusal, besides `close_order` |
+| `get_order` / `list_orders` | read | #47: an order with progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; `toDeliver`, `toBill`), its state (open, partly done, delivered, billed, completed) and the documents made from it; the list: `filter` open (default) / toDeliver / toBill / all, `side`, `party` |
+| `draft_invoice_from_order` / `draft_shipment_from_order` / `draft_receipt_from_order` | write | #47: from a confirmed order, what is left (or `lines: [{ orderItem, quantity }]`), at `date` (and `location` for stock); linked to the order; approved and posted as usual |
+| `convert_quote_to_order` | write | #47: a draft sales order from a quote (its customer, lines, rates, taxes, terms), linked to the quote |
 | `convert_quote_to_invoice` | write | A draft sales invoice from a quote, with its lines, stated rates and taxes, and `quote` linking back. Once per quote unless `allowAnother`; `totalsDiffer` when the invoice computes a total differently |
 | `create_price_list` | write | A price list for `Sales`, `Purchases` or `Both`: a rate per item and unit (by default the item's). Master data, no approval. See [Price lists](#price-lists-14) |
 | `update_price_list` | write | Enable or disable a list, change what it is for, add or replace rates (`setPrices`), remove rates (`removePrices`); returns before and after |
@@ -668,6 +675,24 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Totals.** The invoice's taxes come from the templates as they are at conversion. If a template changed since the quote, `totalsDiffer` lists the total that differs (`netTotal`, `grandTotal`) with both values; the draft is still made, and the approver sees its own totals.
 - **Amounts at the minor unit.** The core rounds lines and taxes only on invoices, so a quote can hold 59.9994 for 18% of 333.33. The quote tools show a quote's line amounts, taxes and totals rounded half away from zero to the currency's minor unit, which is what its invoice computes; `totalsDiffer` compares those.
 - **The link** shows on both sides: `quote` in the invoice (`serializeInvoice`, every invoice read), and `invoices` (name, date, grand total, status) in `get_quote` and `list_quotes`.
+
+## Orders (#47)
+
+Sales and purchase orders are core-dev-2's (`models/baseModels/Order`); these are the tools.
+- **An order never posts and is never approved itself.** It moves through its status only by the recorded actions: draft → `confirm_order` → (`amend_order`) → `close_order`, or `cancel_order` while nothing made from it has posted. Each writes an AuditRecord with the agent and its reason.
+- **What it makes goes through the approval like any draft:** `draft_invoice_from_order`, `draft_shipment_from_order` / `draft_receipt_from_order`.
+  - By default they take what is left on every line (not delivered or billed, and not in a draft). Or give `lines: [{ orderItem, quantity }]`.
+  - The made document names the order (`order`) and each line its order line (`orderItem`), in its signed content.
+  - **Refused:** a draft, closed or cancelled order (`CONFLICT`, `details.reason` `ORDER_NOT_OPEN`); nothing left (`NOTHING_LEFT`); a line of another order or more than is left (`VALIDATION_ERROR` on `lines`, `NOT_THIS_ORDER` / `OVER_ORDER`, naming the order line, ordered vs done vs asked).
+- **Over the order at the request and at posting:** made documents that together take an order line past its quantity (in a batch, counted in posting order) are refused (`VALIDATION_ERROR`, `details.reason` `ORDER_QUANTITY_REFUSED`), in the core's words. The way out is `amend_order` or `close_order`.
+- **Progress is computed, never stored** (`get_order`): delivered = posted shipments or receipts less their posted returns; billed = posted invoices less their posted credit notes; drafts are shown apart. So a return makes its quantity billable again.
+- **`update_draft_invoice` on a draft made from an order** keeps `order`, and each line keeps an order line of its item.
+  - Lines are matched to the **order's** lines by item, not by position: the first unused order line of the same item. So a line can be left out (to bill it on another invoice), put back, or the lines reordered.
+  - A line may name its order line (`orderItem`, from `get_order` or the draft's lines). It's optional: needed only if the order ever has two lines of one item (an amendment's added line).
+  - Refused (`VALIDATION_ERROR`, naming the order's lines): an item that isn't on the order; an `orderItem` that isn't the order's or is given twice, or that is of another item; another party. An item is on one line, as on any invoice.
+  - What is left on the order is checked by the core, at the batch and at posting (`ORDER_QUANTITY_REFUSED`).
+- **A party in another currency:** the order takes `exchangeRate`, as an invoice does. Documents from a foreign-currency order aren't supported yet: draft the invoice with `create_draft_*_invoice` and its `exchangeRate`.
+- **Views:** `GET /api/view/orders?side&filter&party&limit` and `GET /api/view/order/:name` (VIEW.md).
 
 ## Price lists (#14)
 

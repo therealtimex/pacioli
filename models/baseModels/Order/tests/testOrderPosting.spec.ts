@@ -222,17 +222,23 @@ test('verifier-2 r49: a document naming an order must match it', async (t) => {
       ).name
     );
 
-  // As verifier-2 probed it: update_draft_invoice rebuilds the lines without
-  // `orderItem` and keeps `order`.
+  // As verifier-2 probed it, a draft that keeps `order` but whose line
+  // names no order line. agent-dev's r68: update_draft_invoice now keeps the
+  // order line when the item stays (and refuses another item or party), so
+  // the inconsistent draft is made directly here, as any other path could:
+  // what this test pins is the core's backstop.
   const a = await newConfirmed(5);
   const rebuilt = await fromOrder(a.order);
-  await tool('update_draft_invoice', {
-    schemaName: SI,
-    name: rebuilt.name,
-    party: 'Khách Ghi Sổ',
-    date: '2026-05-06',
-    items: [{ item: 'Dịch vụ Đơn', quantity: 9, rate: '1000', tax: null }],
-  });
+  {
+    const d = await inv(rebuilt.name!);
+    await d.remove('items', 0);
+    await d.append('items', {
+      item: 'Dịch vụ Đơn',
+      quantity: 9,
+      rate: fyo.pesa(1000),
+    });
+    await d.sync();
+  }
   const stored = await inv(rebuilt.name!);
   t.deepEqual(
     [stored.order, stored.items!.map((l) => l.orderItem ?? null)],
@@ -257,13 +263,13 @@ test('verifier-2 r49: a document naming an order must match it', async (t) => {
 
   const b = await newConfirmed(5);
   const otherParty = await fromOrder(b.order);
-  await tool('update_draft_invoice', {
-    schemaName: SI,
-    name: otherParty.name,
-    party: 'Khách Khác',
-    date: '2026-05-06',
-    items: [{ item: 'Dịch vụ Đơn', quantity: 5, rate: '1000', tax: null }],
-  });
+  // agent-dev's r68: update_draft_invoice refuses a party change on a draft
+  // made from an order; made directly here, for the core's backstop.
+  {
+    const d = await inv(otherParty.name!);
+    await d.set('party', 'Khách Khác');
+    await d.sync();
+  }
   t.match(
     await outcome(() => inv(otherParty.name!).then((d) => d.submit())),
     new RegExp(

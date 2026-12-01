@@ -91,6 +91,10 @@
           "label": "Account Relabelled"
         },
         {
+          "value": "OutstandingCorrected",
+          "label": "Outstanding Corrected"
+        },
+        {
           "value": "OrderConfirmed",
           "label": "Order Confirmed"
         },
