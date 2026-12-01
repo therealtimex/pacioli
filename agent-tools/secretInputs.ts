@@ -18,7 +18,10 @@
  *
  * The key is made once per company (32 random bytes from `crypto`, set by
  * the core only: the field is readOnly), and never changes: changing it
- * would make every earlier call's hash differ. It is made in a step of its
+ * would make every earlier call's hash differ. The HMAC also covers the
+ * tool's name (`tool \0 field \0 value`), so renaming a tool with secret
+ * inputs changes its hashes: a renamed tool is retired (RETIRED_TOOLS),
+ * never given a new name in place. It is made in a step of its
  * own and committed before the call records or runs anything
  * (ensureRedactionKey, core-dev-2's #31 note 2): made inside a transaction
  * that then rolled back, it would be gone while a hash computed with it was
