@@ -3,6 +3,8 @@
  * and README "Recurring documents").
  */
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import { withDbTransaction } from 'models/dbTransaction';
+import { recordConfigAudit } from '../auditLog';
 import { AgentToolError, FieldIssue, validationError } from '../errors';
 import {
   bodyFromDocument,
@@ -126,6 +128,59 @@ function scheduleIssues(s: Schedule): FieldIssue[] {
   return issues;
 }
 
+/**
+ * lead r66 (verifier-2 r63 note 2): what a template's change records hold,
+ * before and after: its body, schedule and whether it's disabled.
+ */
+function auditSnapshot(t: {
+  documentType: string;
+  body: unknown;
+  frequency: string;
+  interval: number;
+  dayOfMonth: number | null;
+  startDate: string;
+  endDate: string | null;
+  count: number | null;
+  disabled: boolean;
+}) {
+  return {
+    documentType: t.documentType,
+    body: t.body,
+    schedule: {
+      frequency: t.frequency,
+      interval: t.interval,
+      dayOfMonth: t.dayOfMonth,
+      startDate: t.startDate,
+      endDate: t.endDate,
+      count: t.count,
+    },
+    disabled: t.disabled,
+  };
+}
+
+/** One RecurringTemplateChanged record, in the caller's transaction. */
+function auditTemplate(
+  ctx: ToolContext,
+  tool: string,
+  name: string,
+  input: { agentId: string; reason: string },
+  key: string,
+  before: unknown,
+  after: unknown
+) {
+  return recordConfigAudit(ctx.fyo, {
+    tool,
+    kind: 'RecurringTemplateChanged',
+    key,
+    agentId: input.agentId,
+    reason: input.reason,
+    targetType: RECURRING_TEMPLATE,
+    targetName: name,
+    before,
+    after,
+  });
+}
+
 async function viewOf(ctx: ToolContext, name: string, withRuns = true) {
   const t = (await loadTemplate(ctx.fyo, name))!;
   return templateView(ctx.fyo, t, today(), withRuns);
@@ -192,7 +247,26 @@ export const createRecurringTemplateTool: WriteTool = {
       disabled: false,
       agentId: input.agentId,
     });
-    await doc.sync();
+    await withDbTransaction(fyo, async () => {
+      await doc.sync();
+      await auditTemplate(
+        ctx,
+        'create_recurring_template',
+        input.name,
+        input,
+        call.key,
+        null,
+        auditSnapshot({
+          documentType: type,
+          body,
+          ...schedule,
+          dayOfMonth: schedule.dayOfMonth ?? null,
+          endDate: schedule.endDate ?? null,
+          count: schedule.count ?? null,
+          disabled: false,
+        })
+      );
+    });
     return {
       result: { template: await viewOf(ctx, input.name) },
       reference: { schemaName: RECURRING_TEMPLATE, name: input.name },
@@ -218,7 +292,7 @@ export const updateRecurringTemplateTool: WriteTool = {
   description:
     "#41: change a template's body, endDate or count, for the periods not drafted yet (runs made stay). The body is checked again as on create. The schedule itself (frequency, interval, day, start) is not changed: disable this template and create another.",
   input: updateInput,
-  async run(ctx, input: InferShape<typeof updateInput.shape>) {
+  async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
     const t = await mustLoad(ctx, input.name);
     const next: Schedule = {
@@ -242,10 +316,26 @@ export const updateRecurringTemplateTool: WriteTool = {
     const doc = await fyo.doc.getDoc(RECURRING_TEMPLATE, input.name, {
       skipDocumentCache: true,
     });
-    await doc.setAndSync({
-      body: JSON.stringify(body),
-      endDate: next.endDate ? parseCalendarDate(next.endDate) : null,
-      count: next.count,
+    await withDbTransaction(fyo, async () => {
+      await doc.setAndSync({
+        body: JSON.stringify(body),
+        endDate: next.endDate ? parseCalendarDate(next.endDate) : null,
+        count: next.count,
+      });
+      await auditTemplate(
+        ctx,
+        'update_recurring_template',
+        input.name,
+        input,
+        call.key,
+        auditSnapshot(t),
+        auditSnapshot({
+          ...t,
+          body,
+          endDate: next.endDate ?? null,
+          count: next.count ?? null,
+        })
+      );
     });
     return {
       result: { template: await viewOf(ctx, input.name) },
@@ -266,12 +356,24 @@ export const setRecurringTemplateDisabledTool: WriteTool = {
   description:
     '#41: stop (or resume) drafting from a template. Its runs stay. Resumed, the periods missed while disabled are due (draft_due_recurring drafts them, capped per call).',
   input: disableInput,
-  async run(ctx, input: InferShape<typeof disableInput.shape>) {
-    await mustLoad(ctx, input.name);
+  async run(ctx, input: InferShape<typeof disableInput.shape>, call) {
+    const t = await mustLoad(ctx, input.name);
     const doc = await ctx.fyo.doc.getDoc(RECURRING_TEMPLATE, input.name, {
       skipDocumentCache: true,
     });
-    await doc.setAndSync({ disabled: input.disabled });
+    if (t.disabled !== input.disabled)
+      await withDbTransaction(ctx.fyo, async () => {
+        await doc.setAndSync({ disabled: input.disabled });
+        await auditTemplate(
+          ctx,
+          'set_recurring_template_disabled',
+          input.name,
+          input,
+          call.key,
+          auditSnapshot(t),
+          auditSnapshot({ ...t, disabled: input.disabled })
+        );
+      });
     return {
       result: { template: await viewOf(ctx, input.name, false) },
       reference: { schemaName: RECURRING_TEMPLATE, name: input.name },

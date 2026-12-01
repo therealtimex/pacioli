@@ -30,7 +30,8 @@ export type ConfigAuditKind =
   | 'CsvMappingChanged'
   | 'BudgetAdded'
   | 'BudgetChanged'
-  | 'PartyGstChanged';
+  | 'PartyGstChanged'
+  | 'RecurringTemplateChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */
