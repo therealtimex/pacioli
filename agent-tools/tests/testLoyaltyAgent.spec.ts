@@ -8,6 +8,7 @@
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
 import { decideApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -45,7 +46,9 @@ const daysFromToday = (d: number) => {
   x.setDate(x.getDate() + d);
   return x;
 };
-const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+// #57: the local calendar date, as the core reads "today"; the UTC date
+// (toISOString) is yesterday before 07:00 in Asia/Ho_Chi_Minh.
+const isoDate = (d: Date) => toCalendarDate(d) as string;
 
 test('loyalty (agent tools): an expired program does not block a draft or its posting', async (t) => {
   await run('create_party', {
