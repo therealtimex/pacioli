@@ -260,6 +260,32 @@ function countRows(v: unknown): CountRow[] {
   })) as unknown as CountRow[];
 }
 
+/**
+ * verifier-2 r64 note 1, lead r55: the till an open that names none opens.
+ * With no POS profile, the company's unnamed till (null). With one, that
+ * profile: once a profile exists, the unnamed till has no location and the
+ * tills view doesn't show it, so a session there could neither sell stock
+ * nor be closed from the page. With several, refused: name one.
+ */
+async function tillToOpen(fyo: Fyo, named: string | null) {
+  if (named) return named;
+  const profiles = (
+    (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
+      fields: ['name'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  if (profiles.length <= 1) return profiles[0] ?? null;
+  throw new AgentToolError(
+    'VALIDATION_ERROR',
+    `till: there are ${profiles.length} tills (${profiles.join(
+      ', '
+    )}); name one`,
+    { field: 'till', tills: profiles }
+  );
+}
+
 export async function openSession(
   fyo: Fyo,
   body: Record<string, unknown>
@@ -270,9 +296,10 @@ export async function openSession(
     String(body.openedBy ?? ''),
     body,
     async (call) => {
+      const till = await tillToOpen(fyo, (body.till as string) || null);
       const opened = await withDbTransaction(fyo, () =>
         openTillSession(fyo, {
-          till: (body.till as string) || null,
+          till,
           cashier: String(body.openedBy ?? ''),
           openingCount: countRows(body.openingCount),
         })
