@@ -29,6 +29,11 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
 import {
+  hasJurisdictions,
+  JURISDICTION_TYPES,
+  JurisdictionType,
+} from 'regional/us/jurisdiction';
+import {
   configAuditName,
   configAuditsFor,
   recordConfigAudit,
@@ -62,6 +67,10 @@ export interface TaxRowOut {
   /** Where a payment of the invoice moves this tax to, or null. */
   paymentAccount: string | null;
   rate: number;
+  /** US companies only (#30): who the row's tax is owed to, or null. */
+  jurisdiction?: string | null;
+  /** US companies only (#30): State, County, City or District, or null. */
+  jurisdictionType?: JurisdictionType | null;
 }
 
 export interface TaxUse {
@@ -113,8 +122,16 @@ function taxLinks(fyo: Fyo) {
 
 async function rowsOf(fyo: Fyo, names: string[]) {
   if (!names.length) return new Map<string, TaxRowOut[]>();
+  const withJurisdiction = hasJurisdictions(fyo);
   const rows = (await fyo.db.getAllRaw(TAX_DETAIL, {
-    fields: ['parent', 'account', 'payment_account', 'rate', 'idx'],
+    fields: [
+      'parent',
+      'account',
+      'payment_account',
+      'rate',
+      'idx',
+      ...(withJurisdiction ? ['jurisdiction', 'jurisdictionType'] : []),
+    ],
     filters: { parent: ['in', names] } as never,
     orderBy: 'idx',
     order: 'asc',
@@ -134,6 +151,12 @@ async function rowsOf(fyo: Fyo, names: string[]) {
       accountNumber: numbers.get(r.account as string) ?? null,
       paymentAccount: (r.payment_account as string) || null,
       rate: Number(r.rate),
+      ...(withJurisdiction
+        ? {
+            jurisdiction: (r.jurisdiction as string) || null,
+            jurisdictionType: (r.jurisdictionType as JurisdictionType) || null,
+          }
+        : {}),
     });
     out.set(r.parent as string, list);
   }
@@ -291,6 +314,23 @@ const rowInput = s.object({
       })
     )
   ),
+  jurisdiction: s.optional(
+    s.nullable(
+      s.string({
+        max: 140,
+        description:
+          'US companies only (#30): who this row\'s tax is owed to, e.g. "California", "Los Angeles County"; get_sales_tax_liability reports by it. Elsewhere refused. Omit or null for none.',
+      })
+    )
+  ),
+  jurisdictionType: s.optional(
+    s.nullable(
+      s.enum(
+        JURISDICTION_TYPES,
+        'US companies only (#30), with `jurisdiction`: State, County, City or District.'
+      )
+    )
+  ),
 });
 
 const detailsInput = s.array(rowInput, {
@@ -306,6 +346,9 @@ type RowResolved = {
   account: string;
   payment_account: string | null;
   rate: number;
+  /** US companies only (#30); absent elsewhere. */
+  jurisdiction?: string | null;
+  jurisdictionType?: JurisdictionType | null;
 };
 
 async function checkAccount(
@@ -333,8 +376,23 @@ async function checkAccount(
 
 async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
   const out: RowResolved[] = [];
+  const withJurisdiction = hasJurisdictions(fyo);
   for (const [i, row] of rows.entries()) {
     const path = `details[${i}]`;
+    const jurisdiction = row.jurisdiction?.trim() || null;
+    const jurisdictionType = row.jurisdictionType ?? null;
+    if (!withJurisdiction && (jurisdiction || jurisdictionType)) {
+      throw fieldError(
+        `${path}.${jurisdiction ? 'jurisdiction' : 'jurisdictionType'}`,
+        'a sales tax jurisdiction is for US companies (#30); omit it'
+      );
+    }
+    if (jurisdictionType && !jurisdiction) {
+      throw fieldError(
+        `${path}.jurisdictionType`,
+        'names the kind of a jurisdiction; give `jurisdiction` too'
+      );
+    }
     const rate = Number(row.rate);
     if (rate > 100)
       throw fieldError(`${path}.rate`, `${row.rate} is over 100 percent`);
@@ -361,7 +419,12 @@ async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
         );
       }
     }
-    out.push({ account: account.name, payment_account: payment, rate });
+    out.push({
+      account: account.name,
+      payment_account: payment,
+      rate,
+      ...(withJurisdiction ? { jurisdiction, jurisdictionType } : {}),
+    });
   }
   return out;
 }
@@ -373,7 +436,9 @@ function sameRows(a: TaxRowOut[], b: RowResolved[]) {
       (r, i) =>
         r.account === b[i].account &&
         r.paymentAccount === b[i].payment_account &&
-        r.rate === b[i].rate
+        r.rate === b[i].rate &&
+        (r.jurisdiction ?? null) === (b[i].jurisdiction ?? null) &&
+        (r.jurisdictionType ?? null) === (b[i].jurisdictionType ?? null)
     )
   );
 }
