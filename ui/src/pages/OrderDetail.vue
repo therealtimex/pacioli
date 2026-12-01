@@ -71,7 +71,7 @@ const statusWords = computed(() => {
 });
 const stateWords = computed(() => {
   if (!o.value || o.value.status !== 'confirmed') return null;
-  const k = orderStateKey(o.value.progress.state);
+  const k = orderStateKey(o.value.progress.state, sideOf(o.value.schemaName));
   return k ? t(k) : o.value.progress.state;
 });
 const statusTone = computed(() =>

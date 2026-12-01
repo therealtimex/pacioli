@@ -2339,6 +2339,11 @@ export default language({
     'orders.state.delivered': 'Wydane, nie w pełni zafakturowane',
     'orders.state.billed': 'Zafakturowane, nie w pełni wydane',
     'orders.state.completed': 'Zrealizowane',
+    'orders.state.purchase.open':
+      'Nic jeszcze nie przyjęto ani nie zafakturowano',
+    'orders.state.purchase.partlyDone': 'Częściowo przyjęte lub zafakturowane',
+    'orders.state.purchase.delivered': 'Przyjęte, nie w pełni zafakturowane',
+    'orders.state.purchase.billed': 'Zafakturowane, nie w pełni przyjęte',
     'orders.left.toDeliver.one': '{count} pozycja do wydania',
     'orders.left.toDeliver.few': '{count} pozycje do wydania',
     'orders.left.toDeliver.many': '{count} pozycji do wydania',

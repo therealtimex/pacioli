@@ -14539,6 +14539,23 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     `${soName}: confirmed; 5 ordered, 2 billed (posted), 4 in drafts, 3 left to bill`
   );
 
+  // A purchase order's goods are received, not delivered: its own words.
+  t.deepEqual(
+    [
+      orderStateKey('partly done', 'purchase'),
+      orderStateKey('partly done'),
+      orderStateKey('completed', 'purchase'),
+      orderStateKey('something new'),
+    ],
+    [
+      'orders.state.purchase.partlyDone',
+      'orders.state.partlyDone',
+      'orders.state.completed',
+      null,
+    ],
+    'the state in words, by side; an unknown state keeps the server’s word'
+  );
+
   // 3. The list, mounted.
   const rowOf = (page: Awaited<ReturnType<typeof mountApp>>, name: string) =>
     page.where('data-order', name)[0];

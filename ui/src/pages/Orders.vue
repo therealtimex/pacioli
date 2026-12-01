@@ -15,6 +15,7 @@ import {
   orderStateKey,
   orderStatusKey,
   orderStatusShown,
+  sideOf,
   type OrderFilter,
   type OrderListRow,
   type OrderSide,
@@ -67,7 +68,10 @@ watch([side, filter], () => void orders.load());
 /** Its state in words while confirmed, else its status. */
 function shown(o: OrderListRow) {
   const s = orderStatusShown(o);
-  const k = s.kind === 'state' ? orderStateKey(s.value) : orderStatusKey(s.value);
+  const k =
+    s.kind === 'state'
+      ? orderStateKey(s.value, sideOf(o.schemaName))
+      : orderStatusKey(s.value);
   return k ? t(k) : s.value;
 }
 const tone = (o: OrderListRow) =>

@@ -128,8 +128,14 @@ export function orderStatusKey(status: string): string | null {
     : null;
 }
 
-/** The derived state in words; an unknown one has no key. */
-export function orderStateKey(state: string): string | null {
+/**
+ * The derived state in words; an unknown one has no key. A purchase
+ * order's goods are received, not delivered: its own words.
+ */
+export function orderStateKey(
+  state: string,
+  side: OrderSide = 'sales'
+): string | null {
   const k: Record<string, string> = {
     open: 'open',
     'partly done': 'partlyDone',
@@ -137,7 +143,11 @@ export function orderStateKey(state: string): string | null {
     billed: 'billed',
     completed: 'completed',
   };
-  return k[state] ? `orders.state.${k[state]}` : null;
+  if (!k[state]) return null;
+  return side === 'purchase' &&
+    ['partlyDone', 'delivered', 'billed', 'open'].includes(k[state])
+    ? `orders.state.purchase.${k[state]}`
+    : `orders.state.${k[state]}`;
 }
 
 /**
