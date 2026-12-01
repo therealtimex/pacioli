@@ -893,6 +893,32 @@ test('import_csv: decomposed (NFD) names compose (NFC): a new party stored compo
   t.equal(await count('Party'), parties + 1, 'no look-alike party made');
 });
 
+test('import_csv: a mapping saved with a decomposed column name matches the composed header', async (t) => {
+  // verifier-2 r25 note 1 (lead tools-task r18): readCsv composes the
+  // header's cells, so only colKey's own NFC lets a mapping whose column
+  // names were typed decomposed find them.
+  const column = 'Tên khách'.normalize('NFD');
+  t.notEqual(column, column.normalize('NFC'), 'the column name is decomposed');
+  await write('set_csv_mapping', {
+    name: 'Khách hàng tổ hợp',
+    documentType: 'Party',
+    fields: [
+      { field: 'name', column },
+      { field: 'role', constant: 'Customer' },
+    ],
+  });
+  const out = await write('import_csv', {
+    mapping: 'Khách hàng tổ hợp',
+    content: `${'Tên khách'.normalize('NFC')}\nCông ty Cột Tổ Hợp`,
+  });
+  t.equal(
+    out.totals.created,
+    1,
+    'the composed header found: the row is imported'
+  );
+  t.ok(await fyo.db.exists('Party', 'Công ty Cột Tổ Hợp'));
+});
+
 test('import_csv: a purchase bill, each row its own invoice when no number is mapped', async (t) => {
   // Made in the test above.
   t.ok(await fyo.db.exists('Party', 'Test Supplier Co'));

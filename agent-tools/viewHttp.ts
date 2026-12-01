@@ -135,6 +135,7 @@ import {
   importSourceOf,
   pastCsvImports,
 } from './tools/csvImport';
+import { VarianceArgs, varianceInput } from './tools/budgets';
 import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
 import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
@@ -214,6 +215,8 @@ export const VIEW_ROUTES = [
   'till-session',
   'till-items',
   'till-return-source',
+  'budgets',
+  'budget-variance',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -481,6 +484,10 @@ const taxTemplatesQuery = s.object({
   name: s.optional(s.string({ max: 140 })),
 });
 
+const budgetsQuery = s.object({
+  name: s.optional(s.string({ max: 60 })),
+});
+
 const csvImportsQuery = s.object({
   mapping: s.optional(s.string({ max: 60 })),
   limit: s.optional(s.int({ min: 1, max: 500 })),
@@ -645,6 +652,18 @@ const ROUTES: Record<
         ? await serialized(() => taxTemplateHistory(fyo, one))
         : null,
     };
+  },
+
+  async budgets(fyo, query) {
+    // #43: the budgets; with `name`, one with its lines and history.
+    const q = parse<InferShape<typeof budgetsQuery.shape>>(budgetsQuery, query);
+    return read(fyo, 'get_budgets', q.name ? { name: q.name } : {});
+  },
+
+  async 'budget-variance'(fyo, query) {
+    // #43: get_budget_variance (format csv: the CSV inside the JSON).
+    const q = parse<VarianceArgs>(varianceInput, query);
+    return read(fyo, 'get_budget_variance', q);
   },
 
   async 'csv-imports'(fyo, query) {
