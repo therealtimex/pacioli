@@ -12,6 +12,11 @@ import {
   validationError,
 } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
+import {
+  readsAsWeightBarcode,
+  tillWeightBarcode,
+  weightBarcodeWords,
+} from '../till/weightBarcode';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
@@ -834,6 +839,15 @@ async function assertScanFree(
 /** #21: a barcode no other item has (the till's scan finds one item). */
 async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
   await assertScanFree(fyo, barcode, item, 'barcode');
+  // lead r69 (verifier-2 r72 note 2): a barcode the till reads as a weight
+  // barcode (its length and prefix) could never find this item.
+  const rule = tillWeightBarcode(fyo);
+  if (rule && readsAsWeightBarcode(barcode, rule))
+    throw conflict(weightBarcodeWords(barcode, rule), {
+      field: 'barcode',
+      reason: 'WEIGHT_BARCODE',
+      weightBarcode: rule,
+    });
 }
 
 /** An account for an item's income or expense side, or why not. */

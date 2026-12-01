@@ -614,13 +614,17 @@ async function documentStatus(
  * which tool, and its note ("<tool> by <agent>: <reason>"); null before any.
  */
 async function lastChangeOf(fyo: Fyo, name: string) {
-  const [r] = (await fyo.db.getAllRaw('AuditRecord', {
+  // lead r70 (verifier-2 r75 note 2): the newest by created, and by the
+  // record's name when two share a millisecond.
+  const rows = (await fyo.db.getAllRaw('AuditRecord', {
     fields: ['name', 'source', 'note', 'created'],
     filters: { targetType: RECURRING_TEMPLATE, targetName: name },
-    orderBy: 'created',
-    order: 'desc',
-    limit: 1,
   })) as Record<string, unknown>[];
+  const key = (x: Record<string, unknown>) =>
+    `${new Date(x.created as string).toISOString()}\u0000${String(x.name)}`;
+  const [r] = rows.sort((a, b) =>
+    key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0
+  );
   if (!r) return null;
   const created = r.created as Date | string | null;
   return {

@@ -311,20 +311,20 @@ const human = {
   approverKind: 'human' as const,
   reason: 'checked',
 };
-/** Post a purchase invoice through a batch, then cancel it (a Human's). */
-async function postThenCancel(name: string) {
+/** Post an invoice through a batch, then cancel it (a Human's). */
+async function postThenCancel(name: string, schemaName = 'PurchaseInvoice') {
   const b = await write('request_batch_approval', {
-    documents: [{ schemaName: 'PurchaseInvoice', name }],
+    documents: [{ schemaName, name }],
   });
   await decideBatch(fyo, b.batch.id, human, TOKEN);
   await write('submit_batch', { batchId: b.batch.id });
   const c = await write('request_approval', {
-    schemaName: 'PurchaseInvoice',
+    schemaName,
     name,
     action: 'cancel',
   });
   await decideApproval(fyo, c.approval.id, human, TOKEN);
-  await write('cancel_document', { schemaName: 'PurchaseInvoice', name });
+  await write('cancel_document', { schemaName, name });
 }
 const live = async (series: string, number: string) =>
   (
@@ -439,6 +439,54 @@ test('lead r65: import, cancel, import again drafts anew; import, cancel, then a
     await live('1C26TCC', '801'),
     [again.documents[0].name],
     'one live 801 in the books'
+  );
+});
+
+test('verifier-2 r74 note 1: the index path, a cancelled invoice with no import record (as one entered by hand), is named too', async (t) => {
+  const first = await draft(receipt({ series: '1C26IDX', number: '900' }));
+  const records = (await fyo.db.getAllRaw('AgentImportRecord', {
+    fields: ['name'],
+    filters: { referenceName: first.draft.name },
+  })) as { name: string }[];
+  t.equal(records.length, 1, 'the receipt left one import record');
+  await fyo.db.delete('AgentImportRecord', records[0].name);
+  await postThenCancel(first.draft.name);
+  const again = await draft(receipt({ series: '1C26IDX', number: '900' }));
+  t.deepEqual(
+    [
+      again.created,
+      again.duplicate,
+      again.replacesCancelled,
+      again.draft.name !== first.draft.name,
+    ],
+    [true, false, first.draft.name, true],
+    'no record: found in the books, drafted anew, naming the cancelled invoice'
+  );
+});
+
+test('verifier-2 r74 note 2: the sales gate, a cancelled sales invoice still blocks its row', async (t) => {
+  const sales = () =>
+    write('import_sales_invoices', {
+      layout: 'vat-list',
+      content:
+        'Ký hiệu HĐ,Số HĐ,Ngày,Mã số thuế người mua,Tên người mua,Giá trị chưa có thuế,Thuế suất,Thuế GTGT\n' +
+        '1C26TSG,31,2026-07-14,9900000203,Công ty Khách hàng Mẫu C,200000,10%,20000\n',
+      account: '5113-05',
+    });
+  const first = await sales();
+  t.equal(first.created, 1, 'the sales row drafted');
+  const name = first.documents[0].name as string;
+  await postThenCancel(name, 'SalesInvoice');
+  const again = await sales();
+  t.deepEqual(
+    [
+      again.created,
+      again.existing,
+      again.documents[0].name,
+      again.documents[0].replacesCancelled ?? null,
+    ],
+    [0, 1, name, null],
+    'cancelled, the sales row is still existing: lead r65 is for seller invoices'
   );
 });
 
