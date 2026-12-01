@@ -5,12 +5,12 @@
  */
 import { handleApprovalsRequest } from '../../agent-tools/approverHttp';
 import { fyoOrSetupRequired } from '../companySetup';
-import { getFyo, isCoreReady } from '../core';
+import { companyFyo } from '../companies';
 import { RouteContext, Router, sendJson } from '../http';
 
 // #25: while no company exists, say so (setupRequired), not just "not open".
 const options = {
-  getFyo: () => fyoOrSetupRequired(() => (isCoreReady() ? getFyo() : null)),
+  getFyo: () => fyoOrSetupRequired(companyFyo),
 };
 
 async function respond(
@@ -52,7 +52,9 @@ export function register(router: Router) {
   router.post('/api/approvals/period-lock', (ctx) =>
     respond(ctx, 'period-lock')
   );
-  router.post('/api/approvals/:id/decide', (ctx) => respond(ctx, ctx.params.id, 'decide'));
+  router.post('/api/approvals/:id/decide', (ctx) =>
+    respond(ctx, ctx.params.id, 'decide')
+  );
   router.post('/api/approvals/:id/post', (ctx) =>
     respond(ctx, ctx.params.id, 'post')
   );

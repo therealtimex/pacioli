@@ -7,7 +7,7 @@
  */
 import { handleAgentToolsRequest } from '../../agent-tools/http';
 import { companySetupPending } from '../companySetup';
-import { getFyo, isCoreReady } from '../core';
+import { companyFyo } from '../companies';
 import { setupState } from './setup';
 import { RouteContext, Router, sendJson } from '../http';
 import { MAX_SOURCE_BYTES } from '../../agent-tools/sources/store';
@@ -17,7 +17,7 @@ const ATTACH_SOURCE_MAX_BODY =
   Math.ceil((MAX_SOURCE_BYTES * 4) / 3) + 64 * 1024;
 
 const options = {
-  getFyo: () => (isCoreReady() ? getFyo() : null),
+  getFyo: companyFyo,
   // #25: with no company yet, get_setup_status answers from the setup state.
   setupStatus: () =>
     companySetupPending()

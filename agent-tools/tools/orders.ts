@@ -162,17 +162,22 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
 
 /** Per line, what is left to deliver and to bill, and the order's state. */
 function progressOf(progress: OrderLineProgress[]) {
+  // Lead r39: a line with no delivery side (a service, deliveryTracked
+  // false) reports delivered null and nothing to deliver; the order's
+  // "delivered" counts only tracked lines, so a services-only order follows
+  // billing alone.
   const lines = progress.map((p) => ({
     orderItem: p.orderItem,
     item: p.item,
     ordered: p.ordered,
-    delivered: p.delivered,
+    deliveryTracked: p.deliveryTracked,
+    delivered: p.deliveryTracked ? p.delivered : null,
     deliveryReturned: p.deliveryReturned,
     deliveryDrafts: p.deliveryDrafts,
     billed: p.billed,
     billingReturned: p.billingReturned,
     billingDrafts: p.billingDrafts,
-    toDeliver: Math.max(0, p.ordered - p.delivered),
+    toDeliver: p.deliveryTracked ? Math.max(0, p.ordered - p.delivered) : 0,
     toBill: Math.max(0, p.ordered - p.billed),
   }));
   const delivered = lines.every((l) => l.toDeliver < EPS);
@@ -186,7 +191,7 @@ function progressOf(progress: OrderLineProgress[]) {
         ? 'delivered'
         : billed
         ? 'billed'
-        : lines.some((l) => l.delivered > EPS || l.billed > EPS)
+        : lines.some((l) => (l.delivered ?? 0) > EPS || l.billed > EPS)
         ? 'partly done'
         : 'open',
     toDeliver: !delivered,
