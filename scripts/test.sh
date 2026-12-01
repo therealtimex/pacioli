@@ -10,9 +10,9 @@
 #   below MIN_SPEC_FILES, so a pattern that silently matches fewer files
 #   (a moved folder, a shell expanding it) can't pass as a green run.
 
-# The spec files on master when this was set (183 at 85cea433). Raise it
+# The spec files on master when this was set (190 at 0d6eef23). Raise it
 # when specs are added; lower it only with the change that removes specs.
-MIN_SPEC_FILES=183
+MIN_SPEC_FILES=190
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'
