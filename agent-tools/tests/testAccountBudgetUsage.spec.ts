@@ -9,7 +9,7 @@
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
@@ -139,6 +139,9 @@ test('disable: allowed despite the budget line', async (t) => {
   t.equal(on.changed, true, 'and enabled again');
 });
 
+// Pacioli (#54): closed here, not in a deferred cleanup test (which tape
+// runs after the whole suite, when the connection is gone), so the
+// books-sound check runs on the live company.
 test('closing', async () => {
-  closeTestFyo(fyo, __filename);
+  await fyo.close();
 });

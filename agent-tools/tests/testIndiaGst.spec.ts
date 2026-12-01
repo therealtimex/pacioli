@@ -22,7 +22,7 @@
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { getTestFyo } from 'tests/helpers';
 import { gstinCheckCharacter } from 'models/regionalModels/in/gstin';
 import { hsnCodeOf } from 'reports/in/gstRegister';
 import { decideApproval } from '../approvals';
@@ -1320,7 +1320,9 @@ test('HSN codes, and a company outside India', async (t) => {
     ['0401', '1006', '998314', null, null, '84713010'],
     'an odd count of digits lost its leading zero'
   );
-  await closeTestFyo(fyo, __filename);
+  // #54: closed now, not in a deferred cleanup test, so the books-sound
+  // check sees the company.
+  await fyo.close();
   const us = getTestFyo({ postingGate: approvalsPostingGate });
   await setupInstance(
     ':memory:',
@@ -1365,5 +1367,5 @@ test('HSN codes, and a company outside India', async (t) => {
     [false, false, false],
     'outside India the guarded Address and Party models are not loaded'
   );
-  await closeTestFyo(us, __filename);
+  await us.close();
 });
