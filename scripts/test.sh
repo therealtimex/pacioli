@@ -11,9 +11,10 @@
 #   (a moved folder, a shell expanding it) can't pass as a green run.
 
 # The spec files when this was set (190 at 0d6eef23; 202 on master
-# a292600e with #57's testClock). Raise it when specs are added; lower it
-# only with the change that removes specs.
-MIN_SPEC_FILES=202
+# a292600e with #57's testClock; 215 on 16bb1be7 with testNamesNotNfc).
+# Raise it when specs are added; lower it only with the change that
+# removes specs.
+MIN_SPEC_FILES=215
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'
