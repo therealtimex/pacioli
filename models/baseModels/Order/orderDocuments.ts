@@ -17,6 +17,7 @@ import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 import { addCalendarDays } from '../Invoice/dueDate';
 import type { SalesQuote } from '../SalesQuote/SalesQuote';
 import type { Order } from './Order';
+import type { OrderItem } from './OrderItem';
 import { OrderLineProgress, orderProgress } from './orderProgress';
 import type { OrderRef } from './orderActions';
 
@@ -117,6 +118,30 @@ function pick(
   return asked;
 }
 
+/**
+ * verifier-2 r50 note 1 (lead r32 item 2): a made line keeps the unit the
+ * order line was entered in (2 Thùng, not 24 Unit), with the quantity in
+ * that unit; the stock-unit quantity is the same. When what is left isn't a
+ * whole number of that unit (5 of a box of 12), the stock unit is used.
+ */
+function asOrdered(line: OrderItem, quantity: number) {
+  const factor = Number(line.unitConversionFactor ?? 1) || 1;
+  const inUnit = quantity / factor;
+  if (
+    !line.transferUnit ||
+    line.transferUnit === line.unit ||
+    Math.abs(inUnit - Math.round(inUnit)) > 1e-9
+  ) {
+    return { quantity };
+  }
+  return {
+    transferUnit: line.transferUnit,
+    transferQuantity: Math.round(inUnit),
+    unitConversionFactor: factor,
+    quantity,
+  };
+}
+
 function lineOf(order: Order, orderItem: string) {
   return order.items!.find((l) => l.name === orderItem)!;
 }
@@ -144,7 +169,7 @@ export async function draftInvoiceFromOrder(
     const line = lineOf(order, p.orderItem);
     await invoice.append('items', {
       item: line.item,
-      quantity: p.quantity,
+      ...asOrdered(line, p.quantity),
       rate: line.rate,
       tax: line.tax ?? null,
       description: line.description ?? null,
@@ -205,7 +230,7 @@ export async function draftStockTransferFromOrder(
     const line = lineOf(order, p.orderItem);
     await transfer.append('items', {
       item: line.item,
-      quantity: p.quantity,
+      ...asOrdered(line, p.quantity),
       location,
       rate: rateOf(line.rate ?? fyo.pesa(0)),
       description: line.description ?? null,

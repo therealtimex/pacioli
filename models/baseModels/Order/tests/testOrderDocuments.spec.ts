@@ -334,6 +334,93 @@ test('a quote becomes a sales order: lines, rates and the quote link', async (t)
   );
 });
 
+test('lead r32 item 2: made lines keep the unit as ordered (2 Thùng, quantity 24)', async (t) => {
+  await fyo.doc.getNewDoc('UOM', { name: 'Thùng', isWhole: true }).sync();
+  const item = fyo.doc.getNewDoc(ModelNameEnum.Item, {
+    name: 'Hàng Hộp',
+    rate: fyo.pesa(10000),
+    for: 'Both',
+    trackItem: true,
+    incomeAccount: accountName('5113-05'),
+  });
+  await item.append('uomConversions', { uom: 'Thùng', conversionFactor: 12 });
+  await item.sync();
+  const o = fyo.doc.getNewDoc(SO, {
+    party: 'Khách Đơn',
+    date: '2026-04-20',
+  }) as Order;
+  await o.append('items', {
+    item: 'Hàng Hộp',
+    transferUnit: 'Thùng',
+    transferQuantity: 2,
+    rate: fyo.pesa(10000),
+  });
+  await o.sync();
+  t.deepEqual(
+    [
+      o.items![0].transferUnit,
+      o.items![0].transferQuantity,
+      o.items![0].quantity,
+    ],
+    ['Thùng', 2, 24],
+    'the order: 2 Thùng = 24 in the stock unit'
+  );
+  await confirmOrder(fyo, { schemaName: SO, name: o.name!, ...who });
+  const made = await draftInvoiceFromOrder(fyo, {
+    schemaName: SO,
+    name: o.name!,
+    date: '2026-04-21',
+  });
+  const inv = await getDoc<Invoice>(ModelNameEnum.SalesInvoice, made.name);
+  t.deepEqual(
+    inv.items!.map((r) => [
+      r.transferUnit,
+      r.transferQuantity,
+      r.quantity,
+      r.amount!.float,
+    ]),
+    [['Thùng', 2, 24, 240000]],
+    'the invoice reads "2 Thùng", quantity 24, amount 240,000'
+  );
+  const shipped = await draftStockTransferFromOrder(fyo, {
+    schemaName: SO,
+    name: o.name!,
+    date: '2026-04-21',
+  });
+  const shp = await getDoc<StockTransfer>(ModelNameEnum.Shipment, shipped.name);
+  t.deepEqual(
+    shp.items!.map((r) => [r.transferUnit, r.transferQuantity, r.quantity]),
+    [['Thùng', 2, 24]],
+    'the shipment the same'
+  );
+
+  const half = fyo.doc.getNewDoc(SO, {
+    party: 'Khách Đơn',
+    date: '2026-04-22',
+  }) as Order;
+  await half.append('items', {
+    item: 'Hàng Hộp',
+    transferUnit: 'Thùng',
+    transferQuantity: 1,
+    rate: fyo.pesa(10000),
+  });
+  await half.sync();
+  await confirmOrder(fyo, { schemaName: SO, name: half.name!, ...who });
+  const halfLine = (await getDoc<Order>(SO, half.name!)).items![0].name!;
+  const part = await draftInvoiceFromOrder(fyo, {
+    schemaName: SO,
+    name: half.name!,
+    date: '2026-04-22',
+    lines: [{ orderItem: halfLine, quantity: 5 }],
+  });
+  const partInv = await getDoc<Invoice>(ModelNameEnum.SalesInvoice, part.name);
+  t.deepEqual(
+    partInv.items!.map((r) => [r.transferUnit, r.quantity]),
+    [['Unit', 5]],
+    '5 of a Thùng of 12 is no whole Thùng: the stock unit'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
