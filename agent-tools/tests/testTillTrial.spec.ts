@@ -74,6 +74,32 @@ async function postAll(documents: { schemaName: string; name: string }[]) {
 }
 const n: Record<string, string> = {};
 
+/**
+ * lead r59: a weight barcode split as the till page splits it (ui-dev's
+ * parseScan / scanQuantity in ui/src/lib/till.ts, pinned in their suite):
+ * prefix, item code, weight in grams; a kg item's quantity is grams / 1000.
+ * Not imported: that module loads the UI's session state into the shared
+ * test process, which breaks testApprovalUi's reload test when this spec
+ * runs first (the farm's full run).
+ */
+function splitWeightBarcode(
+  code: string,
+  w: { prefix: string; itemCodeDigits: number; weightDigits: number }
+) {
+  if (
+    !/^\d+$/.test(code) ||
+    code.length !== w.prefix.length + w.itemCodeDigits + w.weightDigits ||
+    !code.startsWith(w.prefix)
+  )
+    return { code, weight: null as string | null };
+  const from = w.prefix.length;
+  return {
+    code: code.slice(from, from + w.itemCodeDigits),
+    weight: String(BigInt(code.slice(from + w.itemCodeDigits))),
+  };
+}
+const kgOf = (grams: string) => String(Number(grams) / 1000);
+
 test('parties: 131 for a customer, 331 for a supplier, none for Both; update_party_account', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
@@ -517,6 +543,112 @@ test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   );
   const after = await qty();
   t.deepEqual([before, after], [10, 8.75], 'the stock 1.25 kg less: 10 → 8.75');
+});
+
+test('lead r59: itemCode set by the tools; a weight barcode scanned resolves to it, with its weight', async (t) => {
+  const tillView = async (route: string, query: Record<string, string>) =>
+    (
+      (await handleViewRequest(
+        { method: 'GET', route, params: {}, query, headers: auth } as Any,
+        { getFyo: () => fyo }
+      )) as { payload: Any }
+    ).payload;
+  const set = await write('update_item', { name: 'Chuối', itemCode: '12345' });
+  t.deepEqual(
+    [
+      set.item.itemCode,
+      set.before.itemCode,
+      set.after.itemCode,
+      Boolean(set.auditRecord),
+    ],
+    ['12345', null, '12345', true],
+    'update_item sets the item code (ItemChanged, before and after)'
+  );
+  // Split as the page splits it, with the till's settings from the view.
+  const weight = (await tillView('tills', {})).tills[0].weightBarcode;
+  const scan = splitWeightBarcode('211234501250', weight);
+  t.deepEqual(scan, { code: '12345', weight: '1250' }, '21 12345 01250 split');
+  const found = (await tillView('till-items', { barcode: scan.code })).items;
+  t.deepEqual(
+    [
+      found.map((i: Any) => i.item ?? i.name),
+      found[0]?.unit === 'Kg' ? kgOf(scan.weight!) : null,
+    ],
+    [['Chuối'], '1.25'],
+    'the scan finds Chuối, 1.25 kg'
+  );
+
+  const dup = await fails('create_item', {
+    name: 'Táo Thử',
+    for: 'Sales',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    tax: null,
+    itemCode: '12345',
+  });
+  t.deepEqual(
+    [dup.code, dup.details?.item],
+    ['CONFLICT', 'Chuối'],
+    "create_item with another item's code: CONFLICT naming it"
+  );
+  const updDup = await fails('update_item', {
+    name: 'Trà Thử',
+    itemCode: '12345',
+  });
+  t.deepEqual(
+    [updDup.code, updDup.details?.item],
+    ['CONFLICT', 'Chuối'],
+    "update_item with another item's code: CONFLICT"
+  );
+  const short = await fails('update_item', {
+    name: 'Trà Thử',
+    itemCode: '123',
+  });
+  t.deepEqual(
+    [short.code, short.details?.field, /itemCodeDigits/.test(short.message)],
+    ['VALIDATION_ERROR', 'itemCode', true],
+    `3 digits where the barcode reads 5: refused, naming the setting (${String(
+      short.message
+    )})`
+  );
+  const letters = await fails('update_item', {
+    name: 'Trà Thử',
+    itemCode: '12a45',
+  });
+  t.deepEqual(
+    [
+      letters.code,
+      letters.details?.issues?.[0]?.field ?? letters.details?.field,
+    ],
+    ['VALIDATION_ERROR', 'itemCode'],
+    'not digits: refused'
+  );
+  const made = await write('create_item', {
+    name: 'Táo Thử',
+    for: 'Sales',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    tax: null,
+    unit: 'Kg',
+    rate: '40000',
+    itemCode: '54321',
+  });
+  t.equal(made.itemCode, '54321', 'create_item takes an item code');
+
+  const cleared = await write('update_item', { name: 'Chuối', itemCode: null });
+  t.deepEqual(
+    [cleared.item.itemCode, cleared.before.itemCode, cleared.after.itemCode],
+    [null, '12345', null],
+    'null clears it (audited)'
+  );
+  t.deepEqual(
+    (await tillView('till-items', { barcode: '12345' })).items,
+    [],
+    'the scan finds nothing then'
+  );
+  await write('update_item', { name: 'Chuối', itemCode: '12345' });
 });
 
 test('lead r55: an open naming no till takes the only profile, and is refused with several', async (t) => {

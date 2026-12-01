@@ -435,6 +435,15 @@ const itemInput = s.object({
         "#21: the item's barcode, as the till scans it (unique: another item's is refused).",
     })
   ),
+  itemCode: s.optional(
+    s.string({
+      max: 20,
+      pattern: /^\d+$/,
+      patternHint: 'digits only',
+      description:
+        "#21: the item's code in the till's weight barcodes (e.g. 21 12345 01250: prefix 21, item code 12345, weight 1.250 kg): digits only, unique among items, and as many digits as the till's weight barcode reads (set_till_settings weightBarcode.itemCodeDigits) when weight barcodes are on.",
+    })
+  ),
   description: s.optional(s.string({ max: 2000 })),
   hsnCode: s.optional(
     s.string({ max: 20, description: 'HSN/SAC code (India).' })
@@ -485,6 +494,7 @@ function serializeItem(doc: Doc) {
     rate: doc.rate ? moneyToString(doc.rate) : null,
     unit: (doc.unit as string) || null,
     barcode: (doc.barcode as string) || null,
+    itemCode: (doc.itemCode as string) || null,
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
     trackItem: Boolean(doc.trackItem),
@@ -497,7 +507,7 @@ export const createItem: WriteTool = {
   name: 'create_item',
   kind: 'write',
   description:
-    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18). Refuses if the name exists (CONFLICT).',
+    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18); #21: barcode and itemCode (the code in the till\'s weight barcodes), each unique. Refuses if the name exists (CONFLICT).',
   input: itemInput,
   async run(ctx, input: InferShape<typeof itemInput.shape>, call) {
     const { fyo } = ctx;
@@ -609,6 +619,10 @@ export const createItem: WriteTool = {
       await assertBarcodeFree(fyo, input.barcode, input.name);
       await doc.set('barcode', input.barcode);
     }
+    if (input.itemCode) {
+      await assertItemCodeFits(fyo, input.itemCode, input.name);
+      await doc.set('itemCode', input.itemCode);
+    }
     if (input.description) await doc.set('description', input.description);
     if (input.hsnCode) await doc.set('hsnCode', input.hsnCode);
     await doc.sync();
@@ -651,6 +665,12 @@ const updateItemInput = s.object({
       "#21: the item's barcode as the till scans it (unique); null clears it."
     )
   ),
+  itemCode: s.optional(
+    s.nullable(
+      s.string({ max: 20, pattern: /^\d+$/, patternHint: 'digits only' }),
+      "#21: the item's code in the till's weight barcodes (e.g. 21 12345 01250: prefix 21, item code 12345, weight 1.250 kg): digits only, unique among items, and as many digits as the till's weight barcode reads (set_till_settings weightBarcode.itemCodeDigits) when weight barcodes are on. null clears it."
+    )
+  ),
 });
 
 const ITEM_FIELDS = [
@@ -659,8 +679,35 @@ const ITEM_FIELDS = [
   'incomeAccount',
   'expenseAccount',
   'barcode',
+  'itemCode',
 ] as const;
 type ItemField = typeof ITEM_FIELDS[number];
+
+/**
+ * #21, lead r59: an item code for the till's weight barcodes: no other item
+ * has it (the scan finds one item), and when weight barcodes are on, it has
+ * the digits the barcode reads (POSSettings.itemCodeDigits), or no weight
+ * barcode could ever name it.
+ */
+async function assertItemCodeFits(fyo: Fyo, itemCode: string, item: string) {
+  const rows = (await fyo.db.getAllRaw('Item', {
+    fields: ['name'],
+    filters: { itemCode },
+  })) as { name: string }[];
+  const other = rows.find((r) => r.name !== item);
+  if (other)
+    throw conflict(`item code ${itemCode} is item "${other.name}"'s`, {
+      field: 'itemCode',
+      item: other.name,
+    });
+  const pos = fyo.singles.POSSettings;
+  const digits = Number(pos?.itemCodeDigits ?? 0);
+  if (pos?.weightEnabledBarcode && digits > 0 && itemCode.length !== digits)
+    throw fieldError(
+      'itemCode',
+      `${itemCode} has ${itemCode.length} digits; the till's weight barcode reads ${digits}-digit item codes (POSSettings itemCodeDigits, set with set_till_settings weightBarcode)`
+    );
+}
 
 /** #21: a barcode no other item has (the till's scan finds one item). */
 async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
@@ -750,7 +797,7 @@ export const updateItem: WriteTool = {
   name: 'update_item',
   kind: 'write',
   description:
-    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
   input: updateItemInput,
   async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
     const { fyo } = ctx;
@@ -761,6 +808,7 @@ export const updateItem: WriteTool = {
       incomeAccount: (d.incomeAccount as string) || null,
       expenseAccount: (d.expenseAccount as string) || null,
       barcode: (d.barcode as string) || null,
+      itemCode: (d.itemCode as string) || null,
     });
     const before = current(doc);
     if (
@@ -794,6 +842,11 @@ export const updateItem: WriteTool = {
       if (input.barcode)
         await assertBarcodeFree(fyo, input.barcode, input.name);
       after.barcode = input.barcode || null;
+    }
+    if (input.itemCode !== undefined) {
+      if (input.itemCode)
+        await assertItemCodeFits(fyo, input.itemCode, input.name);
+      after.itemCode = input.itemCode || null;
     }
     for (const side of ['incomeAccount', 'expenseAccount'] as const) {
       const ref = input[side];
@@ -830,6 +883,8 @@ export const updateItem: WriteTool = {
       }
       if (input.barcode !== undefined)
         await doc.set('barcode', input.barcode || '');
+      if (input.itemCode !== undefined)
+        await doc.set('itemCode', input.itemCode || '');
       try {
         await doc.sync();
       } catch (err) {
