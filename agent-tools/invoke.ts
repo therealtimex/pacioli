@@ -6,7 +6,7 @@ import {
   validationError,
 } from './errors';
 import { AGENT_TOOLS, RETIRED_TOOLS } from './registry';
-import { hashedInput, loggedRequest } from './secretInputs';
+import { ensureRedactionKey, hashedInput, loggedRequest } from './secretInputs';
 import { AgentCallStore, hashRequest } from './store';
 import { ToolContext } from './types';
 
@@ -81,6 +81,10 @@ export async function invokeAgentTool(
     }
 
     const key = input.idempotencyKey as string;
+    // #31 (core-dev-2's note 2): a tool with secret inputs needs the
+    // company's redaction key; it is made and committed here, in a step of
+    // its own, before the call is recorded or runs.
+    if (tool.secretInputs?.length) await ensureRedactionKey(fyo);
     const begun = await ctx.store.begin({
       key,
       tool: tool.name,

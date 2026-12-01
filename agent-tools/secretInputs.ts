@@ -16,12 +16,17 @@
  *   keeps the same hash, so a replay still matches and a different value
  *   under the same idempotency key is still refused.
  *
- * The key is made once per company, on the first call that needs it (32
- * random bytes), and never changes: changing it would make every earlier
- * call's hash differ.
+ * The key is made once per company (32 random bytes from `crypto`, set by
+ * the core only: the field is readOnly), and never changes: changing it
+ * would make every earlier call's hash differ. It is made in a step of its
+ * own and committed before the call records or runs anything
+ * (ensureRedactionKey, core-dev-2's #31 note 2): made inside a transaction
+ * that then rolled back, it would be gone while a hash computed with it was
+ * kept. It is read back from the database, never from a cached single.
  */
 import { createHmac, randomBytes } from 'crypto';
 import type { Fyo } from 'fyo';
+import { inDbTransaction } from 'models/dbTransaction';
 import type { WriteTool } from './types';
 
 /**
@@ -34,15 +39,33 @@ export function maskSecret(value: string): string {
     : '*'.repeat(value.length);
 }
 
-async function redactionKey(fyo: Fyo): Promise<string> {
-  const stored = (await fyo.getValue('Misc', 'redactionKey')) as
-    | string
-    | undefined;
+async function storedKey(fyo: Fyo): Promise<string | null> {
+  const rows = await fyo.db.getSingleValues({
+    fieldname: 'redactionKey',
+    parent: 'Misc',
+  });
+  const value = rows[0]?.value;
+  return typeof value === 'string' && value ? value : null;
+}
+
+/**
+ * The company's redaction key, made and committed first if there is none.
+ * Refused inside a transaction (inDbTransaction): a key made there could be
+ * rolled back after a hash was taken with it.
+ */
+export async function ensureRedactionKey(fyo: Fyo): Promise<string> {
+  const stored = await storedKey(fyo);
   if (stored) return stored;
-  const key = randomBytes(32).toString('hex');
+  if (inDbTransaction(fyo)) {
+    throw new Error(
+      'the redaction key is made in a step of its own, outside a transaction (#31)'
+    );
+  }
   const misc = await fyo.doc.getDoc('Misc');
-  await misc.setAndSync('redactionKey', key);
-  return key;
+  await misc.setAndSync('redactionKey', randomBytes(32).toString('hex'));
+  const made = await storedKey(fyo);
+  if (!made) throw new Error('the redaction key was not stored (#31)');
+  return made;
 }
 
 const secretsOf = (tool: WriteTool, input: Record<string, unknown>) =>
@@ -68,7 +91,7 @@ export async function hashedInput(
 ): Promise<Record<string, unknown>> {
   const secrets = secretsOf(tool, input);
   if (!secrets.length) return input;
-  const key = await redactionKey(fyo);
+  const key = await ensureRedactionKey(fyo);
   const out = { ...input };
   for (const f of secrets) {
     out[f] = `hmac-sha256:${createHmac('sha256', key)
