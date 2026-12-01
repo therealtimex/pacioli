@@ -257,6 +257,8 @@ export default language({
     'signedPosting.col.credit': 'Ma',
     'signedPosting.col.total': 'Razem',
     'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.partyNote':
+      'Podpisane wiersze podają kontrahenta dokumentu przy każdym koncie.',
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
     'signedPosting.differs':
       '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',

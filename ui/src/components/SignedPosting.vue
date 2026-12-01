@@ -147,6 +147,17 @@ const diffAccount = computed(() =>
           </tbody>
         </table>
       </div>
+      <!-- Lead r43 (verifier-2's r46 note 1): the core signs per account and
+           party, so every row names the party; the document's own ledger
+           rows name it on the party account only. Said, so the two tables
+           aren't read as differing. -->
+      <p
+        v-if="lines.some((l) => l.party)"
+        class="text-sm text-text-muted"
+        data-test="signed-posting-party-note"
+      >
+        {{ t('signedPosting.partyNote') }}
+      </p>
       <p
         v-if="state === 'same'"
         class="text-sm text-status-success-fg"

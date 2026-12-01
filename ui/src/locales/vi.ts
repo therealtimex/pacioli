@@ -236,6 +236,8 @@ export default language({
     'signedPosting.col.credit': 'Có',
     'signedPosting.col.total': 'Tổng',
     'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
+    'signedPosting.partyNote':
+      'Các dòng đã ký ghi tên đối tượng của chứng từ trên từng tài khoản.',
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
     'signedPosting.differs':
       '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',

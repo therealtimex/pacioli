@@ -12208,6 +12208,66 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
   t.end();
 });
 
+test('ui note 1 (lead r43): the signed rows say they name the document’s party on each account', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const approval = (party: string | null) => ({
+    approval: {
+      id: 'APR-1',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1',
+      action: 'submit',
+      status: 'approved',
+      effectiveStatus: 'approved',
+      current: true,
+      documentStatus: 'Draft',
+      posted: null,
+      postingChecked: false,
+      postsDifferently: null,
+      posting: [
+        {
+          account: '131 - Phải thu của khách hàng',
+          party,
+          debit: '100.00',
+          credit: '0.00',
+        },
+        {
+          account: '5111 - Doanh thu bán hàng hóa',
+          party,
+          debit: '0.00',
+          credit: '100.00',
+        },
+      ],
+    },
+  });
+  const plain = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(file, approval('Khách Quầy (mẫu)'));
+      t.ok(
+        /data-test="signed-posting-party-note"/.test(html) &&
+          plain(html).includes(translate(lang, 'signedPosting.partyNote')),
+        `${lang}: "${translate(lang, 'signedPosting.partyNote')}"`
+      );
+    }
+    session.lang = 'en';
+    t.notOk(
+      /signed-posting-party-note/.test(await renderSfc(file, approval(null))),
+      'no party on any row: no line'
+    );
+  } finally {
+    session.lang = before;
+  }
+  t.deepEqual(
+    [translate('en', 'signedPosting.partyNote')],
+    ['The signed rows name the document’s party on each account.'],
+    'the lead’s words'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
