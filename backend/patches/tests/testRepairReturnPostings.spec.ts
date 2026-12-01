@@ -19,6 +19,7 @@ import { registerPostingGate } from 'models/posting/gate';
 import { postingContentHash } from 'models/posting/postingContent';
 import { stockValueTie } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
+import { assertBooksSound } from 'tests/booksSound';
 import os from 'os';
 import path from 'path';
 import setupInstance from 'setup/setupInstance';
@@ -508,6 +509,10 @@ test('repair: a second open changes nothing', async (t) => {
     0,
     'nothing left to repair'
   );
+  // Pacioli (#54): the repaired books, and the fresh company's, are sound
+  // (the legacy fixture before the repair is unsound by design).
+  await assertBooksSound(repaired, 'testRepairReturnPostings.spec.ts');
+  await assertBooksSound(fresh, 'testRepairReturnPostings.spec.ts');
   await repaired.close();
   await fresh.close();
 });

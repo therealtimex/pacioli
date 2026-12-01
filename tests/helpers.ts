@@ -9,6 +9,7 @@ import setupInstance from 'setup/setupInstance';
 import { SetupWizardOptions } from 'setup/types';
 import test from 'tape';
 import { getFiscalYear } from 'utils/misc';
+import { assertBooksSound, noteSpec } from './booksSound';
 
 export function getTestSetupWizardOptions(): SetupWizardOptions {
   return {
@@ -77,6 +78,17 @@ export function getTestFyo(
   if (gate) {
     registerPostingGate(fyo, gate);
   }
+
+  // Pacioli (#54): the books are checked as the company closes.
+  noteSpec(fyo);
+  const close = fyo.close.bind(fyo);
+  fyo.close = async () => {
+    try {
+      await assertBooksSound(fyo);
+    } finally {
+      await close();
+    }
+  };
 
   return fyo;
 }

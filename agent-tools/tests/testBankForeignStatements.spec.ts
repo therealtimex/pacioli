@@ -102,6 +102,8 @@ async function post(documents: { schemaName: string; name: string }[]) {
   }
 }
 
+// Journal entry documents in any state (not ledger rows): "no document was
+// created" counts drafts and cancelled ones too.
 async function journalCount() {
   return (await fyo.db.getAllRaw('JournalEntry', { fields: ['name'] })).length;
 }
