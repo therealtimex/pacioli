@@ -112,7 +112,7 @@ test('an NFD account and item are stored NFC; an invoice by NFD names finds them
   const inv = await write('create_draft_sales_invoice', {
     party: nfd(PARTY),
     date: '2026-03-01',
-    // master's create_party leaves a TT133 party without an account.
+    // named decomposed, so the account lookup is composed too.
     receivableAccount: nfd(accountName('131')),
     items: [{ item: nfd(ITEM), quantity: 1, rate: '500000', tax: null }],
     terms: `  ${nfd('Thanh toán trong tháng')}  `,
