@@ -55,7 +55,35 @@ process.on('exit', () => {
     // nothing more to do on the way out
   }
 });
-const tmpNow = () => new Set(fs.readdirSync(runTmp));
+/**
+ * The run's temp folder as it is now. Lead tools-task r41: if it is gone
+ * (something outside this run removed or moved it; on 2026-12-01 another
+ * session's clean-up moved a live run's folder away), it is made again so
+ * the run goes on, and the file whose hook found it gone fails by name
+ * instead of the whole run crashing on ENOENT.
+ */
+let vanished = false;
+function tmpNow(): Set<string> {
+  try {
+    return new Set(fs.readdirSync(runTmp));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    vanished = true;
+    fs.mkdirSync(runTmp, { recursive: true, mode: 0o700 });
+    return new Set<string>();
+  }
+}
+
+/** A named failure for the file whose hook found the folder gone. */
+function reportVanished(t: test.Test, when: string, file: string) {
+  if (!vanished) return;
+  vanished = false;
+  t.fail(
+    `isolate: the run's temp folder ${runTmp} was gone ${when} ${rel(
+      file
+    )} (something outside this run removed it); made again`
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /* env, umask, cwd                                                     */
@@ -209,6 +237,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
     for (const o of watched.keys())
       setMembers(o, expected(o, setup.members.get(o)));
     tmpAtStart = tmpNow();
+    reportVanished(t, 'before', file);
     t.end();
   });
 
@@ -244,6 +273,7 @@ function bracket(file: string, loadFile: () => unknown): unknown {
       const tmp = [...tmpNow()]
         .filter((n) => !tmpAtStart.has(n) || ownTmp.has(n))
         .sort();
+      reportVanished(t, 'after', file);
       if (tmp.length) left.push(`temp ${tmp.join(', ')}`);
 
       setEnv(baseline.env);

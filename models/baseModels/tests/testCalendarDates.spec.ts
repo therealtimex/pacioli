@@ -154,9 +154,14 @@ test(`[${tz}] fiscal year from a YYYY-MM-DD string`, async (t) => {
     { fieldname: 'fiscalYearStart', parent: 'AccountingSettings' },
     { fieldname: 'fiscalYearEnd', parent: 'AccountingSettings' }
   );
+  // #57: the helper's year runs 1 April to 31 March (it ended on 1 April).
+  const want: Record<string, RegExp> = {
+    fiscalYearStart: /^\d{4}-04-01$/,
+    fiscalYearEnd: /^\d{4}-03-31$/,
+  };
   for (const v of values) {
     const day = toCalendarDate(v.value as Date | string);
-    t.ok(/^\d{4}-04-01$/.test(day ?? ''), `${v.fieldname} ${String(day)}`);
+    t.ok(want[v.fieldname].test(day ?? ''), `${v.fieldname} ${String(day)}`);
   }
 });
 

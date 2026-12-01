@@ -344,19 +344,9 @@ export async function getGstr1(
     nilTotal.nonGst = nilTotal.nonGst.add(r.nonGst);
   }
 
+  // #24, lead r26: HSN_MISSING is the register's now (one per sales line),
+  // so it is in reg.issues and not added again here.
   const issues = [...reg.issues];
-  const noHsn = new Set<string>();
-  for (const r of reg.rows) {
-    if (r.supply === 'nonGst' || noHsn.has(r.invoice)) continue;
-    if (r.hsn.some((h) => !h.hsnCode)) {
-      noHsn.add(r.invoice);
-      issues.push({
-        invoice: r.invoice,
-        code: 'HSN_MISSING',
-        message: `${r.invoice}: an item has no HSN/SAC code; table 12 lists it without one.`,
-      });
-    }
-  }
 
   return {
     fromDate,

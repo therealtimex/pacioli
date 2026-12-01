@@ -19,6 +19,7 @@ import { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
+import { clockEnv } from 'tests/helpers';
 
 const root = path.resolve(__dirname, '..', '..');
 
@@ -89,6 +90,8 @@ function env(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     [host.env.serverUrl]: sdkUrl,
     PACIOLI_COMPANY_NAME: 'Plugin Test Co',
     PACIOLI_COUNTRY: 'United States',
+    // #57: the pinned clock and TZ, so the launched server agrees on today.
+    ...clockEnv(),
     ...extra,
   };
 }

@@ -158,6 +158,19 @@ function auditSnapshot(t: {
   };
 }
 
+/** JSON with object keys sorted, to compare two snapshots. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v as Record<string, unknown>).sort(([a], [b]) =>
+            a < b ? -1 : a > b ? 1 : 0
+          )
+        )
+      : v
+  );
+}
+
 /** One RecurringTemplateChanged record, in the caller's transaction. */
 function auditTemplate(
   ctx: ToolContext,
@@ -316,27 +329,32 @@ export const updateRecurringTemplateTool: WriteTool = {
     const doc = await fyo.doc.getDoc(RECURRING_TEMPLATE, input.name, {
       skipDocumentCache: true,
     });
-    await withDbTransaction(fyo, async () => {
-      await doc.setAndSync({
-        body: JSON.stringify(body),
-        endDate: next.endDate ? parseCalendarDate(next.endDate) : null,
-        count: next.count,
-      });
-      await auditTemplate(
-        ctx,
-        'update_recurring_template',
-        input.name,
-        input,
-        call.key,
-        auditSnapshot(t),
-        auditSnapshot({
-          ...t,
-          body,
-          endDate: next.endDate ?? null,
-          count: next.count ?? null,
-        })
-      );
+    const before = auditSnapshot(t);
+    const after = auditSnapshot({
+      ...t,
+      body,
+      endDate: next.endDate ?? null,
+      count: next.count ?? null,
     });
+    // lead r70 (verifier-2 r75 note 1): an update that changes nothing
+    // writes no record (and no save), as a no-op disable and update_item.
+    if (stableJson(before) !== stableJson(after))
+      await withDbTransaction(fyo, async () => {
+        await doc.setAndSync({
+          body: JSON.stringify(body),
+          endDate: next.endDate ? parseCalendarDate(next.endDate) : null,
+          count: next.count,
+        });
+        await auditTemplate(
+          ctx,
+          'update_recurring_template',
+          input.name,
+          input,
+          call.key,
+          before,
+          after
+        );
+      });
     return {
       result: { template: await viewOf(ctx, input.name) },
       reference: { schemaName: RECURRING_TEMPLATE, name: input.name },

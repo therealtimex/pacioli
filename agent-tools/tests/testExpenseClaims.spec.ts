@@ -756,7 +756,7 @@ test('the view against an independent ledger sum, and its CSV', async (t) => {
   }
   t.equal(
     view.csv.split('\n')[0],
-    'employee,openAdvance,owed,draftAdvance,draftOwed,claimsNotPosted,salaryDeductionPending',
+    'employee,openAdvance,owed,draftAdvance,draftOwed,claimsNotPosted,salaryDeductionPending,advanceCancelled',
     'the CSV header'
   );
   t.equal(
@@ -1193,6 +1193,288 @@ test('VAT invoices (lead r38): two batches, the bảng kê, each invoice settled
   t.ok(
     named.code === 'CONFLICT' && /draft Payment/.test(named.message),
     'a draft payment names it: refused'
+  );
+});
+
+test('an advance cancelled under a drafted claim (lead r40): flagged, incomplete, redrafted on 3388', async (t) => {
+  const EMP6 = 'NV006 Phúc';
+  await write('create_party', { name: EMP6, role: 'Supplier' });
+  const cancelDoc = async (name: string) => {
+    const req = await write('request_approval', {
+      schemaName: 'JournalEntry',
+      name,
+      action: 'cancel',
+    });
+    await decideApproval(
+      fyo,
+      req.approval.id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'paid in error',
+      },
+      APPROVER_TOKEN
+    );
+    await write('cancel_document', { schemaName: 'JournalEntry', name });
+  };
+  const adv = await write('create_draft_employee_advance', {
+    employee: EMP6,
+    date: '2026-10-01',
+    amount: '1000000',
+    bankAccount: '1111',
+  });
+  await post(adv.drafts);
+  const claim = {
+    employee: EMP6,
+    date: '2026-10-05',
+    reference: 'CP-2026-60',
+    receipts: [
+      {
+        date: '2026-10-04',
+        description: 'parking',
+        expenseAccount: '6422',
+        amount: '600000',
+      },
+    ],
+  };
+  const first = await write('create_draft_expense_claim', claim);
+  t.deepEqual(
+    lines(first.journalEntry).slice(1),
+    [[accountName('141'), -600000, EMP6]],
+    'drafted against the open advance: Cr 141'
+  );
+  await cancelDoc(adv.journalEntry.name);
+
+  const view = await read('get_expense_claims', {
+    employee: EMP6,
+    format: 'csv',
+  });
+  const e = view.employees[0];
+  const c = e.claims[0];
+  t.deepEqual(
+    [
+      c.state,
+      c.flags.map((f: Any) => [f.code, f.beyond, f.advances, f.journalEntry]),
+    ],
+    [
+      'incomplete',
+      [
+        [
+          'ADVANCE_CANCELLED',
+          '600000',
+          [adv.journalEntry.name],
+          first.journalEntry.name,
+        ],
+      ],
+    ],
+    'the claim: incomplete, flagged with the advance and the amount beyond it'
+  );
+  t.match(
+    c.next,
+    /discard the claim's drafts and draft it again/,
+    'says what to do'
+  );
+  t.deepEqual(
+    [e.openAdvance, e.flags.length],
+    ['0', 1],
+    'the employee: open advance 0, the flag'
+  );
+  t.equal(
+    view.csv.trim().split('\n')[1].split(',').slice(-1)[0],
+    '600000',
+    'CSV: advanceCancelled'
+  );
+  const again = await write('create_draft_expense_claim', claim);
+  t.deepEqual(
+    [again.duplicate, again.state, again.flags[0]?.code],
+    [true, 'incomplete', 'ADVANCE_CANCELLED'],
+    'the same claim again: incomplete, flagged'
+  );
+
+  // Discard it and draft it again: the payable takes it.
+  await write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: first.journalEntry.name,
+  });
+  const redraft = await write('create_draft_expense_claim', claim);
+  t.deepEqual(
+    [redraft.created, lines(redraft.journalEntry).slice(1), redraft.flags],
+    [true, [[accountName('3388'), -600000, EMP6]], []],
+    'redrafted: Cr 3388, no flag'
+  );
+  t.deepEqual(
+    (
+      await read('get_expense_claims', { employee: EMP6 })
+    ).employees[0].claims.map((x: Any) => [x.state, x.flags.length]),
+    [['awaiting approval', 0]],
+    'the view: awaiting approval, no flag'
+  );
+
+  // A VAT claim whose entry credits a cancelled advance: settle refuses.
+  const EMP7 = 'NV007 Quang';
+  await write('create_party', { name: EMP7, role: 'Supplier' });
+  const adv7 = await write('create_draft_employee_advance', {
+    employee: EMP7,
+    date: '2026-10-01',
+    amount: '300000',
+    bankAccount: '1111',
+  });
+  await post(adv7.drafts);
+  const vat7 = await write('create_draft_expense_claim', {
+    employee: EMP7,
+    date: '2026-10-06',
+    reference: 'CP-2026-61',
+    receipts: [
+      {
+        date: '2026-10-06',
+        description: 'tools',
+        expenseAccount: '6422',
+        amount: '110000',
+        vatInvoice: {
+          sellerTaxId: '0109990011',
+          sellerName: 'Cửa hàng Dụng cụ Thử',
+          series: '1C26TDC',
+          number: '61',
+          lines: [{ rate: '10', net: '100000', vat: '10000' }],
+        },
+      },
+      {
+        date: '2026-10-06',
+        description: 'taxi',
+        expenseAccount: '6422',
+        amount: '250000',
+      },
+    ],
+  });
+  await post(
+    vat7.drafts.filter((d: Any) => d.schemaName === 'PurchaseInvoice')
+  );
+  await cancelDoc(adv7.journalEntry.name);
+  const refused = await refusal('settle_expense_claim', {
+    employee: EMP7,
+    reference: 'CP-2026-61',
+    date: '2026-10-07',
+  });
+  t.deepEqual(
+    [refused.code, (refused.details?.flag as Any)?.beyond],
+    ['CONFLICT', '250000'],
+    'settle_expense_claim refuses a flagged claim'
+  );
+
+  // Posted anyway: a negative open advance shows as the flag, never bare.
+  await post([{ schemaName: 'JournalEntry', name: vat7.journalEntry.name }]);
+  const after = (
+    await read('get_expense_claims', { employee: EMP7, status: 'all' })
+  ).employees[0];
+  t.deepEqual(
+    [after.openAdvance, after.flags.map((f: Any) => [f.code, f.beyond])],
+    ['0', [['ADVANCE_CANCELLED', '250000']]],
+    'posted: openAdvance 0 and the flag for 250,000, not -250000'
+  );
+});
+
+test('two draft claims on one advance: only the later one goes beyond it (verifier-2 r41 note 1)', async (t) => {
+  const EMP8 = 'NV008 Sơn';
+  await write('create_party', { name: EMP8, role: 'Supplier' });
+  const advance = async (amount: string) => {
+    const a = await write('create_draft_employee_advance', {
+      employee: EMP8,
+      date: '2026-10-01',
+      amount,
+      bankAccount: '1111',
+    });
+    await post(a.drafts);
+    return a.journalEntry.name as string;
+  };
+  await advance('1000000');
+  const small = await advance('300000');
+  const claim = (reference: string, date: string, amount: string) =>
+    write('create_draft_expense_claim', {
+      employee: EMP8,
+      date,
+      reference,
+      receipts: [
+        { date, description: 'site visit', expenseAccount: '6422', amount },
+      ],
+    });
+  await claim('CP-2026-70', '2026-10-05', '500000');
+  await claim('CP-2026-71', '2026-10-07', '600000');
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: small,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'paid twice',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', { schemaName: 'JournalEntry', name: small });
+  const e = (await read('get_expense_claims', { employee: EMP8 })).employees[0];
+  t.deepEqual(
+    e.claims.map((c: Any) => [
+      c.reference,
+      c.state,
+      c.flags.map((f: Any) => f.beyond),
+    ]),
+    [
+      ['CP-2026-70', 'awaiting approval', []],
+      ['CP-2026-71', 'incomplete', ['100000']],
+    ],
+    'the earlier claim fits the 1,000,000 left; the later one goes 100,000 beyond'
+  );
+  t.equal(e.openAdvance, '1000000', 'the advance still posted');
+});
+
+test('an invoice already in the books on 1561, then claimed: refused (verifier-2 r38 note 1)', async (t) => {
+  const stocked = await serialized(() =>
+    withDbTransaction(fyo, () =>
+      draftPurchaseVatInvoice(
+        fyo,
+        {
+          vendor: { taxId: '0109990012', name: 'Kho Thử' },
+          series: '1C26TKH',
+          number: '12',
+          date: '2026-10-08',
+          account: '1561',
+          lines: [{ rate: '10', net: '200000', vat: '20000' }],
+        },
+        { agentId: 'import-agent', key: 'claims-import-1561' }
+      )
+    )
+  );
+  await post([stocked.draft]);
+  const out = await refusal('create_draft_expense_claim', {
+    employee: EMP,
+    date: '2026-10-09',
+    reference: 'CP-2026-62',
+    receipts: [
+      {
+        date: '2026-10-08',
+        description: 'stock bought',
+        expenseAccount: '6422',
+        amount: '220000',
+        vatInvoice: {
+          sellerTaxId: '0109990012',
+          series: '1C26TKH',
+          number: '12',
+          lines: [{ rate: '10', net: '200000', vat: '20000' }],
+        },
+      },
+    ],
+  });
+  t.ok(
+    out.code === 'CONFLICT' &&
+      fieldsOf(out).includes('receipts[0].vatInvoice') &&
+      /not an expense account/.test(out.message),
+    'the invoice in the books on 1561: a claim takes expense receipts only'
   );
 });
 
