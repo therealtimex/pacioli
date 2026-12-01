@@ -33,6 +33,9 @@ import { startServer } from 'server/app';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { getFyo } from 'server/core';
+import { withDbTransaction } from 'models/dbTransaction';
+import Observable from 'fyo/utils/observable';
 import { THRESHOLDS_1099 } from 'reports/us/form1099';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
@@ -40,6 +43,7 @@ import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { AGENT_TOOLS } from '../registry';
+import { ensureRedactionKey } from '../secretInputs';
 import { hashRequest } from '../store';
 import { FORM_1099_CSV_COLUMNS } from '../tools/us1099';
 import { handleViewRequest } from '../viewHttp';
@@ -124,6 +128,15 @@ const row = (r: Any, party: string) =>
   [...r.reportable, ...r.belowThreshold].find((p: Any) => p.party === party);
 
 const D: Record<string, string> = {};
+/** The company's redaction key as stored, read from the database. */
+const storedKey = async (f = fyo) =>
+  ((await f.db.getSingleValues({ fieldname: 'redactionKey', parent: 'Misc' }))[0]?.value as string | undefined) ?? null;
+const keyedHash = (key: string, input: Record<string, unknown>) =>
+  hashRequest('set_party_1099', {
+    ...input,
+    tin: `hmac-sha256:${createHmac('sha256', key).update(`set_party_1099\0tin\0${input.tin as string}`).digest('hex')}`,
+  });
+let firstKey = '';
 
 test('setup: a US company, suppliers and their 2026 payments', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -210,6 +223,42 @@ test('setup: a US company, suppliers and their 2026 payments', async (t) => {
   );
 });
 
+test('the redaction key: made in a step of its own, before the first secret call (core-dev-2 #31 note 2)', async (t) => {
+  t.equal(await storedKey(), null, 'no key before the first call with a secret');
+  const inside = await withDbTransaction(fyo, () => ensureRedactionKey(fyo)).catch((e: Error) => e.message);
+  t.ok(String(inside).includes('outside a transaction'), 'it is not made inside a transaction');
+  t.equal(await storedKey(), null, 'and nothing was stored');
+
+  // The first secret call is refused: the key is made and committed first.
+  const first = { idempotencyKey: 'us1099-first-refused', ...who, party: 'Plain Supplier', is1099Payee: true, form: 'NEC', box: '1a', tin: '12345' };
+  t.equal((await fails('set_party_1099', first, first.idempotencyKey)).details?.field, 'tin', 'the first secret call is refused');
+  firstKey = (await storedKey()) as string;
+  t.ok(/^[0-9a-f]{64}$/.test(firstKey), 'the key is stored all the same: 32 random bytes as hex');
+  const [row] = (await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['requestHash'],
+    filters: { name: first.idempotencyKey },
+  })) as Any[];
+  t.equal(row.requestHash, keyedHash(firstKey, first), "the refused call's hash is taken with the stored key");
+
+  // A transaction that rolls back, and the document cache emptied as a
+  // rollback does (and singles reloaded, core-dev-2's ledger fix 1b): the
+  // key stays.
+  await withDbTransaction(fyo, async () => {
+    await ensureRedactionKey(fyo);
+    throw new Error('rolled back');
+  }).catch(() => undefined);
+  fyo.doc.docs = new Observable();
+  t.equal(await storedKey(), firstKey, 'after a rollback the stored key is the same');
+  t.equal(await ensureRedactionKey(fyo), firstKey, 'and so is the one calls use');
+  // The same call again matches the stored hash, so it runs again (a
+  // refused call is retried, not replayed) and is refused the same way; a
+  // different TIN under the same key would not match.
+  const again = await fails('set_party_1099', first, first.idempotencyKey);
+  t.deepEqual([again.code, again.details?.field], ['VALIDATION_ERROR', 'tin'], 'the same call again: its hash matches, it runs and is refused again');
+  const other = await fails('set_party_1099', { ...first, tin: '54321' }, first.idempotencyKey);
+  t.equal(other.code, 'IDEMPOTENCY_KEY_REUSED', 'another TIN under that key does not match');
+});
+
 test('set_party_1099: payees, the checks, and no TIN in any answer', async (t) => {
   const a = await write('set_party_1099', { party: 'Payee Alpha', is1099Payee: true, form: 'NEC', box: '1a', tin: '987-65-4321' });
   t.deepEqual(
@@ -233,6 +282,18 @@ test('set_party_1099: payees, the checks, and no TIN in any answer', async (t) =
     'box',
     "a box of another form is refused"
   );
+  t.equal(
+    (await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true, form: 'MISC', box: '1a' })).details?.field,
+    'box',
+    '1a is not a MISC box'
+  );
+  for (const tin of ['9876543210', '98765432A', '987 65 432']) {
+    t.equal(
+      (await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true, form: 'NEC', box: '1a', tin })).details?.field,
+      'tin',
+      `a TIN must be 9 digits: ${tin.length} characters refused`
+    );
+  }
   t.equal(
     (await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true })).details?.field,
     'form',
@@ -294,8 +355,8 @@ test('the tool-call log: the TIN masked, the hash keyed (lead r28)', async (t) =
   const digitsOnly = hashRequest('set_party_1099', { idempotencyKey: key, ...who, ...input, tin: '876543299' });
   t.notEqual(callRow.requestHash, plain, 'the hash is not the plain hash of the request (which a 10^9 search would reverse)');
   t.notEqual(callRow.requestHash, digitsOnly, 'nor of its digits');
-  const k = (await fyo.getValue('Misc', 'redactionKey')) as string;
-  t.ok(/^[0-9a-f]{64}$/.test(k), 'the company has a 32-byte redaction key');
+  const k = (await storedKey()) as string;
+  t.equal(k, firstKey, 'the key made before the first call, unchanged');
   const keyed = hashRequest('set_party_1099', {
     idempotencyKey: key,
     ...who,
@@ -486,7 +547,9 @@ test('no full TIN anywhere: every read tool, the log, the audit (lead r28)', asy
   };
   const text = (v: unknown) =>
     v instanceof Error ? `${v.message} ${JSON.stringify((v as Any).details ?? {})}` : JSON.stringify(v);
-  for (const leak of LEAKS) {
+  const key = (await storedKey()) as string;
+  t.ok(key, 'the redaction key is scanned for too');
+  for (const leak of [...LEAKS, key]) {
     t.notOk(seen.some((v) => text(v).includes(leak)), `${leak}: in no tool answer, refusal or view`);
     t.notOk(JSON.stringify(rows.AgentToolCall).includes(leak), `${leak}: in no AgentToolCall row`);
     t.notOk(JSON.stringify(rows.AuditRecord).includes(leak), `${leak}: in no AuditRecord`);
@@ -506,6 +569,7 @@ test('the server: its log and answers carry no full TIN', async (t) => {
     };
   }
   const bodies: string[] = [];
+  let serverKey = '';
   try {
     const server = await startServer({
       port: 0,
@@ -532,12 +596,14 @@ test('the server: its log and answers carry no full TIN', async (t) => {
     t.equal(reused.status, 409, 'another TIN under the same key: 409');
     await call('get_1099_totals', { year: 2026 });
     await call('list_agent_actions', {});
+    serverKey = (await storedKey(getFyo() as Any)) as string;
     await server.close();
   } finally {
     Object.assign(console, originals);
     delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
   }
-  for (const leak of LEAKS) {
+  t.ok(/^[0-9a-f]{64}$/.test(serverKey), "the server's company has its own key");
+  for (const leak of [...LEAKS, serverKey]) {
     t.notOk(logged.join('\n').includes(leak), `${leak}: not in the server log (${logged.length} lines)`);
     t.notOk(bodies.join('\n').includes(leak), `${leak}: in no HTTP answer`);
   }
