@@ -529,9 +529,12 @@ test('Cancel and Delete Sales Invoice with cancelled Shipments', async (t) => {
     'SINV-1001 deleted'
   );
 
+  // Pacioli (lead r23, verifier-2 r44 note 2): each shipment by its own
+  // name (this checked 'SINV-1001', the invoice's, so it could never fail).
+  t.ok(transfers.length > 0, `${transfers.length} linked shipments to check`);
   for (const { name } of transfers) {
     t.notOk(
-      await fyo.db.exists(ModelNameEnum.Shipment, 'SINV-1001'),
+      await fyo.db.exists(ModelNameEnum.Shipment, name),
       `linked Shipment ${name} deleted`
     );
   }
