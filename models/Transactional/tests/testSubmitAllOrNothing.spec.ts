@@ -220,6 +220,41 @@ test('a cancel whose reversal fails part-way: still submitted, rows untouched', 
   );
 });
 
+test('after a refused submit, a settings document held from before is still the one in use', async (t) => {
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  const pay = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+    party: 'Khách Toàn Vẹn',
+    paymentType: 'Receive',
+    date: '2026-05-06',
+    account: accountName('131'),
+    paymentAccount: usdBank,
+    amount: fyo.pesa(1000),
+    paymentMethod: 'Bank',
+    referenceId: 'TT-AON-2',
+    clearanceDate: '2026-05-06',
+  }) as Doc;
+  await pay.sync();
+  t.match(
+    await refused(() => pay.submit()),
+    /^FOREIGN_ACCOUNT_NEEDS_JOURNAL /,
+    'refused (rolled back)'
+  );
+  t.equal(
+    await fyo.doc.getDoc(ModelNameEnum.AccountingSettings),
+    settings,
+    'getDoc returns the same settings instance'
+  );
+  t.equal(fyo.singles.AccountingSettings, settings, 'and fyo.singles holds it');
+  const before = !!settings.enablePartialPayment;
+  await settings.setAndSync('enablePartialPayment', !before);
+  t.equal(
+    !!fyo.singles.AccountingSettings!.enablePartialPayment,
+    !before,
+    'a change through it is what the rest of the app reads'
+  );
+  await settings.setAndSync('enablePartialPayment', before);
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
