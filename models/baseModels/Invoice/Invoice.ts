@@ -155,6 +155,8 @@ export abstract class Invoice extends Transactional {
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
   backReference?: string;
+  /** Pacioli (#47): the order this invoice bills, if any. */
+  order?: string;
   submitted?: boolean;
   cancelled?: boolean;
   makeAutoPayment?: boolean;
@@ -2610,6 +2612,9 @@ export abstract class Invoice extends Transactional {
       numberSeries,
       backReference: this.name,
       returnAgainst: linkedEntries ? linkedEntries.Shipment![0] : '',
+      // Pacioli (#47, lead r28): a transfer made from an invoice keeps its
+      // order, and each line its order line.
+      ...(this.order ? { order: this.order } : {}),
     };
 
     let location = this.autoStockTransferLocation;
@@ -2644,6 +2649,7 @@ export abstract class Invoice extends Transactional {
           description: row.description,
           hsnCode: row.hsnCode,
           isFreeItem,
+          ...(row.orderItem ? { orderItem: row.orderItem } : {}),
         });
         continue;
       }
@@ -2691,6 +2697,7 @@ export abstract class Invoice extends Transactional {
         batch,
         description,
         hsnCode,
+        ...(row.orderItem ? { orderItem: row.orderItem } : {}),
       });
     }
 
