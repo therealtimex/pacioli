@@ -14795,8 +14795,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     }
   }
   if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    // lead r57: "SKIP:" first, so a farm log can be grepped for it.
     t.skip(
-      `no Chromium on this host (PACIOLI_CHROMIUM unset; Playwright's not downloaded): the browser smoke did not run`
+      `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the browser smoke did not run`
     );
     t.end();
     return;
