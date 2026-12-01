@@ -664,11 +664,7 @@ export async function recordSale(
           );
         // The receipt in the same transaction: if it can't be made, nothing
         // is recorded.
-        const receipt = await receiptFor(
-          fyo,
-          String(inv.name),
-          given ?? undefined
-        );
+        const receipt = await receiptFor(fyo, String(inv.name));
         return { inv, shp, pays, receipt };
       });
       await call.attach(ModelNameEnum.SalesInvoice, out.inv.name as string);
@@ -706,20 +702,15 @@ export async function recordSale(
 
 /**
  * The receipt (lead r37): tools-dev's model (one source of truth with the
- * PDF), and the link the page prints, with the cash handed over (not
- * stored: a reprint without it shows no change).
+ * PDF), and the link the page prints. The cash handed over is stored on the
+ * sale's cash payment (lead r47, since 8a48ff36), and the receipt reads it
+ * from there, so the link carries no cashTendered and every reprint shows
+ * the stored change (lead r64; tools-dev's 52ba77b2).
  */
-async function receiptFor(fyo: Fyo, invoice: string, cashTendered?: string) {
-  const q = cashTendered
-    ? `?cashTendered=${encodeURIComponent(cashTendered)}`
-    : '';
+async function receiptFor(fyo: Fyo, invoice: string) {
   return {
-    pdf: `/api/view/till-receipt/${encodeURIComponent(invoice)}${q}`,
-    ...(await tillReceiptModel(
-      fyo,
-      invoice,
-      cashTendered ? { cashTendered } : {}
-    )),
+    pdf: `/api/view/till-receipt/${encodeURIComponent(invoice)}`,
+    ...(await tillReceiptModel(fyo, invoice)),
   };
 }
 

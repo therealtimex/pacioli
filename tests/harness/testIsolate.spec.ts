@@ -1,0 +1,116 @@
+/**
+ * #55: tests/harness/isolate.ts keeps each spec file to itself in the one
+ * tape process. Two fixtures run in a child tape: the first changes env,
+ * umask, the working folder, a repo class's methods and temp folders, at
+ * load and in a test; the second checks it sees none of it. Without the
+ * harness the second fails, so the fixtures do detect the leaks.
+ */
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+
+const root = path.resolve(__dirname, '..', '..');
+const fixture = (n: string) =>
+  path.join('tests', 'harness', 'fixtures', `${n}.fixture.ts`);
+const fixtures = ['leaky', 'clean'].map(fixture);
+
+function runTape(withHarness: boolean, files = fixtures) {
+  const u = process.umask(0o022);
+  process.umask(u);
+  // The control run (no harness) leaves its folders: give it its own.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-isolate-'));
+  const out = spawnSync(
+    './scripts/runner.sh',
+    [
+      './node_modules/.bin/tape',
+      ...(withHarness ? ['-r', './tests/harness/isolate.ts'] : []),
+      ...files,
+    ],
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        TMPDIR: tmp,
+        TMP: tmp,
+        TEMP: tmp,
+        PACIOLI_ISOLATE_UMASK: u.toString(8),
+      },
+      encoding: 'utf8',
+      timeout: 120_000,
+    }
+  );
+  // What the run left in the temp folder it was given: the harness makes
+  // its own pacioli-run-* there and removes it at exit (verifier-2 r39
+  // note 1).
+  const runFolders = fs
+    .readdirSync(tmp)
+    .filter((n) => n.startsWith('pacioli-run-'));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return { status: out.status, tap: `${out.stdout}${out.stderr}`, runFolders };
+}
+
+test('isolate: the second file sees nothing the first one changed', (t) => {
+  const { status, tap, runFolders } = runTape(true);
+  t.equal(status, 0, 'the fixtures pass');
+  t.deepEqual(runFolders, [], "the run's own temp folder is gone at exit");
+  t.match(tap, /# fail\s+0|# ok/, 'no failing assertion');
+  t.notOk(/^not ok/m.test(tap), 'no "not ok" line');
+  const leak = tap
+    .split('\n')
+    .find((l) => l.includes('isolate: tests/harness/fixtures/leaky'));
+  t.ok(leak, 'the leaky file is named');
+  for (const what of [
+    'env PACIOLI_ISOLATE_TEST',
+    'umask 77',
+    'cwd',
+    'patched tests/harness/fixtures/widget.ts Widget',
+    'temp pacioli-leaky-load-',
+    'pacioli-leaky-test-',
+  ])
+    t.ok(leak?.includes(what), `it left: ${what}`);
+  t.notOk(
+    leak?.includes('PACIOLI_ISOLATE_LOAD'),
+    'its own load-time env is setup, not a leak'
+  );
+  t.notOk(
+    tap.includes('isolate: tests/harness/fixtures/clean'),
+    'the clean file leaves nothing'
+  );
+  t.end();
+});
+
+test('isolate: without the harness the same fixtures fail (control)', (t) => {
+  const { status, tap } = runTape(false);
+  t.notEqual(status, 0, 'the run fails');
+  for (const what of [
+    'no load-time env',
+    'no test-time env',
+    'the umask',
+    'the working folder',
+    'the prototype',
+    'no static added',
+    'its temp folders removed',
+  ])
+    t.ok(new RegExp(`^not ok \\d+ ${what}$`, 'm').test(tap), `fails: ${what}`);
+  t.end();
+});
+
+test('isolate: the run folder removed from outside: the run goes on, the file fails by name (lead r41)', (t) => {
+  const { status, tap } = runTape(true, [fixture('vanish'), fixture('clean')]);
+  t.notEqual(status, 0, 'the run fails');
+  t.notOk(/ENOENT|scandir/.test(tap), 'no crash on the missing folder');
+  t.ok(
+    /^not ok \d+ isolate: the run's temp folder .* was gone after tests\/harness\/fixtures\/vanish\.fixture\.ts \(something outside this run removed it\); made again$/m.test(
+      tap
+    ),
+    'a named failure of the file that saw it gone'
+  );
+  t.equal((tap.match(/^not ok/gm) ?? []).length, 1, 'only that one');
+  t.ok(
+    /^ok \d+ its temp folders removed$/m.test(tap) && /^# (pass|ok)/m.test(tap),
+    'the next file ran in the folder made again, and the run finished'
+  );
+  t.end();
+});

@@ -93,17 +93,58 @@ export interface TestNode {
   parent: TestNode | null;
 }
 
-const node = (kind: TestNode['kind'], tag = '', text = ''): TestNode => ({
-  kind,
-  tag,
-  text,
-  props: {},
-  children: [],
-  parent: null,
-});
+const node = (kind: TestNode['kind'], tag = '', text = ''): TestNode => {
+  const n: TestNode = {
+    kind,
+    tag,
+    text,
+    props: {},
+    children: [],
+    parent: null,
+  };
+  // #58: Vue's DOM directives (v-model on a native input) listen on the
+  // element itself: a quiet listener API, the handlers kept by event.
+  const listeners: Record<string, unknown[]> = {};
+  Object.defineProperties(n, {
+    addEventListener: {
+      value: (event: string, h: unknown) => (listeners[event] ??= []).push(h),
+    },
+    removeEventListener: {
+      value: (event: string, h: unknown) => {
+        listeners[event] = (listeners[event] ?? []).filter((x) => x !== h);
+      },
+    },
+    listeners: { value: listeners },
+    // What components call on their element refs: focus and scrolling (no
+    // effect here), and a query by id or by one attribute.
+    focus: { value: () => undefined },
+    blur: { value: () => undefined },
+    scrollIntoView: { value: () => undefined },
+    querySelector: { value: (sel: string) => query(n, sel)[0] ?? null },
+    querySelectorAll: { value: (sel: string) => query(n, sel) },
+  });
+  return n;
+};
 
-function detach(n: TestNode) {
-  if (!n.parent) return;
+/** `#id` or `[attr="value"]` (one simple selector) under `root`. */
+function query(root: TestNode, sel: string): TestNode[] {
+  const id = /^#(.+)$/.exec(sel)?.[1]?.replace(/\\(.)/g, '$1');
+  const attr = /^\[([\w-]+)(?:=["']?([^"'\]]*)["']?)?\]$/.exec(sel);
+  return allNodes(root)
+    .slice(1)
+    .filter((x) =>
+      id !== undefined
+        ? x.props.id === id
+        : attr
+        ? attr[2] === undefined
+          ? attr[1] in x.props
+          : String(x.props[attr[1]]) === attr[2]
+        : false
+    );
+}
+
+function detach(n: TestNode | null) {
+  if (!n || !n.parent) return;
   const i = n.parent.children.indexOf(n);
   if (i >= 0) n.parent.children.splice(i, 1);
   n.parent = null;
@@ -171,6 +212,184 @@ export function mountSfc(
       const handler = n?.props.onClick;
       if (typeof handler !== 'function') throw new Error(`no click on ${id}`);
       (handler as (e: unknown) => void)({});
+    },
+    unmount: () => app.unmount(),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Mounting a page: its router and its data, as the app gives them       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * #58: the app's routes by name and path, read from ui/src/router.ts, each
+ * with a stub page: a page under test resolves its RouterLinks (to a name
+ * or a path) to the app's own hrefs, without loading every page.
+ */
+function appRoutes(): { path: string; name?: string }[] {
+  const src = fs.readFileSync(
+    path.resolve(__dirname, '..', 'src', 'router.ts'),
+    'utf8'
+  );
+  const out: { path: string; name?: string }[] = [];
+  for (const m of src.matchAll(
+    /\{\s*path:\s*'([^']+)',\s*(?:name:\s*'([^']+)')?/g
+  ))
+    out.push({ path: m[1], ...(m[2] ? { name: m[2] } : {}) });
+  return out;
+}
+
+/**
+ * Modules replaced for every importer while pages are mounted (#58),
+ * keyed by their path under ui/src without extension (e.g. 'lib/useApi',
+ * which imports the router and every page). Each is one stable object,
+ * refilled per mount: a module that bound it once (cached) sees the
+ * current mount's fake.
+ */
+const SRC = path.resolve(__dirname, '..', 'src');
+const pageMocks = new Map<string, Record<string, unknown>>();
+let loadPatched = false;
+function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
+  for (const [rel, value] of Object.entries(mocks)) {
+    const key = path.resolve(SRC, rel);
+    let o = pageMocks.get(key);
+    if (!o) {
+      o = { __esModule: true };
+      pageMocks.set(key, o);
+    }
+    for (const k of Object.keys(o)) if (k !== '__esModule') delete o[k];
+    Object.assign(o, value);
+  }
+  if (loadPatched) return;
+  loadPatched = true;
+  const M = Module as unknown as {
+    _load(request: string, parent: unknown, isMain: boolean): unknown;
+    _resolveFilename(request: string, parent: unknown, isMain: boolean): string;
+  };
+  const original = M._load;
+  M._load = function (request: string, parent: unknown, isMain: boolean) {
+    if (
+      pageMocks.size &&
+      (request.startsWith('.') || request.startsWith('/'))
+    ) {
+      let file = '';
+      try {
+        file = M._resolveFilename(request, parent, isMain);
+      } catch {
+        file = '';
+      }
+      const hit = pageMocks.get(file.replace(/\.(ts|js)$/, ''));
+      if (hit) return hit;
+    }
+    // eslint-disable-next-line prefer-rest-params
+    return original.apply(
+      this,
+      arguments as unknown as [string, unknown, boolean]
+    );
+  };
+}
+
+/** Let the page's loads (promises, timers of 0) settle. */
+export async function settle(rounds = 8): Promise<void> {
+  for (let i = 0; i < rounds; i++) await new Promise((r) => setTimeout(r, 0));
+}
+
+/**
+ * #58: mount a page (props in, at a route) with the app's routes, the
+ * modules in `mocks` replaced for every importer (installPageMocks: e.g.
+ * 'lib/useApi' with a fake `api`), and its data loaded: the template
+ * rendered as the browser would, not read as text. Find by data-test,
+ * click, read text; `push` moves the route (query changes re-run watchers).
+ */
+export async function mountPage(
+  file: string,
+  opts: {
+    props?: Record<string, unknown>;
+    /** By path under ui/src without extension: { 'lib/useApi': { api, … } }. */
+    mocks?: Record<string, Record<string, unknown>>;
+    route?: string;
+  } = {}
+) {
+  installPageMocks(opts.mocks ?? {});
+  // No DOM in Node: what pages touch of `document` (the title, focus after
+  // an action, the visibility poll) as a quiet stub.
+  const g = globalThis as unknown as { document?: unknown; CSS?: unknown };
+  // Tabs focuses the chosen tab by id (CSS.escape).
+  if (!g.CSS)
+    g.CSS = { escape: (v: string) => v.replace(/[^\w-]/g, (c) => `\\${c}`) };
+  if (!g.document)
+    g.document = {
+      title: '',
+      visibilityState: 'visible',
+      body: { classList: { add() {}, remove() {}, contains: () => false } },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getElementById: () => null,
+      addEventListener() {},
+      removeEventListener() {},
+    };
+  const { createRouter, createMemoryHistory } = await import('vue-router');
+  const stub = { render: () => null };
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: appRoutes().map((r) => ({ ...r, component: stub })),
+  });
+  await router.push(opts.route ?? '/');
+  await router.isReady();
+  const root = node('element', 'root');
+  const app = testRenderer.createApp(loadSfc(file), opts.props ?? {});
+  app.config.warnHandler = () => undefined;
+  app.use(router);
+  app.mount(root);
+  await settle();
+  const all = () => allNodes(root);
+  const byTest = (id: string) =>
+    all().filter((n) => n.props['data-test'] === id);
+  return {
+    root,
+    router,
+    /** Every element with this data-test, in document order. */
+    byTest,
+    /** The first one, or null. */
+    one: (id: string) => byTest(id)[0] ?? null,
+    /** Its text, spaces collapsed ('' when absent). */
+    text: (id: string) =>
+      byTest(id)
+        .map((n) => textOf(n))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    /** Whether `a` comes before `b` in the page. */
+    before: (a: string, b: string) => {
+      const list = all();
+      const i = list.findIndex((n) => n.props['data-test'] === a);
+      const j = list.findIndex((n) => n.props['data-test'] === b);
+      return i >= 0 && j >= 0 && i < j;
+    },
+    /** Elements whose prop `key` equals `value` (e.g. data-cumulative '1'). */
+    where: (key: string, value: unknown) =>
+      all().filter((n) => n.props[key] === value),
+    /** Click the first element whose prop `key` equals `value`. */
+    async clickWhere(key: string, value: unknown) {
+      const n = all().find((x) => x.props[key] === value);
+      const handler = n?.props.onClick;
+      if (typeof handler !== 'function')
+        throw new Error(`no click on [${key}=${String(value)}]`);
+      await (handler as (e: unknown) => unknown)({ preventDefault() {} });
+      await settle();
+    },
+    /** The route now (path and query), after the page's own replaces. */
+    route: () => router.currentRoute.value,
+    async click(id: string) {
+      const n = byTest(id)[0];
+      const handler = n?.props.onClick;
+      if (typeof handler !== 'function') throw new Error(`no click on ${id}`);
+      await (handler as (e: unknown) => unknown)({ preventDefault() {} });
+      await settle();
+    },
+    async push(to: string) {
+      await router.push(to);
+      await settle();
     },
     unmount: () => app.unmount(),
   };

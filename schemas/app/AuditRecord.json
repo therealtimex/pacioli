@@ -91,6 +91,26 @@
           "label": "Account Relabelled"
         },
         {
+          "value": "OutstandingCorrected",
+          "label": "Outstanding Corrected"
+        },
+        {
+          "value": "OrderConfirmed",
+          "label": "Order Confirmed"
+        },
+        {
+          "value": "OrderAmended",
+          "label": "Order Amended"
+        },
+        {
+          "value": "OrderClosed",
+          "label": "Order Closed"
+        },
+        {
+          "value": "OrderCancelled",
+          "label": "Order Cancelled"
+        },
+        {
           "value": "NumberSeriesChanged",
           "label": "Number Series Changed"
         },
@@ -140,7 +160,11 @@
         { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" },
         { "value": "BudgetAdded", "label": "Budget Added" },
         { "value": "BudgetChanged", "label": "Budget Changed" },
-        { "value": "PartyGstChanged", "label": "Party GST Changed" }
+        { "value": "PartyGstChanged", "label": "Party GST Changed" },
+        {
+          "value": "RecurringTemplateChanged",
+          "label": "Recurring Template Changed"
+        }
       ]
     },
     {

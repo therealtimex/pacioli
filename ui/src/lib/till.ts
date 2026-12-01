@@ -21,7 +21,7 @@
  * - `POST api/till/sessions/:name/close`                closing entry + batch request;
  *                                                       again with the recorded count:
  *                                                       the batch requested again
- * - `GET  api/view/till-receipt/:invoice?cashTendered`  tools-dev's PDF (the sale's `receipt.pdf`)
+ * - `GET  api/view/till-receipt/:invoice`               tools-dev's PDF (the sale's `receipt.pdf`)
  *
  * All take the approver token: v1 tills are owner-run (lead's decision 3),
  * so whoever is at the till can approve. Nothing the till sends is kept
@@ -304,9 +304,10 @@ export interface PricedCart {
 /**
  * The till receipt's model (tools-dev's print_till_receipt, one source of
  * truth with its PDF): the draft's own number, the lines, taxes and totals
- * as the invoice holds them, the session's payments (cash as tendered when
- * the sale was sent with the cash handed over), and `pdf`, the link to its
- * PDF (`/api/view/till-receipt/<invoice>?cashTendered=…`).
+ * as the invoice holds them, the session's payments (cash as tendered,
+ * from the cash handed over that the sale stored on its cash payment), and
+ * `pdf`, the link to its PDF (`/api/view/till-receipt/<invoice>`, with no
+ * `cashTendered`: the receipt reads the stored value, lead r55).
  */
 export interface Receipt {
   pdf: string;
@@ -407,10 +408,40 @@ export interface CloseResult {
 /** An exact decimal string from units (2 places at least). */
 const str = (u: bigint) => unitsToString(u);
 const units = (v: unknown) => toUnits(v) ?? 0n;
+/**
+ * The payment methods a new company gets (backend/patches/
+ * createPaymentMethods.ts), named in English: shown in the viewer's words.
+ * Only a label: what is sent and stored is the method's own name.
+ */
+export const DEFAULT_METHODS = ['Cash', 'Bank', 'Transfer'] as const;
+export function methodLabel(name: string | null | undefined): string {
+  return name && (DEFAULT_METHODS as readonly string[]).includes(name)
+    ? t(`till.method.${name}`)
+    : name ?? '';
+}
 
-/** A till's name; the company's one till (no POS profile) in words. */
+/** The core's default item unit (schemas/app/Item.json), in words. */
+export const DEFAULT_UNIT = 'Unit';
+export function unitLabel(unit: string | null | undefined): string {
+  return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
+}
+
+/** A price part to show: not zero (a sale without tax shows no tax line). */
+export const pricedPartShown = (v: unknown) => units(v) !== 0n;
+
+/**
+ * The POS profile `set_till_settings` makes when there is none (agent-tools
+ * MAIN_TILL): the company's one till, named in English.
+ */
+export const MAIN_TILL = 'Main till';
+
+/**
+ * A till's name. The company's one till (no POS profile), and the profile
+ * the tool names "Main till", in the viewer's words (r44: the shop set up
+ * through tools showed "Main till" in vi and pl).
+ */
 export function tillLabel(name: string | null | undefined): string {
-  return name ?? t('till.mainTill');
+  return !name || name === MAIN_TILL ? t('till.mainTill') : name;
 }
 
 export function tillStatusKey(s: string): string | null {
@@ -553,7 +584,7 @@ export function cartIssues(cart: CartLine[]): CartIssue[] {
         key: 'till.issue.stock',
         params: {
           available: String(l.item.available),
-          unit: l.item.unit ?? '',
+          unit: unitLabel(l.item.unit),
         },
       });
   });
@@ -665,7 +696,10 @@ export function paymentsBody(
   return out;
 }
 
-/** The cash the customer handed over (for the change on the receipt). */
+/**
+ * The cash the customer handed over, sent with the sale: the route stores
+ * it on the sale's cash payment, and the receipt reads the change from there.
+ */
 export function cashTendered(
   paid: { method: string; amount: string }[],
   methods: TillMethod[]
@@ -879,7 +913,7 @@ export function canRequestAgain(
 
 /**
  * The receipt's PDF link as the sale's answer gives it
- * (`/api/view/till-receipt/<invoice>?cashTendered=…`), as a view request
+ * (`/api/view/till-receipt/<invoice>`), as a view request
  * (the token goes in the header, never in a URL); null for any other link.
  */
 export function receiptRequest(

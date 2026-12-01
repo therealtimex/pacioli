@@ -65,6 +65,8 @@
  *                                                its change history
  *   GET /api/view/quotes?party&invoiced&limit    list_quotes (#12)
  *   GET /api/view/quotes/:name                   get_quote: one quote, its invoices
+ *   GET /api/view/orders?side&filter&party&limit list_orders: open orders, the backlog
+ *   GET /api/view/order/:name                    get_order: one order, its progress and documents
  *   GET /api/view/price-lists?for&includeDisabled  list_price_lists (#14)
  *   GET /api/view/price-lists/:name              get_price_list: its rates
  *   GET /api/view/units                          list_units: units, item conversions (#17)
@@ -136,7 +138,13 @@ import {
   pastCsvImports,
 } from './tools/csvImport';
 import { VarianceArgs, varianceInput } from './tools/budgets';
-import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
+import { ClaimsArgs, claimsInput } from './tools/expenseClaims';
+import {
+  dataFontDirs,
+  printPdf,
+  statementPdf,
+  tillReceiptPdf,
+} from './tools/print';
 import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
@@ -193,11 +201,14 @@ export const VIEW_ROUTES = [
   'sources',
   'quotes',
   'quote',
+  'orders',
+  'order',
   'price-lists',
   'price-list',
   'units',
   'leads',
   'lead',
+  'recurring',
   'pricing-rules',
   'coupon-codes',
   'loyalty-programs',
@@ -220,6 +231,7 @@ export const VIEW_ROUTES = [
   'till-return-source',
   'budgets',
   'budget-variance',
+  'expense-claims',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -549,6 +561,18 @@ const leadsQuery = s.object({
   status: s.optional(s.enum([...LEAD_STATUSES, 'Converted'] as const)),
   limit: s.optional(s.int({ min: 1, max: 500 })),
 });
+// #41: recurring templates.
+const recurringQuery = s.object({
+  asOf: s.optional(s.date('Due as at this date. Default today.')),
+  template: s.optional(s.string({ max: 140 })),
+});
+const ordersQuery = s.object({
+  side: s.optional(s.enum(['sales', 'purchase'] as const)),
+  filter: s.optional(s.enum(['open', 'toDeliver', 'toBill', 'all'] as const)),
+  party: s.optional(s.string({ max: 200 })),
+  limit: s.optional(s.int({ min: 1, max: 1000 })),
+});
+
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
@@ -648,7 +672,7 @@ const ROUTES: Record<
   },
 
   async print(fyo, query, params) {
-    parse(noQuery, query);
+    const q = parse<InferShape<typeof printQuery.shape>>(printQuery, query);
     const schemaName = params.schemaName ?? '';
     if (!(PRINTABLE as readonly string[]).includes(schemaName)) {
       throw fieldError(
@@ -660,7 +684,14 @@ const ROUTES: Record<
     }
     return {
       print: await serialized(() =>
-        printPdf(fyo, schemaName as Printable, params.name ?? '')
+        printPdf(
+          fyo,
+          schemaName as Printable,
+          params.name ?? '',
+          'name',
+          dataFontDirs(fyo),
+          q.language
+        )
       ),
     };
   },
@@ -701,6 +732,12 @@ const ROUTES: Record<
       ...(cumulative ? { cumulative: cumulative === 'true' } : {}),
     };
     return read(fyo, 'get_budget_variance', args);
+  },
+
+  async 'expense-claims'(fyo, query) {
+    // #44: get_expense_claims (format csv: the CSV inside the JSON).
+    const q = parse<ClaimsArgs>(claimsInput, query);
+    return read(fyo, 'get_expense_claims', q);
   },
 
   async 'csv-imports'(fyo, query) {
@@ -842,9 +879,52 @@ const ROUTES: Record<
     return { lead: await read(fyo, 'get_lead', { name: params.name ?? '' }) };
   },
 
+  async recurring(fyo, query) {
+    const q = parse<InferShape<typeof recurringQuery.shape>>(
+      recurringQuery,
+      query
+    );
+    return q.template
+      ? {
+          recurring: await read(fyo, 'get_recurring_template', {
+            name: q.template,
+            ...(q.asOf ? { asOf: q.asOf } : {}),
+          }),
+        }
+      : {
+          recurring: await read(
+            fyo,
+            'list_recurring_templates',
+            q.asOf ? { asOf: q.asOf } : {}
+          ),
+        };
+  },
+
   async quote(fyo, query, params) {
     parse(noQuery, query);
     return { quote: await read(fyo, 'get_quote', { name: params.name ?? '' }) };
+  },
+
+  // #47 (lead r68): open orders and the backlog, for ui-dev's pages.
+  async orders(fyo, query) {
+    const q = parse<InferShape<typeof ordersQuery.shape>>(ordersQuery, query, [
+      'limit',
+    ]);
+    return {
+      orders: await read(fyo, 'list_orders', {
+        ...defined({
+          side: q.side,
+          filter: q.filter,
+          party: q.party,
+          limit: q.limit,
+        }),
+      }),
+    };
+  },
+
+  async order(fyo, query, params) {
+    parse(noQuery, query);
+    return await read(fyo, 'get_order', { order: params.name ?? '' });
   },
 
   async company(fyo, query) {
@@ -1749,6 +1829,11 @@ export async function handleSourceFileRequest(
 /* ------------------------------------------------------------------ */
 /* #45: a party's statement as a PDF (the bytes)                       */
 /* ------------------------------------------------------------------ */
+
+// #59: the A4 print's labels in en, vi or pl (default: the company's).
+const printQuery = s.object({
+  language: s.optional(s.enum(STATEMENT_LANGUAGES)),
+});
 
 const statementPdfQuery = s.object({
   party: s.string({ max: 200 }),

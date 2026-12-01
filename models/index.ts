@@ -31,6 +31,10 @@ import { SalesInvoice } from './baseModels/SalesInvoice/SalesInvoice';
 import { SalesInvoiceItem } from './baseModels/SalesInvoiceItem/SalesInvoiceItem';
 import { SalesQuote } from './baseModels/SalesQuote/SalesQuote';
 import { SalesQuoteItem } from './baseModels/SalesQuoteItem/SalesQuoteItem';
+import { SalesOrder } from './baseModels/Order/SalesOrder';
+import { SalesOrderItem } from './baseModels/Order/SalesOrderItem';
+import { PurchaseOrder } from './baseModels/Order/PurchaseOrder';
+import { PurchaseOrderItem } from './baseModels/Order/PurchaseOrderItem';
 import { SetupWizard } from './baseModels/SetupWizard/SetupWizard';
 import { ItemGroup } from './baseModels/ItemGroup/ItemGroup';
 import { Tax } from './baseModels/Tax/Tax';
@@ -54,6 +58,7 @@ import { POSSettings } from './inventory/Point of Sale/POSSettings';
 import { POSProfile } from './baseModels/POSProfile/PosProfile';
 import { POSOpeningShift } from './inventory/Point of Sale/POSOpeningShift';
 import { TillSession } from './inventory/Point of Sale/TillSession';
+import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTemplate';
 import { Budget } from './baseModels/Budget/Budget';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
 import { ERPNextSyncSettings } from './baseModels/ERPNextSyncSettings/ERPNextSyncSettings';
@@ -97,6 +102,10 @@ export const models = {
   AppliedCouponCodes,
   SalesQuote,
   SalesQuoteItem,
+  SalesOrder,
+  SalesOrderItem,
+  PurchaseOrder,
+  PurchaseOrderItem,
   SerialNumber,
   SetupWizard,
   PrintTemplate,
@@ -121,6 +130,7 @@ export const models = {
   POSProfile,
   POSOpeningShift,
   TillSession,
+  RecurringTemplate,
   Budget,
   POSClosingShift,
   // ERPNext Sync

@@ -158,7 +158,7 @@ import type {
   FixedAssetRegister,
   RegisterAsset,
 } from '../src/lib/assets';
-import { allNodes, mountSfc, renderSfc, textOf } from './sfc';
+import { allNodes, mountPage, mountSfc, renderSfc, textOf } from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -293,7 +293,14 @@ const root = path.resolve(__dirname, '..', '..');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-'));
 const uiDist = path.join(tmpDir, 'dist');
 const dbPath = path.join(tmpDir, 'ui.books.db');
-const newCompany = { companyName: 'UI Test Co', country: 'United States' };
+// #57: the company's year is stated. The spec's documents and periods are
+// in 2026, and a company set up without one takes the year of "today".
+const newCompany = {
+  companyName: 'UI Test Co',
+  country: 'United States',
+  fiscalYearStart: '2026-01-01',
+  fiscalYearEnd: '2026-12-31',
+};
 
 let server: RunningServer | undefined;
 let api = createApi();
@@ -320,6 +327,33 @@ async function agentTool(name: string, input: Record<string, unknown>) {
 
 let seq = 0;
 const key = (label: string) => `ui-test-${label}-${++seq}`;
+
+/**
+ * #58: a page of the app mounted against the suite's server, rendered (not
+ * read as text): the real API client at the server, signed in with the
+ * approver token; the build check left out.
+ */
+function mountApp(
+  page: string,
+  route: string,
+  props: Record<string, unknown> = {},
+  mocks: Record<string, Record<string, unknown>> = {}
+) {
+  return mountPage(path.join(root, 'ui/src/pages', page), {
+    route,
+    props,
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => APPROVER_TOKEN,
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => undefined },
+      ...mocks,
+    },
+  });
+}
 
 async function draftJE(date: string, amount: string, remark: string) {
   const fyo = getFyo();
@@ -10683,7 +10717,8 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     'and of its lines'
   );
   t.ok(
-    /pdf: `\/api\/view\/till-receipt\/\$\{encodeURIComponent\(invoice\)\}\$\{q\}`/.test(
+    // agent-dev, lead r64: the link carries no cashTendered (stored).
+    /pdf: `\/api\/view\/till-receipt\/\$\{encodeURIComponent\(invoice\)\}`/.test(
       read('agent-tools/till/tillWrites.ts')
     ),
     'the sale’s receipt.pdf is the till-receipt view, which the page asks with the token'
@@ -11002,6 +11037,144 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     ['0.00', '0.50', true, true],
     'the price route’s parts add up (5 points = 0.50; no rule discount here): the parts are shown'
   );
+  // r44 (lead: the price breakdown back, pinned to sum to the total): a
+  // sale where every part is there: a 10% rule discount, a taxed item and
+  // points redeemed. net − discount + tax − loyalty = the grand total.
+  // The suite's US chart has no tax account: one under a liability group.
+  const [liabilities] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Liability', isGroup: true },
+    orderBy: 'name',
+    order: 'asc',
+    limit: 1,
+  })) as { name: string }[];
+  const taxLeaf = 'R44 Sales Tax Payable';
+  await agentTool('create_account', {
+    idempotencyKey: key('r44-tax-account'),
+    name: taxLeaf,
+    parentAccount: liabilities.name,
+    isGroup: false,
+    accountType: 'Tax',
+  });
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'R44 Sales Tax 8%',
+      details: [{ account: taxLeaf, rate: 8 }],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'R44 Juice',
+      rate: fyo.pesa(5),
+      for: 'Both',
+      incomeAccount: income,
+      expenseAccount: expenseLeaf,
+      tax: 'R44 Sales Tax 8%',
+    })
+    .sync();
+  await agentTool('create_pricing_rule', {
+    idempotencyKey: key('r44-rule'),
+    title: 'R44 Juice 10% off',
+    items: [{ item: 'R44 Juice' }],
+    discount: { kind: 'percentage', value: '10' },
+  });
+  const [juice] = await item({ search: 'r44 juice' });
+  const juiceCart = till.addToCart([], juice);
+  till.addToCart(juiceCart, juice);
+  const full = (
+    await api.till.price(APPROVER_TOKEN, S, {
+      customer: CUSTOMER,
+      redeemLoyaltyPoints: '3',
+      lines: till.cartBody(juiceCart, one.canChangeRate),
+    })
+  ).priced;
+  const nonZero = (x: string | undefined) => Number(x ?? 0) !== 0;
+  t.ok(
+    nonZero(full.netTotal) &&
+      nonZero(full.discountTotal) &&
+      nonZero(full.taxTotal) &&
+      nonZero(full.loyalty?.amount) &&
+      till.pricedAddsUp(full),
+    `every part, and they add up: ${full.netTotal} − ${full.discountTotal} + ${full.taxTotal} − ${full.loyalty?.amount} (3 points) = ${full.grandTotal}`
+  );
+  // The page: each part on its own line (a zero discount or tax left
+  // out), the total always.
+  const tillPage = read('ui/src/pages/Till.vue');
+  t.ok(
+    /v-if="pricedPartShown\(priced\.discountTotal\)"/.test(tillPage) &&
+      /v-if="pricedPartShown\(priced\.taxTotal\)"/.test(tillPage) &&
+      /data-test="till-priced-net"/.test(tillPage) &&
+      /data-test="till-priced-loyalty"/.test(tillPage) &&
+      [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')].join() ===
+        'false,true',
+    'the breakdown: net, then the discount and tax when not zero, the points, the total'
+  );
+  // The profile set_till_settings makes is "Main till": said in the
+  // viewer's words, as the unnamed till is.
+  const { MAIN_TILL } = await import('agent-tools/tools/tillSettings');
+  const { session: ses } = await import('../src/lib/session');
+  const was = ses.lang;
+  try {
+    const said = (['en', 'vi', 'pl'] as const).map((l) => {
+      ses.lang = l;
+      return [
+        till.tillLabel(MAIN_TILL),
+        till.tillLabel(null),
+        till.tillLabel('Quầy 2'),
+      ];
+    });
+    t.deepEqual(
+      [till.MAIN_TILL === MAIN_TILL, said],
+      [
+        true,
+        [
+          ['Main till', 'Main till', 'Quầy 2'],
+          ['Quầy chính', 'Quầy chính', 'Quầy 2'],
+          ['Kasa główna', 'Kasa główna', 'Quầy 2'],
+        ],
+      ],
+      'the tool’s "Main till" profile in the viewer’s words (pinned to agent-tools); another till by its name'
+    );
+    // The core's default payment methods and item unit, in words too
+    // (labels only); another name as it is. The approval's stored till
+    // section stays as approved.
+    const patch = read('backend/patches/createPaymentMethods.ts');
+    const itemSchema = JSON.parse(read('schemas/app/Item.json')) as {
+      fields: { fieldname: string; default?: string }[];
+    };
+    const words = (['en', 'vi', 'pl'] as const).map((l) => {
+      ses.lang = l;
+      return [
+        ...till.DEFAULT_METHODS.map((m) => till.methodLabel(m)),
+        till.methodLabel('Card'),
+        till.unitLabel(till.DEFAULT_UNIT),
+        till.unitLabel('Kg'),
+      ];
+    });
+    t.deepEqual(
+      [
+        till.DEFAULT_METHODS.every((m) => patch.includes(`name: '${m}'`)),
+        itemSchema.fields.find((f) => f.fieldname === 'unit')?.default,
+        words,
+        /methodLabel|unitLabel/.test(
+          read('ui/src/components/till/TillSectionCard.vue')
+        ),
+      ],
+      [
+        true,
+        till.DEFAULT_UNIT,
+        [
+          ['Cash', 'Bank', 'Transfer', 'Card', 'pcs', 'Kg'],
+          ['Tiền mặt', 'Ngân hàng', 'Chuyển khoản', 'Card', 'cái', 'Kg'],
+          ['Gotówka', 'Bank', 'Przelew', 'Card', 'szt.', 'Kg'],
+        ],
+        false,
+      ],
+      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named; the approved till section as stored'
+    );
+  } finally {
+    ses.lang = was;
+  }
   t.ok(
     /<template v-if="pricedAddsUp\(priced\)">/.test(
       read('ui/src/pages/Till.vue')
@@ -11110,10 +11283,12 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     'the receipt model: the draft’s own number, cash as tendered (10.00), change 4.50, the coupon, the points; no VAT line in the US'
   );
   const req = till.receiptRequest(r.pdf);
+  // agent-dev, lead r64 (tools-dev's 52ba77b2): the receipt reads the cash
+  // handed over stored on the payment, so the link carries none.
   t.deepEqual(
-    req?.query,
-    { cashTendered: '10.00' },
-    `the PDF link carries the cash handed over (${r.pdf})`
+    req?.query ?? {},
+    {},
+    `the PDF link carries no cashTendered; the receipt reads the stored cash (${r.pdf})`
   );
   const printed = (
     await api.view<{ receipt: PrintResult & { receipt: Any } }>(
@@ -11981,22 +12156,75 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
     [false, null],
     'the list does not check (nothing is shown there)'
   );
+  // #58: the detail and the list, mounted against the server (was: their
+  // templates read as text): the signed posting on the detail only.
+  const detail36 = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
+    id: String(got.id),
+  });
+  const list36 = await mountApp('ApprovalList.vue', '/approvals');
+  t.ok(
+    detail36.byTest('signed-posting').length === 1 &&
+      detail36.byTest('signed-posting-line').length ===
+        (got.posting ?? []).length &&
+      allNodes(list36.root).some(
+        (n) =>
+          n.tag === 'a' && String(n.props.href ?? '').endsWith(`/a/${got.id}`)
+      ) &&
+      list36.byTest('signed-posting').length === 0 &&
+      list36.byTest('posts-differently').length === 0,
+    'on the approval detail only: its signed rows there; the list (which lists it) shows none'
+  );
+  detail36.unmount();
+  list36.unmount();
   await api.decide(APPROVER_TOKEN, got.id, {
     decision: 'reject',
     approverId: 'R36 Owner',
     reason: 'test only (synthetic, r36)',
   });
-  const page = read('ui/src/pages/ApprovalDetail.vue');
-  t.ok(
-    /<SignedPosting :approval="approval" \/>/.test(page) &&
-      !/SignedPosting/.test(read('ui/src/pages/ApprovalList.vue')),
-    'on the approval detail only, not the list'
+  // Posting differently, approved: the same detail with the server's
+  // answer as it would be (postsDifferently, stale). No "the agent posts it
+  // next" and no Post now: posting would be refused.
+  const differs = {
+    ...got,
+    status: 'approved',
+    effectiveStatus: 'stale',
+    decision: {
+      decision: 'approve',
+      approverId: 'R36 Owner',
+      approverKind: 'human',
+      reason: 'ok',
+      decidedAt: '2026-11-20T00:00:00.000Z',
+      signatureValid: true,
+    },
+    postsDifferently: {
+      account: 'Cash',
+      party: null,
+      approved: 'Cr $120.00',
+      now: 'Cr $125.00',
+    },
+  };
+  const differsPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${got.id}`,
+    { id: String(got.id) },
+    {
+      'lib/useApi': {
+        api: { ...api, getApproval: async () => ({ approval: differs }) },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /if \(a\?\.postsDifferently\) return null;/.test(page) &&
-      /!a\.postsDifferently &&/.test(page),
-    'posting differently: no "the agent posts it next" and no Post now (posting would be refused)'
+  t.deepEqual(
+    [
+      differsPage.byTest('posts-differently').length,
+      differsPage.byTest('posting').length,
+      differsPage.byTest('own-post').length,
+    ],
+    [1, 0, 0],
+    'posting differently: the warning; no "the agent posts it next" and no Post now (posting would be refused)'
   );
+  differsPage.unmount();
   t.end();
 });
 
@@ -12092,19 +12320,6 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     null,
     'no "the agent posts it next" for an unused approval'
   );
-  const list = read('ui/src/pages/ApprovalList.vue');
-  const detail = read('ui/src/pages/ApprovalDetail.vue');
-  t.ok(
-    /'approved',\s*'unused',/.test(list) &&
-      /filter\.value === 'unused'\s*\? 'approved'/.test(list) &&
-      /rowsForFilter\(/.test(list) &&
-      /<Alert v-if="unused" tone="info" data-test="unused">/.test(detail) &&
-      /a\.effectiveStatus !== 'unused' &&/.test(detail) &&
-      /approval\.effectiveStatus !== 'unused'\s*"\s*class="flex gap-2"\s*data-test="current-check"/.test(
-        detail
-      ),
-    'the list’s Not used tab (fetched as approved); the detail’s note; no Post now'
-  );
 
   // 4. On the suite's server: an approval made unused by a batch posting
   // its document; a due date on what is approved.
@@ -12174,6 +12389,38 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     approvedTab.some((r) => r.id === got.id),
     'the list: under Not used'
   );
+  // #58: the list's tabs and the detail, mounted against the server (was:
+  // their templates read as text).
+  const linked = (pg: { root: import('./sfc').TestNode }, id: string) =>
+    allNodes(pg.root).some(
+      (n) => n.tag === 'a' && String(n.props.href ?? '').endsWith(`/a/${id}`)
+    );
+  const unusedTab = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=unused'
+  );
+  const approvedTab2 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=approved'
+  );
+  const unusedPage = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
+    id: String(got.id),
+  });
+  t.deepEqual(
+    [
+      linked(unusedTab, String(got.id)),
+      linked(approvedTab2, String(got.id)),
+      unusedPage.byTest('unused').length,
+      unusedPage.byTest('posting').length +
+        unusedPage.byTest('own-post').length +
+        unusedPage.byTest('current-check').length,
+    ],
+    [true, false, 1, 0],
+    'the list: under Not used, not under Approved; the detail: the note, no next step, no Post now, no current check'
+  );
+  unusedTab.unmount();
+  approvedTab2.unmount();
+  unusedPage.unmount();
   const fyo = getFyo();
   const inv = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'R30 Statement Customer',
@@ -12388,37 +12635,6 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     ['over budget by 70', 'vượt ngân sách 70', 'ponad budżet o 70'],
     'over budget in words'
   );
-  // 3. Wiring: in Reports, read-only.
-  const page = read('ui/src/pages/Budgets.vue');
-  t.ok(
-    /path: '\/budgets', name: 'budgets', component: Budgets/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /const REPORTS[\s\S]*?\{ to: '\/budgets', key: 'nav\.budgets' \}[\s\S]*?\];/.test(
-        read('ui/src/components/NavBar.vue')
-      ),
-    '#/budgets, in Reports'
-  );
-  t.ok(
-    !/api\.(post|decide|agentTool|send)|agent-tools|method: 'POST'/.test(
-      page.replace(/<template>[\s\S]*$/, '')
-    ) && (page.match(/api\.view</g) ?? []).length === 4,
-    'read-only: the page only reads views (budgets, budget-variance, its CSV)'
-  );
-  t.ok(
-    /data-test="budget-balance-sheet-note"/.test(page) &&
-      /data-test="budget-disabled"/.test(page) &&
-      /varianceWords\(r\.total\.variance\)/.test(page) &&
-      /cellOf\(p, figure, cumulative\)/.test(page) &&
-      /cardTotalsOnly = computed\(\(\) => shownMonths\.value\.length > 3\)/.test(
-        page
-      ) &&
-      /:class="\{ 'cell-none': cardTotalsOnly \}"/.test(page) &&
-      page.indexOf('data-test="budget-total-variance"') <
-        page.indexOf('v-for="p in r.periods"'),
-    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen; the range totals first; on a phone, a long range as totals only'
-  );
-
   // 4. On the suite's server.
   const fyo = getFyo();
   const { dateToISO } = await import('agent-tools/money');
@@ -12611,8 +12827,8 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     b.ROOT_TYPES.filter((r) => roots.includes(r)),
     `sections in the view’s order: ${roots.join(', ')}`
   );
-  // The running figures: the page adds them (the view refuses
-  // `cumulative` in a query string); equal to the tool's own.
+  // The running figures (the page asks the view since lead r51): the
+  // lib's sums equal the tool's own.
   type BV = import('../src/lib/budgets').BudgetVariance;
   // A read tool takes its input alone (no agentId or reason).
   const readTool = async (name: string, input: Record<string, unknown>) => {
@@ -12675,6 +12891,104 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     ) && csv.includes('R38 Travel'),
     'Download CSV: the view’s CSV'
   );
+
+  // #58: the pages, mounted against the server (was: their templates read
+  // as text). Reports links the budgets; the page only reads views, also
+  // when its controls are used; what it shows of R38 Plan.
+  const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
+    route: '/budgets',
+  });
+  const navLink = allNodes(nav.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/budgets'
+  );
+  t.ok(
+    navLink !== undefined &&
+      textOf(navLink).trim() === translate('en', 'nav.budgets') &&
+      nav.byTest('subnav').length === 1,
+    '#/budgets, in Reports (the open group’s links)'
+  );
+  nav.unmount();
+  const used: string[] = [];
+  const watching = new Proxy(api, {
+    get(target, prop: string) {
+      const f = (target as unknown as Record<string, unknown>)[prop];
+      return typeof f === 'function'
+        ? (...args: unknown[]) => {
+            used.push(prop);
+            return (f as (...a: unknown[]) => unknown).apply(target, args);
+          }
+        : f;
+    },
+  });
+  const bp = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent('R38 Plan')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: watching,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const row38 = (acct: string) =>
+    bp
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === acct && !n.props['data-own']);
+  const inRow = (n: import('./sfc').TestNode | undefined, id: string) =>
+    n ? allNodes(n).find((x) => x.props['data-test'] === id) : undefined;
+  // Read before the month changes (R38 Closed Line has nothing in 2026-11).
+  const closedMarked = Boolean(
+    inRow(row38('R38 Closed Line'), 'budget-disabled')
+  );
+  const bsNote = bp.byTest('budget-balance-sheet-note').length;
+  const travelRow = row38('R38 Travel');
+  const order = travelRow
+    ? allNodes(travelRow).findIndex(
+        (x) => x.props['data-test'] === 'budget-total-variance'
+      ) <
+      allNodes(travelRow).findIndex((x) => x.props['data-period'] !== undefined)
+    : false;
+  const monthCells = () =>
+    bp
+      .byTest('budget-row')
+      .flatMap((r) =>
+        allNodes(r).filter((x) => x.props['data-period'] !== undefined)
+      );
+  const longRange = monthCells().every((c) =>
+    String(c.props.class ?? '').includes('cell-none')
+  );
+  await bp.clickWhere('data-figure', 'actual');
+  await bp.clickWhere('data-cumulative', '1');
+  await bp.push(
+    `/budgets?budget=${encodeURIComponent(
+      'R38 Plan'
+    )}&fromPeriod=2026-11&toPeriod=2026-11`
+  );
+  const oneMonth =
+    monthCells().length > 0 &&
+    monthCells().every(
+      (c) => !String(c.props.class ?? '').includes('cell-none')
+    );
+  t.deepEqual(
+    [
+      bsNote,
+      closedMarked,
+      inRow(travelRow, 'budget-variance-words')
+        ? textOf(inRow(travelRow, 'budget-variance-words')!)
+            .trim()
+            .startsWith(translate('en', 'budgets.under', { amount: '' }).trim())
+        : false,
+      order,
+      longRange,
+      oneMonth,
+      [...new Set(used)],
+    ],
+    [1, true, true, true, true, true, ['view']],
+    'the page: the balance sheet note; R38 Closed Line marked disabled; R38 Travel “under budget by …”; the range totals before the months; a year as totals only on a phone, one month not; only views read, also after its tabs and months were used'
+  );
+  bp.unmount();
   t.end();
 });
 
@@ -12776,23 +13090,6 @@ test('ui r45: a document that posts to an account disabled after the approval, n
       [],
       `${lang}: the warning's words`
     );
-  // 2. The page: before Post, kept fresh by the posting poll; Post stays.
-  const page = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /<PostsToDisabled\s+:record="batch"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
-      page
-    ) &&
-      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="own-post"') &&
-      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="posting"') &&
-      /postsToDisabled: fresh\.postsToDisabled/.test(page) &&
-      !/postsToDisabled/.test(
-        page.slice(
-          page.indexOf('const ownPost'),
-          page.indexOf('const postingOwn')
-        )
-      ),
-    'the batch detail: the warning above Post now and the posting notice; refreshed by the poll; Post not hidden by it'
-  );
 
   // 3. On the suite's server: a batch approved, then its account disabled.
   const fyo = getFyo();
@@ -12845,6 +13142,19 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     ],
     `${batch.id}: still approved (not stale), ${je.name} named with R45 Postage`
   );
+  // #58: the batch's page, mounted against the server (was: its template
+  // read as text): the warning names the entry and the account, above
+  // the posting notice; Check again (Post's way here) is still offered.
+  const batchPage = await mountApp('BatchDetail.vue', `/a/${batch.id}`, {
+    id: batch.id,
+  });
+  t.ok(
+    batchPage.text('posts-to-disabled').includes(je.name as string) &&
+      batchPage.text('posts-to-disabled').includes('R45 Postage') &&
+      batchPage.before('posts-to-disabled', 'posting') &&
+      batchPage.byTest('posting-check').length === 1,
+    'the batch page: the warning above the posting notice, naming the entry and the account; Check again still there'
+  );
   const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
   const before = session.lang;
   try {
@@ -12895,6 +13205,14 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   await setDisabled(false);
   const again = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
   t.equal(again.postsToDisabled, undefined, 'enabled again: the warning goes');
+  // The page's own poll (Check again) takes the fresh batch: no warning.
+  await batchPage.click('posting-check');
+  t.equal(
+    batchPage.byTest('posts-to-disabled').length,
+    0,
+    'the page: Check again refreshes it, and the warning goes'
+  );
+  batchPage.unmount();
   const posted = await agentTool('submit_batch', {
     idempotencyKey: key('r45-submit-2'),
     batchId: batch.id,
@@ -13071,6 +13389,1010 @@ test('ui note 1 (lead r43): the signed rows say they name the document’s party
     ['The signed rows name the document’s party on each account.'],
     'the lead’s words'
   );
+  t.end();
+});
+
+test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, the refusals in words; India only', async (t) => {
+  const g = await import('../src/lib/gst');
+  const views = await import('../src/lib/views');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to core-dev's #24 source.
+  const register = read('reports/in/gstRegister.ts');
+  const union = register.slice(
+    register.indexOf('export interface GstIssue'),
+    register.indexOf(
+      'message: string;',
+      register.indexOf('export interface GstIssue')
+    )
+  );
+  t.deepEqual(
+    [...union.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]),
+    [...g.GST_ISSUE_CODES],
+    'the register’s issue codes'
+  );
+  const returns = read('reports/in/gstReturns.ts');
+  const notFilled = returns.slice(
+    returns.indexOf('const NOT_FILLED'),
+    returns.indexOf('];', returns.indexOf('const NOT_FILLED'))
+  );
+  t.deepEqual(
+    [...notFilled.matchAll(/table: '([^']+)'/g)].map((m) => m[1]),
+    g.GSTR1_NOT_FILLED,
+    'the GSTR-1 tables Pacioli does not fill'
+  );
+  const viewSrc = read('agent-tools/viewHttp.ts');
+  const tableEnum = viewSrc.slice(
+    viewSrc.indexOf('const gstr1Query'),
+    viewSrc.indexOf('});', viewSrc.indexOf('const gstr1Query'))
+  );
+  t.deepEqual(
+    [...tableEnum.matchAll(/'(b2b|b2cl|b2cs|cdnr|cdnur|nil|hsn)'/g)].map(
+      (m) => m[1]
+    ),
+    [...g.GSTR1_TABLES],
+    'GSTR-1’s tables, as the view takes them'
+  );
+  // 2. The words, in each language.
+  const keys = Object.keys(TABLES.en).filter(
+    (k) =>
+      /^(gst|gstr1)\./.test(k) ||
+      ['nav.gst', 'forms.warningsTitle', 'forms.statement.gstr3b'].includes(k)
+  );
+  for (const lang of ['vi', 'pl'] as const)
+    t.deepEqual(
+      keys.filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: every GST word (${keys.length})`
+    );
+  t.deepEqual(
+    [
+      [...g.GST_ISSUE_CODES, 'GST_JOURNAL_ENTRIES'].filter(
+        (c) => !(g.gstIssueKey(c)! in TABLES.en)
+      ),
+      g.GSTR1_NOT_FILLED.filter((x) => !(g.notFilledKey(x)! in TABLES.en)),
+      g.GSTR1_TABLES.filter((x) => !(g.gstr1TableKey(x) in TABLES.en)),
+      g.gstIssueKey('SOMETHING_NEW'),
+      g.notFilledKey('99'),
+    ],
+    [[], [], [], null, null],
+    'each issue, table not filled and GSTR-1 table in words; another code keeps the server’s'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'gst.col.afterTax')),
+    ['After-tax adjustment', 'Điều chỉnh sau thuế', 'Korekta po podatku'],
+    'the “After-tax adjustment” column'
+  );
+  // 3. The helpers.
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  t.deepEqual(
+    [
+      g.supplyWords({ supply: 'taxable', rate: 18 }, en),
+      g.supplyWords({ supply: 'nil', rate: 0 }, en),
+      g.supplyWords({ supply: 'exempt', rate: 0 }, en),
+      g.supplyWords({ supply: 'nonGst', rate: 0 }, en),
+      [true, false, null].map((x) => g.stateKey(x)),
+      g.hsnText(
+        {
+          hsn: [
+            { hsnCode: '8471', unit: 'Unit', quantity: 2, taxableValue: '1' },
+            { hsnCode: '8471', unit: 'Box', quantity: 1, taxableValue: '1' },
+            { hsnCode: null, unit: null, quantity: 1, taxableValue: '1' },
+          ],
+        },
+        'no HSN'
+      ),
+      [g.isIndia('India'), g.isIndia('Vietnam'), g.isIndia(undefined)],
+      [
+        g.isGstForm('IN-GSTR-3B'),
+        g.isGstForm(g.GSTR1_ID),
+        g.isGstForm('IN-SCH3-BS'),
+        g.isGstForm('VN-B01a-DNN'),
+      ],
+    ],
+    [
+      '18%',
+      'Nil rated',
+      'Exempt',
+      'Non-GST',
+      ['gst.state.inter', 'gst.state.intra', 'gst.state.unknown'],
+      '8471, no HSN',
+      [true, false, false],
+      [true, true, false, false],
+    ],
+    'a category in words; inter/intra/unknown; HSN codes once each; India; the GST forms'
+  );
+  t.deepEqual(
+    [
+      g.gstRefusalKey('set_party_contact', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { coreCode: 'PLACE_OF_SUPPLY_LOCKED' },
+      }),
+      g.gstRefusalKey('set_party_gst', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('set_party_gst', {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('create_party', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('set_party_gst', null),
+      views.actionError({
+        code: 'BUSINESS_RULE_VIOLATION',
+        error: 'gstin: posted',
+        details: {},
+      }),
+      views.actionError('a plain message'),
+      views.actionError(null),
+    ],
+    [
+      'gst.refusal.PLACE_OF_SUPPLY_LOCKED',
+      'gst.refusal.GSTIN_LOCKED',
+      null,
+      null,
+      null,
+      { code: 'BUSINESS_RULE_VIOLATION', message: 'gstin: posted' },
+      { code: null, message: 'a plain message' },
+      null,
+    ],
+    'the refusals in words: a place of supply locked (details.coreCode), set_party_gst’s GSTIN lock; a failed call’s code and words from either shape'
+  );
+  // 4. #58: the pages mounted (was: their templates read as text). India
+  // only: the nav's GST register, the GST forms and GSTR-1; GSTR-3B's
+  // warnings; the activity log's refusal in words.
+  const { session: ses } = await import('../src/lib/session');
+  const wasView = ses.companyView;
+  try {
+    const navFor = async (country: string) => {
+      ses.companyView = {
+        ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+        country,
+      } as never;
+      const n = await mountPage(
+        path.join(root, 'ui/src/components/NavBar.vue'),
+        { route: '/tb' }
+      );
+      const has = allNodes(n.root).some(
+        (x) => x.tag === 'a' && x.props.href === '/gst'
+      );
+      n.unmount();
+      return has;
+    };
+    const formsFor = async (country: string) => {
+      ses.companyView = {
+        ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+        country,
+      } as never;
+      const f = await mountApp('StatutoryForms.vue', '/forms');
+      const ids = allNodes(f.root)
+        .filter((x) => x.tag === 'option')
+        .map((x) => String(x.props.value));
+      f.unmount();
+      return ids.filter((x) => /^IN-GSTR-/.test(x));
+    };
+    t.deepEqual(
+      [
+        await navFor('India'),
+        await navFor('United States'),
+        await formsFor('India'),
+        await formsFor('United States'),
+      ],
+      [true, false, ['IN-GSTR-3B', g.GSTR1_ID], []],
+      'India: the GST register in Reports, GSTR-3B and GSTR-1 in the forms; another country: neither'
+    );
+    ses.companyView = {
+      ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+      country: 'India',
+    } as never;
+    const gstr1Page = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=IN-GSTR-1&from=2026-07-01&to=2026-07-31'
+    );
+    t.deepEqual(
+      [
+        gstr1Page.byTest('gstr1').length,
+        gstr1Page.byTest('form-preview').length,
+      ],
+      [1, 0],
+      'GSTR-1 chosen: its own tables (Gstr1Tables), not a form of the engine'
+    );
+    gstr1Page.unmount();
+    // GSTR-3B as an India server gives it (the shape of my r40 shop's).
+    const same = (x: string) => ({ local: x, en: x });
+    const form3b = {
+      form: {
+        id: 'IN-GSTR-3B',
+        country: 'India',
+        name: same('GSTR-3B'),
+        basis: 'CGST Rules',
+        kind: 'period',
+        status: 'final',
+        statusNote: null,
+      },
+      currency: 'INR',
+      columns: [
+        {
+          key: 'current',
+          label: same('Tax period'),
+          fromDate: '2026-07-01',
+          toDate: '2026-07-31',
+        },
+      ],
+      lines: [
+        {
+          code: '3.1.a.tv',
+          label: same('(a) Outward taxable supplies'),
+          level: 1,
+          note: null,
+          source: { kind: 'none', reason: 'x' },
+          amounts: { current: '100.00' },
+          trace: [],
+        },
+      ],
+      checks: [],
+      coverage: { unmapped: [], overlapping: [], oneSided: [] },
+      leftOut: [],
+      warnings: [
+        {
+          column: 'current',
+          statement: 'gstr3b',
+          code: 'GST_JOURNAL_ENTRIES',
+          message: 'm',
+          journalEntries: ['JV-1001'],
+          count: 1,
+          debit: '500.00',
+          credit: '0.00',
+        },
+        {
+          column: 'current',
+          statement: 'gstr3b',
+          code: 'PLACE_OF_SUPPLY_UNKNOWN',
+          message: 'm',
+          invoice: 'SINV-1006',
+        },
+      ],
+    };
+    const viewWith = (name: string, payload: unknown) => ({
+      ...api,
+      view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+        n === name ? Promise.resolve(payload) : api.view(tk, n, q),
+    });
+    const f3 = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=IN-GSTR-3B&from=2026-07-01&to=2026-07-31',
+      {},
+      {
+        'lib/useApi': {
+          api: viewWith('statutory-form', { statutoryForm: form3b }),
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    const entry = f3.one('form-warning-entry');
+    t.deepEqual(
+      [
+        f3
+          .text('form-warnings')
+          .startsWith(translate('en', 'forms.warningsTitle')),
+        f3
+          .text('form-warnings')
+          .includes(translate('en', 'gst.issue.PLACE_OF_SUPPLY_UNKNOWN')),
+        entry ? String(entry.props.href) : null,
+        ['(a) Outward taxable supplies', 'Tax period', 'GSTR-3B'].map(
+          (x) =>
+            allNodes(f3.root).filter(
+              (n) => n.kind === 'text' && n.text.trim() === x
+            ).length
+        ),
+        allNodes(f3.root).some(
+          (x) =>
+            x.tag === 'h2' &&
+            x.props.lang === 'en' &&
+            textOf(x).trim() === 'GSTR-3B'
+        ),
+      ],
+      [true, true, '/doc/JournalEntry/JV-1001', [1, 1, 1], true],
+      'GSTR-3B: its warnings in words, the journal entry linked; its English name and labels not said twice (only the heading, in English)'
+    );
+    f3.unmount();
+  } finally {
+    ses.companyView = wasView;
+  }
+  const failed = {
+    count: 1,
+    nextBefore: null,
+    actions: [
+      {
+        idempotencyKey: 'r40-gst-refused',
+        tool: 'set_party_gst',
+        status: 'failed',
+        agentId: 'agent',
+        reason: 'r40 (synthetic)',
+        error: {
+          code: 'BUSINESS_RULE_VIOLATION',
+          error: 'gstin: the party has posted invoices',
+          details: { field: 'gstin' },
+        },
+        referenceType: null,
+        referenceName: null,
+        attempts: 1,
+        created: '2026-07-20T00:00:00.000Z',
+        completedAt: null,
+      },
+    ],
+  };
+  const act = await mountApp(
+    'Activity.vue',
+    '/activity',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'agent-actions'
+              ? Promise.resolve(failed)
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  t.ok(
+    act
+      .text('activity-error')
+      .includes(translate('en', 'gst.refusal.GSTIN_LOCKED')) &&
+      act.text('activity-error').includes('BUSINESS_RULE_VIOLATION') &&
+      !act.text('activity-error').includes('{"'),
+    `the activity log: set_party_gst's refusal in words, its code, no JSON ("${act
+      .text('activity-error')
+      .slice(0, 60)}…")`
+  );
+  act.unmount();
+  // 5. The suite's company is in the United States: the GST views refuse.
+  const refused: unknown[] = [];
+  for (const [view, q] of [
+    ['gst-register', { kind: 'sales', from: '2026-07-01', to: '2026-07-31' }],
+    ['gstr-1', { from: '2026-07-01', to: '2026-07-31' }],
+  ] as const)
+    try {
+      await api.view(APPROVER_TOKEN, view, q);
+      refused.push('answered');
+    } catch (err) {
+      refused.push((err as ApiError).code);
+    }
+  t.ok(
+    refused.every((x) => x !== 'answered'),
+    `a US company: the GST views refuse (${refused.join(', ')})`
+  );
+  t.end();
+});
+
+test('ui r50 (#45 tools): the statement and the overdue list by due date; the invoice page shows its due date', async (t) => {
+  const v = await import('../src/lib/view');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // An invoice due 2026-12-10, posted (the tools set the due date now).
+  const draft = await agentTool('create_draft_sales_invoice', {
+    idempotencyKey: key('r50-due'),
+    party: 'R30 Statement Customer',
+    date: '2026-11-20',
+    dueDate: '2026-12-10',
+    items: [{ item: 'R30 Advice', quantity: 1, rate: '25.00', tax: null }],
+  });
+  const batch = await agentTool('request_batch_approval', {
+    idempotencyKey: key('r50-batch'),
+    documents: [{ schemaName: 'SalesInvoice', name: draft.name }],
+  });
+  await api.decide(APPROVER_TOKEN, batch.batch.id, {
+    decision: 'approve',
+    approverId: 'R50 Owner',
+    reason: 'checked (synthetic, r50)',
+  });
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r50-submit'),
+    batchId: batch.batch.id,
+  });
+  t.ok(posted.complete, `${draft.name} posted, due 2026-12-10`);
+  // The statement as at 2026-12-05: not yet due; the overdue list on
+  // 2026-12-20: 10 days past its due date.
+  const st = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-11-01',
+      to: '2026-12-05',
+    })
+  ).partyStatement;
+  const item = st.ageing.items.find((i) => i.name === draft.name);
+  const od = (
+    await api.view<{ overdue: import('../src/lib/statement').OverdueView }>(
+      APPROVER_TOKEN,
+      'overdue',
+      { asOf: '2026-12-20' }
+    )
+  ).overdue;
+  const odItem = od.parties
+    .flatMap((p) => p.items)
+    .find((i) => i.name === draft.name);
+  t.deepEqual(
+    [
+      item?.dueDate,
+      item?.bucket,
+      item?.daysOverdue,
+      odItem?.dueDate,
+      odItem?.daysOverdue,
+    ],
+    ['2026-12-10', 'notDue', 0, '2026-12-10', 10],
+    'aged by its due date: not due on 2026-12-05; 10 days overdue on 2026-12-20'
+  );
+  // The document view gives the due date: the invoice page shows it.
+  const doc = (
+    await api.view<{ document: Record<string, unknown> }>(
+      APPROVER_TOKEN,
+      `document/SalesInvoice/${draft.name}`
+    )
+  ).document;
+  t.deepEqual(
+    v
+      .documentView(doc as never, null)
+      .fields.find(([k]) => k === 'field.dueDate'),
+    ['field.dueDate', '2026-12-10'],
+    'the invoice page’s fields: Due 2026-12-10, from the document view'
+  );
+  // #58: the pages, mounted against the server (was: their templates read
+  // as text). The statement as at 2026-12-05: the invoice not due yet,
+  // with its due date; the overdue list on 2026-12-20: its Due column; the
+  // invoice page: Due in its fields.
+  const within = (n: import('./sfc').TestNode, id: string) =>
+    allNodes(n).find((x) => x.props['data-test'] === id);
+  const flatText = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const stPage = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(
+      'R30 Statement Customer'
+    )}&from=2026-11-01&to=2026-12-05`
+  );
+  const aged = stPage
+    .byTest('statement-aged-item')
+    .find((n) => textOf(n).includes(draft.name));
+  const odPage = await mountApp('Overdue.vue', '/overdue?asOf=2026-12-20');
+  const odRow = odPage.where('data-document', draft.name)[0];
+  const docPage = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${draft.name}`,
+    {
+      schemaName: 'SalesInvoice',
+      name: draft.name,
+    }
+  );
+  t.deepEqual(
+    [
+      flatText(aged && within(aged, 'statement-aged-days')),
+      flatText(aged && within(aged, 'statement-aged-due')),
+      flatText(odRow && within(odRow, 'overdue-due')),
+      flatText(odRow && within(odRow, 'overdue-days')),
+      flatText(docPage.root)
+        .replace(/\s+/g, '')
+        .includes(`${translate('en', 'field.dueDate')}:2026-12-10`),
+    ],
+    [
+      translate('en', 'statement.notDueYet'),
+      translate('en', 'statement.dueOn', { date: '2026-12-10' }),
+      '2026-12-10',
+      '10',
+      true,
+    ],
+    'the statement: not due yet, due 2026-12-10; the overdue list: due 2026-12-10, 10 days; the invoice page: Due 2026-12-10'
+  );
+  stPage.unmount();
+  odPage.unmount();
+  docPage.unmount();
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['statement.notDueYet', 'statement.dueOn', 'overdue.col.due'].filter(
+        (k) => !(k in TABLES[lang])
+      ),
+      [],
+      `${lang}: the words`
+    );
+  t.ok(
+    !/no due date yet|chưa có hạn thanh toán|nie mają jeszcze terminu/.test(
+      ['en', 'vi', 'pl']
+        .map((l) => translate(l as 'en', 'statement.ageingHelp'))
+        .join(' ')
+    ),
+    'the ageing help no longer says invoices have no due date'
+  );
+  t.ok(
+    (['en', 'vi', 'pl'] as const).every(
+      (l) =>
+        !/no due date yet|chưa có hạn thanh toán, nên|nie mają jeszcze terminu/.test(
+          translate(l, 'overdue.dueHelp')
+        )
+    ),
+    'nor the overdue list’s help'
+  );
+  t.end();
+});
+
+test('ui r51 (#43 follow-up): running figures from the view; a group’s own rows apart, not budgeted', async (t) => {
+  const b = await import('../src/lib/budgets');
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['budgets.ownRow', 'budgets.notBudgeted'].filter(
+        (k) => !(k in TABLES[lang])
+      ),
+      [],
+      `${lang}: the words`
+    );
+  t.notEqual(
+    b.rowKey({ account: 'G' }),
+    b.rowKey({ account: 'G', postedOnGroup: true }),
+    'a group and its own row: two keys'
+  );
+
+  // On the suite's server: an account posted to, then made a group (as
+  // older books have them), with a budgeted child.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const fromDate = `${md <= '11-24' ? 2026 : 2025}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const [parent] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r51-old'),
+    name: 'R51 Old Group',
+    parentAccount: parent.name,
+    isGroup: false,
+  });
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-24',
+    userRemark: 'r51 posted before it became a group (synthetic)',
+    accounts: [
+      { account: 'R51 Old Group', debit: fyo.pesa(30), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(30) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R51 Owner',
+    reason: 'checked (synthetic, r51)',
+  });
+  t.ok(
+    (
+      await agentTool('submit_batch', {
+        idempotencyKey: key('r51-submit'),
+        batchId: batch.id,
+      })
+    ).complete,
+    `${je.name} posted on R51 Old Group`
+  );
+  await fyo.db.update('Account', {
+    name: 'R51 Old Group',
+    isGroup: true,
+  } as never);
+  await agentTool('create_account', {
+    idempotencyKey: key('r51-child'),
+    name: 'R51 Child',
+    parentAccount: 'R51 Old Group',
+    isGroup: false,
+  });
+  await agentTool('set_budget', {
+    idempotencyKey: key('r51-budget'),
+    name: 'R51 Plan',
+    fromDate,
+    toDate,
+    lines: [{ account: 'R51 Child', period: '2026-11', amount: '100' }],
+  });
+  type BV = import('../src/lib/budgets').BudgetVariance;
+  const vary = async (q: Record<string, string>) =>
+    (await api.view(APPROVER_TOKEN, 'budget-variance', {
+      budget: 'R51 Plan',
+      account: 'R51 Old Group',
+      ...q,
+    })) as BV;
+  const plain = await vary({});
+  const rows = plain.rows.map((r) => [
+    r.account,
+    Boolean(r.isGroup),
+    Boolean(r.postedOnGroup),
+    r.total.budget,
+    r.total.actual,
+  ]);
+  t.deepEqual(
+    rows,
+    [
+      ['R51 Old Group', true, false, '100.00', '30.00'],
+      ['R51 Old Group', false, true, '0.00', '30.00'],
+      ['R51 Child', false, false, '100.00', '0.00'],
+    ],
+    'the group, its own row first under it (posted on the group, 30, budget 0), the child (budget 100): the group’s totals are both'
+  );
+  t.equal(
+    new Set(plain.rows.map((r) => b.rowKey(r))).size,
+    plain.rows.length,
+    'every row its own key'
+  );
+  // The running figures: the view's own (cumulative=true), and the same as
+  // the page's former sums (withRunning) as a cross-check.
+  const running = await vary({ cumulative: 'true' });
+  const pick = (x: BV) =>
+    x.rows.map((r) =>
+      r.periods.map((p) => [
+        p.cumulativeBudget,
+        p.cumulativeActual,
+        p.cumulativeVariance,
+      ])
+    );
+  t.deepEqual(
+    pick(running),
+    pick(b.withRunning(plain)),
+    'cumulative=true from the view = the running sums of its own month figures'
+  );
+  // #58: the budgets page, mounted against the server through a recording
+  // API (was: its template read as text). The group, its own row (keyed
+  // apart, labelled, not budgeted) and the child; Running total asks the
+  // view for cumulative=true, and the child's December shows its running
+  // variance (−100), not the month's (0).
+  const calls: [string, Record<string, unknown>][] = [];
+  const recording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      calls.push([name, { ...(q ?? {}) }]);
+      return api.view(tk, name, q);
+    },
+  };
+  const bPage = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent(
+      'R51 Plan'
+    )}&account=${encodeURIComponent('R51 Old Group')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recording,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const rowsShown = bPage
+    .byTest('budget-row')
+    .map((n) => [n.props['data-account'], n.props['data-own'] ?? null]);
+  const own = bPage.where('data-own', '1')[0];
+  const ownText = own ? textOf(own).replace(/\s+/g, ' ') : '';
+  const childDec = () => {
+    const row = bPage
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === 'R51 Child');
+    const cell =
+      row &&
+      allNodes(row).find(
+        (n) =>
+          n.props['data-period'] ===
+          b.budgetMonths(fromDate, toDate).slice(-1)[0]
+      );
+    return cell ? textOf(cell).trim() : '';
+  };
+  const before = childDec();
+  await bPage.clickWhere('data-cumulative', '1');
+  t.deepEqual(
+    [
+      rowsShown,
+      ownText.includes(translate('en', 'budgets.ownRow')) &&
+        ownText.includes(translate('en', 'budgets.notBudgeted')),
+      before,
+      childDec(),
+      calls.some(
+        ([n, q]) => n === 'budget-variance' && q.cumulative === 'true'
+      ),
+    ],
+    [
+      [
+        ['R51 Old Group', null],
+        ['R51 Old Group', '1'],
+        ['R51 Child', null],
+      ],
+      true,
+      '0.00',
+      '-100.00',
+      true,
+    ],
+    'the page: the group, its own row (labelled, not budgeted), the child; Running total asks the view (cumulative=true): December −100, not 0'
+  );
+  bPage.unmount();
+  t.end();
+});
+
+test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const fyo = getFyo();
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r52-acc'),
+    name: 'R52 Stamps',
+    parentAccount: group.name,
+    isGroup: false,
+  });
+  const draft = async (remark: string) => {
+    const d = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-27',
+      userRemark: remark,
+      accounts: [
+        { account: 'R52 Stamps', debit: fyo.pesa(7), credit: fyo.pesa(0) },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(7) },
+      ],
+    });
+    await d.sync();
+    return d.name as string;
+  };
+  const [j1, j2] = [
+    await draft('r52 approved (synthetic)'),
+    await draft('r52 pending (synthetic)'),
+  ];
+  const a1 = await agentTool('request_approval', {
+    idempotencyKey: key('r52-a1'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  await api.decide(APPROVER_TOKEN, String(a1.approval.id), {
+    decision: 'approve',
+    approverId: 'R52 Owner',
+    reason: 'checked (synthetic, r52)',
+  });
+  const a2 = await agentTool('request_approval', {
+    idempotencyKey: key('r52-a2'),
+    schemaName: 'JournalEntry',
+    name: j2,
+  });
+  const setDisabled = (disabled: boolean) =>
+    fyo.db.update('Account', { name: 'R52 Stamps', disabled } as never);
+  await setDisabled(true);
+  const approved = (
+    await api.getApproval(APPROVER_TOKEN, String(a1.approval.id))
+  ).approval;
+  const pending = (
+    await api.getApproval(APPROVER_TOKEN, String(a2.approval.id))
+  ).approval;
+  t.deepEqual(
+    [
+      approved.status,
+      approved.effectiveStatus,
+      approved.postsToDisabled,
+      v.disabledWarning(approved, approved.postsToDisabled, false)?.key,
+      pending.postsToDisabled?.[0]?.name,
+      v.disabledWarning(pending, pending.postsToDisabled, false)?.key,
+      v.approvalApproveBlockers(pending).includes('block.postsToDisabled'),
+    ],
+    [
+      'approved',
+      'approved',
+      [{ schemaName: 'JournalEntry', name: j1, accounts: ['R52 Stamps'] }],
+      'disabled.whatSingle',
+      j2,
+      'disabled.whatPending',
+      true,
+    ],
+    `${a1.approval.id} (approved) and ${a2.approval.id} (pending): R52 Stamps named; the single's words; Approve not offered on the pending one`
+  );
+  // #58: the two detail pages, mounted against the server (was: the
+  // template read as text).
+  const approvedPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${a1.approval.id}`,
+    { id: String(a1.approval.id) }
+  );
+  const pendingPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${a2.approval.id}`,
+    { id: String(a2.approval.id) }
+  );
+  const approveButton = pendingPage.one('approve');
+  t.ok(
+    approvedPage
+      .text('posts-to-disabled')
+      .startsWith(translate('en', 'disabled.title')) &&
+      approvedPage.text('posts-to-disabled').includes(j1) &&
+      approvedPage
+        .text('posts-to-disabled')
+        .includes(translate('en', 'disabled.whatSingle')) &&
+      approvedPage.before('posts-to-disabled', 'posting') &&
+      pendingPage
+        .text('posts-to-disabled')
+        .startsWith(translate('en', 'disabled.titlePending')) &&
+      pendingPage
+        .text('blockers')
+        .includes(translate('en', 'block.postsToDisabled')) &&
+      approveButton !== null &&
+      Boolean(approveButton.props.disabled),
+    'the pages: the approved one warns with the single words above the posting notice; the pending one says it can’t be approved, names why, Approve disabled'
+  );
+  approvedPage.unmount();
+  pendingPage.unmount();
+  const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const text = (
+        await renderSfc(card, {
+          record: approved,
+          items: approved.postsToDisabled,
+        })
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+      t.ok(
+        text.includes(translate(lang, 'disabled.title')) &&
+          text.includes(j1) &&
+          text.includes(translate(lang, 'disabled.whatSingle')),
+        `${lang}: the single approval's words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+  const refused = await agentTool('submit_document', {
+    idempotencyKey: key('r52-submit'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  }).then(
+    () => 'posted',
+    (e: Error) => e.message
+  );
+  t.ok(
+    /ACCOUNT_DISABLED/.test(refused),
+    `Post stops at it (${refused.slice(0, 60)})`
+  );
+  await setDisabled(false);
+  t.equal(
+    (await api.getApproval(APPROVER_TOKEN, String(a1.approval.id))).approval
+      .postsToDisabled,
+    undefined,
+    'enabled again: no warning'
+  );
+  await agentTool('submit_document', {
+    idempotencyKey: key('r52-submit-2'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  const after = (await api.getApproval(APPROVER_TOKEN, String(a1.approval.id)))
+    .approval;
+  t.ok(
+    Boolean(after.posted),
+    `${j1} posts under the same approval (posted ${after.posted?.at ?? ''})`
+  );
+  t.end();
+});
+
+test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a pending approval, approve, see it posted', async (t) => {
+  // A Chromium: PACIOLI_CHROMIUM, else Playwright's own download.
+  let chromiumPath = process.env.PACIOLI_CHROMIUM ?? '';
+  const { chromium } = await import('playwright');
+  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    try {
+      chromiumPath = chromium.executablePath();
+    } catch {
+      chromiumPath = '';
+    }
+  }
+  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    t.skip(
+      `no Chromium on this host (PACIOLI_CHROMIUM unset; Playwright's not downloaded): the browser smoke did not run`
+    );
+    t.end();
+    return;
+  }
+  // The page as built (ui/build.mjs), served by the suite's server.
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
+  fs.rmdirSync(out);
+  execFileSync(
+    process.execPath,
+    [path.join(root, 'ui/build.mjs'), '--out', out],
+    { cwd: root, stdio: 'pipe' }
+  );
+  const wasDir = process.env.PACIOLI_UI_DIR;
+  process.env.PACIOLI_UI_DIR = out;
+  const browser = await chromium.launch({ executablePath: chromiumPath });
+  try {
+    const je = await draftJE(
+      '2026-11-28',
+      '15.00',
+      'smoke approve flow (synthetic)'
+    );
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('smoke-req'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    const id = String(req.approval.id);
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${server!.url}/`);
+    await page.fill('[data-test=token]', APPROVER_TOKEN);
+    await page.fill('[data-test=name]', 'Smoke Owner');
+    await page.click('button[type=submit]');
+    await page.waitForSelector('[data-test=nav]');
+    await page.goto(`${server!.url}/#/a/${id}`);
+    await page.waitForSelector('[data-test=decide]');
+    const before = await page.getAttribute('main [data-status]', 'data-status');
+    await page.fill('[data-test=reason]', 'checked (synthetic smoke)');
+    await page.click('[data-test=approve]');
+    await page.waitForSelector('[data-test=confirm-send]');
+    await page.click('[data-test=confirm-send]');
+    await page.waitForSelector('[data-test=posting]');
+    const approved = await page.getAttribute(
+      'main [data-status]',
+      'data-status'
+    );
+    // The agent posts it; the page is told so (Check again).
+    await agentTool('submit_document', {
+      idempotencyKey: key('smoke-submit'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await page.click('[data-test=posting-check]');
+    await page.waitForSelector('main [data-status=posted]', { timeout: 15000 });
+    const server_ = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+    t.deepEqual(
+      [
+        before,
+        approved,
+        await page.getAttribute('main [data-status]', 'data-status'),
+        await page.locator('[data-test=posting]').count(),
+        server_.effectiveStatus,
+        Boolean(server_.posted),
+        errors,
+      ],
+      ['pending', 'approved', 'posted', 0, 'posted', true, []],
+      `${id} (${je}) in Chromium: pending; approved by the Human with a reason, "the agent posts it next"; posted after the agent posts and Check again; no page errors`
+    );
+  } finally {
+    await browser.close();
+    if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
+    else process.env.PACIOLI_UI_DIR = wasDir;
+    // The build is this test's own (#55's isolate names what a file leaves).
+    fs.rmSync(out, { recursive: true, force: true });
+  }
   t.end();
 });
 

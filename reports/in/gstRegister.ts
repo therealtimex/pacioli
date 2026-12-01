@@ -550,6 +550,23 @@ export async function getGstRegister(
         message: `${record.name}: one category carries both IGST and CGST/SGST.`,
       });
     }
+
+    // #24, lead r26: one issue per sales line with no HSN/SAC code, so
+    // GSTR-3B's warnings (the register's issues) show it too. A line with no
+    // tax template is non-GST and needs none; purchases go in no return's
+    // HSN table.
+    if (sales) {
+      ((invoice.items ?? []) as Doc[]).forEach((line, i) => {
+        if (!line.tax || hsnCodeOf(line.hsnCode)) return;
+        issues.push({
+          invoice: record.name,
+          code: 'HSN_MISSING',
+          message: `${record.name}: line ${i + 1} (${String(
+            line.item ?? ''
+          )}) has no HSN/SAC code; GSTR-1 table 12 lists it without one.`,
+        });
+      });
+    }
   }
 
   return {

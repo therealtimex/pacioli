@@ -86,6 +86,7 @@ import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
+import { orderQuantityProblems } from '../Order/orderChecks';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
 import {
   EXEMPTION_TRIGGERS,
@@ -155,6 +156,8 @@ export abstract class Invoice extends Transactional {
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
   backReference?: string;
+  /** Pacioli (#47): the order this invoice bills, if any. */
+  order?: string;
   submitted?: boolean;
   cancelled?: boolean;
   makeAutoPayment?: boolean;
@@ -337,6 +340,18 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       await this.validateReturnQuantities();
+    }
+    // Pacioli (#47): made from an order, it stays within the order's lines
+    // (net of posted returns), on every path that posts.
+    if (
+      this.submitted &&
+      !this.cancelled &&
+      !(await this.isStoredAsSubmitted())
+    ) {
+      const problems = await orderQuantityProblems(this.fyo, [this]);
+      if (problems.length) {
+        throw new ValidationError(problems.join('; '));
+      }
     }
   }
 
@@ -559,10 +574,18 @@ export abstract class Invoice extends Transactional {
     if (this.isReturn && this.returnAgainst) {
       await this._applyReturnToOriginal();
     } else {
+      // Pacioli (#54 item 2, lead core2-task r30): the instance too, not
+      // only the row. A later save of this cached instance (a return's
+      // afterSubmit marks its items returned through the document cache)
+      // wrote its stale draft outstanding back over this one, and the
+      // return then left the difference owed (a discounted invoice kept its
+      // discount outstanding after a full credit note).
+      const outstandingAmount = lpAddedBaseGrandTotal! || this.baseGrandTotal!;
       await this.fyo.db.update(this.schemaName, {
         name: this.name as string,
-        outstandingAmount: lpAddedBaseGrandTotal! || this.baseGrandTotal!,
+        outstandingAmount,
       });
+      this.outstandingAmount = outstandingAmount;
     }
 
     const party = (await this.fyo.doc.getDoc(
@@ -1639,6 +1662,41 @@ export abstract class Invoice extends Transactional {
     this.discountAmount = remaining;
   }
 
+  /**
+   * Pacioli (#54 item 5, lead core2-task r31): a return that is not (or no
+   * longer) its invoice's completion takes the invoice's own invoice-level
+   * discount, by the share returned, not a completion's. getReturnDoc builds
+   * the full return before its lines' taxed totals are computed, so its
+   * completion moved the whole discount to one invoice-level amount; cut to
+   * a partial return, that amount stayed next to the line's own discount,
+   * and the note over-discounted (1 of 2 units after tax: 33, not 11).
+   */
+  async resetReturnDiscount() {
+    if (!this.isReturn || !this.returnAgainst || !this.enableDiscounting) {
+      return;
+    }
+    const original = (await this.fyo.doc.getDoc(
+      this.schemaName,
+      this.returnAgainst
+    )) as Invoice;
+    this.setDiscountAmount = !!original.setDiscountAmount;
+    this.discountPercent = original.discountPercent ?? 0;
+    if (!original.setDiscountAmount) {
+      this.discountAmount = this.fyo.pesa(0);
+      return;
+    }
+    // An amount: the share of the invoice's net that this return takes.
+    const originalNet = (original.netTotal ?? this.fyo.pesa(0)).abs();
+    const returned = (this.getSum('items', 'amount', false) as Money).abs();
+    this.discountAmount = originalNet.isZero()
+      ? this.fyo.pesa(0)
+      : this.roundToMinorUnit(
+          (original.discountAmount ?? this.fyo.pesa(0))
+            .mul(returned)
+            .div(originalNet)
+        );
+  }
+
   async getReturnDoc(): Promise<Invoice | undefined> {
     if (!this.name) {
       return;
@@ -2232,6 +2290,8 @@ export abstract class Invoice extends Transactional {
         const completion = await this.getReturnCompletion();
         if (completion) {
           this.applyReturnCompletion(completion);
+        } else {
+          await this.resetReturnDiscount();
         }
 
         return this.getSum('items', 'amount', false);
@@ -2610,6 +2670,9 @@ export abstract class Invoice extends Transactional {
       numberSeries,
       backReference: this.name,
       returnAgainst: linkedEntries ? linkedEntries.Shipment![0] : '',
+      // Pacioli (#47, lead r28): a transfer made from an invoice keeps its
+      // order, and each line its order line.
+      ...(this.order ? { order: this.order } : {}),
     };
 
     let location = this.autoStockTransferLocation;
@@ -2644,6 +2707,7 @@ export abstract class Invoice extends Transactional {
           description: row.description,
           hsnCode: row.hsnCode,
           isFreeItem,
+          ...(row.orderItem ? { orderItem: row.orderItem } : {}),
         });
         continue;
       }
@@ -2691,6 +2755,7 @@ export abstract class Invoice extends Transactional {
         batch,
         description,
         hsnCode,
+        ...(row.orderItem ? { orderItem: row.orderItem } : {}),
       });
     }
 

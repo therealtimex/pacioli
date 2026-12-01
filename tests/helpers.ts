@@ -8,6 +8,7 @@ import path from 'path';
 import setupInstance from 'setup/setupInstance';
 import { SetupWizardOptions } from 'setup/types';
 import test from 'tape';
+import { toCalendarDate } from 'utils/dates';
 import { getFiscalYear } from 'utils/misc';
 import { assertBooksSound, noteSpec } from './booksSound';
 
@@ -23,11 +24,50 @@ export function getTestSetupWizardOptions(): SetupWizardOptions {
     fiscalYearStart: DateTime.fromJSDate(
       getFiscalYear('04-01', true)!
     ).toISODate(),
+    // Pacioli (#57): the year ends on 31 March. getFiscalYear('04-01',
+    // false) gave start = end on 1 April.
     fiscalYearEnd: DateTime.fromJSDate(
-      getFiscalYear('04-01', false)!
+      getFiscalYear('03-31', false)!
     ).toISODate(),
     chartOfAccounts: 'India - Chart of Accounts',
   };
+}
+
+/**
+ * Pacioli (#57): the pinned clock's variables (tests/clock.cjs), for a child
+ * process started with a fresh environment instead of process.env, so the
+ * child and the spec agree on "today". With no pin, only TZ.
+ */
+export function clockEnv(): Record<string, string> {
+  // TZ too: "today" is the clock and the zone together.
+  const keys = process.env.PACIOLI_TEST_NOW
+    ? ['TZ', 'PACIOLI_TEST_NOW', 'PACIOLI_TEST_CLOCK_OFFSET', 'NODE_OPTIONS']
+    : ['TZ'];
+  return Object.fromEntries(
+    keys
+      .filter((k) => process.env[k] !== undefined)
+      .map((k) => [k, process.env[k] as string])
+  );
+}
+
+/**
+ * Pacioli (#57): today's local calendar date (YYYY-MM-DD), as the core
+ * reads "today" (a till sale's date, a program's or coupon's expiry). Not
+ * `toISOString().slice(0, 10)`, the UTC date.
+ */
+export function testToday(): string {
+  return toCalendarDate(new Date()) as string;
+}
+
+/**
+ * Pacioli (#57): a year from today: the end of a fixture (a loyalty
+ * program, a coupon) that must still be running today, whatever today is.
+ * A fixed end ("2026-12-31") makes the spec fail from that day on.
+ */
+export function aYearFromToday(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return toCalendarDate(d) as string;
 }
 
 export function getTestDbPath(dbPath?: string) {

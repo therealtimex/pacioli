@@ -1,0 +1,318 @@
+/**
+ * #55: every spec file runs as if it were alone in the tape process.
+ *
+ * `scripts/test.sh` loads this with `tape -r`. tape then loads the spec files
+ * one at a time and only afterwards runs every test, in the order they were
+ * registered. So this module brackets each file's tests with two tests of
+ * its own:
+ *
+ * - `[file] …`, before the file's tests: the process is put back to the
+ *   state it had when the run started (the baseline), plus what the file
+ *   itself changed while it was loaded (its module-level setup, such as a
+ *   prototype patched for its own tests or an env variable it sets);
+ * - `[file done] …`, after them: what the file left changed is named in a
+ *   comment and put back to the baseline.
+ *
+ * What is isolated:
+ * - `process.env`, the umask and the working folder;
+ * - the methods and accessors on the classes the repo's own modules export
+ *   (prototype and static), as they were when each module first loaded;
+ * - temp folders: the run has its own TMPDIR, so what a file leaves in it
+ *   is that file's, removed after its tests; the folder goes at exit.
+ *
+ * Leaks are comments, not failures: the next file is protected either way,
+ * and the comment names the file to tidy.
+ */
+import fs from 'fs';
+import Module from 'module';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+
+const root = path.resolve(__dirname, '..', '..');
+const inRepo = (file: string) =>
+  file.startsWith(root + path.sep) &&
+  !file.includes(`${path.sep}node_modules${path.sep}`);
+/** A file tape's bin loads itself: a spec file named on the command line. */
+const fromTape = (parent: unknown) =>
+  ((parent as { filename?: string } | null)?.filename ?? '').includes(
+    `${path.sep}tape${path.sep}bin${path.sep}`
+  );
+const rel = (file: string) => path.relative(root, file);
+
+/* ------------------------------------------------------------------ */
+/* The run's own temp folder                                           */
+/* ------------------------------------------------------------------ */
+
+const runTmp = fs.realpathSync(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-run-'))
+);
+for (const k of ['TMPDIR', 'TMP', 'TEMP']) process.env[k] = runTmp;
+process.on('exit', () => {
+  try {
+    fs.rmSync(runTmp, { recursive: true, force: true });
+  } catch {
+    // nothing more to do on the way out
+  }
+});
+/**
+ * The run's temp folder as it is now. Lead tools-task r41: if it is gone
+ * (something outside this run removed or moved it; on 2026-12-01 another
+ * session's clean-up moved a live run's folder away), it is made again so
+ * the run goes on, and the file whose hook found it gone fails by name
+ * instead of the whole run crashing on ENOENT.
+ */
+let vanished = false;
+function tmpNow(): Set<string> {
+  try {
+    return new Set(fs.readdirSync(runTmp));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    vanished = true;
+    fs.mkdirSync(runTmp, { recursive: true, mode: 0o700 });
+    return new Set<string>();
+  }
+}
+
+/** A named failure for the file whose hook found the folder gone. */
+function reportVanished(t: test.Test, when: string, file: string) {
+  if (!vanished) return;
+  vanished = false;
+  t.fail(
+    `isolate: the run's temp folder ${runTmp} was gone ${when} ${rel(
+      file
+    )} (something outside this run removed it); made again`
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* env, umask, cwd                                                     */
+/* ------------------------------------------------------------------ */
+
+type Env = Record<string, string | undefined>;
+const envNow = (): Env => ({ ...process.env });
+const umaskNow = () => {
+  const u = process.umask(0o022);
+  process.umask(u);
+  return u;
+};
+
+/** The keys that differ from `a` to `b`, with `b`'s value (undefined: gone). */
+function envDelta(a: Env, b: Env): Env {
+  const out: Env = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (a[k] !== b[k]) out[k] = b[k];
+  return out;
+}
+
+function setEnv(target: Env) {
+  for (const k of Object.keys(process.env))
+    if (target[k] === undefined) delete process.env[k];
+  for (const [k, v] of Object.entries(target))
+    if (v !== undefined && process.env[k] !== v) process.env[k] = v;
+}
+
+/* ------------------------------------------------------------------ */
+/* Methods and accessors on the repo's exported classes                */
+/* ------------------------------------------------------------------ */
+
+type Members = Map<PropertyKey, PropertyDescriptor>;
+type MemberDelta = Map<PropertyKey, PropertyDescriptor | null>;
+
+/** Only methods and accessors: data members (caches, counters) are state. */
+function membersOf(o: object): Members {
+  const out: Members = new Map();
+  for (const k of Reflect.ownKeys(o)) {
+    if (k === 'prototype') continue;
+    const d = Object.getOwnPropertyDescriptor(o, k)!;
+    if (d.get || d.set || typeof d.value === 'function') out.set(k, d);
+  }
+  return out;
+}
+
+const watched = new Map<object, { name: string; pristine: Members }>();
+
+function watchExports(file: string, exports: unknown) {
+  if (!exports || !['object', 'function'].includes(typeof exports)) return;
+  const values: [string, unknown][] =
+    typeof exports === 'function' ? [['(module)', exports]] : [];
+  for (const [k, d] of Object.entries(
+    Object.getOwnPropertyDescriptors(exports)
+  ))
+    if ('value' in d) values.push([k, d.value]); // never call a getter
+  for (const [k, v] of values) {
+    if (typeof v !== 'function' || !v.prototype) continue;
+    const proto = v.prototype as object;
+    if (!watched.has(proto))
+      watched.set(proto, {
+        name: `${rel(file)} ${k}.prototype`,
+        pristine: membersOf(proto),
+      });
+    if (!watched.has(v))
+      watched.set(v, { name: `${rel(file)} ${k}`, pristine: membersOf(v) });
+  }
+}
+
+const same = (a: PropertyDescriptor, b: PropertyDescriptor) =>
+  a.value === b.value &&
+  a.get === b.get &&
+  a.set === b.set &&
+  a.writable === b.writable &&
+  a.enumerable === b.enumerable &&
+  a.configurable === b.configurable;
+
+function diffMembers(was: Members, now: Members): MemberDelta {
+  const out: MemberDelta = new Map();
+  for (const k of new Set([...was.keys(), ...now.keys()])) {
+    const a = was.get(k);
+    const b = now.get(k);
+    if (!a || !b || !same(a, b)) out.set(k, b ?? null);
+  }
+  return out;
+}
+
+/** The pristine members with a file's own load-time changes on top. */
+function expected(o: object, own?: MemberDelta): Members {
+  const m = new Map(watched.get(o)!.pristine);
+  for (const [k, d] of own ?? []) {
+    if (d) m.set(k, d);
+    else m.delete(k);
+  }
+  return m;
+}
+
+function setMembers(o: object, target: Members) {
+  const rec = o as Record<PropertyKey, unknown>;
+  for (const k of membersOf(o).keys())
+    if (!target.has(k)) {
+      try {
+        delete rec[k];
+      } catch {
+        // non-configurable: leave it
+      }
+    }
+  for (const [k, d] of target) {
+    const now = Object.getOwnPropertyDescriptor(o, k);
+    if (now && same(now, d)) continue;
+    try {
+      Object.defineProperty(o, k, d);
+    } catch {
+      // non-configurable: leave it
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Each spec file, bracketed                                           */
+/* ------------------------------------------------------------------ */
+
+const baseline = { env: envNow(), umask: umaskNow(), cwd: process.cwd() };
+
+interface Setup {
+  env: Env;
+  umask: number;
+  cwd: string;
+  members: Map<object, MemberDelta>;
+}
+
+function bracket(file: string, loadFile: () => unknown): unknown {
+  const env0 = envNow();
+  const umask0 = umaskNow();
+  const cwd0 = process.cwd();
+  const members0 = new Map(
+    [...watched.keys()].map((o) => [o, membersOf(o)] as const)
+  );
+  const setup: Setup = {
+    env: {},
+    umask: baseline.umask,
+    cwd: baseline.cwd,
+    members: new Map(),
+  };
+  let tmpAtStart = new Set<string>();
+
+  test(`[file] ${rel(file)}`, (t) => {
+    setEnv({ ...baseline.env, ...setup.env });
+    process.umask(setup.umask);
+    process.chdir(setup.cwd);
+    for (const o of watched.keys())
+      setMembers(o, expected(o, setup.members.get(o)));
+    tmpAtStart = tmpNow();
+    reportVanished(t, 'before', file);
+    t.end();
+  });
+
+  try {
+    return loadFile();
+  } finally {
+    setup.env = envDelta(env0, envNow());
+    if (umaskNow() !== umask0) setup.umask = umaskNow();
+    if (process.cwd() !== cwd0) setup.cwd = process.cwd();
+    for (const o of watched.keys()) {
+      const d = diffMembers(
+        members0.get(o) ?? watched.get(o)!.pristine,
+        membersOf(o)
+      );
+      if (d.size) setup.members.set(o, d);
+    }
+    const ownTmp = new Set([...tmpNow()].filter((n) => !tmpAtLoad.has(n)));
+    for (const n of ownTmp) tmpAtLoad.add(n);
+
+    test(`[file done] ${rel(file)}`, (t) => {
+      const left: string[] = [];
+      const env = Object.keys(
+        envDelta({ ...baseline.env, ...setup.env }, envNow())
+      ).sort();
+      if (env.length) left.push(`env ${env.join(', ')}`);
+      if (umaskNow() !== setup.umask)
+        left.push(`umask ${umaskNow().toString(8)}`);
+      if (process.cwd() !== setup.cwd) left.push('cwd');
+      for (const o of watched.keys())
+        if (diffMembers(expected(o, setup.members.get(o)), membersOf(o)).size)
+          left.push(`patched ${watched.get(o)!.name}`);
+      // Its own: made during its tests, or while it loaded.
+      const tmp = [...tmpNow()]
+        .filter((n) => !tmpAtStart.has(n) || ownTmp.has(n))
+        .sort();
+      reportVanished(t, 'after', file);
+      if (tmp.length) left.push(`temp ${tmp.join(', ')}`);
+
+      setEnv(baseline.env);
+      process.umask(baseline.umask);
+      process.chdir(baseline.cwd);
+      for (const o of watched.keys()) setMembers(o, watched.get(o)!.pristine);
+      for (const n of tmp)
+        fs.rmSync(path.join(runTmp, n), { recursive: true, force: true });
+      if (left.length)
+        t.comment(`isolate: ${rel(file)} left ${left.join('; ')}`);
+      t.end();
+    });
+  }
+}
+
+/** The temp folders made while the spec files loaded, so far. */
+const tmpAtLoad = new Set<string>();
+
+type Load = (request: string, parent: unknown, isMain: boolean) => unknown;
+const M = Module as unknown as {
+  _load: Load;
+  _resolveFilename: (r: string, p: unknown, m: boolean) => string;
+};
+const load = M._load;
+const seen = new Set<string>();
+
+M._load = function (this: unknown, request, parent, isMain) {
+  let file: string | null = null;
+  try {
+    file = M._resolveFilename(request, parent, isMain);
+  } catch {
+    // the real loader reports it
+  }
+  if (!file || !inRepo(file) || seen.has(file))
+    return load.call(this, request, parent, isMain);
+  seen.add(file);
+  const loadFile = () => load.call(this, request, parent, isMain);
+  if (fromTape(parent)) return bracket(file, loadFile);
+  const exports = loadFile();
+  watchExports(file, exports);
+  return exports;
+};

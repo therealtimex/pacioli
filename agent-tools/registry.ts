@@ -96,10 +96,20 @@ import {
   importCsvTool,
   setCsvMappingTool,
 } from './tools/csvImport';
+import { EXPENSE_CLAIM_TOOLS } from './tools/expenseClaims';
 import {
   setTillSettingsTool,
   updatePartyAccountTool,
 } from './tools/tillSettings';
+import {
+  createRecurringTemplateTool,
+  draftDueRecurringTool,
+  getRecurringTemplateTool,
+  listRecurringTemplatesTool,
+  redraftRecurringPeriodTool,
+  setRecurringTemplateDisabledTool,
+  updateRecurringTemplateTool,
+} from './tools/recurring';
 import {
   getBudgetsTool,
   getBudgetVarianceTool,
@@ -152,6 +162,21 @@ import {
   listQuotesTool,
   updateDraftQuote,
 } from './tools/quotes';
+import {
+  amendOrderTool,
+  cancelOrderTool,
+  closeOrderTool,
+  confirmOrderTool,
+  convertQuoteToOrderTool,
+  createDraftPurchaseOrder,
+  createDraftSalesOrder,
+  draftInvoiceFromOrderTool,
+  draftReceiptFromOrderTool,
+  draftShipmentFromOrderTool,
+  getOrderTool,
+  listOrdersTool,
+  updateDraftOrder,
+} from './tools/orders';
 import {
   createPriceListTool,
   getPriceListTool,
@@ -290,6 +315,20 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getQuoteTool,
     listQuotesTool,
     convertQuoteToInvoice,
+    // #47: orders.
+    createDraftSalesOrder,
+    createDraftPurchaseOrder,
+    updateDraftOrder,
+    confirmOrderTool,
+    amendOrderTool,
+    closeOrderTool,
+    cancelOrderTool,
+    getOrderTool,
+    listOrdersTool,
+    draftInvoiceFromOrderTool,
+    draftShipmentFromOrderTool,
+    draftReceiptFromOrderTool,
+    convertQuoteToOrderTool,
     createLeadTool,
     updateLeadTool,
     getLeadTool,
@@ -373,9 +412,17 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setCsvMappingTool,
     getCsvMappingsTool,
     importCsvTool,
+    createRecurringTemplateTool,
+    updateRecurringTemplateTool,
+    setRecurringTemplateDisabledTool,
+    draftDueRecurringTool,
+    redraftRecurringPeriodTool,
+    listRecurringTemplatesTool,
+    getRecurringTemplateTool,
     setBudgetTool,
     getBudgetsTool,
     getBudgetVarianceTool,
+    ...EXPENSE_CLAIM_TOOLS,
     updatePartyAccountTool,
     updatePartyPaymentTerms,
     setTillSettingsTool,

@@ -282,7 +282,9 @@ export default language({
     'statement.kind.Journal': 'Journal entry',
     'statement.ageing': 'Ageing as at {date}',
     'statement.ageingHelp':
-      'Open documents by days overdue (counted from the invoice date: invoices have no due date yet). "On account" is what settles no document.',
+      'Open documents by days overdue, counted from each invoice’s due date (its date when it has none). "On account" is what settles no document.',
+    'statement.notDueYet': 'not due yet',
+    'statement.dueOn': 'due {date}',
     'statement.bucket.notDue': 'Not due',
     'statement.bucket.1-30': '1–30 days',
     'statement.bucket.31-60': '31–60 days',
@@ -310,7 +312,7 @@ export default language({
     'overdue.side.payable': 'Suppliers',
     'overdue.minDays': 'At least this many days overdue',
     'overdue.dueHelp':
-      'Invoices have no due date yet, so days overdue count from the invoice date: set the minimum to your payment terms (for example 30).',
+      'Days overdue count from each invoice’s due date (its payment terms, or set on the draft); an invoice with no due date counts from its date.',
     'overdue.none.receivable.one':
       'No customer has an invoice at least {count} day overdue on {date}.',
     'overdue.none.receivable.other':
@@ -329,6 +331,7 @@ export default language({
       '{count} suppliers with overdue invoices on {date}: {total} outstanding.',
     'overdue.col.document': 'Document',
     'overdue.col.date': 'Date',
+    'overdue.col.due': 'Due',
     'overdue.col.days': 'Days overdue',
     'overdue.col.outstanding': 'Outstanding',
     // r27: #19, links between invoices and receipts or shipments.
@@ -1948,6 +1951,11 @@ export default language({
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
+    // r44: the core's default payment methods and unit, in words.
+    'till.method.Cash': 'Cash',
+    'till.method.Bank': 'Bank',
+    'till.method.Transfer': 'Transfer',
+    'till.unit.Unit': 'pcs',
     'till.mainTill': 'Main till',
     'till.doneReturn': 'Return {invoice} recorded. Refunded: {refund}.',
     'till.doneReturnCredited':
@@ -2080,6 +2088,8 @@ export default language({
     'budgets.root.Asset': 'Assets',
     'budgets.root.Liability': 'Liabilities',
     'budgets.root.Equity': 'Equity',
+    'budgets.ownRow': '(posted on the group itself)',
+    'budgets.notBudgeted': 'not budgeted',
     'budgets.disabled': 'Disabled',
     'budgets.onlyThis': 'Only this group',
     'budgets.over': 'over budget by {amount}',
@@ -2111,5 +2121,93 @@ export default language({
     'disabled.whatPending':
       'Approving is refused while the account is disabled. Ask the agent to enable it again (set_account_disabled), or to change the draft.',
     'block.postsToDisabled': 'a document posts to a disabled account',
+    // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
+    'nav.gst': 'GST register',
+    'gst.title': 'GST register',
+    'gst.intro':
+      'Posted sales or purchase invoices and notes, one row per GST category, their tax from the ledger. Read-only: the returns are filed on the GST portal.',
+    'gst.notIndia': 'The GST register is for a company in India.',
+    'gst.kind': 'Register',
+    'gst.kind.sales': 'Sales',
+    'gst.kind.purchase': 'Purchases',
+    'gst.company': 'Company GSTIN {gstin} · state {state}',
+    'gst.none': 'none',
+    'gst.noRows': 'Nothing posted in this period.',
+    'gst.issuesTitle': 'To fix before a return',
+    'gst.col.invoice': 'Invoice',
+    'gst.col.party': 'Party',
+    'gst.col.placeOfSupply': 'Place of supply',
+    'gst.col.supply': 'Category',
+    'gst.col.taxableValue': 'Taxable value',
+    'gst.col.cess': 'Cess',
+    'gst.col.afterTax': 'After-tax adjustment',
+    'gst.col.invoiceValue': 'Invoice value',
+    'gst.col.rate': 'Rate',
+    'gst.creditNote': 'Credit note against {against}',
+    'gst.debitNote': 'Debit note against {against}',
+    'gst.unregistered': 'unregistered',
+    'gst.state.inter': 'inter-state',
+    'gst.state.intra': 'intra-state',
+    'gst.state.unknown': 'state unknown',
+    'gst.rate': '{rate}%',
+    'gst.supply.nil': 'Nil rated',
+    'gst.supply.exempt': 'Exempt',
+    'gst.supply.nonGst': 'Non-GST',
+    'gst.noHsn': 'no HSN',
+    'gst.total': 'Total ({count})',
+    'gst.help':
+      'The taxable value is what the tax was charged on. The after-tax adjustment is the rest of the invoice value: loyalty points redeemed, an invoice discount, the round-off. Taxable value + tax + adjustment = invoice value. Each tax is read from the ledger.',
+    'gst.issue.PLACE_OF_SUPPLY_UNKNOWN':
+      'no place of supply: the party has no state (no address and no GSTIN).',
+    'gst.issue.IGST_ON_INTRA_STATE_SUPPLY':
+      'IGST charged on a supply within one state: it should be CGST and SGST.',
+    'gst.issue.CGST_ON_INTER_STATE_SUPPLY':
+      'CGST and SGST charged on a supply between two states: it should be IGST.',
+    'gst.issue.MIXED_TAX_HEADS': 'both IGST and CGST/SGST on one invoice.',
+    'gst.issue.COMPANY_STATE_UNKNOWN':
+      'the company’s state is not known: set its GSTIN or its address.',
+    'gst.issue.AFTER_TAX_REDUCTION':
+      'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
+    'gst.issue.HSN_MISSING': 'an item has no HSN or SAC code.',
+    'gst.issue.GST_JOURNAL_ENTRIES':
+      'Journal entries on the GST accounts in this period: {count} (debit {debit}, credit {credit}). GSTR-3B is read from posted invoices only, so they are not in it: check whether any belongs in the return before filing.',
+    'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
+      'The party’s place of supply can’t change: it has invoices posted before addresses were stored with them, and a past return reads the address as it is now.',
+    'gst.refusal.GSTIN_LOCKED':
+      'The party’s GSTIN can’t change while it has posted invoices or notes: a past return would move them between B2B and B2C. Create a new party for the new registration.',
+    'gstr1.intro':
+      'GSTR-1’s tables from the GST register, for the period. Each table’s CSV has the portal’s columns.',
+    'gstr1.empty': 'Nothing in this table for the period.',
+    'gstr1.table.b2b': '4A · B2B: to registered persons',
+    'gstr1.table.b2cl':
+      '5 · B2CL: large inter-state supplies to unregistered persons',
+    'gstr1.table.b2cs': '7 · B2CS: other supplies to unregistered persons',
+    'gstr1.table.cdnr':
+      '9B · CDNR: credit and debit notes to registered persons',
+    'gstr1.table.cdnur':
+      '9B · CDNUR: credit and debit notes to unregistered persons',
+    'gstr1.table.nil': '8 · Nil rated, exempted and non-GST supplies',
+    'gstr1.table.hsn': '12 · HSN summary',
+    'gstr1.col.supplies': 'Supplies',
+    'gstr1.col.quantity': 'Quantity',
+    'gstr1.nil.inter.registered': 'Inter-state supplies to registered persons',
+    'gstr1.nil.inter.unregistered':
+      'Inter-state supplies to unregistered persons',
+    'gstr1.nil.intra.registered': 'Intra-state supplies to registered persons',
+    'gstr1.nil.intra.unregistered':
+      'Intra-state supplies to unregistered persons',
+    'gstr1.notFilledTitle': 'Tables Pacioli does not fill',
+    'gstr1.tableNo': 'Table {table}',
+    'gstr1.notFilled.6A_6B_6C':
+      'zero-rated supplies (exports, SEZ) and deemed exports: Pacioli has no export supply type.',
+    'gstr1.notFilled.11':
+      'advances received and adjusted: GST on advances is not recorded.',
+    'gstr1.notFilled.9A_10':
+      'amendments: a posted invoice is changed only by a credit or debit note.',
+    'gstr1.notFilled.13': 'documents issued: not counted yet.',
+    'gstr1.notFilled.14_15':
+      'supplies through e-commerce operators: not recorded.',
+    'forms.warningsTitle': 'To check before filing',
+    'forms.statement.gstr3b': 'GSTR-3B',
   },
 });

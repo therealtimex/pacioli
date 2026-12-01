@@ -93,6 +93,7 @@ export function register(router: Router) {
   router.get('/api/view/csv-imports', respond('csv-imports'));
   router.get('/api/view/budgets', respond('budgets'));
   router.get('/api/view/budget-variance', respond('budget-variance'));
+  router.get('/api/view/expense-claims', respond('expense-claims'));
   router.get('/api/view/print/:schemaName/:name', respond('print'));
   router.get('/api/view/till-receipt/:invoice', respond('till-receipt'));
   router.get('/api/view/sources/:schemaName/:name', respond('sources'));
@@ -107,11 +108,14 @@ export function register(router: Router) {
   });
   router.get('/api/view/quotes', respond('quotes'));
   router.get('/api/view/quotes/:name', respond('quote'));
+  router.get('/api/view/orders', respond('orders'));
+  router.get('/api/view/order/:name', respond('order'));
   router.get('/api/view/price-lists', respond('price-lists'));
   router.get('/api/view/price-lists/:name', respond('price-list'));
   router.get('/api/view/units', respond('units'));
   router.get('/api/view/leads', respond('leads'));
   router.get('/api/view/leads/:name', respond('lead'));
+  router.get('/api/view/recurring', respond('recurring'));
   router.get('/api/view/pricing-rules', respond('pricing-rules'));
   router.get('/api/view/coupon-codes', respond('coupon-codes'));
   router.get('/api/view/loyalty-programs', respond('loyalty-programs'));

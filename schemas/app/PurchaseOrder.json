@@ -1,0 +1,34 @@
+{
+  "name": "PurchaseOrder",
+  "label": "Purchase Order",
+  "extends": "Order",
+  "fields": [
+    {
+      "fieldname": "numberSeries",
+      "label": "Number Series",
+      "fieldtype": "Link",
+      "target": "NumberSeries",
+      "create": true,
+      "required": true,
+      "default": "PO-",
+      "section": "Default"
+    },
+    {
+      "fieldname": "party",
+      "label": "Supplier",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true,
+      "section": "Default"
+    },
+    {
+      "fieldname": "items",
+      "label": "Items",
+      "fieldtype": "Table",
+      "target": "PurchaseOrderItem",
+      "required": true,
+      "edit": true,
+      "section": "Items"
+    }
+  ]
+}
