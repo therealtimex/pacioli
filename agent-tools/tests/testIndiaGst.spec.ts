@@ -29,6 +29,8 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { storedError, withUpdateBlocked } from './dbFailures';
+import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 import { handleViewRequest, ViewRoute } from '../viewHttp';
 import { Address as IndiaAddress } from 'models/regionalModels/in/Address';
 import { Party as IndiaParty } from 'models/regionalModels/in/Party';
@@ -936,6 +938,44 @@ test('set_party_gst: a GSTIN does not change under posted invoices', async (t) =
   );
 });
 
+test('lead r72: a save the database refuses is EXECUTION_ERROR, and its text (the GSTIN in the statement) is not returned or stored', async (t) => {
+  const SECRET_GSTIN = gstin('33', 'AAACG0009C');
+  const key = 'gst-set-db-refused';
+  let e: Any = null;
+  await withUpdateBlocked(fyo, 'Party', 'Gst New Supplier', async () => {
+    try {
+      await read('set_party_gst', {
+        idempotencyKey: key,
+        agentId: 'gst-agent',
+        reason: 'GST test',
+        party: 'Gst New Supplier',
+        gstin: SECRET_GSTIN,
+      });
+    } catch (err) {
+      e = err;
+    }
+  });
+  t.deepEqual(
+    [e?.code, e?.message],
+    ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE],
+    'the fixed message, not a field error'
+  );
+  t.notOk(
+    JSON.stringify([e?.message, e?.details]).includes(SECRET_GSTIN),
+    'the answer does not carry the GSTIN'
+  );
+  const stored = await storedError(fyo, key);
+  t.ok(
+    stored.includes('EXECUTION_ERROR') && !stored.includes(SECRET_GSTIN),
+    'nor does the stored error'
+  );
+  t.equal(
+    (await fyo.getValue('Party', 'Gst New Supplier', 'gstin')) ?? null,
+    null,
+    'nothing saved'
+  );
+});
+
 test('place of supply: read from the invoice, guarded in the core', async (t) => {
   const contact = (party: string, state: string, city = 'Synthetic City') =>
     write('set_party_contact', {
@@ -1364,7 +1404,7 @@ test('lead r26: the register raises HSN_MISSING per sales line; GSTR-1 and GSTR-
   const hsnIssues = (issues: Any[]) =>
     issues
       .filter((i: Any) => i.code === 'HSN_MISSING')
-      .map((i: Any) => [i.invoice, i.message]);
+      .map((i: Any) => [i.invoice, i.message, i.line, i.item]);
   const expected = (
     [
       [s1, 2, 'Gst Cable'],
@@ -1375,20 +1415,25 @@ test('lead r26: the register raises HSN_MISSING per sales line; GSTR-1 and GSTR-
   ).map(([inv, line, item]) => [
     inv,
     `${inv}: line ${line} (${item}) has no HSN/SAC code; GSTR-1 table 12 lists it without one.`,
+    line,
+    item,
   ]);
 
   const reg = await read('get_gst_register', { kind: 'sales', ...NOV });
   t.deepEqual(
     hsnIssues(reg.issues),
     expected,
-    'the register: one issue per taxed sales line without a code, naming the invoice, line and item; none for the non-GST line or the coded one'
+    'the register: one issue per taxed sales line without a code, naming the invoice, line and item (in the message and as line/item, lead r27); none for the non-GST line or the coded one'
   );
   t.ok(
     reg.issues.every(
       (i: Any) =>
-        Object.keys(i).sort().join() === 'code,invoice,message'
+        Object.keys(i).sort().join() ===
+        (i.code === 'HSN_MISSING'
+          ? 'code,invoice,item,line,message'
+          : 'code,invoice,message')
     ),
-    "the register's issues keep one shape"
+    "the register's issues keep one shape; HSN_MISSING adds line and item"
   );
   const purchases = await read('get_gst_register', {
     kind: 'purchase',
@@ -1432,9 +1477,9 @@ test('lead r26: the register raises HSN_MISSING per sales line; GSTR-1 and GSTR-
   t.deepEqual(
     form.warnings
       .filter((w: Any) => w.code === 'HSN_MISSING')
-      .map((w: Any) => [w.invoice, w.message]),
+      .map((w: Any) => [w.invoice, w.message, w.line, w.item]),
     expected,
-    "GSTR-3B: the register's HSN issues among its warnings"
+    "GSTR-3B: the register's HSN issues among its warnings, with line and item"
   );
 });
 

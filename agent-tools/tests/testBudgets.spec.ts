@@ -22,6 +22,7 @@ import { invokeAgentTool } from '../invoke';
 import { dateFromISO } from '../money';
 import { budgetHistory } from '../tools/budgets';
 import { handleViewRequest } from '../viewHttp';
+import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -1271,6 +1272,44 @@ const sign = (rootType: string) =>
       spread(units, 12, 2).reduce((s, p) => s + p, 0n),
       units,
       'spread exact'
+    );
+  });
+
+  test('lead r72: a database error looking up a budget account is EXECUTION_ERROR, not an issue carrying its text', async (t) => {
+    // A knex-shaped driver error (statement and bindings in front of the
+    // driver's text) from the account lookup, as a locked database gives.
+    const SECRET = 'zz-account-text-in-the-statement';
+    const exists = fyo.db.exists.bind(fyo.db);
+    fyo.db.exists = (async (schemaName: string, name?: string) => {
+      if (schemaName === 'Account' && name === SECRET) {
+        const err = new Error(
+          `select 1 from \`Account\` where \`name\` = '${SECRET}' - database is locked`
+        );
+        err.name = 'SqliteError';
+        (err as Any).code = 'SQLITE_BUSY';
+        throw err;
+      }
+      return exists(schemaName, name);
+    }) as typeof fyo.db.exists;
+    let e: Any;
+    try {
+      e = await h.refusal('set_budget', {
+        name: 'Locked',
+        fromDate: '2026-04-01',
+        toDate: '2027-03-31',
+        annual: [{ account: SECRET, amount: '1.00' }],
+      });
+    } finally {
+      fyo.db.exists = exists;
+    }
+    t.deepEqual(
+      [
+        e.code,
+        e.message,
+        JSON.stringify([e.message, e.details]).includes(SECRET),
+      ],
+      ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE, false],
+      'the fixed message; the statement is not returned'
     );
   });
 

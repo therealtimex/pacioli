@@ -124,12 +124,16 @@ test('clock: a given offset is kept (the child agrees with the parent)', (t) => 
 
 test('clock: a stale offset (another pin, or a bare number) is not used', (t) => {
   // verifier-2 r23 note 1: the run goes at its own pin, not the real time
-  // or another pin's.
+  // or another pin's. r26 note 1: nor with nothing (or no number) after the
+  // bar, which `Number` would read as 0.
   const pin = '2027-04-01T12:00:00+07:00';
   for (const [stale, what] of [
     ['0', 'a bare 0'],
     ['2026-01-01T00:00:00Z|0', "another pin's offset"],
     ['garbage', 'not an offset'],
+    [`${pin}|`, 'this pin, nothing after the bar'],
+    [`${pin}| `, 'this pin, a space after the bar'],
+    [`${pin}|0x10`, 'this pin, not a decimal number'],
   ]) {
     const r = probe(
       'console.log(JSON.stringify({ iso: new Date().toISOString(), offset: process.env.PACIOLI_TEST_CLOCK_OFFSET }))',

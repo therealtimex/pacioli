@@ -7,11 +7,35 @@
  * - unknown fields are rejected (a typo must not be silently ignored);
  * - money is a decimal *string*; JSON numbers are refused so no float ever
  *   reaches the ledger;
- * - nothing that moves money has a default.
+ * - nothing that moves money has a default;
+ * - text is composed (Unicode NFC) and trimmed here, once, for every tool
+ *   (lead r49, #45 NFC): a name typed decomposed (NFD), as macOS and some
+ *   keyboards send Vietnamese, is stored and looked up composed. File
+ *   contents whose rows are keyed by their text opt out (`compose: false`).
  */
 import { FieldIssue } from './errors';
 
 type JsonSchema = Record<string, unknown>;
+
+/** Text as stored and looked up: composed (NFC). Trimming is the caller's. */
+export const composeText = (text: string) => text.normalize('NFC');
+
+/**
+ * A JSON body with no spec (the till routes): every string composed and
+ * trimmed, as StringSpec does for the tools.
+ */
+export function composeBody(value: unknown): unknown {
+  if (typeof value === 'string') return composeText(value).trim();
+  if (Array.isArray(value)) return value.map(composeBody);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+        k,
+        composeBody(v),
+      ])
+    );
+  return value;
+}
 
 export interface Spec<T> {
   readonly optional: boolean;
@@ -47,6 +71,8 @@ class StringSpec extends BaseSpec<string> {
       pattern?: RegExp;
       patternHint?: string;
       description?: string;
+      /** false: keep the text as sent (a file's content); default true. */
+      compose?: boolean;
     } = {}
   ) {
     super();
@@ -59,7 +85,9 @@ class StringSpec extends BaseSpec<string> {
       return;
     }
 
-    const trimmed = value.trim();
+    const trimmed = (
+      this.opts.compose === false ? value : composeText(value)
+    ).trim();
     const min = this.opts.min ?? 1;
     if (trimmed.length < min) {
       issues.push({
@@ -162,8 +190,9 @@ class ColumnSpec extends BaseSpec<string | number> {
       return value;
     }
 
-    if (typeof value === 'string' && value.trim() && value.trim().length <= 200) {
-      return value.trim();
+    const text = typeof value === 'string' ? composeText(value).trim() : '';
+    if (text && text.length <= 200) {
+      return text;
     }
 
     issues.push({
