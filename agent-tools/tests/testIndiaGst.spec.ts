@@ -1324,6 +1324,120 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
   await write('update_accounting_settings', { enableDiscounting: false });
 });
 
+test('lead r26: the register raises HSN_MISSING per sales line; GSTR-1 and GSTR-3B show it once', async (t) => {
+  const NOV = { fromDate: '2026-11-01', toDate: '2026-11-30' };
+  for (const name of ['Gst Cable', 'Gst Cord']) {
+    await write('create_item', {
+      name,
+      for: 'Both',
+      itemType: 'Product',
+      incomeAccount: 'Sales',
+      expenseAccount: 'Cost of Goods Sold',
+      rate: '200.00',
+      tax: 'GST-18',
+    });
+  }
+  // Lines 2 and 4 have no HSN code; line 3 is non-GST (no template), which
+  // needs none; line 1 has one.
+  const s1 = await sale('Gst Buyer Local', '2026-11-03', [
+    ['Gst Widget', 1, '1000.00', 'GST-18'],
+    ['Gst Cable', 2, '200.00', 'GST-18'],
+    ['Gst Deposit', 1, '50.00', null],
+    ['Gst Cord', 1, '200.00', 'GST-18'],
+  ]);
+  const s2 = await sale('Gst Buyer Mumbai', '2026-11-04', [
+    ['Gst Cable', 3, '200.00', 'IGST-18'],
+  ]);
+  const b1 = await bill('Gst Supplier Chennai', '2026-11-05', [
+    ['Gst Cable', 4, '150.00', 'IGST-18'],
+  ]);
+  await post([
+    { schemaName: 'SalesInvoice', name: s1 },
+    { schemaName: 'SalesInvoice', name: s2 },
+    { schemaName: 'PurchaseInvoice', name: b1 },
+  ]);
+  const c1 = await note('SalesInvoice', s2, '2026-11-20', [
+    { item: 'Gst Cable', quantity: 1 },
+  ]);
+  await post([{ schemaName: 'SalesInvoice', name: c1 }]);
+
+  const hsnIssues = (issues: Any[]) =>
+    issues
+      .filter((i: Any) => i.code === 'HSN_MISSING')
+      .map((i: Any) => [i.invoice, i.message]);
+  const expected = (
+    [
+      [s1, 2, 'Gst Cable'],
+      [s1, 4, 'Gst Cord'],
+      [s2, 1, 'Gst Cable'],
+      [c1, 1, 'Gst Cable'],
+    ] as const
+  ).map(([inv, line, item]) => [
+    inv,
+    `${inv}: line ${line} (${item}) has no HSN/SAC code; GSTR-1 table 12 lists it without one.`,
+  ]);
+
+  const reg = await read('get_gst_register', { kind: 'sales', ...NOV });
+  t.deepEqual(
+    hsnIssues(reg.issues),
+    expected,
+    'the register: one issue per taxed sales line without a code, naming the invoice, line and item; none for the non-GST line or the coded one'
+  );
+  t.ok(
+    reg.issues.every(
+      (i: Any) =>
+        Object.keys(i).sort().join() === 'code,invoice,message'
+    ),
+    "the register's issues keep one shape"
+  );
+  const purchases = await read('get_gst_register', {
+    kind: 'purchase',
+    ...NOV,
+  });
+  t.deepEqual(
+    hsnIssues(purchases.issues),
+    [],
+    'purchases: none (no return lists their HSN codes)'
+  );
+
+  const g = await read('get_gstr1', NOV);
+  t.deepEqual(
+    hsnIssues(g.issues),
+    expected,
+    "GSTR-1: the register's HSN issues, once each (not added again)"
+  );
+  t.deepEqual(g.issues, reg.issues, "GSTR-1's issues are the register's");
+  const noCode = g.hsn.filter((r: Any) => !r.hsnCode);
+  t.deepEqual(
+    noCode.map((r: Any) => [r.rate, r.quantity, r.taxableValue]),
+    [[18, 5, '1000.00']],
+    'table 12: the uncoded lines once, 2 + 1 + 3 − 1 = 5 units, 1,000.00'
+  );
+  for (const k of ['taxableValue', 'igst', 'cgst', 'sgst']) {
+    t.equal(
+      Math.round(
+        (n(g.totals.hsn[k]) +
+          (k === 'taxableValue' ? n(g.totals.nil.nonGst) : 0)) *
+          100
+      ) / 100,
+      n(reg.total[k]),
+      `table 12 (+ non-GST): ${k} = the register, nothing counted twice`
+    );
+  }
+
+  const form = await read('get_statutory_form', {
+    form: 'IN-GSTR-3B',
+    ...NOV,
+  });
+  t.deepEqual(
+    form.warnings
+      .filter((w: Any) => w.code === 'HSN_MISSING')
+      .map((w: Any) => [w.invoice, w.message]),
+    expected,
+    "GSTR-3B: the register's HSN issues among its warnings"
+  );
+});
+
 test('the views: the tools, behind the approver token', async (t) => {
   const view = (
     route: ViewRoute,
