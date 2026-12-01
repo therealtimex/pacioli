@@ -511,6 +511,29 @@ test('verifier-2 r77: update_draft_invoice matches order lines by item, so any l
     ],
     'the refusals saved nothing'
   );
+
+  // verifier-2 r79 note 1: a draft not made from an order takes no orderItem.
+  const plain = await V.write('create_draft_sales_invoice', {
+    party: 'KH Đặt Hàng',
+    date: '2026-04-23',
+    items: [serviceLine],
+  });
+  const notFromOrder = await V.fails('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: plain.name,
+    party: 'KH Đặt Hàng',
+    date: '2026-04-23',
+    items: [{ ...serviceLine, orderItem: service }],
+  });
+  t.deepEqual(
+    [
+      notFromOrder.code,
+      notFromOrder.details?.field,
+      /wasn't made from an order/.test(notFromOrder.message),
+    ],
+    ['VALIDATION_ERROR', 'items[0].orderItem', true],
+    `an orderItem on a draft not made from an order: refused (${notFromOrder.message})`
+  );
 });
 
 test('verifier-2 r77 note 2: an order action and its call attach together; a failed attach leaves the order as it was', async (t) => {
