@@ -14293,6 +14293,97 @@ test('ui r52: a single approval names an account disabled since, before Post (as
   t.end();
 });
 
+test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a pending approval, approve, see it posted', async (t) => {
+  // A Chromium: PACIOLI_CHROMIUM, else Playwright's own download.
+  let chromiumPath = process.env.PACIOLI_CHROMIUM ?? '';
+  const { chromium } = await import('playwright');
+  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    try {
+      chromiumPath = chromium.executablePath();
+    } catch {
+      chromiumPath = '';
+    }
+  }
+  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    t.skip(
+      `no Chromium on this host (PACIOLI_CHROMIUM unset; Playwright's not downloaded): the browser smoke did not run`
+    );
+    t.end();
+    return;
+  }
+  // The page as built (ui/build.mjs), served by the suite's server.
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
+  fs.rmdirSync(out);
+  execFileSync(
+    process.execPath,
+    [path.join(root, 'ui/build.mjs'), '--out', out],
+    { cwd: root, stdio: 'pipe' }
+  );
+  const wasDir = process.env.PACIOLI_UI_DIR;
+  process.env.PACIOLI_UI_DIR = out;
+  const browser = await chromium.launch({ executablePath: chromiumPath });
+  try {
+    const je = await draftJE(
+      '2026-11-28',
+      '15.00',
+      'smoke approve flow (synthetic)'
+    );
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('smoke-req'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    const id = String(req.approval.id);
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${server!.url}/`);
+    await page.fill('[data-test=token]', APPROVER_TOKEN);
+    await page.fill('[data-test=name]', 'Smoke Owner');
+    await page.click('button[type=submit]');
+    await page.waitForSelector('[data-test=nav]');
+    await page.goto(`${server!.url}/#/a/${id}`);
+    await page.waitForSelector('[data-test=decide]');
+    const before = await page.getAttribute('main [data-status]', 'data-status');
+    await page.fill('[data-test=reason]', 'checked (synthetic smoke)');
+    await page.click('[data-test=approve]');
+    await page.waitForSelector('[data-test=confirm-send]');
+    await page.click('[data-test=confirm-send]');
+    await page.waitForSelector('[data-test=posting]');
+    const approved = await page.getAttribute(
+      'main [data-status]',
+      'data-status'
+    );
+    // The agent posts it; the page is told so (Check again).
+    await agentTool('submit_document', {
+      idempotencyKey: key('smoke-submit'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await page.click('[data-test=posting-check]');
+    await page.waitForSelector('main [data-status=posted]', { timeout: 15000 });
+    const server_ = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+    t.deepEqual(
+      [
+        before,
+        approved,
+        await page.getAttribute('main [data-status]', 'data-status'),
+        await page.locator('[data-test=posting]').count(),
+        server_.effectiveStatus,
+        Boolean(server_.posted),
+        errors,
+      ],
+      ['pending', 'approved', 'posted', 0, 'posted', true, []],
+      `${id} (${je}) in Chromium: pending; approved by the Human with a reason, "the agent posts it next"; posted after the agent posts and Check again; no page errors`
+    );
+  } finally {
+    await browser.close();
+    if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
+    else process.env.PACIOLI_UI_DIR = wasDir;
+  }
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
