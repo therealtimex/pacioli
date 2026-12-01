@@ -6,7 +6,8 @@
  *   expected = baseGrandTotal
  *            − live payment rows on it (PaymentFor; write-offs included)
  *            − what its live credit / debit notes applied
- *              (|note.baseGrandTotal| − |note.outstandingAmount|)
+ *              (|note.baseGrandTotal| − |note.outstandingAmount| − what was
+ *              refunded on the note, verifier-2 r51)
  *            − live journal lines settling it (journalReference: credit −
  *              debit on a sales invoice, debit − credit on a purchase one)
  *
@@ -109,8 +110,16 @@ export function outstandingProblems(dbPath: string): OutstandingReport {
           parts.push(`${String(r.name)} -${c(r.amount) / 100}`);
         }
         for (const r of notes.all(name) as Record<string, unknown>[]) {
+          // verifier-2 r51: a note's outstanding also falls when the note is
+          // refunded (a payment naming the note); that part was not applied
+          // to the invoice.
+          const refunded = (
+            paid.all(schemaName, String(r.name)) as Record<string, unknown>[]
+          ).reduce((a, p) => a + Math.abs(c(p.amount)), 0);
           const applied =
-            Math.abs(c(r.baseGrandTotal)) - Math.abs(c(r.outstandingAmount));
+            Math.abs(c(r.baseGrandTotal)) -
+            Math.abs(c(r.outstandingAmount)) -
+            refunded;
           expected -= applied;
           parts.push(`${String(r.name)} -${applied / 100}`);
         }

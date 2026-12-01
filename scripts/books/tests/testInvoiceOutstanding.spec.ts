@@ -77,6 +77,64 @@ test('a company file: a part-paid invoice, a returned one, a right one', async (
   await note.sync();
   await note.submit();
   const right = await invoice();
+  // verifier-2 r51: notes refunded, in full and in part, on paid invoices;
+  // and a journal entry settling part of an invoice. None is wrong.
+  const payInFull = async (inv: Any) => {
+    const p = (await inv.getPayment()) as Any;
+    await p.sync();
+    await p.submit();
+  };
+  const refundedIn = async (amount?: number) => {
+    const inv = await invoice();
+    await payInFull(inv);
+    const credit = await inv.getReturnDoc();
+    await credit.sync();
+    await credit.submit();
+    const refund = (await credit.getPayment()) as Any;
+    if (amount !== undefined) {
+      await refund.set('amount', fyo.pesa(amount));
+      await refund.for[0].set('amount', fyo.pesa(amount));
+    }
+    await refund.sync();
+    await refund.submit();
+    return inv;
+  };
+  const refunded = await refundedIn();
+  const halfRefunded = await refundedIn(100);
+  const settled = await invoice();
+  const debtors = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountType: 'Receivable', isGroup: false },
+      limit: 1,
+    })) as Any[]
+  )[0].name as string;
+  const cash = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['name'],
+      filters: { accountType: 'Cash', isGroup: false },
+      limit: 1,
+    })) as Any[]
+  )[0].name as string;
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2026-05-05',
+  }) as Any;
+  await je.append('accounts', { account: cash, debit: fyo.pesa(120) });
+  await je.append('accounts', {
+    account: debtors,
+    party: 'Acme',
+    credit: fyo.pesa(120),
+    referenceType: ModelNameEnum.SalesInvoice,
+    referenceName: settled.name,
+  });
+  await je.sync();
+  await je.submit();
+  Object.assign(names, {
+    refunded: refunded.name,
+    halfRefunded: halfRefunded.name,
+    settled: settled.name,
+  });
   Object.assign(names, {
     paid: paid.name,
     returned: returned.name,
@@ -103,7 +161,7 @@ test('the report: names both, with the expected figures; writes nothing', (t) =>
       [names.paid, 172, 150],
       [names.returned, 22, 0],
     ],
-    'the part-paid one (200 - 50) and the returned one (0); not the right one'
+    'the part-paid one (200 - 50) and the returned one (0); not the right one, nor (verifier-2 r51) the paid ones whose notes were refunded in full and in part, nor one a journal entry settles in part'
   );
   t.equal(sha(), before, 'the file is byte for byte unchanged');
   t.end();
@@ -154,7 +212,10 @@ test('--fix: backup first, corrected, audited, the ledger untouched; again: noth
         [names.paid, 172],
         [names.returned, 22],
         [names.right, 200],
-      ],
+        [names.refunded, 0],
+        [names.halfRefunded, 0],
+        [names.settled, 80],
+      ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
       0,
     ],
     'the backup holds the file as it was'
@@ -168,8 +229,11 @@ test('--fix: backup first, corrected, audited, the ledger untouched; again: noth
       [names.paid, 150],
       [names.returned, 0],
       [names.right, 200],
-    ],
-    'corrected; the right one untouched'
+      [names.refunded, 0],
+      [names.halfRefunded, 0],
+      [names.settled, 80],
+    ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    'corrected; the others untouched'
   );
   const audit = read(
     `select kind, targetName, before, after, note from AuditRecord where kind = 'OutstandingCorrected' order by targetName`
@@ -192,8 +256,8 @@ test('--fix: backup first, corrected, audited, the ledger untouched; again: noth
       read(`select outstandingAmount from Party where name = 'Acme'`)[0]
         .outstandingAmount
     ),
-    350,
-    "the party's outstanding: 150 + 0 + 200"
+    330,
+    "the party's outstanding: 150 + 0 + 200 + 80 (settled) - 100 (the half-refunded note still open)"
   );
   t.deepEqual(
     read(
