@@ -158,7 +158,15 @@ import type {
   FixedAssetRegister,
   RegisterAsset,
 } from '../src/lib/assets';
-import { allNodes, mountPage, mountSfc, renderSfc, textOf } from './sfc';
+import {
+  allNodes,
+  loadSfc,
+  mountPage,
+  mountSfc,
+  renderSfc,
+  settle,
+  textOf,
+} from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -330,9 +338,16 @@ let seq = 0;
 const key = (label: string) => `ui-test-${label}-${++seq}`;
 
 /**
+ * What the mounted pages saved (`downloadBytes`'s arguments): there is no
+ * browser to save to. Mocked for every page from the first mount, since a
+ * page compiled once keeps the modules it bound then.
+ */
+const downloads: unknown[][] = [];
+
+/**
  * #58: a page of the app mounted against the suite's server, rendered (not
  * read as text): the real API client at the server, signed in with the
- * approver token; the build check left out.
+ * approver token; the build check left out; downloads recorded.
  */
 function mountApp(
   page: string,
@@ -351,6 +366,9 @@ function mountApp(
           e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
       },
       'lib/build': { checkBuild: async () => undefined },
+      'lib/download': {
+        downloadBytes: (...a: unknown[]) => downloads.push(a),
+      },
       ...mocks,
     },
   });
@@ -10632,31 +10650,156 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
   })();
   t.ok(bad && bad.status === 404, 'an unknown party: 404 (said on the page)');
 
-  // 4. Wiring.
-  const page = read('ui/src/pages/PartyStatement.vue');
-  t.ok(
-    /'party-statement'/.test(page) &&
-      /v-if="both"/.test(page) &&
-      /role\.data\.value === 'Both'/.test(page) &&
-      /<CsvButton/.test(page) &&
-      /statementProblems\(st\.data\.value\)/.test(page) &&
-      /thisMonth\(today\(\)\)/.test(page),
-    'the statement page: the view; the side switch for a party in both roles only; the CSV (no second renderer); its own checks; this month by default'
+  // 4. Wiring, on the pages mounted against the server (#58; was: their
+  // templates and the router read as text).
+  const R30 = 'R30 Statement Customer';
+  const stCalls: [string, Record<string, unknown>][] = [];
+  const stFake: Record<string, unknown> = {};
+  const stRecording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      stCalls.push([name, { ...(q ?? {}) }]);
+      return name in stFake
+        ? Promise.resolve(stFake[name])
+        : api.view(tk, name, q);
+    },
+  };
+  const stMocks = {
+    'lib/useApi': {
+      api: stRecording,
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const { today: todayOf } = await import('../src/lib/format');
+  const month = st.thisMonth(todayOf());
+  const viewCalls = () =>
+    stCalls.filter(([n]) => n === 'party-statement').map(([, q]) => q);
+  // A customer only, no period asked: this month, no side, the CSV.
+  const p1 = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}`,
+    {},
+    stMocks
   );
-  t.ok(
-    /path: '\/statement',\s*name: 'party-statement'/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /path: '\/overdue', name: 'overdue'/.test(read('ui/src/router.ts')) &&
-      /to: '\/overdue', key: 'nav\.overdue', also: \['\/statement'\]/.test(
-        read('ui/src/components/NavBar.vue')
-      ) &&
-      /name: 'party-statement', query: \{ party: c!\.title \}/.test(
-        read('ui/src/pages/Contacts.vue')
-      ) &&
-      /statementTo\(p\.party\)/.test(read('ui/src/pages/Overdue.vue')),
-    'routed; Overdue in Lists; the statement linked from the party and from the overdue list'
+  t.deepEqual(
+    [
+      viewCalls(),
+      p1.byTest('statement-side').length,
+      p1.byTest('csv').length,
+      p1.byTest('statement-problems').length,
+    ],
+    [
+      [{ party: R30, from: month.from, to: month.to, side: undefined }],
+      0,
+      1,
+      0,
+    ],
+    'the statement page: the view for this month by default; no side switch for a customer only; the CSV button (the view’s CSV, no second renderer); no problem shown'
   );
+  p1.unmount();
+  // In both roles: the switch, and the receivable side asked.
+  stCalls.length = 0;
+  stFake.contacts = { contacts: { party: { role: 'Both' } } };
+  const p2 = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}&from=2026-03-01&to=2026-03-31`,
+    {},
+    stMocks
+  );
+  t.deepEqual(
+    [
+      p2.byTest('statement-side').length,
+      p2.where('data-side', 'payable').length,
+      viewCalls().map((q) => q.side),
+      p2.byTest('statement-line').length > 0,
+    ],
+    [1, 1, ['receivable'], true],
+    'a party in both roles: the side switch, the receivable side by default'
+  );
+  p2.unmount();
+  // A statement whose sums don't agree: the page's own check says so.
+  delete stFake.contacts;
+  stFake['party-statement'] = {
+    partyStatement: { ...view, closing: '351.00' },
+  };
+  const p3 = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}&from=2026-03-01&to=2026-03-31`,
+    {},
+    stMocks
+  );
+  const probText = p3
+    .byTest('statement-problems')
+    .map((n) => textOf(n))
+    .join(' ');
+  t.ok(
+    probText.includes(translate('en', 'statement.problem.closing')) &&
+      probText.includes(translate('en', 'statement.problem.ageing')),
+    'a closing that isn’t opening + lines, nor the ageing: said on the page'
+  );
+  p3.unmount();
+  delete stFake['party-statement'];
+  // Routed; Overdue in Lists, also open on a statement; the statement
+  // linked from the party's contact page and from the overdue list.
+  const nav30 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: `/statement?party=${encodeURIComponent(R30)}` }
+  );
+  const overdueLink = allNodes(nav30.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/overdue'
+  );
+  const routeName = (to: string) => String(nav30.router.resolve(to).name);
+  t.deepEqual(
+    [
+      routeName('/statement'),
+      routeName('/overdue'),
+      overdueLink && textOf(overdueLink).trim(),
+      overdueLink?.props['aria-current'],
+    ],
+    ['party-statement', 'overdue', translate('en', 'nav.overdue'), 'page'],
+    'routed (/statement, /overdue); Overdue in Lists, the current one on a statement'
+  );
+  nav30.unmount();
+  const linkTo = (n: import('./sfc').TestNode | undefined) => {
+    const href = n?.props.href;
+    if (typeof href !== 'string') return null;
+    const u = new URL(href, 'http://x');
+    return [u.pathname, Object.fromEntries(u.searchParams)];
+  };
+  const c30 = await mountApp(
+    'Contacts.vue',
+    `/contacts?party=${encodeURIComponent(R30)}`,
+    {},
+    stMocks
+  );
+  const o30page = await mountApp(
+    'Overdue.vue',
+    '/overdue?asOf=2026-03-20',
+    {},
+    stMocks
+  );
+  t.deepEqual(
+    [
+      linkTo(c30.byTest('contact-statement')[0]),
+      linkTo(
+        o30page
+          .byTest('overdue-statement')
+          .find((n) => textOf(n).trim() === R30)
+      ),
+    ],
+    [
+      ['/statement', { party: R30 }],
+      ['/statement', { party: R30, from: '2026-03-01', to: '2026-03-20' }],
+    ],
+    'the statement linked from the party’s page, and from the overdue list (its month, to its date)'
+  );
+  c30.unmount();
+  o30page.unmount();
   t.end();
 });
 
@@ -11864,32 +12007,128 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
     reason: 'test only (synthetic, r34)',
   });
 
-  // 4. The wiring: shown outside the approved content.
-  const bd = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /<ImportSourceNote\s+v-if="item\.importSource"/.test(bd) &&
-      bd.indexOf('<ImportSourceNote') < bd.indexOf('<DocumentContent'),
-    'the batch page: each item’s import source, outside its content (not in the toggle or the document)'
+  // 4. The wiring, on the pages mounted against the server (#58; was:
+  // their templates read as text): shown outside the approved content.
+  type N34 = import('./sfc').TestNode;
+  const ancestors34 = (n: N34) => {
+    const out: N34[] = [];
+    for (let p = n.parent; p; p = p.parent) out.push(p);
+    return out;
+  };
+  const below = (n: N34, id: string) =>
+    allNodes(n).filter((x) => x.props['data-test'] === id);
+  const bp34 = await mountApp('BatchDetail.vue', `/a/${req.batch.id}`, {
+    id: req.batch.id,
+  });
+  const items34 = () =>
+    (bp34.byTest('items')[0]?.children ?? []).filter((c) => c.tag === 'li');
+  // Every item opened: its content (what is signed) on the page too.
+  for (const li of items34()) {
+    const toggle = li.children.find((c) => c.tag === 'button');
+    await (toggle?.props.onClick as (e: unknown) => unknown)?.({});
+    await settle();
+  }
+  const order34 = allNodes(bp34.root);
+  t.deepEqual(
+    items34().map((li) => {
+      const note = below(li, 'import-source')[0];
+      const docNode = below(li, 'document')[0];
+      return [
+        li.props['data-name'],
+        note ? textOf(note).includes('A-') : null,
+        note
+          ? textOf(note).includes(
+              li.props['data-name'] === a7.name ? 'A-7' : 'A-8'
+            )
+          : null,
+        Boolean(docNode),
+        note ? ancestors34(note).some((a) => a.tag === 'button') : null,
+        note && docNode
+          ? ancestors34(note).includes(docNode) ||
+            ancestors34(docNode).includes(note)
+          : null,
+        note && docNode
+          ? order34.indexOf(note) < order34.indexOf(docNode)
+          : null,
+      ];
+    }),
+    [a7.name, a8.name].map((n) => [n, true, true, true, false, false, true]),
+    'the batch page: each item’s import source (A-7, A-8), outside its content and its toggle, before the content'
   );
-  const dp = read('ui/src/pages/DocumentPage.vue');
-  t.ok(
-    /<ImportSourceNote v-if="d\.importSource"/.test(dp) &&
-      dp.indexOf('<ImportSourceNote') >
-        dp.lastIndexOf('</Card>', dp.indexOf('<ImportSourceNote')),
+  bp34.unmount();
+  const dp34 = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${encodeURIComponent(a7.name)}`,
+    { schemaName: 'SalesInvoice', name: a7.name }
+  );
+  const note34 = dp34.byTest('import-source')[0];
+  const doc34 = dp34.byTest('document')[0];
+  const card34 =
+    note34 && doc34
+      ? [doc34, ...ancestors34(doc34)].find((a) => a.parent === note34.parent)
+      : undefined;
+  const dOrder = allNodes(dp34.root);
+  t.deepEqual(
+    [
+      note34 ? textOf(note34).includes('R34 Old sales') : null,
+      note34 ? textOf(note34).includes('A-7') : null,
+      Boolean(card34) && card34 !== doc34,
+      card34 && note34 ? dOrder.indexOf(card34) < dOrder.indexOf(note34) : null,
+    ],
+    [true, true, true, true],
     'the document page: below the document’s card, not in it'
   );
-  t.ok(
-    /path: '\/csv-imports', name: 'csv-imports'/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /to: '\/csv-imports', key: 'nav\.csvImports'/.test(
-        read('ui/src/components/NavBar.vue')
-      ) &&
-      !/api\.(till|createDraft)|import_csv'|POST/.test(
-        read('ui/src/pages/CsvImports.vue').replace(/\/\*[\s\S]*?\*\//g, '')
-      ),
-    'routed, in Lists; the page only reads'
+  dp34.unmount();
+  const used34: string[] = [];
+  const reading34 = new Proxy(api, {
+    get(target, prop: string) {
+      const f = (target as unknown as Record<string, unknown>)[prop];
+      return typeof f === 'function'
+        ? (...args: unknown[]) => {
+            used34.push(prop === 'view' ? `view ${String(args[1])}` : prop);
+            return (f as (...a: unknown[]) => unknown).apply(target, args);
+          }
+        : f;
+    },
+  });
+  const cp34 = await mountApp(
+    'CsvImports.vue',
+    '/csv-imports',
+    {},
+    {
+      'lib/useApi': {
+        api: reading34,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  const nav34 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/csv-imports' }
+  );
+  const link34 = allNodes(nav34.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/csv-imports'
+  );
+  t.deepEqual(
+    [
+      String(nav34.router.resolve('/csv-imports').name),
+      link34 && textOf(link34).trim(),
+      link34?.props['aria-current'],
+      textOf(cp34.root).includes('R34 Old sales'),
+      [...new Set(used34)],
+    ],
+    [
+      'csv-imports',
+      translate('en', 'nav.csvImports'),
+      'page',
+      true,
+      ['view csv-imports'],
+    ],
+    'routed, in Lists; the page only reads (the csv-imports view)'
+  );
+  nav34.unmount();
+  cp34.unmount();
   t.end();
 });
 
@@ -11949,21 +12188,150 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
     'refusals in the JSON envelope: an unknown party 404, to before from 400, no token 401 (signed out)'
   );
   // 2. The page: the view, save and print of that PDF; the CSV kept; no
-  // statement drawn by the page itself.
-  const page = read('ui/src/pages/PartyStatement.vue');
-  const script = page.replace(/\/\*[\s\S]*?\*\//g, '');
-  t.ok(
-    /api\.statementPdf\(token\(\), query\(\)\)/.test(script) &&
-      /if \(!isPdf\(out\.bytes\)\)/.test(script) &&
-      /<PdfFrame\s+v-if="showPdf && pdf"/.test(page) &&
-      /<PdfPrint\s+:bytes="printBytes"/.test(page) &&
-      /<CsvButton/.test(page) &&
-      /data-test="statement-pdf-(view|print|save)"/.test(page),
-    'the statement page: View PDF (the sandboxed viewer), Print (PdfPrint), Save PDF, beside Download CSV; the PDF checked'
+  // statement drawn by the page itself (#58: mounted against the server,
+  // was: its template read as text).
+  const R30 = 'R30 Statement Customer';
+  // No browser here: what the PDF frame and the print touch of `window`
+  // and the page's body, as a recording stub, put back at the end.
+  const g = globalThis as unknown as {
+    window?: unknown;
+    document?: {
+      documentElement?: unknown;
+      body: { classList: Record<string, unknown> };
+    };
+  };
+  const hadWindow = 'window' in g;
+  const prints: string[] = [];
+  if (!hadWindow)
+    g.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      print: () => prints.push('print'),
+    };
+  const pdfCalls: unknown[] = [];
+  let pdfOut: typeof out = out;
+  const savedFrom = downloads.length;
+  const pdfMocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        statementPdf: async (tk: string, q: unknown) => {
+          pdfCalls.push(q);
+          return pdfOut;
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const sp = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}&from=2026-03-01&to=2026-03-31`,
+    {},
+    pdfMocks
   );
+  const docStub = g.document!;
+  const hadRoot = 'documentElement' in docStub;
+  if (!hadRoot) docStub.documentElement = { getAttribute: () => null };
+  const bodyClass = docStub.body.classList;
+  const classAdd = bodyClass.add;
+  const classRemove = bodyClass.remove;
+  const bodyClasses: string[] = [];
+  bodyClass.add = (c: string) => bodyClasses.push(`+${c}`);
+  bodyClass.remove = (c: string) => bodyClasses.push(`-${c}`);
+  try {
+    const buttons = [
+      'statement-pdf-view',
+      'statement-pdf-print',
+      'statement-pdf-save',
+      'csv',
+    ].map((id) => sp.byTest(id).length);
+    await sp.click('statement-pdf-view');
+    const viewer = sp.byTest('source-pdf');
+    await sp.click('statement-pdf-save');
+    await sp.click('statement-pdf-print');
+    const printer = sp.byTest('print-pdf');
+    t.deepEqual(
+      [
+        buttons,
+        pdfCalls,
+        viewer.length,
+        viewer[0]?.props.sandbox,
+        downloads
+          .slice(savedFrom)
+          .map(([bytes, name, type]) => [
+            (bytes as Uint8Array).length,
+            name,
+            type,
+          ]),
+        printer.length,
+        sp.byTest('statement-line').length > 0,
+      ],
+      [
+        [1, 1, 1, 1],
+        [{ party: R30, from: '2026-03-01', to: '2026-03-31', side: undefined }],
+        1,
+        'allow-scripts',
+        [[out.bytes.length, out.fileName, 'application/pdf']],
+        1,
+        true,
+      ],
+      'the statement page: View PDF (the sandboxed viewer), Save PDF, Print (the print frame), beside Download CSV; the PDF fetched once for all three'
+    );
+    // Another period: the PDF held is dropped (the viewer closes, and the
+    // next View fetches the new one).
+    await sp.push(
+      `/statement?party=${encodeURIComponent(
+        R30
+      )}&from=2026-02-01&to=2026-03-31`
+    );
+    const closed = sp.byTest('source-pdf').length;
+    await sp.click('statement-pdf-view');
+    t.deepEqual(
+      [closed, pdfCalls.length, sp.byTest('source-pdf').length],
+      [0, 2, 1],
+      'another party, period or side: the PDF held is dropped'
+    );
+    // Bytes that aren't a PDF: refused, said on the page, nothing shown.
+    pdfOut = { ...out, bytes: new TextEncoder().encode('<html>not a pdf') };
+    await sp.push(
+      `/statement?party=${encodeURIComponent(
+        R30
+      )}&from=2026-01-01&to=2026-03-31`
+    );
+    await sp.click('statement-pdf-view');
+    t.deepEqual(
+      [
+        sp.byTest('source-pdf').length,
+        sp
+          .byTest('statement-pdf-error')
+          .map((n) => textOf(n).trim())
+          .join(''),
+      ],
+      [
+        0,
+        translate('en', 'statement.pdf.failed', {
+          message: translate('en', 'print.bad'),
+        }),
+      ],
+      'bytes that aren’t a PDF: not shown, said plainly'
+    );
+  } finally {
+    sp.unmount();
+  }
+  // verifier-2 r54 note 2: with no page mounted, an import gets the real
+  // module, not a mounted page's fake (here the download recorder).
+  const dlPath = require.resolve('../src/lib/download');
+  const dlCached = require.cache[dlPath];
+  delete require.cache[dlPath];
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const dlNow = require('../src/lib/download') as Record<string, unknown>;
+  if (dlCached) require.cache[dlPath] = dlCached;
   t.ok(
-    /pdf\.value = null;\s*showPdf\.value = false;/.test(script),
-    'another party, period or side: the PDF held is dropped'
+    typeof dlNow.downloadBytes === 'function' &&
+      !String(dlNow.downloadBytes).includes('downloads.push'),
+    'no page mounted: an import gets the real module, not a page’s fake'
   );
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
@@ -11974,29 +12342,141 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
       `${lang}: the PDF's words`
     );
   // 3. One print path: the receipt and the statement both print through
-  // PdfPrint, which prints only the frame's pictures.
-  const pp = read('ui/src/components/PdfPrint.vue');
-  t.ok(
-    /mode="print"/.test(pp) &&
-      /window\.print\(\)/.test(pp) &&
-      /body\.pdf-printing \.pdf-print/.test(pp) &&
-      /<PdfPrint/.test(read('ui/src/components/till/ReceiptPrint.vue')) &&
-      !/window\.print|PdfFrame/.test(
-        read('ui/src/components/till/ReceiptPrint.vue')
-      ),
-    'PdfPrint: the frame in print mode, only its pictures printed; the receipt prints through it'
+  // PdfPrint, which prints only the frame's pictures, each at its page's
+  // width. PdfPrint mounted with a frame that draws two pages at once (an
+  // 80 mm receipt and an A4 page); the receipt with PdfPrint as a stub.
+  const vue = await import('vue');
+  const frameModes: unknown[] = [];
+  const DrawingFrame = vue.defineComponent({
+    props: ['bytes', 'title', 'mode'],
+    emits: ['images', 'error'],
+    setup(p, { emit }) {
+      frameModes.push(p.mode);
+      vue.onMounted(() =>
+        emit('images', [
+          { png: new Uint8Array([1]), width: 226.77 },
+          { png: new Uint8Array([2]), width: 595.28 },
+        ])
+      );
+      return () => vue.h('i', { 'data-test': 'drawing-frame' });
+    },
+  });
+  const printedEvents: string[] = [];
+  const PdfPrintC = loadSfc(path.join(root, 'ui/src/components/PdfPrint.vue'), {
+    './PdfFrame.vue': { default: DrawingFrame },
+  });
+  const printBytes = vue.shallowRef<Uint8Array | null>(null);
+  const PrintHost = vue.defineComponent({
+    setup: () => () =>
+      vue.h(PdfPrintC as import('vue').DefineComponent, {
+        bytes: printBytes.value,
+        title: 'Statement',
+        onPrinted: () => printedEvents.push('printed'),
+      }),
+  });
+  const pp = mountSfc(PrintHost, {});
+  try {
+    const nodesOf = (id: string) =>
+      allNodes(pp.root).filter((n) => n.props['data-test'] === id);
+    const before = [nodesOf('drawing-frame').length, prints.length];
+    printBytes.value = out.bytes;
+    await settle();
+    t.deepEqual(
+      [
+        before,
+        frameModes,
+        nodesOf('drawing-frame').length,
+        nodesOf('print-page').map((n) =>
+          String((n.props.style as Record<string, string>)?.width)
+        ),
+        prints,
+        bodyClasses.filter((c) => c === '+pdf-printing'),
+        printedEvents,
+      ],
+      [
+        [0, 0],
+        ['print'],
+        0,
+        ['80mm', '210mm'],
+        ['print'],
+        ['+pdf-printing'],
+        ['printed'],
+      ],
+      'PdfPrint: the frame in print mode draws the PDF; only its pictures stay, each at its own page’s width (80 mm, A4), then the print dialog, once'
+    );
+  } finally {
+    pp.unmount();
+  }
+  // The receipt prints through PdfPrint (a stub here), never by itself.
+  const handed: number[] = [];
+  const StubPrint = vue.defineComponent({
+    props: ['bytes', 'title'],
+    setup(p) {
+      return () => {
+        if (p.bytes) handed.push((p.bytes as Uint8Array).length);
+        return vue.h('i', { 'data-test': 'stub-print' });
+      };
+    },
+  });
+  const viewed: unknown[] = [];
+  const rp = mountSfc(
+    path.join(root, 'ui/src/components/till/ReceiptPrint.vue'),
+    { receipt: { pdf: '/api/view/till-receipt/SINV-R35' } },
+    {
+      '../PdfPrint.vue': { default: StubPrint },
+      '../../lib/useApi': {
+        api: {
+          view: async (tk: string, route: string, q: unknown) => {
+            viewed.push([route, q]);
+            return {
+              receipt: {
+                pdfBase64: Buffer.from(out.bytes).toString('base64'),
+                bytes: out.bytes.length,
+                fileName: 'receipt-SINV-R35.pdf',
+                contentType: 'application/pdf',
+              },
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  try {
+    const printsBefore = prints.length;
+    rp.click('till-print');
+    await settle();
+    t.deepEqual(
+      [
+        viewed,
+        handed.slice(-1),
+        allNodes(rp.root).filter((n) => n.tag === 'iframe').length,
+        prints.length - printsBefore,
+      ],
+      [[['till-receipt/SINV-R35', {}]], [out.bytes.length], 0, 0],
+      'the receipt prints through PdfPrint: its PDF handed over; no frame or print dialog of its own'
+    );
+  } finally {
+    rp.unmount();
+  }
+  // What only the stylesheet says: in print, only the pictures show.
+  t.ok(
+    /body\.pdf-printing \.pdf-print/.test(
+      read('ui/src/components/PdfPrint.vue')
+    ),
+    'PdfPrint’s print styles: only its pictures show while it prints'
+  );
+  bodyClass.add = classAdd;
+  bodyClass.remove = classRemove;
+  if (!hadRoot) delete docStub.documentElement;
+  if (!hadWindow) delete g.window;
   // verifier-2 r45 note 1: each picture prints at its own page's width.
   const { pointsToMm } = await import('../src/lib/print');
   t.deepEqual(
     [pointsToMm(226.77), pointsToMm(595.28), pointsToMm(612)],
     ['80mm', '210mm', '215.9mm'],
     'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
-  );
-  t.ok(
-    /width: pointsToMm\(im\.width\)/.test(pp) &&
-      /:style="\{ width: p\.width \}"/.test(pp),
-    'PdfPrint sizes each picture from its own page (not one width for all)'
   );
   t.end();
 });
@@ -14330,8 +14810,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     }
   }
   if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    // lead r57: "SKIP:" first, so a farm log can be grepped for it.
     t.skip(
-      `no Chromium on this host (PACIOLI_CHROMIUM unset; Playwright's not downloaded): the browser smoke did not run`
+      `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the browser smoke did not run`
     );
     t.end();
     return;
