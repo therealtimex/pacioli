@@ -16,6 +16,7 @@
  */
 import test from 'tape';
 import { aYearFromToday, getTestFyo, testToday } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
 import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
@@ -28,6 +29,17 @@ import { accountName, setupVnTestFyo } from './vnFixture';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const TOKEN = 'test-approver-token-till-trial-0001';
+/**
+ * #57 (lead r37): a day `n` days before today, as the core reads today (the
+ * local calendar date). The till sells today, so its stock and earlier sales
+ * are dated just before it, whatever today is (a fixed November date was in
+ * the future under a pinned clock before November).
+ */
+const daysAgo = (n: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return toCalendarDate(d) as string;
+};
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
 let seq = 0;
@@ -249,7 +261,7 @@ test('items with barcodes (unique); stock received', async (t) => {
   );
   const pr = await write('create_draft_purchase_receipt', {
     party: 'NCC Thử',
-    date: '2026-11-01',
+    date: daysAgo(5),
     items: [
       { item: 'Trà Thử', quantity: 10, location: 'Quầy Thử', rate: '12000' },
       { item: 'Chuối', quantity: 10, location: 'Quầy Thử', rate: '15000' },
@@ -301,13 +313,13 @@ test('pricing, a coupon, loyalty with points earned', async (t) => {
   });
   const inv = await write('create_draft_sales_invoice', {
     party: 'Khách Thử',
-    date: '2026-11-02',
+    date: daysAgo(4),
     items: [{ item: 'Bánh Thử', quantity: 5, rate: '20000', tax: null }],
   });
   await postAll([{ schemaName: 'SalesInvoice', name: inv.name }]);
   const loyal = await read('get_customer_loyalty', {
     party: 'Khách Thử',
-    asOf: '2026-11-30',
+    asOf: testToday(),
   });
   t.ok(loyal.redeemable >= 1000, `points to redeem: ${loyal.redeemable}`);
 });
