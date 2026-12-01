@@ -91,6 +91,22 @@
           "label": "Account Relabelled"
         },
         {
+          "value": "OrderConfirmed",
+          "label": "Order Confirmed"
+        },
+        {
+          "value": "OrderAmended",
+          "label": "Order Amended"
+        },
+        {
+          "value": "OrderClosed",
+          "label": "Order Closed"
+        },
+        {
+          "value": "OrderCancelled",
+          "label": "Order Cancelled"
+        },
+        {
           "value": "NumberSeriesChanged",
           "label": "Number Series Changed"
         },

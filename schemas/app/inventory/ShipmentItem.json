@@ -10,6 +10,14 @@
       "target": "Location",
       "required": true,
       "create": true
+    },
+    {
+      "fieldname": "orderItem",
+      "label": "Order Line",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "The order line this fulfils (#47): delivered and billed quantities are counted from these."
     }
   ]
 }

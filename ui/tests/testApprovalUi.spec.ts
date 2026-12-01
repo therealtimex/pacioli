@@ -11009,6 +11009,144 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     ['0.00', '0.50', true, true],
     'the price route’s parts add up (5 points = 0.50; no rule discount here): the parts are shown'
   );
+  // r44 (lead: the price breakdown back, pinned to sum to the total): a
+  // sale where every part is there: a 10% rule discount, a taxed item and
+  // points redeemed. net − discount + tax − loyalty = the grand total.
+  // The suite's US chart has no tax account: one under a liability group.
+  const [liabilities] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Liability', isGroup: true },
+    orderBy: 'name',
+    order: 'asc',
+    limit: 1,
+  })) as { name: string }[];
+  const taxLeaf = 'R44 Sales Tax Payable';
+  await agentTool('create_account', {
+    idempotencyKey: key('r44-tax-account'),
+    name: taxLeaf,
+    parentAccount: liabilities.name,
+    isGroup: false,
+    accountType: 'Tax',
+  });
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'R44 Sales Tax 8%',
+      details: [{ account: taxLeaf, rate: 8 }],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'R44 Juice',
+      rate: fyo.pesa(5),
+      for: 'Both',
+      incomeAccount: income,
+      expenseAccount: expenseLeaf,
+      tax: 'R44 Sales Tax 8%',
+    })
+    .sync();
+  await agentTool('create_pricing_rule', {
+    idempotencyKey: key('r44-rule'),
+    title: 'R44 Juice 10% off',
+    items: [{ item: 'R44 Juice' }],
+    discount: { kind: 'percentage', value: '10' },
+  });
+  const [juice] = await item({ search: 'r44 juice' });
+  const juiceCart = till.addToCart([], juice);
+  till.addToCart(juiceCart, juice);
+  const full = (
+    await api.till.price(APPROVER_TOKEN, S, {
+      customer: CUSTOMER,
+      redeemLoyaltyPoints: '3',
+      lines: till.cartBody(juiceCart, one.canChangeRate),
+    })
+  ).priced;
+  const nonZero = (x: string | undefined) => Number(x ?? 0) !== 0;
+  t.ok(
+    nonZero(full.netTotal) &&
+      nonZero(full.discountTotal) &&
+      nonZero(full.taxTotal) &&
+      nonZero(full.loyalty?.amount) &&
+      till.pricedAddsUp(full),
+    `every part, and they add up: ${full.netTotal} − ${full.discountTotal} + ${full.taxTotal} − ${full.loyalty?.amount} (3 points) = ${full.grandTotal}`
+  );
+  // The page: each part on its own line (a zero discount or tax left
+  // out), the total always.
+  const tillPage = read('ui/src/pages/Till.vue');
+  t.ok(
+    /v-if="pricedPartShown\(priced\.discountTotal\)"/.test(tillPage) &&
+      /v-if="pricedPartShown\(priced\.taxTotal\)"/.test(tillPage) &&
+      /data-test="till-priced-net"/.test(tillPage) &&
+      /data-test="till-priced-loyalty"/.test(tillPage) &&
+      [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')].join() ===
+        'false,true',
+    'the breakdown: net, then the discount and tax when not zero, the points, the total'
+  );
+  // The profile set_till_settings makes is "Main till": said in the
+  // viewer's words, as the unnamed till is.
+  const { MAIN_TILL } = await import('agent-tools/tools/tillSettings');
+  const { session: ses } = await import('../src/lib/session');
+  const was = ses.lang;
+  try {
+    const said = (['en', 'vi', 'pl'] as const).map((l) => {
+      ses.lang = l;
+      return [
+        till.tillLabel(MAIN_TILL),
+        till.tillLabel(null),
+        till.tillLabel('Quầy 2'),
+      ];
+    });
+    t.deepEqual(
+      [till.MAIN_TILL === MAIN_TILL, said],
+      [
+        true,
+        [
+          ['Main till', 'Main till', 'Quầy 2'],
+          ['Quầy chính', 'Quầy chính', 'Quầy 2'],
+          ['Kasa główna', 'Kasa główna', 'Quầy 2'],
+        ],
+      ],
+      'the tool’s "Main till" profile in the viewer’s words (pinned to agent-tools); another till by its name'
+    );
+    // The core's default payment methods and item unit, in words too
+    // (labels only); another name as it is. The approval's stored till
+    // section stays as approved.
+    const patch = read('backend/patches/createPaymentMethods.ts');
+    const itemSchema = JSON.parse(read('schemas/app/Item.json')) as {
+      fields: { fieldname: string; default?: string }[];
+    };
+    const words = (['en', 'vi', 'pl'] as const).map((l) => {
+      ses.lang = l;
+      return [
+        ...till.DEFAULT_METHODS.map((m) => till.methodLabel(m)),
+        till.methodLabel('Card'),
+        till.unitLabel(till.DEFAULT_UNIT),
+        till.unitLabel('Kg'),
+      ];
+    });
+    t.deepEqual(
+      [
+        till.DEFAULT_METHODS.every((m) => patch.includes(`name: '${m}'`)),
+        itemSchema.fields.find((f) => f.fieldname === 'unit')?.default,
+        words,
+        /methodLabel|unitLabel/.test(
+          read('ui/src/components/till/TillSectionCard.vue')
+        ),
+      ],
+      [
+        true,
+        till.DEFAULT_UNIT,
+        [
+          ['Cash', 'Bank', 'Transfer', 'Card', 'pcs', 'Kg'],
+          ['Tiền mặt', 'Ngân hàng', 'Chuyển khoản', 'Card', 'cái', 'Kg'],
+          ['Gotówka', 'Bank', 'Przelew', 'Card', 'szt.', 'Kg'],
+        ],
+        false,
+      ],
+      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named; the approved till section as stored'
+    );
+  } finally {
+    ses.lang = was;
+  }
   t.ok(
     /<template v-if="pricedAddsUp\(priced\)">/.test(
       read('ui/src/pages/Till.vue')
@@ -13520,6 +13658,147 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
     pick(running),
     pick(b.withRunning(plain)),
     'cumulative=true from the view = the running sums of its own month figures'
+  );
+  t.end();
+});
+
+test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  t.ok(
+    /<PostsToDisabled\s+:record="approval"\s+:items="approval\.postsToDisabled"\s*\/>/.test(
+      read('ui/src/pages/ApprovalDetail.vue')
+    ),
+    'the single detail shows the warning (the record, its items; the single words)'
+  );
+  const fyo = getFyo();
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r52-acc'),
+    name: 'R52 Stamps',
+    parentAccount: group.name,
+    isGroup: false,
+  });
+  const draft = async (remark: string) => {
+    const d = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-27',
+      userRemark: remark,
+      accounts: [
+        { account: 'R52 Stamps', debit: fyo.pesa(7), credit: fyo.pesa(0) },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(7) },
+      ],
+    });
+    await d.sync();
+    return d.name as string;
+  };
+  const [j1, j2] = [
+    await draft('r52 approved (synthetic)'),
+    await draft('r52 pending (synthetic)'),
+  ];
+  const a1 = await agentTool('request_approval', {
+    idempotencyKey: key('r52-a1'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  await api.decide(APPROVER_TOKEN, String(a1.approval.id), {
+    decision: 'approve',
+    approverId: 'R52 Owner',
+    reason: 'checked (synthetic, r52)',
+  });
+  const a2 = await agentTool('request_approval', {
+    idempotencyKey: key('r52-a2'),
+    schemaName: 'JournalEntry',
+    name: j2,
+  });
+  const setDisabled = (disabled: boolean) =>
+    fyo.db.update('Account', { name: 'R52 Stamps', disabled } as never);
+  await setDisabled(true);
+  const approved = (
+    await api.getApproval(APPROVER_TOKEN, String(a1.approval.id))
+  ).approval;
+  const pending = (
+    await api.getApproval(APPROVER_TOKEN, String(a2.approval.id))
+  ).approval;
+  t.deepEqual(
+    [
+      approved.status,
+      approved.effectiveStatus,
+      approved.postsToDisabled,
+      v.disabledWarning(approved, approved.postsToDisabled, false)?.key,
+      pending.postsToDisabled?.[0]?.name,
+      v.disabledWarning(pending, pending.postsToDisabled, false)?.key,
+      v.approvalApproveBlockers(pending).includes('block.postsToDisabled'),
+    ],
+    [
+      'approved',
+      'approved',
+      [{ schemaName: 'JournalEntry', name: j1, accounts: ['R52 Stamps'] }],
+      'disabled.whatSingle',
+      j2,
+      'disabled.whatPending',
+      true,
+    ],
+    `${a1.approval.id} (approved) and ${a2.approval.id} (pending): R52 Stamps named; the single's words; Approve not offered on the pending one`
+  );
+  const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const text = (
+        await renderSfc(card, {
+          record: approved,
+          items: approved.postsToDisabled,
+        })
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+      t.ok(
+        text.includes(translate(lang, 'disabled.title')) &&
+          text.includes(j1) &&
+          text.includes(translate(lang, 'disabled.whatSingle')),
+        `${lang}: the single approval's words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+  const refused = await agentTool('submit_document', {
+    idempotencyKey: key('r52-submit'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  }).then(
+    () => 'posted',
+    (e: Error) => e.message
+  );
+  t.ok(
+    /ACCOUNT_DISABLED/.test(refused),
+    `Post stops at it (${refused.slice(0, 60)})`
+  );
+  await setDisabled(false);
+  t.equal(
+    (await api.getApproval(APPROVER_TOKEN, String(a1.approval.id))).approval
+      .postsToDisabled,
+    undefined,
+    'enabled again: no warning'
+  );
+  await agentTool('submit_document', {
+    idempotencyKey: key('r52-submit-2'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  const after = (await api.getApproval(APPROVER_TOKEN, String(a1.approval.id)))
+    .approval;
+  t.ok(
+    Boolean(after.posted),
+    `${j1} posts under the same approval (posted ${after.posted?.at ?? ''})`
   );
   t.end();
 });

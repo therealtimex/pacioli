@@ -163,6 +163,34 @@ test('no new cycle of Link fields between document schemas (lead r12)', (t) => {
     [...found].some((c) => c.split(' ↔ ').includes('TillSession')),
     'none through TillSession: closingEntry is a Data field'
   );
+  // #47 (lead r16): Invoice.order → Order → quote → SalesQuote, and
+  // nothing links back (`order` is on the four concrete documents, not on
+  // the abstract Invoice that SalesQuote extends).
+  t.notOk(
+    [...found].some((c) =>
+      c.split(' ↔ ').some((n) => n === 'SalesOrder' || n === 'PurchaseOrder')
+    ),
+    'none through SalesOrder or PurchaseOrder'
+  );
+  t.end();
+});
+
+test('an order link on the abstract Invoice (so on SalesQuote too) is caught', (t) => {
+  const map = JSON.parse(JSON.stringify(getSchemas('-', []))) as SchemaMap;
+  (map.SalesQuote!.fields as unknown as Field[]).push({
+    fieldname: 'order',
+    label: 'Order',
+    fieldtype: FieldTypeEnum.Link,
+    target: 'SalesOrder',
+  } as Field);
+  const cycles = linkCycles(linkGraph(map));
+  const orders = cycles.find((c) => c.split(' ↔ ').includes('SalesOrder'));
+  t.ok(
+    orders && !(orders in ALLOWED),
+    `SalesQuote.order → SalesOrder against SalesOrder.quote → SalesQuote: found, not allowed (${String(
+      orders
+    )})`
+  );
   t.end();
 });
 

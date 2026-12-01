@@ -9,7 +9,12 @@
  * follows separately (`vatInvoiceFollows`). Printing is ReceiptPrint.vue.
  */
 import { computed } from 'vue';
-import { isZero, type Receipt } from '../../lib/till';
+import {
+  isZero,
+  methodLabel,
+  unitLabel,
+  type Receipt,
+} from '../../lib/till';
 import { session, t } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 
@@ -56,7 +61,7 @@ const company = computed(
           </tr>
           <tr>
             <td class="tnum text-text-muted">
-              {{ l.quantity }} {{ l.unit }} × {{ amt(l.rate, cur) }}
+              {{ l.quantity }} {{ unitLabel(l.unit) }} × {{ amt(l.rate, cur) }}
               <template v-if="!isZero(l.discount)">
                 − {{ amt(l.discount, cur) }}</template
               >
@@ -101,7 +106,7 @@ const company = computed(
         class="flex justify-between"
         data-test="till-receipt-payment"
       >
-        <dt>{{ p.method }}</dt>
+        <dt>{{ methodLabel(p.method) }}</dt>
         <dd>{{ amt(p.amount, cur) }}</dd>
       </div>
       <div v-if="!isZero(r.change)" class="flex justify-between">
