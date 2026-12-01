@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter, RouterLink } from 'vue-router';
-import { listRows, type ListRow } from '../lib/view';
+import { listRows,
+  rowsForFilter, type ListRow } from '../lib/view';
 import { t } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { dateRange, when } from '../lib/format';
@@ -17,7 +18,17 @@ import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
 // #11: "self-approved" lists every posting its drafter approved, for review.
-const FILTERS = ['all', 'pending', 'approved', 'rejected', 'superseded', 'self-approved'] as const;
+// r39: "unused" (approved, never used: it authorises nothing), apart from
+// "approved".
+const FILTERS = [
+  'all',
+  'pending',
+  'approved',
+  'unused',
+  'rejected',
+  'superseded',
+  'self-approved',
+] as const;
 type Filter = typeof FILTERS[number];
 
 const route = useRoute();
@@ -44,7 +55,11 @@ async function load() {
     // #11: the core lists self-approvals (?selfApproved=1), any status.
     const self = filter.value === 'self-approved' ? true : undefined;
     const status =
-      filter.value === 'all' || self ? undefined : filter.value;
+      filter.value === 'all' || self
+        ? undefined
+        : filter.value === 'unused'
+        ? 'approved'
+        : filter.value;
     const tk = token();
     // Batches have no "superseded" status.
     const [b, a] = await Promise.all([
@@ -53,7 +68,11 @@ async function load() {
         : api.listBatches(tk, status, self),
       api.listApprovals(tk, status, self),
     ]);
-    if (seq === latest) rows.value = listRows(b.batches, a.approvals);
+    if (seq === latest)
+      rows.value = rowsForFilter(
+        listRows(b.batches, a.approvals),
+        filter.value
+      );
   } catch (err) {
     const message = handleError(err);
     if (seq === latest) error.value = message;

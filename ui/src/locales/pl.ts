@@ -113,6 +113,25 @@ export default language({
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Nieużyta',
+    'filter.unused': 'Nieużyte',
+    'unused.posted':
+      'Nieużyta: {document} zaksięgowano na podstawie innego zatwierdzenia.',
+    'unused.postedBy':
+      'Nieużyta: {document} zaksięgowano na podstawie zatwierdzenia {by}.',
+    'unused.postedThenCancelled':
+      'Nieużyta: {document} zaksięgowano na podstawie innego zatwierdzenia, a następnie anulowano.',
+    'unused.postedByThenCancelled':
+      'Nieużyta: {document} zaksięgowano na podstawie zatwierdzenia {by}, a następnie anulowano.',
+    'unused.cancelled':
+      'Nieużyta: {document} anulowano na podstawie innego zatwierdzenia.',
+    'unused.cancelledBy':
+      'Nieużyta: {document} anulowano na podstawie zatwierdzenia {by}.',
+    'unused.discarded': 'Nieużyta: {document} odrzucono.',
+    'unused.open': 'Otwórz {id}',
+    'unused.nothing': 'To zatwierdzenie niczego już nie upoważnia.',
+    'field.dueDate': 'Termin płatności',
     'status.lapsed': 'Wygasłe',
     'lapsed.title':
       'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',

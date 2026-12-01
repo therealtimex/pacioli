@@ -104,6 +104,23 @@ export default language({
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Not used',
+    'filter.unused': 'Not used',
+    'unused.posted': 'Not used: {document} was posted under another approval.',
+    'unused.postedBy': 'Not used: {document} was posted under approval {by}.',
+    'unused.postedThenCancelled':
+      'Not used: {document} was posted under another approval, and has since been cancelled.',
+    'unused.postedByThenCancelled':
+      'Not used: {document} was posted under approval {by}, and has since been cancelled.',
+    'unused.cancelled':
+      'Not used: {document} was cancelled under another approval.',
+    'unused.cancelledBy':
+      'Not used: {document} was cancelled under approval {by}.',
+    'unused.discarded': 'Not used: {document} was discarded.',
+    'unused.open': 'Open {id}',
+    'unused.nothing': 'This approval authorises nothing now.',
+    'field.dueDate': 'Due',
     'status.lapsed': 'Lapsed',
     'lapsed.title':
       'This approval cannot post: its draft was discarded after its submit was refused.',

@@ -11,6 +11,7 @@ import {
   decisionLabel,
   isLapsed,
   postingNotice,
+  unusedWords,
   type Approval,
 } from '../lib/view';
 import { session, t } from '../lib/session';
@@ -60,6 +61,18 @@ async function load() {
   }
 }
 
+const unused = computed(() =>
+  approval.value ? unusedWords(approval.value) : null
+);
+/** The document as named in the note: its type in words and its name. */
+const unusedDoc = computed(() =>
+  approval.value
+    ? `${typeName(
+        approval.value.schemaName,
+        contentOf(approval.value.snapshot)
+      )} ${approval.value.name}`
+    : ''
+);
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
 const blockers = computed(() => (approval.value ? approvalApproveBlockers(approval.value) : []));
 
@@ -89,6 +102,8 @@ const ownPost = computed(() => {
     a?.draftedBy &&
       // r36: it would be refused at posting (SignedPosting says why).
       !a.postsDifferently &&
+      // r39: an unused approval authorises nothing.
+      a.effectiveStatus !== 'unused' &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
       !a.posted &&
@@ -209,6 +224,20 @@ usePageTitle(() =>
         :lapsed="approval.lapsed"
         :refusals="approval.submitRefusals ?? []"
       />
+      <!-- r39: approved, never used: it authorises nothing now. -->
+      <Alert v-if="unused" tone="info" data-test="unused">
+        {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
+        {{ ' ' }}{{ t('unused.nothing') }}
+        <template v-if="unused.by">
+          {{ ' ' }}
+          <router-link
+            class="link"
+            :to="{ name: 'detail', params: { id: unused.by } }"
+            data-test="unused-by"
+            >{{ t('unused.open', { id: unused.by }) }}</router-link
+          >
+        </template>
+      </Alert>
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice
@@ -265,11 +294,15 @@ usePageTitle(() =>
           >
             ✓ {{ t('single.integrityOk') }}
           </div>
+          <!-- r39: not for an unused approval (it is not live). -->
           <div
             v-if="
-              approval.status === 'pending' || approval.status === 'approved'
+              (approval.status === 'pending' ||
+                approval.status === 'approved') &&
+              approval.effectiveStatus !== 'unused'
             "
             class="flex gap-2"
+            data-test="current-check"
           >
             <dt class="text-text-muted shrink-0">{{ t('single.current') }}:</dt>
             <dd

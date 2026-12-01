@@ -102,6 +102,25 @@ export default language({
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Không dùng',
+    'filter.unused': 'Không dùng',
+    'unused.posted':
+      'Không dùng: {document} đã được ghi sổ theo một phê duyệt khác.',
+    'unused.postedBy':
+      'Không dùng: {document} đã được ghi sổ theo phê duyệt {by}.',
+    'unused.postedThenCancelled':
+      'Không dùng: {document} đã được ghi sổ theo một phê duyệt khác, và sau đó đã bị hủy.',
+    'unused.postedByThenCancelled':
+      'Không dùng: {document} đã được ghi sổ theo phê duyệt {by}, và sau đó đã bị hủy.',
+    'unused.cancelled':
+      'Không dùng: {document} đã bị hủy theo một phê duyệt khác.',
+    'unused.cancelledBy':
+      'Không dùng: {document} đã bị hủy theo phê duyệt {by}.',
+    'unused.discarded': 'Không dùng: {document} đã bị bỏ.',
+    'unused.open': 'Mở {id}',
+    'unused.nothing': 'Phê duyệt này không còn cho phép ghi sổ gì.',
+    'field.dueDate': 'Hạn thanh toán',
     'status.lapsed': 'Mất hiệu lực',
     'lapsed.title':
       'Phê duyệt này không thể ghi sổ: bản nháp đã bị hủy sau khi lệnh ghi sổ bị từ chối.',

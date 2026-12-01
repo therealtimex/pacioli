@@ -199,6 +199,54 @@ export interface Approval {
    */
   postsDifferently?: PostingDifference | null;
   postingChecked?: boolean;
+  /**
+   * r39 (core-dev-2 r14, master a307d281): an approved approval never used,
+   * its document posted under another, cancelled, or discarded
+   * (`effectiveStatus: 'unused'`). It authorises nothing.
+   */
+  unused?: Unused | null;
+}
+
+export interface Unused {
+  because: 'posted' | 'cancelled' | 'discarded' | string;
+  /** The approval it went through instead, when it was a single one. */
+  by: string | null;
+  /** The server's sentence (English). */
+  message: string;
+}
+
+/** An unused approval's note in words: the key and its parameters. */
+export function unusedWords(
+  a: Pick<Approval, 'schemaName' | 'name' | 'unused' | 'documentStatus'>
+): {
+  key: string;
+  by: string | null;
+} | null {
+  const u = a.unused;
+  if (!u) return null;
+  if (u.because === 'discarded') return { key: 'unused.discarded', by: null };
+  if (u.because === 'cancelled')
+    return { key: u.by ? 'unused.cancelledBy' : 'unused.cancelled', by: u.by };
+  if (u.because === 'posted')
+    return {
+      key:
+        (u.by ? 'unused.postedBy' : 'unused.posted') +
+        (a.documentStatus === 'Cancelled' ? 'ThenCancelled' : ''),
+      by: u.by,
+    };
+  return null;
+}
+
+/**
+ * The list's tabs: "Approved" keeps live approvals only; an unused one
+ * (it authorises nothing) has its own tab, fetched as approved.
+ */
+export function rowsForFilter(rows: ListRow[], filter: string): ListRow[] {
+  if (filter === 'unused')
+    return rows.filter((r) => r.effectiveStatus === 'unused');
+  if (filter === 'approved')
+    return rows.filter((r) => r.effectiveStatus !== 'unused');
+  return rows;
 }
 
 /** A line of what an approval signed it posts. */
@@ -705,6 +753,9 @@ export function documentView(
   let stockEntries: Record<string, unknown>[] = [];
 
   field('field.date', c.date);
+  // r39 (core-dev-2 r14): an invoice's due date, when it has one (it is
+  // part of the posting content, so what is approved).
+  field('field.dueDate', c.dueDate);
 
   if (schemaName === 'JournalEntry') {
     field('field.entryType', c.entryType);
@@ -1082,6 +1133,8 @@ export function postingNotice(r: {
   if (isLapsed(r)) return null;
   // r29: nor a superseded one (its replacement is the one to post).
   if (r.effectiveStatus === 'superseded') return null;
+  // r39: nor an unused one (its document posted or went another way).
+  if (r.effectiveStatus === 'unused') return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',
