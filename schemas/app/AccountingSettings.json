@@ -87,6 +87,20 @@
       "section": "Accounts"
     },
     {
+      "fieldname": "salesPaymentTermDays",
+      "label": "Customer Payment Terms (days)",
+      "fieldtype": "Int",
+      "section": "Accounts",
+      "description": "Sales invoices are due this many days after their date, unless the customer has its own terms. Empty or 0: no due date."
+    },
+    {
+      "fieldname": "purchasePaymentTermDays",
+      "label": "Supplier Payment Terms (days)",
+      "fieldtype": "Int",
+      "section": "Accounts",
+      "description": "Purchase invoices are due this many days after their date, unless the supplier has its own terms. Empty or 0: no due date."
+    },
+    {
       "fieldname": "enableDiscounting",
       "label": "Enable Discount Accounting",
       "fieldtype": "Check",

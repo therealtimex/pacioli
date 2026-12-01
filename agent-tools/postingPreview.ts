@@ -12,9 +12,10 @@
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
+import { NotFoundError } from 'fyo/utils/errors';
 import { decimalsOf } from 'models/inventory/valuation';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
-import { AgentToolError } from './errors';
+import { AgentToolError, fieldError } from './errors';
 import { canonical } from './store';
 
 const u = (v: unknown) => parseUnits(v ?? '0') ?? ZERO;
@@ -185,4 +186,48 @@ export function postsDifferentlyError(args: {
       difference: d,
     }
   );
+}
+
+/** The posting settings a document can need and a company can lack. */
+const POSTING_SETTINGS = [
+  { field: 'writeOffAccount', label: 'Write Off Account' },
+  { field: 'roundOffAccount', label: 'Round Off Account' },
+] as const;
+
+/**
+ * Lead r14 (verifier-2 r41 note 2): `postingOf` at a request (a single
+ * approval or a batch). A posting setting the document needs and the
+ * company lacks (the write-off account for a payment with a write-off, the
+ * round-off account) is refused as VALIDATION_ERROR with `field` and the
+ * setting named, not the core's NOT_FOUND with no field. Every other error
+ * is the core's, unchanged. The gate keeps calling `postingOf`.
+ */
+export async function requestPostingOf(doc: Doc): Promise<PostingLine[]> {
+  try {
+    return await postingOf(doc);
+  } catch (error) {
+    if (!(error instanceof NotFoundError)) throw error;
+    const text = `${error.name} ${error.message}`;
+    const settings = doc.fyo.singles.AccountingSettings as
+      | Record<string, unknown>
+      | undefined;
+    const missing = POSTING_SETTINGS.find(
+      (s) => text.includes(s.label) && !settings?.[s.field]
+    );
+    if (!missing) throw error;
+    throw fieldError(
+      missing.field,
+      `${doc.schemaName} ${String(doc.name)} needs the ${
+        missing.label
+      } to post, and it is not set (Accounting Settings → ${
+        missing.label
+      }). Set it, then request again. Nothing was requested.`,
+      'VALIDATION_ERROR',
+      {
+        setting: `AccountingSettings.${missing.field}`,
+        schemaName: doc.schemaName,
+        documentName: doc.name,
+      }
+    );
+  }
 }
