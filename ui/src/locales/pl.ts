@@ -302,7 +302,9 @@ export default language({
     'statement.kind.Journal': 'Polecenie księgowania',
     'statement.ageing': 'Wiekowanie na {date}',
     'statement.ageingHelp':
-      'Otwarte dokumenty według dni po terminie (liczonych od daty faktury, bo faktury nie mają jeszcze terminu płatności). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+      'Otwarte dokumenty według dni po terminie, liczonych od terminu płatności każdej faktury (od jej daty, gdy terminu nie ma). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+    'statement.notDueYet': 'jeszcze przed terminem',
+    'statement.dueOn': 'termin {date}',
     'statement.bucket.notDue': 'Przed terminem',
     'statement.bucket.1-30': '1–30 dni',
     'statement.bucket.31-60': '31–60 dni',
@@ -332,7 +334,7 @@ export default language({
     'overdue.side.payable': 'Dostawcy',
     'overdue.minDays': 'Co najmniej tyle dni po terminie',
     'overdue.dueHelp':
-      'Faktury nie mają jeszcze terminu płatności, więc dni po terminie liczą się od daty faktury: ustaw minimum na swój termin płatności (np. 30).',
+      'Dni po terminie liczy się od terminu płatności każdej faktury (z warunków płatności albo ustawionego na wersji roboczej); faktura bez terminu liczy się od swojej daty.',
     'overdue.none.receivable.one':
       'Na {date} żaden klient nie ma faktury co najmniej {count} dzień po terminie.',
     'overdue.none.receivable.few':
@@ -367,6 +369,7 @@ export default language({
       '{count} dostawcy z zaległymi fakturami na {date}: do zapłaty {total}.',
     'overdue.col.document': 'Dokument',
     'overdue.col.date': 'Data',
+    'overdue.col.due': 'Termin',
     'overdue.col.days': 'Dni po terminie',
     'overdue.col.outstanding': 'Do zapłaty',
     // r27: #19, links between invoices and receipts or shipments.
@@ -2166,6 +2169,8 @@ export default language({
     'budgets.root.Asset': 'Aktywa',
     'budgets.root.Liability': 'Zobowiązania',
     'budgets.root.Equity': 'Kapitał',
+    'budgets.ownRow': '(zaksięgowane na samej grupie)',
+    'budgets.notBudgeted': 'bez budżetu',
     'budgets.disabled': 'Wyłączone',
     'budgets.onlyThis': 'Tylko ta grupa',
     'budgets.over': 'ponad budżet o {amount}',
@@ -2201,5 +2206,89 @@ export default language({
     'disabled.whatPending':
       'Zatwierdzenie jest odrzucane, dopóki konto jest wyłączone. Poproś agenta o ponowne włączenie konta (set_account_disabled) albo o zmianę wersji roboczej.',
     'block.postsToDisabled': 'dokument księguje na wyłączone konto',
+    // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
+    'nav.gst': 'Rejestr GST',
+    'gst.title': 'Rejestr GST',
+    'gst.intro':
+      'Zaksięgowane faktury i korekty sprzedaży lub zakupu, po jednym wierszu na kategorię GST, podatek z księgi. Tylko do odczytu: deklaracje składa się w portalu GST.',
+    'gst.notIndia': 'Rejestr GST dotyczy firmy w Indiach.',
+    'gst.kind': 'Rejestr',
+    'gst.kind.sales': 'Sprzedaż',
+    'gst.kind.purchase': 'Zakupy',
+    'gst.company': 'GSTIN firmy {gstin} · stan {state}',
+    'gst.none': 'brak',
+    'gst.noRows': 'W tym okresie nic nie zaksięgowano.',
+    'gst.issuesTitle': 'Do poprawienia przed deklaracją',
+    'gst.col.invoice': 'Faktura',
+    'gst.col.party': 'Kontrahent',
+    'gst.col.placeOfSupply': 'Miejsce dostawy',
+    'gst.col.supply': 'Kategoria',
+    'gst.col.taxableValue': 'Wartość opodatkowana',
+    'gst.col.cess': 'Cess',
+    'gst.col.afterTax': 'Korekta po podatku',
+    'gst.col.invoiceValue': 'Wartość faktury',
+    'gst.col.rate': 'Stawka',
+    'gst.creditNote': 'Korekta do {against}',
+    'gst.debitNote': 'Nota obciążeniowa do {against}',
+    'gst.unregistered': 'niezarejestrowany',
+    'gst.state.inter': 'między stanami',
+    'gst.state.intra': 'w obrębie stanu',
+    'gst.state.unknown': 'stan nieznany',
+    'gst.rate': '{rate}%',
+    'gst.supply.nil': 'Stawka zerowa',
+    'gst.supply.exempt': 'Zwolnione',
+    'gst.supply.nonGst': 'Poza GST',
+    'gst.noHsn': 'brak HSN',
+    'gst.total': 'Razem ({count})',
+    'gst.help':
+      'Wartość opodatkowana to wartość, od której naliczono podatek. Korekta po podatku to reszta wartości faktury: wykorzystane punkty lojalnościowe, rabat na fakturze, zaokrąglenie. Wartość opodatkowana + podatek + korekta = wartość faktury. Każdy podatek jest odczytany z księgi.',
+    'gst.issue.PLACE_OF_SUPPLY_UNKNOWN':
+      'brak miejsca dostawy: kontrahent nie ma stanu (brak adresu i GSTIN).',
+    'gst.issue.IGST_ON_INTRA_STATE_SUPPLY':
+      'IGST naliczony od dostawy w obrębie jednego stanu: powinny być CGST i SGST.',
+    'gst.issue.CGST_ON_INTER_STATE_SUPPLY':
+      'CGST i SGST naliczone od dostawy między stanami: powinien być IGST.',
+    'gst.issue.MIXED_TAX_HEADS': 'na jednej fakturze IGST i CGST/SGST.',
+    'gst.issue.COMPANY_STATE_UNKNOWN':
+      'nie znamy stanu firmy: podaj jej GSTIN albo adres.',
+    'gst.issue.AFTER_TAX_REDUCTION':
+      'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
+    'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',
+    'gst.issue.GST_JOURNAL_ENTRIES':
+      'Polecenia księgowania na kontach GST w tym okresie: {count} (Wn {debit}, Ma {credit}). GSTR-3B jest odczytywana tylko z zaksięgowanych faktur, więc ich w niej nie ma: przed złożeniem sprawdź, czy któreś powinno się w niej znaleźć.',
+    'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
+      'Nie można zmienić miejsca dostawy kontrahenta: ma faktury zaksięgowane, zanim adresy zaczęto zapisywać z fakturą, a złożona deklaracja odczytuje adres w obecnej postaci.',
+    'gst.refusal.GSTIN_LOCKED':
+      'Nie można zmienić GSTIN kontrahenta, który ma zaksięgowane faktury lub korekty: złożona deklaracja przeniosłaby je między B2B a B2C. Dla nowej rejestracji utwórz nowego kontrahenta.',
+    'gstr1.intro':
+      'Tabele GSTR-1 z rejestru GST za wybrany okres. Plik CSV każdej tabeli ma kolumny portalu.',
+    'gstr1.empty': 'W tej tabeli nic nie ma za ten okres.',
+    'gstr1.table.b2b': '4A · B2B: dla zarejestrowanych',
+    'gstr1.table.b2cl':
+      '5 · B2CL: duże dostawy między stanami dla niezarejestrowanych',
+    'gstr1.table.b2cs': '7 · B2CS: pozostałe dostawy dla niezarejestrowanych',
+    'gstr1.table.cdnr': '9B · CDNR: korekty i noty dla zarejestrowanych',
+    'gstr1.table.cdnur': '9B · CDNUR: korekty i noty dla niezarejestrowanych',
+    'gstr1.table.nil': '8 · Stawka zerowa, zwolnione i poza GST',
+    'gstr1.table.hsn': '12 · Zestawienie według HSN',
+    'gstr1.col.supplies': 'Dostawy',
+    'gstr1.col.quantity': 'Ilość',
+    'gstr1.nil.inter.registered': 'Między stanami, dla zarejestrowanych',
+    'gstr1.nil.inter.unregistered': 'Między stanami, dla niezarejestrowanych',
+    'gstr1.nil.intra.registered': 'W obrębie stanu, dla zarejestrowanych',
+    'gstr1.nil.intra.unregistered': 'W obrębie stanu, dla niezarejestrowanych',
+    'gstr1.notFilledTitle': 'Tabele, których Pacioli nie wypełnia',
+    'gstr1.tableNo': 'Tabela {table}',
+    'gstr1.notFilled.6A_6B_6C':
+      'dostawy ze stawką zerową (eksport, SEZ) i eksport domniemany: Pacioli nie ma rodzaju dostawy eksportowej.',
+    'gstr1.notFilled.11':
+      'otrzymane i rozliczone zaliczki: GST od zaliczek nie jest ewidencjonowany.',
+    'gstr1.notFilled.9A_10':
+      'zmiany: zaksięgowaną fakturę zmienia się tylko korektą lub notą.',
+    'gstr1.notFilled.13': 'wystawione dokumenty: jeszcze nie liczone.',
+    'gstr1.notFilled.14_15':
+      'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
+    'forms.warningsTitle': 'Do sprawdzenia przed złożeniem',
+    'forms.statement.gstr3b': 'GSTR-3B',
   },
 });
