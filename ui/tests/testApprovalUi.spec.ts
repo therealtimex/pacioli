@@ -12260,6 +12260,59 @@ test('ui note 1 (lead r43): the signed rows say they name the document’s party
   } finally {
     session.lang = before;
   }
+  // verifier-2 r49: only a one-party document whose every row names that
+  // party; a journal entry has no document party (it signs a party on its
+  // party lines only).
+  const { signedPartyNote } = await import('../src/lib/view');
+  const rows = (...parties: (string | null)[]) =>
+    parties.map((party) => ({ party }));
+  t.deepEqual(
+    [
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: rows('A', 'A') }),
+      signedPartyNote({ schemaName: 'Payment', posting: rows('A', 'A', 'A') }),
+      signedPartyNote({
+        schemaName: 'PurchaseInvoice',
+        posting: rows('S', 'S'),
+      }),
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: rows('A', null) }),
+      signedPartyNote({ schemaName: 'Payment', posting: rows('A', 'B') }),
+      signedPartyNote({ schemaName: 'JournalEntry', posting: rows(null, 'A') }),
+      signedPartyNote({ schemaName: 'JournalEntry', posting: rows('A', 'B') }),
+      signedPartyNote({ schemaName: 'JournalEntry', posting: rows('A', 'A') }),
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: [] }),
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: null }),
+    ],
+    [true, true, true, false, false, false, false, false, false, false],
+    'the line: an invoice or payment whose every signed row names its one party; never a journal entry (one party line, two parties, or all one), nor rows with none or two'
+  );
+  session.lang = 'en';
+  const je = await renderSfc(file, {
+    approval: {
+      ...approval('Khách Quầy (mẫu)').approval,
+      schemaName: 'JournalEntry',
+      name: 'JV-1',
+      posting: [
+        {
+          account: '1111 - Tiền Việt Nam',
+          party: null,
+          debit: '0.00',
+          credit: '100.00',
+        },
+        {
+          account: '131 - Phải thu của khách hàng',
+          party: 'V2 Khách A',
+          debit: '100.00',
+          credit: '0.00',
+        },
+      ],
+    },
+  });
+  t.ok(
+    /data-test="signed-posting-line"/.test(je) &&
+      !/signed-posting-party-note/.test(je),
+    'a journal entry with a party line: its signed rows, no line'
+  );
+  session.lang = before;
   t.deepEqual(
     [translate('en', 'signedPosting.partyNote')],
     ['The signed rows name the document’s party on each account.'],

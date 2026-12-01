@@ -266,6 +266,27 @@ export interface PostingDifference {
 }
 
 /**
+ * Lead r43 (verifier-2's r46 note 1): the line under the signed rows,
+ * "they name the document's party on each account". True only of a
+ * document with one party (an invoice or a payment) whose every signed row
+ * names that same party; never a journal entry (no document party; it
+ * signs a party on its party lines only, and its own rows agree; verifier-2
+ * r49).
+ */
+const PARTY_DOCUMENTS = new Set(['SalesInvoice', 'PurchaseInvoice', 'Payment']);
+export function signedPartyNote(a: {
+  schemaName: string;
+  posting?: { party?: string | null }[] | null;
+}): boolean {
+  const rows = a.posting ?? [];
+  return (
+    PARTY_DOCUMENTS.has(a.schemaName) &&
+    rows.length > 0 &&
+    rows.every((l) => Boolean(l.party) && l.party === rows[0].party)
+  );
+}
+
+/**
  * What the approval detail says about the signed posting:
  * - `none`: a cancel (it reverses what posted), nothing to show;
  * - `notRecorded`: an approval made before postings were signed;

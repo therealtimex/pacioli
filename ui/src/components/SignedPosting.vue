@@ -12,7 +12,11 @@
  * Lists never check (`postingChecked` false); only this detail shows it.
  */
 import { computed } from 'vue';
-import { signedPostingState, type Approval } from '../lib/view';
+import {
+  signedPartyNote,
+  signedPostingState,
+  type Approval,
+} from '../lib/view';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
 import { toUnits, unitsToString } from '../lib/money';
@@ -152,7 +156,7 @@ const diffAccount = computed(() =>
            rows name it on the party account only. Said, so the two tables
            aren't read as differing. -->
       <p
-        v-if="lines.some((l) => l.party)"
+        v-if="signedPartyNote(approval)"
         class="text-sm text-text-muted"
         data-test="signed-posting-party-note"
       >
