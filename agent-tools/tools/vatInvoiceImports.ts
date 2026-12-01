@@ -1314,15 +1314,22 @@ function foreignBasis(
   };
 }
 
-const taxAccounts = new Map<string, string>();
-/** The VAT account of a pack template (e.g. VAT-10-IN → 1331 …). */
+/**
+ * The VAT account of a pack template (e.g. VAT-10-IN → 1331 …), as this
+ * company's books hold it now. #46 P0 (lead tools-task r43): no cache. A
+ * module-level one keyed by the template's name gave a second company in
+ * the same process the first one's account, and kept a template's old
+ * account after it was edited; a few rows per invoice cost nothing to read.
+ */
 async function templateAccount(fyo: Fyo, template: string): Promise<string> {
-  const known = taxAccounts.get(template);
-  if (known) return known;
-  const tax = await fyo.doc.getDoc('Tax', template);
-  const account = ((tax.details as Doc[]) ?? [])[0]?.account as string;
-  taxAccounts.set(template, account);
-  return account;
+  const [row] = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['account'],
+    filters: { parent: template },
+    orderBy: 'idx',
+    order: 'asc',
+    limit: 1,
+  })) as { account: string }[];
+  return row?.account;
 }
 
 /** One tax row per taxed rate, with the printed VAT (and basis) as stated. */
