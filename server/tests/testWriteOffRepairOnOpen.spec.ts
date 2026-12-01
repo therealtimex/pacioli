@@ -18,6 +18,7 @@ import { closeCore, getFyo, initCore } from 'server/core';
 import { backupBeforeRepair } from 'server/writeOffRepairOnOpen';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
+import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 
@@ -82,6 +83,13 @@ async function runs() {
 
 test('fixture: a file with a receipt posted the upstream way', async (t) => {
   const fyo = getTestFyo();
+  // #54 (lead r30 B): the legacy fixture is posted the upstream way on
+  // purpose; the repaired company is checked below.
+  exemptBooksRule(
+    fyo,
+    'R4',
+    'the legacy fixture, posted with upstream applyWriteOffPosting before its repair'
+  );
   await setupInstance(
     dbPath,
     {
@@ -153,6 +161,12 @@ test('the server repairs it on open, after a backup', async (t) => {
     filters: { run: done[0].run as string, kind: 'LedgerEntryChanged' },
   })) as Row[];
   t.equal(changed.length, 2, 'two rows changed, each audited');
+  // #54 (lead r30 B): the repaired books are sound.
+  t.deepEqual(
+    await booksProblems(getFyo()),
+    [],
+    'the repaired company: books sound (R1–R5)'
+  );
   await closeCore();
 });
 
