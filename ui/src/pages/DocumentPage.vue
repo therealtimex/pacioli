@@ -25,6 +25,7 @@ import SourceFiles from '../components/SourceFiles.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
+import { orderOf } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import SettlesList from '../components/SettlesList.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
@@ -81,6 +82,8 @@ const contactParty = computed(() =>
 const priceList = computed(() =>
   typeof d.value?.priceList === 'string' ? d.value.priceList : null
 );
+/** #47: the order an invoice or a transfer was made from. */
+const order = computed(() => orderOf(d.value));
 /** A document's state, in the status colours: a draft waits, posted is done. */
 const tone = {
   draft: 'warning',
@@ -139,7 +142,7 @@ usePageTitle(() =>
 
       <Card class="p-4">
         <p
-          v-if="quote || priceList || contactParty"
+          v-if="quote || order || priceList || contactParty"
           class="text-sm mb-3 flex flex-wrap gap-x-4 gap-y-1"
           data-test="doc-origin"
         >
@@ -149,6 +152,15 @@ usePageTitle(() =>
               :to="{ name: 'quote', params: { name: quote } }"
               class="link id"
               >{{ quote }}</router-link
+            ></span
+          >
+          <span v-if="order"
+            >{{ t('docPage.fromOrder') }}{{ ' '
+            }}<router-link
+              :to="{ name: 'order', params: { name: order } }"
+              class="link id"
+              data-test="doc-order"
+              >{{ order }}</router-link
             ></span
           >
           <span v-if="contactParty"
