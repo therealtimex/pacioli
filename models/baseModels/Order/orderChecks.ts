@@ -4,8 +4,11 @@
  * is fulfilled. Checked at posting (the invoice's or transfer's validate,
  * every path) and at the request (the batch's drafts in posting order),
  * on net figures: posted documents less their posted returns, plus the
- * documents before it in the walk. A return (negative quantity) only ever
- * lowers a line, so it is never refused here, even on a closed order.
+ * documents before it in the walk. A document naming an order must match
+ * it: the order's party, and every line of an ordered item naming a line of
+ * that order (other items, e.g. a delivery charge, may be added). A
+ * return's quantity (negative) only ever lowers a line, so it is never
+ * refused for quantity or for the order's status, even on a closed order.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -30,6 +33,7 @@ const ORDER_OF: Record<string, string> = {
 type MadeDoc = {
   schemaName: string;
   name?: string;
+  party?: string;
   order?: string;
   returnAgainst?: string;
   items?: { orderItem?: string; item?: string; quantity?: number }[];
@@ -92,6 +96,35 @@ export async function orderQuantityProblems(
         `${label}: order ${order.name!} is ${
           order.status ?? 'draft'
         }; only a confirmed order is fulfilled`
+      );
+      continue;
+    }
+    // verifier-2 r49: a document that names an order is consistent with it,
+    // or it would sign the order while counting nowhere (lines rebuilt
+    // without `orderItem`, or another party's invoice).
+    if (doc.party !== order.party) {
+      problems.push(
+        `${label}: it names order ${order.name!} of ${order.party!}, but its party is ${
+          doc.party ?? '(none)'
+        }`
+      );
+      continue;
+    }
+    const orderedItems = new Set((order.items ?? []).map((l) => l.item!));
+    const loose = (doc.items ?? []).filter(
+      (l) => !l.orderItem && l.item && orderedItems.has(l.item)
+    );
+    if (loose.length) {
+      problems.push(
+        `${label}: it names order ${order.name!}, but its line for ${loose
+          .map((l) => l.item!)
+          .join(', ')} names no line of that order`
+      );
+      continue;
+    }
+    if (!lines.length) {
+      problems.push(
+        `${label}: it names order ${order.name!}, but none of its lines names a line of that order`
       );
       continue;
     }

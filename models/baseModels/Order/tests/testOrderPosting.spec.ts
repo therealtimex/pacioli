@@ -194,6 +194,136 @@ test('at the request: a batch past the order line (each draft within it alone)',
   );
 });
 
+test('verifier-2 r49: a document naming an order must match it', async (t) => {
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, {
+      name: 'Khách Khác',
+      role: 'Customer',
+      defaultAccount: accountName('131'),
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Phí Giao Hàng',
+      rate: fyo.pesa(500),
+      for: 'Sales',
+      itemType: 'Service',
+      incomeAccount: accountName('5113-05'),
+    })
+    .sync();
+  const fromOrder = async (order: string) =>
+    inv(
+      (
+        await draftInvoiceFromOrder(fyo, {
+          schemaName: SO,
+          name: order,
+          date: '2026-05-06',
+        })
+      ).name
+    );
+
+  // As verifier-2 probed it: update_draft_invoice rebuilds the lines without
+  // `orderItem` and keeps `order`.
+  const a = await newConfirmed(5);
+  const rebuilt = await fromOrder(a.order);
+  await tool('update_draft_invoice', {
+    schemaName: SI,
+    name: rebuilt.name,
+    party: 'Khách Ghi Sổ',
+    date: '2026-05-06',
+    items: [{ item: 'Dịch vụ Đơn', quantity: 9, rate: '1000', tax: null }],
+  });
+  const stored = await inv(rebuilt.name!);
+  t.deepEqual(
+    [stored.order, stored.items!.map((l) => l.orderItem ?? null)],
+    [a.order, [null]],
+    'the draft keeps the order, its line names none'
+  );
+  t.match(
+    await outcome(() =>
+      tool('request_approval', { schemaName: SI, name: rebuilt.name })
+    ),
+    new RegExp(
+      `ORDER_QUANTITY_REFUSED .*it names order ${a.order}, but its line for Dịch vụ Đơn names no line of that order`
+    ),
+    'refused at the request'
+  );
+  t.match(
+    await outcome(() => stored.submit()),
+    /names no line of that order/,
+    'and at posting'
+  );
+  t.equal((await inv(rebuilt.name!)).submitted, false, 'it stays a draft');
+
+  const b = await newConfirmed(5);
+  const otherParty = await fromOrder(b.order);
+  await tool('update_draft_invoice', {
+    schemaName: SI,
+    name: otherParty.name,
+    party: 'Khách Khác',
+    date: '2026-05-06',
+    items: [{ item: 'Dịch vụ Đơn', quantity: 5, rate: '1000', tax: null }],
+  });
+  t.match(
+    await outcome(() => inv(otherParty.name!).then((d) => d.submit())),
+    new RegExp(
+      `it names order ${b.order} of Khách Ghi Sổ, but its party is Khách Khác`
+    ),
+    "another customer's invoice naming this order: refused"
+  );
+
+  const c = await newConfirmed(5);
+  const wrongItem = fyo.doc.getNewDoc(SI, {
+    party: 'Khách Ghi Sổ',
+    date: '2026-05-06',
+    order: c.order,
+  }) as Invoice;
+  await wrongItem.append('items', {
+    item: 'Phí Giao Hàng',
+    quantity: 1,
+    rate: fyo.pesa(500),
+    orderItem: c.line,
+  });
+  await wrongItem.sync();
+  t.match(
+    await outcome(() => wrongItem.submit()),
+    new RegExp(
+      `line ${c.line} of ${c.order} is for Dịch vụ Đơn, not Phí Giao Hàng`
+    ),
+    'a line naming an order line of another item: refused'
+  );
+
+  const noneNamed = fyo.doc.getNewDoc(SI, {
+    party: 'Khách Ghi Sổ',
+    date: '2026-05-06',
+    order: c.order,
+  }) as Invoice;
+  await noneNamed.append('items', {
+    item: 'Phí Giao Hàng',
+    quantity: 1,
+    rate: fyo.pesa(500),
+  });
+  await noneNamed.sync();
+  t.match(
+    await outcome(() => noneNamed.submit()),
+    /but none of its lines names a line of that order/,
+    'an order named, no line naming it: refused'
+  );
+
+  const withCharge = await fromOrder(c.order);
+  await withCharge.append('items', {
+    item: 'Phí Giao Hàng',
+    quantity: 1,
+    rate: fyo.pesa(500),
+  });
+  await withCharge.sync();
+  t.equal(
+    await outcome(() => withCharge.submit()),
+    'passed',
+    'the order lines plus a delivery charge (not on the order): posts'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });
