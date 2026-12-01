@@ -1,0 +1,242 @@
+/**
+ * #46 P1 (lead tools-task r43/r44): the company a request is for, its own
+ * write queue, and the cap on open companies.
+ *
+ * P1 serves one company, `main`, exactly as before; further companies come
+ * in P2. Here they are registered as bare contexts (no company file) to pin
+ * what P2 builds on: the token picks the company, a request can't name
+ * another, each company has its own queue, and the cap refuses a further
+ * company rather than closing one that is in use.
+ */
+import http from 'http';
+import { AddressInfo } from 'net';
+import test from 'tape';
+import {
+  CompanyContext,
+  currentCompanyId,
+  runInCompany,
+} from '../../agent-tools/companyContext';
+import { serialized } from '../../agent-tools/invoke';
+import { companies, registerCompany, resetCompanies } from '../companies';
+import { Router } from '../http';
+
+const saved = {
+  approver: process.env.PACIOLI_APPROVER_TOKEN,
+  agent: process.env.PACIOLI_AGENT_TOOL_TOKEN,
+  max: process.env.PACIOLI_MAX_OPEN_COMPANIES,
+};
+const restore = (k: string, v: string | undefined) =>
+  v === undefined ? delete process.env[k] : (process.env[k] = v);
+
+let server: http.Server;
+let base = '';
+const gates = new Map<string, () => void>();
+
+/** A request; resolves with status and JSON. */
+function call(
+  path: string,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  return new Promise((resolve, reject) => {
+    http
+      .get(`${base}${path}`, { headers }, (res) => {
+        let text = '';
+        res.on('data', (c: Buffer) => (text += c.toString()));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            body: JSON.parse(text || 'null') as Record<string, unknown>,
+          })
+        );
+      })
+      .on('error', reject);
+  });
+}
+
+const fake = (id: string): CompanyContext => ({
+  id,
+  fyo: () => null,
+  approverToken: () => `approver-token-of-${id}-0123456789abcdef`,
+  agentToken: () => `agent-token-of-${id}-0123456789abcdef`,
+});
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
+test('companies: a router serving one company', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = 'approver-token-of-main-0123456789';
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  resetCompanies();
+  const router = new Router();
+  router.get('/who', async () => ({ company: currentCompanyId() }));
+  // Holds the request (in its company's queue) until the test opens it.
+  router.get('/hold/:name', async (ctx) => {
+    await new Promise<void>((r) => gates.set(ctx.params.name, r));
+    return { company: currentCompanyId(), name: ctx.params.name };
+  });
+  server = http.createServer((req, res) => void router.handle(req, res));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  t.deepEqual(
+    companies().map((c) => c.id),
+    ['main'],
+    'only main'
+  );
+});
+
+test('one company: every request is main, as before', async (t) => {
+  for (const headers of [
+    {},
+    bearer('approver-token-of-main-0123456789'),
+    bearer('a-token-nobody-has-0123456789'),
+  ]) {
+    const r = await call('/who', headers);
+    t.deepEqual([r.status, r.body.company], [200, 'main']);
+  }
+  const named = await call('/who', { 'x-pacioli-company': 'main' });
+  t.deepEqual([named.status, named.body.company], [200, 'main'], 'naming main');
+  const other = await call('/who', { 'x-pacioli-company': 'acme' });
+  t.deepEqual(
+    [other.status, (other.body.error as { code: string }).code],
+    [403, 'company_mismatch'],
+    'naming another company: 403'
+  );
+});
+
+test('several companies: the token picks the company; none, or a mismatch, is refused', async (t) => {
+  registerCompany(fake('acme'));
+  registerCompany(fake('beta'));
+  const asAcme = await call(
+    '/who',
+    bearer('approver-token-of-acme-0123456789abcdef')
+  );
+  const asBetaAgent = await call(
+    '/who',
+    bearer('agent-token-of-beta-0123456789abcdef')
+  );
+  const asMain = await call(
+    '/who',
+    bearer('approver-token-of-main-0123456789')
+  );
+  t.deepEqual(
+    [asAcme.body.company, asBetaAgent.body.company, asMain.body.company],
+    ['acme', 'beta', 'main'],
+    "each token's own company"
+  );
+  const none = await call('/who');
+  t.deepEqual(
+    [none.status, (none.body.error as { code: string }).code],
+    [401, 'company_token_required'],
+    'no token: refused, never taken as main'
+  );
+  const unknown = await call('/who', bearer('a-token-nobody-has-0123456789'));
+  t.equal(unknown.status, 401, 'a token of no company: refused');
+  const mismatch = await call('/who', {
+    ...bearer('approver-token-of-acme-0123456789abcdef'),
+    'x-pacioli-company': 'beta',
+  });
+  t.deepEqual(
+    [mismatch.status, (mismatch.body.error as { code: string }).code],
+    [403, 'company_mismatch'],
+    "acme's token naming beta: 403"
+  );
+});
+
+test("several companies: each has its own queue; a held request in one doesn't hold another", async (t) => {
+  const held = call(
+    '/hold/a1',
+    bearer('approver-token-of-acme-0123456789abcdef')
+  );
+  await new Promise((r) => setTimeout(r, 50));
+  const other = await call(
+    '/who',
+    bearer('agent-token-of-beta-0123456789abcdef')
+  );
+  t.equal(
+    other.body.company,
+    'beta',
+    "beta's request answered while acme's is held"
+  );
+  let queued = false;
+  const behind = call(
+    '/who',
+    bearer('approver-token-of-acme-0123456789abcdef')
+  ).then((r) => {
+    queued = true;
+    return r;
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  t.notOk(queued, "acme's next request waits behind acme's held one");
+  gates.get('a1')!();
+  const [first, second] = await Promise.all([held, behind]);
+  t.deepEqual(
+    [first.body.company, second.body.company],
+    ['acme', 'acme'],
+    'both answered, in order'
+  );
+
+  // serialized() (the agent tools' write queue) is per company too.
+  const order: string[] = [];
+  let open!: () => void;
+  const slowA = runInCompany(fake('acme'), () =>
+    serialized(async () => {
+      await new Promise<void>((r) => (open = r));
+      order.push('acme');
+    })
+  );
+  const fastB = runInCompany(fake('beta'), () =>
+    serialized(async () => {
+      order.push('beta');
+    })
+  );
+  await fastB;
+  t.deepEqual(order, ['beta'], "beta's write ran while acme's waited");
+  open();
+  await slowA;
+  t.deepEqual(order, ['beta', 'acme']);
+});
+
+test('the cap: a further company is refused; none is closed; a queued write is kept', async (t) => {
+  resetCompanies();
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '2';
+  registerCompany(fake('acme'));
+  // A write waiting in acme's queue while the cap is hit.
+  let open!: () => void;
+  const write = runInCompany(fake('acme'), () =>
+    serialized(async () => {
+      await new Promise<void>((r) => (open = r));
+      return 'written';
+    })
+  );
+  let refused: { code?: string; status?: number } | null = null;
+  try {
+    registerCompany(fake('gamma'));
+  } catch (e) {
+    refused = e as { code?: string; status?: number };
+  }
+  t.deepEqual(
+    [refused?.status, refused?.code],
+    [503, 'company_limit'],
+    'the third company: 503 company_limit'
+  );
+  t.deepEqual(
+    companies().map((c) => c.id),
+    ['main', 'acme'],
+    'main and acme stay open'
+  );
+  await new Promise((r) => setTimeout(r, 20)); // the write has started
+  open();
+  t.equal(await write, 'written', "acme's queued write completed");
+});
+
+test('companies: close', async (t) => {
+  resetCompanies();
+  await new Promise<void>((r) => server.close(() => r()));
+  restore('PACIOLI_APPROVER_TOKEN', saved.approver);
+  restore('PACIOLI_AGENT_TOOL_TOKEN', saved.agent);
+  restore('PACIOLI_MAX_OPEN_COMPANIES', saved.max);
+  t.deepEqual(
+    companies().map((c) => c.id),
+    ['main'],
+    'back to main only'
+  );
+});
