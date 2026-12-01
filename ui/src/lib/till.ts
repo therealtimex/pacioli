@@ -407,10 +407,40 @@ export interface CloseResult {
 /** An exact decimal string from units (2 places at least). */
 const str = (u: bigint) => unitsToString(u);
 const units = (v: unknown) => toUnits(v) ?? 0n;
+/**
+ * The payment methods a new company gets (backend/patches/
+ * createPaymentMethods.ts), named in English: shown in the viewer's words.
+ * Only a label: what is sent and stored is the method's own name.
+ */
+export const DEFAULT_METHODS = ['Cash', 'Bank', 'Transfer'] as const;
+export function methodLabel(name: string | null | undefined): string {
+  return name && (DEFAULT_METHODS as readonly string[]).includes(name)
+    ? t(`till.method.${name}`)
+    : name ?? '';
+}
 
-/** A till's name; the company's one till (no POS profile) in words. */
+/** The core's default item unit (schemas/app/Item.json), in words. */
+export const DEFAULT_UNIT = 'Unit';
+export function unitLabel(unit: string | null | undefined): string {
+  return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
+}
+
+/** A price part to show: not zero (a sale without tax shows no tax line). */
+export const pricedPartShown = (v: unknown) => units(v) !== 0n;
+
+/**
+ * The POS profile `set_till_settings` makes when there is none (agent-tools
+ * MAIN_TILL): the company's one till, named in English.
+ */
+export const MAIN_TILL = 'Main till';
+
+/**
+ * A till's name. The company's one till (no POS profile), and the profile
+ * the tool names "Main till", in the viewer's words (r44: the shop set up
+ * through tools showed "Main till" in vi and pl).
+ */
 export function tillLabel(name: string | null | undefined): string {
-  return name ?? t('till.mainTill');
+  return !name || name === MAIN_TILL ? t('till.mainTill') : name;
 }
 
 export function tillStatusKey(s: string): string | null {
@@ -553,7 +583,7 @@ export function cartIssues(cart: CartLine[]): CartIssue[] {
         key: 'till.issue.stock',
         params: {
           available: String(l.item.available),
-          unit: l.item.unit ?? '',
+          unit: unitLabel(l.item.unit),
         },
       });
   });
