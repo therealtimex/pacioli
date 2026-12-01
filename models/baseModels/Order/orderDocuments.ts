@@ -76,9 +76,18 @@ function pick(
       : p.ordered - p.billed - p.billingDrafts;
   const byLine = new Map(progress.map((p) => [p.orderItem, p]));
   const verb = side === 'delivery' ? 'delivered' : 'billed';
+  // Lead r39: a line with no delivery side (a service) is never shipped.
+  const shippable = (p: OrderLineProgress) =>
+    side !== 'delivery' || p.deliveryTracked;
+  if (side === 'delivery' && !progress.some(shippable)) {
+    throw new OrderError(
+      'NOTHING_TO_DELIVER',
+      `${order.name!} has no stock-tracked line: its lines are services, which are billed but not delivered`
+    );
+  }
   if (!asked) {
     const all = progress
-      .filter((p) => left(p) > 1e-9)
+      .filter((p) => shippable(p) && left(p) > 1e-9)
       .map((p) => ({ orderItem: p.orderItem, quantity: left(p) }));
     if (!all.length) {
       throw new OrderError(
@@ -94,6 +103,14 @@ function pick(
       throw new OrderError(
         'NOT_THIS_ORDER',
         `${a.orderItem} is not a line of ${order.name!}`
+      );
+    }
+    if (!shippable(p)) {
+      throw new OrderError(
+        'NOT_DELIVERED',
+        `${order.name!} line ${a.orderItem} (${
+          p.item
+        }) is a service: it is billed, not delivered`
       );
     }
     if (!(a.quantity > 0)) {
