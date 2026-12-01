@@ -33,6 +33,7 @@ import {
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
 import { AmountStyle, amountStyle } from './numberFormat';
+import { PrintLanguage, printLanguage } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
 import {
@@ -42,7 +43,16 @@ import {
   partyContact,
 } from '../tools/contacts';
 
-export const PRINTABLE = [SALES_INVOICE, PURCHASE_INVOICE, PAYMENT] as const;
+const SALES_ORDER = 'SalesOrder';
+const PURCHASE_ORDER = 'PurchaseOrder';
+/** #47 (lead tools-task r39): orders print too. */
+export const ORDERS = [SALES_ORDER, PURCHASE_ORDER] as const;
+export const PRINTABLE = [
+  SALES_INVOICE,
+  PURCHASE_INVOICE,
+  PAYMENT,
+  ...ORDERS,
+] as const;
 export type Printable = typeof PRINTABLE[number];
 
 export interface PrintParty {
@@ -84,7 +94,14 @@ export interface PrintLine {
 export interface PrintModel {
   schemaName: Printable;
   name: string;
+  /** The title as a key (English); the print draws it in `language`. */
   title: string;
+  /**
+   * #59: the language the labels are drawn in: the one asked for, else the
+   * company country's (Vietnam vi, Poland pl, otherwise en), as the till
+   * receipt and the statement PDF choose it.
+   */
+  language: PrintLanguage;
   status: 'draft' | 'submitted' | 'cancelled';
   /** `DRAFT` or `CANCELLED` across the page; null for a submitted document. */
   watermark: 'DRAFT' | 'CANCELLED' | null;
@@ -128,9 +145,26 @@ export interface PrintModel {
     clearanceDate: string | null;
     for: { referenceType: string; referenceName: string; amount: string }[];
   } | null;
+  /**
+   * #47: a sales order (printed as an order confirmation) or a purchase
+   * order. Its own status (an order isn't posted: a draft, then confirmed,
+   * closed or cancelled through its actions), the reason given for closing
+   * or cancelling it, the date the goods are expected, and its payment
+   * terms in days. `status` above is draft / submitted (confirmed or
+   * closed) / cancelled, for the watermark.
+   */
+  order: {
+    status: 'draft' | 'confirmed' | 'closed' | 'cancelled';
+    statusReason: string | null;
+    expectedDate: string | null;
+    paymentTermDays: number | null;
+  } | null;
   terms: string | null;
-  /** The document's content hash, as approvals sign it. */
-  contentHash: string;
+  /**
+   * The document's content hash, as approvals sign it; null for an order,
+   * which isn't approved through the approval core (#47).
+   */
+  contentHash: string | null;
   /**
    * How the PDF shows amounts (lead tools-task r7): the company country's
    * locale and the document currency's minor unit. The strings above stay
@@ -185,10 +219,25 @@ const str = (v: unknown) =>
   typeof v === 'string' && v.trim() !== '' ? v : null;
 
 function statusOf(doc: Doc): PrintModel['status'] {
+  if ((ORDERS as readonly string[]).includes(doc.schemaName)) {
+    const s = orderStatusOf(doc);
+    return s === 'draft'
+      ? 'draft'
+      : s === 'cancelled'
+      ? 'cancelled'
+      : 'submitted';
+  }
   return doc.cancelled ? 'cancelled' : doc.submitted ? 'submitted' : 'draft';
 }
 
+function orderStatusOf(doc: Doc): NonNullable<PrintModel['order']>['status'] {
+  const s = doc.status as string;
+  return s === 'confirmed' || s === 'closed' || s === 'cancelled' ? s : 'draft';
+}
+
 function titleOf(schemaName: Printable, doc: Doc): string {
+  if (schemaName === SALES_ORDER) return 'Sales Order';
+  if (schemaName === PURCHASE_ORDER) return 'Purchase Order';
   if (schemaName === PAYMENT)
     return doc.paymentType === 'Pay' ? 'Payment' : 'Receipt';
   if (doc.returnAgainst)
@@ -242,7 +291,8 @@ export async function printModel(
   fyo: Fyo,
   schemaName: Printable,
   name: string,
-  field = 'name'
+  field = 'name',
+  language?: PrintLanguage
 ): Promise<PrintModel> {
   const doc = await loadDoc(fyo, schemaName, name, field);
   const status = statusOf(doc);
@@ -257,6 +307,7 @@ export async function printModel(
     schemaName,
     name: doc.name as string,
     title: titleOf(schemaName, doc),
+    language: printLanguage(country, language),
     status,
     watermark:
       status === 'draft'
@@ -269,7 +320,9 @@ export async function printModel(
     company: await companyOf(fyo, doc),
     party: await partyOf(fyo, doc),
     terms: str(doc.terms),
-    contentHash: documentHash(doc),
+    contentHash: (ORDERS as readonly string[]).includes(schemaName)
+      ? null
+      : documentHash(doc),
     numberStyle,
   };
 
@@ -283,6 +336,7 @@ export async function printModel(
       totals: null,
       vatInvoice: null,
       returnAgainst: null,
+      order: null,
       payment: {
         paymentType: doc.paymentType as string,
         paymentMethod: str(doc.paymentMethod),
@@ -298,6 +352,7 @@ export async function printModel(
     };
   }
 
+  const isOrder = (ORDERS as readonly string[]).includes(schemaName);
   const rate = Number(doc.exchangeRate ?? 1);
   return {
     ...base,
@@ -328,7 +383,9 @@ export async function printModel(
         : moneyToString(doc.discountAmount),
       grandTotal: moneyToString(doc.grandTotal),
       outstanding:
-        status === 'submitted' ? moneyToString(doc.outstandingAmount) : null,
+        status === 'submitted' && !isOrder
+          ? moneyToString(doc.outstandingAmount)
+          : null,
     },
     vatInvoice:
       str(doc.invoiceSeries) || str(doc.invoiceNumber) || doc.invoiceDate
@@ -339,6 +396,17 @@ export async function printModel(
           }
         : null,
     returnAgainst: str(doc.returnAgainst),
+    order: isOrder
+      ? {
+          status: orderStatusOf(doc),
+          statusReason: str(doc.statusReason),
+          expectedDate: dateToISO(doc.expectedDate),
+          paymentTermDays:
+            doc.paymentTermDays === null || doc.paymentTermDays === undefined
+              ? null
+              : Number(doc.paymentTermDays),
+        }
+      : null,
     payment: null,
   };
 }

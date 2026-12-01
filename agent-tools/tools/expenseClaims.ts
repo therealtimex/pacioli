@@ -725,15 +725,146 @@ const claimRefs = (d: ClaimDocs): Ref[] => [
   ...(d.settlement ? [d.settlement] : []),
 ];
 
+/* ------------------------------------------------------------------ */
+/* lead r40: an advance cancelled under a drafted claim                 */
+/* ------------------------------------------------------------------ */
+
+interface AdvanceFlag {
+  code: 'ADVANCE_CANCELLED';
+  reference: string | null;
+  journalEntry: string | null;
+  /** The employee's advances that were cancelled. */
+  advances: string[];
+  /** What the claim credits to the advance beyond what is open. */
+  beyond: string;
+  message: string;
+}
+
+/** The employee's advance entries (a debit to the account) cancelled. */
+async function cancelledAdvances(fyo: Fyo, advance: string, employee: string) {
+  const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['parent', 'debit'],
+    filters: { account: advance, party: employee },
+  })) as { parent: string; debit: unknown }[];
+  const out: string[] = [];
+  for (const name of new Set(
+    rows
+      .filter((r) => (parseUnits(String(r.debit ?? 0)) ?? ZERO) > ZERO)
+      .map((r) => r.parent)
+  )) {
+    const raw = await loadRaw(fyo, JOURNAL_ENTRY, name);
+    if (raw?.cancelled) out.push(name);
+  }
+  return out.sort();
+}
+
+/**
+ * Lead r40 (a, made strong): a claim drafted while an advance was open
+ * credits that advance; if the advance is then cancelled, the claim's
+ * credit to it is wrong (the employee paid out of pocket: it belongs on
+ * the payable). The drafts crediting the advance are taken in date order
+ * against what is posted; a claim's entry or settlement whose credit goes
+ * beyond it is flagged ADVANCE_CANCELLED, by claim key.
+ */
+async function advanceFlags(
+  fyo: Fyo,
+  advance: string | null,
+  employee: string
+): Promise<Map<string, AdvanceFlag>> {
+  const flags = new Map<string, AdvanceFlag>();
+  if (!advance) return flags;
+  const advances = await cancelledAdvances(fyo, advance, employee);
+  if (!advances.length) return flags;
+  const posted = await postedBalance(fyo, advance, employee);
+  let left = posted > ZERO ? posted : ZERO;
+  const credit = new Map<string, Units>();
+  for (const l of await draftJournalLines(fyo, [advance]))
+    if (l.party === employee && l.credit > ZERO)
+      credit.set(l.entry, (credit.get(l.entry) ?? ZERO) + l.credit);
+  const claimOf = new Map<string, string>();
+  for (const r of await recordsOf(
+    fyo,
+    CLAIM_SOURCE.claim,
+    `${employee}\u0000`
+  )) {
+    const d = await claimDocs(fyo, r.sourceKey);
+    for (const ref of [d.entry, d.settlement])
+      if (ref) claimOf.set(ref.name, r.sourceKey);
+  }
+  const dated = await Promise.all(
+    [...credit.keys()].map(async (name) => ({
+      name,
+      date:
+        dateToISO((await loadRaw(fyo, JOURNAL_ENTRY, name))?.date as never) ??
+        '',
+    }))
+  );
+  dated.sort((a, b) =>
+    a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.name < b.name ? -1 : 1
+  );
+  for (const { name } of dated) {
+    const c = credit.get(name)!;
+    const beyond = c - left;
+    left = left > c ? left - c : ZERO;
+    const key = claimOf.get(name);
+    if (beyond <= ZERO || !key || flags.has(key)) continue;
+    const reference = key.split('\u0000')[1];
+    flags.set(key, {
+      code: 'ADVANCE_CANCELLED',
+      reference,
+      journalEntry: name,
+      advances,
+      beyond: show(fyo, beyond),
+      message: `claim ${reference} (${name}) credits ${show(
+        fyo,
+        beyond
+      )} to the advance beyond what is open: the advance ${advances.join(
+        ', '
+      )} was cancelled. Discard the claim's drafts and draft it again: it will credit the payable`,
+    });
+  }
+  return flags;
+}
+
+/** The advance account a claim's documents credit (for its flag). */
+async function claimAdvanceAccount(
+  fyo: Fyo,
+  d: ClaimDocs,
+  employee: string
+): Promise<string | null> {
+  for (const ref of [d.entry, d.settlement]) {
+    if (!ref) continue;
+    for (const row of ((await loadDoc(fyo, JOURNAL_ENTRY, ref.name, 'name'))
+      .accounts as Doc[]) ?? []) {
+      if (row.party !== employee || unitsOf(row.credit) <= ZERO) continue;
+      const acc = (await loadRaw(fyo, 'Account', row.account as string)) as {
+        rootType?: string;
+      } | null;
+      if (acc?.rootType === 'Asset') return row.account as string;
+    }
+  }
+  return null;
+}
+
+async function claimFlag(fyo: Fyo, key: string, d: ClaimDocs) {
+  const employee = key.split('\u0000')[0];
+  const advance = await claimAdvanceAccount(fyo, d, employee);
+  return (await advanceFlags(fyo, advance, employee)).get(key) ?? null;
+}
+
 /** Where a claim stands, from its documents. */
-async function claimState(fyo: Fyo, d: ClaimDocs) {
+async function claimState(
+  fyo: Fyo,
+  d: ClaimDocs,
+  flag: AdvanceFlag | null = null
+) {
   const documents = await Promise.all(
     claimRefs(d).map((r) => documentOut(fyo, r))
   );
   const drafts = documents.filter((x) => x.status === 'Draft');
   const state = d.cancelled
     ? 'cancelled'
-    : d.incomplete
+    : d.incomplete || flag
     ? 'incomplete'
     : drafts.length
     ? 'awaiting approval'
@@ -749,10 +880,12 @@ async function claimState(fyo: Fyo, d: ClaimDocs) {
         : 'request_approval (or request_batch_approval) for the draft, then submit_document'
       : state === 'awaiting settlement'
       ? 'settle_expense_claim: its VAT invoices are posted; draft the entry that settles them'
+      : state === 'incomplete' && flag
+      ? "its advance was cancelled: discard the claim's drafts and draft it again; it will credit the payable"
       : state === 'incomplete'
       ? 'a draft of this claim was discarded: discard its other drafts too, then file the claim again'
       : null;
-  return { state, documents, next };
+  return { state, documents, next, flags: flag ? [flag] : [] };
 }
 
 async function putSource(fyo: Fyo, ref: Ref, src: Receipt['source']) {
@@ -828,7 +961,11 @@ async function claimResult(
   d: ClaimDocs,
   extra: Record<string, unknown>
 ) {
-  const state = await claimState(fyo, d);
+  const state = await claimState(
+    fyo,
+    d,
+    await claimFlag(fyo, claimKey(employee, reference), d)
+  );
   return {
     employee,
     reference,
@@ -1195,6 +1332,8 @@ export const settleExpenseClaimTool: WriteTool = {
         `claim ${reference} has no VAT invoices: its entry settles it already`,
         'BUSINESS_RULE_VIOLATION'
       );
+    const flag = await claimFlag(fyo, key, d);
+    if (flag) throw fieldError('reference', flag.message, 'CONFLICT', { flag });
     if (d.settlement)
       return {
         result: await claimResult(fyo, employee, reference, d, {
@@ -1635,12 +1774,22 @@ export const getExpenseClaimsTool: ReadTool = {
     }
     // Claims, from the import records (key: employee \0 reference).
     const byEmployee = new Map<string, Record<string, unknown>[]>();
+    const flagsByEmployee = new Map<string, Map<string, AdvanceFlag>>();
     for (const r of await recordsOf(fyo, CLAIM_SOURCE.claim, '')) {
       const [employee, reference] = r.sourceKey.split('\u0000');
       if (reference === undefined) continue;
       const d = await claimDocs(fyo, r.sourceKey);
       if (d.gone) continue;
-      const st = await claimState(fyo, d);
+      if (!flagsByEmployee.has(employee))
+        flagsByEmployee.set(
+          employee,
+          await advanceFlags(fyo, advance, employee)
+        );
+      const st = await claimState(
+        fyo,
+        d,
+        flagsByEmployee.get(employee)!.get(r.sourceKey) ?? null
+      );
       // The receipts: the entry's expense debits (no party), and the VAT
       // invoices at their grand total.
       let total = ZERO;
@@ -1672,6 +1821,7 @@ export const getExpenseClaimsTool: ReadTool = {
         total: show(fyo, total),
         state: st.state,
         next: st.next,
+        flags: st.flags,
         documents: st.documents,
       });
       byEmployee.set(employee, list);
@@ -1748,17 +1898,44 @@ export const getExpenseClaimsTool: ReadTool = {
           : 1
       );
       const ded = deductions.get(name) ?? [];
+      // Lead r40: the claims flagged, and a posted advance below zero (a
+      // flagged claim posted anyway) as a flag, never a bare negative.
+      const flags: AdvanceFlag[] = cl.flatMap((c) => c.flags as AdvanceFlag[]);
+      if (adv < ZERO) {
+        const advances = advance
+          ? await cancelledAdvances(fyo, advance, name)
+          : [];
+        flags.push({
+          code: 'ADVANCE_CANCELLED',
+          reference: null,
+          journalEntry: null,
+          advances,
+          beyond: show(fyo, -adv),
+          message: `${show(
+            fyo,
+            -adv
+          )} more was credited to the advance than was paid out${
+            advances.length
+              ? ` (the advance ${advances.join(', ')} was cancelled)`
+              : ''
+          }: that part belongs on the payable; move it with a journal entry (Dr the advance / Cr the payable)`,
+        });
+      }
       const open =
         adv !== ZERO ||
         owed !== ZERO ||
         dAdv !== ZERO ||
         dPay !== ZERO ||
         ded.length > 0 ||
-        cl.some((c) => c.state === 'awaiting approval');
+        flags.length > 0 ||
+        cl.some(
+          (c) => c.state === 'awaiting approval' || c.state === 'incomplete'
+        );
       if (input.status !== 'all' && !open) continue;
       employees.push({
         employee: name,
-        openAdvance: show(fyo, adv),
+        openAdvance: show(fyo, adv < ZERO ? ZERO : adv),
+        flags,
         owed: show(fyo, owed),
         inDraft: { advance: show(fyo, dAdv), owed: show(fyo, dPay) },
         claims: cl,
@@ -1781,6 +1958,7 @@ export const getExpenseClaimsTool: ReadTool = {
       'draftOwed',
       'claimsNotPosted',
       'salaryDeductionPending',
+      'advanceCancelled',
     ];
     const lines = employees.map((e) => {
       const ded = (e.salaryDeductions as { amount: string }[]).reduce(
@@ -1795,10 +1973,17 @@ export const getExpenseClaimsTool: ReadTool = {
         (e.inDraft as { owed: string }).owed,
         String(
           (e.claims as { state: string }[]).filter(
-            (c) => c.state === 'awaiting approval'
+            (c) => c.state === 'awaiting approval' || c.state === 'incomplete'
           ).length
         ),
         show(fyo, ded),
+        show(
+          fyo,
+          (e.flags as AdvanceFlag[]).reduce(
+            (a, f) => a + (parseUnits(f.beyond) ?? ZERO),
+            ZERO
+          )
+        ),
       ]);
     });
     return { ...result, csv: `${[csvLine(header), ...lines].join('\n')}\n` };
