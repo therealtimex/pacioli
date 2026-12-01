@@ -307,9 +307,13 @@ export const get1099Totals: ReadTool = {
       });
     } catch (e) {
       if (e instanceof ValidationError) {
+        // The report's message names its field first ("thresholds: …").
+        const field = e.message.startsWith('thresholds')
+          ? 'thresholds'
+          : 'year';
         throw fieldError(
-          e.message.startsWith('thresholds') ? 'thresholds' : 'year',
-          e.message
+          field,
+          e.message.replace(/^(thresholds|year):\s*/, '')
         );
       }
       throw e;

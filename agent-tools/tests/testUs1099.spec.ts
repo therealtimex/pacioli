@@ -469,6 +469,11 @@ test('get_1099_totals 2027: the January payment, and no IRS table', async (t) =>
   t.equal((refused as AgentToolError).code, 'VALIDATION_ERROR', '2027 without thresholds is refused');
   t.equal((refused as AgentToolError).details?.field, 'thresholds');
   t.ok(
+    (refused as AgentToolError).message.startsWith('thresholds: ') &&
+      !(refused as AgentToolError).message.startsWith('thresholds: thresholds'),
+    'the field named once'
+  );
+  t.ok(
     ['NEC-1a', 'MISC-1', 'MISC-2'].every((k) => (refused as AgentToolError).message.includes(k)),
     'naming each box in use'
   );
