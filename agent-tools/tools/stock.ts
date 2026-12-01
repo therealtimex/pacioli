@@ -714,6 +714,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
           ...(doc.returnAgainst
             ? { isReturn: true, returnAgainst: doc.returnAgainst as string }
             : {}),
+          // #47 (lead r80): a shipment or receipt made from an order names it.
+          ...(doc.order ? { order: doc.order as string } : {}),
           // #19: its invoice (madeFrom), or the invoices made from it.
           ...(await stockLinksOf(fyo, doc)),
         }),

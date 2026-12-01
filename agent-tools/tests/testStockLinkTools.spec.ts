@@ -279,6 +279,10 @@ test('a linked draft stays within its invoice: on change, and at submit', async 
     [4, '2026-03-05'],
     'the next draft: the 4 left, on the date given'
   );
+  t.notOk(
+    'order' in rest,
+    'lead r80: a receipt made from an invoice, not an order, has no order key'
+  );
   await approve('PurchaseReceipt', rest.name);
   // Another receipt of the 4 posts first (drafted in the core, not through
   // the tools, which would refuse a second open draft).

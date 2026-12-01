@@ -273,6 +273,16 @@ test('VN sales order: billed in parts, a return, billed again; the stock line sh
     lines: [{ orderItem: table, quantity: 2 }],
   });
   await V.postAll([ship.draft]);
+  t.equal(
+    (
+      await V.view('document', {
+        schemaName: 'Shipment',
+        name: ship.draft.name,
+      })
+    ).payload.document.order,
+    n.so,
+    'lead r80: the shipment made from the order names it'
+  );
   got = (await V.read('get_order', { order: n.so })).order;
   t.deepEqual(
     [
@@ -533,6 +543,18 @@ test('verifier-2 r77: update_draft_invoice matches order lines by item, so any l
     ],
     ['VALIDATION_ERROR', 'items[0].orderItem', true],
     `an orderItem on a draft not made from an order: refused (${notFromOrder.message})`
+  );
+
+  // lead r80 (ui-dev's order pages): the document view names the order.
+  const viewed = async (name: string) =>
+    (await V.view('document', { schemaName: 'SalesInvoice', name })).payload
+      .document;
+  const fromOrder = await viewed(inv.draft.name);
+  const notOrder = await viewed(plain.name);
+  t.deepEqual(
+    [fromOrder.order, 'order' in notOrder],
+    [so.name, false],
+    'an invoice made from an order names it; one not made from an order has no key'
   );
 });
 
