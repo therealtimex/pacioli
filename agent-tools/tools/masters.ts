@@ -11,7 +11,13 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { ValidationError } from 'fyo/utils/errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
+import {
+  readsAsWeightBarcode,
+  tillWeightBarcode,
+  weightBarcodeWords,
+} from '../till/weightBarcode';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
 import { moneyToString } from '../money';
@@ -455,7 +461,12 @@ export const setPartyGst: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
-        throw fieldError('gstin', (err as Error).message);
+        // lead r72: only the core's refusal is a field error. Anything else
+        // (a database error, whose knex text carries the row's values) is
+        // rethrown for toAgentToolError, which logs it and returns the fixed
+        // message.
+        if (!(err instanceof ValidationError)) throw err;
+        throw fieldError('gstin', err.message);
       }
       const record = await recordConfigAudit(fyo, {
         tool: 'set_party_gst',
@@ -834,6 +845,15 @@ async function assertScanFree(
 /** #21: a barcode no other item has (the till's scan finds one item). */
 async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
   await assertScanFree(fyo, barcode, item, 'barcode');
+  // lead r69 (verifier-2 r72 note 2): a barcode the till reads as a weight
+  // barcode (its length and prefix) could never find this item.
+  const rule = tillWeightBarcode(fyo);
+  if (rule && readsAsWeightBarcode(barcode, rule))
+    throw conflict(weightBarcodeWords(barcode, rule), {
+      field: 'barcode',
+      reason: 'WEIGHT_BARCODE',
+      weightBarcode: rule,
+    });
 }
 
 /** An account for an item's income or expense side, or why not. */
@@ -1001,9 +1021,11 @@ export const updateItem: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
+        // lead r72: as set_party_gst; a database error is not a field error.
+        if (!(err instanceof ValidationError)) throw err;
         throw fieldError(
           ITEM_FIELDS.find((f) => input[f] !== undefined) ?? 'name',
-          (err as Error).message
+          err.message
         );
       }
       const record = await recordConfigAudit(fyo, {

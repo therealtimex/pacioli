@@ -1374,6 +1374,65 @@ test('an advance cancelled under a drafted claim (lead r40): flagged, incomplete
   );
 });
 
+test('two draft claims on one advance: only the later one goes beyond it (verifier-2 r41 note 1)', async (t) => {
+  const EMP8 = 'NV008 Sơn';
+  await write('create_party', { name: EMP8, role: 'Supplier' });
+  const advance = async (amount: string) => {
+    const a = await write('create_draft_employee_advance', {
+      employee: EMP8,
+      date: '2026-10-01',
+      amount,
+      bankAccount: '1111',
+    });
+    await post(a.drafts);
+    return a.journalEntry.name as string;
+  };
+  await advance('1000000');
+  const small = await advance('300000');
+  const claim = (reference: string, date: string, amount: string) =>
+    write('create_draft_expense_claim', {
+      employee: EMP8,
+      date,
+      reference,
+      receipts: [
+        { date, description: 'site visit', expenseAccount: '6422', amount },
+      ],
+    });
+  await claim('CP-2026-70', '2026-10-05', '500000');
+  await claim('CP-2026-71', '2026-10-07', '600000');
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: small,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'paid twice',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', { schemaName: 'JournalEntry', name: small });
+  const e = (await read('get_expense_claims', { employee: EMP8 })).employees[0];
+  t.deepEqual(
+    e.claims.map((c: Any) => [
+      c.reference,
+      c.state,
+      c.flags.map((f: Any) => f.beyond),
+    ]),
+    [
+      ['CP-2026-70', 'awaiting approval', []],
+      ['CP-2026-71', 'incomplete', ['100000']],
+    ],
+    'the earlier claim fits the 1,000,000 left; the later one goes 100,000 beyond'
+  );
+  t.equal(e.openAdvance, '1000000', 'the advance still posted');
+});
+
 test('an invoice already in the books on 1561, then claimed: refused (verifier-2 r38 note 1)', async (t) => {
   const stocked = await serialized(() =>
     withDbTransaction(fyo, () =>
