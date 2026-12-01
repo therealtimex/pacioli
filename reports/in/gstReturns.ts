@@ -411,6 +411,9 @@ export interface Gstr3bWarning {
   code: 'GST_JOURNAL_ENTRIES' | GstIssue['code'];
   message: string;
   invoice?: string;
+  /** HSN_MISSING: the line (1-based) and its item, as the register's issue. */
+  line?: number;
+  item?: string;
   /** GST_JOURNAL_ENTRIES: the entries, their count and their rows' totals. */
   journalEntries?: string[];
   count?: number;
@@ -563,6 +566,7 @@ export async function getGstr3bFigures(
         code: i.code,
         message: i.message,
         ...(i.invoice ? { invoice: i.invoice } : {}),
+        ...(i.line !== undefined ? { line: i.line, item: i.item } : {}),
       })),
     ],
   };
