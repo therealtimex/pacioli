@@ -722,14 +722,35 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       [{ method: 'Cash', amount: '1000.00' }],
       "only the session's payments: the one made outside it is left out"
     );
-    const unstored = await read('print_till_receipt', {
-      invoice: d.name,
-      cashTendered: '1200.00',
-    });
+    t.equal(
+      outside.receipt.change,
+      '0',
+      'nothing stored on the cash payment: cash as recorded and no change'
+    );
+    // Lead tools-task r31: the fallback that showed a given value with
+    // nothing stored is gone (every till sale stores it since 8a48ff36).
+    let unstored: AgentToolError | null = null;
+    try {
+      await read('print_till_receipt', {
+        invoice: d.name,
+        cashTendered: '1200.00',
+      });
+    } catch (e) {
+      unstored = e as AgentToolError;
+    }
     t.deepEqual(
-      [unstored.receipt.payments, unstored.receipt.change],
-      [[{ method: 'Cash', amount: '1200.00' }], '200.00'],
-      'nothing stored on the cash payment: a given cashTendered still shows (until every till sale stores it)'
+      [
+        unstored?.code,
+        unstored?.details?.field,
+        unstored?.details?.receiptCode,
+      ],
+      ['VALIDATION_ERROR', 'cashTendered', 'CASH_TENDERED_NOT_STORED'],
+      'nothing stored: a given cashTendered is refused, not shown'
+    );
+    t.match(
+      String(unstored?.message),
+      /nothing is stored on PAY-\d+.*print without cashTendered/,
+      'the refusal names the payment and what to do'
     );
   });
 
