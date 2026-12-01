@@ -173,6 +173,35 @@ test('relabelAccount: set, trimmed and NFC-normalised, recorded; the same again 
   });
 });
 
+test('two relabels of one account in one millisecond are both recorded (lead r18: unique runs)', async (t) => {
+  const real = Date.prototype.toISOString;
+  Date.prototype.toISOString = function () {
+    return '2026-12-01T01:46:26.024Z';
+  };
+  const before = (await audits(revenue)).length;
+  try {
+    await relabelAccount(fyo, {
+      account: revenue,
+      label: 'Doanh thu A',
+      by: 'label-agent',
+      reason: 'first',
+    });
+    await relabelAccount(fyo, {
+      account: revenue,
+      label: 'Doanh thu tư vấn',
+      by: 'label-agent',
+      reason: 'second',
+    });
+  } finally {
+    Date.prototype.toISOString = real;
+  }
+  t.equal(
+    (await audits(revenue)).length,
+    before + 2,
+    'both relabels recorded, in one frozen millisecond'
+  );
+});
+
 test("collisions (lead r16): another account's name or label, ignoring case, is refused on every path", async (t) => {
   const cash = accountName('1111');
   const byName = await refused(() =>

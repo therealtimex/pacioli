@@ -18,6 +18,7 @@ import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
+import { uniqueRunStamp } from 'models/auditRun';
 
 export const RELABEL_AUDIT_SOURCE = 'core:relabelAccount';
 
@@ -119,8 +120,11 @@ export async function relabelAccount(
   const problem = await accountLabelProblem(fyo, input.account, after);
   if (problem) throw new ValidationError(problem);
 
-  const at = input.at ?? new Date().toISOString();
-  const run = `${RELABEL_AUDIT_SOURCE}@${at}`;
+  // Unique per call, also within one millisecond (lead r18's fix for the
+  // ledger migrations, models/auditRun.ts).
+  const run = `${RELABEL_AUDIT_SOURCE}@${uniqueRunStamp(
+    input.at ? new Date(input.at) : new Date()
+  )}`;
   const name = `${run}#${input.account}`;
   await withDbTransaction(fyo, async () => {
     await doc.setAndSync({ label: after });
