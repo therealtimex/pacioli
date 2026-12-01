@@ -17,6 +17,7 @@
  */
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool, serialized } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -302,6 +303,62 @@ test('one line per printed line: two lines at 10% within the bound', async (t) =
   );
   const total = await grandTotal(out.draft.name);
   t.equal(total, 15005 + 25005 + 1501 + 2501, 'the printed VAT, as stated');
+});
+
+test('verifier-2 r68: a posted invoice cancelled, then the receipt again: CONFLICT, cancelled; a discarded draft drafts anew', async (t) => {
+  const human = {
+    decision: 'approve' as const,
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+  const first = await draft(receipt({ number: '555' }));
+  const b = await write('request_batch_approval', { documents: [first.draft] });
+  await decideBatch(fyo, b.batch.id, human, TOKEN);
+  await write('submit_batch', { batchId: b.batch.id });
+  const c = await write('request_approval', {
+    schemaName: 'PurchaseInvoice',
+    name: first.draft.name,
+    action: 'cancel',
+  });
+  await decideApproval(fyo, c.approval.id, human, TOKEN);
+  await write('cancel_document', {
+    schemaName: 'PurchaseInvoice',
+    name: first.draft.name,
+  });
+  const again = await refused(() => draft(receipt({ number: '555' })));
+  t.deepEqual(
+    [again.code, again.details?.cancelled, again.details?.document],
+    ['CONFLICT', true, first.draft.name],
+    `the cancelled invoice: refused, saying so, never a duplicate (${String(
+      again.message
+    )})`
+  );
+
+  const drafted = await draft(receipt({ number: '556' }));
+  await write('discard_draft', {
+    schemaName: 'PurchaseInvoice',
+    name: drafted.draft.name,
+  });
+  const anew = await draft(receipt({ number: '556' }));
+  t.deepEqual(
+    [anew.created, anew.duplicate, anew.draft.name !== drafted.draft.name],
+    [true, false, true],
+    'a discarded draft: the receipt drafts anew'
+  );
+});
+
+test('verifier-2 r68 note 1: an account a purchase line never posts to is refused', async (t) => {
+  for (const code of ['1111', '131', '5111']) {
+    const e = await refused(() =>
+      draft(receipt({ number: `6${code}`, account: code }))
+    );
+    t.deepEqual(
+      [e.code, e.details?.field],
+      ['VALIDATION_ERROR', 'account'],
+      `${code}: ${String(e.message)}`
+    );
+  }
 });
 
 closeTestFyo(fyo, __filename);

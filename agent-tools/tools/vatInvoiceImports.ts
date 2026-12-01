@@ -1051,9 +1051,17 @@ const REFUSAL_FIELD: Record<string, string> = {
  * it doesn't. An invoice drafted here is recorded under the import's own
  * key, so a later import of the same list row finds it as existing.
  *
+ * **A cancelled invoice** the books hold under that key is refused as
+ * CONFLICT with `details.cancelled: true` (never returned as a duplicate:
+ * it can't be settled). A discarded draft is gone, so the receipt drafts
+ * anew.
+ *
  * **Refusals** are the import's, thrown: VALIDATION_ERROR on `lines`
  * (rates, amounts, the core's stated-VAT bound with `details.coreCode`
- * STATED_VAT_*), `account` (unknown, a group, disabled), `vendor` (a
+ * STATED_VAT_*), `account` (unknown, a group, disabled; or one a purchase line never
+ * posts to: cash, bank, receivable, payable, income, equity, a liability;
+ * a narrower rule, such as expense leaves only for a claim, is the
+ * caller's), `vendor` (a
  * Customer-only party, or none when `createParty` is false), or the field
  * given. Nothing is saved on a refusal.
  *
@@ -1079,6 +1087,23 @@ export async function draftPurchaseVatInvoice(
   if (!input.lines.length) throw fieldError('lines', 'give at least one line');
   const account = await resolveAccountRef(fyo, input.account);
   if (!account.ok) throw fieldError('account', account.message);
+  // verifier-2 r68 note 1: an account a purchase line never posts to
+  // (cash, bank, a receivable or payable, income, equity, a liability) is
+  // refused. Narrower rules (an expense claim takes expense leaves) are the
+  // caller's.
+  const acc = (await fyo.db.get('Account', account.name, [
+    'rootType',
+    'accountType',
+  ])) as { rootType?: string; accountType?: string };
+  const kind = acc.accountType || acc.rootType || '';
+  if (
+    ['Receivable', 'Payable', 'Cash', 'Bank'].includes(acc.accountType ?? '') ||
+    ['Income', 'Equity', 'Liability'].includes(acc.rootType ?? '')
+  )
+    throw fieldError(
+      'account',
+      `"${account.name}" is a ${kind} account; a purchase line posts to an expense, stock or other asset account (e.g. 64227, 1561, 242)`
+    );
 
   const lines: VatInvoice['lines'] = [];
   const items: NonNullable<VatInvoice['items']> = [];
@@ -1129,6 +1154,22 @@ export async function draftPurchaseVatInvoice(
     call.key
   );
 
+  // verifier-2 r68 item 1: an invoice the books hold but cancelled is not
+  // one a caller can settle, and the import's once-only key still finds it:
+  // refused, saying so (CONFLICT, details.cancelled), never returned as a
+  // duplicate.
+  const heldName = out.conflicts[0]?.document ?? out.documents[0]?.name ?? null;
+  if (heldName) {
+    const held = (await fyo.db.get(PURCHASE_INVOICE, heldName, [
+      'cancelled',
+    ])) as { cancelled?: unknown };
+    if (Number(held.cancelled))
+      throw new AgentToolError(
+        'CONFLICT',
+        `${heldName} (${taxId} ${series} ${number}) is in the books but cancelled: it can't be settled, and a cancelled seller's invoice isn't drafted again under the same series and number`,
+        { field: 'number', document: heldName, cancelled: true }
+      );
+  }
   const conflict = out.conflicts[0];
   if (conflict)
     throw new AgentToolError(

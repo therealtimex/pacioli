@@ -680,11 +680,12 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
   - If the books already hold it, from this function, from `import_purchase_invoices`, or any purchase invoice with that series, number and seller, nothing is drafted.
   - The existing one comes back with `duplicate: true` when its date and its net and VAT per rate match. It may already be submitted (`submitted: true`) and keeps its own account (`lineAccounts`).
   - When they don't match, it's `CONFLICT`, with `details.document` and `details.differences`.
+  - **A cancelled one** is `CONFLICT` with `details.cancelled: true` and `details.document`, never a duplicate: it can't be settled. A discarded draft is gone, so the receipt drafts anew.
   - An invoice drafted here is recorded under the import's own key, so importing the same list row later finds it as existing.
 - **Refusals** (`AgentToolError`; nothing is saved):
   - `VALIDATION_ERROR` on `lines` (a rate, amounts, or the core's stated-VAT bound, with `details.coreCode` `STATED_VAT_*`);
   - on `lines[i].rate`, `lines[i].net` or `lines[i].vat`;
-  - on `account` (unknown, a group, disabled);
+  - on `account` (unknown, a group, disabled, or one a purchase line never posts to: cash, bank, receivable, payable, income, equity, a liability). A narrower rule, such as expense leaves only for a claim, is the caller's;
   - on `vendor` (a Customer-only party with that tax code, or none when `createParty` is false);
   - on `vendor.taxId`, `series`, `number` or `date`.
 - **The caller's contract:**
