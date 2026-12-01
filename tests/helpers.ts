@@ -8,6 +8,7 @@ import path from 'path';
 import setupInstance from 'setup/setupInstance';
 import { SetupWizardOptions } from 'setup/types';
 import test from 'tape';
+import { toCalendarDate } from 'utils/dates';
 import { getFiscalYear } from 'utils/misc';
 
 export function getTestSetupWizardOptions(): SetupWizardOptions {
@@ -46,6 +47,26 @@ export function clockEnv(): Record<string, string> {
       .filter((k) => process.env[k] !== undefined)
       .map((k) => [k, process.env[k] as string])
   );
+}
+
+/**
+ * Pacioli (#57): today's local calendar date (YYYY-MM-DD), as the core
+ * reads "today" (a till sale's date, a program's or coupon's expiry). Not
+ * `toISOString().slice(0, 10)`, the UTC date.
+ */
+export function testToday(): string {
+  return toCalendarDate(new Date()) as string;
+}
+
+/**
+ * Pacioli (#57): a year from today: the end of a fixture (a loyalty
+ * program, a coupon) that must still be running today, whatever today is.
+ * A fixed end ("2026-12-31") makes the spec fail from that day on.
+ */
+export function aYearFromToday(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() + 1);
+  return toCalendarDate(d) as string;
 }
 
 export function getTestDbPath(dbPath?: string) {

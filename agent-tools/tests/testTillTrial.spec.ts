@@ -15,7 +15,7 @@
  * - selling by weight: 1.25 kg of bananas, posted, the stock 1.25 less.
  */
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { aYearFromToday, getTestFyo, testToday } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
@@ -211,13 +211,14 @@ test('pricing, a coupon, loyalty with points earned', async (t) => {
     name: 'Thử 15',
     pricingRule: rule.name,
     validFrom: '2026-01-01',
-    validTo: '2026-12-31',
+    // #57: running today (a till sale is dated today), whatever today is.
+    validTo: aYearFromToday(),
     maximumUse: 5,
   });
   await write('create_loyalty_program', {
     name: 'Điểm Thử',
     fromDate: '2026-01-01',
-    toDate: '2026-12-31',
+    toDate: aYearFromToday(),
     tiers: [{ name: 'Bạc', pointsPerUnit: 0.01, minimumSpent: '0' }],
     pointValue: 1,
     expiryDays: 365,
@@ -439,7 +440,8 @@ test("cash tendered: stored on the cash payment; a split tender's change comes f
 test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   const qty = async () =>
     (
-      await read('get_stock_balance', { asOf: '2026-12-31', item: 'Chuối' })
+      // #57: as of today, the till sale's date.
+      await read('get_stock_balance', { asOf: testToday(), item: 'Chuối' })
     ).rows.reduce((x: number, r: Any) => x + Number(r.quantity), 0);
   const before = await qty();
   const sale = await till([n.session, 'sales'], {

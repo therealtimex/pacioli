@@ -99,11 +99,16 @@ test('setup: a US company with two discount and two loyalty expense accounts', a
   await fyo.doc
     .getNewDoc(ModelNameEnum.Item, { name: 'Survey Kit', rate: 400, for: 'Both', incomeAccount: 'Sales' })
     .sync();
+  // #57: the program runs until a year from today. The core zeroes a
+  // party's points once its program ended before today
+  // (isLoyaltyProgramExpiredAndMaxed), and the invoices are in 2026.
+  const yearOn = new Date();
+  yearOn.setFullYear(yearOn.getFullYear() + 1);
   const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
     name: 'Quillmark Points',
     isEnabled: true,
     fromDate: new Date('2026-01-01'),
-    toDate: new Date('2026-12-31'),
+    toDate: yearOn,
     conversionFactor: 1,
     expenseAccount: 'Loyalty Expense A',
   });

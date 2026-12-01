@@ -369,15 +369,18 @@ test('rta:check --db: stale copies of its own are removed at start, nothing else
     fs.rmSync(root, { recursive: true, force: true });
   });
   const old = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+  // #57: a fresh copy is stamped "now" explicitly, as a stale one is
+  // stamped two hours back: check.ts compares the times with Date.now(),
+  // which a pinned test clock moves and the file system does not.
+  const now = Date.now() / 1000;
   const make = (name: string, mode: number, file: string, stale: boolean) => {
     const dir = path.join(root, name);
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, file), 'x');
     fs.chmodSync(dir, mode);
-    if (stale) {
-      fs.utimesSync(path.join(dir, file), old, old);
-      fs.utimesSync(dir, old, old);
-    }
+    const at = stale ? old : now;
+    fs.utimesSync(path.join(dir, file), at, at);
+    fs.utimesSync(dir, at, at);
     return dir;
   };
   const stale = make('rta-check-Aa1Bb2', 0o700, 'c.books.db', true);
