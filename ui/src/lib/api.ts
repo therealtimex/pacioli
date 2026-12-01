@@ -177,6 +177,62 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   }
 
   /**
+   * #45 (tools-dev, master 71635f0f): a party's statement as a PDF (`GET
+   * /api/view/party-statement.pdf?party&from&to[&side&language]`), the
+   * bytes, the token in the Authorization header. Errors come in the view
+   * API's JSON envelope (an unknown party 404, `to` before `from` 400).
+   */
+  async function statementPdf(
+    token: string,
+    params: Record<string, string | null | undefined>
+  ): Promise<{
+    bytes: Uint8Array;
+    mediaType: string;
+    fileName: string | null;
+  }> {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params))
+      if (v !== null && v !== undefined && v !== '') qs.set(k, v);
+    let res: Response;
+    try {
+      res = await fetchImpl(
+        `${base}api/view/party-statement.pdf?${qs.toString()}`,
+        {
+          method: 'GET',
+          headers: { authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          credentials: 'omit',
+        }
+      );
+    } catch (err) {
+      throw new ApiError(
+        0,
+        'NETWORK',
+        err instanceof Error ? err.message : String(err)
+      );
+    }
+    if (!res.ok) {
+      let json: Record<string, unknown> = {};
+      try {
+        json = (await res.json()) as Record<string, unknown>;
+      } catch {
+        json = {};
+      }
+      throw new ApiError(
+        res.status,
+        (json.code as string | undefined) ?? String(res.status),
+        (json.error as string | undefined) ?? res.statusText ?? 'error',
+        json.details
+      );
+    }
+    return {
+      bytes: new Uint8Array(await res.arrayBuffer()),
+      mediaType: (res.headers.get('content-type') ?? '').split(';')[0].trim(),
+      fileName: dispositionName(res.headers.get('content-disposition')),
+    };
+  }
+
+  /**
    * #25: create the company (`POST /api/setup/company`) with the approver
    * token. The server's errors come as `{ error: { code, message, field } }`:
    * the field goes in the ApiError's details.
@@ -304,6 +360,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 
   return {
     sourceFile,
+    statementPdf,
     createCompany,
     till,
     /**

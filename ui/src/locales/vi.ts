@@ -206,6 +206,12 @@ export default language({
     'nav.overdue': 'Quá hạn',
     'contacts.statement': 'Bảng kê công nợ',
     'statement.title': 'Bảng kê công nợ',
+    'statement.pdf.view': 'Xem PDF',
+    'statement.pdf.hide': 'Ẩn PDF',
+    'statement.pdf.print': 'In',
+    'statement.pdf.save': 'Lưu PDF',
+    'statement.pdf.failed': 'Không tạo được PDF bảng kê ({message}).',
+    'statement.pdf.frameTitle': 'PDF bảng kê công nợ: {party}',
     'statement.titleOf': 'Bảng kê công nợ: {party}',
     'statement.intro':
       'Khách hàng hoặc nhà cung cấp còn nợ, hoặc được nợ, bao nhiêu theo sổ cái: số dư đầu kỳ, từng chứng từ kèm số dư lũy kế, số dư cuối kỳ và tuổi nợ.',

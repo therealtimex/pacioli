@@ -11698,6 +11698,102 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
   t.end();
 });
 
+test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; one print path with the till receipt', async (t) => {
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. The route, through the page's client (the suite's server; r30's
+  // synthetic customer and its two posted invoices).
+  const out = await api.statementPdf(APPROVER_TOKEN, {
+    party: 'R30 Statement Customer',
+    from: '2026-03-01',
+    to: '2026-03-31',
+    side: 'receivable',
+  });
+  t.ok(
+    isPdf(out.bytes) &&
+      out.mediaType === 'application/pdf' &&
+      /^statement-.*\.pdf$/.test(out.fileName ?? ''),
+    `the bytes: a PDF, ${out.bytes.length} bytes, "${out.fileName}"`
+  );
+  const refused = async (p: Promise<unknown>) => {
+    try {
+      await p;
+    } catch (err) {
+      return err as ApiError;
+    }
+    throw new Error('not refused');
+  };
+  const unknown = await refused(
+    api.statementPdf(APPROVER_TOKEN, {
+      party: 'No Such Party R35',
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
+  );
+  const backwards = await refused(
+    api.statementPdf(APPROVER_TOKEN, {
+      party: 'R30 Statement Customer',
+      from: '2026-03-31',
+      to: '2026-03-01',
+    })
+  );
+  const signedOut = await refused(
+    api.statementPdf('', {
+      party: 'R30 Statement Customer',
+      from: '2026-03-01',
+      to: '2026-03-31',
+    })
+  );
+  t.deepEqual(
+    [
+      unknown.status,
+      backwards.status,
+      signedOut.status,
+      isTokenRefusal(signedOut),
+    ],
+    [404, 400, 401, true],
+    'refusals in the JSON envelope: an unknown party 404, to before from 400, no token 401 (signed out)'
+  );
+  // 2. The page: the view, save and print of that PDF; the CSV kept; no
+  // statement drawn by the page itself.
+  const page = read('ui/src/pages/PartyStatement.vue');
+  const script = page.replace(/\/\*[\s\S]*?\*\//g, '');
+  t.ok(
+    /api\.statementPdf\(token\(\), query\(\)\)/.test(script) &&
+      /if \(!isPdf\(out\.bytes\)\)/.test(script) &&
+      /<PdfFrame\s+v-if="showPdf && pdf"/.test(page) &&
+      /<PdfPrint\s+:bytes="printBytes"/.test(page) &&
+      /<CsvButton/.test(page) &&
+      /data-test="statement-pdf-(view|print|save)"/.test(page),
+    'the statement page: View PDF (the sandboxed viewer), Print (PdfPrint), Save PDF, beside Download CSV; the PDF checked'
+  );
+  t.ok(
+    /pdf\.value = null;\s*showPdf\.value = false;/.test(script),
+    'another party, period or side: the PDF held is dropped'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['view', 'hide', 'print', 'save', 'failed', 'frameTitle']
+        .map((k) => `statement.pdf.${k}`)
+        .filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: the PDF's words`
+    );
+  // 3. One print path: the receipt and the statement both print through
+  // PdfPrint, which prints only the frame's pictures.
+  const pp = read('ui/src/components/PdfPrint.vue');
+  t.ok(
+    /mode="print"/.test(pp) &&
+      /window\.print\(\)/.test(pp) &&
+      /body\.pdf-printing \.pdf-print/.test(pp) &&
+      /<PdfPrint/.test(read('ui/src/components/till/ReceiptPrint.vue')) &&
+      !/window\.print|PdfFrame/.test(
+        read('ui/src/components/till/ReceiptPrint.vue')
+      ),
+    'PdfPrint: the frame in print mode, only its pictures printed; the receipt prints through it'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
