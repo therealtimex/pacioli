@@ -119,12 +119,8 @@ test('a sound company: a posted invoice, a part payment, an advance; no problem'
   await inv.submit();
   const pay = (await (inv as Any).getPayment()) as Any;
   await pay.set('amount', fyo.pesa(50));
-  await pay.set('for', []);
-  await pay.append('for', {
-    referenceType: ModelNameEnum.SalesInvoice,
-    referenceName: inv.name,
-    amount: fyo.pesa(50),
-  });
+  // (Doc.set on a table appends: set the allocation row it already has.)
+  await pay.for[0].set('amount', fyo.pesa(50));
   await pay.sync();
   await pay.submit();
   // An advance: received, allocated to nothing.
@@ -245,6 +241,45 @@ test('R5: stock ledger value with no stock account movement', async (t) => {
   });
   t.deepEqual(await rules(), ['R5'], 'R5 only');
   await drop(ModelNameEnum.StockLedgerEntry, ['ZZ-SLE-1']);
+});
+
+test('R5 only with a stock ledger (lead r30 C): a journal to stock alone is periodic inventory', async (t) => {
+  const stock = await leaf({ accountType: 'Stock' });
+  const a = await row({
+    account: stock,
+    debit: 7,
+    referenceType: 'JournalEntry',
+    referenceName: 'JV-ZZ7',
+  });
+  const b = await row({
+    account: income,
+    credit: 7,
+    referenceType: 'JournalEntry',
+    referenceName: 'JV-ZZ7',
+  });
+  t.deepEqual(
+    await rules(),
+    [],
+    'no stock ledger: a journal to the stock account is not R5'
+  );
+  await fyo.db.insert(ModelNameEnum.StockLedgerEntry, {
+    name: 'ZZ-SLE-7',
+    date: '2026-01-15',
+    item: 'Books Service',
+    rate: 0,
+    quantity: 1,
+    value: 0,
+    referenceType: 'StockMovement',
+    referenceName: 'SMOV-ZZ7',
+    ...meta,
+  });
+  t.deepEqual(
+    await rules(),
+    ['R5'],
+    'with a stock ledger, the same journal straight to stock is caught'
+  );
+  await drop(ModelNameEnum.StockLedgerEntry, ['ZZ-SLE-7']);
+  await drop(ModelNameEnum.AccountingLedgerEntry, [a, b]);
 });
 
 test('exemptions: an exempt rule is not reported; a stale one is; BOOKS_SOUND=on throws', async (t) => {

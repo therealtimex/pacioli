@@ -21,7 +21,11 @@
  *   R5  the stock ledger's value (sum of StockLedgerEntry.value) equals the
  *       ledger balance of the stock accounts (Stock-typed accounts, the
  *       stock-in-hand account and its ancestors). Duplicates part of
- *       stockValueTie on purpose (lead r27).
+ *       stockValueTie on purpose (lead r27). Only for a company that keeps
+ *       a stock ledger (any StockLedgerEntry, lead r30 C): one that books
+ *       its stock by journal alone (periodic inventory) has none to tie.
+ *       A company with a stock ledger and a journal straight to the stock
+ *       account is still caught.
  *
  * BOOKS_SOUND=report (the default while #54's first pass runs) prints each
  * problem as a `[books-sound]` line on stdout and never fails; `on` fails the
@@ -384,16 +388,17 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
     bump(glBy, key(r.referenceType, r.referenceName), v);
   }
   let sle = zero;
-  for (const r of await raw(fyo, ModelNameEnum.StockLedgerEntry, [
+  const sleRows = await raw(fyo, ModelNameEnum.StockLedgerEntry, [
     'value',
     'referenceType',
     'referenceName',
-  ])) {
+  ]);
+  for (const r of sleRows) {
     const v = money(fyo, r.value);
     sle = sle.add(v);
     bump(sleBy, key(r.referenceType, r.referenceName), v);
   }
-  if (!gl.eq(sle)) {
+  if (sleRows.length && !gl.eq(sle)) {
     const differing = [...new Set([...glBy.keys(), ...sleBy.keys()])]
       .filter((k) => !(glBy.get(k) ?? zero).eq(sleBy.get(k) ?? zero))
       .map(

@@ -15,6 +15,7 @@ import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
+import { exemptBooksRule } from 'tests/booksSound';
 import { getTestFyo, getTestSetupWizardOptions } from 'tests/helpers';
 import { parseCalendarDate } from 'utils/dates';
 import { runLedgerMigration } from '../ledgerGuard';
@@ -25,6 +26,12 @@ import {
 } from '../writeOffRepair';
 
 const fyo = getTestFyo();
+// #54: unsound on purpose (lead r30 B).
+exemptBooksRule(
+  fyo,
+  'R4',
+  'two legacy write-offs left unrepaired on purpose (an edited shape, the 950/1,000 one): the spec asserts Debtors 971 against 800'
+);
 const CUSTOMER = 'Khach Le';
 const SUPPLIER = 'NCC Mau';
 let bank = '';
