@@ -24,6 +24,7 @@
     "approvals": "node agent-tools/approvals-cli.mjs",
     "xlsx:csv": "node agent-tools/xlsx-csv.mjs",
     "rta:check": "scripts/runner.sh scripts/rta/check.ts",
+    "books:unposted": "scripts/runner.sh scripts/books/unposted.ts",
     "server:typecheck": "tsc --noEmit -p server/tsconfig.json",
     "server:smoke": "scripts/test.sh server/tests/testServerSmoke.spec.ts",
     "server:trace": "node server/start.js server/tools/importTrace.ts",
