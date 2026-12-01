@@ -263,11 +263,20 @@ function signInHelp(ctx: RouteContext) {
 }
 
 export function register(router: Router) {
-  router.get('/api/sign-in-help', signInHelp, { concurrent: true });
-  router.get('/', index, { concurrent: true });
-  router.get('/assets/:file', asset, { concurrent: true });
-  router.get('/pdf-frame/:file', pdfFrame, { concurrent: true });
-  router.get('/pdf-frame/pdfjs/:file', pdfjsFile, { concurrent: true });
+  router.get('/api/sign-in-help', signInHelp, {
+    concurrent: true,
+    noCompany: true,
+  });
+  router.get('/', index, { concurrent: true, noCompany: true });
+  router.get('/assets/:file', asset, { concurrent: true, noCompany: true });
+  router.get('/pdf-frame/:file', pdfFrame, {
+    concurrent: true,
+    noCompany: true,
+  });
+  router.get('/pdf-frame/pdfjs/:file', pdfjsFile, {
+    concurrent: true,
+    noCompany: true,
+  });
   router.route('HEAD', '/', index, { concurrent: true });
   router.route('HEAD', '/assets/:file', asset, { concurrent: true });
 }

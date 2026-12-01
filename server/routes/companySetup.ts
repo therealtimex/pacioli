@@ -171,8 +171,11 @@ async function create(ctx: RouteContext) {
 }
 
 export function register(router: Router) {
-  router.get('/api/setup/company', () => status(), { concurrent: true });
+  router.get('/api/setup/company', () => status(), {
+    concurrent: true,
+    noCompany: true,
+  });
   // In the request queue: two creates run one after the other, and the
   // second finds the company made.
-  router.post('/api/setup/company', create);
+  router.post('/api/setup/company', create, { noCompany: true });
 }

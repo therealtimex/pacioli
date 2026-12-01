@@ -1,5 +1,9 @@
 import { Fyo } from 'fyo';
-import { currentCompanyId } from './companyContext';
+import {
+  assertCompanyKnown,
+  assertCompanyMayPost,
+  currentCompanyId,
+} from './companyContext';
 import {
   AgentToolError,
   FieldIssue,
@@ -33,6 +37,7 @@ export interface InvokeResult {
 // is one queue, as before.
 const queues = new Map<string, Promise<unknown>>();
 export function serialized<T>(fn: () => Promise<T>): Promise<T> {
+  assertCompanyKnown('A queued write');
   const company = currentCompanyId();
   const run = (queues.get(company) ?? Promise.resolve()).then(fn, fn);
   queues.set(
@@ -51,6 +56,13 @@ function contextFor(fyo: Fyo): ToolContext {
   }
   return { fyo, store };
 }
+
+/** The tools that post (or reverse) a document. */
+const POSTING_TOOLS = new Set([
+  'submit_document',
+  'submit_batch',
+  'cancel_document',
+]);
 
 export async function invokeAgentTool(
   fyo: Fyo,
@@ -78,6 +90,8 @@ export async function invokeAgentTool(
     throw validationError(issues);
   }
 
+  // #46 P2: only main posts until each company signs with its own token.
+  if (POSTING_TOOLS.has(tool.name)) assertCompanyMayPost(tool.name);
   const ctx = contextFor(fyo);
   return serialized(async () => {
     if (tool.kind === 'read') {

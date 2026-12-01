@@ -137,4 +137,50 @@ async function backupBeforeOpen({
   };
 }
 
-module.exports = { BackupError, backupBeforeOpen, readBuild, readLastOpened };
+/** A company folder's name (server/companyFolders.ts COMPANY_ID). */
+const COMPANY_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/**
+ * #46: each further company's file, as main's: <dataDir>/companies/<id>/
+ * has its own last-opened.json and backups/. A folder whose name isn't a
+ * company id, or without a company file, is left alone (the server lists
+ * it as broken). Returns [{ id, backup, reason }] in id order; a failed
+ * backup throws a BackupError naming the company, and stops the start.
+ */
+async function backupCompanyFolders({
+  dataDir,
+  appRoot,
+  Database,
+  now = new Date(),
+}) {
+  const root = path.join(dataDir, 'companies');
+  if (!fs.existsSync(root)) return [];
+  const done = [];
+  for (const id of fs.readdirSync(root).sort()) {
+    const dir = path.join(root, id);
+    const dbPath = path.join(dir, 'pacioli.books.db');
+    if (!COMPANY_ID.test(id) || id === 'main' || !fs.existsSync(dbPath))
+      continue;
+    try {
+      const r = await backupBeforeOpen({
+        dataDir: dir,
+        dbPath,
+        appRoot,
+        Database,
+        now,
+      });
+      done.push({ id, ...r });
+    } catch (err) {
+      throw new BackupError(`company ${id}: ${err.message}`);
+    }
+  }
+  return done;
+}
+
+module.exports = {
+  BackupError,
+  backupBeforeOpen,
+  backupCompanyFolders,
+  readBuild,
+  readLastOpened,
+};
