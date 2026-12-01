@@ -15,6 +15,7 @@ import { WriteTool } from '../types';
 import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
+import { postedInvoicesOf } from 'models/regionalModels/in/gstinLock';
 
 const partyInput = s.object({
   ...writeFields,
@@ -188,27 +189,15 @@ type PartyGst = { gstin: string | null; gstType: string | null };
  * The posted (submitted, not cancelled) sales and purchase invoices, credit
  * and debit notes of a party.
  */
-async function postedInvoiceCount(fyo: Fyo, party: string) {
-  const count = async (schemaName: string) =>
-    (
-      await fyo.db.getAllRaw(schemaName, {
-        fields: ['name'],
-        filters: { party, submitted: true, cancelled: false },
-      })
-    ).length;
-  return {
-    sales: await count('SalesInvoice'),
-    purchase: await count('PurchaseInvoice'),
-  };
-}
-
 /**
  * India (#24, lead r11): a party's GST registration after it was created.
  * The GST register (and GSTR-1's B2B / B2C split) reads a party's GSTIN as
  * it is when the return is run: invoices do not store it. So a change of
  * GSTIN is refused while the party has posted invoices, which would move
  * between B2B and B2C in a past return; a change between Unregistered and
- * Consumer (no GSTIN either way) moves nothing and is allowed. Master
+ * Consumer (no GSTIN either way) moves nothing and is allowed. The core
+ * refuses the same (India Party.validate, GSTIN_LOCKED, lead r14) on every
+ * path; this answers first, with the field and the count. Master
  * data: no approval; an AuditRecord (PartyGstChanged) with before and
  * after, in the same transaction.
  */
@@ -298,7 +287,7 @@ export const setPartyGst: WriteTool = {
       };
     }
     if (after.gstin !== before.gstin) {
-      const n = await postedInvoiceCount(fyo, input.party);
+      const n = await postedInvoicesOf(fyo, input.party);
       const total = n.sales + n.purchase;
       if (total > 0) {
         throw fieldError(
