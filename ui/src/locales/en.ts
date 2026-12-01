@@ -1283,10 +1283,15 @@ export default language({
     // r16: printing (#6), the signed unit (#51), a form that does not tie.
     'print.send': 'Print (PDF)',
     'print.draft': 'Print the draft (PDF, marked DRAFT)',
-    'print.saved':
-      'Saved {file} ({pages} pages). Nothing is kept on the server.',
-    'print.savedDraft':
-      'Saved {file} ({pages} pages), marked DRAFT: it is not posted.',
+    // lead r58: the page count by plural rules ("1 page", not "1 pages").
+    'print.saved.one':
+      'Saved {file} ({count} page). Nothing is kept on the server.',
+    'print.saved.other':
+      'Saved {file} ({count} pages). Nothing is kept on the server.',
+    'print.savedDraft.one':
+      'Saved {file} ({count} page), marked DRAFT: it is not posted.',
+    'print.savedDraft.other':
+      'Saved {file} ({count} pages), marked DRAFT: it is not posted.',
     'print.fontMissing':
       'Not printed: the document has characters the built-in font cannot show ({characters}). Add the font {font} to the folder {folder} and print again. A PDF is never made with blank boxes.',
     'print.failed': 'Not printed: {message}',

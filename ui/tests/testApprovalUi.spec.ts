@@ -15127,6 +15127,54 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     ],
     `${soName}: Confirmed, its state; billed 2 with 4 in drafts; 3 left to bill; Print; never posts; the three invoices made from it with their states`
   );
+  // Print on the page: the confirmation saved, its page count in words by
+  // the plural rules (lead r58: "1 page", not "1 pages").
+  const savedFrom54 = downloads.length;
+  await od.click('print-send');
+  const saved54 = downloads.slice(savedFrom54);
+  const note54 = od
+    .byTest('print-done')
+    .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+    .join('');
+  t.deepEqual(
+    [
+      saved54.length,
+      saved54[0] && isPdf(saved54[0][0] as Uint8Array),
+      saved54[0]?.[1],
+      note54,
+    ],
+    [
+      1,
+      true,
+      `${soName}.pdf`,
+      translateCount('en', 'print.saved', 1, { file: `${soName}.pdf` }),
+    ],
+    `${soName}: Print saves its PDF, "${note54}"`
+  );
+  t.deepEqual(
+    [
+      translateCount('en', 'print.saved', 1, { file: 'a.pdf' }),
+      translateCount('en', 'print.saved', 3, { file: 'a.pdf' }),
+      [1, 2, 5].map(
+        (n) =>
+          translateCount('pl', 'print.savedDraft', n, { file: 'a.pdf' }).split(
+            ','
+          )[0]
+      ),
+      translateCount('vi', 'print.saved', 2, { file: 'a.pdf' }).split('.')[0],
+    ],
+    [
+      'Saved a.pdf (1 page). Nothing is kept on the server.',
+      'Saved a.pdf (3 pages). Nothing is kept on the server.',
+      [
+        'Zapisano a.pdf (1 strona)',
+        'Zapisano a.pdf (2 strony)',
+        'Zapisano a.pdf (5 stron)',
+      ],
+      'Đã lưu a',
+    ],
+    'the page count by each language’s plural rules'
+  );
   od.unmount();
   // r56: an order prints in every status, through the same print route.
   const printed = await Promise.all(

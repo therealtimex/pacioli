@@ -1343,10 +1343,22 @@ export default language({
     // r16: printing (#6), the signed unit (#51), a form that does not tie.
     'print.send': 'Drukuj (PDF)',
     'print.draft': 'Drukuj szkic (PDF, oznaczony DRAFT)',
-    'print.saved':
-      'Zapisano {file} (stron: {pages}). Serwer niczego nie przechowuje.',
-    'print.savedDraft':
-      'Zapisano {file} (stron: {pages}), oznaczony DRAFT: nie jest zaksięgowany.',
+    'print.saved.one':
+      'Zapisano {file} ({count} strona). Serwer niczego nie przechowuje.',
+    'print.saved.few':
+      'Zapisano {file} ({count} strony). Serwer niczego nie przechowuje.',
+    'print.saved.many':
+      'Zapisano {file} ({count} stron). Serwer niczego nie przechowuje.',
+    'print.saved.other':
+      'Zapisano {file} ({count} strony). Serwer niczego nie przechowuje.',
+    'print.savedDraft.one':
+      'Zapisano {file} ({count} strona), oznaczony DRAFT: nie jest zaksięgowany.',
+    'print.savedDraft.few':
+      'Zapisano {file} ({count} strony), oznaczony DRAFT: nie jest zaksięgowany.',
+    'print.savedDraft.many':
+      'Zapisano {file} ({count} stron), oznaczony DRAFT: nie jest zaksięgowany.',
+    'print.savedDraft.other':
+      'Zapisano {file} ({count} strony), oznaczony DRAFT: nie jest zaksięgowany.',
     'print.fontMissing':
       'Nie wydrukowano: dokument zawiera znaki, których wbudowana czcionka nie pokazuje ({characters}). Dodaj czcionkę {font} do folderu {folder} i drukuj ponownie. PDF nigdy nie powstaje z pustymi polami.',
     'print.failed': 'Nie wydrukowano: {message}',
