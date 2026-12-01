@@ -194,13 +194,22 @@ export interface VarianceRow {
   disabled: boolean;
   parentAccount: string | null;
   level: number;
+  /**
+   * The rows posted on a group account itself (an account that became a
+   * group after it was posted to; older books): their own row under the
+   * group, `account` the group, `isGroup` false (tools-task r33).
+   */
+  postedOnGroup: boolean;
   cells: VarianceCell[];
 }
 
 /**
  * The rows: each leaf with a budget or an actual, and its groups up the
  * tree (sums of their children), in tree order (root type, then the
- * path). `within` limits them to an account's subtree.
+ * path). Rows posted on a group itself are a row of their own, first under
+ * the group (`postedOnGroup`), and count in the group and up the tree, as
+ * the P&L and the trial balance count them (tools-task r33). `within`
+ * limits them to an account's subtree.
  */
 export function varianceRows(
   accounts: Map<string, AccountInfo>,
@@ -220,59 +229,75 @@ export function varianceRows(
     }
     return out;
   };
-  const leaves = new Set<string>();
+  // Accounts with a budget or an actual in the months: leaves, and groups
+  // with rows (or a line) on the group itself.
+  const posted = new Set<string>();
   for (const name of [...budget.keys(), ...actual.keys()]) {
-    const acc = accounts.get(name);
-    if (!acc || acc.isGroup) continue;
+    if (!accounts.has(name)) continue;
     if (within && !pathOf(name).includes(within)) continue;
     const any = months.some(
       (m) =>
         (budget.get(name)?.get(m) ?? ZERO) !== ZERO ||
         (actual.get(name)?.get(m) ?? ZERO) !== ZERO
     );
-    if (any) leaves.add(name);
+    if (any) posted.add(name);
   }
   type Cell = { budget: Units; actual: Units };
+  // Keyed by node: an account's name, or OWN + a group's name for the rows
+  // posted on the group itself.
+  const OWN = '\u0001';
   const sums = new Map<string, Map<string, Cell>>();
-  const add = (name: string, m: string, b: Units, a: Units) => {
-    const byMonth = sums.get(name) ?? new Map<string, Cell>();
+  const add = (node: string, m: string, b: Units, a: Units) => {
+    const byMonth = sums.get(node) ?? new Map<string, Cell>();
     const cur = byMonth.get(m) ?? { budget: ZERO, actual: ZERO };
     byMonth.set(m, { budget: cur.budget + b, actual: cur.actual + a });
-    sums.set(name, byMonth);
+    sums.set(node, byMonth);
   };
-  for (const leaf of leaves) {
-    const path = pathOf(leaf);
+  for (const name of posted) {
+    const path = pathOf(name);
     const start = within ? path.indexOf(within) : 0;
+    const own = accounts.get(name)!.isGroup ? [OWN + name] : [];
     for (const m of months) {
-      const b = budget.get(leaf)?.get(m) ?? ZERO;
-      const a = actual.get(leaf)?.get(m) ?? ZERO;
-      for (const node of path.slice(Math.max(start, 0))) add(node, m, b, a);
+      const b = budget.get(name)?.get(m) ?? ZERO;
+      const a = actual.get(name)?.get(m) ?? ZERO;
+      for (const node of [...path.slice(Math.max(start, 0)), ...own])
+        add(node, m, b, a);
     }
   }
   const ROOTS = ['Income', 'Expense', 'Asset', 'Liability', 'Equity'];
-  const key = (name: string) => {
-    const acc = accounts.get(name)!;
-    return `${String(ROOTS.indexOf(acc.rootType)).padStart(2, '0')}|${pathOf(
-      name
-    ).join('\u0000')}`;
+  const accountOf = (node: string) =>
+    node.startsWith(OWN) ? node.slice(OWN.length) : node;
+  // The group's own row sorts first under the group: its path is the
+  // group's plus an empty step.
+  const pathOfNode = (node: string) =>
+    node.startsWith(OWN) ? [...pathOf(accountOf(node)), ''] : pathOf(node);
+  const key = (node: string) => {
+    const acc = accounts.get(accountOf(node))!;
+    return `${String(ROOTS.indexOf(acc.rootType)).padStart(
+      2,
+      '0'
+    )}|${pathOfNode(node).join('\u0000')}`;
   };
   return [...sums.keys()]
     .sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0))
-    .map((name) => {
+    .map((node) => {
+      const name = accountOf(node);
+      const own = node !== name;
       const acc = accounts.get(name)!;
-      const path = pathOf(name);
+      const path = pathOfNode(node);
       return {
         account: name,
         accountNumber: acc.accountNumber,
         rootType: acc.rootType,
-        isGroup: acc.isGroup,
+        isGroup: own ? false : acc.isGroup,
         disabled: acc.disabled,
-        parentAccount: acc.parentAccount,
+        parentAccount: own ? name : acc.parentAccount,
         level: within
           ? path.length - 1 - Math.max(path.indexOf(within), 0)
           : path.length - 1,
+        postedOnGroup: own,
         cells: months.map((m) => {
-          const v = sums.get(name)?.get(m) ?? { budget: ZERO, actual: ZERO };
+          const v = sums.get(node)?.get(m) ?? { budget: ZERO, actual: ZERO };
           return { period: m, budget: v.budget, actual: v.actual };
         }),
       };

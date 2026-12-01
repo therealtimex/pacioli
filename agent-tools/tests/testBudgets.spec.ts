@@ -729,7 +729,7 @@ const sign = (rootType: string) =>
     const lines = csv.csv.trim().split('\n');
     t.equal(
       lines[0],
-      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance'
+      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,postedOnGroup'
     );
     t.equal(
       lines.length - 1,
@@ -870,6 +870,308 @@ const sign = (rootType: string) =>
 
   test('VN: closing', async () => {
     closeTestFyo(fyo, `${__filename}-VN`);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Rows posted on a group itself; cumulative in a query (r33)          */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo();
+  const h = harness(fyo, 'grp');
+  const a: Record<string, string> = {};
+  const byNumber = async (n: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountNumber: n },
+      })) as Any[]
+    )[0].name as string;
+  // Older books: an account posted to, then made a group (upstream data),
+  // with a leaf added under it. The flip is the old book's state, set
+  // directly as other specs do (testInventoryDefaults).
+  const makeGroup = async (name: string, child: string, n: string) => {
+    await fyo.db.update('Account', { name, isGroup: true });
+    await h.write('create_account', {
+      name: child,
+      parentAccount: name,
+      isGroup: false,
+      accountNumber: n,
+    });
+    return child;
+  };
+
+  test('r33 setup: a synthetic VND company with rows on two groups', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'Vietnam',
+      companyName: 'Công ty Nhóm Thử',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    a.cash = (await leaves(fyo, 'Asset', { accountType: 'Cash' }))[0].name;
+    a.g711 = await byNumber('711');
+    a.g811 = await byNumber('811');
+    a.e642 = (await leaves(fyo, 'Expense'))[0].name;
+    // March: 1,000,000 other income and 200,000 other expense, on 711 and
+    // 811 while they are leaves.
+    await postJE(fyo, '2026-03-10', [
+      [a.cash, 1000000, 0],
+      [a.g711, 0, 1000000],
+    ]);
+    await postJE(fyo, '2026-03-11', [
+      [a.g811, 200000, 0],
+      [a.cash, 0, 200000],
+    ]);
+    a.c7111 = await makeGroup(a.g711, '7111 - Thu nhập khác thử', '7111');
+    a.c8111 = await makeGroup(a.g811, '8111 - Chi phí khác thử', '8111');
+    // April: on the new leaves, and on an ordinary expense leaf.
+    await postJE(fyo, '2026-04-02', [
+      [a.cash, 300000, 0],
+      [a.c7111, 0, 300000],
+    ]);
+    await postJE(fyo, '2026-04-03', [
+      [a.c8111, 50000, 0],
+      [a.e642, 70000, 0],
+      [a.cash, 0, 120000],
+    ]);
+    await h.write('set_budget', {
+      name: 'Nhóm 2026',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      lines: [
+        { account: a.c7111, period: '2026-04', amount: '250000' },
+        { account: a.e642, period: '2026-04', amount: '100000' },
+      ],
+    });
+    const groups = (await fyo.db.getAllRaw('Account', {
+      fields: ['name', 'isGroup'],
+      filters: { name: ['in', [a.g711, a.g811]] as never },
+    })) as Any[];
+    t.ok(
+      groups.length === 2 && groups.every((g) => g.isGroup),
+      '711 and 811 are groups now, with rows posted on them'
+    );
+  });
+
+  test("r33: a group's own rows are an actual-only row under it, and count up the tree", async (t) => {
+    const v = await h.read('get_budget_variance', { budget: 'Nhóm 2026' });
+    const at = (account: string, own: boolean) =>
+      v.rows.findIndex(
+        (r: Any) => r.account === account && r.postedOnGroup === own
+      );
+    const g = v.rows[at(a.g711, false)];
+    const own = v.rows[at(a.g711, true)];
+    const kid = v.rows[at(a.c7111, false)];
+    t.ok(g && own && kid, 'the group, its own row, its leaf');
+    t.equal(at(a.g711, true), at(a.g711, false) + 1, 'first under the group');
+    t.deepEqual(
+      [own.isGroup, own.parentAccount, own.level, g.isGroup, g.postedOnGroup],
+      [false, a.g711, g.level + 1, true, false],
+      'own row: not a group, under it, one level down'
+    );
+    t.deepEqual(
+      [own.periods[2].actual, own.periods[2].budget, own.total],
+      ['1000000', '0', { budget: '0', actual: '1000000', variance: '1000000' }],
+      'March: 1,000,000 on 711 itself, actual only (budget 0)'
+    );
+    t.deepEqual(
+      [g.total.actual, g.total.budget, kid.total.actual],
+      ['1300000', '250000', '300000'],
+      'the group: its own rows + its leaf'
+    );
+    const own811 = v.rows[at(a.g811, true)];
+    t.deepEqual(
+      [own811.total.actual, v.rows[at(a.g811, false)].total.actual],
+      ['200000', '250000'],
+      '811: 200,000 on itself, 250,000 with its leaf'
+    );
+    t.equal(
+      v.rows.filter((r: Any) => r.postedOnGroup).length,
+      2,
+      'one own row per group posted on'
+    );
+
+    // Every group is still the sum of the rows under it (own row included).
+    for (const grp of v.rows.filter((x: Any) => x.isGroup)) {
+      const kids = v.rows.filter((x: Any) => x.parentAccount === grp.account);
+      for (const [i, p] of grp.periods.entries()) {
+        const sa = kids.reduce(
+          (s: number, k: Any) => s + Number(k.periods[i].actual),
+          0
+        );
+        if (Number(p.actual) !== sa)
+          t.fail(`${grp.account} ${p.period}: not the sum of its children`);
+      }
+    }
+    t.pass('every group row is the sum of the rows under it');
+
+    // The P&L for the year, per root type and month.
+    const pl = await h.read('get_profit_and_loss', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    });
+    const rootSum = (rootType: string, i: number) =>
+      v.rows
+        .filter((r: Any) => r.rootType === rootType && r.level === 0)
+        .reduce((s: number, r: Any) => s + Number(r.periods[i].actual), 0);
+    const rootTotal = (rootType: string) =>
+      v.rows
+        .filter((r: Any) => r.rootType === rootType && r.level === 0)
+        .reduce((s: number, r: Any) => s + Number(r.total.actual), 0);
+    t.deepEqual(
+      [rootTotal('Income'), rootTotal('Expense')],
+      [1300000, 320000],
+      'the year: income 1,300,000, expense 200,000 + 50,000 + 70,000'
+    );
+    for (let i = 0; i < 12; i++) {
+      if (
+        rootSum('Income', i) !== Number(pl.income.total.amounts[i]) ||
+        rootSum('Expense', i) !== Number(pl.expense.total.amounts[i])
+      )
+        t.fail(`month ${i + 1}: the variance's income/expense ≠ the P&L`);
+    }
+    t.pass(
+      'the variance ties to the P&L, month by month, rows on groups included'
+    );
+
+    // The trial balance, per account: its row for a group is the rows
+    // posted on the group itself.
+    const tb = await h.read('get_trial_balance', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    });
+    const leafRows = v.rows.filter(
+      (r: Any) => !r.isGroup && ['Income', 'Expense'].includes(r.rootType)
+    );
+    const tbOf = (account: string) =>
+      tb.accounts.find((x: Any) => x.account === account);
+    const mismatched = leafRows.filter((r: Any) => {
+      const x = tbOf(r.account);
+      const net = x ? Number(x.debit) - Number(x.credit) : 0;
+      return Number(r.total.actual) !== net * sign(r.rootType);
+    });
+    t.deepEqual(
+      mismatched.map((r: Any) => r.account),
+      [],
+      'each leaf and own row equals its trial balance row for the year'
+    );
+    t.deepEqual(
+      [Number(tbOf(a.g711)?.credit), Number(tbOf(a.g811)?.debit)],
+      [1000000, 200000],
+      'the trial balance has rows on 711 and 811 themselves'
+    );
+    const tbPl = tb.accounts
+      .filter((x: Any) => ['Income', 'Expense'].includes(x.rootType))
+      .map((x: Any) => x.account)
+      .sort();
+    t.deepEqual(
+      leafRows.map((r: Any) => r.account).sort(),
+      tbPl,
+      'the same accounts as the trial balance (income and expense)'
+    );
+
+    // Subtrees: the group's takes its own row; its leaf's doesn't.
+    const sub = await h.read('get_budget_variance', {
+      budget: 'Nhóm 2026',
+      account: a.g711,
+    });
+    t.deepEqual(
+      sub.rows.map((r: Any) => [r.account, r.level, r.postedOnGroup]),
+      [
+        [a.g711, 0, false],
+        [a.g711, 1, true],
+        [a.c7111, 1, false],
+      ],
+      'account = 711: the group, its own row, its leaf'
+    );
+    const leafOnly = await h.read('get_budget_variance', {
+      budget: 'Nhóm 2026',
+      account: a.c7111,
+    });
+    t.deepEqual(
+      leafOnly.rows.map((r: Any) => r.account),
+      [a.c7111],
+      'account = its leaf: no own row'
+    );
+
+    // CSV: postedOnGroup last.
+    const csv = await h.read('get_budget_variance', {
+      budget: 'Nhóm 2026',
+      format: 'csv',
+    });
+    const lines = csv.csv.trim().split('\n');
+    t.equal(
+      lines[0],
+      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,postedOnGroup'
+    );
+    t.equal(
+      lines.filter((l: string) => l.endsWith(',1')).length,
+      24,
+      'two own rows × 12 months marked 1'
+    );
+  });
+
+  test('r33 view: cumulative=true / false in the query string', async (t) => {
+    const q = {
+      budget: 'Nhóm 2026',
+      fromPeriod: '2026-03',
+      toPeriod: '2026-04',
+    };
+    const on = await h.view('budget-variance', { ...q, cumulative: 'true' });
+    t.equal(on.status, 200, 'cumulative=true: 200 (was 400)');
+    const tool = await h.read('get_budget_variance', {
+      ...q,
+      cumulative: true,
+    });
+    t.deepEqual(
+      on.payload,
+      { success: true, ...tool },
+      'the same as the tool with cumulative true'
+    );
+    t.equal(
+      on.payload.rows.find((r: Any) => r.account === a.c7111).periods[1]
+        .cumulativeActual,
+      '300000'
+    );
+    const off = await h.view('budget-variance', { ...q, cumulative: 'false' });
+    t.equal(off.status, 200);
+    t.deepEqual(
+      off.payload,
+      { success: true, ...(await h.read('get_budget_variance', q)) },
+      'cumulative=false: no running figures'
+    );
+    t.notOk(
+      'cumulativeActual' in off.payload.rows[0].periods[0],
+      'no cumulative columns'
+    );
+    const csv = await h.view('budget-variance', {
+      ...q,
+      cumulative: 'true',
+      format: 'csv',
+    });
+    t.ok(
+      csv.payload.csv.startsWith(
+        'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance,cumulativeBudget,cumulativeActual,cumulativeVariance,postedOnGroup\n'
+      ),
+      'CSV with the running columns'
+    );
+    const bad = await h.view('budget-variance', { ...q, cumulative: 'yes' });
+    t.deepEqual(
+      [
+        bad.status,
+        bad.payload.details?.field ??
+          bad.payload.details?.issues?.[0]?.field ??
+          null,
+      ],
+      [400, 'cumulative'],
+      'cumulative=yes: 400 on cumulative'
+    );
+  });
+
+  test('r33: closing', async () => {
+    closeTestFyo(fyo, `${__filename}-groups`);
   });
 }
 

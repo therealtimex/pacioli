@@ -104,7 +104,7 @@ const input = s.object({
         s.string({
           max: 200,
           description:
-            "Receivable or payable line only (131, 331 and their sub-accounts): the party, by name or tax code (MST). It must exist, as a Customer (or Both) on a receivable, a Supplier (or Both) on a payable; it then counts in the party's outstanding.",
+            "The line's party, by name or tax code (MST); it must exist. On a receivable or payable line (131, 331 and their sub-accounts): a Customer (or Both) on a receivable, a Supplier (or Both) on a payable; it then counts in the party's outstanding. On an untyped asset or liability leaf, such as an employee advance (141) or another payable (3388): any role; the line is read per party in the ledger and counts in no outstanding, ageing or statement (#44). Refused on any other account: income, expense, equity and other typed accounts (JOURNAL_PARTY_NOT_ALLOWED).",
         })
       ),
       against: s.optional(
@@ -291,7 +291,7 @@ export const createDraftJournalEntryTool: WriteTool = {
   name: 'create_draft_journal_entry',
   kind: 'write',
   description:
-    'Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. A receivable or payable line may name its party (core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode). Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.',
+    "Create a DRAFT journal entry from explicit lines (account by TT133 code or name; debit or credit per line; debits must equal credits; amounts in the company currency, at most its decimals: whole đồng for VND). For bookings with no invoice or payment: payroll, insurance, PIT, prepaid allocation, depreciation, owner funding; see agent-tools/JOURNAL_RECIPES.md. A receivable or payable line may name its party (it counts in the party's outstanding), and so may an untyped asset or liability line such as an employee advance 141 or 3388 (#44: any role, read per party in the ledger, in no outstanding, ageing or statement); the core refuses it elsewhere: JOURNAL_PARTY_NOT_ALLOWED, PARTY_NOT_FOUND, PARTY_ROLE_MISMATCH, in details.coreCode. Posts nothing: request_approval or request_batch_approval, then submit_document / submit_batch.",
   input,
   async run(ctx, args: Input, call) {
     const { fyo } = ctx;

@@ -145,6 +145,11 @@ const salesFields = {
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
+  dueDate: s.optional(
+    s.date(
+      "#45: when payment is due, YYYY-MM-DD, on or after the invoice date. Default: the invoice date plus the party's payment terms (paymentTermDays), else the company's for the side (update_accounting_settings), else none. A date or party change recomputes it; giving dueDate sets it."
+    )
+  ),
   priceList: s.optional(
     s.string({
       max: 140,
@@ -188,6 +193,11 @@ const purchaseFields = {
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
+  dueDate: s.optional(
+    s.date(
+      "#45: when payment is due, YYYY-MM-DD, on or after the invoice date. Default: the invoice date plus the party's payment terms (paymentTermDays), else the company's for the side (update_accounting_settings), else none. A date or party change recomputes it; giving dueDate sets it."
+    )
+  ),
   priceList: s.optional(
     s.string({
       max: 140,
@@ -218,6 +228,8 @@ export interface InvoiceContent {
   account?: string;
   exchangeRate?: string;
   terms?: string;
+  /** #45: the due date given (else the core's: date + payment terms). */
+  dueDate?: string;
   /** #14: the price list lines without a rate take theirs from. */
   priceList?: string;
   /** #15: coupon codes (sales only). */
@@ -252,6 +264,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     account: (input[accountField] ?? input.account) as string | undefined,
     exchangeRate: input.exchangeRate as string | undefined,
     terms: input.terms as string | undefined,
+    dueDate: input.dueDate as string | undefined,
     priceList: input.priceList as string | undefined,
     coupons: input.coupons as string[] | undefined,
     redeemLoyaltyPoints: input.redeemLoyaltyPoints as number | undefined,
@@ -279,6 +292,14 @@ export async function validateContent(
 ): Promise<LineRate[]> {
   const side = SIDES[schemaName];
   const issues: FieldIssue[] = [];
+
+  // #45: a due date is not before the invoice's date (the core's rule too).
+  if (input.dueDate !== undefined && input.dueDate < input.date) {
+    issues.push({
+      field: 'dueDate',
+      message: `${input.dueDate} is before the invoice date ${input.date}`,
+    });
+  }
 
   // #15: coupons go on sales drafts, with the core's pricing switches on.
   if (input.coupons?.length) {
@@ -625,8 +646,14 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
     }
   });
 
-  if (dateToISO(doc.date) !== input.date) problems.push(`date is ${String(dateToISO(doc.date))}`);
-  if (input.exchangeRate && Number(doc.exchangeRate) !== Number(input.exchangeRate)) {
+  if (dateToISO(doc.date) !== input.date)
+    problems.push(`date is ${String(dateToISO(doc.date))}`);
+  if (input.dueDate !== undefined && dateToISO(doc.dueDate) !== input.dueDate)
+    problems.push(`dueDate is ${String(dateToISO(doc.dueDate) ?? 'none')}`);
+  if (
+    input.exchangeRate &&
+    Number(doc.exchangeRate) !== Number(input.exchangeRate)
+  ) {
     problems.push(`exchangeRate is ${String(doc.exchangeRate)}`);
   }
   if (doc.party !== input.party) problems.push(`party is ${String(doc.party)}`);
@@ -786,6 +813,11 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   }
   if (input.terms !== undefined) {
     await doc.set('terms', input.terms);
+  }
+  // #45: after the party and date (whose change recomputes it, the core's
+  // formula), a given due date is set over it.
+  if (input.dueDate !== undefined && doc.fieldMap.dueDate) {
+    await doc.set('dueDate', dateFromISO(input.dueDate));
   }
   // #14: recorded on the document; the line rates are set below either way.
   await doc.set('priceList', input.priceList ?? '');
@@ -974,6 +1006,11 @@ const updateInput = s.object({
     })
   ),
   terms: s.optional(s.string({ max: 5000 })),
+  dueDate: s.optional(
+    s.date(
+      "#45: when payment is due, YYYY-MM-DD, on or after the invoice date. Default: the invoice date plus the party's payment terms (paymentTermDays), else the company's for the side (update_accounting_settings), else none. A date or party change recomputes it; giving dueDate sets it."
+    )
+  ),
   priceList: s.optional(
     s.string({
       max: 140,
