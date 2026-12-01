@@ -15442,6 +15442,132 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   t.end();
 });
 
+test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run said on each; "Not recorded" blocks until Try again', async (t) => {
+  // #58: each till page, mounted against the suite's server (was: its
+  // template read as text), says the till is owner-run. No browser here:
+  // the till's keys listen on `window`, a quiet stub, put back after.
+  const g25 = globalThis as unknown as { window?: unknown };
+  const hadWindow25 = 'window' in g25;
+  if (!hadWindow25)
+    g25.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const sessions25 = (
+    await api.view<{ sessions: { name: string }[] }>(
+      APPROVER_TOKEN,
+      'till-sessions',
+      {}
+    )
+  ).sessions;
+  const ownerRun: [string, number][] = [];
+  for (const [page, at, props] of [
+    ['Till.vue', '/till', {}],
+    ['TillClose.vue', '/till/close', {}],
+    ['TillSessions.vue', '/till/sessions', {}],
+    [
+      'TillSession.vue',
+      `/till/sessions/${sessions25[0]?.name}`,
+      { name: sessions25[0]?.name },
+    ],
+  ] as const) {
+    const m = await mountApp(page, at, props);
+    ownerRun.push([page, m.byTest('till-owner-run').length]);
+    m.unmount();
+  }
+  t.deepEqual(
+    ownerRun,
+    [
+      ['Till.vue', 1],
+      ['TillClose.vue', 1],
+      ['TillSessions.vue', 1],
+      ['TillSession.vue', 1],
+    ],
+    `every till page says the till is owner-run (the session page: ${sessions25[0]?.name})`
+  );
+  // Not recorded, mounted (#58; was: the component and the pages read as
+  // text): the till's opening sent and no answer. The block is an explicit
+  // alertdialog (Esc and a click outside leave it), its only button Try
+  // again, which resends the same request under its key.
+  const tills25 = (
+    await api.view<{ tills: Record<string, unknown>[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills;
+  const opens25: Record<string, unknown>[] = [];
+  const noAnswer = {
+    ...api,
+    view: async (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) =>
+      name === 'tills'
+        ? { tills: tills25.map((x) => ({ ...x, openSession: null })) }
+        : api.view(tk, name, q),
+    till: {
+      ...api.till,
+      open: async (_tk: string, body: Record<string, unknown>) => {
+        opens25.push(body);
+        throw new ApiError(0, 'NETWORK', 'no answer (test)');
+      },
+    },
+  };
+  const tp25 = await mountApp(
+    'Till.vue',
+    '/till',
+    {},
+    {
+      'lib/useApi': {
+        api: noAnswer,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    const form25 = tp25.byTest('till-open')[0];
+    // Not awaited: the opening waits, blocked, until Try again answers.
+    void (form25?.props.onSubmit as (e: unknown) => unknown)?.({
+      preventDefault() {},
+    });
+    await settle();
+    const box25 = tp25.byTest('till-not-recorded')[0];
+    const buttons25 = box25
+      ? allNodes(box25).filter((n) => n.tag === 'button')
+      : [];
+    const onKey25 = box25?.props.onKeydown as
+      | ((e: unknown) => unknown)
+      | undefined;
+    onKey25?.({ key: 'Escape', preventDefault() {} });
+    await settle();
+    const stays25 = tp25.byTest('till-not-recorded').length;
+    void (
+      tp25.byTest('till-retry')[0]?.props.onClick as (e: unknown) => unknown
+    )?.({});
+    await settle();
+    t.deepEqual(
+      [
+        box25?.props.role,
+        box25?.props['data-dismissal'],
+        buttons25.map((n) => n.props['data-test']),
+        stays25,
+        opens25.length,
+        opens25.length === 2 &&
+          opens25[0].idempotencyKey === opens25[1].idempotencyKey,
+      ],
+      ['alertdialog', 'explicit', ['till-retry'], 1, 2, true],
+      'the till’s opening with no answer: "Not recorded", an explicit alertdialog that Esc leaves; its only button, Try again, resends the same request under its key'
+    );
+  } finally {
+    tp25.unmount();
+    if (!hadWindow25) delete g25.window;
+  }
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
@@ -15984,11 +16110,8 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
     'ui/src/pages/TillSessions.vue',
     'ui/src/pages/TillSession.vue',
   ];
-  for (const p of pages)
-    t.ok(
-      read(p).includes('<OwnerRunLine />'),
-      `${p} says the till is owner-run`
-    );
+  // #58: that each till page says so is checked on the mounted pages, on
+  // the suite's server ("ui #58 (#21): the till pages, mounted …").
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.ok(
       translate(lang, 'till.ownerRun').length > 10,
@@ -16108,19 +16231,8 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
       `${f}: no browser storage`
     );
 
-  // Not recorded: an explicit alertdialog that only Try again answers.
-  const nr = read('ui/src/components/till/NotRecorded.vue');
-  t.ok(
-    /dismissal="explicit"/.test(nr) && /role="alertdialog"/.test(nr),
-    'the "Not recorded" block can’t be dismissed by Esc or a click outside'
-  );
-  t.equal(
-    (nr.match(/<Button/g) ?? []).length,
-    1,
-    'its only button is Try again'
-  );
-  for (const p of ['ui/src/pages/Till.vue', 'ui/src/pages/TillClose.vue'])
-    t.ok(read(p).includes('<NotRecorded'), `${p} blocks on no answer`);
+  // #58: "Not recorded" is checked on the mounted till page ("ui #58
+  // (#21): the till pages, mounted …").
 
   // The approval page shows a till batch's stored section, above the summary.
   const bd = read('ui/src/pages/BatchDetail.vue');
