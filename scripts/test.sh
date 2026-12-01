@@ -22,11 +22,13 @@ else
   default=0
 fi
 
-# The files tape will load: each pattern by tape's own glob, each plain
-# argument as itself if it exists.
+# The files tape will load: each pattern by tape's own glob (its own copy,
+# so the count can't drift from what tape loads; verifier-2 r37 note 2),
+# each plain argument as itself if it exists.
 count=$(node -e '
   const fs = require("fs");
-  const glob = require("glob");
+  // As tape itself resolves it, from its own folder.
+  const glob = require("module").createRequire(require.resolve("tape"))("glob");
   let n = 0;
   for (const a of process.argv.slice(1))
     n += glob.hasMagic(a) ? glob.sync(a).length : fs.existsSync(a) ? 1 : 0;
@@ -43,6 +45,9 @@ if [ "$default" -eq 1 ] && [ "$count" -lt "$MIN_SPEC_FILES" ]; then
 fi
 
 export IS_TEST=true
+# #55: each spec file runs as if alone in the tape process
+# (tests/harness/isolate.ts): env, umask, cwd and the repo's class methods
+# are put back around every file, and its temp folders removed.
 # Pacioli (lead core2-task r10 item 5; verifier-2 r33): the run fails when
 # tape (a failing test) or tap-spec fails. POSIX sh, as dash has no
 # pipefail: each side of the pipe writes its exit status to fd 3, which is
@@ -50,7 +55,7 @@ export IS_TEST=true
 exec 4>&1
 statuses=$(
   {
-    { ./scripts/runner.sh ./node_modules/.bin/tape "$@" 3>&- 4>&-; echo $? >&3; } |
+    { ./scripts/runner.sh ./node_modules/.bin/tape -r ./tests/harness/isolate.ts "$@" 3>&- 4>&-; echo $? >&3; } |
       ./node_modules/.bin/tap-spec 3>&- >&4 4>&-
     echo $? >&3
   } 3>&1

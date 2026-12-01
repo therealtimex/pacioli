@@ -384,10 +384,10 @@ function harness(fyo: Fyo) {
         '19000.00',
         '81000',
         '19000',
-        `/api/view/till-receipt/${a.payload.sale.invoice}?cashTendered=100000`,
+        `/api/view/till-receipt/${a.payload.sale.invoice}`,
         true,
       ],
-      'change 19,000; the receipt (tools-dev model, VND minor unit) and its PDF link with the cash handed over; a shipment for the stock line'
+      'change 19,000; the receipt (tools-dev model, VND minor unit) with the stored change, and its PDF link with no cashTendered (lead r64: the receipt reads the stored cash); a shipment for the stock line'
     );
     t.equal(
       (
