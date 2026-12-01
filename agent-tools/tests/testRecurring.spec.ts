@@ -809,6 +809,43 @@ test('lead r66: templates audited (RecurringTemplateChanged) on create, update a
     ['Rec Customer', '55.00', 3],
     'the template unchanged, and no record for the refusal'
   );
+
+  // lead r70 (verifier-2 r75 note 1): an update that changes nothing.
+  await write('update_recurring_template', {
+    name: 'Audited',
+    body: salesBody('55.00'),
+    count: 6,
+    reason: 'the same again',
+  });
+  t.equal((await audits()).length, 3, 'a no-op update writes no record');
+
+  // lead r70 (verifier-2 r75 note 2): two records in one millisecond; the
+  // last by name. Inserted with the same `created` (audit records are
+  // insert-only, so the stamp goes in with the insert), a before b: the
+  // fetch order alone would give a.
+  const stamp = new Date('2099-01-01T00:00:00.000Z');
+  for (const name of ['zz-same-ms-a', 'zz-same-ms-b'])
+    await fyo.db.insert('AuditRecord', {
+      name,
+      run: 'test',
+      source: 'update_recurring_template',
+      kind: 'RecurringTemplateChanged',
+      targetType: 'RecurringTemplate',
+      targetName: 'Audited',
+      before: 'null',
+      after: 'null',
+      note: name,
+      created: stamp,
+      modified: stamp,
+      createdBy: 'test',
+      modifiedBy: 'test',
+    });
+  const tied = await read('get_recurring_template', { name: 'Audited' });
+  t.equal(
+    tied.template.lastChange?.auditRecord,
+    'zz-same-ms-b',
+    'two in one millisecond: the last by name (b, though a went in first)'
+  );
 });
 
 test('the view: /api/view/recurring and ?template=', async (t) => {
