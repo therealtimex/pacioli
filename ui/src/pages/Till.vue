@@ -35,6 +35,8 @@ import {
   isZero,
   pricedAddsUp,
   pricedPartShown,
+  methodLabel,
+  unitLabel,
   scanQuantity,
   sign,
   type CartIssue,
@@ -666,7 +668,7 @@ const canSell = computed(
                 {{ ' ' }}
                 <span class="tnum"
                   >{{ amt(r.rate, cur)
-                  }}{{ r.unit ? ` / ${r.unit}` : '' }}</span
+                  }}{{ r.unit ? ` / ${unitLabel(r.unit)}` : '' }}</span
                 >
                 {{ ' ' }}
                 <span
@@ -675,7 +677,7 @@ const canSell = computed(
                   >{{
                     t('till.scan.available', {
                       quantity: String(r.available),
-                      unit: r.unit ?? '',
+                      unit: unitLabel(r.unit),
                     })
                   }}</span
                 >
@@ -740,7 +742,7 @@ const canSell = computed(
                       >{{
                         t('till.scan.available', {
                           quantity: String(l.item.available),
-                          unit: l.item.unit ?? '',
+                          unit: unitLabel(l.item.unit),
                         })
                       }}</span
                     >
@@ -999,7 +1001,9 @@ const canSell = computed(
                 class="flex flex-wrap items-end gap-2"
               >
                 <div class="space-y-1 grow">
-                  <Label :for="`till-pay-${i}`">{{ m.name }}</Label>
+                  <Label :for="`till-pay-${i}`">{{
+                    methodLabel(m.name)
+                  }}</Label>
                   <Input
                     :id="`till-pay-${i}`"
                     :model-value="paid[m.name] ?? ''"

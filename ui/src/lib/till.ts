@@ -407,6 +407,24 @@ export interface CloseResult {
 /** An exact decimal string from units (2 places at least). */
 const str = (u: bigint) => unitsToString(u);
 const units = (v: unknown) => toUnits(v) ?? 0n;
+/**
+ * The payment methods a new company gets (backend/patches/
+ * createPaymentMethods.ts), named in English: shown in the viewer's words.
+ * Only a label: what is sent and stored is the method's own name.
+ */
+export const DEFAULT_METHODS = ['Cash', 'Bank', 'Transfer'] as const;
+export function methodLabel(name: string | null | undefined): string {
+  return name && (DEFAULT_METHODS as readonly string[]).includes(name)
+    ? t(`till.method.${name}`)
+    : name ?? '';
+}
+
+/** The core's default item unit (schemas/app/Item.json), in words. */
+export const DEFAULT_UNIT = 'Unit';
+export function unitLabel(unit: string | null | undefined): string {
+  return unit === DEFAULT_UNIT ? t('till.unit.Unit') : unit ?? '';
+}
+
 /** A price part to show: not zero (a sale without tax shows no tax line). */
 export const pricedPartShown = (v: unknown) => units(v) !== 0n;
 
@@ -565,7 +583,7 @@ export function cartIssues(cart: CartLine[]): CartIssue[] {
         key: 'till.issue.stock',
         params: {
           available: String(l.item.available),
-          unit: l.item.unit ?? '',
+          unit: unitLabel(l.item.unit),
         },
       });
   });

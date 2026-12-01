@@ -23,6 +23,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   countBody,
   countTotal,
+  methodLabel,
   minus,
   sign,
   tillLabel,
@@ -299,7 +300,7 @@ async function close() {
               <tbody role="rowgroup">
                 <tr v-for="e in sess.expected ?? []" :key="e.method" role="row">
                   <td role="cell">
-                    {{ e.method }}
+                    {{ methodLabel(e.method) }}
                     <span class="block text-xs text-text-muted">{{
                       e.account
                     }}</span>

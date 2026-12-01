@@ -11100,6 +11100,43 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       ],
       'the tool’s "Main till" profile in the viewer’s words (pinned to agent-tools); another till by its name'
     );
+    // The core's default payment methods and item unit, in words too
+    // (labels only); another name as it is. The approval's stored till
+    // section stays as approved.
+    const patch = read('backend/patches/createPaymentMethods.ts');
+    const itemSchema = JSON.parse(read('schemas/app/Item.json')) as {
+      fields: { fieldname: string; default?: string }[];
+    };
+    const words = (['en', 'vi', 'pl'] as const).map((l) => {
+      ses.lang = l;
+      return [
+        ...till.DEFAULT_METHODS.map((m) => till.methodLabel(m)),
+        till.methodLabel('Card'),
+        till.unitLabel(till.DEFAULT_UNIT),
+        till.unitLabel('Kg'),
+      ];
+    });
+    t.deepEqual(
+      [
+        till.DEFAULT_METHODS.every((m) => patch.includes(`name: '${m}'`)),
+        itemSchema.fields.find((f) => f.fieldname === 'unit')?.default,
+        words,
+        /methodLabel|unitLabel/.test(
+          read('ui/src/components/till/TillSectionCard.vue')
+        ),
+      ],
+      [
+        true,
+        till.DEFAULT_UNIT,
+        [
+          ['Cash', 'Bank', 'Transfer', 'Card', 'pcs', 'Kg'],
+          ['Tiền mặt', 'Ngân hàng', 'Chuyển khoản', 'Card', 'cái', 'Kg'],
+          ['Gotówka', 'Bank', 'Przelew', 'Card', 'szt.', 'Kg'],
+        ],
+        false,
+      ],
+      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named; the approved till section as stored'
+    );
   } finally {
     ses.lang = was;
   }

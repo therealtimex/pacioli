@@ -1944,6 +1944,11 @@ export default language({
     'till.session.againHelp':
       'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
+    // r44: the core's default payment methods and unit, in words.
+    'till.method.Cash': 'Cash',
+    'till.method.Bank': 'Bank',
+    'till.method.Transfer': 'Transfer',
+    'till.unit.Unit': 'pcs',
     'till.mainTill': 'Main till',
     'till.doneReturn': 'Return {invoice} recorded. Refunded: {refund}.',
     'till.doneReturnCredited':

@@ -6,6 +6,7 @@
  * discarded it and why.
  */
 import type { TillSale } from '../../lib/till';
+import { methodLabel } from '../../lib/till';
 import { t } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 import Badge from '../ui/Badge.vue';
@@ -87,7 +88,7 @@ defineEmits<{ (e: 'discard', sale: TillSale): void }>();
             }}</span>
           </td>
           <td role="cell" :data-label="t('till.col.paidBy')">
-            {{ s.payments.map((p) => p.method).join(', ') }}
+            {{ s.payments.map((p) => methodLabel(p.method)).join(', ') }}
           </td>
           <td role="cell">
             <span

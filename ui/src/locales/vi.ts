@@ -1912,6 +1912,11 @@ export default language({
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi hoặc bị từ chối). Hãy yêu cầu lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
+    // r44: the core's default payment methods and unit, in words.
+    'till.method.Cash': 'Tiền mặt',
+    'till.method.Bank': 'Ngân hàng',
+    'till.method.Transfer': 'Chuyển khoản',
+    'till.unit.Unit': 'cái',
     'till.mainTill': 'Quầy chính',
     'till.doneReturn': 'Đã ghi nhận hàng trả lại {invoice}. Đã hoàn: {refund}.',
     'till.doneReturnCredited':

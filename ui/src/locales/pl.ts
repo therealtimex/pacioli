@@ -2026,6 +2026,11 @@ export default language({
     'till.session.againHelp':
       'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
+    // r44: the core's default payment methods and unit, in words.
+    'till.method.Cash': 'Gotówka',
+    'till.method.Bank': 'Bank',
+    'till.method.Transfer': 'Przelew',
+    'till.unit.Unit': 'szt.',
     'till.mainTill': 'Kasa główna',
     'till.doneReturn': 'Zapisano zwrot {invoice}. Zwrócono: {refund}.',
     'till.doneReturnCredited':
