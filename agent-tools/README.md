@@ -62,6 +62,19 @@ Failure: `{ "success": false, "tool", "error", "code", "details" }`.
   sub-cent values, e.g. `"1119.9888"`).
 - **Dates** are `YYYY-MM-DD`. Required wherever a document has a date; there
   is no "today" default.
+- **Text is composed (Unicode NFC) and trimmed** on the way in, for every
+  tool and the till routes (lead r49). A name typed decomposed (NFD), as macOS
+  and some keyboards send Vietnamese, is stored composed, and a lookup by a
+  decomposed name finds the composed record. Three file contents are kept as
+  sent, because their rows are keyed by their text: `import_bank_statement`,
+  `import_journal` and `import_csv`'s `content` (`import_csv` composes each
+  cell itself). Records stored decomposed before this aren't rewritten: an
+  exact lookup of one by its composed name misses. For a party (and a lead
+  or budget) uniqueness already folds the two forms, so `create_party`
+  names the existing record (`CONFLICT`); items and accounts have no such
+  fold.
+  An idempotency key replayed with the same text sent decomposed before this
+  change hashes differently now (`IDEMPOTENCY_KEY_REUSED`): use a new key.
 - **No hidden defaults that move money.** Invoice lines need an explicit
   `rate` and `tax` (template name or `null`); the item list price is never
   applied silently. Payments need an explicit amount, payment account and

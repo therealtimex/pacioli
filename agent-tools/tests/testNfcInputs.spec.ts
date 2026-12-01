@@ -13,6 +13,7 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { FieldIssue } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { composeBody, s } from '../spec';
+import { handleTillRequest } from '../till/tillHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -126,6 +127,82 @@ test('an NFD account and item are stored NFC; an invoice by NFD names finds them
     stored.terms,
     'Thanh toán trong tháng',
     'free text (terms) composed and trimmed'
+  );
+});
+
+test('a party stored decomposed before (no migration): create names it; an exact lookup by the composed name misses', async (t) => {
+  const OLD = 'Cửa hàng Lưu Trữ Cũ';
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: nfd(OLD),
+      role: 'Customer',
+      defaultAccount: accountName('131'),
+    })
+    .sync();
+  const err = await write('create_party', {
+    name: OLD,
+    role: 'Customer',
+  }).catch((e: Any) => e);
+  t.deepEqual(
+    [err.code, err.details?.existing?.name ?? err.details?.name ?? null],
+    ['CONFLICT', nfd(OLD)],
+    'create_party: CONFLICT naming the stored (decomposed) party'
+  );
+  const miss = await write('create_draft_sales_invoice', {
+    party: nfd(OLD),
+    date: '2026-03-02',
+    items: [{ item: ITEM, quantity: 1, rate: '500000', tax: null }],
+  }).catch((e: Any) => e);
+  t.ok(
+    miss.code && miss.code !== 'accepted',
+    `an invoice for it by name: refused (${String(
+      miss.code
+    )}): the known gap, no migration`
+  );
+});
+
+test('the till routes: a sale priced for a customer and item named decomposed', async (t) => {
+  const TOKEN = 'test-approver-token-nfc-0123456789';
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  const CUSTOMER = 'Khách Quầy Hòa Bình';
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: CUSTOMER,
+      role: 'Customer',
+      defaultAccount: accountName('131'),
+    })
+    .sync();
+  const till = (parts: string[], body: Record<string, unknown>) =>
+    handleTillRequest(
+      {
+        method: 'POST',
+        parts,
+        body,
+        headers: { authorization: `Bearer ${TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    ) as Promise<{ status: number; payload: Any }>;
+  const opened = await till([], {
+    idempotencyKey: 'nfc-till-open-0001',
+    openedBy: nfd(' Lê Thị Hoà '),
+    openingCount: [],
+  });
+  t.equal(opened.status, 200, JSON.stringify(opened.payload));
+  const session = opened.payload.session.name as string;
+  const cashier = (
+    (await fyo.db.get('TillSession', session, ['cashier'])) as Any
+  ).cashier;
+  t.equal(cashier, 'Lê Thị Hoà', 'the cashier stored composed and trimmed');
+  const priced = await till([session, 'price'], {
+    customer: nfd(CUSTOMER),
+    lines: [{ item: nfd(ITEM), quantity: 2 }],
+  });
+  t.deepEqual(
+    [priced.status, priced.payload.priced?.grandTotal],
+    [200, '1000000.00'],
+    `priced: the customer and item found (${JSON.stringify(
+      priced.payload.error ?? null
+    )})`
   );
 });
 
