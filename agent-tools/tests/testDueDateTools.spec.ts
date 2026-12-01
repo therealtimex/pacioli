@@ -20,6 +20,7 @@
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideApproval } from '../approvals';
+import { decideBatch, getBatchItems } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -534,6 +535,108 @@ test('period close: approvals whose document posted under another are unused, no
     [[pending.approval.id, 'stale']],
     'a stale approval stays open'
   );
+});
+
+test('lead r62 (verifier-2 r66 notes 1, 2): period close, the batch half: an item posted under another approval, and a lapsed batch, are not open', async (t) => {
+  const human = {
+    decision: 'approve' as const,
+    approverId: 'human-1',
+    approverKind: 'human' as const,
+    reason: 'checked',
+  };
+  const september = () =>
+    read('get_period_close_check', {
+      fromDate: '2026-09-01',
+      toDate: '2026-09-30',
+    });
+  // 1. A batch [X, Y]; X then posts under its own single approval.
+  const x = await sale('Khách Không Hạn', '2026-09-03');
+  const y = await sale('Khách Không Hạn', '2026-09-04');
+  const batch = await write('request_batch_approval', {
+    documents: [
+      { schemaName: 'SalesInvoice', name: x.name },
+      { schemaName: 'SalesInvoice', name: y.name },
+    ],
+  });
+  await decideBatch(fyo, batch.batch.id, human, APPROVER_TOKEN);
+  const single = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: x.name,
+  });
+  await approve(single.approval.id);
+  await write('submit_document', { schemaName: 'SalesInvoice', name: x.name });
+  const xItem = (await getBatchItems(fyo, batch.batch.id)).find(
+    (i) => i.name === x.name
+  );
+  t.equal(
+    xItem?.consumedAt ?? null,
+    null,
+    "X posted under the single approval: the batch's X item is unused"
+  );
+  const one = (await september()).openApprovals.batches.find(
+    (b: Any) => b.id === batch.batch.id
+  );
+  t.deepEqual(
+    [one?.openItems, one?.documents.map((d: Any) => d.name)],
+    [1, [y.name]],
+    'the batch: only Y open; X, posted elsewhere, is not'
+  );
+
+  // 2. A lapsed batch: [Z, W], Z's income account disabled, the submit
+  // refused at Z, Z discarded.
+  const income = await write('create_account', {
+    name: 'Doanh thu khóa thử',
+    parentAccount: accountName('5113'),
+    accountNumber: '5113-91',
+    isGroup: false,
+  });
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Dịch vụ Khóa Thử',
+      rate: fyo.pesa(500000),
+      for: 'Sales',
+      itemType: 'Service',
+      incomeAccount: (income.account?.name ?? income.name) as string,
+      expenseAccount: accountName('6422'),
+    })
+    .sync();
+  const z = await write('create_draft_sales_invoice', {
+    party: 'Khách Không Hạn',
+    date: '2026-09-10',
+    items: [
+      { item: 'Dịch vụ Khóa Thử', quantity: 1, rate: '500000', tax: null },
+    ],
+  });
+  const w = await sale('Khách Không Hạn', '2026-09-11');
+  const lapse = await write('request_batch_approval', {
+    documents: [
+      { schemaName: 'SalesInvoice', name: z.name },
+      { schemaName: 'SalesInvoice', name: w.name },
+    ],
+  });
+  await decideBatch(fyo, lapse.batch.id, human, APPROVER_TOKEN);
+  const incomeOfZ = (
+    (await fyo.db.get('Item', 'Dịch vụ Khóa Thử', ['incomeAccount'])) as Any
+  ).incomeAccount as string;
+  await fyo.db.update('Account', { name: incomeOfZ, disabled: true } as never);
+  const stopped = await write('submit_batch', { batchId: lapse.batch.id });
+  t.equal(stopped.stoppedAt?.code, 'ACCOUNT_DISABLED', 'stopped at Z');
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: z.name });
+  t.equal(
+    (await read('get_batch_approval', { id: lapse.batch.id })).effectiveStatus,
+    'lapsed',
+    'the batch lapsed'
+  );
+  const after = await september();
+  t.deepEqual(
+    [
+      after.openApprovals.batches.some((b: Any) => b.id === lapse.batch.id),
+      after.drafts.documents.some((d: Any) => d.name === w.name),
+    ],
+    [false, true],
+    'the lapsed batch is not an open approval; W still counts as a draft'
+  );
+  await fyo.db.update('Account', { name: incomeOfZ, disabled: false } as never);
 });
 
 closeTestFyo(fyo, __filename);
