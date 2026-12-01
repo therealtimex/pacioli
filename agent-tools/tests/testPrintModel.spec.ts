@@ -683,6 +683,68 @@ test('decomposed text (NFD) prints composed (NFC)', async (t) => {
   );
 });
 
+test('#45: an invoice with payment terms prints "Due" under its date; one without prints as before', async (t) => {
+  // Lead tools-task r21: Invoice.dueDate (core a307d281), from the party's
+  // or the company's payment terms.
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Print Terms Customer',
+      role: 'Customer',
+      paymentTermDays: 30,
+    })
+    .sync();
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si-due'),
+    ...who,
+    party: 'Print Terms Customer',
+    date: '2026-07-01',
+    items: [{ item: 'Print Widget', quantity: 1, rate: '10.00', tax: null }],
+  });
+  const { model, out } = await pdfTexts('SalesInvoice', d.name);
+  const texts = out.texts;
+  t.equal(model.dueDate, '2026-07-31', '30 days after 1 July');
+  const at = texts.indexOf('Date: 2026-07-01');
+  t.deepEqual(
+    texts.slice(at, at + 2),
+    ['Date: 2026-07-01', 'Due: 2026-07-31'],
+    'drawn right under the date'
+  );
+
+  // Without terms: no due date, nothing drawn, the facts as before.
+  const p = await pdfTexts('SalesInvoice', invoice);
+  const plain = { model: p.model, texts: p.out.texts };
+  t.equal(plain.model.dueDate, null, 'no terms: dueDate null');
+  t.notOk(
+    plain.texts.some((x) => /^Due: /.test(x)),
+    'no Due line'
+  );
+  const before = { ...plain.model } as Partial<typeof plain.model>;
+  delete before.dueDate;
+  const old = await getPdfEngine().render(before as Any, { fontDirs: [] });
+  t.deepEqual(
+    plain.texts,
+    old.texts,
+    'model-equal: the same drawn text as a model with no dueDate field'
+  );
+  t.deepEqual(
+    plain.texts.filter((x) =>
+      /^(Date|Due|Status|Currency|Returns|VAT invoice [a-z]+): /.test(x)
+    ),
+    [
+      `Date: ${plain.model.date}`,
+      `Status: ${
+        plain.model.status === 'submitted'
+          ? 'Posted'
+          : plain.model.status === 'draft'
+          ? 'Draft'
+          : 'Cancelled'
+      }`,
+      `Currency: ${plain.model.currency}`,
+    ],
+    'the facts, in order, unchanged'
+  );
+});
+
 test('the engine is an interface: another can stand in', async (t) => {
   setPdfEngine({
     id: 'fake',
