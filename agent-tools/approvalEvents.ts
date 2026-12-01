@@ -40,6 +40,10 @@ export const SUBMIT_REFUSAL_CODES: readonly string[] = [
   'PERIOD_LOCKED',
   'POSTING_REFUSED',
   'APPROVAL_STALE',
+  // agent-dev's review of 8220d3d2: an approved draft that posts to an
+  // account disabled since is refused at posting; recorded, so a discard
+  // lapses its approval or batch (lead's discard rule).
+  'ACCOUNT_DISABLED',
 ];
 
 export interface ApprovalEvent {
