@@ -22,6 +22,7 @@ import DeciderLabel from '../components/DeciderLabel.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import PrintButton from '../components/PrintButton.vue';
 import SourceFiles from '../components/SourceFiles.vue';
+import ImportSourceNote from '../components/ImportSourceNote.vue';
 import { SOURCE_DOCUMENTS } from '../lib/sources';
 import { canPrint } from '../lib/print';
 import { isStockSchema, stockLinks } from '../lib/stock';
@@ -176,6 +177,10 @@ usePageTitle(() =>
           :entered="entered"
         />
       </Card>
+
+      <!-- #22: outside the document's card: read from the import record,
+           never signed, never what is approved. -->
+      <ImportSourceNote v-if="d.importSource" :source="d.importSource" />
 
       <StockLinksCard v-if="links" :links="links" :schema-name="d.schemaName" />
 
