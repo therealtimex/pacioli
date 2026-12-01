@@ -559,10 +559,18 @@ export abstract class Invoice extends Transactional {
     if (this.isReturn && this.returnAgainst) {
       await this._applyReturnToOriginal();
     } else {
+      // Pacioli (#54 item 2, lead core2-task r30): the instance too, not
+      // only the row. A later save of this cached instance (a return's
+      // afterSubmit marks its items returned through the document cache)
+      // wrote its stale draft outstanding back over this one, and the
+      // return then left the difference owed (a discounted invoice kept its
+      // discount outstanding after a full credit note).
+      const outstandingAmount = lpAddedBaseGrandTotal! || this.baseGrandTotal!;
       await this.fyo.db.update(this.schemaName, {
         name: this.name as string,
-        outstandingAmount: lpAddedBaseGrandTotal! || this.baseGrandTotal!,
+        outstandingAmount,
       });
+      this.outstandingAmount = outstandingAmount;
     }
 
     const party = (await this.fyo.doc.getDoc(
