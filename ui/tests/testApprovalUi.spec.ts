@@ -158,7 +158,7 @@ import type {
   FixedAssetRegister,
   RegisterAsset,
 } from '../src/lib/assets';
-import { allNodes, mountSfc, renderSfc, textOf } from './sfc';
+import { allNodes, mountPage, mountSfc, renderSfc, textOf } from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -327,6 +327,33 @@ async function agentTool(name: string, input: Record<string, unknown>) {
 
 let seq = 0;
 const key = (label: string) => `ui-test-${label}-${++seq}`;
+
+/**
+ * #58: a page of the app mounted against the suite's server, rendered (not
+ * read as text): the real API client at the server, signed in with the
+ * approver token; the build check left out.
+ */
+function mountApp(
+  page: string,
+  route: string,
+  props: Record<string, unknown> = {},
+  mocks: Record<string, Record<string, unknown>> = {}
+) {
+  return mountPage(path.join(root, 'ui/src/pages', page), {
+    route,
+    props,
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => APPROVER_TOKEN,
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => undefined },
+      ...mocks,
+    },
+  });
+}
 
 async function draftJE(date: string, amount: string, remark: string) {
   const fyo = getFyo();
@@ -12129,22 +12156,75 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
     [false, null],
     'the list does not check (nothing is shown there)'
   );
+  // #58: the detail and the list, mounted against the server (was: their
+  // templates read as text): the signed posting on the detail only.
+  const detail36 = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
+    id: String(got.id),
+  });
+  const list36 = await mountApp('ApprovalList.vue', '/approvals');
+  t.ok(
+    detail36.byTest('signed-posting').length === 1 &&
+      detail36.byTest('signed-posting-line').length ===
+        (got.posting ?? []).length &&
+      allNodes(list36.root).some(
+        (n) =>
+          n.tag === 'a' && String(n.props.href ?? '').endsWith(`/a/${got.id}`)
+      ) &&
+      list36.byTest('signed-posting').length === 0 &&
+      list36.byTest('posts-differently').length === 0,
+    'on the approval detail only: its signed rows there; the list (which lists it) shows none'
+  );
+  detail36.unmount();
+  list36.unmount();
   await api.decide(APPROVER_TOKEN, got.id, {
     decision: 'reject',
     approverId: 'R36 Owner',
     reason: 'test only (synthetic, r36)',
   });
-  const page = read('ui/src/pages/ApprovalDetail.vue');
-  t.ok(
-    /<SignedPosting :approval="approval" \/>/.test(page) &&
-      !/SignedPosting/.test(read('ui/src/pages/ApprovalList.vue')),
-    'on the approval detail only, not the list'
+  // Posting differently, approved: the same detail with the server's
+  // answer as it would be (postsDifferently, stale). No "the agent posts it
+  // next" and no Post now: posting would be refused.
+  const differs = {
+    ...got,
+    status: 'approved',
+    effectiveStatus: 'stale',
+    decision: {
+      decision: 'approve',
+      approverId: 'R36 Owner',
+      approverKind: 'human',
+      reason: 'ok',
+      decidedAt: '2026-11-20T00:00:00.000Z',
+      signatureValid: true,
+    },
+    postsDifferently: {
+      account: 'Cash',
+      party: null,
+      approved: 'Cr $120.00',
+      now: 'Cr $125.00',
+    },
+  };
+  const differsPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${got.id}`,
+    { id: String(got.id) },
+    {
+      'lib/useApi': {
+        api: { ...api, getApproval: async () => ({ approval: differs }) },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /if \(a\?\.postsDifferently\) return null;/.test(page) &&
-      /!a\.postsDifferently &&/.test(page),
-    'posting differently: no "the agent posts it next" and no Post now (posting would be refused)'
+  t.deepEqual(
+    [
+      differsPage.byTest('posts-differently').length,
+      differsPage.byTest('posting').length,
+      differsPage.byTest('own-post').length,
+    ],
+    [1, 0, 0],
+    'posting differently: the warning; no "the agent posts it next" and no Post now (posting would be refused)'
   );
+  differsPage.unmount();
   t.end();
 });
 
@@ -12240,19 +12320,6 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     null,
     'no "the agent posts it next" for an unused approval'
   );
-  const list = read('ui/src/pages/ApprovalList.vue');
-  const detail = read('ui/src/pages/ApprovalDetail.vue');
-  t.ok(
-    /'approved',\s*'unused',/.test(list) &&
-      /filter\.value === 'unused'\s*\? 'approved'/.test(list) &&
-      /rowsForFilter\(/.test(list) &&
-      /<Alert v-if="unused" tone="info" data-test="unused">/.test(detail) &&
-      /a\.effectiveStatus !== 'unused' &&/.test(detail) &&
-      /approval\.effectiveStatus !== 'unused'\s*"\s*class="flex gap-2"\s*data-test="current-check"/.test(
-        detail
-      ),
-    'the list’s Not used tab (fetched as approved); the detail’s note; no Post now'
-  );
 
   // 4. On the suite's server: an approval made unused by a batch posting
   // its document; a due date on what is approved.
@@ -12322,6 +12389,38 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     approvedTab.some((r) => r.id === got.id),
     'the list: under Not used'
   );
+  // #58: the list's tabs and the detail, mounted against the server (was:
+  // their templates read as text).
+  const linked = (pg: { root: import('./sfc').TestNode }, id: string) =>
+    allNodes(pg.root).some(
+      (n) => n.tag === 'a' && String(n.props.href ?? '').endsWith(`/a/${id}`)
+    );
+  const unusedTab = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=unused'
+  );
+  const approvedTab2 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=approved'
+  );
+  const unusedPage = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
+    id: String(got.id),
+  });
+  t.deepEqual(
+    [
+      linked(unusedTab, String(got.id)),
+      linked(approvedTab2, String(got.id)),
+      unusedPage.byTest('unused').length,
+      unusedPage.byTest('posting').length +
+        unusedPage.byTest('own-post').length +
+        unusedPage.byTest('current-check').length,
+    ],
+    [true, false, 1, 0],
+    'the list: under Not used, not under Approved; the detail: the note, no next step, no Post now, no current check'
+  );
+  unusedTab.unmount();
+  approvedTab2.unmount();
+  unusedPage.unmount();
   const fyo = getFyo();
   const inv = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'R30 Statement Customer',
@@ -12536,37 +12635,6 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     ['over budget by 70', 'vượt ngân sách 70', 'ponad budżet o 70'],
     'over budget in words'
   );
-  // 3. Wiring: in Reports, read-only.
-  const page = read('ui/src/pages/Budgets.vue');
-  t.ok(
-    /path: '\/budgets', name: 'budgets', component: Budgets/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /const REPORTS[\s\S]*?\{ to: '\/budgets', key: 'nav\.budgets' \}[\s\S]*?\];/.test(
-        read('ui/src/components/NavBar.vue')
-      ),
-    '#/budgets, in Reports'
-  );
-  t.ok(
-    !/api\.(post|decide|agentTool|send)|agent-tools|method: 'POST'/.test(
-      page.replace(/<template>[\s\S]*$/, '')
-    ) && (page.match(/api\.view</g) ?? []).length === 4,
-    'read-only: the page only reads views (budgets, budget-variance, its CSV)'
-  );
-  t.ok(
-    /data-test="budget-balance-sheet-note"/.test(page) &&
-      /data-test="budget-disabled"/.test(page) &&
-      /varianceWords\(r\.total\.variance\)/.test(page) &&
-      /cellOf\(p, figure, cumulative\)/.test(page) &&
-      /cardTotalsOnly = computed\(\(\) => shownMonths\.value\.length > 3\)/.test(
-        page
-      ) &&
-      /:class="\{ 'cell-none': cardTotalsOnly \}"/.test(page) &&
-      page.indexOf('data-test="budget-total-variance"') <
-        page.indexOf('v-for="p in r.periods"'),
-    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen; the range totals first; on a phone, a long range as totals only'
-  );
-
   // 4. On the suite's server.
   const fyo = getFyo();
   const { dateToISO } = await import('agent-tools/money');
@@ -12823,6 +12891,104 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     ) && csv.includes('R38 Travel'),
     'Download CSV: the view’s CSV'
   );
+
+  // #58: the pages, mounted against the server (was: their templates read
+  // as text). Reports links the budgets; the page only reads views, also
+  // when its controls are used; what it shows of R38 Plan.
+  const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
+    route: '/budgets',
+  });
+  const navLink = allNodes(nav.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/budgets'
+  );
+  t.ok(
+    navLink !== undefined &&
+      textOf(navLink).trim() === translate('en', 'nav.budgets') &&
+      nav.byTest('subnav').length === 1,
+    '#/budgets, in Reports (the open group’s links)'
+  );
+  nav.unmount();
+  const used: string[] = [];
+  const watching = new Proxy(api, {
+    get(target, prop: string) {
+      const f = (target as unknown as Record<string, unknown>)[prop];
+      return typeof f === 'function'
+        ? (...args: unknown[]) => {
+            used.push(prop);
+            return (f as (...a: unknown[]) => unknown).apply(target, args);
+          }
+        : f;
+    },
+  });
+  const bp = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent('R38 Plan')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: watching,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const row38 = (acct: string) =>
+    bp
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === acct && !n.props['data-own']);
+  const inRow = (n: import('./sfc').TestNode | undefined, id: string) =>
+    n ? allNodes(n).find((x) => x.props['data-test'] === id) : undefined;
+  // Read before the month changes (R38 Closed Line has nothing in 2026-11).
+  const closedMarked = Boolean(
+    inRow(row38('R38 Closed Line'), 'budget-disabled')
+  );
+  const bsNote = bp.byTest('budget-balance-sheet-note').length;
+  const travelRow = row38('R38 Travel');
+  const order = travelRow
+    ? allNodes(travelRow).findIndex(
+        (x) => x.props['data-test'] === 'budget-total-variance'
+      ) <
+      allNodes(travelRow).findIndex((x) => x.props['data-period'] !== undefined)
+    : false;
+  const monthCells = () =>
+    bp
+      .byTest('budget-row')
+      .flatMap((r) =>
+        allNodes(r).filter((x) => x.props['data-period'] !== undefined)
+      );
+  const longRange = monthCells().every((c) =>
+    String(c.props.class ?? '').includes('cell-none')
+  );
+  await bp.clickWhere('data-figure', 'actual');
+  await bp.clickWhere('data-cumulative', '1');
+  await bp.push(
+    `/budgets?budget=${encodeURIComponent(
+      'R38 Plan'
+    )}&fromPeriod=2026-11&toPeriod=2026-11`
+  );
+  const oneMonth =
+    monthCells().length > 0 &&
+    monthCells().every(
+      (c) => !String(c.props.class ?? '').includes('cell-none')
+    );
+  t.deepEqual(
+    [
+      bsNote,
+      closedMarked,
+      inRow(travelRow, 'budget-variance-words')
+        ? textOf(inRow(travelRow, 'budget-variance-words')!)
+            .trim()
+            .startsWith(translate('en', 'budgets.under', { amount: '' }).trim())
+        : false,
+      order,
+      longRange,
+      oneMonth,
+      [...new Set(used)],
+    ],
+    [1, true, true, true, true, true, ['view']],
+    'the page: the balance sheet note; R38 Closed Line marked disabled; R38 Travel “under budget by …”; the range totals before the months; a year as totals only on a phone, one month not; only views read, also after its tabs and months were used'
+  );
+  bp.unmount();
   t.end();
 });
 
@@ -12924,23 +13090,6 @@ test('ui r45: a document that posts to an account disabled after the approval, n
       [],
       `${lang}: the warning's words`
     );
-  // 2. The page: before Post, kept fresh by the posting poll; Post stays.
-  const page = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /<PostsToDisabled\s+:record="batch"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
-      page
-    ) &&
-      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="own-post"') &&
-      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="posting"') &&
-      /postsToDisabled: fresh\.postsToDisabled/.test(page) &&
-      !/postsToDisabled/.test(
-        page.slice(
-          page.indexOf('const ownPost'),
-          page.indexOf('const postingOwn')
-        )
-      ),
-    'the batch detail: the warning above Post now and the posting notice; refreshed by the poll; Post not hidden by it'
-  );
 
   // 3. On the suite's server: a batch approved, then its account disabled.
   const fyo = getFyo();
@@ -12993,6 +13142,19 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     ],
     `${batch.id}: still approved (not stale), ${je.name} named with R45 Postage`
   );
+  // #58: the batch's page, mounted against the server (was: its template
+  // read as text): the warning names the entry and the account, above
+  // the posting notice; Check again (Post's way here) is still offered.
+  const batchPage = await mountApp('BatchDetail.vue', `/a/${batch.id}`, {
+    id: batch.id,
+  });
+  t.ok(
+    batchPage.text('posts-to-disabled').includes(je.name as string) &&
+      batchPage.text('posts-to-disabled').includes('R45 Postage') &&
+      batchPage.before('posts-to-disabled', 'posting') &&
+      batchPage.byTest('posting-check').length === 1,
+    'the batch page: the warning above the posting notice, naming the entry and the account; Check again still there'
+  );
   const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
   const before = session.lang;
   try {
@@ -13043,6 +13205,14 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   await setDisabled(false);
   const again = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
   t.equal(again.postsToDisabled, undefined, 'enabled again: the warning goes');
+  // The page's own poll (Check again) takes the fresh batch: no warning.
+  await batchPage.click('posting-check');
+  t.equal(
+    batchPage.byTest('posts-to-disabled').length,
+    0,
+    'the page: Check again refreshes it, and the warning goes'
+  );
+  batchPage.unmount();
   const posted = await agentTool('submit_batch', {
     idempotencyKey: key('r45-submit-2'),
     batchId: batch.id,
@@ -13371,27 +13541,224 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
     ],
     'the refusals in words: a place of supply locked (details.coreCode), set_party_gst’s GSTIN lock; a failed call’s code and words from either shape'
   );
-  // 4. Wiring: India only.
-  const nav = read('ui/src/components/NavBar.vue');
-  const forms = read('ui/src/pages/StatutoryForms.vue');
-  const activity = read('ui/src/pages/Activity.vue');
-  t.ok(
-    /path: '\/gst', name: 'gst-register', component: GstRegister/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /\{ to: '\/gst', key: 'nav\.gst', india: true \}/.test(nav) &&
-      /!l\.india \|\| isIndia\(session\.companyView\?\.country\)/.test(nav) &&
-      /v-for="l in shown\(openGroup\.children \?\? \[\]\)"/.test(nav) &&
-      /india\.value \|\| !isGstForm\(f\.id\)/.test(forms) &&
-      /india\.value \? \[\.\.\.all, GSTR1\] : all/.test(forms) &&
-      /<Gstr1Tables v-if="isGstr1"/.test(forms) &&
-      /data-test="form-warnings"/.test(forms) &&
-      /:lang="localLang"/.test(forms) &&
-      (forms.match(/\.en !== [\w.]+\.local/g) ?? []).length === 3 &&
-      /gstRefusalKey\(/.test(activity) &&
-      !/\{\{ a\.error \}\}/.test(activity),
-    'the register in Reports and GSTR-1 in the forms, for India only; GSTR-3B’s warnings; the activity log’s refusals in words, not as JSON'
+  // 4. #58: the pages mounted (was: their templates read as text). India
+  // only: the nav's GST register, the GST forms and GSTR-1; GSTR-3B's
+  // warnings; the activity log's refusal in words.
+  const { session: ses } = await import('../src/lib/session');
+  const wasView = ses.companyView;
+  try {
+    const navFor = async (country: string) => {
+      ses.companyView = {
+        ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+        country,
+      } as never;
+      const n = await mountPage(
+        path.join(root, 'ui/src/components/NavBar.vue'),
+        { route: '/tb' }
+      );
+      const has = allNodes(n.root).some(
+        (x) => x.tag === 'a' && x.props.href === '/gst'
+      );
+      n.unmount();
+      return has;
+    };
+    const formsFor = async (country: string) => {
+      ses.companyView = {
+        ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+        country,
+      } as never;
+      const f = await mountApp('StatutoryForms.vue', '/forms');
+      const ids = allNodes(f.root)
+        .filter((x) => x.tag === 'option')
+        .map((x) => String(x.props.value));
+      f.unmount();
+      return ids.filter((x) => /^IN-GSTR-/.test(x));
+    };
+    t.deepEqual(
+      [
+        await navFor('India'),
+        await navFor('United States'),
+        await formsFor('India'),
+        await formsFor('United States'),
+      ],
+      [true, false, ['IN-GSTR-3B', g.GSTR1_ID], []],
+      'India: the GST register in Reports, GSTR-3B and GSTR-1 in the forms; another country: neither'
+    );
+    ses.companyView = {
+      ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+      country: 'India',
+    } as never;
+    const gstr1Page = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=IN-GSTR-1&from=2026-07-01&to=2026-07-31'
+    );
+    t.deepEqual(
+      [
+        gstr1Page.byTest('gstr1').length,
+        gstr1Page.byTest('form-preview').length,
+      ],
+      [1, 0],
+      'GSTR-1 chosen: its own tables (Gstr1Tables), not a form of the engine'
+    );
+    gstr1Page.unmount();
+    // GSTR-3B as an India server gives it (the shape of my r40 shop's).
+    const same = (x: string) => ({ local: x, en: x });
+    const form3b = {
+      form: {
+        id: 'IN-GSTR-3B',
+        country: 'India',
+        name: same('GSTR-3B'),
+        basis: 'CGST Rules',
+        kind: 'period',
+        status: 'final',
+        statusNote: null,
+      },
+      currency: 'INR',
+      columns: [
+        {
+          key: 'current',
+          label: same('Tax period'),
+          fromDate: '2026-07-01',
+          toDate: '2026-07-31',
+        },
+      ],
+      lines: [
+        {
+          code: '3.1.a.tv',
+          label: same('(a) Outward taxable supplies'),
+          level: 1,
+          note: null,
+          source: { kind: 'none', reason: 'x' },
+          amounts: { current: '100.00' },
+          trace: [],
+        },
+      ],
+      checks: [],
+      coverage: { unmapped: [], overlapping: [], oneSided: [] },
+      leftOut: [],
+      warnings: [
+        {
+          column: 'current',
+          statement: 'gstr3b',
+          code: 'GST_JOURNAL_ENTRIES',
+          message: 'm',
+          journalEntries: ['JV-1001'],
+          count: 1,
+          debit: '500.00',
+          credit: '0.00',
+        },
+        {
+          column: 'current',
+          statement: 'gstr3b',
+          code: 'PLACE_OF_SUPPLY_UNKNOWN',
+          message: 'm',
+          invoice: 'SINV-1006',
+        },
+      ],
+    };
+    const viewWith = (name: string, payload: unknown) => ({
+      ...api,
+      view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+        n === name ? Promise.resolve(payload) : api.view(tk, n, q),
+    });
+    const f3 = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=IN-GSTR-3B&from=2026-07-01&to=2026-07-31',
+      {},
+      {
+        'lib/useApi': {
+          api: viewWith('statutory-form', { statutoryForm: form3b }),
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    const entry = f3.one('form-warning-entry');
+    t.deepEqual(
+      [
+        f3
+          .text('form-warnings')
+          .startsWith(translate('en', 'forms.warningsTitle')),
+        f3
+          .text('form-warnings')
+          .includes(translate('en', 'gst.issue.PLACE_OF_SUPPLY_UNKNOWN')),
+        entry ? String(entry.props.href) : null,
+        ['(a) Outward taxable supplies', 'Tax period', 'GSTR-3B'].map(
+          (x) =>
+            allNodes(f3.root).filter(
+              (n) => n.kind === 'text' && n.text.trim() === x
+            ).length
+        ),
+        allNodes(f3.root).some(
+          (x) =>
+            x.tag === 'h2' &&
+            x.props.lang === 'en' &&
+            textOf(x).trim() === 'GSTR-3B'
+        ),
+      ],
+      [true, true, '/doc/JournalEntry/JV-1001', [1, 1, 1], true],
+      'GSTR-3B: its warnings in words, the journal entry linked; its English name and labels not said twice (only the heading, in English)'
+    );
+    f3.unmount();
+  } finally {
+    ses.companyView = wasView;
+  }
+  const failed = {
+    count: 1,
+    nextBefore: null,
+    actions: [
+      {
+        idempotencyKey: 'r40-gst-refused',
+        tool: 'set_party_gst',
+        status: 'failed',
+        agentId: 'agent',
+        reason: 'r40 (synthetic)',
+        error: {
+          code: 'BUSINESS_RULE_VIOLATION',
+          error: 'gstin: the party has posted invoices',
+          details: { field: 'gstin' },
+        },
+        referenceType: null,
+        referenceName: null,
+        attempts: 1,
+        created: '2026-07-20T00:00:00.000Z',
+        completedAt: null,
+      },
+    ],
+  };
+  const act = await mountApp(
+    'Activity.vue',
+    '/activity',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'agent-actions'
+              ? Promise.resolve(failed)
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  t.ok(
+    act
+      .text('activity-error')
+      .includes(translate('en', 'gst.refusal.GSTIN_LOCKED')) &&
+      act.text('activity-error').includes('BUSINESS_RULE_VIOLATION') &&
+      !act.text('activity-error').includes('{"'),
+    `the activity log: set_party_gst's refusal in words, its code, no JSON ("${act
+      .text('activity-error')
+      .slice(0, 60)}…")`
+  );
+  act.unmount();
   // 5. The suite's company is in the United States: the GST views refuse.
   const refused: unknown[] = [];
   for (const [view, q] of [
@@ -13483,17 +13850,55 @@ test('ui r50 (#45 tools): the statement and the overdue list by due date; the in
     ['field.dueDate', '2026-12-10'],
     'the invoice page’s fields: Due 2026-12-10, from the document view'
   );
-  // The pages: the due date beside each aged item; a not-due one says so;
-  // the overdue list's Due column; the help counts from the due date.
-  const statement = read('ui/src/pages/PartyStatement.vue');
-  t.ok(
-    /data-test="statement-aged-due"/.test(statement) &&
-      /it\.bucket === 'notDue'\s*\?\s*t\('statement\.notDueYet'\)/.test(
-        statement
-      ) &&
-      /data-test="overdue-due"/.test(read('ui/src/pages/Overdue.vue')),
-    'the statement’s aged items: their due date, "not due yet"; the overdue list: a Due column'
+  // #58: the pages, mounted against the server (was: their templates read
+  // as text). The statement as at 2026-12-05: the invoice not due yet,
+  // with its due date; the overdue list on 2026-12-20: its Due column; the
+  // invoice page: Due in its fields.
+  const within = (n: import('./sfc').TestNode, id: string) =>
+    allNodes(n).find((x) => x.props['data-test'] === id);
+  const flatText = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const stPage = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(
+      'R30 Statement Customer'
+    )}&from=2026-11-01&to=2026-12-05`
   );
+  const aged = stPage
+    .byTest('statement-aged-item')
+    .find((n) => textOf(n).includes(draft.name));
+  const odPage = await mountApp('Overdue.vue', '/overdue?asOf=2026-12-20');
+  const odRow = odPage.where('data-document', draft.name)[0];
+  const docPage = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${draft.name}`,
+    {
+      schemaName: 'SalesInvoice',
+      name: draft.name,
+    }
+  );
+  t.deepEqual(
+    [
+      flatText(aged && within(aged, 'statement-aged-days')),
+      flatText(aged && within(aged, 'statement-aged-due')),
+      flatText(odRow && within(odRow, 'overdue-due')),
+      flatText(odRow && within(odRow, 'overdue-days')),
+      flatText(docPage.root)
+        .replace(/\s+/g, '')
+        .includes(`${translate('en', 'field.dueDate')}:2026-12-10`),
+    ],
+    [
+      translate('en', 'statement.notDueYet'),
+      translate('en', 'statement.dueOn', { date: '2026-12-10' }),
+      '2026-12-10',
+      '10',
+      true,
+    ],
+    'the statement: not due yet, due 2026-12-10; the overdue list: due 2026-12-10, 10 days; the invoice page: Due 2026-12-10'
+  );
+  stPage.unmount();
+  odPage.unmount();
+  docPage.unmount();
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       ['statement.notDueYet', 'statement.dueOn', 'overdue.col.due'].filter(
@@ -13524,17 +13929,6 @@ test('ui r50 (#45 tools): the statement and the overdue list by due date; the in
 
 test('ui r51 (#43 follow-up): running figures from the view; a group’s own rows apart, not budgeted', async (t) => {
   const b = await import('../src/lib/budgets');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
-  const page = read('ui/src/pages/Budgets.vue');
-  t.ok(
-    /cumulative: cumulative\.value \? 'true' : undefined/.test(page) &&
-      !/withRunning/.test(page) &&
-      /:key="rowKey\(r\)"/.test(page) &&
-      /data-test="budget-own-row"/.test(page) &&
-      /data-test="budget-not-budgeted"/.test(page) &&
-      /watch\(\[chosen, fromPeriod, toPeriod, account, cumulative\]/.test(page),
-    'the page asks the view for the running figures; rows keyed by account and postedOnGroup; the own row labelled, not budgeted'
-  );
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       ['budgets.ownRow', 'budgets.notBudgeted'].filter(
@@ -13662,19 +14056,88 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
     pick(b.withRunning(plain)),
     'cumulative=true from the view = the running sums of its own month figures'
   );
+  // #58: the budgets page, mounted against the server through a recording
+  // API (was: its template read as text). The group, its own row (keyed
+  // apart, labelled, not budgeted) and the child; Running total asks the
+  // view for cumulative=true, and the child's December shows its running
+  // variance (−100), not the month's (0).
+  const calls: [string, Record<string, unknown>][] = [];
+  const recording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      calls.push([name, { ...(q ?? {}) }]);
+      return api.view(tk, name, q);
+    },
+  };
+  const bPage = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent(
+      'R51 Plan'
+    )}&account=${encodeURIComponent('R51 Old Group')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recording,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const rowsShown = bPage
+    .byTest('budget-row')
+    .map((n) => [n.props['data-account'], n.props['data-own'] ?? null]);
+  const own = bPage.where('data-own', '1')[0];
+  const ownText = own ? textOf(own).replace(/\s+/g, ' ') : '';
+  const childDec = () => {
+    const row = bPage
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === 'R51 Child');
+    const cell =
+      row &&
+      allNodes(row).find(
+        (n) =>
+          n.props['data-period'] ===
+          b.budgetMonths(fromDate, toDate).slice(-1)[0]
+      );
+    return cell ? textOf(cell).trim() : '';
+  };
+  const before = childDec();
+  await bPage.clickWhere('data-cumulative', '1');
+  t.deepEqual(
+    [
+      rowsShown,
+      ownText.includes(translate('en', 'budgets.ownRow')) &&
+        ownText.includes(translate('en', 'budgets.notBudgeted')),
+      before,
+      childDec(),
+      calls.some(
+        ([n, q]) => n === 'budget-variance' && q.cumulative === 'true'
+      ),
+    ],
+    [
+      [
+        ['R51 Old Group', null],
+        ['R51 Old Group', '1'],
+        ['R51 Child', null],
+      ],
+      true,
+      '0.00',
+      '-100.00',
+      true,
+    ],
+    'the page: the group, its own row (labelled, not budgeted), the child; Running total asks the view (cumulative=true): December −100, not 0'
+  );
+  bPage.unmount();
   t.end();
 });
 
 test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
-  t.ok(
-    /<PostsToDisabled\s+:record="approval"\s+:items="approval\.postsToDisabled"\s*\/>/.test(
-      read('ui/src/pages/ApprovalDetail.vue')
-    ),
-    'the single detail shows the warning (the record, its items; the single words)'
-  );
   const fyo = getFyo();
   const [group] = (await fyo.db.getAllRaw('Account', {
     fields: ['name'],
@@ -13750,6 +14213,40 @@ test('ui r52: a single approval names an account disabled since, before Post (as
     ],
     `${a1.approval.id} (approved) and ${a2.approval.id} (pending): R52 Stamps named; the single's words; Approve not offered on the pending one`
   );
+  // #58: the two detail pages, mounted against the server (was: the
+  // template read as text).
+  const approvedPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${a1.approval.id}`,
+    { id: String(a1.approval.id) }
+  );
+  const pendingPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${a2.approval.id}`,
+    { id: String(a2.approval.id) }
+  );
+  const approveButton = pendingPage.one('approve');
+  t.ok(
+    approvedPage
+      .text('posts-to-disabled')
+      .startsWith(translate('en', 'disabled.title')) &&
+      approvedPage.text('posts-to-disabled').includes(j1) &&
+      approvedPage
+        .text('posts-to-disabled')
+        .includes(translate('en', 'disabled.whatSingle')) &&
+      approvedPage.before('posts-to-disabled', 'posting') &&
+      pendingPage
+        .text('posts-to-disabled')
+        .startsWith(translate('en', 'disabled.titlePending')) &&
+      pendingPage
+        .text('blockers')
+        .includes(translate('en', 'block.postsToDisabled')) &&
+      approveButton !== null &&
+      Boolean(approveButton.props.disabled),
+    'the pages: the approved one warns with the single words above the posting notice; the pending one says it can’t be approved, names why, Approve disabled'
+  );
+  approvedPage.unmount();
+  pendingPage.unmount();
   const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
   const before = session.lang;
   try {
@@ -13803,6 +14300,99 @@ test('ui r52: a single approval names an account disabled since, before Post (as
     Boolean(after.posted),
     `${j1} posts under the same approval (posted ${after.posted?.at ?? ''})`
   );
+  t.end();
+});
+
+test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a pending approval, approve, see it posted', async (t) => {
+  // A Chromium: PACIOLI_CHROMIUM, else Playwright's own download.
+  let chromiumPath = process.env.PACIOLI_CHROMIUM ?? '';
+  const { chromium } = await import('playwright');
+  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    try {
+      chromiumPath = chromium.executablePath();
+    } catch {
+      chromiumPath = '';
+    }
+  }
+  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+    t.skip(
+      `no Chromium on this host (PACIOLI_CHROMIUM unset; Playwright's not downloaded): the browser smoke did not run`
+    );
+    t.end();
+    return;
+  }
+  // The page as built (ui/build.mjs), served by the suite's server.
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
+  fs.rmdirSync(out);
+  execFileSync(
+    process.execPath,
+    [path.join(root, 'ui/build.mjs'), '--out', out],
+    { cwd: root, stdio: 'pipe' }
+  );
+  const wasDir = process.env.PACIOLI_UI_DIR;
+  process.env.PACIOLI_UI_DIR = out;
+  const browser = await chromium.launch({ executablePath: chromiumPath });
+  try {
+    const je = await draftJE(
+      '2026-11-28',
+      '15.00',
+      'smoke approve flow (synthetic)'
+    );
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('smoke-req'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    const id = String(req.approval.id);
+    const page = await browser.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${server!.url}/`);
+    await page.fill('[data-test=token]', APPROVER_TOKEN);
+    await page.fill('[data-test=name]', 'Smoke Owner');
+    await page.click('button[type=submit]');
+    await page.waitForSelector('[data-test=nav]');
+    await page.goto(`${server!.url}/#/a/${id}`);
+    await page.waitForSelector('[data-test=decide]');
+    const before = await page.getAttribute('main [data-status]', 'data-status');
+    await page.fill('[data-test=reason]', 'checked (synthetic smoke)');
+    await page.click('[data-test=approve]');
+    await page.waitForSelector('[data-test=confirm-send]');
+    await page.click('[data-test=confirm-send]');
+    await page.waitForSelector('[data-test=posting]');
+    const approved = await page.getAttribute(
+      'main [data-status]',
+      'data-status'
+    );
+    // The agent posts it; the page is told so (Check again).
+    await agentTool('submit_document', {
+      idempotencyKey: key('smoke-submit'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await page.click('[data-test=posting-check]');
+    await page.waitForSelector('main [data-status=posted]', { timeout: 15000 });
+    const server_ = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+    t.deepEqual(
+      [
+        before,
+        approved,
+        await page.getAttribute('main [data-status]', 'data-status'),
+        await page.locator('[data-test=posting]').count(),
+        server_.effectiveStatus,
+        Boolean(server_.posted),
+        errors,
+      ],
+      ['pending', 'approved', 'posted', 0, 'posted', true, []],
+      `${id} (${je}) in Chromium: pending; approved by the Human with a reason, "the agent posts it next"; posted after the agent posts and Check again; no page errors`
+    );
+  } finally {
+    await browser.close();
+    if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
+    else process.env.PACIOLI_UI_DIR = wasDir;
+    // The build is this test's own (#55's isolate names what a file leaves).
+    fs.rmSync(out, { recursive: true, force: true });
+  }
   t.end();
 });
 
