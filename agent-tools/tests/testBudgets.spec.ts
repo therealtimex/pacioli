@@ -1173,7 +1173,7 @@ const sign = (rootType: string) =>
   });
 
   test('r33: closing', async () => {
-    closeTestFyo(fyo, `${__filename}-groups`);
+    await fyo.close();
   });
 }
 
