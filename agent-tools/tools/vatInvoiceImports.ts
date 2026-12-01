@@ -1329,7 +1329,16 @@ async function templateAccount(fyo: Fyo, template: string): Promise<string> {
     order: 'asc',
     limit: 1,
   })) as { account: string }[];
-  return row?.account;
+  // agent-dev's review of f8a9c9b1 (lead r45): a template with no account
+  // row (deleted, or emptied) is named, not left to surface as the core's
+  // STATED_VAT_NO_ROW, which is P0's symptom with another cause.
+  if (!row?.account)
+    throw fieldError(
+      'account',
+      `VAT template ${template} has no account row (or doesn't exist); see get_tax_templates`,
+      'NOT_FOUND'
+    );
+  return row.account;
 }
 
 /** One tax row per taxed rate, with the printed VAT (and basis) as stated. */
