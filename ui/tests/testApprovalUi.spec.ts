@@ -11002,6 +11002,107 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     ['0.00', '0.50', true, true],
     'the price route’s parts add up (5 points = 0.50; no rule discount here): the parts are shown'
   );
+  // r44 (lead: the price breakdown back, pinned to sum to the total): a
+  // sale where every part is there: a 10% rule discount, a taxed item and
+  // points redeemed. net − discount + tax − loyalty = the grand total.
+  // The suite's US chart has no tax account: one under a liability group.
+  const [liabilities] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Liability', isGroup: true },
+    orderBy: 'name',
+    order: 'asc',
+    limit: 1,
+  })) as { name: string }[];
+  const taxLeaf = 'R44 Sales Tax Payable';
+  await agentTool('create_account', {
+    idempotencyKey: key('r44-tax-account'),
+    name: taxLeaf,
+    parentAccount: liabilities.name,
+    isGroup: false,
+    accountType: 'Tax',
+  });
+  await fyo.doc
+    .getNewDoc('Tax', {
+      name: 'R44 Sales Tax 8%',
+      details: [{ account: taxLeaf, rate: 8 }],
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'R44 Juice',
+      rate: fyo.pesa(5),
+      for: 'Both',
+      incomeAccount: income,
+      expenseAccount: expenseLeaf,
+      tax: 'R44 Sales Tax 8%',
+    })
+    .sync();
+  await agentTool('create_pricing_rule', {
+    idempotencyKey: key('r44-rule'),
+    title: 'R44 Juice 10% off',
+    items: [{ item: 'R44 Juice' }],
+    discount: { kind: 'percentage', value: '10' },
+  });
+  const [juice] = await item({ search: 'r44 juice' });
+  const juiceCart = till.addToCart([], juice);
+  till.addToCart(juiceCart, juice);
+  const full = (
+    await api.till.price(APPROVER_TOKEN, S, {
+      customer: CUSTOMER,
+      redeemLoyaltyPoints: '3',
+      lines: till.cartBody(juiceCart, one.canChangeRate),
+    })
+  ).priced;
+  const nonZero = (x: string | undefined) => Number(x ?? 0) !== 0;
+  t.ok(
+    nonZero(full.netTotal) &&
+      nonZero(full.discountTotal) &&
+      nonZero(full.taxTotal) &&
+      nonZero(full.loyalty?.amount) &&
+      till.pricedAddsUp(full),
+    `every part, and they add up: ${full.netTotal} − ${full.discountTotal} + ${full.taxTotal} − ${full.loyalty?.amount} (3 points) = ${full.grandTotal}`
+  );
+  // The page: each part on its own line (a zero discount or tax left
+  // out), the total always.
+  const tillPage = read('ui/src/pages/Till.vue');
+  t.ok(
+    /v-if="pricedPartShown\(priced\.discountTotal\)"/.test(tillPage) &&
+      /v-if="pricedPartShown\(priced\.taxTotal\)"/.test(tillPage) &&
+      /data-test="till-priced-net"/.test(tillPage) &&
+      /data-test="till-priced-loyalty"/.test(tillPage) &&
+      [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')].join() ===
+        'false,true',
+    'the breakdown: net, then the discount and tax when not zero, the points, the total'
+  );
+  // The profile set_till_settings makes is "Main till": said in the
+  // viewer's words, as the unnamed till is.
+  const { MAIN_TILL } = await import('agent-tools/tools/tillSettings');
+  const { session: ses } = await import('../src/lib/session');
+  const was = ses.lang;
+  try {
+    const said = (['en', 'vi', 'pl'] as const).map((l) => {
+      ses.lang = l;
+      return [
+        till.tillLabel(MAIN_TILL),
+        till.tillLabel(null),
+        till.tillLabel('Quầy 2'),
+      ];
+    });
+    t.deepEqual(
+      [till.MAIN_TILL === MAIN_TILL, said],
+      [
+        true,
+        [
+          ['Main till', 'Main till', 'Quầy 2'],
+          ['Quầy chính', 'Quầy chính', 'Quầy 2'],
+          ['Kasa główna', 'Kasa główna', 'Quầy 2'],
+        ],
+      ],
+      'the tool’s "Main till" profile in the viewer’s words (pinned to agent-tools); another till by its name'
+    );
+  } finally {
+    ses.lang = was;
+  }
   t.ok(
     /<template v-if="pricedAddsUp\(priced\)">/.test(
       read('ui/src/pages/Till.vue')

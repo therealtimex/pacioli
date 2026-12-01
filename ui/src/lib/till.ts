@@ -407,10 +407,22 @@ export interface CloseResult {
 /** An exact decimal string from units (2 places at least). */
 const str = (u: bigint) => unitsToString(u);
 const units = (v: unknown) => toUnits(v) ?? 0n;
+/** A price part to show: not zero (a sale without tax shows no tax line). */
+export const pricedPartShown = (v: unknown) => units(v) !== 0n;
 
-/** A till's name; the company's one till (no POS profile) in words. */
+/**
+ * The POS profile `set_till_settings` makes when there is none (agent-tools
+ * MAIN_TILL): the company's one till, named in English.
+ */
+export const MAIN_TILL = 'Main till';
+
+/**
+ * A till's name. The company's one till (no POS profile), and the profile
+ * the tool names "Main till", in the viewer's words (r44: the shop set up
+ * through tools showed "Main till" in vi and pl).
+ */
 export function tillLabel(name: string | null | undefined): string {
-  return name ?? t('till.mainTill');
+  return !name || name === MAIN_TILL ? t('till.mainTill') : name;
 }
 
 export function tillStatusKey(s: string): string | null {
