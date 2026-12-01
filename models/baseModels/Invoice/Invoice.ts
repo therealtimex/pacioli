@@ -34,6 +34,7 @@ import {
   getItemVisibility,
   validateLoyaltyProgram,
   isLoyaltyProgramExpiredAndMaxed,
+  redeemableLoyaltyPoints,
 } from 'models/helpers';
 import { StockTransfer } from 'models/inventory/StockTransfer';
 import { validateBatch } from 'models/inventory/helpers';
@@ -47,7 +48,7 @@ import {
   isWholeMinorUnits,
   roundHalfAwayFromZero,
 } from 'utils/currency';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 import { Defaults } from '../Defaults/Defaults';
 import {
   companyAddressSnapshotFormula,
@@ -2144,7 +2145,7 @@ export abstract class Invoice extends Transactional {
           const days = await paymentTermDaysFor(
             this.fyo,
             this.schemaName,
-            this.party as string | undefined
+            this.party
           );
           due = days === null ? null : addCalendarDays(this.date, days);
         }
@@ -2213,14 +2214,24 @@ export abstract class Invoice extends Transactional {
           return 0;
         }
 
+        // Pacioli (#60, lead): as at the invoice's date, not today: the
+        // program ended by then gives none, and otherwise the points the
+        // core lets a redemption dated so take (redeemableLoyaltyPoints,
+        // #16; Party.loyaltyPoints is today's balance, 0 once the program
+        // ended, so a back-dated invoice showed none to redeem).
+        const date = storedCalendarDate(this.date as Date | string);
         const loyaltyProgramName = this.loyaltyProgram as string;
         if (loyaltyProgramName) {
           const isExpiredAndMaxed = await isLoyaltyProgramExpiredAndMaxed(
             this.fyo,
-            loyaltyProgramName
+            loyaltyProgramName,
+            date ?? undefined
           );
           if (isExpiredAndMaxed) {
             return 0;
+          }
+          if (date) {
+            return await redeemableLoyaltyPoints(this.fyo, this.party, date);
           }
         }
 
@@ -2231,7 +2242,7 @@ export abstract class Invoice extends Transactional {
         );
         return loyaltyPoints || 0;
       },
-      dependsOn: ['party', 'loyaltyProgram'],
+      dependsOn: ['party', 'loyaltyProgram', 'date'],
     },
     currency: {
       formula: async () => {

@@ -208,35 +208,50 @@ test('loyalty: an invoice dated within an ended program, posted later, earns', a
 });
 
 test('loyalty: a redemption posted after its program ended is still recorded', async (t) => {
+  // #60 (lead): the program's end is judged by the invoice's date. A
+  // redemption dated within the program posts after the end and is
+  // recorded (#16); one dated after the end is refused at submit. Until
+  // #60 this test posted a redemption dated today after the end moved to
+  // yesterday.
   await program('Shortened Program', {
     fromDate: daysFromToday(-40),
     toDate: daysFromToday(30),
   });
   await partyOn('Redeemer', 'Shortened Program');
   const earn = await draftFor('Redeemer');
+  await earn.set('date', daysFromToday(-3));
   await earn.sync();
   await earn.submit();
   t.equal((await pointsOf('Redeemer')).total, 2000, '2000 earned');
 
-  const redeem = await draftFor('Redeemer');
-  await redeem.set('redeemLoyaltyPoints', true);
-  await redeem.set('loyaltyPoints', 50);
-  await redeem.sync();
-  // The program is ended after the redemption was drafted (and approved).
+  const within = await draftFor('Redeemer');
+  await within.set('date', daysFromToday(-3));
+  await within.set('redeemLoyaltyPoints', true);
+  await within.set('loyaltyPoints', 50);
+  await within.sync();
+  const after = await draftFor('Redeemer');
+  await after.set('redeemLoyaltyPoints', true);
+  await after.set('loyaltyPoints', 50);
+  await after.sync();
+  // The program is ended after both were drafted (and approved).
   const lp = await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, 'Shortened Program');
   await lp.setAndSync('toDate', daysFromToday(-1));
-  let submitted = 'submitted';
-  try {
-    await redeem.submit();
-  } catch (err) {
-    submitted = `threw: ${String((err as Error)?.message ?? err).slice(0, 120)}`;
-  }
-  t.equal(submitted, 'submitted', 'the redemption posts');
+  const submit = async (doc: Doc) => {
+    try {
+      await doc.submit();
+      return 'submitted';
+    } catch (err) {
+      return `threw: ${String((err as Error)?.message ?? err).slice(0, 160)}`;
+    }
+  };
+  t.equal(await submit(within), 'submitted', 'the redemption dated within the program posts');
+  const refused = await submit(after);
+  t.ok(refused.includes('ended on'), `the one dated after the end is refused (#60): ${refused}`);
   const pts = await pointsOf('Redeemer');
   t.deepEqual(
     [pts.entries, pts.total],
     [2, 1950],
-    'its -50 is recorded: 2000 - 50 (it cannot be redeemed again)'
+    'its -50 is recorded: 2000 - 50 (it cannot be redeemed again); the refused one records nothing'
   );
 });
 
