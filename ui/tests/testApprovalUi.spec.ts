@@ -12146,22 +12146,75 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
     [false, null],
     'the list does not check (nothing is shown there)'
   );
+  // #58: the detail and the list, mounted against the server (was: their
+  // templates read as text): the signed posting on the detail only.
+  const detail36 = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
+    id: String(got.id),
+  });
+  const list36 = await mountApp('ApprovalList.vue', '/approvals');
+  t.ok(
+    detail36.byTest('signed-posting').length === 1 &&
+      detail36.byTest('signed-posting-line').length ===
+        (got.posting ?? []).length &&
+      allNodes(list36.root).some(
+        (n) =>
+          n.tag === 'a' && String(n.props.href ?? '').endsWith(`/a/${got.id}`)
+      ) &&
+      list36.byTest('signed-posting').length === 0 &&
+      list36.byTest('posts-differently').length === 0,
+    'on the approval detail only: its signed rows there; the list (which lists it) shows none'
+  );
+  detail36.unmount();
+  list36.unmount();
   await api.decide(APPROVER_TOKEN, got.id, {
     decision: 'reject',
     approverId: 'R36 Owner',
     reason: 'test only (synthetic, r36)',
   });
-  const page = read('ui/src/pages/ApprovalDetail.vue');
-  t.ok(
-    /<SignedPosting :approval="approval" \/>/.test(page) &&
-      !/SignedPosting/.test(read('ui/src/pages/ApprovalList.vue')),
-    'on the approval detail only, not the list'
+  // Posting differently, approved: the same detail with the server's
+  // answer as it would be (postsDifferently, stale). No "the agent posts it
+  // next" and no Post now: posting would be refused.
+  const differs = {
+    ...got,
+    status: 'approved',
+    effectiveStatus: 'stale',
+    decision: {
+      decision: 'approve',
+      approverId: 'R36 Owner',
+      approverKind: 'human',
+      reason: 'ok',
+      decidedAt: '2026-11-20T00:00:00.000Z',
+      signatureValid: true,
+    },
+    postsDifferently: {
+      account: 'Cash',
+      party: null,
+      approved: 'Cr $120.00',
+      now: 'Cr $125.00',
+    },
+  };
+  const differsPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${got.id}`,
+    { id: String(got.id) },
+    {
+      'lib/useApi': {
+        api: { ...api, getApproval: async () => ({ approval: differs }) },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /if \(a\?\.postsDifferently\) return null;/.test(page) &&
-      /!a\.postsDifferently &&/.test(page),
-    'posting differently: no "the agent posts it next" and no Post now (posting would be refused)'
+  t.deepEqual(
+    [
+      differsPage.byTest('posts-differently').length,
+      differsPage.byTest('posting').length,
+      differsPage.byTest('own-post').length,
+    ],
+    [1, 0, 0],
+    'posting differently: the warning; no "the agent posts it next" and no Post now (posting would be refused)'
   );
+  differsPage.unmount();
   t.end();
 });
 
@@ -12257,19 +12310,6 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     null,
     'no "the agent posts it next" for an unused approval'
   );
-  const list = read('ui/src/pages/ApprovalList.vue');
-  const detail = read('ui/src/pages/ApprovalDetail.vue');
-  t.ok(
-    /'approved',\s*'unused',/.test(list) &&
-      /filter\.value === 'unused'\s*\? 'approved'/.test(list) &&
-      /rowsForFilter\(/.test(list) &&
-      /<Alert v-if="unused" tone="info" data-test="unused">/.test(detail) &&
-      /a\.effectiveStatus !== 'unused' &&/.test(detail) &&
-      /approval\.effectiveStatus !== 'unused'\s*"\s*class="flex gap-2"\s*data-test="current-check"/.test(
-        detail
-      ),
-    'the list’s Not used tab (fetched as approved); the detail’s note; no Post now'
-  );
 
   // 4. On the suite's server: an approval made unused by a batch posting
   // its document; a due date on what is approved.
@@ -12339,6 +12379,38 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     approvedTab.some((r) => r.id === got.id),
     'the list: under Not used'
   );
+  // #58: the list's tabs and the detail, mounted against the server (was:
+  // their templates read as text).
+  const linked = (pg: { root: import('./sfc').TestNode }, id: string) =>
+    allNodes(pg.root).some(
+      (n) => n.tag === 'a' && String(n.props.href ?? '').endsWith(`/a/${id}`)
+    );
+  const unusedTab = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=unused'
+  );
+  const approvedTab2 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=approved'
+  );
+  const unusedPage = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
+    id: String(got.id),
+  });
+  t.deepEqual(
+    [
+      linked(unusedTab, String(got.id)),
+      linked(approvedTab2, String(got.id)),
+      unusedPage.byTest('unused').length,
+      unusedPage.byTest('posting').length +
+        unusedPage.byTest('own-post').length +
+        unusedPage.byTest('current-check').length,
+    ],
+    [true, false, 1, 0],
+    'the list: under Not used, not under Approved; the detail: the note, no next step, no Post now, no current check'
+  );
+  unusedTab.unmount();
+  approvedTab2.unmount();
+  unusedPage.unmount();
   const fyo = getFyo();
   const inv = fyo.doc.getNewDoc('SalesInvoice', {
     party: 'R30 Statement Customer',
