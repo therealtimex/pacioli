@@ -9,8 +9,18 @@
  * journal entry is settled by an ordinary payment, which cannot reference a
  * journal entry (core-verify s04r2 R2).
  *
+ * #44 (lead r22): a line on an **untyped balance-sheet leaf** (root Asset or
+ * Liability, no `accountType`, e.g. TT133's 141 advances or 3388 other
+ * payables) may name a party too, with no role check: the ledger row keeps
+ * it and the general ledger reads it per party (an employee's advance or
+ * reimbursement). It counts in no party outstanding and no statement or
+ * ageing (journalOutstanding and the #45 reads take typed Receivable and
+ * Payable accounts only), and the cash flow classification is unchanged.
+ *
  * Refused:
- * - a party on any other account (`JOURNAL_PARTY_NOT_ALLOWED`);
+ * - a party on any other account (`JOURNAL_PARTY_NOT_ALLOWED`): untyped
+ *   Income, Expense and Equity leaves, and every typed account other than
+ *   Receivable and Payable (Bank, Cash, Stock, Tax, …);
  * - a party whose role does not fit the account (`PARTY_ROLE_MISMATCH`): a
  *   receivable needs a Customer (or Both), a payable a Supplier (or Both).
  *   A customer advance sits on 131 and a supplier advance on 331, so the
@@ -36,6 +46,9 @@ export class JournalPartyError extends ValidationError {
   }
 }
 
+/** #44: the roots whose untyped leaves may carry a party (any role). */
+const UNTYPED_PARTY_ROOTS: readonly string[] = ['Asset', 'Liability'];
+
 const ROLES: Record<string, string[]> = {
   [AccountTypeEnum.Receivable]: ['Customer', 'Both'],
   [AccountTypeEnum.Payable]: ['Supplier', 'Both'],
@@ -59,11 +72,26 @@ export async function validateJournalParties(entry: Doc) {
       'accountType'
     )) as string | undefined;
     const allowed = ROLES[accountType ?? ''];
-    if (!allowed) {
+    const untypedBalanceSheet =
+      !accountType &&
+      UNTYPED_PARTY_ROOTS.includes(
+        (await fyo.getValue(
+          ModelNameEnum.Account,
+          account,
+          'rootType'
+        )) as string
+      );
+    if (!allowed && !untypedBalanceSheet) {
       throw new JournalPartyError(
         'JOURNAL_PARTY_NOT_ALLOWED',
         `${label}: a party is allowed only on a Receivable or Payable ` +
-          `account; this one is ${accountType || 'neither'}.`
+          `account, or an asset or liability account without a type (such ` +
+          `as advances to employees); this one is ${
+            accountType ||
+            `an untyped ${String(
+              await fyo.getValue(ModelNameEnum.Account, account, 'rootType')
+            )} account`
+          }.`
       );
     }
 
@@ -72,6 +100,11 @@ export async function validateJournalParties(entry: Doc) {
         'PARTY_NOT_FOUND',
         `${label}: party ${party} does not exist.`
       );
+    }
+
+    // #44: an untyped asset or liability line takes any party role.
+    if (!allowed) {
+      continue;
     }
 
     const role = (await fyo.getValue(ModelNameEnum.Party, party, 'role')) as

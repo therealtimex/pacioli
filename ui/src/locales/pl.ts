@@ -157,6 +157,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'bramka księgowania odmówiła jego zaksięgowania',
     'refusal.APPROVAL_STALE':
       'reguła ceny lub rabatu zmieniła się po zatwierdzeniu, więc przy księgowaniu ceny już się nie zgadzały',
+    'refusal.ACCOUNT_DISABLED':
+      'księguje na konto wyłączone po zatwierdzeniu, więc nie można go było zaksięgować',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Słowa serwera',
     'nav.groupRefs': 'Konta zbiorcze',
@@ -2051,8 +2053,14 @@ export default language({
       'Zamknięta bez niczego do zatwierdzenia ani księgowania: nic nie sprzedano, a policzona gotówka ({amount}) się zgadzała.',
     'till.status.closed': 'Zamknięta (nic do księgowania)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'Dokument tej zmiany lub wypłata gotówki księguje na wyłączone konto. Nic nie zapisano: zamknij ponownie z innym kontem albo poproś o włączenie konta.',
     'till.refusal.BATCH_APPROVED':
       'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Gotówka przekazana przez klienta dotyczy płatności gotówką, a ta sprzedaż jej nie ma. Przyjmij gotówkę albo pomiń przekazaną kwotę.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'Przekazana gotówka jest mniejsza niż część sprzedaży płacona gotówką. Przelicz ją ponownie.',
     'till.refusal.COUNT_RECORDED':
       'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -2112,5 +2120,73 @@ export default language({
       'Ta zmiana jest zaksięgowana: jej zapis zamknięcia jest w księgach.',
     'batch.superseded':
       'Nowszy wniosek zastąpił ten pakiet, więc nie można go już rozstrzygnąć. Rozstrzygnij nowszy:',
+    // #43: budgets against actuals (read-only; lib/budgets.ts).
+    'nav.budgets': 'Budżety',
+    'budgets.title': 'Budżety',
+    'budgets.intro':
+      'Każdy budżet w zestawieniu z księgami, według kont i miesięcy. Budżety ustala agent (set_budget); ta strona je pokazuje i niczego nie zmienia.',
+    'budgets.none': 'Nie ma jeszcze budżetu. Agent ustala go przez set_budget.',
+    'budgets.listTitle': 'Budżety według roku obrotowego',
+    'budgets.year': 'Rok obrotowy {range}',
+    'budgets.accounts.one': '{count} konto',
+    'budgets.accounts.few': '{count} konta',
+    'budgets.accounts.many': '{count} kont',
+    'budgets.accounts.other': '{count} konta',
+    'budgets.lines.one': '{count} kwota miesięczna',
+    'budgets.lines.few': '{count} kwoty miesięczne',
+    'budgets.lines.many': '{count} kwot miesięcznych',
+    'budgets.lines.other': '{count} kwoty miesięcznej',
+    'budgets.fromMonth': 'Od miesiąca',
+    'budgets.toMonth': 'Do miesiąca',
+    'budgets.figure': 'W każdym miesiącu',
+    'budgets.figure.variance': 'Odchylenie',
+    'budgets.figure.actual': 'Wykonanie',
+    'budgets.figure.budget': 'Budżet',
+    'budgets.runningLabel': 'Miesiące',
+    'budgets.eachMonth': 'Każdy miesiąc osobno',
+    'budgets.cumulative': 'Narastająco',
+    'budgets.help':
+      'Wykonanie to obroty w księdze w danym miesiącu, w kierunku samego konta (koszty i aktywa: Wn − Ma; przychody, zobowiązania i kapitał: Ma − Wn). Odchylenie = wykonanie − budżet: powyżej zera to przekroczenie budżetu, poniżej zera wykonanie poniżej budżetu. Grupa to suma jej kont. Zapisy zamknięcia roku są pominięte w przychodach i kosztach, jak w rachunku zysków i strat.',
+    'budgets.balanceSheetNote':
+      'Dla kont bilansowych (aktywa, zobowiązania, kapitał) wykonanie to obroty netto w okresie, nie saldo.',
+    'budgets.subtree': 'Tylko {account} i konta pod nim.',
+    'budgets.allAccounts': 'Pokaż wszystkie konta',
+    'budgets.noRows':
+      'Na tych kontach w tych miesiącach nie ma budżetu ani zapisów.',
+    'budgets.narrow':
+      'Na wąskim ekranie każde konto pokazuje sumy za wybrane miesiące. Wybierz najwyżej trzy miesiące, aby zobaczyć je miesiąc po miesiącu.',
+    'budgets.account': 'Konto',
+    'budgets.monthsEach': '{figure} według miesięcy',
+    'budgets.monthsRunning': '{figure} narastająco według miesięcy',
+    'budgets.total': 'Razem {range}',
+    'budgets.root.Income': 'Przychody',
+    'budgets.root.Expense': 'Koszty',
+    'budgets.root.Asset': 'Aktywa',
+    'budgets.root.Liability': 'Zobowiązania',
+    'budgets.root.Equity': 'Kapitał',
+    'budgets.disabled': 'Wyłączone',
+    'budgets.onlyThis': 'Tylko ta grupa',
+    'budgets.over': 'ponad budżet o {amount}',
+    'budgets.under': 'poniżej budżetu o {amount}',
+    'budgets.on': 'zgodnie z budżetem',
+    'budgets.historyTitle': 'Zmiany budżetu {budget}',
+    'budgets.noHistory': 'Nie zapisano żadnej zmiany.',
+    'budgets.added': 'Utworzono',
+    'budgets.changed': 'Zmieniono',
+    'budgets.by': 'przez {agent}',
+    'budgets.why': 'Powód: {reason}',
+    'budgets.changedDates': 'Rok zmieniono z {before} na {after}.',
+    'budgets.changedDescription': 'Zmieniono opis.',
+    'budgets.lineAdded': 'dodano, {after} na rok',
+    'budgets.lineRemoved': 'usunięto (było {before} na rok)',
+    'budgets.lineChanged': '{before} → {after} na rok',
+    'budgets.monthsChanged.one': '({count} miesiąc zmieniony)',
+    'budgets.monthsChanged.few': '({count} miesiące zmienione)',
+    'budgets.monthsChanged.many': '({count} miesięcy zmienionych)',
+    'budgets.monthsChanged.other': '({count} miesiąca zmienionego)',
+    'budgets.more.one': '{count} konto więcej',
+    'budgets.more.few': '{count} konta więcej',
+    'budgets.more.many': '{count} kont więcej',
+    'budgets.more.other': '{count} konta więcej',
   },
 });

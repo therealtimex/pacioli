@@ -94,6 +94,7 @@ import {
   importCsvTool,
   setCsvMappingTool,
 } from './tools/csvImport';
+import { setTillSettingsTool, updatePartyAccountTool } from './tools/tillSettings';
 import {
   getBudgetsTool,
   getBudgetVarianceTool,
@@ -369,6 +370,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setBudgetTool,
     getBudgetsTool,
     getBudgetVarianceTool,
+    updatePartyAccountTool,
+    setTillSettingsTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
     createDraftSettlementTool,
