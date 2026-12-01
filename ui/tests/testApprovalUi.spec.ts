@@ -12843,6 +12843,7 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
       /<Gstr1Tables v-if="isGstr1"/.test(forms) &&
       /data-test="form-warnings"/.test(forms) &&
       /:lang="localLang"/.test(forms) &&
+      (forms.match(/v-if="[^"]*\.en !== [^"]*\.local"/g) ?? []).length === 3 &&
       /gstRefusalKey\(/.test(activity) &&
       !/\{\{ a\.error \}\}/.test(activity),
     'the register in Reports and GSTR-1 in the forms, for India only; GSTR-3B’s warnings; the activity log’s refusals in words, not as JSON'

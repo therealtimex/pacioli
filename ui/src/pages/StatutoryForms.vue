@@ -361,7 +361,13 @@ watch([chosen, period], (n, o) => {
         <h2 class="text-xl font-semibold" :lang="localLang">
           {{ form.data.value.form.name.local }}
         </h2>
-        <p class="text-text-muted" lang="en">
+        <p
+          v-if="
+            form.data.value.form.name.en !== form.data.value.form.name.local
+          "
+          class="text-text-muted"
+          lang="en"
+        >
           {{ form.data.value.form.name.en }}
         </p>
         <p class="text-sm text-text-muted">
@@ -393,10 +399,15 @@ watch([chosen, period], (n, o) => {
                 class="num"
                 role="columnheader"
               >
-                <span class="th-wrap" lang="vi">{{ c.label.local }}</span>
-                <span class="th-wrap block text-xs font-normal" lang="en">{{
-                  c.label.en
+                <span class="th-wrap" :lang="localLang">{{
+                  c.label.local
                 }}</span>
+                <span
+                  v-if="c.label.en !== c.label.local"
+                  class="th-wrap block text-xs font-normal"
+                  lang="en"
+                  >{{ c.label.en }}</span
+                >
                 <span class="th-wrap block text-xs font-normal">{{
                   columnText(c)
                 }}</span>
@@ -423,8 +434,11 @@ watch([chosen, period], (n, o) => {
                     class="block"
                     :class="INDENT[Math.min(l.level, INDENT.length - 1)]"
                   >
-                    <span lang="vi">{{ l.label.local }}</span>
+                    <span :lang="localLang">{{ l.label.local }}</span>
+                    <!-- English under, when it says something else (India's
+                         forms are English already). -->
                     <span
+                      v-if="l.label.en !== l.label.local"
                       class="block text-xs font-normal text-text-muted"
                       lang="en"
                       >{{ l.label.en }}</span
