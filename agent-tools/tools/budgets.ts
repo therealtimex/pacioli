@@ -33,6 +33,7 @@ import {
 import { companyCurrency } from '../helpers';
 import { dateFromISO, dateToISO } from '../money';
 import { InferShape, s, writeFields } from '../spec';
+import { principalKey } from '../selfApproval';
 import { ReadTool, WriteTool } from '../types';
 import { findChartAccount } from './chart';
 import { companyDecimals } from './imports';
@@ -81,6 +82,28 @@ export async function getBudget(
     description: (row.description as string) || null,
     lines,
   };
+}
+
+/**
+ * The stored name of the budget `typed` names: the same name, or one that
+ * differs only in letter case, spaces or compatibility forms (lead r20,
+ * the fold party names use: principalKey). Null if none.
+ */
+export async function findBudgetName(
+  fyo: Fyo,
+  typed: string
+): Promise<string | null> {
+  const name = budgetName(typed);
+  if (await fyo.db.exists(BUDGET, name)) return name;
+  const key = principalKey(name);
+  const names = (
+    (await fyo.db.getAllRaw(BUDGET, {
+      fields: ['name'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  return names.find((n) => principalKey(n) === key) ?? null;
 }
 
 /**
@@ -195,7 +218,7 @@ export const setBudgetTool: WriteTool = {
   name: 'set_budget',
   kind: 'write',
   description:
-    "Create or change a budget (#43): one fiscal year (fromDate..toDate) in months, by name; several per year are allowed (\"Original 2027\", \"Revised 2027\"). Give `name` to create one (a name that exists is refused, CONFLICT) or `budget` to change an existing one (NOT_FOUND if there is none): its dates, description and lines are replaced. Names are trimmed and composed (NFC). `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after), no approval: it posts nothing. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account and month twice, an amount finer than the minor unit; and dates that are not one fiscal year.",
+    "Create or change a budget (#43): one fiscal year (fromDate..toDate) in months, by name; several per year are allowed (\"Original 2027\", \"Revised 2027\"). Give `name` to create one (a name that exists is refused, CONFLICT) or `budget` to change an existing one (NOT_FOUND if there is none): its dates, description and lines are replaced. Names are trimmed and composed (NFC), stored as typed, and compared ignoring letter case and extra spaces: a name differing from an existing one only so is refused (CONFLICT, naming it), and `budget` finds a budget whatever the case. `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after), no approval: it posts nothing. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account and month twice, an amount finer than the minor unit; and dates that are not one fiscal year.",
   input: setInput,
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
@@ -206,8 +229,11 @@ export const setBudgetTool: WriteTool = {
       );
     const creating = input.name !== undefined;
     const field = creating ? 'name' : 'budget';
-    const name = budgetName((creating ? input.name : input.budget) ?? '');
-    if (!name) throw fieldError(field, 'is empty');
+    const typed = budgetName((creating ? input.name : input.budget) ?? '');
+    if (!typed) throw fieldError(field, 'is empty');
+    // The stored budget this names, whatever the letter case (lead r20).
+    const existing = await findBudgetName(fyo, typed);
+    const name = creating ? typed : existing ?? typed;
     // A call resumed after its change was committed: that change's answer.
     if (
       call.reference?.schemaName === BUDGET &&
@@ -225,16 +251,21 @@ export const setBudgetTool: WriteTool = {
         },
         reference: call.reference,
       };
-    const before = await getBudget(fyo, name);
-    if (creating && before)
+    if (creating && existing)
       throw new AgentToolError(
         'CONFLICT',
-        `name: budget "${name}" already exists; change it with \`budget: "${name}"\``,
+        `name: budget "${existing}" already exists${
+          existing === typed
+            ? ''
+            : ' (budget names are compared ignoring letter case and extra spaces)'
+        }; change it with \`budget: "${existing}"\``,
         {
           field: 'name',
           issues: [{ field: 'name', message: 'already exists' }],
+          existing,
         }
       );
+    const before = creating ? null : await getBudget(fyo, name);
     if (!creating && !before)
       throw fieldError(
         'budget',
@@ -424,7 +455,8 @@ const budgetsInput = s.object({
 
 export async function listBudgets(fyo: Fyo, name?: string) {
   if (name !== undefined) {
-    const one = await getBudget(fyo, budgetName(name));
+    const found = await findBudgetName(fyo, name);
+    const one = found ? await getBudget(fyo, found) : null;
     if (!one)
       throw fieldError(
         'name',
@@ -496,7 +528,8 @@ export const varianceInput = s.object({
 export type VarianceArgs = InferShape<typeof varianceInput.shape>;
 
 export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
-  const budget = await getBudget(fyo, budgetName(input.budget));
+  const found = await findBudgetName(fyo, input.budget);
+  const budget = found ? await getBudget(fyo, found) : null;
   if (!budget)
     throw fieldError(
       'budget',

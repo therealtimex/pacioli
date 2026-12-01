@@ -370,6 +370,53 @@ const sign = (rootType: string) =>
       ],
     });
     t.equal(same.changed, false, 'the same budget again: changed false');
+
+    // Lead tools-task r20 (verifier-2 r27 note 1): names compare ignoring
+    // letter case and extra spaces, as party names do; stored as typed.
+    for (const typed of [
+      'kế hoạch 2026',
+      '  KẾ   HOẠCH 2026'.normalize('NFD'),
+    ]) {
+      const e = await h.refusal('set_budget', { ...base, name: typed });
+      t.deepEqual(
+        [e.code, e.details?.existing, e.message.includes('"Kế hoạch 2026"')],
+        ['CONFLICT', 'Kế hoạch 2026', true],
+        `"${typed}" at create: CONFLICT naming "Kế hoạch 2026"`
+      );
+    }
+    t.equal(
+      (await fyo.db.getAllRaw('Budget', { fields: ['name'] })).length,
+      2,
+      'no second budget'
+    );
+    const byCase = await h.write('set_budget', {
+      ...base,
+      budget: 'ĐIỀU CHỈNH 2026',
+      lines: [
+        { account: a.e1, period: '2026-03', amount: '2' },
+        { account: a.e1, period: '2026-04', amount: '4' },
+      ],
+    });
+    t.deepEqual(
+      [byCase.changed, byCase.budget.name, byCase.budget.lines[1].amount],
+      [true, 'Điều chỉnh 2026', '4'],
+      '`budget` finds it whatever the case; the stored name keeps its case'
+    );
+    t.notOk(
+      await fyo.db.exists('Budget', 'ĐIỀU CHỈNH 2026'),
+      'no budget under the typed case'
+    );
+    const found = await h.read('get_budgets', { name: 'điều chỉnh 2026' });
+    t.equal(found.budgets[0].name, 'Điều chỉnh 2026', 'get_budgets too');
+    const v = await h.read('get_budget_variance', {
+      budget: 'ĐIỀU chỉnh 2026',
+    });
+    t.equal(v.budget, 'Điều chỉnh 2026', 'and get_budget_variance');
+    const mixed = await h.write('set_budget', {
+      ...base,
+      name: 'Plan B Mixed',
+    });
+    t.equal(mixed.budget.name, 'Plan B Mixed', 'a new name is stored as typed');
   });
 
   test('VN set_budget: refusals, each naming its line', async (t) => {
