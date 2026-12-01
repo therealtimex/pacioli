@@ -1,0 +1,632 @@
+<script setup lang="ts">
+/**
+ * #43, `#/budgets?budget&fromPeriod&toPeriod&account&figure&cumulative`
+ * (in Reports; lib/budgets.ts). Read-only: a budget is set only through
+ * the agent's set_budget.
+ * - The budgets by fiscal year, each with its counts; the chosen one's
+ *   history (who, when, why, and what changed per account).
+ * - Its variance: account × month (the budget, the actual or the variance
+ *   in each month, or their running figures), each row's range total of
+ *   all three, the variance in words (over / under / on budget); groups
+ *   summed up the tree in bold, a group's subtree on its own; a disabled
+ *   account marked; the balance sheet note (the movement, not the
+ *   balance); Download CSV.
+ * - The running figures are added here (withRunning): the view refuses
+ *   `cumulative` in a query string.
+ */
+import { computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import {
+  budgetChangeSummary,
+  budgetCsvName,
+  budgetMonths,
+  budgetsByYear,
+  cellOf,
+  chosenBudget,
+  FIGURES,
+  isBalanceSheet,
+  withRunning,
+  monthEnd,
+  rowSections,
+  varianceWords,
+  type BudgetDetail,
+  type BudgetSummary,
+  type BudgetVariance,
+  type Figure,
+} from '../lib/budgets';
+import { t, tn } from '../lib/session';
+import { amt, dateRange, periodText, when } from '../lib/format';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Card from '../components/ui/Card.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Tabs from '../components/ui/Tabs.vue';
+import CsvButton from '../components/CsvButton.vue';
+
+usePageTitle(() => t('budgets.title'));
+const route = useRoute();
+const router = useRouter();
+// Literal class names, so the Tailwind purge keeps them.
+const INDENT = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16'];
+const q = (k: string) =>
+  typeof route.query[k] === 'string' ? (route.query[k] as string).trim() : '';
+
+const list = useLoad(
+  async () =>
+    (await api.view<{ budgets: BudgetSummary[] }>(token(), 'budgets', {}))
+      .budgets
+);
+const years = computed(() => budgetsByYear(list.data.value ?? []));
+const chosen = computed(() =>
+  list.data.value ? chosenBudget(list.data.value, q('budget')) : null
+);
+/** The chosen budget's summary (the address may differ in letter case). */
+const summary = computed(() => {
+  const name = chosen.value;
+  if (!name) return null;
+  const key = name.normalize('NFC').toLocaleLowerCase();
+  return (
+    (list.data.value ?? []).find(
+      (b) => b.name.normalize('NFC').toLocaleLowerCase() === key
+    ) ?? null
+  );
+});
+const months = computed(() =>
+  summary.value
+    ? budgetMonths(summary.value.fromDate, summary.value.toDate)
+    : []
+);
+/** A month from the address, only if it is one of the budget's. */
+const monthQuery = (k: string) =>
+  months.value.includes(q(k)) ? q(k) : undefined;
+const fromPeriod = computed(() => monthQuery('fromPeriod'));
+const toPeriod = computed(() => monthQuery('toPeriod'));
+const account = computed(() => q('account'));
+const figure = computed<Figure>(() =>
+  (FIGURES as readonly string[]).includes(q('figure'))
+    ? (q('figure') as Figure)
+    : 'variance'
+);
+const cumulative = computed(() => q('cumulative') === '1');
+
+const detail = useLoad(async () =>
+  chosen.value
+    ? (
+        await api.view<{ budgets: BudgetDetail[] }>(token(), 'budgets', {
+          name: chosen.value,
+        })
+      ).budgets[0] ?? null
+    : null
+);
+const params = (format?: string) => ({
+  budget: chosen.value ?? '',
+  fromPeriod: fromPeriod.value,
+  toPeriod: toPeriod.value,
+  account: account.value || undefined,
+  format,
+});
+const variance = useLoad(async () =>
+  chosen.value
+    ? api.view<BudgetVariance>(token(), 'budget-variance', params())
+    : null
+);
+async function csv() {
+  return (await api.view<BudgetVariance>(token(), 'budget-variance', params('csv')))
+    .csv;
+}
+/** With the running figures added when asked for (see withRunning). */
+const v = computed(() =>
+  variance.data.value
+    ? cumulative.value
+      ? withRunning(variance.data.value)
+      : variance.data.value
+    : null
+);
+const sections = computed(() => (v.value ? rowSections(v.value.rows) : []));
+const shownMonths = computed(() =>
+  v.value?.rows[0]?.periods.map((p) => p.period) ??
+  months.value.filter(
+    (m) =>
+      (!fromPeriod.value || m >= fromPeriod.value) &&
+      (!toPeriod.value || m <= toPeriod.value)
+  )
+);
+const anyBalanceSheet = computed(() =>
+  (v.value?.rows ?? []).some((r) => isBalanceSheet(r.rootType))
+);
+const history = computed(() =>
+  [...(detail.data.value?.history ?? [])].reverse().map((h) => ({
+    ...h,
+    summary: budgetChangeSummary(h),
+  }))
+);
+/** The ledger of an account for the months shown. */
+const ledgerTo = (accountName: string) =>
+  v.value
+    ? {
+        name: 'ledger',
+        query: {
+          account: accountName,
+          from: `${v.value.fromPeriod}-01`,
+          to: monthEnd(v.value.toPeriod),
+        },
+      }
+    : { name: 'ledger', query: { account: accountName } };
+
+function setQuery(values: Record<string, string | undefined>) {
+  void router.replace({ query: { ...route.query, ...values } });
+}
+/** "2027-01 – 2027-12", or one month alone. */
+const monthRange = (from: string, to: string) =>
+  from === to ? periodText(from) : `${periodText(from)} – ${periodText(to)}`;
+const SHOWN = 4;
+
+onMounted(list.load);
+watch(chosen, () => {
+  void detail.load();
+});
+watch([chosen, fromPeriod, toPeriod, account], () => {
+  void variance.load();
+});
+</script>
+
+<template>
+  <main
+    class="mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
+    data-test="budgets"
+  >
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold">{{ t('budgets.title') }}</h1>
+      <p class="text-text-muted">{{ t('budgets.intro') }}</p>
+    </div>
+
+    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
+    <Skeleton
+      v-if="list.loading.value && !list.data.value"
+      :label="t('app.loading')"
+      :lines="3"
+    />
+    <EmptyState
+      v-if="list.data.value && !list.data.value.length"
+      data-test="budgets-none"
+    >
+      {{ t('budgets.none') }}
+    </EmptyState>
+
+    <section
+      v-if="years.length"
+      class="space-y-3"
+      :aria-label="t('budgets.listTitle')"
+      data-test="budgets-list"
+    >
+      <div
+        v-for="y in years"
+        :key="`${y.fromDate}..${y.toDate}`"
+        class="space-y-2"
+        data-test="budget-year"
+      >
+        <h2 class="text-lg font-semibold">
+          {{ t('budgets.year', { range: dateRange(y.fromDate, y.toDate) }) }}
+        </h2>
+        <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="b in y.budgets" :key="b.name">
+            <Card
+              class="p-3 h-full"
+              :class="
+                summary && summary.name === b.name ? 'ring-2 ring-primary' : ''
+              "
+              :data-budget="b.name"
+              data-test="budget-item"
+            >
+              <router-link
+                class="link font-semibold break-words"
+                :to="{
+                  query: {
+                    ...route.query,
+                    budget: b.name,
+                    fromPeriod: undefined,
+                    toPeriod: undefined,
+                    account: undefined,
+                  },
+                }"
+                :aria-current="
+                  summary && summary.name === b.name ? 'true' : undefined
+                "
+                >{{ b.name }}</router-link
+              >
+              <p
+                v-if="b.description"
+                class="text-sm text-text-muted break-words"
+              >
+                {{ b.description }}
+              </p>
+              <p class="text-sm text-text-muted">
+                {{ tn('budgets.accounts', b.accountCount) }} ·
+                {{ tn('budgets.lines', b.lineCount) }}
+              </p>
+            </Card>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <template v-if="chosen">
+      <div class="flex flex-wrap items-end gap-4" data-test="budget-controls">
+        <div v-if="months.length" class="space-y-1">
+          <Label for="budget-from">{{ t('budgets.fromMonth') }}</Label>
+          <Select
+            id="budget-from"
+            :model-value="v?.fromPeriod ?? fromPeriod ?? months[0]"
+            data-test="budget-from"
+            @update:model-value="(x) => setQuery({ fromPeriod: x })"
+          >
+            <option v-for="m in months" :key="m" :value="m">
+              {{ periodText(m) }}
+            </option>
+          </Select>
+        </div>
+        <div v-if="months.length" class="space-y-1">
+          <Label for="budget-to">{{ t('budgets.toMonth') }}</Label>
+          <Select
+            id="budget-to"
+            :model-value="v?.toPeriod ?? toPeriod ?? months[months.length - 1]"
+            data-test="budget-to"
+            @update:model-value="(x) => setQuery({ toPeriod: x })"
+          >
+            <option v-for="m in months" :key="m" :value="m">
+              {{ periodText(m) }}
+            </option>
+          </Select>
+        </div>
+        <Tabs
+          :model-value="figure"
+          :items="
+            FIGURES.map((f) => ({
+              value: f,
+              label: t(`budgets.figure.${f}`),
+              attrs: { 'data-figure': f },
+            }))
+          "
+          :label="t('budgets.figure')"
+          id-base="budget-figure"
+          controls="budget-panel"
+          @update:model-value="(x) => setQuery({ figure: x })"
+        />
+        <Tabs
+          :model-value="cumulative ? '1' : '0'"
+          :items="[
+            {
+              value: '0',
+              label: t('budgets.eachMonth'),
+              attrs: { 'data-cumulative': '0' },
+            },
+            {
+              value: '1',
+              label: t('budgets.cumulative'),
+              attrs: { 'data-cumulative': '1' },
+            },
+          ]"
+          :label="t('budgets.runningLabel')"
+          id-base="budget-cumulative"
+          @update:model-value="
+            (x) => setQuery({ cumulative: x === '1' ? '1' : undefined })
+          "
+        />
+        <CsvButton
+          v-if="v"
+          :fetch-csv="csv"
+          :file-name="
+            budgetCsvName({
+              budget: v.budget,
+              fromPeriod: v.fromPeriod,
+              toPeriod: v.toPeriod,
+              account: account || null,
+            })
+          "
+        />
+      </div>
+
+      <p class="text-sm text-text-muted" data-test="budget-help">
+        {{ t('budgets.help') }}
+      </p>
+      <Alert
+        v-if="anyBalanceSheet"
+        tone="info"
+        data-test="budget-balance-sheet-note"
+        >{{ t('budgets.balanceSheetNote') }}</Alert
+      >
+      <p v-if="account" class="text-sm" data-test="budget-subtree">
+        {{ t('budgets.subtree', { account }) }}
+        {{ ' ' }}
+        <router-link
+          class="link"
+          :to="{ query: { ...route.query, account: undefined } }"
+          data-test="budget-subtree-all"
+          >{{ t('budgets.allAccounts') }}</router-link
+        >
+      </p>
+
+      <Alert v-if="variance.error.value" tone="error">{{
+        variance.error.value
+      }}</Alert>
+      <Skeleton
+        v-if="variance.loading.value && !v"
+        :label="t('app.loading')"
+        :lines="4"
+      />
+      <EmptyState v-if="v && !v.rows.length" data-test="budget-rows-none">
+        {{ t('budgets.noRows') }}
+      </EmptyState>
+      <Card
+        v-if="v && v.rows.length"
+        id="budget-panel"
+        tabindex="0"
+        as="div"
+        class="overflow-x-auto"
+        role="tabpanel"
+        :aria-labelledby="`budget-figure-${figure}`"
+      >
+        <!-- Up to 639 px one card per account: each month and the totals
+             labelled. -->
+        <table
+          class="tbl tbl-cards tbl-cards-wide tbl-sticky"
+          role="table"
+          data-test="budget-table"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" rowspan="2" class="cell-account">
+                {{ t('budgets.account') }}
+              </th>
+              <th
+                role="columnheader"
+                class="text-center"
+                :colspan="shownMonths.length"
+              >
+                {{
+                  t(
+                    cumulative ? 'budgets.monthsRunning' : 'budgets.monthsEach',
+                    { figure: t(`budgets.figure.${figure}`) }
+                  )
+                }}
+              </th>
+              <th role="columnheader" class="text-center" colspan="3">
+                {{
+                  t('budgets.total', {
+                    range: monthRange(v.fromPeriod, v.toPeriod),
+                  })
+                }}
+              </th>
+            </tr>
+            <tr role="row">
+              <th
+                v-for="m in shownMonths"
+                :key="m"
+                role="columnheader"
+                class="num"
+              >
+                <span class="whitespace-nowrap">{{ periodText(m) }}</span>
+              </th>
+              <th role="columnheader" class="num">
+                {{ t('budgets.figure.budget') }}
+              </th>
+              <th role="columnheader" class="num">
+                {{ t('budgets.figure.actual') }}
+              </th>
+              <th role="columnheader" class="num">
+                {{ t('budgets.figure.variance') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            v-for="s in sections"
+            :key="s.rootType"
+            role="rowgroup"
+            :data-root="s.rootType"
+          >
+            <tr role="row" class="bg-surface-subtle" data-kind="section">
+              <td
+                role="cell"
+                class="cell-account font-semibold"
+                :colspan="shownMonths.length + 4"
+                data-test="budget-section"
+              >
+                {{ t(`budgets.root.${s.rootType}`) }}
+              </td>
+            </tr>
+            <tr
+              v-for="r in s.rows"
+              :key="r.account"
+              role="row"
+              :class="{ 'font-semibold': r.isGroup }"
+              :data-account="r.account"
+              :data-group="r.isGroup ? '1' : '0'"
+              data-test="budget-row"
+            >
+              <td role="cell" class="cell-account">
+                <span
+                  class="inline-block break-words"
+                  :class="INDENT[Math.min(r.level, INDENT.length - 1)]"
+                  ><router-link class="link" :to="ledgerTo(r.account)">{{
+                    r.account
+                  }}</router-link
+                  ><template v-if="r.disabled"
+                    >{{ ' '
+                    }}<Badge variant="outline" data-test="budget-disabled">{{
+                      t('budgets.disabled')
+                    }}</Badge></template
+                  ><template v-if="r.isGroup && r.account !== account"
+                    >{{ ' '
+                    }}<router-link
+                      class="link text-xs font-normal"
+                      :to="{ query: { ...route.query, account: r.account } }"
+                      data-test="budget-only"
+                      >{{ t('budgets.onlyThis') }}</router-link
+                    ></template
+                  ></span
+                >
+              </td>
+              <td
+                v-for="p in r.periods"
+                :key="p.period"
+                role="cell"
+                class="num"
+                :data-label="periodText(p.period)"
+                :data-period="p.period"
+              >
+                {{ amt(cellOf(p, figure, cumulative)) }}
+              </td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('budgets.figure.budget')"
+                data-test="budget-total-budget"
+              >
+                {{ amt(r.total.budget) }}
+              </td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('budgets.figure.actual')"
+                data-test="budget-total-actual"
+              >
+                {{ amt(r.total.actual) }}
+              </td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('budgets.figure.variance')"
+                data-test="budget-total-variance"
+              >
+                {{ amt(r.total.variance) }}
+                <span
+                  class="block text-xs font-normal text-text-muted"
+                  data-test="budget-variance-words"
+                  >{{
+                    t(varianceWords(r.total.variance).key, {
+                      amount: amt(varianceWords(r.total.variance).amount),
+                    })
+                  }}</span
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+
+      <section
+        v-if="detail.data.value"
+        class="space-y-2"
+        data-test="budget-history"
+      >
+        <h2 class="text-lg font-semibold">
+          {{ t('budgets.historyTitle', { budget: detail.data.value.name }) }}
+        </h2>
+        <p
+          v-if="detail.data.value.description"
+          class="text-sm text-text-muted break-words"
+        >
+          {{ detail.data.value.description }}
+        </p>
+        <EmptyState v-if="!history.length" data-test="budget-history-none">
+          {{ t('budgets.noHistory') }}
+        </EmptyState>
+        <ol v-else class="space-y-2">
+          <li
+            v-for="h in history"
+            :key="h.auditRecord"
+            class="text-sm"
+            data-test="budget-change"
+          >
+            <p>
+              <span class="font-semibold">{{
+                t(
+                  h.kind === 'BudgetAdded' ? 'budgets.added' : 'budgets.changed'
+                )
+              }}</span>
+              {{ ' ' }}
+              <span class="tnum">{{ when(h.at) }}</span
+              ><template v-if="h.agentId"
+                >{{ ' · '
+                }}{{ t('budgets.by', { agent: h.agentId }) }}</template
+              >
+            </p>
+            <p v-if="h.reason" class="text-text-muted break-words">
+              {{ t('budgets.why', { reason: h.reason }) }}
+            </p>
+            <p
+              v-if="h.summary.dates && h.before && h.after"
+              data-test="budget-change-dates"
+            >
+              {{
+                t('budgets.changedDates', {
+                  before: dateRange(h.before.fromDate, h.before.toDate),
+                  after: dateRange(h.after.fromDate, h.after.toDate),
+                })
+              }}
+            </p>
+            <p
+              v-if="h.summary.description"
+              data-test="budget-change-description"
+            >
+              {{ t('budgets.changedDescription') }}
+            </p>
+            <ul class="pl-4 list-disc">
+              <li
+                v-for="l in h.summary.lines.slice(0, SHOWN)"
+                :key="l.account"
+                class="break-words"
+                data-test="budget-change-line"
+              >
+                {{ l.account }}:
+                {{
+                  l.before === null
+                    ? t('budgets.lineAdded', { after: amt(l.after) })
+                    : l.after === null
+                    ? t('budgets.lineRemoved', { before: amt(l.before) })
+                    : t('budgets.lineChanged', {
+                        before: amt(l.before),
+                        after: amt(l.after),
+                      })
+                }}
+                <span class="text-text-muted">{{
+                  tn('budgets.monthsChanged', l.months.length)
+                }}</span>
+              </li>
+            </ul>
+            <details v-if="h.summary.lines.length > SHOWN">
+              <summary class="link cursor-pointer">
+                {{ tn('budgets.more', h.summary.lines.length - SHOWN) }}
+              </summary>
+              <ul class="pl-4 list-disc">
+                <li
+                  v-for="l in h.summary.lines.slice(SHOWN)"
+                  :key="l.account"
+                  class="break-words"
+                >
+                  {{ l.account }}:
+                  {{
+                    l.before === null
+                      ? t('budgets.lineAdded', { after: amt(l.after) })
+                      : l.after === null
+                      ? t('budgets.lineRemoved', { before: amt(l.before) })
+                      : t('budgets.lineChanged', {
+                          before: amt(l.before),
+                          after: amt(l.after),
+                        })
+                  }}
+                </li>
+              </ul>
+            </details>
+          </li>
+        </ol>
+      </section>
+    </template>
+  </main>
+</template>
