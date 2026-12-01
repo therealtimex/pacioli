@@ -25,6 +25,7 @@ import path from 'path';
 import { startServer, RunningServer } from 'server/app';
 import { getFyo } from 'server/core';
 import test from 'tape';
+import { assertBooksSound } from 'tests/booksSound';
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-smoke-'));
 const dbPath = path.join(tmpDir, 'smoke.books.db');
@@ -43,7 +44,12 @@ interface LedgerRow {
 async function getLedger(name: string) {
   return (await getFyo().db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['account', 'debit', 'credit'],
-    filters: { referenceType: ModelNameEnum.SalesInvoice, referenceName: name },
+    // Pacioli (#54): live rows only; a reverted pair would otherwise count.
+    filters: {
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: name,
+      reverted: false,
+    },
   })) as unknown as LedgerRow[];
 }
 
@@ -226,6 +232,8 @@ test('smoke: stop, simulate pending patch, reopen same file', async (t) => {
   const { debit, credit } = sumLedger(rows);
   t.ok(debit.eq(credit), 'ledger still balances after reopen');
   t.equal(debit.float.toFixed(2), grandTotal, 'ledger total unchanged');
+  // Pacioli (#54): the server's company is sound after the reopen.
+  await assertBooksSound(getFyo(), 'testServerSmoke.spec.ts');
 });
 
 test('smoke: port in use → no company file is created', async (t) => {
