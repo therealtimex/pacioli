@@ -341,6 +341,23 @@ export abstract class StockTransfer extends Transfer {
     await validateSerialNumber(this);
     await validateSerialNumberStatus(this);
     await this._validateHasReturnDocs();
+    // Pacioli (#54 item 4, lead core2-task r30): a return takes stock back,
+    // so each line is negative, as getReturnDoc makes it. A return built
+    // with positive lines took stock in while posting nothing to the books.
+    if (this.returnAgainst) {
+      const positive = (this.items ?? []).filter(
+        (row) => (row.quantity ?? 0) >= 0
+      );
+      if (positive.length) {
+        throw new ValidationError(
+          this.fyo.t`${this.schemaName} ${this.name ?? ''} returns ${
+            this.returnAgainst
+          }: each return line's quantity must be negative (${positive
+            .map((row) => `${row.item ?? ''} ${row.quantity ?? 0}`)
+            .join(', ')})`
+        );
+      }
+    }
   }
 
   async afterSubmit() {
