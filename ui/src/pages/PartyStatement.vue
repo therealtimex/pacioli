@@ -556,11 +556,21 @@ const csv = async () =>
               class="link id whitespace-nowrap"
               >{{ it.name }}</router-link
             >
-            <span class="text-text-muted">{{
+            <span class="text-text-muted" data-test="statement-aged-days">{{
               it.bucket === 'onAccount'
                 ? t('statement.bucket.onAccount')
+                : it.bucket === 'notDue'
+                ? t('statement.notDueYet')
                 : tn('statement.daysOverdue', it.daysOverdue)
             }}</span>
+            <!-- r50 (#45 tools, master 3a2058c6): the invoice's due date,
+                 which the ageing counts from (its date when it has none). -->
+            <span
+              v-if="it.bucket !== 'onAccount'"
+              class="text-text-muted tnum"
+              data-test="statement-aged-due"
+              >{{ t('statement.dueOn', { date: day(it.dueDate) }) }}</span
+            >
             <span class="tnum">{{ amt(it.outstanding, cur) }}</span>
           </li>
         </ul>
