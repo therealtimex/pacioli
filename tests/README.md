@@ -16,6 +16,11 @@ TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-04-01T12:00:00+07:00 ./scripts/test.sh
 - **Unset:** nothing changes. `Date` is the original, and the regular matrix doesn't use the clock.
 - **Child processes** that inherit the environment get the same clock and offset, through `NODE_OPTIONS` and `PACIOLI_TEST_CLOCK_OFFSET`. That covers a server, `scenario.mjs` and the RTA CLI.
   - A spec that starts a child with a fresh environment passes `clockEnv()` from `tests/helpers.ts` (with `TZ`), as `server/tests/testPluginStart.spec.ts` does.
+  - `PACIOLI_TEST_CLOCK_OFFSET` is `<pin>|<offset>`. It is used only when its pin is this run's; a stale one (another pin's, a bare number) is replaced.
+- **What doesn't move:**
+  - **File times** (mtime, ctime) are the real time; a spec comparing one with "now" stamps the file (`fs.utimesSync`), as `testRtaBackfill` does.
+  - **`new Date().constructor` is the original `Date`,** not the global one, so `d.constructor === Date` is false under a pin. Nothing in the code or its libraries compares it; don't start.
+  - **A browser** gets no clock (no spec starts one).
 - **The core isn't changed.** It reads "today" as it always has (`new Date()`, luxon), and fyo stores a Date field as its local calendar date.
 - **Writing a spec:**
   - Take "today" as the core does: the local calendar date, `toCalendarDate(new Date())` from `utils/dates`.

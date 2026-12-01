@@ -16,8 +16,8 @@
  * The core is not changed: it reads `new Date()`/luxon as before and gets
  * the shifted time.
  *
- * Child processes (lead r23 point 1): the first load records the offset in
- * PACIOLI_TEST_CLOCK_OFFSET and adds `--require <this file>` to
+ * Child processes (lead r23 point 1): the first load records the pin and
+ * its offset in PACIOLI_TEST_CLOCK_OFFSET (`<pin>|<offset>`) and adds `--require <this file>` to
  * NODE_OPTIONS, so a child that inherits the environment (a server, a
  * scenario, a CLI) loads the same clock with the same offset and agrees
  * with the spec on "today". A child given a fresh environment needs
@@ -36,11 +36,18 @@ if (pin && !globalThis.__pacioliTestClock) {
     throw new Error(`PACIOLI_TEST_NOW is not a date-time: "${pin}"`);
   }
 
-  const inherited = process.env.PACIOLI_TEST_CLOCK_OFFSET;
-  let offset = inherited === undefined ? NaN : Number(inherited);
+  // `<pin>|<offset>`: an inherited offset counts only for the same pin, so
+  // a stale one (another pin's, or a bare number exported by hand) can't
+  // silently run the clock somewhere else (verifier-2 r23 note 1).
+  const inherited = process.env.PACIOLI_TEST_CLOCK_OFFSET ?? '';
+  const bar = inherited.lastIndexOf('|');
+  let offset =
+    bar > 0 && inherited.slice(0, bar) === pin
+      ? Number(inherited.slice(bar + 1))
+      : NaN;
   if (!Number.isFinite(offset)) {
     offset = target - RealDate.now();
-    process.env.PACIOLI_TEST_CLOCK_OFFSET = String(offset);
+    process.env.PACIOLI_TEST_CLOCK_OFFSET = `${pin}|${offset}`;
   }
 
   const now = () => RealDate.now() + offset;

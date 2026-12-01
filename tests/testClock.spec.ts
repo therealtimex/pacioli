@@ -91,7 +91,12 @@ test('clock: a child process inherits the clock and its offset', (t) => {
   t.equal(r.status, 0, r.stderr);
   const o = r.json();
   t.ok(o.options.includes(JSON.stringify(clock)), 'NODE_OPTIONS requires the clock');
-  t.ok(o.offset !== null && Number.isFinite(Number(o.offset)), 'the offset is passed on');
+  t.ok(
+    o.offset !== null &&
+      o.offset.startsWith(`${pin}|`) &&
+      Number.isFinite(Number(o.offset.slice(pin.length + 1))),
+    'the pin and its offset are passed on'
+  );
   const child = Number(o.child);
   t.ok(
     child >= o.now && child - o.now < 10_000,
@@ -110,10 +115,35 @@ test('clock: a given offset is kept (the child agrees with the parent)', (t) => 
   const r = probe('console.log(JSON.stringify({ iso: new Date().toISOString() }))', {
     TZ: 'Asia/Ho_Chi_Minh',
     PACIOLI_TEST_NOW: pin,
-    PACIOLI_TEST_CLOCK_OFFSET: offset,
+    PACIOLI_TEST_CLOCK_OFFSET: `${pin}|${offset}`,
   });
   t.equal(r.status, 0, r.stderr);
   t.equal(r.json().iso.slice(0, 10), '2030-06-15', 'the inherited offset wins');
+  t.end();
+});
+
+test('clock: a stale offset (another pin, or a bare number) is not used', (t) => {
+  // verifier-2 r23 note 1: the run goes at its own pin, not the real time
+  // or another pin's.
+  const pin = '2027-04-01T12:00:00+07:00';
+  for (const [stale, what] of [
+    ['0', 'a bare 0'],
+    ['2026-01-01T00:00:00Z|0', "another pin's offset"],
+    ['garbage', 'not an offset'],
+  ]) {
+    const r = probe(
+      'console.log(JSON.stringify({ iso: new Date().toISOString(), offset: process.env.PACIOLI_TEST_CLOCK_OFFSET }))',
+      {
+        TZ: 'Asia/Ho_Chi_Minh',
+        PACIOLI_TEST_NOW: pin,
+        PACIOLI_TEST_CLOCK_OFFSET: stale,
+      }
+    );
+    t.equal(r.status, 0, r.stderr);
+    const o = r.json();
+    t.equal(o.iso.slice(0, 13), '2027-04-01T05', `${what}: the run is at its pin`);
+    t.ok(o.offset.startsWith(`${pin}|`), `${what}: replaced by this pin's`);
+  }
   t.end();
 });
 
