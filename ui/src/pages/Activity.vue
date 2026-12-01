@@ -1,7 +1,13 @@
 <script setup lang="ts">
 /** The agent's actions, newest first, paged; each links to what it touched. */
 import { onMounted, ref } from 'vue';
-import { referenceLink, type AgentAction, type AgentActionsView } from '../lib/views';
+import {
+  actionError,
+  referenceLink,
+  type AgentAction,
+  type AgentActionsView,
+} from '../lib/views';
+import { gstRefusalKey } from '../lib/gst';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -32,6 +38,19 @@ async function load(before: string | null) {
   }
 }
 onMounted(() => void load(null));
+/**
+ * r40: a refused call in words where Pacioli knows the refusal (#24's
+ * place-of-supply and GSTIN locks), its code, and the server's words.
+ */
+const refusal = (a: AgentAction) => {
+  const e = actionError(a.error);
+  if (!e) return null;
+  const key = gstRefusalKey(
+    a.tool,
+    typeof a.error === 'object' ? a.error : null
+  );
+  return { ...e, words: key ? t(key) : null };
+};
 
 const tone: Record<string, string> = {
   completed: 'text-status-success-fg',
@@ -77,10 +96,24 @@ const tone: Record<string, string> = {
             <td class="max-w-md break-words">
               {{ a.reason }}
               <span
-                v-if="a.error"
+                v-if="refusal(a)"
                 class="block text-sm text-status-danger-fg"
-                >{{ a.error }}</span
+                data-test="activity-error"
               >
+                <template v-if="refusal(a)!.words">{{
+                  refusal(a)!.words
+                }}</template>
+                <template v-else>{{ refusal(a)!.message }}</template>
+                <span v-if="refusal(a)!.code" class="mono text-xs">{{
+                  ` ${refusal(a)!.code}`
+                }}</span>
+                <details v-if="refusal(a)!.words" class="text-text-muted">
+                  <summary class="cursor-pointer">
+                    {{ t('lapsed.serverWords') }}
+                  </summary>
+                  {{ refusal(a)!.message }}
+                </details>
+              </span>
             </td>
             <td :class="tone[a.status] ?? ''">
               {{ t(`activity.status.${a.status}`) }}

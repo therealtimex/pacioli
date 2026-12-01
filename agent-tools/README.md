@@ -124,6 +124,12 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `list_account_type_mismatches` | read | Typed accounts whose root type doesn't fit their account type (see [Account types and roots](#account-types-and-roots-18)), with the roots each type belongs under and the table (`rules`). Read-only: nothing is changed |
 | `get_party_statement` | read | #45: a customer's (or supplier's) statement for fromDate..toDate, and its ageing as at toDate. See [Statements and the overdue list](#statements-and-the-overdue-list-45) |
 | `list_overdue` | read | #45: open documents past due as at a date, by party, with days overdue and outstanding. Lists only: sending a reminder is outside Pacioli |
+| `create_recurring_template` | write | #41: a recurring template: what to draft (`documentType` SalesInvoice, PurchaseInvoice or JournalEntry; `body` as that draft tool takes it, without date, or `fromDocument`) and when (weekly; monthly, quarterly or yearly on `dayOfMonth`). See [Recurring documents](#recurring-documents-41) |
+| `update_recurring_template` | write | #41: a template's body, `endDate` or `count`, for the periods not drafted yet |
+| `set_recurring_template_disabled` | write | #41: stop or resume drafting from a template |
+| `draft_due_recurring` | write | #41: draft every recurring document due as at `asOf` (at most 12 per template per call); lists them for `request_batch_approval` |
+| `redraft_recurring_period` | write | #41: draft one period again (skipped, discarded or cancelled), with who and why |
+| `list_recurring_templates` / `get_recurring_template` | read | #41: templates, next due, what is due as at a date, the last drafted and its status; one with its body and runs |
 | `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
 | `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
 | `get_contacts` | read | The company's email, phone and address as documents print them and, with `party`, that party's. An address comes as its fields plus `lines` and `formatted`, in the country's postal order. See [Addresses and contacts](#addresses-and-contacts-10) |
@@ -533,6 +539,42 @@ The statement and the overdue list are read-only. Everything comes from the ledg
 - **Views:** `GET /api/view/party-statement?party&from&to&side&format` and `GET /api/view/overdue?asOf&minDaysOverdue&side` (VIEW.md). `format=csv` gives the lines and the ageing as CSV in the JSON.
 - **The print seam:** `agent-tools/tools/partyStatement.ts`. `partyStatement()` builds the model, and `statementJson()` / `statementCsv()` serialise it. A printed statement takes the same model.
 
+## Recurring documents (#41)
+
+A **recurring template** drafts the same document on a schedule. **Nothing posts by itself**: what it drafts goes through the normal batch approval.
+
+- **What it drafts:** sales or purchase invoices, or journal entries.
+  - **`body`** is the document as its draft tool takes it (`create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_journal_entry`), without `date` and the call fields.
+  - **`fromDocument`** copies a posted or draft document into that shape (party, lines with their rates, tax, the receivable or payable account; a journal entry's lines). The copy is stored, so later edits to the source don't change it.
+  - **A line with a `rate`** keeps it. A line without one takes the price list's rate on the period's date, as the draft tool does.
+- **When:**
+  - **weekly:** every `interval` weeks from `startDate`;
+  - **monthly / quarterly / yearly:** every 1, 3 or 12 × `interval` months on `dayOfMonth`.
+    - A day past a shorter month's end is that month's last day, stepped from the start: 31 Jan, 28 Feb, 31 Mar.
+    - `-1` is always the last day. Empty means the start's day.
+  - **It stops** after `endDate` (inclusive) or `count` periods. Dates are calendar dates.
+- **Checked on save and on every draft** by the draft tool's own rules: a draft is made and rolled back on save.
+  - **Refused at save:** an unknown party, a group or disabled account, a disabled item.
+  - **Not supported:**
+    - **a foreign currency** (a party in another currency, an `exchangeRate`, a foreign account's line): "recurring documents in a foreign currency aren't supported yet; each needs the day's exchange rate";
+    - a coupon or loyalty redemption;
+    - a journal line settling a named invoice.
+- **`draft_due_recurring { asOf }`:** for each enabled template, each scheduled date on or before `asOf` with no run yet, drafted on that date.
+  - **Order and cap:** oldest first, at most 12 per template per call; `more` gives the next date.
+  - **One run per period:** each period gets one **run** (drafted or skipped), written in the draft's transaction, so a repeat (or two calls at once) drafts nothing again.
+  - **Skipped:**
+    - a period the draft tool refuses, with its code;
+    - a disabled account, `ACCOUNT_DISABLED`, including one the body doesn't name, such as an item's income account;
+    - a closed period, `PERIOD_LOCKED`.
+  - **Discarded or cancelled:** a period whose draft was discarded or document cancelled is done.
+  - **`redraft_recurring_period { template, period }`** redoes one. The period keeps **one run**, updated with who (`agentId`) and why (`reason`), and the reason keeps what it was ("before: drafted SINV-n by …"). It's refused while the period's document still exists, and for a period never drafted.
+- **Bounds:** `interval` ≥ 1, `count` ≥ 1, `dayOfMonth` 1–31 or −1, `endDate` on or after `startDate`, `body` a JSON object, and one run per period. The tools refuse these, and so does the `RecurringTemplate` model for any path that saves it. Periods are stored as days, the same in any time zone.
+- **Changing it:**
+  - `update_recurring_template` changes the body, `endDate` or `count`, for the periods not drafted yet.
+  - The schedule itself is fixed: disable the template and make another.
+  - `set_recurring_template_disabled` stops it. Resumed, the missed periods are due.
+- **View:** `GET /api/view/recurring?asOf&template` (VIEW.md).
+
 ## Account types and roots (#18)
 
 An account type belongs under certain root types. `create_account` and `change_account_type` refuse a type under any other root, naming the account, its root and the type (an inherited type too). `update_inventory_settings` checks it again. Existing accounts are never changed: `list_account_type_mismatches` lists those that don't fit, and `change_account_type` retypes only an account still unused.
@@ -658,7 +700,48 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 
 **View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
 
-## Payroll import (#39)
+## One VAT purchase invoice, for another tool (#44)
+
+`draftPurchaseVatInvoice(fyo, input, { agentId, key })` in `agent-tools/tools/vatInvoiceImports.ts` drafts **one** Vietnamese VAT purchase invoice exactly as `import_purchase_invoices` drafts a list row. It isn't a tool. It's the entry point for a tool that has a VAT invoice in hand, such as an expense claim's receipt (tools-dev's #44).
+
+- **Input** (`PurchaseVatInvoiceInput`):
+  - `vendor: { taxId, name? }`: the seller, found by tax code; otherwise created from the code and name, unless `createParty: false`.
+  - `series`: form and series as printed (`1C26TAA`; spaces and case don't matter).
+  - `number`: as printed; leading zeros are ignored, as the import ignores them.
+  - `date`: the invoice date. The draft is dated it.
+  - `account`: the lines' account, by code or name.
+  - `lines: [{ rate, net, vat, description? }]`: one per printed line, or one per rate.
+    - `rate` is 10, 8, 5, 0, KCT or KKKNT.
+    - `net` and `vat` are decimal strings in the company currency.
+  - `description`, optional: used for lines that have none.
+- **The draft:**
+  - the lines sit on the import's generic item (`Hàng hóa, dịch vụ mua vào`) with `account` set on each line;
+  - the payable goes to 331 and the VAT to the template's account (1331);
+  - `invoiceSeries`, `invoiceNumber` and `invoiceDate` are set, so the posted invoice is in the bảng kê mua vào (`get_vat_invoice_list`);
+  - the printed VAT is passed to the core as stated. The core accepts it within one minor unit per line at that rate.
+- **Result** (`PurchaseVatInvoiceResult`):
+  - `draft: { schemaName: "PurchaseInvoice", name }`;
+  - `created`, `duplicate`, `submitted`;
+  - `lineAccounts`: the accounts its lines post to;
+  - `partyCreated` (`{ name, taxId }` or null).
+- **Once only, shared with the import, both ways.** An invoice is the seller's tax code, series and number.
+  - If the books already hold it, from this function, from `import_purchase_invoices`, or any purchase invoice with that series, number and seller, nothing is drafted.
+  - The existing one comes back with `duplicate: true` when its date and its net and VAT per rate match. It may already be submitted (`submitted: true`) and keeps its own account (`lineAccounts`).
+  - When they don't match, it's `CONFLICT`, with `details.document` and `details.differences`.
+  - **A cancelled one** is `CONFLICT` with `details.cancelled: true` and `details.document`, never a duplicate: it can't be settled. A discarded draft is gone, so the receipt drafts anew.
+  - An invoice drafted here is recorded under the import's own key, so importing the same list row later finds it as existing.
+- **Refusals** (`AgentToolError`; nothing is saved):
+  - `VALIDATION_ERROR` on `lines` (a rate, amounts, or the core's stated-VAT bound, with `details.coreCode` `STATED_VAT_*`);
+  - on `lines[i].rate`, `lines[i].net` or `lines[i].vat`;
+  - on `account` (unknown, a group, disabled, or one a purchase line never posts to: cash, bank, receivable, payable, income, equity, a liability). A narrower rule, such as expense leaves only for a claim, is the caller's;
+  - on `vendor` (a Customer-only party with that tax code, or none when `createParty` is false);
+  - on `vendor.taxId`, `series`, `number` or `date`.
+- **The caller's contract:**
+  - call it inside its own write, in the write queue (`serialized()`) and inside a `withDbTransaction`, so a later refusal of the caller's rolls the draft back;
+  - pass its call's `agentId` and idempotency `key`;
+  - attach the receipt's source file itself (#36);
+  - it posts nothing: the draft goes into the caller's batch. In #44's v1, the invoice batch comes first, and the claim's journal entry settles each invoice `against` it once posted.
+
 
 A payroll run from a provider, a spreadsheet or `calculate_vn_payroll`, imported as drafts for approval. **The entry is per account, never per employee**: a per-employee entry would need each employee in the books (a party per employee on the payable puts personal data in the ledger), and that waits for a company that asks for it.
 
@@ -774,14 +857,14 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
   - before tax, the discount, the coupon codes, the tax, the loyalty points redeemed and their amount (at the program's conversion factor), and the grand total (stored, after both);
   - the payments: the session's Payment documents against the invoice, one per method (split tender), cancelled ones left out.
 - **Cash tendered** is stored on the session's cash payment (`Payment.cashTendered`, set by the sale route). The receipt reads it: the cash payments show as tendered and the change is tendered − cash, on the first print and every reprint alike. Change comes from cash only. Nothing stored: cash shows as recorded and there's no change line. A cash payment that also pays another sale shows each sale's own share and no change, even with a stored amount.
-- **`cashTendered` is no longer needed** (lead tools-task r16). If it's still sent, it must equal the stored value, and it's refused when it disagrees, so a caller can't print a change other than the one the books hold. For a sale whose cash payment stores nothing (recorded before the sale route stored it), a given value still shows, with the old checks; that fallback goes once every till sale stores it.
+- **`cashTendered` is no longer needed** (lead tools-task r16, r31). If it's still sent, it must equal the stored value, and it's refused when it disagrees, so a caller can't print a change other than the one the books hold. It's refused too when nothing is stored (`receiptCode: CASH_TENDERED_NOT_STORED`): every till sale stores it since the sale route does (master `8a48ff36`), and a sale recorded before then prints cash as recorded with no change line.
 - **Never an invoice.** No DRAFT mark. The title is a receipt, and a line says "This receipt is not a tax invoice." (vi: "Biên nhận này không phải là hóa đơn.", pl: "To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym."). In Vietnam a line adds "The VAT invoice (e-invoice) is issued separately." That is ui-dev's agreed wording, and the spec checks invoice wording appears nowhere else.
 - **Language:** `language` (en, vi, pl), else the company's country (Vietnam vi, Poland pl, otherwise en).
 - **Amounts** are in the company's number format (#6), in Latin digits. Fonts work as for every print: Noto Sans, a fallback from `<data>/fonts`, otherwise `FONT_MISSING`.
 - **Refused:**
   - a sales invoice without `tillSession` (`receiptCode: NOT_A_TILL_SALE`; use `print_document`);
   - a cancelled one (`CONFLICT`);
-  - `cashTendered` that disagrees with the stored value; on a refund; without cash; with nothing stored, below the cash paid or finer than the minor unit.
+  - `cashTendered` that disagrees with the stored value; on a refund; without cash; with nothing stored (`CASH_TENDERED_NOT_STORED`).
   - `cashTendered` when the sale's cash payment also pays another sale (`receiptCode: PAYMENT_SHARED`, naming the payment and the other sale). The tendered amount belongs to the whole payment, so neither sale's receipt can show the change. Without `cashTendered`, each receipt shows its own share of the payment.
 
 ## Source files (#36)
