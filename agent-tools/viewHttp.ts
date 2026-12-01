@@ -1403,6 +1403,9 @@ async function documentView(
       action: a.action,
       status: a.status,
       effectiveStatus: a.effectiveStatus,
+      // lead r51 item 5: why an approved one was never used ({ because,
+      // by, message }), when effectiveStatus is 'unused'.
+      unused: a.unused,
       current: a.current,
       requestedBy: a.requestedBy,
       requestedAt: a.requestedAt,

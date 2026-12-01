@@ -91,14 +91,16 @@ async function documentDate(fyo: Fyo, schemaName: string, name: string) {
 }
 
 /**
- * Approvals and batches still open: an approval pending, approved or stale
- * by its effectiveStatus (lead r51, agent-dev's r14 review: an `unused` one,
- * whose document posted under another approval, was cancelled or is gone,
- * authorises nothing and is not open); a batch's items whose document is
- * still a draft (one posted elsewhere or discarded is not open), in a batch
- * not superseded.
+ * Approvals and batches still open: an approval pending or approved and not
+ * used, unless its effectiveStatus says it is done with (lead r51, agent-dev's
+ * r14 review): `unused` (its document posted under another approval, was
+ * cancelled or is gone: it authorises nothing), `posted` or `lapsed`. A
+ * stale one is open (it needs a new approval or a discard), and so is an
+ * `invalid` one (a tampered row someone must look at). A batch's items whose
+ * document is still a draft (one posted elsewhere or discarded is not open),
+ * in a batch not superseded.
  */
-const OPEN_APPROVAL = new Set(['pending', 'approved', 'stale']);
+const DONE_WITH = new Set(['unused', 'posted', 'lapsed']);
 
 async function stillDraft(fyo: Fyo, schemaName: string, name: string) {
   if (!(await fyo.db.exists(schemaName, name))) return false;
@@ -121,7 +123,7 @@ async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
     const { effectiveStatus } = await describeApproval(fyo, a, {
       checkPosting: false,
     });
-    if (!OPEN_APPROVAL.has(effectiveStatus)) continue;
+    if (DONE_WITH.has(effectiveStatus)) continue;
     singles.push({
       id: a.id,
       action: a.action,

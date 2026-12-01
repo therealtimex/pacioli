@@ -41,6 +41,7 @@ import {
 import {
   createItem,
   createParty,
+  updatePartyPaymentTerms,
   updateAccountingSettings,
   updateItem,
 } from './tools/masters';
@@ -363,6 +364,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCsvMappingsTool,
     importCsvTool,
     updatePartyAccountTool,
+    updatePartyPaymentTerms,
     setTillSettingsTool,
     setBudgetTool,
     getBudgetsTool,
