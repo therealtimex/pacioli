@@ -17,6 +17,8 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { AgentCallStore } from '../store';
+import { confirmOrderTool } from '../tools/orders';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -358,6 +360,201 @@ test('VN over-quantity in a batch: refused in the core words; amend_order is the
     [got.lines[0].quantity, V.line(got, 'Ghế Gỗ').billed],
     [13, 13],
     'amended to 13: both post, billed 13'
+  );
+});
+
+test('verifier-2 r77: update_draft_invoice matches order lines by item, so any line can be left out or the lines reordered; the party stays', async (t) => {
+  await V.write('create_party', { name: 'KH Khác', role: 'Customer' });
+  const so = await V.write('create_draft_sales_order', {
+    party: 'KH Đặt Hàng',
+    date: '2026-04-22',
+    items: [
+      { item: 'Lắp Đặt', quantity: 4, rate: '500000', tax: null },
+      { item: 'Bàn Gỗ', quantity: 1, rate: '1000000', tax: null },
+    ],
+  });
+  await V.write('confirm_order', { order: so.name, reason: 'accepted' });
+  const service = V.line(so, 'Lắp Đặt').orderItem;
+  const table = V.line(so, 'Bàn Gỗ').orderItem;
+  const inv = await V.write('draft_invoice_from_order', {
+    order: so.name,
+    date: '2026-04-23',
+  });
+  const rows = async () =>
+    (
+      (await vn.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['item', 'orderItem', 'quantity', 'idx'],
+        filters: { parent: inv.draft.name },
+        orderBy: 'idx',
+        order: 'asc',
+      })) as Any[]
+    ).map((r) => [r.item, r.orderItem, Number(r.quantity)]);
+  const update = (items: Any[], party = 'KH Đặt Hàng') =>
+    V.write('update_draft_invoice', {
+      schemaName: 'SalesInvoice',
+      name: inv.draft.name,
+      party,
+      date: '2026-04-23',
+      items,
+    });
+  const serviceLine = {
+    item: 'Lắp Đặt',
+    quantity: 4,
+    rate: '500000',
+    tax: null,
+  };
+  const tableLine = { item: 'Bàn Gỗ', quantity: 1, rate: '1000000', tax: null };
+
+  await update([tableLine]);
+  t.deepEqual(
+    await rows(),
+    [['Bàn Gỗ', table, 1]],
+    'the first line left out (the service billed later): the table keeps its order line'
+  );
+  await update([tableLine, serviceLine]);
+  t.deepEqual(
+    await rows(),
+    [
+      ['Bàn Gỗ', table, 1],
+      ['Lắp Đặt', service, 4],
+    ],
+    'put back, after the table: each line on its own order line'
+  );
+  await update([serviceLine, tableLine]);
+  t.deepEqual(
+    await rows(),
+    [
+      ['Lắp Đặt', service, 4],
+      ['Bàn Gỗ', table, 1],
+    ],
+    'reordered: each line keeps its own order line'
+  );
+  await update([
+    { ...serviceLine, quantity: 2, orderItem: service },
+    { ...tableLine, orderItem: table },
+  ]);
+  t.deepEqual(
+    await rows(),
+    [
+      ['Lắp Đặt', service, 2],
+      ['Bàn Gỗ', table, 1],
+    ],
+    'orderItem given on each line: taken as given'
+  );
+
+  const wrongLine = await V.fails('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: inv.draft.name,
+    party: 'KH Đặt Hàng',
+    date: '2026-04-23',
+    items: [{ ...serviceLine, orderItem: table }],
+  });
+  t.deepEqual(
+    [
+      wrongLine.code,
+      wrongLine.details?.field,
+      wrongLine.message.includes(`line ${table} (Bàn Gỗ)`),
+    ],
+    ['VALIDATION_ERROR', 'items[0].item', true],
+    `orderItem of another item: refused, naming it (${wrongLine.message})`
+  );
+  const unknown = await V.fails('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: inv.draft.name,
+    party: 'KH Đặt Hàng',
+    date: '2026-04-23',
+    items: [{ ...serviceLine, orderItem: 'no-such-line' }],
+  });
+  t.deepEqual(
+    [unknown.code, unknown.details?.field],
+    ['VALIDATION_ERROR', 'items[0].orderItem'],
+    `an orderItem not on the draft: refused (${unknown.message})`
+  );
+  const twice = await V.fails('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: inv.draft.name,
+    party: 'KH Đặt Hàng',
+    date: '2026-04-23',
+    // An item is on one line of an invoice (validateContent), order or not.
+    items: [
+      { ...serviceLine, quantity: 2 },
+      { ...serviceLine, quantity: 1 },
+    ],
+  });
+  t.deepEqual(
+    [
+      twice.code,
+      twice.details?.field,
+      twice.message.includes('appears more than once'),
+    ],
+    ['VALIDATION_ERROR', 'items[1].item', true],
+    `the service on two lines: refused, as on any invoice (${twice.message})`
+  );
+  // verifier-2 r77 note 1: the party stays.
+  const party = await V.fails('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: inv.draft.name,
+    party: 'KH Khác',
+    date: '2026-04-23',
+    items: [serviceLine],
+  });
+  t.deepEqual(
+    [party.code, party.details?.field, party.message.includes(so.name)],
+    ['VALIDATION_ERROR', 'party', true],
+    `another party: refused, naming the order (${party.message})`
+  );
+  t.deepEqual(
+    await rows(),
+    [
+      ['Lắp Đặt', service, 2],
+      ['Bàn Gỗ', table, 1],
+    ],
+    'the refusals saved nothing'
+  );
+});
+
+test('verifier-2 r77 note 2: an order action and its call attach together; a failed attach leaves the order as it was', async (t) => {
+  const so = await V.write('create_draft_sales_order', {
+    party: 'KH Đặt Hàng',
+    date: '2026-04-24',
+    items: [{ item: 'Lắp Đặt', quantity: 1, rate: '500000', tax: null }],
+  });
+  const audits = async () =>
+    (
+      (await vn.db.getAllRaw('AuditRecord', {
+        fields: ['name'],
+        filters: { targetName: so.name },
+      })) as Any[]
+    ).length;
+  const before = await audits();
+  const failing = {
+    key: 'attach-fails',
+    reference: null,
+    attach: async () => {
+      throw new Error('the call log refused the attach');
+    },
+  } as Any;
+  let refused: Any = null;
+  try {
+    await confirmOrderTool.run(
+      { fyo: vn, store: new AgentCallStore(vn) },
+      { order: so.name, agentId: 'orders-agent', reason: 'accepted' },
+      failing
+    );
+  } catch (e) {
+    refused = e;
+  }
+  const got = (await V.read('get_order', { order: so.name })).order;
+  t.deepEqual(
+    [Boolean(refused), got.status, await audits()],
+    [true, 'draft', before],
+    'the attach failed: still a draft, no OrderConfirmed record'
+  );
+  await V.write('confirm_order', { order: so.name, reason: 'accepted' });
+  t.equal(
+    (await V.read('get_order', { order: so.name })).order.status,
+    'confirmed',
+    'then confirmed once'
   );
 });
 

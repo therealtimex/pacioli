@@ -681,7 +681,11 @@ Sales and purchase orders are core-dev-2's (`models/baseModels/Order`); these ar
   - **Refused:** a draft, closed or cancelled order (`CONFLICT`, `details.reason` `ORDER_NOT_OPEN`); nothing left (`NOTHING_LEFT`); a line of another order or more than is left (`VALIDATION_ERROR` on `lines`, `NOT_THIS_ORDER` / `OVER_ORDER`, naming the order line, ordered vs done vs asked).
 - **Over the order at the request and at posting:** made documents that together take an order line past its quantity (in a batch, counted in posting order) are refused (`VALIDATION_ERROR`, `details.reason` `ORDER_QUANTITY_REFUSED`), in the core's words. The way out is `amend_order` or `close_order`.
 - **Progress is computed, never stored** (`get_order`): delivered = posted shipments or receipts less their posted returns; billed = posted invoices less their posted credit notes; drafts are shown apart. So a return makes its quantity billable again.
-- **`update_draft_invoice` on a draft made from an order** keeps `order` and each line's `orderItem` while the line stays the same item. Another item, an added line or another party is refused (`VALIDATION_ERROR`, naming the order line).
+- **`update_draft_invoice` on a draft made from an order** keeps `order`, and each line keeps an order line of its item.
+  - Lines are matched to the **order's** lines by item, not by position: the first unused order line of the same item. So a line can be left out (to bill it on another invoice), put back, or the lines reordered.
+  - A line may name its order line (`orderItem`, from `get_order` or the draft's lines). It's optional: needed only if the order ever has two lines of one item (an amendment's added line).
+  - Refused (`VALIDATION_ERROR`, naming the order's lines): an item that isn't on the order; an `orderItem` that isn't the order's or is given twice, or that is of another item; another party. An item is on one line, as on any invoice.
+  - What is left on the order is checked by the core, at the batch and at posting (`ORDER_QUANTITY_REFUSED`).
 - **A party in another currency:** the order takes `exchangeRate`, as an invoice does. Documents from a foreign-currency order aren't supported yet: draft the invoice with `create_draft_*_invoice` and its `exchangeRate`.
 - **Views:** `GET /api/view/orders?side&filter&party&limit` and `GET /api/view/order/:name` (VIEW.md).
 

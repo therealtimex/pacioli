@@ -240,13 +240,15 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
 /* create / update a draft order                                        */
 /* ------------------------------------------------------------------ */
 
-const orderFields = (side: 'sales' | 'purchase') => ({
+const orderFields = (side: 'sales' | 'purchase' | 'any') => ({
   party: s.string({
     max: 200,
     description:
       side === 'sales'
         ? 'Customer name (role Customer or Both).'
-        : 'Supplier name (role Supplier or Both).',
+        : side === 'purchase'
+        ? 'Supplier name (role Supplier or Both).'
+        : 'The customer (a sales order: role Customer or Both) or the supplier (a purchase order: role Supplier or Both).',
   }),
   date: s.date(
     'Order date, YYYY-MM-DD. Required; there is no "today" default.'
@@ -255,7 +257,9 @@ const orderFields = (side: 'sales' | 'purchase') => ({
     s.date(
       side === 'sales'
         ? 'When the goods are to be delivered, YYYY-MM-DD.'
-        : 'When the goods are expected, YYYY-MM-DD.'
+        : side === 'purchase'
+        ? 'When the goods are expected, YYYY-MM-DD.'
+        : 'When the goods are to be delivered (a sales order) or are expected (a purchase order), YYYY-MM-DD.'
     )
   ),
   items: s.array(lineSpec(side), { min: 1, max: 200 }),
@@ -395,8 +399,8 @@ export const createDraftPurchaseOrder = createOrderTool(PURCHASE_ORDER);
 const updateInput = s.object({
   ...writeFields,
   name: s.string({ max: 200, description: 'The draft order.' }),
-  ...orderFields('sales'),
-  items: s.array(lineSpec('any'), { min: 1, max: 200 }),
+  // verifier-2 r77 note 3: the order's own side is checked underneath.
+  ...orderFields('any'),
 });
 
 export const updateDraftOrder: WriteTool = {
@@ -456,17 +460,23 @@ function actionTool(
     async run(ctx, input: InferShape<typeof actionInput.shape>, call) {
       const { fyo } = ctx;
       const ref = await orderRef(fyo, input.order, 'order');
+      // verifier-2 r77 note 2: the action and the call's attach in one
+      // transaction, as the documents from an order, so a failed attach
+      // leaves the order as it was and a retry runs the action once.
       let done: { auditRecord: string };
       try {
-        done = await act(fyo, {
-          ...ref,
-          by: input.agentId,
-          reason: input.reason,
+        done = await withDbTransaction(fyo, async () => {
+          const d = await act(fyo, {
+            ...ref,
+            by: input.agentId,
+            reason: input.reason,
+          });
+          await call.attach(ref.schemaName, input.order);
+          return d;
         });
       } catch (err) {
         throw orderError(err, 'order');
       }
-      await call.attach(ref.schemaName, input.order);
       return {
         result: {
           order: await orderView(fyo, ref),
@@ -530,22 +540,26 @@ export const amendOrderTool: WriteTool = {
     const ref = await orderRef(fyo, input.order, 'order');
     let done: { auditRecord: string };
     try {
-      done = await amendOrder(fyo, {
-        ...ref,
-        by: input.agentId,
-        reason: input.reason,
-        lines: input.lines.map((l) => ({
-          ...(l.orderItem ? { orderItem: l.orderItem } : {}),
-          ...(l.item ? { item: l.item } : {}),
-          ...(l.quantity !== undefined ? { quantity: l.quantity } : {}),
-          ...(l.rate !== undefined ? { rate: l.rate } : {}),
-          ...(l.tax !== undefined ? { tax: l.tax } : {}),
-        })),
+      // verifier-2 r77 note 2: the amendment and the attach together.
+      done = await withDbTransaction(fyo, async () => {
+        const d = await amendOrder(fyo, {
+          ...ref,
+          by: input.agentId,
+          reason: input.reason,
+          lines: input.lines.map((l) => ({
+            ...(l.orderItem ? { orderItem: l.orderItem } : {}),
+            ...(l.item ? { item: l.item } : {}),
+            ...(l.quantity !== undefined ? { quantity: l.quantity } : {}),
+            ...(l.rate !== undefined ? { rate: l.rate } : {}),
+            ...(l.tax !== undefined ? { tax: l.tax } : {}),
+          })),
+        });
+        await call.attach(ref.schemaName, input.order);
+        return d;
       });
     } catch (err) {
       throw orderError(err, 'lines');
     }
-    await call.attach(ref.schemaName, input.order);
     return {
       result: {
         order: await orderView(fyo, ref),
