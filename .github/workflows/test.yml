@@ -12,15 +12,27 @@ on:
 
 jobs:
   test:
-    # macOS: scripts/runner.sh runs under zsh.
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [macos-latest]
         # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on it).
         # 22.16: still tested (Pacioli RTA runs on it until it moves).
         node: ['24.22.2', '22.16.0']
         tz: ['UTC', 'Asia/Ho_Chi_Minh']
+        # #55: a zone west of UTC (dates that fall on the day before), and
+        # Linux (no macOS fonts, another file system), on the host's Node.
+        include:
+          - os: macos-latest
+            node: '24.22.2'
+            tz: 'America/Los_Angeles'
+          - os: ubuntu-latest
+            node: '24.22.2'
+            tz: 'UTC'
+          - os: ubuntu-latest
+            node: '24.22.2'
+            tz: 'America/Los_Angeles'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,6 +41,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+
+      # scripts/runner.sh runs under zsh: macOS has it, Ubuntu doesn't.
+      - name: Install zsh (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y zsh
 
       - name: Install dependencies
         run: yarn install --frozen-lockfile

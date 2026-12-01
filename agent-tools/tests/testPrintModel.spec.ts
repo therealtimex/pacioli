@@ -15,6 +15,7 @@ import { AGENT_TOOLS } from '../registry';
 import { handleViewRequest } from '../viewHttp';
 import { createHash } from 'crypto';
 import fs from 'fs';
+import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import {
   BUNDLED_FONT_DIR,
@@ -619,7 +620,17 @@ test('Japanese text: refused without a font, printed with one', async (t) => {
     'names the fonts there that lack them'
   );
 
-  // A font that has them (macOS ships one; skipped elsewhere).
+  // A font that has them, on every machine (#55): the repo's own test font,
+  // box glyphs for exactly these characters (tests/fixtures/fonts).
+  const testFonts = path.resolve(__dirname, '../../tests/fixtures/fonts');
+  const own = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [testFonts]);
+  t.deepEqual(own.fonts, ['PacioliTestCJK.ttf'], 'the test font is taken');
+  t.ok(
+    own.print.party!.name === '見本商事' && own.bytes > 0,
+    'printed with it'
+  );
+
+  // And a real one where the machine has it (macOS ships one).
   const unicode = '/System/Library/Fonts/Supplemental';
   if (fs.existsSync(`${unicode}/Arial Unicode.ttf`)) {
     const p = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [unicode]);
@@ -630,7 +641,7 @@ test('Japanese text: refused without a font, printed with one', async (t) => {
     );
     t.ok(p.print.party!.name === '見本商事' && p.bytes > 0, 'printed');
   } else {
-    t.skip('no CJK TrueType font on this machine');
+    t.skip("no macOS Arial Unicode here: the test font's case above ran");
   }
   t.end();
 });
