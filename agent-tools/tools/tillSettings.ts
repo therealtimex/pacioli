@@ -62,13 +62,25 @@ export async function companyPartyAccount(
   fyo: Fyo,
   type: 'Receivable' | 'Payable'
 ): Promise<string | null> {
+  const own = await companyPartyAccounts(fyo, type);
+  return own.length === 1 ? own[0] : null;
+}
+
+/** The company's enabled leaf accounts of `type`, in its currency, by name. */
+export async function companyPartyAccounts(
+  fyo: Fyo,
+  type: 'Receivable' | 'Payable'
+): Promise<string[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'currency'],
     filters: { accountType: type, isGroup: false, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
   })) as { name: string; currency?: string }[];
   const company = companyCurrency(fyo);
-  const own = rows.filter((r) => !r.currency || r.currency === company);
-  return own.length === 1 ? own[0].name : null;
+  return rows
+    .filter((r) => !r.currency || r.currency === company)
+    .map((r) => r.name);
 }
 
 /**
