@@ -22,11 +22,30 @@ export function getTestSetupWizardOptions(): SetupWizardOptions {
     fiscalYearStart: DateTime.fromJSDate(
       getFiscalYear('04-01', true)!
     ).toISODate(),
+    // Pacioli (#57): the year ends on 31 March. getFiscalYear('04-01',
+    // false) gave start = end on 1 April.
     fiscalYearEnd: DateTime.fromJSDate(
-      getFiscalYear('04-01', false)!
+      getFiscalYear('03-31', false)!
     ).toISODate(),
     chartOfAccounts: 'India - Chart of Accounts',
   };
+}
+
+/**
+ * Pacioli (#57): the pinned clock's variables (tests/clock.cjs), for a child
+ * process started with a fresh environment instead of process.env, so the
+ * child and the spec agree on "today". With no pin, only TZ.
+ */
+export function clockEnv(): Record<string, string> {
+  // TZ too: "today" is the clock and the zone together.
+  const keys = process.env.PACIOLI_TEST_NOW
+    ? ['TZ', 'PACIOLI_TEST_NOW', 'PACIOLI_TEST_CLOCK_OFFSET', 'NODE_OPTIONS']
+    : ['TZ'];
+  return Object.fromEntries(
+    keys
+      .filter((k) => process.env[k] !== undefined)
+      .map((k) => [k, process.env[k] as string])
+  );
 }
 
 export function getTestDbPath(dbPath?: string) {
