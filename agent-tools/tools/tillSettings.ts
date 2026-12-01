@@ -1,0 +1,516 @@
+/**
+ * #21, lead r46 (ui-dev r33 finding 3): what a real shop sets without
+ * touching the database.
+ * - update_party_account: a party's receivable or payable account (the one
+ *   its invoices post to; a till sale needs its customer's).
+ * - set_till_settings: the till's default customer and location (a "Main
+ *   till" POS profile, the one there is or a new one), the weight barcode,
+ *   the till's cash and over/short accounts, and each payment method's
+ *   account.
+ * Both are agent write tools, audited (AuditRecord SettingChanged) as the
+ * other settings tools are; nothing posts.
+ */
+import { Fyo } from 'fyo';
+import { DocValueMap } from 'fyo/core/types';
+import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
+import {
+  tillCashAccount,
+  unpostedSessionsOf,
+} from 'models/inventory/Point of Sale/tillSessionCore';
+import { ModelNameEnum } from 'models/types';
+import { recordConfigAudit } from '../auditLog';
+import { AgentToolError, FieldIssue, validationError } from '../errors';
+import { resolveAccountRef } from '../imports/accounts';
+import { InferShape, s, writeFields } from '../spec';
+import { tillsView } from '../till/tillViews';
+import { WriteTool } from '../types';
+
+export const MAIN_TILL = 'Main till';
+
+const fieldError = (
+  field: string,
+  message: string,
+  code = 'VALIDATION_ERROR'
+) =>
+  new AgentToolError(code as 'VALIDATION_ERROR', `${field}: ${message}`, {
+    field,
+  });
+
+/** A leaf, enabled account; else a field error with the resolver's words. */
+async function leafAccount(fyo: Fyo, value: string, field: string) {
+  const res = await resolveAccountRef(fyo, value);
+  if (!res.ok) throw fieldError(field, res.message);
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'accountType', 'rootType', 'currency'],
+    filters: { name: res.name },
+  })) as {
+    name: string;
+    accountType?: string;
+    rootType?: string;
+    currency?: string;
+  }[];
+  return row;
+}
+
+/**
+ * The company's receivable (or payable) account for a new party: the one
+ * enabled leaf of that type, or null when there are none or several.
+ */
+export async function companyPartyAccount(
+  fyo: Fyo,
+  type: 'Receivable' | 'Payable'
+): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'currency'],
+    filters: { accountType: type, isGroup: false, disabled: false },
+  })) as { name: string; currency?: string }[];
+  const company = companyCurrency(fyo);
+  const own = rows.filter((r) => !r.currency || r.currency === company);
+  return own.length === 1 ? own[0].name : null;
+}
+
+/**
+ * A party's receivable or payable account, checked: a leaf, enabled account
+ * of the role's type (Receivable for a customer, Payable for a supplier,
+ * either for Both), in the party's currency. Returns the account's name.
+ */
+export async function checkPartyAccount(
+  fyo: Fyo,
+  party: { role: string; currency?: string | null; name: string },
+  value: string,
+  field: string
+): Promise<string> {
+  const acc = await leafAccount(fyo, value, field);
+  const role = party.role;
+  const want =
+    role === 'Customer'
+      ? ['Receivable']
+      : role === 'Supplier'
+      ? ['Payable']
+      : ['Receivable', 'Payable'];
+  if (!want.includes(String(acc.accountType ?? '')))
+    throw fieldError(
+      field,
+      `"${acc.name}" is ${
+        acc.accountType ? `a ${acc.accountType}` : 'an untyped'
+      } account; a ${role.toLowerCase()}'s account is ${want.join(' or ')}`
+    );
+  const company = companyCurrency(fyo);
+  const partyCurrency = party.currency || company;
+  const accountCurrency = acc.currency || company;
+  if (partyCurrency !== accountCurrency)
+    throw fieldError(
+      field,
+      `"${acc.name}" is in ${accountCurrency}; ${party.name} is in ${partyCurrency}`
+    );
+  return acc.name;
+}
+
+/* ------------------------------------------------------------------ */
+/* update_party_account                                                 */
+/* ------------------------------------------------------------------ */
+
+const partyAccountInput = s.object({
+  ...writeFields,
+  party: s.string({
+    max: 200,
+    description: 'The party (customer or supplier).',
+  }),
+  account: s.string({
+    max: 200,
+    description:
+      "Its receivable account (a customer), payable account (a supplier), either for Both: a leaf, enabled account of that type, in the party's currency. Its new invoices post to it; posted ones keep theirs.",
+  }),
+});
+
+export const updatePartyAccountTool: WriteTool = {
+  name: 'update_party_account',
+  kind: 'write',
+  description:
+    "#21: set a party's receivable or payable account (Party.defaultAccount), the one its new invoices post to (a till sale needs its customer's). Refused: a group or disabled account, an account of another type (Receivable for a customer, Payable for a supplier), another currency than the party's. Posted invoices keep theirs. Audited (SettingChanged).",
+  input: partyAccountInput,
+  async run(ctx, input: InferShape<typeof partyAccountInput.shape>, call) {
+    const { fyo } = ctx;
+    if (!(await fyo.db.exists('Party', input.party)))
+      throw new AgentToolError(
+        'NOT_FOUND',
+        `Party "${input.party}" does not exist`,
+        {
+          field: 'party',
+        }
+      );
+    const party = (await fyo.db.get('Party', input.party)) as Record<
+      string,
+      unknown
+    >;
+    const account = await checkPartyAccount(
+      fyo,
+      {
+        role: String(party.role),
+        currency: (party.currency as string) || null,
+        name: input.party,
+      },
+      input.account,
+      'account'
+    );
+    const before = { defaultAccount: (party.defaultAccount as string) || null };
+    const after = { defaultAccount: account };
+    if (before.defaultAccount === after.defaultAccount)
+      return {
+        result: {
+          party: input.party,
+          defaultAccount: account,
+          changed: false,
+        },
+        reference: { schemaName: 'Party', name: input.party },
+      };
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc('Party', input.party, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync({ defaultAccount: account });
+      return recordConfigAudit(fyo, {
+        tool: 'update_party_account',
+        kind: 'SettingChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Party',
+        targetName: input.party,
+        before,
+        after,
+      });
+    });
+    return {
+      result: {
+        party: input.party,
+        defaultAccount: account,
+        before: before.defaultAccount,
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Party', name: input.party },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* set_till_settings                                                    */
+/* ------------------------------------------------------------------ */
+
+const tillInput = s.object({
+  ...writeFields,
+  till: s.optional(
+    s.string({
+      max: 140,
+      description: `The till (a POS profile). Default: the one there is, or a new "${MAIN_TILL}".`,
+    })
+  ),
+  customer: s.optional(
+    s.nullable(
+      s.string({ max: 200 }),
+      "The till's default (walk-in) customer: a Customer or Both party with a receivable account. null clears it."
+    )
+  ),
+  location: s.optional(
+    s.string({
+      max: 200,
+      description: 'Where its stock is sold from (a Location).',
+    })
+  ),
+  weightBarcode: s.optional(
+    s.nullable(
+      s.object({
+        prefix: s.string({
+          min: 1,
+          max: 4,
+          description: 'The digits a weight barcode starts with, e.g. "21".',
+        }),
+        itemCodeDigits: s.int({
+          min: 1,
+          max: 10,
+          description: 'Digits of the item code after the prefix.',
+        }),
+        weightDigits: s.int({
+          min: 1,
+          max: 10,
+          description: 'Digits of the weight (grams) after the item code.',
+        }),
+      }),
+      'The weight-barcode format (prefix, item code digits, weight digits); null turns weight barcodes off.'
+    )
+  ),
+  cashAccount: s.optional(
+    s.string({
+      max: 200,
+      description: "The till's cash account (a leaf Cash account).",
+    })
+  ),
+  cashSurplusAccount: s.optional(
+    s.string({ max: 200, description: 'Where a count over expected goes.' })
+  ),
+  cashShortageAccount: s.optional(
+    s.string({ max: 200, description: 'Where a count short of expected goes.' })
+  ),
+  paymentMethods: s.optional(
+    s.array(
+      s.object({
+        method: s.string({
+          max: 140,
+          description: 'A payment method, e.g. "Bank" or "Card".',
+        }),
+        account: s.string({
+          max: 200,
+          description: 'Its account: a leaf, enabled Bank or Cash account.',
+        }),
+      }),
+      { min: 1, max: 20 }
+    )
+  ),
+});
+
+type TillInput = InferShape<typeof tillInput.shape>;
+
+export const setTillSettingsTool: WriteTool = {
+  name: 'set_till_settings',
+  kind: 'write',
+  description: `#21: the till's settings a shop needs, without touching the database: its default customer and location (on the till's POS profile: the one there is, or a new "${MAIN_TILL}"), the weight-barcode format, its cash and over/short accounts, and each payment method's account. Each is checked (a Customer with a receivable account; a Location; leaf, enabled accounts of the right type) and nothing is saved if one fails. A first profile is refused while the company's unnamed till has a session not posted (close and post it first). Audited (SettingChanged). Returns the till as the tills view shows it.`,
+  input: tillInput,
+  async run(ctx, input: TillInput, call) {
+    const { fyo } = ctx;
+    const issues: FieldIssue[] = [];
+    const profiles = (
+      (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
+        fields: ['name'],
+      })) as { name: string }[]
+    ).map((r) => r.name);
+    const till =
+      input.till ??
+      (profiles.length === 1
+        ? profiles[0]
+        : profiles.length
+        ? null
+        : MAIN_TILL);
+    if (!till) {
+      throw fieldError(
+        'till',
+        `there are ${profiles.length} tills (${profiles.join(', ')}); name one`
+      );
+    }
+    const creating = !profiles.includes(till);
+
+    // Check everything first.
+    if (input.customer) {
+      const p = (await fyo.db.exists('Party', input.customer))
+        ? ((await fyo.db.get('Party', input.customer)) as Record<
+            string,
+            unknown
+          >)
+        : null;
+      if (!p)
+        issues.push({
+          field: 'customer',
+          message: `party "${input.customer}" does not exist`,
+        });
+      else if (!['Customer', 'Both'].includes(String(p.role)))
+        issues.push({
+          field: 'customer',
+          message: `"${input.customer}" is a ${String(p.role)}, not a customer`,
+        });
+      else if (!p.defaultAccount)
+        issues.push({
+          field: 'customer',
+          message: `"${input.customer}" has no receivable account: set one with update_party_account`,
+        });
+    }
+    if (
+      input.location &&
+      !(await fyo.db.exists(ModelNameEnum.Location, input.location))
+    )
+      issues.push({
+        field: 'location',
+        message: `location "${input.location}" does not exist`,
+      });
+    if (input.weightBarcode && !/^\d+$/.test(input.weightBarcode.prefix))
+      issues.push({ field: 'weightBarcode.prefix', message: 'digits only' });
+    const accounts: Record<string, string> = {};
+    for (const [field, types] of [
+      ['cashAccount', ['Cash']],
+      ['cashSurplusAccount', null],
+      ['cashShortageAccount', null],
+    ] as [keyof TillInput, string[] | null][]) {
+      const v = input[field] as string | undefined;
+      if (!v) continue;
+      const res = await resolveAccountRef(fyo, v);
+      if (!res.ok) {
+        issues.push({ field, message: res.message });
+        continue;
+      }
+      const type = (await fyo.getValue(
+        ModelNameEnum.Account,
+        res.name,
+        'accountType'
+      )) as string;
+      if (types && !types.includes(type))
+        issues.push({
+          field,
+          message: `"${res.name}" is not a ${types.join(' or ')} account`,
+        });
+      else accounts[field] = res.name;
+    }
+    const methods: { method: string; account: string }[] = [];
+    for (const [i, m] of (input.paymentMethods ?? []).entries()) {
+      if (!(await fyo.db.exists(ModelNameEnum.PaymentMethod, m.method))) {
+        issues.push({
+          field: `paymentMethods[${i}].method`,
+          message: `payment method "${m.method}" does not exist`,
+        });
+        continue;
+      }
+      const type = (await fyo.getValue(
+        ModelNameEnum.PaymentMethod,
+        m.method,
+        'type'
+      )) as string;
+      if (type === 'Cash') {
+        issues.push({
+          field: `paymentMethods[${i}].method`,
+          message: `"${m.method}" is a cash method: it takes the till's cash account (cashAccount)`,
+        });
+        continue;
+      }
+      const res = await resolveAccountRef(fyo, m.account);
+      if (!res.ok) {
+        issues.push({
+          field: `paymentMethods[${i}].account`,
+          message: res.message,
+        });
+        continue;
+      }
+      const at = (await fyo.getValue(
+        ModelNameEnum.Account,
+        res.name,
+        'accountType'
+      )) as string;
+      if (!['Bank', 'Cash'].includes(at))
+        issues.push({
+          field: `paymentMethods[${i}].account`,
+          message: `"${res.name}" is not a Bank or Cash account`,
+        });
+      else methods.push({ method: m.method, account: res.name });
+    }
+    if (issues.length) throw validationError(issues);
+    if (creating && !input.till) {
+      const open = await unpostedSessionsOf(fyo, null);
+      if (open.length)
+        throw new AgentToolError(
+          'CONFLICT',
+          `The company's till has session ${open[0].name} not posted (${open[0].status}); a "${MAIN_TILL}" profile would be a second till. Close and post it first.`,
+          { field: 'till', reason: 'TILL_SESSION_OPEN', session: open[0].name }
+        );
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const before: Record<string, unknown> = {};
+      const after: Record<string, unknown> = {};
+      // The profile: customer and location.
+      if (creating || input.customer !== undefined || input.location) {
+        const profile: Doc = creating
+          ? fyo.doc.getNewDoc(ModelNameEnum.POSProfile, { name: till })
+          : await fyo.doc.getDoc(ModelNameEnum.POSProfile, till, {
+              skipDocumentCache: true,
+            });
+        before.customer = creating
+          ? null
+          : (profile.posCustomer as string) || null;
+        before.location = creating
+          ? null
+          : (profile.inventory as string) || null;
+        if (input.customer !== undefined)
+          await profile.set('posCustomer', input.customer);
+        if (input.location) await profile.set('inventory', input.location);
+        await profile.sync();
+        after.customer = (profile.posCustomer as string) || null;
+        after.location = (profile.inventory as string) || null;
+      }
+      // POSSettings: weight barcode and accounts.
+      const pos = fyo.singles.POSSettings!;
+      await pos.load();
+      const posChange: Record<string, unknown> = {};
+      if (input.weightBarcode !== undefined) {
+        before.weightBarcode = pos.weightEnabledBarcode
+          ? {
+              prefix: String(pos.weightBarcodePrefix ?? ''),
+              itemCodeDigits: Number(pos.itemCodeDigits ?? 0),
+              weightDigits: Number(pos.itemWeightDigits ?? 0),
+            }
+          : null;
+        if (input.weightBarcode === null)
+          posChange.weightEnabledBarcode = false;
+        else
+          Object.assign(posChange, {
+            weightEnabledBarcode: true,
+            weightBarcodePrefix: input.weightBarcode.prefix,
+            itemCodeDigits: input.weightBarcode.itemCodeDigits,
+            itemWeightDigits: input.weightBarcode.weightDigits,
+          });
+        after.weightBarcode = input.weightBarcode;
+      }
+      for (const [field, name] of Object.entries(accounts)) {
+        before[field] = (pos[field] as string) || null;
+        posChange[field] = name;
+        after[field] = name;
+      }
+      if (Object.keys(posChange).length) {
+        // POSSettings requires its cash and receivable accounts before any
+        // save: an unset one takes the till's cash account (as a session
+        // finds it) and the company's one Receivable account.
+        if (!pos.cashAccount && !posChange.cashAccount)
+          posChange.cashAccount = await tillCashAccount(fyo);
+        if (!pos.defaultAccount) {
+          const receivable = await companyPartyAccount(fyo, 'Receivable');
+          if (!receivable)
+            throw new AgentToolError(
+              'VALIDATION_ERROR',
+              "POSSettings needs a receivable account and the company has none, or several: set one customer's with update_party_account and try again",
+              { field: 'customer' }
+            );
+          posChange.defaultAccount = receivable;
+        }
+        await pos.setAndSync(posChange as DocValueMap);
+      }
+      for (const m of methods) {
+        const doc = await fyo.doc.getDoc(
+          ModelNameEnum.PaymentMethod,
+          m.method,
+          { skipDocumentCache: true }
+        );
+        before[`paymentMethods.${m.method}`] = (doc.account as string) || null;
+        await doc.setAndSync('account', m.account);
+        after[`paymentMethods.${m.method}`] = m.account;
+      }
+      return recordConfigAudit(fyo, {
+        tool: 'set_till_settings',
+        kind: 'SettingChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ModelNameEnum.POSProfile,
+        targetName: till,
+        before,
+        after,
+      });
+    });
+    const { tills } = await tillsView(fyo);
+    return {
+      result: {
+        till: tills.find((x) => x.name === till) ?? null,
+        created: creating,
+        auditRecord,
+      },
+      reference: { schemaName: ModelNameEnum.POSProfile, name: till },
+    };
+  },
+};

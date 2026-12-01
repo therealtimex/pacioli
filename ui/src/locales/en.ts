@@ -1970,6 +1970,10 @@ export default language({
     'till.refusal.detail': 'Pacioli: {message}',
     'till.refusal.BATCH_APPROVED':
       'This session’s batch is approved: it posts as it is, and nothing in the session can change now.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Cash handed over goes with a cash payment, and this sale has none. Take it in cash, or leave the cash handed over out.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'The cash handed over is less than the cash part of the sale. Count it again.',
     'till.refusal.COUNT_RECORDED':
       'This session was counted already, with another count. The recorded count stands: ask again with it.',
     'till.refusal.DIFFERENCE_CHANGED':
