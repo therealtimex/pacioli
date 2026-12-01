@@ -39,6 +39,12 @@ import SalesInvoice from './app/SalesInvoice.json';
 import SalesInvoiceItem from './app/SalesInvoiceItem.json';
 import SalesQuote from './app/SalesQuote.json';
 import SalesQuoteItem from './app/SalesQuoteItem.json';
+import Order from './app/Order.json';
+import OrderItem from './app/OrderItem.json';
+import SalesOrder from './app/SalesOrder.json';
+import SalesOrderItem from './app/SalesOrderItem.json';
+import PurchaseOrder from './app/PurchaseOrder.json';
+import PurchaseOrderItem from './app/PurchaseOrderItem.json';
 import SetupWizard from './app/SetupWizard.json';
 import Tax from './app/Tax.json';
 import TaxDetail from './app/TaxDetail.json';
@@ -166,6 +172,13 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   SalesInvoiceItem as SchemaStub,
   PurchaseInvoiceItem as SchemaStub,
   SalesQuoteItem as SchemaStub,
+  // #47: orders (never posted).
+  Order as Schema,
+  OrderItem as Schema,
+  SalesOrder as Schema,
+  SalesOrderItem as SchemaStub,
+  PurchaseOrder as Schema,
+  PurchaseOrderItem as SchemaStub,
   CouponCode as Schema,
   AppliedCouponCodes as Schema,
 

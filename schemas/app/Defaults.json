@@ -101,6 +101,22 @@
       "section": "Number Series"
     },
     {
+      "fieldname": "salesOrderNumberSeries",
+      "label": "Sales Order Number Series",
+      "fieldtype": "Link",
+      "target": "NumberSeries",
+      "create": true,
+      "section": "Number Series"
+    },
+    {
+      "fieldname": "purchaseOrderNumberSeries",
+      "label": "Purchase Order Number Series",
+      "fieldtype": "Link",
+      "target": "NumberSeries",
+      "create": true,
+      "section": "Number Series"
+    },
+    {
       "fieldname": "salesInvoiceTerms",
       "label": "Sales Invoice Terms",
       "fieldtype": "Text",

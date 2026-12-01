@@ -1,5 +1,15 @@
 {
   "name": "PurchaseInvoiceItem",
   "label": "Purchase Invoice Item",
-  "extends": "InvoiceItem"
+  "extends": "InvoiceItem",
+  "fields": [
+    {
+      "fieldname": "orderItem",
+      "label": "Order Line",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "The order line this fulfils (#47): delivered and billed quantities are counted from these."
+    }
+  ]
 }

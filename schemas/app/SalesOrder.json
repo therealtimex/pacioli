@@ -1,0 +1,42 @@
+{
+  "name": "SalesOrder",
+  "label": "Sales Order",
+  "extends": "Order",
+  "fields": [
+    {
+      "fieldname": "numberSeries",
+      "label": "Number Series",
+      "fieldtype": "Link",
+      "target": "NumberSeries",
+      "create": true,
+      "required": true,
+      "default": "SO-",
+      "section": "Default"
+    },
+    {
+      "fieldname": "party",
+      "label": "Customer",
+      "fieldtype": "Link",
+      "target": "Party",
+      "required": true,
+      "section": "Default"
+    },
+    {
+      "fieldname": "quote",
+      "label": "Quote Reference",
+      "fieldtype": "Link",
+      "target": "SalesQuote",
+      "readOnly": true,
+      "section": "References"
+    },
+    {
+      "fieldname": "items",
+      "label": "Items",
+      "fieldtype": "Table",
+      "target": "SalesOrderItem",
+      "required": true,
+      "edit": true,
+      "section": "Items"
+    }
+  ]
+}

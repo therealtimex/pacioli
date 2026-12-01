@@ -47,6 +47,15 @@
       "required": false
     },
     {
+      "fieldname": "order",
+      "label": "Order",
+      "fieldtype": "Link",
+      "target": "SalesOrder",
+      "readOnly": true,
+      "section": "References",
+      "description": "The order this was made from (#47). Its lines name the order lines they fulfil (orderItem)."
+    },
+    {
       "fieldname": "makeAutoStockTransfer",
       "label": "Make Shipment On Submit",
       "fieldtype": "Check",
