@@ -1,4 +1,5 @@
 import { Fyo } from 'fyo';
+import { currentCompanyId } from './companyContext';
 import {
   AgentToolError,
   FieldIssue,
@@ -27,10 +28,17 @@ export interface InvokeResult {
  * both pass validation against the same stale value; reads are queued too so
  * they never observe a half-applied write.
  */
-let queue: Promise<unknown> = Promise.resolve();
+// #46 P1: one queue per company (the request's, `main` outside a request),
+// so one company's writes never wait on another's; with one company there
+// is one queue, as before.
+const queues = new Map<string, Promise<unknown>>();
 export function serialized<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
-  queue = run.catch(() => undefined);
+  const company = currentCompanyId();
+  const run = (queues.get(company) ?? Promise.resolve()).then(fn, fn);
+  queues.set(
+    company,
+    run.catch(() => undefined)
+  );
   return run;
 }
 
