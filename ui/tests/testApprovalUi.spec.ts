@@ -13150,6 +13150,108 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
   t.end();
 });
 
+test('ui r50 (#45 tools): the statement and the overdue list by due date; the invoice page shows its due date', async (t) => {
+  const v = await import('../src/lib/view');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // An invoice due 2026-12-10, posted (the tools set the due date now).
+  const draft = await agentTool('create_draft_sales_invoice', {
+    idempotencyKey: key('r50-due'),
+    party: 'R30 Statement Customer',
+    date: '2026-11-20',
+    dueDate: '2026-12-10',
+    items: [{ item: 'R30 Advice', quantity: 1, rate: '25.00', tax: null }],
+  });
+  const batch = await agentTool('request_batch_approval', {
+    idempotencyKey: key('r50-batch'),
+    documents: [{ schemaName: 'SalesInvoice', name: draft.name }],
+  });
+  await api.decide(APPROVER_TOKEN, batch.batch.id, {
+    decision: 'approve',
+    approverId: 'R50 Owner',
+    reason: 'checked (synthetic, r50)',
+  });
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r50-submit'),
+    batchId: batch.batch.id,
+  });
+  t.ok(posted.complete, `${draft.name} posted, due 2026-12-10`);
+  // The statement as at 2026-12-05: not yet due; the overdue list on
+  // 2026-12-20: 10 days past its due date.
+  const st = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-11-01',
+      to: '2026-12-05',
+    })
+  ).partyStatement;
+  const item = st.ageing.items.find((i) => i.name === draft.name);
+  const od = (
+    await api.view<{ overdue: import('../src/lib/statement').OverdueView }>(
+      APPROVER_TOKEN,
+      'overdue',
+      { asOf: '2026-12-20' }
+    )
+  ).overdue;
+  const odItem = od.parties
+    .flatMap((p) => p.items)
+    .find((i) => i.name === draft.name);
+  t.deepEqual(
+    [
+      item?.dueDate,
+      item?.bucket,
+      item?.daysOverdue,
+      odItem?.dueDate,
+      odItem?.daysOverdue,
+    ],
+    ['2026-12-10', 'notDue', 0, '2026-12-10', 10],
+    'aged by its due date: not due on 2026-12-05; 10 days overdue on 2026-12-20'
+  );
+  // The document view gives the due date: the invoice page shows it.
+  const doc = (
+    await api.view<{ document: Record<string, unknown> }>(
+      APPROVER_TOKEN,
+      `document/SalesInvoice/${draft.name}`
+    )
+  ).document;
+  t.deepEqual(
+    v
+      .documentView(doc as never, null)
+      .fields.find(([k]) => k === 'field.dueDate'),
+    ['field.dueDate', '2026-12-10'],
+    'the invoice page’s fields: Due 2026-12-10, from the document view'
+  );
+  // The pages: the due date beside each aged item; a not-due one says so;
+  // the overdue list's Due column; the help counts from the due date.
+  const statement = read('ui/src/pages/PartyStatement.vue');
+  t.ok(
+    /data-test="statement-aged-due"/.test(statement) &&
+      /it\.bucket === 'notDue'\s*\?\s*t\('statement\.notDueYet'\)/.test(
+        statement
+      ) &&
+      /data-test="overdue-due"/.test(read('ui/src/pages/Overdue.vue')),
+    'the statement’s aged items: their due date, "not due yet"; the overdue list: a Due column'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['statement.notDueYet', 'statement.dueOn', 'overdue.col.due'].filter(
+        (k) => !(k in TABLES[lang])
+      ),
+      [],
+      `${lang}: the words`
+    );
+  t.ok(
+    !/no due date yet|chưa có hạn thanh toán|nie mają jeszcze terminu/.test(
+      ['en', 'vi', 'pl']
+        .map((l) => translate(l as 'en', 'statement.ageingHelp'))
+        .join(' ')
+    ),
+    'the ageing help no longer says invoices have no due date'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

@@ -280,7 +280,9 @@ export default language({
     'statement.kind.Journal': 'Journal entry',
     'statement.ageing': 'Ageing as at {date}',
     'statement.ageingHelp':
-      'Open documents by days overdue (counted from the invoice date: invoices have no due date yet). "On account" is what settles no document.',
+      'Open documents by days overdue, counted from each invoice’s due date (its date when it has none). "On account" is what settles no document.',
+    'statement.notDueYet': 'not due yet',
+    'statement.dueOn': 'due {date}',
     'statement.bucket.notDue': 'Not due',
     'statement.bucket.1-30': '1–30 days',
     'statement.bucket.31-60': '31–60 days',
@@ -327,6 +329,7 @@ export default language({
       '{count} suppliers with overdue invoices on {date}: {total} outstanding.',
     'overdue.col.document': 'Document',
     'overdue.col.date': 'Date',
+    'overdue.col.due': 'Due',
     'overdue.col.days': 'Days overdue',
     'overdue.col.outstanding': 'Outstanding',
     // r27: #19, links between invoices and receipts or shipments.

@@ -279,7 +279,9 @@ export default language({
     'statement.kind.Journal': 'Bút toán',
     'statement.ageing': 'Tuổi nợ tại ngày {date}',
     'statement.ageingHelp':
-      'Các chứng từ còn mở theo số ngày quá hạn (tính từ ngày hóa đơn, vì hóa đơn chưa có hạn thanh toán). "Chưa phân bổ" là khoản không đối trừ chứng từ nào.',
+      'Các chứng từ còn mở theo số ngày quá hạn, tính từ hạn thanh toán của từng hóa đơn (ngày hóa đơn nếu không có hạn). "Chưa phân bổ" là khoản không đối trừ chứng từ nào.',
+    'statement.notDueYet': 'chưa đến hạn',
+    'statement.dueOn': 'hạn {date}',
     'statement.bucket.notDue': 'Chưa đến hạn',
     'statement.bucket.1-30': '1–30 ngày',
     'statement.bucket.31-60': '31–60 ngày',
@@ -317,6 +319,7 @@ export default language({
       '{count} nhà cung cấp có hóa đơn quá hạn ngày {date}: còn phải trả {total}.',
     'overdue.col.document': 'Chứng từ',
     'overdue.col.date': 'Ngày',
+    'overdue.col.due': 'Hạn thanh toán',
     'overdue.col.days': 'Số ngày quá hạn',
     'overdue.col.outstanding': 'Còn lại',
     // r27: #19, links between invoices and receipts or shipments.

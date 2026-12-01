@@ -247,6 +247,7 @@ const docTo = (schemaName: string, name: string) => ({
                   <tr role="row">
                     <th role="columnheader">{{ t('overdue.col.document') }}</th>
                     <th role="columnheader">{{ t('overdue.col.date') }}</th>
+                    <th role="columnheader">{{ t('overdue.col.due') }}</th>
                     <th class="num" role="columnheader">
                       {{ t('overdue.col.days') }}
                     </th>
@@ -276,6 +277,15 @@ const docTo = (schemaName: string, name: string) => ({
                       :data-label="t('overdue.col.date')"
                     >
                       {{ day(it.date) }}
+                    </td>
+                    <!-- r50 (#45 tools): what the days are counted from. -->
+                    <td
+                      role="cell"
+                      class="tnum whitespace-nowrap"
+                      :data-label="t('overdue.col.due')"
+                      data-test="overdue-due"
+                    >
+                      {{ day(it.dueDate) }}
                     </td>
                     <td
                       role="cell"

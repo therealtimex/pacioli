@@ -300,7 +300,9 @@ export default language({
     'statement.kind.Journal': 'Polecenie księgowania',
     'statement.ageing': 'Wiekowanie na {date}',
     'statement.ageingHelp':
-      'Otwarte dokumenty według dni po terminie (liczonych od daty faktury, bo faktury nie mają jeszcze terminu płatności). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+      'Otwarte dokumenty według dni po terminie, liczonych od terminu płatności każdej faktury (od jej daty, gdy terminu nie ma). „Nierozliczone” to kwoty niepokrywające żadnego dokumentu.',
+    'statement.notDueYet': 'jeszcze przed terminem',
+    'statement.dueOn': 'termin {date}',
     'statement.bucket.notDue': 'Przed terminem',
     'statement.bucket.1-30': '1–30 dni',
     'statement.bucket.31-60': '31–60 dni',
@@ -365,6 +367,7 @@ export default language({
       '{count} dostawcy z zaległymi fakturami na {date}: do zapłaty {total}.',
     'overdue.col.document': 'Dokument',
     'overdue.col.date': 'Data',
+    'overdue.col.due': 'Termin',
     'overdue.col.days': 'Dni po terminie',
     'overdue.col.outstanding': 'Do zapłaty',
     // r27: #19, links between invoices and receipts or shipments.
