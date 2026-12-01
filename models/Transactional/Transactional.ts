@@ -6,6 +6,7 @@ import {
   deleteLedgerRowsOfDeleted,
 } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
+import { withDbTransaction } from 'models/dbTransaction';
 import { assertNoGroupAccounts } from './groupAccounts';
 import { LedgerPosting } from './LedgerPosting';
 import { assertSourceFilesKept } from 'models/sourceFiles';
@@ -114,6 +115,16 @@ export abstract class Transactional extends Doc {
     }
 
     await posting.postReverse();
+  }
+
+  /**
+   * Pacioli (lead r18): deleting the document and its ledger rows (the
+   * audited ledger migration in afterDelete) is one transaction. Before,
+   * the document row went first and a failing migration left its reverted
+   * ledger rows behind with no document.
+   */
+  async delete(): Promise<void> {
+    await withDbTransaction(this.fyo, () => super.delete());
   }
 
   async beforeDelete(): Promise<void> {

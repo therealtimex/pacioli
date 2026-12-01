@@ -23,6 +23,7 @@
  */
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { Fyo } from 'fyo';
+import { disabledPostingAccounts } from 'models/posting/disabledAccounts';
 import { DocValueMap } from 'fyo/core/types';
 import { isPesa } from 'fyo/utils';
 import {
@@ -1056,6 +1057,12 @@ export async function describeBatch(
      * untouched); the detail, the decision and posting still catch it.
      */
     checkCurrent?: boolean | 'quick';
+    /**
+     * Name unposted items that post to a disabled account (postsToDisabled).
+     * Default: with a full checkCurrent. The UI's batch detail asks for it
+     * on an approved batch too, before Post.
+     */
+    checkDisabled?: boolean;
   } = {}
 ) {
   const items = await getBatchItems(fyo, batch.id);
@@ -1067,6 +1074,29 @@ export async function describeBatch(
 
   let stale: { schemaName: string; name: string; status: string }[] | null =
     null;
+  // agent-dev's review of 8220d3d2: an unposted item that posts to an account
+  // disabled since it was approved. It is not stale (its content and posting
+  // are as approved), but Post would stop at it: say so before.
+  const postsToDisabled: {
+    schemaName: string;
+    name: string;
+    accounts: string[];
+  }[] = [];
+  if (options.checkDisabled ?? options.checkCurrent === true) {
+    for (const i of items) {
+      if (i.consumedAt || !(await fyo.db.exists(i.schemaName, i.name)))
+        continue;
+      const doc = await fyo.doc.getDoc(i.schemaName, i.name);
+      if (doc.submitted || doc.cancelled) continue;
+      const accounts = await disabledPostingAccounts(doc);
+      if (accounts.length)
+        postsToDisabled.push({
+          schemaName: i.schemaName,
+          name: i.name,
+          accounts,
+        });
+    }
+  }
   if (options.checkCurrent) {
     stale = [];
     const projection: Projection = { foreign: [], stock: [] };
@@ -1152,6 +1182,7 @@ export async function describeBatch(
     lapsed: events.lapsed,
     submitRefusals: events.submitRefusals,
     ...(stale ? { notCurrent: stale } : {}),
+    ...(postsToDisabled.length ? { postsToDisabled } : {}),
     // agent-dev N5: why it's stale, in words: "posts differently" (what it
     // posts moved; the draft as approved), "changed" (the draft was
     // edited), "missing", "submitted", "cancelled".

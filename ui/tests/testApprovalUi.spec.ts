@@ -7662,7 +7662,9 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     .replace(/\/\/.*$/gm, '');
   t.ok(
     /const seq = \+\+latest;/.test(list) &&
-      /if \(seq === latest\) rows\.value = listRows\(/.test(list) &&
+      /if \(seq === latest\)\s*rows\.value = rowsForFilter\(\s*listRows\(/.test(
+        list
+      ) &&
       /if \(seq === latest\) error\.value =/.test(list) &&
       /if \(seq === latest\) loading\.value = false/.test(list),
     'the list drops an earlier filter’s late answer'
@@ -10980,9 +10982,12 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [true, 5, '10.50'],
     'priced: 2 × 4.50 + the cake at 2.00 with the coupon − 5 points (0.50) = 10.50'
   );
-  // r33: the price answer's parts don't add up to its total (discountTotal
-  // reads discountAmount, loyalty.amount a field the invoice doesn't have;
-  // reported to the lead): the page shows the parts only when they do.
+  // r33: the price answer's parts didn't add up to its total (discountTotal
+  // read discountAmount, loyalty.amount a field the invoice doesn't have);
+  // agent-dev's till round (lead r46) fixed both: the discount is the
+  // invoice's getTotalDiscount and the loyalty amount the points at the
+  // program's factor, so the parts add up and the page shows them. The page
+  // still shows the parts only when they do.
   t.deepEqual(
     [
       priced.discountTotal,
@@ -10994,8 +10999,8 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         loyalty: { points: 5, amount: '0.50' },
       }),
     ],
-    ['0.00', '0.00', false, true],
-    'the price route’s parts as given today (0.00 discount and points) don’t add up: only the total is shown; parts that add up are'
+    ['0.00', '0.50', true, true],
+    'the price route’s parts add up (5 points = 0.50; no rule discount here): the parts are shown'
   );
   t.ok(
     /<template v-if="pricedAddsUp\(priced\)">/.test(
@@ -11790,6 +11795,885 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
         read('ui/src/components/till/ReceiptPrint.vue')
       ),
     'PdfPrint: the frame in print mode, only its pictures printed; the receipt prints through it'
+  );
+  // verifier-2 r45 note 1: each picture prints at its own page's width.
+  const { pointsToMm } = await import('../src/lib/print');
+  t.deepEqual(
+    [pointsToMm(226.77), pointsToMm(595.28), pointsToMm(612)],
+    ['80mm', '210mm', '215.9mm'],
+    'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
+  );
+  t.ok(
+    /width: pointsToMm\(im\.width\)/.test(pp) &&
+      /:style="\{ width: p\.width \}"/.test(pp),
+    'PdfPrint sizes each picture from its own page (not one width for all)'
+  );
+  t.end();
+});
+
+test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const posting = [
+    {
+      account: 'Office Expenses',
+      party: null,
+      debit: '120.00',
+      credit: '0.00',
+    },
+    { account: 'Cash', party: null, debit: '0.00', credit: '120.00' },
+  ];
+  const base = {
+    action: 'submit',
+    posting,
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+  };
+  t.deepEqual(
+    [
+      v.signedPostingState(base),
+      v.signedPostingState({
+        ...base,
+        postsDifferently: {
+          account: 'Cash',
+          party: null,
+          approved: 'Cr $120.00',
+          now: 'Cr $125.00',
+        },
+      }),
+      v.signedPostingState({ ...base, posting: null }),
+      v.signedPostingState({ ...base, action: 'cancel', posting: null }),
+      v.signedPostingState({ ...base, postingChecked: false }),
+      v.signedPostingState({
+        ...base,
+        posted: { at: 'x', by: 'y' },
+        documentStatus: 'Submitted',
+      }),
+    ],
+    ['same', 'differs', 'notRecorded', 'none', 'signed', 'signed'],
+    'checked and the same; differs; not recorded (v2/v3); a cancel shows none; unchecked or posted: shown, not claimed the same'
+  );
+  // Rendered, in each language.
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const approval = (o: Record<string, unknown>) => ({
+    approval: {
+      id: 'APR-1',
+      schemaName: 'JournalEntry',
+      name: 'JV-1',
+      ...base,
+      ...o,
+    },
+  });
+  const plain = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const same = await renderSfc(file, approval({}));
+      t.ok(
+        /data-state="same"/.test(same) &&
+          (same.match(/data-test="signed-posting-line"/g) ?? []).length === 2 &&
+          plain(same).includes(translate(lang, 'signedPosting.same')) &&
+          !same.includes('posts-differently'),
+        `${lang}: the signed rows, "still posts exactly this", no warning`
+      );
+      const differs = await renderSfc(
+        file,
+        approval({
+          postsDifferently: {
+            account: 'Cash',
+            party: null,
+            approved: 'Cr $120.00',
+            now: 'Cr $125.00',
+          },
+        })
+      );
+      t.ok(
+        /data-test="posts-differently"/.test(differs) &&
+          plain(differs).includes(
+            translate(lang, 'signedPosting.differs', {
+              account: 'Cash',
+              approved: 'Cr $120.00',
+              now: 'Cr $125.00',
+            })
+          ) &&
+          !plain(differs).includes(translate(lang, 'signedPosting.same')),
+        `${lang}: posts differently: the account, approved and now, stale, ask again`
+      );
+      const old = await renderSfc(file, approval({ posting: null }));
+      t.ok(
+        /data-test="signed-posting-not-recorded"/.test(old) &&
+          !old.includes('posts-differently') &&
+          !old.includes('signed-posting-line'),
+        `${lang}: an approval made before: not recorded, no warning`
+      );
+      const cancel = await renderSfc(
+        file,
+        approval({ action: 'cancel', posting: null })
+      );
+      t.notOk(
+        /signed-posting|posts-differently/.test(cancel),
+        `${lang}: a cancel: nothing`
+      );
+      const newAccount = await renderSfc(
+        file,
+        approval({
+          postsDifferently: {
+            account: '6422 Admin',
+            party: 'Walk-in',
+            approved: 'nothing',
+            now: 'Dr $1.00',
+          },
+        })
+      );
+      t.ok(
+        plain(newAccount).includes(
+          translate(lang, 'signedPosting.differs', {
+            account: translate(lang, 'signedPosting.accountParty', {
+              account: '6422 Admin',
+              party: 'Walk-in',
+            }),
+            approved: translate(lang, 'signedPosting.nothing'),
+            now: 'Dr $1.00',
+          })
+        ) &&
+          !/font-semibold[^>]*signed-posting-line|signed-posting-line[^>]*font-semibold/.test(
+            newAccount
+          ),
+        `${lang}: a new account in what it posts now: named with its party, "approved: nothing" in words; no signed row marked`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+
+  // On the suite's server: a journal entry asked for approval signs its posting.
+  const je = await draftJE('2026-11-20', '120.00', 'r36 signed posting');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r36-req'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const got = (await api.getApproval(APPROVER_TOKEN, String(req.approval.id)))
+    .approval;
+  const sum = (side: 'debit' | 'credit') =>
+    (got.posting ?? []).reduce((a, l) => a + Number(l[side]), 0);
+  t.deepEqual(
+    [
+      Array.isArray(got.posting),
+      sum('debit'),
+      sum('credit'),
+      got.postsDifferently,
+      got.postingChecked,
+      v.signedPostingState(got),
+    ],
+    [true, 120, 120, null, true, 'same'],
+    'the detail: the posting it signed (120 debit, 120 credit), checked, the same'
+  );
+  const list = (await api.listApprovals(APPROVER_TOKEN, 'pending')).approvals;
+  const row = list.find((a) => a.id === got.id);
+  t.deepEqual(
+    [row?.postingChecked, row?.postsDifferently],
+    [false, null],
+    'the list does not check (nothing is shown there)'
+  );
+  await api.decide(APPROVER_TOKEN, got.id, {
+    decision: 'reject',
+    approverId: 'R36 Owner',
+    reason: 'test only (synthetic, r36)',
+  });
+  const page = read('ui/src/pages/ApprovalDetail.vue');
+  t.ok(
+    /<SignedPosting :approval="approval" \/>/.test(page) &&
+      !/SignedPosting/.test(read('ui/src/pages/ApprovalList.vue')),
+    'on the approval detail only, not the list'
+  );
+  t.ok(
+    /if \(a\?\.postsDifferently\) return null;/.test(page) &&
+      /!a\.postsDifferently &&/.test(page),
+    'posting differently: no "the agent posts it next" and no Post now (posting would be refused)'
+  );
+  t.end();
+});
+
+test('ui r39: an unused approval said apart (Not used), and an invoice’s due date on what is approved', async (t) => {
+  const v = await import('../src/lib/view');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. The badge, pinned in each language (the lead's words).
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'status.unused')),
+    ['Not used', 'Không dùng', 'Nieużyta'],
+    'the badge: Not used / Không dùng / Nieużyta'
+  );
+  const badge = await renderSfc(
+    path.join(root, 'ui/src/components/StatusBadge.vue'),
+    { status: 'approved', effectiveStatus: 'unused' }
+  );
+  t.ok(
+    /data-status="unused"/.test(badge) &&
+      !/success|danger|warning/.test(badge) &&
+      badge.includes('Not used'),
+    'muted (neither approved’s green nor a warning)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        'unused.posted',
+        'unused.postedBy',
+        'unused.postedThenCancelled',
+        'unused.postedByThenCancelled',
+        'unused.cancelled',
+        'unused.cancelledBy',
+        'unused.discarded',
+        'unused.nothing',
+        'unused.open',
+        'filter.unused',
+        'field.dueDate',
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: the note’s words, the tab, the due date`
+    );
+  // 2. The note's words, case by case.
+  const a = (unused: unknown, documentStatus = 'Submitted') => ({
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    documentStatus,
+    unused: unused as import('../src/lib/view').Unused,
+  });
+  t.deepEqual(
+    [
+      v.unusedWords(a({ because: 'posted', by: 'APR-9', message: 'm' })),
+      v.unusedWords(a({ because: 'posted', by: null, message: 'm' })),
+      v.unusedWords(
+        a({ because: 'posted', by: 'APR-9', message: 'm' }, 'Cancelled')
+      ),
+      v.unusedWords(a({ because: 'cancelled', by: null, message: 'm' })),
+      v.unusedWords(a({ because: 'discarded', by: null, message: 'm' }, '')),
+      v.unusedWords(a(null)),
+    ],
+    [
+      { key: 'unused.postedBy', by: 'APR-9' },
+      { key: 'unused.posted', by: null },
+      { key: 'unused.postedByThenCancelled', by: 'APR-9' },
+      { key: 'unused.cancelled', by: null },
+      { key: 'unused.discarded', by: null },
+      null,
+    ],
+    'posted under one approval (linked) or another; then cancelled; cancelled; discarded; none'
+  );
+  // 3. Lists: apart from approved; no next step.
+  const row = (effectiveStatus: string) =>
+    ({
+      id: effectiveStatus,
+      status: 'approved',
+      effectiveStatus,
+    } as import('../src/lib/view').ListRow);
+  const rows = [row('approved'), row('unused'), row('stale')];
+  t.deepEqual(
+    [
+      v.rowsForFilter(rows, 'approved').map((r) => r.id),
+      v.rowsForFilter(rows, 'unused').map((r) => r.id),
+      v.rowsForFilter(rows, 'all').length,
+    ],
+    [['approved', 'stale'], ['unused'], 3],
+    'the Approved tab keeps live approvals; Not used has its own tab; All shows all'
+  );
+  t.equal(
+    v.postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'unused',
+    }),
+    null,
+    'no "the agent posts it next" for an unused approval'
+  );
+  const list = read('ui/src/pages/ApprovalList.vue');
+  const detail = read('ui/src/pages/ApprovalDetail.vue');
+  t.ok(
+    /'approved',\s*'unused',/.test(list) &&
+      /filter\.value === 'unused'\s*\? 'approved'/.test(list) &&
+      /rowsForFilter\(/.test(list) &&
+      /<Alert v-if="unused" tone="info" data-test="unused">/.test(detail) &&
+      /a\.effectiveStatus !== 'unused' &&/.test(detail) &&
+      /approval\.effectiveStatus !== 'unused'\s*"\s*class="flex gap-2"\s*data-test="current-check"/.test(
+        detail
+      ),
+    'the list’s Not used tab (fetched as approved); the detail’s note; no Post now'
+  );
+
+  // 4. On the suite's server: an approval made unused by a batch posting
+  // its document; a due date on what is approved.
+  const je = await draftJE('2026-11-22', '30.00', 'r39 unused');
+  const single = await agentTool('request_approval', {
+    idempotencyKey: key('r39-single'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  await api.decide(APPROVER_TOKEN, String(single.approval.id), {
+    decision: 'approve',
+    approverId: 'R39 Owner',
+    reason: 'checked (synthetic, r39)',
+  });
+  // The draft changed after A was approved; B approved and posted it.
+  const fyoJe = getFyo();
+  const doc = await fyoJe.doc.getDoc('JournalEntry', je, {
+    skipDocumentCache: true,
+  });
+  const rowsJe = doc.accounts as import('fyo/model/doc').Doc[];
+  await rowsJe[0].set('debit', fyoJe.pesa(35));
+  await rowsJe[1].set('credit', fyoJe.pesa(35));
+  await doc.sync();
+  const second = await agentTool('request_approval', {
+    idempotencyKey: key('r39-second'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.notEqual(second.approval.id, single.approval.id, 'a second approval, B');
+  await api.decide(APPROVER_TOKEN, String(second.approval.id), {
+    decision: 'approve',
+    approverId: 'R39 Owner',
+    reason: 'checked (synthetic, r39)',
+  });
+  await agentTool('submit_document', {
+    idempotencyKey: key('r39-submit'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const got = (
+    await api.getApproval(APPROVER_TOKEN, String(single.approval.id))
+  ).approval;
+  t.deepEqual(
+    [
+      got.status,
+      got.effectiveStatus,
+      got.unused?.because,
+      v.unusedWords(got)?.key,
+      v.postingNotice({
+        decision: got.decision,
+        posted: got.posted ? 1 : 0,
+        documents: 1,
+        effectiveStatus: got.effectiveStatus,
+      }),
+    ],
+    ['approved', 'unused', 'posted', 'unused.postedBy', null],
+    `the single approval: approved, effectively unused (posted under another: "${got.unused?.message}"); no next step`
+  );
+  const approvedTab = v.rowsForFilter(
+    v.listRows(
+      [],
+      (await api.listApprovals(APPROVER_TOKEN, 'approved')).approvals
+    ),
+    'unused'
+  );
+  t.ok(
+    approvedTab.some((r) => r.id === got.id),
+    'the list: under Not used'
+  );
+  const fyo = getFyo();
+  const inv = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'R30 Statement Customer',
+    date: new Date('2026-11-23T00:00:00'),
+  });
+  await inv.append('items', {
+    item: 'R30 Advice',
+    quantity: 1,
+    rate: fyo.pesa(40),
+  });
+  await inv.set('dueDate', new Date('2026-12-23T00:00:00'));
+  await inv.sync();
+  const due = await agentTool('request_approval', {
+    idempotencyKey: key('r39-due'),
+    schemaName: 'SalesInvoice',
+    name: inv.name,
+  });
+  const dueApproval = (
+    await api.getApproval(APPROVER_TOKEN, String(due.approval.id))
+  ).approval;
+  const shown = v.documentView(dueApproval.snapshot, null);
+  t.deepEqual(
+    shown.fields.find(([k]) => k === 'field.dueDate'),
+    ['field.dueDate', '2026-12-23'],
+    'the approval’s snapshot carries the due date; the page shows it as "Due"'
+  );
+  await api.decide(APPROVER_TOKEN, String(due.approval.id), {
+    decision: 'reject',
+    approverId: 'R39 Owner',
+    reason: 'test only (synthetic, r39)',
+  });
+  t.end();
+});
+
+test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the variance in words', async (t) => {
+  const b = await import('../src/lib/budgets');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. The lib, case by case.
+  const s = (name: string, fromDate: string, toDate: string) => ({
+    name,
+    fromDate,
+    toDate,
+    description: null,
+    lineCount: 1,
+    accountCount: 1,
+  });
+  const listed = [
+    s('Revised 2026', '2026-01-01', '2026-12-31'),
+    s('Plan 2027', '2027-01-01', '2027-12-31'),
+    s('Original 2026', '2026-01-01', '2026-12-31'),
+  ];
+  t.deepEqual(
+    b
+      .budgetsByYear(listed)
+      .map((y) => [y.fromDate, y.budgets.map((x) => x.name)]),
+    [
+      ['2027-01-01', ['Plan 2027']],
+      ['2026-01-01', ['Original 2026', 'Revised 2026']],
+    ],
+    'by fiscal year, the latest first, names in order'
+  );
+  t.deepEqual(
+    [
+      b.chosenBudget(listed, ''),
+      b.chosenBudget(listed, 'original 2026'),
+      b.chosenBudget([], ''),
+    ],
+    ['Plan 2027', 'original 2026', null],
+    'the page shows the one asked for (any case: the view finds it), else the latest year’s first'
+  );
+  t.deepEqual(
+    [
+      b.budgetMonths('2026-04-01', '2027-03-31').length,
+      b.budgetMonths('2026-04-01', '2027-03-31')[9],
+      b.monthEnd('2027-02'),
+      b.monthEnd('2028-02'),
+    ],
+    [12, '2027-01', '2027-02-28', '2028-02-29'],
+    'a fiscal year’s months across the new year; a month’s last day'
+  );
+  t.deepEqual(
+    [
+      b.varianceWords('70.00'),
+      b.varianceWords('-70.5'),
+      b.varianceWords('0.00'),
+    ],
+    [
+      { key: 'budgets.over', amount: '70.00' },
+      { key: 'budgets.under', amount: '70.50' },
+      { key: 'budgets.on', amount: '0.00' },
+    ],
+    'the variance as the view gives it (actual − budget): over, under, on budget'
+  );
+  const p = {
+    period: '2026-11',
+    budget: '100.00',
+    actual: '30.00',
+    variance: '-70.00',
+    cumulativeBudget: '150.00',
+    cumulativeActual: '30.00',
+    cumulativeVariance: '-120.00',
+  };
+  t.deepEqual(
+    [
+      b.cellOf(p, 'variance', false),
+      b.cellOf(p, 'actual', false),
+      b.cellOf(p, 'budget', true),
+      b.cellOf(p, 'variance', true),
+    ],
+    ['-70.00', '30.00', '150.00', '-120.00'],
+    'a month shows the figure chosen, or its running figure'
+  );
+  t.deepEqual(
+    [
+      b.isBalanceSheet('Asset'),
+      b.isBalanceSheet('Liability'),
+      b.isBalanceSheet('Equity'),
+      b.isBalanceSheet('Expense'),
+      b.isBalanceSheet('Income'),
+    ],
+    [true, true, true, false, false],
+    'balance sheet accounts (the movement, not the balance)'
+  );
+  const content = (
+    lines: [string, string, string][],
+    description: string | null = null,
+    toDate = '2026-12-31'
+  ) => ({
+    name: 'P',
+    fromDate: '2026-01-01',
+    toDate,
+    description,
+    lines: lines.map(([account, period, amount]) => ({
+      account,
+      period,
+      amount,
+    })),
+  });
+  t.deepEqual(
+    b.budgetChangeSummary({
+      before: content([
+        ['A', '2026-01', '10.00'],
+        ['A', '2026-02', '10.00'],
+        ['B', '2026-01', '5.00'],
+        ['C', '2026-03', '1.00'],
+      ]),
+      after: content(
+        [
+          ['A', '2026-01', '10.00'],
+          ['A', '2026-02', '12.00'],
+          ['C', '2026-03', '1.00'],
+          ['D', '2026-04', '7.00'],
+        ],
+        'new'
+      ),
+    }),
+    {
+      lines: [
+        { account: 'A', before: '20.00', after: '22.00', months: ['2026-02'] },
+        { account: 'B', before: '5.00', after: null, months: ['2026-01'] },
+        { account: 'D', before: null, after: '7.00', months: ['2026-04'] },
+      ],
+      dates: false,
+      description: true,
+    },
+    'a change per account: totals before and after, the months that moved; unchanged accounts left out'
+  );
+  t.equal(
+    b.budgetChangeSummary({
+      before: null,
+      after: content([['A', '2026-01', '1.00']]),
+    }).lines[0].before,
+    null,
+    'a budget created: every account added'
+  );
+  t.equal(
+    b.budgetCsvName({
+      budget: 'Kế hoạch 2026 / bản 2',
+      fromPeriod: '2026-01',
+      toPeriod: '2026-06',
+      account: '642',
+      cumulative: true,
+    }),
+    'budget-Kế-hoạch-2026-bản-2-2026-01-2026-06-642-cumulative.csv',
+    'the CSV’s file name'
+  );
+  // 2. The words, in each language.
+  const keys = Object.keys(TABLES.en).filter(
+    (k) => k.startsWith('budgets.') || k === 'nav.budgets'
+  );
+  t.ok(keys.length > 40, `${keys.length} keys`);
+  const base = (k: string) => k.replace(/\.(one|few|many|other)$/, '');
+  for (const lang of ['vi', 'pl'] as const)
+    t.deepEqual(
+      [...new Set(keys.map(base))].filter(
+        (k) => !(k in TABLES[lang]) && !(`${k}.other` in TABLES[lang])
+      ),
+      [],
+      `${lang}: every budgets word`
+    );
+  t.deepEqual(
+    b.ROOT_TYPES.map((r) => `budgets.root.${r}`).filter(
+      (k) => !['en', 'vi', 'pl'].every((l) => k in TABLES[l as 'en'])
+    ),
+    [],
+    'each root type named in en/vi/pl'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      translate(l, 'budgets.over', { amount: '70' })
+    ),
+    ['over budget by 70', 'vượt ngân sách 70', 'ponad budżet o 70'],
+    'over budget in words'
+  );
+  // 3. Wiring: in Reports, read-only.
+  const page = read('ui/src/pages/Budgets.vue');
+  t.ok(
+    /path: '\/budgets', name: 'budgets', component: Budgets/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /const REPORTS[\s\S]*?\{ to: '\/budgets', key: 'nav\.budgets' \}[\s\S]*?\];/.test(
+        read('ui/src/components/NavBar.vue')
+      ),
+    '#/budgets, in Reports'
+  );
+  t.ok(
+    !/api\.(post|decide|agentTool|send)|agent-tools|method: 'POST'/.test(
+      page.replace(/<template>[\s\S]*$/, '')
+    ) && (page.match(/api\.view</g) ?? []).length === 4,
+    'read-only: the page only reads views (budgets, budget-variance, its CSV)'
+  );
+  t.ok(
+    /data-test="budget-balance-sheet-note"/.test(page) &&
+      /data-test="budget-disabled"/.test(page) &&
+      /varianceWords\(r\.total\.variance\)/.test(page) &&
+      /cellOf\(p, figure, cumulative\)/.test(page) &&
+      /cardTotalsOnly = computed\(\(\) => shownMonths\.value\.length > 3\)/.test(
+        page
+      ) &&
+      /:class="\{ 'cell-none': cardTotalsOnly \}"/.test(page) &&
+      page.indexOf('data-test="budget-total-variance"') <
+        page.indexOf('v-for="p in r.periods"'),
+    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen; the range totals first; on a phone, a long range as totals only'
+  );
+
+  // 4. On the suite's server.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const startYear = md <= '11-24' ? 2026 : 2025;
+  const fromDate = `${startYear}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const months = b.budgetMonths(fromDate, toDate);
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  for (const name of ['R38 Travel', 'R38 Closed Line'])
+    await agentTool('create_account', {
+      idempotencyKey: key(`r38-acc-${name.replace(/\s+/g, '-')}`),
+      name,
+      parentAccount: group.name,
+      isGroup: false,
+    });
+  const other = months.find((m) => m !== '2026-11')!;
+  await agentTool('set_budget', {
+    idempotencyKey: key('r38-set'),
+    name: 'R38 Plan',
+    fromDate,
+    toDate,
+    description: 'synthetic (r38)',
+    lines: [
+      { account: 'R38 Travel', period: '2026-11', amount: '100' },
+      { account: 'R38 Closed Line', period: other, amount: '50' },
+    ],
+  });
+  await agentTool('set_budget', {
+    idempotencyKey: key('r38-change'),
+    budget: 'r38 plan',
+    fromDate,
+    toDate,
+    description: 'synthetic (r38)',
+    lines: [
+      { account: 'R38 Travel', period: '2026-11', amount: '120' },
+      { account: 'R38 Closed Line', period: other, amount: '50' },
+    ],
+  });
+  await agentTool('set_account_disabled', {
+    idempotencyKey: key('r38-off'),
+    account: 'R38 Closed Line',
+    disabled: true,
+  });
+  // 30 spent on R38 Travel from Cash, posted through approval.
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-24',
+    userRemark: 'r38 travel (synthetic)',
+    accounts: [
+      { account: 'R38 Travel', debit: fyo.pesa(30), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(30) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R38 Owner',
+    reason: 'checked (synthetic, r38)',
+  });
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r38-submit'),
+    batchId: batch.id,
+  });
+  t.ok(posted.complete, `${je.name} posted`);
+
+  const all = (await api.view(APPROVER_TOKEN, 'budgets', {})) as {
+    budgets: import('../src/lib/budgets').BudgetSummary[];
+  };
+  const mine = all.budgets.find((x) => x.name === 'R38 Plan');
+  t.deepEqual(
+    mine && [mine.fromDate, mine.toDate, mine.lineCount, mine.accountCount],
+    [fromDate, toDate, 2, 2],
+    `listed: ${fromDate}..${toDate}, 2 lines, 2 accounts`
+  );
+  t.ok(
+    b
+      .budgetsByYear(all.budgets)
+      .some(
+        (y) =>
+          y.fromDate === fromDate &&
+          y.budgets.some((x) => x.name === 'R38 Plan')
+      ),
+    'under its fiscal year'
+  );
+  const one = (
+    (await api.view(APPROVER_TOKEN, 'budgets', { name: 'R38 PLAN' })) as {
+      budgets: import('../src/lib/budgets').BudgetDetail[];
+    }
+  ).budgets[0];
+  t.equal(one.name, 'R38 Plan', 'found whatever the case (b10bad36)');
+  const hist = one.history.map((h) => ({
+    kind: h.kind,
+    agentId: h.agentId,
+    reason: h.reason,
+    at: Boolean(h.at),
+    lines: b.budgetChangeSummary(h).lines,
+  }));
+  t.deepEqual(
+    hist.map((h) => [h.kind, h.agentId, h.reason, h.at]),
+    [
+      ['BudgetAdded', 'ui-test-agent', 'ui test', true],
+      ['BudgetChanged', 'ui-test-agent', 'ui test', true],
+    ],
+    'its history: created, then changed; who, why, when'
+  );
+  t.deepEqual(
+    hist[1].lines,
+    [
+      {
+        account: 'R38 Travel',
+        before: '100.00',
+        after: '120.00',
+        months: ['2026-11'],
+      },
+    ],
+    'the change in words: R38 Travel 100 → 120, one month'
+  );
+  const vary = async (q: Record<string, string>) =>
+    (await api.view(APPROVER_TOKEN, 'budget-variance', {
+      budget: 'R38 Plan',
+      ...q,
+    })) as import('../src/lib/budgets').BudgetVariance;
+  const v = await vary({});
+  const row = (name: string) => v.rows.find((r) => r.account === name);
+  const travel = row('R38 Travel')!;
+  const nov = travel.periods.find((x) => x.period === '2026-11')!;
+  t.deepEqual(
+    [
+      nov.budget,
+      nov.actual,
+      nov.variance,
+      b.varianceWords(travel.total.variance),
+    ],
+    ['120.00', '30.00', '-90.00', { key: 'budgets.under', amount: '90.00' }],
+    'R38 Travel in 2026-11: budget 120, actual 30, variance −90: under budget by 90'
+  );
+  t.deepEqual(
+    [
+      row('R38 Closed Line')?.disabled,
+      row('R38 Closed Line')?.total.budget,
+      row(group.name)?.isGroup,
+      row(group.name)?.total.budget,
+    ],
+    [true, '50.00', true, '170.00'],
+    'the disabled account’s line still shows, marked; its group sums both'
+  );
+  // Cash: the month's movement (its ledger's debits − credits), not its
+  // balance; other tests post to Cash in this month too.
+  const cash = row('Cash');
+  const cashLedger = (
+    (await api.view(APPROVER_TOKEN, 'ledger', {
+      account: 'Cash',
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })) as {
+      ledger: {
+        totals: { debit: string; credit: string };
+        closingBalance: string;
+      };
+    }
+  ).ledger;
+  const units = (x: string) => BigInt(Math.round(Number(x) * 100));
+  const cashNov =
+    cash?.periods.find((x) => x.period === '2026-11')?.actual ?? '';
+  t.ok(
+    cash &&
+      b.isBalanceSheet(cash.rootType) &&
+      units(cashNov) ===
+        units(cashLedger.totals.debit) - units(cashLedger.totals.credit) &&
+      units(cashNov) !== units(cashLedger.closingBalance),
+    `Cash in 2026-11: ${cashNov}, the movement (debit ${cashLedger.totals.debit} − credit ${cashLedger.totals.credit}), not the balance ${cashLedger.closingBalance}: the page says so`
+  );
+  const roots = b.rowSections(v.rows).map((x) => x.rootType);
+  t.deepEqual(
+    roots,
+    b.ROOT_TYPES.filter((r) => roots.includes(r)),
+    `sections in the view’s order: ${roots.join(', ')}`
+  );
+  // The running figures: the page adds them (the view refuses
+  // `cumulative` in a query string); equal to the tool's own.
+  type BV = import('../src/lib/budgets').BudgetVariance;
+  // A read tool takes its input alone (no agentId or reason).
+  const readTool = async (name: string, input: Record<string, unknown>) => {
+    const res = await fetch(`${server!.url}/api/agent-tools/${name}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify(input),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const json = (await res.json()) as any;
+    if (!json.success) throw new Error(`${name}: ${json.code} ${json.error}`);
+    return json.result as BV;
+  };
+  const tool = (await readTool('get_budget_variance', {
+    budget: 'R38 Plan',
+    cumulative: true,
+  })) as BV;
+  const pick = (x: BV) =>
+    x.rows.map((r) =>
+      r.periods.map((q) => [
+        q.cumulativeBudget,
+        q.cumulativeActual,
+        q.cumulativeVariance,
+      ])
+    );
+  t.deepEqual(
+    pick(b.withRunning(v)),
+    pick(tool),
+    `the running figures, ${tool.rows.length} rows × ${months.length} months: as get_budget_variance's cumulative`
+  );
+  const last = months[months.length - 1];
+  const sub = await vary({
+    account: group.name,
+    fromPeriod: '2026-11',
+    toPeriod: last,
+  });
+  const subTool = (await readTool('get_budget_variance', {
+    budget: 'R38 Plan',
+    account: group.name,
+    fromPeriod: '2026-11',
+    toPeriod: last,
+    cumulative: true,
+  })) as BV;
+  t.ok(
+    sub.rows.every((r) => !b.isBalanceSheet(r.rootType)) &&
+      sub.rows.some((r) => r.account === 'R38 Travel') &&
+      !sub.rows.some((r) => r.account === 'Cash') &&
+      sub.rows[0].periods[0].period === '2026-11' &&
+      JSON.stringify(pick(b.withRunning(sub))) ===
+        JSON.stringify(pick(subTool)),
+    'a group’s subtree from 2026-11, running from its first month'
+  );
+  const csv = (await vary({ format: 'csv' })).csv ?? '';
+  t.ok(
+    csv.startsWith(
+      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance'
+    ) && csv.includes('R38 Travel'),
+    'Download CSV: the view’s CSV'
   );
   t.end();
 });

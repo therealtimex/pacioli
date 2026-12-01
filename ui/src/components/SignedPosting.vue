@@ -1,0 +1,159 @@
+<script setup lang="ts">
+/**
+ * r36 (core-dev-2 r13, master d5c4621e): what a single approval signed it
+ * posts, the ledger rows the approver approves, per account and party.
+ * - The draft still posting exactly this (checked by the detail route):
+ *   said under the table.
+ * - The draft now posting differently (`postsDifferently`): a warning names
+ *   the first differing account, approved against now, and says the
+ *   approval is stale: ask again. The server's own words for the amounts.
+ * - An approval made before postings were signed (v2/v3): "not recorded",
+ *   no warning. A cancel: nothing (it reverses what posted).
+ * Lists never check (`postingChecked` false); only this detail shows it.
+ */
+import { computed } from 'vue';
+import { signedPostingState, type Approval } from '../lib/view';
+import { t } from '../lib/session';
+import { amt } from '../lib/format';
+import { toUnits, unitsToString } from '../lib/money';
+import Alert from './ui/Alert.vue';
+import Card from './ui/Card.vue';
+
+const props = defineProps<{ approval: Approval; currency?: string | null }>();
+const state = computed(() => signedPostingState(props.approval));
+const lines = computed(() => props.approval.posting ?? []);
+const total = (side: 'debit' | 'credit') =>
+  unitsToString(
+    lines.value.reduce((a, l) => a + (toUnits(l[side]) ?? 0n), 0n)
+  );
+const diff = computed(() => props.approval.postsDifferently ?? null);
+/** A side as the server words it ("Dr …", "Cr …"); its "nothing" in words. */
+const sideWords = (s: string) =>
+  s === 'nothing' ? t('signedPosting.nothing') : s;
+const diffAccount = computed(() =>
+  diff.value
+    ? diff.value.party
+      ? t('signedPosting.accountParty', {
+          account: diff.value.account,
+          party: diff.value.party,
+        })
+      : diff.value.account
+    : ''
+);
+</script>
+
+<template>
+  <Alert
+    v-if="state === 'differs' && diff"
+    tone="error"
+    data-test="posts-differently"
+  >
+    <strong>{{ t('signedPosting.differsTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t('signedPosting.differs', {
+        account: diffAccount,
+        approved: sideWords(diff.approved),
+        now: sideWords(diff.now),
+      })
+    }}
+  </Alert>
+  <Card
+    v-if="state !== 'none'"
+    class="p-4 sm:p-6 space-y-2"
+    data-test="signed-posting"
+    :data-state="state"
+  >
+    <h2 class="font-semibold text-lg">{{ t('signedPosting.title') }}</h2>
+    <p
+      v-if="state === 'notRecorded'"
+      class="text-text-muted"
+      data-test="signed-posting-not-recorded"
+    >
+      {{ t('signedPosting.notRecorded') }}
+    </p>
+    <template v-else>
+      <p class="text-sm text-text-muted">{{ t('signedPosting.help') }}</p>
+      <div class="overflow-x-auto">
+        <table class="tbl tbl-cards" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">
+                {{ t('signedPosting.col.account') }}
+              </th>
+              <th role="columnheader">{{ t('signedPosting.col.party') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('signedPosting.col.debit') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('signedPosting.col.credit') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="(l, i) in lines"
+              :key="i"
+              role="row"
+              :class="{
+                'text-status-danger-fg font-semibold':
+                  diff &&
+                  diff.account === l.account &&
+                  (diff.party ?? null) === (l.party ?? null),
+              }"
+              data-test="signed-posting-line"
+            >
+              <td role="cell" class="break-words">{{ l.account }}</td>
+              <td
+                role="cell"
+                class="break-words"
+                :data-label="t('signedPosting.col.party')"
+              >
+                {{ l.party ?? '' }}
+              </td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('signedPosting.col.debit')"
+              >
+                {{ amt(l.debit, currency, true) }}
+              </td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('signedPosting.col.credit')"
+              >
+                {{ amt(l.credit, currency, true) }}
+              </td>
+            </tr>
+            <tr role="row" class="font-semibold">
+              <td role="cell">{{ t('signedPosting.col.total') }}</td>
+              <td role="cell"></td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('signedPosting.col.debit')"
+              >
+                {{ amt(total('debit'), currency) }}
+              </td>
+              <td
+                role="cell"
+                class="num"
+                :data-label="t('signedPosting.col.credit')"
+              >
+                {{ amt(total('credit'), currency) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p
+        v-if="state === 'same'"
+        class="text-sm text-status-success-fg"
+        data-test="signed-posting-same"
+      >
+        ✓ {{ t('signedPosting.same') }}
+      </p>
+    </template>
+  </Card>
+</template>

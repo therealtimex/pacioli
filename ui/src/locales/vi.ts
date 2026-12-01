@@ -102,6 +102,25 @@ export default language({
     'status.partly-posted': 'Đã ghi sổ một phần',
     'status.stale': 'Đã thay đổi sau yêu cầu',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Không dùng',
+    'filter.unused': 'Không dùng',
+    'unused.posted':
+      'Không dùng: {document} đã được ghi sổ theo một phê duyệt khác.',
+    'unused.postedBy':
+      'Không dùng: {document} đã được ghi sổ theo phê duyệt {by}.',
+    'unused.postedThenCancelled':
+      'Không dùng: {document} đã được ghi sổ theo một phê duyệt khác, và sau đó đã bị hủy.',
+    'unused.postedByThenCancelled':
+      'Không dùng: {document} đã được ghi sổ theo phê duyệt {by}, và sau đó đã bị hủy.',
+    'unused.cancelled':
+      'Không dùng: {document} đã bị hủy theo một phê duyệt khác.',
+    'unused.cancelledBy':
+      'Không dùng: {document} đã bị hủy theo phê duyệt {by}.',
+    'unused.discarded': 'Không dùng: {document} đã bị bỏ.',
+    'unused.open': 'Mở {id}',
+    'unused.nothing': 'Phê duyệt này không còn cho phép ghi sổ gì.',
+    'field.dueDate': 'Hạn thanh toán',
     'status.lapsed': 'Mất hiệu lực',
     'lapsed.title':
       'Phê duyệt này không thể ghi sổ: bản nháp đã bị hủy sau khi lệnh ghi sổ bị từ chối.',
@@ -127,6 +146,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'cổng ghi sổ đã từ chối ghi sổ',
     'refusal.APPROVAL_STALE':
       'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
+    'refusal.ACCOUNT_DISABLED':
+      'chứng từ ghi vào tài khoản đã bị ngừng sử dụng sau khi duyệt, nên không ghi sổ được',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Nguyên văn của máy chủ',
     'nav.groupRefs': 'Tài khoản tổng hợp',
@@ -205,6 +226,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Quá hạn',
     'contacts.statement': 'Bảng kê công nợ',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'Bút toán được duyệt',
+    'signedPosting.help':
+      'Được ký cùng quyết định: các dòng sổ cái người duyệt chấp thuận. Chứng từ chỉ được ghi sổ đúng như vậy, nếu không thì không ghi.',
+    'signedPosting.col.account': 'Tài khoản',
+    'signedPosting.col.party': 'Đối tượng',
+    'signedPosting.col.debit': 'Nợ',
+    'signedPosting.col.credit': 'Có',
+    'signedPosting.col.total': 'Tổng',
+    'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
+    'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
+    'signedPosting.differs':
+      '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.nothing': 'không có',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Không được lưu: các phê duyệt trước 12/2026 ký nội dung chứng từ, không ký bút toán.',
     'statement.title': 'Bảng kê công nợ',
     'statement.pdf.view': 'Xem PDF',
     'statement.pdf.hide': 'Ẩn PDF',
@@ -1900,8 +1938,14 @@ export default language({
       'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
     'till.status.closed': 'Đã đóng (không ghi sổ)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'Một chứng từ của ca, hoặc khoản rút tiền, ghi vào tài khoản đã ngừng sử dụng. Chưa có gì được ghi nhận: hãy đóng ca lại với tài khoản khác, hoặc đề nghị mở lại tài khoản đó.',
     'till.refusal.BATCH_APPROVED':
       'Lô của ca này đã được phê duyệt và sẽ ghi sổ như hiện tại: không thể thay đổi gì trong ca nữa.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Tiền khách đưa chỉ đi kèm thanh toán tiền mặt, mà giao dịch này không có. Hãy thu bằng tiền mặt, hoặc bỏ trống tiền khách đưa.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'Tiền khách đưa ít hơn phần trả bằng tiền mặt. Hãy đếm lại.',
     'till.refusal.COUNT_RECORDED':
       'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -1961,5 +2005,61 @@ export default language({
       'Ca này đã ghi sổ: bút toán đóng ca đã vào sổ.',
     'batch.superseded':
       'Một yêu cầu mới hơn đã thay lô này, nên không thể duyệt nữa. Hãy duyệt lô mới:',
+    // #43: budgets against actuals (read-only; lib/budgets.ts).
+    'nav.budgets': 'Ngân sách',
+    'budgets.title': 'Ngân sách',
+    'budgets.intro':
+      'Từng ngân sách so với sổ sách, theo tài khoản và tháng. Agent lập ngân sách (set_budget); trang này chỉ hiển thị, không thay đổi gì.',
+    'budgets.none': 'Chưa có ngân sách. Agent lập ngân sách bằng set_budget.',
+    'budgets.listTitle': 'Ngân sách theo năm tài chính',
+    'budgets.year': 'Năm tài chính {range}',
+    'budgets.accounts.other': '{count} tài khoản',
+    'budgets.lines.other': '{count} khoản theo tháng',
+    'budgets.fromMonth': 'Từ tháng',
+    'budgets.toMonth': 'Đến tháng',
+    'budgets.figure': 'Mỗi tháng hiển thị',
+    'budgets.figure.variance': 'Chênh lệch',
+    'budgets.figure.actual': 'Thực tế',
+    'budgets.figure.budget': 'Ngân sách',
+    'budgets.runningLabel': 'Các tháng',
+    'budgets.eachMonth': 'Từng tháng',
+    'budgets.cumulative': 'Lũy kế',
+    'budgets.help':
+      'Thực tế là phát sinh trên sổ cái trong từng tháng, theo chiều của chính tài khoản (chi phí và tài sản: Nợ − Có; doanh thu, nợ phải trả và vốn chủ sở hữu: Có − Nợ). Chênh lệch = thực tế − ngân sách: lớn hơn 0 là vượt ngân sách, nhỏ hơn 0 là dưới ngân sách. Tài khoản tổng hợp là tổng các tài khoản con. Bút toán kết chuyển cuối năm không tính vào doanh thu và chi phí, như trong báo cáo kết quả kinh doanh.',
+    'budgets.balanceSheetNote':
+      'Với tài khoản trên bảng cân đối kế toán (tài sản, nợ phải trả, vốn chủ sở hữu), thực tế là phát sinh thuần trong kỳ, không phải số dư.',
+    'budgets.subtree': 'Chỉ {account} và các tài khoản con.',
+    'budgets.allAccounts': 'Xem tất cả tài khoản',
+    'budgets.noRows':
+      'Không có ngân sách hay phát sinh nào trên các tài khoản này trong các tháng này.',
+    'budgets.narrow':
+      'Trên màn hình hẹp, mỗi tài khoản hiển thị số cộng của các tháng đã chọn. Chọn tối đa ba tháng để xem theo từng tháng.',
+    'budgets.account': 'Tài khoản',
+    'budgets.monthsEach': '{figure} theo tháng',
+    'budgets.monthsRunning': '{figure} lũy kế theo tháng',
+    'budgets.total': 'Cộng {range}',
+    'budgets.root.Income': 'Doanh thu',
+    'budgets.root.Expense': 'Chi phí',
+    'budgets.root.Asset': 'Tài sản',
+    'budgets.root.Liability': 'Nợ phải trả',
+    'budgets.root.Equity': 'Vốn chủ sở hữu',
+    'budgets.disabled': 'Ngừng sử dụng',
+    'budgets.onlyThis': 'Chỉ nhóm này',
+    'budgets.over': 'vượt ngân sách {amount}',
+    'budgets.under': 'dưới ngân sách {amount}',
+    'budgets.on': 'đúng ngân sách',
+    'budgets.historyTitle': 'Các thay đổi của {budget}',
+    'budgets.noHistory': 'Chưa ghi nhận thay đổi nào.',
+    'budgets.added': 'Lập',
+    'budgets.changed': 'Thay đổi',
+    'budgets.by': 'bởi {agent}',
+    'budgets.why': 'Lý do: {reason}',
+    'budgets.changedDates': 'Năm đổi từ {before} sang {after}.',
+    'budgets.changedDescription': 'Mô tả đã thay đổi.',
+    'budgets.lineAdded': 'thêm, {after} cả năm',
+    'budgets.lineRemoved': 'bỏ (trước là {before} cả năm)',
+    'budgets.lineChanged': '{before} → {after} cả năm',
+    'budgets.monthsChanged.other': '({count} tháng thay đổi)',
+    'budgets.more.other': 'thêm {count} tài khoản',
   },
 });

@@ -104,6 +104,23 @@ export default language({
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Not used',
+    'filter.unused': 'Not used',
+    'unused.posted': 'Not used: {document} was posted under another approval.',
+    'unused.postedBy': 'Not used: {document} was posted under approval {by}.',
+    'unused.postedThenCancelled':
+      'Not used: {document} was posted under another approval, and has since been cancelled.',
+    'unused.postedByThenCancelled':
+      'Not used: {document} was posted under approval {by}, and has since been cancelled.',
+    'unused.cancelled':
+      'Not used: {document} was cancelled under another approval.',
+    'unused.cancelledBy':
+      'Not used: {document} was cancelled under approval {by}.',
+    'unused.discarded': 'Not used: {document} was discarded.',
+    'unused.open': 'Open {id}',
+    'unused.nothing': 'This approval authorises nothing now.',
+    'field.dueDate': 'Due',
     'status.lapsed': 'Lapsed',
     'lapsed.title':
       'This approval cannot post: its draft was discarded after its submit was refused.',
@@ -128,6 +145,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'the posting gate refused to post it',
     'refusal.APPROVAL_STALE':
       'a price or discount rule changed after the approval, so its prices no longer held when it was posted',
+    'refusal.ACCOUNT_DISABLED':
+      'it posts to an account that was disabled after the approval, so it could not be posted',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': "The server's words",
     'nav.groupRefs': 'Accounts on groups',
@@ -208,6 +227,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
     'contacts.statement': 'Statement',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'What this approval posts',
+    'signedPosting.help':
+      'Signed with the decision: the ledger rows the approver approves. The draft posts exactly these, or not at all.',
+    'signedPosting.col.account': 'Account',
+    'signedPosting.col.party': 'Party',
+    'signedPosting.col.debit': 'Debit',
+    'signedPosting.col.credit': 'Credit',
+    'signedPosting.col.total': 'Total',
+    'signedPosting.same': 'The draft still posts exactly this.',
+    'signedPosting.differsTitle': 'The draft now posts differently.',
+    'signedPosting.differs':
+      '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.nothing': 'nothing',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Not recorded: approvals made before 2026-12 signed the document, not what it posts.',
     'statement.title': 'Statement',
     'statement.pdf.view': 'View PDF',
     'statement.pdf.hide': 'Hide PDF',
@@ -1934,8 +1970,14 @@ export default language({
       'Closed with nothing to approve or post: nothing was sold, and the count ({amount}) was even.',
     'till.status.closed': 'Closed (nothing to post)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'A document of this session, or the cash out, posts to a disabled account. Nothing was recorded: close again with another account, or ask for the account to be enabled.',
     'till.refusal.BATCH_APPROVED':
       'This session’s batch is approved: it posts as it is, and nothing in the session can change now.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Cash handed over goes with a cash payment, and this sale has none. Take it in cash, or leave the cash handed over out.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'The cash handed over is less than the cash part of the sale. Count it again.',
     'till.refusal.COUNT_RECORDED':
       'This session was counted already, with another count. The recorded count stands: ask again with it.',
     'till.refusal.DIFFERENCE_CHANGED':
@@ -1996,5 +2038,65 @@ export default language({
       'This session has posted: its closing entry is in the books.',
     'batch.superseded':
       'A newer request replaced this batch, so it can no longer be decided. Decide the newer one:',
+    // #43: budgets against actuals (read-only; lib/budgets.ts).
+    'nav.budgets': 'Budgets',
+    'budgets.title': 'Budgets',
+    'budgets.intro':
+      'Each budget against the books, by account and month. The agent sets budgets (set_budget); this page shows them and changes nothing.',
+    'budgets.none': 'No budget yet. The agent sets one with set_budget.',
+    'budgets.listTitle': 'Budgets by fiscal year',
+    'budgets.year': 'Fiscal year {range}',
+    'budgets.accounts.one': '{count} account',
+    'budgets.accounts.other': '{count} accounts',
+    'budgets.lines.one': '{count} monthly amount',
+    'budgets.lines.other': '{count} monthly amounts',
+    'budgets.fromMonth': 'From month',
+    'budgets.toMonth': 'To month',
+    'budgets.figure': 'Each month shows',
+    'budgets.figure.variance': 'Variance',
+    'budgets.figure.actual': 'Actual',
+    'budgets.figure.budget': 'Budget',
+    'budgets.runningLabel': 'Months',
+    'budgets.eachMonth': 'Each month',
+    'budgets.cumulative': 'Running total',
+    'budgets.help':
+      'Actual is the ledger’s movement in each month, in the account’s own direction (expense and asset: debit − credit; income, liability and equity: credit − debit). Variance = actual − budget: above zero is over budget, below zero under budget. A group is the sum of its accounts. Year-end closing entries are left out of income and expense, as in the profit and loss.',
+    'budgets.balanceSheetNote':
+      'For balance sheet accounts (assets, liabilities, equity), actual is the net movement in the period, not the balance.',
+    'budgets.subtree': 'Only {account} and the accounts under it.',
+    'budgets.allAccounts': 'Show all accounts',
+    'budgets.noRows':
+      'Nothing is budgeted or recorded on these accounts in these months.',
+    'budgets.narrow':
+      'On a narrow screen each account shows its totals for the months chosen. Choose up to three months to see them month by month.',
+    'budgets.account': 'Account',
+    'budgets.monthsEach': '{figure} by month',
+    'budgets.monthsRunning': '{figure}, running total by month',
+    'budgets.total': 'Total {range}',
+    'budgets.root.Income': 'Income',
+    'budgets.root.Expense': 'Expenses',
+    'budgets.root.Asset': 'Assets',
+    'budgets.root.Liability': 'Liabilities',
+    'budgets.root.Equity': 'Equity',
+    'budgets.disabled': 'Disabled',
+    'budgets.onlyThis': 'Only this group',
+    'budgets.over': 'over budget by {amount}',
+    'budgets.under': 'under budget by {amount}',
+    'budgets.on': 'on budget',
+    'budgets.historyTitle': 'Changes to {budget}',
+    'budgets.noHistory': 'No change is recorded.',
+    'budgets.added': 'Created',
+    'budgets.changed': 'Changed',
+    'budgets.by': 'by {agent}',
+    'budgets.why': 'Why: {reason}',
+    'budgets.changedDates': 'The year changed from {before} to {after}.',
+    'budgets.changedDescription': 'The description changed.',
+    'budgets.lineAdded': 'added, {after} for the year',
+    'budgets.lineRemoved': 'removed (was {before} for the year)',
+    'budgets.lineChanged': '{before} → {after} for the year',
+    'budgets.monthsChanged.one': '({count} month changed)',
+    'budgets.monthsChanged.other': '({count} months changed)',
+    'budgets.more.one': '{count} more account',
+    'budgets.more.other': '{count} more accounts',
   },
 });

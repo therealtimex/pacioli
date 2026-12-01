@@ -167,7 +167,9 @@ test('setup: pending — / goes to /setup, the page has no token', async (t) => 
   t.deepEqual(state.json(), {
     firstRun: 'pending',
     shownAt: null,
-    dataDir: scratch,
+    // Shown as the product shows it: under $HOME as ~ (on the test farm the
+    // temp folder is under $HOME; lead tools-task r25).
+    dataDir: setup.tildeHome(scratch),
   });
 });
 
@@ -285,7 +287,9 @@ test('setup: the claim answers once', async (t) => {
   t.deepEqual((await request('GET', '/api/setup')).json(), {
     firstRun: 'shown',
     shownAt: body.shownAt,
-    dataDir: scratch,
+    // Shown as the product shows it: under $HOME as ~ (on the test farm the
+    // temp folder is under $HOME; lead tools-task r25).
+    dataDir: setup.tildeHome(scratch),
   });
   const home = await request('GET', '/');
   t.equal(home.status, 200, '/ is the UI now');
