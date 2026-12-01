@@ -19,6 +19,10 @@
  *     setting that defaults to it, no unreconciled bank lines and no enabled
  *     sub-account; a disabled account keeps its history and appears in every
  *     report, it only takes no new drafts.
+ * - budget lines (#43, lead tools-task r17) are usage of their own
+ *   (`budgets`): a plan doesn't stop an account being disabled, but it does
+ *   stop a type change (the amounts are in the account's own direction), a
+ *   rename and a delete.
  * The read-only view is `/api/view/accounts` (viewHttp.ts).
  */
 import { Fyo } from 'fyo';
@@ -43,6 +47,8 @@ import { ReadTool, WriteTool } from '../types';
 
 const ACCOUNT = ModelNameEnum.Account;
 const ALE = ModelNameEnum.AccountingLedgerEntry;
+/** #43: a budget line's Link to Account is its own kind of usage. */
+const BUDGET = 'Budget';
 
 export const ROOT_TYPES = [
   'Asset',
@@ -189,6 +195,8 @@ export interface AccountUsage {
   postedDocuments: DocRef[];
   /** Master data and settings that name it (items, parties, tax templates…). */
   masters: MasterRef[];
+  /** Budgets with a line on it (#43): a plan, not master data. */
+  budgets: string[];
   /** Bank statements on it, and its lines not reconciled yet. */
   bankStatements: number;
   unreconciledBankLines: number;
@@ -225,6 +233,7 @@ export async function accountUsage(
     drafts: [],
     postedDocuments: [],
     masters: [],
+    budgets: [],
     bankStatements: 0,
     unreconciledBankLines: 0,
   };
@@ -341,6 +350,11 @@ export async function accountUsage(
             }
           : { schemaName: schema.name, name: r.name as string };
         if (!owner.schemaName || !owner.name) continue;
+        if (owner.schemaName === BUDGET) {
+          if (!usage.budgets.includes(owner.name))
+            usage.budgets.push(owner.name);
+          continue;
+        }
         if (fyo.schemaMap[owner.schemaName]?.isSubmittable) {
           const st = await stateOf(owner.schemaName, owner.name);
           pushUnique(
@@ -373,6 +387,8 @@ function usageForAgent(u: AccountUsage) {
     postedDocumentCount: u.postedDocuments.length,
     masters: u.masters.slice(0, LIST_CAP),
     masterCount: u.masters.length,
+    budgets: u.budgets.slice(0, LIST_CAP),
+    budgetCount: u.budgets.length,
     bankStatements: u.bankStatements,
     unreconciledBankLines: u.unreconciledBankLines,
   };
@@ -413,6 +429,15 @@ function describeUsage(u: AccountUsage): string {
         .map((m) => `${m.schemaName} ${m.name} (${m.field})`)
         .join(', ')}${
         u.masters.length > 5 ? ` and ${u.masters.length - 5} more` : ''
+      }`
+    );
+  if (u.budgets.length)
+    parts.push(
+      `budgets ${u.budgets
+        .slice(0, 5)
+        .map((b) => `"${b}"`)
+        .join(', ')}${
+        u.budgets.length > 5 ? ` and ${u.budgets.length - 5} more` : ''
       }`
     );
   if (u.bankStatements) parts.push(`${u.bankStatements} bank statements`);
@@ -824,7 +849,7 @@ export const renameAccountTool: WriteTool = {
   name: 'rename_account',
   kind: 'write',
   description:
-    "Rename an account that nothing uses yet (a recorded configuration change). The name is the account's key, and ledger entries, documents, items, parties, tax templates, settings and bank statements refer to it by name, so an account any of them names is refused (CONFLICT, accountCode ACCOUNT_IN_USE, with `usage`): renaming it would rewrite posted, approved content. Sub-accounts move to the new name. The same name again: changed false. Leaves an AuditRecord (AccountChanged, before and after).",
+    "Rename an account that nothing uses yet (a recorded configuration change). The name is the account's key, and ledger entries, documents, items, parties, tax templates, settings, budgets and bank statements refer to it by name, so an account any of them names is refused (CONFLICT, accountCode ACCOUNT_IN_USE, with `usage`): renaming it would rewrite posted, approved content. Sub-accounts move to the new name. The same name again: changed false. Leaves an AuditRecord (AccountChanged, before and after).",
   input: renameInput,
   async run(ctx, input: InferShape<typeof renameInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -877,6 +902,7 @@ export const renameAccountTool: WriteTool = {
       usage.drafts.length ||
       usage.postedDocuments.length ||
       usage.masters.length ||
+      usage.budgets.length ||
       usage.bankStatements ||
       usage.unreconciledBankLines
     ) {
@@ -943,7 +969,7 @@ export const setAccountDisabledTool: WriteTool = {
   name: 'set_account_disabled',
   kind: 'write',
   description:
-    'Disable an account so it takes no new drafts, or enable it again (a recorded configuration change). A disabled account keeps its ledger entries and stays in every report and in get_chart_of_accounts (`disabled: true`); the draft tools, imports and settings refuse it, and get_company_context leaves it out. Disabling is refused (CONFLICT, `accountCode`, `usage`) while it has a balance (ACCOUNT_HAS_BALANCE: move it first with a journal entry), open drafts name it, an item, party, tax template, payment method or setting defaults to it, or it has unreconciled bank lines (ACCOUNT_IN_USE), or a sub-account is still enabled (ACCOUNT_HAS_CHILDREN). Enabling an account under a disabled group is refused (ACCOUNT_PARENT_DISABLED). The same state again: changed false. Leaves an AuditRecord (AccountChanged).',
+    'Disable an account so it takes no new drafts, or enable it again (a recorded configuration change). A disabled account keeps its ledger entries and stays in every report and in get_chart_of_accounts (`disabled: true`); the draft tools, imports and settings refuse it, and get_company_context leaves it out. Disabling is refused (CONFLICT, `accountCode`, `usage`) while it has a balance (ACCOUNT_HAS_BALANCE: move it first with a journal entry), open drafts name it, an item, party, tax template, payment method or setting defaults to it, or it has unreconciled bank lines (ACCOUNT_IN_USE), or a sub-account is still enabled (ACCOUNT_HAS_CHILDREN). Budget lines do not block it: a plan does not stop an account being closed, and the budget variance marks it disabled. Enabling an account under a disabled group is refused (ACCOUNT_PARENT_DISABLED). The same state again: changed false. Leaves an AuditRecord (AccountChanged).',
   input: disableInput,
   async run(ctx, input: InferShape<typeof disableInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -1003,6 +1029,7 @@ export const setAccountDisabledTool: WriteTool = {
             ...usage,
             ledgerEntries: 0,
             postedDocuments: [],
+            budgets: [],
             bankStatements: 0,
           })}); post or discard the drafts, point the defaults elsewhere and reconcile the lines first`,
           { usage: usageForAgent(usage) }
@@ -1072,7 +1099,7 @@ export const changeAccountTypeTool: WriteTool = {
   name: 'change_account_type',
   kind: 'write',
   description:
-    "Change an account's accountType and/or isGroup (a recorded configuration change). Refused for an account with ledger entries, posted or cancelled (CONFLICT, accountCode ACCOUNT_HAS_ENTRIES): its entries were posted as that type. Also refused while drafts name it (ACCOUNT_IN_USE); a group with sub-accounts cannot become a leaf (ACCOUNT_HAS_CHILDREN), and an account that items, parties, settings or bank statements name cannot become a group (ACCOUNT_IN_USE). The root type follows the parent and is not changed here. Give at least one of accountType, isGroup; the same values again: changed false. Leaves an AuditRecord (AccountChanged).",
+    "Change an account's accountType and/or isGroup (a recorded configuration change). Refused for an account with ledger entries, posted or cancelled (CONFLICT, accountCode ACCOUNT_HAS_ENTRIES): its entries were posted as that type. Also refused while drafts or budgets name it (ACCOUNT_IN_USE; a budget's amounts are in the account's own direction); a group with sub-accounts cannot become a leaf (ACCOUNT_HAS_CHILDREN), and an account that items, parties, settings or bank statements name cannot become a group (ACCOUNT_IN_USE). The root type follows the parent and is not changed here. Give at least one of accountType, isGroup; the same values again: changed false. Leaves an AuditRecord (AccountChanged).",
   input: typeInput,
   async run(ctx, input: InferShape<typeof typeInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -1147,10 +1174,29 @@ export const changeAccountTypeTool: WriteTool = {
         `"${account.name}" is named by drafts (${describeUsage({
           ...usage,
           masters: [],
+          budgets: [],
           postedDocuments: [],
           bankStatements: 0,
           unreconciledBankLines: 0,
         })}); post or discard them first`,
+        { usage: usageForAgent(usage) }
+      );
+    }
+    if (usage.budgets.length) {
+      // #43 (lead tools-task r17): a budget's amounts are in the account's
+      // own direction, which a type change could turn under them.
+      throw refused(
+        'ACCOUNT_IN_USE',
+        'account',
+        `"${account.name}" is budgeted (${describeUsage({
+          ...usage,
+          ledgerEntries: 0,
+          drafts: [],
+          postedDocuments: [],
+          masters: [],
+          bankStatements: 0,
+          unreconciledBankLines: 0,
+        })}); a budget's amounts are in the account's own direction, so its type cannot change while a budget names it. Take its lines out of those budgets first (set_budget)`,
         { usage: usageForAgent(usage) }
       );
     }
@@ -1225,7 +1271,7 @@ export const deleteAccountTool: WriteTool = {
   name: 'delete_account',
   kind: 'write',
   description:
-    'Delete an account that was never used (a recorded configuration change). Refused for an account with ledger entries, posted or cancelled (CONFLICT, accountCode ACCOUNT_HAS_ENTRIES: disable it instead with set_account_disabled), one that anything else names: drafts, documents, items, parties, tax templates, settings, bank statements (ACCOUNT_IN_USE), a group with sub-accounts (ACCOUNT_HAS_CHILDREN) and a root account (ACCOUNT_IS_ROOT). The AuditRecord (AccountDeleted) keeps the account as it was.',
+    'Delete an account that was never used (a recorded configuration change). Refused for an account with ledger entries, posted or cancelled (CONFLICT, accountCode ACCOUNT_HAS_ENTRIES: disable it instead with set_account_disabled), one that anything else names: drafts, documents, items, parties, tax templates, settings, budgets, bank statements (ACCOUNT_IN_USE), a group with sub-accounts (ACCOUNT_HAS_CHILDREN) and a root account (ACCOUNT_IS_ROOT). The AuditRecord (AccountDeleted) keeps the account as it was.',
   input: deleteInput,
   async run(ctx, input: InferShape<typeof deleteInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -1274,6 +1320,7 @@ export const deleteAccountTool: WriteTool = {
       usage.drafts.length ||
       usage.postedDocuments.length ||
       usage.masters.length ||
+      usage.budgets.length ||
       usage.bankStatements ||
       usage.unreconciledBankLines
     ) {

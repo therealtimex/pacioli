@@ -11,9 +11,17 @@
  *   values them; the grand total, stored, is after both.
  * - The payments are the session's Payment documents against this invoice
  *   (split tender: one per method), cancelled ones left out.
- * - Cash tendered is not stored by the core: when the caller gives it (the
- *   sale's answer), the cash payments show as tendered and the change is
- *   tendered − cash. Without it, cash shows as recorded and no change line.
+ * - Cash tendered is stored on the session's cash payment (`Payment.
+ *   cashTendered`, core d5c4621e; the sale route records it): the cash
+ *   payments show as tendered and the change is tendered − cash, on the
+ *   first print and every reprint alike. Nothing stored: cash shows as
+ *   recorded and no change line.
+ * - `cashTendered` given (lead tools-task r16): it must agree with the
+ *   stored value, or it is refused. With nothing stored, the given value
+ *   still shows (with the checks it always had): until agent-dev's sale
+ *   route stores it, the route and the receipt link it hands the page
+ *   (`?cashTendered=`, ui-dev's real-server pin) depend on it. Once every
+ *   till sale stores it, this fallback goes.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -29,7 +37,10 @@ const SALES_INVOICE = 'SalesInvoice';
 
 export interface TillReceiptOptions {
   language?: ReceiptLanguage;
-  /** The cash the customer handed over (all cash methods together). */
+  /**
+   * The cash the customer handed over (all cash methods together): checked
+   * against the stored value, refused if it disagrees.
+   */
   cashTendered?: string;
 }
 
@@ -134,7 +145,13 @@ export async function tillReceiptModel(
     );
   const payDocs = byPayment.size
     ? ((await fyo.db.getAllRaw('Payment', {
-        fields: ['name', 'paymentMethod', 'cancelled', 'tillSession'],
+        fields: [
+          'name',
+          'paymentMethod',
+          'cancelled',
+          'tillSession',
+          'cashTendered',
+        ],
         filters: { name: ['in', [...byPayment.keys()]] },
         orderBy: 'name',
         order: 'asc',
@@ -143,6 +160,7 @@ export async function tillReceiptModel(
         paymentMethod: string | null;
         cancelled: unknown;
         tillSession: string | null;
+        cashTendered: unknown;
       }[])
     : [];
   const methodTypes = new Map(
@@ -160,7 +178,37 @@ export async function tillReceiptModel(
     .filter(isCash)
     .reduce((t, p) => t + abs(byPayment.get(p.name) ?? ZERO), ZERO);
 
-  let tendered: Units | null = null;
+  // verifier-2 r15: a cash payment that also pays another sale (one
+  // handover for a basket rung up as two sales): the tendered amount
+  // belongs to the whole payment, so this sale's receipt cannot show the
+  // change.
+  const cashLive = live.filter(isCash);
+  const shared = cashLive.length
+    ? (
+        (await fyo.db.getAllRaw('PaymentFor', {
+          fields: ['parent', 'referenceName'],
+          filters: { parent: ['in', cashLive.map((p) => p.name)] },
+        })) as { parent: string; referenceName: string }[]
+      ).filter((r) => r.referenceName !== invoice)
+    : [];
+  const storedOf = (p: { cashTendered: unknown }) =>
+    units(String(p.cashTendered ?? '0'));
+  const storedOn = cashLive.filter((p) => storedOf(p) !== ZERO);
+  // The stored tendered amount: each cash payment's own, or its share
+  // where none is stored. Not for a refund or a shared payment.
+  const stored =
+    !isReturn && storedOn.length && !shared.length
+      ? cashLive.reduce(
+          (t, p) =>
+            t +
+            (storedOf(p) !== ZERO
+              ? storedOf(p)
+              : abs(byPayment.get(p.name) ?? ZERO)),
+          ZERO
+        )
+      : null;
+
+  let tendered: Units | null = stored;
   if (options.cashTendered !== undefined) {
     const given = parseUnits(options.cashTendered);
     if (isReturn || cash === ZERO) {
@@ -171,17 +219,6 @@ export async function tillReceiptModel(
           : `SalesInvoice "${invoice}" has no cash payment in its session`
       );
     }
-    // verifier-2 r15: a cash payment that also pays another sale (one
-    // handover for a basket rung up as two sales): the tendered amount
-    // belongs to the whole payment, so this sale's receipt cannot show the
-    // change. Refused, naming the payment and the other sale.
-    const cashNames = live.filter(isCash).map((p) => p.name);
-    const shared = (
-      (await fyo.db.getAllRaw('PaymentFor', {
-        fields: ['parent', 'referenceName'],
-        filters: { parent: ['in', cashNames] },
-      })) as { parent: string; referenceName: string }[]
-    ).filter((r) => r.referenceName !== invoice);
     if (shared.length) {
       const pay = shared[0].parent;
       const others = [
@@ -198,19 +235,32 @@ export async function tillReceiptModel(
         { receiptCode: 'PAYMENT_SHARED', payment: pay, alsoPays: others }
       );
     }
-    if (given === null || given < cash) {
-      throw fieldError(
-        'cashTendered',
-        `is less than the ${show(cash)} paid in cash`
-      );
+    if (stored !== null) {
+      if (given !== stored)
+        throw fieldError(
+          'cashTendered',
+          `disagrees with the ${show(stored)} stored on ${storedOn
+            .map((p) => p.name)
+            .join(
+              ', '
+            )}; the receipt reads the stored value: print without cashTendered`
+        );
+    } else {
+      // Nothing stored: a sale recorded before the route stores it.
+      if (given === null || given < cash) {
+        throw fieldError(
+          'cashTendered',
+          `is less than the ${show(cash)} paid in cash`
+        );
+      }
+      const unit = 10n ** BigInt(SCALE - decimals);
+      if (given % unit !== ZERO)
+        throw fieldError(
+          'cashTendered',
+          `has more than the currency's ${decimals} decimal place(s)`
+        );
+      tendered = given;
     }
-    const unit = 10n ** BigInt(SCALE - decimals);
-    if (given % unit !== ZERO)
-      throw fieldError(
-        'cashTendered',
-        `has more than the currency's ${decimals} decimal place(s)`
-      );
-    tendered = given;
   }
 
   const payments: ReceiptModel['payments'] = [];

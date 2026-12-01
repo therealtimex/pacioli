@@ -37,6 +37,7 @@ import {
   getBalanceSheetTool,
   getProfitAndLossTool,
 } from '../tools/statements';
+import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { getTrialBalance } from '../tools/trialBalance';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { ToolContext } from '../types';
@@ -237,8 +238,11 @@ export async function evaluateForm(
     return tbCache.get(key)!;
   };
 
-  // Statement results, by column and statement.
+  // Statement results, by column and statement. A statement's `warnings`
+  // (GSTR-3B's: journal entries on the GST accounts, the register's
+  // issues) become the form's, with the column.
   const stCache = new Map<string, Any>();
+  const warnings: Record<string, unknown>[] = [];
   const statement = async (span: ColumnSpan, name: StatementName) => {
     const key = `${span.key}|${name}`;
     if (stCache.has(key)) return stCache.get(key);
@@ -252,7 +256,9 @@ export async function evaluateForm(
       periodicity: 'yearly',
     };
     const result =
-      name === 'balanceSheet'
+      name === 'gstr3b'
+        ? await getGstr3bFigures(ctx.fyo, from, span.toDate)
+        : name === 'balanceSheet'
         ? await getBalanceSheetTool.run(ctx, { date: span.toDate })
         : name === 'profitAndLoss'
         ? await getProfitAndLossTool.run(ctx, range)
@@ -263,6 +269,12 @@ export async function evaluateForm(
             toDate: span.toDate,
           });
     stCache.set(key, result);
+    const ws = (result as { warnings?: unknown }).warnings;
+    if (Array.isArray(ws)) {
+      for (const w of ws as Record<string, unknown>[]) {
+        warnings.push({ column: span.key, statement: name, ...w });
+      }
+    }
     return result;
   };
 
@@ -483,6 +495,12 @@ export async function evaluateForm(
     coverage,
     /** Accounts in the coverage that no line takes but that have figures. */
     leftOut,
+    /**
+     * What the statements the form reads flag for the preparer, per column
+     * (GSTR-3B: journal entries on the GST accounts, the register's issues);
+     * empty for the other forms.
+     */
+    warnings,
   };
 }
 
