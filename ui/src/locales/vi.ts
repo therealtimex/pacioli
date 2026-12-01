@@ -146,6 +146,8 @@ export default language({
     'refusal.POSTING_REFUSED': 'cổng ghi sổ đã từ chối ghi sổ',
     'refusal.APPROVAL_STALE':
       'quy tắc giá hoặc chiết khấu đã thay đổi sau khi duyệt, nên giá không còn đúng khi ghi sổ',
+    'refusal.ACCOUNT_DISABLED':
+      'chứng từ ghi vào tài khoản đã bị ngừng sử dụng sau khi duyệt, nên không ghi sổ được',
     'lapsed.refusedKnown': '{at}, {document}: {reason}.',
     'lapsed.serverWords': 'Nguyên văn của máy chủ',
     'nav.groupRefs': 'Tài khoản tổng hợp',
@@ -1936,8 +1938,14 @@ export default language({
       'Đã đóng, không có gì để phê duyệt hay ghi sổ: ca không bán gì và tiền đếm ({amount}) khớp.',
     'till.status.closed': 'Đã đóng (không ghi sổ)',
     'till.refusal.detail': 'Pacioli: {message}',
+    'till.refusal.ACCOUNT_DISABLED':
+      'Một chứng từ của ca, hoặc khoản rút tiền, ghi vào tài khoản đã ngừng sử dụng. Chưa có gì được ghi nhận: hãy đóng ca lại với tài khoản khác, hoặc đề nghị mở lại tài khoản đó.',
     'till.refusal.BATCH_APPROVED':
       'Lô của ca này đã được phê duyệt và sẽ ghi sổ như hiện tại: không thể thay đổi gì trong ca nữa.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Tiền khách đưa chỉ đi kèm thanh toán tiền mặt, mà giao dịch này không có. Hãy thu bằng tiền mặt, hoặc bỏ trống tiền khách đưa.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'Tiền khách đưa ít hơn phần trả bằng tiền mặt. Hãy đếm lại.',
     'till.refusal.COUNT_RECORDED':
       'Ca này đã được đếm với một số đếm khác. Số đếm đã ghi được giữ nguyên: hãy yêu cầu lại với số đếm đó.',
     'till.refusal.DIFFERENCE_CHANGED':

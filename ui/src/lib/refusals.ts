@@ -12,6 +12,7 @@ export const SUBMIT_REFUSAL_CODES = [
   'PERIOD_LOCKED',
   'POSTING_REFUSED',
   'APPROVAL_STALE',
+  'ACCOUNT_DISABLED',
 ] as const;
 
 /** The words for a refusal code, or null for a code not listed. */
