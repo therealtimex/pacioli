@@ -218,6 +218,13 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
       ? -1
       : 0;
   const ledger = new Map<string, ReturnType<Fyo['pesa']>>();
+  // What makes up each side, by voucher or document, for the message.
+  const parts = new Map<string, Map<string, ReturnType<Fyo['pesa']>>>();
+  const part = (k: string, label: string, v: ReturnType<Fyo['pesa']>) => {
+    const m = parts.get(k) ?? new Map<string, ReturnType<Fyo['pesa']>>();
+    m.set(label, (m.get(label) ?? zero).add(v));
+    parts.set(k, m);
+  };
   const docs = new Map<string, ReturnType<Fyo['pesa']>>();
   const bump = (m: typeof ledger, k: string, v: ReturnType<Fyo['pesa']>) =>
     m.set(k, (m.get(k) ?? zero).add(v));
@@ -225,7 +232,9 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
     const s = sign(r.account);
     if (s) {
       const net = money(fyo, r.debit).sub(money(fyo, r.credit));
-      bump(ledger, key(r.account, r.party), s > 0 ? net : net.neg());
+      const v = s > 0 ? net : net.neg();
+      bump(ledger, key(r.account, r.party), v);
+      part(key(r.account, r.party), `ledger ${r.referenceName}`, v);
     }
   }
   const isLive = (d: Row) => Number(d.submitted) && !Number(d.cancelled);
@@ -245,6 +254,11 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
     ).filter(isLive)) {
       if (sign(d.account)) {
         bump(docs, key(d.account, d.party), money(fyo, d.outstandingAmount));
+        part(
+          key(d.account, d.party),
+          `outstanding ${d.name}`,
+          money(fyo, d.outstandingAmount)
+        );
       }
     }
   }
@@ -264,17 +278,27 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
       'cancelled',
     ])
   ).filter(isLive)) {
-    // Receive: `account` is the party's; Pay: `paymentAccount` is.
-    const partyAccount =
-      p.paymentType === 'Receive' ? p.account : p.paymentAccount;
-    const s = sign(partyAccount);
-    if (!s) {
-      continue;
-    }
+    // A payment debits `paymentAccount` and credits `account` by `amount`,
+    // whatever its paymentType (Payment.getPosting; a write-off comes off
+    // the cash side). The party's side is whichever is Receivable or
+    // Payable; what it moves beyond the invoices it settles is unallocated.
     const unallocated = money(fyo, p.amount).sub(allocated.get(p.name) ?? zero);
-    // A Receive credits the party account; a Pay debits it.
-    const net = p.paymentType === 'Receive' ? unallocated.neg() : unallocated;
-    bump(docs, key(partyAccount, p.party), s > 0 ? net : net.neg());
+    for (const [account, debit] of [
+      [p.paymentAccount, true],
+      [p.account, false],
+    ] as const) {
+      const s = sign(account);
+      if (!s) {
+        continue;
+      }
+      const net = debit ? unallocated : unallocated.neg();
+      bump(docs, key(account, p.party), s > 0 ? net : net.neg());
+      part(
+        key(account, p.party),
+        `unallocated ${p.name}`,
+        s > 0 ? net : net.neg()
+      );
+    }
   }
   const jeLive = new Set(
     (
@@ -301,6 +325,11 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
     }
     const net = money(fyo, l.debit).sub(money(fyo, l.credit));
     bump(docs, key(l.account, l.party), s > 0 ? net : net.neg());
+    part(
+      key(l.account, l.party),
+      `journal ${l.parent}`,
+      s > 0 ? net : net.neg()
+    );
   }
   for (const k of new Set([...ledger.keys(), ...docs.keys()])) {
     const a = ledger.get(k) ?? zero;
@@ -310,7 +339,19 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
         'R4',
         `${k.replace('|', ' / party ')}: ledger ${a.float} != documents ${
           b.float
-        }`
+        } (${[...(parts.get(k) ?? new Map<string, ReturnType<Fyo['pesa']>>())]
+          .filter(([, v]) => !v.isZero())
+          // The documents' side first: it is the shorter list.
+          .sort(([a], [b]) =>
+            a.startsWith('ledger') === b.startsWith('ledger')
+              ? 0
+              : a.startsWith('ledger')
+              ? 1
+              : -1
+          )
+          .slice(0, 10)
+          .map(([label, v]) => `${label} ${v.float}`)
+          .join('; ')})`
       );
     }
   }
