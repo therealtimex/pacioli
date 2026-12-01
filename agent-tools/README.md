@@ -254,13 +254,13 @@ decimal strings with `pesa` (the report itself sums in floats for display).
 - **Live rows only** (`reverted = false`): a cancelled document and its reversal both drop out.
 - **Amounts** are exact decimal strings in the company currency, summed from the stored decimals.
 - **`format: "csv"`** returns the rows as CSV text in `csv` (with `rowCount`) instead of the row objects; the totals come either way. The columns are fixed and pinned in `agent-tools/tests/testFinancialStatements.spec.ts`:
-  - profit and loss: `section,account,parentAccount,level,isGroup`, one column per period headed by its label, `total`, and with `compare` one column per comparative period and `comparativeTotal`; then a `Total Income`, a `Total Expense` and a `Net Profit` row;
-  - balance sheet: `section,account,parentAccount,level,isGroup,balance`, and with a comparison `comparativeBalance`; total rows for assets, liabilities, the profit brought forward, the period's profit, equity, and liabilities and equity;
-  - general ledger: `date,account,party,referenceType,referenceName,remark,debit,credit,balance`, between an `Opening Balance` (or `Brought Forward`) row and a `Closing Balance` (or `Carried Forward`) row.
+  - profit and loss: `section,account,label,parentAccount,level,isGroup`, one column per period headed by its label, `total`, and with `compare` one column per comparative period and `comparativeTotal`; then a `Total Income`, a `Total Expense` and a `Net Profit` row;
+  - balance sheet: `section,account,label,parentAccount,level,isGroup,balance`, and with a comparison `comparativeBalance`; total rows for assets, liabilities, the profit brought forward, the period's profit, equity, and liabilities and equity;
+  - general ledger: `date,account,label,party,referenceType,referenceName,remark,debit,credit,balance`, between an `Opening Balance` (or `Brought Forward`) row and a `Closing Balance` (or `Carried Forward`) row.
 
 **Comparative columns** come from the same report run as the current ones, so both share one account tree: an account with figures in either column is a row, with 0 in the other. The balance sheet's comparative column splits its profit at the start of the fiscal year that contains its date.
 
-**Account rows** carry `rootType`, `accountType` (`Bank`, `Cash`, `Receivable`, …) and `accountNumber` (the code, where the chart has codes), for statements that classify accounts (cash flow, changes in equity, Vietnam's forms). `profitAndLoss()` and `balanceSheetAt()` in `tools/statements.ts` give the figures for any ranges or dates.
+**Account rows** carry `label` (#48: the account's label where it has one, else its name; `account` stays the key that documents and approvals use, and statutory forms keep the account number as their key with the label as the description), `rootType`, `accountType` (`Bank`, `Cash`, `Receivable`, …) and `accountNumber` (the code, where the chart has codes), for statements that classify accounts (cash flow, changes in equity, Vietnam's forms). `profitAndLoss()` and `balanceSheetAt()` in `tools/statements.ts` give the figures for any ranges or dates.
 
 What they guarantee (tested on a US, an Indian and a Vietnamese company):
 - net profit = income − expense = the trial balance's income and expense accounts for the same dates, in total, per account and per period;
