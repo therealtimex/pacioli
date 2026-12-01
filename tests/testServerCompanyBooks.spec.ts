@@ -200,6 +200,123 @@ test('which companies the hook takes (isRunCompany)', async (t) => {
   });
 });
 
+/** assertBooksSound on a company whose reads are recorded: the refusal, per mode. */
+async function refusalOf(dbPath: string) {
+  const reads: string[] = [];
+  const spy = new Proxy(
+    { dbPath, isConnected: true },
+    {
+      get(target, key) {
+        if (key in target) return target[key as keyof typeof target];
+        reads.push(String(key));
+        return () => {
+          throw new Error(`read ${String(key)}`);
+        };
+      },
+    }
+  );
+  const company = { db: spy, schemaMap: {} } as unknown as Fyo;
+  const modes: Record<string, string> = {};
+  for (const mode of ['on', 'report', 'off']) {
+    await withEnv({ BOOKS_SOUND: mode }, async () => {
+      try {
+        await assertBooksSound(company, 'self');
+        modes[mode] = 'not refused';
+      } catch (e) {
+        modes[mode] = (e as Error).message.startsWith('books-sound: refused,')
+          ? 'refused'
+          : (e as Error).message;
+      }
+    });
+  }
+  return { modes, reads };
+}
+
+test('letter case: where the disk ignores it, ~/.PACIOLI is ~/.pacioli and refused (verifier-2 r57)', async (t) => {
+  // A scratch HOME in the run folder, never the real one.
+  const dir = scratch('pacioli-server-case-');
+  const home = path.join(dir, 'home');
+  const file = path.join(home, '.pacioli', 'rta', 'pacioli.books.db');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '');
+  const upper = path.join(home, '.PACIOLI', 'rta', 'pacioli.books.db');
+  const mixed = path.join(home, '.Pacioli', 'rta', 'pacioli.books.db');
+  const missing = path.join(home, '.Pacioli', 'rta', 'not-there.books.db');
+  // Whether this disk ignores case: the same file under the other spelling.
+  const sameFile = fs.existsSync(upper);
+  const caseless =
+    process.platform === 'darwin' || process.platform === 'win32';
+  // Refused where case doesn't count (macOS and Windows, by platform; any
+  // other disk that shows the same file, through realpathSync.native). On a
+  // case-sensitive disk ~/.PACIOLI is another folder, not the companies'.
+  const expected = caseless || sameFile;
+  t.comment(
+    `platform ${process.platform}; this disk ${
+      sameFile ? 'ignores' : 'keeps'
+    } case`
+  );
+  const link = path.join(dir, 'link.books.db');
+  if (sameFile) fs.symlinkSync(mixed, link);
+  await withEnv({ HOME: home }, async () => {
+    for (const [label, p] of [
+      ['.PACIOLI', upper],
+      ['.Pacioli', mixed],
+    ]) {
+      t.equal(
+        underPacioliHome(p),
+        expected,
+        `${label}: ${expected ? 'under' : 'not under'} ~/.pacioli`
+      );
+      if (expected) {
+        // Under the run folder, so before the fix the hook took it.
+        t.notOk(
+          isRunCompany(fake(p), runTmp),
+          `${label}: never taken by the hook`
+        );
+      }
+      if (expected) {
+        const { modes, reads } = await refusalOf(p);
+        t.deepEqual(
+          modes,
+          { on: 'refused', report: 'refused', off: 'refused' },
+          `${label}: refused in on, report and off`
+        );
+        t.deepEqual(reads, [], `${label}: nothing read from the company`);
+      }
+    }
+    if (caseless) {
+      t.ok(
+        underPacioliHome(missing),
+        'a file not there, named as .Pacioli: refused as written'
+      );
+      // Each layer alone. Comparing without case: a path in folders not
+      // there, which no realpath can resolve.
+      t.ok(
+        underPacioliHome(path.join(home, '.Pacioli', 'nope', 'deeper', 'x.db')),
+        'named as .Pacioli in folders not there: refused, by comparing without case'
+      );
+    }
+    if (sameFile) {
+      // Following links in the folder's own case (realpathSync.native), with
+      // the comparison kept case-sensitive: the disk's own answer.
+      t.ok(
+        underPacioliHome(upper, false),
+        ".PACIOLI compared with case: refused all the same, by the folder's own case"
+      );
+    }
+    if (sameFile) {
+      t.ok(underPacioliHome(link), 'a link into .Pacioli: refused');
+      t.notOk(isRunCompany(fake(link), runTmp), 'and not taken');
+      const { modes, reads } = await refusalOf(link);
+      t.deepEqual(
+        [modes, reads],
+        [{ on: 'refused', report: 'refused', off: 'refused' }, []],
+        'the link: refused in every mode, nothing read'
+      );
+    }
+  });
+});
+
 test('a file under ~/.pacioli is refused outright, before anything is read', async (t) => {
   // The user's own home, whatever HOME says. Named only: no file there is
   // created, opened or looked at.

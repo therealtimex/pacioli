@@ -484,13 +484,32 @@ export async function assertBooksSound(fyo: Fyo, spec?: string) {
  * links followed. Both homes count: $HOME's (os.homedir()) and the user's
  * own (os.userInfo()), which a spec setting HOME to a scratch folder doesn't
  * move.
+ *
+ * Letter case (verifier-2 r57): macOS and Windows disks ignore it, so
+ * `~/.Pacioli` there is `~/.pacioli`. On those platforms paths are compared
+ * without case, and links are followed with `realpathSync.native`, which
+ * gives each folder's own case (the JS `realpathSync` keeps the case it was
+ * given). A missing file is resolved through its folder.
  */
-export function underPacioliHome(file: string): boolean {
+export function underPacioliHome(
+  file: string,
+  // Where case doesn't count. A parameter only so the spec can pin each
+  // layer alone; callers take the platform's.
+  caseless = process.platform === 'darwin' || process.platform === 'win32'
+): boolean {
+  const norm = (f: string) => (caseless ? f.toLowerCase() : f);
   const realOr = (f: string) => {
     try {
-      return fs.realpathSync(f);
+      return fs.realpathSync.native(f);
     } catch {
-      return f;
+      try {
+        return path.join(
+          fs.realpathSync.native(path.dirname(f)),
+          path.basename(f)
+        );
+      } catch {
+        return f;
+      }
     }
   };
   const users = [os.homedir()];
@@ -500,11 +519,14 @@ export function underPacioliHome(file: string): boolean {
     // no passwd entry: $HOME only
   }
   const under = (f: string, homes: string[]) =>
-    homes.some((home) => f === home || f.startsWith(home + path.sep));
+    homes.some(
+      (home) =>
+        norm(f) === norm(home) || norm(f).startsWith(norm(home) + path.sep)
+    );
   const homes = users.map((h) => path.join(h, '.pacioli'));
   const resolved = path.resolve(file);
-  // The path as written first: a file named under ~/.pacioli is refused
-  // without a single filesystem call on it.
+  // The path as written first: a file named under ~/.pacioli, in any case
+  // where case doesn't count, is refused without a filesystem call on it.
   if (under(resolved, homes)) {
     return true;
   }
