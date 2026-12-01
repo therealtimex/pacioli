@@ -19,6 +19,7 @@ import { Money } from 'pesa';
 import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
 import { StockTransferItem } from './StockTransferItem';
+import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { Transfer } from './Transfer';
 import {
   canValidateSerialNumber,
@@ -45,6 +46,8 @@ export abstract class StockTransfer extends Transfer {
   attachment?: Attachment;
   grandTotal?: Money;
   backReference?: string;
+  /** Pacioli (#47): the order this transfer delivers, if any. */
+  order?: string;
   items?: StockTransferItem[];
   isReturned?: boolean;
   returnAgainst?: string;
@@ -341,6 +344,21 @@ export abstract class StockTransfer extends Transfer {
     await validateSerialNumber(this);
     await validateSerialNumberStatus(this);
     await this._validateHasReturnDocs();
+    // Pacioli (#47): made from an order, it stays within the order's lines
+    // (net of posted returns), on every path that posts.
+    if (
+      this.submitted &&
+      !this.cancelled &&
+      !(
+        this.name &&
+        (await this.fyo.getValue(this.schemaName, this.name, 'submitted'))
+      )
+    ) {
+      const problems = await orderQuantityProblems(this.fyo, [this]);
+      if (problems.length) {
+        throw new ValidationError(problems.join('; '));
+      }
+    }
   }
 
   async afterSubmit() {
@@ -570,6 +588,9 @@ export abstract class StockTransfer extends Transfer {
       terms,
       numberSeries,
       backReference: this.name,
+      // Pacioli (#47, lead r28): an invoice made from a transfer keeps its
+      // order, and each line its order line.
+      ...(this.order ? { order: this.order } : {}),
     };
 
     const invoice = this.fyo.doc.getNewDoc(schemaName, data) as Invoice;
@@ -598,6 +619,7 @@ export abstract class StockTransfer extends Transfer {
         batch,
         hsnCode,
         description,
+        ...(row.orderItem ? { orderItem: row.orderItem } : {}),
       });
     }
 
