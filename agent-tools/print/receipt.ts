@@ -20,6 +20,7 @@ import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
 import { AgentToolError } from '../errors';
+import { PRINT_LANGUAGES, PrintLanguage, printLanguage } from './language';
 import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
 import {
   BOLD,
@@ -33,8 +34,8 @@ import {
   RenderOptions,
 } from './pdfEngine';
 
-export const RECEIPT_LANGUAGES = ['en', 'vi', 'pl'] as const;
-export type ReceiptLanguage = typeof RECEIPT_LANGUAGES[number];
+export const RECEIPT_LANGUAGES = PRINT_LANGUAGES;
+export type ReceiptLanguage = PrintLanguage;
 
 export interface ReceiptLine {
   itemName: string;
@@ -159,16 +160,7 @@ export const RECEIPT_LABELS: Record<ReceiptLanguage, Labels> = {
 };
 
 /** The receipt's language: the one asked for, else the company country's. */
-export function receiptLanguage(
-  country: string | null | undefined,
-  requested?: ReceiptLanguage
-): ReceiptLanguage {
-  if (requested) return requested;
-  const c = (country ?? '').trim().toLowerCase();
-  if (c === 'vietnam' || c === 'vn') return 'vi';
-  if (c === 'poland' || c === 'pl') return 'pl';
-  return 'en';
-}
+export const receiptLanguage = printLanguage;
 
 const fill = (template: string, values: Record<string, string>) =>
   template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');

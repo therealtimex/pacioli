@@ -27,7 +27,7 @@ import {
   listApprovalRecords,
   POSTABLE_SCHEMAS,
 } from '../approvals';
-import { getBatchItems, listBatches } from '../batches';
+import { describeBatch, getBatchItems, listBatches } from '../batches';
 import { fieldError } from '../errors';
 import {
   companyCurrency,
@@ -138,6 +138,11 @@ async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
   const batches = [];
   for (const b of await listBatches(fyo)) {
     if (b.status === 'rejected' || b.supersededBy) continue;
+    // verifier-2 r66 note 2, lead r62: a lapsed batch (a draft of it
+    // discarded after a refused submit) posts nothing, as a lapsed single;
+    // its other drafts still count under drafts.
+    const { effectiveStatus } = await describeBatch(fyo, b);
+    if (DONE_WITH.has(effectiveStatus)) continue;
     const items = await getBatchItems(fyo, b.id);
     const open = [];
     for (const i of items)

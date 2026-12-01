@@ -139,7 +139,12 @@ import {
 } from './tools/csvImport';
 import { VarianceArgs, varianceInput } from './tools/budgets';
 import { ClaimsArgs, claimsInput } from './tools/expenseClaims';
-import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
+import {
+  dataFontDirs,
+  printPdf,
+  statementPdf,
+  tillReceiptPdf,
+} from './tools/print';
 import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
@@ -667,7 +672,7 @@ const ROUTES: Record<
   },
 
   async print(fyo, query, params) {
-    parse(noQuery, query);
+    const q = parse<InferShape<typeof printQuery.shape>>(printQuery, query);
     const schemaName = params.schemaName ?? '';
     if (!(PRINTABLE as readonly string[]).includes(schemaName)) {
       throw fieldError(
@@ -679,7 +684,14 @@ const ROUTES: Record<
     }
     return {
       print: await serialized(() =>
-        printPdf(fyo, schemaName as Printable, params.name ?? '')
+        printPdf(
+          fyo,
+          schemaName as Printable,
+          params.name ?? '',
+          'name',
+          dataFontDirs(fyo),
+          q.language
+        )
       ),
     };
   },
@@ -1817,6 +1829,11 @@ export async function handleSourceFileRequest(
 /* ------------------------------------------------------------------ */
 /* #45: a party's statement as a PDF (the bytes)                       */
 /* ------------------------------------------------------------------ */
+
+// #59: the A4 print's labels in en, vi or pl (default: the company's).
+const printQuery = s.object({
+  language: s.optional(s.enum(STATEMENT_LANGUAGES)),
+});
 
 const statementPdfQuery = s.object({
   party: s.string({ max: 200 }),
