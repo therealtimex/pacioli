@@ -46,16 +46,29 @@ export async function taxExemptionFor(
       return undefined;
     }
     const [row] = (await doc.fyo.db.getAllRaw(doc.schemaName, {
-      fields: ['party', 'returnAgainst', 'submitted'],
+      fields: [
+        'party',
+        'returnAgainst',
+        'submitted',
+        'customerTaxExempt',
+        'exemptionCertificate',
+      ],
       filters: { name: doc.name as string },
     })) as Record<string, unknown>[];
+    if (!row || row.submitted) return undefined;
     if (
-      !row ||
-      row.submitted ||
-      (text(row.party) === text(doc.party) &&
-        text(row.returnAgainst) === text(doc.returnAgainst))
+      text(row.party) === text(doc.party) &&
+      text(row.returnAgainst) === text(doc.returnAgainst)
     ) {
-      return undefined;
+      // Set back to what is stored (X -> Y -> X in one edit, verifier-2
+      // r20 note 1): the copy stored with it, not Y's.
+      const exempt = !!row.customerTaxExempt;
+      return {
+        exempt,
+        certificate: exempt
+          ? (row.exemptionCertificate as string | null) || null
+          : null,
+      };
     }
   }
 

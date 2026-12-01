@@ -42,6 +42,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -267,6 +268,25 @@ export async function getSalesTaxLiability(
     if (r.jurisdiction) accounts.add(r.account);
   }
 
+  /**
+   * An untaxed line at the measure a taxed line's base has
+   * (Invoice.getTaxItems' fullAmount): the amount, negative on a credit
+   * note, less a discount taken before tax (verifier-2 core-verify2 r20:
+   * a discounted exempt sale was listed before its discount). With the
+   * discount after tax the core taxes the undiscounted line, so it is the
+   * undiscounted line here too.
+   */
+  const lineBase = (invoice: Invoice, item: Doc): Money => {
+    let amount = item.amount as Money;
+    if (invoice.isReturn && amount.isPositive()) amount = amount.neg();
+    if (!invoice.discountAfterTax) {
+      let discount = invoice.getDiscountAmount(item as InvoiceItem);
+      if (invoice.isReturn && discount.isNegative()) discount = discount.abs();
+      amount = invoice.isReturn ? amount.add(discount) : amount.sub(discount);
+    }
+    return amount;
+  };
+
   for (const record of invoices) {
     const isReturn = !!record.returnAgainst;
     const exchangeRate = record.exchangeRate || 1;
@@ -284,9 +304,9 @@ export async function getSalesTaxLiability(
     for (const item of (invoice.items ?? []) as Doc[]) {
       const template = item.tax as string | undefined;
       if (!template) {
-        let amount = item.amount as Money;
-        if (isReturn && amount.isPositive()) amount = amount.neg();
-        untaxedAmount = untaxedAmount.add(amount.mul(exchangeRate));
+        untaxedAmount = untaxedAmount.add(
+          lineBase(invoice, item).mul(exchangeRate)
+        );
         continue;
       }
       const details = ((await invoice.getTax(template)).details ?? []) as Doc[];

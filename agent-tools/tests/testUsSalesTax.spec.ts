@@ -1153,6 +1153,172 @@ test('one jurisdiction, one spelling: stored as first spelled, reported in one r
   await back.sync();
 });
 
+test('September: a foreign invoice in USD; a discount before tax measured alike on taxed and untaxed lines (verifier-2 r20)', async (t) => {
+  const SEPTEMBER = { fromDate: '2026-09-01', toDate: '2026-09-30' };
+  await write('create_party', {
+    name: 'Tax Euro Buyer',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  await write('set_party_contact', {
+    party: 'Tax Euro Buyer',
+    address: {
+      addressLine1: '3 Synthetic Road',
+      city: 'Synthetic City',
+      state: 'California',
+      country: 'United States',
+    },
+  });
+  D.E1 = (
+    await write('create_draft_sales_invoice', {
+      party: 'Tax Euro Buyer',
+      date: '2026-09-03',
+      exchangeRate: '1.0833',
+      items: [
+        { item: 'Tax Widget', quantity: 3, rate: '33.33', tax: 'CA LA 8.5' },
+        { item: 'Tax Gadget', quantity: 1, rate: '10.00', tax: null },
+      ],
+    })
+  ).name as string;
+  await post([S(D.E1)]);
+
+  // A 10% pricing rule on Tax Gadget from 09-10, the discount before tax.
+  const expense = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      orderBy: 'name',
+    })) as Any[]
+  )[0].name;
+  await write('update_accounting_settings', {
+    enablePricingRule: true,
+    enableDiscounting: true,
+    discountAccount: expense,
+  });
+  await write('create_pricing_rule', {
+    title: '10% off Tax Gadget',
+    items: [{ item: 'Tax Gadget' }],
+    discount: { kind: 'percentage', value: '10' },
+    validFrom: '2026-09-10',
+    validTo: '2026-09-30',
+  });
+  await setExempt('Tax Exempt Buyer', true, 'EX-CA-001');
+  D.X1 = await sale('Tax Exempt Buyer', '2026-09-12', [
+    ['Tax Gadget', 10, '10.00', null],
+  ]);
+  D.X2 = await sale('Tax Customer CA', '2026-09-13', [
+    ['Tax Gadget', 10, '10.00', 'CA LA 8.5'],
+  ]);
+  await post([S(D.X1), S(D.X2)]);
+  const debtors = async (name: string) =>
+    Number(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['grandTotal'],
+          filters: { name },
+        })) as Any[]
+      )[0].grandTotal
+    );
+
+  const sep = await liability(SEPTEMBER);
+  t.deepEqual(
+    [
+      sep.jurisdictions
+        .filter(
+          (r) =>
+            r.jurisdiction === 'California' ||
+            r.jurisdiction === 'Los Angeles County'
+        )
+        .map((r) => [r.jurisdiction, r.taxableSales, r.invoices]),
+      sep.exempt,
+      sep.notTaxed,
+      await debtors(D.X1),
+    ],
+    [
+      [
+        ['California', '198.32', 2],
+        ['Los Angeles County', '198.32', 2],
+      ],
+      [
+        {
+          state: 'California',
+          amount: '90.00',
+          invoices: 1,
+          certificates: ['EX-CA-001'],
+        },
+      ],
+      [{ state: 'California', amount: '10.83', invoices: 1 }],
+      90,
+    ],
+    'E1 in USD at 1.0833 (99.99 -> 108.32 taxed, 10.00 -> 10.83 untaxed); X2 taxed on 90.00 after its 10%, and X1 exempt at 90.00, what the customer owes, not 100.00'
+  );
+  t.ok(
+    sep.accounts.every((a) => a.ties),
+    'every account ties to the ledger'
+  );
+});
+
+test('the model: a party set X -> Y -> X keeps the stored copy; a re-spelling is stored as first spelled (verifier-2 r20 notes)', async (t) => {
+  const draft = await sale('Tax Customer CA', '2026-09-20', [
+    ['Tax Widget', 1, '5.00', null],
+  ]);
+  const doc = await fyo.doc.getDoc('SalesInvoice', draft, {
+    skipDocumentCache: true,
+  });
+  await doc.set('party', 'Tax Exempt Buyer');
+  const mid = [!!doc.customerTaxExempt, doc.exemptionCertificate ?? null];
+  await doc.set('party', 'Tax Customer CA');
+  await doc.sync();
+  const stored = (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['customerTaxExempt', 'exemptionCertificate'],
+      filters: { name: draft },
+    })) as Any[]
+  ).map((r) => [!!r.customerTaxExempt, r.exemptionCertificate ?? null])[0];
+  t.deepEqual(
+    [mid, stored],
+    [
+      [true, 'EX-CA-001'],
+      [false, null],
+    ],
+    "CA -> the exempt buyer -> CA before saving: CA's copy, not the exempt buyer's"
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: draft });
+
+  const tax = await fyo.doc.getDoc('Tax', 'NV 6.85', {
+    skipDocumentCache: true,
+  });
+  await (tax.details as Any[])[0].set('jurisdiction', '  NEVADA ');
+  await tax.sync();
+  t.equal(
+    (
+      (await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['jurisdiction'],
+        filters: { parent: 'NV 6.85' },
+      })) as Any[]
+    )[0].jurisdiction,
+    'Nevada',
+    '"  NEVADA " on the model is stored as "Nevada"'
+  );
+  const fresh = await fyo.doc.getNewDoc('Tax', {
+    name: 'Unused 4',
+    details: [
+      { account: 'City Tax Payable', rate: 1, jurisdiction: ' alpha   city ' },
+    ],
+  });
+  await fresh.sync();
+  t.equal(
+    (
+      (await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['jurisdiction'],
+        filters: { parent: 'Unused 4' },
+      })) as Any[]
+    )[0].jurisdiction,
+    'Alpha City',
+    'a new template on the model: the existing spelling'
+  );
+});
+
 test('refused: a bad period; jurisdictions outside the US', async (t) => {
   t.deepEqual(
     [

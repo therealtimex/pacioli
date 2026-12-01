@@ -2,7 +2,12 @@ import { Doc } from 'fyo/model/doc';
 import { ListViewSettings } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
-import { hasJurisdictions, jurisdictionKey } from 'regional/us/jurisdiction';
+import {
+  cleanJurisdiction,
+  hasJurisdictions,
+  jurisdictionKey,
+  jurisdictionSpellings,
+} from 'regional/us/jurisdiction';
 
 export const TAX_TEMPLATE_IN_USE = 'TAX_TEMPLATE_IN_USE';
 
@@ -90,6 +95,25 @@ export class Tax extends Doc {
    * One exception (lead r20): an empty jurisdiction or jurisdiction type may
    * be filled in (taxRowChange 'fill'); one set cannot change or be cleared.
    */
+  /**
+   * Pacioli (#30, verifier-2 r20 note 2): one jurisdiction, one spelling on
+   * every path, as the tools store it: cleaned, and in the first spelling
+   * of one already on a template with the same folded key.
+   */
+  async beforeSync() {
+    await super.beforeSync();
+    if (!hasJurisdictions(this.fyo)) return;
+    const spellings = await jurisdictionSpellings(this.fyo);
+    for (const row of (this.details ?? []) as Doc[]) {
+      const cleaned = cleanJurisdiction(row.jurisdiction);
+      const spelling = cleaned
+        ? spellings.get(jurisdictionKey(cleaned)) ?? cleaned
+        : null;
+      if (spelling) spellings.set(jurisdictionKey(spelling), spelling);
+      if ((row.jurisdiction ?? null) !== spelling) row.jurisdiction = spelling;
+    }
+  }
+
   async validate() {
     await super.validate();
     if (this.notInserted || !this.name) return;
