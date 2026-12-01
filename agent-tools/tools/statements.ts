@@ -51,6 +51,7 @@ import { addDays, moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { csvLine } from './vnReports';
+import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 
 export const format = s.optional(
   s.enum(
@@ -76,6 +77,7 @@ export type BsCompare = typeof BS_COMPARE[number];
 export const PROFIT_AND_LOSS_CSV_COLUMNS = [
   'section',
   'account',
+  'label',
   'parentAccount',
   'level',
   'isGroup',
@@ -87,6 +89,7 @@ export const PROFIT_AND_LOSS_CSV_COLUMNS = [
 export const BALANCE_SHEET_CSV_COLUMNS = [
   'section',
   'account',
+  'label',
   'parentAccount',
   'level',
   'isGroup',
@@ -95,6 +98,7 @@ export const BALANCE_SHEET_CSV_COLUMNS = [
 export const GENERAL_LEDGER_CSV_COLUMNS = [
   'date',
   'account',
+  'label',
   'party',
   'referenceType',
   'referenceName',
@@ -159,6 +163,8 @@ export type Strings<T> = T extends Money
 
 export interface AccountLine {
   account: string;
+  /** #48: what to show for it: its label, else its name (the key). */
+  label: string;
   parentAccount: string | null;
   rootType: string;
   accountType: string | null;
@@ -169,6 +175,7 @@ export interface AccountLine {
 
 const accountLine = (n: AccountListNode): AccountLine => ({
   account: n.name,
+  label: n.name,
   parentAccount: n.parentAccount ?? null,
   rootType: n.rootType,
   accountType: n.accountType ?? null,
@@ -326,7 +333,7 @@ export const getProfitAndLossTool: ReadTool = {
   name: 'get_profit_and_loss',
   kind: 'read',
   description:
-    'Profit and loss (income statement) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default; the last period ends at toDate). `income` and `expense` each list their account tree in order (`level` 0 for a root, `isGroup` for a group, which includes its accounts; `rootType`, `accountType`, `accountNumber`) with one amount per period and a `total`, and the section total; income is credit − debit, expense debit − credit. `netProfit` = income − expense, per period and in total; it equals the trial balance\'s income and expense accounts for the same dates. `compare` adds comparative figures (`comparative` on each row and total, the comparison dates and periods in `comparative` at the top): the same period a year earlier, or the previous period. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, account, parentAccount, level, isGroup, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.',
+    'Profit and loss (income statement) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default; the last period ends at toDate). `income` and `expense` each list their account tree in order (`level` 0 for a root, `isGroup` for a group, which includes its accounts; `rootType`, `accountType`, `accountNumber`) with one amount per period and a `total`, and the section total; income is credit − debit, expense debit − credit. `netProfit` = income − expense, per period and in total; it equals the trial balance\'s income and expense accounts for the same dates. `compare` adds comparative figures (`comparative` on each row and total, the comparison dates and periods in `comparative` at the top): the same period a year earlier, or the previous period. Amounts are exact decimal strings in the company currency. Each account row also has `label` (#48: its label, else its name; `account` stays the key). format "csv" gives the rows in the columns section, account, label, parentAccount, level, isGroup, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.',
   input: plInput,
   async run(ctx, args: InferShape<typeof plInput.shape>) {
     const { fyo } = ctx;
@@ -341,6 +348,12 @@ export const getProfitAndLossTool: ReadTool = {
         includeClosingEntries: args.includeClosingEntries,
       })
     );
+
+    // #48: each account row shows its label (else its name), the key kept.
+    const labels = await accountLabels(fyo);
+    for (const sec of [pl.income, pl.expense]) {
+      for (const a of sec.accounts) a.label = labelOf(labels, a.account);
+    }
 
     const head = {
       fromDate: args.fromDate,
@@ -375,16 +388,17 @@ export const getProfitAndLossTool: ReadTool = {
       csvLine([
         section,
         a.account,
+        a.label,
         a.parentAccount,
         a.level,
         a.isGroup ? 1 : 0,
         ...values(a),
       ]);
     const totalRow = (section: string, label: string, v: Row) =>
-      csvLine([section, label, '', '', '', ...values(v)]);
+      csvLine([section, label, label, '', '', '', ...values(v)]);
     const lines = [
       csvLine([
-        ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 5),
+        ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 6),
         ...pl.periods.map((p) => p.label),
         'total',
         ...(pl.comparative
@@ -529,7 +543,7 @@ export const getBalanceSheetTool: ReadTool = {
   name: 'get_balance_sheet',
   kind: 'read',
   description:
-    'Balance sheet as at a date from the live ledger: every row up to and including that date. `asset`, `liability` and `equity` each list their account tree in order (`level`, `isGroup`, `rootType`, `accountType`, `accountNumber`) with a `balance`, and the section total; assets are debit − credit, liabilities and equity credit − debit. Frappe Books posts no closing entries, so the profit not yet moved to an equity account is carried into equity: `equity.profitBroughtForward` (all income − expense before periodStart), `equity.profitForPeriod` (periodStart..date, which equals get_profit_and_loss for those dates) and `equity.total` = equity accounts + both. `totalLiabilityAndEquity` = liabilities + equity, and `balanced` says whether it equals total assets. periodStart defaults to the start of the fiscal year that contains date. `compare` ("previousPeriodEnd", "sameDateLastYear") or `compareDate` adds a comparative column: `comparativeBalance` on each account, `comparativeTotal` on each section, `equity.comparative`, and the comparative totals with their date and periodStart (the start of the fiscal year that contains it) in `comparative`. Amounts are exact decimal strings in the company currency. format "csv" gives the rows in the columns section, account, parentAccount, level, isGroup, balance, and with a comparison comparativeBalance.',
+    'Balance sheet as at a date from the live ledger: every row up to and including that date. `asset`, `liability` and `equity` each list their account tree in order (`level`, `isGroup`, `rootType`, `accountType`, `accountNumber`) with a `balance`, and the section total; assets are debit − credit, liabilities and equity credit − debit. Frappe Books posts no closing entries, so the profit not yet moved to an equity account is carried into equity: `equity.profitBroughtForward` (all income − expense before periodStart), `equity.profitForPeriod` (periodStart..date, which equals get_profit_and_loss for those dates) and `equity.total` = equity accounts + both. `totalLiabilityAndEquity` = liabilities + equity, and `balanced` says whether it equals total assets. periodStart defaults to the start of the fiscal year that contains date. `compare` ("previousPeriodEnd", "sameDateLastYear") or `compareDate` adds a comparative column: `comparativeBalance` on each account, `comparativeTotal` on each section, `equity.comparative`, and the comparative totals with their date and periodStart (the start of the fiscal year that contains it) in `comparative`. Amounts are exact decimal strings in the company currency. Each account row also has `label` (#48: its label, else its name; `account` stays the key). format "csv" gives the rows in the columns section, account, label, parentAccount, level, isGroup, balance, and with a comparison comparativeBalance.',
   input: bsInput,
   async run(ctx, args: InferShape<typeof bsInput.shape>) {
     const { fyo } = ctx;
@@ -568,12 +582,15 @@ export const getBalanceSheetTool: ReadTool = {
     const prev = compareDate ? 0 : null;
     const money = (v: Money) => moneyToString(v);
 
+    // #48: each account row shows its label (else its name), the key kept.
+    const labels = await accountLabels(fyo);
     const section = (
       rows: (AccountLine & { balances: Money[] })[],
       total: (c: BalanceSheetColumn) => Money
     ) => ({
       accounts: rows.map(({ balances, ...line }) => ({
         ...line,
+        label: labelOf(labels, line.account),
         balance: money(balances[cur]),
         ...(prev === null ? {} : { comparativeBalance: money(balances[prev]) }),
       })),
@@ -642,6 +659,7 @@ export const getBalanceSheetTool: ReadTool = {
       csvLine([
         section,
         a.account,
+        a.label,
         a.parentAccount,
         a.level,
         a.isGroup ? 1 : 0,
@@ -654,6 +672,7 @@ export const getBalanceSheetTool: ReadTool = {
     ) =>
       csvLine([
         section,
+        label,
         label,
         '',
         '',
@@ -794,7 +813,7 @@ export const getGeneralLedgerTool: ReadTool = {
   name: 'get_general_ledger',
   kind: 'read',
   description:
-    'General ledger for fromDate..toDate (both inclusive) across accounts, from the live ledger, optionally only for an account (name or code; a group takes every account under it), a party, a kind of document (referenceType) and/or one document (referenceName). Lines are in date order, then posting order, with a running balance (debit − credit, net of the opening). `openingBalance` is the matching rows before fromDate, `totals` the debits and credits of every matching line in the period (not only this page), and `closingBalance` = opening + debits − credits; for an account they equal its trial balance row. Paged: `count` lines in all, `limit` per page (default 500) from `offset`; `nextOffset` is null on the last page; `broughtForward` and `carriedForward` are the running balance before and after this page. Amounts are exact decimal strings in the company currency. format "csv" gives the page in the columns date, account, party, referenceType, referenceName, remark, debit, credit, balance, between a brought-forward and a carried-forward (or closing) row.',
+    'General ledger for fromDate..toDate (both inclusive) across accounts, from the live ledger, optionally only for an account (name or code; a group takes every account under it), a party, a kind of document (referenceType) and/or one document (referenceName). Lines are in date order, then posting order, with a running balance (debit − credit, net of the opening). `openingBalance` is the matching rows before fromDate, `totals` the debits and credits of every matching line in the period (not only this page), and `closingBalance` = opening + debits − credits; for an account they equal its trial balance row. Paged: `count` lines in all, `limit` per page (default 500) from `offset`; `nextOffset` is null on the last page; `broughtForward` and `carriedForward` are the running balance before and after this page. Amounts are exact decimal strings in the company currency. Each line also has `label` (#48: the account\'s label, else its name). format "csv" gives the page in the columns date, account, label, party, referenceType, referenceName, remark, debit, credit, balance, between a brought-forward and a carried-forward (or closing) row.',
   input: glInput,
   async run(ctx, args: InferShape<typeof glInput.shape>) {
     const { fyo } = ctx;
@@ -873,9 +892,12 @@ export const getGeneralLedgerTool: ReadTool = {
         referenceName: e.referenceName,
       }))
     );
+    // #48: each line shows the account's label (else its name), the key kept.
+    const labels = await accountLabels(fyo);
     const lines = page.map((e) => ({
       date: e.date!.toISOString().slice(0, 10),
       account: e.account,
+      label: labelOf(labels, e.account as string),
       party: e.party || null,
       referenceType: e.referenceType,
       referenceName: e.referenceName,
@@ -918,6 +940,7 @@ export const getGeneralLedgerTool: ReadTool = {
       csvLine([
         args.fromDate,
         offset === 0 ? 'Opening Balance' : 'Brought Forward',
+        offset === 0 ? 'Opening Balance' : 'Brought Forward',
         '',
         '',
         '',
@@ -930,6 +953,7 @@ export const getGeneralLedgerTool: ReadTool = {
         csvLine([
           l.date,
           l.account,
+          l.label,
           l.party,
           l.referenceType,
           l.referenceName,
@@ -941,6 +965,7 @@ export const getGeneralLedgerTool: ReadTool = {
       ),
       csvLine([
         args.toDate,
+        last ? 'Closing Balance' : 'Carried Forward',
         last ? 'Closing Balance' : 'Carried Forward',
         '',
         '',

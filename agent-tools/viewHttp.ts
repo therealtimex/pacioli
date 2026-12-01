@@ -178,6 +178,7 @@ export const VIEW_ROUTES = [
   'vat-invoices',
   'gst-register',
   'gstr-1',
+  'sales-tax',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -466,6 +467,14 @@ const gstr1Query = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
   table: s.optional(
     s.enum(['b2b', 'b2cl', 'b2cs', 'cdnr', 'cdnur', 'nil', 'hsn'] as const)
+  ),
+});
+// #30: US sales tax by jurisdiction.
+const salesTaxQuery = s.object({
+  ...periodQuery,
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+  table: s.optional(
+    s.enum(['jurisdictions', 'accounts', 'exempt', 'notTaxed'] as const)
   ),
 });
 const linesQuery = s.object({
@@ -1195,6 +1204,26 @@ const ROUTES: Record<
           fromDate: q.from,
           toDate: q.to,
           format: q.format,
+        })
+      ),
+    };
+  },
+
+  async 'sales-tax'(fyo, query) {
+    const q = parse<InferShape<typeof salesTaxQuery.shape>>(
+      salesTaxQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      salesTax: await read(
+        fyo,
+        'get_sales_tax_liability',
+        defined({
+          fromDate: q.from,
+          toDate: q.to,
+          format: q.format,
+          table: q.table,
         })
       ),
     };
