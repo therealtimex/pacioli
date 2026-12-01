@@ -305,34 +305,56 @@ test('one line per printed line: two lines at 10% within the bound', async (t) =
   t.equal(total, 15005 + 25005 + 1501 + 2501, 'the printed VAT, as stated');
 });
 
-test('verifier-2 r68: a posted invoice cancelled, then the receipt again: CONFLICT, cancelled; a discarded draft drafts anew', async (t) => {
-  const human = {
-    decision: 'approve' as const,
-    approverId: 'human-1',
-    approverKind: 'human' as const,
-    reason: 'checked',
-  };
-  const first = await draft(receipt({ number: '555' }));
-  const b = await write('request_batch_approval', { documents: [first.draft] });
+const human = {
+  decision: 'approve' as const,
+  approverId: 'human-1',
+  approverKind: 'human' as const,
+  reason: 'checked',
+};
+/** Post a purchase invoice through a batch, then cancel it (a Human's). */
+async function postThenCancel(name: string) {
+  const b = await write('request_batch_approval', {
+    documents: [{ schemaName: 'PurchaseInvoice', name }],
+  });
   await decideBatch(fyo, b.batch.id, human, TOKEN);
   await write('submit_batch', { batchId: b.batch.id });
   const c = await write('request_approval', {
     schemaName: 'PurchaseInvoice',
-    name: first.draft.name,
+    name,
     action: 'cancel',
   });
   await decideApproval(fyo, c.approval.id, human, TOKEN);
-  await write('cancel_document', {
-    schemaName: 'PurchaseInvoice',
-    name: first.draft.name,
-  });
-  const again = await refused(() => draft(receipt({ number: '555' })));
+  await write('cancel_document', { schemaName: 'PurchaseInvoice', name });
+}
+const live = async (series: string, number: string) =>
+  (
+    (await fyo.db.getAllRaw('PurchaseInvoice', {
+      fields: ['name', 'cancelled'],
+      filters: { invoiceSeries: series, invoiceNumber: number },
+    })) as Any[]
+  )
+    .filter((r) => !Number(r.cancelled))
+    .map((r) => r.name as string);
+
+test('lead r65: a receipt posted and cancelled, then the receipt again: drafted anew, naming the cancelled one; a discarded draft drafts anew', async (t) => {
+  const first = await draft(receipt({ number: '555' }));
+  await postThenCancel(first.draft.name);
+  const again = await draft(receipt({ number: '555' }));
   t.deepEqual(
-    [again.code, again.details?.cancelled, again.details?.document],
-    ['CONFLICT', true, first.draft.name],
-    `the cancelled invoice: refused, saying so, never a duplicate (${String(
-      again.message
-    )})`
+    [
+      again.created,
+      again.duplicate,
+      again.replacesCancelled,
+      again.draft.name !== first.draft.name,
+    ],
+    [true, false, first.draft.name, true],
+    're-entered: a new draft, replacesCancelled names the cancelled invoice'
+  );
+  const twice = await draft(receipt({ number: '555' }));
+  t.deepEqual(
+    [twice.draft.name, twice.duplicate, twice.replacesCancelled],
+    [again.draft.name, true, null],
+    'the same again: the live re-entered draft, a duplicate'
   );
 
   const drafted = await draft(receipt({ number: '556' }));
@@ -342,23 +364,134 @@ test('verifier-2 r68: a posted invoice cancelled, then the receipt again: CONFLI
   });
   const anew = await draft(receipt({ number: '556' }));
   t.deepEqual(
-    [anew.created, anew.duplicate, anew.draft.name !== drafted.draft.name],
-    [true, false, true],
-    'a discarded draft: the receipt drafts anew'
+    [anew.created, anew.duplicate, anew.replacesCancelled],
+    [true, false, null],
+    'a discarded draft: the receipt drafts anew (nothing cancelled to name)'
   );
 });
 
-test('verifier-2 r68 note 1: an account a purchase line never posts to is refused', async (t) => {
-  for (const code of ['1111', '131', '5111']) {
+test('lead r65: import, cancel, import again drafts anew; import, cancel, then a receipt; the bảng kê lists only the live one', async (t) => {
+  const row = (number: string, vat = '8000') =>
+    `1,1,C26TCC,${number},10/07/2026,9900000202,Công ty Mẫu Taxi,100000,${vat},0,0,${
+      100000 + Number(vat)
+    },VND,Hóa đơn mới,Tổng cục thuế đã nhận không mã`;
+  const first = await importList([row('801')]);
+  const old = first.documents[0].name as string;
+  await postThenCancel(old);
+  const again = await importList([row('801')]);
+  t.deepEqual(
+    [
+      again.created,
+      again.existing,
+      again.documents[0].replacesCancelled,
+      again.documents[0].name !== old,
+    ],
+    [1, 0, old, true],
+    'the import drafts it again, its row naming the cancelled invoice'
+  );
+  const reimport = await importList([row('801')]);
+  t.deepEqual(
+    [reimport.created, reimport.existing],
+    [0, 1],
+    'and once only holds for the live one'
+  );
+
+  const second = await importList([row('802')]);
+  const old2 = second.documents[0].name as string;
+  await postThenCancel(old2);
+  const claim = await draft(
+    receipt({
+      vendor: { taxId: '9900000202' },
+      series: '1C26TCC',
+      number: '802',
+      date: '2026-07-10',
+      lines: [{ rate: '8', net: '100000', vat: '8000' }],
+    })
+  );
+  t.deepEqual(
+    [claim.created, claim.replacesCancelled],
+    [true, old2],
+    'an imported invoice cancelled: a receipt of it drafts anew, naming it'
+  );
+
+  // The re-entered 801 posted: the bảng kê has it once, not the cancelled one.
+  const b = await write('request_batch_approval', {
+    documents: [
+      { schemaName: 'PurchaseInvoice', name: again.documents[0].name },
+    ],
+  });
+  await decideBatch(fyo, b.batch.id, human, TOKEN);
+  await write('submit_batch', { batchId: b.batch.id });
+  const list = await read('get_vat_invoice_list', {
+    kind: 'purchase',
+    fromDate: '2026-07-01',
+    toDate: '2026-07-31',
+  });
+  const rows801 = (list.rows as Any[]).filter(
+    (r) => r.invoiceSeries === '1C26TCC' && r.invoiceNumber === '801'
+  );
+  t.deepEqual(
+    rows801.map((r) => r.invoice),
+    [again.documents[0].name],
+    'the bảng kê lists the live 801 only'
+  );
+  t.deepEqual(
+    await live('1C26TCC', '801'),
+    [again.documents[0].name],
+    'one live 801 in the books'
+  );
+});
+
+test('lead r65: a draft or a posted invoice under the key still blocks', async (t) => {
+  const drafted = await draft(receipt({ number: '901' }));
+  const dup = await draft(receipt({ number: '901' }));
+  t.deepEqual(
+    [dup.draft.name, dup.duplicate, dup.replacesCancelled],
+    [drafted.draft.name, true, null],
+    'a draft: duplicate'
+  );
+  const b = await write('request_batch_approval', {
+    documents: [drafted.draft],
+  });
+  await decideBatch(fyo, b.batch.id, human, TOKEN);
+  await write('submit_batch', { batchId: b.batch.id });
+  const posted = await draft(receipt({ number: '901' }));
+  t.deepEqual(
+    [posted.draft.name, posted.duplicate, posted.submitted],
+    [drafted.draft.name, true, true],
+    'posted: still the same invoice, a duplicate'
+  );
+  const differs = await refused(() =>
+    draft(
+      receipt({
+        number: '901',
+        lines: [{ rate: '10', net: '300000', vat: '30001' }],
+      })
+    )
+  );
+  t.equal(differs.code, 'CONFLICT', 'other figures for a posted one: CONFLICT');
+});
+
+test('verifier-2 r68 note 1, r70 notes 1-2: accounts a purchase line never posts to are refused, in plain words', async (t) => {
+  const words: Record<string, RegExp> = {
+    '1111': /is an asset account \(Cash\)/,
+    '131': /is an asset account \(Receivable\)/,
+    '5111': /is an income account/,
+    '3388-05': /is a liability account/,
+    '4111': /is an equity account/,
+  };
+  for (const [code, said] of Object.entries(words)) {
     const e = await refused(() =>
-      draft(receipt({ number: `6${code}`, account: code }))
+      draft(receipt({ number: `6${code.replace('-', '')}`, account: code }))
     );
     t.deepEqual(
-      [e.code, e.details?.field],
-      ['VALIDATION_ERROR', 'account'],
+      [e.code, e.details?.field, said.test(e.message)],
+      ['VALIDATION_ERROR', 'account', true],
       `${code}: ${String(e.message)}`
     );
   }
+  const stock = await draft(receipt({ number: '61561', account: '1561' }));
+  t.equal(stock.created, true, '1561 (stock): drafted');
 });
 
 closeTestFyo(fyo, __filename);

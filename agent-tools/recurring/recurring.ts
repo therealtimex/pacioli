@@ -495,7 +495,9 @@ export interface PeriodOutcome {
  *
  * Callers must be inside the write queue (`serialized()`, as every tool is
  * through invokeAgentTool): the run is read and written in one transaction
- * only on that condition. A future scheduled runner must use it too.
+ * only on that condition. A future scheduled runner must use it too: a
+ * heartbeat or any scheduled caller of draftPeriod goes through
+ * `serialized()` (core-dev-2's re-check, lead r66).
  */
 export async function draftPeriod(
   ctx: ToolContext,
@@ -607,6 +609,28 @@ async function documentStatus(
   return Number(row.submitted) ? 'posted' : 'draft';
 }
 
+/**
+ * lead r66: the template's last RecurringTemplateChanged record: when, by
+ * which tool, and its note ("<tool> by <agent>: <reason>"); null before any.
+ */
+async function lastChangeOf(fyo: Fyo, name: string) {
+  const [r] = (await fyo.db.getAllRaw('AuditRecord', {
+    fields: ['name', 'source', 'note', 'created'],
+    filters: { targetType: RECURRING_TEMPLATE, targetName: name },
+    orderBy: 'created',
+    order: 'desc',
+    limit: 1,
+  })) as Record<string, unknown>[];
+  if (!r) return null;
+  const created = r.created as Date | string | null;
+  return {
+    auditRecord: r.name as string,
+    tool: r.source as string,
+    note: (r.note as string) ?? null,
+    at: created ? new Date(created).toISOString() : null,
+  };
+}
+
 export async function templateView(
   fyo: Fyo,
   t: Template,
@@ -647,6 +671,7 @@ export async function templateView(
         }
       : null,
     agentId: t.agentId,
+    lastChange: await lastChangeOf(fyo, t.name),
     ...(withRuns
       ? {
           body,

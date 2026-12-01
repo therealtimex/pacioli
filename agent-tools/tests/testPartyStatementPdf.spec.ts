@@ -197,10 +197,23 @@ async function receive(
       ),
       'the closing amount in US grouping'
     );
-    t.equal(
-      texts.filter((x) => x === 'Balance').length,
-      out.pages,
-      'the column header on every page'
+    // The movements' header on every page they run over, the open items'
+    // on every page they run over (lead r36).
+    const r = await renderStatement(m);
+    const pagesOf = (f: (b: Any) => boolean) => [
+      ...new Set(r.boxes.filter(f).map((b) => b.page)),
+    ];
+    const docs = new Set(m.lines.map((l: Any) => l.document));
+    const openDocs = new Set(m.openItems.map((o: Any) => o.document));
+    t.deepEqual(
+      pagesOf((b) => b.text === 'Balance'),
+      pagesOf((b) => b.x === 100 && docs.has(b.text)),
+      'the column header on every page of the movements'
+    );
+    t.deepEqual(
+      pagesOf((b) => b.text === 'Outstanding'),
+      pagesOf((b) => b.x === 42 && openDocs.has(b.text)),
+      'the open items header on every page of them'
     );
     t.ok(texts.includes('Page 2'), 'pages numbered');
     for (const b of [
@@ -211,6 +224,106 @@ async function receive(
       'Total',
     ])
       t.ok(texts.includes(b), `ageing: ${b}`);
+  });
+
+  test('US: the open items (lead r36): by due date, their total the ageing total', async (t) => {
+    const input = {
+      party: 'Acme Test',
+      fromDate: '2026-02-01',
+      toDate: '2026-03-31',
+    };
+    const st = await read('get_party_statement', input);
+    const m = (await read('print_party_statement', input)).statement;
+    t.equal(m.openItems.length, st.ageing.items.length, 'every open item');
+    const key = (o: Any) => `${o.due}|${o.date}|${o.document}`;
+    t.deepEqual(
+      m.openItems.map(key),
+      [...m.openItems.map(key)].sort(),
+      'in due-date order'
+    );
+    const cents = (v: string) => Math.round(Number(v) * 100);
+    const sum = m.openItems.reduce(
+      (a: number, o: Any) => a + cents(o.outstanding),
+      0
+    );
+    t.deepEqual(
+      [sum, cents(m.openTotal)],
+      [cents(st.ageing.total), cents(st.ageing.total)],
+      'the items add up to the ageing total, as the table says'
+    );
+    t.equal(
+      ['notDue', '1-30', '31-60', '61-90', 'over90']
+        .map((b) => cents(st.ageing.buckets[b]))
+        .reduce((a, b) => a + b, cents(st.ageing.onAccount)),
+      sum,
+      'and to the buckets'
+    );
+    const first = m.openItems[0];
+    t.deepEqual(
+      [first.date, first.due, first.daysOverdue, cents(first.outstanding)],
+      ['2026-01-10', '2026-01-10', 80, 40000],
+      'the January invoice: due on its date (no terms), 80 days overdue, 400.00 left'
+    );
+    t.ok(
+      m.openItems.some(
+        (o: Any) => cents(o.outstanding) === -20000 && o.daysOverdue === 0
+      ),
+      'the payment on account: -200.00, 0 days'
+    );
+    const texts = (await renderStatement(m)).texts;
+    for (const s of [
+      'Open items as of 2026-03-31',
+      'Due',
+      'Days overdue',
+      'Outstanding',
+      '80',
+    ])
+      t.ok(texts.includes(s), `drawn: ${s}`);
+
+    // Payment terms: the due date as stored, whatever the time zone (the
+    // suite runs under UTC, Asia/Ho_Chi_Minh and America/Los_Angeles).
+    await fyo.doc
+      .getNewDoc('Party', {
+        name: 'Terms Test',
+        role: 'Customer',
+        paymentTermDays: 45,
+      })
+      .sync();
+    await sale(fyo, 'Terms Test', 'Widget', '2026-03-20', 100, 'Debtors');
+    // A payment on account after it: by date it comes second, by due date
+    // first (it falls due on its date).
+    await receive(fyo, 'Terms Test', '2026-03-25', 30, 'Debtors', 'Cash');
+    const terms = (
+      await read('print_party_statement', {
+        party: 'Terms Test',
+        fromDate: '2026-03-01',
+        toDate: '2026-03-31',
+      })
+    ).statement;
+    t.deepEqual(
+      terms.openItems.map((o: Any) => [o.date, o.due, o.daysOverdue]),
+      [
+        ['2026-03-25', '2026-03-25', 0],
+        ['2026-03-20', '2026-05-04', 0],
+      ],
+      '45 days: due 2026-05-04, not yet overdue; the payment, due on its date, first'
+    );
+
+    // Nothing open: no table.
+    const none = (
+      await read('print_party_statement', {
+        party: 'Acme Test',
+        fromDate: '2026-01-01',
+        toDate: '2026-01-05',
+      })
+    ).statement;
+    t.deepEqual(none.openItems, [], 'nothing open before the first invoice');
+    t.notOk(
+      (await renderStatement(none)).texts.some((x) =>
+        x.startsWith('Open items')
+      ),
+      'and no open items table'
+    );
   });
 
   test('US: GET /api/view/party-statement.pdf, approver token only', async (t) => {
@@ -355,6 +468,12 @@ async function receive(
       'the closing, 1.012.346'
     );
     t.ok(texts.includes('Tuổi nợ tại ngày 2026-06-30'), 'the ageing date');
+    t.ok(
+      texts.includes('Chứng từ còn mở tại ngày 2026-06-30') &&
+        texts.includes('Hạn thanh toán') &&
+        texts.includes('Số ngày quá hạn'),
+      'the open items, in Vietnamese'
+    );
   });
 
   test('VN: long names and addresses wrap within their blocks; the file name folds diacritics', async (t) => {
