@@ -774,6 +774,88 @@ test('lead r63 (verifier-2 r67 notes 1-3): own codes re-sent; one scan, one item
   t.ok(same, 'the same 5 digits: accepted');
 });
 
+test('lead r69 (verifier-2 r72 notes 1-2): a barcode the till reads as a weight barcode is refused; settings that would swallow one, or strand a longer item code, too', async (t) => {
+  // The till reads 21 + 5 + 5: any 12-digit code starting 21.
+  const swallowed = await fails('update_item', {
+    name: 'Trà Thử',
+    barcode: '211234567890',
+  });
+  t.deepEqual(
+    [
+      swallowed.code,
+      swallowed.details?.field,
+      swallowed.details?.reason,
+      /weight barcode \(prefix 21/.test(swallowed.message),
+    ],
+    ['CONFLICT', 'barcode', 'WEIGHT_BARCODE', true],
+    `update_item: a 12-digit 21… barcode refused (${swallowed.message})`
+  );
+  const created = await fails('create_item', {
+    name: 'Mã 21',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: accountName('5111'),
+    expenseAccount: accountName('632'),
+    tax: null,
+    barcode: '219876543210',
+  });
+  t.equal(created.details?.reason, 'WEIGHT_BARCODE', 'create_item too');
+  const other = await write('update_item', {
+    name: 'Trà Thử',
+    barcode: '201234567890',
+  });
+  t.equal(
+    other.item.barcode,
+    '201234567890',
+    'prefix 20 with the till on 21: taken'
+  );
+
+  const prefix20 = await fails('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '20', itemCodeDigits: 5, weightDigits: 5 },
+  });
+  const issue = (prefix20.details?.issues ?? []).find(
+    (i: Any) => i.field === 'weightBarcode'
+  );
+  t.ok(
+    /Trà Thử \(201234567890\)/.test(issue?.message ?? ''),
+    `a prefix that would swallow Trà Thử's barcode: refused, naming it (${String(
+      issue?.message
+    )})`
+  );
+  const four = await fails('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '21', itemCodeDigits: 4, weightDigits: 5 },
+  });
+  const longer = (four.details?.issues ?? []).find(
+    (i: Any) => i.field === 'weightBarcode.itemCodeDigits'
+  );
+  t.ok(
+    /Chuối \(12345\)/.test(longer?.message ?? ''),
+    `4-digit item codes while Chuối's is 5 (longer): refused (verifier-2 r72 note 1) (${String(
+      longer?.message
+    )})`
+  );
+  const view = (
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'tills',
+        params: {},
+        query: {},
+        headers: auth,
+      } as Any,
+      { getFyo: () => fyo }
+    )) as { payload: Any }
+  ).payload.tills[0].weightBarcode;
+  t.deepEqual(
+    view,
+    { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+    'nothing saved'
+  );
+  await write('update_item', { name: 'Trà Thử', barcode: '893000000001' });
+});
+
 test('lead r55: an open naming no till takes the only profile, and is refused with several', async (t) => {
   const o = await till([], {
     idempotencyKey: key(),
