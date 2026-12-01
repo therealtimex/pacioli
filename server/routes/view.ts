@@ -80,6 +80,8 @@ export function register(router: Router) {
   router.get('/api/view/till-items', respond('till-items'));
   router.get('/api/view/till-return-source', respond('till-return-source'));
   router.get('/api/view/vat-invoices', respond('vat-invoices'));
+  router.get('/api/view/gst-register', respond('gst-register'));
+  router.get('/api/view/gstr-1', respond('gstr-1'));
   router.get('/api/view/bank', respond('bank'));
   router.get('/api/view/bank/lines', respond('bank-lines'));
   router.get('/api/view/agent-actions', respond('agent-actions'));

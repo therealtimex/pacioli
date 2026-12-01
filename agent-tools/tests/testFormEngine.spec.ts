@@ -666,6 +666,7 @@ test('the tools: listed, evaluated, refused', async (t) => {
       ['VN-B02-DNN', false, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
+      ['IN-GSTR-3B', false, 'preview'],
     ],
     "Vietnam's and India's forms are listed, and do not apply to a US company"
   );

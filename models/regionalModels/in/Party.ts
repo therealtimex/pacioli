@@ -2,6 +2,8 @@ import { HiddenMap } from 'fyo/model/types';
 import { Party as BaseParty } from 'models/baseModels/Party/Party';
 import { GSTType } from './types';
 import { PartyRole } from 'models/baseModels/Party/types';
+import { ModelNameEnum } from 'models/types';
+import { assertPlaceOfSupplyFree, partyStateOf } from './placeOfSupply';
 
 export class Party extends BaseParty {
   gstin?: string;
@@ -17,6 +19,37 @@ export class Party extends BaseParty {
     if (gstin && gstType !== 'Registered Regular') {
       this.gstin = '';
     }
+  }
+
+  /**
+   * #24, lead r12: pointing the party at another address (or none), or a
+   * GSTIN of another state where it has no address state, that gives it
+   * another place of supply is refused while posted invoices read it
+   * (models/regionalModels/in/placeOfSupply.ts).
+   */
+  async validate() {
+    if (this.notInserted || !this.name) return;
+    const stored = (await this.fyo.db.get(ModelNameEnum.Party, this.name, [
+      'address',
+      'gstin',
+    ])) as { address?: unknown; gstin?: unknown };
+    const stateOf = async (address: unknown) =>
+      typeof address === 'string' &&
+      address &&
+      (await this.fyo.db.exists(ModelNameEnum.Address, address))
+        ? await this.fyo.getValue(ModelNameEnum.Address, address, 'state')
+        : null;
+    await assertPlaceOfSupplyFree(
+      this.fyo,
+      [
+        {
+          party: this.name,
+          from: partyStateOf(await stateOf(stored.address), stored.gstin),
+          to: partyStateOf(await stateOf(this.address), this.gstin),
+        },
+      ],
+      `Changing the address of ${this.name}`
+    );
   }
 
   hidden: HiddenMap = {

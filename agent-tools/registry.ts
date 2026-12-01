@@ -41,6 +41,7 @@ import {
 import {
   createItem,
   createParty,
+  setPartyGst,
   updateAccountingSettings,
   updateItem,
 } from './tools/masters';
@@ -82,6 +83,7 @@ import {
   getAllocationSchedulesTool,
 } from './tools/allocations';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
+import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
@@ -220,6 +222,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     describeSchema,
     getCompanyContext,
     createParty,
+    setPartyGst,
     createItem,
     updateItem,
     updateAccountingSettings,
@@ -343,6 +346,8 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     listStatutoryFormsTool,
     getStatutoryFormTool,
     getVatInvoiceListTool,
+    getGstRegisterTool,
+    getGstr1Tool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,
