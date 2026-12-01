@@ -20,7 +20,8 @@ import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { approvalsPostingGate } from '../postingGate';
 import { invokeAgentTool } from '../invoke';
-import { csvMappingHistory } from '../tools/csvImport';
+import { csvMappingHistory, rowIssues } from '../tools/csvImport';
+import { PlaceOfSupplyError } from 'models/regionalModels/in/placeOfSupply';
 import { handleApprovalsRequest } from '../approverHttp';
 import { handleViewRequest } from '../viewHttp';
 
@@ -956,6 +957,45 @@ test('import_csv: a purchase bill, each row its own invoice when no number is ma
     bills.map((b) => Number(b.grandTotal)),
     [81, 41],
     '2 × 40,50 and 1 × 41,00'
+  );
+});
+
+test('import_csv: a core refusal in a row keeps its code (PLACE_OF_SUPPLY_LOCKED, lead r22)', async (t) => {
+  // #24: the core refuses moving an Indian party's state while posted
+  // invoices without an address snapshot read it. A CSV Party row never
+  // changes an address: it only creates a party, and the mapping has no
+  // address field.
+  for (const field of ['address', 'state', 'addressLine1']) {
+    const e = await refusal('set_csv_mapping', {
+      name: `With ${field}`,
+      documentType: 'Party',
+      fields: [
+        { field: 'name', column: 'Name' },
+        { field, column: 'Where' },
+      ],
+    });
+    t.ok(
+      e.code === 'VALIDATION_ERROR' && fieldsOf(e).includes('fields[1].field'),
+      `a Party mapping cannot write "${field}" (${e.message})`
+    );
+  }
+  // Any core refusal a row's tool throws reaches the row's result with the
+  // core's code (rowIssues), the import refusing that row, not aborting.
+  const core = new PlaceOfSupplyError(
+    'Cannot move Csv Synthetic Party from Karnataka to Tamil Nadu: 1 posted invoice or note (1 sales, 0 purchase) reads its address; create a new party for the new state.',
+    { sales: 1, purchase: 0 }
+  );
+  t.deepEqual(
+    rowIssues(core, 7, 'Party'),
+    [
+      {
+        field: '',
+        message: `line 7, Party: ${core.message}`,
+        code: 'BUSINESS_RULE_VIOLATION',
+        coreCode: 'PLACE_OF_SUPPLY_LOCKED',
+      },
+    ],
+    "the row's issue: the line, the core's message unchanged, BUSINESS_RULE_VIOLATION and coreCode"
   );
 });
 
