@@ -15,7 +15,31 @@ import * as setup from 'server/routes/setup';
 import * as ui from 'server/routes/ui';
 import test from 'tape';
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-setup-'));
+/**
+ * Every temp folder (or link) this spec makes, removed in close (verifier-2
+ * r31 note 2): links first, then folders.
+ */
+const made: string[] = [];
+function tempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+}
+
+// The spec runs under a fake HOME holding the data folder where the real
+// host puts it (fixtures/realtimexHost.json), so every answer is checked
+// against a literal ~/… whatever the temp folder is (#56; verifier-2 r31
+// note 1). HOME is set in the first test and restored in close.
+const fakeHome = tempDir('pacioli-home-');
+const scratch = path.join(
+  fakeHome,
+  '.realtimex.ai',
+  'Resources',
+  'local-apps',
+  'app-setup'
+);
+fs.mkdirSync(scratch, { recursive: true });
+const SHOWN_DATA_DIR = '~/.realtimex.ai/Resources/local-apps/app-setup';
 const claimFile = path.join(scratch, 'approver.claimed');
 const uiDir = path.join(scratch, 'ui');
 fs.mkdirSync(uiDir);
@@ -26,6 +50,7 @@ fs.writeFileSync(
 const TOKEN = 'a'.repeat(64);
 
 const saved = {
+  home: process.env.HOME,
   claim: process.env.PACIOLI_SETUP_CLAIM_FILE,
   token: process.env.PACIOLI_APPROVER_TOKEN,
   ui: process.env.PACIOLI_UI_DIR,
@@ -100,6 +125,8 @@ function browser(): Record<string, string> {
 }
 
 test('setup: start a server with the setup and UI routes', async (t) => {
+  process.env.HOME = fakeHome;
+  t.equal(os.homedir(), fakeHome, 'HOME is the fake one');
   delete process.env.PACIOLI_SETUP_CLAIM_FILE;
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   process.env.PACIOLI_UI_DIR = uiDir;
@@ -164,12 +191,15 @@ test('setup: pending — / goes to /setup, the page has no token', async (t) => 
   );
 
   const state = await request('GET', '/api/setup');
+  t.notOk(
+    state.body.includes(fakeHome),
+    'the full HOME path is not in the answer'
+  );
   t.deepEqual(state.json(), {
     firstRun: 'pending',
     shownAt: null,
-    // Shown as the product shows it: under $HOME as ~ (on the test farm the
-    // temp folder is under $HOME; lead tools-task r25).
-    dataDir: setup.tildeHome(scratch),
+    // A literal, not the code under test's own tildeHome (#56).
+    dataDir: SHOWN_DATA_DIR,
   });
 });
 
@@ -287,9 +317,8 @@ test('setup: the claim answers once', async (t) => {
   t.deepEqual((await request('GET', '/api/setup')).json(), {
     firstRun: 'shown',
     shownAt: body.shownAt,
-    // Shown as the product shows it: under $HOME as ~ (on the test farm the
-    // temp folder is under $HOME; lead tools-task r25).
-    dataDir: setup.tildeHome(scratch),
+    // A literal, not the code under test's own tildeHome (#56).
+    dataDir: SHOWN_DATA_DIR,
   });
   const home = await request('GET', '/');
   t.equal(home.status, 200, '/ is the UI now');
@@ -350,14 +379,13 @@ test('setup: a dangling link as the marker counts as shown (r16 note 2)', async 
 });
 
 test('setup: ~/… also when HOME holds a symbolic link (r17 note 4)', (t) => {
-  const realHome = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-home-'))
-  );
+  const realHome = fs.realpathSync(tempDir('pacioli-home-'));
   const linkHome = path.join(
     path.dirname(realHome),
     `${path.basename(realHome)}-link`
   );
   fs.symlinkSync(realHome, linkHome);
+  made.unshift(linkHome);
   // The data folder is resolved (the real path); HOME is the link.
   t.equal(
     setup.tildeHome(path.join(realHome, '.realtimex.ai', 'x'), linkHome),
@@ -403,5 +431,21 @@ test('setup: close', async (t) => {
   restore('PACIOLI_SETUP_CLAIM_FILE', saved.claim);
   restore('PACIOLI_APPROVER_TOKEN', saved.token);
   restore('PACIOLI_UI_DIR', saved.ui);
+  restore('HOME', saved.home);
+  for (const p of made) {
+    fs.rmSync(p, { recursive: true, force: true });
+  }
+  t.deepEqual(
+    made.filter((p) => {
+      try {
+        fs.lstatSync(p);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+    [],
+    'every temp folder and link this spec made is gone'
+  );
   t.pass('closed');
 });

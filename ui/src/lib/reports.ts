@@ -401,6 +401,22 @@ export interface StatutoryForm {
     difference: string;
     byColumn: { column: string; ties: boolean; difference: string }[];
   }[];
+  /**
+   * r40 (#24): what the statements it reads say for the preparer, per
+   * column (GSTR-3B: GST_JOURNAL_ENTRIES with the entries, their count and
+   * their rows' totals; the GST register's issues with their invoice).
+   */
+  warnings?: {
+    column: string;
+    statement: string;
+    code: string;
+    message: string;
+    invoice?: string;
+    journalEntries?: string[];
+    count?: number;
+    debit?: string;
+    credit?: string;
+  }[];
   csv?: string;
 }
 

@@ -109,21 +109,27 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 |---|---|---|
 | `describe_schema` | read | Fields of a record type (`SalesInvoice`, `Payment`, `Party`, `Item`, …), with child-table fields |
 | `get_company_context` | read | Currency, fiscal year, settings, leaf accounts, tax templates, payment methods |
-| `create_party` | write | Customer/supplier; `role` required; optional `currency` (ISO code): another than the company's makes its invoices foreign-currency invoices, see [Foreign-currency invoices](#foreign-currency-invoices-5). A name equal to an existing party's or an open lead's, ignoring letter case, extra spaces and compatibility forms (NFKC), is `CONFLICT` on `name` with the existing record. **Its account** (#21): `defaultAccount` if given (a leaf of the role's type in its currency), else the core's default for the role, else the company's one enabled Receivable / Payable account (a TT133 chart: 131 / 331); a `Both` party gets one only when given. India (#24): `gstin` (checked; makes the party Registered Regular) or `gstType`. **Its payment terms** (#45): `paymentTermDays`, whole days 0–3650; 0 or omitted: the company's default for the side |
-| `create_item` | write | Non-stock item/service with explicit income/expense accounts and default tax; optional `barcode` (#21, 12 digits as the core requires; another item's is refused) |
+| `create_party` | write | Customer/supplier; `role` required; optional `currency` (ISO code): another than the company's makes its invoices foreign-currency invoices, see [Foreign-currency invoices](#foreign-currency-invoices-5). A name equal to an existing party's or an open lead's, ignoring letter case, extra spaces and compatibility forms (NFKC), is `CONFLICT` on `name` with the existing record. **Its account** (#21): `defaultAccount` if given (a leaf of the role's type in its currency), else the core's default for the role, else the company's one enabled Receivable / Payable account (a TT133 chart: 131 / 331); with several and none named, refused (`VALIDATION_ERROR` on `defaultAccount`, listing them in `details.accounts`: a party always has an account); a `Both` party gets one only when given. India (#24): `gstin` (checked; makes the party Registered Regular) or `gstType`. **Its payment terms** (#45): `paymentTermDays`, whole days 0–3650; 0 or omitted: the company's default for the side |
+| `create_item` | write | Non-stock item/service with explicit income/expense accounts and default tax; optional `barcode` (#21, 12 digits as the core requires; another item's is refused) and `itemCode` (#21: the code the till's weight barcodes carry, e.g. `21 12345 01250` is item code 12345 weighing 1.250 kg; digits only, another item's is refused (`CONFLICT`), and with weight barcodes on it has the till's `itemCodeDigits`) |
 | `set_party_gst` | write | India (#24): an existing party's GST registration: `gstin` (checked; makes it Registered Regular) or `null` (no GSTIN; `gstType` Unregistered, the default, or Consumer). A change of GSTIN is `BUSINESS_RULE_VIOLATION` on `gstin` while the party has posted invoices or notes (`details.postedInvoices`: sales, purchase): the GST register reads the party's GSTIN as it is now, not as it was on the invoice, so it would move them between B2B and B2C in a past return. Unregistered to Consumer and back is allowed. Master data: no approval, an AuditRecord (`PartyGstChanged`) with before and after |
-| `update_item` | write | An item's `rate` (its own price; `"0.00"` is none; never negative, the core's rule), `description` (`null` clears it), `incomeAccount` and `expenseAccount` (by code or name; a leaf, never a group, which is refused naming its accounts; a stock item's expense side is its Stock Received But Not Billed account); nothing else. Master data: no approval, an AuditRecord (`ItemChanged`) with before and after. Existing drafts keep their lines' accounts. A pricing rule's amount limits are judged on the item's rate when there's no price list (`pricingRuleBasis`), so it's the remedy the coupon refusal names; a draft whose pricing that changes is refused as stale at submit (#15). `barcode` (#21) too: unique, null clears it |
+| `update_item` | write | An item's `rate` (its own price; `"0.00"` is none; never negative, the core's rule), `description` (`null` clears it), `incomeAccount` and `expenseAccount` (by code or name; a leaf, never a group, which is refused naming its accounts; a stock item's expense side is its Stock Received But Not Billed account); nothing else. Master data: no approval, an AuditRecord (`ItemChanged`) with before and after. Existing drafts keep their lines' accounts. A pricing rule's amount limits are judged on the item's rate when there's no price list (`pricingRuleBasis`), so it's the remedy the coupon refusal names; a draft whose pricing that changes is refused as stale at submit (#15). `barcode` (#21) too: unique, null clears it; and `itemCode` (#21, as for `create_item`; null clears it) |
 | `list_group_account_references` | read | The settings and masters that name a group account (core r9 `groupAccountReferences`), each with `fix`, the tool that points it at one of the group's accounts where there is one; and `entriesOnGroups`, the count of live ledger entries already on accounts that are groups now. A posting into a group is refused: `BUSINESS_RULE_VIOLATION` with `details.coreCode: GROUP_ACCOUNT_POSTING` and `groupAccounts`, naming the account, where the document took it (a line, a field or a setting) and how to fix it: an item's account with `update_item`, then the draft's lines sent again (`update_draft_*` re-derive each line's account; the tools take no line account), a stock setting with `update_inventory_settings`; then request approval again, since the approval named the group |
 | `get_received_not_billed` | read | Goods received not yet invoiced as at `asOf` (Inventory Settings' `stockReceivedButNotBilled`; Vietnam 3389), by receipt (core r9 `receivedNotBilled`): received, billed, `open`, `priceDifferences`; `unattributed`; the account's `balance`, and `ties` |
 | `update_accounting_settings` | write | `enablePartialPayment`; the pricing switches `enablePricingRule`, `enableCouponCode`, `enableDiscounting` and the `discountAccount` (a leaf Expense or Income account; #15); and the accounts the core posts foreign-currency differences to: `exchangeGainAccount`, `exchangeLossAccount`, `exchangeRevaluationAccount` (by code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable; e.g. `515-08` / `635-08` where the chart has them); India (#24): `gstin`, the company's GSTIN (checked; `null` clears it; in before and after only for India); and the default payment terms `salesPaymentTermDays` / `purchasePaymentTermDays` (#45: whole days 0–3650; 0 or null none). At least one; returns before and after and, when something changed, its `auditRecord` (SettingChanged). No other tool sets them |
 | `get_chart_of_accounts` | read | The chart as a tree, depth first (siblings by code, then name): `accountNumber`, `rootType`, `accountType`, `isGroup`, `parentAccount`, `level`, `currency`, `disabled`, `ledgerEntries` (rows on the account itself, live or reverted) and `balance` (live rows of it and everything under it). `account` for one subtree, `rootType`, `includeDisabled` (default true). See [Chart of accounts](#chart-of-accounts-7) |
-| `create_account` | write | Add an account under a group (`parentAccount` by name or code; root type inherited; `accountType` and `currency` the parent's unless given; `accountType: null` only under a parent without a type, since the core gives an untyped account its parent's; `isGroup` required; optional `accountNumber`). A name or code already in the chart: `CONFLICT`, `accountCode: ACCOUNT_EXISTS`. That includes a code in the name (`1113 - …` when 1113 exists, as another account's number or name), since two accounts with one code would make every lookup of it ambiguous. Codes are compared without regard to letter case (`1113a` and `1113A` collide); an `accountNumber` that differs from the code in the name is refused. `rename_account` applies the same rule to the new name. A leaf or disabled parent is refused on `parentAccount`. AuditRecord `AccountAdded` |
-| `rename_account` | write | Rename an account nothing refers to yet; its sub-accounts follow. An account that ledger rows, drafts, posted documents, items, parties, tax templates, settings or bank statements name is refused (`ACCOUNT_IN_USE`, with `usage`). AuditRecord `AccountChanged` |
+| `create_account` | write | Add an account under a group (`parentAccount` by name or code; root type inherited; `accountType` and `currency` the parent's unless given; `accountType: null` only under a parent without a type, since the core gives an untyped account its parent's; `isGroup` required; optional `accountNumber`). A name or code already in the chart: `CONFLICT`, `accountCode: ACCOUNT_EXISTS`. That includes a code in the name (`1113 - …` when 1113 exists, as another account's number or name), since two accounts with one code would make every lookup of it ambiguous. Codes are compared without regard to letter case (`1113a` and `1113A` collide); an `accountNumber` that differs from the code in the name is refused. `rename_account` applies the same rule to the new name. A leaf or disabled parent is refused on `parentAccount`. A name that is another account's label (#48, compared ignoring case and compatibility forms) is refused on `name` (`BUSINESS_RULE_VIOLATION`, the core's words). AuditRecord `AccountAdded` |
+| `rename_account` | write | Rename an account nothing refers to yet; its sub-accounts follow. An account that ledger rows, drafts, posted documents, items, parties, tax templates, settings or bank statements name is refused (`ACCOUNT_IN_USE`, with `usage`). A new name that is another account's label (#48) is refused on `newName` (`BUSINESS_RULE_VIOLATION`, the core's words). AuditRecord `AccountChanged` |
 | `set_account_disabled` | write | `disabled: true` stops an account taking new drafts; `false` enables it again. Disabling needs a zero balance (`ACCOUNT_HAS_BALANCE`), no open drafts, defaults or unreconciled bank lines naming it (`ACCOUNT_IN_USE`) and no enabled sub-account (`ACCOUNT_HAS_CHILDREN`); budget lines don't block it (#43). Enabling under a disabled group: `ACCOUNT_PARENT_DISABLED`. AuditRecord `AccountChanged` |
 | `change_account_type` | write | Change `accountType` and/or `isGroup`. An account with ledger entries, posted or cancelled, cannot change type (`ACCOUNT_HAS_ENTRIES`); drafts or budgets naming it refuse it too (`ACCOUNT_IN_USE`), a group with sub-accounts cannot become a leaf, a leaf that anything names cannot become a group. AuditRecord `AccountChanged` |
 | `list_account_type_mismatches` | read | Typed accounts whose root type doesn't fit their account type (see [Account types and roots](#account-types-and-roots-18)), with the roots each type belongs under and the table (`rules`). Read-only: nothing is changed |
 | `get_party_statement` | read | #45: a customer's (or supplier's) statement for fromDate..toDate, and its ageing as at toDate. See [Statements and the overdue list](#statements-and-the-overdue-list-45) |
 | `list_overdue` | read | #45: open documents past due as at a date, by party, with days overdue and outstanding. Lists only: sending a reminder is outside Pacioli |
+| `create_recurring_template` | write | #41: a recurring template: what to draft (`documentType` SalesInvoice, PurchaseInvoice or JournalEntry; `body` as that draft tool takes it, without date, or `fromDocument`) and when (weekly; monthly, quarterly or yearly on `dayOfMonth`). See [Recurring documents](#recurring-documents-41) |
+| `update_recurring_template` | write | #41: a template's body, `endDate` or `count`, for the periods not drafted yet |
+| `set_recurring_template_disabled` | write | #41: stop or resume drafting from a template |
+| `draft_due_recurring` | write | #41: draft every recurring document due as at `asOf` (at most 12 per template per call); lists them for `request_batch_approval` |
+| `redraft_recurring_period` | write | #41: draft one period again (skipped, discarded or cancelled), with who and why |
+| `list_recurring_templates` / `get_recurring_template` | read | #41: templates, next due, what is due as at a date, the last drafted and its status; one with its body and runs |
 | `delete_account` | write | Delete an account that was never used. Ledger entries: `ACCOUNT_HAS_ENTRIES` (disable it instead); anything else naming it: `ACCOUNT_IN_USE`; sub-accounts: `ACCOUNT_HAS_CHILDREN`; a root: `ACCOUNT_IS_ROOT`. AuditRecord `AccountDeleted` keeps the account as it was |
 | `get_number_series` | read | Per document type (`SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, …): `defaultPrefix` and each series with `prefix`, `padZeros`, `start`, `lastIssued`, `nextNumber`, `nextName`, `minimumNextNumber` and `documents`. See [Number series](#number-series-9) |
 | `get_contacts` | read | The company's email, phone and address as documents print them and, with `party`, that party's. An address comes as its fields plus `lines` and `formatted`, in the country's postal order. See [Addresses and contacts](#addresses-and-contacts-10) |
@@ -183,7 +189,7 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `list_till_sessions` | read | #21: the till sessions, newest first (`status`, `till` to filter): cashier, status, opened and closed, sales kept, their total, the batch, and whether the ledger ties once posted. Agents only read the till: it opens, sells and closes through the Human's till routes (VIEW.md "The till") |
 | `get_till_session` | read | #21: one session as `GET /api/view/till-sessions/:name` gives it: counts, every sale (returns and discarded ones with who and why), expected cash per method while open, the difference, the batch's till section and the tie |
 | `request_approval` | write | Pending approval bound to the content hash and the `action` (`submit`, default: post a draft; `cancel`: reverse a posted document); returns the open one if it already exists. A journal entry that would not post balanced is refused (`VALIDATION_ERROR` on `name`, with its debit, credit and the cause) |
-| `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot, and `imbalance` (debit, credit, cause) when the journal entry it approves does not balance; filter by `action` |
+| `get_approval` / `list_approvals` | read | Approval `action`, status, `effectiveStatus` (adds `stale`, `posted`, `invalid`), `snapshotValid`, decision, snapshot, and `imbalance` (debit, credit, cause) when the journal entry it approves does not balance; `get_approval` also names a disabled account the current draft would post to before Post (`postsToDisabled: [{ schemaName, name, accounts }]`, as a batch's detail; absent when none, and not checked by the list); filter by `action` |
 | `submit_document` | write | Post a draft `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment`, `PurchaseReceipt` or `StockMovement` (#18); the posting gate needs an approved, current approval; result includes ledger entries and the approval |
 | `request_batch_approval` | write | One pending approval (`APB-…`) for many drafts (up to 5000), in posting order: each draft's content hash, a batch hash, and a summary for the approver (counts, debit and credit per account with the generated exchange-difference lines, date range, `balanced`, and `unbalanced` journal entries). A journal entry that would not post balanced is refused, and no batch is created (`VALIDATION_ERROR`, one issue per entry). The same open batch is returned for the same drafts and content. See [APPROVALS.md](APPROVALS.md#batch-approval-spike-04) |
 | `get_batch_approval` / `list_batch_approvals` | read | Batch status, `effectiveStatus` (adds `stale`, `partly-posted`, `posted`, `invalid`), summary, decision, how many documents are posted; `includeItems`, `checkCurrent` (with it, `postsToDisabled`: unposted items that post to an account disabled since, which Post would stop at) |
@@ -533,6 +539,42 @@ The statement and the overdue list are read-only. Everything comes from the ledg
 - **Views:** `GET /api/view/party-statement?party&from&to&side&format` and `GET /api/view/overdue?asOf&minDaysOverdue&side` (VIEW.md). `format=csv` gives the lines and the ageing as CSV in the JSON.
 - **The print seam:** `agent-tools/tools/partyStatement.ts`. `partyStatement()` builds the model, and `statementJson()` / `statementCsv()` serialise it. A printed statement takes the same model.
 
+## Recurring documents (#41)
+
+A **recurring template** drafts the same document on a schedule. **Nothing posts by itself**: what it drafts goes through the normal batch approval.
+
+- **What it drafts:** sales or purchase invoices, or journal entries.
+  - **`body`** is the document as its draft tool takes it (`create_draft_sales_invoice`, `create_draft_purchase_invoice`, `create_draft_journal_entry`), without `date` and the call fields.
+  - **`fromDocument`** copies a posted or draft document into that shape (party, lines with their rates, tax, the receivable or payable account; a journal entry's lines). The copy is stored, so later edits to the source don't change it.
+  - **A line with a `rate`** keeps it. A line without one takes the price list's rate on the period's date, as the draft tool does.
+- **When:**
+  - **weekly:** every `interval` weeks from `startDate`;
+  - **monthly / quarterly / yearly:** every 1, 3 or 12 × `interval` months on `dayOfMonth`.
+    - A day past a shorter month's end is that month's last day, stepped from the start: 31 Jan, 28 Feb, 31 Mar.
+    - `-1` is always the last day. Empty means the start's day.
+  - **It stops** after `endDate` (inclusive) or `count` periods. Dates are calendar dates.
+- **Checked on save and on every draft** by the draft tool's own rules: a draft is made and rolled back on save.
+  - **Refused at save:** an unknown party, a group or disabled account, a disabled item.
+  - **Not supported:**
+    - **a foreign currency** (a party in another currency, an `exchangeRate`, a foreign account's line): "recurring documents in a foreign currency aren't supported yet; each needs the day's exchange rate";
+    - a coupon or loyalty redemption;
+    - a journal line settling a named invoice.
+- **`draft_due_recurring { asOf }`:** for each enabled template, each scheduled date on or before `asOf` with no run yet, drafted on that date.
+  - **Order and cap:** oldest first, at most 12 per template per call; `more` gives the next date.
+  - **One run per period:** each period gets one **run** (drafted or skipped), written in the draft's transaction, so a repeat (or two calls at once) drafts nothing again.
+  - **Skipped:**
+    - a period the draft tool refuses, with its code;
+    - a disabled account, `ACCOUNT_DISABLED`, including one the body doesn't name, such as an item's income account;
+    - a closed period, `PERIOD_LOCKED`.
+  - **Discarded or cancelled:** a period whose draft was discarded or document cancelled is done.
+  - **`redraft_recurring_period { template, period }`** redoes one. The period keeps **one run**, updated with who (`agentId`) and why (`reason`), and the reason keeps what it was ("before: drafted SINV-n by …"). It's refused while the period's document still exists, and for a period never drafted.
+- **Bounds:** `interval` ≥ 1, `count` ≥ 1, `dayOfMonth` 1–31 or −1, `endDate` on or after `startDate`, `body` a JSON object, and one run per period. The tools refuse these, and so does the `RecurringTemplate` model for any path that saves it. Periods are stored as days, the same in any time zone.
+- **Changing it:**
+  - `update_recurring_template` changes the body, `endDate` or `count`, for the periods not drafted yet.
+  - The schedule itself is fixed: disable the template and make another.
+  - `set_recurring_template_disabled` stops it. Resumed, the missed periods are due.
+- **View:** `GET /api/view/recurring?asOf&template` (VIEW.md).
+
 ## Account types and roots (#18)
 
 An account type belongs under certain root types. `create_account` and `change_account_type` refuse a type under any other root, naming the account, its root and the type (an inherited type too). `update_inventory_settings` checks it again. Existing accounts are never changed: `list_account_type_mismatches` lists those that don't fit, and `change_account_type` retypes only an account still unused.
@@ -658,7 +700,48 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 
 **View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
 
-## Payroll import (#39)
+## One VAT purchase invoice, for another tool (#44)
+
+`draftPurchaseVatInvoice(fyo, input, { agentId, key })` in `agent-tools/tools/vatInvoiceImports.ts` drafts **one** Vietnamese VAT purchase invoice exactly as `import_purchase_invoices` drafts a list row. It isn't a tool. It's the entry point for a tool that has a VAT invoice in hand, such as an expense claim's receipt (tools-dev's #44).
+
+- **Input** (`PurchaseVatInvoiceInput`):
+  - `vendor: { taxId, name? }`: the seller, found by tax code; otherwise created from the code and name, unless `createParty: false`.
+  - `series`: form and series as printed (`1C26TAA`; spaces and case don't matter).
+  - `number`: as printed; leading zeros are ignored, as the import ignores them.
+  - `date`: the invoice date. The draft is dated it.
+  - `account`: the lines' account, by code or name.
+  - `lines: [{ rate, net, vat, description? }]`: one per printed line, or one per rate.
+    - `rate` is 10, 8, 5, 0, KCT or KKKNT.
+    - `net` and `vat` are decimal strings in the company currency.
+  - `description`, optional: used for lines that have none.
+- **The draft:**
+  - the lines sit on the import's generic item (`Hàng hóa, dịch vụ mua vào`) with `account` set on each line;
+  - the payable goes to 331 and the VAT to the template's account (1331);
+  - `invoiceSeries`, `invoiceNumber` and `invoiceDate` are set, so the posted invoice is in the bảng kê mua vào (`get_vat_invoice_list`);
+  - the printed VAT is passed to the core as stated. The core accepts it within one minor unit per line at that rate.
+- **Result** (`PurchaseVatInvoiceResult`):
+  - `draft: { schemaName: "PurchaseInvoice", name }`;
+  - `created`, `duplicate`, `submitted`;
+  - `lineAccounts`: the accounts its lines post to;
+  - `partyCreated` (`{ name, taxId }` or null).
+- **Once only, shared with the import, both ways.** An invoice is the seller's tax code, series and number.
+  - If the books already hold it, from this function, from `import_purchase_invoices`, or any purchase invoice with that series, number and seller, nothing is drafted.
+  - The existing one comes back with `duplicate: true` when its date and its net and VAT per rate match. It may already be submitted (`submitted: true`) and keeps its own account (`lineAccounts`).
+  - When they don't match, it's `CONFLICT`, with `details.document` and `details.differences`.
+  - **A cancelled one** is `CONFLICT` with `details.cancelled: true` and `details.document`, never a duplicate: it can't be settled. A discarded draft is gone, so the receipt drafts anew.
+  - An invoice drafted here is recorded under the import's own key, so importing the same list row later finds it as existing.
+- **Refusals** (`AgentToolError`; nothing is saved):
+  - `VALIDATION_ERROR` on `lines` (a rate, amounts, or the core's stated-VAT bound, with `details.coreCode` `STATED_VAT_*`);
+  - on `lines[i].rate`, `lines[i].net` or `lines[i].vat`;
+  - on `account` (unknown, a group, disabled, or one a purchase line never posts to: cash, bank, receivable, payable, income, equity, a liability). A narrower rule, such as expense leaves only for a claim, is the caller's;
+  - on `vendor` (a Customer-only party with that tax code, or none when `createParty` is false);
+  - on `vendor.taxId`, `series`, `number` or `date`.
+- **The caller's contract:**
+  - call it inside its own write, in the write queue (`serialized()`) and inside a `withDbTransaction`, so a later refusal of the caller's rolls the draft back;
+  - pass its call's `agentId` and idempotency `key`;
+  - attach the receipt's source file itself (#36);
+  - it posts nothing: the draft goes into the caller's batch. In #44's v1, the invoice batch comes first, and the claim's journal entry settles each invoice `against` it once posted.
+
 
 A payroll run from a provider, a spreadsheet or `calculate_vn_payroll`, imported as drafts for approval. **The entry is per account, never per employee**: a per-employee entry would need each employee in the books (a party per employee on the payable puts personal data in the ledger), and that waits for a company that asks for it.
 
@@ -699,6 +782,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **Units.** A line entered in another unit (#17, signed since #51) prints as entered: "2 Box" at the rate per Box, with the stored stock figures under it ("= 24 Unit at 10.2875 (1 Box = 12 Unit)"). `entered` is the document view's `inUnit`, the same figures the approval page shows.
 - **Receipts and payments** print the amount, method, reference, clearance date (when recorded) and what they settle.
 - **Vietnam.** `vatInvoice` carries the VAT invoice's series, number and date when recorded.
+- **Due date (#45).** An invoice with payment terms has `dueDate` (`Invoice.dueDate`, stored by the core from the party's or the company's terms), and the PDF prints "Due: <date>" right under its date. Without one (no terms, a return, a till sale, a payment) `dueDate` is null and nothing is drawn: the print is as before.
 
 **The PDF** (`agent-tools/print/pdfEngine.ts`): A4, drawn with [pdf-lib](https://pdf-lib.js.org) and `@pdf-lib/fontkit` (MIT, pure JavaScript), behind the `PdfEngine` interface so that another engine (a browser) can be added without touching the model. `print_document` returns `pdfBase64` with `fileName` (`SINV-1001.pdf`, `…-DRAFT.pdf`), `bytes`, `pages`, `sha256`, the fonts used and the model it drew. The view route returns the same inside its JSON, as the CSV of the statements is.
 
@@ -773,14 +857,14 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
   - before tax, the discount, the coupon codes, the tax, the loyalty points redeemed and their amount (at the program's conversion factor), and the grand total (stored, after both);
   - the payments: the session's Payment documents against the invoice, one per method (split tender), cancelled ones left out.
 - **Cash tendered** is stored on the session's cash payment (`Payment.cashTendered`, set by the sale route). The receipt reads it: the cash payments show as tendered and the change is tendered − cash, on the first print and every reprint alike. Change comes from cash only. Nothing stored: cash shows as recorded and there's no change line. A cash payment that also pays another sale shows each sale's own share and no change, even with a stored amount.
-- **`cashTendered` is no longer needed** (lead tools-task r16). If it's still sent, it must equal the stored value, and it's refused when it disagrees, so a caller can't print a change other than the one the books hold. For a sale whose cash payment stores nothing (recorded before the sale route stored it), a given value still shows, with the old checks; that fallback goes once every till sale stores it.
+- **`cashTendered` is no longer needed** (lead tools-task r16, r31). If it's still sent, it must equal the stored value, and it's refused when it disagrees, so a caller can't print a change other than the one the books hold. It's refused too when nothing is stored (`receiptCode: CASH_TENDERED_NOT_STORED`): every till sale stores it since the sale route does (master `8a48ff36`), and a sale recorded before then prints cash as recorded with no change line.
 - **Never an invoice.** No DRAFT mark. The title is a receipt, and a line says "This receipt is not a tax invoice." (vi: "Biên nhận này không phải là hóa đơn.", pl: "To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym."). In Vietnam a line adds "The VAT invoice (e-invoice) is issued separately." That is ui-dev's agreed wording, and the spec checks invoice wording appears nowhere else.
 - **Language:** `language` (en, vi, pl), else the company's country (Vietnam vi, Poland pl, otherwise en).
 - **Amounts** are in the company's number format (#6), in Latin digits. Fonts work as for every print: Noto Sans, a fallback from `<data>/fonts`, otherwise `FONT_MISSING`.
 - **Refused:**
   - a sales invoice without `tillSession` (`receiptCode: NOT_A_TILL_SALE`; use `print_document`);
   - a cancelled one (`CONFLICT`);
-  - `cashTendered` that disagrees with the stored value; on a refund; without cash; with nothing stored, below the cash paid or finer than the minor unit.
+  - `cashTendered` that disagrees with the stored value; on a refund; without cash; with nothing stored (`CASH_TENDERED_NOT_STORED`).
   - `cashTendered` when the sale's cash payment also pays another sale (`receiptCode: PAYMENT_SHARED`, naming the payment and the other sale). The tendered amount belongs to the whole payment, so neither sale's receipt can show the change. Without `cashTendered`, each receipt shows its own share of the payment.
 
 ## Source files (#36)
