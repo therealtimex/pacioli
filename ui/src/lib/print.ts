@@ -5,6 +5,7 @@
  * Vue, no DOM (tested in ui/tests/testApprovalUi.spec.ts).
  */
 import type { ApiError } from './api';
+import { isOrderSchema } from './orders';
 
 export interface PrintResult {
   fileName: string;
@@ -16,16 +17,27 @@ export interface PrintResult {
   pdfBase64: string;
 }
 
-export const PRINTABLE = ['SalesInvoice', 'PurchaseInvoice', 'Payment'];
+export const PRINTABLE = [
+  'SalesInvoice',
+  'PurchaseInvoice',
+  'Payment',
+  // #47 (lead r56): an order confirmation and a purchase order.
+  'SalesOrder',
+  'PurchaseOrder',
+];
 
-/** Printed: posted (submitted) or draft (watermarked); not a cancelled one. */
+/**
+ * Printed: a posted (submitted) or draft (watermarked) invoice or payment,
+ * not a cancelled one. An order prints in every status (tools-dev's r41: a
+ * draft says Draft; a closed or cancelled one says so, and why).
+ */
 export function canPrint(
   schemaName: string,
   state: 'draft' | 'posted' | 'cancelled' | null
 ): boolean {
-  return (
-    PRINTABLE.includes(schemaName) && (state === 'draft' || state === 'posted')
-  );
+  if (!PRINTABLE.includes(schemaName)) return false;
+  if (isOrderSchema(schemaName)) return true;
+  return state === 'draft' || state === 'posted';
 }
 
 /** The PDF's bytes from base64. */
