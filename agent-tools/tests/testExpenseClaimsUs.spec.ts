@@ -191,9 +191,24 @@ test('US: no default accounts, the company names them', async (t) => {
   const vat = await refusal('create_draft_expense_claim', {
     ...claim,
     payableAccount: a.owed,
-    receipts: [{ ...claim.receipts[0], vatInvoice: {} }],
+    receipts: [
+      {
+        ...claim.receipts[0],
+        vatInvoice: {
+          sellerTaxId: '12-3456789',
+          series: 'A',
+          number: '1',
+          lines: [{ rate: '10', net: '289.45', vat: '28.95' }],
+        },
+      },
+    ],
   });
-  t.equal(vat.code, 'VALIDATION_ERROR', 'no VAT invoice in the US');
+  t.deepEqual(
+    [vat.code, fieldsOf(vat)],
+    ['VALIDATION_ERROR', ['receipts[0].vatInvoice']],
+    'no VAT invoice in the US'
+  );
+  t.match(vat.message, /only Vietnamese books take VAT invoices/);
 
   const out = await write('create_draft_expense_claim', {
     ...claim,

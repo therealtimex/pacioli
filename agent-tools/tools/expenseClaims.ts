@@ -6,10 +6,15 @@
  * - an advance: a Bank or Cash Entry, Dr 141 (party = the employee) / Cr bank;
  * - a claim: one journal entry, Dr each receipt's expense / Cr the advance
  *   (up to what is open) and the reimbursement payable (the rest), both with
- *   the employee as party. A Vietnamese receipt that is a VAT invoice in the
- *   company's name (its input VAT for the bảng kê) comes in a later round
- *   (lead tools-task r32): a purchase invoice through agent-dev's one-VAT-
- *   invoice function, settled by a second entry once posted;
+ *   the employee as party;
+ * - in Vietnam, a receipt that is a VAT invoice in the company's name (its
+ *   input VAT belongs in the bảng kê) becomes a purchase invoice to the
+ *   seller instead, through agent-dev's draftPurchaseVatInvoice (once only,
+ *   shared with import_purchase_invoices). A journal entry can't settle a
+ *   draft invoice, so such a claim takes two batches (lead r32, r38): the
+ *   invoices (and the entry for the other receipts), then, once they are
+ *   posted, settle_expense_claim: Dr 331 (the seller, against each invoice)
+ *   / Cr the advance and the payable;
  * - the return of what is left of an advance: cash, bank or salary;
  * - the reimbursement: Dr the payable (the employee) / Cr bank;
  * - get_expense_claims: per employee, from the ledger by (account, party).
@@ -22,6 +27,7 @@ import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
+import { VAT_CATEGORIES } from 'regional/vn';
 import { listApprovalRecords, describeApproval } from '../approvals';
 import {
   advanceAccount,
@@ -32,6 +38,7 @@ import {
   draftJournalLines,
   employeeParty,
   entryTypeFor,
+  isVietnam,
   LONG_DIGITS,
   LONG_DIGITS_HINT,
   openAdvance,
@@ -60,6 +67,7 @@ import {
 import {
   AGENT_IMPORT_RECORD,
   findImportRecord,
+  importRecordId,
   writeImportRecord,
 } from '../imports/records';
 import { dateToISO, ledgerDateToISO, moneyToString } from '../money';
@@ -78,6 +86,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { csvLine } from './vnReports';
 import { createDraftJournalEntry, DraftLine } from './imports';
+import { draftPurchaseVatInvoice } from './vatInvoiceImports';
 
 type Who = { agentId: string; reason: string };
 type Ref = { schemaName: string; name: string };
@@ -284,6 +293,46 @@ const sourceSpec = s.object({
   }),
 });
 
+const vatLineSpec = s.object({
+  rate: s.enum(
+    VAT_CATEGORIES,
+    'The VAT rate printed: "10", "8", "5", "0", or "KCT" / "KKKNT".'
+  ),
+  net: s.money({ description: 'The amount before VAT, as printed.' }),
+  vat: s.money({ description: 'The VAT printed (0 for 0, KCT, KKKNT).' }),
+});
+
+const vatInvoiceSpec = s.object({
+  sellerTaxId: s.string({
+    min: 1,
+    max: 20,
+    description: "The seller's tax code (MST), as printed.",
+  }),
+  sellerName: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'The seller as printed: used only to create the party when none has that tax code yet.',
+    })
+  ),
+  series: s.string({
+    min: 1,
+    max: 20,
+    description: 'Ký hiệu (form and series) as printed, e.g. "1C26TAA".',
+  }),
+  number: s.string({
+    min: 1,
+    max: 20,
+    description: 'Số hóa đơn, as printed.',
+  }),
+  lines: s.array(vatLineSpec, {
+    min: 1,
+    max: 10,
+    description:
+      'One per printed rate (or per printed line): net and VAT as printed. Net + VAT over the lines is the receipt amount.',
+  }),
+});
+
 const receiptSpec = s.object({
   date: s.date('The receipt date, on or before the claim date.'),
   description: s.string({
@@ -302,6 +351,7 @@ const receiptSpec = s.object({
       'What the employee paid, tax included (in the US, sales tax is part of the cost).',
   }),
   source: s.optional(sourceSpec),
+  vatInvoice: s.optional(vatInvoiceSpec),
 });
 
 const claimInput = s.object({
@@ -356,12 +406,22 @@ interface Receipt {
   expenseAccount: string;
   amount: Units;
   source: (SourceLink & { content: Buffer }) | null;
+  /** A Vietnamese VAT invoice in the company's name (#44 VAT step). */
+  vat: {
+    sellerTaxId: string;
+    sellerName: string | null;
+    series: string;
+    number: string;
+    lines: { rate: string; net: Units; vat: Units }[];
+  } | null;
 }
 
 /** Each receipt checked; every problem named by receipt and field. */
 async function readReceipts(fyo: Fyo, input: ClaimArgs) {
   const issues: FieldIssue[] = [];
   const out: Receipt[] = [];
+  const vietnam = await isVietnam(fyo);
+  const invoicesSeen = new Map<string, number>();
   const accounts = new Map<string, string>();
   const fileNames = new Map<string, number>();
   let sourceBytes = 0;
@@ -457,6 +517,60 @@ async function readReceipts(fyo: Fyo, input: ClaimArgs) {
         }
       }
     }
+    let vat: Receipt['vat'] = null;
+    if (r.vatInvoice && !vietnam) {
+      issues.push({
+        field: `${at}.vatInvoice`,
+        message:
+          'only Vietnamese books take VAT invoices (their input VAT for the bảng kê); give the receipt without it, its amount tax included',
+      });
+    } else if (r.vatInvoice) {
+      const v = r.vatInvoice;
+      const lines: NonNullable<Receipt['vat']>['lines'] = [];
+      for (const [j, l] of v.lines.entries()) {
+        const net = valueOf(
+          await tryField(`${at}.vatInvoice.lines[${j}].net`, () =>
+            claimAmount(fyo, l.net, `${at}.vatInvoice.lines[${j}].net`, true)
+          )
+        );
+        const tax = valueOf(
+          await tryField(`${at}.vatInvoice.lines[${j}].vat`, () =>
+            claimAmount(fyo, l.vat, `${at}.vatInvoice.lines[${j}].vat`, true)
+          )
+        );
+        if (net !== undefined && tax !== undefined)
+          lines.push({ rate: l.rate, net, vat: tax });
+      }
+      const sum = lines.reduce((a, l) => a + l.net + l.vat, ZERO);
+      if (
+        amount !== undefined &&
+        lines.length === v.lines.length &&
+        sum !== amount
+      )
+        issues.push({
+          field: `${at}.amount`,
+          message: `is not the VAT invoice's net + VAT (${show(fyo, sum)})`,
+        });
+      const id = [
+        v.sellerTaxId.replace(/\s/g, ''),
+        v.series.replace(/\s/g, '').toUpperCase(),
+        v.number.trim().replace(/^0+(?=\d)/, ''),
+      ].join('\u0000');
+      const first = invoicesSeen.get(id);
+      if (first !== undefined)
+        issues.push({
+          field: `${at}.vatInvoice`,
+          message: `is receipt ${first}'s VAT invoice too: an invoice is claimed once`,
+        });
+      invoicesSeen.set(id, i);
+      vat = {
+        sellerTaxId: v.sellerTaxId.trim(),
+        sellerName: v.sellerName?.trim() || null,
+        series: v.series.trim(),
+        number: v.number.trim(),
+        lines,
+      };
+    }
     out.push({
       index: i,
       date: r.date,
@@ -464,6 +578,7 @@ async function readReceipts(fyo: Fyo, input: ClaimArgs) {
       expenseAccount: expense ?? '',
       amount: amount ?? ZERO,
       source,
+      vat,
     });
   }
   if (sourceBytes > MAX_SOURCE_BYTES)
@@ -487,6 +602,16 @@ function claimHash(input: ClaimArgs, receipts: Receipt[]) {
           expenseAccount: r.expenseAccount,
           amount: formatUnits(r.amount),
           source: r.source ? r.source.sha256 : null,
+          vat: r.vat
+            ? {
+                ...r.vat,
+                lines: r.vat.lines.map((l) => ({
+                  rate: l.rate,
+                  net: formatUnits(l.net),
+                  vat: formatUnits(l.vat),
+                })),
+              }
+            : null,
         })),
       })
     )
@@ -496,54 +621,138 @@ function claimHash(input: ClaimArgs, receipts: Receipt[]) {
 /** The import records of one source whose key starts with `prefix`. */
 async function recordsOf(fyo: Fyo, source: string, prefix: string) {
   const rows = (await fyo.db.getAllRaw(AGENT_IMPORT_RECORD, {
-    fields: ['sourceKey', 'referenceType', 'referenceName'],
+    fields: ['sourceKey', 'referenceType', 'referenceName', 'importKey'],
     filters: { source },
-  })) as { sourceKey: string; referenceType: string; referenceName: string }[];
+  })) as {
+    sourceKey: string;
+    referenceType: string;
+    referenceName: string;
+    importKey: string;
+  }[];
   return rows.filter((r) => r.sourceKey.startsWith(prefix));
 }
 
 interface ClaimDocs {
-  /** The claim's entry, while it exists (a discarded draft is gone). */
+  /** The current filing (the call that filed it), or null: no claim. */
+  filing: string | null;
+  /** Its entry for the receipts that aren't VAT invoices, if any. */
   entry: Ref | null;
+  /** Its receipts' VAT purchase invoices, by receipt index. */
+  invoices: { index: number; ref: Ref }[];
+  /** The entry settling its invoices, while it stands (not cancelled). */
+  settlement: Ref | null;
+  /** Some of its documents are gone (a draft discarded). */
+  incomplete: boolean;
+  /** None of its documents is left: the claim is gone. */
+  gone: boolean;
   /**
-   * The entry was cancelled (posted, then reversed to correct it): the
-   * claim is gone, as a discarded draft is, and its reference can be filed
-   * again (verifier-2 r34 item 1).
+   * Its entry or an invoice was cancelled (posted, then reversed to correct
+   * it): the claim is gone and its reference can be filed again (verifier-2
+   * r34 item 1). A cancelled VAT invoice can't be drafted again yet
+   * (draftPurchaseVatInvoice refuses it, details.cancelled).
    */
   cancelled: boolean;
-  /** The content hashes recorded for the claim's current entry. */
+  /** The content hashes recorded for the current filing. */
   hashes: string[];
 }
 
 async function claimDocs(fyo: Fyo, key: string): Promise<ClaimDocs> {
-  const found = await findImportRecord(fyo, CLAIM_SOURCE.entry, key);
-  const raw = found ? await loadRaw(fyo, found.schemaName, found.name) : null;
-  const entry = raw ? docRef(found!.schemaName, found!.name) : null;
-  const hashes = entry
-    ? (await recordsOf(fyo, CLAIM_SOURCE.content, `${key}\u0000`))
-        .filter((r) => r.referenceName === entry.name)
-        .map((r) => r.sourceKey.slice(key.length + 1))
-    : [];
-  return { entry, cancelled: Boolean(raw?.cancelled), hashes };
+  const none: ClaimDocs = {
+    filing: null,
+    entry: null,
+    invoices: [],
+    settlement: null,
+    incomplete: false,
+    gone: true,
+    cancelled: false,
+    hashes: [],
+  };
+  const claimId = importRecordId(CLAIM_SOURCE.claim, key);
+  if (!(await fyo.db.exists(AGENT_IMPORT_RECORD, claimId))) return none;
+  const filing = (
+    (await fyo.db.get(AGENT_IMPORT_RECORD, claimId)) as { importKey: string }
+  ).importKey;
+  const ours = async (source: string, prefix: string) =>
+    (await recordsOf(fyo, source, prefix)).filter(
+      (r) => r.importKey === filing
+    );
+  const parts: { ref: Ref; raw: Record<string, unknown> | null }[] = [];
+  const part = async (r: { referenceType: string; referenceName: string }) => {
+    const ref = docRef(r.referenceType, r.referenceName);
+    const raw = await loadRaw(fyo, ref.schemaName, ref.name);
+    parts.push({ ref, raw });
+    return raw ? ref : null;
+  };
+  const [e] = (await ours(CLAIM_SOURCE.entry, key)).filter(
+    (r) => r.sourceKey === key
+  );
+  const entry = e ? await part(e) : null;
+  const invoices: ClaimDocs['invoices'] = [];
+  for (const r of await ours(CLAIM_SOURCE.invoice, `${key}\u0000`)) {
+    const ref = await part(r);
+    if (ref)
+      invoices.push({ index: Number(r.sourceKey.slice(key.length + 1)), ref });
+  }
+  invoices.sort((a, b) => a.index - b.index);
+  const s = await findImportRecord(
+    fyo,
+    CLAIM_SOURCE.settlement,
+    `${key}\u0000${filing}`
+  );
+  const sRaw = s ? await loadRaw(fyo, s.schemaName, s.name) : null;
+  const settlement =
+    s && sRaw && !sRaw.cancelled ? docRef(s.schemaName, s.name) : null;
+  const left = parts.filter((p) => p.raw);
+  const hashes = (await ours(CLAIM_SOURCE.content, `${key}\u0000`)).map((r) =>
+    r.sourceKey.slice(key.length + 1)
+  );
+  return {
+    filing,
+    entry,
+    invoices,
+    settlement,
+    incomplete: left.length > 0 && left.length < parts.length,
+    gone: left.length === 0,
+    cancelled: left.some((p) => p.raw!.cancelled),
+    hashes,
+  };
 }
 
-/** Where a claim stands, from its entry. */
-async function claimState(fyo: Fyo, entry: Ref) {
-  const doc = await documentOut(fyo, entry);
-  const state =
-    doc.status === 'Submitted'
-      ? 'posted'
-      : doc.status === 'Cancelled'
-      ? 'cancelled'
-      : 'awaiting approval';
-  return {
-    state,
-    documents: [doc],
-    next:
-      state === 'awaiting approval'
-        ? 'request_approval (or request_batch_approval) for the draft, then submit_document'
-        : null,
-  };
+/** The claim's documents, in order: invoices, entry, settlement. */
+const claimRefs = (d: ClaimDocs): Ref[] => [
+  ...d.invoices.map((i) => i.ref),
+  ...(d.entry ? [d.entry] : []),
+  ...(d.settlement ? [d.settlement] : []),
+];
+
+/** Where a claim stands, from its documents. */
+async function claimState(fyo: Fyo, d: ClaimDocs) {
+  const documents = await Promise.all(
+    claimRefs(d).map((r) => documentOut(fyo, r))
+  );
+  const drafts = documents.filter((x) => x.status === 'Draft');
+  const state = d.cancelled
+    ? 'cancelled'
+    : d.incomplete
+    ? 'incomplete'
+    : drafts.length
+    ? 'awaiting approval'
+    : d.invoices.length && !d.settlement
+    ? 'awaiting settlement'
+    : 'posted';
+  const next =
+    state === 'awaiting approval'
+      ? d.settlement
+        ? 'request_approval (or request_batch_approval) for the settlement, then submit it'
+        : d.invoices.length
+        ? 'request_batch_approval for the drafts (the VAT invoices first), then submit_batch; then settle_expense_claim'
+        : 'request_approval (or request_batch_approval) for the draft, then submit_document'
+      : state === 'awaiting settlement'
+      ? 'settle_expense_claim: its VAT invoices are posted; draft the entry that settles them'
+      : state === 'incomplete'
+      ? 'a draft of this claim was discarded: discard its other drafts too, then file the claim again'
+      : null;
+  return { state, documents, next };
 }
 
 async function putSource(fyo: Fyo, ref: Ref, src: Receipt['source']) {
@@ -600,24 +809,122 @@ function remarkOf(
   return text.length > 2000 ? `${text.slice(0, 1999)}…` : text;
 }
 
+async function invoiceOut(fyo: Fyo, ref: Ref) {
+  const raw = await loadRaw(fyo, ref.schemaName, ref.name);
+  return {
+    ...ref,
+    seller: (raw?.party as string) ?? null,
+    series: (raw?.invoiceSeries as string) ?? null,
+    number: (raw?.invoiceNumber as string) ?? null,
+    date: raw ? dateToISO(raw.date as never) : null,
+    grandTotal: raw ? show(fyo, unitsOf(raw.baseGrandTotal)) : null,
+  };
+}
+
 async function claimResult(
   fyo: Fyo,
   employee: string,
   reference: string,
-  entry: Ref,
+  d: ClaimDocs,
   extra: Record<string, unknown>
 ) {
-  const state = await claimState(fyo, entry);
+  const state = await claimState(fyo, d);
   return {
     employee,
     reference,
     ...state,
-    journalEntry: await entryOut(fyo, entry.name),
+    journalEntry: d.entry ? await entryOut(fyo, d.entry.name) : null,
+    invoices: await Promise.all(d.invoices.map((i) => invoiceOut(fyo, i.ref))),
+    settlement: d.settlement ? await entryOut(fyo, d.settlement.name) : null,
     drafts: state.documents
-      .filter((d) => d.status === 'Draft')
-      .map((d) => docRef(d.schemaName, d.name)),
+      .filter((x) => x.status === 'Draft')
+      .map((x) => docRef(x.schemaName, x.name)),
     ...extra,
   };
+}
+
+/** A refusal of draftPurchaseVatInvoice, named at the receipt's field. */
+function atReceipt(e: unknown, at: string): unknown {
+  if (!(e instanceof AgentToolError)) return e;
+  const map = (f: string | undefined) =>
+    !f
+      ? `${at}.vatInvoice`
+      : f.startsWith('vendor')
+      ? `${at}.vatInvoice.sellerTaxId`
+      : f === 'series' || f === 'number' || f.startsWith('lines')
+      ? `${at}.vatInvoice.${f}`
+      : f === 'date'
+      ? `${at}.date`
+      : f === 'account'
+      ? `${at}.expenseAccount`
+      : `${at}.vatInvoice`;
+  const field = map(e.details?.field as string | undefined);
+  const issues = (
+    (e.details?.issues as FieldIssue[] | undefined) ?? [
+      { field: e.details?.field as string, message: e.message },
+    ]
+  ).map((i) => ({ field: map(i.field), message: i.message }));
+  return new AgentToolError(e.code, `${field}: ${e.message}`, {
+    ...e.details,
+    field,
+    issues,
+  });
+}
+
+/** The other claim (still standing) that has this invoice, if any. */
+async function claimOfInvoice(fyo: Fyo, invoice: string, key: string) {
+  for (const r of await recordsOf(fyo, CLAIM_SOURCE.invoice, '')) {
+    if (r.referenceName !== invoice) continue;
+    const other = r.sourceKey.slice(0, r.sourceKey.lastIndexOf('\u0000'));
+    if (other === key) continue;
+    const d = await claimDocs(fyo, other);
+    if (
+      !d.gone &&
+      !d.cancelled &&
+      d.invoices.some((i) => i.ref.name === invoice)
+    )
+      return other.split('\u0000');
+  }
+  return null;
+}
+
+/**
+ * An invoice a claim settles: the employee paid it in full, so nothing of
+ * it may be settled already (posted) or about to be (another draft entry or
+ * payment naming it). The same VAT invoice can't settle twice (lead r38).
+ */
+async function settleable(fyo: Fyo, ref: Ref, except: string | null) {
+  const raw = (await loadRaw(fyo, ref.schemaName, ref.name))!;
+  const grand = unitsOf(raw.baseGrandTotal);
+  const open = unitsOf(raw.outstandingAmount);
+  if (raw.submitted && open !== grand)
+    return `${ref.name} is already ${
+      open === ZERO ? '' : 'partly '
+    }settled (outstanding ${show(fyo, open)} of ${show(
+      fyo,
+      grand
+    )}): a claim settles an invoice the employee paid in full`;
+  const naming = [
+    ...(
+      (await fyo.db.getAllRaw('JournalEntryAccount', {
+        fields: ['parent'],
+        filters: { referenceName: ref.name },
+      })) as { parent: string }[]
+    ).map((r) => [JOURNAL_ENTRY, r.parent]),
+    ...(
+      (await fyo.db.getAllRaw('PaymentFor', {
+        fields: ['parent'],
+        filters: { referenceName: ref.name },
+      })) as { parent: string }[]
+    ).map((r) => ['Payment', r.parent]),
+  ];
+  for (const [schema, name] of naming) {
+    if (name === except) continue;
+    const doc = await loadRaw(fyo, schema, name);
+    if (doc && !doc.submitted && !doc.cancelled)
+      return `${ref.name} is named by the draft ${schema} ${name}, which would settle it too; discard that draft first`;
+  }
+  return null;
 }
 
 export const createDraftExpenseClaimTool: WriteTool = {
@@ -625,7 +932,7 @@ export const createDraftExpenseClaimTool: WriteTool = {
   kind: 'write',
   logRequest: logClaimRequest,
   description:
-    "#44: DRAFT an employee's expense claim from their receipts: one journal entry, Dr each receipt's expense account / Cr the employee's open advance (VN 141: posted, less what other drafts already credit, so two draft claims can't settle one advance twice) and, for the rest, the reimbursement payable (VN 3388; elsewhere `payableAccount` is required), both with the employee as party. A receipt's file (`source`, as attach_source: PDF, image or XML; all files at most 10 MB per call) is attached to the entry for the approver; the tool-call log keeps its hash and size only, and a receipt without one is named in `warnings` (SOURCE_MISSING: attach it with attach_source before requesting approval). Refused by receipt and field: an expense account that isn't an enabled expense leaf in the company currency, an amount below the minor unit, a date after the claim, a description with 9 or more digits in a row. The same employee and reference again: the same entry (duplicate true) and where the claim stands; a different claim under them is a CONFLICT while its entry stands (a draft or posted); once the entry is discarded or cancelled, the reference can be filed again. Receipts that are Vietnamese VAT invoices (their input VAT for the bảng kê) are not taken yet: book them as purchase invoices to the seller. Posts nothing: request_approval (or request_batch_approval), then submit_document.",
+    "#44: DRAFT an employee's expense claim from their receipts: one journal entry, Dr each receipt's expense account / Cr the employee's open advance (VN 141: posted, less what other drafts already credit, so two draft claims can't settle one advance twice) and, for the rest, the reimbursement payable (VN 3388; elsewhere `payableAccount` is required), both with the employee as party. In Vietnam a receipt that is a VAT invoice in the company's name (`vatInvoice`: the seller's tax code, series, number, and net and VAT per rate as printed; their sum is the amount) becomes a DRAFT purchase invoice to the seller instead, on the receipt's expense account, its input VAT as printed (so it is in the bảng kê). An invoice already in the books (from another claim, or import_purchase_invoices) is used, not drafted twice; one another claim already has, or one already settled, is refused. A journal entry can't settle a draft invoice, so such a claim takes two batches: first the invoices (and the entry for the other receipts), then, once they are posted, settle_expense_claim drafts the entry settling them. A receipt's file (`source`, as attach_source: PDF, image or XML; all files at most 10 MB per call) is attached to its document for the approver; the tool-call log keeps its hash and size only, and a receipt without one is named in `warnings` (SOURCE_MISSING: attach it with attach_source before requesting approval). Refused by receipt and field: an expense account that isn't an enabled expense leaf in the company currency, an amount below the minor unit, a date after the claim, a description with 9 or more digits in a row, a VAT invoice outside Vietnam or whose net + VAT is not the amount. The same employee and reference again: the same documents (duplicate true) and where the claim stands; a different claim under them is a CONFLICT while its documents stand (drafts or posted); once they are discarded or cancelled, the reference can be filed again. Posts nothing: request_batch_approval for `drafts`, then submit_batch.",
   input: claimInput,
   async run(ctx, input: ClaimArgs, call) {
     const { fyo } = ctx;
@@ -637,11 +944,16 @@ export const createDraftExpenseClaimTool: WriteTool = {
     const hash = claimHash(input, receipts);
 
     const before = await claimDocs(fyo, key);
-    if (before.entry && !before.cancelled) {
-      if (!before.hashes.includes(hash))
+    if (!before.gone && !before.cancelled) {
+      const head = claimRefs(before)[0];
+      if (before.incomplete || !before.hashes.includes(hash))
         throw new AgentToolError(
           'CONFLICT',
-          `reference: ${employee} already has a different claim ${reference} (${before.entry.name}); discard its draft first, or give this claim another reference`,
+          `reference: ${employee} already has ${
+            before.incomplete ? 'an incomplete' : 'a different'
+          } claim ${reference} (${
+            head.name
+          }); discard its drafts first, or give this claim another reference`,
           {
             field: 'reference',
             issues: [
@@ -650,15 +962,15 @@ export const createDraftExpenseClaimTool: WriteTool = {
                 message: 'conflicts with an earlier claim',
               },
             ],
-            existing: before.entry,
+            existing: head,
           }
         );
       return {
-        result: await claimResult(fyo, employee, reference, before.entry, {
+        result: await claimResult(fyo, employee, reference, before, {
           created: false,
           duplicate: true,
         }),
-        reference: before.entry,
+        reference: head,
       };
     }
 
@@ -671,61 +983,321 @@ export const createDraftExpenseClaimTool: WriteTool = {
       (payable ??= await payableAccount(fyo, input.payableAccount));
     if (input.payableAccount) await payableOf();
 
+    const plain = receipts.filter((r) => !r.vat);
     const done = await withDbTransaction(fyo, async () => {
-      const total = receipts.reduce((a, r) => a + r.amount, ZERO);
+      const record = (source: string, sourceKey: string, ref: Ref) =>
+        writeImportRecord(fyo, {
+          source,
+          sourceKey,
+          schemaName: ref.schemaName,
+          name: ref.name,
+          agentId: input.agentId,
+          key: call.key,
+        });
+
+      // The VAT invoices first: their refusals name the receipt.
+      const invoices: {
+        index: number;
+        ref: Ref;
+        created: boolean;
+        duplicate: boolean;
+      }[] = [];
+      for (const r of receipts) {
+        if (!r.vat) continue;
+        const at = `receipts[${r.index}]`;
+        let out;
+        try {
+          out = await draftPurchaseVatInvoice(
+            fyo,
+            {
+              vendor: {
+                taxId: r.vat.sellerTaxId,
+                ...(r.vat.sellerName ? { name: r.vat.sellerName } : {}),
+              },
+              series: r.vat.series,
+              number: r.vat.number,
+              date: r.date,
+              account: r.expenseAccount,
+              lines: r.vat.lines.map((l) => ({
+                rate: l.rate,
+                net: formatUnits(l.net),
+                vat: formatUnits(l.vat),
+              })),
+              description: r.description,
+            },
+            { agentId: input.agentId, key: call.key }
+          );
+        } catch (e) {
+          throw atReceipt(e, at);
+        }
+        const ref = docRef(out.draft.schemaName, out.draft.name);
+        if (out.duplicate) {
+          // Already in the books: an expense line, not yet claimed or settled.
+          for (const a of out.lineAccounts) {
+            const acc = (await loadRaw(fyo, 'Account', a)) as {
+              rootType?: string;
+            } | null;
+            if (acc?.rootType !== 'Expense')
+              throw fieldError(
+                `${at}.vatInvoice`,
+                `${ref.name} is in the books on ${a}, not an expense account: a claim takes expense receipts only`,
+                'CONFLICT',
+                { invoice: ref }
+              );
+          }
+          const other = await claimOfInvoice(fyo, ref.name, key);
+          if (other)
+            throw fieldError(
+              `${at}.vatInvoice`,
+              `${ref.name} is already claimed by ${other[0]} (${other[1]}): the same VAT invoice can't be claimed twice`,
+              'CONFLICT',
+              {
+                invoice: ref,
+                claim: { employee: other[0], reference: other[1] },
+              }
+            );
+          const why = await settleable(fyo, ref, null);
+          if (why)
+            throw fieldError(`${at}.vatInvoice`, why, 'CONFLICT', {
+              invoice: ref,
+            });
+        }
+        if (out.created) await putSource(fyo, ref, r.source);
+        await record(CLAIM_SOURCE.invoice, `${key}\u0000${r.index}`, ref);
+        if (out.created) await call.attach(ref.schemaName, ref.name);
+        invoices.push({
+          index: r.index,
+          ref,
+          created: out.created,
+          duplicate: out.duplicate,
+        });
+      }
+
+      // The other receipts: one entry, as before.
+      let entry: Ref | null = null;
+      let settled = { advance: ZERO, payable: ZERO };
+      if (plain.length) {
+        const total = plain.reduce((a, r) => a + r.amount, ZERO);
+        const c = await credits(fyo, employee, total, {
+          advance,
+          payable: payableOf,
+        });
+        const name = await createDraftJournalEntry(fyo, {
+          date: input.date,
+          referenceNumber: reference,
+          referenceDate: null,
+          userRemark: remarkOf(employee, reference, plain, remark),
+          lines: [
+            ...plain.map((r) => ({
+              account: r.expenseAccount,
+              amount: r.amount,
+            })),
+            ...c.lines,
+          ],
+        });
+        entry = docRef(JOURNAL_ENTRY, name);
+        for (const r of plain) await putSource(fyo, entry, r.source);
+        await record(CLAIM_SOURCE.entry, key, entry);
+        await call.attach(JOURNAL_ENTRY, name);
+        settled = { advance: c.advance, payable: c.payable };
+      }
+      const head = entry ?? invoices[0].ref;
+      await record(CLAIM_SOURCE.claim, key, head);
+      await record(CLAIM_SOURCE.content, `${key}\u0000${hash}`, head);
+      return { head, invoices, settled };
+    });
+
+    const warnings = [
+      ...receipts
+        .filter((r) => !r.source)
+        .map((r) => ({
+          code: 'SOURCE_MISSING',
+          receipt: r.index,
+          message: `receipt ${r.index} (${r.description}) has no file; attach it with attach_source before requesting approval`,
+        })),
+      ...done.invoices
+        .filter((i) => i.duplicate)
+        .map((i) => ({
+          code: 'VAT_INVOICE_IN_BOOKS',
+          receipt: i.index,
+          invoice: i.ref,
+          message: `receipt ${i.index}'s VAT invoice is already in the books as ${i.ref.name}: used, not drafted again`,
+        })),
+    ];
+    const d = await claimDocs(fyo, key);
+    return {
+      result: await claimResult(fyo, employee, reference, d, {
+        created: true,
+        duplicate: false,
+        settled: {
+          advance: show(fyo, done.settled.advance),
+          payable: show(fyo, done.settled.payable),
+        },
+        warnings,
+      }),
+      reference: done.head,
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* settle_expense_claim                                                 */
+/* ------------------------------------------------------------------ */
+
+const settleInput = s.object({
+  ...writeFields,
+  employee: employeeField,
+  reference: referenceField('The claim’s reference, as filed.'),
+  date: s.date(
+    'The settlement date: on or after the invoices’ dates, e.g. the day they were approved.'
+  ),
+  advanceAccount: advanceField,
+  payableAccount: payableField,
+  settleAdvance: s.optional(
+    s.boolean(
+      'Credit the employee’s open advance first (default true); false credits the payable only.'
+    )
+  ),
+  remark: remarkField,
+});
+type SettleArgs = InferShape<typeof settleInput.shape> & Who;
+
+export const settleExpenseClaimTool: WriteTool = {
+  name: 'settle_expense_claim',
+  kind: 'write',
+  description:
+    "#44: the second batch of a claim with VAT invoices. Once its purchase invoices are posted, DRAFT the entry that settles them: Dr each invoice's payable (331, the seller as party, against the invoice) / Cr the employee's open advance first (VN 141) and the reimbursement payable for the rest (VN 3388), as create_draft_expense_claim credits. Refused: a claim with no VAT invoices, invoices not yet posted (named), an invoice already settled in part or whole or named by another draft entry or payment (it can't settle twice), a date before an invoice. Once only per claim: the same call again gives the same entry (duplicate true). Posts nothing: request_approval, then submit_document.",
+  input: settleInput,
+  async run(ctx, input: SettleArgs, call) {
+    const { fyo } = ctx;
+    const employee = await employeeParty(fyo, input.employee);
+    const reference = input.reference.trim();
+    const key = claimKey(employee, reference);
+    const remark = checkRemark(input.remark, 'remark');
+    const d = await claimDocs(fyo, key);
+    if (d.gone)
+      throw fieldError(
+        'reference',
+        `${employee} has no claim ${reference} (create_draft_expense_claim)`,
+        'NOT_FOUND'
+      );
+    if (d.cancelled || d.incomplete)
+      throw fieldError(
+        'reference',
+        `claim ${reference} is ${
+          d.cancelled ? 'cancelled' : 'incomplete (a draft was discarded)'
+        }: file it again`,
+        'CONFLICT'
+      );
+    if (!d.invoices.length)
+      throw fieldError(
+        'reference',
+        `claim ${reference} has no VAT invoices: its entry settles it already`,
+        'BUSINESS_RULE_VIOLATION'
+      );
+    if (d.settlement)
+      return {
+        result: await claimResult(fyo, employee, reference, d, {
+          created: false,
+          duplicate: true,
+        }),
+        reference: d.settlement,
+      };
+    const drafts: Ref[] = [];
+    for (const i of d.invoices) {
+      const raw = (await loadRaw(fyo, i.ref.schemaName, i.ref.name))!;
+      if (!raw.submitted) drafts.push(i.ref);
+      const day = dateToISO(raw.date as never) ?? '';
+      if (input.date < day)
+        throw fieldError(
+          'date',
+          `is before ${i.ref.name}'s date ${day}`,
+          'VALIDATION_ERROR'
+        );
+    }
+    if (drafts.length)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `reference: the claim's invoices ${drafts
+          .map((x) => x.name)
+          .join(
+            ', '
+          )} aren't posted yet: request_batch_approval, submit_batch, then settle`,
+        { field: 'reference', drafts }
+      );
+
+    const advance =
+      input.settleAdvance !== false
+        ? await advanceAccount(fyo, input.advanceAccount)
+        : null;
+    let payable: string | null = null;
+    const payableOf = async () =>
+      (payable ??= await payableAccount(fyo, input.payableAccount));
+    if (input.payableAccount) await payableOf();
+
+    const done = await withDbTransaction(fyo, async () => {
+      const lines: DraftLine[] = [];
+      let total = ZERO;
+      for (const i of d.invoices) {
+        const why = await settleable(fyo, i.ref, null);
+        if (why)
+          throw new AgentToolError('CONFLICT', `reference: ${why}`, {
+            field: 'reference',
+            invoice: i.ref,
+          });
+        const raw = (await loadRaw(fyo, i.ref.schemaName, i.ref.name))!;
+        const grand = unitsOf(raw.baseGrandTotal);
+        lines.push({
+          account: raw.account as string,
+          amount: grand,
+          party: raw.party as string,
+          against: i.ref,
+        });
+        total += grand;
+      }
       const c = await credits(fyo, employee, total, {
         advance,
         payable: payableOf,
       });
+      const names = d.invoices.map((i) => i.ref.name).join(', ');
+      const text = `Expense claim ${reference} (${employee}): settles VAT invoices ${names}${
+        remark ? ` — ${remark}` : ''
+      }`;
       const name = await createDraftJournalEntry(fyo, {
         date: input.date,
         referenceNumber: reference,
         referenceDate: null,
-        userRemark: remarkOf(employee, reference, receipts, remark),
-        lines: [
-          ...receipts.map((r) => ({
-            account: r.expenseAccount,
-            amount: r.amount,
-          })),
-          ...c.lines,
-        ],
+        userRemark: text.length > 2000 ? `${text.slice(0, 1999)}…` : text,
+        lines: [...lines, ...c.lines],
       });
-      const entry = docRef(JOURNAL_ENTRY, name);
-      for (const r of receipts) await putSource(fyo, entry, r.source);
-      for (const [source, sourceKey] of [
-        [CLAIM_SOURCE.entry, key],
-        [CLAIM_SOURCE.content, `${key}\u0000${hash}`],
-      ])
-        await writeImportRecord(fyo, {
-          source,
-          sourceKey,
-          schemaName: JOURNAL_ENTRY,
-          name,
-          agentId: input.agentId,
-          key: call.key,
-        });
+      const ref = docRef(JOURNAL_ENTRY, name);
+      await writeImportRecord(fyo, {
+        source: CLAIM_SOURCE.settlement,
+        sourceKey: `${key}\u0000${d.filing ?? ''}`,
+        schemaName: JOURNAL_ENTRY,
+        name,
+        agentId: input.agentId,
+        key: call.key,
+      });
       await call.attach(JOURNAL_ENTRY, name);
-      return { entry, advance: c.advance, payable: c.payable };
+      return { ref, advance: c.advance, payable: c.payable };
     });
-
-    const warnings = receipts
-      .filter((r) => !r.source)
-      .map((r) => ({
-        code: 'SOURCE_MISSING',
-        receipt: r.index,
-        message: `receipt ${r.index} (${r.description}) has no file; attach it with attach_source before requesting approval`,
-      }));
     return {
-      result: await claimResult(fyo, employee, reference, done.entry, {
-        created: true,
-        duplicate: false,
-        settled: {
-          advance: show(fyo, done.advance),
-          payable: show(fyo, done.payable),
-        },
-        warnings,
-      }),
-      reference: done.entry,
+      result: await claimResult(
+        fyo,
+        employee,
+        reference,
+        await claimDocs(fyo, key),
+        {
+          created: true,
+          duplicate: false,
+          settled: {
+            advance: show(fyo, done.advance),
+            payable: show(fyo, done.payable),
+          },
+        }
+      ),
+      reference: done.ref,
     };
   },
 };
@@ -1049,7 +1621,7 @@ export const getExpenseClaimsTool: ReadTool = {
   name: 'get_expense_claims',
   kind: 'read',
   description:
-    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, date, state: awaiting approval / posted / cancelled, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
+    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, date, state: awaiting approval / awaiting settlement (its VAT invoices posted: settle_expense_claim) / posted / cancelled / incomplete, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
   input: claimsInput,
   async run(ctx, input: ClaimsArgs) {
     const { fyo } = ctx;
@@ -1063,26 +1635,39 @@ export const getExpenseClaimsTool: ReadTool = {
     }
     // Claims, from the import records (key: employee \0 reference).
     const byEmployee = new Map<string, Record<string, unknown>[]>();
-    for (const r of await recordsOf(fyo, CLAIM_SOURCE.entry, '')) {
+    for (const r of await recordsOf(fyo, CLAIM_SOURCE.claim, '')) {
       const [employee, reference] = r.sourceKey.split('\u0000');
       if (reference === undefined) continue;
-      const { entry } = await claimDocs(fyo, r.sourceKey);
-      if (!entry) continue;
-      const st = await claimState(fyo, entry);
-      // The receipts: the entry's expense debits (no party).
-      const je = await loadDoc(fyo, JOURNAL_ENTRY, entry.name, 'name');
+      const d = await claimDocs(fyo, r.sourceKey);
+      if (d.gone) continue;
+      const st = await claimState(fyo, d);
+      // The receipts: the entry's expense debits (no party), and the VAT
+      // invoices at their grand total.
       let total = ZERO;
       let receipts = 0;
-      for (const row of (je.accounts as Doc[]) ?? []) {
-        const debit = unitsOf(row.debit);
-        if (row.party || debit <= ZERO) continue;
-        total += debit;
+      let date: string | null = null;
+      if (d.entry) {
+        const je = await loadDoc(fyo, JOURNAL_ENTRY, d.entry.name, 'name');
+        date = dateToISO(je.date);
+        for (const row of (je.accounts as Doc[]) ?? []) {
+          const debit = unitsOf(row.debit);
+          if (row.party || debit <= ZERO) continue;
+          total += debit;
+          receipts++;
+        }
+      }
+      for (const i of d.invoices) {
+        const raw = await loadRaw(fyo, i.ref.schemaName, i.ref.name);
+        if (!raw) continue;
+        total += unitsOf(raw.baseGrandTotal);
         receipts++;
+        const day = dateToISO(raw.date as never);
+        if (!d.entry && day && (!date || day > date)) date = day;
       }
       const list = byEmployee.get(employee) ?? [];
       list.push({
         reference,
-        date: dateToISO(je.date),
+        date,
         receipts,
         total: show(fyo, total),
         state: st.state,
@@ -1185,7 +1770,7 @@ export const getExpenseClaimsTool: ReadTool = {
       advanceAccount: advance,
       payableAccount: payable,
       employees,
-      note: 'Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A cancelled claim\u2019s reference can be filed again. Receipts that are Vietnamese VAT invoices are not taken yet.',
+      note: 'Balances are the ledger’s posted rows for each employee (party) on the two accounts; inDraft is what drafts not yet posted would add. A cancelled claim’s reference can be filed again. A claim with VAT invoices is “awaiting settlement” once they are posted: settle_expense_claim drafts its second entry.',
     };
     if (input.format !== 'csv') return result;
     const header = [
@@ -1223,6 +1808,7 @@ export const getExpenseClaimsTool: ReadTool = {
 export const EXPENSE_CLAIM_TOOLS = [
   createDraftEmployeeAdvanceTool,
   createDraftExpenseClaimTool,
+  settleExpenseClaimTool,
   createDraftAdvanceReturnTool,
   createDraftReimbursementTool,
   getExpenseClaimsTool,

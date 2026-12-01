@@ -15,12 +15,14 @@ import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { withDbTransaction } from 'models/dbTransaction';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
-import { invokeAgentTool } from '../invoke';
+import { invokeAgentTool, serialized } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { setSourcesDir, sourceFilesFor } from '../sources/store';
+import { draftPurchaseVatInvoice } from '../tools/vatInvoiceImports';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 const APPROVER_TOKEN = 'test-approver-token-expenseclaims-0123';
@@ -713,11 +715,20 @@ test('refusals, by receipt and field; nothing created', async (t) => {
         description: 'x',
         expenseAccount: '6422',
         amount: '1',
-        vatInvoice: { vendor: 'A', series: 'X', number: '1' },
+        vatInvoice: {
+          sellerTaxId: '0109990009',
+          series: '1C26TXX',
+          number: '1',
+          lines: [{ rate: '10', net: '1000', vat: '100' }],
+        },
       },
     ],
   });
-  t.equal(vat.code, 'VALIDATION_ERROR', 'a VAT invoice is not taken yet');
+  t.deepEqual(
+    fieldsOf(vat),
+    ['receipts[0].amount'],
+    "a VAT invoice whose net + VAT isn't the amount"
+  );
   t.equal(await fyo.db.count('JournalEntry'), before, 'nothing was created');
 });
 
@@ -860,6 +871,328 @@ test('a claim posted, then cancelled: its own state, and filed again corrected (
   t.equal(
     (await read('get_expense_claims', { employee: EMP4 })).employees[0].owed,
     '210000'
+  );
+});
+
+test('VAT invoices (lead r38): two batches, the bảng kê, each invoice settled once', async (t) => {
+  const EMP5 = 'NV005 Em';
+  await write('create_party', { name: EMP5, role: 'Supplier' });
+  const hotel = {
+    sellerTaxId: '0109990001',
+    sellerName: 'Khách sạn Thử',
+    series: '1C26TKS',
+    number: '0000123',
+    lines: [{ rate: '10', net: '1000000', vat: '100000' }],
+  };
+  const claim = {
+    employee: EMP5,
+    date: '2026-09-04',
+    reference: 'CP-2026-50',
+    receipts: [
+      {
+        date: '2026-09-03',
+        description: 'hotel',
+        expenseAccount: '6422',
+        amount: '1100000',
+        vatInvoice: hotel,
+        source: {
+          fileName: 'hotel-0903.pdf',
+          mediaType: 'application/pdf',
+          contentBase64: b64(pdf),
+        },
+      },
+      {
+        date: '2026-09-03',
+        description: 'taxi',
+        expenseAccount: '6422',
+        amount: '200000',
+      },
+    ],
+  };
+
+  // Lead r38: the claim line is an expense, never stock or another asset.
+  const stock = await refusal('create_draft_expense_claim', {
+    ...claim,
+    reference: 'CP-2026-59',
+    receipts: [{ ...claim.receipts[0], expenseAccount: '1561' }],
+  });
+  t.deepEqual(
+    fieldsOf(stock),
+    ['receipts[0].expenseAccount'],
+    'a VAT receipt on 1561: refused'
+  );
+
+  const out = await write('create_draft_expense_claim', claim);
+  const inv = out.invoices[0];
+  t.deepEqual(
+    [inv.seller !== null, inv.series, inv.number, inv.grandTotal],
+    [true, '1C26TKS', '123', '1100000'],
+    'receipt 0: a purchase invoice to the seller, as printed'
+  );
+  t.deepEqual(
+    lines(out.journalEntry),
+    [
+      [accountName('6422'), 200000, null],
+      [accountName('3388'), -200000, EMP5],
+    ],
+    'receipt 1: the entry, as before'
+  );
+  t.deepEqual(
+    [out.state, out.drafts.map((d: Any) => d.schemaName)],
+    ['awaiting approval', ['PurchaseInvoice', 'JournalEntry']],
+    'two drafts, the invoice first'
+  );
+  t.deepEqual(
+    out.warnings.map((w: Any) => [w.code, w.receipt]),
+    [['SOURCE_MISSING', 1]],
+    'only the taxi has no file'
+  );
+  const pi = await fyo.doc.getDoc('PurchaseInvoice', inv.name);
+  t.deepEqual(
+    [
+      (pi.items as Any[]).map((i) => i.account),
+      Number((pi.taxes as Any[])[0].amount.float),
+    ],
+    [[accountName('6422')], 100000],
+    'its line on 6422, its VAT as printed'
+  );
+  t.deepEqual(
+    (await sourceFilesFor(fyo, 'PurchaseInvoice', inv.name)).map(
+      (f: Any) => f.fileName
+    ),
+    ['hotel-0903.pdf'],
+    'the receipt file is on the invoice'
+  );
+
+  const early = await refusal('settle_expense_claim', {
+    employee: EMP5,
+    reference: 'CP-2026-50',
+    date: '2026-09-05',
+  });
+  t.deepEqual(
+    [early.code, (early.details?.drafts as Any[]).map((d) => d.name)],
+    ['BUSINESS_RULE_VIOLATION', [inv.name]],
+    'settle before the invoice posts: refused, naming it'
+  );
+
+  await post(out.drafts);
+  const again = await write('create_draft_expense_claim', claim);
+  t.deepEqual(
+    [again.duplicate, again.state, again.next],
+    [
+      true,
+      'awaiting settlement',
+      'settle_expense_claim: its VAT invoices are posted; draft the entry that settles them',
+    ],
+    'posted: awaiting settlement'
+  );
+
+  const settle = await write('settle_expense_claim', {
+    employee: EMP5,
+    reference: 'CP-2026-50',
+    date: '2026-09-05',
+  });
+  const seller = inv.seller;
+  t.deepEqual(
+    lines(settle.settlement),
+    [
+      [accountName('331'), 1100000, seller],
+      [accountName('3388'), -1100000, EMP5],
+    ],
+    'Dr 331 (the seller) / Cr 3388 (the employee)'
+  );
+  t.deepEqual(
+    settle.settlement.accounts[0].against?.name,
+    inv.name,
+    'against the invoice'
+  );
+  const twice = await write('settle_expense_claim', {
+    employee: EMP5,
+    reference: 'CP-2026-50',
+    date: '2026-09-05',
+  });
+  t.deepEqual(
+    [twice.duplicate, twice.settlement.name],
+    [true, settle.settlement.name],
+    'settle again: the same entry'
+  );
+  await post(settle.drafts);
+  t.deepEqual(
+    [
+      await ledger(accountName('331'), seller),
+      await ledger(accountName('3388'), EMP5),
+      (await read('get_expense_claims', { employee: EMP5, status: 'all' }))
+        .employees[0].claims[0].state,
+    ],
+    [0, -1300000, 'posted'],
+    'the seller settled; 1,300,000 owed to the employee; posted'
+  );
+  const list = await read('get_vat_invoice_list', {
+    kind: 'purchase',
+    fromDate: '2026-09-01',
+    toDate: '2026-09-30',
+  });
+  const row = (list.rows as Any[]).find((r) => r.invoice === inv.name);
+  t.deepEqual(
+    [row?.invoiceSeries, row?.invoiceNumber, row?.taxId, Number(row?.vat)],
+    ['1C26TKS', '123', '0109990001', 100000],
+    'in the bảng kê mua vào'
+  );
+
+  // The same VAT invoice in another claim: refused, nothing created.
+  const count = await fyo.db.count('JournalEntry');
+  const other = await refusal('create_draft_expense_claim', {
+    ...claim,
+    reference: 'CP-2026-51',
+    receipts: [claim.receipts[0]],
+  });
+  t.deepEqual(
+    [other.code, fieldsOf(other), (other.details?.claim as Any)?.reference],
+    ['CONFLICT', ['receipts[0].vatInvoice'], 'CP-2026-50'],
+    'the same invoice claimed twice: refused, naming the claim'
+  );
+  t.equal(await fyo.db.count('JournalEntry'), count, 'nothing created');
+
+  // An invoice already in the books (as an import would leave it): the
+  // claim takes it (duplicate), settles it once; a second claim can't.
+  const imported = await serialized(() =>
+    withDbTransaction(fyo, () =>
+      draftPurchaseVatInvoice(
+        fyo,
+        {
+          vendor: { taxId: '0109990002', name: 'Nhà hàng Thử' },
+          series: '1C26TNH',
+          number: '45',
+          date: '2026-09-06',
+          account: '6422',
+          lines: [{ rate: '8', net: '500000', vat: '40000' }],
+        },
+        { agentId: 'import-agent', key: 'claims-import-45' }
+      )
+    )
+  );
+  await post([imported.draft]);
+  const meal = {
+    date: '2026-09-06',
+    description: 'client dinner',
+    expenseAccount: '6422',
+    amount: '540000',
+    vatInvoice: {
+      sellerTaxId: '0109990002',
+      series: '1C26TNH',
+      number: '00045',
+      lines: [{ rate: '8', net: '500000', vat: '40000' }],
+    },
+  };
+  const c2 = await write('create_draft_expense_claim', {
+    employee: EMP5,
+    date: '2026-09-07',
+    reference: 'CP-2026-52',
+    receipts: [meal],
+  });
+  t.deepEqual(
+    [
+      c2.invoices[0].name,
+      c2.journalEntry,
+      c2.drafts,
+      c2.state,
+      c2.warnings.map((w: Any) => w.code),
+    ],
+    [
+      imported.draft.name,
+      null,
+      [],
+      'awaiting settlement',
+      ['SOURCE_MISSING', 'VAT_INVOICE_IN_BOOKS'],
+    ],
+    'already posted: used, not drafted again; straight to settlement'
+  );
+  const dup = await refusal('create_draft_expense_claim', {
+    employee: EMP2,
+    date: '2026-09-07',
+    reference: 'CP-2026-53',
+    receipts: [meal],
+  });
+  t.deepEqual(
+    [dup.code, (dup.details?.claim as Any)?.reference],
+    ['CONFLICT', 'CP-2026-52'],
+    "another employee's claim of it: refused"
+  );
+  const s2 = await write('settle_expense_claim', {
+    employee: EMP5,
+    reference: 'CP-2026-52',
+    date: '2026-09-08',
+  });
+  await post(s2.drafts);
+  t.equal(
+    await ledger(accountName('331'), c2.invoices[0].seller),
+    0,
+    'settled once'
+  );
+
+  // One the company already paid the seller, and one a draft payment names.
+  const paidOne = async (n: string, taxId: string) => {
+    const d = await serialized(() =>
+      withDbTransaction(fyo, () =>
+        draftPurchaseVatInvoice(
+          fyo,
+          {
+            vendor: { taxId, name: `Cửa hàng ${n}` },
+            series: '1C26TCH',
+            number: n,
+            date: '2026-09-09',
+            account: '6422',
+            lines: [{ rate: '10', net: '100000', vat: '10000' }],
+          },
+          { agentId: 'import-agent', key: `claims-import-${n}` }
+        )
+      )
+    );
+    await post([d.draft]);
+    const pay = await write('create_draft_payment', {
+      invoiceType: 'PurchaseInvoice',
+      invoice: d.draft.name,
+      amount: '110000',
+      date: '2026-09-10',
+      cashAccount: cash,
+      paymentMethod: 'Cash',
+    });
+    return { invoice: d.draft, payment: pay };
+  };
+  const receiptOf = (n: string, taxId: string) => ({
+    date: '2026-09-09',
+    description: 'supplies',
+    expenseAccount: '6422',
+    amount: '110000',
+    vatInvoice: {
+      sellerTaxId: taxId,
+      series: '1C26TCH',
+      number: n,
+      lines: [{ rate: '10', net: '100000', vat: '10000' }],
+    },
+  });
+  const paid = await paidOne('7', '0109990003');
+  await post([{ schemaName: 'Payment', name: paid.payment.payment.name }]);
+  const already = await refusal('create_draft_expense_claim', {
+    employee: EMP5,
+    date: '2026-09-11',
+    reference: 'CP-2026-54',
+    receipts: [receiptOf('7', '0109990003')],
+  });
+  t.ok(
+    already.code === 'CONFLICT' && /already settled/.test(already.message),
+    'paid to the seller already: refused'
+  );
+  const pending = await paidOne('8', '0109990004');
+  const named = await refusal('create_draft_expense_claim', {
+    employee: EMP5,
+    date: '2026-09-11',
+    reference: 'CP-2026-55',
+    receipts: [receiptOf('8', '0109990004')],
+  });
+  t.ok(
+    named.code === 'CONFLICT' && /draft Payment/.test(named.message),
+    'a draft payment names it: refused'
   );
 });
 

@@ -19,8 +19,18 @@ import { ChartAccount, findChartAccount } from '../tools/chart';
 
 /** Import-record sources (AgentImportRecord): which document a claim became. */
 export const CLAIM_SOURCE = {
-  /** The claim's journal entry. */
+  /**
+   * The claim itself (key: employee + reference), written by every filing;
+   * its import key marks the current filing, so the records of an earlier
+   * one (cancelled, then filed again) are not read as this one's.
+   */
+  claim: 'expense-claim-filing',
+  /** The claim's journal entry for its receipts that aren't VAT invoices. */
   entry: 'expense-claim',
+  /** A receipt that is a VAT invoice: its purchase invoice (key + index). */
+  invoice: 'expense-claim-vat-invoice',
+  /** The entry settling the claim's VAT invoices (key + filing). */
+  settlement: 'expense-claim-settlement',
   /** The claim's content hash, to tell the same claim from another. */
   content: 'expense-claim-content',
   /** An advance returned through salary (REDUCE_NEXT_SALARY_PAYMENT). */
@@ -214,7 +224,12 @@ export async function employeeParty(
 }
 
 /** An amount given by the caller, in Units, refused below the minor unit. */
-export function claimAmount(fyo: Fyo, value: string, field: string): Units {
+export function claimAmount(
+  fyo: Fyo,
+  value: string,
+  field: string,
+  allowZero = false
+): Units {
   const decimals = companyDecimals(fyo);
   const u = parseUnits(value) as Units;
   const step = 10n ** BigInt(SCALE - decimals);
@@ -223,7 +238,11 @@ export function claimAmount(fyo: Fyo, value: string, field: string): Units {
       field,
       `has more decimals than ${companyCurrency(fyo)} has (${decimals})`
     );
-  if (u <= ZERO) throw fieldError(field, 'must be greater than zero');
+  if (allowZero ? u < ZERO : u <= ZERO)
+    throw fieldError(
+      field,
+      allowZero ? 'must not be negative' : 'must be greater than zero'
+    );
   return u;
 }
 
