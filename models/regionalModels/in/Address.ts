@@ -48,6 +48,7 @@ export class Address extends BaseAddress {
    * (models/regionalModels/in/placeOfSupply.ts).
    */
   async validate() {
+    await super.validate();
     if (this.notInserted || !this.name) return;
     const stored = (await this.fyo.db.get(ModelNameEnum.Address, this.name, [
       'state',
