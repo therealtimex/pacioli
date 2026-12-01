@@ -6,6 +6,7 @@ import {
   validationError,
 } from './errors';
 import { AGENT_TOOLS, RETIRED_TOOLS } from './registry';
+import { hashedInput, loggedRequest } from './secretInputs';
 import { AgentCallStore, hashRequest } from './store';
 import { ToolContext } from './types';
 
@@ -85,8 +86,13 @@ export async function invokeAgentTool(
       tool: tool.name,
       agentId: input.agentId as string,
       reason: input.reason as string,
-      requestHash: hashRequest(tool.name, input),
-      request: tool.logRequest ? tool.logRequest(input) : input,
+      // #31: a tool's secretInputs are masked in the stored request and
+      // keyed-hashed in requestHash (agent-tools/secretInputs.ts).
+      requestHash: hashRequest(tool.name, await hashedInput(fyo, tool, input)),
+      request: loggedRequest(
+        tool,
+        tool.logRequest ? tool.logRequest(input) : input
+      ),
     });
 
     if (begun.kind === 'replay') {
