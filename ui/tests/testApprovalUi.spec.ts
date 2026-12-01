@@ -12406,8 +12406,14 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     /data-test="budget-balance-sheet-note"/.test(page) &&
       /data-test="budget-disabled"/.test(page) &&
       /varianceWords\(r\.total\.variance\)/.test(page) &&
-      /cellOf\(p, figure, cumulative\)/.test(page),
-    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen'
+      /cellOf\(p, figure, cumulative\)/.test(page) &&
+      /cardTotalsOnly = computed\(\(\) => shownMonths\.value\.length > 3\)/.test(
+        page
+      ) &&
+      /:class="\{ 'cell-none': cardTotalsOnly \}"/.test(page) &&
+      page.indexOf('data-test="budget-total-variance"') <
+        page.indexOf('v-for="p in r.periods"'),
+    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen; the range totals first; on a phone, a long range as totals only'
   );
 
   // 4. On the suite's server.

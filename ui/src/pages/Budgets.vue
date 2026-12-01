@@ -137,6 +137,11 @@ const shownMonths = computed(() =>
       (!toPeriod.value || m <= toPeriod.value)
   )
 );
+/**
+ * Below 640 px each account is a card: with more than three months it
+ * shows the range's totals only (the month cells as `cell-none`).
+ */
+const cardTotalsOnly = computed(() => shownMonths.value.length > 3);
 const anyBalanceSheet = computed(() =>
   (v.value?.rows ?? []).some((r) => isBalanceSheet(r.rootType))
 );
@@ -341,6 +346,13 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
         data-test="budget-balance-sheet-note"
         >{{ t('budgets.balanceSheetNote') }}</Alert
       >
+      <p
+        v-if="cardTotalsOnly && v && v.rows.length"
+        class="text-sm text-text-muted sm:hidden"
+        data-test="budget-narrow"
+      >
+        {{ t('budgets.narrow') }}
+      </p>
       <p v-if="account" class="text-sm" data-test="budget-subtree">
         {{ t('budgets.subtree', { account }) }}
         {{ ' ' }}
@@ -384,6 +396,13 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
               <th role="columnheader" rowspan="2" class="cell-account">
                 {{ t('budgets.account') }}
               </th>
+              <th role="columnheader" class="text-center" colspan="3">
+                {{
+                  t('budgets.total', {
+                    range: monthRange(v.fromPeriod, v.toPeriod),
+                  })
+                }}
+              </th>
               <th
                 role="columnheader"
                 class="text-center"
@@ -396,23 +415,8 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                   )
                 }}
               </th>
-              <th role="columnheader" class="text-center" colspan="3">
-                {{
-                  t('budgets.total', {
-                    range: monthRange(v.fromPeriod, v.toPeriod),
-                  })
-                }}
-              </th>
             </tr>
             <tr role="row">
-              <th
-                v-for="m in shownMonths"
-                :key="m"
-                role="columnheader"
-                class="num"
-              >
-                <span class="whitespace-nowrap">{{ periodText(m) }}</span>
-              </th>
               <th role="columnheader" class="num">
                 {{ t('budgets.figure.budget') }}
               </th>
@@ -421,6 +425,14 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
               </th>
               <th role="columnheader" class="num">
                 {{ t('budgets.figure.variance') }}
+              </th>
+              <th
+                v-for="m in shownMonths"
+                :key="m"
+                role="columnheader"
+                class="num"
+              >
+                <span class="whitespace-nowrap">{{ periodText(m) }}</span>
               </th>
             </tr>
           </thead>
@@ -464,23 +476,13 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                   ><template v-if="r.isGroup && r.account !== account"
                     >{{ ' '
                     }}<router-link
-                      class="link text-xs font-normal"
+                      class="link block text-xs font-normal"
                       :to="{ query: { ...route.query, account: r.account } }"
                       data-test="budget-only"
                       >{{ t('budgets.onlyThis') }}</router-link
                     ></template
                   ></span
                 >
-              </td>
-              <td
-                v-for="p in r.periods"
-                :key="p.period"
-                role="cell"
-                class="num"
-                :data-label="periodText(p.period)"
-                :data-period="p.period"
-              >
-                {{ amt(cellOf(p, figure, cumulative)) }}
               </td>
               <td
                 role="cell"
@@ -514,6 +516,17 @@ watch([chosen, fromPeriod, toPeriod, account], () => {
                     })
                   }}</span
                 >
+              </td>
+              <td
+                v-for="p in r.periods"
+                :key="p.period"
+                role="cell"
+                class="num"
+                :class="{ 'cell-none': cardTotalsOnly }"
+                :data-label="periodText(p.period)"
+                :data-period="p.period"
+              >
+                {{ amt(cellOf(p, figure, cumulative)) }}
               </td>
             </tr>
           </tbody>

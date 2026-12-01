@@ -2145,6 +2145,8 @@ export default language({
     'budgets.allAccounts': 'Pokaż wszystkie konta',
     'budgets.noRows':
       'Na tych kontach w tych miesiącach nie ma budżetu ani zapisów.',
+    'budgets.narrow':
+      'Na wąskim ekranie każde konto pokazuje sumy za wybrane miesiące. Wybierz najwyżej trzy miesiące, aby zobaczyć je miesiąc po miesiącu.',
     'budgets.account': 'Konto',
     'budgets.monthsEach': '{figure} według miesięcy',
     'budgets.monthsRunning': '{figure} narastająco według miesięcy',

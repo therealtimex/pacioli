@@ -2059,6 +2059,8 @@ export default language({
     'budgets.allAccounts': 'Show all accounts',
     'budgets.noRows':
       'Nothing is budgeted or recorded on these accounts in these months.',
+    'budgets.narrow':
+      'On a narrow screen each account shows its totals for the months chosen. Choose up to three months to see them month by month.',
     'budgets.account': 'Account',
     'budgets.monthsEach': '{figure} by month',
     'budgets.monthsRunning': '{figure}, running total by month',

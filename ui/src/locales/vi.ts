@@ -2024,6 +2024,8 @@ export default language({
     'budgets.allAccounts': 'Xem tất cả tài khoản',
     'budgets.noRows':
       'Không có ngân sách hay phát sinh nào trên các tài khoản này trong các tháng này.',
+    'budgets.narrow':
+      'Trên màn hình hẹp, mỗi tài khoản hiển thị số cộng của các tháng đã chọn. Chọn tối đa ba tháng để xem theo từng tháng.',
     'budgets.account': 'Tài khoản',
     'budgets.monthsEach': '{figure} theo tháng',
     'budgets.monthsRunning': '{figure} lũy kế theo tháng',
