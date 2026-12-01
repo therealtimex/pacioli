@@ -333,18 +333,41 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
   ) {
     stockAccounts.add(a);
   }
+  // Per voucher too, so a difference names the documents that make it.
+  const glBy = new Map<string, ReturnType<Fyo['pesa']>>();
+  const sleBy = new Map<string, ReturnType<Fyo['pesa']>>();
   let gl = zero;
   for (const r of ale.filter((x) => live(x) && stockAccounts.has(x.account))) {
-    gl = gl.add(money(fyo, r.debit)).sub(money(fyo, r.credit));
+    const v = money(fyo, r.debit).sub(money(fyo, r.credit));
+    gl = gl.add(v);
+    bump(glBy, key(r.referenceType, r.referenceName), v);
   }
   let sle = zero;
-  for (const r of await raw(fyo, ModelNameEnum.StockLedgerEntry, ['value'])) {
-    sle = sle.add(money(fyo, r.value));
+  for (const r of await raw(fyo, ModelNameEnum.StockLedgerEntry, [
+    'value',
+    'referenceType',
+    'referenceName',
+  ])) {
+    const v = money(fyo, r.value);
+    sle = sle.add(v);
+    bump(sleBy, key(r.referenceType, r.referenceName), v);
   }
   if (!gl.eq(sle)) {
+    const differing = [...new Set([...glBy.keys(), ...sleBy.keys()])]
+      .filter((k) => !(glBy.get(k) ?? zero).eq(sleBy.get(k) ?? zero))
+      .map(
+        (k) =>
+          `${k.replace('|', ' ')} ${(sleBy.get(k) ?? zero).float}/${
+            (glBy.get(k) ?? zero).float
+          }`
+      );
     add(
       'R5',
-      `stock ledger value ${sle.float} != stock accounts' ledger ${gl.float}`
+      `stock ledger value ${sle.float} != stock accounts' ledger ${
+        gl.float
+      } (stock/ledger by voucher: ${differing.slice(0, 6).join('; ')}${
+        differing.length > 6 ? `; +${differing.length - 6}` : ''
+      })`
     );
   }
 
