@@ -41,13 +41,20 @@ function runTape(withHarness: boolean) {
       timeout: 120_000,
     }
   );
+  // What the run left in the temp folder it was given: the harness makes
+  // its own pacioli-run-* there and removes it at exit (verifier-2 r39
+  // note 1).
+  const runFolders = fs
+    .readdirSync(tmp)
+    .filter((n) => n.startsWith('pacioli-run-'));
   fs.rmSync(tmp, { recursive: true, force: true });
-  return { status: out.status, tap: `${out.stdout}${out.stderr}` };
+  return { status: out.status, tap: `${out.stdout}${out.stderr}`, runFolders };
 }
 
 test('isolate: the second file sees nothing the first one changed', (t) => {
-  const { status, tap } = runTape(true);
+  const { status, tap, runFolders } = runTape(true);
   t.equal(status, 0, 'the fixtures pass');
+  t.deepEqual(runFolders, [], "the run's own temp folder is gone at exit");
   t.match(tap, /# fail\s+0|# ok/, 'no failing assertion');
   t.notOk(/^not ok/m.test(tap), 'no "not ok" line');
   const leak = tap
