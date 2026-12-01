@@ -115,6 +115,8 @@ const node = (kind: TestNode['kind'], tag = '', text = ''): TestNode => {
       },
     },
     listeners: { value: listeners },
+    // v-show sets style.display: the element's inline style, kept here.
+    style: { value: {} as Record<string, string> },
     // What components call on their element refs: focus and scrolling (no
     // effect here), and a query by id or by one attribute.
     focus: { value: () => undefined },

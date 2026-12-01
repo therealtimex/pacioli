@@ -9964,16 +9964,8 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     null,
     'another: the page’s usual text'
   );
-  t.ok(
-    /handleError as baseError/.test(read('ui/src/pages/Till.vue')) &&
-      /const handleError = \(err: unknown\) => tillRefusalText\(err\) \?\? baseError\(err\)/.test(
-        read('ui/src/pages/Till.vue')
-      ) &&
-      /const handleError = \(err: unknown\) => tillRefusalText\(err\) \?\? baseError\(err\)/.test(
-        read('ui/src/pages/TillClose.vue')
-      ),
-    'the till and close pages say them'
-  );
+  // #58: that the till and closing pages say them is checked on the
+  // mounted pages ("ui #58 (#21): the till pages, mounted …").
   // 3. The weight barcode: the core's POSSettings fields, as the tills view
   // gives them.
   const pos = JSON.parse(
@@ -11241,17 +11233,133 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       till.pricedAddsUp(full),
     `every part, and they add up: ${full.netTotal} − ${full.discountTotal} + ${full.taxTotal} − ${full.loyalty?.amount} (3 points) = ${full.grandTotal}`
   );
-  // The page: each part on its own line (a zero discount or tax left
-  // out), the total always.
-  const tillPage = read('ui/src/pages/Till.vue');
-  t.ok(
-    /v-if="pricedPartShown\(priced\.discountTotal\)"/.test(tillPage) &&
-      /v-if="pricedPartShown\(priced\.taxTotal\)"/.test(tillPage) &&
-      /data-test="till-priced-net"/.test(tillPage) &&
-      /data-test="till-priced-loyalty"/.test(tillPage) &&
-      [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')].join() ===
-        'false,true',
-    'the breakdown: net, then the discount and tax when not zero, the points, the total'
+  // The page, mounted on this open session (#58; was: its template read
+  // as text): each part on its own line, a zero discount or tax left out,
+  // the total always; the parts only when they add up.
+  const g33 = globalThis as unknown as { window?: unknown };
+  const hadWindow33 = 'window' in g33;
+  if (!hadWindow33)
+    g33.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const fire33 = (
+    n: import('./sfc').TestNode | undefined,
+    key: string,
+    e: unknown
+  ) => {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const until33 = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const priceOnPage = async (
+    codes: string[],
+    fields: Record<string, string>,
+    mocks: Record<string, Record<string, unknown>> = {}
+  ) => {
+    const page = await mountApp('Till.vue', '/till', {}, mocks);
+    const byId = (id: string) => page.where('id', id)[0];
+    await until33(() => Boolean(byId('till-scan')));
+    for (const code of codes) {
+      const lines = page.byTest('till-cart-line').length;
+      fire33(byId('till-scan'), 'onInput', { target: { value: code } });
+      await settle();
+      fire33(byId('till-scan'), 'onKeydown', {
+        key: 'Enter',
+        preventDefault() {},
+      });
+      await until33(() => page.byTest('till-cart-line').length > lines);
+    }
+    for (const [id, v] of Object.entries(fields)) {
+      fire33(byId(id), 'onInput', { target: { value: v } });
+      await settle();
+    }
+    await page.click('till-price');
+    await until33(() => page.byTest('till-priced').length > 0);
+    const shown = [
+      'till-priced-net',
+      'till-priced-discount',
+      'till-priced-tax',
+      'till-priced-loyalty',
+      'till-grand-total',
+    ].filter((id) => page.byTest(id).length > 0);
+    const total = page
+      .byTest('till-grand-total')
+      .map((n) => textOf(n).trim())
+      .join('');
+    page.unmount();
+    return { shown, total };
+  };
+  try {
+    const all33 = await priceOnPage(['R44 Juice', 'R44 Juice'], {
+      'till-customer': CUSTOMER,
+      'till-points': '3',
+    });
+    const plain33 = await priceOnPage(['R33 Tea'], {
+      'till-customer': CUSTOMER,
+    });
+    const off33 = await priceOnPage(
+      ['R44 Juice'],
+      { 'till-customer': CUSTOMER },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            till: {
+              ...api.till,
+              price: async (tk: string, name: string, body: unknown) => {
+                const out = await api.till.price(tk, name, body as never);
+                return {
+                  ...out,
+                  priced: { ...out.priced, netTotal: '999.00' },
+                };
+              },
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    const parts = (shown: string[]) =>
+      ['net', 'discount', 'tax', 'grand-total'].filter(
+        (p) => shown.includes(`till-priced-${p}`) || shown.includes(`till-${p}`)
+      );
+    t.deepEqual(
+      [
+        all33.shown,
+        parts(plain33.shown),
+        parts(off33.shown),
+        off33.shown.includes('till-priced-loyalty'),
+        Boolean(off33.total),
+      ],
+      [
+        [
+          'till-priced-net',
+          'till-priced-discount',
+          'till-priced-tax',
+          'till-priced-loyalty',
+          'till-grand-total',
+        ],
+        ['net', 'grand-total'],
+        ['grand-total'],
+        false,
+        true,
+      ],
+      `the till page: every part on its own line (two juices, 3 points: total ${all33.total}); a tea alone: net and total, no zero discount or tax line; parts that don't add up: the total only`
+    );
+  } finally {
+    if (!hadWindow33) delete g33.window;
+  }
+  t.deepEqual(
+    [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')],
+    [false, true],
+    'a zero part is left out'
   );
   // The profile set_till_settings makes is "Main till": said in the
   // viewer's words, as the unnamed till is.
@@ -11315,12 +11423,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   } finally {
     ses.lang = was;
   }
-  t.ok(
-    /<template v-if="pricedAddsUp\(priced\)">/.test(
-      read('ui/src/pages/Till.vue')
-    ),
-    'the till page shows the parts only when they add up'
-  );
+  // (The parts only when they add up: on the mounted page, above.)
   const paid = [
     { method: 'Bank', amount: '5' },
     { method: 'Cash', amount: '10' },
@@ -15682,8 +15785,71 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     );
   } finally {
     tp25.unmount();
-    if (!hadWindow25) delete g25.window;
   }
+  // r29's refusals in the till's words, on the till and closing pages
+  // (#58; was: their handleError read as text): a till code refused
+  // (SESSION_NOT_OPEN) says the till's words and the code, not the page's
+  // usual "CODE: message"; another refusal keeps the usual text.
+  const refusing = (code: string) => ({
+    ...api,
+    view: async (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) =>
+      name === 'tills' || name.startsWith('till-sessions/')
+        ? Promise.reject(new ApiError(409, code, 'refused (test)'))
+        : api.view(tk, name, q),
+  });
+  const usual = (e: unknown) =>
+    e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+  const said: string[][] = [];
+  for (const code of ['SESSION_NOT_OPEN', 'SOMETHING_ELSE'])
+    for (const [page, at] of [
+      ['Till.vue', '/till'],
+      ['TillClose.vue', `/till/close?session=${sessions25[0]?.name}`],
+    ] as const) {
+      const m = await mountApp(
+        page,
+        at,
+        {},
+        {
+          'lib/useApi': {
+            api: refusing(code),
+            token: () => APPROVER_TOKEN,
+            handleError: usual,
+          },
+        }
+      );
+      const text = textOf(m.root).replace(/\s+/g, ' ');
+      said.push([
+        page,
+        code,
+        String(
+          text.includes(
+            code === 'SESSION_NOT_OPEN'
+              ? `${translate(
+                  'en',
+                  'till.refusal.SESSION_NOT_OPEN'
+                )} (SESSION_NOT_OPEN)`
+              : 'SOMETHING_ELSE: refused (test)'
+          )
+        ),
+        String(text.includes(`${code}: refused (test)`)),
+      ]);
+      m.unmount();
+    }
+  t.deepEqual(
+    said,
+    [
+      ['Till.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
+      ['TillClose.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
+      ['Till.vue', 'SOMETHING_ELSE', 'true', 'true'],
+      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'true'],
+    ],
+    'the till and closing pages: a till refusal in the till’s words with its code; another as the page usually says it'
+  );
+  if (!hadWindow25) delete g25.window;
   t.end();
 });
 
