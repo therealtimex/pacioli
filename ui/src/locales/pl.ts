@@ -226,6 +226,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
     'contacts.statement': 'Wyciąg rozrachunków',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'Co księguje to zatwierdzenie',
+    'signedPosting.help':
+      'Podpisane z decyzją: wiersze księgi, które zatwierdza zatwierdzający. Szkic zaksięguje dokładnie je albo nic.',
+    'signedPosting.col.account': 'Konto',
+    'signedPosting.col.party': 'Kontrahent',
+    'signedPosting.col.debit': 'Wn',
+    'signedPosting.col.credit': 'Ma',
+    'signedPosting.col.total': 'Razem',
+    'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
+    'signedPosting.differs':
+      '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.nothing': 'nic',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Nie zapisano: zatwierdzenia sprzed 12.2026 podpisywały dokument, a nie jego księgowanie.',
     'statement.title': 'Wyciąg rozrachunków',
     'statement.titleOf': 'Wyciąg rozrachunków: {party}',
     'statement.intro':

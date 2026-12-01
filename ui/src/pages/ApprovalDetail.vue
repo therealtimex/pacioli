@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** One single-document approval: the stored snapshot, hash, state and decision. */
+/**
+ * One single-document approval: the stored snapshot, hash, state and
+ * decision, and (r36) what it signed it posts, checked against the draft.
+ */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   approvalApproveBlockers,
@@ -31,6 +34,7 @@ import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
+import SignedPosting from '../components/SignedPosting.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -83,6 +87,8 @@ const ownPost = computed(() => {
   const a = approval.value;
   return Boolean(
     a?.draftedBy &&
+      // r36: it would be refused at posting (SignedPosting says why).
+      !a.postsDifferently &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
       !a.posted &&
@@ -117,6 +123,8 @@ async function postOwn() {
 const posting = computed(() => {
   const a = approval.value;
   if (a?.draftedBy) return null;
+  // r36: posting would be refused: no "the agent posts it next".
+  if (a?.postsDifferently) return null;
   const n = a && postingNotice({
       decision: a.decision,
       posted: a.posted ? 1 : 0,
@@ -287,6 +295,9 @@ usePageTitle(() =>
           entered-on-approval
         />
       </Card>
+
+      <!-- r36: what it posts, as signed; checked against the draft now. -->
+      <SignedPosting :approval="approval" />
 
       <!-- #36: the files the draft was made from; part of what is approved
            when the snapshot signed them. -->

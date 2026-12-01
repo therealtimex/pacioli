@@ -185,6 +185,68 @@ export interface Approval {
   imbalance: Imbalance | null;
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
+  /**
+   * r36 (core-dev-2 r13, master d5c4621e): what it posts, per account and
+   * party, signed with the decision (v4/v5); null for a cancel and for an
+   * approval made before (v2/v3).
+   */
+  posting?: PostingLine[] | null;
+  /**
+   * The first line the draft now posts differently (the approval is then
+   * stale), with the amounts as the server words them; null when it posts
+   * the same, or when not checked (`postingChecked` false: lists, a
+   * document no longer a draft, no posting stored).
+   */
+  postsDifferently?: PostingDifference | null;
+  postingChecked?: boolean;
+}
+
+/** A line of what an approval signed it posts. */
+export interface PostingLine {
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+}
+
+export interface PostingDifference {
+  account: string;
+  party: string | null;
+  /** "Dr 1,000.00", "Cr …", or "nothing", as the server words it. */
+  approved: string;
+  now: string;
+}
+
+/**
+ * What the approval detail says about the signed posting:
+ * - `none`: a cancel (it reverses what posted), nothing to show;
+ * - `notRecorded`: an approval made before postings were signed;
+ * - `differs`: the draft now posts differently (stale: ask again);
+ * - `same`: checked, it still posts exactly this;
+ * - `signed`: shown, not checked now (posted, or no longer a draft).
+ */
+export function signedPostingState(
+  a: Pick<
+    Approval,
+    | 'action'
+    | 'posting'
+    | 'postsDifferently'
+    | 'postingChecked'
+    | 'posted'
+    | 'documentStatus'
+    | 'current'
+  >
+): 'none' | 'notRecorded' | 'differs' | 'same' | 'signed' {
+  if (a.action === 'cancel') return 'none';
+  if (!a.posting) return 'notRecorded';
+  if (a.postsDifferently) return 'differs';
+  // The server compares only a current, unposted draft's posting.
+  return a.postingChecked &&
+    !a.posted &&
+    a.current &&
+    a.documentStatus === 'Draft'
+    ? 'same'
+    : 'signed';
 }
 
 /* ------------------------------------------------------------------ */

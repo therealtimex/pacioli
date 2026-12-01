@@ -205,6 +205,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Quá hạn',
     'contacts.statement': 'Bảng kê công nợ',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'Bút toán được duyệt',
+    'signedPosting.help':
+      'Được ký cùng quyết định: các dòng sổ cái người duyệt chấp thuận. Chứng từ chỉ được ghi sổ đúng như vậy, nếu không thì không ghi.',
+    'signedPosting.col.account': 'Tài khoản',
+    'signedPosting.col.party': 'Đối tượng',
+    'signedPosting.col.debit': 'Nợ',
+    'signedPosting.col.credit': 'Có',
+    'signedPosting.col.total': 'Tổng',
+    'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
+    'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
+    'signedPosting.differs':
+      '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.nothing': 'không có',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Không được lưu: các phê duyệt trước 12/2026 ký nội dung chứng từ, không ký bút toán.',
     'statement.title': 'Bảng kê công nợ',
     'statement.titleOf': 'Bảng kê công nợ: {party}',
     'statement.intro':

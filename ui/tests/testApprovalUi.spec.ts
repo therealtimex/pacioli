@@ -11697,6 +11697,195 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
   t.end();
 });
 
+test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const posting = [
+    {
+      account: 'Office Expenses',
+      party: null,
+      debit: '120.00',
+      credit: '0.00',
+    },
+    { account: 'Cash', party: null, debit: '0.00', credit: '120.00' },
+  ];
+  const base = {
+    action: 'submit',
+    posting,
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+  };
+  t.deepEqual(
+    [
+      v.signedPostingState(base),
+      v.signedPostingState({
+        ...base,
+        postsDifferently: {
+          account: 'Cash',
+          party: null,
+          approved: 'Cr $120.00',
+          now: 'Cr $125.00',
+        },
+      }),
+      v.signedPostingState({ ...base, posting: null }),
+      v.signedPostingState({ ...base, action: 'cancel', posting: null }),
+      v.signedPostingState({ ...base, postingChecked: false }),
+      v.signedPostingState({
+        ...base,
+        posted: { at: 'x', by: 'y' },
+        documentStatus: 'Submitted',
+      }),
+    ],
+    ['same', 'differs', 'notRecorded', 'none', 'signed', 'signed'],
+    'checked and the same; differs; not recorded (v2/v3); a cancel shows none; unchecked or posted: shown, not claimed the same'
+  );
+  // Rendered, in each language.
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const approval = (o: Record<string, unknown>) => ({
+    approval: {
+      id: 'APR-1',
+      schemaName: 'JournalEntry',
+      name: 'JV-1',
+      ...base,
+      ...o,
+    },
+  });
+  const plain = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const same = await renderSfc(file, approval({}));
+      t.ok(
+        /data-state="same"/.test(same) &&
+          (same.match(/data-test="signed-posting-line"/g) ?? []).length === 2 &&
+          plain(same).includes(translate(lang, 'signedPosting.same')) &&
+          !same.includes('posts-differently'),
+        `${lang}: the signed rows, "still posts exactly this", no warning`
+      );
+      const differs = await renderSfc(
+        file,
+        approval({
+          postsDifferently: {
+            account: 'Cash',
+            party: null,
+            approved: 'Cr $120.00',
+            now: 'Cr $125.00',
+          },
+        })
+      );
+      t.ok(
+        /data-test="posts-differently"/.test(differs) &&
+          plain(differs).includes(
+            translate(lang, 'signedPosting.differs', {
+              account: 'Cash',
+              approved: 'Cr $120.00',
+              now: 'Cr $125.00',
+            })
+          ) &&
+          !plain(differs).includes(translate(lang, 'signedPosting.same')),
+        `${lang}: posts differently: the account, approved and now, stale, ask again`
+      );
+      const old = await renderSfc(file, approval({ posting: null }));
+      t.ok(
+        /data-test="signed-posting-not-recorded"/.test(old) &&
+          !old.includes('posts-differently') &&
+          !old.includes('signed-posting-line'),
+        `${lang}: an approval made before: not recorded, no warning`
+      );
+      const cancel = await renderSfc(
+        file,
+        approval({ action: 'cancel', posting: null })
+      );
+      t.notOk(
+        /signed-posting|posts-differently/.test(cancel),
+        `${lang}: a cancel: nothing`
+      );
+      const newAccount = await renderSfc(
+        file,
+        approval({
+          postsDifferently: {
+            account: '6422 Admin',
+            party: 'Walk-in',
+            approved: 'nothing',
+            now: 'Dr $1.00',
+          },
+        })
+      );
+      t.ok(
+        plain(newAccount).includes(
+          translate(lang, 'signedPosting.differs', {
+            account: translate(lang, 'signedPosting.accountParty', {
+              account: '6422 Admin',
+              party: 'Walk-in',
+            }),
+            approved: translate(lang, 'signedPosting.nothing'),
+            now: 'Dr $1.00',
+          })
+        ) &&
+          !/font-semibold[^>]*signed-posting-line|signed-posting-line[^>]*font-semibold/.test(
+            newAccount
+          ),
+        `${lang}: a new account in what it posts now: named with its party, "approved: nothing" in words; no signed row marked`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+
+  // On the suite's server: a journal entry asked for approval signs its posting.
+  const je = await draftJE('2026-11-20', '120.00', 'r36 signed posting');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r36-req'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const got = (await api.getApproval(APPROVER_TOKEN, String(req.approval.id)))
+    .approval;
+  const sum = (side: 'debit' | 'credit') =>
+    (got.posting ?? []).reduce((a, l) => a + Number(l[side]), 0);
+  t.deepEqual(
+    [
+      Array.isArray(got.posting),
+      sum('debit'),
+      sum('credit'),
+      got.postsDifferently,
+      got.postingChecked,
+      v.signedPostingState(got),
+    ],
+    [true, 120, 120, null, true, 'same'],
+    'the detail: the posting it signed (120 debit, 120 credit), checked, the same'
+  );
+  const list = (await api.listApprovals(APPROVER_TOKEN, 'pending')).approvals;
+  const row = list.find((a) => a.id === got.id);
+  t.deepEqual(
+    [row?.postingChecked, row?.postsDifferently],
+    [false, null],
+    'the list does not check (nothing is shown there)'
+  );
+  await api.decide(APPROVER_TOKEN, got.id, {
+    decision: 'reject',
+    approverId: 'R36 Owner',
+    reason: 'test only (synthetic, r36)',
+  });
+  const page = read('ui/src/pages/ApprovalDetail.vue');
+  t.ok(
+    /<SignedPosting :approval="approval" \/>/.test(page) &&
+      !/SignedPosting/.test(read('ui/src/pages/ApprovalList.vue')),
+    'on the approval detail only, not the list'
+  );
+  t.ok(
+    /if \(a\?\.postsDifferently\) return null;/.test(page) &&
+      /!a\.postsDifferently &&/.test(page),
+    'posting differently: no "the agent posts it next" and no Post now (posting would be refused)'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

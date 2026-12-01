@@ -208,6 +208,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
     'contacts.statement': 'Statement',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'What this approval posts',
+    'signedPosting.help':
+      'Signed with the decision: the ledger rows the approver approves. The draft posts exactly these, or not at all.',
+    'signedPosting.col.account': 'Account',
+    'signedPosting.col.party': 'Party',
+    'signedPosting.col.debit': 'Debit',
+    'signedPosting.col.credit': 'Credit',
+    'signedPosting.col.total': 'Total',
+    'signedPosting.same': 'The draft still posts exactly this.',
+    'signedPosting.differsTitle': 'The draft now posts differently.',
+    'signedPosting.differs':
+      '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.nothing': 'nothing',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Not recorded: approvals made before 2026-12 signed the document, not what it posts.',
     'statement.title': 'Statement',
     'statement.titleOf': 'Statement: {party}',
     'statement.intro':
