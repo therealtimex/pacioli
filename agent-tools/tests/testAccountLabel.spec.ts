@@ -504,6 +504,35 @@ test("verifier-2 r45 (plain names): create_account and rename_account refuse ano
   );
 });
 
+test('verifier-2 r47 note 1: an account may be renamed to its own label, in another case', async (t) => {
+  // "Retainer Income" (made above, referred to by nothing) labelled, then
+  // renamed to that label in another case.
+  await relabelAccount(plain, {
+    account: 'Retainer Income',
+    label: 'Retainer Fees',
+    by: 'label-agent',
+    reason: 'clearer',
+  });
+  const renamed = await plainRefused(() =>
+    plainWrite('rename_account', {
+      account: 'Retainer Income',
+      newName: 'RETAINER fees',
+    })
+  );
+  t.equal(renamed, 'not refused', 'rename_account to its own label: allowed');
+  const back = (
+    (await plain.db.getAllRaw('Account', {
+      fields: ['name', 'label'],
+      filters: { name: 'RETAINER fees' },
+    })) as Any[]
+  )[0];
+  t.deepEqual(
+    [back?.name, back?.label],
+    ['RETAINER fees', 'Retainer Fees'],
+    'renamed; its label kept'
+  );
+});
+
 test('cleanup plain', async () => {
   await plain.close();
 });
