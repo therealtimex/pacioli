@@ -264,12 +264,7 @@ import {
   paymentTypeKey,
 } from '../src/lib/docTypes';
 import { titleHold } from '../src/lib/usePageTitle';
-import {
-  ORDER_SCHEMAS,
-  deliveryTracked,
-  orderStateKey,
-  returnedOf,
-} from '../src/lib/orders';
+import { ORDER_SCHEMAS, orderStateKey, returnedOf } from '../src/lib/orders';
 import {
   Approval,
   Batch,
@@ -15242,9 +15237,18 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   ).order;
   const p = orderView.progress.lines[0];
   t.deepEqual(
-    [orderView.status, p.ordered, p.billed, p.billingDrafts, p.toBill],
-    ['confirmed', 5, 2, 4, 3],
-    `${soName}: confirmed; 5 ordered, 2 billed (posted), 4 in drafts, 3 left to bill`
+    [
+      orderView.status,
+      p.ordered,
+      p.billed,
+      p.billingDrafts,
+      p.toBill,
+      p.deliveryTracked,
+      p.delivered,
+      p.toDeliver,
+    ],
+    ['confirmed', 5, 2, 4, 3, false, null, 0],
+    `${soName}: confirmed; 5 ordered, 2 billed (posted), 4 in drafts, 3 left to bill; a service line has no delivery side (core-dev-2, master 2076b1f9)`
   );
 
   // A purchase order's goods are received, not delivered: its own words.
@@ -15291,6 +15295,22 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     `the list (sales, open): ${soName} with its state in words, 1 line to bill, linked; the draft purchase order not among the open ones`
   );
   list.unmount();
+  // A services-only order is to bill, not to deliver (lead r60).
+  const toDeliverList = await mountApp('Orders.vue', '/orders?show=toDeliver');
+  const toBillList = await mountApp('Orders.vue', '/orders?show=toBill');
+  t.deepEqual(
+    [
+      toDeliverList.where('data-order', soName).length,
+      toBillList.where('data-order', soName).length,
+      textOf(
+        within54(rowOf(toBillList, soName) ?? toBillList.root, 'order-left')
+      ).includes(translateCount('en', 'orders.left.toDeliver', 1)),
+    ],
+    [0, 1, false],
+    `${soName} (services only): under To bill, not under To deliver; no line to deliver`
+  );
+  toDeliverList.unmount();
+  toBillList.unmount();
   const pos = await mountApp('Orders.vue', '/orders?side=purchase&show=all');
   const poRow = rowOf(pos, poName);
   const posOpen = await mountApp('Orders.vue', '/orders?side=purchase');
@@ -15314,6 +15334,16 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   });
   const cell = (id: string) =>
     od.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0];
+  const dash54 = od.byTest('line-delivered')[0];
+  t.deepEqual(
+    [
+      dash54 && textOf(dash54).trim(),
+      dash54?.props['data-tracked'],
+      dash54?.children.find((c) => c.tag === 'span')?.props.title,
+    ],
+    ['—', 'false', translate('en', 'orders.notStock')],
+    `${soName}'s service line on the order page: "—" for delivery, titled why (the server's deliveryTracked false, not a stand-in)`
+  );
   const docs = od
     .byTest('order-document')
     .map((n) => [
@@ -15549,86 +15579,24 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   });
   const cell2 = (id: string) =>
     od2.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0];
-  const returnedWant = deliveryTracked(after)
-    ? translate('en', 'orders.returned.split.sales', {
-        delivery: String(after.deliveryReturned ?? 0),
-        billing: '1',
-      })
-    : '1';
+  // The service line has no delivery side (master 2076b1f9): what came
+  // back is what was credited, one number.
+  const returnedWant = '1';
   t.deepEqual(
-    [after.billed, after.billingReturned, cell2('line-returned')],
-    [1, 1, returnedWant],
+    [
+      after.billed,
+      after.billingReturned,
+      after.deliveryTracked,
+      cell2('line-returned'),
+    ],
+    [1, 1, false, returnedWant],
     `a credit note of 1: billed 1 net, 1 credited; the line says "${returnedWant}"`
   );
   od2.unmount();
 
-  // 8. A line with no delivery side (lead r58, core-dev-2's change to
-  // come: deliveryTracked false, delivered null, toDeliver 0): "—" with
-  // its reason, nothing to deliver, the returns as credited. The server's
-  // answer with that line's progress so.
-  const real = (
-    await api.view<{ order: import('../src/lib/orders').OrderView }>(
-      APPROVER_TOKEN,
-      `order/${encodeURIComponent(soName)}`
-    )
-  ).order;
-  const untracked = {
-    ...real,
-    progress: {
-      ...real.progress,
-      toDeliver: false,
-      lines: real.progress.lines.map((l) => ({
-        ...l,
-        deliveryTracked: false,
-        delivered: null,
-        deliveryReturned: null,
-        deliveryDrafts: null,
-        toDeliver: 0,
-      })),
-    },
-  };
-  const od3 = await mountApp(
-    'OrderDetail.vue',
-    `/orders/${soName}`,
-    { name: soName },
-    {
-      'lib/useApi': {
-        api: {
-          ...api,
-          view: async (tk: string, name: string) =>
-            name.startsWith('order/')
-              ? { order: untracked }
-              : api.view(tk, name),
-        },
-        token: () => APPROVER_TOKEN,
-        handleError: String,
-      },
-    }
-  );
-  const dash = od3.byTest('line-delivered')[0];
-  const dashSpan = dash?.children.find((c) => c.tag === 'span');
-  t.deepEqual(
-    [
-      dash && textOf(dash).trim(),
-      dash?.props['data-tracked'],
-      dashSpan?.props.title,
-      od3
-        .byTest('line-left')
-        .map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0],
-      od3.byTest('line-returned').map((n) => textOf(n).trim())[0],
-    ],
-    [
-      '—',
-      'false',
-      translate('en', 'orders.notStock'),
-      translate('en', 'orders.lineLeft.toBill', {
-        quantity: String(real.progress.lines[0].toBill),
-      }),
-      '1',
-    ],
-    'a line that isn’t a stock item: "—" for delivery, titled why; only what’s left to bill; returned as credited'
-  );
-  od3.unmount();
+  // 8. A line with no delivery side: the service line above, on the
+  // server's view since core-dev-2's 2076b1f9 (lead r60; was a stand-in
+  // answer), and returnedOf by case.
   const prog = (o: Partial<import('../src/lib/orders').OrderLineProgress>) =>
     ({
       orderItem: 'x',
