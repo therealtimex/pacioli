@@ -39,6 +39,8 @@ import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
+import Orders from './pages/Orders.vue';
+import OrderDetail from './pages/OrderDetail.vue';
 import PricesUnits from './pages/PricesUnits.vue';
 import PriceListDetail from './pages/PriceListDetail.vue';
 import CashFlow from './pages/CashFlow.vue';
@@ -145,6 +147,14 @@ export const router = createRouter({
       path: '/quotes/:name',
       name: 'quote',
       component: QuoteDetail,
+      props: true,
+    },
+    // #47: sales and purchase orders, read-only (an order never posts).
+    { path: '/orders', name: 'orders', component: Orders },
+    {
+      path: '/orders/:name',
+      name: 'order',
+      component: OrderDetail,
       props: true,
     },
     { path: '/prices', name: 'prices', component: PricesUnits },

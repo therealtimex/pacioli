@@ -56,6 +56,8 @@ async function paidInvoice(
   return pay.name!;
 }
 
+// Pacioli (#54): every row, reverted ones included, on purpose: "nothing
+// posted" must also hold for a post followed by its reversal.
 async function ledgerCount() {
   return (
     await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {

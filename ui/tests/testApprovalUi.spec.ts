@@ -256,6 +256,7 @@ import {
   paymentTypeKey,
 } from '../src/lib/docTypes';
 import { titleHold } from '../src/lib/usePageTitle';
+import { ORDER_SCHEMAS, orderStateKey } from '../src/lib/orders';
 import {
   Approval,
   Batch,
@@ -8543,9 +8544,23 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
   const quote = /export const SALES_QUOTE = '(\w+)'/.exec(
     src('agent-tools/tools/quotes.ts')
   )?.[1];
+  // #47: the orders' types (agent-tools/tools/orders.ts SALES_ORDER and
+  // PURCHASE_ORDER, ModelNameEnum names), which never post.
+  const orderTools = src('agent-tools/tools/orders.ts');
+  const orders = ['SALES_ORDER', 'PURCHASE_ORDER'].map(
+    (c) =>
+      new RegExp(`export const ${c} = ModelNameEnum\\.(\\w+)`).exec(
+        orderTools
+      )?.[1]
+  );
   t.ok(
-    postable.length >= 7 && quote,
-    'the route types and the quote were read'
+    postable.length >= 7 && quote && orders.every(Boolean),
+    'the route types, the quote and the orders were read'
+  );
+  t.deepEqual(
+    [...ORDER_SCHEMAS],
+    orders,
+    'the order pages know the tools’ two order types'
   );
   t.deepEqual(
     [...DOCUMENT_SCHEMAS],
@@ -8554,8 +8569,8 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
   );
   t.deepEqual(
     [...NAMED_TYPES],
-    [...postable, quote],
-    'every one of them, and the quote, has a name'
+    [...postable, quote, ...orders],
+    'every one of them, the quote and the orders have a name'
   );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).flatMap((lang) =>
@@ -14393,6 +14408,355 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // The build is this test's own (#55's isolate names what a file leaves).
     fs.rmSync(out, { recursive: true, force: true });
   }
+  t.end();
+});
+
+test('ui r54 (#47): the order pages on the suite’s server: the list and the order with its progress, Print, the order on what it made and in the approval, the over-quantity refusal in words', async (t) => {
+  const fyo = getFyo();
+  type N54 = import('./sfc').TestNode;
+  const within54All = (n: N54, id: string) =>
+    allNodes(n).filter((x) => x.props['data-test'] === id);
+  const within54 = (n: N54, id: string) => within54All(n, id)[0] ?? n;
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('r54-customer'),
+    name: 'R54 Order Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_party', {
+    idempotencyKey: key('r54-supplier'),
+    name: 'R54 Order Supplier',
+    role: 'Supplier',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r54-item'),
+    name: 'R54 Fitting',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  // 1. A sales order of 5, confirmed; 2 billed and posted; then drafts of
+  // 1 and 3, which together are more than the 3 left: refused at the
+  // request. A purchase order left in draft.
+  const so = await agentTool('create_draft_sales_order', {
+    idempotencyKey: key('r54-so'),
+    party: 'R54 Order Customer',
+    date: '2026-04-01',
+    expectedDate: '2026-04-20',
+    paymentTermDays: 30,
+    items: [{ item: 'R54 Fitting', quantity: 5, rate: '10.00', tax: null }],
+  });
+  const soName = so.name as string;
+  const line = so.lines[0].orderItem as string;
+  await agentTool('confirm_order', {
+    idempotencyKey: key('r54-confirm'),
+    order: soName,
+  });
+  const made = async (quantity: number, date: string) =>
+    (
+      await agentTool('draft_invoice_from_order', {
+        idempotencyKey: key('r54-inv'),
+        order: soName,
+        date,
+        lines: [{ orderItem: line, quantity }],
+      })
+    ).draft.name as string;
+  const inv1 = await made(2, '2026-04-05');
+  const req1 = await agentTool('request_approval', {
+    idempotencyKey: key('r54-req'),
+    schemaName: 'SalesInvoice',
+    name: inv1,
+  });
+  await api.decide(APPROVER_TOKEN, String(req1.approval.id), {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'checked (synthetic, r54)',
+  });
+  await agentTool('submit_document', {
+    idempotencyKey: key('r54-post'),
+    schemaName: 'SalesInvoice',
+    name: inv1,
+  });
+  const inv2 = await made(1, '2026-04-06');
+  // The tools count drafts too, so the second is made by hand, as the
+  // core's own test does (testOrderPosting): each draft alone is within
+  // the 3 left; together they are 4.
+  const byHand = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'R54 Order Customer',
+    date: '2026-04-07',
+    order: soName,
+  });
+  await byHand.append('items', {
+    item: 'R54 Fitting',
+    quantity: 3,
+    rate: fyo.pesa(10),
+    orderItem: line,
+  });
+  await byHand.sync();
+  const inv3 = byHand.name as string;
+  const refusedWith = await agentTool('request_batch_approval', {
+    idempotencyKey: key('r54-batch'),
+    documents: [inv2, inv3].map((name) => ({
+      schemaName: 'SalesInvoice',
+      name,
+    })),
+  }).then(
+    () => null,
+    (e: Error) => e.message
+  );
+  t.ok(
+    refusedWith !== null && /VALIDATION_ERROR/.test(refusedWith),
+    `both drafts in one batch: refused at the request (${refusedWith})`
+  );
+  const po = await agentTool('create_draft_purchase_order', {
+    idempotencyKey: key('r54-po'),
+    party: 'R54 Order Supplier',
+    date: '2026-04-02',
+    items: [{ item: 'R54 Fitting', quantity: 4, rate: '6.00', tax: null }],
+  });
+  const poName = po.name as string;
+
+  // 2. The views, as the pages read them.
+  const orderView = (
+    await api.view<{ order: import('../src/lib/orders').OrderView }>(
+      APPROVER_TOKEN,
+      `order/${encodeURIComponent(soName)}`
+    )
+  ).order;
+  const p = orderView.progress.lines[0];
+  t.deepEqual(
+    [orderView.status, p.ordered, p.billed, p.billingDrafts, p.toBill],
+    ['confirmed', 5, 2, 4, 3],
+    `${soName}: confirmed; 5 ordered, 2 billed (posted), 4 in drafts, 3 left to bill`
+  );
+
+  // A purchase order's goods are received, not delivered: its own words.
+  t.deepEqual(
+    [
+      orderStateKey('partly done', 'purchase'),
+      orderStateKey('partly done'),
+      orderStateKey('completed', 'purchase'),
+      orderStateKey('something new'),
+    ],
+    [
+      'orders.state.purchase.partlyDone',
+      'orders.state.partlyDone',
+      'orders.state.completed',
+      null,
+    ],
+    'the state in words, by side; an unknown state keeps the server’s word'
+  );
+
+  // 3. The list, mounted.
+  const rowOf = (page: Awaited<ReturnType<typeof mountApp>>, name: string) =>
+    page.where('data-order', name)[0];
+  const list = await mountApp('Orders.vue', '/orders');
+  const soRow = rowOf(list, soName);
+  const words = (k: string | null) => (k ? translate('en', k) : null);
+  t.deepEqual(
+    [
+      Boolean(soRow),
+      soRow && textOf(within54(soRow, 'order-state')).trim(),
+      soRow &&
+        textOf(within54(soRow, 'order-left')).includes(
+          translateCount('en', 'orders.left.toBill', 1)
+        ),
+      soRow && within54(soRow, 'order-link').props.href,
+      rowOf(list, poName) ?? null,
+    ],
+    [
+      true,
+      words(orderStateKey(orderView.progress.state)),
+      true,
+      `/orders/${soName}`,
+      null,
+    ],
+    `the list (sales, open): ${soName} with its state in words, 1 line to bill, linked; the draft purchase order not among the open ones`
+  );
+  list.unmount();
+  const pos = await mountApp('Orders.vue', '/orders?side=purchase&show=all');
+  const poRow = rowOf(pos, poName);
+  const posOpen = await mountApp('Orders.vue', '/orders?side=purchase');
+  t.deepEqual(
+    [
+      poRow && textOf(within54(poRow, 'order-state')).trim(),
+      poRow && textOf(within54(poRow, 'order-left')).trim(),
+      rowOf(pos, soName) ?? null,
+      posOpen.where('data-order', poName).length,
+    ],
+    [translate('en', 'orders.status.draft'), '—', null, 0],
+    'purchase orders, all: the draft one says Draft, nothing left counted; the sales order not there; not among the open ones'
+  );
+  pos.unmount();
+  posOpen.unmount();
+
+  // 4. The order, mounted: its lines' progress, the documents made from
+  // it, Print.
+  const od = await mountApp('OrderDetail.vue', `/orders/${soName}`, {
+    name: soName,
+  });
+  const cell = (id: string) =>
+    od.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0];
+  const docs = od
+    .byTest('order-document')
+    .map((n) => [
+      n.props['data-name'],
+      textOf(within54(n, 'order-document-status')).trim(),
+    ]);
+  t.deepEqual(
+    [
+      cell('order-status'),
+      cell('order-progress-state'),
+      cell('line-billed'),
+      cell('line-left'),
+      od.byTest('print').length,
+      od.byTest('order-never-posts').length,
+      docs.sort(),
+    ],
+    [
+      translate('en', 'orders.status.confirmed'),
+      words(orderStateKey(orderView.progress.state)),
+      `2 ${translate('en', 'orders.inDrafts', { quantity: '4' })}`,
+      [
+        p.toDeliver
+          ? translate('en', 'orders.lineLeft.toDeliver', {
+              quantity: String(p.toDeliver),
+            })
+          : '',
+        translate('en', 'orders.lineLeft.toBill', { quantity: '3' }),
+      ]
+        .filter(Boolean)
+        .join(' '),
+      1,
+      1,
+      [
+        [inv1, translate('en', 'orders.made.posted')],
+        [inv2, translate('en', 'orders.made.draft')],
+        [inv3, translate('en', 'orders.made.draft')],
+      ].sort(),
+    ],
+    `${soName}: Confirmed, its state; billed 2 with 4 in drafts; 3 left to bill; Print; never posts; the three invoices made from it with their states`
+  );
+  od.unmount();
+  // r56: an order prints in every status, through the same print route.
+  const printed = await Promise.all(
+    [
+      ['SalesOrder', soName],
+      ['PurchaseOrder', poName],
+    ].map(async ([schemaName, name]) => {
+      const pr = (
+        await api.view<{ print: PrintResult }>(
+          APPROVER_TOKEN,
+          `print/${schemaName}/${encodeURIComponent(name)}`
+        )
+      ).print;
+      return isPdf(pdfBytes(pr.pdfBase64));
+    })
+  );
+  t.deepEqual(
+    [
+      printed,
+      canPrint('SalesOrder', null),
+      canPrint('PurchaseOrder', 'cancelled'),
+      canPrint('SalesInvoice', 'cancelled'),
+      canPrint('JournalEntry', 'posted'),
+    ],
+    [[true, true], true, true, false, false],
+    'Print: the confirmed sales order and the draft purchase order as PDFs; an order prints in any status, a cancelled invoice still not'
+  );
+
+  // 5. What it made: the invoice's page links the order; the approval
+  // shows it in what was approved.
+  // The document view (agent-tools/helpers.ts serializeInvoice) names a
+  // quote and a price list but not yet the order: asked of agent-dev via
+  // the lead. Until then the page gets the real answer with `order` added.
+  const realDoc = await api.view<{ document: Record<string, unknown> }>(
+    APPROVER_TOKEN,
+    `document/SalesInvoice/${encodeURIComponent(inv1)}`
+  );
+  const docViewHasOrder = 'order' in realDoc.document;
+  const withOrder = {
+    ...api,
+    view: async (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      const out = (await api.view(tk, name, q)) as {
+        document?: Record<string, unknown>;
+      };
+      return name.startsWith('document/SalesInvoice/') && out.document
+        ? { ...out, document: { order: soName, ...out.document } }
+        : out;
+    },
+  };
+  const docPage = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${inv1}`,
+    { schemaName: 'SalesInvoice', name: inv1 },
+    {
+      'lib/useApi': {
+        api: withOrder,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const orderLink = docPage.byTest('doc-order')[0];
+  const approval = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${req1.approval.id}`,
+    { id: String(req1.approval.id) }
+  );
+  const approved = textOf(approval.root).replace(/\s+/g, '');
+  t.deepEqual(
+    [
+      orderLink?.props.href,
+      orderLink && textOf(orderLink).trim(),
+      approved.includes(
+        `${translate('en', 'field.order')}:${soName}`.replace(/\s+/g, '')
+      ),
+    ],
+    [`/orders/${soName}`, soName, true],
+    `${inv1}: its page links ${soName} (the view's order${
+      docViewHasOrder ? '' : ' added: not in the document view yet'
+    }); its approval shows the order in the approved content (the stored snapshot)`
+  );
+  docPage.unmount();
+  approval.unmount();
+
+  // 6. The refused request in the activity log: in words, each line's issue.
+  const activity = await mountApp('Activity.vue', '/activity');
+  const refused = activity
+    .byTest('activity-error')
+    .find((n) =>
+      textOf(n).includes(
+        translate('en', 'orders.refusal.ORDER_QUANTITY_REFUSED')
+      )
+    );
+  const issues = refused
+    ? within54All(refused, 'activity-error-issues')
+        .flatMap((u) => u.children.filter((c) => c.tag === 'li'))
+        .map((li) => textOf(li).trim())
+    : [];
+  t.ok(
+    refused !== undefined &&
+      textOf(refused).includes('VALIDATION_ERROR') &&
+      issues.length === 1 &&
+      issues[0].includes(soName) &&
+      issues[0].includes(inv3),
+    `the activity log: the refused batch request in words, its code, and the line's issue (${issues[0]})`
+  );
+  activity.unmount();
   t.end();
 });
 
