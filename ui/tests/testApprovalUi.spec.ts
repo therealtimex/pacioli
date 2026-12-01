@@ -13099,6 +13099,147 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   t.end();
 });
 
+test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  t.ok(
+    /<PostsToDisabled\s+:record="approval"\s+:items="approval\.postsToDisabled"\s*\/>/.test(
+      read('ui/src/pages/ApprovalDetail.vue')
+    ),
+    'the single detail shows the warning (the record, its items; the single words)'
+  );
+  const fyo = getFyo();
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r52-acc'),
+    name: 'R52 Stamps',
+    parentAccount: group.name,
+    isGroup: false,
+  });
+  const draft = async (remark: string) => {
+    const d = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-27',
+      userRemark: remark,
+      accounts: [
+        { account: 'R52 Stamps', debit: fyo.pesa(7), credit: fyo.pesa(0) },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(7) },
+      ],
+    });
+    await d.sync();
+    return d.name as string;
+  };
+  const [j1, j2] = [
+    await draft('r52 approved (synthetic)'),
+    await draft('r52 pending (synthetic)'),
+  ];
+  const a1 = await agentTool('request_approval', {
+    idempotencyKey: key('r52-a1'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  await api.decide(APPROVER_TOKEN, String(a1.approval.id), {
+    decision: 'approve',
+    approverId: 'R52 Owner',
+    reason: 'checked (synthetic, r52)',
+  });
+  const a2 = await agentTool('request_approval', {
+    idempotencyKey: key('r52-a2'),
+    schemaName: 'JournalEntry',
+    name: j2,
+  });
+  const setDisabled = (disabled: boolean) =>
+    fyo.db.update('Account', { name: 'R52 Stamps', disabled } as never);
+  await setDisabled(true);
+  const approved = (
+    await api.getApproval(APPROVER_TOKEN, String(a1.approval.id))
+  ).approval;
+  const pending = (
+    await api.getApproval(APPROVER_TOKEN, String(a2.approval.id))
+  ).approval;
+  t.deepEqual(
+    [
+      approved.status,
+      approved.effectiveStatus,
+      approved.postsToDisabled,
+      v.disabledWarning(approved, approved.postsToDisabled, false)?.key,
+      pending.postsToDisabled?.[0]?.name,
+      v.disabledWarning(pending, pending.postsToDisabled, false)?.key,
+      v.approvalApproveBlockers(pending).includes('block.postsToDisabled'),
+    ],
+    [
+      'approved',
+      'approved',
+      [{ schemaName: 'JournalEntry', name: j1, accounts: ['R52 Stamps'] }],
+      'disabled.whatSingle',
+      j2,
+      'disabled.whatPending',
+      true,
+    ],
+    `${a1.approval.id} (approved) and ${a2.approval.id} (pending): R52 Stamps named; the single's words; Approve not offered on the pending one`
+  );
+  const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const text = (
+        await renderSfc(card, {
+          record: approved,
+          items: approved.postsToDisabled,
+        })
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+      t.ok(
+        text.includes(translate(lang, 'disabled.title')) &&
+          text.includes(j1) &&
+          text.includes(translate(lang, 'disabled.whatSingle')),
+        `${lang}: the single approval's words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+  const refused = await agentTool('submit_document', {
+    idempotencyKey: key('r52-submit'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  }).then(
+    () => 'posted',
+    (e: Error) => e.message
+  );
+  t.ok(
+    /ACCOUNT_DISABLED/.test(refused),
+    `Post stops at it (${refused.slice(0, 60)})`
+  );
+  await setDisabled(false);
+  t.equal(
+    (await api.getApproval(APPROVER_TOKEN, String(a1.approval.id))).approval
+      .postsToDisabled,
+    undefined,
+    'enabled again: no warning'
+  );
+  await agentTool('submit_document', {
+    idempotencyKey: key('r52-submit-2'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  const after = (await api.getApproval(APPROVER_TOKEN, String(a1.approval.id)))
+    .approval;
+  t.ok(
+    Boolean(after.posted),
+    `${j1} posts under the same approval (posted ${after.posted?.at ?? ''})`
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
