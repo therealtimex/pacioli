@@ -11793,6 +11793,18 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
       ),
     'PdfPrint: the frame in print mode, only its pictures printed; the receipt prints through it'
   );
+  // verifier-2 r45 note 1: each picture prints at its own page's width.
+  const { pointsToMm } = await import('../src/lib/print');
+  t.deepEqual(
+    [pointsToMm(226.77), pointsToMm(595.28), pointsToMm(612)],
+    ['80mm', '210mm', '215.9mm'],
+    'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
+  );
+  t.ok(
+    /width: pointsToMm\(im\.width\)/.test(pp) &&
+      /:style="\{ width: p\.width \}"/.test(pp),
+    'PdfPrint sizes each picture from its own page (not one width for all)'
+  );
   t.end();
 });
 
