@@ -75,6 +75,25 @@ const draftInput = (key: string, overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+test('secret inputs (#31): declared input fields, and never with logRequest', (t) => {
+  // loggedRequest masks a secret by its field name in the logged request;
+  // a logRequest that renamed or nested it would log it in clear
+  // (agent-dev's r71 note 1). So no tool has both.
+  const secret = Object.values(AGENT_TOOLS).filter(
+    (tool) => tool.kind === 'write' && tool.secretInputs?.length
+  );
+  t.ok(secret.length >= 1, `${secret.length} tool(s) with secret inputs`);
+  for (const tool of secret) {
+    if (tool.kind !== 'write') continue;
+    t.equal(tool.logRequest, undefined, `${tool.name}: no logRequest beside secretInputs`);
+    const shape = (tool.input as unknown as { shape: Record<string, unknown> }).shape;
+    for (const f of tool.secretInputs ?? []) {
+      t.ok(f in shape, `${tool.name}: secret "${f}" is one of its input fields`);
+    }
+  }
+  t.end();
+});
+
 test('masters: create_party and create_item', async (t) => {
   const party = await run('create_party', {
     idempotencyKey: k('party'),

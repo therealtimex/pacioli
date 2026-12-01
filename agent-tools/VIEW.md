@@ -26,6 +26,7 @@
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
 | `GET /api/view/gst-register?kind=sales\|purchase&from&to&format` | `{ gstRegister }`, as `get_gst_register` returns it (India, #24). |
 | `GET /api/view/gstr-1?from&to&format&table` | `{ gstr1 }`, as `get_gstr1` returns it (India, #24); GSTR-3B is `/api/view/statutory-form?form=IN-GSTR-3B&from&to`. |
+| `GET /api/view/1099-totals?year&format&t.<box>` | `{ form1099 }`, as `get_1099_totals` returns it (US, #31); `t.NEC-1a=2000.00` etc. give a box's threshold. |
 | `GET /api/view/sales-tax?from&to&format&table` | `{ salesTax }`, as `get_sales_tax_liability` returns it (US, #30). |
 | `GET /api/view/bank` | `{ count, accounts }`. See below. |
 | `GET /api/view/bank/lines?account&status&from&to&limit` | `{ count, total, truncated, lines }`. See below. |

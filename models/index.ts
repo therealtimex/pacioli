@@ -148,6 +148,11 @@ import './posting/returnRepair';
 export async function getRegionalModels(
   countryCode: string
 ): Promise<ModelMap> {
+  if (countryCode === 'us') {
+    // #31: the 1099 payee fields checked on save.
+    const { Party } = await import('./regionalModels/us/Party');
+    return { Party };
+  }
   if (countryCode !== 'in') {
     return {};
   }
