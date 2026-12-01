@@ -27,6 +27,7 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 - Sales and purchase invoices in the company currency are rounded to the currency's minor unit (ISO 4217).
 - Pacioli runs as a RealTimeX Local App.
 - A Vietnam pack (TT133): chart of accounts, sub-accounts, VAT at every Vietnamese rate posted as printed on the e-invoice, and the Bảng cân đối số phát sinh and VAT invoice-list reports (`docs/vietnam-pack.md`).
+- Charts of accounts for 13 countries and a standard chart for the rest. India and the United States have tax reports too. `docs/adding-a-country.md` describes how to add a country's chart, statements and tax returns.
 - USD and EUR bank accounts: journal lines carry the foreign amount and rate, exchange differences go to 515/635, and the year-end revaluation goes through 4131. The ledger stays in the company currency.
 - Ledger rows can no longer be written directly, outside a gated posting or a named, audited migration. Audit records are insert-only, and backups never overwrite one another.
 - Agents import a chart and opening balances from a trial balance, a general journal, e-invoice XML, a purchase invoice list and Vietcombank statements. Every import is idempotent, and one approval can cover a whole batch.
