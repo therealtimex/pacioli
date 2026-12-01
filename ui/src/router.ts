@@ -49,6 +49,7 @@ import Contacts from './pages/Contacts.vue';
 import SetupCompany from './pages/SetupCompany.vue';
 import CsvImports from './pages/CsvImports.vue';
 import Budgets from './pages/Budgets.vue';
+import GstRegister from './pages/GstRegister.vue';
 /** #21: the till's pages, their own chunk, loaded on first use. */
 const tillPages = () => import('./pages/tillPages');
 
@@ -179,6 +180,8 @@ export const router = createRouter({
     { path: '/csv-imports', name: 'csv-imports', component: CsvImports },
     // #43: budgets against actuals (in Reports), read-only.
     { path: '/budgets', name: 'budgets', component: Budgets },
+    // r40 (#24): India's GST register (in Reports, India only).
+    { path: '/gst', name: 'gst-register', component: GstRegister },
     { path: '/:rest(.*)*', redirect: '/' },
   ],
 });

@@ -17,16 +17,16 @@
  *   first print and every reprint alike. Nothing stored: cash shows as
  *   recorded and no change line.
  * - `cashTendered` given (lead tools-task r16): it must agree with the
- *   stored value, or it is refused. With nothing stored, the given value
- *   still shows (with the checks it always had): until agent-dev's sale
- *   route stores it, the route and the receipt link it hands the page
- *   (`?cashTendered=`, ui-dev's real-server pin) depend on it. Once every
- *   till sale stores it, this fallback goes.
+ *   stored value, or it is refused. With nothing stored it is refused too
+ *   (lead tools-task r31: every till sale stores it since agent-dev's sale
+ *   route, master 8a48ff36), so no receipt shows a tendered amount or a
+ *   change the books don't hold. A sale recorded before then prints cash as
+ *   recorded, with no change line.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { getAddedLPWithGrandTotal } from 'models/helpers';
-import { formatUnits, parseUnits, SCALE, Units, ZERO } from '../decimal';
+import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { loadDoc } from '../helpers';
 import { moneyToString } from '../money';
@@ -39,7 +39,8 @@ export interface TillReceiptOptions {
   language?: ReceiptLanguage;
   /**
    * The cash the customer handed over (all cash methods together): checked
-   * against the stored value, refused if it disagrees.
+   * against the stored value, refused if it disagrees or nothing is stored.
+   * Not needed: the receipt reads the stored value.
    */
   cashTendered?: string;
 }
@@ -208,7 +209,7 @@ export async function tillReceiptModel(
         )
       : null;
 
-  let tendered: Units | null = stored;
+  const tendered: Units | null = stored;
   if (options.cashTendered !== undefined) {
     const given = parseUnits(options.cashTendered);
     if (isReturn || cash === ZERO) {
@@ -246,20 +247,19 @@ export async function tillReceiptModel(
             )}; the receipt reads the stored value: print without cashTendered`
         );
     } else {
-      // Nothing stored: a sale recorded before the route stores it.
-      if (given === null || given < cash) {
-        throw fieldError(
-          'cashTendered',
-          `is less than the ${show(cash)} paid in cash`
-        );
-      }
-      const unit = 10n ** BigInt(SCALE - decimals);
-      if (given % unit !== ZERO)
-        throw fieldError(
-          'cashTendered',
-          `has more than the currency's ${decimals} decimal place(s)`
-        );
-      tendered = given;
+      // Nothing stored: a sale recorded before the sale route stored it
+      // (lead tools-task r31: the fallback that showed a given value is
+      // gone). Its receipt shows cash as recorded and no change.
+      throw fieldError(
+        'cashTendered',
+        `nothing is stored on ${cashLive
+          .map((p) => p.name)
+          .join(
+            ', '
+          )} (a sale recorded before the till stored the cash handed over); its receipt shows cash as recorded and no change: print without cashTendered`,
+        'VALIDATION_ERROR',
+        { receiptCode: 'CASH_TENDERED_NOT_STORED' }
+      );
     }
   }
 
