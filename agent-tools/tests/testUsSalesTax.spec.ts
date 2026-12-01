@@ -13,12 +13,18 @@
  *   City 1.5", both on City Tax Payable: 0.104 + 0.1545 = 0.2585, posted
  *   0.26; the shares round to 0.10 + 0.15, the cent left goes to the
  *   larger (Beta): 0.10 and 0.16.
- * - S4 (07-12) Tax Exempt Buyer (California), 500.00 with no tax.
+ * - S4 (07-12) Tax Exempt Buyer (California, exempt, certificate
+ *   EX-CA-001), 500.00 with no tax: exempt sales.
+ * - S6 (07-16) Tax Customer NV, 30.00 with no tax: not taxed, Nevada.
  * - S5 (07-15) Tax Customer NV, 40.00 on "Legacy 5" (Old Tax Payable, no
  *   jurisdiction): 2.00, unassigned.
  * - C1 (07-20) credit note against S1, 1 × 33.33: CA −1.9998 → −2.00, LA
  *   −0.83325 → −0.83.
  * - J1 (07-31) CA tax paid: Dr CA Sales Tax Payable 4.00, Cr bank.
+ *
+ * August: the exemption kept on the invoice (lead r15): A1 (08-05) to the
+ * exempt buyer taxed anyway (EXEMPT_CUSTOMER_TAXED), its flag cleared
+ * after, a credit note C2 (08-12) against S4 still exempt.
  *
  * All names and figures are made up (shared rule 9).
  */
@@ -26,7 +32,10 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
-import { getSalesTaxLiability } from 'reports/us/salesTaxLiability';
+import type { SalesTaxLiabilityResult } from 'reports/us/salesTaxLiability';
+import { postingContentHash } from 'models/posting/postingContent';
+import { handleViewRequest } from '../viewHttp';
+import { SALES_TAX_CSV_COLUMNS } from '../tools/salesTax';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -91,7 +100,20 @@ const sale = async (
   ).name as string;
 const S = (name: string) => ({ schemaName: 'SalesInvoice', name });
 const D: Record<string, string> = {};
-const liability = () => getSalesTaxLiability(fyo, JULY);
+const AUGUST = { fromDate: '2026-08-01', toDate: '2026-08-31' };
+const liability = async (period = JULY) =>
+  (await read('get_sales_tax_liability', period)) as SalesTaxLiabilityResult;
+/** As the UI sets it: the party's exemption, on the model. */
+async function setExempt(
+  party: string,
+  exempt: boolean,
+  certificate: string | null
+) {
+  const doc = await fyo.doc.getDoc('Party', party);
+  await doc.set('salesTaxExempt', exempt);
+  await doc.set('exemptionCertificate', certificate);
+  await doc.sync();
+}
 
 test('setup: a US company, its sales tax accounts and templates', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
@@ -195,6 +217,7 @@ test('setup: a US company, its sales tax accounts and templates', async (t) => {
       },
     });
   }
+  await setExempt('Tax Exempt Buyer', true, 'EX-CA-001');
   const income = (
     (await fyo.db.getAllRaw('Account', {
       fields: ['name'],
@@ -250,7 +273,25 @@ test('the sales of June and July, a credit note and a payment of tax', async (t)
   D.S5 = await sale('Tax Customer NV', '2026-07-15', [
     ['Tax Widget', 1, '40.00', 'Legacy 5'],
   ]);
-  await post(['S0', 'S1', 'S2', 'S3', 'S4', 'S5'].map((k) => S(D[k])));
+  D.S6 = await sale('Tax Customer NV', '2026-07-16', [
+    ['Tax Gadget', 3, '10.00', null],
+  ]);
+  await post(['S0', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((k) => S(D[k])));
+  const copy = async (name: string) =>
+    (
+      (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['customerTaxExempt', 'exemptionCertificate'],
+        filters: { name },
+      })) as Any[]
+    ).map((r) => [!!r.customerTaxExempt, r.exemptionCertificate ?? null])[0];
+  t.deepEqual(
+    [await copy(D.S4), await copy(D.S1)],
+    [
+      [true, 'EX-CA-001'],
+      [false, null],
+    ],
+    "each invoice keeps its customer's exemption as it was made"
+  );
   D.C1 = (
     await write('create_draft_credit_note', {
       invoiceType: 'SalesInvoice',
@@ -464,12 +505,22 @@ test('by account: the tax ties to the ledger; payments and the amount owed', asy
   );
 });
 
-test('untaxed sales by the customer state the invoice kept', async (t) => {
+test('untaxed sales: exempt and not taxed, by the state the invoice kept', async (t) => {
   const out = await liability();
   t.deepEqual(
-    out.untaxed,
-    [{ state: 'California', amount: '500.00', invoices: 1 }],
-    "the exempt buyer's sale, in California"
+    [out.exempt, out.notTaxed],
+    [
+      [
+        {
+          state: 'California',
+          amount: '500.00',
+          invoices: 1,
+          certificates: ['EX-CA-001'],
+        },
+      ],
+      [{ state: 'Nevada', amount: '30.00', invoices: 1 }],
+    ],
+    "the exempt buyer's sale with its certificate; the untaxed Nevada sale apart"
   );
   // A later move of the customer does not move a posted sale (#50).
   await write('set_party_contact', {
@@ -482,26 +533,259 @@ test('untaxed sales by the customer state the invoice kept', async (t) => {
     },
   });
   t.deepEqual(
-    (await liability()).untaxed,
-    [{ state: 'California', amount: '500.00', invoices: 1 }],
+    (await liability()).exempt.map((r) => r.state),
+    ['California'],
     'the customer moved to Oregon: the sale stays in California'
+  );
+  await write('set_party_contact', {
+    party: 'Tax Exempt Buyer',
+    address: {
+      addressLine1: '1 Synthetic Road',
+      city: 'Synthetic City',
+      state: 'California',
+      country: 'United States',
+    },
+  });
+});
+
+test('the exemption is kept on the invoice: no cascade, out of the hash', async (t) => {
+  const copy = async (name: string) =>
+    (
+      (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['customerTaxExempt', 'exemptionCertificate'],
+        filters: { name },
+      })) as Any[]
+    ).map((r) => [!!r.customerTaxExempt, r.exemptionCertificate ?? null])[0];
+  // While exempt: A1 taxed anyway (posted), A2 a draft, approved.
+  D.A1 = await sale('Tax Exempt Buyer', '2026-08-05', [
+    ['Tax Widget', 1, '100.00', 'CA LA 8.5'],
+  ]);
+  await post([S(D.A1)]);
+  D.A2 = await sale('Tax Exempt Buyer', '2026-08-06', [
+    ['Tax Gadget', 2, '10.00', null],
+  ]);
+  const hash = async (name: string) =>
+    postingContentHash(
+      await fyo.doc.getDoc('SalesInvoice', name, { skipDocumentCache: true })
+    );
+  const h2 = await hash(D.A2);
+  const req = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: D.A2,
+  });
+  const { decideApproval } = await import('../approvals');
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'h',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+
+  // The customer loses the exemption.
+  await setExempt('Tax Exempt Buyer', false, null);
+  const a2 = await fyo.doc.getDoc('SalesInvoice', D.A2, {
+    skipDocumentCache: true,
+  });
+  await a2.sync();
+  const status = await read('get_approval', { id: req.approval.id });
+  t.deepEqual(
+    [await copy(D.S4), await copy(D.A1), await copy(D.A2)],
+    [
+      [true, 'EX-CA-001'],
+      [true, 'EX-CA-001'],
+      [true, 'EX-CA-001'],
+    ],
+    'posted invoices and a draft saved again keep the exemption they were made with'
+  );
+  t.deepEqual(
+    [await hash(D.A2), status.effectiveStatus ?? status.status, status.current],
+    [h2, 'approved', true],
+    'the draft hashes as approved; its approval is still current'
+  );
+  a2.customerTaxExempt = false;
+  a2.exemptionCertificate = null;
+  t.equal(
+    postingContentHash(a2),
+    h2,
+    'the copies are not in the posting content'
+  );
+  t.deepEqual(
+    (await liability()).exempt,
+    [
+      {
+        state: 'California',
+        amount: '500.00',
+        invoices: 1,
+        certificates: ['EX-CA-001'],
+      },
+    ],
+    "July's exempt sales are unchanged by the customer's new flag"
+  );
+
+  // A real change of customer copies again; the same customer again does not.
+  const draft = await fyo.doc.getDoc('SalesInvoice', D.A2, {
+    skipDocumentCache: true,
+  });
+  await draft.set('party', 'Tax Customer CA');
+  await draft.sync();
+  t.deepEqual(
+    await copy(D.A2),
+    [false, null],
+    'another customer: copied again'
+  );
+  await setExempt('Tax Customer CA', true, 'EX-CA-777');
+  const again = await fyo.doc.getDoc('SalesInvoice', D.A2, {
+    skipDocumentCache: true,
+  });
+  await again.set('party', 'Tax Customer CA');
+  await again.sync();
+  t.deepEqual(
+    await copy(D.A2),
+    [false, null],
+    'its customer set again, unchanged: no copy'
+  );
+  await setExempt('Tax Customer CA', false, null);
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: D.A2 });
+
+  // A credit note takes its invoice's copy, not the customer's flag now.
+  D.C2 = (
+    await write('create_draft_credit_note', {
+      invoiceType: 'SalesInvoice',
+      invoice: D.S4,
+      date: '2026-08-12',
+      lines: [{ item: 'Tax Widget', quantity: 1 }],
+    })
+  ).name as string;
+  t.deepEqual(
+    await copy(D.C2),
+    [true, 'EX-CA-001'],
+    "the credit note keeps S4's exemption"
+  );
+  await post([S(D.C2)]);
+
+  const aug = await liability(AUGUST);
+  t.deepEqual(
+    [
+      aug.jurisdictions.map((r) => [
+        r.jurisdiction,
+        r.taxableSales,
+        r.salesTax,
+      ]),
+      aug.exempt,
+      aug.issues.map((i) => [i.code, i.invoice]),
+    ],
+    [
+      [
+        ['California', '100.00', '6.00'],
+        ['Los Angeles County', '100.00', '2.50'],
+      ],
+      [
+        {
+          state: 'California',
+          amount: '-100.00',
+          invoices: 1,
+          certificates: ['EX-CA-001'],
+        },
+      ],
+      [['EXEMPT_CUSTOMER_TAXED', D.A1]],
+    ],
+    'August: the taxed sale to an exempt customer named, its tax by jurisdiction; the credit note reduces exempt sales'
   );
 });
 
-test('a template changed after posting is named, and the ledger still holds', async (t) => {
-  // As the UI edits it, through the model (nothing in the core stops it
-  // yet: lead's choice 2 for #30).
-  const setRate = async (rate: number) => {
-    const tax = await fyo.doc.getDoc('Tax', 'NV 6.85');
+test('a used template is frozen in the core', async (t) => {
+  const tryRate = async (template: string, rate: number) => {
+    const tax = await fyo.doc.getDoc('Tax', template, {
+      skipDocumentCache: true,
+    });
     await (tax.details as Any[])[0].set('rate', rate);
-    await tax.sync();
+    try {
+      await tax.sync();
+      return 'saved';
+    } catch (e) {
+      return (e as Any).code ?? (e as Error).message;
+    }
   };
-  await setRate(7.25);
+  t.equal(
+    await tryRate('NV 6.85', 7.25),
+    'TAX_TEMPLATE_IN_USE',
+    "on the model (the UI): a used template's rate refused"
+  );
+  const nv = await fyo.doc.getDoc('Tax', 'NV 6.85', {
+    skipDocumentCache: true,
+  });
+  await (nv.details as Any[])[0].set('jurisdiction', 'Nevada State');
+  let code = '';
+  try {
+    await nv.sync();
+  } catch (e) {
+    code = (e as Any).code;
+  }
+  t.equal(code, 'TAX_TEMPLATE_IN_USE', 'and its jurisdiction');
+  const same = await fyo.doc.getDoc('Tax', 'NV 6.85', {
+    skipDocumentCache: true,
+  });
+  await same.sync();
+  t.pass('saved again with the same rows: allowed');
+  const viaTool = await fails('update_tax_template', {
+    template: 'NV 6.85',
+    details: [
+      {
+        account: 'NV Sales Tax Payable',
+        rate: '7.25',
+        jurisdiction: 'Nevada',
+        jurisdictionType: 'State',
+      },
+    ],
+  });
+  t.deepEqual(
+    [viaTool.code, viaTool.details?.taxCode],
+    ['CONFLICT', 'TAX_TEMPLATE_IN_USE'],
+    'update_tax_template answers first, as before'
+  );
+  t.deepEqual(
+    (
+      (await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['rate', 'jurisdiction'],
+        filters: { parent: 'NV 6.85' },
+      })) as Any[]
+    ).map((r) => [Number(r.rate), r.jurisdiction]),
+    [[6.85, 'Nevada']],
+    'the template unchanged'
+  );
+  await write('create_tax_template', {
+    name: 'Unused 2',
+    details: [
+      {
+        account: 'City Tax Payable',
+        rate: '2',
+        jurisdiction: 'Gamma City',
+        jurisdictionType: 'City',
+      },
+    ],
+  });
+  t.equal(await tryRate('Unused 2', 2.5), 'saved', 'an unused one can change');
+});
+
+test('a template changed behind the core is named; the ledger still holds', async (t) => {
+  // Only a raw write gets past the model now; the report still says so.
+  const row = (
+    (await fyo.db.getAllRaw('TaxDetail', {
+      fields: ['name', 'rate'],
+      filters: { parent: 'NV 6.85' },
+    })) as Any[]
+  )[0];
+  await fyo.db.update('TaxDetail', { name: row.name, rate: 7.25 });
+  fyo.doc.removeFromCache('Tax', 'NV 6.85');
   const out = await liability();
-  const nv = out.jurisdictions.find((r) => r.jurisdiction === 'Nevada')!;
   t.deepEqual(
     [
-      nv.salesTax,
+      out.jurisdictions.find((r) => r.jurisdiction === 'Nevada')!.salesTax,
       out.accounts.find((a) => a.account === 'NV Sales Tax Payable')!.ties,
       out.issues
         .filter((i) => i.code === 'TAX_NOT_FROM_TEMPLATE')
@@ -510,7 +794,8 @@ test('a template changed after posting is named, and the ledger still holds', as
     ['13.70', true, [D.S2]],
     'the tax stays what was posted, and the invoice is named'
   );
-  await setRate(6.85);
+  await fyo.db.update('TaxDetail', { name: row.name, rate: row.rate });
+  fyo.doc.removeFromCache('Tax', 'NV 6.85');
   t.equal(
     (await liability()).issues.filter((i) => i.code === 'TAX_NOT_FROM_TEMPLATE')
       .length,
@@ -519,25 +804,133 @@ test('a template changed after posting is named, and the ledger still holds', as
   );
 });
 
-test('refused: a bad period, and outside the US', async (t) => {
-  const err = async (input: Any) => {
+test('CSV columns pinned; the view', async (t) => {
+  const csv = async (table: string) =>
+    (await read('get_sales_tax_liability', { ...JULY, format: 'csv', table }))
+      .csv as string;
+  t.deepEqual(
+    SALES_TAX_CSV_COLUMNS,
+    {
+      jurisdictions: [
+        'Jurisdiction',
+        'Type',
+        'Account',
+        'Rate',
+        'Taxable sales',
+        'Sales tax',
+        'Taxable returns',
+        'Returns tax',
+        'Taxable',
+        'Tax',
+        'Invoices',
+        'Credit notes',
+      ],
+      accounts: [
+        'Account',
+        'Opening',
+        'Invoice tax',
+        'Other movement',
+        'Closing',
+        'By jurisdiction',
+        'Ties',
+      ],
+      exempt: ['State', 'Amount', 'Invoices', 'Certificates'],
+      notTaxed: ['State', 'Amount', 'Invoices'],
+    },
+    'the columns'
+  );
+  const j = (await csv('jurisdictions')).trim().split('\n');
+  t.deepEqual(
+    [j[0], j[3], j.length - 1],
+    [
+      SALES_TAX_CSV_COLUMNS.jurisdictions.join(','),
+      'California,State,CA Sales Tax Payable,6,99.99,6.00,-33.33,-2.00,66.66,4.00,1,1',
+      6,
+    ],
+    'jurisdictions: header, California by hand, a line per row'
+  );
+  t.deepEqual(
+    (await csv('accounts')).trim().split('\n')[1],
+    'CA Sales Tax Payable,6.00,4.00,-4.00,6.00,4.00,Y',
+    'accounts'
+  );
+  t.deepEqual(
+    (await csv('exempt')).trim().split('\n'),
+    ['State,Amount,Invoices,Certificates', 'California,500.00,1,EX-CA-001'],
+    'exempt'
+  );
+  t.deepEqual(
+    (await csv('notTaxed')).trim().split('\n'),
+    ['State,Amount,Invoices', 'Nevada,30.00,1'],
+    'not taxed'
+  );
+  const view = await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'sales-tax',
+      query: { from: JULY.fromDate, to: JULY.toDate },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => fyo } as Any
+  );
+  t.deepEqual(
+    [view.status, (view.payload as Any).salesTax.ties],
+    [200, true],
+    'GET /api/view/sales-tax'
+  );
+});
+
+test('refused: a bad period; jurisdictions outside the US', async (t) => {
+  t.deepEqual(
+    [
+      (
+        await fails('get_sales_tax_liability', {
+          fromDate: '2026-08-01',
+          toDate: '2026-07-31',
+        })
+      ).code,
+    ],
+    ['VALIDATION_ERROR'],
+    'from after to'
+  );
+  const other = getTestFyo();
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(other, {
+      country: 'India',
+      companyName: 'Ustax Other Pvt Ltd',
+    }),
+    other
+  );
+  const err = async (tool: string, input: Record<string, unknown>) => {
     try {
-      await getSalesTaxLiability(fyo, input);
+      await invokeAgentTool(other, tool, input);
     } catch (e) {
-      return (e as Error).message;
+      return (e as Any).code;
     }
     return 'no error';
   };
-  t.ok(
-    /YYYY-MM-DD/.test(
-      await err({ fromDate: '07/01/2026', toDate: '2026-07-31' })
-    ),
-    'a date not YYYY-MM-DD'
+  t.deepEqual(
+    [
+      await err('get_sales_tax_liability', JULY),
+      await err('create_tax_template', {
+        idempotencyKey: 'ustax-other-1',
+        agentId: 'a',
+        reason: 'r',
+        name: 'Other 5',
+        details: [{ account: 'IGST', rate: '5', jurisdiction: 'Somewhere' }],
+      }),
+      !!other.schemaMap.TaxDetail!.fields.find(
+        (f) => f.fieldname === 'jurisdiction'
+      ),
+      !!other.schemaMap.SalesInvoice!.fields.find(
+        (f) => f.fieldname === 'customerTaxExempt'
+      ),
+    ],
+    ['BUSINESS_RULE_VIOLATION', 'VALIDATION_ERROR', false, false],
+    'India: no sales tax report, no jurisdiction on a template row, no fields'
   );
-  t.ok(
-    /after/.test(await err({ fromDate: '2026-08-01', toDate: '2026-07-31' })),
-    'from after to'
-  );
+  await other.close();
 });
 
 closeTestFyo(fyo, __filename);

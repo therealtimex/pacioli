@@ -1,0 +1,92 @@
+/**
+ * Pacioli (#30, lead r15): a US customer's sales tax exemption, kept on the
+ * sales invoice.
+ *
+ * `Party.salesTaxExempt` and `exemptionCertificate` say whether a customer
+ * holds an exemption now. A sales invoice copies them into its own
+ * read-only `customerTaxExempt` and `exemptionCertificate` when the draft is
+ * made, and again when its customer (or the invoice it returns) really
+ * changes, as due dates are (dueDate.ts): any other save keeps the copy.
+ * A credit note takes its invoice's copy. So the sales tax report
+ * (reports/us/salesTaxLiability.ts) reads what the invoice was made with,
+ * and a customer gaining or losing an exemption later moves no past
+ * period; the party's flag can change freely.
+ *
+ * The copies are not in the posting content (they change nothing in the
+ * ledger), so they change no hash and make no approval stale.
+ *
+ * The fields exist on US sales invoices only (schemas/regional/us); fyo
+ * runs a formula only for a field the schema has, so elsewhere this never
+ * runs.
+ */
+import type { Doc } from 'fyo/model/doc';
+import { ModelNameEnum } from 'models/types';
+
+export interface TaxExemption {
+  exempt: boolean;
+  certificate: string | null;
+}
+
+/** The fields whose real change copies the exemption again. */
+export const EXEMPTION_TRIGGERS = ['party', 'returnAgainst'];
+
+const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+
+/**
+ * The exemption to copy onto `doc`, or undefined to keep what it holds:
+ * for a new draft, and for a saved draft whose party or returnAgainst is
+ * being changed to something other than what is stored.
+ */
+export async function taxExemptionFor(
+  doc: Doc,
+  fieldname?: string
+): Promise<TaxExemption | undefined> {
+  if (!doc.notInserted) {
+    if (!fieldname || !EXEMPTION_TRIGGERS.includes(fieldname)) {
+      return undefined;
+    }
+    const [row] = (await doc.fyo.db.getAllRaw(doc.schemaName, {
+      fields: ['party', 'returnAgainst', 'submitted'],
+      filters: { name: doc.name as string },
+    })) as Record<string, unknown>[];
+    if (
+      !row ||
+      row.submitted ||
+      (text(row.party) === text(doc.party) &&
+        text(row.returnAgainst) === text(doc.returnAgainst))
+    ) {
+      return undefined;
+    }
+  }
+
+  if (doc.returnAgainst) {
+    const [original] = (await doc.fyo.db.getAllRaw(doc.schemaName, {
+      fields: ['customerTaxExempt', 'exemptionCertificate'],
+      filters: { name: doc.returnAgainst as string },
+    })) as Record<string, unknown>[];
+    const exempt = !!original?.customerTaxExempt;
+    return {
+      exempt,
+      certificate: exempt
+        ? (original?.exemptionCertificate as string | undefined) || null
+        : null,
+    };
+  }
+
+  if (!doc.party) {
+    return { exempt: false, certificate: null };
+  }
+  const exempt = !!(await doc.fyo.getValue(
+    ModelNameEnum.Party,
+    doc.party as string,
+    'salesTaxExempt'
+  ));
+  const certificate = exempt
+    ? ((await doc.fyo.getValue(
+        ModelNameEnum.Party,
+        doc.party as string,
+        'exemptionCertificate'
+      )) as string | undefined) || null
+    : null;
+  return { exempt, certificate };
+}

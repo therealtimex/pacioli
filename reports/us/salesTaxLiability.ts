@@ -17,7 +17,13 @@
  *   balance, the tax owed. The tax by jurisdiction is checked against the
  *   invoices' tax on each account (`ties`).
  * - **Untaxed sales:** lines with no tax template, by the customer's state
- *   as the invoice was posted with it (its address snapshot, #50).
+ *   as the invoice was posted with it (its address snapshot, #50), in two
+ *   lists (lead r15): **exempt**, on an invoice made for a customer holding
+ *   an exemption (the invoice's own copy, `customerTaxExempt`, so a later
+ *   change of the customer's flag moves no past period), with the
+ *   certificates; and **not taxed** (out of state, no nexus, a non-taxable
+ *   item). An exempt customer's line taxed anyway is reported by its
+ *   jurisdiction as posted, and named: EXEMPT_CUSTOMER_TAXED.
  *
  * **The tax comes from the ledger.** The core posts an invoice's tax as one
  * amount per account, rounded once; when lines on one invoice post to the
@@ -96,6 +102,8 @@ export interface SalesTaxAccountRow {
 }
 
 export interface SalesTaxUntaxedRow {
+  /** Exempt sales only: the invoices' exemption certificates. */
+  certificates?: string[];
   /** The customer's state as the invoice was posted with it, or null. */
   state: string | null;
   amount: string;
@@ -104,7 +112,11 @@ export interface SalesTaxUntaxedRow {
 
 export interface SalesTaxIssue {
   invoice: string;
-  code: 'JURISDICTION_MISSING' | 'TAX_NOT_FROM_TEMPLATE' | 'STATE_UNKNOWN';
+  code:
+    | 'JURISDICTION_MISSING'
+    | 'TAX_NOT_FROM_TEMPLATE'
+    | 'STATE_UNKNOWN'
+    | 'EXEMPT_CUSTOMER_TAXED';
   message: string;
 }
 
@@ -114,7 +126,10 @@ export interface SalesTaxLiabilityResult {
   currency: string;
   jurisdictions: SalesTaxJurisdictionRow[];
   accounts: SalesTaxAccountRow[];
-  untaxed: SalesTaxUntaxedRow[];
+  /** Untaxed lines on invoices made for an exempt customer, by state. */
+  exempt: SalesTaxUntaxedRow[];
+  /** Other untaxed lines, by state. */
+  notTaxed: SalesTaxUntaxedRow[];
   issues: SalesTaxIssue[];
   /** Every account ties. */
   ties: boolean;
@@ -129,6 +144,8 @@ interface InvoiceRecord {
   returnAgainst: unknown;
   exchangeRate: number | null;
   partyAddressSnapshot: unknown;
+  customerTaxExempt: unknown;
+  exemptionCertificate: unknown;
   day: string;
 }
 
@@ -194,6 +211,8 @@ export async function getSalesTaxLiability(
         'returnAgainst',
         'exchangeRate',
         'partyAddressSnapshot',
+        'customerTaxExempt',
+        'exemptionCertificate',
       ],
       filters: { submitted: true, cancelled: false },
     })) as unknown as Omit<InvoiceRecord, 'day'>[]
@@ -224,7 +243,13 @@ export async function getSalesTaxLiability(
 
   const byKey = new Map<string, Acc>();
   const invoiceTaxOf = new Map<string, Money>();
-  const untaxed = new Map<string, { amount: Money; invoices: Set<string> }>();
+  type Untaxed = {
+    amount: Money;
+    invoices: Set<string>;
+    certificates: Set<string>;
+  };
+  const exempt = new Map<string, Untaxed>();
+  const notTaxed = new Map<string, Untaxed>();
   const issues: SalesTaxIssue[] = [];
   const accounts = new Set<string>();
 
@@ -238,7 +263,10 @@ export async function getSalesTaxLiability(
   for (const record of invoices) {
     const isReturn = !!record.returnAgainst;
     const exchangeRate = record.exchangeRate || 1;
-    const invoice = (await fyo.doc.getDoc(schemaName, record.name)) as Invoice;
+    // Read fresh: a cached invoice keeps the templates it read before.
+    const invoice = (await fyo.doc.getDoc(schemaName, record.name, {
+      skipDocumentCache: true,
+    })) as Invoice;
     const taxItems = await invoice.getTaxItems();
 
     // The template rows' shares, by account.
@@ -295,6 +323,22 @@ export async function getSalesTaxLiability(
       }
     }
 
+    const customerExempt = !!record.customerTaxExempt;
+    const taxed = [...shares.values()].some((list) =>
+      list.some((sh) => !sh.tax.isZero())
+    );
+    if (customerExempt && taxed) {
+      issues.push({
+        invoice: record.name,
+        code: 'EXEMPT_CUSTOMER_TAXED',
+        message: `${record.name}: ${record.party} was exempt when it was made${
+          record.exemptionCertificate
+            ? ` (certificate ${String(record.exemptionCertificate)})`
+            : ''
+        }, but tax was charged on it; the tax is reported by its jurisdiction as posted. Credit it if the sale was exempt.`,
+      });
+    }
+
     if (!untaxedAmount.isZero()) {
       const snapshot = parseAddressSnapshot(record.partyAddressSnapshot);
       const state = snapshot
@@ -307,13 +351,18 @@ export async function getSalesTaxLiability(
           message: `${record.name}: ${record.party} has no address state; its untaxed sales are listed without one.`,
         });
       }
-      const u = untaxed.get(state ?? '') ?? {
+      const list = customerExempt ? exempt : notTaxed;
+      const u = list.get(state ?? '') ?? {
         amount: zero(),
         invoices: new Set<string>(),
+        certificates: new Set<string>(),
       };
       u.amount = u.amount.add(untaxedAmount);
       u.invoices.add(record.name);
-      untaxed.set(state ?? '', u);
+      if (customerExempt && record.exemptionCertificate) {
+        u.certificates.add(String(record.exemptionCertificate));
+      }
+      list.set(state ?? '', u);
     }
 
     // The ledger's tax on each account, split over the shares.
@@ -480,15 +529,19 @@ export async function getSalesTaxLiability(
     });
   }
 
-  const untaxedRows: SalesTaxUntaxedRow[] = [...untaxed.entries()]
-    .sort(([a], [b]) =>
-      a === b ? 0 : a === '' ? 1 : b === '' ? -1 : a < b ? -1 : 1
-    )
-    .map(([state, u]) => ({
-      state: state || null,
-      amount: out(u.amount),
-      invoices: u.invoices.size,
-    }));
+  const byState = (map: Map<string, Untaxed>, withCertificates: boolean) =>
+    [...map.entries()]
+      .sort(([a], [b]) =>
+        a === b ? 0 : a === '' ? 1 : b === '' ? -1 : a < b ? -1 : 1
+      )
+      .map(([state, u]) => ({
+        state: state || null,
+        amount: out(u.amount),
+        invoices: u.invoices.size,
+        ...(withCertificates
+          ? { certificates: [...u.certificates].sort() }
+          : {}),
+      }));
 
   return {
     fromDate,
@@ -496,7 +549,8 @@ export async function getSalesTaxLiability(
     currency,
     jurisdictions,
     accounts: accountRows,
-    untaxed: untaxedRows,
+    exempt: byState(exempt, true),
+    notTaxed: byState(notTaxed, false),
     issues,
     ties: accountRows.every((a) => a.ties),
   };
