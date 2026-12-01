@@ -11,6 +11,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { ValidationError } from 'fyo/utils/errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import {
   readsAsWeightBarcode,
@@ -469,7 +470,12 @@ export const setPartyGst: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
-        throw fieldError('gstin', (err as Error).message);
+        // lead r72: only the core's refusal is a field error. Anything else
+        // (a database error, whose knex text carries the row's values) is
+        // rethrown for toAgentToolError, which logs it and returns the fixed
+        // message.
+        if (!(err instanceof ValidationError)) throw err;
+        throw fieldError('gstin', err.message);
       }
       const record = await recordConfigAudit(fyo, {
         tool: 'set_party_gst',
@@ -1048,9 +1054,11 @@ export const updateItem: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
+        // lead r72: as set_party_gst; a database error is not a field error.
+        if (!(err instanceof ValidationError)) throw err;
         throw fieldError(
           ITEM_FIELDS.find((f) => input[f] !== undefined) ?? 'name',
-          (err as Error).message
+          err.message
         );
       }
       const record = await recordConfigAudit(fyo, {

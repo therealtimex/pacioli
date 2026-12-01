@@ -310,9 +310,12 @@ export const setBudgetTool: WriteTool = {
         }
         return a.name;
       } catch (err) {
+        // lead r72: only findChartAccount's own refusals become issues; a
+        // database error is rethrown for toAgentToolError.
+        if (!(err instanceof AgentToolError)) throw err;
         issues.push({
           field: at,
-          message: (err as Error).message.replace(/^[\w.[\]]+: /, ''),
+          message: err.message.replace(/^[\w.[\]]+: /, ''),
         });
         return null;
       }

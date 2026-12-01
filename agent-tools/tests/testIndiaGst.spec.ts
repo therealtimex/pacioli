@@ -29,6 +29,8 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { storedError, withUpdateBlocked } from './dbFailures';
+import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 import { handleViewRequest, ViewRoute } from '../viewHttp';
 import { Address as IndiaAddress } from 'models/regionalModels/in/Address';
 import { Party as IndiaParty } from 'models/regionalModels/in/Party';
@@ -933,6 +935,44 @@ test('set_party_gst: a GSTIN does not change under posted invoices', async (t) =
     (await bad({ gstType: 'Registered Regular' })).code,
     'VALIDATION_ERROR',
     'Registered Regular without a GSTIN: refused'
+  );
+});
+
+test('lead r72: a save the database refuses is EXECUTION_ERROR, and its text (the GSTIN in the statement) is not returned or stored', async (t) => {
+  const SECRET_GSTIN = gstin('33', 'AAACG0009C');
+  const key = 'gst-set-db-refused';
+  let e: Any = null;
+  await withUpdateBlocked(fyo, 'Party', 'Gst New Supplier', async () => {
+    try {
+      await read('set_party_gst', {
+        idempotencyKey: key,
+        agentId: 'gst-agent',
+        reason: 'GST test',
+        party: 'Gst New Supplier',
+        gstin: SECRET_GSTIN,
+      });
+    } catch (err) {
+      e = err;
+    }
+  });
+  t.deepEqual(
+    [e?.code, e?.message],
+    ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE],
+    'the fixed message, not a field error'
+  );
+  t.notOk(
+    JSON.stringify([e?.message, e?.details]).includes(SECRET_GSTIN),
+    'the answer does not carry the GSTIN'
+  );
+  const stored = await storedError(fyo, key);
+  t.ok(
+    stored.includes('EXECUTION_ERROR') && !stored.includes(SECRET_GSTIN),
+    'nor does the stored error'
+  );
+  t.equal(
+    (await fyo.getValue('Party', 'Gst New Supplier', 'gstin')) ?? null,
+    null,
+    'nothing saved'
   );
 });
 
