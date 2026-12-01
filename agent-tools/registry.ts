@@ -41,6 +41,7 @@ import {
 import {
   createItem,
   createParty,
+  updatePartyPaymentTerms,
   setPartyGst,
   updateAccountingSettings,
   updateItem,
@@ -84,6 +85,7 @@ import {
 } from './tools/allocations';
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
+import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
@@ -94,7 +96,10 @@ import {
   importCsvTool,
   setCsvMappingTool,
 } from './tools/csvImport';
-import { setTillSettingsTool, updatePartyAccountTool } from './tools/tillSettings';
+import {
+  setTillSettingsTool,
+  updatePartyAccountTool,
+} from './tools/tillSettings';
 import {
   getBudgetsTool,
   getBudgetVarianceTool,
@@ -349,6 +354,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getVatInvoiceListTool,
     getGstRegisterTool,
     getGstr1Tool,
+    getSalesTaxLiabilityTool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,
@@ -371,6 +377,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getBudgetsTool,
     getBudgetVarianceTool,
     updatePartyAccountTool,
+    updatePartyPaymentTerms,
     setTillSettingsTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,

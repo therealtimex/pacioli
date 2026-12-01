@@ -87,6 +87,10 @@ import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
+import {
+  EXEMPTION_TRIGGERS,
+  taxExemptionFor,
+} from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 
 export type TaxDetail = {
@@ -2097,6 +2101,20 @@ export abstract class Invoice extends Transactional {
     // Pacioli (#50): the addresses the invoice posts with (addressSnapshot.ts).
     partyAddressSnapshot: {
       formula: async () => await partyAddressSnapshotFormula(this),
+    },
+    // Pacioli (#30, lead r15): a US sales invoice keeps its customer's tax
+    // exemption as made, copied again only on a real change of customer
+    // (models/regionalModels/us/taxExemption.ts). The fields exist on US
+    // sales invoices only; elsewhere fyo does not run these.
+    customerTaxExempt: {
+      formula: async (fieldname?: string) =>
+        (await taxExemptionFor(this, fieldname))?.exempt,
+      dependsOn: EXEMPTION_TRIGGERS,
+    },
+    exemptionCertificate: {
+      formula: async (fieldname?: string) =>
+        (await taxExemptionFor(this, fieldname))?.certificate,
+      dependsOn: EXEMPTION_TRIGGERS,
     },
     companyAddressSnapshot: {
       formula: async () => await companyAddressSnapshotFormula(this),

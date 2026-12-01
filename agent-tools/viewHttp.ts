@@ -178,6 +178,7 @@ export const VIEW_ROUTES = [
   'vat-invoices',
   'gst-register',
   'gstr-1',
+  'sales-tax',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -467,6 +468,14 @@ const gstr1Query = s.object({
     s.enum(['b2b', 'b2cl', 'b2cs', 'cdnr', 'cdnur', 'nil', 'hsn'] as const)
   ),
 });
+// #30: US sales tax by jurisdiction.
+const salesTaxQuery = s.object({
+  ...periodQuery,
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+  table: s.optional(
+    s.enum(['jurisdictions', 'accounts', 'exempt', 'notTaxed'] as const)
+  ),
+});
 const linesQuery = s.object({
   account: s.optional(s.string({ max: 200 })),
   status: s.optional(s.enum(['unreconciled', 'reconciled', 'all'] as const)),
@@ -501,6 +510,12 @@ const taxTemplatesQuery = s.object({
 
 const budgetsQuery = s.object({
   name: s.optional(s.string({ max: 60 })),
+});
+// #43: the variance's own input, with `cumulative` as it comes in a query
+// string (tools-task r33).
+const varianceQuery = s.object({
+  ...varianceInput.shape,
+  cumulative: s.optional(s.enum(['true', 'false'] as const)),
 });
 
 const csvImportsQuery = s.object({
@@ -677,8 +692,15 @@ const ROUTES: Record<
 
   async 'budget-variance'(fyo, query) {
     // #43: get_budget_variance (format csv: the CSV inside the JSON).
-    const q = parse<VarianceArgs>(varianceInput, query);
-    return read(fyo, 'get_budget_variance', q);
+    const { cumulative, ...q } = parse<InferShape<typeof varianceQuery.shape>>(
+      varianceQuery,
+      query
+    );
+    const args: VarianceArgs = {
+      ...q,
+      ...(cumulative ? { cumulative: cumulative === 'true' } : {}),
+    };
+    return read(fyo, 'get_budget_variance', args);
   },
 
   async 'csv-imports'(fyo, query) {
@@ -1173,6 +1195,26 @@ const ROUTES: Record<
     };
   },
 
+  async 'sales-tax'(fyo, query) {
+    const q = parse<InferShape<typeof salesTaxQuery.shape>>(
+      salesTaxQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      salesTax: await read(
+        fyo,
+        'get_sales_tax_liability',
+        defined({
+          fromDate: q.from,
+          toDate: q.to,
+          format: q.format,
+          table: q.table,
+        })
+      ),
+    };
+  },
+
   async 'gstr-1'(fyo, query) {
     const q = parse<InferShape<typeof gstr1Query.shape>>(gstr1Query, query);
     period(q.from, q.to);
@@ -1455,6 +1497,9 @@ async function documentView(
       action: a.action,
       status: a.status,
       effectiveStatus: a.effectiveStatus,
+      // lead r51 item 5: why an approved one was never used ({ because,
+      // by, message }), when effectiveStatus is 'unused'.
+      unused: a.unused,
       current: a.current,
       requestedBy: a.requestedBy,
       requestedAt: a.requestedAt,

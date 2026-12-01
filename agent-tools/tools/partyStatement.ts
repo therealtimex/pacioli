@@ -22,8 +22,8 @@
  *   document's date, then settles it (verifier-2 r57). So each invoice's
  *   outstanding is as at `toDate`, not today's `outstandingAmount`. What
  *   settles nothing (an unallocated payment, a credit note's rest, a journal
- *   line naming no document) is "on account". Invoices age by due date; the
- *   invoices have no due date field yet, so by posting date. The buckets
+ *   line naming no document) is "on account". Invoices age by due date
+ *   (`dueDate ?? date`: an invoice with no due date is due on its date). The buckets
  *   and on account add up to the closing balance (`difference` is 0).
  *
  * `partyStatement` builds the model; `statementCsv` serialises it. A
@@ -33,7 +33,7 @@ import { Fyo } from 'fyo';
 import { Money } from 'pesa';
 import { fieldError, validationError } from '../errors';
 import { companyCurrency, loadRaw } from '../helpers';
-import { ledgerDateToISO, moneyToString } from '../money';
+import { dateToISO, ledgerDateToISO, moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { csvLine } from './vnReports';
@@ -410,7 +410,8 @@ export async function partyStatement(
         schemaName: row.schemaName,
         name: row.name,
         date: row.date,
-        dueDate: row.date,
+        // #45 (lead r51): by its due date when it has one, else its date.
+        dueDate: dateToISO(doc.dueDate) ?? row.date,
         daysOverdue: 0,
         outstanding: row.amount,
         bucket: 'notDue',
@@ -483,7 +484,8 @@ export async function partyStatement(
     if (it.outstanding.isZero()) continue;
     const isInvoice = it.bucket !== 'onAccount' && it.outstanding.isPositive();
     if (isInvoice) {
-      it.daysOverdue = daysBetween(it.dueDate, input.toDate);
+      // #45: not yet due (its due date after toDate) is 0 days overdue.
+      it.daysOverdue = Math.max(0, daysBetween(it.dueDate, input.toDate));
       it.bucket = bucketOf(it.daysOverdue);
       buckets[it.bucket] = buckets[it.bucket].add(it.outstanding);
     } else {
@@ -634,7 +636,7 @@ export const getPartyStatementTool: ReadTool = {
   name: 'get_party_statement',
   kind: 'read',
   description:
-    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (by due date; invoices have no due date yet, so days since the invoice): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
+    "#45: a customer's (or supplier's) statement for fromDate..toDate from the live ledger on its control accounts, in company currency: the opening balance, each invoice, credit note, payment and journal line in date and posting order with a running balance, and the closing balance (= the party's ledger balance as at toDate). Foreign documents show their own currency and amount too; the statement adds no revaluation of its own. `ageing` as at toDate: each open invoice's outstanding as at that day (not today's), by days overdue (days past its dueDate, or past its date when it has none): notDue, 1-30, 31-60, 61-90, over90, and `onAccount` (unallocated payments, credit notes' rest, unreferenced journal lines; a deposit dated before its invoice until that invoice's date); buckets + onAccount = the closing balance. Read-only.",
   input: statementInput,
   async run(ctx, input: InferShape<typeof statementInput.shape>) {
     const st = await partyStatement(
@@ -672,7 +674,7 @@ export const listOverdueTool: ReadTool = {
   name: 'list_overdue',
   kind: 'read',
   description:
-    '#45: open documents past due as at asOf, by party: each with its date, due date (the posting date until invoices have one, so days overdue is days since the invoice: pass minDaysOverdue as your payment terms, e.g. 30), days overdue and outstanding as at asOf (from the ledger and the allocations dated on or before it), and each party\'s total. Customers by default; side "payable" for suppliers. Read-only: it only lists. Sending a reminder is outside Pacioli.',
+    "#45: open documents past due as at asOf, by party: each with its date, due date (its dueDate, from the party's or the company's payment terms or set on the draft; its date when it has none), days overdue past it and outstanding as at asOf (from the ledger and the allocations dated on or before it), and each party's total. Customers by default; side \"payable\" for suppliers. Read-only: it only lists. Sending a reminder is outside Pacioli.",
   input: overdueInput,
   async run(ctx, input: InferShape<typeof overdueInput.shape>) {
     const { fyo } = ctx;

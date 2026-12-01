@@ -22,7 +22,11 @@ import {
   planYearEndClosing,
 } from 'models/closing/yearEnd';
 import { calendarDateString } from 'models/posting/postingContent';
-import { listApprovalRecords, POSTABLE_SCHEMAS } from '../approvals';
+import {
+  describeApproval,
+  listApprovalRecords,
+  POSTABLE_SCHEMAS,
+} from '../approvals';
 import { getBatchItems, listBatches } from '../batches';
 import { fieldError } from '../errors';
 import {
@@ -86,20 +90,45 @@ async function documentDate(fyo: Fyo, schemaName: string, name: string) {
   return calendarDateString(row.date);
 }
 
-/** Approvals and batches still open (pending, or approved and not used). */
+/**
+ * Approvals and batches still open: an approval pending or approved and not
+ * used, unless its effectiveStatus says it is done with (lead r51, agent-dev's
+ * r14 review): `unused` (its document posted under another approval, was
+ * cancelled or is gone: it authorises nothing), `posted` or `lapsed`. A
+ * stale one is open (it needs a new approval or a discard), and so is an
+ * `invalid` one (a tampered row someone must look at). A batch's items whose
+ * document is still a draft (one posted elsewhere or discarded is not open),
+ * in a batch not superseded.
+ */
+const DONE_WITH = new Set(['unused', 'posted', 'lapsed']);
+
+async function stillDraft(fyo: Fyo, schemaName: string, name: string) {
+  if (!(await fyo.db.exists(schemaName, name))) return false;
+  const row = (await fyo.db.get(schemaName, name, [
+    'submitted',
+    'cancelled',
+  ])) as { submitted?: unknown; cancelled?: unknown };
+  return !Number(row.submitted) && !Number(row.cancelled);
+}
+
 async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
   const inPeriod = (d: string | null) => !!d && d >= from && d <= to;
   const singles = [];
   for (const a of await listApprovalRecords(fyo)) {
-    const open =
+    const maybe =
       a.status === 'pending' || (a.status === 'approved' && !a.consumedAt);
-    if (!open) continue;
+    if (!maybe) continue;
     const date = await documentDate(fyo, a.schemaName, a.name);
     if (!inPeriod(date)) continue;
+    const { effectiveStatus } = await describeApproval(fyo, a, {
+      checkPosting: false,
+    });
+    if (DONE_WITH.has(effectiveStatus)) continue;
     singles.push({
       id: a.id,
       action: a.action,
       status: a.status,
+      effectiveStatus,
       schemaName: a.schemaName,
       name: a.name,
       date,
@@ -108,9 +137,12 @@ async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
 
   const batches = [];
   for (const b of await listBatches(fyo)) {
-    if (b.status === 'rejected') continue;
+    if (b.status === 'rejected' || b.supersededBy) continue;
     const items = await getBatchItems(fyo, b.id);
-    const open = items.filter((i) => !i.consumedAt);
+    const open = [];
+    for (const i of items)
+      if (!i.consumedAt && (await stillDraft(fyo, i.schemaName, i.name)))
+        open.push(i);
     if (!open.length) continue;
     const dated: DocRef[] = [];
     for (const i of open) {

@@ -306,9 +306,24 @@ test('tax template edited after approval: refused as stale before anything posts
   const req = await run('request_approval', { idempotencyKey: k('req'), ...who, schemaName: 'SalesInvoice', name: d.name });
   await approve(req.approval.id);
 
+  // Since #30 the core refuses new rows on a used template (the draft names
+  // it): TAX_TEMPLATE_IN_USE. The staleness check below still guards a
+  // template changed around the core, so the change is written directly.
   const template = await fyo.doc.getDoc('Tax', 'Agent Test Tax');
   await (template.details as { set: (f: string, v: number) => Promise<boolean> }[])[0].set('rate', 10);
-  await template.sync();
+  let refusal = '';
+  try {
+    await template.sync();
+  } catch (e) {
+    refusal = (e as { code?: string }).code ?? String(e);
+  }
+  t.equal(refusal, 'TAX_TEMPLATE_IN_USE', 'the core refuses the edit (#30)');
+  const [taxRow] = (await fyo.db.getAllRaw('TaxDetail', {
+    fields: ['name'],
+    filters: { parent: 'Agent Test Tax' },
+  })) as { name: string }[];
+  await fyo.db.update('TaxDetail', { name: taxRow.name, rate: 10 });
+  fyo.doc.removeFromCache('Tax', 'Agent Test Tax');
 
   const shown = await run('get_approval', { id: req.approval.id });
   t.equal(shown.current, false, 'approval no longer matches what would post');
