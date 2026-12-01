@@ -1,0 +1,429 @@
+<script setup lang="ts">
+/**
+ * #47 one sales or purchase order (GET /api/view/order/:name, agent-dev's
+ * get_order): its party, dates and terms, its lines with how far each has
+ * come (ordered, delivered or received, billed, returned, in drafts, what
+ * is left), its totals, and the invoices and transfers made from it. The
+ * progress is the server's, computed from what has posted; nothing is
+ * summed here. An order never posts: no approval and no posting step on
+ * this page. Print gives the order confirmation or the purchase order as
+ * tools-dev's PDF (r56).
+ */
+import { computed, onMounted, watch } from 'vue';
+import {
+  orderStateKey,
+  orderStatusKey,
+  returnedOf,
+  sideOf,
+  type OrderLineProgress,
+  type OrderView,
+} from '../lib/orders';
+import { canPrint } from '../lib/print';
+import { documentTypeName } from '../lib/docTypes';
+import { t } from '../lib/session';
+import { amt, day, num } from '../lib/format';
+import { unitLabel } from '../lib/till';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Badge from '../components/ui/Badge.vue';
+import Card from '../components/ui/Card.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import PrintButton from '../components/PrintButton.vue';
+
+const props = defineProps<{ name: string }>();
+const order = useLoad(
+  async () =>
+    (
+      await api.view<{ order: OrderView }>(
+        token(),
+        `order/${encodeURIComponent(props.name)}`
+      )
+    ).order
+);
+onMounted(order.load);
+watch(
+  () => props.name,
+  () => void order.load()
+);
+usePageTitle(() =>
+  order.data.value
+    ? `${documentTypeName(t, order.data.value.schemaName)} ${
+        order.data.value.name
+      }`
+    : null
+);
+
+const o = computed(() => order.data.value);
+const purchase = computed(() => sideOf(o.value?.schemaName ?? '') === 'purchase');
+/** Each line's progress, by its order line. */
+const progress = computed(
+  () =>
+    new Map<string, OrderLineProgress>(
+      (o.value?.progress.lines ?? []).map((p) => [p.orderItem, p])
+    )
+);
+const statusWords = computed(() => {
+  if (!o.value) return '';
+  const k = orderStatusKey(o.value.status);
+  return k ? t(k) : o.value.status;
+});
+const stateWords = computed(() => {
+  if (!o.value || o.value.status !== 'confirmed') return null;
+  const k = orderStateKey(o.value.progress.state);
+  return k ? t(k) : o.value.progress.state;
+});
+const statusTone = computed(() =>
+  o.value?.status === 'draft'
+    ? 'warning'
+    : o.value?.status === 'confirmed'
+    ? 'info'
+    : 'default'
+);
+/** A quantity with its unit in words ("Unit" is the core's default name). */
+const qty = (q: number, unit: string | null) =>
+  unit ? `${num(q)} ${unitLabel(unit)}` : num(q);
+/** The returned part of a line in words, or null. */
+function returnedWords(p: OrderLineProgress | undefined): string | null {
+  const r = p ? returnedOf(p) : null;
+  if (!r) return null;
+  return 'same' in r
+    ? num(r.same)
+    : t(
+        purchase.value ? 'orders.returned.split.purchase' : 'orders.returned.split.sales',
+        { delivery: num(r.delivery), billing: num(r.billing) }
+      );
+}
+const madeStatus = (s: string) =>
+  ['draft', 'posted', 'cancelled'].includes(s) ? t(`orders.made.${s}`) : s;
+</script>
+
+<template>
+  <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="order">
+    <router-link
+      :to="{
+        name: 'orders',
+        query: purchase ? { side: 'purchase' } : {},
+      }"
+      class="link"
+      >{{ t('orders.back') }}</router-link
+    >
+    <Alert v-if="order.error.value" tone="error">{{ order.error.value }}</Alert>
+    <Skeleton
+      v-if="order.loading.value && !o"
+      :label="t('app.loading')"
+      :lines="4"
+    />
+    <template v-if="o">
+      <header class="flex flex-wrap items-center gap-3">
+        <h1 class="text-2xl font-semibold break-words">
+          {{ documentTypeName(t, o.schemaName) }}
+          <span class="id whitespace-nowrap">{{ o.name }}</span>
+        </h1>
+        <Badge :variant="statusTone" data-test="order-status">{{
+          statusWords
+        }}</Badge>
+        <Badge
+          v-if="stateWords"
+          :variant="o.progress.state === 'completed' ? 'success' : 'outline'"
+          data-test="order-progress-state"
+          >{{ stateWords }}</Badge
+        >
+      </header>
+      <PrintButton
+        v-if="canPrint(o.schemaName, null)"
+        :schema-name="o.schemaName"
+        :name="o.name"
+        :draft="o.status === 'draft'"
+      />
+      <Alert tone="info" data-test="order-never-posts">{{
+        t('orders.neverPosts')
+      }}</Alert>
+      <Alert
+        v-if="o.status === 'closed' || o.status === 'cancelled'"
+        tone="warn"
+        data-test="order-ended"
+        >{{
+          t(`orders.ended.${o.status}`, {
+            reason: o.statusReason ?? t('orders.noReason'),
+          })
+        }}</Alert
+      >
+
+      <Card class="p-4 space-y-3">
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+          <div class="flex gap-2 min-w-0">
+            <dt class="text-text-muted shrink-0">
+              {{
+                purchase ? t('orders.col.supplier') : t('orders.col.customer')
+              }}:
+            </dt>
+            <dd class="break-words min-w-0">
+              <router-link
+                :to="{ name: 'contacts', query: { party: o.party } }"
+                class="link"
+                >{{ o.party }}</router-link
+              >
+            </dd>
+          </div>
+          <div class="flex gap-2">
+            <dt class="text-text-muted">{{ t('ledger.col.date') }}:</dt>
+            <dd>{{ day(o.date) }}</dd>
+          </div>
+          <div v-if="o.expectedDate" class="flex gap-2">
+            <dt class="text-text-muted">
+              {{
+                purchase
+                  ? t('orders.expected.purchase')
+                  : t('orders.expected.sales')
+              }}:
+            </dt>
+            <dd data-test="order-expected">{{ day(o.expectedDate) }}</dd>
+          </div>
+          <div v-if="o.currency" class="flex gap-2">
+            <dt class="text-text-muted">{{ t('field.currency') }}:</dt>
+            <dd>
+              {{ o.currency
+              }}<span v-if="o.exchangeRate" class="text-text-muted">
+                ({{
+                  t('orders.rateInfo', { rate: num(o.exchangeRate) })
+                }})</span
+              >
+            </dd>
+          </div>
+          <div v-if="o.paymentTermDays" class="flex gap-2">
+            <dt class="text-text-muted">{{ t('orders.paymentTerms') }}:</dt>
+            <dd>{{ t('orders.days', { days: o.paymentTermDays }) }}</dd>
+          </div>
+          <div v-if="o.quote" class="flex gap-2 min-w-0">
+            <dt class="text-text-muted shrink-0">
+              {{ t('orders.fromQuote') }}:
+            </dt>
+            <dd>
+              <router-link
+                :to="{ name: 'quote', params: { name: o.quote } }"
+                class="link id"
+                data-test="order-quote"
+                >{{ o.quote }}</router-link
+              >
+            </dd>
+          </div>
+        </dl>
+
+        <table
+          class="tbl tbl-cards tbl-cards-wide"
+          role="table"
+          data-test="order-lines"
+        >
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('doc.col.item') }}</th>
+              <th class="num" role="columnheader">
+                {{ t('orders.col.ordered') }}
+              </th>
+              <th class="num" role="columnheader">{{ t('doc.col.rate2') }}</th>
+              <th class="num" role="columnheader">{{ t('doc.col.amount') }}</th>
+              <th class="num" role="columnheader">
+                {{
+                  purchase
+                    ? t('orders.col.received')
+                    : t('orders.col.delivered')
+                }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('orders.col.billed') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('orders.col.returned') }}
+              </th>
+              <th role="columnheader">{{ t('orders.col.lineLeft') }}</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="l in o.lines"
+              :key="l.orderItem"
+              role="row"
+              :data-order-item="l.orderItem"
+              data-test="order-line"
+            >
+              <td class="break-words" role="cell">
+                <span>{{ l.item }}</span>
+                {{ ' ' }}
+                <span v-if="l.description" class="item-description">{{
+                  l.description
+                }}</span>
+              </td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('orders.col.ordered')"
+                data-test="line-ordered"
+              >
+                <template v-if="l.inUnit">
+                  {{ qty(l.inUnit.quantity, l.inUnit.unit) }}
+                  <span class="block text-xs text-text-muted">{{
+                    qty(l.quantity, l.unit)
+                  }}</span>
+                </template>
+                <template v-else>{{ qty(l.quantity, l.unit) }}</template>
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.rate2')">
+                {{ amt(l.rate) }}
+              </td>
+              <td class="num" role="cell" :data-label="t('doc.col.amount')">
+                {{ amt(l.amount) }}
+              </td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="
+                  purchase
+                    ? t('orders.col.received')
+                    : t('orders.col.delivered')
+                "
+                data-test="line-delivered"
+              >
+                {{ num(progress.get(l.orderItem)?.delivered ?? 0) }}
+                <span
+                  v-if="progress.get(l.orderItem)?.deliveryDrafts"
+                  class="block text-xs text-text-muted"
+                  data-test="line-delivery-drafts"
+                  >{{
+                    t('orders.inDrafts', {
+                      quantity: num(progress.get(l.orderItem)!.deliveryDrafts),
+                    })
+                  }}</span
+                >
+              </td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('orders.col.billed')"
+                data-test="line-billed"
+              >
+                {{ num(progress.get(l.orderItem)?.billed ?? 0) }}
+                <span
+                  v-if="progress.get(l.orderItem)?.billingDrafts"
+                  class="block text-xs text-text-muted"
+                  data-test="line-billing-drafts"
+                  >{{
+                    t('orders.inDrafts', {
+                      quantity: num(progress.get(l.orderItem)!.billingDrafts),
+                    })
+                  }}</span
+                >
+              </td>
+              <td
+                class="num"
+                role="cell"
+                :data-label="t('orders.col.returned')"
+                data-test="line-returned"
+              >
+                {{ returnedWords(progress.get(l.orderItem)) ?? '—' }}
+              </td>
+              <td
+                role="cell"
+                :data-label="t('orders.col.lineLeft')"
+                data-test="line-left"
+              >
+                <template v-if="progress.get(l.orderItem)">
+                  <span
+                    v-if="progress.get(l.orderItem)!.toDeliver"
+                    class="block"
+                    >{{
+                      t(
+                        purchase
+                          ? 'orders.lineLeft.toReceive'
+                          : 'orders.lineLeft.toDeliver',
+                        { quantity: num(progress.get(l.orderItem)!.toDeliver) }
+                      )
+                    }}</span
+                  >
+                  {{ ' ' }}
+                  <span v-if="progress.get(l.orderItem)!.toBill" class="block">{{
+                    t('orders.lineLeft.toBill', {
+                      quantity: num(progress.get(l.orderItem)!.toBill),
+                    })
+                  }}</span>
+                  <span
+                    v-if="
+                      !progress.get(l.orderItem)!.toDeliver &&
+                      !progress.get(l.orderItem)!.toBill
+                    "
+                    class="text-text-muted"
+                    >{{ t('orders.left.none') }}</span
+                  >
+                </template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <dl
+          class="text-sm space-y-1 sm:ml-auto sm:w-72"
+          data-test="order-totals"
+        >
+          <div class="flex justify-between gap-4">
+            <dt class="text-text-muted">{{ t('orders.netTotal') }}</dt>
+            <dd class="tnum">{{ amt(o.netTotal) }}</dd>
+          </div>
+          <div
+            v-for="tx in o.taxes"
+            :key="tx.account"
+            class="flex justify-between gap-4"
+          >
+            <dt class="text-text-muted break-words">
+              {{ tx.account }} ({{ num(tx.rate) }}%)
+            </dt>
+            <dd class="tnum">{{ amt(tx.amount) }}</dd>
+          </div>
+          <div class="flex justify-between gap-4 font-semibold">
+            <dt>{{ t('orders.grandTotal') }}</dt>
+            <dd class="tnum" data-test="order-grand-total">
+              {{ amt(o.grandTotal) }}
+            </dd>
+          </div>
+        </dl>
+
+        <p v-if="o.terms" class="text-sm whitespace-pre-line break-words">
+          <span class="text-text-muted">{{ t('orders.terms') }}:</span>
+          {{ ' ' }}{{ o.terms }}
+        </p>
+      </Card>
+
+      <Card class="p-4 space-y-2" data-test="order-documents">
+        <h2 class="font-semibold">{{ t('orders.documents') }}</h2>
+        <p v-if="!(o.documents ?? []).length" class="text-text-muted">
+          {{ t('orders.noDocuments') }}
+        </p>
+        <ul v-else class="space-y-1 text-sm">
+          <li
+            v-for="m in o.documents"
+            :key="`${m.schemaName}/${m.name}`"
+            class="flex flex-wrap gap-x-3"
+            data-test="order-document"
+            :data-name="m.name"
+          >
+            <span>{{
+              documentTypeName(t, m.schemaName, { isReturn: m.isReturn })
+            }}</span>
+            <router-link
+              :to="{
+                name: 'document',
+                params: { schemaName: m.schemaName, name: m.name },
+              }"
+              class="link id"
+              >{{ m.name }}</router-link
+            >
+            <span class="text-text-muted">{{ day(m.date) }}</span>
+            <span data-test="order-document-status">{{
+              madeStatus(m.status)
+            }}</span>
+          </li>
+        </ul>
+      </Card>
+    </template>
+  </main>
+</template>

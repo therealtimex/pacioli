@@ -839,6 +839,9 @@ export function documentView(
   // r39 (core-dev-2 r14): an invoice's due date, when it has one (it is
   // part of the posting content, so what is approved).
   field('field.dueDate', c.dueDate);
+  // #47: the order an invoice or transfer fulfils, when it has one (in the
+  // posting content only when set, so what is approved; old hashes keep).
+  field('field.order', c.order);
 
   if (schemaName === 'JournalEntry') {
     field('field.entryType', c.entryType);

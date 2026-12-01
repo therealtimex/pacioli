@@ -8,6 +8,7 @@ import {
   type AgentActionsView,
 } from '../lib/views';
 import { gstRefusalKey } from '../lib/gst';
+import { orderRefusal } from '../lib/orders';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -40,16 +41,20 @@ async function load(before: string | null) {
 onMounted(() => void load(null));
 /**
  * r40: a refused call in words where Pacioli knows the refusal (#24's
- * place-of-supply and GSTIN locks), its code, and the server's words.
+ * place-of-supply and GSTIN locks; #47's documents over an order's
+ * lines, with each line's issue), its code, and the server's words.
  */
 const refusal = (a: AgentAction) => {
   const e = actionError(a.error);
   if (!e) return null;
-  const key = gstRefusalKey(
-    a.tool,
-    typeof a.error === 'object' ? a.error : null
-  );
-  return { ...e, words: key ? t(key) : null };
+  const env = typeof a.error === 'object' ? a.error : null;
+  const key = gstRefusalKey(a.tool, env);
+  const order = key ? null : orderRefusal(env);
+  return {
+    ...e,
+    words: key ? t(key) : order ? t(order.key) : null,
+    issues: order?.issues ?? [],
+  };
 };
 
 const tone: Record<string, string> = {
@@ -107,6 +112,15 @@ const tone: Record<string, string> = {
                 <span v-if="refusal(a)!.code" class="mono text-xs">{{
                   ` ${refusal(a)!.code}`
                 }}</span>
+                <ul
+                  v-if="refusal(a)!.issues.length"
+                  class="list-disc pl-5"
+                  data-test="activity-error-issues"
+                >
+                  <li v-for="(i, n) in refusal(a)!.issues" :key="n">
+                    {{ i }}
+                  </li>
+                </ul>
                 <details v-if="refusal(a)!.words" class="text-text-muted">
                   <summary class="cursor-pointer">
                     {{ t('lapsed.serverWords') }}
