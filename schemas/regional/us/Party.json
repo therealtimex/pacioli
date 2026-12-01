@@ -1,0 +1,20 @@
+{
+  "name": "Party",
+  "fields": [
+    {
+      "fieldname": "salesTaxExempt",
+      "label": "Sales Tax Exempt",
+      "fieldtype": "Check",
+      "default": false,
+      "section": "Billing",
+      "description": "The customer holds a sales tax exemption (resale, non-profit, government). Its invoices keep this as it was when they were made."
+    },
+    {
+      "fieldname": "exemptionCertificate",
+      "label": "Exemption Certificate",
+      "fieldtype": "Data",
+      "section": "Billing",
+      "description": "The exemption certificate's number, kept with the customer's invoices."
+    }
+  ]
+}

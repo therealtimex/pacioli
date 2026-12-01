@@ -1,0 +1,22 @@
+{
+  "name": "SalesInvoice",
+  "fields": [
+    {
+      "fieldname": "customerTaxExempt",
+      "label": "Customer Tax Exempt",
+      "fieldtype": "Check",
+      "default": false,
+      "readOnly": true,
+      "section": "References",
+      "description": "Copied from the customer when the invoice is made, and on a change of customer: the sales tax report reads it, so a later change of the customer's exemption does not move a past period."
+    },
+    {
+      "fieldname": "exemptionCertificate",
+      "label": "Exemption Certificate",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "section": "References",
+      "description": "The customer's exemption certificate as it was when the invoice was made."
+    }
+  ]
+}

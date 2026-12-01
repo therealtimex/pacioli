@@ -25,9 +25,18 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { rowFields, taxRowChange } from 'models/baseModels/Tax/Tax';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
+import {
+  cleanJurisdiction,
+  hasJurisdictions,
+  jurisdictionKey,
+  jurisdictionSpellings,
+  JURISDICTION_TYPES,
+  JurisdictionType,
+} from 'regional/us/jurisdiction';
 import {
   configAuditName,
   configAuditsFor,
@@ -62,6 +71,10 @@ export interface TaxRowOut {
   /** Where a payment of the invoice moves this tax to, or null. */
   paymentAccount: string | null;
   rate: number;
+  /** US companies only (#30): who the row's tax is owed to, or null. */
+  jurisdiction?: string | null;
+  /** US companies only (#30): State, County, City or District, or null. */
+  jurisdictionType?: JurisdictionType | null;
 }
 
 export interface TaxUse {
@@ -113,8 +126,16 @@ function taxLinks(fyo: Fyo) {
 
 async function rowsOf(fyo: Fyo, names: string[]) {
   if (!names.length) return new Map<string, TaxRowOut[]>();
+  const withJurisdiction = hasJurisdictions(fyo);
   const rows = (await fyo.db.getAllRaw(TAX_DETAIL, {
-    fields: ['parent', 'account', 'payment_account', 'rate', 'idx'],
+    fields: [
+      'parent',
+      'account',
+      'payment_account',
+      'rate',
+      'idx',
+      ...(withJurisdiction ? ['jurisdiction', 'jurisdictionType'] : []),
+    ],
     filters: { parent: ['in', names] } as never,
     orderBy: 'idx',
     order: 'asc',
@@ -134,6 +155,12 @@ async function rowsOf(fyo: Fyo, names: string[]) {
       accountNumber: numbers.get(r.account as string) ?? null,
       paymentAccount: (r.payment_account as string) || null,
       rate: Number(r.rate),
+      ...(withJurisdiction
+        ? {
+            jurisdiction: (r.jurisdiction as string) || null,
+            jurisdictionType: (r.jurisdictionType as JurisdictionType) || null,
+          }
+        : {}),
     });
     out.set(r.parent as string, list);
   }
@@ -291,6 +318,23 @@ const rowInput = s.object({
       })
     )
   ),
+  jurisdiction: s.optional(
+    s.nullable(
+      s.string({
+        max: 140,
+        description:
+          'US companies only (#30): who this row\'s tax is owed to, e.g. "California", "Los Angeles County"; get_sales_tax_liability reports by it. Elsewhere refused. Omit or null for none.',
+      })
+    )
+  ),
+  jurisdictionType: s.optional(
+    s.nullable(
+      s.enum(
+        JURISDICTION_TYPES,
+        'US companies only (#30), with `jurisdiction`: State, County, City or District.'
+      )
+    )
+  ),
 });
 
 const detailsInput = s.array(rowInput, {
@@ -306,6 +350,9 @@ type RowResolved = {
   account: string;
   payment_account: string | null;
   rate: number;
+  /** US companies only (#30); absent elsewhere. */
+  jurisdiction?: string | null;
+  jurisdictionType?: JurisdictionType | null;
 };
 
 async function checkAccount(
@@ -333,8 +380,35 @@ async function checkAccount(
 
 async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
   const out: RowResolved[] = [];
+  const withJurisdiction = hasJurisdictions(fyo);
+  // tools-dev's #30 review: one jurisdiction, one spelling. Cleaned (NFC,
+  // trimmed, spaces collapsed); one matching a jurisdiction already on a
+  // template by its folded key is stored as that one is spelled.
+  const spellings = withJurisdiction
+    ? await jurisdictionSpellings(fyo)
+    : new Map<string, string>();
   for (const [i, row] of rows.entries()) {
     const path = `details[${i}]`;
+    const cleaned = cleanJurisdiction(row.jurisdiction);
+    const jurisdiction = cleaned
+      ? spellings.get(jurisdictionKey(cleaned)) ?? cleaned
+      : null;
+    if (jurisdiction && withJurisdiction) {
+      spellings.set(jurisdictionKey(jurisdiction), jurisdiction);
+    }
+    const jurisdictionType = row.jurisdictionType ?? null;
+    if (!withJurisdiction && (jurisdiction || jurisdictionType)) {
+      throw fieldError(
+        `${path}.${jurisdiction ? 'jurisdiction' : 'jurisdictionType'}`,
+        'a sales tax jurisdiction is for US companies (#30); omit it'
+      );
+    }
+    if (jurisdictionType && !jurisdiction) {
+      throw fieldError(
+        `${path}.jurisdictionType`,
+        'names the kind of a jurisdiction; give `jurisdiction` too'
+      );
+    }
     const rate = Number(row.rate);
     if (rate > 100)
       throw fieldError(`${path}.rate`, `${row.rate} is over 100 percent`);
@@ -361,20 +435,29 @@ async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
         );
       }
     }
-    out.push({ account: account.name, payment_account: payment, rate });
+    out.push({
+      account: account.name,
+      payment_account: payment,
+      rate,
+      ...(withJurisdiction ? { jurisdiction, jurisdictionType } : {}),
+    });
   }
   return out;
 }
 
-function sameRows(a: TaxRowOut[], b: RowResolved[]) {
-  return (
-    a.length === b.length &&
-    a.every(
-      (r, i) =>
-        r.account === b[i].account &&
-        r.paymentAccount === b[i].payment_account &&
-        r.rate === b[i].rate
-    )
+/** The core's comparison (Tax.ts taxRowChange): same, fill or change. */
+function rowChange(fyo: Fyo, a: TaxRowOut[], b: RowResolved[]) {
+  const stored = a.map((r) => ({
+    account: r.account,
+    payment_account: r.paymentAccount,
+    rate: r.rate,
+    jurisdiction: r.jurisdiction,
+    jurisdictionType: r.jurisdictionType,
+  }));
+  return taxRowChange(
+    stored,
+    b as unknown as Record<string, unknown>[],
+    rowFields(hasJurisdictions(fyo))
   );
 }
 
@@ -505,7 +588,7 @@ export const updateTaxTemplateTool: WriteTool = {
   name: 'update_tax_template',
   kind: 'write',
   description:
-    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. The Vietnam VAT templates are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
+    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -530,13 +613,16 @@ export const updateTaxTemplateTool: WriteTool = {
       );
     }
     const rows = await resolveRows(fyo, input.details);
-    if (sameRows(before.details, rows)) {
+    const change = rowChange(fyo, before.details, rows);
+    if (change === 'same') {
       return {
         result: { ...before, changed: false, auditRecord: null },
         reference,
       };
     }
-    if (before.frozen) {
+    // A used template refuses new rows, except an empty jurisdiction (or
+    // type) filled in (lead r20), as the core does.
+    if (before.frozen && change === 'change') {
       const posted = before.usedBy.filter((u) => u.status !== 'draft');
       const drafts = before.usedBy.filter((u) => u.status === 'draft');
       throw new AgentToolError(
@@ -552,7 +638,7 @@ export const updateTaxTemplateTool: WriteTool = {
           .filter(Boolean)
           .join(', ')}${
           before.usedBy.length >= USED_BY_CAP ? ', and more' : ''
-        }). Posted invoices and their payments read their template again, so its rows cannot change; create a new template with create_tax_template and use it on new lines (update_draft_invoice for drafts).`,
+        }). Posted invoices and their payments read their template again, so its rows cannot change (an empty jurisdiction may only be filled in); create a new template with create_tax_template and use it on new lines (update_draft_invoice for drafts).`,
         {
           field: 'template',
           issues: [{ field: 'template', message: 'is in use' }],
