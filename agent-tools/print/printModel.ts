@@ -33,6 +33,7 @@ import {
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from '../addressFormat';
 import { AmountStyle, amountStyle } from './numberFormat';
+import { PrintLanguage, printLanguage } from './language';
 import { getCountryInfo } from 'utils/misc';
 import { dateToISO, moneyToString } from '../money';
 import {
@@ -84,7 +85,14 @@ export interface PrintLine {
 export interface PrintModel {
   schemaName: Printable;
   name: string;
+  /** The title as a key (English); the print draws it in `language`. */
   title: string;
+  /**
+   * #59: the language the labels are drawn in: the one asked for, else the
+   * company country's (Vietnam vi, Poland pl, otherwise en), as the till
+   * receipt and the statement PDF choose it.
+   */
+  language: PrintLanguage;
   status: 'draft' | 'submitted' | 'cancelled';
   /** `DRAFT` or `CANCELLED` across the page; null for a submitted document. */
   watermark: 'DRAFT' | 'CANCELLED' | null;
@@ -242,7 +250,8 @@ export async function printModel(
   fyo: Fyo,
   schemaName: Printable,
   name: string,
-  field = 'name'
+  field = 'name',
+  language?: PrintLanguage
 ): Promise<PrintModel> {
   const doc = await loadDoc(fyo, schemaName, name, field);
   const status = statusOf(doc);
@@ -257,6 +266,7 @@ export async function printModel(
     schemaName,
     name: doc.name as string,
     title: titleOf(schemaName, doc),
+    language: printLanguage(country, language),
     status,
     watermark:
       status === 'draft'

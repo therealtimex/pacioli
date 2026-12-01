@@ -792,7 +792,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **A backstop:** every string the PDF draws (labels, amounts, the currency) is checked against the font that draws it; a character it lacks refuses the PDF (`FONT_MISSING`) instead of printing blank.
 - Without one, `print_document` refuses the document: `VALIDATION_ERROR`, `printCode: FONT_MISSING`, on the first field with such a character (`party.name`), naming the characters, the font to add and the folder. A PDF is never made with blank boxes.
 - **The built app ships them.** `plugin/build.mjs` renders a synthetic Vietnamese invoice in the staged app with the bundled fonts only (`agent-tools/print/selfCheck.ts`) and fails the build if a font, `OFL.txt` or a PDF package is missing; the suite runs the same check.
-- Labels are in English for now.
+- **The labels follow the company's language (#59):** `language` (en, vi or pl), else the company country's (Vietnam vi, Poland pl, otherwise en), as the till receipt and the statement PDF choose it (`print/language.ts`). Vietnamese: "Hóa đơn bán hàng", "Ngày", "Hạn thanh toán", "Trạng thái", "Hàng hóa, dịch vụ", "Tổng cộng", the watermark "BẢN NHÁP" / "ĐÃ HỦY"; Polish likewise. English prints are unchanged. The model carries `language`; its `title` stays the English key (and the PDF's metadata title with it), and stored values (names, tax rows' accounts, the currency) are printed as stored.
 
 ## The statement PDF (#45)
 

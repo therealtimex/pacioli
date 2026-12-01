@@ -41,6 +41,7 @@ const MODEL: PrintModel = {
   schemaName: 'SalesInvoice',
   name: 'CHECK-0001',
   title: 'Sales Invoice',
+  language: 'en',
   status: 'draft',
   watermark: 'DRAFT',
   date: '2026-01-01',

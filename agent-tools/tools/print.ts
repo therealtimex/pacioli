@@ -14,6 +14,7 @@ import { createHash } from 'crypto';
 import { Fyo } from 'fyo';
 import path from 'path';
 import { getPdfEngine } from '../print/pdfEngine';
+import { PRINT_LANGUAGES, PrintLanguage } from '../print/language';
 import {
   PRINTABLE,
   Printable,
@@ -40,6 +41,12 @@ import { ReadTool } from '../types';
 const input = s.object({
   schemaName: s.enum(PRINTABLE, 'SalesInvoice, PurchaseInvoice or Payment.'),
   name: s.string({ max: 200, description: 'The document name.' }),
+  language: s.optional(
+    s.enum(
+      PRINT_LANGUAGES,
+      "The labels' language: en, vi or pl. Default: the company country's (Vietnam vi, Poland pl, otherwise en)."
+    )
+  ),
 });
 
 export const getPrintDataTool: ReadTool = {
@@ -49,7 +56,7 @@ export const getPrintDataTool: ReadTool = {
     "What a sales invoice, purchase invoice (credit and debit notes included) or payment prints: its stored values only (lines, taxes, totals at the currency's minor unit; never recomputed), the company's and party's name, tax ID, email, phone and address with its printable lines, and `watermark`: DRAFT for a draft, CANCELLED for a cancelled document, null once submitted. Unknown document NOT_FOUND on name.",
   input,
   async run(ctx, i: InferShape<typeof input.shape>) {
-    return printModel(ctx.fyo, i.schemaName, i.name);
+    return printModel(ctx.fyo, i.schemaName, i.name, 'name', i.language);
   },
 };
 
@@ -83,9 +90,10 @@ export async function printPdf(
   schemaName: Printable,
   name: string,
   field = 'name',
-  fontDirs = dataFontDirs(fyo)
+  fontDirs = dataFontDirs(fyo),
+  language?: PrintLanguage
 ): Promise<PrintedPdf> {
-  const model = await printModel(fyo, schemaName, name, field);
+  const model = await printModel(fyo, schemaName, name, field, language);
   const engine = getPdfEngine();
   const out = await engine.render(model, { fontDirs });
   const buffer = Buffer.from(out.bytes);
@@ -108,10 +116,17 @@ export const printDocumentTool: ReadTool = {
   name: 'print_document',
   kind: 'read',
   description:
-    'A PDF of a sales invoice, purchase invoice (credit and debit notes included) or payment, drawn from its stored values (get_print_data) and nothing else: base64 in `pdfBase64`, with fileName, bytes, pages and sha256. A draft is watermarked DRAFT and a cancelled document CANCELLED. Nothing is stored or posted. Text the bundled font (Noto Sans: Latin, Vietnamese, Greek, Cyrillic) cannot show, such as Japanese, Chinese or Korean, needs a TrueType font in the data folder’s fonts/; without one the document is refused (FONT_MISSING, naming the characters and the font to add), never printed with blank boxes. Unknown document NOT_FOUND on name.',
+    'A PDF of a sales invoice, purchase invoice (credit and debit notes included) or payment, drawn from its stored values (get_print_data) and nothing else: base64 in `pdfBase64`, with fileName, bytes, pages and sha256. A draft is watermarked DRAFT and a cancelled document CANCELLED. The labels are in `language` (en, vi or pl), by default the company language (#59). Nothing is stored or posted. Text the bundled font (Noto Sans: Latin, Vietnamese, Greek, Cyrillic) cannot show, such as Japanese, Chinese or Korean, needs a TrueType font in the data folder’s fonts/; without one the document is refused (FONT_MISSING, naming the characters and the font to add), never printed with blank boxes. Unknown document NOT_FOUND on name.',
   input,
   async run(ctx, i: InferShape<typeof input.shape>) {
-    return printPdf(ctx.fyo, i.schemaName, i.name);
+    return printPdf(
+      ctx.fyo,
+      i.schemaName,
+      i.name,
+      'name',
+      dataFontDirs(ctx.fyo),
+      i.language
+    );
   },
 };
 
