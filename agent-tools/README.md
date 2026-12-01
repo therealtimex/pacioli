@@ -699,6 +699,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **Units.** A line entered in another unit (#17, signed since #51) prints as entered: "2 Box" at the rate per Box, with the stored stock figures under it ("= 24 Unit at 10.2875 (1 Box = 12 Unit)"). `entered` is the document view's `inUnit`, the same figures the approval page shows.
 - **Receipts and payments** print the amount, method, reference, clearance date (when recorded) and what they settle.
 - **Vietnam.** `vatInvoice` carries the VAT invoice's series, number and date when recorded.
+- **Due date (#45).** An invoice with payment terms has `dueDate` (`Invoice.dueDate`, stored by the core from the party's or the company's terms), and the PDF prints "Due: <date>" right under its date. Without one (no terms, a return, a till sale, a payment) `dueDate` is null and nothing is drawn: the print is as before.
 
 **The PDF** (`agent-tools/print/pdfEngine.ts`): A4, drawn with [pdf-lib](https://pdf-lib.js.org) and `@pdf-lib/fontkit` (MIT, pure JavaScript), behind the `PdfEngine` interface so that another engine (a browser) can be added without touching the model. `print_document` returns `pdfBase64` with `fileName` (`SINV-1001.pdf`, `…-DRAFT.pdf`), `bytes`, `pages`, `sha256`, the fonts used and the model it drew. The view route returns the same inside its JSON, as the CSV of the statements is.
 
@@ -773,14 +774,14 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
   - before tax, the discount, the coupon codes, the tax, the loyalty points redeemed and their amount (at the program's conversion factor), and the grand total (stored, after both);
   - the payments: the session's Payment documents against the invoice, one per method (split tender), cancelled ones left out.
 - **Cash tendered** is stored on the session's cash payment (`Payment.cashTendered`, set by the sale route). The receipt reads it: the cash payments show as tendered and the change is tendered − cash, on the first print and every reprint alike. Change comes from cash only. Nothing stored: cash shows as recorded and there's no change line. A cash payment that also pays another sale shows each sale's own share and no change, even with a stored amount.
-- **`cashTendered` is no longer needed** (lead tools-task r16). If it's still sent, it must equal the stored value, and it's refused when it disagrees, so a caller can't print a change other than the one the books hold. For a sale whose cash payment stores nothing (recorded before the sale route stored it), a given value still shows, with the old checks; that fallback goes once every till sale stores it.
+- **`cashTendered` is no longer needed** (lead tools-task r16, r31). If it's still sent, it must equal the stored value, and it's refused when it disagrees, so a caller can't print a change other than the one the books hold. It's refused too when nothing is stored (`receiptCode: CASH_TENDERED_NOT_STORED`): every till sale stores it since the sale route does (master `8a48ff36`), and a sale recorded before then prints cash as recorded with no change line.
 - **Never an invoice.** No DRAFT mark. The title is a receipt, and a line says "This receipt is not a tax invoice." (vi: "Biên nhận này không phải là hóa đơn.", pl: "To potwierdzenie nie jest fakturą VAT ani paragonem fiskalnym."). In Vietnam a line adds "The VAT invoice (e-invoice) is issued separately." That is ui-dev's agreed wording, and the spec checks invoice wording appears nowhere else.
 - **Language:** `language` (en, vi, pl), else the company's country (Vietnam vi, Poland pl, otherwise en).
 - **Amounts** are in the company's number format (#6), in Latin digits. Fonts work as for every print: Noto Sans, a fallback from `<data>/fonts`, otherwise `FONT_MISSING`.
 - **Refused:**
   - a sales invoice without `tillSession` (`receiptCode: NOT_A_TILL_SALE`; use `print_document`);
   - a cancelled one (`CONFLICT`);
-  - `cashTendered` that disagrees with the stored value; on a refund; without cash; with nothing stored, below the cash paid or finer than the minor unit.
+  - `cashTendered` that disagrees with the stored value; on a refund; without cash; with nothing stored (`CASH_TENDERED_NOT_STORED`).
   - `cashTendered` when the sale's cash payment also pays another sale (`receiptCode: PAYMENT_SHARED`, naming the payment and the other sale). The tendered amount belongs to the whole payment, so neither sale's receipt can show the change. Without `cashTendered`, each receipt shows its own share of the payment.
 
 ## Source files (#36)
