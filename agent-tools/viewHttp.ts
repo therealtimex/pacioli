@@ -176,6 +176,8 @@ export const VIEW_ROUTES = [
   'allocations',
   'document',
   'vat-invoices',
+  'gst-register',
+  'gstr-1',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -451,6 +453,19 @@ const formQuery = s.object({
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
   ...periodQuery,
+});
+// #24: India's GST register and GSTR-1.
+const gstRegisterQuery = s.object({
+  kind: s.enum(['sales', 'purchase'] as const),
+  ...periodQuery,
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+});
+const gstr1Query = s.object({
+  ...periodQuery,
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+  table: s.optional(
+    s.enum(['b2b', 'b2cl', 'b2cs', 'cdnr', 'cdnur', 'nil', 'hsn'] as const)
+  ),
 });
 const linesQuery = s.object({
   account: s.optional(s.string({ max: 200 })),
@@ -1135,6 +1150,43 @@ const ROUTES: Record<
         fromDate: q.from,
         toDate: q.to,
       }),
+    };
+  },
+
+  async 'gst-register'(fyo, query) {
+    const q = parse<InferShape<typeof gstRegisterQuery.shape>>(
+      gstRegisterQuery,
+      query
+    );
+    period(q.from, q.to);
+    return {
+      gstRegister: await read(
+        fyo,
+        'get_gst_register',
+        defined({
+          kind: q.kind,
+          fromDate: q.from,
+          toDate: q.to,
+          format: q.format,
+        })
+      ),
+    };
+  },
+
+  async 'gstr-1'(fyo, query) {
+    const q = parse<InferShape<typeof gstr1Query.shape>>(gstr1Query, query);
+    period(q.from, q.to);
+    return {
+      gstr1: await read(
+        fyo,
+        'get_gstr1',
+        defined({
+          fromDate: q.from,
+          toDate: q.to,
+          format: q.format,
+          table: q.table,
+        })
+      ),
     };
   },
 

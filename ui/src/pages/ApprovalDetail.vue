@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** One single-document approval: the stored snapshot, hash, state and decision. */
+/**
+ * One single-document approval: the stored snapshot, hash, state and
+ * decision, and (r36) what it signed it posts, checked against the draft.
+ */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   approvalApproveBlockers,
@@ -8,6 +11,7 @@ import {
   decisionLabel,
   isLapsed,
   postingNotice,
+  unusedWords,
   type Approval,
 } from '../lib/view';
 import { session, t } from '../lib/session';
@@ -31,6 +35,7 @@ import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
+import SignedPosting from '../components/SignedPosting.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -56,6 +61,18 @@ async function load() {
   }
 }
 
+const unused = computed(() =>
+  approval.value ? unusedWords(approval.value) : null
+);
+/** The document as named in the note: its type in words and its name. */
+const unusedDoc = computed(() =>
+  approval.value
+    ? `${typeName(
+        approval.value.schemaName,
+        contentOf(approval.value.snapshot)
+      )} ${approval.value.name}`
+    : ''
+);
 const imbalance = computed(() => (approval.value ? approvalImbalance(approval.value) : null));
 const blockers = computed(() => (approval.value ? approvalApproveBlockers(approval.value) : []));
 
@@ -83,6 +100,10 @@ const ownPost = computed(() => {
   const a = approval.value;
   return Boolean(
     a?.draftedBy &&
+      // r36: it would be refused at posting (SignedPosting says why).
+      !a.postsDifferently &&
+      // r39: an unused approval authorises nothing.
+      a.effectiveStatus !== 'unused' &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
       !a.posted &&
@@ -117,6 +138,8 @@ async function postOwn() {
 const posting = computed(() => {
   const a = approval.value;
   if (a?.draftedBy) return null;
+  // r36: posting would be refused: no "the agent posts it next".
+  if (a?.postsDifferently) return null;
   const n = a && postingNotice({
       decision: a.decision,
       posted: a.posted ? 1 : 0,
@@ -201,6 +224,20 @@ usePageTitle(() =>
         :lapsed="approval.lapsed"
         :refusals="approval.submitRefusals ?? []"
       />
+      <!-- r39: approved, never used: it authorises nothing now. -->
+      <Alert v-if="unused" tone="info" data-test="unused">
+        {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
+        {{ ' ' }}{{ t('unused.nothing') }}
+        <template v-if="unused.by">
+          {{ ' ' }}
+          <router-link
+            class="link"
+            :to="{ name: 'detail', params: { id: unused.by } }"
+            data-test="unused-by"
+            >{{ t('unused.open', { id: unused.by }) }}</router-link
+          >
+        </template>
+      </Alert>
 
       <Alert v-if="notice" tone="ok" tabindex="-1" data-test="notice">{{
         notice
@@ -257,11 +294,15 @@ usePageTitle(() =>
           >
             ✓ {{ t('single.integrityOk') }}
           </div>
+          <!-- r39: not for an unused approval (it is not live). -->
           <div
             v-if="
-              approval.status === 'pending' || approval.status === 'approved'
+              (approval.status === 'pending' ||
+                approval.status === 'approved') &&
+              approval.effectiveStatus !== 'unused'
             "
             class="flex gap-2"
+            data-test="current-check"
           >
             <dt class="text-text-muted shrink-0">{{ t('single.current') }}:</dt>
             <dd
@@ -287,6 +328,9 @@ usePageTitle(() =>
           entered-on-approval
         />
       </Card>
+
+      <!-- r36: what it posts, as signed; checked against the draft now. -->
+      <SignedPosting :approval="approval" />
 
       <!-- #36: the files the draft was made from; part of what is approved
            when the snapshot signed them. -->

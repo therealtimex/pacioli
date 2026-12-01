@@ -12,8 +12,9 @@
  *   per party), with a sign;
  * - `formula`: other lines added and subtracted ("110 + 120 - 124");
  * - `statement`: a figure of a statement tool (get_profit_and_loss,
- *   get_balance_sheet, get_cash_flow_statement, get_changes_in_equity), by
- *   path, so a form can carry a statement's figures without recomputing them;
+ *   get_balance_sheet, get_cash_flow_statement, get_changes_in_equity), or
+ *   of India's GST register (`gstr3b`, #24), by path, so a form can carry a
+ *   statement's figures without recomputing them;
  * - `none`: a line the form has but Pacioli cannot fill yet (with why).
  *
  * The engine (agent-tools/forms/engine.ts) evaluates a form for its columns
@@ -89,7 +90,9 @@ export type StatementName =
   | 'profitAndLoss'
   | 'balanceSheet'
   | 'cashFlow'
-  | 'changesInEquity';
+  | 'changesInEquity'
+  /** India's GSTR-3B figures, from the GST register (#24). */
+  | 'gstr3b';
 
 export type LineSource =
   | { kind: 'accounts'; terms: AccountTerm[] }

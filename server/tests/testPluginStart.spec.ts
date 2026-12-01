@@ -16,8 +16,24 @@ import path from 'path';
 import test from 'tape';
 
 const root = path.resolve(__dirname, '..', '..');
+
+/**
+ * The scratch folder (the fake host's folders and HOME) must be outside the
+ * repo: the launcher rightly refuses a data directory inside the app
+ * folder, which an update replaces. On the test farm TMPDIR is inside the
+ * run's checkout (lead tools-task r25), so then the system temp is used
+ * instead (/tmp; /private/tmp on macOS, its real path).
+ */
+function scratchBase(tmp: string = os.tmpdir(), repo: string = root): string {
+  const real = (p: string) => fs.realpathSync(p);
+  const inside = (p: string, dir: string) =>
+    p === dir || p.startsWith(dir + path.sep);
+  if (!inside(real(tmp), real(repo))) return tmp;
+  return real(process.platform === 'darwin' ? '/private/tmp' : '/tmp');
+}
+
 const scratch = fs.realpathSync(
-  fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-pstart-'))
+  fs.mkdtempSync(path.join(scratchBase(), 'pacioli-pstart-'))
 );
 const home = path.join(scratch, 'home');
 const rta = path.join(home, '.pacioli', 'rta');
@@ -123,6 +139,21 @@ function get(
     req.end(data);
   });
 }
+
+test('plugin start: the scratch folder is outside the repo', (t) => {
+  // lead tools-task r25: on the test farm TMPDIR is inside the checkout.
+  const real = (p: string) => fs.realpathSync(p);
+  const outside = (p: string) =>
+    p !== real(root) && !p.startsWith(real(root) + path.sep);
+  t.ok(outside(scratch), `scratch ${scratch} is outside the repo`);
+  t.ok(
+    outside(real(scratchBase(root))),
+    'a temp folder inside the repo gives way to the system temp'
+  );
+  const system = real(process.platform === 'darwin' ? '/private/tmp' : '/tmp');
+  t.equal(scratchBase(system), system, 'a temp folder outside it is kept');
+  t.end();
+});
 
 test('plugin start: a fake host', async (t) => {
   sdk = http.createServer((req, res) => {
@@ -444,5 +475,6 @@ test('plugin start: the first run creates the company on the setup page; a resta
 
 test('plugin start: close', async (t) => {
   await new Promise<void>((resolve) => sdk.close(() => resolve()));
-  t.pass('closed');
+  fs.rmSync(scratch, { recursive: true, force: true });
+  t.notOk(fs.existsSync(scratch), 'closed; the scratch folder removed');
 });
