@@ -26,7 +26,20 @@ function tempDir(prefix: string): string {
   return dir;
 }
 
-const scratch = tempDir('pacioli-setup-');
+// The spec runs under a fake HOME holding the data folder where the real
+// host puts it (fixtures/realtimexHost.json), so every answer is checked
+// against a literal ~/… whatever the temp folder is (#56; verifier-2 r31
+// note 1). HOME is set in the first test and restored in close.
+const fakeHome = tempDir('pacioli-home-');
+const scratch = path.join(
+  fakeHome,
+  '.realtimex.ai',
+  'Resources',
+  'local-apps',
+  'app-setup'
+);
+fs.mkdirSync(scratch, { recursive: true });
+const SHOWN_DATA_DIR = '~/.realtimex.ai/Resources/local-apps/app-setup';
 const claimFile = path.join(scratch, 'approver.claimed');
 const uiDir = path.join(scratch, 'ui');
 fs.mkdirSync(uiDir);
@@ -37,6 +50,7 @@ fs.writeFileSync(
 const TOKEN = 'a'.repeat(64);
 
 const saved = {
+  home: process.env.HOME,
   claim: process.env.PACIOLI_SETUP_CLAIM_FILE,
   token: process.env.PACIOLI_APPROVER_TOKEN,
   ui: process.env.PACIOLI_UI_DIR,
@@ -111,6 +125,8 @@ function browser(): Record<string, string> {
 }
 
 test('setup: start a server with the setup and UI routes', async (t) => {
+  process.env.HOME = fakeHome;
+  t.equal(os.homedir(), fakeHome, 'HOME is the fake one');
   delete process.env.PACIOLI_SETUP_CLAIM_FILE;
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
   process.env.PACIOLI_UI_DIR = uiDir;
@@ -175,12 +191,15 @@ test('setup: pending — / goes to /setup, the page has no token', async (t) => 
   );
 
   const state = await request('GET', '/api/setup');
+  t.notOk(
+    state.body.includes(fakeHome),
+    'the full HOME path is not in the answer'
+  );
   t.deepEqual(state.json(), {
     firstRun: 'pending',
     shownAt: null,
-    // Shown as the product shows it: under $HOME as ~ (on the test farm the
-    // temp folder is under $HOME; lead tools-task r25).
-    dataDir: setup.tildeHome(scratch),
+    // A literal, not the code under test's own tildeHome (#56).
+    dataDir: SHOWN_DATA_DIR,
   });
 });
 
@@ -298,9 +317,8 @@ test('setup: the claim answers once', async (t) => {
   t.deepEqual((await request('GET', '/api/setup')).json(), {
     firstRun: 'shown',
     shownAt: body.shownAt,
-    // Shown as the product shows it: under $HOME as ~ (on the test farm the
-    // temp folder is under $HOME; lead tools-task r25).
-    dataDir: setup.tildeHome(scratch),
+    // A literal, not the code under test's own tildeHome (#56).
+    dataDir: SHOWN_DATA_DIR,
   });
   const home = await request('GET', '/');
   t.equal(home.status, 200, '/ is the UI now');
@@ -398,39 +416,6 @@ test('setup: the data folder is given as ~/… (r16 note 3)', (t) => {
   t.end();
 });
 
-test('setup: a data folder under HOME is shown as ~/… wherever the temp folder is (r31 note 1)', async (t) => {
-  // A fake HOME holding the data folder, so the ~ display is pinned whether
-  // or not the system temp folder is under the real HOME.
-  const home = tempDir('pacioli-home-');
-  const dataDir = path.join(home, '.realtimex.ai', 'pacioli-data');
-  fs.mkdirSync(dataDir, { recursive: true });
-  const savedHome = process.env.HOME;
-  const savedClaim = process.env.PACIOLI_SETUP_CLAIM_FILE;
-  try {
-    process.env.HOME = home;
-    process.env.PACIOLI_SETUP_CLAIM_FILE = path.join(
-      dataDir,
-      'approver.claimed'
-    );
-    t.equal(os.homedir(), home, 'HOME is the fake one');
-    const r = await request('GET', '/api/setup');
-    t.equal(r.status, 200);
-    t.deepEqual(
-      r.json(),
-      {
-        firstRun: 'pending',
-        shownAt: null,
-        dataDir: '~/.realtimex.ai/pacioli-data',
-      },
-      'the data folder as ~/…, never the full path'
-    );
-    t.notOk(r.body.includes(home), 'the full HOME path is not in the answer');
-  } finally {
-    restore('HOME', savedHome);
-    restore('PACIOLI_SETUP_CLAIM_FILE', savedClaim);
-  }
-});
-
 test('setup: no approver token, nothing claimed', async (t) => {
   fs.renameSync(claimFile, `${claimFile}.moved2`);
   delete process.env.PACIOLI_APPROVER_TOKEN;
@@ -446,6 +431,7 @@ test('setup: close', async (t) => {
   restore('PACIOLI_SETUP_CLAIM_FILE', saved.claim);
   restore('PACIOLI_APPROVER_TOKEN', saved.token);
   restore('PACIOLI_UI_DIR', saved.ui);
+  restore('HOME', saved.home);
   for (const p of made) {
     fs.rmSync(p, { recursive: true, force: true });
   }

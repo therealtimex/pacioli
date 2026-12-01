@@ -1,8 +1,44 @@
-TEST_PATH=$@
+#!/bin/sh
+# Runs the specs given (files or patterns), or every spec, under tape.
+#
+# #55 (lead tools-task r34):
+# - POSIX sh, by the shebang: the result doesn't depend on the caller's shell.
+# - The default pattern is quoted, so tape expands it with its own glob
+#   (`**` across folders). Unquoted, a shell expands `**` as `*` (one folder
+#   level) and would run only what that happens to match.
+# - The run prints how many spec files it found, and the default run fails
+#   below MIN_SPEC_FILES, so a pattern that silently matches fewer files
+#   (a moved folder, a shell expanding it) can't pass as a green run.
 
-if [ $# -eq 0 ]
-  then
-    TEST_PATH=./**/tests/**/*.spec.ts
+# The spec files on master when this was set (183 at 85cea433). Raise it
+# when specs are added; lower it only with the change that removes specs.
+MIN_SPEC_FILES=183
+
+if [ $# -eq 0 ]; then
+  set -- './**/tests/**/*.spec.ts'
+  default=1
+else
+  default=0
+fi
+
+# The files tape will load: each pattern by tape's own glob, each plain
+# argument as itself if it exists.
+count=$(node -e '
+  const fs = require("fs");
+  const glob = require("glob");
+  let n = 0;
+  for (const a of process.argv.slice(1))
+    n += glob.hasMagic(a) ? glob.sync(a).length : fs.existsSync(a) ? 1 : 0;
+  process.stdout.write(String(n));
+' "$@") || exit 1
+echo "scripts/test.sh: $count spec file(s)"
+if [ "$count" -eq 0 ]; then
+  echo "scripts/test.sh: no spec file matches: $*" >&2
+  exit 1
+fi
+if [ "$default" -eq 1 ] && [ "$count" -lt "$MIN_SPEC_FILES" ]; then
+  echo "scripts/test.sh: $count spec files, fewer than the $MIN_SPEC_FILES expected" >&2
+  exit 1
 fi
 
 export IS_TEST=true
@@ -13,7 +49,7 @@ export IS_TEST=true
 exec 4>&1
 statuses=$(
   {
-    { ./scripts/runner.sh ./node_modules/.bin/tape $TEST_PATH 3>&- 4>&-; echo $? >&3; } |
+    { ./scripts/runner.sh ./node_modules/.bin/tape "$@" 3>&- 4>&-; echo $? >&3; } |
       ./node_modules/.bin/tap-spec 3>&- >&4 4>&-
     echo $? >&3
   } 3>&1

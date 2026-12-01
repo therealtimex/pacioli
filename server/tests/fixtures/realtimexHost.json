@@ -1,0 +1,25 @@
+{
+  "about": "What the RealTimeX host (1.2.284) gives a Local App, as observed on a real host in spike 07 WP3 and written in plugin/README.md. Values only: no host source is copied. testPluginStart's fake host answers with these values, and testHostContract checks that the launcher, the manifest, CI and the README agree with them. Change a value only from a new observation of the real host.",
+  "node": {
+    "version": "24.22.2",
+    "moduleAbi": 137
+  },
+  "env": {
+    "appId": "RTX_APP_ID",
+    "port": "RTX_PORT",
+    "serverUrl": "SERVER_URL"
+  },
+  "defaultPort": 8080,
+  "dataDir": {
+    "method": "GET",
+    "path": "/sdk/local-apps/data-dir",
+    "appIdHeader": "x-app-id",
+    "answerKeys": ["success", "dataDir"],
+    "underHome": [".realtimex.ai", "Resources", "local-apps"]
+  },
+  "appId": {
+    "pluginId": "com.realtimex.pacioli",
+    "appKey": "pacioli",
+    "id": "707b1aaa-16ed-5549-a5d6-740ccaff75aa"
+  }
+}
