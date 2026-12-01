@@ -20,7 +20,9 @@
  *
  * An invoice is identified by party tax code, series and number. Importing
  * it again creates nothing; one already in the books with the same series,
- * number and party counts as existing too. If the source now says something
+ * number and party counts as existing too. A cancelled one doesn't (lead
+ * r65): it is entered again, and its row names the cancelled invoice it
+ * replaces (`replacesCancelled`). If the source now says something
  * different (date, net or VAT per rate, or the VAT's foreign basis), the
  * invoice is listed under `conflicts` and nothing changes.
  */
@@ -415,12 +417,17 @@ async function existingInvoices(
     cancelled: unknown;
   }[];
   const out = new Map<string, string>();
+  // lead r65: a cancelled invoice posts nothing and may be re-entered; it
+  // is only remembered, so the new draft can name what it replaces.
+  const cancelled = new Map<string, string>();
   for (const r of rows) {
-    if (r.cancelled || !r.invoiceSeries || !r.invoiceNumber) continue;
+    if (!r.invoiceSeries || !r.invoiceNumber) continue;
     const taxId = parties.byName.get(r.party)?.taxId ?? '';
-    out.set(`${taxId}|${r.invoiceSeries}|${r.invoiceNumber}`, r.name);
+    const key = `${taxId}|${r.invoiceSeries}|${r.invoiceNumber}`;
+    if (Number(r.cancelled)) cancelled.set(key, r.name);
+    else out.set(key, r.name);
   }
-  return out;
+  return { live: out, cancelled };
 }
 
 /** What differs between an existing invoice and the source. */
@@ -551,7 +558,11 @@ async function importVatInvoices(
   const currency = companyCurrency(fyo);
   const index = await loadAccountIndex(fyo);
   const parties = await loadParties(fyo);
-  const existing = await existingInvoices(fyo, cfg.schemaName, parties);
+  const { live: existing, cancelled: cancelledIndex } = await existingInvoices(
+    fyo,
+    cfg.schemaName,
+    parties
+  );
   const dryRun = Boolean(input.dryRun);
 
   const resolve = (code: string, field: string) => {
@@ -593,6 +604,8 @@ async function importVatInvoices(
     number: string;
     date: string;
     lines: number;
+    /** lead r65: the cancelled invoice this one is entered again in place of. */
+    replacesCancelled?: string;
   }[] = [];
   const linesPerRate: {
     source: string;
@@ -690,10 +703,30 @@ async function importVatInvoices(
       inv.number
     }`;
     const record = await findImportRecord(fyo, cfg.source, sourceKey);
-    const found =
+    // lead r65: for a seller's (purchase) invoice, once only skips a
+    // cancelled invoice (from the record or the books), so the corrected
+    // one can be re-entered; the new draft names it (replacesCancelled). A
+    // draft or a posted one still counts. The sales import is unchanged.
+    const reenter = side === 'purchase';
+    const recorded =
       record && (await fyo.db.exists(record.schemaName, record.name))
         ? record.name
-        : existing.get(`${inv.taxId}|${inv.series}|${inv.number}`) ?? null;
+        : null;
+    const recordCancelled =
+      reenter &&
+      recorded &&
+      Number(await fyo.getValue(record!.schemaName, recorded, 'cancelled'))
+        ? recorded
+        : null;
+    const indexKey = `${inv.taxId}|${inv.series}|${inv.number}`;
+    const found =
+      (recorded && !recordCancelled ? recorded : null) ??
+      existing.get(indexKey) ??
+      null;
+    const replacesCancelled =
+      found || !reenter
+        ? null
+        : recordCancelled ?? cancelledIndex.get(indexKey) ?? null;
     if (inv.amountsCurrency && inv.amountsCurrency !== currency) {
       refuse(
         'foreign-currency',
@@ -883,6 +916,7 @@ async function importVatInvoices(
         number: inv.number,
         date: inv.date!,
         lines: book.length,
+        ...(replacesCancelled ? { replacesCancelled } : {}),
       });
       addTotals(totals, cat.lines);
       continue;
@@ -943,6 +977,7 @@ async function importVatInvoices(
       number: inv.number,
       date: inv.date!,
       lines: book.length,
+      ...(replacesCancelled ? { replacesCancelled } : {}),
     });
     addTotals(totals, cat.lines);
   }
@@ -1025,6 +1060,11 @@ export interface PurchaseVatInvoiceResult {
   /** The account its lines post to (an imported one keeps its own). */
   lineAccounts: string[];
   partyCreated: { name: string; taxId: string } | null;
+  /**
+   * lead r65: the cancelled invoice under the same seller, series and
+   * number that this draft is entered again in place of; null if none.
+   */
+  replacesCancelled: string | null;
 }
 
 /** Which input field a refusal of the import names. */
@@ -1051,10 +1091,10 @@ const REFUSAL_FIELD: Record<string, string> = {
  * it doesn't. An invoice drafted here is recorded under the import's own
  * key, so a later import of the same list row finds it as existing.
  *
- * **A cancelled invoice** the books hold under that key is refused as
- * CONFLICT with `details.cancelled: true` (never returned as a duplicate:
- * it can't be settled). A discarded draft is gone, so the receipt drafts
- * anew.
+ * **A cancelled invoice** under that key doesn't count (lead r65: cancel
+ * and re-enter is the usual correction): the receipt drafts anew, and the
+ * result names the cancelled one (`replacesCancelled`). A discarded draft
+ * is gone, so the receipt drafts anew too.
  *
  * **Refusals** are the import's, thrown: VALIDATION_ERROR on `lines`
  * (rates, amounts, the core's stated-VAT bound with `details.coreCode`
@@ -1095,14 +1135,18 @@ export async function draftPurchaseVatInvoice(
     'rootType',
     'accountType',
   ])) as { rootType?: string; accountType?: string };
-  const kind = acc.accountType || acc.rootType || '';
+  // verifier-2 r70 note 2: "an income account (Income Account)".
+  const root = (acc.rootType ?? '').toLowerCase();
+  const kind = `${/^[aeiou]/.test(root) ? 'an' : 'a'} ${root} account${
+    acc.accountType ? ` (${acc.accountType})` : ''
+  }`;
   if (
     ['Receivable', 'Payable', 'Cash', 'Bank'].includes(acc.accountType ?? '') ||
     ['Income', 'Equity', 'Liability'].includes(acc.rootType ?? '')
   )
     throw fieldError(
       'account',
-      `"${account.name}" is a ${kind} account; a purchase line posts to an expense, stock or other asset account (e.g. 64227, 1561, 242)`
+      `"${account.name}" is ${kind}; a purchase line posts to an expense, stock or other asset account (e.g. 64227, 1561, 242)`
     );
 
   const lines: VatInvoice['lines'] = [];
@@ -1154,22 +1198,6 @@ export async function draftPurchaseVatInvoice(
     call.key
   );
 
-  // verifier-2 r68 item 1: an invoice the books hold but cancelled is not
-  // one a caller can settle, and the import's once-only key still finds it:
-  // refused, saying so (CONFLICT, details.cancelled), never returned as a
-  // duplicate.
-  const heldName = out.conflicts[0]?.document ?? out.documents[0]?.name ?? null;
-  if (heldName) {
-    const held = (await fyo.db.get(PURCHASE_INVOICE, heldName, [
-      'cancelled',
-    ])) as { cancelled?: unknown };
-    if (Number(held.cancelled))
-      throw new AgentToolError(
-        'CONFLICT',
-        `${heldName} (${taxId} ${series} ${number}) is in the books but cancelled: it can't be settled, and a cancelled seller's invoice isn't drafted again under the same series and number`,
-        { field: 'number', document: heldName, cancelled: true }
-      );
-  }
   const conflict = out.conflicts[0];
   if (conflict)
     throw new AgentToolError(
@@ -1214,6 +1242,7 @@ export async function draftPurchaseVatInvoice(
     submitted: Boolean(Number(row.submitted)),
     lineAccounts: [...new Set(accounts)],
     partyCreated: out.partiesCreated[0] ?? null,
+    replacesCancelled: doc.replacesCancelled ?? null,
   };
 }
 
@@ -1377,7 +1406,7 @@ function addTotals(
 }
 
 const COMMON_DESCRIPTION =
-  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing, and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
+  "E-invoice XML is booked one line per printed line (HHDVu: its name and amount before VAT, quantity 1), so the core's bound is ±1 đồng per printed line; an XML invoice whose lines cannot be booked one by one (a commercial discount line, lines that do not add up to the VAT summary by rate) is booked one line per rate instead and listed in linesPerRate with the reason. A list (vat-list) is booked one line per VAT rate. Each line has the pack's VAT template, and the series, number and date go in invoiceSeries, invoiceNumber and invoiceDate. The VAT printed per rate is passed to the core as stated (one tax row per rate, statedAmount); the core accepts it within its bounds (±1 đồng per invoice line at that rate) and posts it exactly. For a USD/EUR invoice converted on a VND list, the row's stated original amount and rate go with it as the basis (foreignNet, foreignCurrency, foreignExchangeRate), and the core bounds the VAT by that basis; a converted row whose amount or rate cannot be read is refused (basis-missing). The core's refusals (STATED_VAT_*) are listed per invoice as reason stated-vat with coreCode, never adjusted. Also refused and listed: adjustment invoices, invoices whose amounts are in a foreign currency (a USD/EUR invoice on a list whose declared unit is the company currency, such as a Bảng kê \"Đơn vị tiền: Đồng Việt Nam (VND)\", is booked at the list's amounts, its stated original amount and rate in the notes, and listed in convertedOnList; Pacioli never converts), rows with no rate whose VAT fits no single rate (a row with VAT but no rate takes the one rate of 10, 8 or 5 that gives its VAT exactly; listed in ratesInferred), rows with no rate and no VAT unless blankRate says their category, unreadable rows. Replaced and cancelled invoices are skipped. Missing parties are created from the tax code and name (createParties). Idempotent per party tax code, series and number: an invoice already in the books counts as existing (a cancelled one doesn't: it is entered again, and the row names it in replacesCancelled), and one the source now describes differently (its date, its net or VAT per rate, or the foreign basis of its VAT) is listed under conflicts, never as existing. `byRate` gives invoices, net and VAT per category. Posts nothing: request_batch_approval { documents: drafts }, then submit_batch.";
 
 export const importSalesInvoicesTool: WriteTool = {
   name: 'import_sales_invoices',

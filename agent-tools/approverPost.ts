@@ -33,6 +33,7 @@ import { runAsApprover } from './selfApproval';
 import { assertPricingCurrent, postOrRefuse } from './tools/invoices';
 import { postApprovedBatch } from './tools/batches';
 import { assertSettlementCovered } from './tools/settlement';
+import { assertTransferWithinInvoice } from './stockLinkView';
 import { requestApproval } from './approvals';
 
 export async function requestFromUi(
@@ -145,6 +146,10 @@ export async function postUiApproval(fyo: Fyo, id: string, postedBy: string) {
   // #15 (verifier-2 r29): the pricing rules and coupons still as applied,
   // as for an agent's posting (a coupon's use limit included).
   await assertPricingCurrent(fyo, doc);
+  // #19 (lead r67, core-dev-2's code map): a linked receipt or shipment
+  // still within its invoice, and an invoice made from one still backed by
+  // it, as both agent submit paths check (submit_document, submit_batch).
+  await assertTransferWithinInvoice(fyo, doc);
   await runAsApprover(() => postOrRefuse(doc, () => doc.submit()));
   const ref = approvalRefFor(doc, 'submit');
   if (!ref) {
