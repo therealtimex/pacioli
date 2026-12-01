@@ -192,14 +192,21 @@ export function textOf(n: TestNode): string {
   return n.kind === 'text' ? n.text : n.children.map(textOf).join('');
 }
 
-/** Mount a component (props in) into a plain-object tree; find and click by data-test. */
+/**
+ * Mount a component (props in) into a plain-object tree; find and click by
+ * data-test. `file` is a .vue file, or a component (e.g. a wrapper that
+ * changes a child's props after mounting).
+ */
 export function mountSfc(
-  file: string,
+  file: string | Component,
   props: Record<string, unknown>,
   mocks: Record<string, unknown> = {}
 ) {
   const root = node('element', 'root');
-  const app = testRenderer.createApp(loadSfc(file, mocks), props);
+  const app = testRenderer.createApp(
+    typeof file === 'string' ? loadSfc(file, mocks) : file,
+    props
+  );
   app.config.warnHandler = () => undefined;
   app.mount(root);
   const byTest = (id: string) =>

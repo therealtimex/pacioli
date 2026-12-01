@@ -158,7 +158,15 @@ import type {
   FixedAssetRegister,
   RegisterAsset,
 } from '../src/lib/assets';
-import { allNodes, mountPage, mountSfc, renderSfc, textOf } from './sfc';
+import {
+  allNodes,
+  loadSfc,
+  mountPage,
+  mountSfc,
+  renderSfc,
+  settle,
+  textOf,
+} from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -322,9 +330,16 @@ let seq = 0;
 const key = (label: string) => `ui-test-${label}-${++seq}`;
 
 /**
+ * What the mounted pages saved (`downloadBytes`'s arguments): there is no
+ * browser to save to. Mocked for every page from the first mount, since a
+ * page compiled once keeps the modules it bound then.
+ */
+const downloads: unknown[][] = [];
+
+/**
  * #58: a page of the app mounted against the suite's server, rendered (not
  * read as text): the real API client at the server, signed in with the
- * approver token; the build check left out.
+ * approver token; the build check left out; downloads recorded.
  */
 function mountApp(
   page: string,
@@ -343,6 +358,9 @@ function mountApp(
           e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
       },
       'lib/build': { checkBuild: async () => undefined },
+      'lib/download': {
+        downloadBytes: (...a: unknown[]) => downloads.push(a),
+      },
       ...mocks,
     },
   });
@@ -12052,22 +12070,138 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
     'refusals in the JSON envelope: an unknown party 404, to before from 400, no token 401 (signed out)'
   );
   // 2. The page: the view, save and print of that PDF; the CSV kept; no
-  // statement drawn by the page itself.
-  const page = read('ui/src/pages/PartyStatement.vue');
-  const script = page.replace(/\/\*[\s\S]*?\*\//g, '');
-  t.ok(
-    /api\.statementPdf\(token\(\), query\(\)\)/.test(script) &&
-      /if \(!isPdf\(out\.bytes\)\)/.test(script) &&
-      /<PdfFrame\s+v-if="showPdf && pdf"/.test(page) &&
-      /<PdfPrint\s+:bytes="printBytes"/.test(page) &&
-      /<CsvButton/.test(page) &&
-      /data-test="statement-pdf-(view|print|save)"/.test(page),
-    'the statement page: View PDF (the sandboxed viewer), Print (PdfPrint), Save PDF, beside Download CSV; the PDF checked'
+  // statement drawn by the page itself (#58: mounted against the server,
+  // was: its template read as text).
+  const R30 = 'R30 Statement Customer';
+  // No browser here: what the PDF frame and the print touch of `window`
+  // and the page's body, as a recording stub, put back at the end.
+  const g = globalThis as unknown as {
+    window?: unknown;
+    document?: {
+      documentElement?: unknown;
+      body: { classList: Record<string, unknown> };
+    };
+  };
+  const hadWindow = 'window' in g;
+  const prints: string[] = [];
+  if (!hadWindow)
+    g.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      print: () => prints.push('print'),
+    };
+  const pdfCalls: unknown[] = [];
+  let pdfOut: typeof out = out;
+  const savedFrom = downloads.length;
+  const pdfMocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        statementPdf: async (tk: string, q: unknown) => {
+          pdfCalls.push(q);
+          return pdfOut;
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const sp = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}&from=2026-03-01&to=2026-03-31`,
+    {},
+    pdfMocks
   );
-  t.ok(
-    /pdf\.value = null;\s*showPdf\.value = false;/.test(script),
-    'another party, period or side: the PDF held is dropped'
-  );
+  const docStub = g.document!;
+  const hadRoot = 'documentElement' in docStub;
+  if (!hadRoot) docStub.documentElement = { getAttribute: () => null };
+  const bodyClass = docStub.body.classList;
+  const classAdd = bodyClass.add;
+  const classRemove = bodyClass.remove;
+  const bodyClasses: string[] = [];
+  bodyClass.add = (c: string) => bodyClasses.push(`+${c}`);
+  bodyClass.remove = (c: string) => bodyClasses.push(`-${c}`);
+  try {
+    const buttons = [
+      'statement-pdf-view',
+      'statement-pdf-print',
+      'statement-pdf-save',
+      'csv',
+    ].map((id) => sp.byTest(id).length);
+    await sp.click('statement-pdf-view');
+    const viewer = sp.byTest('source-pdf');
+    await sp.click('statement-pdf-save');
+    await sp.click('statement-pdf-print');
+    const printer = sp.byTest('print-pdf');
+    t.deepEqual(
+      [
+        buttons,
+        pdfCalls,
+        viewer.length,
+        viewer[0]?.props.sandbox,
+        downloads
+          .slice(savedFrom)
+          .map(([bytes, name, type]) => [
+            (bytes as Uint8Array).length,
+            name,
+            type,
+          ]),
+        printer.length,
+        sp.byTest('statement-line').length > 0,
+      ],
+      [
+        [1, 1, 1, 1],
+        [{ party: R30, from: '2026-03-01', to: '2026-03-31', side: undefined }],
+        1,
+        'allow-scripts',
+        [[out.bytes.length, out.fileName, 'application/pdf']],
+        1,
+        true,
+      ],
+      'the statement page: View PDF (the sandboxed viewer), Save PDF, Print (the print frame), beside Download CSV; the PDF fetched once for all three'
+    );
+    // Another period: the PDF held is dropped (the viewer closes, and the
+    // next View fetches the new one).
+    await sp.push(
+      `/statement?party=${encodeURIComponent(
+        R30
+      )}&from=2026-02-01&to=2026-03-31`
+    );
+    const closed = sp.byTest('source-pdf').length;
+    await sp.click('statement-pdf-view');
+    t.deepEqual(
+      [closed, pdfCalls.length, sp.byTest('source-pdf').length],
+      [0, 2, 1],
+      'another party, period or side: the PDF held is dropped'
+    );
+    // Bytes that aren't a PDF: refused, said on the page, nothing shown.
+    pdfOut = { ...out, bytes: new TextEncoder().encode('<html>not a pdf') };
+    await sp.push(
+      `/statement?party=${encodeURIComponent(
+        R30
+      )}&from=2026-01-01&to=2026-03-31`
+    );
+    await sp.click('statement-pdf-view');
+    t.deepEqual(
+      [
+        sp.byTest('source-pdf').length,
+        sp
+          .byTest('statement-pdf-error')
+          .map((n) => textOf(n).trim())
+          .join(''),
+      ],
+      [
+        0,
+        translate('en', 'statement.pdf.failed', {
+          message: translate('en', 'print.bad'),
+        }),
+      ],
+      'bytes that aren’t a PDF: not shown, said plainly'
+    );
+  } finally {
+    sp.unmount();
+  }
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       ['view', 'hide', 'print', 'save', 'failed', 'frameTitle']
@@ -12077,29 +12211,141 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
       `${lang}: the PDF's words`
     );
   // 3. One print path: the receipt and the statement both print through
-  // PdfPrint, which prints only the frame's pictures.
-  const pp = read('ui/src/components/PdfPrint.vue');
-  t.ok(
-    /mode="print"/.test(pp) &&
-      /window\.print\(\)/.test(pp) &&
-      /body\.pdf-printing \.pdf-print/.test(pp) &&
-      /<PdfPrint/.test(read('ui/src/components/till/ReceiptPrint.vue')) &&
-      !/window\.print|PdfFrame/.test(
-        read('ui/src/components/till/ReceiptPrint.vue')
-      ),
-    'PdfPrint: the frame in print mode, only its pictures printed; the receipt prints through it'
+  // PdfPrint, which prints only the frame's pictures, each at its page's
+  // width. PdfPrint mounted with a frame that draws two pages at once (an
+  // 80 mm receipt and an A4 page); the receipt with PdfPrint as a stub.
+  const vue = await import('vue');
+  const frameModes: unknown[] = [];
+  const DrawingFrame = vue.defineComponent({
+    props: ['bytes', 'title', 'mode'],
+    emits: ['images', 'error'],
+    setup(p, { emit }) {
+      frameModes.push(p.mode);
+      vue.onMounted(() =>
+        emit('images', [
+          { png: new Uint8Array([1]), width: 226.77 },
+          { png: new Uint8Array([2]), width: 595.28 },
+        ])
+      );
+      return () => vue.h('i', { 'data-test': 'drawing-frame' });
+    },
+  });
+  const printedEvents: string[] = [];
+  const PdfPrintC = loadSfc(path.join(root, 'ui/src/components/PdfPrint.vue'), {
+    './PdfFrame.vue': { default: DrawingFrame },
+  });
+  const printBytes = vue.shallowRef<Uint8Array | null>(null);
+  const PrintHost = vue.defineComponent({
+    setup: () => () =>
+      vue.h(PdfPrintC as import('vue').DefineComponent, {
+        bytes: printBytes.value,
+        title: 'Statement',
+        onPrinted: () => printedEvents.push('printed'),
+      }),
+  });
+  const pp = mountSfc(PrintHost, {});
+  try {
+    const nodesOf = (id: string) =>
+      allNodes(pp.root).filter((n) => n.props['data-test'] === id);
+    const before = [nodesOf('drawing-frame').length, prints.length];
+    printBytes.value = out.bytes;
+    await settle();
+    t.deepEqual(
+      [
+        before,
+        frameModes,
+        nodesOf('drawing-frame').length,
+        nodesOf('print-page').map((n) =>
+          String((n.props.style as Record<string, string>)?.width)
+        ),
+        prints,
+        bodyClasses.filter((c) => c === '+pdf-printing'),
+        printedEvents,
+      ],
+      [
+        [0, 0],
+        ['print'],
+        0,
+        ['80mm', '210mm'],
+        ['print'],
+        ['+pdf-printing'],
+        ['printed'],
+      ],
+      'PdfPrint: the frame in print mode draws the PDF; only its pictures stay, each at its own page’s width (80 mm, A4), then the print dialog, once'
+    );
+  } finally {
+    pp.unmount();
+  }
+  // The receipt prints through PdfPrint (a stub here), never by itself.
+  const handed: number[] = [];
+  const StubPrint = vue.defineComponent({
+    props: ['bytes', 'title'],
+    setup(p) {
+      return () => {
+        if (p.bytes) handed.push((p.bytes as Uint8Array).length);
+        return vue.h('i', { 'data-test': 'stub-print' });
+      };
+    },
+  });
+  const viewed: unknown[] = [];
+  const rp = mountSfc(
+    path.join(root, 'ui/src/components/till/ReceiptPrint.vue'),
+    { receipt: { pdf: '/api/view/till-receipt/SINV-R35' } },
+    {
+      '../PdfPrint.vue': { default: StubPrint },
+      '../../lib/useApi': {
+        api: {
+          view: async (tk: string, route: string, q: unknown) => {
+            viewed.push([route, q]);
+            return {
+              receipt: {
+                pdfBase64: Buffer.from(out.bytes).toString('base64'),
+                bytes: out.bytes.length,
+                fileName: 'receipt-SINV-R35.pdf',
+                contentType: 'application/pdf',
+              },
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  try {
+    const printsBefore = prints.length;
+    rp.click('till-print');
+    await settle();
+    t.deepEqual(
+      [
+        viewed,
+        handed.slice(-1),
+        allNodes(rp.root).filter((n) => n.tag === 'iframe').length,
+        prints.length - printsBefore,
+      ],
+      [[['till-receipt/SINV-R35', {}]], [out.bytes.length], 0, 0],
+      'the receipt prints through PdfPrint: its PDF handed over; no frame or print dialog of its own'
+    );
+  } finally {
+    rp.unmount();
+  }
+  // What only the stylesheet says: in print, only the pictures show.
+  t.ok(
+    /body\.pdf-printing \.pdf-print/.test(
+      read('ui/src/components/PdfPrint.vue')
+    ),
+    'PdfPrint’s print styles: only its pictures show while it prints'
+  );
+  bodyClass.add = classAdd;
+  bodyClass.remove = classRemove;
+  if (!hadRoot) delete docStub.documentElement;
+  if (!hadWindow) delete g.window;
   // verifier-2 r45 note 1: each picture prints at its own page's width.
   const { pointsToMm } = await import('../src/lib/print');
   t.deepEqual(
     [pointsToMm(226.77), pointsToMm(595.28), pointsToMm(612)],
     ['80mm', '210mm', '215.9mm'],
     'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
-  );
-  t.ok(
-    /width: pointsToMm\(im\.width\)/.test(pp) &&
-      /:style="\{ width: p\.width \}"/.test(pp),
-    'PdfPrint sizes each picture from its own page (not one width for all)'
   );
   t.end();
 });
