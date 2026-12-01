@@ -62,6 +62,12 @@ export default class DatabaseCore extends DatabaseBase {
         filename: this.dbPath,
       },
       useNullAsDefault: true,
+      // Pacioli (#31, lead r31): a query error's message keeps the SQL
+      // with its placeholders (`?`), not the bound values. knex's default
+      // writes the values in, and the message reaches the server log (and,
+      // through any catch that passes it on, an answer): a party's data,
+      // a 1099 payee's TIN, an amount.
+      compileSqlOnError: false,
       asyncStackTraces: process.env.NODE_ENV === 'development',
     };
   }

@@ -37,6 +37,14 @@ export interface WriteTool extends BaseTool {
    * replay compares, is still taken over the whole input.
    */
   logRequest?(input: Record<string, unknown>): Record<string, unknown>;
+  /**
+   * Input fields that are secrets (#31, lead r28: a 1099 payee's TIN). The
+   * tool-call log keeps each masked to its last four, and the request hash
+   * takes it as an HMAC keyed by the company's redaction key, so neither
+   * reveals it (agent-tools/secretInputs.ts). The tool's own result and
+   * errors must not return it either.
+   */
+  secretInputs?: string[];
 }
 
 export type AgentTool = ReadTool | WriteTool;
