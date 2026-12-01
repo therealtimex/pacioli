@@ -652,7 +652,47 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 
 **View.** `GET /api/view/tax-templates?name` (approver token): `{ taxTemplates, history }`.
 
-## Payroll import (#39)
+## One VAT purchase invoice, for another tool (#44)
+
+`draftPurchaseVatInvoice(fyo, input, { agentId, key })` in `agent-tools/tools/vatInvoiceImports.ts` drafts **one** Vietnamese VAT purchase invoice exactly as `import_purchase_invoices` drafts a list row. It isn't a tool. It's the entry point for a tool that has a VAT invoice in hand, such as an expense claim's receipt (tools-dev's #44).
+
+- **Input** (`PurchaseVatInvoiceInput`):
+  - `vendor: { taxId, name? }`: the seller, found by tax code; otherwise created from the code and name, unless `createParty: false`.
+  - `series`: form and series as printed (`1C26TAA`; spaces and case don't matter).
+  - `number`: as printed; leading zeros are ignored, as the import ignores them.
+  - `date`: the invoice date. The draft is dated it.
+  - `account`: the lines' account, by code or name.
+  - `lines: [{ rate, net, vat, description? }]`: one per printed line, or one per rate.
+    - `rate` is 10, 8, 5, 0, KCT or KKKNT.
+    - `net` and `vat` are decimal strings in the company currency.
+  - `description`, optional: used for lines that have none.
+- **The draft:**
+  - the lines sit on the import's generic item (`Hàng hóa, dịch vụ mua vào`) with `account` set on each line;
+  - the payable goes to 331 and the VAT to the template's account (1331);
+  - `invoiceSeries`, `invoiceNumber` and `invoiceDate` are set, so the posted invoice is in the bảng kê mua vào (`get_vat_invoice_list`);
+  - the printed VAT is passed to the core as stated. The core accepts it within one minor unit per line at that rate.
+- **Result** (`PurchaseVatInvoiceResult`):
+  - `draft: { schemaName: "PurchaseInvoice", name }`;
+  - `created`, `duplicate`, `submitted`;
+  - `lineAccounts`: the accounts its lines post to;
+  - `partyCreated` (`{ name, taxId }` or null).
+- **Once only, shared with the import, both ways.** An invoice is the seller's tax code, series and number.
+  - If the books already hold it, from this function, from `import_purchase_invoices`, or any purchase invoice with that series, number and seller, nothing is drafted.
+  - The existing one comes back with `duplicate: true` when its date and its net and VAT per rate match. It may already be submitted (`submitted: true`) and keeps its own account (`lineAccounts`).
+  - When they don't match, it's `CONFLICT`, with `details.document` and `details.differences`.
+  - An invoice drafted here is recorded under the import's own key, so importing the same list row later finds it as existing.
+- **Refusals** (`AgentToolError`; nothing is saved):
+  - `VALIDATION_ERROR` on `lines` (a rate, amounts, or the core's stated-VAT bound, with `details.coreCode` `STATED_VAT_*`);
+  - on `lines[i].rate`, `lines[i].net` or `lines[i].vat`;
+  - on `account` (unknown, a group, disabled);
+  - on `vendor` (a Customer-only party with that tax code, or none when `createParty` is false);
+  - on `vendor.taxId`, `series`, `number` or `date`.
+- **The caller's contract:**
+  - call it inside its own write, in the write queue (`serialized()`) and inside a `withDbTransaction`, so a later refusal of the caller's rolls the draft back;
+  - pass its call's `agentId` and idempotency `key`;
+  - attach the receipt's source file itself (#36);
+  - it posts nothing: the draft goes into the caller's batch. In #44's v1, the invoice batch comes first, and the claim's journal entry settles each invoice `against` it once posted.
+
 
 A payroll run from a provider, a spreadsheet or `calculate_vn_payroll`, imported as drafts for approval. **The entry is per account, never per employee**: a per-employee entry would need each employee in the books (a party per employee on the payable puts personal data in the ledger), and that waits for a company that asks for it.
 

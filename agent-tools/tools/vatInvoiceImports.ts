@@ -41,16 +41,22 @@ import {
   parseUnits,
   roundHalfAwayFromZero,
 } from '../decimal';
-import { fieldError } from '../errors';
+import { AgentToolError, fieldError } from '../errors';
 import { PURCHASE_INVOICE, SALES_INVOICE, companyCurrency } from '../helpers';
-import { loadAccountIndex, resolveAccountCode } from '../imports/accounts';
+import {
+  loadAccountIndex,
+  resolveAccountCode,
+  resolveAccountRef,
+} from '../imports/accounts';
 import { findImportRecord, writeImportRecord } from '../imports/records';
 import {
   VatInvoice,
+  normalizeNumber,
   parseEInvoiceXml,
   parseVatList,
   rateKey,
   statedConversion,
+  vatCategory,
 } from '../imports/vatInvoices';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
@@ -532,6 +538,11 @@ async function importVatInvoices(
     sellerTaxId?: string;
     account?: string;
     accounts?: { taxId: string; account: string }[];
+    /**
+     * #44 (draftPurchaseVatInvoice): the lines' account, already resolved
+     * (by name). The import tools never pass it.
+     */
+    lineAccountName?: string;
   },
   key: string
 ) {
@@ -550,7 +561,9 @@ async function importVatInvoices(
   };
   const partyAccount = resolve(cfg.partyAccountCode, 'account');
   const defaultCode = input.account ?? cfg.defaultAccountCode;
-  const defaultAccount = defaultCode ? resolve(defaultCode, 'account') : null;
+  const defaultAccount =
+    input.lineAccountName ??
+    (defaultCode ? resolve(defaultCode, 'account') : null);
   const perParty = new Map<string, string>();
   for (const [i, a] of (input.accounts ?? []).entries()) {
     perParty.set(
@@ -969,6 +982,197 @@ async function importVatInvoices(
     })),
     documents,
     drafts,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* #44: one VAT invoice, for a caller (tools-dev's expense claims)      */
+/* ------------------------------------------------------------------ */
+
+/** The input of draftPurchaseVatInvoice (see its comment). */
+export interface PurchaseVatInvoiceInput {
+  /** The seller: found by tax code; else created from it and `name`. */
+  vendor: { taxId: string; name?: string };
+  /** Form and series together, as printed (e.g. "1C26TAA"). */
+  series: string;
+  /** The invoice number, as printed (leading zeros ignored). */
+  number: string;
+  /** The invoice date, YYYY-MM-DD; the draft is dated it. */
+  date: string;
+  /** The lines' account, by code or name (e.g. "64227"). */
+  account: string;
+  /**
+   * As printed: one per printed line (or per rate). `rate` is 10, 8, 5, 0,
+   * KCT or KKKNT; `net` and `vat` decimal strings in the company currency,
+   * whole đồng for VND. The VAT goes to the core as stated, which accepts
+   * it within one minor unit per line at that rate.
+   */
+  lines: { rate: string; net: string; vat: string; description?: string }[];
+  /** The invoice's description (each line's when it has none). */
+  description?: string;
+  /** Create the seller when no party has its tax code (default true). */
+  createParty?: boolean;
+}
+
+export interface PurchaseVatInvoiceResult {
+  /** The purchase invoice: the one drafted now, or the one already there. */
+  draft: { schemaName: 'PurchaseInvoice'; name: string };
+  created: boolean;
+  /** True when the invoice was already in the books (claim or import). */
+  duplicate: boolean;
+  /** Its state: a draft, or already submitted (it can be settled then). */
+  submitted: boolean;
+  /** The account its lines post to (an imported one keeps its own). */
+  lineAccounts: string[];
+  partyCreated: { name: string; taxId: string } | null;
+}
+
+/** Which input field a refusal of the import names. */
+const REFUSAL_FIELD: Record<string, string> = {
+  'no-account': 'account',
+  'party-role': 'vendor',
+  'party-missing': 'vendor',
+};
+
+/**
+ * #44 (lead r56): draft one Vietnamese VAT purchase invoice the way
+ * import_purchase_invoices drafts each row of a list, for a caller such as
+ * tools-dev's expense claims: the lines on the import's generic item with
+ * their account, the seller's series, number and date in invoiceSeries /
+ * invoiceNumber / invoiceDate (so the VAT list, bảng kê mua vào, shows it),
+ * and the printed VAT passed to the core as stated.
+ *
+ * **Once only, shared with the import, both ways:** an invoice is the
+ * seller's tax code, series and number. If the books already hold it (from
+ * this function or from import_purchase_invoices, or any purchase invoice
+ * with that series, number and seller), nothing is drafted: the existing
+ * one is returned with `duplicate: true` when it says the same (date, net
+ * and VAT per rate), and refused as CONFLICT (`details.differences`) when
+ * it doesn't. An invoice drafted here is recorded under the import's own
+ * key, so a later import of the same list row finds it as existing.
+ *
+ * **Refusals** are the import's, thrown: VALIDATION_ERROR on `lines`
+ * (rates, amounts, the core's stated-VAT bound with `details.coreCode`
+ * STATED_VAT_*), `account` (unknown, a group, disabled), `vendor` (a
+ * Customer-only party, or none when `createParty` is false), or the field
+ * given. Nothing is saved on a refusal.
+ *
+ * **The caller** runs it inside its own transaction (withDbTransaction),
+ * in the write queue, passes its call's `agentId` and idempotency `key`
+ * (stored on the import record), and attaches the receipt's source file
+ * itself. It posts nothing: the draft goes into the caller's batch.
+ */
+export async function draftPurchaseVatInvoice(
+  fyo: Fyo,
+  input: PurchaseVatInvoiceInput,
+  call: { agentId: string; key: string }
+): Promise<PurchaseVatInvoiceResult> {
+  const taxId = input.vendor.taxId.replace(/\s/g, '');
+  const series = input.series.replace(/\s/g, '').toUpperCase();
+  const number = normalizeNumber(input.number);
+  if (!taxId)
+    throw fieldError('vendor.taxId', "the seller's tax code is required");
+  if (!series) throw fieldError('series', 'is required');
+  if (!number) throw fieldError('number', 'is required');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date))
+    throw fieldError('date', 'must be YYYY-MM-DD');
+  if (!input.lines.length) throw fieldError('lines', 'give at least one line');
+  const account = await resolveAccountRef(fyo, input.account);
+  if (!account.ok) throw fieldError('account', account.message);
+
+  const lines: VatInvoice['lines'] = [];
+  const items: NonNullable<VatInvoice['items']> = [];
+  for (const [i, l] of input.lines.entries()) {
+    const net = parseUnits(l.net);
+    const vat = parseUnits(l.vat);
+    if (net === null)
+      throw fieldError(`lines[${i}].net`, `"${l.net}" is not a decimal`);
+    if (vat === null)
+      throw fieldError(`lines[${i}].vat`, `"${l.vat}" is not a decimal`);
+    const category = vatCategory(l.rate);
+    if (category === null || category === 'invalid')
+      throw fieldError(
+        `lines[${i}].rate`,
+        `"${l.rate}" is not a VAT rate (10, 8, 5, 0, KCT, KKKNT)`
+      );
+    lines.push({ category, rateText: l.rate, net, vat });
+    items.push({
+      name: l.description ?? input.description ?? '',
+      rateText: l.rate,
+      net,
+    });
+  }
+  const inv: VatInvoice = {
+    file: 'draftPurchaseVatInvoice',
+    series,
+    number,
+    date: input.date,
+    taxId,
+    partyName: (input.vendor.name ?? '').replace(/\s+/g, ' ').trim(),
+    description: input.description ?? '',
+    currency: companyCurrency(fyo),
+    status: '',
+    kind: 'original',
+    lines,
+    items,
+    problems: [],
+  };
+  const out = await importVatInvoices(
+    fyo,
+    'purchase',
+    [inv],
+    {
+      agentId: call.agentId,
+      createParties: input.createParty !== false,
+      lineAccountName: account.name,
+    },
+    call.key
+  );
+
+  const conflict = out.conflicts[0];
+  if (conflict)
+    throw new AgentToolError(
+      'CONFLICT',
+      `the books already hold ${
+        conflict.document
+      } for ${taxId} ${series} ${number}, and it says otherwise: ${conflict.differences.join(
+        '; '
+      )}`,
+      {
+        field: 'number',
+        document: conflict.document,
+        differences: conflict.differences,
+      }
+    );
+  const refused = out.refused[0];
+  if (refused)
+    throw new AgentToolError('VALIDATION_ERROR', refused.message, {
+      field: REFUSAL_FIELD[refused.reason] ?? 'lines',
+      reason: refused.reason,
+      ...(refused.coreCode ? { coreCode: refused.coreCode } : {}),
+    });
+  const doc = out.documents[0];
+  if (!doc?.name)
+    throw new AgentToolError(
+      'EXECUTION_ERROR',
+      `no invoice was drafted for ${taxId} ${series} ${number}`
+    );
+  const row = (await fyo.db.get(PURCHASE_INVOICE, doc.name, ['submitted'])) as {
+    submitted?: unknown;
+  };
+  const accounts = (
+    (await fyo.db.getAllRaw(`${PURCHASE_INVOICE}Item`, {
+      fields: ['account'],
+      filters: { parent: doc.name },
+    })) as { account: string }[]
+  ).map((r) => r.account);
+  return {
+    draft: { schemaName: PURCHASE_INVOICE, name: doc.name },
+    created: doc.created,
+    duplicate: !doc.created,
+    submitted: Boolean(Number(row.submitted)),
+    lineAccounts: [...new Set(accounts)],
+    partyCreated: out.partiesCreated[0] ?? null,
   };
 }
 
