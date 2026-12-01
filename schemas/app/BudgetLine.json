@@ -1,0 +1,28 @@
+{
+  "name": "BudgetLine",
+  "label": "Budget Line",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "account",
+      "label": "Account",
+      "fieldtype": "Link",
+      "target": "Account",
+      "required": true
+    },
+    {
+      "fieldname": "period",
+      "label": "Period (YYYY-MM)",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "amount",
+      "label": "Amount",
+      "fieldtype": "Currency",
+      "required": true
+    }
+  ],
+  "tableFields": ["account", "period", "amount"]
+}

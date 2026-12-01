@@ -22,6 +22,7 @@ import {
 import { AppliedCouponCodes } from 'models/baseModels/AppliedCouponCodes/AppliedCouponCodes';
 import { SalesInvoice } from 'models/baseModels/SalesInvoice/SalesInvoice';
 import { stockBalance } from 'models/inventory/stockReads';
+import { postingContent } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -485,6 +486,175 @@ const meta = () => ({
       ).delete();
     }
     t.equal(await expectedCash(), e0, 'back as before');
+  });
+
+  test("cash tendered (lead r13 item 2): stored on the session's cash payment, the change computed, neither in the content nor posted; refused below the amount, outside a till, on a refund and on a non-cash method", async (t) => {
+    const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+      isPOS: true,
+      tillSession: s.one,
+    });
+    await inv.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(12) });
+    await inv.sync();
+    const cash = (
+      over: Record<string, unknown> = {},
+      tendered: number | null = 20
+    ) => {
+      const pay = fyo.doc.getNewDoc(ModelNameEnum.Payment, {
+        party: CUSTOMER,
+        date: day('2026-05-04'),
+        paymentType: 'Receive',
+        paymentMethod: 'Cash',
+        account: 'Debtors',
+        paymentAccount: 'Cash',
+        amount: fyo.pesa(12),
+        tillSession: s.one,
+        ...(tendered === null ? {} : { cashTendered: fyo.pesa(tendered) }),
+        ...over,
+      });
+      return pay;
+    };
+    const withRow = async (pay: Doc) => {
+      await pay.append('for', {
+        referenceType: ModelNameEnum.SalesInvoice,
+        referenceName: inv.name,
+        amount: fyo.pesa(12),
+      });
+      return pay;
+    };
+
+    const pay = await withRow(cash());
+    await pay.sync();
+    const stored = await fyo.doc.getDoc(ModelNameEnum.Payment, pay.name!, {
+      skipDocumentCache: true,
+    });
+    t.deepEqual(
+      [(stored.cashTendered as Any).float, (stored.cashChange as Any)?.float],
+      [20, 8],
+      'stored: 20.00 tendered for 12.00; the change, 8.00, computed on load'
+    );
+    t.deepEqual(
+      Object.keys(postingContent(stored)).filter((k) => /cash/i.test(k)),
+      [],
+      'neither is in the posting content'
+    );
+    const plain = await withRow(cash({}, null));
+    t.deepEqual(
+      { ...postingContent(stored), name: null },
+      { ...postingContent(plain), name: null },
+      'so the content (and its hash) is what it is without it'
+    );
+    const lines = (await (stored as Any).getPosting()).entries as Any[];
+    t.deepEqual(
+      lines
+        .filter((l) => l.account === 'Cash')
+        .map((l) => [l.debit.float, l.credit.float]),
+      [[12, 0]],
+      'it posts the 12.00 kept, not the 20.00 handed over'
+    );
+    const raw = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+      fields: ['cashTendered'],
+      filters: { name: pay.name! },
+    })) as Any[];
+    t.equal(Number(raw[0].cashTendered), 20, 'the column holds 20');
+
+    const short = await refusal(async () =>
+      (await withRow(cash({}, 10))).sync()
+    );
+    t.ok(
+      /cash tendered, .*10\.00, is less than the payment's .*12\.00/.test(
+        short
+      ),
+      `below the amount: ${short}`
+    );
+    const exact = await withRow(cash({}, 12));
+    await exact.sync();
+    t.equal(
+      (exact.cashChange as Any).float,
+      0,
+      'exactly the amount: no change'
+    );
+    await exact.delete();
+    const outside = await refusal(async () =>
+      (await withRow(cash({ tillSession: null }))).sync()
+    );
+    t.ok(
+      outside.includes("till session's cash payment only"),
+      `outside a till: ${outside}`
+    );
+    const card = await refusal(async () =>
+      (
+        await withRow(
+          cash({
+            paymentMethod: 'Bank',
+            clearanceDate: day('2026-05-04'),
+            referenceId: 'CARD-1',
+          })
+        )
+      ).sync()
+    );
+    t.ok(card.includes('Bank is not cash'), `not cash: ${card}`);
+    // The session's return (the expected-per-method test) and a refund of it.
+    const ret = (
+      (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+        fields: ['name', 'returnAgainst'],
+        filters: { tillSession: s.one },
+      })) as { name: string; returnAgainst: string | null }[]
+    ).find((r) => r.returnAgainst)!;
+    const refundPay = cash({
+      paymentType: 'Pay',
+      account: 'Cash',
+      paymentAccount: 'Debtors',
+    });
+    await refundPay.append('for', {
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: ret.name,
+      amount: fyo.pesa(12),
+    });
+    const refund = await refusal(() => refundPay.sync());
+    t.ok(refund.includes('a refund has no cash tendered'), `refund: ${refund}`);
+    await pay.delete();
+    await inv.delete();
+  });
+
+  test('due dates (lead r14, #45): a till sale has none, even with a default; one set on it is refused', async (t) => {
+    const settings = fyo.singles.AccountingSettings!;
+    await settings.setAndSync({ salesPaymentTermDays: 30 });
+    const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+      isPOS: true,
+      tillSession: s.one,
+    });
+    await inv.append('items', { item: ITEM, quantity: 1, rate: fyo.pesa(12) });
+    await inv.sync();
+    t.equal(
+      inv.dueDate ?? null,
+      null,
+      'a till sale with a 30-day default: no due date'
+    );
+    const outside = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
+      party: CUSTOMER,
+      date: day('2026-05-04'),
+    });
+    await outside.append('items', {
+      item: ITEM,
+      quantity: 1,
+      rate: fyo.pesa(12),
+    });
+    await outside.sync();
+    t.ok(outside.dueDate, 'the same sale outside the till: due by the default');
+    await inv.set('dueDate', day('2026-06-03'));
+    const refused = await refusal(() => inv.sync());
+    t.ok(refused.includes('A till sale has no due date'), refused);
+    await outside.delete();
+    await fyo.db.delete('AccountingSettings', 'salesPaymentTermDays');
+    await settings.load();
+    const fresh = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, inv.name!, {
+      skipDocumentCache: true,
+    });
+    await fresh.delete();
   });
 
   test('closing count: expected and the difference; a new draft then belongs to the next session', async (t) => {

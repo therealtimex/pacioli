@@ -1,0 +1,514 @@
+/**
+ * #21, lead r46 (ui-dev r33's findings): a trial shop set up through the
+ * tools only, on a synthetic Vietnamese company (TT133, VND).
+ * - create_party: a customer gets 131 and a supplier 331 (the company's one
+ *   Receivable / Payable account: a TT133 chart has no "Debtors"); Both gets
+ *   none. update_party_account sets one; a group, a disabled account, the
+ *   wrong type and another currency are refused.
+ * - create_item / update_item: a barcode, unique.
+ * - set_till_settings: a "Main till" (default customer, location), the
+ *   weight barcode, the bank method's account, the over/short accounts;
+ *   refused while the unnamed till has a session open; each bad value
+ *   refused with nothing saved.
+ * - the price answer's parts add up exactly (a pricing rule, a coupon and
+ *   loyalty together): lines = net; net − discount + tax − loyalty = total.
+ * - selling by weight: 1.25 kg of bananas, posted, the stock 1.25 less.
+ */
+import test from 'tape';
+import { getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { handleApprovalsRequest } from '../approverHttp';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { handleTillRequest } from '../till/tillHttp';
+import { handleViewRequest } from '../viewHttp';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const TOKEN = 'test-approver-token-till-trial-0001';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+let seq = 0;
+const auth = { authorization: `Bearer ${TOKEN}` };
+const read = async (tool: string, input: Record<string, unknown> = {}) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const write = (tool: string, input: Record<string, unknown>) =>
+  read(tool, {
+    idempotencyKey: `till-trial-${tool}-${++seq}`,
+    agentId: 'ke-toan',
+    reason: 'cửa hàng thử',
+    ...input,
+  });
+async function fails(tool: string, input: Record<string, unknown>) {
+  try {
+    await write(tool, input);
+  } catch (err) {
+    if (err instanceof AgentToolError) return err as Any;
+    throw err;
+  }
+  throw new Error(`${tool} unexpectedly succeeded`);
+}
+const till = (parts: string[], body: Record<string, unknown>) =>
+  handleTillRequest(
+    { method: 'POST', parts, body, headers: auth },
+    { getFyo: () => fyo }
+  ) as Promise<{ status: number; payload: Any }>;
+const key = () => `till-trial-key-${++seq}`;
+async function postAll(documents: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'chu-cua-hang',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
+}
+const n: Record<string, string> = {};
+
+test('parties: 131 for a customer, 331 for a supplier, none for Both; update_party_account', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const c = await write('create_party', {
+    name: 'Khách Thử',
+    role: 'Customer',
+  });
+  const s = await write('create_party', { name: 'NCC Thử', role: 'Supplier' });
+  const b = await write('create_party', { name: 'Hai Chiều', role: 'Both' });
+  t.deepEqual(
+    [c.defaultAccount, s.defaultAccount, b.defaultAccount],
+    [accountName('131'), accountName('331'), null],
+    "a customer 131, a supplier 331 (the company's own), Both none"
+  );
+  const group = await fails('update_party_account', {
+    party: 'Hai Chiều',
+    account: accountName('112'),
+  });
+  const wrong = await fails('update_party_account', {
+    party: 'Khách Thử',
+    account: accountName('331'),
+  });
+  t.ok(/group/.test(group.message), `a group refused (${group.message})`);
+  t.ok(
+    /Payable account; a customer's account is Receivable/.test(wrong.message),
+    `the wrong type refused (${wrong.message})`
+  );
+  const set = await write('update_party_account', {
+    party: 'Hai Chiều',
+    account: accountName('131'),
+  });
+  t.deepEqual(
+    [set.defaultAccount, set.changed, Boolean(set.auditRecord)],
+    [accountName('131'), true, true],
+    'Both: 131 set, audited'
+  );
+  const explicit = await write('create_party', {
+    name: 'Khách Hai',
+    role: 'Customer',
+    defaultAccount: '131',
+  });
+  t.equal(
+    explicit.defaultAccount,
+    accountName('131'),
+    'create_party with defaultAccount by code'
+  );
+});
+
+test('items with barcodes (unique); stock received', async (t) => {
+  await write('create_location', { name: 'Quầy Thử' });
+  await write('create_item', {
+    name: 'Trà Thử',
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: accountName('5111'),
+    tax: null,
+    trackItem: true,
+    rate: '30000',
+    barcode: '893000000001',
+  });
+  await write('create_item', {
+    name: 'Chuối',
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: accountName('5111'),
+    tax: null,
+    trackItem: true,
+    rate: '25000',
+    unit: 'Kg',
+  });
+  await write('create_item', {
+    name: 'Bánh Thử',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: accountName('5111'),
+    expenseAccount: accountName('632'),
+    tax: null,
+    rate: '20000',
+  });
+  const dup = await fails('create_item', {
+    name: 'Trà Khác',
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: accountName('5111'),
+    expenseAccount: accountName('632'),
+    tax: null,
+    barcode: '893000000001',
+  });
+  t.deepEqual(
+    [dup.code, dup.details?.item],
+    ['CONFLICT', 'Trà Thử'],
+    'a barcode another item has: refused'
+  );
+  const upd = await write('update_item', {
+    name: 'Bánh Thử',
+    barcode: '893000000002',
+  });
+  t.deepEqual(
+    [upd.item.barcode, upd.before.barcode, upd.after.barcode],
+    ['893000000002', null, '893000000002'],
+    'update_item sets a barcode (audited)'
+  );
+  const pr = await write('create_draft_purchase_receipt', {
+    party: 'NCC Thử',
+    date: '2026-11-01',
+    items: [
+      { item: 'Trà Thử', quantity: 10, location: 'Quầy Thử', rate: '12000' },
+      { item: 'Chuối', quantity: 10, location: 'Quầy Thử', rate: '15000' },
+    ],
+  });
+  await postAll([{ schemaName: 'PurchaseReceipt', name: pr.name }]);
+  t.pass('10 tea and 10 kg of bananas received');
+});
+
+test('pricing, a coupon, loyalty with points earned', async (t) => {
+  await write('update_accounting_settings', {
+    enablePricingRule: true,
+    enableCouponCode: true,
+    enableDiscounting: true,
+    discountAccount: accountName('6421'),
+  });
+  await write('create_pricing_rule', {
+    title: 'Trà 10%',
+    items: [{ item: 'Trà Thử' }],
+    discount: { kind: 'percentage', value: '10' },
+  });
+  const rule = await write('create_pricing_rule', {
+    title: 'Bánh 15.000',
+    items: [{ item: 'Bánh Thử' }],
+    discount: { kind: 'rate', value: '15000' },
+    couponOnly: true,
+  });
+  await write('create_coupon_code', {
+    code: 'THU15',
+    name: 'Thử 15',
+    pricingRule: rule.name,
+    validFrom: '2026-01-01',
+    validTo: '2026-12-31',
+    maximumUse: 5,
+  });
+  await write('create_loyalty_program', {
+    name: 'Điểm Thử',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
+    tiers: [{ name: 'Bạc', pointsPerUnit: 0.01, minimumSpent: '0' }],
+    pointValue: 1,
+    expiryDays: 365,
+    expenseAccount: accountName('6421'),
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'Khách Thử',
+    program: 'Điểm Thử',
+  });
+  const inv = await write('create_draft_sales_invoice', {
+    party: 'Khách Thử',
+    date: '2026-11-02',
+    items: [{ item: 'Bánh Thử', quantity: 5, rate: '20000', tax: null }],
+  });
+  await postAll([{ schemaName: 'SalesInvoice', name: inv.name }]);
+  const loyal = await read('get_customer_loyalty', {
+    party: 'Khách Thử',
+    asOf: '2026-11-30',
+  });
+  t.ok(loyal.redeemable >= 1000, `points to redeem: ${loyal.redeemable}`);
+});
+
+test('set_till_settings: refused while the unnamed till is open; each bad value refused, nothing saved; then set', async (t) => {
+  const settings = {
+    customer: 'Khách Thử',
+    location: 'Quầy Thử',
+    weightBarcode: { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+    paymentMethods: [{ method: 'Bank', account: '1121-02' }],
+    cashSurplusAccount: '3381',
+    cashShortageAccount: '1381',
+  };
+  const o = await till([], {
+    idempotencyKey: key(),
+    openedBy: 'Lan',
+    openingCount: [{ denomination: '100000', count: 1 }],
+  });
+  const open = await fails('set_till_settings', settings);
+  t.deepEqual(
+    [open.code, open.details?.reason],
+    ['CONFLICT', 'TILL_SESSION_OPEN'],
+    'a "Main till" while the unnamed till is open: refused'
+  );
+  const closed = await till([o.payload.session.name, 'close'], {
+    idempotencyKey: key(),
+    closedBy: 'Lan',
+    closingCount: [{ denomination: '100000', count: 1 }],
+    cashOut: null,
+  });
+  t.equal(
+    closed.payload.session?.status,
+    'closed',
+    'the unnamed till closed (empty)'
+  );
+  for (const [label, bad] of [
+    [
+      'a cash method',
+      { paymentMethods: [{ method: 'Cash', account: '1111' }] },
+    ],
+    ['a customer without an account', { customer: 'NCC Thử' }],
+    ['an unknown location', { location: 'Không có' }],
+    ['a group account', { cashSurplusAccount: '338' }],
+  ] as [string, Record<string, unknown>][]) {
+    const e = await fails('set_till_settings', { ...settings, ...bad });
+    t.equal(
+      e.code,
+      'VALIDATION_ERROR',
+      `${label}: refused (${e.message.slice(0, 100)})`
+    );
+  }
+  t.equal(
+    (await fyo.db.getAllRaw('POSProfile', { fields: ['name'] })).length,
+    0,
+    'nothing saved'
+  );
+  const out = await write('set_till_settings', settings);
+  t.deepEqual(
+    [
+      out.created,
+      out.till.name,
+      out.till.customer,
+      out.till.location,
+      out.till.weightBarcode,
+      out.till.methods.find((m: Any) => m.name === 'Bank').account,
+      Boolean(out.auditRecord),
+    ],
+    [
+      true,
+      'Main till',
+      'Khách Thử',
+      'Quầy Thử',
+      { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+      accountName('1121-02'),
+      true,
+    ],
+    'Main till: customer, location, weight barcode, the bank account; audited'
+  );
+  const view = (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'tills',
+      params: {},
+      query: {},
+      headers: auth,
+    } as Any,
+    { getFyo: () => fyo }
+  )) as { payload: Any };
+  t.deepEqual(
+    view.payload.tills.map((x: Any) => x.name),
+    ['Main till'],
+    'the tills view shows the one till'
+  );
+});
+
+test('the price answer adds up: a rule, a coupon and loyalty together', async (t) => {
+  const o = await till([], {
+    idempotencyKey: key(),
+    till: 'Main till',
+    openedBy: 'Lan',
+    openingCount: [{ denomination: '100000', count: 5 }],
+  });
+  n.session = o.payload.session.name;
+  t.equal(
+    o.status,
+    200,
+    `opened on the Main till (${JSON.stringify(o.payload).slice(0, 160)})`
+  );
+  const priced = await till([n.session, 'price'], {
+    customer: 'Khách Thử',
+    lines: [
+      { item: 'Trà Thử', quantity: 3 },
+      { item: 'Bánh Thử', quantity: 2 },
+    ],
+    coupon: 'THU15',
+    redeemLoyaltyPoints: 1000,
+  });
+  const p = priced.payload.priced;
+  const m = (v: string) => fyo.pesa(v);
+  const lines = p.lines.reduce((a: Any, l: Any) => a.add(m(l.amount)), m('0'));
+  const parts = m(p.netTotal)
+    .sub(m(p.discountTotal))
+    .add(m(p.taxTotal))
+    .sub(m(p.loyalty?.amount ?? '0'));
+  t.deepEqual(
+    [
+      lines.eq(m(p.netTotal)),
+      parts.eq(m(p.grandTotal)),
+      p.discountTotal !== '0.00',
+      p.loyalty?.amount,
+    ],
+    [true, true, true, '1000.00'],
+    `lines = net; net − discount + tax − loyalty = total (${JSON.stringify(p)})`
+  );
+});
+
+test("cash tendered: stored on the cash payment; a split tender's change comes from the cash part only", async (t) => {
+  // 1 tea at 30.000 less 10% = 27.000: 20.000 cash (50.000 handed over) + 7.000 by card.
+  const sale = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Trà Thử', quantity: 1 }],
+    payments: [
+      { method: 'Cash', amount: '20000' },
+      { method: 'Bank', amount: '7000' },
+    ],
+    cashTendered: '50000',
+    expectedGrandTotal: '27000',
+  });
+  t.deepEqual(
+    [sale.status, sale.payload.sale?.change, sale.payload.sale?.cashChange],
+    [200, '30000.00', '30000.00'],
+    `the change, 50.000 − 20.000 cash = 30.000, and the same from the stored payments (${JSON.stringify(
+      sale.payload
+    ).slice(0, 200)})`
+  );
+  const stored = (await fyo.db.getAllRaw('Payment', {
+    fields: ['paymentMethod', 'amount', 'cashTendered'],
+    filters: {
+      name: ['in', sale.payload.sale.payments.map((p: Any) => p.name)],
+    },
+  })) as Any[];
+  t.deepEqual(
+    stored
+      .map((p) => [
+        p.paymentMethod,
+        fyo.pesa(p.amount).float,
+        p.cashTendered ? fyo.pesa(p.cashTendered).float : null,
+      ])
+      .sort(),
+    [
+      ['Bank', 7000, 0],
+      ['Cash', 20000, 50000],
+    ],
+    'stored: 50.000 tendered on the cash payment; the card payment none (0)'
+  );
+  const card = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Trà Thử', quantity: 1 }],
+    payments: [{ method: 'Bank', amount: '27000' }],
+    cashTendered: '50000',
+  });
+  const short = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Trà Thử', quantity: 1 }],
+    payments: [{ method: 'Cash', amount: '27000' }],
+    cashTendered: '20000',
+  });
+  t.deepEqual(
+    [card.status, card.payload.code, short.status, short.payload.code],
+    [400, 'CASH_TENDERED_NOT_CASH', 400, 'CASH_TENDERED_SHORT'],
+    'card only with cash tendered, and cash tendered short: refused, mapped'
+  );
+});
+
+test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
+  const qty = async () =>
+    (
+      await read('get_stock_balance', { asOf: '2026-12-31', item: 'Chuối' })
+    ).rows.reduce((x: number, r: Any) => x + Number(r.quantity), 0);
+  const before = await qty();
+  const sale = await till([n.session, 'sales'], {
+    idempotencyKey: key(),
+    customer: 'Khách Thử',
+    draftedBy: 'Lan',
+    lines: [{ item: 'Chuối', quantity: 1.25 }],
+    payments: [{ method: 'Cash', amount: '31250' }],
+    expectedGrandTotal: '31250',
+  });
+  t.equal(
+    sale.status,
+    200,
+    `1.25 kg sold at 25.000/kg = 31.250 (${JSON.stringify(sale.payload).slice(
+      0,
+      220
+    )})`
+  );
+  const closed = await till([n.session, 'close'], {
+    idempotencyKey: key(),
+    closedBy: 'Lan',
+    cashOut: null,
+    closingCount: [
+      { denomination: '100000', count: 5 },
+      { denomination: '20000', count: 2 },
+      { denomination: '10000', count: 1 },
+      { denomination: '1000', count: 1 },
+      { denomination: '200', count: 1 },
+    ],
+  });
+  t.equal(
+    closed.status,
+    200,
+    `closed (${JSON.stringify(closed.payload).slice(0, 200)})`
+  );
+  const decided = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: closed.payload.batch.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'chu-cua-hang',
+        approverKind: 'human',
+        reason: 'ok',
+      },
+      headers: auth,
+    },
+    { getFyo: () => fyo }
+  );
+  const posted = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: closed.payload.batch.id,
+      action: 'post',
+      body: { postedBy: 'chu-cua-hang' },
+      headers: auth,
+    },
+    { getFyo: () => fyo }
+  );
+  t.deepEqual(
+    [decided.status, posted.status],
+    [200, 200],
+    'approved by a Human and posted'
+  );
+  const after = await qty();
+  t.deepEqual([before, after], [10, 8.75], 'the stock 1.25 kg less: 10 → 8.75');
+});
+
+test('cleanup', async () => {
+  await fyo.close();
+});

@@ -113,6 +113,25 @@ export default language({
     'status.partly-posted': 'Częściowo zaksięgowane',
     'status.stale': 'Zmienione od wniosku',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Nieużyta',
+    'filter.unused': 'Nieużyte',
+    'unused.posted':
+      'Nieużyta: {document} zaksięgowano na podstawie innego zatwierdzenia.',
+    'unused.postedBy':
+      'Nieużyta: {document} zaksięgowano na podstawie zatwierdzenia {by}.',
+    'unused.postedThenCancelled':
+      'Nieużyta: {document} zaksięgowano na podstawie innego zatwierdzenia, a następnie anulowano.',
+    'unused.postedByThenCancelled':
+      'Nieużyta: {document} zaksięgowano na podstawie zatwierdzenia {by}, a następnie anulowano.',
+    'unused.cancelled':
+      'Nieużyta: {document} anulowano na podstawie innego zatwierdzenia.',
+    'unused.cancelledBy':
+      'Nieużyta: {document} anulowano na podstawie zatwierdzenia {by}.',
+    'unused.discarded': 'Nieużyta: {document} odrzucono.',
+    'unused.open': 'Otwórz {id}',
+    'unused.nothing': 'To zatwierdzenie niczego już nie upoważnia.',
+    'field.dueDate': 'Termin płatności',
     'status.lapsed': 'Wygasłe',
     'lapsed.title':
       'To zatwierdzenie nie może już zaksięgować: jego szkic usunięto po odmowie zaksięgowania.',
@@ -228,7 +247,30 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
     'contacts.statement': 'Wyciąg rozrachunków',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'Co księguje to zatwierdzenie',
+    'signedPosting.help':
+      'Podpisane z decyzją: wiersze księgi, które zatwierdza zatwierdzający. Szkic zaksięguje dokładnie je albo nic.',
+    'signedPosting.col.account': 'Konto',
+    'signedPosting.col.party': 'Kontrahent',
+    'signedPosting.col.debit': 'Wn',
+    'signedPosting.col.credit': 'Ma',
+    'signedPosting.col.total': 'Razem',
+    'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
+    'signedPosting.differs':
+      '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.nothing': 'nic',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Nie zapisano: zatwierdzenia sprzed 12.2026 podpisywały dokument, a nie jego księgowanie.',
     'statement.title': 'Wyciąg rozrachunków',
+    'statement.pdf.view': 'Pokaż PDF',
+    'statement.pdf.hide': 'Ukryj PDF',
+    'statement.pdf.print': 'Drukuj',
+    'statement.pdf.save': 'Zapisz PDF',
+    'statement.pdf.failed': 'Nie utworzono PDF wyciągu ({message}).',
+    'statement.pdf.frameTitle': 'PDF wyciągu rozrachunków: {party}',
     'statement.titleOf': 'Wyciąg rozrachunków: {party}',
     'statement.intro':
       'Ile klient lub dostawca jest winien albo ile jest mu się winnym, według księgi: saldo otwarcia, każdy dokument z saldem narastającym, saldo zamknięcia i wiekowanie.',
@@ -1628,6 +1670,83 @@ export default language({
     'stock.movement.Manufacture': 'Produkcja',
     'stock.valuation.FIFO': 'FIFO (pierwsze weszło, pierwsze wyszło)',
     'stock.valuation.MovingAverage': 'średnia ruchoma',
+    // #22: the import source (approver pages) and the CSV imports page.
+    'nav.csvImports': 'Importy CSV',
+    'importSource.from': 'Zaimportowano z {mapping}',
+    'importSource.fromFile': 'Zaimportowano z pliku CSV',
+    'importSource.number': 'numer źródłowy {number}',
+    'importSource.on': 'dnia {date}',
+    'importSource.unsigned':
+      'Nie należy do zatwierdzanej treści: odczytane z zapisu importu.',
+    'csvImports.title': 'Importy CSV',
+    'csvImports.intro':
+      'Agent importuje pliki CSV według zapisanego mapowania (import_csv). Ta strona pokazuje mapowania i to, co zaimportowano; sama niczego nie importuje.',
+    'csvImports.mapping': 'Mapowanie',
+    'csvImports.allMappings': 'Wszystkie mapowania',
+    'csvImports.mappingsTitle': 'Zapisane mapowania',
+    'csvImports.noMappings':
+      'Nie zapisano jeszcze żadnego mapowania. Agent zapisuje je przez set_csv_mapping.',
+    'csvImports.makes': 'Tworzy: {type}',
+    'csvImports.type.Party': 'kontrahentów',
+    'csvImports.type.Item': 'pozycje',
+    'csvImports.type.SalesInvoice': 'faktury sprzedaży (szkice)',
+    'csvImports.type.PurchaseInvoice': 'faktury zakupu (szkice)',
+    'csvImports.delimiter': 'Separator: {value}',
+    'csvImports.delimiter.comma': 'przecinek',
+    'csvImports.delimiter.semicolon': 'średnik',
+    'csvImports.delimiter.tab': 'tabulator',
+    'csvImports.dates': 'daty {format}',
+    'csvImports.decimal': 'znak dziesiętny „{sign}”',
+    'csvImports.missing':
+      'Niezmapowane pola wymagane: {fields}. Import z tym mapowaniem zostanie odrzucony.',
+    'csvImports.col.field': 'Pole',
+    'csvImports.col.from': 'Źródło',
+    'csvImports.col.notes': 'Uwagi',
+    'csvImports.fromColumn': 'kolumna „{column}”',
+    'csvImports.fromConstant': 'zawsze „{value}”',
+    'csvImports.fromEmpty': 'puste',
+    'csvImports.inverted': 'znak odwrócony',
+    'csvImports.ownDateFormat': 'daty {format}',
+    'csvImports.historyTitle': 'Zmiany mapowania {mapping}',
+    'csvImports.added': 'Zapisano',
+    'csvImports.changed': 'Zmieniono',
+    'csvImports.importsTitle': 'Importy',
+    'csvImports.noImports': 'Jeszcze niczego nie zaimportowano.',
+    'csvImports.col.when': 'Kiedy',
+    'csvImports.col.mapping': 'Mapowanie',
+    'csvImports.col.file': 'Plik',
+    'csvImports.col.counts': 'Wiersze',
+    'csvImports.col.documents': 'Utworzono',
+    'csvImports.dryRun': 'Próba',
+    'csvImports.noDocuments': 'brak',
+    'csvImports.lines.one': '{count} wiersz',
+    'csvImports.lines.few': '{count} wiersze',
+    'csvImports.lines.many': '{count} wierszy',
+    'csvImports.lines.other': '{count} wiersza',
+    'csvImports.count.created.one': 'utworzono {count}',
+    'csvImports.count.created.few': 'utworzono {count}',
+    'csvImports.count.created.many': 'utworzono {count}',
+    'csvImports.count.created.other': 'utworzono {count}',
+    'csvImports.count.wouldCreate.one': 'do utworzenia: {count}',
+    'csvImports.count.wouldCreate.few': 'do utworzenia: {count}',
+    'csvImports.count.wouldCreate.many': 'do utworzenia: {count}',
+    'csvImports.count.wouldCreate.other': 'do utworzenia: {count}',
+    'csvImports.count.existing.one': 'już istniało: {count}',
+    'csvImports.count.existing.few': 'już istniało: {count}',
+    'csvImports.count.existing.many': 'już istniało: {count}',
+    'csvImports.count.existing.other': 'już istniało: {count}',
+    'csvImports.count.repeated.one': 'powtórzonych w pliku: {count}',
+    'csvImports.count.repeated.few': 'powtórzonych w pliku: {count}',
+    'csvImports.count.repeated.many': 'powtórzonych w pliku: {count}',
+    'csvImports.count.repeated.other': 'powtórzonych w pliku: {count}',
+    'csvImports.count.refused.one': 'odrzuconych: {count}',
+    'csvImports.count.refused.few': 'odrzuconych: {count}',
+    'csvImports.count.refused.many': 'odrzuconych: {count}',
+    'csvImports.count.refused.other': 'odrzuconych: {count}',
+    'csvImports.more.one': 'jeszcze {count}',
+    'csvImports.more.few': 'jeszcze {count}',
+    'csvImports.more.many': 'jeszcze {count}',
+    'csvImports.more.other': 'jeszcze {count}',
     // #21: the till (lib/till.ts; the till routes, agent-tools/VIEW.md).
     'nav.till': 'Kasa',
     'nav.tillSell': 'Sprzedaż',
@@ -1938,6 +2057,10 @@ export default language({
       'Dokument tej zmiany lub wypłata gotówki księguje na wyłączone konto. Nic nie zapisano: zamknij ponownie z innym kontem albo poproś o włączenie konta.',
     'till.refusal.BATCH_APPROVED':
       'Partia tej zmiany jest zatwierdzona: zaksięguje się w obecnej postaci i w zmianie nie można już niczego zmienić.',
+    'till.refusal.CASH_TENDERED_NOT_CASH':
+      'Gotówka przekazana przez klienta dotyczy płatności gotówką, a ta sprzedaż jej nie ma. Przyjmij gotówkę albo pomiń przekazaną kwotę.',
+    'till.refusal.CASH_TENDERED_SHORT':
+      'Przekazana gotówka jest mniejsza niż część sprzedaży płacona gotówką. Przelicz ją ponownie.',
     'till.refusal.COUNT_RECORDED':
       'Ta zmiana została już policzona, z innym wynikiem. Zapisane liczenie obowiązuje: poproś ponownie z nim.',
     'till.refusal.DIFFERENCE_CHANGED':

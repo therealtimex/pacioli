@@ -28,6 +28,7 @@ import {
   openTillSession,
   recordClosingCount,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import {
@@ -87,6 +88,9 @@ export const TILL_CODES: Record<string, [string, number]> = {
   // Core's posting check (8220d3d2): a document of the session, or the
   // closing entry's cash out, posts to a disabled account.
   ACCOUNT_DISABLED: ['ACCOUNT_DISABLED', 409],
+  // lead r47: the cash handed over (core-dev-2 r13, Payment.cashTendered).
+  CASH_TENDERED_NOT_CASH: ['CASH_TENDERED_NOT_CASH', 400],
+  CASH_TENDERED_SHORT: ['CASH_TENDERED_SHORT', 400],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -349,7 +353,14 @@ async function draftSaleInvoice(
   return inv;
 }
 
-function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
+/**
+ * What a sale prices at. The parts add up to the total, as the receipt
+ * reads them (lead r46, ui-dev r33 finding 2): netTotal − discountTotal
+ * (the invoice's own getTotalDiscount: line, rule and invoice discounts) +
+ * taxTotal − loyalty.amount (the points at the program's conversion
+ * factor, as the core values them) = grandTotal.
+ */
+async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
   const lines = (inv.items as Doc[]).map((r) => ({
     item: r.item as string,
     quantity: Number(r.quantity),
@@ -364,7 +375,9 @@ function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
   return {
     lines,
     netTotal: moneyToString(inv.netTotal),
-    discountTotal: moneyToString(inv.discountAmount ?? fyo.pesa(0)),
+    discountTotal: moneyToString(
+      (inv as Doc & { getTotalDiscount(): Money }).getTotalDiscount().abs()
+    ),
     taxTotal: moneyToString(
       ((inv.taxes as Doc[]) ?? []).reduce(
         (a, t) => a.add(t.amount as Money),
@@ -380,12 +393,19 @@ function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
             : 'not applied (its rule, dates, amount or use limit)',
         }
       : null,
-    loyalty: inv.redeemLoyaltyPoints
-      ? {
-          points: Number(inv.loyaltyPoints ?? 0),
-          amount: moneyToString(inv.loyaltyProgramAmount ?? fyo.pesa(0)),
-        }
-      : null,
+    loyalty:
+      inv.redeemLoyaltyPoints && inv.loyaltyProgram
+        ? {
+            points: Number(inv.loyaltyPoints ?? 0),
+            amount: moneyToString(
+              await getAddedLPWithGrandTotal(
+                fyo,
+                inv.loyaltyProgram as string,
+                Number(inv.loyaltyPoints ?? 0)
+              )
+            ),
+          }
+        : null,
     grandTotal: moneyToString(inv.grandTotal),
   };
 }
@@ -398,8 +418,10 @@ export async function priceSale(
 ) {
   return serialized(async () => {
     const s = await sessionRow(fyo, session);
-    const priced = await dryRun(fyo, async () =>
-      pricedOf(fyo, await draftSaleInvoice(fyo, s, body), body.coupon)
+    const priced = await dryRun(
+      fyo,
+      async () =>
+        await pricedOf(fyo, await draftSaleInvoice(fyo, s, body), body.coupon)
     );
     return { priced };
   });
@@ -427,7 +449,8 @@ async function draftTillPayment(
   inv: Doc,
   p: { method: string; amount: string },
   type: 'Receive' | 'Pay',
-  i: number
+  i: number,
+  cashTendered: Money | null = null
 ): Promise<Doc> {
   const m = await methodRow(fyo, p.method);
   const till =
@@ -442,6 +465,9 @@ async function draftTillPayment(
       : { account: till, paymentAccount: inv.account as string }),
     amount: fyo.pesa(p.amount),
     tillSession: String(session.name),
+    // lead r47 (core-dev-2 r13): the cash handed over, stored, so the
+    // change survives a reprint (Payment.cashChange).
+    ...(cashTendered ? { cashTendered } : {}),
     ...(m.type === 'Cash'
       ? {}
       : {
@@ -477,12 +503,33 @@ async function draftSaleShipment(
     tillSession: String(session.name),
   });
   for (const r of stocked) {
-    await shp.append('items', {
-      item: r.item as string,
-      location: session.location as string,
-      quantity: r.quantity as number,
-      rate: r.rate as Money,
-    });
+    // lead r46 (ui-dev r33 finding 1): the invoice line's unit, as #17
+    // stores it (stock unit + the unit sold in and its factor); without
+    // it a Kg item's shipment line took the default unit and was refused.
+    await shp.append('items', {});
+    const row = (shp.items as Doc[]).at(-1)!;
+    await row.set('item', r.item as string);
+    await row.set('location', session.location as string);
+    // Sold in another unit (a real conversion: another unit, a factor):
+    // that unit and factor; else the stock unit, factor 1. An invoice line
+    // can carry the default transferUnit ("Unit") for a Kg item; the
+    // shipment refuses that, so it is not copied.
+    const factor = Number(r.unitConversionFactor ?? 1) || 1;
+    const converted =
+      Boolean(r.transferUnit) && r.transferUnit !== r.unit && factor !== 1;
+    await row.set(
+      'transferUnit',
+      converted ? (r.transferUnit as string) : (r.unit as string)
+    );
+    await row.set('unitConversionFactor', converted ? factor : 1);
+    await row.set('transferQuantity', 0);
+    await row.set(
+      'transferQuantity',
+      converted ? Number(r.transferQuantity) : Number(r.quantity)
+    );
+    if (Number(row.quantity) !== Number(r.quantity))
+      await row.set('quantity', Number(r.quantity));
+    await row.set('rate', r.rate as Money);
   }
   await shp.sync();
   return shp;
@@ -520,13 +567,13 @@ export async function recordSale(
         given !== null &&
         (cashPaid.isZero() || units(fyo, given).lt(cashPaid))
       ) {
-        throw new AgentToolError(
-          'VALIDATION_ERROR',
+        throw refuse(
+          cashPaid.isZero() ? 'CASH_TENDERED_NOT_CASH' : 'CASH_TENDERED_SHORT',
           cashPaid.isZero()
-            ? 'cashTendered: the sale has no cash payment'
+            ? 'cashTendered: the sale has no cash payment; cash tendered goes with cash. Nothing was recorded.'
             : `cashTendered: ${given} is less than the ${moneyToString(
                 cashPaid
-              )} paid in cash`,
+              )} paid in cash. Nothing was recorded.`,
           { field: 'cashTendered' }
         );
       }
@@ -564,8 +611,30 @@ export async function recordSale(
         }
         const shp = await draftSaleShipment(fyo, s, inv);
         const pays: Doc[] = [];
+        // The tendered cash on the sale's first cash payment: what was
+        // handed over less the other cash payments, so its cashChange is
+        // the sale's change (a split tender's card part gives none).
+        let tenderedOn: number | null = null;
+        if (given !== null)
+          for (const [i, p] of payments.entries())
+            if ((await methodRow(fyo, p.method)).type === 'Cash') {
+              tenderedOn = i;
+              break;
+            }
         for (const [i, p] of payments.entries())
-          pays.push(await draftTillPayment(fyo, s, inv, p, 'Receive', i));
+          pays.push(
+            await draftTillPayment(
+              fyo,
+              s,
+              inv,
+              p,
+              'Receive',
+              i,
+              i === tenderedOn
+                ? tendered.sub(cashPaid.sub(units(fyo, p.amount)))
+                : null
+            )
+          );
         // The receipt in the same transaction: if it can't be made, nothing
         // is recorded.
         const receipt = await receiptFor(
@@ -585,6 +654,13 @@ export async function recordSale(
         })),
         shipment: out.shp?.name ?? null,
         change: moneyToString(change),
+        // From the stored payments (core's Payment.cashChange).
+        cashChange: moneyToString(
+          out.pays.reduce(
+            (a, p) => a.add((p.cashChange as Money | undefined) ?? fyo.pesa(0)),
+            fyo.pesa(0)
+          )
+        ),
         receipt: out.receipt,
         ...(body.paperReceipt
           ? { paperReceipt: String(body.paperReceipt) }

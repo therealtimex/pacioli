@@ -12,8 +12,10 @@ import { moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { checkPartyAccount, companyPartyAccount } from './tillSettings';
 import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
+import { gstinProblem } from 'models/regionalModels/in/gstin';
 
 const partyInput = s.object({
   ...writeFields,
@@ -22,12 +24,32 @@ const partyInput = s.object({
   email: s.optional(s.string({ max: 200 })),
   phone: s.optional(s.string({ max: 100 })),
   taxId: s.optional(s.string({ max: 100 })),
+  gstin: s.optional(
+    s.string({
+      max: 15,
+      description:
+        "India (#24): the party's GSTIN, checked (state code, PAN, check character). Makes it a registered party (gstType Registered Regular): its sales are B2B in GSTR-1.",
+    })
+  ),
+  gstType: s.optional(
+    s.enum(
+      ['Unregistered', 'Registered Regular', 'Consumer'] as const,
+      'India (#24): the GST registration. Default Unregistered, or Registered Regular with a gstin (which it then needs).'
+    )
+  ),
   currency: s.optional(
     s.string({
       min: 3,
       max: 3,
       description:
         "The party's currency (ISO code, e.g. USD). Its invoices are in it; another than the company currency makes them foreign-currency invoices, which need exchangeRate. Default: the company currency.",
+    })
+  ),
+  defaultAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); change it later with update_party_account.",
     })
   ),
 });
@@ -42,6 +64,51 @@ function serializeParty(doc: Doc) {
     email: (doc.email as string) || null,
     phone: (doc.phone as string) || null,
     taxId: (doc.taxId as string) || null,
+    ...(hasField(doc.fyo, 'Party', 'gstin')
+      ? {
+          gstType: (doc.gstType as string) || null,
+          gstin: (doc.gstin as string) || null,
+        }
+      : {}),
+  };
+}
+
+/** Whether this company's schema has the field (India's regional fields). */
+function hasField(fyo: Fyo, schemaName: string, fieldname: string): boolean {
+  return Boolean(
+    fyo.schemaMap[schemaName]?.fields.some((f) => f.fieldname === fieldname)
+  );
+}
+
+/** India (#24): the GST registration a new party is given, checked. */
+function partyGst(
+  fyo: Fyo,
+  input: { gstin?: string; gstType?: string }
+): { gstin?: string; gstType?: string } {
+  if (input.gstin === undefined && input.gstType === undefined) return {};
+  if (!hasField(fyo, 'Party', 'gstin')) {
+    throw fieldError(
+      input.gstin !== undefined ? 'gstin' : 'gstType',
+      'GST registration is for a company in India'
+    );
+  }
+  if (input.gstin === undefined) {
+    if (input.gstType === 'Registered Regular') {
+      throw fieldError('gstin', 'a Registered Regular party needs its GSTIN');
+    }
+    return { gstType: input.gstType };
+  }
+  const problem = gstinProblem(input.gstin);
+  if (problem) throw fieldError('gstin', problem);
+  if (input.gstType && input.gstType !== 'Registered Regular') {
+    throw fieldError(
+      'gstType',
+      `a party with a GSTIN is Registered Regular, not ${input.gstType}`
+    );
+  }
+  return {
+    gstin: input.gstin.trim().toUpperCase(),
+    gstType: 'Registered Regular',
   };
 }
 
@@ -49,7 +116,7 @@ export const createParty: WriteTool = {
   name: 'create_party',
   kind: 'write',
   description:
-    'Create a customer or supplier (Party). Refuses if a party with that name already exists (CONFLICT, with the existing record).',
+    'Create a customer or supplier (Party). Refuses if a party with that name already exists (CONFLICT, with the existing record). India: gstin (checked: state code, PAN, check character; makes the party Registered Regular, so its sales are B2B in GSTR-1) or gstType (Unregistered, Consumer).',
   input: partyInput,
   async run(ctx, input: InferShape<typeof partyInput.shape>, call) {
     const { fyo } = ctx;
@@ -79,12 +146,15 @@ export const createParty: WriteTool = {
       });
     }
 
+    const gst = partyGst(fyo, input);
     const doc = fyo.doc.getNewDoc('Party', {}, false);
     await doc.set('name', input.name);
     await doc.set('role', input.role);
     if (input.email) await doc.set('email', input.email);
     if (input.phone) await doc.set('phone', input.phone);
     if (input.taxId) await doc.set('taxId', input.taxId);
+    if (gst.gstType) await doc.set('gstType', gst.gstType);
+    if (gst.gstin) await doc.set('gstin', gst.gstin);
     if (input.currency) {
       const currency = input.currency.toUpperCase();
       if (!(await fyo.db.exists('Currency', currency))) {
@@ -92,11 +162,225 @@ export const createParty: WriteTool = {
       }
       await doc.set('currency', currency);
     }
+    // #21 (lead r46): a party always has an account its invoices post to:
+    // the one given, else the core's default for the role, else the
+    // company's one Receivable / Payable account (a TT133 chart has no
+    // "Debtors"). A Both party gets one only when given.
+    if (input.defaultAccount) {
+      await doc.set(
+        'defaultAccount',
+        await checkPartyAccount(
+          fyo,
+          {
+            role: input.role,
+            currency: (doc.currency as string) || null,
+            name: input.name,
+          },
+          input.defaultAccount,
+          'defaultAccount'
+        )
+      );
+    } else if (!doc.defaultAccount && input.role !== 'Both') {
+      const own = await companyPartyAccount(
+        fyo,
+        input.role === 'Customer' ? 'Receivable' : 'Payable'
+      );
+      if (own && (!doc.currency || doc.currency === companyCurrency(fyo)))
+        await doc.set('defaultAccount', own);
+    }
     await doc.sync();
     await call.attach('Party', doc.name as string);
 
     const saved = await loadDoc(fyo, 'Party', doc.name as string, 'name');
     return { result: serializeParty(saved), reference: { schemaName: 'Party', name: saved.name as string } };
+  },
+};
+
+const partyGstInput = s.object({
+  ...writeFields,
+  party: s.string({ max: 200, description: 'The party, by name.' }),
+  gstin: s.optional(
+    s.nullable(
+      s.string({
+        max: 15,
+        description:
+          'The GSTIN, checked (state code, PAN, check character); makes the party Registered Regular. null: no GSTIN (then gstType Unregistered, the default, or Consumer).',
+      })
+    )
+  ),
+  gstType: s.optional(
+    s.enum(
+      ['Unregistered', 'Registered Regular', 'Consumer'] as const,
+      'Unregistered or Consumer (no GSTIN), or Registered Regular (with one).'
+    )
+  ),
+});
+
+type PartyGst = { gstin: string | null; gstType: string | null };
+
+/**
+ * The posted (submitted, not cancelled) sales and purchase invoices, credit
+ * and debit notes of a party.
+ */
+async function postedInvoiceCount(fyo: Fyo, party: string) {
+  const count = async (schemaName: string) =>
+    (
+      await fyo.db.getAllRaw(schemaName, {
+        fields: ['name'],
+        filters: { party, submitted: true, cancelled: false },
+      })
+    ).length;
+  return {
+    sales: await count('SalesInvoice'),
+    purchase: await count('PurchaseInvoice'),
+  };
+}
+
+/**
+ * India (#24, lead r11): a party's GST registration after it was created.
+ * The GST register (and GSTR-1's B2B / B2C split) reads a party's GSTIN as
+ * it is when the return is run: invoices do not store it. So a change of
+ * GSTIN is refused while the party has posted invoices, which would move
+ * between B2B and B2C in a past return; a change between Unregistered and
+ * Consumer (no GSTIN either way) moves nothing and is allowed. Master
+ * data: no approval; an AuditRecord (PartyGstChanged) with before and
+ * after, in the same transaction.
+ */
+export const setPartyGst: WriteTool = {
+  name: 'set_party_gst',
+  kind: 'write',
+  description:
+    "India (#24): set an existing party's GST registration: gstin (checked: state code, PAN, check character; makes it Registered Regular) or null (no GSTIN), and gstType (Unregistered, Consumer; Registered Regular only with a GSTIN). Give at least one. A change of GSTIN, adding, changing or removing one, is refused (BUSINESS_RULE_VIOLATION, with the count) while the party has posted invoices or notes: the GST register and GSTR-1 read the party's GSTIN as it is now, not as it was on the invoice, so the change would move them between B2B and B2C in a past return. Unregistered to Consumer and back is allowed. Master data: no approval; leaves an AuditRecord (PartyGstChanged) with before and after. Returns the party, before, after, changed and the auditRecord.",
+  input: partyGstInput,
+  async run(ctx, input: InferShape<typeof partyGstInput.shape>, call) {
+    const { fyo } = ctx;
+    if (!hasField(fyo, 'Party', 'gstin')) {
+      throw fieldError(
+        input.gstin !== undefined ? 'gstin' : 'gstType',
+        'GST registration is for a company in India',
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
+    const doc = await loadDoc(fyo, 'Party', input.party, 'party');
+    const current = (d: Doc): PartyGst => ({
+      gstin: (d.gstin as string) || null,
+      gstType: (d.gstType as string) || null,
+    });
+    const before = current(doc);
+    if (
+      call.reference?.schemaName === 'Party' &&
+      call.reference.name === input.party
+    ) {
+      const auditRecord = configAuditName(call.key, input.party);
+      if (await fyo.db.exists('AuditRecord', auditRecord)) {
+        return {
+          result: { party: serializeParty(doc), auditRecord, resumed: true },
+          reference: call.reference,
+        };
+      }
+    }
+
+    let after: PartyGst;
+    if (input.gstin === undefined && input.gstType === undefined) {
+      throw fieldError('gstin', 'give gstin or gstType');
+    } else if (typeof input.gstin === 'string') {
+      const problem = gstinProblem(input.gstin);
+      if (problem) throw fieldError('gstin', problem);
+      if (input.gstType && input.gstType !== 'Registered Regular') {
+        throw fieldError(
+          'gstType',
+          `a party with a GSTIN is Registered Regular, not ${input.gstType}`
+        );
+      }
+      after = {
+        gstin: input.gstin.trim().toUpperCase(),
+        gstType: 'Registered Regular',
+      };
+    } else if (input.gstin === null) {
+      if (input.gstType === 'Registered Regular') {
+        throw fieldError(
+          'gstType',
+          'a Registered Regular party needs its GSTIN'
+        );
+      }
+      after = { gstin: null, gstType: input.gstType ?? 'Unregistered' };
+    } else if (input.gstType === 'Registered Regular') {
+      if (!before.gstin) {
+        throw fieldError('gstin', 'a Registered Regular party needs its GSTIN');
+      }
+      after = { ...before, gstType: 'Registered Regular' };
+    } else {
+      if (before.gstin) {
+        throw fieldError(
+          'gstin',
+          `the party has the GSTIN ${before.gstin}: give gstin null to remove it`
+        );
+      }
+      after = { gstin: null, gstType: input.gstType ?? null };
+    }
+
+    if (after.gstin === before.gstin && after.gstType === before.gstType) {
+      return {
+        result: {
+          party: serializeParty(doc),
+          before,
+          after,
+          changed: false,
+          auditRecord: null,
+        },
+        reference: { schemaName: 'Party', name: input.party },
+      };
+    }
+    if (after.gstin !== before.gstin) {
+      const n = await postedInvoiceCount(fyo, input.party);
+      const total = n.sales + n.purchase;
+      if (total > 0) {
+        throw fieldError(
+          'gstin',
+          `${input.party} has ${total} posted invoice${
+            total === 1 ? '' : 's'
+          } or note${total === 1 ? '' : 's'} (${n.sales} sales, ${
+            n.purchase
+          } purchase). The GST register and GSTR-1 read a party's GSTIN as it is now, not as it was on the invoice, so changing it would move them between B2B and B2C in a return already filed. Keep this party and create a new one for the new registration.`,
+          'BUSINESS_RULE_VIOLATION',
+          { postedInvoices: n }
+        );
+      }
+    }
+
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      await doc.set('gstType', after.gstType);
+      await doc.set('gstin', after.gstin);
+      try {
+        await doc.sync();
+      } catch (err) {
+        throw fieldError('gstin', (err as Error).message);
+      }
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_party_gst',
+        kind: 'PartyGstChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Party',
+        targetName: input.party,
+        before,
+        after,
+      });
+      await call.attach('Party', input.party);
+      return record;
+    });
+    const saved = await loadDoc(fyo, 'Party', input.party, 'party');
+    return {
+      result: {
+        party: serializeParty(saved),
+        before,
+        after: current(saved),
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Party', name: input.party },
+    };
   },
 };
 
@@ -123,7 +407,16 @@ const itemInput = s.object({
   rate: s.optional(
     s.money({ description: 'List price (informational; invoices always require an explicit rate).' })
   ),
-  unit: s.optional(s.string({ max: 100, description: 'Unit of measure, default "Unit".' })),
+  unit: s.optional(
+    s.string({ max: 100, description: 'Unit of measure, default "Unit".' })
+  ),
+  barcode: s.optional(
+    s.string({
+      max: 100,
+      description:
+        "#21: the item's barcode, as the till scans it (unique: another item's is refused).",
+    })
+  ),
   description: s.optional(s.string({ max: 2000 })),
   hsnCode: s.optional(
     s.string({ max: 20, description: 'HSN/SAC code (India).' })
@@ -173,6 +466,7 @@ function serializeItem(doc: Doc) {
     tax: (doc.tax as string) || null,
     rate: doc.rate ? moneyToString(doc.rate) : null,
     unit: (doc.unit as string) || null,
+    barcode: (doc.barcode as string) || null,
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
     trackItem: Boolean(doc.trackItem),
@@ -293,6 +587,10 @@ export const createItem: WriteTool = {
     }
     if (input.rate) await doc.set('rate', fyo.pesa(input.rate));
     if (input.unit) await doc.set('unit', input.unit);
+    if (input.barcode) {
+      await assertBarcodeFree(fyo, input.barcode, input.name);
+      await doc.set('barcode', input.barcode);
+    }
     if (input.description) await doc.set('description', input.description);
     if (input.hsnCode) await doc.set('hsnCode', input.hsnCode);
     await doc.sync();
@@ -329,6 +627,12 @@ const updateItemInput = s.object({
         'Where its purchases post, by code or name (not a group): a leaf Expense account, or for a stock item (trackItem) a leaf account of type Stock Received But Not Billed.',
     })
   ),
+  barcode: s.optional(
+    s.nullable(
+      s.string({ max: 100 }),
+      "#21: the item's barcode as the till scans it (unique); null clears it."
+    )
+  ),
 });
 
 const ITEM_FIELDS = [
@@ -336,8 +640,23 @@ const ITEM_FIELDS = [
   'description',
   'incomeAccount',
   'expenseAccount',
+  'barcode',
 ] as const;
 type ItemField = typeof ITEM_FIELDS[number];
+
+/** #21: a barcode no other item has (the till's scan finds one item). */
+async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
+  const rows = (await fyo.db.getAllRaw('Item', {
+    fields: ['name'],
+    filters: { barcode },
+  })) as { name: string }[];
+  const other = rows.find((r) => r.name !== item);
+  if (other)
+    throw conflict(`barcode ${barcode} is item "${other.name}"'s`, {
+      field: 'barcode',
+      item: other.name,
+    });
+}
 
 /** An account for an item's income or expense side, or why not. */
 async function itemAccountProblem(
@@ -423,6 +742,7 @@ export const updateItem: WriteTool = {
       description: (d.description as string) || null,
       incomeAccount: (d.incomeAccount as string) || null,
       expenseAccount: (d.expenseAccount as string) || null,
+      barcode: (d.barcode as string) || null,
     });
     const before = current(doc);
     if (
@@ -452,6 +772,11 @@ export const updateItem: WriteTool = {
       after.rate = moneyToString(fyo.pesa(input.rate));
     if (input.description !== undefined)
       after.description = input.description || null;
+    if (input.barcode !== undefined) {
+      if (input.barcode)
+        await assertBarcodeFree(fyo, input.barcode, input.name);
+      after.barcode = input.barcode || null;
+    }
     for (const side of ['incomeAccount', 'expenseAccount'] as const) {
       const ref = input[side];
       if (ref === undefined) continue;
@@ -485,6 +810,8 @@ export const updateItem: WriteTool = {
       for (const side of ['incomeAccount', 'expenseAccount'] as const) {
         if (input[side] !== undefined) await doc.set(side, after[side]);
       }
+      if (input.barcode !== undefined)
+        await doc.set('barcode', input.barcode || '');
       try {
         await doc.sync();
       } catch (err) {
@@ -568,6 +895,12 @@ const settingsInput = s.object({
         'Leaf Expense or Income account discounts post to (TT133 521 or a sub-account), by code or name.',
     })
   ),
+  gstin: s.optional(
+    s.nullable(
+      s.string({ max: 15 }),
+      "India (#24): the company's GSTIN, checked (state code, PAN, check character); its state tells inter-state supplies from intra-state in the GST returns. null clears it."
+    )
+  ),
 });
 
 /**
@@ -641,14 +974,23 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
+      ...(input.gstin !== undefined ? ['gstin'] : []),
     ];
+    const india = hasField(fyo, 'AccountingSettings', 'gstin');
+    if (input.gstin !== undefined) {
+      if (!india) {
+        throw fieldError('gstin', 'a GSTIN is for a company in India');
+      }
+      const problem = input.gstin === null ? null : gstinProblem(input.gstin);
+      if (problem) throw fieldError('gstin', problem);
+    }
     if (!given.length) {
       throw fieldError(
         'enablePartialPayment',
@@ -673,7 +1015,7 @@ export const updateAccountingSettings: WriteTool = {
     if (issues.length) throw validationError(issues);
 
     const settings = await fyo.doc.getDoc('AccountingSettings');
-    const read = () => ({
+    const read = (): Record<string, unknown> => ({
       ...Object.fromEntries(
         SWITCHES.map((f) => [f, Boolean(fyo.singles.AccountingSettings?.[f])])
       ),
@@ -683,6 +1025,13 @@ export const updateAccountingSettings: WriteTool = {
           (fyo.singles.AccountingSettings?.[f] as string | undefined) || null,
         ])
       ),
+      ...(india
+        ? {
+            gstin:
+              (fyo.singles.AccountingSettings?.gstin as string | undefined) ||
+              null,
+          }
+        : {}),
     });
     const before = read();
     await call.attach('AccountingSettings', 'AccountingSettings');
@@ -695,9 +1044,21 @@ export const updateAccountingSettings: WriteTool = {
       }
     }
     for (const [f, name] of Object.entries(accounts)) {
-      if ((before as Record<string, unknown>)[f] !== name) {
+      if (before[f] !== name) {
         await settings.set(f, name);
         changed = true;
+      }
+    }
+    if (input.gstin !== undefined) {
+      const gstin =
+        input.gstin === null ? null : input.gstin.trim().toUpperCase();
+      if ((before.gstin ?? null) !== gstin) {
+        await settings.set('gstin', gstin);
+        changed = true;
+        // A Single's field set to null keeps its stored row: delete it.
+        if (gstin === null) {
+          await fyo.db.delete('AccountingSettings', 'gstin');
+        }
       }
     }
     if (changed) await settings.sync();

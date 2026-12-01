@@ -75,8 +75,8 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
   t.deepEqual(
     [out.before, out.after, out.changed, out.item.rate, out.item.description],
     [
-      { ...accounts, rate: '10.00', description: 'A lamp' },
-      { ...accounts, rate: '12.50', description: 'A lamp' },
+      { ...accounts, rate: '10.00', description: 'A lamp', barcode: null },
+      { ...accounts, rate: '12.50', description: 'A lamp', barcode: null },
       true,
       '12.50',
       'A lamp',
@@ -107,7 +107,7 @@ test('update_item: rate and description, audited; refusals by field', async (t) 
   const desc = await write('update_item', { name: 'Lamp', description: null });
   t.deepEqual(
     [desc.after, desc.item.description],
-    [{ ...accounts, rate: '12.50', description: null }, null],
+    [{ ...accounts, rate: '12.50', description: null, barcode: null }, null],
     'description cleared'
   );
   const same = await write('update_item', { name: 'Lamp', rate: '12.50' });

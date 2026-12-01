@@ -665,6 +665,24 @@ test('a Saudi print: Latin digits; nothing undrawable reaches the PDF', async (t
   t.end();
 });
 
+test('decomposed text (NFD) prints composed (NFC)', async (t) => {
+  // verifier-2 r24 note 2: a party typed decomposed (Unikey's "Unicode tổ
+  // hợp") printed its accents beside the letters; the engine composes.
+  const { model } = await pdfTexts('SalesInvoice', invoice);
+  const composed = 'Công ty Xây dựng Thử';
+  const decomposed = composed.normalize('NFD');
+  t.notEqual(decomposed, composed, 'the test name is decomposable');
+  const out = await getPdfEngine().render(
+    { ...model, party: { ...model.party!, name: decomposed } },
+    { fontDirs: [] }
+  );
+  t.ok(out.texts.includes(composed), 'drawn composed');
+  t.notOk(
+    out.texts.some((x) => x.includes(decomposed)),
+    'never decomposed'
+  );
+});
+
 test('the engine is an interface: another can stand in', async (t) => {
   setPdfEngine({
     id: 'fake',
