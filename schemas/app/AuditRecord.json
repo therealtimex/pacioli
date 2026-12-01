@@ -91,6 +91,10 @@
           "label": "Account Relabelled"
         },
         {
+          "value": "OutstandingCorrected",
+          "label": "Outstanding Corrected"
+        },
+        {
           "value": "OrderConfirmed",
           "label": "Order Confirmed"
         },
@@ -160,7 +164,8 @@
         {
           "value": "RecurringTemplateChanged",
           "label": "Recurring Template Changed"
-        }
+        },
+        { "value": "Party1099Changed", "label": "Party 1099 Changed" }
       ]
     },
     {

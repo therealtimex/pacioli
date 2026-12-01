@@ -176,6 +176,7 @@ const importInput = s.object({
       'The Bank or Cash ledger account the statement is for: its name (see get_company_context.accounts) or its TT133 code, e.g. "1121-01".',
   }),
   content: s.string({
+    compose: false,
     max: 900_000,
     description: 'The statement as CSV text (RFC 4180: quoted fields, "" inside quotes, CRLF or LF).',
   }),

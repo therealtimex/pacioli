@@ -12,6 +12,8 @@ import { getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { storedError, withUpdateBlocked } from './dbFailures';
+import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 
 const APPROVER_TOKEN = 'test-approver-token-update-item-0001';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -287,6 +289,34 @@ test("the item-rate hint's remedy: the coupon is taken once the item has a rate"
     [taken.coupons, taken.items[0].pricingRule, taken.items[0].rate],
     [['LAMP30'], rule.name, '30.00'],
     'with its rate 100.00 the core judges 2000.00: taken at 30.00'
+  );
+});
+
+test('lead r72: a save the database refuses is EXECUTION_ERROR; its text (the values in the statement) is not returned or stored', async (t) => {
+  const SECRET = 'Lamp text that must stay out of the answer';
+  const key = 'update-item-db-refused';
+  let e: Any = null;
+  await withUpdateBlocked(fyo, 'Item', 'Lamp', async () => {
+    try {
+      await keyed('update_item', key, { name: 'Lamp', description: SECRET });
+    } catch (err) {
+      e = err;
+    }
+  });
+  t.deepEqual(
+    [e?.code, e?.message],
+    ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE],
+    'the fixed message, not a field error'
+  );
+  t.notOk(
+    JSON.stringify([e?.message, e?.details]).includes(SECRET) ||
+      (await storedError(fyo, key)).includes(SECRET),
+    'neither the answer nor the stored error carries the statement'
+  );
+  t.notEqual(
+    await fyo.getValue('Item', 'Lamp', 'description'),
+    SECRET,
+    'nothing saved'
   );
 });
 

@@ -86,6 +86,7 @@ import {
 import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
+import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
@@ -163,6 +164,21 @@ import {
   updateDraftQuote,
 } from './tools/quotes';
 import {
+  amendOrderTool,
+  cancelOrderTool,
+  closeOrderTool,
+  confirmOrderTool,
+  convertQuoteToOrderTool,
+  createDraftPurchaseOrder,
+  createDraftSalesOrder,
+  draftInvoiceFromOrderTool,
+  draftReceiptFromOrderTool,
+  draftShipmentFromOrderTool,
+  getOrderTool,
+  listOrdersTool,
+  updateDraftOrder,
+} from './tools/orders';
+import {
   createPriceListTool,
   getPriceListTool,
   listPriceListsTool,
@@ -239,6 +255,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     setPartyGst,
+    setParty1099,
     createItem,
     updateItem,
     updateAccountingSettings,
@@ -300,6 +317,20 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getQuoteTool,
     listQuotesTool,
     convertQuoteToInvoice,
+    // #47: orders.
+    createDraftSalesOrder,
+    createDraftPurchaseOrder,
+    updateDraftOrder,
+    confirmOrderTool,
+    amendOrderTool,
+    closeOrderTool,
+    cancelOrderTool,
+    getOrderTool,
+    listOrdersTool,
+    draftInvoiceFromOrderTool,
+    draftShipmentFromOrderTool,
+    draftReceiptFromOrderTool,
+    convertQuoteToOrderTool,
     createLeadTool,
     updateLeadTool,
     getLeadTool,
@@ -365,6 +396,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getGstRegisterTool,
     getGstr1Tool,
     getSalesTaxLiabilityTool,
+    get1099Totals,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

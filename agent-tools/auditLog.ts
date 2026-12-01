@@ -31,6 +31,7 @@ export type ConfigAuditKind =
   | 'BudgetAdded'
   | 'BudgetChanged'
   | 'PartyGstChanged'
+  | 'Party1099Changed'
   | 'RecurringTemplateChanged';
 
 export interface ConfigAudit {

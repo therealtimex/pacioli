@@ -727,9 +727,21 @@ test('Create Shipment return of batched item', async (t) => {
     date: new Date(),
     party,
     returnAgainst: shipmentDoc.name,
+    // Pacioli (#54 item 4): a return's lines are negative (as getReturnDoc
+    // makes them); a positive return line is refused.
     items: [
-      { item: item.name, quantity: 2, rate: item.rate, batch: batches[0].name },
-      { item: item.name, quantity: 4, rate: item.rate, batch: batches[1].name },
+      {
+        item: item.name,
+        quantity: -2,
+        rate: item.rate,
+        batch: batches[0].name,
+      },
+      {
+        item: item.name,
+        quantity: -4,
+        rate: item.rate,
+        batch: batches[1].name,
+      },
     ],
   });
   await shpmReturnDoc.sync();
@@ -743,7 +755,7 @@ test('Create Shipment return of batched item', async (t) => {
     if (item.batch == batches[0].name) {
       const docItemQty = shipmentDoc.items![0].quantity as number;
       const retItemQty = shpmReturnDoc.items![0].quantity as number;
-      const balanceQty = retItemQty - docItemQty;
+      const balanceQty = -(docItemQty + retItemQty);
 
       t.equal(
         item.quantity,
@@ -755,7 +767,7 @@ test('Create Shipment return of batched item', async (t) => {
     if (item.batch == batches[1].name) {
       const docItemQty = shipmentDoc.items![1].quantity as number;
       const retItemQty = shpmReturnDoc.items![1].quantity as number;
-      const balanceQty = retItemQty - docItemQty;
+      const balanceQty = -(docItemQty + retItemQty);
 
       t.equal(
         item.quantity,
@@ -871,25 +883,19 @@ test('Create Purchase Reciept return of serialized item', async (t) => {
     'purchase reciept having serial number created'
   );
 
-  const returnPrecDoc = fyo.doc.getNewDoc(ModelNameEnum.PurchaseReceipt, {
-    date: new Date('2023-07-27T18:30:00.435Z'),
-    party,
-    returnAgainst: precDoc.name,
-  }) as PurchaseReceipt;
-
-  await returnPrecDoc.append('items', {
-    item: item.name,
-    quantity: 1,
-    rate: item.rate,
-    toLocation: 'Stores',
+  // Pacioli (#54 item 4): the return made as the app makes it (getReturnDoc:
+  // negative lines, the receipt's locations), then one serial from each row.
+  // A hand-built return with positive lines is now refused; it took the
+  // stock in again while posting nothing to the books.
+  const returnPrecDoc = (await precDoc.getReturnDoc()) as PurchaseReceipt;
+  // A day after the receipt: stock leaving needs the stock there first.
+  returnPrecDoc.date = new Date('2023-07-28T18:30:00.435Z');
+  await returnPrecDoc.items![0].set({
+    quantity: -1,
     serialNumber: serialNumbers.row1[0],
   });
-
-  await returnPrecDoc.append('items', {
-    item: item.name,
-    quantity: 1,
-    rate: item.rate,
-    toLocation: 'Stores',
+  await returnPrecDoc.items![1].set({
+    quantity: -1,
     serialNumber: serialNumbers.row2[0],
   });
 

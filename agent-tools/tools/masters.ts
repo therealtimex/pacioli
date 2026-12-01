@@ -11,6 +11,7 @@ import {
   toAgentToolError,
   validationError,
 } from '../errors';
+import { ValidationError } from 'fyo/utils/errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import {
   readsAsWeightBarcode,
@@ -28,11 +29,15 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
 import { postedInvoicesOf } from 'models/regionalModels/in/gstinLock';
+import { payee1099Of } from './us1099';
 
 const partyInput = s.object({
   ...writeFields,
   name: s.string({ max: 200, description: 'Unique party name.' }),
-  role: s.enum(['Customer', 'Supplier', 'Both'] as const, 'Required; no default.'),
+  role: s.enum(
+    ['Customer', 'Supplier', 'Both'] as const,
+    'Required; no default.'
+  ),
   email: s.optional(s.string({ max: 200 })),
   phone: s.optional(s.string({ max: 100 })),
   taxId: s.optional(s.string({ max: 100 })),
@@ -92,6 +97,8 @@ function serializeParty(doc: Doc) {
           gstin: (doc.gstin as string) || null,
         }
       : {}),
+    // #31 (US): the 1099 fields, the TIN as its last four only.
+    ...(hasField(doc.fyo, 'Party', 'is1099Payee') ? payee1099Of(doc) : {}),
   };
 }
 
@@ -145,7 +152,10 @@ export const createParty: WriteTool = {
     const existing = await loadRaw(fyo, 'Party', input.name);
     if (existing) {
       const doc = await loadDoc(fyo, 'Party', input.name, 'name');
-      if (call.reference?.schemaName === 'Party' && call.reference.name === input.name) {
+      if (
+        call.reference?.schemaName === 'Party' &&
+        call.reference.name === input.name
+      ) {
         return { result: serializeParty(doc), reference: call.reference };
       }
 
@@ -460,7 +470,12 @@ export const setPartyGst: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
-        throw fieldError('gstin', (err as Error).message);
+        // lead r72: only the core's refusal is a field error. Anything else
+        // (a database error, whose knex text carries the row's values) is
+        // rethrown for toAgentToolError, which logs it and returns the fixed
+        // message.
+        if (!(err instanceof ValidationError)) throw err;
+        throw fieldError('gstin', err.message);
       }
       const record = await recordConfigAudit(fyo, {
         tool: 'set_party_gst',
@@ -493,7 +508,10 @@ export const setPartyGst: WriteTool = {
 const itemInput = s.object({
   ...writeFields,
   name: s.string({ max: 200, description: 'Unique item name.' }),
-  for: s.enum(['Sales', 'Purchases', 'Both'] as const, 'Whether the item is sold, bought or both.'),
+  for: s.enum(
+    ['Sales', 'Purchases', 'Both'] as const,
+    'Whether the item is sold, bought or both.'
+  ),
   itemType: s.enum(['Product', 'Service'] as const),
   incomeAccount: s.string({
     max: 200,
@@ -511,7 +529,10 @@ const itemInput = s.object({
     'Default tax template for this item, or null. Required. Invoices must still name the tax per line.'
   ),
   rate: s.optional(
-    s.money({ description: 'List price (informational; invoices always require an explicit rate).' })
+    s.money({
+      description:
+        'List price (informational; invoices always require an explicit rate).',
+    })
   ),
   unit: s.optional(
     s.string({ max: 100, description: 'Unit of measure, default "Unit".' })
@@ -562,9 +583,15 @@ async function checkAccount(
 ) {
   const account = await loadRaw(fyo, 'Account', name);
   if (!account) {
-    issues.push({ field, message: `Account "${name}" does not exist; see get_company_context.accounts` });
+    issues.push({
+      field,
+      message: `Account "${name}" does not exist; see get_company_context.accounts`,
+    });
   } else if (account.isGroup || account.rootType !== rootType) {
-    issues.push({ field, message: `Account "${name}" must be a non-group ${rootType} account` });
+    issues.push({
+      field,
+      message: `Account "${name}" must be a non-group ${rootType} account`,
+    });
   } else if (account.disabled) {
     issues.push({ field, message: disabledAccountMessage(name) });
   }
@@ -595,14 +622,17 @@ export const createItem: WriteTool = {
   name: 'create_item',
   kind: 'write',
   description:
-    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18); #21: barcode and itemCode (the code in the till\'s weight barcodes), each unique. Refuses if the name exists (CONFLICT).',
+    "Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18); #21: barcode and itemCode (the code in the till's weight barcodes), each unique. Refuses if the name exists (CONFLICT).",
   input: itemInput,
   async run(ctx, input: InferShape<typeof itemInput.shape>, call) {
     const { fyo } = ctx;
     const existing = await loadRaw(fyo, 'Item', input.name);
     if (existing) {
       const doc = await loadDoc(fyo, 'Item', input.name, 'name');
-      if (call.reference?.schemaName === 'Item' && call.reference.name === input.name) {
+      if (
+        call.reference?.schemaName === 'Item' &&
+        call.reference.name === input.name
+      ) {
         return { result: serializeItem(doc), reference: call.reference };
       }
 
@@ -652,10 +682,16 @@ export const createItem: WriteTool = {
       );
     }
     if (input.tax && !(await fyo.db.exists('Tax', input.tax))) {
-      issues.push({ field: 'tax', message: `Tax template "${input.tax}" does not exist; see get_company_context.taxTemplates` });
+      issues.push({
+        field: 'tax',
+        message: `Tax template "${input.tax}" does not exist; see get_company_context.taxTemplates`,
+      });
     }
     if (input.unit && !(await fyo.db.exists('UOM', input.unit))) {
-      issues.push({ field: 'unit', message: `Unit "${input.unit}" does not exist` });
+      issues.push({
+        field: 'unit',
+        message: `Unit "${input.unit}" does not exist`,
+      });
     }
     // #20.
     for (const [flag, setting, noun] of [
@@ -717,7 +753,10 @@ export const createItem: WriteTool = {
     await call.attach('Item', doc.name as string);
 
     const saved = await loadDoc(fyo, 'Item', doc.name as string, 'name');
-    return { result: serializeItem(saved), reference: { schemaName: 'Item', name: saved.name as string } };
+    return {
+      result: serializeItem(saved),
+      reference: { schemaName: 'Item', name: saved.name as string },
+    };
   },
 };
 
@@ -1015,9 +1054,11 @@ export const updateItem: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
+        // lead r72: as set_party_gst; a database error is not a field error.
+        if (!(err instanceof ValidationError)) throw err;
         throw fieldError(
           ITEM_FIELDS.find((f) => input[f] !== undefined) ?? 'name',
-          (err as Error).message
+          err.message
         );
       }
       const record = await recordConfigAudit(fyo, {
@@ -1289,7 +1330,7 @@ export const updateAccountingSettings: WriteTool = {
       const value = input[f];
       if (value === undefined) continue;
       const days = value || null;
-      if ((before as Record<string, unknown>)[f] !== days) {
+      if (before[f] !== days) {
         await settings.set(f, days ?? 0);
         changed = true;
       }
@@ -1315,7 +1356,10 @@ export const updateAccountingSettings: WriteTool = {
 
     return {
       result: { before, after: read(), auditRecord },
-      reference: { schemaName: 'AccountingSettings', name: 'AccountingSettings' },
+      reference: {
+        schemaName: 'AccountingSettings',
+        name: 'AccountingSettings',
+      },
     };
   },
 };

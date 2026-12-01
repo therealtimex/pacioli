@@ -95,36 +95,42 @@ const SIDES = {
   },
 } as const;
 
+const lineFields = (side: 'sales' | 'purchase' | 'any') => ({
+  item: s.string({ max: 200, description: 'Item name (see create_item).' }),
+  quantity: s.quantity(
+    side === 'sales'
+      ? 'Quantity sold, > 0.'
+      : side === 'purchase'
+      ? 'Quantity bought, > 0.'
+      : 'Quantity, > 0.'
+  ),
+  rate: s.optional(
+    s.money({
+      description: `Unit ${
+        side === 'sales'
+          ? 'price'
+          : side === 'purchase'
+          ? 'cost'
+          : 'price or cost'
+      } before tax in the invoice's currency (the party's currency: the company currency unless the party has another), e.g. "450.00". Required, unless the document names a priceList with a rate for this item: then the line takes that rate. The item master price is never applied.`,
+    })
+  ),
+  tax: s.nullable(
+    s.string({ max: 200 }),
+    'Tax template name for this line (see get_company_context.taxTemplates), or null for no tax. Required. If the item carries a default tax template, the core always applies a template to that line, so null is refused for such items.'
+  ),
+  description: s.optional(s.string({ max: 2000 })),
+  unit: s.optional(
+    s.string({
+      max: 100,
+      description:
+        'Unit the quantity and rate are in (see get_item_units), e.g. "Box". Default: the item\'s stock unit. In another unit the line is stored in the stock unit: quantity × factor, rate ÷ factor (the line\'s inUnit shows it as given).',
+    })
+  ),
+});
+
 export const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
-  s.object({
-    item: s.string({ max: 200, description: 'Item name (see create_item).' }),
-    quantity: s.quantity(
-      side === 'sales' ? 'Quantity sold, > 0.' : side === 'purchase' ? 'Quantity bought, > 0.' : 'Quantity, > 0.'
-    ),
-    rate: s.optional(
-      s.money({
-        description: `Unit ${
-          side === 'sales'
-            ? 'price'
-            : side === 'purchase'
-            ? 'cost'
-            : 'price or cost'
-        } before tax in the invoice's currency (the party's currency: the company currency unless the party has another), e.g. "450.00". Required, unless the document names a priceList with a rate for this item: then the line takes that rate. The item master price is never applied.`,
-      })
-    ),
-    tax: s.nullable(
-      s.string({ max: 200 }),
-      'Tax template name for this line (see get_company_context.taxTemplates), or null for no tax. Required. If the item carries a default tax template, the core always applies a template to that line, so null is refused for such items.'
-    ),
-    description: s.optional(s.string({ max: 2000 })),
-    unit: s.optional(
-      s.string({
-        max: 100,
-        description:
-          'Unit the quantity and rate are in (see get_item_units), e.g. "Box". Default: the item\'s stock unit. In another unit the line is stored in the stock unit: quantity × factor, rate ÷ factor (the line\'s inUnit shows it as given).',
-      })
-    ),
-  });
+  s.object(lineFields(side));
 
 const salesFields = {
   party: s.string({ max: 200, description: 'Customer name (role Customer or Both).' }),
@@ -994,7 +1000,19 @@ const updateInput = s.object({
   name: s.string({ max: 200, description: 'Draft invoice name, e.g. "SINV-1001".' }),
   party: s.string({ max: 200, description: 'Customer (sales) or supplier (purchase).' }),
   date: s.date('Invoice date, YYYY-MM-DD.'),
-  items: s.array(lineSpec('any'), { min: 1, max: 200 }),
+  items: s.array(
+    s.object({
+      ...lineFields('any'),
+      orderItem: s.optional(
+        s.string({
+          max: 200,
+          description:
+            "#47: only for a draft made from an order: which of the draft's order lines this line is (get_document items[].orderItem). Optional: a line without it takes the draft's next unused order line of the same item. Leave a line out to bill it on another invoice.",
+        })
+      ),
+    }),
+    { min: 1, max: 200 }
+  ),
   account: s.optional(
     s.string({ max: 200, description: 'Receivable (sales) or payable (purchase) account.' })
   ),
@@ -1065,7 +1083,121 @@ export const updateDraftInvoice: WriteTool = {
     const rates = await validateContent(fyo, schemaName, content, 'account');
     const hashBefore = documentHash(doc);
 
+    // #47 (lead r68): a draft made from an order keeps its order and each
+    // line's order line while the line stays the same item; anything else
+    // is refused, naming the order line (the core refuses the inconsistent
+    // result too, as a backstop). verifier-2 r77: lines are matched to the
+    // order's lines by item (or by orderItem when given), not by position,
+    // so any line can be left out, put back, or the lines reordered. What
+    // is left on the order is the core's check, at the batch and at posting.
+    const fromOrder = (doc.order as string) || null;
+    const orderLines = fromOrder
+      ? (
+          (await fyo.db.getAllRaw(
+            schemaName === SALES_INVOICE
+              ? 'SalesOrderItem'
+              : 'PurchaseOrderItem',
+            {
+              fields: ['name', 'item'],
+              filters: { parent: fromOrder },
+              orderBy: 'idx',
+              order: 'asc',
+            }
+          )) as { name: string; item: string }[]
+        ).map((r) => ({ item: r.item, orderItem: r.name }))
+      : [];
+    const lineOrderItems = (input.items as { orderItem?: string }[]).map(
+      (l) => l.orderItem
+    );
+    content.items = content.items.map((l) => {
+      const copy = { ...l } as typeof l & { orderItem?: string };
+      delete copy.orderItem;
+      return copy;
+    });
+    let matched: string[] = [];
+    if (!fromOrder) {
+      const at = lineOrderItems.findIndex((o) => o !== undefined);
+      if (at >= 0)
+        throw fieldError(
+          `items[${at}].orderItem`,
+          `${input.name} wasn't made from an order; its lines have no order line`
+        );
+    } else {
+      if (content.party !== doc.party)
+        throw fieldError(
+          'party',
+          `${input.name} was made from order ${fromOrder}, for ${String(
+            doc.party
+          )}; its party can't change. Draft another invoice for ${content.party}.`
+        );
+      const used = new Set<string>();
+      const named = new Set(
+        lineOrderItems.filter((o): o is string => o !== undefined)
+      );
+      const lineWords = (o: { item: string; orderItem: string }) =>
+        `order ${fromOrder} line ${o.orderItem} (${o.item})`;
+      matched = content.items.map((line, i) => {
+        const given = lineOrderItems[i];
+        if (given !== undefined) {
+          const o = orderLines.find((x) => x.orderItem === given);
+          if (!o)
+            throw fieldError(
+              `items[${i}].orderItem`,
+              `${given} isn't one of order ${fromOrder}'s lines (${orderLines
+                .map(lineWords)
+                .join('; ')})`
+            );
+          if (used.has(given))
+            throw fieldError(
+              `items[${i}].orderItem`,
+              `${lineWords(o)} is on two lines; give each order line once`
+            );
+          if (line.item !== o.item)
+            throw fieldError(
+              `items[${i}].item`,
+              `${input.name} line ${i + 1} is ${lineWords(
+                o
+              )}; it stays that item. Change its quantity, rate or tax, or leave it out.`
+            );
+          used.add(given);
+          return given;
+        }
+        const o = orderLines.find(
+          (x) =>
+            x.item === line.item &&
+            !used.has(x.orderItem) &&
+            !named.has(x.orderItem)
+        );
+        if (!o) {
+          const same = orderLines.filter((x) => x.item === line.item);
+          throw fieldError(
+            `items[${i}].item`,
+            same.length
+              ? `order ${fromOrder} has ${same.length} line${
+                  same.length > 1 ? 's' : ''
+                } of ${line.item} (${same
+                  .map(lineWords)
+                  .join(
+                    '; '
+                  )}), each on another line already; a line can't be added here (draft_invoice_from_order makes the order's lines; another invoice takes the rest)`
+              : `${input.name} was made from order ${fromOrder}, and ${
+                  line.item
+                } isn't on any of its lines (${orderLines
+                  .map(lineWords)
+                  .join(
+                    '; '
+                  )}); a line can't be added here (draft_invoice_from_order makes the order's lines; another invoice takes the rest)`
+          );
+        }
+        used.add(o.orderItem);
+        return o.orderItem;
+      });
+    }
+
     await applyContent(fyo, doc, content);
+    if (fromOrder)
+      for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
+        await row.set('orderItem', matched[i]);
     const before = await checkInvoice(fyo, doc, content);
     if (before.length) {
       throw coreChanged(before, 'before saving; nothing was saved');

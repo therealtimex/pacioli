@@ -118,6 +118,35 @@ export abstract class Transactional extends Doc {
   }
 
   /**
+   * Pacioli (#54 item 1, lead core2-task r30): a submit is all or nothing.
+   * Doc.submit stores `submitted` and then posts (afterSubmit); a refusal
+   * while posting (a foreign account, a group account, the posting gate,
+   * an unbalanced posting) left the document stored as submitted with no
+   * ledger rows. Now the whole submit is one transaction: a refusal at any
+   * point rolls it back, and this instance is reloaded, so it is the draft
+   * that is stored (its `modified` too) and can be fixed and submitted again.
+   */
+  async submit(): Promise<void> {
+    await this.allOrNothing(() => super.submit());
+  }
+
+  /** The same for a cancel (afterCancel posts the reversal). */
+  async cancel(): Promise<void> {
+    await this.allOrNothing(() => super.cancel());
+  }
+
+  private async allOrNothing(step: () => Promise<void>): Promise<void> {
+    try {
+      await withDbTransaction(this.fyo, step);
+    } catch (error) {
+      if (this.name && (await this.fyo.db.exists(this.schemaName, this.name))) {
+        await this.load();
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Pacioli (lead r18): deleting the document and its ledger rows (the
    * audited ledger migration in afterDelete) is one transaction. Before,
    * the document row went first and a failing migration left its reverted

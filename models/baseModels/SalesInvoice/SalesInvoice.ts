@@ -104,9 +104,12 @@ export class SalesInvoice extends Invoice {
       }
     }
 
-    if (this.isReturn) {
-      await posting.moveNegativesToOtherSide();
-    }
+    // Pacioli (#54 item 3, lead core2-task r30): every invoice posts
+    // magnitudes, not only a return: a negative-rate tax (a rebate) posted
+    // Cr -10 on an invoice; it posts Dr 10. An invoice with a negative
+    // amount posts differently from before, so a pending approval of one
+    // goes stale and is approved again.
+    await posting.moveNegativesToOtherSide();
 
     await posting.makeRoundOffEntry();
     return posting;

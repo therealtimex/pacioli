@@ -14,6 +14,7 @@ import { getTestFyo } from 'tests/helpers';
 import { Order } from '../Order';
 import { closeOrder, confirmOrder } from '../orderActions';
 import { draftInvoiceFromOrder } from '../orderDocuments';
+import { orderCheckDocs } from '../orderChecks';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -222,17 +223,23 @@ test('verifier-2 r49: a document naming an order must match it', async (t) => {
       ).name
     );
 
-  // As verifier-2 probed it: update_draft_invoice rebuilds the lines without
-  // `orderItem` and keeps `order`.
+  // As verifier-2 probed it, a draft that keeps `order` but whose line
+  // names no order line. agent-dev's r68: update_draft_invoice now keeps the
+  // order line when the item stays (and refuses another item or party), so
+  // the inconsistent draft is made directly here, as any other path could:
+  // what this test pins is the core's backstop.
   const a = await newConfirmed(5);
   const rebuilt = await fromOrder(a.order);
-  await tool('update_draft_invoice', {
-    schemaName: SI,
-    name: rebuilt.name,
-    party: 'Khách Ghi Sổ',
-    date: '2026-05-06',
-    items: [{ item: 'Dịch vụ Đơn', quantity: 9, rate: '1000', tax: null }],
-  });
+  {
+    const d = await inv(rebuilt.name!);
+    await d.remove('items', 0);
+    await d.append('items', {
+      item: 'Dịch vụ Đơn',
+      quantity: 9,
+      rate: fyo.pesa(1000),
+    });
+    await d.sync();
+  }
   const stored = await inv(rebuilt.name!);
   t.deepEqual(
     [stored.order, stored.items!.map((l) => l.orderItem ?? null)],
@@ -257,13 +264,13 @@ test('verifier-2 r49: a document naming an order must match it', async (t) => {
 
   const b = await newConfirmed(5);
   const otherParty = await fromOrder(b.order);
-  await tool('update_draft_invoice', {
-    schemaName: SI,
-    name: otherParty.name,
-    party: 'Khách Khác',
-    date: '2026-05-06',
-    items: [{ item: 'Dịch vụ Đơn', quantity: 5, rate: '1000', tax: null }],
-  });
+  // agent-dev's r68: update_draft_invoice refuses a party change on a draft
+  // made from an order; made directly here, for the core's backstop.
+  {
+    const d = await inv(otherParty.name!);
+    await d.set('party', 'Khách Khác');
+    await d.sync();
+  }
   t.match(
     await outcome(() => inv(otherParty.name!).then((d) => d.submit())),
     new RegExp(
@@ -321,6 +328,88 @@ test('verifier-2 r49: a document naming an order must match it', async (t) => {
     await outcome(() => withCharge.submit()),
     'passed',
     'the order lines plus a delivery charge (not on the order): posts'
+  );
+});
+
+test('lead r33: the batch check comes after the unbalanced drafts, and loads only what names an order', async (t) => {
+  const { order, line } = await newConfirmed(5);
+  const a = await byHand(order, line, 3);
+  const b = await byHand(order, line, 3);
+  // An unbalanced draft: saved balanced, then one line changed underneath.
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: '2026-05-07',
+  }) as Any;
+  await je.append('accounts', {
+    account: accountName('64227'),
+    debit: fyo.pesa(700),
+  });
+  await je.append('accounts', {
+    account: accountName('1111'),
+    credit: fyo.pesa(700),
+  });
+  await je.sync();
+  const credit = (
+    (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['name'],
+      filters: { parent: je.name, account: accountName('1111') },
+    })) as Any[]
+  )[0].name as string;
+  await fyo.db.update('JournalEntryAccount', {
+    name: credit,
+    credit: fyo.pesa(600),
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.JournalEntry, je.name);
+  t.match(
+    await outcome(() =>
+      tool('request_batch_approval', {
+        documents: [
+          { schemaName: SI, name: a },
+          { schemaName: SI, name: b },
+          { schemaName: ModelNameEnum.JournalEntry, name: je.name },
+        ],
+      })
+    ),
+    /^VALIDATION_ERROR\s+documents: 1 of 3 cannot be posted/,
+    'an over-order batch with an unbalanced draft: the unbalanced one is reported (as for one approval)'
+  );
+
+  // A batch with no document naming an order: nothing loaded, same result.
+  const plain = fyo.doc.getNewDoc(SI, {
+    party: 'Khách Ghi Sổ',
+    date: '2026-05-08',
+  }) as Invoice;
+  await plain.append('items', {
+    item: 'Dịch vụ Đơn',
+    quantity: 1,
+    rate: fyo.pesa(1000),
+  });
+  await plain.sync();
+  const getDoc = fyo.doc.getDoc.bind(fyo.doc);
+  let loads = 0;
+  fyo.doc.getDoc = (async (...args: Parameters<typeof getDoc>) => {
+    loads += 1;
+    return getDoc(...args);
+  }) as typeof fyo.doc.getDoc;
+  let picked: unknown[] = [];
+  try {
+    picked = await orderCheckDocs(fyo, [{ schemaName: SI, name: plain.name! }]);
+  } finally {
+    fyo.doc.getDoc = getDoc;
+  }
+  t.deepEqual(
+    [picked, loads],
+    [[], 0],
+    'no document naming an order: none picked, none loaded'
+  );
+  t.equal(
+    await outcome(() =>
+      tool('request_batch_approval', {
+        documents: [{ schemaName: SI, name: plain.name }],
+      })
+    ),
+    'passed',
+    'and the batch is requested as before'
   );
 });
 

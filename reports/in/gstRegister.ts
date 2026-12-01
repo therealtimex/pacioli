@@ -140,6 +140,10 @@ export interface GstIssue {
     | 'AFTER_TAX_REDUCTION'
     | 'HSN_MISSING';
   message: string;
+  /** HSN_MISSING only (lead r27): the invoice line, 1-based, and its item,
+   * so a page can name them in its own words. */
+  line?: number;
+  item?: string;
 }
 
 export interface GstAmounts {
@@ -564,6 +568,8 @@ export async function getGstRegister(
           message: `${record.name}: line ${i + 1} (${String(
             line.item ?? ''
           )}) has no HSN/SAC code; GSTR-1 table 12 lists it without one.`,
+          line: i + 1,
+          item: String(line.item ?? ''),
         });
       });
     }
