@@ -688,6 +688,7 @@ The payable account is a liability (3341), the expense accounts are expense leav
 - **Units.** A line entered in another unit (#17, signed since #51) prints as entered: "2 Box" at the rate per Box, with the stored stock figures under it ("= 24 Unit at 10.2875 (1 Box = 12 Unit)"). `entered` is the document view's `inUnit`, the same figures the approval page shows.
 - **Receipts and payments** print the amount, method, reference, clearance date (when recorded) and what they settle.
 - **Vietnam.** `vatInvoice` carries the VAT invoice's series, number and date when recorded.
+- **Due date (#45).** An invoice with payment terms has `dueDate` (`Invoice.dueDate`, stored by the core from the party's or the company's terms), and the PDF prints "Due: <date>" right under its date. Without one (no terms, a return, a till sale, a payment) `dueDate` is null and nothing is drawn: the print is as before.
 
 **The PDF** (`agent-tools/print/pdfEngine.ts`): A4, drawn with [pdf-lib](https://pdf-lib.js.org) and `@pdf-lib/fontkit` (MIT, pure JavaScript), behind the `PdfEngine` interface so that another engine (a browser) can be added without touching the model. `print_document` returns `pdfBase64` with `fileName` (`SINV-1001.pdf`, `…-DRAFT.pdf`), `bytes`, `pages`, `sha256`, the fonts used and the model it drew. The view route returns the same inside its JSON, as the CSV of the statements is.
 

@@ -383,6 +383,8 @@ function draw(
   l.y -= 16;
   const facts: [string, string | null][] = [
     ['Date', m.date],
+    // #45: under the date, only when the invoice has one.
+    ['Due', m.dueDate ?? null],
     [
       'Status',
       m.status === 'submitted'
