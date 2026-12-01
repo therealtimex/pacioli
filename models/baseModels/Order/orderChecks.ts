@@ -29,7 +29,7 @@ const ORDER_OF: Record<string, string> = {
   [ModelNameEnum.PurchaseReceipt]: ModelNameEnum.PurchaseOrder,
 };
 
-type MadeDoc = {
+export type MadeDoc = {
   schemaName: string;
   name?: string;
   party?: string;
@@ -200,4 +200,66 @@ export async function orderQuantityProblems(
     }
   }
   return problems;
+}
+
+/**
+ * Lead r33 (agent-dev's review): the documents of a batch the order check
+ * needs, read as raw rows, one header and one line query per schema, never
+ * loaded: only those naming an order or with a line naming an order line,
+ * in the batch's (posting) order. A batch with none returns [] without
+ * loading anything.
+ */
+export async function orderCheckDocs(
+  fyo: Fyo,
+  refs: { schemaName: string; name: string }[]
+): Promise<MadeDoc[]> {
+  const bySchema = new Map<string, string[]>();
+  for (const r of refs) {
+    if (!ORDER_OF[r.schemaName]) continue;
+    bySchema.set(r.schemaName, [...(bySchema.get(r.schemaName) ?? []), r.name]);
+  }
+  const found = new Map<string, MadeDoc>();
+  for (const [schemaName, names] of bySchema) {
+    const heads = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'party', 'order', 'returnAgainst'],
+      filters: { name: ['in', names] },
+    })) as {
+      name: string;
+      party?: string;
+      order?: string;
+      returnAgainst?: string;
+    }[];
+    const lines = (await fyo.db.getAllRaw(`${schemaName}Item`, {
+      fields: ['parent', 'item', 'quantity', 'orderItem', 'idx'],
+      filters: { parent: ['in', names] },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as {
+      parent: string;
+      item?: string;
+      quantity?: unknown;
+      orderItem?: string;
+    }[];
+    for (const h of heads) {
+      const items = lines
+        .filter((l) => l.parent === h.name)
+        .map((l) => ({
+          item: l.item,
+          quantity: Number(l.quantity ?? 0),
+          orderItem: l.orderItem || undefined,
+        }));
+      if (!h.order && !items.some((l) => l.orderItem)) continue;
+      found.set(`${schemaName}|${h.name}`, {
+        schemaName,
+        name: h.name,
+        party: h.party,
+        order: h.order || undefined,
+        returnAgainst: h.returnAgainst || undefined,
+        items,
+      });
+    }
+  }
+  return refs
+    .map((r) => found.get(`${r.schemaName}|${r.name}`))
+    .filter((d): d is MadeDoc => !!d);
 }

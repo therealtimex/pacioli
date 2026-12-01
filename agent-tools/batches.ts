@@ -57,6 +57,7 @@ import {
   withPendingForeignRows,
 } from 'models/baseModels/JournalEntry/foreignCurrency';
 import type { Doc } from 'fyo/model/doc';
+import { orderCheckDocs } from 'models/baseModels/Order/orderChecks';
 import {
   decimalsOf,
   pendingStockEntriesOf,
@@ -794,17 +795,6 @@ export async function requestBatchApproval(
       { field: 'documents', issues: notDrafts }
     );
   }
-  // Pacioli (#47, lead r16 item 5): the batch's documents made from orders,
-  // in posting order, each counting the ones before it.
-  await assertWithinOrders(
-    fyo,
-    await Promise.all(
-      planned.map((p) =>
-        fyo.doc.getDoc(p.schemaName, p.name, { skipDocumentCache: true })
-      )
-    ),
-    'documents'
-  );
   if (unbalancedDrafts.length) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
@@ -817,6 +807,15 @@ export async function requestBatchApproval(
       { field: 'documents', issues: unbalancedDrafts }
     );
   }
+  // Pacioli (#47, lead r16 item 5; r33, agent-dev's review): the batch's
+  // documents made from orders, in posting order, each counting the ones
+  // before it. After the unbalanced drafts, as for one approval; only the
+  // documents naming an order, read as raw rows (none loaded).
+  await assertWithinOrders(
+    fyo,
+    (await orderCheckDocs(fyo, planned)) as unknown as Doc[],
+    'documents'
+  );
 
   // #21 (lead r11 item 8): a till session's documents go through its own
   // batch only, all of them; and its closing entry's over/short must be
