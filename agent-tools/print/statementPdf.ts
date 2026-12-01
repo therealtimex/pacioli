@@ -2,7 +2,9 @@
  * A party's statement as a PDF (#45, lead tools-task r12): agent-dev's
  * `partyStatement()` (tools/partyStatement.ts), unchanged, drawn on A4:
  * the company and the party, the period, the opening balance, each line
- * with its running balance, the closing balance, and the ageing table.
+ * with its running balance, the closing balance, the open items (each
+ * invoice or payment still open at the end date, by due date, with the days
+ * overdue: lead tools-task r36) and the ageing table.
  * en/vi/pl; amounts in the company's number format (numberFormat.ts).
  *
  * The model holds the statement's own strings; the renderer computes
@@ -15,6 +17,7 @@ import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, PDFPage, rgb } from 'pdf-lib';
 import { getCountryInfo } from 'utils/misc';
+import { formatUnits, parseUnits, ZERO } from '../decimal';
 import { AgentToolError } from '../errors';
 import { companyContact, partyContact } from '../tools/contacts';
 import {
@@ -60,6 +63,19 @@ export interface StatementPrintModel {
     balance: string;
   }[];
   closing: string;
+  /**
+   * What is still open at toDate (the ageing's items), by due date: an
+   * item with no due date falls due on its date. Their total is the
+   * ageing total. Empty: no table.
+   */
+  openItems: {
+    document: string;
+    date: string;
+    due: string;
+    daysOverdue: number;
+    outstanding: string;
+  }[];
+  openTotal: string;
   ageing: {
     asOf: string;
     buckets: Record<Bucket, string>;
@@ -87,6 +103,10 @@ type Labels = {
   buckets: Record<Bucket, string>;
   onAccount: string;
   total: string;
+  openItems: string;
+  due: string;
+  daysOverdue: string;
+  outstanding: string;
   kinds: Record<string, string>;
   page: string;
 };
@@ -116,6 +136,10 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     },
     onAccount: 'On account',
     total: 'Total',
+    openItems: 'Open items as of {date}',
+    due: 'Due',
+    daysOverdue: 'Days overdue',
+    outstanding: 'Outstanding',
     kinds: {
       Invoice: 'Invoice',
       'Credit note': 'Credit note',
@@ -150,6 +174,10 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     },
     onAccount: 'Trả trước',
     total: 'Tổng',
+    openItems: 'Chứng từ còn mở tại ngày {date}',
+    due: 'Hạn thanh toán',
+    daysOverdue: 'Số ngày quá hạn',
+    outstanding: 'Còn lại',
     kinds: {
       Invoice: 'Hóa đơn',
       'Credit note': 'Hàng bán trả lại',
@@ -184,6 +212,10 @@ export const STATEMENT_LABELS: Record<StatementLanguage, Labels> = {
     },
     onAccount: 'Zaliczki',
     total: 'Razem',
+    openItems: 'Pozycje otwarte na {date}',
+    due: 'Termin',
+    daysOverdue: 'Dni po terminie',
+    outstanding: 'Do zapłaty',
     kinds: {
       Invoice: 'Faktura',
       'Credit note': 'Korekta sprzedaży',
@@ -228,6 +260,27 @@ export async function statementPrintModel(
   >;
   const country = str(fyo.singles.AccountingSettings?.country);
   const locale = (country && getCountryInfo()[country]?.locale) || 'en-US';
+  const openItems = st.ageing.items
+    .map((i) => ({
+      document: i.name,
+      date: i.date,
+      due: i.dueDate || i.date,
+      daysOverdue: i.daysOverdue,
+      outstanding: i.outstanding,
+    }))
+    .sort((a, b) =>
+      a.due !== b.due
+        ? a.due < b.due
+          ? -1
+          : 1
+        : a.date !== b.date
+        ? a.date < b.date
+          ? -1
+          : 1
+        : a.document < b.document
+        ? -1
+        : 1
+    );
   return {
     language: receiptLanguage(country, input.language),
     company: {
@@ -257,6 +310,10 @@ export async function statementPrintModel(
       balance: l.balance,
     })),
     closing: st.closing,
+    openItems,
+    openTotal: formatUnits(
+      openItems.reduce((a, i) => a + (parseUnits(i.outstanding) ?? ZERO), ZERO)
+    ),
     ageing: {
       asOf: st.ageing.asOf,
       buckets: st.ageing.buckets as Record<Bucket, string>,
@@ -524,6 +581,53 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
   l.text(amount(m.closing), COL.balance, { right: true, bold: true });
   l.y -= 30;
 
+  // The open items (lead r36): by due date, their total the ageing total.
+  if (m.openItems.length) {
+    const OPEN = {
+      document: MARGIN,
+      date: 190,
+      due: 270,
+      days: 440,
+      outstanding: COL.balance,
+    };
+    const openHeader = () => {
+      l.text(t.document, OPEN.document, { bold: true });
+      l.text(t.date, OPEN.date, { bold: true });
+      l.text(t.due, OPEN.due, { bold: true });
+      l.text(t.daysOverdue, OPEN.days, { bold: true, right: true });
+      l.text(t.outstanding, OPEN.outstanding, { bold: true, right: true });
+      l.y -= 5;
+      l.rule();
+      l.y -= 11;
+    };
+    l.need(60);
+    l.text(fill(t.openItems, { date: m.ageing.asOf }), MARGIN, {
+      size: 10,
+      bold: true,
+    });
+    l.y -= 16;
+    openHeader();
+    for (const item of m.openItems) {
+      l.need(12, openHeader);
+      l.text(
+        l.fit(item.document, 8.5, OPEN.date - OPEN.document - 6),
+        OPEN.document
+      );
+      l.text(item.date, OPEN.date);
+      l.text(item.due, OPEN.due);
+      l.text(String(item.daysOverdue), OPEN.days, { right: true });
+      l.text(amount(item.outstanding), OPEN.outstanding, { right: true });
+      l.y -= 12;
+    }
+    l.need(24, openHeader);
+    l.y += 4;
+    l.rule();
+    l.y -= 12;
+    l.text(t.total, OPEN.document, { bold: true });
+    l.text(amount(m.openTotal), OPEN.outstanding, { right: true, bold: true });
+    l.y -= 30;
+  }
+
   // The ageing table.
   const cols = [...BUCKETS.map((k) => t.buckets[k]), t.onAccount, t.total];
   const values = [
@@ -573,6 +677,10 @@ function statementTexts(m: StatementPrintModel) {
       { text: l.document, field: `lines[${i}].document` },
       { text: l.against ?? '', field: `lines[${i}].against` },
     ]),
+    ...m.openItems.map((o, i) => ({
+      text: o.document,
+      field: `openItems[${i}].document`,
+    })),
     ...Object.values(t)
       .flatMap((v) => (typeof v === 'string' ? [v] : Object.values(v)))
       .map((text) => ({ text, field: 'labels' })),

@@ -263,7 +263,7 @@ export const printPartyStatementTool: ReadTool = {
   name: 'print_party_statement',
   kind: 'read',
   description:
-    "A customer's or supplier's statement of account (#45) as an A4 PDF: the statement get_party_statement gives (unchanged), drawn with the company and the party, the period, the opening balance, each line with its running balance, the closing balance and the ageing table. en/vi/pl, in the company's number format. Returns pdfBase64 with fileName, bytes, pages and sha256, and the print model. Nothing is stored or posted. Refusals as get_party_statement's (an unknown party NOT_FOUND), and FONT_MISSING for text the fonts cannot draw.",
+    "A customer's or supplier's statement of account (#45) as an A4 PDF: the statement get_party_statement gives (unchanged), drawn with the company and the party, the period, the opening balance, each line with its running balance, the closing balance, the open items by due date (date, due date, days overdue, outstanding; their total is the ageing total) and the ageing table. en/vi/pl, in the company's number format. Returns pdfBase64 with fileName, bytes, pages and sha256, and the print model. Nothing is stored or posted. Refusals as get_party_statement's (an unknown party NOT_FOUND), and FONT_MISSING for text the fonts cannot draw.",
   input: statementInput,
   async run(ctx, i: InferShape<typeof statementInput.shape>) {
     return statementPdf(ctx.fyo, i);
