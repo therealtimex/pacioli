@@ -28,6 +28,7 @@ import { createHmac } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import type { Money } from 'pesa';
 import { resolveSetupWizardOptions } from 'server/core';
 import { startServer } from 'server/app';
 import setupInstance from 'setup/setupInstance';
@@ -38,7 +39,7 @@ import { DatabaseManager } from 'backend/database/manager';
 import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 import { withDbTransaction } from 'models/dbTransaction';
 import Observable from 'fyo/utils/observable';
-import { THRESHOLDS_1099 } from 'reports/us/form1099';
+import { journalPartyAmounts, THRESHOLDS_1099 } from 'reports/us/form1099';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
@@ -510,6 +511,159 @@ test('get_1099_totals 2027: the January payment, and no IRS table', async (t) =>
     "the December 2026 invoice's January payment counts in 2027"
   );
   t.deepEqual(r.reportable, [], 'nobody reaches a threshold in 2027');
+});
+
+test('get_1099_totals 2028: journal entries, other parties offset (#62, lead r34)', async (t) => {
+  const liabilities = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountType'],
+    filters: { isGroup: false, rootType: 'Liability' },
+    orderBy: 'name',
+  })) as Any[];
+  const withholding = liabilities.find((a) => a.accountType !== 'Payable' && a.name !== payable)?.name as string;
+  t.ok(withholding, `a liability account for the withholding: ${withholding}`);
+  // verifier-2's case: a reclass between two suppliers beside a bank charge,
+  // and the same reclass back.
+  const reclass = await journal('2028-03-01', [
+    { account: payable, debit: '5000.00', party: 'Payee Alpha' },
+    { account: payable, credit: '5000.00', party: 'Plain Supplier' },
+    { account: expense, debit: '10.00' },
+    { account: 'Cash', credit: '10.00' },
+  ]);
+  const back = await journal('2028-03-02', [
+    { account: payable, debit: '5000.00', party: 'Plain Supplier' },
+    { account: payable, credit: '5000.00', party: 'Payee Alpha' },
+    { account: expense, debit: '10.00' },
+    { account: 'Cash', credit: '10.00' },
+  ]);
+  // A payment netted against another supplier.
+  const netted = await journal('2028-04-01', [
+    { account: payable, debit: '1000.00', party: 'Payee Beta' },
+    { account: 'Cash', credit: '600.00' },
+    { account: payable, credit: '400.00', party: 'Plain Supplier' },
+  ]);
+  // Withholding: a row without a party.
+  const withheld = await journal('2028-05-01', [
+    { account: payable, debit: '1000.00', party: 'Royalty Gamma' },
+    { account: 'Cash', credit: '760.00' },
+    { account: withholding, credit: '240.00' },
+  ]);
+  // Two payees paid in one entry, one supplier's 300 netted: shared 1,000 : 500.
+  const shared = await journal('2028-06-01', [
+    { account: payable, debit: '1000.00', party: 'Payee Alpha' },
+    { account: payable, debit: '500.00', party: 'Payee Beta' },
+    { account: 'Cash', credit: '1200.00' },
+    { account: payable, credit: '300.00', party: 'Plain Supplier' },
+  ]);
+
+  // Thresholds given for 2028 (no IRS table): Alpha's exactly at its total,
+  // Beta's one cent above, Gamma's exactly at its total.
+  const r = await totals({ year: 2028, thresholds: { 'NEC-1a': '800.00', 'MISC-1': '1000.01', 'MISC-2': '1000.00' } });
+  const docs = (party: string) =>
+    row(r, party).documents.map((d: Any) => [d.name, d.amount]);
+  t.deepEqual(docs('Payee Alpha'), [[shared, '800.00']], 'Alpha: the reclass and its reverse count nothing; 1,000 less its share of 300');
+  t.ok(![reclass, back].some((n) => JSON.stringify(r).includes(`"${n}"`)), 'the reclasses are listed nowhere');
+  t.deepEqual(
+    docs('Payee Beta'),
+    [[netted, '600.00'], [shared, '400.00']],
+    'Beta: the netted payment counts its net (1,000 − 400); 500 less its share of 300'
+  );
+  t.deepEqual(docs('Royalty Gamma'), [[withheld, '1000.00']], 'Gamma: withholding has no party, so the payment stays gross');
+  t.deepEqual(r.nonPayeesPaid, [], 'Plain Supplier: every row of it offset by a payee, so it was paid nothing');
+  t.deepEqual(
+    r.reportable.map((p: Any) => [p.party, p.total, p.threshold]),
+    [
+      ['Payee Alpha', '800.00', '800.00'],
+      ['Royalty Gamma', '1000.00', '1000.00'],
+    ],
+    'a total exactly at its threshold is reportable ("$2,000 or more")'
+  );
+  t.deepEqual(
+    r.belowThreshold.map((p: Any) => [p.party, p.total, p.threshold]),
+    [['Payee Beta', '1000.00', '1000.01']],
+    'one cent short is not'
+  );
+});
+
+test('get_1099_totals 2029: a party\'s own correction offsets nobody (#62, verifier-2 r29)', async (t) => {
+  const paid = await journal('2029-02-01', [
+    { account: payable, debit: '1000.00', party: 'Payee Alpha' },
+    { account: 'Cash', credit: '1000.00' },
+    { account: payable, debit: '500.00', party: 'Payee Beta' },
+    { account: payable, credit: '500.00', party: 'Payee Beta' },
+  ]);
+  const r = await totals({ year: 2029, thresholds: { 'NEC-1a': '2000.00', 'MISC-1': '2000.00', 'MISC-2': '10.00' } });
+  t.deepEqual(
+    row(r, 'Payee Alpha').documents.map((d: Any) => [d.name, d.amount]),
+    [[paid, '1000.00']],
+    'Alpha: the 1,000 paid in cash, whole'
+  );
+  t.deepEqual(
+    [row(r, 'Payee Beta').total, row(r, 'Payee Beta').documents],
+    ['0.00', []],
+    'Beta: its rows net to nothing, so it was paid nothing and lists no document'
+  );
+  t.deepEqual(r.nonPayeesPaid, [], 'and no one else was paid');
+});
+
+test('journalPartyAmounts: the amounts add up to the cash paid out (#62, verifier-2 r29, 2,000 seeded entries)', async (t) => {
+  // mulberry32: the same entries on every run.
+  let seed = 0x1099;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const cents = () => Math.floor(rand() * 500000) + 1;
+  const m = (c: number) => fyo.pesa((c / 100).toFixed(2));
+  const zero = fyo.pesa(0);
+  const bad: string[] = [];
+  let bothSides = 0;
+  for (let i = 0; i < 2000; i++) {
+    const parties = ['A', 'B', 'C', 'D'].slice(0, 2 + Math.floor(rand() * 3));
+    const rows: { party: string; debit: Money; credit: Money }[] = [];
+    const net = new Map<string, number>();
+    for (const party of parties) {
+      const side = rand();
+      const d = side < 0.7 ? cents() : 0;
+      const c = side >= 0.4 ? cents() : 0;
+      if (d && c) bothSides++;
+      if (d) rows.push({ party, debit: m(d), credit: zero });
+      if (c) rows.push({ party, debit: zero, credit: m(c) });
+      net.set(party, d - c);
+    }
+    // The cash row balances the entry: the cash paid out is the parties' net.
+    const cashOut = [...net.values()].reduce((a, b) => a + b, 0);
+    const out = journalPartyAmounts(rows, zero);
+    let sum = 0;
+    for (const [party, amount] of out) {
+      const a = Math.round(amount.float * 100);
+      const n = net.get(party) as number;
+      sum += a;
+      if (a !== 0 && Math.sign(a) !== Math.sign(n)) bad.push(`#${i} ${party}: ${a} against its net ${n}`);
+      if (Math.abs(a) > Math.abs(n)) bad.push(`#${i} ${party}: ${a} past its net ${n}`);
+    }
+    if (Math.abs(sum - cashOut) > parties.length) bad.push(`#${i}: the amounts ${sum} for cash ${cashOut}`);
+  }
+  t.ok(bothSides > 500, `${bothSides} parties with rows on both sides`);
+  t.deepEqual(bad.slice(0, 5), [], 'each entry: the amounts add up to the cash (a cent a party), none past or against its net');
+  // verifier-2's first counterexample, by hand.
+  const ex = journalPartyAmounts(
+    [
+      { party: 'A', debit: zero, credit: fyo.pesa('1044.75') },
+      { party: 'B', debit: fyo.pesa('4219.94'), credit: zero },
+      { party: 'B', debit: zero, credit: fyo.pesa('2351.94') },
+      { party: 'C', debit: fyo.pesa('1396.59'), credit: zero },
+    ],
+    zero
+  );
+  const total = [...ex.values()].reduce((a, b) => a.add(b), zero);
+  t.equal(total.round(2), '2219.84', 'the counterexample: 2,219.84 paid, 2,219.84 counted');
+  t.deepEqual(
+    [...ex].map(([p, a]) => [p, a.round(2)]),
+    [['A', '0.00'], ['B', '1270.19'], ['C', '949.65']],
+    'B and C share the 1,044.75 A offsets by their nets (1,868.00 and 1,396.59)'
+  );
 });
 
 test('the tools: registered, set_party_1099 names its secret', async (t) => {

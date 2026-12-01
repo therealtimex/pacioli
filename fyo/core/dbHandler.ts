@@ -114,10 +114,17 @@ export class DatabaseHandler extends DatabaseBase {
   ) {
     const model = this.#fyo.doc?.models?.[schemaName] as
       | {
-          guardWrite?: (op: string, payload: unknown, permit?: unknown) => void;
+          guardWrite?: (
+            op: string,
+            payload: unknown,
+            permit?: unknown,
+            company?: unknown
+          ) => void;
         }
       | undefined;
-    model?.guardWrite?.(op, payload, permit);
+    // #46: the company it writes to, so a ledger permit issued for another
+    // company (several in one process) is refused.
+    model?.guardWrite?.(op, payload, permit, this.#fyo);
   }
 
   async insert(
