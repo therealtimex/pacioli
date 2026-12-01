@@ -158,7 +158,7 @@ import type {
   FixedAssetRegister,
   RegisterAsset,
 } from '../src/lib/assets';
-import { allNodes, mountSfc, renderSfc, textOf } from './sfc';
+import { allNodes, mountPage, mountSfc, renderSfc, textOf } from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -320,6 +320,33 @@ async function agentTool(name: string, input: Record<string, unknown>) {
 
 let seq = 0;
 const key = (label: string) => `ui-test-${label}-${++seq}`;
+
+/**
+ * #58: a page of the app mounted against the suite's server, rendered (not
+ * read as text): the real API client at the server, signed in with the
+ * approver token; the build check left out.
+ */
+function mountApp(
+  page: string,
+  route: string,
+  props: Record<string, unknown> = {},
+  mocks: Record<string, Record<string, unknown>> = {}
+) {
+  return mountPage(path.join(root, 'ui/src/pages', page), {
+    route,
+    props,
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => APPROVER_TOKEN,
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+      'lib/build': { checkBuild: async () => undefined },
+      ...mocks,
+    },
+  });
+}
 
 async function draftJE(date: string, amount: string, remark: string) {
   const fyo = getFyo();
@@ -12526,37 +12553,6 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     ['over budget by 70', 'vượt ngân sách 70', 'ponad budżet o 70'],
     'over budget in words'
   );
-  // 3. Wiring: in Reports, read-only.
-  const page = read('ui/src/pages/Budgets.vue');
-  t.ok(
-    /path: '\/budgets', name: 'budgets', component: Budgets/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /const REPORTS[\s\S]*?\{ to: '\/budgets', key: 'nav\.budgets' \}[\s\S]*?\];/.test(
-        read('ui/src/components/NavBar.vue')
-      ),
-    '#/budgets, in Reports'
-  );
-  t.ok(
-    !/api\.(post|decide|agentTool|send)|agent-tools|method: 'POST'/.test(
-      page.replace(/<template>[\s\S]*$/, '')
-    ) && (page.match(/api\.view</g) ?? []).length === 4,
-    'read-only: the page only reads views (budgets, budget-variance, its CSV)'
-  );
-  t.ok(
-    /data-test="budget-balance-sheet-note"/.test(page) &&
-      /data-test="budget-disabled"/.test(page) &&
-      /varianceWords\(r\.total\.variance\)/.test(page) &&
-      /cellOf\(p, figure, cumulative\)/.test(page) &&
-      /cardTotalsOnly = computed\(\(\) => shownMonths\.value\.length > 3\)/.test(
-        page
-      ) &&
-      /:class="\{ 'cell-none': cardTotalsOnly \}"/.test(page) &&
-      page.indexOf('data-test="budget-total-variance"') <
-        page.indexOf('v-for="p in r.periods"'),
-    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen; the range totals first; on a phone, a long range as totals only'
-  );
-
   // 4. On the suite's server.
   const fyo = getFyo();
   const { dateToISO } = await import('agent-tools/money');
@@ -12813,6 +12809,104 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     ) && csv.includes('R38 Travel'),
     'Download CSV: the view’s CSV'
   );
+
+  // #58: the pages, mounted against the server (was: their templates read
+  // as text). Reports links the budgets; the page only reads views, also
+  // when its controls are used; what it shows of R38 Plan.
+  const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
+    route: '/budgets',
+  });
+  const navLink = allNodes(nav.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/budgets'
+  );
+  t.ok(
+    navLink !== undefined &&
+      textOf(navLink).trim() === translate('en', 'nav.budgets') &&
+      nav.byTest('subnav').length === 1,
+    '#/budgets, in Reports (the open group’s links)'
+  );
+  nav.unmount();
+  const used: string[] = [];
+  const watching = new Proxy(api, {
+    get(target, prop: string) {
+      const f = (target as unknown as Record<string, unknown>)[prop];
+      return typeof f === 'function'
+        ? (...args: unknown[]) => {
+            used.push(prop);
+            return (f as (...a: unknown[]) => unknown).apply(target, args);
+          }
+        : f;
+    },
+  });
+  const bp = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent('R38 Plan')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: watching,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const row38 = (acct: string) =>
+    bp
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === acct && !n.props['data-own']);
+  const inRow = (n: import('./sfc').TestNode | undefined, id: string) =>
+    n ? allNodes(n).find((x) => x.props['data-test'] === id) : undefined;
+  // Read before the month changes (R38 Closed Line has nothing in 2026-11).
+  const closedMarked = Boolean(
+    inRow(row38('R38 Closed Line'), 'budget-disabled')
+  );
+  const bsNote = bp.byTest('budget-balance-sheet-note').length;
+  const travelRow = row38('R38 Travel');
+  const order = travelRow
+    ? allNodes(travelRow).findIndex(
+        (x) => x.props['data-test'] === 'budget-total-variance'
+      ) <
+      allNodes(travelRow).findIndex((x) => x.props['data-period'] !== undefined)
+    : false;
+  const monthCells = () =>
+    bp
+      .byTest('budget-row')
+      .flatMap((r) =>
+        allNodes(r).filter((x) => x.props['data-period'] !== undefined)
+      );
+  const longRange = monthCells().every((c) =>
+    String(c.props.class ?? '').includes('cell-none')
+  );
+  await bp.clickWhere('data-figure', 'actual');
+  await bp.clickWhere('data-cumulative', '1');
+  await bp.push(
+    `/budgets?budget=${encodeURIComponent(
+      'R38 Plan'
+    )}&fromPeriod=2026-11&toPeriod=2026-11`
+  );
+  const oneMonth =
+    monthCells().length > 0 &&
+    monthCells().every(
+      (c) => !String(c.props.class ?? '').includes('cell-none')
+    );
+  t.deepEqual(
+    [
+      bsNote,
+      closedMarked,
+      inRow(travelRow, 'budget-variance-words')
+        ? textOf(inRow(travelRow, 'budget-variance-words')!)
+            .trim()
+            .startsWith(translate('en', 'budgets.under', { amount: '' }).trim())
+        : false,
+      order,
+      longRange,
+      oneMonth,
+      [...new Set(used)],
+    ],
+    [1, true, true, true, true, true, ['view']],
+    'the page: the balance sheet note; R38 Closed Line marked disabled; R38 Travel “under budget by …”; the range totals before the months; a year as totals only on a phone, one month not; only views read, also after its tabs and months were used'
+  );
+  bp.unmount();
   t.end();
 });
 
@@ -12914,23 +13008,6 @@ test('ui r45: a document that posts to an account disabled after the approval, n
       [],
       `${lang}: the warning's words`
     );
-  // 2. The page: before Post, kept fresh by the posting poll; Post stays.
-  const page = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /<PostsToDisabled\s+:record="batch"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
-      page
-    ) &&
-      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="own-post"') &&
-      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="posting"') &&
-      /postsToDisabled: fresh\.postsToDisabled/.test(page) &&
-      !/postsToDisabled/.test(
-        page.slice(
-          page.indexOf('const ownPost'),
-          page.indexOf('const postingOwn')
-        )
-      ),
-    'the batch detail: the warning above Post now and the posting notice; refreshed by the poll; Post not hidden by it'
-  );
 
   // 3. On the suite's server: a batch approved, then its account disabled.
   const fyo = getFyo();
@@ -12983,6 +13060,19 @@ test('ui r45: a document that posts to an account disabled after the approval, n
     ],
     `${batch.id}: still approved (not stale), ${je.name} named with R45 Postage`
   );
+  // #58: the batch's page, mounted against the server (was: its template
+  // read as text): the warning names the entry and the account, above
+  // the posting notice; Check again (Post's way here) is still offered.
+  const batchPage = await mountApp('BatchDetail.vue', `/a/${batch.id}`, {
+    id: batch.id,
+  });
+  t.ok(
+    batchPage.text('posts-to-disabled').includes(je.name as string) &&
+      batchPage.text('posts-to-disabled').includes('R45 Postage') &&
+      batchPage.before('posts-to-disabled', 'posting') &&
+      batchPage.byTest('posting-check').length === 1,
+    'the batch page: the warning above the posting notice, naming the entry and the account; Check again still there'
+  );
   const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
   const before = session.lang;
   try {
@@ -13033,6 +13123,14 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   await setDisabled(false);
   const again = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
   t.equal(again.postsToDisabled, undefined, 'enabled again: the warning goes');
+  // The page's own poll (Check again) takes the fresh batch: no warning.
+  await batchPage.click('posting-check');
+  t.equal(
+    batchPage.byTest('posts-to-disabled').length,
+    0,
+    'the page: Check again refreshes it, and the warning goes'
+  );
+  batchPage.unmount();
   const posted = await agentTool('submit_batch', {
     idempotencyKey: key('r45-submit-2'),
     batchId: batch.id,
@@ -13473,17 +13571,55 @@ test('ui r50 (#45 tools): the statement and the overdue list by due date; the in
     ['field.dueDate', '2026-12-10'],
     'the invoice page’s fields: Due 2026-12-10, from the document view'
   );
-  // The pages: the due date beside each aged item; a not-due one says so;
-  // the overdue list's Due column; the help counts from the due date.
-  const statement = read('ui/src/pages/PartyStatement.vue');
-  t.ok(
-    /data-test="statement-aged-due"/.test(statement) &&
-      /it\.bucket === 'notDue'\s*\?\s*t\('statement\.notDueYet'\)/.test(
-        statement
-      ) &&
-      /data-test="overdue-due"/.test(read('ui/src/pages/Overdue.vue')),
-    'the statement’s aged items: their due date, "not due yet"; the overdue list: a Due column'
+  // #58: the pages, mounted against the server (was: their templates read
+  // as text). The statement as at 2026-12-05: the invoice not due yet,
+  // with its due date; the overdue list on 2026-12-20: its Due column; the
+  // invoice page: Due in its fields.
+  const within = (n: import('./sfc').TestNode, id: string) =>
+    allNodes(n).find((x) => x.props['data-test'] === id);
+  const flatText = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const stPage = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(
+      'R30 Statement Customer'
+    )}&from=2026-11-01&to=2026-12-05`
   );
+  const aged = stPage
+    .byTest('statement-aged-item')
+    .find((n) => textOf(n).includes(draft.name));
+  const odPage = await mountApp('Overdue.vue', '/overdue?asOf=2026-12-20');
+  const odRow = odPage.where('data-document', draft.name)[0];
+  const docPage = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${draft.name}`,
+    {
+      schemaName: 'SalesInvoice',
+      name: draft.name,
+    }
+  );
+  t.deepEqual(
+    [
+      flatText(aged && within(aged, 'statement-aged-days')),
+      flatText(aged && within(aged, 'statement-aged-due')),
+      flatText(odRow && within(odRow, 'overdue-due')),
+      flatText(odRow && within(odRow, 'overdue-days')),
+      flatText(docPage.root)
+        .replace(/\s+/g, '')
+        .includes(`${translate('en', 'field.dueDate')}:2026-12-10`),
+    ],
+    [
+      translate('en', 'statement.notDueYet'),
+      translate('en', 'statement.dueOn', { date: '2026-12-10' }),
+      '2026-12-10',
+      '10',
+      true,
+    ],
+    'the statement: not due yet, due 2026-12-10; the overdue list: due 2026-12-10, 10 days; the invoice page: Due 2026-12-10'
+  );
+  stPage.unmount();
+  odPage.unmount();
+  docPage.unmount();
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       ['statement.notDueYet', 'statement.dueOn', 'overdue.col.due'].filter(
@@ -13514,17 +13650,6 @@ test('ui r50 (#45 tools): the statement and the overdue list by due date; the in
 
 test('ui r51 (#43 follow-up): running figures from the view; a group’s own rows apart, not budgeted', async (t) => {
   const b = await import('../src/lib/budgets');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
-  const page = read('ui/src/pages/Budgets.vue');
-  t.ok(
-    /cumulative: cumulative\.value \? 'true' : undefined/.test(page) &&
-      !/withRunning/.test(page) &&
-      /:key="rowKey\(r\)"/.test(page) &&
-      /data-test="budget-own-row"/.test(page) &&
-      /data-test="budget-not-budgeted"/.test(page) &&
-      /watch\(\[chosen, fromPeriod, toPeriod, account, cumulative\]/.test(page),
-    'the page asks the view for the running figures; rows keyed by account and postedOnGroup; the own row labelled, not budgeted'
-  );
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       ['budgets.ownRow', 'budgets.notBudgeted'].filter(
@@ -13652,19 +13777,88 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
     pick(b.withRunning(plain)),
     'cumulative=true from the view = the running sums of its own month figures'
   );
+  // #58: the budgets page, mounted against the server through a recording
+  // API (was: its template read as text). The group, its own row (keyed
+  // apart, labelled, not budgeted) and the child; Running total asks the
+  // view for cumulative=true, and the child's December shows its running
+  // variance (−100), not the month's (0).
+  const calls: [string, Record<string, unknown>][] = [];
+  const recording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      calls.push([name, { ...(q ?? {}) }]);
+      return api.view(tk, name, q);
+    },
+  };
+  const bPage = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent(
+      'R51 Plan'
+    )}&account=${encodeURIComponent('R51 Old Group')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recording,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const rowsShown = bPage
+    .byTest('budget-row')
+    .map((n) => [n.props['data-account'], n.props['data-own'] ?? null]);
+  const own = bPage.where('data-own', '1')[0];
+  const ownText = own ? textOf(own).replace(/\s+/g, ' ') : '';
+  const childDec = () => {
+    const row = bPage
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === 'R51 Child');
+    const cell =
+      row &&
+      allNodes(row).find(
+        (n) =>
+          n.props['data-period'] ===
+          b.budgetMonths(fromDate, toDate).slice(-1)[0]
+      );
+    return cell ? textOf(cell).trim() : '';
+  };
+  const before = childDec();
+  await bPage.clickWhere('data-cumulative', '1');
+  t.deepEqual(
+    [
+      rowsShown,
+      ownText.includes(translate('en', 'budgets.ownRow')) &&
+        ownText.includes(translate('en', 'budgets.notBudgeted')),
+      before,
+      childDec(),
+      calls.some(
+        ([n, q]) => n === 'budget-variance' && q.cumulative === 'true'
+      ),
+    ],
+    [
+      [
+        ['R51 Old Group', null],
+        ['R51 Old Group', '1'],
+        ['R51 Child', null],
+      ],
+      true,
+      '0.00',
+      '-100.00',
+      true,
+    ],
+    'the page: the group, its own row (labelled, not budgeted), the child; Running total asks the view (cumulative=true): December −100, not 0'
+  );
+  bPage.unmount();
   t.end();
 });
 
 test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
-  t.ok(
-    /<PostsToDisabled\s+:record="approval"\s+:items="approval\.postsToDisabled"\s*\/>/.test(
-      read('ui/src/pages/ApprovalDetail.vue')
-    ),
-    'the single detail shows the warning (the record, its items; the single words)'
-  );
   const fyo = getFyo();
   const [group] = (await fyo.db.getAllRaw('Account', {
     fields: ['name'],
@@ -13740,6 +13934,40 @@ test('ui r52: a single approval names an account disabled since, before Post (as
     ],
     `${a1.approval.id} (approved) and ${a2.approval.id} (pending): R52 Stamps named; the single's words; Approve not offered on the pending one`
   );
+  // #58: the two detail pages, mounted against the server (was: the
+  // template read as text).
+  const approvedPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${a1.approval.id}`,
+    { id: String(a1.approval.id) }
+  );
+  const pendingPage = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${a2.approval.id}`,
+    { id: String(a2.approval.id) }
+  );
+  const approveButton = pendingPage.one('approve');
+  t.ok(
+    approvedPage
+      .text('posts-to-disabled')
+      .startsWith(translate('en', 'disabled.title')) &&
+      approvedPage.text('posts-to-disabled').includes(j1) &&
+      approvedPage
+        .text('posts-to-disabled')
+        .includes(translate('en', 'disabled.whatSingle')) &&
+      approvedPage.before('posts-to-disabled', 'posting') &&
+      pendingPage
+        .text('posts-to-disabled')
+        .startsWith(translate('en', 'disabled.titlePending')) &&
+      pendingPage
+        .text('blockers')
+        .includes(translate('en', 'block.postsToDisabled')) &&
+      approveButton !== null &&
+      Boolean(approveButton.props.disabled),
+    'the pages: the approved one warns with the single words above the posting notice; the pending one says it can’t be approved, names why, Approve disabled'
+  );
+  approvedPage.unmount();
+  pendingPage.unmount();
   const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
   const before = session.lang;
   try {
