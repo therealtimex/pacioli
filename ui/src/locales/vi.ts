@@ -2061,5 +2061,90 @@ export default language({
     'budgets.lineChanged': '{before} → {after} cả năm',
     'budgets.monthsChanged.other': '({count} tháng thay đổi)',
     'budgets.more.other': 'thêm {count} tài khoản',
+    // r40 (#24): India GST: the register, GSTR-1, GSTR-3B's warnings, refusals.
+    'nav.gst': 'Sổ GST',
+    'gst.title': 'Sổ GST',
+    'gst.intro':
+      'Hóa đơn và chứng từ điều chỉnh bán ra hoặc mua vào đã ghi sổ, mỗi loại GST một dòng, thuế lấy từ sổ cái. Chỉ để xem: tờ khai nộp trên cổng GST.',
+    'gst.notIndia': 'Sổ GST dành cho công ty tại Ấn Độ.',
+    'gst.kind': 'Sổ',
+    'gst.kind.sales': 'Bán ra',
+    'gst.kind.purchase': 'Mua vào',
+    'gst.company': 'GSTIN công ty {gstin} · bang {state}',
+    'gst.none': 'không có',
+    'gst.noRows': 'Không có gì được ghi sổ trong kỳ này.',
+    'gst.issuesTitle': 'Cần sửa trước khi lập tờ khai',
+    'gst.col.invoice': 'Hóa đơn',
+    'gst.col.party': 'Đối tượng',
+    'gst.col.placeOfSupply': 'Nơi cung cấp',
+    'gst.col.supply': 'Loại',
+    'gst.col.taxableValue': 'Giá trị tính thuế',
+    'gst.col.cess': 'Cess',
+    'gst.col.afterTax': 'Điều chỉnh sau thuế',
+    'gst.col.invoiceValue': 'Giá trị hóa đơn',
+    'gst.col.rate': 'Thuế suất',
+    'gst.creditNote': 'Giảm trừ cho {against}',
+    'gst.debitNote': 'Điều chỉnh cho {against}',
+    'gst.unregistered': 'chưa đăng ký',
+    'gst.state.inter': 'liên bang',
+    'gst.state.intra': 'trong bang',
+    'gst.state.unknown': 'chưa rõ bang',
+    'gst.rate': '{rate}%',
+    'gst.supply.nil': 'Thuế suất 0',
+    'gst.supply.exempt': 'Miễn thuế',
+    'gst.supply.nonGst': 'Ngoài GST',
+    'gst.noHsn': 'không có HSN',
+    'gst.total': 'Cộng ({count})',
+    'gst.help':
+      'Giá trị tính thuế là giá trị dùng để tính thuế. Điều chỉnh sau thuế là phần còn lại của giá trị hóa đơn: điểm thưởng đã dùng, chiết khấu trên hóa đơn, làm tròn. Giá trị tính thuế + thuế + điều chỉnh = giá trị hóa đơn. Mỗi loại thuế lấy từ sổ cái.',
+    'gst.issue.PLACE_OF_SUPPLY_UNKNOWN':
+      'không có nơi cung cấp: đối tượng không có bang (không có địa chỉ và GSTIN).',
+    'gst.issue.IGST_ON_INTRA_STATE_SUPPLY':
+      'tính IGST cho giao dịch trong cùng một bang: phải là CGST và SGST.',
+    'gst.issue.CGST_ON_INTER_STATE_SUPPLY':
+      'tính CGST và SGST cho giao dịch giữa hai bang: phải là IGST.',
+    'gst.issue.MIXED_TAX_HEADS': 'một hóa đơn có cả IGST và CGST/SGST.',
+    'gst.issue.COMPANY_STATE_UNKNOWN':
+      'chưa rõ bang của công ty: hãy khai GSTIN hoặc địa chỉ công ty.',
+    'gst.issue.AFTER_TAX_REDUCTION':
+      'có khoản giảm sau thuế từ một rupee trở lên (điểm thưởng, chiết khấu trên hóa đơn): thuế đã tính trên giá trị trước khoản giảm.',
+    'gst.issue.HSN_MISSING': 'có mặt hàng không có mã HSN hoặc SAC.',
+    'gst.issue.GST_JOURNAL_ENTRIES':
+      'Bút toán trên tài khoản GST trong kỳ: {count} (Nợ {debit}, Có {credit}). GSTR-3B chỉ lấy từ hóa đơn đã ghi sổ nên không có các bút toán này: hãy kiểm tra xem có bút toán nào cần đưa vào tờ khai trước khi nộp.',
+    'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
+      'Không thể đổi nơi cung cấp của đối tượng: đối tượng có hóa đơn ghi sổ trước khi địa chỉ được lưu kèm hóa đơn, và tờ khai đã nộp đọc địa chỉ như hiện tại.',
+    'gst.refusal.GSTIN_LOCKED':
+      'Không thể đổi GSTIN của đối tượng khi đã có hóa đơn hoặc chứng từ điều chỉnh ghi sổ: tờ khai đã nộp sẽ bị chuyển giữa B2B và B2C. Hãy tạo đối tượng mới cho lần đăng ký mới.',
+    'gstr1.intro':
+      'Các bảng của GSTR-1 lấy từ sổ GST, cho kỳ đã chọn. File CSV của từng bảng theo cột của cổng GST.',
+    'gstr1.empty': 'Bảng này không có gì trong kỳ.',
+    'gstr1.table.b2b': '4A · B2B: cho người đã đăng ký',
+    'gstr1.table.b2cl':
+      '5 · B2CL: giao dịch liên bang lớn cho người chưa đăng ký',
+    'gstr1.table.b2cs': '7 · B2CS: giao dịch khác cho người chưa đăng ký',
+    'gstr1.table.cdnr': '9B · CDNR: chứng từ điều chỉnh cho người đã đăng ký',
+    'gstr1.table.cdnur':
+      '9B · CDNUR: chứng từ điều chỉnh cho người chưa đăng ký',
+    'gstr1.table.nil': '8 · Thuế suất 0, miễn thuế và ngoài GST',
+    'gstr1.table.hsn': '12 · Tổng hợp theo HSN',
+    'gstr1.col.supplies': 'Giao dịch',
+    'gstr1.col.quantity': 'Số lượng',
+    'gstr1.nil.inter.registered': 'Liên bang, cho người đã đăng ký',
+    'gstr1.nil.inter.unregistered': 'Liên bang, cho người chưa đăng ký',
+    'gstr1.nil.intra.registered': 'Trong bang, cho người đã đăng ký',
+    'gstr1.nil.intra.unregistered': 'Trong bang, cho người chưa đăng ký',
+    'gstr1.notFilledTitle': 'Các bảng Pacioli không lập',
+    'gstr1.tableNo': 'Bảng {table}',
+    'gstr1.notFilled.6A_6B_6C':
+      'giao dịch thuế suất 0 (xuất khẩu, SEZ) và xuất khẩu tại chỗ: Pacioli chưa có loại giao dịch xuất khẩu.',
+    'gstr1.notFilled.11':
+      'tiền ứng trước đã nhận và điều chỉnh: chưa ghi nhận GST trên tiền ứng trước.',
+    'gstr1.notFilled.9A_10':
+      'sửa đổi: hóa đơn đã ghi sổ chỉ được điều chỉnh bằng chứng từ điều chỉnh.',
+    'gstr1.notFilled.13': 'chứng từ đã phát hành: chưa đếm.',
+    'gstr1.notFilled.14_15':
+      'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',
+    'forms.warningsTitle': 'Cần kiểm tra trước khi nộp',
+    'forms.statement.gstr3b': 'GSTR-3B',
   },
 });

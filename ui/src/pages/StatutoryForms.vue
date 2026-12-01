@@ -23,7 +23,13 @@ import {
   type StatutoryForm,
 } from '../lib/reports';
 import { csvFileName } from '../lib/statements';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import {
+  GSTR1_ID,
+  gstIssueKey,
+  isGstForm,
+  isIndia,
+} from '../lib/gst';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -38,6 +44,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 import CsvButton from '../components/CsvButton.vue';
 import FormTieAlert from '../components/FormTieAlert.vue';
+import Gstr1Tables from '../components/Gstr1Tables.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -53,10 +60,43 @@ const list = useLoad(
       )
     ).statutoryForms.forms
 );
+/**
+ * r40 (#24): the GST forms only for an India company (hidden elsewhere);
+ * for one, GSTR-1 too, which is a view of its own (Gstr1Tables), not a
+ * form the engine evaluates.
+ */
+const india = computed(() => isIndia(session.companyView?.country));
+const GSTR1: FormSummary = {
+  id: GSTR1_ID,
+  country: 'India',
+  name: { local: 'GSTR-1', en: 'GSTR-1: details of outward supplies' },
+  basis: 'CGST Rules, rule 59',
+  kind: 'period',
+  columns: [],
+  status: 'preview',
+  statusNote: null,
+  applies: true,
+};
+const forms = computed<FormSummary[]>(() => {
+  const all = (list.data.value ?? []).filter(
+    (f) => india.value || !isGstForm(f.id)
+  );
+  return india.value ? [...all, GSTR1] : all;
+});
+const isGstr1 = computed(() => chosen.value?.id === GSTR1_ID);
+/** The form's own language for its local name (India's are English). */
+const localLang = computed(() =>
+  form.data.value?.form.country === 'Vietnam' ? 'vi' : 'en'
+);
+/** GSTR-3B's warnings (and any form's), in words where known. */
+const warningText = (w: { code: string; message: string }) => {
+  const k = gstIssueKey(w.code);
+  return k ? t(k) : w.message;
+};
 const chosen = computed<FormSummary | null>(() => {
-  const forms = list.data.value ?? [];
+  const all = forms.value;
   const id = String(route.query.form ?? '');
-  return forms.find((f) => f.id === id) ?? forms.find((f) => f.applies) ?? null;
+  return all.find((f) => f.id === id) ?? all.find((f) => f.applies) ?? null;
 });
 const asOf = ref('');
 watch(
@@ -74,7 +114,7 @@ const params = (format?: string) => {
   };
 };
 const form = useLoad(async () => {
-  if (!chosen.value) return null;
+  if (!chosen.value || chosen.value.id === GSTR1_ID) return null;
   return (
     await api.view<{ statutoryForm: StatutoryForm }>(
       token(),
@@ -178,7 +218,7 @@ watch([chosen, period], (n, o) => {
           @update:model-value="setForm"
         >
           <option
-            v-for="f in list.data.value"
+            v-for="f in forms"
             :key="f.id"
             :value="f.id"
             :disabled="!f.applies"
@@ -214,7 +254,7 @@ watch([chosen, period], (n, o) => {
         }}</Button>
       </form>
       <CsvButton
-        v-if="chosen"
+        v-if="chosen && !isGstr1"
         :fetch-csv="csv"
         :file-name="
           csvFileName(
@@ -226,6 +266,7 @@ watch([chosen, period], (n, o) => {
       />
     </div>
 
+    <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
     <Alert v-if="form.error.value" tone="error">{{ form.error.value }}</Alert>
     <Skeleton
       v-if="form.loading.value && !form.data.value"
@@ -245,6 +286,62 @@ watch([chosen, period], (n, o) => {
         </p>
       </Alert>
 
+      <!-- r40 (#24): what the preparer should check before filing
+           (GSTR-3B: journal entries on the GST accounts, not in the return;
+           the register's issues), in words; the entries linked. -->
+      <Alert
+        v-if="form.data.value.warnings?.length"
+        tone="warn"
+        data-test="form-warnings"
+      >
+        <p class="font-semibold">{{ t('forms.warningsTitle') }}</p>
+        <ul class="list-disc pl-5 space-y-1">
+          <li
+            v-for="(w, k) in form.data.value.warnings"
+            :key="k"
+            class="break-words"
+            data-test="form-warning"
+            :data-code="w.code"
+          >
+            <template v-if="w.code === 'GST_JOURNAL_ENTRIES'">
+              {{
+                t('gst.issue.GST_JOURNAL_ENTRIES', {
+                  count: w.count ?? w.journalEntries?.length ?? 0,
+                  debit: amt(w.debit ?? '0'),
+                  credit: amt(w.credit ?? '0'),
+                })
+              }}
+              <span class="block">
+                <template v-for="(je, j) in w.journalEntries ?? []" :key="je"
+                  ><template v-if="j">{{ ', ' }}</template
+                  ><router-link
+                    class="link id"
+                    :to="{
+                      name: 'document',
+                      params: { schemaName: 'JournalEntry', name: je },
+                    }"
+                    data-test="form-warning-entry"
+                    >{{ je }}</router-link
+                  ></template
+                >
+              </span>
+            </template>
+            <template v-else>
+              <router-link
+                v-if="w.invoice"
+                class="link id"
+                :to="{
+                  name: 'document',
+                  params: { schemaName: 'SalesInvoice', name: w.invoice },
+                }"
+                >{{ w.invoice }}</router-link
+              ><template v-if="w.invoice">{{ ': ' }}</template
+              >{{ warningText(w) }}
+            </template>
+          </li>
+        </ul>
+      </Alert>
+
       <!-- The form's own check does not tie: said before the form (shown
            only when there is something to say: FormTieAlert). -->
       <FormTieAlert
@@ -261,7 +358,7 @@ watch([chosen, period], (n, o) => {
       />
 
       <header class="space-y-1">
-        <h2 class="text-xl font-semibold" lang="vi">
+        <h2 class="text-xl font-semibold" :lang="localLang">
           {{ form.data.value.form.name.local }}
         </h2>
         <p class="text-text-muted" lang="en">

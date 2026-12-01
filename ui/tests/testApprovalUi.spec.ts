@@ -12678,6 +12678,194 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
   t.end();
 });
 
+test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, the refusals in words; India only', async (t) => {
+  const g = await import('../src/lib/gst');
+  const views = await import('../src/lib/views');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to core-dev's #24 source.
+  const register = read('reports/in/gstRegister.ts');
+  const union = register.slice(
+    register.indexOf('export interface GstIssue'),
+    register.indexOf(
+      'message: string;',
+      register.indexOf('export interface GstIssue')
+    )
+  );
+  t.deepEqual(
+    [...union.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]),
+    [...g.GST_ISSUE_CODES],
+    'the register’s issue codes'
+  );
+  const returns = read('reports/in/gstReturns.ts');
+  const notFilled = returns.slice(
+    returns.indexOf('const NOT_FILLED'),
+    returns.indexOf('];', returns.indexOf('const NOT_FILLED'))
+  );
+  t.deepEqual(
+    [...notFilled.matchAll(/table: '([^']+)'/g)].map((m) => m[1]),
+    g.GSTR1_NOT_FILLED,
+    'the GSTR-1 tables Pacioli does not fill'
+  );
+  const viewSrc = read('agent-tools/viewHttp.ts');
+  const tableEnum = viewSrc.slice(
+    viewSrc.indexOf('const gstr1Query'),
+    viewSrc.indexOf('});', viewSrc.indexOf('const gstr1Query'))
+  );
+  t.deepEqual(
+    [...tableEnum.matchAll(/'(b2b|b2cl|b2cs|cdnr|cdnur|nil|hsn)'/g)].map(
+      (m) => m[1]
+    ),
+    [...g.GSTR1_TABLES],
+    'GSTR-1’s tables, as the view takes them'
+  );
+  // 2. The words, in each language.
+  const keys = Object.keys(TABLES.en).filter(
+    (k) =>
+      /^(gst|gstr1)\./.test(k) ||
+      ['nav.gst', 'forms.warningsTitle', 'forms.statement.gstr3b'].includes(k)
+  );
+  for (const lang of ['vi', 'pl'] as const)
+    t.deepEqual(
+      keys.filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: every GST word (${keys.length})`
+    );
+  t.deepEqual(
+    [
+      [...g.GST_ISSUE_CODES, 'GST_JOURNAL_ENTRIES'].filter(
+        (c) => !(g.gstIssueKey(c)! in TABLES.en)
+      ),
+      g.GSTR1_NOT_FILLED.filter((x) => !(g.notFilledKey(x)! in TABLES.en)),
+      g.GSTR1_TABLES.filter((x) => !(g.gstr1TableKey(x) in TABLES.en)),
+      g.gstIssueKey('SOMETHING_NEW'),
+      g.notFilledKey('99'),
+    ],
+    [[], [], [], null, null],
+    'each issue, table not filled and GSTR-1 table in words; another code keeps the server’s'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'gst.col.afterTax')),
+    ['After-tax adjustment', 'Điều chỉnh sau thuế', 'Korekta po podatku'],
+    'the “After-tax adjustment” column'
+  );
+  // 3. The helpers.
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  t.deepEqual(
+    [
+      g.supplyWords({ supply: 'taxable', rate: 18 }, en),
+      g.supplyWords({ supply: 'nil', rate: 0 }, en),
+      g.supplyWords({ supply: 'exempt', rate: 0 }, en),
+      g.supplyWords({ supply: 'nonGst', rate: 0 }, en),
+      [true, false, null].map((x) => g.stateKey(x)),
+      g.hsnText(
+        {
+          hsn: [
+            { hsnCode: '8471', unit: 'Unit', quantity: 2, taxableValue: '1' },
+            { hsnCode: '8471', unit: 'Box', quantity: 1, taxableValue: '1' },
+            { hsnCode: null, unit: null, quantity: 1, taxableValue: '1' },
+          ],
+        },
+        'no HSN'
+      ),
+      [g.isIndia('India'), g.isIndia('Vietnam'), g.isIndia(undefined)],
+      [
+        g.isGstForm('IN-GSTR-3B'),
+        g.isGstForm(g.GSTR1_ID),
+        g.isGstForm('IN-SCH3-BS'),
+        g.isGstForm('VN-B01a-DNN'),
+      ],
+    ],
+    [
+      '18%',
+      'Nil rated',
+      'Exempt',
+      'Non-GST',
+      ['gst.state.inter', 'gst.state.intra', 'gst.state.unknown'],
+      '8471, no HSN',
+      [true, false, false],
+      [true, true, false, false],
+    ],
+    'a category in words; inter/intra/unknown; HSN codes once each; India; the GST forms'
+  );
+  t.deepEqual(
+    [
+      g.gstRefusalKey('set_party_contact', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { coreCode: 'PLACE_OF_SUPPLY_LOCKED' },
+      }),
+      g.gstRefusalKey('set_party_gst', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('set_party_gst', {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('create_party', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('set_party_gst', null),
+      views.actionError({
+        code: 'BUSINESS_RULE_VIOLATION',
+        error: 'gstin: posted',
+        details: {},
+      }),
+      views.actionError('a plain message'),
+      views.actionError(null),
+    ],
+    [
+      'gst.refusal.PLACE_OF_SUPPLY_LOCKED',
+      'gst.refusal.GSTIN_LOCKED',
+      null,
+      null,
+      null,
+      { code: 'BUSINESS_RULE_VIOLATION', message: 'gstin: posted' },
+      { code: null, message: 'a plain message' },
+      null,
+    ],
+    'the refusals in words: a place of supply locked (details.coreCode), set_party_gst’s GSTIN lock; a failed call’s code and words from either shape'
+  );
+  // 4. Wiring: India only.
+  const nav = read('ui/src/components/NavBar.vue');
+  const forms = read('ui/src/pages/StatutoryForms.vue');
+  const activity = read('ui/src/pages/Activity.vue');
+  t.ok(
+    /path: '\/gst', name: 'gst-register', component: GstRegister/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /\{ to: '\/gst', key: 'nav\.gst', india: true \}/.test(nav) &&
+      /!l\.india \|\| isIndia\(session\.companyView\?\.country\)/.test(nav) &&
+      /v-for="l in shown\(openGroup\.children \?\? \[\]\)"/.test(nav) &&
+      /india\.value \|\| !isGstForm\(f\.id\)/.test(forms) &&
+      /india\.value \? \[\.\.\.all, GSTR1\] : all/.test(forms) &&
+      /<Gstr1Tables v-if="isGstr1"/.test(forms) &&
+      /data-test="form-warnings"/.test(forms) &&
+      /:lang="localLang"/.test(forms) &&
+      /gstRefusalKey\(/.test(activity) &&
+      !/\{\{ a\.error \}\}/.test(activity),
+    'the register in Reports and GSTR-1 in the forms, for India only; GSTR-3B’s warnings; the activity log’s refusals in words, not as JSON'
+  );
+  // 5. The suite's company is in the United States: the GST views refuse.
+  const refused: unknown[] = [];
+  for (const [view, q] of [
+    ['gst-register', { kind: 'sales', from: '2026-07-01', to: '2026-07-31' }],
+    ['gstr-1', { from: '2026-07-01', to: '2026-07-31' }],
+  ] as const)
+    try {
+      await api.view(APPROVER_TOKEN, view, q);
+      refused.push('answered');
+    } catch (err) {
+      refused.push((err as ApiError).code);
+    }
+  t.ok(
+    refused.every((x) => x !== 'answered'),
+    `a US company: the GST views refuse (${refused.join(', ')})`
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

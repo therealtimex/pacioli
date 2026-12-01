@@ -8,7 +8,8 @@
  */
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import { isIndia } from '../lib/gst';
 
 interface Link {
   to: string;
@@ -16,6 +17,8 @@ interface Link {
   exact?: boolean;
   /** Other pages that belong to this link (a lead's page to Contacts). */
   also?: string[];
+  /** r40 (#24): shown only for an India company (the GST register). */
+  india?: boolean;
 }
 interface Group extends Link {
   children?: Link[];
@@ -32,6 +35,8 @@ const REPORTS: Link[] = [
   // r15: #32, #27, the country's own forms.
   { to: '/forms', key: 'nav.statutoryForms' },
   { to: '/vat', key: 'nav.vat' },
+  // r40 (#24): India's GST register, for an India company only.
+  { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
   { to: '/budgets', key: 'nav.budgets' },
 ];
@@ -99,6 +104,9 @@ const within = (l: Link) =>
 const openGroup = computed(
   () => GROUPS.find((g) => g.children?.some(within)) ?? null
 );
+/** A group's links for this company (the GST register: India only). */
+const shown = (links: Link[]) =>
+  links.filter((l) => !l.india || isIndia(session.companyView?.country));
 const active = (g: Group) =>
   g.children
     ? openGroup.value === g
@@ -129,7 +137,7 @@ const active = (g: Group) =>
       data-test="subnav"
     >
       <router-link
-        v-for="l in openGroup.children"
+        v-for="l in shown(openGroup.children ?? [])"
         :key="l.to"
         :to="l.to"
         class="nav-link"

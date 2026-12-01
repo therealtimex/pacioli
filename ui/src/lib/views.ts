@@ -516,12 +516,31 @@ export interface AgentAction {
   status: string;
   agentId: string;
   reason: string;
-  error: string | null;
+  /**
+   * A failed call's error: the envelope { code, error, details } (r40: the
+   * page printed it as JSON); a plain string from an older log.
+   */
+  error: string | AgentActionError | null;
   referenceType: string | null;
   referenceName: string | null;
   attempts: number;
   created: string;
   completedAt: string | null;
+}
+
+export interface AgentActionError {
+  code?: string;
+  error?: string;
+  details?: Record<string, unknown>;
+}
+
+/** A failed call's code and the server's message, from either shape. */
+export function actionError(
+  e: AgentAction['error']
+): { code: string | null; message: string } | null {
+  if (!e) return null;
+  if (typeof e === 'string') return { code: null, message: e };
+  return { code: e.code ?? null, message: e.error ?? e.code ?? '' };
 }
 
 export interface AgentActionsView {
