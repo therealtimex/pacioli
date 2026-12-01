@@ -8,6 +8,10 @@ import test from 'tape';
 import { Widget } from './widget';
 
 process.env.PACIOLI_ISOLATE_OTHER = 'clean';
+// Its own patch, at load: kept for its tests though the leaky file's
+// clean-up (which runs first) puts the class back.
+(Widget.prototype as unknown as { label: () => string }).label = () =>
+  'clean at load';
 const cwd = process.cwd();
 
 test('clean: nothing from the leaky file', (t) => {
@@ -20,6 +24,11 @@ test('clean: nothing from the leaky file', (t) => {
   t.equal(process.cwd(), cwd, 'the working folder');
   t.equal(new Widget().name(), 'pristine', 'the prototype');
   t.equal('extra' in Widget, false, 'no static added');
+  t.equal(
+    (new Widget() as unknown as { label: () => string }).label(),
+    'clean at load',
+    'its own load-time patch'
+  );
   t.deepEqual(
     fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('pacioli-leaky')),
     [],

@@ -17,6 +17,7 @@ test('leaky: sees its own load-time setup', (t) => {
   t.equal(process.env.PACIOLI_ISOLATE_LOAD, 'leaky', 'its env');
   t.equal(process.env.PACIOLI_ISOLATE_OTHER, undefined, "not the other file's");
   t.equal(new Widget().name(), 'patched at load', 'its patch');
+  t.notOk('label' in Widget.prototype, "not the other file's patch");
   t.ok(fs.existsSync(loadDir), 'its temp folder');
   t.end();
 });
